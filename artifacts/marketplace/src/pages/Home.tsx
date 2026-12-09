@@ -1180,7 +1180,7 @@ export default function Home() {
             >
               {personalizedListings.slice(0, 12).map((l, index) => (
                 <div key={`for-you-${l.id}`} className="min-w-0" data-for-you="true">
-                  <ListingCard listing={l} priority={index < 6} showAddToCart compact />
+                  <ListingCard listing={l} priority={index < 6} compact />
                 </div>
               ))}
             </div>
@@ -1262,7 +1262,7 @@ export default function Home() {
                       aboveFoldIndex += 1;
                       return (
                         <div key={listing.id} data-promax-group={key} className="min-w-0">
-                          <ListingCard listing={listing} priority={priority} showAddToCart compact />
+                          <ListingCard listing={listing} priority={priority} compact />
                         </div>
                       );
                     }),

@@ -16,9 +16,10 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
-import { ListingCard } from "@/components/ListingCard";
+import { HomeProductCard } from "@/components/HomeProductCard";
 import { SearchBar } from "@/components/SearchBar";
 import { SkeletonCard } from "@/components/SkeletonCard";
 import { AppHeader } from "@/components/shell/AppHeader";
@@ -37,8 +38,8 @@ import {
   type Listing,
 } from "@/lib/api";
 import { COUNTRY_FLAGS } from "@/lib/countries";
-import { addFavorite, fetchFavorites, removeFavorite } from "@/lib/favoritesApi";
 import { useTabContentPaddingBottom } from "@/hooks/useTabContentInsets";
+import { getGridMetrics } from "@/lib/getGridMetrics";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { planBoosts } from "@/lib/planBoosts";
 
@@ -63,6 +64,8 @@ export default function HomeTab() {
   const { token, user } = useAuth();
   const { t } = useLanguage();
   const { country, isAllCountries, isReady } = useMarketplace();
+  const { width: windowWidth } = useWindowDimensions();
+  const gridMetrics = useMemo(() => getGridMetrics(windowWidth), [windowWidth]);
 
   const [query, setQuery] = useState("");
   const [categories, setCategories] = useState<Category[]>([]);
@@ -78,7 +81,6 @@ export default function HomeTab() {
 
   const [picks, setPicks] = useState<{ key: string; rows: Listing[] } | null>(null);
   const [slide, setSlide] = useState(0);
-  const [favoriteIds, setFavoriteIds] = useState<Set<number>>(new Set());
   const impressedBoostIds = React.useRef<Set<number>>(new Set());
   const feedKey =
     token && user && isReady && !query.trim() && !activeCategory
@@ -115,26 +117,6 @@ export default function HomeTab() {
         controller.abort();
       };
     }, [feedKey, token, refreshing, country, isAllCountries]),
-  );
-  useFocusEffect(
-    useCallback(() => {
-      if (!token) {
-        setFavoriteIds(new Set());
-        return;
-      }
-      let live = true;
-      void fetchFavorites({ token })
-        .then((rows) => {
-          if (!live) return;
-          setFavoriteIds(new Set(rows.map((r) => Number(r.id)).filter(Boolean)));
-        })
-        .catch(() => {
-          if (live) setFavoriteIds(new Set());
-        });
-      return () => {
-        live = false;
-      };
-    }, [token, country]),
   );
   const visiblePicks = picks?.key === feedKey ? picks.rows : [];
   const baseRows = useMemo(() => {
@@ -301,33 +283,6 @@ export default function HomeTab() {
       country: isAllCountries ? null : country,
     });
   }, [hero, token, country, isAllCountries]);
-
-  const onToggleFavorite = useCallback(
-    async (id: number, next: boolean) => {
-      if (!token) {
-        router.push("/auth/login");
-        return;
-      }
-      setFavoriteIds((prev) => {
-        const copy = new Set(prev);
-        if (next) copy.add(id);
-        else copy.delete(id);
-        return copy;
-      });
-      try {
-        if (next) await addFavorite(id, { token });
-        else await removeFavorite(id, { token });
-      } catch {
-        setFavoriteIds((prev) => {
-          const copy = new Set(prev);
-          if (next) copy.delete(id);
-          else copy.add(id);
-          return copy;
-        });
-      }
-    },
-    [token, router],
-  );
 
   const openHero = useCallback(() => {
     if (!hero) return;
@@ -549,16 +504,35 @@ export default function HomeTab() {
         <FlatList
           data={homeRows}
           keyExtractor={(item) => String(item.id)}
-          numColumns={3}
-          columnWrapperStyle={styles.gridRow}
-          contentContainerStyle={[styles.listContent, { paddingBottom: listPadBottom }]}
+          numColumns={gridMetrics.columns}
+          key={`home-grid-${gridMetrics.columns}`}
+          columnWrapperStyle={[
+            styles.gridRow,
+            {
+              paddingHorizontal: gridMetrics.padding,
+              gap: gridMetrics.gap,
+              marginBottom: gridMetrics.gap,
+              backgroundColor: "#EEEEEE",
+            },
+          ]}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: listPadBottom, backgroundColor: "#EEEEEE" },
+          ]}
           ListHeaderComponent={header}
           renderItem={({ item }) => (
-            <ListingCard
-              item={item}
-              priceOnly
-              isFavorited={favoriteIds.has(item.id)}
-              onFavoriteToggle={onToggleFavorite}
+            <HomeProductCard
+              imageUrl={resolveMediaUrl(item.images?.[0]) || ""}
+              formattedPrice={formatPrice(item)}
+              title={item.title}
+              width={gridMetrics.cardWidth}
+              sponsored={item.isBoosted === true}
+              onOpen={() => {
+                const id = String(item.id);
+                if (!id || id === "undefined" || id === "null") return;
+                router.push({ pathname: "/listing/[id]", params: { id } });
+              }}
+              testID={`listing-card-${item.id}`}
             />
           )}
           refreshControl={
@@ -839,8 +813,7 @@ const styles = StyleSheet.create({
   },
   emptyCtaText: { color: "#fff", fontWeight: "800", fontSize: 14 },
   listContent: { paddingBottom: 8 },
-  // Match web home Alibaba density: 3-col, gap 6, inset 10
-  gridRow: { paddingHorizontal: 4, gap: 3, marginBottom: 3 },
+  gridRow: { flexDirection: "row" },
   grid: {
     flexDirection: "row",
     flexWrap: "wrap",

@@ -19,13 +19,111 @@
   --fm-home-pad-x: 10px;
 }
 
+/* Premium home product grid — image + price only (Alibaba density) */
+.fm-home-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  width: 100%;
+  box-sizing: border-box;
+  background: #eeeeee;
+}
+
+.fm-home-card {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #ffffff;
+  box-shadow: none;
+  overflow: hidden;
+  cursor: pointer;
+  text-align: start;
+}
+
+.fm-home-image {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  background: #f7f7f7;
+}
+
+.fm-home-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fm-home-image-fallback {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+.fm-home-price {
+  padding: 7px 5px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 20px;
+  color: #111111;
+  overflow-wrap: anywhere;
+}
+
+.fm-home-sponsored {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(249, 115, 22, 0.92);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 12px;
+  pointer-events: none;
+}
+
+.fm-home-card:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+@media (max-width: 340px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 768px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 767px) {
   .fm-home-alibaba {
     --fm-home-gap: 3px;
     --fm-home-pad-x: 10px;
   }
 
-  /* Price-only Alibaba density: 3px gutters + 3:4 media */
+  /* Legacy home-product-grid helpers (promo + any remaining tiles) */
   .home-product-grid {
     gap: 3px !important;
   }

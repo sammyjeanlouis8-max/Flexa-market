@@ -8,8 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useGetCategories, type Category } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/auth";
 import { useShoppingLocation } from "@/contexts/shopping-location";
-import ListingCard from "@/components/ListingCard";
-import TodaysDealCard from "@/components/TodaysDealCard";
+import { HomeProductCard } from "@/components/HomeProductCard";
 import PromoVideoPoster from "@/components/PromoVideoPoster";
 import MarketHeroCarousel, { type MarketBanner } from "@/components/home/MarketHeroCarousel";
 import { getOfficialFallbackBanners } from "@/lib/marketHeroBanners";
@@ -1174,15 +1173,23 @@ export default function Home() {
                 ))}
               </div>
             )}
-            <div
-              className="home-product-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-[3px]"
-              data-testid="for-you-grid"
-            >
-              {personalizedListings.slice(0, 12).map((l, index) => (
-                <div key={`for-you-${l.id}`} className="min-w-0" data-for-you="true">
-                  <ListingCard listing={l} priority={index < 6} priceOnly compact />
-                </div>
-              ))}
+            <div className="fm-home-grid" data-testid="for-you-grid">
+              {personalizedListings.slice(0, 12).map((l, index) => {
+                const imageUrl = (l.images?.find((img) => img && img.trim()) || "").trim();
+                return (
+                  <div key={`for-you-${l.id}`} className="min-w-0" data-for-you="true">
+                    <HomeProductCard
+                      imageUrl={imageUrl}
+                      formattedPrice={formatPriceHome(l)}
+                      title={l.title}
+                      sponsored={!!l.isBoosted}
+                      priority={index < 6}
+                      onOpen={() => setLocation(`/listings/${l.id}`)}
+                      testId={`card-listing-${l.id}`}
+                    />
+                  </div>
+                );
+              })}
             </div>
           </section>
         )}
@@ -1207,15 +1214,22 @@ export default function Home() {
                 </span>
               )}
             </div>
-            <div
-              className="home-product-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-[3px]"
-              data-testid="todays-deals-grid"
-            >
-              {todaysDeals.slots.map((listing) => (
-                <div key={`deal-${listing.id}`} className="min-w-0 h-full">
-                  <TodaysDealCard listing={listing} />
-                </div>
-              ))}
+            <div className="fm-home-grid" data-testid="todays-deals-grid">
+              {todaysDeals.slots.map((listing) => {
+                const imageUrl = (listing.images?.find((img) => img && img.trim()) || "").trim();
+                return (
+                  <div key={`deal-${listing.id}`} className="min-w-0">
+                    <HomeProductCard
+                      imageUrl={imageUrl}
+                      formattedPrice={formatPriceHome(listing)}
+                      title={listing.title}
+                      sponsored={!!listing.isBoosted}
+                      onOpen={() => setLocation(`/listings/${listing.id}`)}
+                      testId={`card-listing-${listing.id}`}
+                    />
+                  </div>
+                );
+              })}
             </div>
             <Link
               href="/search?boosted=true"
@@ -1240,15 +1254,15 @@ export default function Home() {
 
         {/* === PROMAX GROUPS — server-owned hourly order; skip For You dupes above === */}
         {feedLoading ? (
-          <div className="home-product-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-[3px]">
+          <div className="fm-home-grid" aria-hidden>
             {[...Array(12)].map((_, i) => (
-              <Skeleton key={i} className="aspect-square rounded-lg" />
+              <Skeleton key={i} className="aspect-[3/4] rounded-none" />
             ))}
           </div>
         ) : (
           promaxGroups.some(group => group.listings.some((l) => !personalizedIds.has(l.id))) && (
             <div
-              className="home-product-grid grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-[3px]"
+              className="fm-home-grid"
               aria-label="Marketplace products"
               data-home-grid-cols="3"
             >
@@ -1260,9 +1274,18 @@ export default function Home() {
                     .map((listing) => {
                       const priority = aboveFoldIndex < 6;
                       aboveFoldIndex += 1;
+                      const imageUrl = (listing.images?.find((img) => img && img.trim()) || "").trim();
                       return (
                         <div key={listing.id} data-promax-group={key} className="min-w-0">
-                          <ListingCard listing={listing} priority={priority} priceOnly compact />
+                          <HomeProductCard
+                            imageUrl={imageUrl}
+                            formattedPrice={formatPriceHome(listing)}
+                            title={listing.title}
+                            sponsored={!!listing.isBoosted}
+                            priority={priority}
+                            onOpen={() => setLocation(`/listings/${listing.id}`)}
+                            testId={`card-listing-${listing.id}`}
+                          />
                         </div>
                       );
                     }),

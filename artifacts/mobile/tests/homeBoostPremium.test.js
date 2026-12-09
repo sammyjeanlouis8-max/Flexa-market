@@ -27,15 +27,27 @@ test("home tab wires planBoosts carousel + AppState rotation", () => {
   assert.match(src, /home-promo-banner/);
   assert.match(src, /heroDots/);
   assert.match(src, /t\("shopNow"\)/);
-  assert.match(src, /t\("sponsored"\)/);
   assert.match(src, /recordListingBoostImpression/);
   assert.match(src, /recordBoostAnalyticsEvent/);
-  assert.match(src, /addFavorite/);
+  // Premium home grid: image + price only (favorites live on PDP / Account)
+  assert.match(src, /HomeProductCard/);
+  assert.match(src, /getGridMetrics/);
+  assert.match(src, /sponsored=\{item\.isBoosted === true\}/);
+  assert.doesNotMatch(src, /addFavorite/);
   assert.match(src, /Promotional Videos/);
   assert.match(src, /AppHeader/);
 });
 
-test("ListingCard sponsored badge + API favorites styling", () => {
+test("HomeProductCard keeps discrete Sponsored badge on boost tiles", () => {
+  const src = read("components/HomeProductCard.tsx");
+  assert.match(src, /useLanguage/);
+  assert.match(src, /t\("sponsored"\)/);
+  assert.match(src, /aspectRatio: 3 \/ 4/);
+  assert.match(src, /name="zap"/);
+  assert.match(src, /sponsored/);
+});
+
+test("ListingCard sponsored badge styling (non-home surfaces)", () => {
   const src = read("components/ListingCard.tsx");
   assert.match(src, /useLanguage/);
   assert.match(src, /t\("sponsored"\)/);

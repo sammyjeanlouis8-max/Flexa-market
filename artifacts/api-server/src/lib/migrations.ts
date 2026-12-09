@@ -7330,6 +7330,39 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: search_history failed (non-fatal)");
   }
 
+  // Séduire Beauty Pro Max — models gallery, barbershop categories, payment snapshots.
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE beauty_services
+        ADD COLUMN IF NOT EXISTS image_urls JSONB NOT NULL DEFAULT '[]'::jsonb,
+        ADD COLUMN IF NOT EXISTS category_slug TEXT,
+        ADD COLUMN IF NOT EXISTS subcategory_slug TEXT,
+        ADD COLUMN IF NOT EXISTS variations JSONB NOT NULL DEFAULT '[]'::jsonb,
+        ADD COLUMN IF NOT EXISTS accepted_payment_modes JSONB NOT NULL DEFAULT '["full","deposit","pay_at_location"]'::jsonb,
+        ADD COLUMN IF NOT EXISTS source_language TEXT NOT NULL DEFAULT 'en';
+      CREATE INDEX IF NOT EXISTS beauty_services_category_slug_idx
+        ON beauty_services(category_slug);
+
+      ALTER TABLE beauty_appointments
+        ADD COLUMN IF NOT EXISTS flexa_fee_minor_snapshot INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS balance_at_location_minor_snapshot INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS commission_policy_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
+        ADD COLUMN IF NOT EXISTS payment_mode TEXT NOT NULL DEFAULT 'pay_at_location';
+
+      INSERT INTO platform_settings (key, value)
+        VALUES
+          ('beauty_deposit_bps', '2000'),
+          ('beauty_deposit_commission_bps', '3000'),
+          ('beauty_full_payment_commission_bps', '600')
+        ON CONFLICT (key) DO NOTHING;
+    `));
+    applied += 1;
+    logger.info("Migration: beauty pro-max model fields + payment snapshots");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: beauty pro-max fields failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

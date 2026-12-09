@@ -36,9 +36,20 @@ export type BeautyService = {
   id: number;
   businessId: number;
   categoryId?: number | null;
+  categorySlug?: string | null;
+  subcategorySlug?: string | null;
   name: string;
   description: string;
   imageUrl: string | null;
+  imageUrls?: string[];
+  variations?: Array<{
+    id: string;
+    name: string;
+    priceMinor: number;
+    durationMinutes: number;
+  }>;
+  acceptedPaymentModes?: string[];
+  sourceLanguage?: string;
   priceType: string;
   priceMinor: number;
   price: number;

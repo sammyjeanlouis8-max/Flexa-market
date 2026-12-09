@@ -12,6 +12,10 @@ import { RESTAURANT_EN } from "@/locales/restaurantEn";
 import { RESTAURANT_ES } from "@/locales/restaurantEs";
 import { RESTAURANT_FR } from "@/locales/restaurantFr";
 import { RESTAURANT_HT } from "@/locales/restaurantHt";
+import { BEAUTY_BARBERSHOP_EN } from "@/locales/beautyBarbershopEn";
+import { BEAUTY_BARBERSHOP_ES } from "@/locales/beautyBarbershopEs";
+import { BEAUTY_BARBERSHOP_FR } from "@/locales/beautyBarbershopFr";
+import { BEAUTY_BARBERSHOP_HT } from "@/locales/beautyBarbershopHt";
 import { WHOLESALE_EN } from "@/locales/wholesaleEn";
 import { WHOLESALE_ES } from "@/locales/wholesaleEs";
 import { WHOLESALE_FR } from "@/locales/wholesaleFr";
@@ -1022,6 +1026,10 @@ Object.assign(T.en, RESTAURANT_EN);
 Object.assign(T.ht, RESTAURANT_HT);
 Object.assign(T.fr, RESTAURANT_FR);
 Object.assign(T.es, RESTAURANT_ES);
+Object.assign(T.en, BEAUTY_BARBERSHOP_EN);
+Object.assign(T.ht, BEAUTY_BARBERSHOP_HT);
+Object.assign(T.fr, BEAUTY_BARBERSHOP_FR);
+Object.assign(T.es, BEAUTY_BARBERSHOP_ES);
 
 const ALL_LANGS = new Set<string>(["en","ht","fr","es","pt","de","hi","fil","ha","zu","af"]);
 

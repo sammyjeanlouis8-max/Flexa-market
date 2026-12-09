@@ -342,26 +342,50 @@ function BusinessDetailBody({ id }: { id: number }) {
       </div>
 
       {tab === "services" && (
-        <div className="space-y-2">
+        <div className="space-y-3">
           {services.length === 0 ? (
             <BeautyEmpty title={t("beauty.emptyServicesTitle")} body="" />
           ) : (
             services.map((s) => (
-              <Link
+              <div
                 key={s.id}
-                href={`/beauty/service/${s.id}`}
-                className="flex items-center justify-between gap-3 rounded-xl border border-[hsl(350,20%,88%)] bg-white px-3 py-3"
+                className="flex items-center gap-3 rounded-xl border border-[#E3E6E4] bg-white p-2.5"
               >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold">{s.name}</p>
-                  <p className="text-xs text-muted-foreground">
+                <Link href={`/beauty/service/${s.id}`} className="shrink-0">
+                  {s.imageUrl ? (
+                    <img
+                      src={s.imageUrl}
+                      alt=""
+                      className="h-[84px] w-[78px] rounded-[10px] object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-[84px] w-[78px] items-center justify-center rounded-[10px] bg-[#E3E6E4]">
+                      <Scissors className="h-5 w-5 text-[#69716D]" />
+                    </div>
+                  )}
+                </Link>
+                <Link href={`/beauty/service/${s.id}`} className="min-w-0 flex-1 space-y-1">
+                  <p className="truncate text-[15px] font-extrabold text-[#241C20]">{s.name}</p>
+                  {s.description ? (
+                    <p className="line-clamp-2 text-xs text-[#69716D]">{s.description}</p>
+                  ) : null}
+                  <p className="inline-flex items-center gap-1 text-xs text-[#69716D]">
+                    <Clock className="h-3.5 w-3.5" />
                     {t("beauty.durationMin", { min: s.durationMinutes })}
                   </p>
+                </Link>
+                <div className="flex shrink-0 flex-col items-end gap-2">
+                  <p className="text-[15px] font-extrabold text-[#087A36]">
+                    {formatBeautyPrice(s.price, s.currency)}
+                  </p>
+                  <Link
+                    href={`/beauty/book/${biz.id}?serviceId=${s.id}`}
+                    className="inline-flex min-h-10 min-w-[68px] items-center justify-center rounded-full bg-[#087A36] px-3 text-[13px] font-bold text-white"
+                  >
+                    {t("beauty.book", { defaultValue: "Book" })}
+                  </Link>
                 </div>
-                <p className="shrink-0 text-sm font-extrabold text-[hsl(350,45%,35%)]">
-                  {formatBeautyPrice(s.price, s.currency)}
-                </p>
-              </Link>
+              </div>
             ))
           )}
         </div>
@@ -465,10 +489,10 @@ function BusinessDetailBody({ id }: { id: number }) {
       <div className="sticky bottom-4 z-20">
         <Link
           href={`/beauty/book/${biz.id}`}
-          className="flex w-full items-center justify-center rounded-2xl bg-[hsl(350,45%,38%)] py-3.5 text-sm font-extrabold text-white shadow-lg"
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#8B2945] py-3.5 text-sm font-extrabold text-white shadow-lg"
           data-testid="beauty-book-cta"
         >
-          {t("beauty.bookCta")}
+          {t("beauty.bookCta", { defaultValue: "Book Appointment" })}
         </Link>
       </div>
     </div>

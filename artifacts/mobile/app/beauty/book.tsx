@@ -25,6 +25,7 @@ import {
   type BeautyService,
 } from "@/lib/beautyApi";
 import { presentBeautyPayment } from "@/lib/beautyStripePay";
+import { estimateBeautyPayment } from "@/lib/beautyPaymentPolicy";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 
 const FOREST = "#146C43";
@@ -536,26 +537,60 @@ export default function BeautyBookScreen() {
             <View style={styles.section}>
               <View style={styles.sectionHead}>
                 <Feather name="credit-card" size={16} color={FOREST} />
-                <Text style={styles.label}>{t("beauty_paymentMode")}</Text>
+                <Text style={styles.label}>{t("beauty_paymentMode") || t("beauty_choosePayment") || "Choose payment"}</Text>
               </View>
-            <View style={styles.wrap}>
-              {([
-                ["pay_at_location", "beauty_payAtLocation"],
-                ["full", "beauty_payFull"],
-                ["deposit", "beauty_payDeposit"],
-              ] as const).map(([mode, key]) => {
+            {(() => {
+              const offered = (selectedService.acceptedPaymentModes?.length
+                ? selectedService.acceptedPaymentModes
+                : ["pay_at_location", "full", "deposit"]) as Array<"full" | "deposit" | "pay_at_location">;
+              const modes: Array<{ mode: "full" | "deposit" | "pay_at_location"; key: string }> = [
+                { mode: "pay_at_location", key: "beauty_payAtLocation" },
+                { mode: "full", key: "beauty_payFull" },
+                { mode: "deposit", key: "beauty_payDeposit" },
+              ].filter((m) => offered.includes(m.mode));
+              return modes.map(({ mode, key }) => {
                 const active = paymentMode === mode;
+                let quote = null as ReturnType<typeof estimateBeautyPayment> | null;
+                try {
+                  quote = estimateBeautyPayment(selectedService.priceMinor, mode);
+                } catch {
+                  quote = null;
+                }
                 return (
-                  <Pressable testID="auto-book-1dbe7da6"
+                  <Pressable
+                    testID="auto-book-1dbe7da6"
                     key={mode}
-                    style={[styles.chip, active && styles.chipActive]}
+                    style={[styles.payOption, active && styles.payOptionActive]}
                     onPress={() => setPaymentMode(mode)}
                   >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{t(key)}</Text>
+                    <Feather
+                      name={active ? "check-circle" : "circle"}
+                      size={18}
+                      color={active ? FOREST : T.muted}
+                    />
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text style={styles.chipText}>{t(key)}</Text>
+                      {quote ? (
+                        <>
+                          <Text style={styles.payHint}>
+                            {t("beauty_payToday") || "Pay today"}:{" "}
+                            {formatBeautyMoney(quote.onlinePaymentMinor / 100, selectedService.currency)}
+                          </Text>
+                          <Text style={styles.payHint}>
+                            {t("beauty_payAtLocationBalance") || "At location"}:{" "}
+                            {formatBeautyMoney(quote.balanceAtLocationMinor / 100, selectedService.currency)}
+                          </Text>
+                        </>
+                      ) : null}
+                    </View>
                   </Pressable>
                 );
-              })}
-            </View>
+              });
+            })()}
+            <Text style={styles.payHint}>
+              {t("beauty_paymentPolicyNotice")
+                || "Deposits default to 20% of the service price. Final amounts are confirmed by the server."}
+            </Text>
             </View>
 
             <View style={styles.section}>
@@ -706,6 +741,22 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: FOREST, borderColor: FOREST },
   chipText: { color: FOREST_DARK, fontWeight: "700", fontSize: 12 },
   chipTextActive: { color: T.white },
+  payOption: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: T.white,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    marginBottom: 8,
+  },
+  payOptionActive: {
+    backgroundColor: MINT,
+    borderColor: FOREST,
+  },
+  payHint: { fontSize: 11, color: T.muted, marginTop: 2, lineHeight: 15 },
   input: {
     backgroundColor: T.white,
     borderRadius: 12,

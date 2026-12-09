@@ -275,6 +275,47 @@ export default function BeautyCenterScreen() {
 
             <View style={styles.surface}>
               <View style={styles.card}>
+                <View style={styles.quickActions}>
+                  <Pressable
+                    testID="beauty-add-model"
+                    style={styles.quickBtn}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/beauty/center-add-model",
+                        params: { businessId: String(active.id) },
+                      } as any)
+                    }
+                  >
+                    <Feather name="plus" size={16} color={T.white} />
+                    <Text style={styles.quickBtnText}>{t("beauty_addModel") || "Add Model"}</Text>
+                  </Pressable>
+                  <Pressable
+                    testID="beauty-add-service"
+                    style={styles.quickBtn}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/beauty/center-services",
+                        params: { businessId: String(active.id) },
+                      } as any)
+                    }
+                  >
+                    <Feather name="scissors" size={16} color={T.white} />
+                    <Text style={styles.quickBtnText}>{t("beauty_addService") || "Add Service"}</Text>
+                  </Pressable>
+                  <Pressable
+                    testID="beauty-add-pro"
+                    style={styles.quickBtn}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/beauty/center-staff",
+                        params: { businessId: String(active.id) },
+                      } as any)
+                    }
+                  >
+                    <Feather name="user-plus" size={16} color={T.white} />
+                    <Text style={styles.quickBtnText}>{t("beauty_addProfessional") || "Add Professional"}</Text>
+                  </Pressable>
+                </View>
                 <View style={styles.actions}>
                   <Pressable testID="auto-center-3aa0ca6c" style={styles.outlineBtn} onPress={() => void toggleClosed()}>
                     <Text style={styles.outlineBtnText}>
@@ -286,6 +327,13 @@ export default function BeautyCenterScreen() {
                       <Text style={styles.btnText}>{t("beauty_submitReview")}</Text>
                     </Pressable>
                   ) : null}
+                  <Pressable
+                    testID="beauty-customer-preview"
+                    style={styles.outlineBtn}
+                    onPress={() => router.push(`/beauty/${active.id}` as any)}
+                  >
+                    <Text style={styles.outlineBtnText}>{t("beauty_customerPreview") || "Customer preview"}</Text>
+                  </Pressable>
                 </View>
               </View>
 
@@ -432,6 +480,18 @@ const styles = StyleSheet.create({
   title: { fontWeight: "800", color: T.ink, fontSize: 15 },
   muted: { color: T.muted, fontSize: 12, marginTop: 4 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
+  quickActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 },
+  quickBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: FOREST,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    minHeight: 44,
+    borderRadius: 12,
+  },
+  quickBtnText: { color: T.white, fontWeight: "800", fontSize: 12 },
   btn: {
     backgroundColor: FOREST,
     paddingHorizontal: 14,

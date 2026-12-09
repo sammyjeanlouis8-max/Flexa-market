@@ -55,6 +55,12 @@ import {
   beautyCategoryBySlug,
 } from "../lib/beautyCategoriesCatalog";
 import { fromMinorUnits, parseCurrencyCode, parsePriceMinor } from "../lib/beautyMoney";
+import { calculateBeautyPayment } from "../lib/beautyPaymentPolicy";
+import {
+  isBarbershopCategoryId,
+  isBarbershopSubcategory,
+  BARBERSHOP_CATEGORIES,
+} from "../lib/barbershopCategories";
 import {
   createBeautyPaymentIntent,
   reconcileBeautyAppointmentPayment,
@@ -336,13 +342,28 @@ function shapeOwnerBusiness(row: typeof beautyBusinessesTable.$inferSelect) {
 }
 
 function shapePublicService(row: typeof beautyServicesTable.$inferSelect) {
+  const imageUrls = Array.isArray((row as any).imageUrls)
+    ? ((row as any).imageUrls as string[]).filter((u) => typeof u === "string" && u.startsWith("http"))
+    : [];
+  const cover = row.imageUrl || imageUrls[0] || null;
+  const gallery = cover
+    ? [cover, ...imageUrls.filter((u) => u !== cover)].slice(0, 6)
+    : imageUrls.slice(0, 6);
   return {
     id: row.id,
     businessId: row.businessId,
     categoryId: row.categoryId,
+    categorySlug: (row as any).categorySlug ?? null,
+    subcategorySlug: (row as any).subcategorySlug ?? null,
     name: row.name,
     description: row.description,
-    imageUrl: row.imageUrl,
+    imageUrl: cover,
+    imageUrls: gallery,
+    variations: Array.isArray((row as any).variations) ? (row as any).variations : [],
+    acceptedPaymentModes: Array.isArray((row as any).acceptedPaymentModes)
+      ? (row as any).acceptedPaymentModes
+      : ["full", "deposit", "pay_at_location"],
+    sourceLanguage: (row as any).sourceLanguage || "en",
     priceType: row.priceType,
     priceMinor: row.priceMinor,
     price: fromMinorUnits(row.priceMinor, row.currency),
@@ -401,6 +422,9 @@ function shapeAppointment(
     priceMinorSnapshot: row.priceMinorSnapshot,
     travelFeeMinorSnapshot: row.travelFeeMinorSnapshot,
     depositMinorSnapshot: row.depositMinorSnapshot,
+    flexaFeeMinorSnapshot: (row as any).flexaFeeMinorSnapshot ?? 0,
+    balanceAtLocationMinorSnapshot: (row as any).balanceAtLocationMinorSnapshot ?? 0,
+    paymentMode: (row as any).paymentMode ?? null,
     currency: row.currency,
     totalMinor: row.totalMinor,
     total: fromMinorUnits(row.totalMinor, row.currency),
@@ -452,10 +476,25 @@ async function canAccessBeautyCenter(
 }
 
 function computeDepositMinor(service: typeof beautyServicesTable.$inferSelect): number {
-  if (!service.depositRequired) return 0;
+  if (!service.depositRequired) {
+    // Default policy deposit (20%) when deposit mode is accepted but not explicitly configured.
+    const modes = Array.isArray((service as any).acceptedPaymentModes)
+      ? ((service as any).acceptedPaymentModes as string[])
+      : [];
+    if (modes.includes("deposit")) {
+      return calculateBeautyPayment(service.priceMinor, "deposit").onlinePaymentMinor;
+    }
+    return 0;
+  }
   if (service.depositType === "percent") {
     const pct = Math.min(100, Math.max(0, service.depositMinor));
+    if (pct === 0) {
+      return calculateBeautyPayment(service.priceMinor, "deposit").onlinePaymentMinor;
+    }
     return Math.round((service.priceMinor * pct) / 100);
+  }
+  if (service.depositMinor <= 0) {
+    return calculateBeautyPayment(service.priceMinor, "deposit").onlinePaymentMinor;
   }
   return Math.min(service.priceMinor, Math.max(0, service.depositMinor));
 }
@@ -682,6 +721,82 @@ router.get("/beauty/categories", requireBeautyAccess, async (_req, res): Promise
     .where(eq(beautyCategoriesTable.isActive, true))
     .orderBy(asc(beautyCategoriesTable.sortOrder), asc(beautyCategoriesTable.id));
   res.json({ categories: rows });
+});
+
+/** Barbershop service taxonomy (stable IDs — labels via client i18n). */
+router.get("/beauty/barbershop-categories", requireBeautyAccess, async (_req, res): Promise<void> => {
+  res.json({
+    categories: BARBERSHOP_CATEGORIES.map((c) => ({
+      id: c.id,
+      icon: c.icon,
+      subcategories: [...c.subcategories],
+    })),
+  });
+});
+
+/**
+ * Server-authoritative payment quote for a service + mode.
+ * Never trust client-sent prices for charging.
+ */
+router.get("/beauty/services/:id/payment-quotes", requireBeautyAccess, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isFinite(id)) {
+    res.status(400).json({ error: "Invalid service id" }); return;
+  }
+  const [svc] = await db.select().from(beautyServicesTable)
+    .where(and(eq(beautyServicesTable.id, id), eq(beautyServicesTable.status, "active")))
+    .limit(1);
+  if (!svc) {
+    res.status(404).json({ error: "Service not found" }); return;
+  }
+  const modes = Array.isArray((svc as any).acceptedPaymentModes)
+    ? ((svc as any).acceptedPaymentModes as string[]).filter((m) =>
+      ["full", "deposit", "pay_at_location"].includes(m)
+    )
+    : ["full", "deposit", "pay_at_location"];
+  const quotes = modes.map((mode) => {
+    const quote = calculateBeautyPayment(
+      svc.priceMinor,
+      mode as "full" | "deposit" | "pay_at_location",
+    );
+    // Prefer configured deposit when present.
+    if (mode === "deposit") {
+      const configured = computeDepositMinor(svc);
+      if (configured > 0) {
+        const fee = calculateBeautyPayment(svc.priceMinor, "deposit").flexaFeeMinor;
+        // Recalculate fee against configured deposit amount proportionally via policy.
+        const policyFee = calculateBeautyPayment(
+          Math.round((configured * 10000) / Math.max(1, quote.policySnapshot.depositBasisPoints)),
+          "deposit",
+        );
+        void policyFee;
+        const flexaOnConfigured = Math.round(
+          (configured * quote.policySnapshot.depositCommissionBasisPoints + 5000) / 10000,
+        );
+        return {
+          quoteId: `${svc.id}-${mode}`,
+          mode,
+          currency: svc.currency,
+          servicePriceMinor: svc.priceMinor,
+          onlinePaymentMinor: configured,
+          flexaFeeMinor: flexaOnConfigured || fee,
+          providerOnlineAmountMinor: configured - (flexaOnConfigured || fee),
+          balanceAtLocationMinor: Math.max(0, svc.priceMinor - configured),
+        };
+      }
+    }
+    return {
+      quoteId: `${svc.id}-${mode}`,
+      mode,
+      currency: svc.currency,
+      servicePriceMinor: quote.servicePriceMinor,
+      onlinePaymentMinor: quote.onlinePaymentMinor,
+      flexaFeeMinor: quote.flexaFeeMinor,
+      providerOnlineAmountMinor: quote.providerOnlineAmountMinor,
+      balanceAtLocationMinor: quote.balanceAtLocationMinor,
+    };
+  });
+  res.json({ quotes, currency: svc.currency, serviceId: svc.id });
 });
 
 router.get("/beauty/countries", requireBeautyAccess, async (_req, res): Promise<void> => {
@@ -1542,10 +1657,6 @@ router.post("/beauty/my-businesses/:id/services", requireBeautyAuthAccess, async
   }
   const status = String(body.status || "active");
   const imageUrl = body.imageUrl ? String(body.imageUrl).trim() : "";
-  if (status === "active" && !isValidPublicImageUrl(imageUrl)) {
-    res.status(400).json({ error: "A valid service image is required before publishing" });
-    return;
-  }
   let travelFeeMinor = 0;
   let depositMinor = 0;
   try {
@@ -1559,23 +1670,82 @@ router.post("/beauty/my-businesses/:id/services", requireBeautyAuthAccess, async
     });
     return;
   }
+
+  const categorySlug = body.categorySlug != null ? String(body.categorySlug).trim().slice(0, 64) : null;
+  const subcategorySlug = body.subcategorySlug != null ? String(body.subcategorySlug).trim().slice(0, 64) : null;
+  if (categorySlug && !isBarbershopCategoryId(categorySlug)) {
+    res.status(400).json({ error: "Invalid categorySlug", code: "INVALID_CATEGORY" }); return;
+  }
+  if (categorySlug && subcategorySlug && !isBarbershopSubcategory(categorySlug, subcategorySlug)) {
+    res.status(400).json({ error: "Invalid subcategorySlug", code: "INVALID_SUBCATEGORY" }); return;
+  }
+
+  const rawImageUrls = Array.isArray(body.imageUrls) ? body.imageUrls : [];
+  const imageUrls = rawImageUrls
+    .map((u: unknown) => String(u || "").trim())
+    .filter((u: string) => isValidPublicImageUrl(u))
+    .slice(0, 6);
+  const coverUrl = imageUrl || imageUrls[0] || "";
+  if (status === "active" && !isValidPublicImageUrl(coverUrl)) {
+    res.status(400).json({ error: "A valid service image is required before publishing" });
+    return;
+  }
+
+  const acceptedPaymentModes = Array.isArray(body.acceptedPaymentModes)
+    ? body.acceptedPaymentModes.map((m: unknown) => String(m)).filter((m: string) =>
+      ["full", "deposit", "pay_at_location"].includes(m)
+    )
+    : ["full", "deposit", "pay_at_location"];
+  if (!acceptedPaymentModes.length) {
+    res.status(400).json({ error: "At least one payment mode is required" }); return;
+  }
+
+  const wantsDeposit = acceptedPaymentModes.includes("deposit");
+  const depositRequired = body.depositRequired != null ? !!body.depositRequired : wantsDeposit;
+  const depositType = String(body.depositType || (wantsDeposit ? "percent" : "fixed"));
+  const depositValue = body.depositMinor != null
+    ? depositMinor
+    : (wantsDeposit && depositType === "percent" ? 20 : depositMinor);
+
+  const variations = Array.isArray(body.variations)
+    ? body.variations.slice(0, 20).map((v: any, i: number) => ({
+      id: String(v?.id || `var-${i + 1}`).slice(0, 64),
+      name: String(v?.name || "").trim().slice(0, 120),
+      priceMinor: Math.max(0, Math.floor(Number(v?.priceMinor) || 0)),
+      durationMinutes: Math.max(5, Math.floor(Number(v?.durationMinutes) || 30)),
+    })).filter((v: { name: string }) => v.name.length > 0)
+    : [];
+
+  const serviceLocationRaw = String(body.serviceLocation || "at_business");
+  const serviceLocation = ["at_business", "at_customer", "both"].includes(serviceLocationRaw)
+    ? serviceLocationRaw
+    : "at_business";
+
   const [created] = await db.insert(beautyServicesTable).values({
     businessId: id,
     categoryId: body.categoryId != null ? Number(body.categoryId) : null,
+    categorySlug,
+    subcategorySlug,
     name,
     description: String(body.description || "").slice(0, 4000),
-    imageUrl: imageUrl || null,
+    imageUrl: coverUrl || null,
+    imageUrls: coverUrl ? [coverUrl, ...imageUrls.filter((u: string) => u !== coverUrl)].slice(0, 6) : [],
+    variations,
+    acceptedPaymentModes,
+    sourceLanguage: ["en", "fr", "ht", "es"].includes(String(body.sourceLanguage || ""))
+      ? String(body.sourceLanguage)
+      : "en",
     priceType: String(body.priceType || "fixed"),
     priceMinor,
     currency,
     durationMinutes: Math.max(5, Math.floor(Number(body.durationMinutes) || 60)),
     prepMinutes: Math.max(0, Math.floor(Number(body.prepMinutes) || 0)),
     cleanupMinutes: Math.max(0, Math.floor(Number(body.cleanupMinutes) || 0)),
-    serviceLocation: String(body.serviceLocation || "at_business"),
+    serviceLocation,
     travelFeeMinor,
-    depositRequired: !!body.depositRequired,
-    depositMinor,
-    depositType: String(body.depositType || "fixed"),
+    depositRequired,
+    depositMinor: depositValue,
+    depositType,
     preparationInstructions: String(body.preparationInstructions || ""),
     cancellationPolicy: String(body.cancellationPolicy || ""),
     status,
@@ -1642,10 +1812,55 @@ router.patch("/beauty/my-businesses/:id/services/:serviceId", requireBeautyAuthA
   if (body.status != null) patch.status = String(body.status);
   if (body.sortOrder != null) patch.sortOrder = Math.floor(Number(body.sortOrder));
   if (body.categoryId !== undefined) patch.categoryId = body.categoryId != null ? Number(body.categoryId) : null;
+  if (body.categorySlug !== undefined) {
+    const slug = body.categorySlug ? String(body.categorySlug).trim().slice(0, 64) : null;
+    if (slug && !isBarbershopCategoryId(slug)) {
+      res.status(400).json({ error: "Invalid categorySlug", code: "INVALID_CATEGORY" }); return;
+    }
+    patch.categorySlug = slug;
+  }
+  if (body.subcategorySlug !== undefined) {
+    const cat = (patch.categorySlug ?? svc.categorySlug) as string | null;
+    const sub = body.subcategorySlug ? String(body.subcategorySlug).trim().slice(0, 64) : null;
+    if (cat && sub && !isBarbershopSubcategory(cat, sub)) {
+      res.status(400).json({ error: "Invalid subcategorySlug", code: "INVALID_SUBCATEGORY" }); return;
+    }
+    patch.subcategorySlug = sub;
+  }
+  if (Array.isArray(body.imageUrls)) {
+    const urls = body.imageUrls
+      .map((u: unknown) => String(u || "").trim())
+      .filter((u: string) => isValidPublicImageUrl(u))
+      .slice(0, 6);
+    patch.imageUrls = urls;
+    if (!patch.imageUrl && urls[0]) patch.imageUrl = urls[0];
+  }
+  if (Array.isArray(body.acceptedPaymentModes)) {
+    const modes = body.acceptedPaymentModes.map((m: unknown) => String(m)).filter((m: string) =>
+      ["full", "deposit", "pay_at_location"].includes(m)
+    );
+    if (!modes.length) {
+      res.status(400).json({ error: "At least one payment mode is required" }); return;
+    }
+    patch.acceptedPaymentModes = modes;
+  }
+  if (Array.isArray(body.variations)) {
+    patch.variations = body.variations.slice(0, 20).map((v: any, i: number) => ({
+      id: String(v?.id || `var-${i + 1}`).slice(0, 64),
+      name: String(v?.name || "").trim().slice(0, 120),
+      priceMinor: Math.max(0, Math.floor(Number(v?.priceMinor) || 0)),
+      durationMinutes: Math.max(5, Math.floor(Number(v?.durationMinutes) || 30)),
+    })).filter((v: { name: string }) => v.name.length > 0);
+  }
+  if (body.sourceLanguage != null && ["en", "fr", "ht", "es"].includes(String(body.sourceLanguage))) {
+    patch.sourceLanguage = String(body.sourceLanguage);
+  }
 
   const nextStatus = patch.status ?? svc.status;
   const nextImage = patch.imageUrl !== undefined ? patch.imageUrl : svc.imageUrl;
-  if (nextStatus === "active" && !isValidPublicImageUrl(nextImage)) {
+  const nextUrls = (patch.imageUrls as string[] | undefined)
+    ?? (Array.isArray(svc.imageUrls) ? svc.imageUrls : []);
+  if (nextStatus === "active" && !isValidPublicImageUrl(nextImage) && !nextUrls.some(isValidPublicImageUrl)) {
     res.status(400).json({ error: "A valid service image is required before activating" });
     return;
   }
@@ -2134,9 +2349,37 @@ async function createAppointmentCore(input: {
   const travelMinutes = loc === "at_customer" ? (input.estimatedTravelMinutes ?? 15) : 0;
   const totalBlock = service.durationMinutes + service.prepMinutes + service.cleanupMinutes + travelMinutes;
   const endsAt = new Date(input.startsAt.getTime() + totalBlock * 60_000);
-  const depositMinor = computeDepositMinor(service);
+  const acceptedModes = Array.isArray((service as any).acceptedPaymentModes)
+    ? ((service as any).acceptedPaymentModes as string[])
+    : ["full", "deposit", "pay_at_location"];
+  if (acceptedModes.length && !acceptedModes.includes(input.paymentMode)) {
+    throw Object.assign(new Error("PAYMENT_MODE_NOT_OFFERED"), { http: 400 });
+  }
+
+  const paymentQuote = calculateBeautyPayment(
+    service.priceMinor + travelFeeMinor > 0
+      ? service.priceMinor + (input.paymentMode === "pay_at_location" ? travelFeeMinor : 0)
+      : service.priceMinor,
+    input.paymentMode === "full" ? "full"
+      : input.paymentMode === "deposit" ? "deposit"
+        : "pay_at_location",
+  );
+  // Prefer service-configured deposit when explicitly set; else policy quote.
+  const depositMinor = input.paymentMode === "deposit"
+    ? (computeDepositMinor(service) || paymentQuote.onlinePaymentMinor)
+    : computeDepositMinor(service);
   const totalMinor = service.priceMinor + travelFeeMinor;
   const currency = service.currency || biz.currency || "USD";
+  const flexaFeeMinor = input.paymentMode === "full"
+    ? calculateBeautyPayment(totalMinor, "full").flexaFeeMinor
+    : input.paymentMode === "deposit"
+      ? calculateBeautyPayment(service.priceMinor, "deposit").flexaFeeMinor
+      : 0;
+  const balanceAtLocationMinor = input.paymentMode === "deposit"
+    ? Math.max(0, totalMinor - depositMinor)
+    : input.paymentMode === "pay_at_location"
+      ? totalMinor
+      : 0;
 
   if (input.paymentMode === "deposit" && depositMinor <= 0) {
     throw Object.assign(new Error("DEPOSIT_NOT_OFFERED"), { http: 400 });
@@ -2209,6 +2452,10 @@ async function createAppointmentCore(input: {
       priceMinorSnapshot: service.priceMinor,
       travelFeeMinorSnapshot: travelFeeMinor,
       depositMinorSnapshot: depositMinor,
+      flexaFeeMinorSnapshot: flexaFeeMinor,
+      balanceAtLocationMinorSnapshot: balanceAtLocationMinor,
+      commissionPolicySnapshot: paymentQuote.policySnapshot as unknown as Record<string, unknown>,
+      paymentMode: input.paymentMode,
       currency,
       totalMinor,
       customerName: input.customerName ?? null,

@@ -352,12 +352,16 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
 
   const title = req.body?.title != null ? clampText(req.body.title, 200) : null;
   const description = req.body?.description != null ? clampText(req.body.description, 8000) : null;
-  const category = req.body?.category !== undefined ? clampText(req.body.category, 120) || null : undefined;
-  const subcategory = req.body?.subcategory !== undefined ? clampText(req.body.subcategory, 120) || null : undefined;
+  const categoryProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "category");
+  const subcategoryProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "subcategory");
+  const coverProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "coverImage");
+  const countryProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "country");
+  const category = categoryProvided ? clampText(req.body.category, 120) || null : null;
+  const subcategory = subcategoryProvided ? clampText(req.body.subcategory, 120) || null : null;
   const keywords = req.body?.keywords != null ? clampStringArray(req.body.keywords, 20, 80) : null;
-  const coverImage = req.body?.coverImage !== undefined ? clampText(req.body.coverImage, 500) || null : undefined;
+  const coverImage = coverProvided ? clampText(req.body.coverImage, 500) || null : null;
   const gallery = req.body?.gallery != null ? clampStringArray(req.body.gallery, 12, 500) : null;
-  const country = req.body?.country !== undefined ? clampText(req.body.country, 80) || null : undefined;
+  const country = countryProvided ? clampText(req.body.country, 80) || null : null;
   const language = req.body?.language != null ? clampText(req.body.language, 8) : null;
   const status = req.body?.status != null ? clampText(req.body.status, 32) : null;
   if (status && !["draft", "published", "paused"].includes(status)) {
@@ -368,20 +372,21 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
   try {
     const keywordsArr = keywords != null ? pgTextArray(keywords) : null;
     const galleryArr = gallery != null ? pgTextArray(gallery) : null;
+    // Build SET fragments so we never pass JS `undefined` into sql`` (breaks neon/drizzle).
+    const sets = [sql`checkout_enabled = FALSE`, sql`updated_at = NOW()`];
+    if (title != null) sets.push(sql`title = ${title}`);
+    if (description != null) sets.push(sql`description = ${description}`);
+    if (categoryProvided) sets.push(sql`category = ${category}`);
+    if (subcategoryProvided) sets.push(sql`subcategory = ${subcategory}`);
+    if (keywordsArr != null) sets.push(sql`keywords = ${keywordsArr}`);
+    if (coverProvided) sets.push(sql`cover_image = ${coverImage}`);
+    if (galleryArr != null) sets.push(sql`gallery = ${galleryArr}`);
+    if (countryProvided) sets.push(sql`country = ${country}`);
+    if (language != null) sets.push(sql`language = ${language}`);
+    if (status != null) sets.push(sql`status = ${status}`);
     await db.execute(sql`
       UPDATE digital_service_listings SET
-        title = COALESCE(${title}, title),
-        description = COALESCE(${description}, description),
-        category = COALESCE(${category}, category),
-        subcategory = COALESCE(${subcategory}, subcategory),
-        keywords = COALESCE(${keywordsArr}, keywords),
-        cover_image = COALESCE(${coverImage}, cover_image),
-        gallery = COALESCE(${galleryArr}, gallery),
-        country = COALESCE(${country}, country),
-        language = COALESCE(${language}, language),
-        status = COALESCE(${status}, status),
-        checkout_enabled = FALSE,
-        updated_at = NOW()
+        ${sql.join(sets, sql`, `)}
       WHERE id = ${id} AND seller_id = ${userId}
     `);
     res.json({ ok: true });

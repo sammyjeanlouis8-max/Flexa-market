@@ -34,7 +34,12 @@ test("home tab wires planBoosts carousel + AppState rotation", () => {
   assert.match(src, /getGridMetrics/);
   assert.match(src, /sponsored=\{item\.isBoosted === true\}/);
   assert.doesNotMatch(src, /addFavorite/);
-  assert.match(src, /Promotional Videos/);
+  // Personalized home promo strip (max 3 + product fillers)
+  assert.match(src, /placement: "home"/);
+  assert.match(src, /homePromoVideos/);
+  assert.match(src, /homePromoFillers/);
+  assert.match(src, /t\("videoPromo"\)/);
+  assert.match(src, /testID="home-promo-videos"/);
   assert.match(src, /AppHeader/);
 });
 
@@ -58,13 +63,16 @@ test("ListingCard sponsored badge styling (non-home surfaces)", () => {
   assert.match(src, /zIndex: 6/);
 });
 
-test("i18n sponsored + shopNow for EN/FR/HT/ES", () => {
+test("i18n sponsored + shopNow + videoPromo for EN/FR/HT/ES", () => {
   const src = read("context/LanguageContext.tsx");
   assert.match(src, /shopNow: "Shop Now"/);
   assert.match(src, /shopNow: "Acheter"/);
   assert.match(src, /shopNow: "Achte kounye a"/);
   assert.match(src, /shopNow: "Comprar ahora"/);
   assert.match(src, /sponsored: "Patwone"/);
+  assert.match(src, /videoPromo: "Video Promo"/);
+  assert.match(src, /videoPromo: "Vidéo Promo"/);
+  assert.match(src, /videoPromo: "Videyo Promo"/);
 });
 
 test("home boost interstitial requests videoOnly=1 while keeping country", () => {

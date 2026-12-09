@@ -98,6 +98,7 @@ import {
   rejectModuleReviewFields,
   startModuleReviewClock,
 } from "../lib/modulePublicationReview";
+import { rejectModulePublicationEntity } from "../lib/rejectModulePublicationEntity";
 
 const router = Router();
 
@@ -3957,6 +3958,177 @@ router.post("/beauty/admin/businesses/:id/decide", requireAuth, requireModerator
   });
 
   res.json({ business: shapeOwnerBusiness(updated) });
+});
+
+/**
+ * Admin model/service queue — list, reject, soft-delete (and bulk).
+ * Models are beauty_services rows with photos; admins may reject or erase any.
+ * Bulk routes MUST be registered before :id routes so Express does not treat
+ * "reject-all" / "delete-all" as ids.
+ */
+router.get("/beauty/admin/services", requireAuth, requireModerator, async (req, res): Promise<void> => {
+  const reviewStatus = String(req.query.reviewStatus || req.query.status || "").trim().toLowerCase();
+  const includeDeleted = String(req.query.includeDeleted || "") === "1";
+  const conds = [];
+  if (!includeDeleted) {
+    conds.push(sql`${beautyServicesTable.status} <> 'deleted'`);
+  }
+  if (reviewStatus === "under_review" || reviewStatus === "approved" || reviewStatus === "rejected") {
+    conds.push(eq(beautyServicesTable.reviewStatus, reviewStatus));
+  } else if (reviewStatus === "deleted") {
+    conds.push(eq(beautyServicesTable.status, "deleted"));
+  }
+  const rows = await db.select().from(beautyServicesTable)
+    .where(conds.length ? and(...conds) : sql`true`)
+    .orderBy(desc(beautyServicesTable.updatedAt))
+    .limit(300);
+  res.json({
+    services: rows.map((row) => shapePublicService(row)),
+  });
+});
+
+router.post("/beauty/admin/services/reject-all", requireAuth, requireModerator, async (req, res): Promise<void> => {
+  const reason = String(req.body?.reason || req.body?.notes || "").trim().slice(0, 2000);
+  if (!reason) {
+    res.status(400).json({ error: "Rejection reason is required" }); return;
+  }
+  const scope = String(req.body?.scope || "all").trim().toLowerCase();
+  const statuses =
+    scope === "under_review"
+      ? (["under_review"] as const)
+      : (["under_review", "approved"] as const);
+  const targets = await db.select({ id: beautyServicesTable.id })
+    .from(beautyServicesTable)
+    .where(and(
+      inArray(beautyServicesTable.reviewStatus, [...statuses]),
+      sql`${beautyServicesTable.status} <> 'deleted'`,
+    ))
+    .limit(500);
+  let rejected = 0;
+  const errors: Array<{ id: number; error: string }> = [];
+  for (const t of targets) {
+    const result = await rejectModulePublicationEntity({
+      entityTable: "beauty_services",
+      entityId: t.id,
+      reason,
+      rejectedBy: req.userId!,
+    });
+    if (result.ok) rejected += 1;
+    else errors.push({ id: t.id, error: result.error });
+  }
+  await writeAudit({
+    actorId: req.userId!,
+    businessId: null,
+    action: "admin_reject_all_services",
+    entityType: "service",
+    meta: { reason, scope, rejected, attempted: targets.length },
+  });
+  res.json({ ok: true, rejected, attempted: targets.length, errors });
+});
+
+router.post("/beauty/admin/services/delete-all", requireAuth, requireModerator, async (req, res): Promise<void> => {
+  const reason = String(req.body?.reason || req.body?.notes || "Deleted by admin").trim().slice(0, 2000);
+  const scope = String(req.body?.scope || "all").trim().toLowerCase();
+  // Default scope=all erases every non-deleted model. scope=rejected only erases rejected.
+  const conds = [sql`${beautyServicesTable.status} <> 'deleted'`];
+  if (scope === "rejected") {
+    conds.push(eq(beautyServicesTable.reviewStatus, "rejected"));
+  }
+  const targets = await db.select({ id: beautyServicesTable.id })
+    .from(beautyServicesTable)
+    .where(and(...conds))
+    .limit(500);
+  let deleted = 0;
+  for (const t of targets) {
+    await db.update(beautyServicesTable)
+      .set({
+        status: "deleted",
+        updatedAt: new Date(),
+        rejectionReason: reason,
+        rejectedAt: new Date(),
+        rejectedBy: req.userId!,
+        autoApproveAt: null,
+      } as any)
+      .where(eq(beautyServicesTable.id, t.id));
+    deleted += 1;
+  }
+  await writeAudit({
+    actorId: req.userId!,
+    businessId: null,
+    action: "admin_delete_all_services",
+    entityType: "service",
+    meta: { reason, scope, deleted, attempted: targets.length },
+  });
+  res.json({ ok: true, deleted, attempted: targets.length });
+});
+
+router.post("/beauty/admin/services/:id/reject", requireAuth, requireModerator, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isFinite(id)) {
+    res.status(400).json({ error: "Invalid id" }); return;
+  }
+  const reason = String(req.body?.reason || req.body?.notes || "").trim().slice(0, 2000);
+  if (!reason) {
+    res.status(400).json({ error: "Rejection reason is required" }); return;
+  }
+  const result = await rejectModulePublicationEntity({
+    entityTable: "beauty_services",
+    entityId: id,
+    reason,
+    rejectedBy: req.userId!,
+  });
+  if (!result.ok) {
+    res.status(result.status).json({ error: result.error }); return;
+  }
+  const [row] = await db.select().from(beautyServicesTable)
+    .where(eq(beautyServicesTable.id, id)).limit(1);
+  if (row) {
+    await writeAudit({
+      actorId: req.userId!,
+      businessId: row.businessId,
+      action: "admin_reject_service",
+      entityType: "service",
+      entityId: id,
+      meta: { reason },
+    });
+  }
+  res.json({ ok: true, service: row ? shapePublicService(row) : null });
+});
+
+router.post("/beauty/admin/services/:id/delete", requireAuth, requireModerator, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isFinite(id)) {
+    res.status(400).json({ error: "Invalid id" }); return;
+  }
+  const reason = String(req.body?.reason || req.body?.notes || "Deleted by admin").trim().slice(0, 2000);
+  const [existing] = await db.select().from(beautyServicesTable)
+    .where(eq(beautyServicesTable.id, id)).limit(1);
+  if (!existing) {
+    res.status(404).json({ error: "Not found" }); return;
+  }
+  if (String(existing.status) === "deleted") {
+    res.json({ ok: true, service: shapePublicService(existing) }); return;
+  }
+  const [updated] = await db.update(beautyServicesTable)
+    .set({
+      status: "deleted",
+      updatedAt: new Date(),
+      rejectionReason: existing.rejectionReason || reason,
+      rejectedAt: existing.rejectedAt || new Date(),
+      rejectedBy: existing.rejectedBy || req.userId!,
+      autoApproveAt: null,
+    } as any)
+    .where(eq(beautyServicesTable.id, id))
+    .returning();
+  await writeAudit({
+    actorId: req.userId!,
+    businessId: existing.businessId,
+    action: "admin_delete_service",
+    entityType: "service",
+    entityId: id,
+    meta: { reason },
+  });
+  res.json({ ok: true, service: shapePublicService(updated) });
 });
 
 router.get("/beauty/admin/categories", requireAuth, requireSuperAdmin, async (_req, res) => {

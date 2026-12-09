@@ -49,3 +49,99 @@ export async function fetchModuleReviewCounters(opts?: {
   const data = await res.json();
   return (data.counters ?? []) as ModuleReviewCounters[];
 }
+
+export type ModuleCatalogItem = {
+  module: ModulePublicationKey;
+  entityKind: "business" | "item";
+  entityTable: string;
+  entityId: number;
+  parentEntityId: number | null;
+  ownerId: number | null;
+  country: string | null;
+  title: string;
+  status: string;
+  reviewSubmittedAt: string | null;
+  autoApproveAt: string | null;
+  rejectionReason: string | null;
+  rejectedAt: string | null;
+  rejectedBy: number | null;
+};
+
+async function parseJson<T>(res: Response, fallback: string): Promise<T> {
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = typeof (data as any)?.error === "string" ? (data as any).error : fallback;
+    throw new Error(msg);
+  }
+  return data as T;
+}
+
+export async function fetchModuleCatalogItems(
+  module: ModulePublicationKey,
+  reviewStatus?: string,
+): Promise<ModuleCatalogItem[]> {
+  const qs = reviewStatus ? `?reviewStatus=${encodeURIComponent(reviewStatus)}` : "";
+  const res = await fetch(`/api/admin/module-reviews/${module}/items${qs}`, {
+    headers: authHeaders(),
+  });
+  const data = await parseJson<{ items?: ModuleCatalogItem[] }>(res, "Failed to load models");
+  return data.items ?? [];
+}
+
+export async function rejectModuleCatalogItem(
+  module: ModulePublicationKey,
+  entityTable: string,
+  entityId: number,
+  reason: string,
+): Promise<void> {
+  const res = await fetch(
+    `/api/admin/module-reviews/${module}/${encodeURIComponent(entityTable)}/${entityId}/reject`,
+    {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ reason }),
+    },
+  );
+  await parseJson(res, "Reject failed");
+}
+
+export async function deleteModuleCatalogItem(
+  module: ModulePublicationKey,
+  entityTable: string,
+  entityId: number,
+  reason?: string,
+): Promise<void> {
+  const res = await fetch(
+    `/api/admin/module-reviews/${module}/${encodeURIComponent(entityTable)}/${entityId}/delete`,
+    {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ reason: reason || "Deleted by admin" }),
+    },
+  );
+  await parseJson(res, "Delete failed");
+}
+
+export async function rejectAllModuleCatalogItems(
+  module: ModulePublicationKey,
+  body: { reason: string; scope?: "all" | "under_review" },
+): Promise<{ rejected: number; attempted: number }> {
+  const res = await fetch(`/api/admin/module-reviews/${module}/items/reject-all`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  return parseJson(res, "Reject all failed");
+}
+
+export async function deleteAllModuleCatalogItems(
+  module: ModulePublicationKey,
+  body?: { reason?: string; scope?: "all" | "rejected" },
+): Promise<{ deleted: number; attempted: number }> {
+  const res = await fetch(`/api/admin/module-reviews/${module}/items/delete-all`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body || { scope: "all" }),
+  });
+  return parseJson(res, "Delete all failed");
+}

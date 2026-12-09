@@ -1,11 +1,13 @@
 /**
- * Admin APIs for 16-minute module publication review queues.
+ * Admin APIs for 16-minute module publication review queues + catalog model
+ * reject/delete (admin + super admin).
  */
 import { Router } from "express";
-import { requireModerator } from "../middlewares/auth";
+import { requireAdmin, requireModerator } from "../middlewares/auth";
 import {
   getModuleReviewCounters,
   getModuleUnderReviewBadges,
+  listModuleCatalogItems,
   listModuleUnderReview,
   sweepModulePublicationReviews,
 } from "../lib/modulePublicationReviewSweep";
@@ -14,6 +16,12 @@ import {
   type ModulePublicationKey,
 } from "../lib/modulePublicationReview";
 import { rejectModulePublicationEntity } from "../lib/rejectModulePublicationEntity";
+import {
+  catalogItemTablesForModule,
+  deleteModulePublicationEntity,
+  isModuleCatalogItemTable,
+  listCatalogItemIdsForBulk,
+} from "../lib/deleteModulePublicationEntity";
 
 const router = Router();
 
@@ -37,6 +45,89 @@ router.get("/admin/module-reviews/counters", requireModerator, async (req, res):
   res.json({ counters });
 });
 
+router.get("/admin/module-reviews/:module/items", requireAdmin, async (req, res): Promise<void> => {
+  const module = normalizeModulePublicationKey(req.params.module);
+  if (!module) {
+    res.status(400).json({ error: "Invalid module" });
+    return;
+  }
+  const reviewStatus = typeof req.query.reviewStatus === "string" ? req.query.reviewStatus : "";
+  const limit = Math.min(300, Math.max(1, Math.floor(Number(req.query.limit) || 200)));
+  const items = await listModuleCatalogItems(module as ModulePublicationKey, { reviewStatus, limit });
+  res.json({ module, items });
+});
+
+router.post("/admin/module-reviews/:module/items/reject-all", requireAdmin, async (req, res): Promise<void> => {
+  const module = normalizeModulePublicationKey(req.params.module);
+  if (!module) {
+    res.status(400).json({ error: "Invalid module" });
+    return;
+  }
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+  if (!reason) {
+    res.status(400).json({ error: "reason is required" });
+    return;
+  }
+  const scope = String(req.body?.scope || "all").trim().toLowerCase();
+  const reviewStatuses =
+    scope === "under_review" ? ["under_review"] : ["under_review", "approved"];
+  const tables = catalogItemTablesForModule(module);
+  let rejected = 0;
+  let attempted = 0;
+  const errors: Array<{ entityTable: string; id: number; error: string }> = [];
+  for (const entityTable of tables) {
+    const ids = await listCatalogItemIdsForBulk({ entityTable, reviewStatuses, limit: 500 });
+    for (const entityId of ids) {
+      attempted += 1;
+      const result = await rejectModulePublicationEntity({
+        entityTable,
+        entityId,
+        reason,
+        rejectedBy: req.userId!,
+      });
+      if (result.ok) rejected += 1;
+      else errors.push({ entityTable, id: entityId, error: result.error });
+    }
+  }
+  res.json({ ok: true, module, rejected, attempted, errors });
+});
+
+router.post("/admin/module-reviews/:module/items/delete-all", requireAdmin, async (req, res): Promise<void> => {
+  const module = normalizeModulePublicationKey(req.params.module);
+  if (!module) {
+    res.status(400).json({ error: "Invalid module" });
+    return;
+  }
+  const reason =
+    typeof req.body?.reason === "string" && req.body.reason.trim()
+      ? req.body.reason.trim()
+      : "Deleted by admin";
+  const scope = String(req.body?.scope || "all").trim().toLowerCase();
+  const reviewStatuses =
+    scope === "rejected"
+      ? ["rejected"]
+      : ["under_review", "approved", "rejected"];
+  const tables = catalogItemTablesForModule(module);
+  let deleted = 0;
+  let attempted = 0;
+  const errors: Array<{ entityTable: string; id: number; error: string }> = [];
+  for (const entityTable of tables) {
+    const ids = await listCatalogItemIdsForBulk({ entityTable, reviewStatuses, limit: 500 });
+    for (const entityId of ids) {
+      attempted += 1;
+      const result = await deleteModulePublicationEntity({
+        entityTable,
+        entityId,
+        reason,
+        deletedBy: req.userId!,
+      });
+      if (result.ok) deleted += 1;
+      else errors.push({ entityTable, id: entityId, error: result.error });
+    }
+  }
+  res.json({ ok: true, module, deleted, attempted, errors });
+});
+
 router.get("/admin/module-reviews/:module", requireModerator, async (req, res): Promise<void> => {
   const module = normalizeModulePublicationKey(req.params.module);
   if (!module) {
@@ -50,7 +141,7 @@ router.get("/admin/module-reviews/:module", requireModerator, async (req, res): 
 
 router.post(
   "/admin/module-reviews/:module/:entityTable/:entityId/reject",
-  requireModerator,
+  requireAdmin,
   async (req, res): Promise<void> => {
     const module = normalizeModulePublicationKey(req.params.module);
     if (!module) {
@@ -70,6 +161,40 @@ router.post(
       entityId,
       reason,
       rejectedBy: req.userId!,
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json({ ok: true, module, entityTable, entityId });
+  },
+);
+
+router.post(
+  "/admin/module-reviews/:module/:entityTable/:entityId/delete",
+  requireAdmin,
+  async (req, res): Promise<void> => {
+    const module = normalizeModulePublicationKey(req.params.module);
+    if (!module) {
+      res.status(400).json({ error: "Invalid module" });
+      return;
+    }
+    const entityTable = String(req.params.entityTable || "").trim().toLowerCase();
+    if (!isModuleCatalogItemTable(entityTable)) {
+      res.status(400).json({ error: "Only catalog items can be deleted here" });
+      return;
+    }
+    const entityId = Number(req.params.entityId);
+    const reason =
+      typeof req.body?.reason === "string" && req.body.reason.trim()
+        ? req.body.reason.trim()
+        : "Deleted by admin";
+
+    const result = await deleteModulePublicationEntity({
+      entityTable,
+      entityId,
+      reason,
+      deletedBy: req.userId!,
     });
     if (!result.ok) {
       res.status(result.status).json({ error: result.error });

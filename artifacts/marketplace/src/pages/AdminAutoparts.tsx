@@ -3,8 +3,9 @@ import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
 import { Car, ChevronLeft } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
-import { isSuperAdminUser } from "@/lib/adminCountryAccess";
+import { isAdminUser, isSuperAdminUser } from "@/lib/adminCountryAccess";
 import ModulePublicationReviewCounters from "@/components/admin/ModulePublicationReviewCounters";
+import AdminModuleModelsPanel from "@/components/admin/AdminModuleModelsPanel";
 import {
   decideAutopartsReport,
   decideAutopartsStore,
@@ -16,12 +17,14 @@ import {
   type AutopartsStore,
 } from "@/lib/autopartsApi";
 
-type Tab = "stats" | "applications" | "reports" | "audit";
+type Tab = "stats" | "applications" | "models" | "reports" | "audit";
 
 export default function AdminAutoparts() {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const [tab, setTab] = useState<Tab>("applications");
+  const isSa = isSuperAdminUser(user as any);
+  const canAdmin = isAdminUser(user as any);
+  const [tab, setTab] = useState<Tab>("models");
   const [overview, setOverview] = useState<AutopartsAdminOverview | null>(null);
   const [stores, setStores] = useState<AutopartsStore[]>([]);
   const [reports, setReports] = useState<unknown[]>([]);
@@ -32,6 +35,10 @@ export default function AdminAutoparts() {
   const [statusFilter, setStatusFilter] = useState("submitted");
 
   const load = useCallback(async () => {
+    if (!isSa) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -50,11 +57,11 @@ export default function AdminAutoparts() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, [statusFilter, isSa]);
 
   useEffect(() => {
-    if (isSuperAdminUser(user as any)) void load();
-  }, [user, load]);
+    if (canAdmin) void load();
+  }, [canAdmin, load]);
 
   async function decide(id: number, decision: string) {
     const notes =
@@ -87,13 +94,25 @@ export default function AdminAutoparts() {
     }
   }
 
-  if (!isSuperAdminUser(user as any)) {
+  if (!canAdmin) {
     return (
       <div className="mx-auto max-w-lg p-6">
-        <p className="text-sm text-muted-foreground">Super Admin access required.</p>
+        <p className="text-sm text-muted-foreground">Admin access required.</p>
       </div>
     );
   }
+
+  const tabs: Array<{ id: Tab; label: string }> = [
+    { id: "models", label: t("autoparts.models", { defaultValue: "Models" }) },
+    ...(isSa
+      ? [
+          { id: "applications" as const, label: t("autoparts.applications", { defaultValue: "Applications" }) },
+          { id: "stats" as const, label: t("autoparts.stats", { defaultValue: "Stats" }) },
+          { id: "reports" as const, label: t("autoparts.reports", { defaultValue: "Reports" }) },
+          { id: "audit" as const, label: t("autoparts.audit", { defaultValue: "Audit" }) },
+        ]
+      : []),
+  ];
 
   return (
     <div className="mx-auto max-w-3xl px-4 pb-10 pt-4" data-testid="admin-autoparts-page">
@@ -114,32 +133,29 @@ export default function AdminAutoparts() {
       <ModulePublicationReviewCounters module="autoparts" />
 
       <div className="mt-4 flex gap-1 overflow-x-auto">
-        {(
-          [
-            ["applications", t("autoparts.applications", { defaultValue: "Applications" })],
-            ["stats", t("autoparts.stats", { defaultValue: "Stats" })],
-            ["reports", t("autoparts.reports", { defaultValue: "Reports" })],
-            ["audit", t("autoparts.audit", { defaultValue: "Audit" })],
-          ] as const
-        ).map(([id, label]) => (
+        {tabs.map((tabItem) => (
           <button
-            key={id}
+            key={tabItem.id}
             type="button"
-            onClick={() => setTab(id)}
+            onClick={() => setTab(tabItem.id)}
             className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold ${
-              tab === id
+              tab === tabItem.id
                 ? "bg-[hsl(152,45%,38%)] text-white"
                 : "border border-[hsl(152,20%,88%)] bg-white"
             }`}
           >
-            {label}
+            {tabItem.label}
           </button>
         ))}
       </div>
 
       {error && <p className="mt-3 text-sm font-semibold text-[hsl(0,55%,40%)]">{error}</p>}
 
-      {loading ? (
+      {tab === "models" ? (
+        <div className="mt-4">
+          <AdminModuleModelsPanel module="autoparts" itemLabel="listings" />
+        </div>
+      ) : loading ? (
         <p className="mt-6 text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
       ) : (
         <div className="mt-4 space-y-3">

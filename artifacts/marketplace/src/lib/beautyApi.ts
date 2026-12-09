@@ -67,6 +67,12 @@ export type BeautyService = {
   cancellationPolicy?: string;
   status: string;
   sortOrder?: number;
+  reviewStatus?: string | null;
+  reviewSubmittedAt?: string | null;
+  autoApproveAt?: string | null;
+  rejectionReason?: string | null;
+  rejectedAt?: string | null;
+  rejectedBy?: number | null;
 };
 
 export type BeautyProfessional = {
@@ -993,6 +999,63 @@ export async function fetchBeautyAdminAudit(businessId?: number): Promise<unknow
   const res = await fetch(`/api/beauty/admin/audit${qs}`, { headers: authHeaders() });
   const data = await parseJson<{ logs?: unknown[] }>(res, "Failed to load audit");
   return data.logs ?? [];
+}
+
+export async function fetchBeautyAdminServices(reviewStatus?: string): Promise<BeautyService[]> {
+  const qs = reviewStatus ? `?reviewStatus=${encodeURIComponent(reviewStatus)}` : "";
+  const res = await fetch(`/api/beauty/admin/services${qs}`, { headers: authHeaders() });
+  const data = await parseJson<{ services?: BeautyService[] }>(res, "Failed to load models");
+  return data.services ?? [];
+}
+
+export async function rejectBeautyAdminService(
+  id: number,
+  body: { reason: string },
+): Promise<BeautyService | null> {
+  const res = await fetch(`/api/beauty/admin/services/${id}/reject`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await parseJson<{ service?: BeautyService | null }>(res, "Reject failed");
+  return data.service ?? null;
+}
+
+export async function deleteBeautyAdminService(
+  id: number,
+  body?: { reason?: string },
+): Promise<BeautyService | null> {
+  const res = await fetch(`/api/beauty/admin/services/${id}/delete`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body || {}),
+  });
+  const data = await parseJson<{ service?: BeautyService | null }>(res, "Delete failed");
+  return data.service ?? null;
+}
+
+export async function rejectAllBeautyAdminServices(body: {
+  reason: string;
+  scope?: "all" | "under_review";
+}): Promise<{ rejected: number; attempted: number }> {
+  const res = await fetch("/api/beauty/admin/services/reject-all", {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  return parseJson(res, "Reject all failed");
+}
+
+export async function deleteAllBeautyAdminServices(body?: {
+  reason?: string;
+  scope?: "all" | "rejected";
+}): Promise<{ deleted: number; attempted: number }> {
+  const res = await fetch("/api/beauty/admin/services/delete-all", {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body || { scope: "all" }),
+  });
+  return parseJson(res, "Delete all failed");
 }
 
 /* ─── Identity verification ─────────────────────────────────────────────── */

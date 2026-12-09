@@ -94,9 +94,9 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     items: [
       { titleKey: "adminNav.restaurants", href: "/admin/restaurants", icon: UtensilsCrossed, hideFromModerator: true },
       { titleKey: "adminNav.beauty", href: "/admin/beauty", icon: Scissors },
-      { titleKey: "adminNav.services", href: "/admin/services", icon: Wrench, superAdminOnly: true },
+      { titleKey: "adminNav.services", href: "/admin/services", icon: Wrench, hideFromModerator: true },
       { titleKey: "adminNav.servicesLive", href: "/admin/services/live", icon: Activity },
-      { titleKey: "adminNav.autoparts", href: "/admin/autoparts", icon: Car, superAdminOnly: true },
+      { titleKey: "adminNav.autoparts", href: "/admin/autoparts", icon: Car, hideFromModerator: true },
       { titleKey: "adminNav.wholesale", href: "/admin/wholesale", icon: Boxes, hideFromModerator: true },
       { titleKey: "adminNav.aiControl", href: "/admin/ai", icon: Brain, superAdminOnly: true },
     ],

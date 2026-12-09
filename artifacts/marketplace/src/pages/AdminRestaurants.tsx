@@ -3,8 +3,9 @@ import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
 import { BadgeCheck, Ban, ChevronLeft, UtensilsCrossed } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
-import { isSuperAdminUser } from "@/lib/adminCountryAccess";
+import { isAdminUser, isSuperAdminUser } from "@/lib/adminCountryAccess";
 import ModulePublicationReviewCounters from "@/components/admin/ModulePublicationReviewCounters";
+import AdminModuleModelsPanel from "@/components/admin/AdminModuleModelsPanel";
 
 type PendingIdv = {
   id: number;
@@ -43,6 +44,9 @@ function authHeaders(): HeadersInit {
 export default function AdminRestaurants() {
   const { t } = useTranslation();
   const { user } = useAuth();
+  const isSa = isSuperAdminUser(user as any);
+  const canAdmin = isAdminUser(user as any);
+  const [tab, setTab] = useState<"models" | "ops">("models");
   const [pending, setPending] = useState<PendingIdv[]>([]);
   const [restaurants, setRestaurants] = useState<RestaurantRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,6 +54,10 @@ export default function AdminRestaurants() {
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    if (!isSa) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -67,11 +75,11 @@ export default function AdminRestaurants() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isSa]);
 
   useEffect(() => {
-    if (isSuperAdminUser(user as any)) void load();
-  }, [user, load]);
+    if (canAdmin) void load();
+  }, [canAdmin, load]);
 
   async function decide(idvId: number, decision: "verified" | "rejected", reason?: string) {
     setBusy(`idv-${idvId}`);
@@ -131,10 +139,10 @@ export default function AdminRestaurants() {
     }
   }
 
-  if (!isSuperAdminUser(user as any)) {
+  if (!canAdmin) {
     return (
       <div className="mx-auto max-w-lg p-6">
-        <p className="text-sm text-muted-foreground">Super Admin access required.</p>
+        <p className="text-sm text-muted-foreground">Admin access required.</p>
       </div>
     );
   }
@@ -153,19 +161,49 @@ export default function AdminRestaurants() {
       </p>
       <ModulePublicationReviewCounters module="restaurant" />
       <div className="mt-3 flex flex-wrap gap-2">
-        <Link
-          href="/admin/restaurants/countries"
-          className="rounded-full bg-[hsl(152,55%,28%)] px-3 py-1.5 text-xs font-bold text-white"
+        <button
+          type="button"
+          onClick={() => setTab("models")}
+          className={`rounded-full px-3 py-1.5 text-xs font-bold ${
+            tab === "models"
+              ? "bg-[hsl(152,55%,28%)] text-white"
+              : "border border-[hsl(152,40%,80%)] bg-white text-[hsl(152,55%,22%)]"
+          }`}
         >
-          Country Availability
-        </Link>
+          Models
+        </button>
+        {isSa ? (
+          <button
+            type="button"
+            onClick={() => setTab("ops")}
+            className={`rounded-full px-3 py-1.5 text-xs font-bold ${
+              tab === "ops"
+                ? "bg-[hsl(152,55%,28%)] text-white"
+                : "border border-[hsl(152,40%,80%)] bg-white text-[hsl(152,55%,22%)]"
+            }`}
+          >
+            Identity & apps
+          </button>
+        ) : null}
+        {isSa ? (
+          <Link
+            href="/admin/restaurants/countries"
+            className="rounded-full bg-[hsl(152,55%,28%)] px-3 py-1.5 text-xs font-bold text-white"
+          >
+            Country Availability
+          </Link>
+        ) : null}
       </div>
       <p className="mt-2 rounded-xl border border-[hsl(152,40%,80%)] bg-[hsl(152,45%,96%)] px-3 py-2 text-xs text-[hsl(152,55%,22%)]">
         Free launch: no commission. Documents are private — open via authorized short-lived links only. US/CA disabled by default; Haiti pending regulatory approval.
       </p>
 
       {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
-      {loading ? (
+      {tab === "models" ? (
+        <div className="mt-4">
+          <AdminModuleModelsPanel module="restaurant" itemLabel="dishes" />
+        </div>
+      ) : loading ? (
         <p className="mt-6 text-sm text-muted-foreground">Loading…</p>
       ) : (
         <>

@@ -336,6 +336,13 @@ main {
        fallback (see index.html bootstrap). Never add a third floor (the old
        8px min stacked with a heuristic --sat and inflated the green header). */
     padding-top: max(env(safe-area-inset-top, 0px), var(--sat, 0px)) !important;
+    transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+  }
+
+  /* Home scrolled chrome — Alibaba density: one compact white sticky strip */
+  .mobile-app-header[data-home-scrolled="true"] {
+    background: #fff !important;
+    border-color: #f0f0f0 !important;
   }
 
   .mobile-app-header-row {

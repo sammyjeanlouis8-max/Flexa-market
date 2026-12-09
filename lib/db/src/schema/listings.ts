@@ -195,6 +195,8 @@ export const boostsTable = pgTable("boosts", {
   adFormat: text("ad_format").default("video"),
   adTitle: text("ad_title"),
   adDescription: text("ad_description"),
+  /** Per-campaign promo video (Wasabi canonical). Prefer over listing.boost_video_url. */
+  videoUrl: text("video_url"),
   startsAt: timestamp("starts_at", { withTimezone: true }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

@@ -3026,11 +3026,13 @@ router.get("/admin/boosts", requireAdmin, async (req, res): Promise<void> => {
       paymentRef:    boostsTable.paymentRef,
       expiresAt:     boostsTable.expiresAt,
       createdAt:     boostsTable.createdAt,
+      campaignVideoUrl: (boostsTable as any).videoUrl,
       listingId:     listingsTable.id,
       listingTitle:  listingsTable.title,
       listingImage:  listingsTable.images,
       listingCountry: listingsTable.country,
       listingPrice:  listingsTable.price,
+      listingBoostVideoUrl: listingsTable.boostVideoUrl,
       isBoosted:     listingsTable.isBoosted,
       sellerId:      usersTable.id,
       sellerName:    usersTable.name,
@@ -3053,13 +3055,77 @@ router.get("/admin/boosts", requireAdmin, async (req, res): Promise<void> => {
   if (payMethod && payMethod !== "all") filtered = filtered.filter(r => r.paymentMethod === payMethod);
   if (status   && status   !== "all") filtered = filtered.filter(r => r.paymentStatus  === status);
 
-  res.json(filtered.map(r => ({
-    ...r,
-    expiresAt: r.expiresAt.toISOString(),
-    createdAt: r.createdAt.toISOString(),
-    isExpired: r.expiresAt < new Date(),
-    listingImage: (r.listingImage as string[])?.[0] ?? null,
-  })));
+  const { resolveAdminBoostVideoListFields } = await import("../lib/adminBoostVideo");
+  const shaped = await Promise.all(filtered.map(async (r) => {
+    const video = await resolveAdminBoostVideoListFields({
+      boostId: r.id,
+      boostVideoUrl: (r as any).campaignVideoUrl,
+      listingBoostVideoUrl: r.listingBoostVideoUrl,
+      listingImage: r.listingImage as string[],
+      adminUserId: req.userId!,
+    });
+    const { listingBoostVideoUrl: _lbv, campaignVideoUrl: _cv, ...rest } = r as any;
+    return {
+      ...rest,
+      expiresAt: r.expiresAt.toISOString(),
+      createdAt: r.createdAt.toISOString(),
+      isExpired: r.expiresAt < new Date(),
+      listingImage: (r.listingImage as string[])?.[0] ?? null,
+      hasVideo: video.hasVideo,
+      boostVideoUrl: video.boostVideoUrl,
+      posterUrl: video.posterUrl ?? ((r.listingImage as string[])?.[0] ?? null),
+      videoSource: video.videoSource,
+      title: r.listingTitle,
+    };
+  }));
+
+  res.json(shaped);
+});
+
+/**
+ * Admin-only campaign video playback URL.
+ * Does not change moderation status, impressions, videoViews, or seller budget.
+ * Allows viewing videos still under media review. Refreshes private asset proof.
+ */
+router.get("/admin/boosts/:boostId/video", requireAdmin, async (req, res): Promise<void> => {
+  const boostId = parseInt(routeParam(req.params.boostId), 10);
+  const { resolveAdminBoostVideo } = await import("../lib/adminBoostVideo");
+  const result = await resolveAdminBoostVideo({
+    boostId,
+    adminUserId: req.userId!,
+  });
+  if (!result.ok) {
+    const status = result.code === "NOT_FOUND" ? 404 : result.code === "FORBIDDEN" ? 403 : 404;
+    res.status(status).json({ error: result.error, code: result.code });
+    return;
+  }
+
+  // Country scope for non–super-admins
+  const [listing] = await db
+    .select({ country: listingsTable.country })
+    .from(listingsTable)
+    .where(eq(listingsTable.id, result.listingId))
+    .limit(1);
+  if (listing) {
+    const scopeErr = assertListingInScope(req.user!, { country: listing.country } as any);
+    if (scopeErr) {
+      res.status(403).json({ error: scopeErr, code: "FORBIDDEN" });
+      return;
+    }
+  }
+
+  res.json({
+    boostId: result.boostId,
+    listingId: result.listingId,
+    playUrl: result.playUrl,
+    posterUrl: result.posterUrl,
+    mediaReviewStatus: result.mediaReviewStatus,
+    source: result.source,
+    // Explicit: admin preview is not monetized delivery.
+    countsAsImpression: false,
+    countsAsVideoView: false,
+    usesSellerBudget: false,
+  });
 });
 
 // ─── Boost Control ────────────────────────────────────────────────────────────
@@ -3203,6 +3269,7 @@ router.post("/admin/listings/:id/boost", requireAdmin, async (req, res): Promise
     audienceGender: audGender,
     objective: audObjective,
     audienceType: audAudienceType,
+    videoUrl,
   });
 
   await log(req.userId!, "boost_listing", "listing", id,

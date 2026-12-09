@@ -3252,6 +3252,9 @@ export default {
     listingsPhotoRetry: "Intentar de nuevo",
     listingsPrevPhoto: "Anterior",
     listingsNextPhoto: "Siguiente",
+    promoWatchVideo: "Ver video",
+    promoVideoUnavailable: "Video no disponible",
+    promoVideoRetry: "Intentar de nuevo",
     tabAppeals: "Apelaciones",
   },
 

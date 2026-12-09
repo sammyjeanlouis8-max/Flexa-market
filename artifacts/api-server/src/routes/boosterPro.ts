@@ -450,6 +450,7 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
         adFormat,
         adTitle,
         adDescription: adDescription || null,
+        videoUrl,
         startsAt,
         expiresAt,
       })
@@ -519,6 +520,7 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
         adFormat,
         adTitle,
         adDescription: adDescription || null,
+        videoUrl,
         startsAt,
         expiresAt,
       })

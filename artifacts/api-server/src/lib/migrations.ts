@@ -3151,6 +3151,10 @@ export async function runStartupMigrations(): Promise<void> {
     sql: `ALTER TABLE boosts ADD COLUMN IF NOT EXISTS starts_at timestamptz`,
   });
   migrations.push({
+    name: "boosts.video_url",
+    sql: `ALTER TABLE boosts ADD COLUMN IF NOT EXISTS video_url text`,
+  });
+  migrations.push({
     name: "boost_saved_audiences",
     sql: `
       CREATE TABLE IF NOT EXISTS boost_saved_audiences (

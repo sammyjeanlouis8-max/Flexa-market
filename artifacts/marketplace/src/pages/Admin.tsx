@@ -18,6 +18,7 @@ import AdminCardCancellations from "@/components/AdminCardCancellations";
 import AdminControlCenterDashboard from "@/components/admin/AdminControlCenterDashboard";
 import AdminModerationCenter from "@/components/admin/AdminModerationCenter";
 import AdminListingPhotoGallery from "@/components/admin/AdminListingPhotoGallery";
+import AdminPromoVideoWatch from "@/components/admin/AdminPromoVideoWatch";
 import {
   adminPathToTab,
   adminTabToPath,
@@ -4360,9 +4361,18 @@ export default function Admin() {
                           <td className="px-4 py-2.5">
                             <div className="flex items-center gap-2">
                               {r.listingImage && <img src={r.listingImage} className="h-8 w-8 rounded object-cover flex-shrink-0" alt="" />}
-                              <div>
+                              <div className="min-w-0">
                                 <Link href={`/listings/${r.listingId}`}><p className="font-medium hover:text-primary truncate max-w-[140px]">{r.listingTitle}</p></Link>
-                                <p className="text-[10px] text-muted-foreground">{r.listingCountry} · ${r.listingPrice}</p>
+                                <p className="text-[10px] text-muted-foreground">{r.listingCountry} · ${r.listingPrice} · #{r.id}</p>
+                                <div className="mt-1">
+                                  <AdminPromoVideoWatch
+                                    boostId={r.id}
+                                    hasVideo={!!(r.hasVideo || r.boostVideoUrl)}
+                                    playUrl={r.boostVideoUrl}
+                                    posterUrl={r.posterUrl || r.listingImage}
+                                    title={r.listingTitle}
+                                  />
+                                </div>
                               </div>
                             </div>
                           </td>

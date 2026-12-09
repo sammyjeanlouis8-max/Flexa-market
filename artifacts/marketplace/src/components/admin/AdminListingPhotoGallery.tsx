@@ -98,8 +98,12 @@ export default function AdminListingPhotoGallery({ listingId, images }: Props) {
           role="dialog"
           aria-modal="true"
           data-testid={`admin-listing-lightbox-${listingId}`}
+          onClick={() => setIndex(null)}
         >
-          <div className="relative w-full max-w-3xl">
+          <div
+            className="relative w-full max-w-3xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="mb-2 flex items-center justify-between text-white">
               <span className="text-sm font-bold">
                 {t("admin.listingsPhotoPosition", {
@@ -119,7 +123,13 @@ export default function AdminListingPhotoGallery({ listingId, images }: Props) {
             </div>
             <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl bg-black">
               {activeUri && !failed[activeUri] ? (
-                <img src={activeUri} alt="" className="max-h-full max-w-full object-contain" />
+                <img
+                  key={`${listingId}-lb-${active}-${activeUri.slice(-16)}`}
+                  src={activeUri}
+                  alt=""
+                  className="max-h-full max-w-full object-contain"
+                  onError={() => setFailed((f) => ({ ...f, [activeUri]: true }))}
+                />
               ) : (
                 <button
                   type="button"

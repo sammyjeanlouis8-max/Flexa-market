@@ -198,3 +198,50 @@ export async function recordHomeSearch(
     clearTimeout(timer);
   }
 }
+
+/** Best-effort boost impression — mirrors web Home /listings/:id/impression. */
+export async function recordListingBoostImpression(
+  listingId: number,
+  opts: FetchOpts = {},
+): Promise<void> {
+  try {
+    const headers = withNativeStoreHeaders({ Accept: "application/json" });
+    if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
+    await fetch(`${getApiBase()}/listings/${listingId}/impression`, {
+      method: "POST",
+      headers,
+      signal: opts.signal,
+    });
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Best-effort boost analytics event (impression / click / …). */
+export async function recordBoostAnalyticsEvent(
+  listingId: number,
+  type: string,
+  opts: FetchOpts & { source?: string; country?: string | null } = {},
+): Promise<void> {
+  try {
+    const headers = withNativeStoreHeaders({
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    });
+    if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
+    await fetch(`${getApiBase()}/boost-analytics/events`, {
+      method: "POST",
+      headers,
+      signal: opts.signal,
+      body: JSON.stringify({
+        listingId,
+        type,
+        source: opts.source ?? "home_hero",
+        device: "mobile",
+        country: opts.country ?? null,
+      }),
+    });
+  } catch {
+    /* ignore */
+  }
+}

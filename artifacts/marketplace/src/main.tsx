@@ -12,19 +12,43 @@ setAuthTokenGetter(getCurrentSessionToken);
 // ── Chunk-error auto-reload (Level 1) ────────────────────────────────────────
 // A removed Vite chunk needs a fresh document. Unrelated API/media load errors
 // must never restart an installed Android WebView.
+//
+// After DigitalOcean deploys, Safari often keeps a live SPA that still points
+// at deleted /assets/*.js hashes. `location.reload()` can restore from bfcache
+// and leave the user on the orange "Try again" screen (My Videos / Settings).
 const CHUNK_RELOAD_KEY = "fm_chunk_reload";
+const CHUNK_BUST_PARAM = "_fm";
 let chunkReloadPending = false;
+
+/** Drop the one-shot cache-bust query after a successful hard recovery. */
+(function stripChunkBustParam() {
+  try {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has(CHUNK_BUST_PARAM)) return;
+    url.searchParams.delete(CHUNK_BUST_PARAM);
+    const next = `${url.pathname}${url.search}${url.hash}`;
+    window.history.replaceState(null, "", next || "/");
+  } catch {
+    /* ignore */
+  }
+})();
+
+function hardNavigateFreshDocument(): void {
+  const url = new URL(window.location.href);
+  url.searchParams.set(CHUNK_BUST_PARAM, String(Date.now()));
+  // replace() bypasses Safari bfcache for the failed document.
+  window.location.replace(url.toString());
+}
+
 function autoReloadOnceForChunk(): boolean {
   if (chunkReloadPending) return true;
   try {
     const previous = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || 0);
-    if (Date.now() - previous < 60_000) return false;
+    // Short guard: allow another recovery after ~15s if bfcache won the first try.
+    if (Date.now() - previous < 15_000) return false;
     sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
     chunkReloadPending = true;
-    // index.html is served no-store and hashed assets are immutable. Cache
-    // Storage has no fetch handler here, so deleting every cache adds delay
-    // without helping this navigation recover.
-    setTimeout(() => location.reload(), 0);
+    setTimeout(() => hardNavigateFreshDocument(), 0);
     return true;
   } catch {
     // Without a persistent guard, auto-reloading could loop indefinitely.
@@ -158,13 +182,11 @@ class GlobalErrorBoundary extends Component<{ children: ReactNode }, EBState> {
 
   private handleManualRetry = () => {
     // Clear all one-shot flags so the next auto-reload can fire if needed,
-    // then do a full hard reload to get fresh chunks from the server.
+    // then hard-navigate (not bfcache reload) for a fresh index + chunks.
     try {
       sessionStorage.removeItem(CHUNK_RELOAD_KEY);
     } catch {}
-    // Full page reload — re-fetches index.html and all chunks fresh from the
-    // server, which resolves stale-cache and circular-chunk issues.
-    window.location.reload();
+    hardNavigateFreshDocument();
   };
 
   render() {

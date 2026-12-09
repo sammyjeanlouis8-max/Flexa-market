@@ -21,16 +21,17 @@
 
 @media (max-width: 767px) {
   .fm-home-alibaba {
-    --fm-home-gap: 6px;
+    --fm-home-gap: 3px;
     --fm-home-pad-x: 10px;
   }
 
+  /* Price-only Alibaba density: 3px gutters + 3:4 media */
   .home-product-grid {
-    gap: var(--fm-home-gap) !important;
+    gap: 3px !important;
   }
 
   .home-product-grid .listing-card-media {
-    aspect-ratio: 1 / 1;
+    aspect-ratio: 3 / 4;
   }
   .home-product-grid .listing-card-info {
     padding: 6px;
@@ -54,9 +55,9 @@
     flex-shrink: 0;
   }
 
-  /* Promo video tiles match product media cells (square, same grid). */
+  /* Promo video tiles stay square; product tiles use 3:4 above. */
   .home-promo-video-grid {
-    gap: var(--fm-home-gap) !important;
+    gap: 3px !important;
   }
   .home-promo-video-grid [data-home-promo-video-card="true"] {
     aspect-ratio: 1 / 1 !important;

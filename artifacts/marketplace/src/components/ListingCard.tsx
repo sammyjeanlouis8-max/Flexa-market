@@ -119,6 +119,7 @@ export default function ListingCard({
   previewFallbackImage,
   priority = false,
   showAddToCart = false,
+  priceOnly = false,
 }: {
   listing: Listing;
   compact?: boolean;
@@ -132,6 +133,7 @@ export default function ListingCard({
   priority?: boolean;
   /** Marketplace-style Add to Cart CTA (real cart only; no fake discounts). */
   showAddToCart?: boolean;
+  priceOnly?: boolean;
 }) {
   const [, setLocation] = useLocation();
   const { user } = useAuth();
@@ -213,12 +215,13 @@ export default function ListingCard({
           listing.isBoosted
             ? "border-amber-400 shadow-[0_0_0_1px_rgba(251,191,36,0.4),0_4px_20px_rgba(251,191,36,0.35)] hover:shadow-[0_0_0_1px_rgba(251,191,36,0.6),0_6px_28px_rgba(251,191,36,0.5)]"
             : "border-border hover:shadow-md",
-          compact && "text-sm"
+          compact && "text-sm",
+          priceOnly && "!rounded-none !border-0 !shadow-none !translate-y-0"
         )}
         data-testid={`card-listing-${listing.id}`}
       >
         {/* === IMAGE — single primary photo by default; mosaic opt-in only === */}
-        <div className={cn("listing-card-media relative overflow-hidden bg-muted aspect-square")}>
+        <div className={cn("listing-card-media relative overflow-hidden bg-muted", priceOnly ? "aspect-[3/4]" : "aspect-square")}>
           {validImages.length > 0 && !imageFailed ? (
             mosaicLayout && validImages.length > 1 ? (
               <div
@@ -362,7 +365,7 @@ export default function ListingCard({
           )}
 
           {/* Country flag — stronger backdrop for readability */}
-          {flag && (
+          {!priceOnly && flag && (
             <div className={cn(
               "absolute top-2 bg-black/60 backdrop-blur-sm rounded-full px-1.5 py-0.5 text-sm leading-none",
               showAddToCart ? "left-2" : "right-2",
@@ -372,7 +375,7 @@ export default function ListingCard({
           )}
 
           {/* Near You / distance badge */}
-          {listing.nearYou && (
+          {!priceOnly && listing.nearYou && (
             <div className="absolute top-2 left-1/2 -translate-x-1/2 bg-emerald-500 text-white text-xs font-bold px-2 py-0.5 rounded-full flex items-center gap-1 shadow-md animate-pulse"
               style={{ textShadow: "0 1px 3px rgba(0,0,0,0.5)" }}>
               <span className="h-1.5 w-1.5 rounded-full bg-white" />
@@ -381,14 +384,14 @@ export default function ListingCard({
           )}
 
           {/* Category icon — stronger backdrop */}
-          {listing.categoryIcon && !compact && (
+          {!priceOnly && listing.categoryIcon && !compact && (
             <div className="absolute bottom-2 left-2 bg-black/60 backdrop-blur-sm rounded-full px-1.5 py-0.5 text-sm leading-none">
               {listing.categoryIcon}
             </div>
           )}
 
           {/* Low-stock badge — bottom-left, only shown when no category icon or on compact */}
-          {listing.status !== "sold" && listing.stockQuantity != null && listing.stockQuantity <= 5 && (compact || !listing.categoryIcon) && (
+          {!priceOnly && listing.status !== "sold" && listing.stockQuantity != null && listing.stockQuantity <= 5 && (compact || !listing.categoryIcon) && (
             <div className={cn(
               "absolute bottom-2 left-2 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full shadow-md",
               listing.stockQuantity <= 2 ? "bg-red-500" : "bg-orange-500"
@@ -400,14 +403,14 @@ export default function ListingCard({
           )}
 
           {/* Photo count when multi-image listing (replaces busy mosaic collage) */}
-          {!mosaicLayout && validImages.length > 1 && (
+          {!priceOnly && !mosaicLayout && validImages.length > 1 && (
             <div className="absolute bottom-2 left-2 bg-black/65 backdrop-blur-sm text-white text-[10px] font-bold px-1.5 py-0.5 rounded-md tabular-nums">
               1/{validImages.length}
             </div>
           )}
 
           {/* Favorite/Like button — top-right for marketplace cards */}
-          {!preview && !isOwner && (
+          {!priceOnly && !preview && !isOwner && (
             <button
               type="button"
               onClick={handleLike}
@@ -431,6 +434,11 @@ export default function ListingCard({
         </div>
 
         {/* === INFO === */}
+        {priceOnly ? (
+          <div className="px-1.5 py-1 text-[15px] font-bold text-foreground tabular-nums break-words">
+            {formatPrice(listing.price, listing.country, listing.currency)}
+          </div>
+        ) : (
         <div className={cn("listing-card-info p-2.5", compact && "p-1.5")}>
           <p className={cn("listing-card-title text-foreground font-semibold line-clamp-2 leading-snug", compact ? "text-[11px]" : "text-xs sm:text-[13px]")}>
             {listing.title}
@@ -585,6 +593,7 @@ export default function ListingCard({
             </Button>
           )}
         </div>
+        )}
       </div>
   );
 
@@ -592,5 +601,5 @@ export default function ListingCard({
     return <div>{cardInner}</div>;
   }
 
-  return <Link href={`/listings/${listing.id}`}>{cardInner}</Link>;
+  return <Link href={`/listings/${listing.id}`} aria-label={listing.title}>{cardInner}</Link>;
 }

@@ -557,6 +557,7 @@ export default function HomeTab() {
           renderItem={({ item }) => (
             <ListingCard
               item={item}
+              priceOnly
               isFavorited={favoriteIds.has(item.id)}
               onFavoriteToggle={onToggleFavorite}
             />
@@ -832,7 +833,7 @@ const styles = StyleSheet.create({
   emptyCtaText: { color: "#fff", fontWeight: "800", fontSize: 14 },
   listContent: { paddingBottom: 8 },
   // Match web home Alibaba density: 3-col, gap 6, inset 10
-  gridRow: { paddingHorizontal: 10, gap: 6, marginBottom: 6 },
+  gridRow: { paddingHorizontal: 4, gap: 3, marginBottom: 3 },
   grid: {
     flexDirection: "row",
     flexWrap: "wrap",

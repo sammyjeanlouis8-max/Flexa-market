@@ -481,14 +481,16 @@ export default function HomeTab() {
 
   return (
     <View style={styles.root}>
-      <AppHeader />
-      <View style={styles.stickySearch} testID="home-sticky-search">
-        <SearchBar
-          value={query}
-          onChangeText={setQuery}
-          onSubmit={runSearch}
-          placeholder="Search products..."
-        />
+      <View style={styles.homeChrome} testID="home-sticky-chrome">
+        <AppHeader />
+        <View style={styles.stickySearch} testID="home-sticky-search">
+          <SearchBar
+            value={query}
+            onChangeText={setQuery}
+            onSubmit={runSearch}
+            placeholder="Search products..."
+          />
+        </View>
       </View>
       {loading && listings.length === 0 ? (
         <View style={styles.skeletons}>
@@ -502,6 +504,7 @@ export default function HomeTab() {
         </View>
       ) : (
         <FlatList
+          style={{ flex: 1, minHeight: 0 }}
           data={homeRows}
           keyExtractor={(item) => String(item.id)}
           numColumns={gridMetrics.columns}
@@ -588,6 +591,11 @@ export default function HomeTab() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#FFFFFF" },
+  homeChrome: {
+    flexShrink: 0,
+    backgroundColor: "#FFFFFF",
+    zIndex: 20,
+  },
   stickySearch: {
     paddingHorizontal: 12,
     paddingTop: 6,

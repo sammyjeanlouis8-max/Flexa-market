@@ -48,7 +48,7 @@ export default function WholesaleHelp() {
         <div className="mt-5 flex flex-wrap gap-2">
           <Link
             href="/wholesale"
-            className="rounded-xl bg-[hsl(152,55%,28%)] px-4 py-2.5 text-sm font-bold text-white"
+            className="rounded-xl bg-[#FF6A00] px-4 py-2.5 text-sm font-bold text-white"
           >
             {t("wholesale.helpBrowseCatalog", { defaultValue: "Browse catalog" })}
           </Link>

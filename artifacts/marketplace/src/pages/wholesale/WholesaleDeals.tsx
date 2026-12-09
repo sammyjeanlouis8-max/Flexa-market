@@ -9,9 +9,9 @@ import {
 } from "@/components/wholesale/WholesaleShell";
 
 const forestBtn =
-  "inline-flex h-11 items-center justify-center rounded-xl bg-[#105D33] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#0d4c29]";
+  "inline-flex h-11 items-center justify-center rounded-xl bg-[#FF6A00] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#E85F00]";
 const forestOutlineBtn =
-  "inline-flex h-11 items-center justify-center rounded-xl border border-[#105D33]/30 bg-white px-4 text-sm font-bold text-[#105D33] shadow-sm hover:bg-[#ECFDF5]";
+  "inline-flex h-11 items-center justify-center rounded-xl border border-[#FF6A00]/30 bg-white px-4 text-sm font-bold text-[#FF6A00] shadow-sm hover:bg-[#FFF4EC]";
 
 const STEPS = [
   {
@@ -77,8 +77,8 @@ export default function WholesaleDeals() {
 function DealsStepsPanel() {
   const { t } = useTranslation();
   return (
-    <div className="mt-6 rounded-2xl border border-[hsl(152,20%,88%)] bg-[#ECFDF5]/40 p-4 shadow-sm">
-      <p className="text-xs font-bold uppercase tracking-wide text-[#105D33]">
+    <div className="mt-6 rounded-2xl border border-[#FFE0C2] bg-[#FFF4EC]/40 p-4 shadow-sm">
+      <p className="text-xs font-bold uppercase tracking-wide text-[#FF6A00]">
         {t("wholesale.howDealsWork", { defaultValue: "How wholesale deals work" })}
       </p>
       <ol className="mt-3 space-y-3">
@@ -86,11 +86,11 @@ function DealsStepsPanel() {
           const Icon = step.icon;
           return (
             <li key={step.title} className="flex gap-3 rounded-xl bg-white/80 p-3 shadow-sm">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#146C43]">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FFF4EC] text-[#146C43]">
                 <Icon className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <p className="text-sm font-bold text-[hsl(152,65%,18%)]">
+                <p className="text-sm font-bold text-[#E85F00]">
                   <span className="mr-1.5 text-[#146C43]">{i + 1}.</span>
                   {step.title}
                 </p>

@@ -174,7 +174,8 @@ function Body({ id }: { id: number }) {
   function startEdit(s: ServicesOffering) {
     setEditingId(s.id);
     setName(s.name || "");
-    setPrice(String(s.price ?? (s.priceMinor ? s.priceMinor / 100 : "") || ""));
+    const editPrice = s.price ?? (s.priceMinor ? s.priceMinor / 100 : "");
+    setPrice(String(editPrice || ""));
     setDuration(String(s.durationMinutes || 60));
     setDescription(s.description || "");
     setPriceType((s.priceType as typeof priceType) || "fixed");

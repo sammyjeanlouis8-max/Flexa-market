@@ -1,0 +1,188 @@
+import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  deleteAllModuleCatalogItems,
+  deleteModuleCatalogItem,
+  fetchModuleCatalogItems,
+  rejectAllModuleCatalogItems,
+  rejectModuleCatalogItem,
+  type ModuleCatalogItem,
+  type ModulePublicationKey,
+} from "@/lib/modulePublicationReviewApi";
+
+type Props = {
+  module: ModulePublicationKey;
+  /** Optional label override for empty state / headings */
+  itemLabel?: string;
+};
+
+/**
+ * Shared Admin + Super Admin catalog models queue: list, reject, delete, bulk.
+ */
+export default function AdminModuleModelsPanel({ module, itemLabel = "models" }: Props) {
+  const { t } = useTranslation();
+  const [items, setItems] = useState<ModuleCatalogItem[]>([]);
+  const [filter, setFilter] = useState("under_review");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const rows = await fetchModuleCatalogItems(module, filter || undefined);
+      setItems(rows);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error");
+    } finally {
+      setLoading(false);
+    }
+  }, [module, filter]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function rejectOne(row: ModuleCatalogItem) {
+    const reason = window.prompt("Rejection reason (required):")?.trim();
+    if (!reason) return;
+    setBusy(`reject-${row.entityTable}-${row.entityId}`);
+    try {
+      await rejectModuleCatalogItem(module, row.entityTable, row.entityId, reason);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function deleteOne(row: ModuleCatalogItem) {
+    if (!window.confirm(`Delete ${itemLabel} #${row.entityId}?`)) return;
+    const reason = window.prompt("Delete reason (optional):")?.trim() || "Deleted by admin";
+    setBusy(`delete-${row.entityTable}-${row.entityId}`);
+    try {
+      await deleteModuleCatalogItem(module, row.entityTable, row.entityId, reason);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function rejectAll() {
+    const reason = window.prompt(`Reject ALL ${itemLabel} — reason (required):`)?.trim();
+    if (!reason) return;
+    if (!window.confirm(`Reject every under_review and approved ${itemLabel} in ${module}?`)) return;
+    setBusy("reject-all");
+    try {
+      const result = await rejectAllModuleCatalogItems(module, { reason, scope: "all" });
+      window.alert(`Rejected ${result.rejected} of ${result.attempted}.`);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function deleteAll() {
+    if (!window.confirm(`Delete ALL ${itemLabel} in ${module}?`)) return;
+    const reason = window.prompt("Delete-all reason (optional):")?.trim() || "Deleted by admin";
+    setBusy("delete-all");
+    try {
+      const result = await deleteAllModuleCatalogItems(module, { reason, scope: "all" });
+      window.alert(`Deleted ${result.deleted} of ${result.attempted}.`);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className="space-y-3" data-testid={`admin-${module}-models`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          className="rounded-lg border border-border px-2 py-1.5 text-sm"
+        >
+          <option value="">All</option>
+          <option value="under_review">Under review</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+        </select>
+        <button
+          type="button"
+          disabled={busy === "reject-all"}
+          onClick={() => void rejectAll()}
+          className="rounded-lg border border-[hsl(0,40%,80%)] px-2.5 py-1.5 text-[11px] font-bold text-[hsl(0,50%,40%)]"
+        >
+          {t("admin.rejectAll", { defaultValue: "Reject all" })}
+        </button>
+        <button
+          type="button"
+          disabled={busy === "delete-all"}
+          onClick={() => void deleteAll()}
+          className="rounded-lg bg-[hsl(0,55%,42%)] px-2.5 py-1.5 text-[11px] font-bold text-white"
+        >
+          {t("admin.deleteAll", { defaultValue: "Delete all" })}
+        </button>
+      </div>
+
+      {error ? (
+        <p className="text-sm font-semibold text-[hsl(0,55%,40%)]">{error}</p>
+      ) : null}
+
+      {loading ? (
+        <p className="text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
+      ) : items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No {itemLabel}.</p>
+      ) : (
+        items.map((row) => (
+          <article
+            key={`${row.entityTable}-${row.entityId}`}
+            className="rounded-xl border border-border bg-white p-3"
+          >
+            <p className="truncate text-sm font-bold">{row.title}</p>
+            <p className="text-xs text-muted-foreground">
+              #{row.entityId} · {row.entityTable.replace(/_/g, " ")}
+              {row.parentEntityId != null ? ` · parent ${row.parentEntityId}` : ""}
+              {" · "}
+              {row.status}
+              {row.country ? ` · ${row.country}` : ""}
+            </p>
+            {row.rejectionReason ? (
+              <p className="mt-1 text-[11px] text-[hsl(0,50%,40%)]">{row.rejectionReason}</p>
+            ) : null}
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                disabled={
+                  busy === `reject-${row.entityTable}-${row.entityId}` ||
+                  row.status === "rejected"
+                }
+                onClick={() => void rejectOne(row)}
+                className="rounded-lg border border-[hsl(0,40%,80%)] px-2 py-1 text-[11px] font-semibold text-[hsl(0,50%,40%)] disabled:opacity-40"
+              >
+                Reject
+              </button>
+              <button
+                type="button"
+                disabled={busy === `delete-${row.entityTable}-${row.entityId}`}
+                onClick={() => void deleteOne(row)}
+                className="rounded-lg bg-[hsl(0,55%,42%)] px-2 py-1 text-[11px] font-bold text-white disabled:opacity-40"
+              >
+                Delete
+              </button>
+            </div>
+          </article>
+        ))
+      )}
+    </div>
+  );
+}

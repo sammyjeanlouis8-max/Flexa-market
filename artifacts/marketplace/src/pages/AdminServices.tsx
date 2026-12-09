@@ -3,8 +3,9 @@ import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, Wrench } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
-import { isSuperAdminUser } from "@/lib/adminCountryAccess";
+import { isAdminUser, isSuperAdminUser } from "@/lib/adminCountryAccess";
 import ModulePublicationReviewCounters from "@/components/admin/ModulePublicationReviewCounters";
+import AdminModuleModelsPanel from "@/components/admin/AdminModuleModelsPanel";
 import {
   decideServicesBusiness,
   fetchServicesAdminBusinesses,
@@ -17,12 +18,14 @@ import {
   type ServicesCategory,
 } from "@/lib/servicesApi";
 
-type Tab = "stats" | "applications" | "categories" | "countries";
+type Tab = "stats" | "applications" | "models" | "categories" | "countries";
 
 export default function AdminServices() {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const [tab, setTab] = useState<Tab>("applications");
+  const isSa = isSuperAdminUser(user as any);
+  const canAdmin = isAdminUser(user as any);
+  const [tab, setTab] = useState<Tab>("models");
   const [overview, setOverview] = useState<ServicesAdminOverview | null>(null);
   const [businesses, setBusinesses] = useState<ServicesBusiness[]>([]);
   const [categories, setCategories] = useState<ServicesCategory[]>([]);
@@ -35,6 +38,10 @@ export default function AdminServices() {
   const [statusFilter, setStatusFilter] = useState("submitted");
 
   const load = useCallback(async () => {
+    if (!isSa) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -53,11 +60,11 @@ export default function AdminServices() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, [statusFilter, isSa]);
 
   useEffect(() => {
-    if (isSuperAdminUser(user as any)) void load();
-  }, [user, load]);
+    if (canAdmin) void load();
+  }, [canAdmin, load]);
 
   async function decide(id: number, decision: string) {
     const notes =
@@ -96,19 +103,24 @@ export default function AdminServices() {
     }
   }
 
-  if (!isSuperAdminUser(user as any)) {
+  if (!canAdmin) {
     return (
       <div className="mx-auto max-w-lg p-6">
-        <p className="text-sm text-muted-foreground">Super Admin access required.</p>
+        <p className="text-sm text-muted-foreground">Admin access required.</p>
       </div>
     );
   }
 
   const tabs: Array<{ id: Tab; label: string }> = [
-    { id: "applications", label: t("services.applications") },
-    { id: "stats", label: t("services.stats") },
-    { id: "categories", label: t("services.categories") },
-    { id: "countries", label: t("services.countries") },
+    { id: "models", label: t("services.models", { defaultValue: "Models" }) },
+    ...(isSa
+      ? [
+          { id: "applications" as const, label: t("services.applications") },
+          { id: "stats" as const, label: t("services.stats") },
+          { id: "categories" as const, label: t("services.categories") },
+          { id: "countries" as const, label: t("services.countries") },
+        ]
+      : []),
   ];
 
   return (
@@ -144,7 +156,11 @@ export default function AdminServices() {
         <p className="mt-3 text-sm font-semibold text-[hsl(0,55%,40%)]">{error}</p>
       )}
 
-      {loading ? (
+      {tab === "models" ? (
+        <div className="mt-4">
+          <AdminModuleModelsPanel module="services" itemLabel="offerings" />
+        </div>
+      ) : loading ? (
         <p className="mt-6 text-sm text-muted-foreground">{t("services.loading")}</p>
       ) : (
         <div className="mt-4 space-y-3">

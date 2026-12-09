@@ -598,3 +598,133 @@ export async function listModuleUnderReview(module: ModulePublicationKey, limit 
 
   return items.sort((a, b) => String(a.autoApproveAt || "").localeCompare(String(b.autoApproveAt || "")));
 }
+
+/**
+ * List catalog "models" (item entities) for admin reject/delete queues.
+ * reviewStatus filter: under_review | approved | rejected | "" (all non-deleted).
+ */
+export async function listModuleCatalogItems(
+  module: ModulePublicationKey,
+  opts?: { reviewStatus?: string; limit?: number },
+): Promise<ModuleReviewQueueItem[]> {
+  const limit = Math.min(300, Math.max(1, opts?.limit ?? 200));
+  const reviewStatus = String(opts?.reviewStatus || "").trim().toLowerCase();
+  const statusFilter = (reviewStatus === "under_review" || reviewStatus === "approved" || reviewStatus === "rejected")
+    ? reviewStatus
+    : null;
+  const items: ModuleReviewQueueItem[] = [];
+
+  if (module === "beauty") {
+    const rows = await db.select().from(beautyServicesTable)
+      .where(and(
+        sql`${beautyServicesTable.status} <> 'deleted'`,
+        ...(statusFilter ? [eq(beautyServicesTable.reviewStatus, statusFilter)] : []),
+      ))
+      .orderBy(sql`${beautyServicesTable.updatedAt} desc`)
+      .limit(limit);
+    for (const s of rows) {
+      items.push({
+        module, entityKind: "item", entityTable: "beauty_services", entityId: s.id,
+        parentEntityId: s.businessId, ownerId: null, country: null, title: s.name,
+        status: String((s as any).reviewStatus || s.status),
+        reviewSubmittedAt: iso((s as any).reviewSubmittedAt),
+        autoApproveAt: iso((s as any).autoApproveAt),
+        rejectionReason: (s as any).rejectionReason ?? null,
+        rejectedAt: iso((s as any).rejectedAt), rejectedBy: (s as any).rejectedBy ?? null,
+      });
+    }
+  } else if (module === "services") {
+    const rows = await db.select().from(servicesOfferingsTable)
+      .where(and(
+        sql`${servicesOfferingsTable.status} <> 'archived'`,
+        ...(statusFilter ? [eq(servicesOfferingsTable.reviewStatus, statusFilter)] : []),
+      ))
+      .orderBy(sql`${servicesOfferingsTable.updatedAt} desc`)
+      .limit(limit);
+    for (const s of rows) {
+      items.push({
+        module, entityKind: "item", entityTable: "services_offerings", entityId: s.id,
+        parentEntityId: s.businessId, ownerId: null, country: null, title: s.name,
+        status: String((s as any).reviewStatus || s.status),
+        reviewSubmittedAt: iso((s as any).reviewSubmittedAt),
+        autoApproveAt: iso((s as any).autoApproveAt),
+        rejectionReason: (s as any).rejectionReason ?? null,
+        rejectedAt: iso((s as any).rejectedAt), rejectedBy: (s as any).rejectedBy ?? null,
+      });
+    }
+  } else if (module === "restaurant") {
+    const dishes = await db.select().from(restaurantDishModelsTable)
+      .where(and(
+        eq(restaurantDishModelsTable.isDeleted, false),
+        ...(statusFilter ? [eq(restaurantDishModelsTable.reviewStatus, statusFilter)] : []),
+      ))
+      .orderBy(sql`${restaurantDishModelsTable.updatedAt} desc`)
+      .limit(limit);
+    for (const d of dishes) {
+      items.push({
+        module, entityKind: "item", entityTable: "restaurant_dish_models", entityId: d.id,
+        parentEntityId: d.restaurantId, ownerId: null, country: null, title: d.name,
+        status: String((d as any).reviewStatus || "unknown"),
+        reviewSubmittedAt: iso((d as any).reviewSubmittedAt),
+        autoApproveAt: iso((d as any).autoApproveAt),
+        rejectionReason: (d as any).rejectionReason ?? null,
+        rejectedAt: iso((d as any).rejectedAt), rejectedBy: (d as any).rejectedBy ?? null,
+      });
+    }
+    const daily = await db.select().from(restaurantDailyMenuItemsTable)
+      .where(statusFilter ? eq(restaurantDailyMenuItemsTable.reviewStatus, statusFilter) : sql`true`)
+      .orderBy(sql`${restaurantDailyMenuItemsTable.updatedAt} desc`)
+      .limit(limit);
+    for (const d of daily) {
+      items.push({
+        module, entityKind: "item", entityTable: "restaurant_daily_menu_items", entityId: d.id,
+        parentEntityId: d.restaurantId, ownerId: null, country: null, title: d.name,
+        status: String((d as any).reviewStatus || "unknown"),
+        reviewSubmittedAt: iso((d as any).reviewSubmittedAt),
+        autoApproveAt: iso((d as any).autoApproveAt),
+        rejectionReason: (d as any).rejectionReason ?? null,
+        rejectedAt: iso((d as any).rejectedAt), rejectedBy: (d as any).rejectedBy ?? null,
+      });
+    }
+  } else if (module === "autoparts") {
+    const rows = await db.select().from(autopartsListingsTable)
+      .where(and(
+        sql`${autopartsListingsTable.status} <> 'unpublished'`,
+        ...(statusFilter ? [eq(autopartsListingsTable.reviewStatus, statusFilter)] : []),
+      ))
+      .orderBy(sql`${autopartsListingsTable.updatedAt} desc`)
+      .limit(limit);
+    for (const l of rows) {
+      items.push({
+        module, entityKind: "item", entityTable: "autoparts_listings", entityId: l.id,
+        parentEntityId: l.storeId, ownerId: null, country: l.country, title: l.title,
+        status: String((l as any).reviewStatus || l.status),
+        reviewSubmittedAt: iso((l as any).reviewSubmittedAt),
+        autoApproveAt: iso((l as any).autoApproveAt),
+        rejectionReason: (l as any).rejectionReason ?? null,
+        rejectedAt: iso((l as any).rejectedAt), rejectedBy: (l as any).rejectedBy ?? null,
+      });
+    }
+  } else if (module === "wholesale") {
+    const rows = await db.select().from(wholesaleProductsTable)
+      .where(and(
+        sql`${wholesaleProductsTable.status} <> 'archived'`,
+        ...(statusFilter ? [eq(wholesaleProductsTable.reviewStatus, statusFilter)] : []),
+      ))
+      .orderBy(sql`${wholesaleProductsTable.updatedAt} desc`)
+      .limit(limit);
+    for (const p of rows) {
+      items.push({
+        module, entityKind: "item", entityTable: "wholesale_products", entityId: p.id,
+        parentEntityId: p.warehouseId, ownerId: p.sellerId, country: p.country, title: p.title,
+        status: String((p as any).reviewStatus || p.status),
+        reviewSubmittedAt: iso((p as any).reviewSubmittedAt),
+        autoApproveAt: iso((p as any).autoApproveAt),
+        rejectionReason: (p as any).rejectionReason ?? null,
+        rejectedAt: iso((p as any).rejectedAt), rejectedBy: (p as any).rejectedBy ?? null,
+      });
+    }
+  }
+
+  return items.slice(0, limit);
+}

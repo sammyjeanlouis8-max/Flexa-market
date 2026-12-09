@@ -321,6 +321,8 @@ export const EXTRA_EN: Record<string, string> = {
   listing_messageSeller: "Message seller",
   loading: "…",
   messageSeller: "Message Seller",
+  openingChat: "Opening chat…",
+  outOfStock: "Out of stock",
   nativeDoc_add: "Add document",
   nativeDoc_choose: "Choose document",
   nativePhoto_add: "Add Photo",

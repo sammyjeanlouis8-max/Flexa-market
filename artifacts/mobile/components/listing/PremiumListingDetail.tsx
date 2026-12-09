@@ -51,6 +51,7 @@ import { fetchSellerAnalytics, type SellerAnalytics } from "@/lib/sellerAnalytic
 import { fetchBoostAnalytics, type BoostAnalyticsSummary } from "@/lib/boostApi";
 import { blockUser, reportContent } from "@/lib/engagementApi";
 import { reportListing } from "@/lib/videosApi";
+import { isContactOnlyListing } from "@/lib/contactOnly";
 
 const THUMB_SIZE = 56;
 const THUMB_GAP = 8;
@@ -717,11 +718,17 @@ export default function PremiumListingDetail() {
     }
   };
 
+  const contactOnly = useMemo(
+    () => isContactOnlyListing(listing),
+    [listing],
+  );
+
   const canPurchase =
     !!listing &&
     !!listingId &&
     listing.sellerId &&
     !isOwnListing &&
+    !contactOnly &&
     !soldOut &&
     listing.status === "available";
 
@@ -1673,66 +1680,89 @@ export default function PremiumListingDetail() {
 
       {!isOwnListing && listing.status === "available" ? (
         <View style={[styles.purchaseBarWrap, { paddingBottom: Math.max(10, insets.bottom) }]} testID="pdp-purchase-bar">
-          <View style={styles.purchaseBar}>
+          {contactOnly ? (
             <Pressable
-              style={[styles.messageBtn, messageBusy && styles.btnDisabled]}
+              style={[styles.contactOnlyBtn, messageBusy && styles.btnDisabled]}
               onPress={() => void onMessageSeller()}
               disabled={messageBusy}
-              accessibilityLabel="Message seller"
-              testID="pdp-message-seller"
+              accessibilityRole="button"
+              accessibilityLabel={t("messageSeller")}
+              testID="button-contact-only-chat"
             >
-              <Feather name="message-circle" size={18} color={colors.flexaEmerald} />
+              <Feather name="message-circle" size={18} color="#FFFFFF" />
+              <Text style={styles.contactOnlyBtnText} numberOfLines={1}>
+                {messageBusy ? t("openingChat") : t("messageSeller")}
+              </Text>
             </Pressable>
-
-            <View style={styles.qtyBox} accessibilityLabel={`Quantity ${qty}`}>
-              <Pressable
-                style={[styles.qtyBtn, qty <= 1 && styles.qtyBtnDisabled]}
-                disabled={qty <= 1}
-                onPress={() => setQty((q) => Math.max(1, q - 1))}
-                accessibilityLabel="Decrease quantity"
-              >
-                <Text style={styles.qtyGlyph}>−</Text>
-              </Pressable>
-              <Text style={styles.qtyNum}>{qty}</Text>
-              <Pressable
-                style={[styles.qtyBtn, qty >= maxQty && styles.qtyBtnDisabled]}
-                disabled={qty >= maxQty || soldOut}
-                onPress={() => setQty((q) => Math.min(maxQty, q + 1))}
-                accessibilityLabel="Increase quantity"
-              >
-                <Text style={styles.qtyGlyph}>+</Text>
-              </Pressable>
+          ) : soldOut ? (
+            <View style={styles.oosBanner} testID="pdp-out-of-stock">
+              <Feather name="package" size={16} color="#B91C1C" />
+              <Text style={styles.oosBannerText}>{t("outOfStock") || "Out of stock"}</Text>
             </View>
+          ) : (
+            <>
+              <View style={styles.purchaseBar}>
+                <Pressable
+                  style={[styles.messageBtn, messageBusy && styles.btnDisabled]}
+                  onPress={() => void onMessageSeller()}
+                  disabled={messageBusy}
+                  accessibilityLabel="Message seller"
+                  testID="pdp-message-seller"
+                >
+                  <Feather name="message-circle" size={18} color={colors.flexaEmerald} />
+                </Pressable>
 
-            <Pressable
-              style={[styles.addCartBtn, inCart ? styles.addCartBtnInCart : null, soldOut && styles.btnDisabled]}
-              onPress={() => onAddToCart()}
-              disabled={soldOut || !canPurchase}
-              testID="pdp-add-to-cart"
-            >
-              <Feather name="shopping-cart" size={16} color="#FFFFFF" />
-              <Text style={styles.addCartText}>{inCart ? "In cart" : "Add to cart"}</Text>
-            </Pressable>
+                <View style={styles.qtyBox} accessibilityLabel={`Quantity ${qty}`}>
+                  <Pressable
+                    style={[styles.qtyBtn, qty <= 1 && styles.qtyBtnDisabled]}
+                    disabled={qty <= 1}
+                    onPress={() => setQty((q) => Math.max(1, q - 1))}
+                    accessibilityLabel="Decrease quantity"
+                  >
+                    <Text style={styles.qtyGlyph}>−</Text>
+                  </Pressable>
+                  <Text style={styles.qtyNum}>{qty}</Text>
+                  <Pressable
+                    style={[styles.qtyBtn, qty >= maxQty && styles.qtyBtnDisabled]}
+                    disabled={qty >= maxQty || soldOut}
+                    onPress={() => setQty((q) => Math.min(maxQty, q + 1))}
+                    accessibilityLabel="Increase quantity"
+                  >
+                    <Text style={styles.qtyGlyph}>+</Text>
+                  </Pressable>
+                </View>
 
-            <Pressable
-              style={[styles.buyNowBtn, soldOut && styles.btnDisabled]}
-              onPress={() => onBuyNow()}
-              disabled={soldOut || !canPurchase}
-              testID="pdp-buy-now"
-            >
-              <Text style={styles.buyNowText}>{t("market_buyNow") || "Buy now"}</Text>
-              <Text style={styles.buyNowPrice}>{lineTotalMoney}</Text>
-            </Pressable>
-          </View>
-          <Pressable
-            style={[styles.offerBtn, soldOut && styles.btnDisabled]}
-            onPress={() => onOpenOffer()}
-            disabled={soldOut}
-            testID="pdp-make-offer"
-          >
-            <Feather name="tag" size={16} color="#0F172A" />
-            <Text style={styles.offerBtnText}>{t("listingOffer") || t("market_makeOffer")}</Text>
-          </Pressable>
+                <Pressable
+                  style={[styles.addCartBtn, inCart ? styles.addCartBtnInCart : null, soldOut && styles.btnDisabled]}
+                  onPress={() => onAddToCart()}
+                  disabled={soldOut || !canPurchase}
+                  testID="pdp-add-to-cart"
+                >
+                  <Feather name="shopping-cart" size={16} color="#FFFFFF" />
+                  <Text style={styles.addCartText}>{inCart ? "In cart" : "Add to cart"}</Text>
+                </Pressable>
+
+                <Pressable
+                  style={[styles.buyNowBtn, soldOut && styles.btnDisabled]}
+                  onPress={() => onBuyNow()}
+                  disabled={soldOut || !canPurchase}
+                  testID="pdp-buy-now"
+                >
+                  <Text style={styles.buyNowText}>{t("market_buyNow") || "Buy now"}</Text>
+                  <Text style={styles.buyNowPrice}>{lineTotalMoney}</Text>
+                </Pressable>
+              </View>
+              <Pressable
+                style={[styles.offerBtn, soldOut && styles.btnDisabled]}
+                onPress={() => onOpenOffer()}
+                disabled={soldOut}
+                testID="pdp-make-offer"
+              >
+                <Feather name="tag" size={16} color="#0F172A" />
+                <Text style={styles.offerBtnText}>{t("listingOffer") || t("market_makeOffer")}</Text>
+              </Pressable>
+            </>
+          )}
         </View>
       ) : null}
 
@@ -2463,6 +2493,39 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+  },
+  contactOnlyBtn: {
+    height: 48,
+    minHeight: 48,
+    borderRadius: 999,
+    backgroundColor: colors.flexaGreen,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 16,
+  },
+  contactOnlyBtnText: {
+    color: "#FFFFFF",
+    fontWeight: "800",
+    fontSize: 15,
+  },
+  oosBanner: {
+    minHeight: 48,
+    borderRadius: 12,
+    backgroundColor: "#FEF2F2",
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 14,
+  },
+  oosBannerText: {
+    color: "#B91C1C",
+    fontWeight: "800",
+    fontSize: 14,
   },
   messageBtn: {
     width: 44,

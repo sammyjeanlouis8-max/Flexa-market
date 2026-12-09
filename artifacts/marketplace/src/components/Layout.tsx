@@ -1062,6 +1062,42 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
               </Link>
             )}
             {user && <NotificationsDropdown light={isMarketGreenHeader || isNavyAppHeader} />}
+            {/* Desktop quick access: Sell · Messages · Cart (eBay-style header shortcuts) */}
+            <Link
+              href="/sell"
+              className={cn(
+                "hidden md:inline-flex shrink-0 rounded-xl transition-colors items-center gap-1.5 p-2",
+                isMarketGreenHeader || isNavyAppHeader ? "text-white hover:bg-white/10" : "text-foreground hover:bg-muted",
+              )}
+              aria-label={t("nav.sell", { defaultValue: "Sell" })}
+              data-testid="header-sell-shortcut"
+              onMouseEnter={() => prefetchRoute("/sell")}
+            >
+              <Plus className="h-5 w-5 shrink-0" />
+              <span className="hidden xl:block text-[12px] font-semibold leading-tight">
+                {t("nav.sell", { defaultValue: "Sell" })}
+              </span>
+            </Link>
+            <Link
+              href="/messages"
+              className={cn(
+                "hidden md:inline-flex shrink-0 rounded-xl transition-colors items-center gap-1.5 p-2 relative",
+                isMarketGreenHeader || isNavyAppHeader ? "text-white hover:bg-white/10" : "text-foreground hover:bg-muted",
+              )}
+              aria-label={t("nav.messages", { defaultValue: "Messages" })}
+              data-testid="header-messages-shortcut"
+              onMouseEnter={() => prefetchRoute("/messages")}
+            >
+              <MessageCircle className="h-5 w-5 shrink-0" />
+              <span className="hidden xl:block text-[12px] font-semibold leading-tight">
+                {t("nav.messages", { defaultValue: "Messages" })}
+              </span>
+              {unread > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 bg-red-500 text-white text-[9px] font-black rounded-full flex items-center justify-center px-1 leading-none">
+                  {unread > 9 ? "9+" : unread}
+                </span>
+              )}
+            </Link>
             <CartIconButton light={isMarketGreenHeader || isNavyAppHeader} />
             <CommandPalette />
             <LanguageSwitcher className={cn("header-language-switcher shrink-0 hidden md:inline-flex", (isMarketGreenHeader || isNavyAppHeader) && "text-white")} />

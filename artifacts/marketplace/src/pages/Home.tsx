@@ -207,7 +207,7 @@ function VideoPromoSection({ countryFilter }: { countryFilter: string | null }) 
           {Array.from({ length: HOME_PROMO_VIDEO_CARD_LIMIT }).map((_, i) => (
             <Skeleton
               key={`promo-skel-${i}`}
-              className="min-h-[360px] w-full rounded-2xl md:min-h-[420px]"
+              className="aspect-[3/4] max-h-[220px] w-full rounded-2xl sm:max-h-[240px] md:max-h-[280px]"
               data-testid="home-promo-video-skeleton"
             />
           ))}
@@ -230,10 +230,11 @@ function VideoPromoSection({ countryFilter }: { countryFilter: string | null }) 
           <Link
             key={`promo-video-${v.id}`}
             href={`/videos?video=${v.id}`}
-            className="group relative block h-full min-h-[360px] w-full overflow-hidden rounded-2xl bg-black shadow-lg transition-transform duration-300 hover:scale-[1.015] active:scale-[0.98] md:min-h-[420px]"
+            className="group relative block aspect-[3/4] max-h-[220px] w-full overflow-hidden rounded-2xl bg-black shadow-lg transition-transform duration-300 hover:scale-[1.015] active:scale-[0.98] sm:max-h-[240px] md:max-h-[280px]"
             style={{ textDecoration: "none" }}
             data-testid={`button-promo-video-${v.id}`}
             data-home-promo-video-card="true"
+            data-home-promo-video-compact="true"
             data-promax-group="video_promo"
           >
             <PromoVideoPoster

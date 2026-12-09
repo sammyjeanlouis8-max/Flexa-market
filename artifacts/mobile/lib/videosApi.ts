@@ -98,11 +98,42 @@ function authHeaders(token?: string | null, json = false): Record<string, string
   return headers;
 }
 
+/** Cloudinary video → still poster when listing images are missing (mirrors API feed). */
+export function cloudinaryVideoPoster(videoUrl: string | null | undefined): string | null {
+  if (!videoUrl) return null;
+  if (!videoUrl.includes("res.cloudinary.com") || !videoUrl.includes("/video/upload/")) {
+    return null;
+  }
+  return videoUrl
+    .replace("/video/upload/", "/video/upload/so_0,w_360,h_640,c_fill,q_70/")
+    .replace(/\.(mp4|webm|mov|avi|mkv)(\?.*)?$/i, ".jpg");
+}
+
+/** Resolve home/feed poster: thumbnail → Cloudinary still → empty. */
+export function resolvePromoVideoPoster(video: {
+  thumbnailUrl?: string | null;
+  thumbnail?: string | null;
+  posterUrl?: string | null;
+  videoUrl?: string | null;
+}): string {
+  const direct =
+    resolveMediaUrl(video.thumbnailUrl || video.thumbnail || video.posterUrl) ||
+    video.thumbnailUrl ||
+    video.thumbnail ||
+    video.posterUrl ||
+    "";
+  if (direct) return direct;
+  const videoUrl = resolveMediaUrl(video.videoUrl) || video.videoUrl || "";
+  return cloudinaryVideoPoster(videoUrl) || "";
+}
+
 function normalizeVideo(raw: any): PromoVideo {
   const id = Number(raw.id);
   const videoUrl = resolveMediaUrl(raw.videoUrl || raw.boostVideoUrl) ?? raw.videoUrl ?? null;
   const thumb =
-    resolveMediaUrl(raw.thumbnailUrl || raw.thumbnail || raw.posterUrl || raw.images?.[0]) ?? null;
+    resolveMediaUrl(raw.thumbnailUrl || raw.thumbnail || raw.posterUrl || raw.images?.[0]) ??
+    cloudinaryVideoPoster(videoUrl) ??
+    null;
   return {
     id,
     listingId: raw.listingId != null ? Number(raw.listingId) : id,

@@ -38,9 +38,18 @@ test("home tab wires planBoosts carousel + AppState rotation", () => {
   assert.match(src, /placement: "home"/);
   assert.match(src, /homePromoVideos/);
   assert.match(src, /homePromoFillers/);
+  assert.match(src, /resolvePromoVideoPoster/);
+  assert.match(src, /imageOnly/);
   assert.match(src, /t\("videoPromo"\)/);
   assert.match(src, /testID="home-promo-videos"/);
   assert.match(src, /AppHeader/);
+});
+
+test("videosApi resolves Cloudinary poster when thumbnail missing", () => {
+  const src = read("lib/videosApi.ts");
+  assert.match(src, /export function resolvePromoVideoPoster/);
+  assert.match(src, /export function cloudinaryVideoPoster/);
+  assert.match(src, /so_0,w_360,h_640,c_fill,q_70/);
 });
 
 test("HomeProductCard keeps discrete Sponsored badge on boost tiles", () => {
@@ -73,6 +82,15 @@ test("i18n sponsored + shopNow + videoPromo for EN/FR/HT/ES", () => {
   assert.match(src, /videoPromo: "Video Promo"/);
   assert.match(src, /videoPromo: "Vidéo Promo"/);
   assert.match(src, /videoPromo: "Videyo Promo"/);
+  assert.match(src, /videoPromo: "Video Promocional"/);
+});
+
+test("HomeProductCard can fill promo cells without fixed width", () => {
+  const src = read("components/HomeProductCard.tsx");
+  assert.match(src, /width\?: number/);
+  assert.match(src, /imageOnly/);
+  assert.match(src, /cardFill/);
+  assert.match(src, /width: "100%/);
 });
 
 test("home boost interstitial requests videoOnly=1 while keeping country", () => {

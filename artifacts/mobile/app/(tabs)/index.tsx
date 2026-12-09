@@ -46,6 +46,7 @@ import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { planBoosts } from "@/lib/planBoosts";
 import {
   fetchVideosFeed,
+  resolvePromoVideoPoster,
   trackVideoImpression,
   type PromoVideo,
 } from "@/lib/videosApi";
@@ -109,11 +110,7 @@ function HomePromoVideoCell({
     return () => clearInterval(interval);
   }, [video.id, onImpressed, visibleMsRef]);
 
-  const posterUri =
-    resolveMediaUrl(video.thumbnailUrl) ||
-    video.thumbnailUrl ||
-    resolveMediaUrl(video.videoUrl) ||
-    "";
+  const posterUri = resolvePromoVideoPoster(video);
 
   return (
     <View ref={cellRef} style={promoStyles.cell} collapsable={false}>
@@ -122,12 +119,18 @@ function HomePromoVideoCell({
         accessibilityLabel={video.title || badgeLabel}
         onPress={onOpen}
       >
-        <Image
-          source={{ uri: posterUri || undefined }}
-          style={promoStyles.poster}
-          contentFit="cover"
-          cachePolicy="memory-disk"
-        />
+        {posterUri ? (
+          <Image
+            source={{ uri: posterUri }}
+            style={promoStyles.poster}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+          />
+        ) : (
+          <View style={[promoStyles.poster, promoStyles.posterFallback]}>
+            <Feather name="video" size={28} color="#FFFFFF" />
+          </View>
+        )}
         <View style={promoStyles.play} pointerEvents="none">
           <Feather name="play" size={22} color="#FFFFFF" />
         </View>
@@ -641,7 +644,7 @@ export default function HomeTab() {
                 imageUrl={resolveMediaUrl(item.images?.[0]) || ""}
                 formattedPrice={formatPrice(item)}
                 title={item.title}
-                width={gridMetrics.cardWidth}
+                imageOnly
                 sponsored={item.isBoosted === true}
                 onOpen={() =>
                   router.push({
@@ -649,6 +652,7 @@ export default function HomeTab() {
                     params: { id: String(item.id) },
                   })
                 }
+                testID={`promo-fill-${item.id}`}
               />
             </View>
           ))}
@@ -1061,6 +1065,10 @@ const promoStyles = StyleSheet.create({
     width: "100%",
     aspectRatio: 3 / 4,
     backgroundColor: "#111111",
+  },
+  posterFallback: {
+    alignItems: "center",
+    justifyContent: "center",
   },
   play: {
     position: "absolute",

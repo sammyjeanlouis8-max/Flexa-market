@@ -148,7 +148,7 @@ export default function BeautyCenterStaffScreen() {
           end={{ x: 1, y: 1 }}
           style={styles.hero}
         >
-          <Text style={styles.heroEyebrow}>{t("beauty_myModels") || t("beauty_staff")}</Text>
+          <Text style={styles.heroEyebrow}>{t("beauty_team") || t("beauty_staff") || "Team"}</Text>
           <Text style={styles.heroTitle}>{t("beauty_staff")}</Text>
           <Text style={styles.heroSub}>{t("beauty_staffManage")}</Text>
         </LinearGradient>

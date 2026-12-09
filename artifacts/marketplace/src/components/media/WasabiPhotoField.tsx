@@ -178,7 +178,7 @@ export function WasabiPhotoField({
           data-testid="wasabi-photo-upload"
         >
           <ImagePlus className="h-3.5 w-3.5" />
-          {desktopPicker ? "Choose files" : "Upload photo"}
+          {desktopPicker ? "Choose photo" : "Choose photo"}
         </button>
         {error && (
           <button

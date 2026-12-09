@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useParams } from "wouter";
+import { Link, useParams } from "wouter";
 import { useTranslation } from "react-i18next";
 import { BeautyPageGate } from "@/components/beauty/BeautyPageGate";
 import { BeautyEmpty, BeautyShell } from "@/components/beauty/BeautyShell";
 import { WasabiPhotoField } from "@/components/media/WasabiPhotoField";
-import { BARBERSHOP_CATEGORIES } from "@/lib/barbershopCategories";
+import {
+  resolveBeautyPrimarySlug,
+  stylesForPrimaryCategory,
+} from "@/lib/beautyServiceStylesCatalog";
 import {
   createBeautyService,
   fetchMyBeautyBusiness,
@@ -14,7 +17,7 @@ import {
 } from "@/lib/beautyApi";
 import { CenterNav } from "./CenterNav";
 
-const DRAFT_KEY = (id: number) => `flexa_beauty_service_draft_${id}_v2`;
+const DRAFT_KEY = (id: number) => `flexa_beauty_service_draft_${id}_v3`;
 
 export default function BeautyCenterServices() {
   const { businessId } = useParams<{ businessId: string }>();
@@ -32,8 +35,11 @@ function Body({ id }: { id: number }) {
   const formRef = useRef<HTMLDivElement | null>(null);
   const [services, setServices] = useState<BeautyService[]>([]);
   const [currency, setCurrency] = useState("USD");
+  const [primarySlug, setPrimarySlug] = useState("beauty-studio");
   const [loading, setLoading] = useState(true);
   const [mode, setMode] = useState<"service" | "model">("service");
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [baseServiceId, setBaseServiceId] = useState<number | null>(null);
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
   const [duration, setDuration] = useState("60");
@@ -46,11 +52,30 @@ function Body({ id }: { id: number }) {
   const [photos, setPhotos] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [okMsg, setOkMsg] = useState<string | null>(null);
 
-  const category = useMemo(
-    () => BARBERSHOP_CATEGORIES.find((c) => c.id === categoryId),
-    [categoryId],
+  const styleCategories = useMemo(
+    () => stylesForPrimaryCategory(primarySlug),
+    [primarySlug],
   );
+  const category = useMemo(
+    () => styleCategories.find((c) => c.id === categoryId),
+    [styleCategories, categoryId],
+  );
+
+  function clearForm() {
+    setEditingId(null);
+    setBaseServiceId(null);
+    setName("");
+    setPrice("");
+    setDuration("60");
+    setDescription("");
+    setCategoryId("");
+    setSubcategoryId("");
+    setServiceLocation("at_business");
+    setPhotos([]);
+    localStorage.removeItem(DRAFT_KEY(id));
+  }
 
   function load() {
     setLoading(true);
@@ -58,6 +83,12 @@ function Body({ id }: { id: number }) {
       .then((d) => {
         setServices(d.services ?? []);
         setCurrency(d.business?.currency || "USD");
+        const slugs = (d.business?.categories || [])
+          .map((c) => c.slug)
+          .filter(Boolean);
+        setPrimarySlug(
+          resolveBeautyPrimarySlug(d.business?.businessType, slugs),
+        );
       })
       .catch(() => setServices([]))
       .finally(() => setLoading(false));
@@ -91,6 +122,8 @@ function Body({ id }: { id: number }) {
         subcategoryId?: string;
         serviceLocation?: "at_business" | "at_customer" | "both";
         mode?: "service" | "model";
+        baseServiceId?: number | null;
+        editingId?: number | null;
       };
       if (parsed.name) setName(parsed.name);
       if (parsed.price) setPrice(parsed.price);
@@ -101,6 +134,8 @@ function Body({ id }: { id: number }) {
       if (parsed.subcategoryId) setSubcategoryId(parsed.subcategoryId);
       if (parsed.serviceLocation) setServiceLocation(parsed.serviceLocation);
       if (parsed.mode) setMode(parsed.mode);
+      if (parsed.baseServiceId != null) setBaseServiceId(parsed.baseServiceId);
+      if (parsed.editingId != null) setEditingId(parsed.editingId);
     } catch {
       /* ignore */
     }
@@ -121,6 +156,8 @@ function Body({ id }: { id: number }) {
             subcategoryId,
             serviceLocation,
             mode,
+            baseServiceId,
+            editingId,
           }),
         );
       } catch {
@@ -128,15 +165,75 @@ function Body({ id }: { id: number }) {
       }
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [id, name, price, duration, description, photos, categoryId, subcategoryId, serviceLocation, mode]);
+  }, [
+    id,
+    name,
+    price,
+    duration,
+    description,
+    photos,
+    categoryId,
+    subcategoryId,
+    serviceLocation,
+    mode,
+    baseServiceId,
+    editingId,
+  ]);
 
-  async function onAdd() {
+  function startEdit(s: BeautyService) {
+    setMode(s.imageUrl && s.categorySlug ? "model" : "service");
+    setEditingId(s.id);
+    setBaseServiceId(null);
+    setName(s.name || "");
+    setPrice(s.price != null ? String(s.price) : "");
+    setDuration(String(s.durationMinutes || 60));
+    setDescription(s.description || "");
+    setCategoryId(s.categorySlug || "");
+    setSubcategoryId(s.subcategorySlug || "");
+    setServiceLocation(
+      s.serviceLocation === "at_customer" || s.serviceLocation === "both"
+        ? s.serviceLocation
+        : "at_business",
+    );
+    const imgs = [
+      ...(s.imageUrl ? [s.imageUrl] : []),
+      ...((s.imageUrls || []).filter((u) => u && u !== s.imageUrl) as string[]),
+    ].slice(0, 6);
+    setPhotos(imgs);
+    setError(null);
+    setOkMsg(null);
+    window.setTimeout(() => {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 40);
+  }
+
+  function applyBaseService(svc: BeautyService) {
+    setBaseServiceId(svc.id);
+    setEditingId(null);
+    if (!name.trim()) setName(svc.name || "");
+    if (!price.trim() && svc.price != null) setPrice(String(svc.price));
+    if (svc.durationMinutes) setDuration(String(svc.durationMinutes));
+    if (svc.categorySlug) setCategoryId(String(svc.categorySlug));
+    if (svc.subcategorySlug) setSubcategoryId(String(svc.subcategorySlug));
+    if (
+      svc.serviceLocation === "at_customer"
+      || svc.serviceLocation === "both"
+      || svc.serviceLocation === "at_business"
+    ) {
+      setServiceLocation(svc.serviceLocation);
+    }
+    if (svc.description && !description.trim()) setDescription(svc.description);
+    if (!photos.length && svc.imageUrl) setPhotos([svc.imageUrl]);
+  }
+
+  async function onSave() {
     if (!name.trim()) {
       setError(t("beauty.nameRequired", { defaultValue: "Service name is required." }));
       return;
     }
     const imageUrl = photos[0];
-    if (!imageUrl) {
+    // Models and new publishes require a photo; existing services can edit price/duration without one.
+    if (!imageUrl && (mode === "model" || editingId == null)) {
       setError(
         t("beauty.serviceImageRequired", {
           defaultValue: "A service / model photo is required before publishing.",
@@ -159,36 +256,68 @@ function Body({ id }: { id: number }) {
     }
     setBusy(true);
     setError(null);
+    setOkMsg(null);
+    const payload: Record<string, unknown> = {
+      name: name.trim(),
+      priceMinor: Math.round(dollars * 100),
+      durationMinutes: Number(duration) || 60,
+      currency,
+      description: description.trim(),
+      categorySlug: categoryId || undefined,
+      subcategorySlug: subcategoryId || undefined,
+      serviceLocation,
+      acceptedPaymentModes: ["full", "deposit", "pay_at_location"] as string[],
+      depositRequired: true,
+      depositType: "percent",
+      depositMinor: 20,
+      status: "active" as const,
+    };
+    if (imageUrl) {
+      payload.imageUrl = imageUrl;
+      payload.imageUrls = photos.slice(0, 6);
+    }
     try {
-      await createBeautyService(id, {
-        name: name.trim(),
-        priceMinor: Math.round(dollars * 100),
-        durationMinutes: Number(duration) || 60,
-        currency,
-        description: description.trim(),
-        imageUrl,
-        imageUrls: photos.slice(0, 6),
-        categorySlug: categoryId || undefined,
-        subcategorySlug: subcategoryId || undefined,
-        serviceLocation,
-        acceptedPaymentModes: ["full", "deposit", "pay_at_location"],
-        depositRequired: true,
-        depositType: "percent",
-        depositMinor: 20,
-        status: "active",
-      });
-      setName("");
-      setPrice("");
-      setDuration("60");
-      setDescription("");
-      setCategoryId("");
-      setSubcategoryId("");
-      setServiceLocation("at_business");
-      setPhotos([]);
-      localStorage.removeItem(DRAFT_KEY(id));
+      if (editingId != null) {
+        await updateBeautyService(id, editingId, payload);
+        setOkMsg(
+          t("beauty.serviceUpdated", { defaultValue: "Service updated." }),
+        );
+        clearForm();
+      } else if (baseServiceId != null && mode === "model") {
+        await updateBeautyService(id, baseServiceId, payload);
+        setOkMsg(
+          t("beauty.modelLinked", {
+            defaultValue: "Model published on existing service.",
+          }),
+        );
+        clearForm();
+      } else {
+        const created = await createBeautyService(id, payload);
+        const wasFirstService = linkableServices.length === 0;
+        if (mode === "service" && wasFirstService) {
+          // First service created — return to model form with draft fields + new link.
+          setOkMsg(
+            t("beauty.firstServiceCreatedReturn", {
+              defaultValue:
+                "First service created. Continue as a model — name, photo, price and duration kept.",
+            }),
+          );
+          setMode("model");
+          setEditingId(null);
+          setBaseServiceId(created.id);
+          if (created.imageUrl && photos.length === 0) {
+            setPhotos([created.imageUrl]);
+          }
+        } else {
+          setOkMsg(
+            t("beauty.serviceCreated", { defaultValue: "Published successfully." }),
+          );
+          clearForm();
+        }
+      }
       load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create service");
+      setError(err instanceof Error ? err.message : "Could not save service");
     } finally {
       setBusy(false);
     }
@@ -206,9 +335,23 @@ function Body({ id }: { id: number }) {
     }
   }
 
+  const linkableServices = services.filter((s) => s.status !== "deleted");
+
   return (
     <div>
       <CenterNav businessId={id} />
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Link
+          href={`/beauty/center/${id}/calendar`}
+          className="rounded-lg border border-[hsl(350,20%,88%)] bg-white px-3 py-1.5 text-xs font-bold text-[hsl(350,45%,30%)]"
+          data-testid="beauty-owner-availability"
+        >
+          {t("beauty.editAvailability", { defaultValue: "Edit availability" })}
+        </Link>
+        <span className="text-[11px] text-muted-foreground">
+          {t("beauty.primaryCategory", { defaultValue: "Category" })}: {primarySlug}
+        </span>
+      </div>
       {loading ? (
         <p className="text-sm text-muted-foreground">{t("beauty.loading")}</p>
       ) : services.length === 0 ? (
@@ -233,16 +376,27 @@ function Body({ id }: { id: number }) {
                   <p className="truncate text-sm font-bold">{s.name}</p>
                   <p className="text-xs text-muted-foreground">
                     {formatBeautyPrice(s.price, s.currency)} · {s.durationMinutes} min · {s.status}
+                    {s.categorySlug ? ` · ${s.categorySlug}` : ""}
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => void toggleStatus(s)}
-                className="shrink-0 text-xs font-semibold text-[hsl(350,45%,40%)]"
-              >
-                {s.status === "active" ? "Deactivate" : "Activate"}
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => startEdit(s)}
+                  className="text-xs font-semibold text-[#087A36]"
+                  data-testid={`beauty-edit-service-${s.id}`}
+                >
+                  {t("buttons.edit", { defaultValue: "Edit" })}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void toggleStatus(s)}
+                  className="text-xs font-semibold text-[hsl(350,45%,40%)]"
+                >
+                  {s.status === "active" ? "Deactivate" : "Activate"}
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -250,13 +404,16 @@ function Body({ id }: { id: number }) {
 
       <div
         ref={formRef}
-        id="add-model"
+        id={mode === "model" ? "add-model" : "add-service"}
         className="mt-4 space-y-2 rounded-2xl border border-[hsl(350,20%,88%)] bg-white p-3"
       >
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => setMode("model")}
+            onClick={() => {
+              setMode("model");
+              setEditingId(null);
+            }}
             className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
               mode === "model"
                 ? "bg-[#087A36] text-white"
@@ -264,11 +421,16 @@ function Body({ id }: { id: number }) {
             }`}
             data-testid="beauty-mode-model"
           >
-            {t("beauty.addModel", { defaultValue: "Add Model" })}
+            {editingId != null && mode === "model"
+              ? t("beauty.editModel", { defaultValue: "Edit Model" })
+              : t("beauty.addModel", { defaultValue: "Add Model" })}
           </button>
           <button
             type="button"
-            onClick={() => setMode("service")}
+            onClick={() => {
+              setMode("service");
+              setBaseServiceId(null);
+            }}
             className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
               mode === "service"
                 ? "bg-[#087A36] text-white"
@@ -276,24 +438,78 @@ function Body({ id }: { id: number }) {
             }`}
             data-testid="beauty-mode-service"
           >
-            {t("beauty.addService", { defaultValue: "Add Service" })}
+            {editingId != null && mode === "service"
+              ? t("beauty.editService", { defaultValue: "Edit Service" })
+              : t("beauty.addService", { defaultValue: "Add Service" })}
           </button>
+          {(editingId != null || baseServiceId != null) && (
+            <button
+              type="button"
+              onClick={clearForm}
+              className="rounded-lg border border-[hsl(350,20%,88%)] px-3 py-1.5 text-xs font-bold text-muted-foreground"
+            >
+              {t("common.cancel", { defaultValue: "Cancel" })}
+            </button>
+          )}
         </div>
         <p className="text-sm font-extrabold">
-          {mode === "model"
-            ? t("beauty.addModel", { defaultValue: "Add Model" })
-            : t("beauty.addService")}
+          {editingId != null
+            ? t("beauty.editingService", { defaultValue: "Editing service" })
+            : mode === "model"
+              ? t("beauty.addModel", { defaultValue: "Add Model" })
+              : t("beauty.addService")}
         </p>
         <p className="text-xs text-muted-foreground">
           {mode === "model"
             ? t("beauty.addModelHint", {
                 defaultValue:
-                  "Publish a style (fade, braids…) with photo, price and duration. Clients can book from the photo.",
+                  "Publish a style with photo, price and duration. Link an existing service or create the first one.",
               })
             : t("beauty.addServiceHint", {
                 defaultValue: "Add a bookable service with photo, price and duration.",
               })}
         </p>
+
+        {mode === "model" && editingId == null && linkableServices.length > 0 ? (
+          <label className="block text-xs font-bold text-muted-foreground">
+            {t("beauty.linkExistingService", {
+              defaultValue: "Use existing service (no duplicate)",
+            })}
+            <select
+              value={baseServiceId ?? ""}
+              onChange={(e) => {
+                const next = e.target.value ? Number(e.target.value) : null;
+                if (!next) {
+                  setBaseServiceId(null);
+                  return;
+                }
+                const svc = linkableServices.find((s) => s.id === next);
+                if (svc) applyBaseService(svc);
+              }}
+              className="mt-1 w-full rounded-lg border border-[hsl(350,20%,88%)] px-3 py-2 text-sm font-medium text-foreground"
+              data-testid="beauty-link-existing-service"
+            >
+              <option value="">
+                {t("beauty.createNewService", { defaultValue: "Create new service" })}
+              </option>
+              {linkableServices.map((s) => (
+                <option key={s.id} value={s.id}>
+                  #{s.id} · {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+
+        {mode === "model" && editingId == null && linkableServices.length === 0 ? (
+          <p className="rounded-lg bg-[hsl(152,45%,94%)] px-3 py-2 text-xs font-semibold text-[#065F46]">
+            {t("beauty.firstServiceHint", {
+              defaultValue:
+                "No services yet — this will create your first service and keep name, photo, price and duration.",
+            })}
+          </p>
+        ) : null}
+
         <WasabiPhotoField
           value={photos}
           onChange={setPhotos}
@@ -316,6 +532,7 @@ function Body({ id }: { id: number }) {
               : t("beauty.serviceName", { defaultValue: "Service name" })
           }
           className="w-full rounded-lg border border-[hsl(350,20%,88%)] px-3 py-2 text-sm"
+          data-testid="beauty-service-name"
         />
         {mode === "model" ? (
           <div className="grid gap-2 sm:grid-cols-2">
@@ -331,9 +548,9 @@ function Body({ id }: { id: number }) {
                 data-testid="beauty-model-category"
               >
                 <option value="">—</option>
-                {BARBERSHOP_CATEGORIES.map((c) => (
+                {styleCategories.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.id}
+                    {c.label || c.id}
                   </option>
                 ))}
               </select>
@@ -378,6 +595,7 @@ function Body({ id }: { id: number }) {
             min="0"
             step="0.01"
             className="w-full rounded-lg border border-[hsl(350,20%,88%)] px-3 py-2 text-sm"
+            data-testid="beauty-service-price"
           />
           <input
             value={duration}
@@ -386,6 +604,7 @@ function Body({ id }: { id: number }) {
             type="number"
             min="5"
             className="w-24 rounded-lg border border-[hsl(350,20%,88%)] px-3 py-2 text-sm"
+            data-testid="beauty-service-duration"
           />
         </div>
         <textarea
@@ -402,16 +621,23 @@ function Body({ id }: { id: number }) {
             {error}
           </p>
         )}
+        {okMsg && (
+          <p className="text-xs font-semibold text-[#065F46]" role="status">
+            {okMsg}
+          </p>
+        )}
         <button
           type="button"
           disabled={busy}
-          onClick={() => void onAdd()}
+          onClick={() => void onSave()}
           className="rounded-xl bg-[hsl(350,45%,38%)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
           data-testid="beauty-save-service"
         >
           {busy
             ? t("common.loading", { defaultValue: "Saving…" })
-            : t("beauty.save")}
+            : editingId != null
+              ? t("beauty.saveChanges", { defaultValue: "Save changes" })
+              : t("beauty.save")}
         </button>
       </div>
     </div>

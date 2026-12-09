@@ -159,6 +159,11 @@ export default function BeautyBookScreen() {
     return biz?.professionals || [];
   }, [servicePros, biz?.professionals]);
 
+  const selectedPro = useMemo(
+    () => staffForService.find((p) => p.id === professionalId) || null,
+    [staffForService, professionalId],
+  );
+
   const loadSlots = useCallback(async () => {
     if (!selectedService || !Number.isFinite(businessId)) return;
     setSlotsLoading(true);
@@ -377,7 +382,8 @@ export default function BeautyBookScreen() {
               <Text style={styles.heroEyebrow}>{t("beauty_bookTitle")}</Text>
               <Text style={styles.heroTitle}>{biz.name}</Text>
               <Text style={styles.heroSub}>
-                {selectedService.name} · {formatBeautyMoney(selectedService.price, selectedService.currency)}
+                {selectedService.name} · {formatBeautyMoney(selectedService.price, selectedService.currency)} ·{" "}
+                {selectedService.durationMinutes} min
               </Text>
               <View style={styles.heroMeta}>
                 <View style={styles.heroPill}>
@@ -674,6 +680,40 @@ export default function BeautyBookScreen() {
             />
             </View>
 
+            {slot && selectedService ? (
+              <View style={styles.summaryCard} testID="beauty-book-summary">
+                <Text style={styles.summaryTitle}>
+                  {t("beauty_review") || t("beauty_summary") || "Summary"}
+                </Text>
+                <Text style={styles.summaryLine}>
+                  {(selectedService.imageUrl
+                    ? t("beauty_models") || t("beauty_myModels") || "Model"
+                    : t("beauty_services")) + ": "}
+                  <Text style={styles.summaryStrong}>{selectedService.name}</Text>
+                </Text>
+                <Text style={styles.summaryLine}>
+                  {(t("beauty_price") || "Price") + ": "}
+                  <Text style={styles.summaryStrong}>
+                    {formatBeautyMoney(selectedService.price, selectedService.currency)}
+                  </Text>
+                </Text>
+                <Text style={styles.summaryLine}>
+                  {(t("beauty_duration") || "Duration") + ": "}
+                  <Text style={styles.summaryStrong}>{selectedService.durationMinutes} min</Text>
+                </Text>
+                {selectedPro ? (
+                  <Text style={styles.summaryLine}>
+                    {(t("beauty_professionals") || t("beauty_staff") || "Pro") + ": "}
+                    <Text style={styles.summaryStrong}>{selectedPro.fullName}</Text>
+                  </Text>
+                ) : null}
+                <Text style={styles.summaryLine}>
+                  {(t("beauty_time") || "Time") + ": "}
+                  <Text style={styles.summaryStrong}>{slotLabel}</Text>
+                </Text>
+              </View>
+            ) : null}
+
             {error ? <Text style={styles.err}>{error}</Text> : null}
             {msg ? <Text style={styles.ok}>{msg}</Text> : null}
 
@@ -822,6 +862,18 @@ const styles = StyleSheet.create({
   submitDisabled: { opacity: 0.65 },
   submitText: { color: T.white, fontWeight: "800", fontSize: 15 },
   muted: { color: T.muted, fontSize: 13 },
+  summaryCard: {
+    marginTop: 16,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: MINT,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    gap: 4,
+  },
+  summaryTitle: { fontWeight: "800", color: FOREST_DARK, fontSize: 14, marginBottom: 4 },
+  summaryLine: { fontSize: 13, color: T.ink },
+  summaryStrong: { fontWeight: "800", color: FOREST_DARK },
   err: { color: "#b91c1c", marginTop: 10 },
   ok: { color: FOREST, marginTop: 10, fontWeight: "700" },
   calHeader: {

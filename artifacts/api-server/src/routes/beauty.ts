@@ -57,10 +57,14 @@ import {
 import { fromMinorUnits, parseCurrencyCode, parsePriceMinor } from "../lib/beautyMoney";
 import { calculateBeautyPayment } from "../lib/beautyPaymentPolicy";
 import {
-  isBarbershopCategoryId,
-  isBarbershopSubcategory,
   BARBERSHOP_CATEGORIES,
 } from "../lib/barbershopCategories";
+import {
+  isBeautyServiceStyleCategoryId,
+  isBeautyServiceStyleSubcategory,
+  listAllBeautyServiceStyles,
+  stylesForPrimaryCategory,
+} from "../lib/beautyServiceStylesCatalog";
 import {
   createBeautyPaymentIntent,
   reconcileBeautyAppointmentPayment,
@@ -793,6 +797,26 @@ router.get("/beauty/barbershop-categories", requireBeautyAccess, async (_req, re
     categories: BARBERSHOP_CATEGORIES.map((c) => ({
       id: c.id,
       icon: c.icon,
+      subcategories: [...c.subcategories],
+    })),
+  });
+});
+
+/**
+ * Service-style taxonomies for every Séduire Beauty primary category.
+ * ?primary=nail-studio|barbershop|beauty-studio|…
+ */
+router.get("/beauty/service-styles", requireBeautyAccess, async (req, res): Promise<void> => {
+  const primary = req.query.primary != null ? String(req.query.primary) : null;
+  const categories = primary
+    ? stylesForPrimaryCategory(primary)
+    : listAllBeautyServiceStyles();
+  res.json({
+    primary: primary || null,
+    categories: categories.map((c) => ({
+      id: c.id,
+      icon: c.icon || null,
+      label: c.label,
       subcategories: [...c.subcategories],
     })),
   });
@@ -1757,10 +1781,10 @@ router.post("/beauty/my-businesses/:id/services", requireBeautyAuthAccess, requi
 
   const categorySlug = body.categorySlug != null ? String(body.categorySlug).trim().slice(0, 64) : null;
   const subcategorySlug = body.subcategorySlug != null ? String(body.subcategorySlug).trim().slice(0, 64) : null;
-  if (categorySlug && !isBarbershopCategoryId(categorySlug)) {
+  if (categorySlug && !isBeautyServiceStyleCategoryId(categorySlug)) {
     res.status(400).json({ error: "Invalid categorySlug", code: "INVALID_CATEGORY" }); return;
   }
-  if (categorySlug && subcategorySlug && !isBarbershopSubcategory(categorySlug, subcategorySlug)) {
+  if (categorySlug && subcategorySlug && !isBeautyServiceStyleSubcategory(categorySlug, subcategorySlug)) {
     res.status(400).json({ error: "Invalid subcategorySlug", code: "INVALID_SUBCATEGORY" }); return;
   }
 
@@ -1899,7 +1923,7 @@ router.patch("/beauty/my-businesses/:id/services/:serviceId", requireBeautyAuthA
   if (body.categoryId !== undefined) patch.categoryId = body.categoryId != null ? Number(body.categoryId) : null;
   if (body.categorySlug !== undefined) {
     const slug = body.categorySlug ? String(body.categorySlug).trim().slice(0, 64) : null;
-    if (slug && !isBarbershopCategoryId(slug)) {
+    if (slug && !isBeautyServiceStyleCategoryId(slug)) {
       res.status(400).json({ error: "Invalid categorySlug", code: "INVALID_CATEGORY" }); return;
     }
     patch.categorySlug = slug;
@@ -1907,7 +1931,7 @@ router.patch("/beauty/my-businesses/:id/services/:serviceId", requireBeautyAuthA
   if (body.subcategorySlug !== undefined) {
     const cat = (patch.categorySlug ?? svc.categorySlug) as string | null;
     const sub = body.subcategorySlug ? String(body.subcategorySlug).trim().slice(0, 64) : null;
-    if (cat && sub && !isBarbershopSubcategory(cat, sub)) {
+    if (cat && sub && !isBeautyServiceStyleSubcategory(cat, sub)) {
       res.status(400).json({ error: "Invalid subcategorySlug", code: "INVALID_SUBCATEGORY" }); return;
     }
     patch.subcategorySlug = sub;

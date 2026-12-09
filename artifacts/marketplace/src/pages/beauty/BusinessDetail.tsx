@@ -152,7 +152,14 @@ function BusinessDetailBody({ id }: { id: number }) {
   const typeLabel = t(`beauty.${businessTypeLabelKey(biz.businessType)}`);
   const open = !!biz.openNow && !biz.temporarilyClosed && !biz.vacationMode;
   const services = biz.services ?? [];
-  const models = services.filter((s) => !!s.imageUrl);
+  const models = services.filter((s) => {
+    if (!s.imageUrl) return false;
+    const review = String((s as { reviewStatus?: string }).reviewStatus || "").toLowerCase();
+    if (review === "under_review" || review === "rejected" || review === "pending_review") {
+      return false;
+    }
+    return s.status !== "inactive" && s.status !== "deleted";
+  });
   const pros = biz.professionals ?? [];
 
   function matchServiceForPortfolio(title: string | null | undefined) {

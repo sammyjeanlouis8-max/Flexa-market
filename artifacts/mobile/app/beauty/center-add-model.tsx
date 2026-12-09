@@ -21,10 +21,14 @@ import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
-  BARBERSHOP_CATEGORIES,
   barbershopCategoryLabelKey,
   barbershopSubcategoryLabelKey,
 } from "@/lib/barbershopCategories";
+import {
+  resolveBeautyPrimarySlug,
+  stylesForPrimaryCategory,
+  type BeautyServiceStyleCategory,
+} from "@/lib/beautyServiceStylesCatalog";
 import {
   createBeautyService,
   fetchMyBeautyBusiness,
@@ -82,6 +86,9 @@ export default function BeautyCenterAddModelScreen() {
   const [currencyLoaded, setCurrencyLoaded] = useState(false);
   const [existingServices, setExistingServices] = useState<BeautyService[]>([]);
   const [baseServiceId, setBaseServiceId] = useState<number | null>(null);
+  const [styleCategories, setStyleCategories] = useState<BeautyServiceStyleCategory[]>(
+    () => stylesForPrimaryCategory("beauty-studio"),
+  );
 
   React.useEffect(() => {
     if (!token || !Number.isFinite(businessId) || businessId <= 0 || currencyLoaded) return;
@@ -89,6 +96,11 @@ export default function BeautyCenterAddModelScreen() {
       .then((data) => {
         setCurrency(data.business.currency || "USD");
         setExistingServices((data.services || []).filter((s) => s.status !== "deleted"));
+        const slugs = ((data.business as any)?.categories || [])
+          .map((c: { slug?: string }) => c.slug)
+          .filter(Boolean) as string[];
+        const primary = resolveBeautyPrimarySlug(data.business.businessType, slugs);
+        setStyleCategories(stylesForPrimaryCategory(primary));
         setCurrencyLoaded(true);
       })
       .catch(() => setCurrencyLoaded(true));
@@ -108,8 +120,8 @@ export default function BeautyCenterAddModelScreen() {
   }
 
   const category = useMemo(
-    () => BARBERSHOP_CATEGORIES.find((c) => c.id === categoryId),
-    [categoryId],
+    () => styleCategories.find((c) => c.id === categoryId),
+    [styleCategories, categoryId],
   );
 
   const effectiveDuration = customDuration.trim()
@@ -293,8 +305,9 @@ export default function BeautyCenterAddModelScreen() {
               multiple
               required
               label={`${t("beauty_modelPhotos") || "Model Photos"} *`}
-              addLabel={t("beauty_addPhotosMax") || "Add Photos (Max 6)"}
-              helpText={t("beauty_coverFirst") || "First photo is the cover."}
+              addLabel={t("beauty_choosePhoto") || t("nativePhoto_add") || "Choose photo"}
+              helpText={t("beauty_coverFirst") || "First photo is the cover. Opens the system photo picker."}
+              testID="beauty-model-choose-photo"
             />
 
             <Text style={styles.label}>{t("beauty_modelName") || "Model / Service Name"} *</Text>
@@ -320,7 +333,7 @@ export default function BeautyCenterAddModelScreen() {
 
             <Text style={styles.label}>{t("common_category") || "Category"} *</Text>
             <View style={styles.chipWrap}>
-              {BARBERSHOP_CATEGORIES.map((c) => {
+              {styleCategories.map((c) => {
                 const active = categoryId === c.id;
                 return (
                   <Pressable
@@ -331,9 +344,13 @@ export default function BeautyCenterAddModelScreen() {
                       setSubcategoryId("");
                     }}
                   >
-                    <Ionicons name={c.icon as any} size={16} color={active ? GREEN : MUTED} />
+                    <Ionicons
+                      name={(c.icon as any) || "pricetag-outline"}
+                      size={16}
+                      color={active ? GREEN : MUTED}
+                    />
                     <Text style={[styles.chipText, active && styles.chipTextOn]}>
-                      {t(barbershopCategoryLabelKey(c.id)) || c.id}
+                      {t(barbershopCategoryLabelKey(c.id)) || c.label || c.id}
                     </Text>
                   </Pressable>
                 );

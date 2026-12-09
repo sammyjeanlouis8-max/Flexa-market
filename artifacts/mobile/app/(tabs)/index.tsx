@@ -351,15 +351,6 @@ export default function HomeTab() {
   // Admin View lives in the drawer / Account admin menu (RBAC unchanged).
   const header = (
     <View style={styles.homeBody}>
-      <View style={styles.searchWrap}>
-        <SearchBar
-          value={query}
-          onChangeText={setQuery}
-          onSubmit={runSearch}
-          placeholder="Search products..."
-        />
-      </View>
-
       <View style={styles.toolbarRow}>
         <Pressable
           style={styles.countryChip}
@@ -536,6 +527,14 @@ export default function HomeTab() {
   return (
     <View style={styles.root}>
       <AppHeader />
+      <View style={styles.stickySearch} testID="home-sticky-search">
+        <SearchBar
+          value={query}
+          onChangeText={setQuery}
+          onSubmit={runSearch}
+          placeholder="Search products..."
+        />
+      </View>
       {loading && listings.length === 0 ? (
         <View style={styles.skeletons}>
           {header}
@@ -614,8 +613,16 @@ export default function HomeTab() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#FFFFFF" },
+  stickySearch: {
+    paddingHorizontal: 12,
+    paddingTop: 6,
+    paddingBottom: 8,
+    backgroundColor: "#FFFFFF",
+    zIndex: 20,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#E5E7EB",
+  },
   homeBody: { paddingHorizontal: 12, paddingTop: 6, gap: 8 },
-  searchWrap: { width: "100%" },
   toolbarRow: {
     flexDirection: "row",
     alignItems: "center",

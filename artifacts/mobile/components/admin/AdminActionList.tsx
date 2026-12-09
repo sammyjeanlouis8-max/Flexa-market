@@ -22,6 +22,10 @@ import { AdminPushNotificationsPanel } from "@/components/admin/AdminPushNotific
 import { apiRequest, formatWhen, money } from "@/lib/request";
 import colors from "@/constants/colors";
 import { AdminListingPhotoGallery } from "@/components/admin/AdminListingPhotoGallery";
+import {
+  AdminPromoVideoPlayer,
+  AdminPromoVideoThumbRow,
+} from "@/components/admin/AdminPromoVideoPlayer";
 
 function ActionChip({
   label,
@@ -112,6 +116,12 @@ export function AdminActionList({
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [watchingBoost, setWatchingBoost] = useState<{
+    id: number;
+    title?: string | null;
+    playUrl?: string | null;
+    posterUrl?: string | null;
+  } | null>(null);
   const [searchQ, setSearchQ] = useState("");
   const [mfaCode, setMfaCode] = useState("");
   const [emergencyConfirm, setEmergencyConfirm] = useState("");
@@ -1229,40 +1239,58 @@ export function AdminActionList({
           {kind === "promo-videos"
             ? items.map((v, i) => {
                 const id = v.id ?? v.boostId;
+                const playUrl =
+                  v.boostVideoUrl || v.playUrl || v.videoUrl || v.listingBoostVideoUrl || null;
+                const hasVideo = !!(v.hasVideo || playUrl);
+                const poster = v.posterUrl || v.listingImage || (Array.isArray(v.images) ? v.images[0] : null);
                 return (
-                  <View key={id ?? i} style={styles.card}>
+                  <View key={id ?? i} style={styles.card} testID={`admin-promo-card-${id}`}>
                     <Text style={styles.rowTitle}>
                       {v.title || v.listingTitle || `Boost campaign #${id}`}
                     </Text>
                     <Text style={styles.meta}>
-                      {v.country || "—"} · {v.status || v.paymentStatus || "—"} · listing{" "}
+                      {v.listingCountry || v.country || "—"} · {v.status || v.paymentStatus || "—"} · listing{" "}
                       {v.listingId ?? "—"} · #{id}
                     </Text>
+                    <AdminPromoVideoThumbRow
+                      boostId={Number(id)}
+                      hasVideo={hasVideo}
+                      posterUrl={poster}
+                      onWatch={() =>
+                        setWatchingBoost({
+                          id: Number(id),
+                          title: v.title || v.listingTitle,
+                          // Prefer server-resolved stream; player refreshes via GET /admin/boosts/:id/video
+                          playUrl,
+                          posterUrl: poster,
+                        })
+                      }
+                    />
                     <View style={styles.actions}>
                       <ActionChip
-                        label="Approve"
+                        label={t("admin_promo_approve") || "Approve"}
                         tone="ok"
                         disabled={!id || busyId === `v-${id}` || !isAdmin}
                         onPress={() =>
                           void runAction(`v-${id}`, `/admin/boosts/${id}/approve`, {
-                            confirm: "Approve this promotional campaign?",
+                            confirm: t("admin_promo_approveConfirm") || "Approve this promotional campaign?",
                           })
                         }
                       />
                       <ActionChip
-                        label="Reject"
+                        label={t("admin_promo_reject") || "Reject"}
                         tone="danger"
                         disabled={!id || busyId === `v-${id}` || !isAdmin}
                         onPress={() =>
                           void runAction(`v-${id}`, `/admin/boosts/${id}/reject`, {
                             body: { reason: "Rejected from native Flexa Control" },
-                            confirm: "Reject this promotional campaign?",
+                            confirm: t("admin_promo_rejectConfirm") || "Reject this promotional campaign?",
                           })
                         }
                       />
                       {v.listingId ? (
                         <ActionChip
-                          label="Open listing"
+                          label={t("admin_promo_openListing") || "Open listing"}
                           onPress={() => router.push(`/listing/${v.listingId}`)}
                         />
                       ) : null}
@@ -1271,6 +1299,17 @@ export function AdminActionList({
                 );
               })
             : null}
+
+          {watchingBoost ? (
+            <AdminPromoVideoPlayer
+              boostId={watchingBoost.id}
+              visible
+              title={watchingBoost.title}
+              initialPlayUrl={watchingBoost.playUrl}
+              posterUrl={watchingBoost.posterUrl}
+              onClose={() => setWatchingBoost(null)}
+            />
+          ) : null}
 
           {kind === "team"
             ? items.map((u) => (

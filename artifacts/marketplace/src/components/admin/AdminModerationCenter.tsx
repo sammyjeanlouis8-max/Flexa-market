@@ -34,6 +34,7 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import AdminPromoVideoWatch from "@/components/admin/AdminPromoVideoWatch";
 
 type CountryFilter = "all" | "Haiti" | "Dominican Republic";
 type QueueTab = "all" | "products" | "videos" | "reports" | "boosts";
@@ -77,6 +78,8 @@ type ModerationItem = {
   paymentStatus?: string;
   plan?: string;
   listingId?: number;
+  boostVideoUrl?: string | null;
+  posterUrl?: string | null;
 };
 
 async function adminFetch<T = any>(path: string, method = "GET", body?: object): Promise<T> {
@@ -322,7 +325,10 @@ export default function AdminModerationCenter() {
             paymentStatus: b.paymentStatus,
             plan: b.plan,
             listingId: b.listingId,
-            thumbnail: b.listingImage ?? b.thumbnail ?? null,
+            thumbnail: b.posterUrl ?? b.listingImage ?? b.thumbnail ?? null,
+            hasVideo: !!(b.hasVideo || b.boostVideoUrl),
+            boostVideoUrl: b.boostVideoUrl ?? null,
+            posterUrl: b.posterUrl ?? b.listingImage ?? null,
             createdAt: typeof b.createdAt === "string" ? b.createdAt : b.createdAt?.toISOString?.() ?? undefined,
             status: b.paymentStatus,
           }));
@@ -907,6 +913,15 @@ export default function AdminModerationCenter() {
                       </div>
 
                       <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {item.kind === "boost" && (item.hasVideo || item.boostVideoUrl) ? (
+                          <AdminPromoVideoWatch
+                            boostId={item.id}
+                            hasVideo
+                            playUrl={item.boostVideoUrl}
+                            posterUrl={item.posterUrl || item.thumbnail}
+                            title={item.title}
+                          />
+                        ) : null}
                         {(!item.kind || item.kind === "listing" || item.kind === "boost") && (
                           <Button
                             size="sm"

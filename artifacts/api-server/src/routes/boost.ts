@@ -327,6 +327,7 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
     audienceAgeMax: audience.ageMax ?? 65,
     audienceGender: audience.gender ?? "all",
     objective: audience.objective ?? "auto",
+    videoUrl,
     paymentMethod,
     paymentStatus: "pending",
     expiresAt,
@@ -949,7 +950,8 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
   }).returning();
   await enqueueBoostVideo(req.userId!, listing.id, videoUrl);
 
-  // Create boost record
+  // Create boost record — store campaign video on the boost so two campaigns
+  // on the same listing can keep different creatives.
   const [boost] = await db.insert(boostsTable).values({
     listingId: listing.id,
     userId: req.userId!,
@@ -974,6 +976,7 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
     paymentMethod: "wallet",
     paymentStatus: "pending",
     expiresAt,
+    videoUrl,
   }).returning();
 
   // Attempt wallet deduction (promo-first, then real balance)

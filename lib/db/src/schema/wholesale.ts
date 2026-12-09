@@ -28,11 +28,16 @@ export const wholesaleWarehousesTable = pgTable("wholesale_warehouses", {
   longitude: real("longitude"),
   /** Public depot gallery (Wasabi HTTPS URLs). Max 12 on write. */
   photos: text("photos").array().notNull().default([]),
-  /** pending | verified | rejected */
+  /** pending | under_review | verified | rejected */
   verificationStatus: text("verification_status").notNull().default("pending"),
   verifiedAt: timestamp("verified_at", { withTimezone: true }),
   verifiedBy: integer("verified_by").references(() => usersTable.id),
   rejectionReason: text("rejection_reason"),
+  /** Set when warehouse is submitted for public verification — starts 16-minute clock. */
+  reviewSubmittedAt: timestamp("review_submitted_at", { withTimezone: true }),
+  autoApproveAt: timestamp("auto_approve_at", { withTimezone: true }),
+  rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+  rejectedBy: integer("rejected_by").references(() => usersTable.id),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
@@ -40,6 +45,7 @@ export const wholesaleWarehousesTable = pgTable("wholesale_warehouses", {
   sellerIdx: index("wholesale_warehouses_seller_idx").on(t.sellerId),
   countryIdx: index("wholesale_warehouses_country_idx").on(t.country),
   statusIdx: index("wholesale_warehouses_status_idx").on(t.verificationStatus),
+  autoApproveIdx: index("wholesale_warehouses_auto_approve_idx").on(t.autoApproveAt),
 }));
 
 /** Native Flexa Wholesale catalog — same Postgres as Market. */
@@ -70,6 +76,13 @@ export const wholesaleProductsTable = pgTable("wholesale_products", {
   stockQuantity: integer("stock_quantity").notNull().default(0),
   sku: text("sku"),
   status: text("status").notNull().default("active"),
+  /** under_review | approved | rejected — legacy active rows default approved. */
+  reviewStatus: text("review_status").notNull().default("approved"),
+  reviewSubmittedAt: timestamp("review_submitted_at", { withTimezone: true }),
+  autoApproveAt: timestamp("auto_approve_at", { withTimezone: true }),
+  rejectionReason: text("rejection_reason"),
+  rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+  rejectedBy: integer("rejected_by").references(() => usersTable.id),
   contactOnly: boolean("contact_only").notNull().default(true),
   offersLocalDelivery: boolean("offers_local_delivery").notNull().default(false),
   offersWarehousePickup: boolean("offers_warehouse_pickup").notNull().default(true),
@@ -78,6 +91,7 @@ export const wholesaleProductsTable = pgTable("wholesale_products", {
 }, (t) => ({
   sellerIdx: index("wholesale_products_seller_idx").on(t.sellerId),
   statusIdx: index("wholesale_products_status_idx").on(t.status),
+  reviewStatusIdx: index("wholesale_products_review_status_idx").on(t.reviewStatus),
   countryIdx: index("wholesale_products_country_idx").on(t.country),
   warehouseIdx: index("wholesale_products_warehouse_idx").on(t.warehouseId),
   createdIdx: index("wholesale_products_created_idx").on(t.createdAt),

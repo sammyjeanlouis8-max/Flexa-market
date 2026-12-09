@@ -109,6 +109,12 @@ export const servicesBusinessesTable = pgTable("services_businesses", {
   ratingCount: integer("rating_count").notNull().default(0),
   profileViews: integer("profile_views").notNull().default(0),
   publishedAt: timestamp("published_at", { withTimezone: true }),
+  /** Set when seller submit/publish is accepted — starts the 16-minute auto-review clock. */
+  reviewSubmittedAt: timestamp("review_submitted_at", { withTimezone: true }),
+  autoApproveAt: timestamp("auto_approve_at", { withTimezone: true }),
+  rejectionReason: text("rejection_reason"),
+  rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+  rejectedBy: integer("rejected_by").references(() => usersTable.id),
   suspendedAt: timestamp("suspended_at", { withTimezone: true }),
   suspensionReason: text("suspension_reason"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -123,6 +129,7 @@ export const servicesBusinessesTable = pgTable("services_businesses", {
   identityIdx: index("services_businesses_identity_idx").on(t.identityStatus),
   featuredIdx: index("services_businesses_featured_idx").on(t.featured),
   catalogIdx: index("services_businesses_catalog_idx").on(t.catalogOnly),
+  autoApproveIdx: index("services_businesses_auto_approve_idx").on(t.autoApproveAt),
 }));
 
 export const servicesBusinessCategoriesTable = pgTable("services_business_categories", {
@@ -211,6 +218,13 @@ export const servicesOfferingsTable = pgTable("services_offerings", {
   cancellationPolicy: text("cancellation_policy").notNull().default(""),
   /** active | inactive | archived */
   status: text("status").notNull().default("active"),
+  /** under_review | approved | rejected — legacy rows default approved. */
+  reviewStatus: text("review_status").notNull().default("approved"),
+  reviewSubmittedAt: timestamp("review_submitted_at", { withTimezone: true }),
+  autoApproveAt: timestamp("auto_approve_at", { withTimezone: true }),
+  rejectionReason: text("rejection_reason"),
+  rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+  rejectedBy: integer("rejected_by").references(() => usersTable.id),
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
@@ -218,6 +232,7 @@ export const servicesOfferingsTable = pgTable("services_offerings", {
   businessIdx: index("services_offerings_business_idx").on(t.businessId),
   categoryIdx: index("services_offerings_category_idx").on(t.categoryId),
   statusIdx: index("services_offerings_status_idx").on(t.status),
+  reviewStatusIdx: index("services_offerings_review_status_idx").on(t.reviewStatus),
 }));
 
 export const servicesOfferingAssignmentsTable = pgTable("services_offering_assignments", {

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { BadgeCheck, Ban, ChevronLeft, UtensilsCrossed } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
 import { isSuperAdminUser } from "@/lib/adminCountryAccess";
+import ModulePublicationReviewCounters from "@/components/admin/ModulePublicationReviewCounters";
 
 type PendingIdv = {
   id: number;
@@ -150,6 +151,7 @@ export default function AdminRestaurants() {
       <p className="mt-1 text-sm text-muted-foreground">
         Identity verification review and restaurant suspension. Verified badge = identity only, not food-safety certification.
       </p>
+      <ModulePublicationReviewCounters module="restaurant" />
       <div className="mt-3 flex flex-wrap gap-2">
         <Link
           href="/admin/restaurants/countries"

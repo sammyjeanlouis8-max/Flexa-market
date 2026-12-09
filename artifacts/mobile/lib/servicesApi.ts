@@ -72,6 +72,13 @@ export type ServicesBusiness = {
   travelFee?: number;
   currency: string;
   status: string;
+  reviewStatus?: string;
+  underReview?: boolean;
+  reviewSubmittedAt?: string | null;
+  autoApproveAt?: string | null;
+  autoApproveInMs?: number | null;
+  rejectionReason?: string | null;
+  rejectedAt?: string | null;
   identityStatus?: string;
   identityVerifiedBadge?: boolean;
   featured?: boolean;
@@ -166,7 +173,9 @@ export function formatServicesMoney(amount: number, currency = "USD"): string {
 }
 
 export function servicesStatusLabel(status: string): string {
-  return String(status || "").replace(/_/g, " ");
+  const s = String(status || "").toLowerCase();
+  if (s === "under_review" || s === "submitted") return "under review";
+  return s.replace(/_/g, " ");
 }
 
 export async function fetchServicesLaunch(opts: AuthOpts = {}) {

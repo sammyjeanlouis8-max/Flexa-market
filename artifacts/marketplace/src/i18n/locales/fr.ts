@@ -4613,6 +4613,14 @@ export default {
     navSettings: "Réglages",
     userReport: "Rapport utilisateur",
   },
+moduleReview: {
+    totalSubmitted: "Total soumis",
+    underReview: "En révision",
+    approved: "Approuvé",
+    rejected: "Rejeté",
+    autoApproveEta: "Approbation automatique prévue vers {{time}}",
+    underReviewBody: "Les clients ne verront ceci qu’après la révision (environ 16 minutes).",
+  },
   adminNav: {
     consoleTitle: "Console d'administration",
     roleSuper: "Super Admin",

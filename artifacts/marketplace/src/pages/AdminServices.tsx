@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ChevronLeft, Wrench } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
 import { isSuperAdminUser } from "@/lib/adminCountryAccess";
+import ModulePublicationReviewCounters from "@/components/admin/ModulePublicationReviewCounters";
 import {
   decideServicesBusiness,
   fetchServicesAdminBusinesses,
@@ -120,6 +121,7 @@ export default function AdminServices() {
         <h1 className="text-2xl font-black tracking-tight">{t("services.adminTitle")}</h1>
       </div>
       <p className="mt-1 text-sm text-muted-foreground">{t("services.adminSubtitle")}</p>
+      <ModulePublicationReviewCounters module="services" />
 
       <div className="mt-4 flex gap-1 overflow-x-auto">
         {tabs.map((tabItem) => (

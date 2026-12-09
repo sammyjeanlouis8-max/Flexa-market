@@ -38,6 +38,11 @@ export type Restaurant = {
   showPublicAddress?: boolean;
   acceptsReservations?: boolean;
   status: string;
+  reviewStatus?: string;
+  underReview?: boolean;
+  reviewSubmittedAt?: string | null;
+  autoApproveAt?: string | null;
+  rejectionReason?: string | null;
   identityStatus: string;
   foodSafetyCompleted?: boolean;
   openNow?: boolean;

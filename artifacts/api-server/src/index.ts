@@ -27,6 +27,7 @@ import { startAfterShipPollingWorker } from "./lib/shipmentTracking";
 import { startSettlementRecoveryWorker } from "./lib/settlementRecovery";
 import { startPromaxRotationWorker } from "./lib/promaxRotation";
 import { sweepMediaReviews } from "./lib/mediaReviewService";
+import { sweepModulePublicationReviews } from "./lib/modulePublicationReviewSweep";
 import { startServicesSafetyMonitor } from "./lib/servicesSafetyMonitor";
 import { ensureAutopartsCategories } from "./lib/autoparts";
 
@@ -144,6 +145,9 @@ httpServer.listen(port, () => {
     // Media moderation: retry stuck analyses + notify creators after 15 min delays
     setInterval(() => { sweepMediaReviews().catch(() => {}); }, 2 * 60 * 1000);
     sweepMediaReviews().catch(() => {});
+    // Module publications: auto-approve after 16-minute review window
+    setInterval(() => { sweepModulePublicationReviews().catch(() => {}); }, 60_000);
+    sweepModulePublicationReviews().catch(() => {});
     logger.info("API server ready");
       startAfterShipPollingWorker();
       startSettlementRecoveryWorker();

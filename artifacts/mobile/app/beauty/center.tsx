@@ -27,6 +27,7 @@ import {
   type BeautyCenterStats,
 } from "@/lib/beautyApi";
 import { beautyTheme as T } from "@/lib/beautyTheme";
+import { ModuleReviewBanner } from "@/components/ModuleReviewBanner";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -272,6 +273,14 @@ export default function BeautyCenterScreen() {
                 {active.temporarilyClosed ? ` · ${t("beauty_closed")}` : ""}
               </Text>
             </LinearGradient>
+
+            <ModuleReviewBanner
+              status={active.status}
+              reviewStatus={(active as any).reviewStatus}
+              autoApproveAt={(active as any).autoApproveAt}
+              rejectionReason={(active as any).rejectionReason}
+              testID="beauty-center-review-banner"
+            />
 
             <View style={styles.surface}>
               <View style={styles.card}>

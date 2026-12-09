@@ -27,6 +27,7 @@ import {
   type ServicesCenterStats,
 } from "@/lib/servicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
+import { ModuleReviewBanner } from "@/components/ModuleReviewBanner";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -280,6 +281,14 @@ export default function ServicesCenterScreen() {
                 {active.temporarilyClosed ? ` · ${t("services_closed")}` : ""}
               </Text>
             </LinearGradient>
+
+            <ModuleReviewBanner
+              status={active.status}
+              reviewStatus={active.reviewStatus}
+              autoApproveAt={active.autoApproveAt}
+              rejectionReason={active.rejectionReason}
+              testID="services-center-review-banner"
+            />
 
             <View style={styles.surface}>
               <View style={styles.quickRow}>

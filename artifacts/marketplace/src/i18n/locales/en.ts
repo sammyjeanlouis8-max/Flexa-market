@@ -4918,6 +4918,14 @@ export default {
     navSettings: "Settings",
     userReport: "User report",
   },
+moduleReview: {
+    totalSubmitted: "Total submitted",
+    underReview: "Under review",
+    approved: "Approved",
+    rejected: "Rejected",
+    autoApproveEta: "Automatic approval expected around {{time}}",
+    underReviewBody: "Customers cannot see this until review finishes (about 16 minutes).",
+  },
   adminNav: {
     consoleTitle: "Administration console",
     roleSuper: "Super Admin",

@@ -3338,6 +3338,14 @@ export default {
     networkError: "Error de red: {{error}}",
   },
 
+moduleReview: {
+    totalSubmitted: "Total enviados",
+    underReview: "En revisión",
+    approved: "Aprobado",
+    rejected: "Rechazado",
+    autoApproveEta: "Aprobación automática prevista alrededor de {{time}}",
+    underReviewBody: "Los clientes no verán esto hasta que termine la revisión (unos 16 minutos).",
+  },
   adminNav: {
     consoleTitle: "Consola de administración",
     roleSuper: "Super Admin",

@@ -93,8 +93,87 @@ import {
   createRestaurantPaymentIntent,
   refundRestaurantOrder,
 } from "../lib/restaurantStripe";
+import {
+  approveModuleReviewFields,
+  isPubliclyVisibleModulePublication,
+  moduleReviewApiFields,
+  rejectModuleReviewFields,
+  startModuleReviewClock,
+} from "../lib/modulePublicationReview";
 
 const router = Router();
+
+const RESTAURANT_BLOCKED_MENU_PARENT_STATUSES = new Set([
+  "under_review",
+  "submitted",
+  "rejected",
+]);
+
+function startRestaurantItemReviewClockFields() {
+  const { status: _status, ...fields } = startModuleReviewClock();
+  return fields;
+}
+
+function restaurantReviewApiFields(row: typeof restaurantsTable.$inferSelect) {
+  return moduleReviewApiFields({
+    reviewStatus: row.status,
+    status: row.status,
+    reviewSubmittedAt: row.reviewSubmittedAt,
+    autoApproveAt: row.autoApproveAt,
+    rejectionReason: row.rejectionReason,
+    rejectedAt: row.rejectedAt,
+    rejectedBy: row.rejectedBy,
+  });
+}
+
+function applyRestaurantSubmitReviewClock(patch: Record<string, unknown>) {
+  const clock = startModuleReviewClock();
+  Object.assign(patch, {
+    status: clock.status,
+    reviewSubmittedAt: clock.reviewSubmittedAt,
+    autoApproveAt: clock.autoApproveAt,
+    rejectionReason: clock.rejectionReason,
+    rejectedAt: clock.rejectedAt,
+    rejectedBy: clock.rejectedBy,
+    publishedAt: null,
+  });
+}
+
+function maybeRestartRestaurantItemReview(
+  existing: { reviewStatus: string; defaultAvailable?: boolean },
+  patch: Record<string, unknown>,
+  becomingCustomerVisible: boolean,
+) {
+  if (!becomingCustomerVisible) return;
+  const status = String(existing.reviewStatus || "approved").toLowerCase();
+  if (status === "under_review") return;
+  if (status === "approved" && existing.defaultAvailable) return;
+  Object.assign(patch, startRestaurantItemReviewClockFields());
+}
+
+function shapeDishModel(row: typeof restaurantDishModelsTable.$inferSelect) {
+  return {
+    ...row,
+    ...moduleReviewApiFields({
+      reviewStatus: row.reviewStatus,
+      reviewSubmittedAt: row.reviewSubmittedAt,
+      autoApproveAt: row.autoApproveAt,
+      rejectionReason: row.rejectionReason,
+      rejectedAt: row.rejectedAt,
+      rejectedBy: row.rejectedBy,
+    }),
+  };
+}
+
+function publicMayViewRestaurantMenuItem(
+  restaurant: typeof restaurantsTable.$inferSelect,
+  item: typeof restaurantDailyMenuItemsTable.$inferSelect,
+): boolean {
+  const parentStatus = String(restaurant.status || "").toLowerCase();
+  if (RESTAURANT_BLOCKED_MENU_PARENT_STATUSES.has(parentStatus)) return false;
+  if (!RESTAURANT_PUBLIC_LISTING_STATUSES.has(restaurant.status)) return false;
+  return isPubliclyVisibleModulePublication({ reviewStatus: item.reviewStatus });
+}
 
 const PRIVACY_NOTICE =
   "Your identification documents and selfie are strictly confidential. They are used to verify your identity and protect the Flexa Market community. Only authorized Flexa Market security and verification personnel can access this information. Your documents and selfie will never appear on your public restaurant profile.";
@@ -335,6 +414,7 @@ function shapePublicRestaurant(
     distanceKm: extras?.distanceKm ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    ...restaurantReviewApiFields(row),
   };
 }
 
@@ -382,6 +462,14 @@ function shapeMenuItem(
     acceptsReservations: item.acceptsReservations,
     availability: label,
     orderableNow: dishIsOrderableNow(item, restaurant.timezone, menuDate),
+    ...moduleReviewApiFields({
+      reviewStatus: item.reviewStatus,
+      reviewSubmittedAt: item.reviewSubmittedAt,
+      autoApproveAt: item.autoApproveAt,
+      rejectionReason: item.rejectionReason,
+      rejectedAt: item.rejectedAt,
+      rejectedBy: item.rejectedBy,
+    }),
   };
 }
 
@@ -513,6 +601,7 @@ router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, re
         sql`EXISTS (
           SELECT 1 FROM restaurant_daily_menu_items dmi
           WHERE dmi.restaurant_id = ${restaurantsTable.id}
+            AND dmi.review_status = 'approved'
             AND dmi.name ILIKE ${`%${q}%`}
         )`,
       )!);
@@ -565,9 +654,15 @@ router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, re
             .limit(1);
           if (menu) {
             const items = await db.select().from(restaurantDailyMenuItemsTable)
-              .where(eq(restaurantDailyMenuItemsTable.dailyMenuId, menu.id))
-              .limit(4);
-            menuPreview = items.map((i) => shapeMenuItem(i, row, today));
+              .where(and(
+                eq(restaurantDailyMenuItemsTable.dailyMenuId, menu.id),
+                eq(restaurantDailyMenuItemsTable.reviewStatus, "approved"),
+              ))
+              .limit(12);
+            menuPreview = items
+              .filter((i) => publicMayViewRestaurantMenuItem(row, i))
+              .slice(0, 4)
+              .map((i) => shapeMenuItem(i, row, today));
           } else {
             menuPreview = [];
           }
@@ -890,6 +985,7 @@ router.get("/restaurants/:id/daily-menu", requireRestaurantAccess, async (req, r
   const shaped = items
     .filter((i: typeof restaurantDailyMenuItemsTable.$inferSelect) => {
       if (isOwner || isStaff(req.user)) return true;
+      if (!publicMayViewRestaurantMenuItem(restaurant, i)) return false;
       const photos = i.photos ?? [];
       if (!Array.isArray(photos) || photos.length < 1 || i.soldOut) return false;
       const shapedItem = shapeMenuItem(i, restaurant, date);
@@ -1201,16 +1297,14 @@ router.patch("/restaurants/:id", requireRestaurantAuthAccess, async (req, res): 
           return;
         }
       }
-      patch.status = "submitted";
-      patch.publishedAt = null;
+      applyRestaurantSubmitReviewClock(patch);
     } else {
       const gate = assertCountryAllowsPublicOps(publishCountry, { businessType: row.businessType });
       if (!gate.ok && !isStaff(req.user)) {
         res.status(403).json({ error: gate.error, code: gate.code, countryPolicy: publishCountry });
         return;
       }
-      patch.status = "submitted";
-      patch.publishedAt = null;
+      applyRestaurantSubmitReviewClock(patch);
     }
   }
   if (body.requestAdditionalInfo === true && isStaff(req.user)) {
@@ -1739,7 +1833,7 @@ router.get("/restaurants/:id/dish-models", requireAuth, async (req, res): Promis
   const dishes = await db.select().from(restaurantDishModelsTable)
     .where(and(eq(restaurantDishModelsTable.restaurantId, id), eq(restaurantDishModelsTable.isDeleted, false)))
     .orderBy(desc(restaurantDishModelsTable.updatedAt));
-  res.json({ dishes });
+  res.json({ dishes: dishes.map(shapeDishModel) });
 });
 
 router.post("/restaurants/:id/dish-models", requireRestaurantAuthAccess, requireSellerModule, async (req, res): Promise<void> => {
@@ -1766,6 +1860,7 @@ router.post("/restaurants/:id/dish-models", requireRestaurantAuthAccess, require
     res.status(400).json({ error: "At least one food image is required before a dish can be available" }); return;
   }
   const currency = String(body.currency || "USD");
+  const availableForCustomers = defaultAvailable && photos.length > 0;
   const [dish] = await db.insert(restaurantDishModelsTable).values({
     restaurantId: id,
     name,
@@ -1780,9 +1875,10 @@ router.post("/restaurants/:id/dish-models", requireRestaurantAuthAccess, require
     prepMinutes: Math.max(1, Number(body.prepMinutes) || 20),
     portionInfo: body.portionInfo ? String(body.portionInfo) : null,
     dietaryTags: Array.isArray(body.dietaryTags) ? body.dietaryTags.map(String) : [],
-    defaultAvailable: defaultAvailable && photos.length > 0,
+    defaultAvailable: availableForCustomers,
+    ...(availableForCustomers ? startRestaurantItemReviewClockFields() : {}),
   }).returning();
-  res.status(201).json({ dish });
+  res.status(201).json({ dish: shapeDishModel(dish) });
 });
 
 router.patch("/restaurants/:id/dish-models/:dishId", requireAuth, async (req, res): Promise<void> => {
@@ -1796,12 +1892,23 @@ router.patch("/restaurants/:id/dish-models/:dishId", requireAuth, async (req, re
       .where(and(eq(restaurantDishModelsTable.id, dishId), eq(restaurantDishModelsTable.restaurantId, id))).limit(1);
     if (!src) { res.status(404).json({ error: "Dish not found" }); return; }
     const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = src;
+    const copyAvailable = src.defaultAvailable && (src.photos ?? []).length > 0;
     const [copy] = await db.insert(restaurantDishModelsTable).values({
       ...rest,
       name: `${src.name} (copy)`,
       isDeleted: false,
+      ...(copyAvailable
+        ? startRestaurantItemReviewClockFields()
+        : {
+          reviewStatus: "approved",
+          reviewSubmittedAt: null,
+          autoApproveAt: null,
+          rejectionReason: null,
+          rejectedAt: null,
+          rejectedBy: null,
+        }),
     }).returning();
-    res.status(201).json({ dish: copy }); return;
+    res.status(201).json({ dish: shapeDishModel(copy) }); return;
   }
   if (body.delete === true) {
     await db.update(restaurantDishModelsTable).set({ isDeleted: true }).where(and(
@@ -1850,11 +1957,24 @@ router.patch("/restaurants/:id/dish-models/:dishId", requireAuth, async (req, re
       }
     }
     patch.defaultAvailable = body.defaultAvailable;
+    if (body.defaultAvailable) {
+      const [existing] = await db.select().from(restaurantDishModelsTable)
+        .where(and(eq(restaurantDishModelsTable.id, dishId), eq(restaurantDishModelsTable.restaurantId, id)))
+        .limit(1);
+      if (existing) {
+        const photos = nextPhotos ?? (existing.photos as string[] | undefined) ?? [];
+        maybeRestartRestaurantItemReview(
+          existing,
+          patch,
+          photos.length > 0,
+        );
+      }
+    }
   }
   const [dish] = await db.update(restaurantDishModelsTable).set(patch as any)
     .where(and(eq(restaurantDishModelsTable.id, dishId), eq(restaurantDishModelsTable.restaurantId, id)))
     .returning();
-  res.json({ dish });
+  res.json({ dish: shapeDishModel(dish) });
 });
 
 /* ─── Daily menu ─────────────────────────────────────────────────────────── */
@@ -1952,6 +2072,7 @@ router.post("/restaurants/:id/daily-menu/items", requireAuth, requireSellerModul
         ? raw.recurringWeekdays.map(Number).filter((n: number) => n >= 0 && n <= 6)
         : [],
       acceptsReservations: raw.acceptsReservations !== false,
+      ...startRestaurantItemReviewClockFields(),
     }).returning();
     createdItems.push(shapeMenuItem(item, restaurant, menuDate));
   }
@@ -2187,6 +2308,9 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
         const [item] = await tx.select().from(restaurantDailyMenuItemsTable)
           .where(eq(restaurantDailyMenuItemsTable.id, itemId)).limit(1);
         if (!item || item.restaurantId !== id) throw new Error("INVALID_ITEM");
+        if (!isPubliclyVisibleModulePublication({ reviewStatus: item.reviewStatus })) {
+          throw new Error("NOT_AVAILABLE");
+        }
         const [menu] = await tx.select().from(restaurantDailyMenusTable)
           .where(eq(restaurantDailyMenusTable.id, item.dailyMenuId)).limit(1);
         if (!menu || !dishIsOrderableNow(item, restaurant.timezone, menu.menuDate)) {
@@ -2932,11 +3056,17 @@ router.patch("/admin/restaurants/:id/application", requireAuth, requireSuperAdmi
     updatedAt: new Date(),
   };
   if (decision === "published" || decision === "approved") {
-    patch.publishedAt = new Date();
+    Object.assign(patch, approveModuleReviewFields());
+    patch.status = "published";
+    patch.publishedAt = patch.publishedAt ?? new Date();
     patch.suspendedAt = null;
     patch.suspensionReason = null;
   }
   if (decision === "rejected") {
+    Object.assign(patch, rejectModuleReviewFields({
+      reason: note || "Rejected by admin",
+      rejectedBy: req.userId!,
+    }));
     patch.publishedAt = null;
   }
   if (decision === "suspended") {

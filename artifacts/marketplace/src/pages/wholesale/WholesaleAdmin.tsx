@@ -5,6 +5,7 @@ import { useAuth } from "@/contexts/auth";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
 import { WholesaleShell, WholesaleStat } from "@/components/wholesale/WholesaleShell";
 import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
+import ModulePublicationReviewCounters from "@/components/admin/ModulePublicationReviewCounters";
 import {
   fetchWholesaleAdminOverview,
   type WholesaleAdminOverview,
@@ -81,6 +82,7 @@ export default function WholesaleAdmin() {
           defaultValue: "Live depot verification and catalog ops — never fabricated totals.",
         })}
       >
+        <ModulePublicationReviewCounters module="wholesale" />
         {error ? (
           <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
             {error}

@@ -88,8 +88,49 @@ import {
   getVehicleYears,
   normalizeVin,
 } from "../lib/nhtsaVpic";
+import {
+  approveModuleReviewFields,
+  isPubliclyVisibleModulePublication,
+  moduleReviewApiFields,
+  rejectModuleReviewFields,
+  startModuleReviewClock,
+} from "../lib/modulePublicationReview";
 
 const router = Router();
+
+function startAutopartsListingReviewClockFields() {
+  const { status: _status, ...fields } = startModuleReviewClock();
+  return fields;
+}
+
+function storeReviewApiFields(store: typeof autopartsStoresTable.$inferSelect) {
+  return moduleReviewApiFields({
+    reviewStatus: store.status,
+    status: store.status,
+    reviewSubmittedAt: store.reviewSubmittedAt,
+    autoApproveAt: store.autoApproveAt,
+    rejectionReason: store.rejectionReason,
+    rejectedAt: store.rejectedAt,
+    rejectedBy: store.rejectedBy,
+  });
+}
+
+function shapeOwnerStore(store: typeof autopartsStoresTable.$inferSelect) {
+  return {
+    ...store,
+    ...storeReviewApiFields(store),
+  };
+}
+
+function isPublicAutopartsListing(
+  listing: typeof autopartsListingsTable.$inferSelect,
+  store?: typeof autopartsStoresTable.$inferSelect | null,
+): boolean {
+  if (listing.status !== "published") return false;
+  if (!isPubliclyVisibleModulePublication({ reviewStatus: listing.reviewStatus })) return false;
+  if (store && String(store.status || "").toLowerCase() !== "approved") return false;
+  return true;
+}
 
 /** Trusted buyer country — authenticated profile wins over query/body spoofing. */
 function resolveAutopartsBrowseCountry(req: {
@@ -192,7 +233,10 @@ async function writeAudit(input: {
 }
 
 function shapePublicStore(store: typeof autopartsStoresTable.$inferSelect) {
-  return stripPrivateStoreFields(store as unknown as Record<string, unknown>);
+  return {
+    ...stripPrivateStoreFields(store as unknown as Record<string, unknown>),
+    ...storeReviewApiFields(store),
+  };
 }
 
 function shapeListing(row: typeof autopartsListingsTable.$inferSelect) {
@@ -204,6 +248,15 @@ function shapeListing(row: typeof autopartsListingsTable.$inferSelect) {
     imageUrls: photos,
     oemNumber: row.oem ?? null,
     stockQuantity: row.quantity,
+    ...moduleReviewApiFields({
+      reviewStatus: row.reviewStatus,
+      status: row.status,
+      reviewSubmittedAt: row.reviewSubmittedAt,
+      autoApproveAt: row.autoApproveAt,
+      rejectionReason: row.rejectionReason,
+      rejectedAt: row.rejectedAt,
+      rejectedBy: row.rejectedBy,
+    }),
   };
 }
 
@@ -796,7 +849,7 @@ router.get("/autoparts/stores", optionalAuth, requireAutopartsAccess, async (req
 
 router.get("/autoparts/stores/me", requireAutopartsAuthAccess, async (req, res): Promise<void> => {
   const store = await getOwnedStore(req.userId!);
-  res.json({ store: store ?? null });
+  res.json({ store: store ? shapeOwnerStore(store) : null });
 });
 
 router.post("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestricted, requireSellerModule, async (req, res): Promise<void> => {
@@ -1013,7 +1066,7 @@ router.patch("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestr
     entityId: store.id,
   });
 
-  res.json({ store: updated });
+  res.json({ store: shapeOwnerStore(updated) });
 });
 
 router.get("/autoparts/stores/:idOrSlug", requireAutopartsAccess, async (req, res): Promise<void> => {
@@ -1039,7 +1092,7 @@ router.get("/autoparts/stores/:idOrSlug", requireAutopartsAccess, async (req, re
     return;
   }
 
-  const listings = store.status === "approved"
+  const listingRows = store.status === "approved"
     ? await db
         .select()
         .from(autopartsListingsTable)
@@ -1047,6 +1100,7 @@ router.get("/autoparts/stores/:idOrSlug", requireAutopartsAccess, async (req, re
           and(
             eq(autopartsListingsTable.storeId, store.id),
             eq(autopartsListingsTable.status, "published"),
+            ...(isOwner || isStaff ? [] : [eq(autopartsListingsTable.reviewStatus, "approved")]),
           ),
         )
         .orderBy(desc(autopartsListingsTable.updatedAt))
@@ -1054,8 +1108,8 @@ router.get("/autoparts/stores/:idOrSlug", requireAutopartsAccess, async (req, re
     : [];
 
   res.json({
-    store: isOwner || isStaff ? store : shapePublicStore(store),
-    listings: listings.map(shapeListing),
+    store: isOwner || isStaff ? shapeOwnerStore(store) : shapePublicStore(store),
+    listings: listingRows.map(shapeListing),
   });
 });
 
@@ -1094,12 +1148,17 @@ router.post("/autoparts/stores/:id/submit", requireAutopartsAuthAccess, requireN
     return;
   }
 
+  const reviewClock = startModuleReviewClock();
   const [updated] = await db
     .update(autopartsStoresTable)
     .set({
-      status: "submitted",
+      status: reviewClock.status,
+      reviewSubmittedAt: reviewClock.reviewSubmittedAt,
+      autoApproveAt: reviewClock.autoApproveAt,
+      rejectionReason: reviewClock.rejectionReason,
+      rejectedAt: reviewClock.rejectedAt,
+      rejectedBy: reviewClock.rejectedBy,
       updatedAt: new Date(),
-      rejectionReason: null,
       onboardingStep: 5,
     })
     .where(eq(autopartsStoresTable.id, store.id))
@@ -1113,7 +1172,7 @@ router.post("/autoparts/stores/:id/submit", requireAutopartsAuthAccess, requireN
     meta: { from: store.status },
   });
 
-  res.json({ store: updated });
+  res.json({ store: shapeOwnerStore(updated) });
 });
 
 /* ─── Merchant listings ──────────────────────────────────────────────────── */
@@ -1130,7 +1189,10 @@ router.get("/autoparts/listings/me", requireAutopartsAuthAccess, async (req, res
     .where(eq(autopartsListingsTable.storeId, store.id))
     .orderBy(desc(autopartsListingsTable.updatedAt))
     .limit(200);
-  res.json({ store, listings: rows.map(shapeListing) });
+  res.json({
+    store: store ? shapeOwnerStore(store) : null,
+    listings: rows.map(shapeListing),
+  });
 });
 
 router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRestricted, requireSellerModule, async (req, res): Promise<void> => {
@@ -1320,7 +1382,14 @@ router.post("/autoparts/listings/:id/publish", requireAutopartsAuthAccess, requi
 
   const [updated] = await db
     .update(autopartsListingsTable)
-    .set({ status: "published", publishedAt: new Date(), updatedAt: new Date(), country: store.country, city: store.city })
+    .set({
+      status: "published",
+      publishedAt: new Date(),
+      updatedAt: new Date(),
+      country: store.country,
+      city: store.city,
+      ...startAutopartsListingReviewClockFields(),
+    })
     .where(eq(autopartsListingsTable.id, listing.id))
     .returning();
 
@@ -1376,6 +1445,10 @@ router.get("/autoparts/listings/:id", requireAutopartsAccess, async (req, res): 
 
   const isOwner = store && Number(store.ownerId) === Number(req.userId);
   const isStaff = canAccessAutopartsStaff(req.user) || hasRole(req.user, "moderator");
+  if (!isOwner && !isStaff && !isPublicAutopartsListing(listing, store)) {
+    res.status(404).json({ error: "Listing not found" });
+    return;
+  }
   if (listing.status !== "published" && !isOwner && !isStaff) {
     res.status(404).json({ error: "Listing not found" });
     return;
@@ -1419,7 +1492,9 @@ router.get("/autoparts/listings/:id", requireAutopartsAccess, async (req, res): 
 
   res.json({
     listing: shapeListing(listing),
-    store: store ? shapePublicStore(store) : null,
+    store: store
+      ? (isOwner || isStaff ? shapeOwnerStore(store) : shapePublicStore(store))
+      : null,
     catalog,
     fitment,
   });
@@ -1538,6 +1613,7 @@ router.get("/autoparts/products/search", optionalAuth, requireAutopartsAccess, a
 
   const listingConds = [
     eq(autopartsListingsTable.status, "published"),
+    eq(autopartsListingsTable.reviewStatus, "approved"),
     sql`lower(${autopartsStoresTable.status}) = 'approved'`,
   ];
   if (country) {
@@ -1891,18 +1967,28 @@ router.post("/autoparts/admin/stores/:id/review", requireAuth, requireSuperAdmin
   };
 
   switch (decision) {
-    case "approve":
+    case "approve": {
+      const approved = approveModuleReviewFields();
       patch.status = "approved";
       patch.verified = true;
-      patch.verifiedAt = new Date();
-      patch.publishedAt = new Date();
+      patch.verifiedAt = approved.publishedAt;
+      patch.publishedAt = approved.publishedAt;
       patch.suspendedAt = null;
       patch.suspensionReason = null;
-      patch.rejectionReason = null;
+      patch.rejectionReason = approved.rejectionReason;
+      patch.rejectedAt = approved.rejectedAt;
+      patch.rejectedBy = approved.rejectedBy;
+      patch.autoApproveAt = approved.autoApproveAt;
       break;
+    }
     case "reject":
-      patch.status = "rejected";
-      patch.rejectionReason = notes || "Rejected";
+      Object.assign(
+        patch,
+        rejectModuleReviewFields({
+          reason: notes || "Rejected",
+          rejectedBy: req.userId!,
+        }),
+      );
       break;
     case "additional_info":
       patch.status = "additional_info_required";
@@ -1951,7 +2037,60 @@ router.post("/autoparts/admin/stores/:id/review", requireAuth, requireSuperAdmin
     meta: { notes },
   });
 
-  res.json({ store: updated });
+  res.json({ store: shapeOwnerStore(updated) });
+});
+
+router.post("/autoparts/admin/listings/:id/review", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const [listing] = await db
+    .select()
+    .from(autopartsListingsTable)
+    .where(eq(autopartsListingsTable.id, id))
+    .limit(1);
+  if (!listing) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+
+  const decision = String(req.body?.decision || req.body?.action || "").trim().toLowerCase();
+  const notes = String(req.body?.notes || req.body?.reason || "").slice(0, 2000);
+  const patch: Partial<typeof autopartsListingsTable.$inferInsert> = {
+    updatedAt: new Date(),
+  };
+
+  switch (decision) {
+    case "approve":
+      Object.assign(patch, approveModuleReviewFields());
+      break;
+    case "reject":
+      Object.assign(
+        patch,
+        rejectModuleReviewFields({
+          reason: notes || "Rejected",
+          rejectedBy: req.userId!,
+        }),
+      );
+      break;
+    default:
+      res.status(400).json({ error: "Invalid decision", allowed: ["approve", "reject"] });
+      return;
+  }
+
+  const [updated] = await db
+    .update(autopartsListingsTable)
+    .set(patch)
+    .where(eq(autopartsListingsTable.id, id))
+    .returning();
+
+  await writeAudit({
+    actorId: req.userId!,
+    action: `admin_listing_${decision}`,
+    entityType: "listing",
+    entityId: id,
+    meta: { notes },
+  });
+
+  res.json({ listing: shapeListing(updated) });
 });
 
 router.post("/autoparts/admin/stores/:id/suspend", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
@@ -1985,7 +2124,7 @@ router.post("/autoparts/admin/stores/:id/suspend", requireAuth, requireSuperAdmi
     entityId: id,
     meta: { notes },
   });
-  res.json({ store: updated });
+  res.json({ store: shapeOwnerStore(updated) });
 });
 
 router.get("/autoparts/admin/catalog", requireAdminOrModerator, async (req, res): Promise<void> => {
@@ -2379,7 +2518,7 @@ router.post("/autoparts/orders", requireAutopartsAuthAccess, requireNotRestricte
   const [listing] = await db.select().from(autopartsListingsTable)
     .where(eq(autopartsListingsTable.id, listingId))
     .limit(1);
-  if (!listing || listing.status !== "published") {
+  if (!listing) {
     res.status(404).json({ error: "Listing not found" });
     return;
   }
@@ -2391,8 +2530,8 @@ router.post("/autoparts/orders", requireAutopartsAuthAccess, requireNotRestricte
   const [store] = await db.select().from(autopartsStoresTable)
     .where(eq(autopartsStoresTable.id, listing.storeId))
     .limit(1);
-  if (!store || store.status !== "approved") {
-    res.status(404).json({ error: "Store not available" });
+  if (!store || !isPublicAutopartsListing(listing, store)) {
+    res.status(404).json({ error: "Listing not found" });
     return;
   }
   if (Number(store.ownerId) === Number(req.userId)) {

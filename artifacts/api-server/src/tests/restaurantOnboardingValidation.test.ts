@@ -27,7 +27,8 @@ describe("restaurant onboarding API validation", () => {
 
   it("allows draft submit in under-review countries without public publish", () => {
     expect(routes).toContain("body.submit === true");
-    expect(routes).toContain('patch.status = "submitted"');
+    expect(routes).toContain("applyRestaurantSubmitReviewClock");
+    expect(routes).toContain("startModuleReviewClock");
     expect(routes).toContain("forcePublish");
   });
 

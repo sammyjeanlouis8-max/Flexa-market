@@ -15,6 +15,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { fetchMyAutopartsStores, type AutopartsStore } from "@/lib/autopartsApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
+import { ModuleReviewBanner } from "@/components/ModuleReviewBanner";
 
 const STATUS_COPY: Record<string, { titleKey: string; bodyKey: string; fallbackTitle: string; fallbackBody: string }> = {
   draft: {
@@ -145,9 +146,13 @@ export default function AutopartsStatusScreen() {
                   {t(copy.titleKey) || copy.fallbackTitle}
                 </Text>
                 <Text style={styles.body}>{t(copy.bodyKey) || copy.fallbackBody}</Text>
-                {s.rejectionReason ? (
-                  <Text style={styles.reason}>{s.rejectionReason}</Text>
-                ) : null}
+                <ModuleReviewBanner
+                  status={s.status}
+                  reviewStatus={s.reviewStatus}
+                  autoApproveAt={s.autoApproveAt}
+                  rejectionReason={s.rejectionReason}
+                  testID={`autoparts-review-banner-${s.id}`}
+                />
 
                 {s.status === "draft" || s.status === "additional_info_required" || s.status === "rejected" ? (
                   <Pressable

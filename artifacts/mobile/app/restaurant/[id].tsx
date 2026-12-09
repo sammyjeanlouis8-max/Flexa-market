@@ -448,6 +448,11 @@ export default function RestaurantDetailScreen() {
                 style={styles.searchInput}
               />
             </View>
+            <IconButton
+              icon="options-outline"
+              label={t("common_filters") || "Filters"}
+              onPress={() => setCategory(category === "all" ? (categories[0]?.id || "all") : "all")}
+            />
           </View>
           <ScrollView
             horizontal
@@ -503,10 +508,18 @@ export default function RestaurantDetailScreen() {
           ) : null}
           {!isOwner && row.ownerId ? (
             <View style={styles.safetyRow}>
-              <Pressable style={styles.safetyBtn} onPress={onReportRestaurant}>
+              <Pressable
+                testID="restaurant-report"
+                style={styles.safetyBtn}
+                onPress={onReportRestaurant}
+              >
                 <Text style={styles.safetyText}>{t("restaurant_report") || "Report"}</Text>
               </Pressable>
-              <Pressable style={styles.safetyBtn} onPress={onBlockOwner}>
+              <Pressable
+                testID="restaurant-block"
+                style={styles.safetyBtn}
+                onPress={onBlockOwner}
+              >
                 <Text style={styles.safetyText}>{t("restaurant_block") || "Block"}</Text>
               </Pressable>
             </View>
@@ -602,9 +615,11 @@ export default function RestaurantDetailScreen() {
           renderItem={({ item }) => {
             const available = !!item.orderableNow && !item.soldOut && isOpen && published;
             return (
-              <Pressable style={styles.menuCard} onPress={() => void openCustomize(item)}>
-                <FoodImage uri={item.photos?.[0]} style={styles.menuThumb} />
-                <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={styles.menuCard}>
+                <Pressable onPress={() => void openCustomize(item)}>
+                  <FoodImage uri={item.photos?.[0]} style={styles.menuThumb} />
+                </Pressable>
+                <Pressable style={{ flex: 1, minWidth: 0, gap: 4 }} onPress={() => void openCustomize(item)}>
                   <Text style={styles.menuTitle} numberOfLines={2}>
                     {item.name}
                   </Text>
@@ -613,23 +628,34 @@ export default function RestaurantDetailScreen() {
                       {item.description}
                     </Text>
                   )}
+                  {row?.estimatedPrepMinutes ? (
+                    <View style={styles.inline}>
+                      <Ionicons name="time-outline" size={13} color={C.muted} />
+                      <Text style={styles.smallText}>{row.estimatedPrepMinutes} min</Text>
+                    </View>
+                  ) : null}
                   <Text style={styles.menuPrice}>{formatMoney(item.price, item.currency)}</Text>
-                  <Pressable
-                    style={[styles.addBtn, !available && styles.addDisabled]}
-                    disabled={!available || pending === item.id}
+                  <StatusBadge
+                    active={available}
+                    label={
+                      available
+                        ? t("common_available") || "Available"
+                        : t("common_unavailable") || "Unavailable"
+                    }
+                  />
+                </Pressable>
+                {pending === item.id ? (
+                  <ActivityIndicator color={C.primary} />
+                ) : (
+                  <IconButton
+                    icon="add"
+                    filled
+                    label={t("restaurant_addToCart") || "Add"}
+                    disabled={!available}
                     onPress={() => void openCustomize(item)}
-                  >
-                    {pending === item.id ? (
-                      <ActivityIndicator color={C.white} size="small" />
-                    ) : (
-                      <>
-                        <Ionicons name="add" size={16} color={C.white} />
-                        <Text style={styles.addText}>{t("restaurant_addToCart") || "Add"}</Text>
-                      </>
-                    )}
-                  </Pressable>
-                </View>
-              </Pressable>
+                  />
+                )}
+              </View>
             );
           }}
         />
@@ -644,7 +670,7 @@ export default function RestaurantDetailScreen() {
             <View style={styles.cartQtyPill}>
               <Text style={styles.cartQtyText}>{cartQty}</Text>
             </View>
-            <Text style={styles.cartBarLabel}>{t("restaurant_viewCart") || "View cart"}</Text>
+            <Text style={styles.cartBarLabel}>{t("restaurant_viewCart") || "View my basket"}</Text>
             <Text style={styles.cartBarTotal}>{formatMoney(cartTotal, currency)}</Text>
           </View>
         </Pressable>
@@ -749,51 +775,53 @@ const styles = StyleSheet.create({
   activeTab: { backgroundColor: C.primary },
   tabText: { fontSize: 13, fontWeight: "700", color: C.muted },
   activeTabText: { color: C.white },
-  searchRow: { marginBottom: 10 },
+  searchRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 },
   searchBox: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: C.white,
-    borderRadius: 14,
+    backgroundColor: "#EFF2F0",
+    borderRadius: 24,
     borderWidth: 1,
     borderColor: C.border,
     paddingHorizontal: 12,
-    height: 46,
+    minHeight: 44,
   },
-  searchInput: { flex: 1, color: C.text, fontSize: 14, fontWeight: "500" },
+  searchInput: { flex: 1, color: C.text, fontSize: 14, fontWeight: "500", paddingVertical: 8 },
   categoryList: { gap: 8, paddingBottom: 8 },
   category: {
     width: 84,
-    minHeight: 72,
-    borderRadius: 14,
+    minHeight: 66,
+    borderRadius: 13,
     backgroundColor: C.white,
     borderWidth: 1,
     borderColor: C.border,
     alignItems: "center",
     justifyContent: "center",
-    padding: 8,
-    gap: 4,
+    padding: 7,
+    gap: 5,
   },
   selectedCategory: { borderColor: C.primary, backgroundColor: C.light },
   categoryText: { fontSize: 11, fontWeight: "700", color: C.text, textAlign: "center" },
   sectionHeading: { flexDirection: "row", alignItems: "center", gap: 8, marginVertical: 8 },
-  greenIndicator: { width: 4, height: 18, borderRadius: 2, backgroundColor: C.primary },
+  greenIndicator: { width: 4, height: 22, borderRadius: 4, backgroundColor: C.primary },
   sectionTitle: { fontSize: 16, fontWeight: "800", color: C.text },
   menuCard: {
     flexDirection: "row",
-    gap: 12,
+    alignItems: "center",
+    gap: 10,
     backgroundColor: C.white,
-    borderRadius: 16,
+    borderRadius: 15,
     borderWidth: 1,
     borderColor: C.border,
-    padding: 12,
-    marginBottom: 10,
+    padding: 9,
+    marginBottom: 8,
   },
-  menuThumb: { width: 84, height: 84, borderRadius: 14 },
+  menuThumb: { width: 98, height: 98, borderRadius: 12 },
   menuTitle: { fontSize: 15, fontWeight: "800", color: C.text },
-  menuDesc: { marginTop: 3, fontSize: 12, color: C.muted, lineHeight: 16 },
-  menuPrice: { marginTop: 6, fontSize: 15, fontWeight: "900", color: C.primary },
+  menuDesc: { fontSize: 12, color: C.muted, lineHeight: 16 },
+  menuPrice: { fontSize: 15, fontWeight: "800", color: C.primary },
   addBtn: {
     marginTop: 8,
     alignSelf: "flex-start",
@@ -801,9 +829,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     backgroundColor: C.primary,
-    borderRadius: 999,
+    borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 8,
+    minHeight: 44,
   },
   addDisabled: { opacity: 0.4 },
   addText: { color: C.white, fontWeight: "800", fontSize: 12 },
@@ -835,23 +864,33 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: C.primary,
-    paddingTop: 12,
+    backgroundColor: C.white,
+    borderTopWidth: 1,
+    borderTopColor: C.border,
+    paddingTop: 8,
+    paddingHorizontal: 12,
+  },
+  cartBarInner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: C.dark,
+    borderRadius: 16,
+    minHeight: 52,
     paddingHorizontal: 14,
   },
-  cartBarInner: { flexDirection: "row", alignItems: "center", gap: 10 },
   cartQtyPill: {
-    minWidth: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: C.white,
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: C.danger,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
   },
-  cartQtyText: { color: C.primary, fontWeight: "900", fontSize: 12 },
-  cartBarLabel: { flex: 1, color: C.white, fontWeight: "800", fontSize: 15 },
-  cartBarTotal: { color: C.white, fontWeight: "900", fontSize: 15 },
+  cartQtyText: { color: C.white, fontWeight: "800", fontSize: 11 },
+  cartBarLabel: { flex: 1, color: C.white, fontWeight: "700", fontSize: 14 },
+  cartBarTotal: { color: C.white, fontWeight: "800", fontSize: 15 },
   err: { color: C.danger, padding: 20, fontWeight: "700" },
   modalWrap: {
     flex: 1,

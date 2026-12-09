@@ -153,6 +153,7 @@ export default function WholesaleCatalogScreen() {
           style={{ flex: 1 }}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
+          stickyHeaderIndices={[0]}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -165,46 +166,49 @@ export default function WholesaleCatalogScreen() {
           }
           testID="wholesale-home-scroll"
         >
-          <View style={styles.modeTabs} testID="alibaba-mode-tabs">
-            {modeTabs.map((tab) => (
-              <Pressable
-                key={tab.label}
-                onPress={() => router.push(tab.href as any)}
-                style={styles.modeTab}
-              >
-                <Text style={[styles.modeTabText, tab.on && styles.modeTabOn]}>{tab.label}</Text>
-                {tab.on ? <View style={styles.modeUnderline} /> : null}
-              </Pressable>
-            ))}
-          </View>
-
-          <View style={styles.searchRow}>
-            <View style={styles.searchWrap}>
-              <Feather name="camera" size={16} color={T.muted} />
-              <TextInput
-                value={q}
-                onChangeText={setQ}
-                placeholder={
-                  t("wholesale_searchProductsOrSuppliers")
-                  || t("wholesale_searchPlaceholder")
-                  || "Search products, manufacturers, MOQ…"
-                }
-                placeholderTextColor={T.muted}
-                style={styles.search}
-                returnKeyType="search"
-                clearButtonMode="while-editing"
-                testID="wholesale-search-input"
-              />
-              <Feather name="mic" size={16} color={T.muted} />
+          {/* Sticky search chrome — stays visible while browsing products */}
+          <View style={styles.stickySearchChrome} testID="alibaba-sticky-search">
+            <View style={styles.modeTabs} testID="alibaba-mode-tabs">
+              {modeTabs.map((tab) => (
+                <Pressable
+                  key={tab.label}
+                  onPress={() => router.push(tab.href as any)}
+                  style={styles.modeTab}
+                >
+                  <Text style={[styles.modeTabText, tab.on && styles.modeTabOn]}>{tab.label}</Text>
+                  {tab.on ? <View style={styles.modeUnderline} /> : null}
+                </Pressable>
+              ))}
             </View>
-            <Pressable
-              style={styles.filterBtn}
-              onPress={() => router.push("/wholesale/search" as any)}
-              accessibilityLabel={t("wholesale_filters") || "Search"}
-              testID="wholesale-filter-btn"
-            >
-              <Feather name="search" size={18} color={T.white} />
-            </Pressable>
+
+            <View style={styles.searchRow}>
+              <View style={styles.searchWrap}>
+                <Feather name="camera" size={16} color={T.muted} />
+                <TextInput
+                  value={q}
+                  onChangeText={setQ}
+                  placeholder={
+                    t("wholesale_searchProductsOrSuppliers")
+                    || t("wholesale_searchPlaceholder")
+                    || "Search products, manufacturers, MOQ…"
+                  }
+                  placeholderTextColor={T.muted}
+                  style={styles.search}
+                  returnKeyType="search"
+                  clearButtonMode="while-editing"
+                  testID="wholesale-search-input"
+                />
+                <Feather name="mic" size={16} color={T.muted} />
+              </View>
+              <Pressable
+                style={styles.filterBtn}
+                onPress={() => router.push("/wholesale/search" as any)}
+                accessibilityLabel={t("wholesale_filters") || "Search"}
+                testID="wholesale-filter-btn"
+              >
+                <Feather name="search" size={18} color={T.white} />
+              </Pressable>
+            </View>
           </View>
 
           <ScrollView
@@ -415,7 +419,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   shortcutLabel: { fontSize: 10, fontWeight: "700", color: T.ink, textAlign: "center" },
-  searchRow: { flexDirection: "row", gap: 8, marginBottom: 14 },
+  stickySearchChrome: {
+    backgroundColor: T.mintSoft,
+    paddingBottom: 4,
+    zIndex: 20,
+  },
+  searchRow: { flexDirection: "row", gap: 8, marginBottom: 10 },
   searchWrap: {
     flex: 1,
     height: 44,

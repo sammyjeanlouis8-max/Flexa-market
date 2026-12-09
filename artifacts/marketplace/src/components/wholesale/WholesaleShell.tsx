@@ -174,22 +174,18 @@ export function WholesaleShell({
       <WholesaleMobileTopBar actions={actions} />
 
       {autoBrowse ? (
-        <div className="lg:hidden">
-          <AlibabaPageFrame
-            searchValue={searchValue}
-            onSearchChange={onSearchChange}
-            onSearchSubmit={onSearchSubmit}
-            activeChip={activeChip}
-            categoryLinks={categoryLinks}
-            hideChips={hideChips}
-            trailing={actions}
-          >
-            {null}
-          </AlibabaPageFrame>
-        </div>
+        <AlibabaPageFrame
+          searchValue={searchValue}
+          onSearchChange={onSearchChange}
+          onSearchSubmit={onSearchSubmit}
+          activeChip={activeChip}
+          categoryLinks={categoryLinks}
+          hideChips={hideChips}
+          trailing={actions}
+        />
       ) : (
         <nav
-          className="flex gap-1 overflow-x-auto border-b border-[#EEE] bg-white px-3 py-2 lg:hidden"
+          className="sticky top-0 z-40 flex gap-1 overflow-x-auto border-b border-[#EEE] bg-white px-3 py-2 lg:hidden"
           aria-label="Flexa Wholesale"
         >
           {tabs.map((tab) => {

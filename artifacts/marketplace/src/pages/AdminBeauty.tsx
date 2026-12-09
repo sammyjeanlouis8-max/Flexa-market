@@ -8,6 +8,8 @@ import ModulePublicationReviewCounters from "@/components/admin/ModulePublicatio
 import {
   decideBeautyBusiness,
   decideBeautyIdentity,
+  deleteAllBeautyAdminServices,
+  deleteBeautyAdminService,
   fetchBeautyAdminAudit,
   fetchBeautyAdminBusinesses,
   fetchBeautyAdminCategories,
@@ -15,14 +17,26 @@ import {
   fetchBeautyAdminIdentityPending,
   fetchBeautyAdminOverview,
   fetchBeautyAdminReports,
+  fetchBeautyAdminServices,
+  rejectAllBeautyAdminServices,
+  rejectBeautyAdminService,
   saveBeautyAdminCountries,
   type BeautyAdminOverview,
   type BeautyBusiness,
   type BeautyCategory,
   type BeautyIdentityPending,
+  type BeautyService,
 } from "@/lib/beautyApi";
 
-type Tab = "stats" | "applications" | "identity" | "reports" | "audit" | "categories" | "countries";
+type Tab =
+  | "stats"
+  | "applications"
+  | "models"
+  | "identity"
+  | "reports"
+  | "audit"
+  | "categories"
+  | "countries";
 
 function canModerateBeauty(user: unknown): boolean {
   const u = user as { role?: string | null; isAdmin?: boolean | null; isSuperAdmin?: boolean | null } | null;
@@ -45,23 +59,27 @@ export default function AdminBeauty() {
     Array<{ countryCode: string; enabled: boolean; status: string; notes?: string }>
   >([]);
   const [identityQueue, setIdentityQueue] = useState<BeautyIdentityPending[]>([]);
+  const [models, setModels] = useState<BeautyService[]>([]);
   const [reports, setReports] = useState<unknown[]>([]);
   const [audit, setAudit] = useState<unknown[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState("submitted");
+  const [modelFilter, setModelFilter] = useState("under_review");
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [ov, biz] = await Promise.all([
+      const [ov, biz, svc] = await Promise.all([
         fetchBeautyAdminOverview(),
         fetchBeautyAdminBusinesses(statusFilter || undefined),
+        fetchBeautyAdminServices(modelFilter || undefined),
       ]);
       setOverview(ov);
       setBusinesses(biz);
+      setModels(svc);
 
       // Identity / countries / categories stay Super Admin–gated on the API.
       if (isSa) {
@@ -90,7 +108,7 @@ export default function AdminBeauty() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, isSa]);
+  }, [statusFilter, modelFilter, isSa]);
 
   useEffect(() => {
     if (canModerate) void load();
@@ -157,8 +175,73 @@ export default function AdminBeauty() {
     }
   }
 
+  async function rejectModel(id: number) {
+    const reason = window.prompt("Rejection reason (required):")?.trim();
+    if (!reason) return;
+    setBusy(`model-reject-${id}`);
+    try {
+      await rejectBeautyAdminService(id, { reason });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function deleteModel(id: number) {
+    if (!window.confirm(`Delete model #${id}? This soft-deletes it from public and owner lists.`)) {
+      return;
+    }
+    const reason = window.prompt("Delete reason (optional):")?.trim() || "Deleted by admin";
+    setBusy(`model-delete-${id}`);
+    try {
+      await deleteBeautyAdminService(id, { reason });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function rejectAllModels() {
+    const reason = window.prompt("Reject ALL models — reason (required):")?.trim();
+    if (!reason) return;
+    if (!window.confirm("Reject every non-deleted under_review and approved model?")) return;
+    setBusy("model-reject-all");
+    try {
+      const result = await rejectAllBeautyAdminServices({ reason, scope: "all" });
+      setError(null);
+      window.alert(`Rejected ${result.rejected} of ${result.attempted} models.`);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function deleteAllModels() {
+    if (!window.confirm("Delete ALL models? This soft-deletes every non-deleted beauty model/service.")) {
+      return;
+    }
+    const reason = window.prompt("Delete-all reason (optional):")?.trim() || "Deleted by admin";
+    setBusy("model-delete-all");
+    try {
+      const result = await deleteAllBeautyAdminServices({ reason, scope: "all" });
+      window.alert(`Deleted ${result.deleted} of ${result.attempted} models.`);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const tabs: Array<{ id: Tab; label: string }> = [
     { id: "applications", label: t("beauty.applications") },
+    { id: "models", label: t("beauty.models", { defaultValue: "Models" }) },
     ...(isSa
       ? [{ id: "identity" as const, label: t("beauty.identityQueue", { defaultValue: "Identity" }) }]
       : []),
@@ -284,6 +367,93 @@ export default function AdminBeauty() {
                 ))
               )}
             </>
+          )}
+
+          {tab === "models" && (
+            <div className="space-y-3" data-testid="admin-beauty-models">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={modelFilter}
+                  onChange={(e) => setModelFilter(e.target.value)}
+                  className="rounded-lg border border-[hsl(350,20%,88%)] px-2 py-1.5 text-sm"
+                >
+                  <option value="">All</option>
+                  <option value="under_review">Under review</option>
+                  <option value="approved">Approved</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={busy === "model-reject-all"}
+                  onClick={() => void rejectAllModels()}
+                  className="rounded-lg border border-[hsl(0,40%,80%)] px-2.5 py-1.5 text-[11px] font-bold text-[hsl(0,50%,40%)]"
+                >
+                  Reject all
+                </button>
+                <button
+                  type="button"
+                  disabled={busy === "model-delete-all"}
+                  onClick={() => void deleteAllModels()}
+                  className="rounded-lg bg-[hsl(0,55%,42%)] px-2.5 py-1.5 text-[11px] font-bold text-white"
+                >
+                  Delete all
+                </button>
+              </div>
+              {models.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No models.</p>
+              ) : (
+                models.map((m) => (
+                  <article
+                    key={m.id}
+                    className="flex gap-3 rounded-xl border border-[hsl(350,20%,88%)] bg-white p-3"
+                  >
+                    {m.imageUrl ? (
+                      <img
+                        src={m.imageUrl}
+                        alt=""
+                        className="h-16 w-16 shrink-0 rounded-lg object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-[hsl(350,20%,94%)] text-[10px] text-muted-foreground">
+                        No photo
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold">{m.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        #{m.id} · biz {m.businessId} · {m.reviewStatus || m.status}
+                        {m.subcategorySlug ? ` · ${m.subcategorySlug}` : ""}
+                      </p>
+                      {m.rejectionReason ? (
+                        <p className="mt-1 text-[11px] text-[hsl(0,50%,40%)]">{m.rejectionReason}</p>
+                      ) : null}
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          disabled={
+                            busy === `model-reject-${m.id}` ||
+                            m.reviewStatus === "rejected" ||
+                            m.status === "deleted"
+                          }
+                          onClick={() => void rejectModel(m.id)}
+                          className="rounded-lg border border-[hsl(0,40%,80%)] px-2 py-1 text-[11px] font-semibold text-[hsl(0,50%,40%)] disabled:opacity-40"
+                        >
+                          Reject
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy === `model-delete-${m.id}` || m.status === "deleted"}
+                          onClick={() => void deleteModel(m.id)}
+                          className="rounded-lg bg-[hsl(0,55%,42%)] px-2 py-1 text-[11px] font-bold text-white disabled:opacity-40"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))
+              )}
+            </div>
           )}
 
           {tab === "identity" && (

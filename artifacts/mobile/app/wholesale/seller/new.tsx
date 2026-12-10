@@ -318,7 +318,7 @@ export default function WholesaleSellerNewScreen() {
       description: draft.description.trim(),
       unitPrice: price > 0 ? price : 0.01,
       currency: (draft.currency || "USD").toUpperCase(),
-      minOrderQty: Math.max(1, Math.floor(Number(draft.minOrderQty) || 1)),
+      minOrderQty: Math.max(2, Math.floor(Number(draft.minOrderQty) || 5)),
       stockQuantity: Math.max(0, Math.floor(Number(draft.stockQuantity) || 0)),
       wholesaleUnitType: pack,
       itemsPerPackage: Math.max(1, Math.floor(Number(draft.itemsPerPackage) || 1)),

@@ -3,6 +3,8 @@
  * No WebView. Chat-only wholesale (no cart / checkout).
  */
 import { getApiBase } from "./api";
+import { isWholesaleQaListing } from "./wholesaleTaxonomy";
+import { isWholesaleConfigComplete } from "./wholesalePackaging";
 
 export type WholesaleTier = {
   id?: number;
@@ -179,12 +181,26 @@ export async function fetchWholesaleProductsPage(
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || "Failed to load wholesale products");
+  const raw: WholesaleProduct[] = data.products ?? [];
+  // Belt-and-suspenders: Accueil never shows QA fixtures or retail MOQ=1, even for Super Admin.
+  const products = params?.mine
+    ? raw
+    : raw.filter(
+        (p) =>
+          isWholesaleConfigComplete(p) &&
+          !isWholesaleQaListing({
+            title: p.title,
+            description: p.description,
+            sellerName: p.sellerName,
+            sku: p.sku,
+          }),
+      );
   return {
-    products: data.products ?? [],
+    products,
     pagination: data.pagination ?? {
       limit: params?.limit ?? 20,
       offset: params?.offset ?? 0,
-      total: (data.products ?? []).length,
+      total: products.length,
       hasMore: false,
     },
     countryFilter: data.countryFilter ?? params?.country ?? null,

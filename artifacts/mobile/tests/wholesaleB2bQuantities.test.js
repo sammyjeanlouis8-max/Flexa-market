@@ -13,12 +13,21 @@ test("wholesale packaging helpers reject retail unit and clamp MOQ", async () =>
   assert.equal(mod.normalizePackagingType("unit"), null);
   assert.equal(mod.normalizePackagingType("Carton"), "carton");
   assert.equal(mod.isWholesaleConfigComplete({ wholesaleUnitType: "unit", itemsPerPackage: 1, minOrderQty: 1, quantityIncrement: 1, unitPrice: 10 }), false);
+  assert.equal(mod.isWholesaleConfigComplete({ wholesaleUnitType: "carton", itemsPerPackage: 12, minOrderQty: 1, quantityIncrement: 1, unitPrice: 120 }), false);
   assert.equal(mod.isWholesaleConfigComplete({ wholesaleUnitType: "carton", itemsPerPackage: 12, minOrderQty: 5, quantityIncrement: 1, unitPrice: 120 }), true);
   assert.equal(mod.clampWholesaleQty(1, { minOrderQty: 5, quantityIncrement: 1, stockQuantity: 100 }), 5);
   assert.equal(mod.clampWholesaleQty(7, { minOrderQty: 5, quantityIncrement: 2, stockQuantity: 100 }), 7); // 5+1*2=7
   assert.equal(mod.totalItemsForQty(5, 12), 60);
   const bad = mod.validateWholesalePublishFields({ wholesaleUnitType: "unit", itemsPerPackage: 1, minOrderQty: 1, quantityIncrement: 1, unitPrice: 10 });
   assert.equal(bad.ok, false);
+  const retailMoq = mod.validateWholesalePublishFields({
+    wholesaleUnitType: "carton",
+    itemsPerPackage: 12,
+    minOrderQty: 1,
+    quantityIncrement: 1,
+    unitPrice: 10,
+  });
+  assert.equal(retailMoq.ok, false);
 });
 
 test("seller new form requires depot first + packaging chips", () => {

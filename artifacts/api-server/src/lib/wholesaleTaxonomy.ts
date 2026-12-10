@@ -141,7 +141,7 @@ export function wholesaleCategoryMatchKeys(slugOrName: string): string[] {
 
 /**
  * Hide QA / synthetic test listings from the public catalog without deleting rows.
- * Owners and SuperAdmins still see their own / all data via mine or admin paths.
+ * Owners still see theirs via mine=1; staff audits use ?admin=1.
  */
 export function isWholesaleQaListing(input: {
   title?: string | null;
@@ -156,8 +156,10 @@ export function isWholesaleQaListing(input: {
   const blob = `${title}\n${seller}\n${desc}\n${sku}`;
 
   if (/^QA[-_\s]/i.test(title)) return true;
+  if (/^QA[-_\s]/i.test(seller)) return true;
   if (/\bQA[-_]?ISO\b/i.test(blob)) return true;
   if (/\bQA\s*Seller\b/i.test(blob)) return true;
+  if (/\bQA[-_]?WH\b/i.test(blob)) return true;
   if (/\b(test|dummy|fake)\s+(listing|product|seller)\b/i.test(blob)) return true;
   if (/^seed[-_]/i.test(title)) return true;
   if (/^ISO-\d+/i.test(title)) return true;

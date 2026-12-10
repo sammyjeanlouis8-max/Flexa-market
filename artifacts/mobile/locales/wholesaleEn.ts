@@ -13,6 +13,7 @@ export const WHOLESALE_EN: Record<string, string> = {
   wholesale_tabSell: "Sell",
   wholesale_tabAdmin: "Admin",
   wholesale_tabAccount: "Account",
+  wholesale_manufacturersForYou: "Manufacturers for you",
   wholesale_heroHeadline: "Buy in bulk",
   wholesale_heroHeadlineAccent: "Pay less per unit",
   wholesale_heroSubtitle: "Purchase wholesale directly from reliable supplier warehouses.",

@@ -13,6 +13,7 @@ export const WHOLESALE_HT: Record<string, string> = {
   wholesale_tabSell: "Vann",
   wholesale_tabAdmin: "Admin",
   wholesale_tabAccount: "Kont",
+  wholesale_manufacturersForYou: "Fabrikant pou ou",
   wholesale_heroHeadline: "Achte an gwo",
   wholesale_heroHeadlineAccent: "Peye mwens pou chak inite",
   wholesale_heroSubtitle: "Achte an gwo dirèkteman nan depo founisè serye.",

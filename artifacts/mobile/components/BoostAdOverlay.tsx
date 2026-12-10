@@ -1,15 +1,16 @@
 /**
- * Automatic promotional video interstitial (home / app chrome).
- * Fetches GET /boost/random-video and opens /videos/watch with autoplay.
+ * Optional cold-start promotional interstitial (home only).
+ * Never hijacks navigation when the buyer returns from Wholesale / Beauty /
+ * Restaurant / other modules via Market — that felt like a flash/jwet.
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { usePathname, useRouter } from "expo-router";
 import { useEffect, useRef } from "react";
-import { AppState } from "react-native";
+import { AppState, type AppStateStatus } from "react-native";
 import * as Location from "expo-location";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
-import { fetchRandomBoostAd } from "@/lib/videosApi";
+import { fetchRandomBoostAd, resolvePromoVideoPoster } from "@/lib/videosApi";
 
 const STORAGE_KEY = "flexamarket_boost_last_shown";
 const AD_INTERVAL_MS = 5 * 60_000;
@@ -30,6 +31,17 @@ async function markShown(): Promise<void> {
   } catch {
     /* ignore */
   }
+}
+
+function isHomePath(pathname: string | null | undefined): boolean {
+  if (!pathname) return false;
+  if (pathname.includes("videos/watch") || pathname.includes("auth/")) return false;
+  return (
+    pathname === "/"
+    || pathname === "/index"
+    || pathname.endsWith("/index")
+    || pathname.includes("(tabs)")
+  );
 }
 
 /** Optional live GPS for local Boost delivery — never invent place ids on device. */
@@ -66,23 +78,31 @@ export function BoostAdOverlayHost() {
   const { token } = useAuth();
   const { country } = useMarketplace();
   const launched = useRef(false);
+  const pathnameRef = useRef(pathname);
+  const tokenRef = useRef(token);
+  const countryRef = useRef(country);
+  const routerRef = useRef(router);
+  const appStateRef = useRef<AppStateStatus>(AppState.currentState);
+
+  pathnameRef.current = pathname;
+  tokenRef.current = token;
+  countryRef.current = country;
+  routerRef.current = router;
 
   useEffect(() => {
     let cancelled = false;
-    const tryShow = async () => {
+
+    const tryShow = async (reason: "cold" | "foreground") => {
       if (cancelled || launched.current) return;
-      if (pathname?.includes("videos/watch") || pathname?.includes("auth/")) return;
-      if (pathname && pathname !== "/" && !pathname.includes("(tabs)") && pathname !== "/index") {
-        // only auto-show on home-ish surfaces
-        if (!pathname.endsWith("/index") && pathname !== "/") return;
-      }
+      if (!isHomePath(pathnameRef.current)) return;
       if (!(await shouldShow())) return;
       try {
         const gps = await readBoostGpsFix();
         if (cancelled) return;
+        if (!isHomePath(pathnameRef.current)) return;
         const ad = await fetchRandomBoostAd(
           {
-            country,
+            country: countryRef.current,
             videoOnly: true,
             gpsAllowed: gps.gpsAllowed,
             lat: gps.lat,
@@ -90,21 +110,34 @@ export function BoostAdOverlayHost() {
             accuracyM: gps.accuracyM,
             capturedAt: gps.capturedAt,
           },
-          { token },
+          { token: tokenRef.current },
         );
         if (cancelled || !ad?.boostVideoUrl) return;
+        // Never open a black /videos/watch interstitial without a poster.
+        const thumb =
+          resolvePromoVideoPoster({
+            thumbnailUrl: ad.thumbnail,
+            boostImageUrl: ad.boostImageUrl,
+            videoUrl: ad.boostVideoUrl,
+          })
+          || ad.thumbnail
+          || ad.boostImageUrl
+          || "";
+        if (!thumb) return;
+        if (!isHomePath(pathnameRef.current)) return;
         launched.current = true;
         await markShown();
-        router.push({
+        routerRef.current.push({
           pathname: "/videos/watch",
           params: {
             id: String(ad.id),
             videoUrl: ad.boostVideoUrl,
             title: ad.title,
-            thumb: ad.thumbnail || "",
+            thumb,
             sellerId: ad.sellerId != null ? String(ad.sellerId) : "",
             isVideoOnly: ad.isVideoOnly ? "1" : "0",
             autoplay: "1",
+            source: reason === "cold" ? "home_interstitial" : "home_foreground",
           },
         } as any);
       } catch {
@@ -112,19 +145,26 @@ export function BoostAdOverlayHost() {
       }
     };
 
-    const t = setTimeout(() => void tryShow(), 2500);
-    const sub = AppState.addEventListener("change", (s) => {
-      if (s === "active") {
+    // Schedule once per process — never on pathname changes (Market from modules).
+    const t = setTimeout(() => void tryShow("cold"), 2500);
+    const sub = AppState.addEventListener("change", (next) => {
+      const prev = appStateRef.current;
+      appStateRef.current = next;
+      // True background → foreground only (not in-app module stack changes).
+      if (prev.match(/inactive|background/) && next === "active") {
         launched.current = false;
-        void tryShow();
+        void tryShow("foreground");
       }
     });
+
     return () => {
       cancelled = true;
       clearTimeout(t);
       sub.remove();
     };
-  }, [pathname, token, country, router]);
+    // Intentionally empty: cold-start + background only. Pathname must NOT retrigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- see comment above
+  }, []);
 
   return null;
 }

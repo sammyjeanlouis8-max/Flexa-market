@@ -112,7 +112,12 @@ function HomePromoVideoCell({
     return () => clearInterval(interval);
   }, [video.id, onImpressed, visibleMsRef, impressionsEnabled]);
 
+  const [posterFailed, setPosterFailed] = useState(false);
   const posterUri = resolvePromoVideoPoster(video);
+  // Never paint a black camera tile — hide cell if poster missing/broken.
+  if (!posterUri || posterFailed) {
+    return <View ref={cellRef} style={{ width: 0, height: 0 }} collapsable={false} />;
+  }
 
   return (
     <View ref={cellRef} style={promoStyles.cell} collapsable={false}>
@@ -120,19 +125,15 @@ function HomePromoVideoCell({
         accessibilityRole="button"
         accessibilityLabel={video.title || badgeLabel}
         onPress={onOpen}
+        testID={`home-promo-video-${video.id}`}
       >
-        {posterUri ? (
-          <Image
-            source={{ uri: posterUri }}
-            style={promoStyles.poster}
-            contentFit="cover"
-            cachePolicy="memory-disk"
-          />
-        ) : (
-          <View style={[promoStyles.poster, promoStyles.posterFallback]}>
-            <Feather name="video" size={28} color="#FFFFFF" />
-          </View>
-        )}
+        <Image
+          source={{ uri: posterUri }}
+          style={promoStyles.poster}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          onError={() => setPosterFailed(true)}
+        />
         <View style={promoStyles.play} pointerEvents="none">
           <Feather name="play" size={22} color="#FFFFFF" />
         </View>
@@ -264,6 +265,8 @@ export default function HomeTab() {
           response.videos
             .filter((video) => {
               if (!video.videoUrl) return false;
+              // Home strip requires a real poster — no black Video Promo tiles.
+              if (!resolvePromoVideoPoster(video)) return false;
               if (seen.has(video.id)) return false;
               seen.add(video.id);
               return true;

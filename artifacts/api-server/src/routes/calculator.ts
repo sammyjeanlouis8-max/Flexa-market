@@ -1,16 +1,10 @@
 import { Router } from "express";
-import Anthropic from "@anthropic-ai/sdk";
 import { requireAuth } from "../middlewares/auth";
 import rateLimit from "express-rate-limit";
+import { completeChat, getProviderStatus } from "../lib/flexaAi";
+import { calcAiUnavailableHint, tryLocalCalcAnswer } from "../lib/calcAiLocal";
 
 const router = Router();
-
-const baseURL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL;
-const apiKey  = process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY;
-
-const client = baseURL && apiKey
-  ? new Anthropic({ baseURL, apiKey, timeout: 12000 })
-  : null;
 
 const calcLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -55,12 +49,6 @@ RULES:
 type ChatMessage = { role: "user" | "assistant"; content: string };
 
 router.post("/calculator/ask", requireAuth, calcLimiter, async (req, res) => {
-  // Never 503 — DigitalOcean App Platform HTML-wraps gateway-class statuses.
-  if (!client) {
-    res.status(500).json({ error: "Calculator AI is not configured", code: "CALCULATOR_NOT_CONFIGURED" });
-    return;
-  }
-
   const { messages } = req.body ?? {};
   if (!Array.isArray(messages) || messages.length === 0) {
     res.status(400).json({ error: "messages required" });
@@ -90,37 +78,55 @@ router.post("/calculator/ask", requireAuth, calcLimiter, async (req, res) => {
     return;
   }
 
+  const lastUser = cleaned[cleaned.length - 1].content;
+
+  // 1) Deterministic marketplace math — always works (no LLM required).
+  const local = tryLocalCalcAnswer(lastUser);
+  if (local) {
+    res.json({ content: local, source: "local" });
+    return;
+  }
+
+  // 2) Shared Flexa AI providers (Gemini / Anthropic / Groq / OpenAI).
+  const providers = getProviderStatus();
+  if (!providers.primaryProvider || !providers.masterEnabled) {
+    // Never 503 — DO App Platform HTML-wraps gateway-class statuses.
+    res.json({
+      content: calcAiUnavailableHint(/[àèìòù]|komisyon|livrezon|goud/i.test(lastUser) ? "ht" : "en"),
+      source: "local_hint",
+      code: "CALCULATOR_NOT_CONFIGURED",
+    });
+    return;
+  }
+
   try {
     const response = await Promise.race([
-      client.messages.create({
-        model: "claude-haiku-4-5",
-        max_tokens: 1024,
+      completeChat({
         system: SYSTEM_PROMPT,
         messages: cleaned,
+        maxTokens: 1024,
+        timeoutMs: 12000,
       }),
       new Promise<never>((_, reject) => {
         setTimeout(() => reject(Object.assign(new Error("Calculator timed out"), { status: 504 })), 14000);
       }),
     ]);
 
-    const text = response.content
-      .filter((b): b is Anthropic.TextBlock => b.type === "text")
-      .map((b) => b.text)
-      .join("");
-
-    res.json({ content: text });
+    res.json({ content: response.text, source: response.provider, model: response.model });
   } catch (err: any) {
-    req.log.error({ err }, "[calculator] Anthropic request failed");
+    req.log.error({ err }, "[calculator] AI request failed");
+    // Fall back to marketplace hint instead of a dead-end error bubble.
+    const fallback = tryLocalCalcAnswer(lastUser) || calcAiUnavailableHint("en");
     const status = typeof err?.status === "number" ? err.status : 500;
     if (status === 429) {
       res.status(429).json({ error: "Too many requests. Wait a moment and try again." });
-    } else {
-      // Map upstream timeouts to 500 JSON (not 502/503/504 gateway) so DO does not HTML-wrap.
-      res.status(500).json({
-        error: "The calculator is not responding. Try again.",
-        code: status === 504 ? "CALCULATOR_TIMEOUT" : "CALCULATOR_UPSTREAM_ERROR",
-      });
+      return;
     }
+    res.json({
+      content: fallback,
+      source: "local_hint",
+      code: status === 504 ? "CALCULATOR_TIMEOUT" : "CALCULATOR_UPSTREAM_ERROR",
+    });
   }
 });
 

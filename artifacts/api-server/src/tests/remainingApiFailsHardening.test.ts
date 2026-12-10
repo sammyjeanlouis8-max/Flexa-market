@@ -35,11 +35,15 @@ describe("remaining API FAIL hardening", () => {
     expect(store).toContain("db.update(restaurantCountryAvailabilityTable)");
   });
 
-  it("calculator never returns 503 and maps timeouts to 500 JSON", () => {
+  it("calculator uses local marketplace math + Flexa AI and never returns 503", () => {
     const calc = readFileSync(resolve(__dirname, "../routes/calculator.ts"), "utf8");
+    expect(calc).toContain("tryLocalCalcAnswer");
+    expect(calc).toContain("completeChat");
     expect(calc).toContain("CALCULATOR_NOT_CONFIGURED");
     expect(calc).toContain("CALCULATOR_TIMEOUT");
     expect(calc).not.toMatch(/status\(503\)/);
+    // Must not hard-fail when only AI_INTEGRATIONS_ANTHROPIC_* is missing.
+    expect(calc).not.toMatch(/AI_INTEGRATIONS_ANTHROPIC_BASE_URL/);
   });
 
   it("PUT /users/:id rejects empty patches", () => {

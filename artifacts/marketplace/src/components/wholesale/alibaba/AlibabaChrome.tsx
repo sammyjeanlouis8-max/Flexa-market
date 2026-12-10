@@ -357,10 +357,10 @@ export function AlibabaProductTile({
   return (
     <Link
       href={`/wholesale/products/${product.id}`}
-      className="block min-w-0"
+      className="block min-w-0 w-full"
       data-testid={`alibaba-product-tile-${product.id}`}
     >
-      <div className="relative aspect-square overflow-hidden rounded-md bg-[#F3F3F3]">
+      <div className="relative aspect-square w-full overflow-hidden rounded-md bg-[#F3F3F3] md:rounded-[10px]">
         {img ? (
           <img src={img} alt="" className="h-full w-full object-cover" loading="lazy" />
         ) : (
@@ -416,7 +416,7 @@ export function groupProductsByManufacturer(
     }
     row.productCount += 1;
     if (p.warehouse?.verificationStatus === "verified") row.verified = true;
-    if (row.products.length < 6) {
+    if (row.products.length < 8) {
       row.products.push({
         id: p.id,
         title: p.title,
@@ -488,10 +488,15 @@ export function AlibabaManufacturerCard({ item }: { item: ManufacturerFeedItem }
         <ChevronDown className="mt-1 h-4 w-4 shrink-0 rotate-[-90deg] text-[#CCC]" aria-hidden />
       </Link>
 
-      <div className="mt-3 grid grid-cols-3 gap-2.5">
-        {item.products.slice(0, 3).map((p) => (
-          <Link key={p.id} href={`/wholesale/products/${p.id}`} className="min-w-0">
-            <div className="relative aspect-square overflow-hidden rounded-md bg-[#F3F3F3]">
+      {/* Same density breakpoints as Flexa Market `.fm-home-grid` so tiles match Market size. */}
+      <div className="fw-product-grid mt-3">
+        {item.products.slice(0, 8).map((p) => (
+          <Link
+            key={p.id}
+            href={`/wholesale/products/${p.id}`}
+            className="block min-w-0 w-full"
+          >
+            <div className="relative aspect-square w-full overflow-hidden rounded-md bg-[#F3F3F3] md:rounded-[10px]">
               {p.image ? (
                 <img src={p.image} alt="" className="h-full w-full object-cover" loading="lazy" />
               ) : (
@@ -519,7 +524,8 @@ export function AlibabaManufacturerCard({ item }: { item: ManufacturerFeedItem }
 
 export function AlibabaTopMakers({ items }: { items: ManufacturerFeedItem[] }) {
   const { t } = useTranslation();
-  const top = items.slice(0, 3);
+  // Fill desktop width like Flexa Market (auto-fill keeps cards compact when few makers).
+  const top = items.slice(0, 6);
   if (top.length === 0) return null;
   return (
     <section className="bg-white px-3 py-4" data-testid="alibaba-top-makers">
@@ -528,16 +534,16 @@ export function AlibabaTopMakers({ items }: { items: ManufacturerFeedItem[] }) {
           defaultValue: "Top-rated manufacturers",
         })}
       </h2>
-      <div className="grid grid-cols-3 gap-2.5">
+      <div className="fw-product-grid">
         {top.map((m) => {
           const cover = m.products[0]?.image;
           return (
             <Link
               key={m.sellerId}
               href={`/wholesale/stores/${m.sellerId}`}
-              className="overflow-hidden rounded-lg border border-[#F0F0F0] bg-[#FAFAFA]"
+              className="block min-w-0 w-full overflow-hidden rounded-lg border border-[#F0F0F0] bg-[#FAFAFA] md:rounded-[10px]"
             >
-              <div className="relative aspect-[4/5] bg-[#EEE]">
+              <div className="relative aspect-square w-full bg-[#EEE]">
                 {cover ? (
                   <img src={cover} alt="" className="h-full w-full object-cover" loading="lazy" />
                 ) : null}

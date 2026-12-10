@@ -45,7 +45,7 @@ export function WholesaleProductCard({
     <>
       <div
         className={cn(
-          "relative bg-[#F5F5F5]",
+          "relative w-full bg-[#F5F5F5]",
           compact ? "aspect-square" : "aspect-[4/3]",
         )}
       >
@@ -130,7 +130,7 @@ export function WholesaleProductCard({
         type="button"
         onClick={onOpen}
         className={cn(
-          "overflow-hidden rounded-lg border border-[#F0F0F0] bg-white text-left shadow-sm transition hover:border-[#FFD2B0]",
+          "w-full min-w-0 overflow-hidden rounded-lg border border-[#F0F0F0] bg-white text-left shadow-sm transition hover:border-[#FFD2B0] md:rounded-[10px]",
           className,
         )}
         data-testid={`wholesale-product-${product.id}`}
@@ -144,7 +144,7 @@ export function WholesaleProductCard({
     <Link
       href={href}
       className={cn(
-        "block overflow-hidden rounded-lg border border-[#F0F0F0] bg-white shadow-sm transition hover:border-[#FFD2B0]",
+        "block h-full w-full min-w-0 overflow-hidden rounded-lg border border-[#F0F0F0] bg-white shadow-sm transition hover:border-[#FFD2B0] md:rounded-[10px]",
         className,
       )}
       data-testid={`wholesale-product-${product.id}`}

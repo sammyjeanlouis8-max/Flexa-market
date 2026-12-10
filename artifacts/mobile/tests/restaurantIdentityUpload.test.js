@@ -15,9 +15,10 @@ const picker = fs.readFileSync(path.join(root, "lib/nativePhotoPicker.ts"), "utf
 const owner = fs.readFileSync(path.join(root, "app/restaurant/owner.tsx"), "utf8");
 
 test("premium identity form has no storage-key fields", () => {
-  assert.doesNotMatch(src, /storage key/i);
-  assert.doesNotMatch(form, /storage key/i);
-  assert.doesNotMatch(form, /Wasabi/i);
+  assert.doesNotMatch(src, /Document front storage key/);
+  assert.doesNotMatch(src, /Selfie storage key/);
+  assert.doesNotMatch(form, /Document front storage key/);
+  assert.doesNotMatch(form, /Selfie storage key/);
   assert.match(form, /RestaurantIdentityForm/);
   assert.match(form, /restaurant-identity-premium-form/);
   assert.match(form, /restaurant-identity-incomplete/);

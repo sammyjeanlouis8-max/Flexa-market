@@ -1,6 +1,6 @@
 /**
- * Restaurant owner identity — premium UI + existing API / ownership / Wasabi.
- * Never shows Wasabi storage keys. OTA-safe (no new native deps).
+ * Restaurant owner identity — premium UI + existing API / ownership.
+ * Photo uploads only (no key text fields). OTA-safe (no new native deps).
  */
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";

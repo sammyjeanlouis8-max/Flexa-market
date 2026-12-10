@@ -18,13 +18,18 @@ test("resolvePromoVideoPoster prefers boostImageUrl over empty gallery", () => {
   assert.match(src, /cloudinaryVideoPoster/);
 });
 
-test("home promo never shows black camera tile without poster", () => {
+test("home promo keeps Video Promo tile and uses poster or first-frame fallback", () => {
   const src = read("app/(tabs)/index.tsx");
-  assert.match(src, /posterFailed/);
+  assert.match(src, /from "expo-av"/);
+  assert.match(src, /useVideoFrame/);
+  assert.match(src, /setPositionAsync\(0\)/);
   assert.match(src, /onError=\{\(\) => setPosterFailed\(true\)\}/);
-  assert.match(src, /if \(!resolvePromoVideoPoster\(video\)\) return false/);
-  assert.doesNotMatch(src, /from "expo-av"/);
+  assert.match(src, /Always keep the Video Promo tile/);
+  // Must NOT hide tiles when poster is missing.
+  assert.doesNotMatch(src, /Never paint a black camera tile — hide cell/);
+  assert.doesNotMatch(src, /if \(!resolvePromoVideoPoster\(video\)\) return false/);
   assert.doesNotMatch(src, /Feather name="video"/);
+  assert.doesNotMatch(src, /width: 0, height: 0/);
 });
 
 test("boost interstitial does not fire on module→Market pathname changes", () => {

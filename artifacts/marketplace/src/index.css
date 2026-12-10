@@ -35,24 +35,40 @@
   overflow: hidden;
 }
 
-/* Desktop: 3× full-width 3:4 cells become billboard-tall — cap tile width. */
+/* Desktop: keep full row width (no empty right gutter) but shorten tiles
+   so 3× portrait cells do not become billboard-tall. */
 @media (min-width: 768px) {
   .fm-promo-single-row {
-    grid-template-columns: repeat(3, minmax(0, 168px));
-    justify-content: start;
-    gap: 8px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    width: 100%;
   }
 
   .fm-promo-single-row a,
   .fm-promo-single-row .fm-home-card {
     border-radius: 10px;
   }
+
+  /* Override Tailwind aspect-[3/4] on promo video links */
+  .fm-promo-single-row [data-home-promo-video-card="true"] {
+    aspect-ratio: 1 / 1 !important;
+    max-height: 260px;
+  }
+
+  .fm-promo-single-row .fm-home-image {
+    aspect-ratio: 1 / 1;
+    max-height: 260px;
+  }
 }
 
 @media (min-width: 1200px) {
   .fm-promo-single-row {
-    grid-template-columns: repeat(3, minmax(0, 196px));
-    gap: 10px;
+    gap: 12px;
+  }
+
+  .fm-promo-single-row [data-home-promo-video-card="true"],
+  .fm-promo-single-row .fm-home-image {
+    max-height: 280px;
   }
 }
 

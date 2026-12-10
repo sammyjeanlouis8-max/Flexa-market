@@ -337,7 +337,7 @@ function VideoPromoSection({
           >
             <Link
               href={`/videos?video=${v.id}`}
-              className="group relative block aspect-[3/4] w-full overflow-hidden bg-black"
+              className="group relative block aspect-[3/4] md:aspect-square w-full overflow-hidden bg-black"
               style={{ textDecoration: "none" }}
               data-testid={`button-promo-video-${v.id}`}
               data-home-promo-video-card="true"

@@ -66,10 +66,15 @@ describe("Home promo strip contract", () => {
     expect(homeSrc.slice(featuredIdx)).not.toMatch(/VideoPromoSection/);
   });
 
-  it("caps promo strip tile width on desktop so cards are not billboard-tall", () => {
+  it("fills desktop promo row width with square tiles (no empty gutter)", () => {
     expect(homeCss).toMatch(/\.fm-promo-single-row/);
-    expect(homeCss).toMatch(/minmax\(0, 168px\)/);
-    expect(homeCss).toMatch(/minmax\(0, 196px\)/);
-    expect(homeCss).toMatch(/@media \(min-width: 768px\)[\s\S]*\.fm-home-image[\s\S]*aspect-ratio: 1 \/ 1/);
+    expect(homeCss).toMatch(
+      /@media \(min-width: 768px\)[\s\S]*\.fm-promo-single-row[\s\S]*repeat\(3, minmax\(0, 1fr\)\)/,
+    );
+    expect(homeCss).toMatch(
+      /\[data-home-promo-video-card="true"\][\s\S]*aspect-ratio: 1 \/ 1/,
+    );
+    expect(homeCss).not.toMatch(/minmax\(0, 168px\)/);
+    expect(homeSrc).toMatch(/aspect-\[3\/4\] md:aspect-square/);
   });
 });

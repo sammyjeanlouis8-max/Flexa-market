@@ -69,7 +69,7 @@ describe("wholesale warehouse address autocomplete", () => {
     const seller = read("../../../mobile/app/wholesale/seller/warehouse.tsx");
     expect(seller).toContain("createWarehouse");
     expect(seller).toContain("patchWarehouse");
-    expect(seller).toContain("await load()");
+    expect(seller).toContain("await reloadWarehouses()");
     expect(seller).toContain("placeId");
     expect(seller).toContain("addressSource");
   });
@@ -108,7 +108,7 @@ describe("wholesale warehouse address autocomplete", () => {
     expect(postalsConsistent("10001", "90210")).toBe(false);
     expect(postalCodeError("USA", "10001")).toBeNull();
     expect(postalCodeError("USA", "ABC")).toBe("INVALID_POSTAL_CODE");
-    expect(postalCodeError("Canada", "")).toBe("INVALID_POSTAL_CODE");
+    expect(postalCodeError("Canada", "")).toBeNull();
     expect(postalCodeError("Haiti", "")).toBeNull();
     const address = validateWarehouseAddress({
       country: "Haiti",

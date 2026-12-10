@@ -132,7 +132,7 @@ export type WholesaleInventoryRow = {
 
 export type WholesaleSellerStats = {
   listings: { active: number; draft: number; archived: number };
-  warehouses: { total: number; verified: number };
+  warehouses: { total: number; verified: number; pending?: number; rejected?: number; active?: number };
   openInquiries: number;
   sellableCountries: string[];
 };

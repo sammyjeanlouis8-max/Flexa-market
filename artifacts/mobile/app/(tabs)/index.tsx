@@ -279,7 +279,8 @@ export default function HomeTab() {
     if (!isReady) return;
     const controller = new AbortController();
     let active = true;
-    setHomePromoVideos([]);
+    // Keep prior Video Promo tiles while reloading — clearing first fills the
+    // strip with product fillers and looks like the video disappeared.
     impressedPromoIds.current.clear();
 
     async function loadHomePromos() {
@@ -309,7 +310,7 @@ export default function HomeTab() {
             .slice(0, 3),
         );
       } catch {
-        if (active) setHomePromoVideos([]);
+        // Keep last successful videos on transient feed errors.
       }
     }
 

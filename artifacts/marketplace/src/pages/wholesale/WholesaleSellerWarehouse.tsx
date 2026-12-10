@@ -21,8 +21,12 @@ const emptyForm = () => ({
   region: "",
   city: "",
   address: "",
+  postalCode: "",
   latitude: "",
   longitude: "",
+  warehouseType: "private",
+  addressVisibility: "private",
+  acceptsCustomers: false,
 });
 
 export default function WholesaleSellerWarehouse() {
@@ -75,8 +79,12 @@ export default function WholesaleSellerWarehouse() {
       region: w.region || "",
       city: w.city || "",
       address: w.address || "",
+      postalCode: w.postalCode || "",
       latitude: w.latitude != null ? String(w.latitude) : "",
       longitude: w.longitude != null ? String(w.longitude) : "",
+      warehouseType: (w.warehouseType as string) || "private",
+      addressVisibility: (w.addressVisibility as string) || "private",
+      acceptsCustomers: !!w.acceptsCustomers,
     });
     setShowForm(true);
     setError(null);
@@ -84,10 +92,10 @@ export default function WholesaleSellerWarehouse() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (form.name.trim().length < 2 || !form.country.trim() || !form.city.trim()) {
+    if (form.name.trim().length < 2 || !form.country.trim() || !form.city.trim() || form.address.trim().length < 3) {
       setError(
         t("wholesale.warehouseRequired", {
-          defaultValue: "Name, country, and city are required.",
+          defaultValue: "Name, country, city, and physical address are required.",
         }),
       );
       return;
@@ -100,8 +108,12 @@ export default function WholesaleSellerWarehouse() {
       region: form.region.trim() || null,
       city: form.city.trim(),
       address: form.address.trim(),
+      postalCode: form.postalCode.trim() || null,
       latitude: form.latitude ? Number(form.latitude) : null,
       longitude: form.longitude ? Number(form.longitude) : null,
+      warehouseType: form.warehouseType,
+      addressVisibility: form.addressVisibility,
+      acceptsCustomers: form.acceptsCustomers,
     };
     try {
       if (editingId) {
@@ -232,7 +244,64 @@ export default function WholesaleSellerWarehouse() {
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="text-xs font-semibold uppercase text-muted-foreground">
-                  {t("wholesale.latitude")}
+                  {t("wholesale.postalCode", { defaultValue: "Postal code" })}
+                </label>
+                <input
+                  value={form.postalCode}
+                  onChange={(e) => setForm({ ...form, postalCode: e.target.value })}
+                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+                  placeholder="HT6110"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold uppercase text-muted-foreground">
+                  {t("wholesale.warehouseType", { defaultValue: "Warehouse type" })}
+                </label>
+                <select
+                  value={form.warehouseType}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      warehouseType: e.target.value,
+                      addressVisibility:
+                        e.target.value === "private" ? "private" : form.addressVisibility,
+                    })
+                  }
+                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+                >
+                  <option value="private">Private</option>
+                  <option value="commercial">Commercial</option>
+                </select>
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="text-xs font-semibold uppercase text-muted-foreground">
+                  {t("wholesale.addressVisibility", { defaultValue: "Address visibility" })}
+                </label>
+                <select
+                  value={form.addressVisibility}
+                  onChange={(e) => setForm({ ...form, addressVisibility: e.target.value })}
+                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+                  disabled={form.warehouseType === "private"}
+                >
+                  <option value="private">Private</option>
+                  <option value="public">Public</option>
+                </select>
+              </div>
+              <label className="mt-6 flex items-center gap-2 text-sm font-semibold">
+                <input
+                  type="checkbox"
+                  checked={form.acceptsCustomers}
+                  onChange={(e) => setForm({ ...form, acceptsCustomers: e.target.checked })}
+                />
+                {t("wholesale.acceptsCustomers", { defaultValue: "Customer pickup available" })}
+              </label>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="text-xs font-semibold uppercase text-muted-foreground">
+                  {t("wholesale.latitude")} ({t("common.optional", { defaultValue: "optional" })})
                 </label>
                 <input
                   value={form.latitude}
@@ -244,7 +313,7 @@ export default function WholesaleSellerWarehouse() {
               </div>
               <div>
                 <label className="text-xs font-semibold uppercase text-muted-foreground">
-                  {t("wholesale.longitude")}
+                  {t("wholesale.longitude")} ({t("common.optional", { defaultValue: "optional" })})
                 </label>
                 <input
                   value={form.longitude}
@@ -259,11 +328,15 @@ export default function WholesaleSellerWarehouse() {
               <p className="text-xs text-amber-700">
                 {t("wholesale.editResetsVerification", {
                   defaultValue:
-                    "Changing location details may reset verification to pending until an admin re-checks the depot.",
+                    "Changing address or country triggers reverification and pauses public listings until approved.",
                 })}
               </p>
             ) : (
-              <p className="text-xs text-muted-foreground">{t("wholesale.pickupDepotOnly")}</p>
+              <p className="text-xs text-muted-foreground">
+                {t("wholesale.pickupDepotOnly", {
+                  defaultValue: "GPS is optional. Country is independent from your residential profile.",
+                })}
+              </p>
             )}
             <button
               type="submit"

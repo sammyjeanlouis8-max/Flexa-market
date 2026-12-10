@@ -11,10 +11,29 @@ import {
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
+const FILTERS = [
+  "manual_review",
+  "needs_information",
+  "verified",
+  "rejected",
+  "suspended",
+  "all",
+] as const;
+
+const ACTIONABLE = new Set([
+  "pending",
+  "under_review",
+  "manual_review",
+  "auto_review",
+  "needs_information",
+  "verified",
+  "suspended",
+]);
+
 export default function AdminWarehousesScreen() {
   const { token, user } = useAuth();
   const [rows, setRows] = useState<WholesaleWarehouse[]>([]);
-  const [filter, setFilter] = useState<"pending" | "verified" | "rejected" | "all">("pending");
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>("manual_review");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,7 +64,11 @@ export default function AdminWarehousesScreen() {
     }, [load]),
   );
 
-  const setStatus = async (w: WholesaleWarehouse, verificationStatus: "verified" | "rejected") => {
+  const setStatus = async (
+    w: WholesaleWarehouse,
+    verificationStatus: string,
+    rejectionReason?: string | null,
+  ) => {
     if (!token) return;
     if (!user?.isSuperAdmin) {
       Alert.alert("Super Admin only");
@@ -56,7 +79,7 @@ export default function AdminWarehousesScreen() {
         w.id,
         {
           verificationStatus,
-          rejectionReason: verificationStatus === "rejected" ? "Failed verification review" : null,
+          rejectionReason: rejectionReason ?? null,
         },
         { token },
       );
@@ -68,10 +91,11 @@ export default function AdminWarehousesScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Admin · depots" subtitle="Verify warehouse ownership by country">
+      <WholesaleShell title="Admin · depots" subtitle="Worldwide verification · audit trail on server">
         <View style={styles.filters}>
-          {(["pending", "verified", "rejected", "all"] as const).map((f) => (
-            <Pressable testID="auto-warehouses-1adff4f8"
+          {FILTERS.map((f) => (
+            <Pressable
+              testID={`admin-wh-filter-${f}`}
               key={f}
               style={[styles.chip, filter === f && styles.chipOn]}
               onPress={() => setFilter(f)}
@@ -95,19 +119,44 @@ export default function AdminWarehousesScreen() {
                   {w.sellerName || `Seller #${w.sellerId}`} · {w.city}, {w.country}
                 </Text>
                 {w.address ? <Text style={styles.meta}>{w.address}</Text> : null}
-                {w.latitude != null && w.longitude != null ? (
-                  <Text style={styles.meta}>
-                    GPS {w.latitude.toFixed(4)}, {w.longitude.toFixed(4)}
-                  </Text>
-                ) : null}
-                <Text style={styles.status}>{w.verificationStatus}</Text>
-                {w.verificationStatus === "pending" ? (
+                <Text style={styles.meta}>
+                  {w.warehouseType || "private"} · {w.addressVisibility || "private"}
+                  {w.acceptsCustomers ? " · pickup" : ""}
+                </Text>
+                <Text style={styles.status}>
+                  {w.verificationStatus}
+                  {w.verificationMethod ? ` · ${w.verificationMethod}` : ""}
+                  {w.verificationReason ? ` · ${w.verificationReason}` : ""}
+                </Text>
+                {ACTIONABLE.has(String(w.verificationStatus)) ? (
                   <View style={styles.actions}>
-                    <Pressable testID="auto-warehouses-f249572c" style={styles.verify} onPress={() => void setStatus(w, "verified")}>
-                      <Text style={styles.verifyText}>Verify</Text>
+                    <Pressable
+                      testID={`admin-wh-approve-${w.id}`}
+                      style={styles.verify}
+                      onPress={() => void setStatus(w, "verified")}
+                    >
+                      <Text style={styles.verifyText}>Approve</Text>
                     </Pressable>
-                    <Pressable testID="auto-warehouses-1e21b855" style={styles.reject} onPress={() => void setStatus(w, "rejected")}>
+                    <Pressable
+                      testID={`admin-wh-info-${w.id}`}
+                      style={styles.info}
+                      onPress={() => void setStatus(w, "needs_information", "Additional documents required")}
+                    >
+                      <Text style={styles.infoText}>Need info</Text>
+                    </Pressable>
+                    <Pressable
+                      testID={`admin-wh-reject-${w.id}`}
+                      style={styles.reject}
+                      onPress={() => void setStatus(w, "rejected", "Failed verification review")}
+                    >
                       <Text style={styles.rejectText}>Reject</Text>
+                    </Pressable>
+                    <Pressable
+                      testID={`admin-wh-suspend-${w.id}`}
+                      style={styles.suspend}
+                      onPress={() => void setStatus(w, "suspended")}
+                    >
+                      <Text style={styles.suspendText}>Suspend</Text>
                     </Pressable>
                   </View>
                 ) : null}
@@ -131,7 +180,7 @@ const styles = StyleSheet.create({
     borderColor: T.line,
   },
   chipOn: { backgroundColor: T.accentSoft, borderColor: T.accent },
-  chipText: { fontSize: 12, fontWeight: "800", color: T.muted, textTransform: "capitalize" },
+  chipText: { fontSize: 11, fontWeight: "800", color: T.muted },
   chipTextOn: { color: T.forest },
   list: { gap: 10 },
   card: {
@@ -141,32 +190,18 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
   },
-  title: { fontSize: 15, fontWeight: "800", color: T.ink },
-  meta: { marginTop: 4, fontSize: 12, color: T.muted },
-  status: {
-    marginTop: 8,
-    fontSize: 11,
-    fontWeight: "800",
-    color: T.accent,
-    textTransform: "uppercase",
-  },
-  actions: { flexDirection: "row", gap: 8, marginTop: 12 },
-  verify: {
-    flex: 1,
-    backgroundColor: T.accent,
-    borderRadius: 10,
-    paddingVertical: 11,
-    alignItems: "center",
-  },
-  verifyText: { color: T.white, fontWeight: "800" },
-  reject: {
-    flex: 1,
-    backgroundColor: T.mint,
-    borderRadius: 10,
-    paddingVertical: 11,
-    alignItems: "center",
-  },
-  rejectText: { color: T.danger, fontWeight: "800" },
-  empty: { color: T.muted },
+  title: { fontSize: 16, fontWeight: "800", color: T.ink },
+  meta: { marginTop: 4, fontSize: 13, color: T.muted },
+  status: { marginTop: 8, fontSize: 12, fontWeight: "800", color: T.warn, textTransform: "uppercase" },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
+  verify: { backgroundColor: T.accent, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  verifyText: { color: T.white, fontWeight: "800", fontSize: 12 },
+  info: { backgroundColor: T.mint, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  infoText: { color: T.forest, fontWeight: "800", fontSize: 12 },
+  reject: { backgroundColor: "#FEE2E2", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  rejectText: { color: T.danger, fontWeight: "800", fontSize: 12 },
+  suspend: { backgroundColor: "#FEF3C7", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  suspendText: { color: T.warn, fontWeight: "800", fontSize: 12 },
+  empty: { color: T.muted, fontWeight: "600", marginTop: 12 },
   error: { color: T.danger, fontWeight: "700" },
 });

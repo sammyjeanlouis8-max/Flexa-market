@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, real, integer, boolean, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, real, integer, boolean, index, uniqueIndex, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -24,12 +24,27 @@ export const wholesaleWarehousesTable = pgTable("wholesale_warehouses", {
   region: text("region"),
   city: text("city").notNull(),
   address: text("address").notNull().default(""),
+  postalCode: text("postal_code"),
   latitude: real("latitude"),
   longitude: real("longitude"),
   /** Public depot gallery (Wasabi HTTPS URLs). Max 12 on write. */
   photos: text("photos").array().notNull().default([]),
-  /** pending | under_review | verified | rejected */
+  logoUrl: text("logo_url"),
+  /** commercial | private */
+  warehouseType: text("warehouse_type").notNull().default("private"),
+  /** public | private — default private; street only public when commercial+public */
+  addressVisibility: text("address_visibility").notNull().default("private"),
+  acceptsCustomers: boolean("accepts_customers").notNull().default(false),
+  /** Supporting verification document HTTPS URLs (owner/admin only). */
+  documents: text("documents").array().notNull().default([]),
+  /**
+   * pending | auto_review | manual_review | needs_information | verified | rejected | suspended
+   * Legacy: under_review (treated as manual_review)
+   */
   verificationStatus: text("verification_status").notNull().default("pending"),
+  verificationMethod: text("verification_method"),
+  verificationReason: text("verification_reason"),
+  verificationEvidence: jsonb("verification_evidence").$type<Record<string, unknown>>().notNull().default({}),
   verifiedAt: timestamp("verified_at", { withTimezone: true }),
   verifiedBy: integer("verified_by").references(() => usersTable.id),
   rejectionReason: text("rejection_reason"),

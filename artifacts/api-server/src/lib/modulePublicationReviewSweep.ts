@@ -253,7 +253,12 @@ async function autoApproveWholesaleWarehouses(now: Date): Promise<number> {
       updatedAt: now,
     } as any)
     .where(and(
-      inArray(wholesaleWarehousesTable.verificationStatus, ["pending", "under_review"]),
+      inArray(wholesaleWarehousesTable.verificationStatus, [
+        "pending",
+        "under_review",
+        "manual_review",
+        "auto_review",
+      ]),
       isNotNull(wholesaleWarehousesTable.autoApproveAt),
       lte(wholesaleWarehousesTable.autoApproveAt, now),
     ))
@@ -569,7 +574,13 @@ export async function listModuleUnderReview(module: ModulePublicationKey, limit 
     }
   } else if (module === "wholesale") {
     const wh = await db.select().from(wholesaleWarehousesTable)
-      .where(inArray(wholesaleWarehousesTable.verificationStatus, ["pending", "under_review"]))
+      .where(inArray(wholesaleWarehousesTable.verificationStatus, [
+        "pending",
+        "under_review",
+        "manual_review",
+        "auto_review",
+        "needs_information",
+      ]))
       .limit(limit);
     for (const b of wh) {
       items.push({

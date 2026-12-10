@@ -32,9 +32,15 @@ const emptyForm = () => ({
   region: "",
   city: "",
   address: "",
+  postalCode: "",
   latitude: "" as string,
   longitude: "" as string,
+  warehouseType: "private" as "private" | "commercial",
+  addressVisibility: "private" as "private" | "public",
+  acceptsCustomers: false,
   photos: [] as string[],
+  documents: [] as string[],
+  logoUrl: "" as string,
 });
 
 export default function WholesaleSellerWarehousesScreen() {
@@ -102,8 +108,8 @@ export default function WholesaleSellerWarehousesScreen() {
 
   const onSave = async () => {
     if (!token) return;
-    if (form.name.trim().length < 2 || !form.country.trim() || !form.city.trim()) {
-      Alert.alert("Required", "Name, country, and city are required.");
+    if (form.name.trim().length < 2 || !form.country.trim() || !form.city.trim() || form.address.trim().length < 3) {
+      Alert.alert("Required", "Name, country, city, and physical address are required.");
       return;
     }
     setSaving(true);
@@ -115,9 +121,15 @@ export default function WholesaleSellerWarehousesScreen() {
           region: form.region.trim() || null,
           city: form.city.trim(),
           address: form.address.trim(),
+          postalCode: form.postalCode.trim() || null,
           latitude: form.latitude ? Number(form.latitude) : null,
           longitude: form.longitude ? Number(form.longitude) : null,
+          warehouseType: form.warehouseType,
+          addressVisibility: form.addressVisibility,
+          acceptsCustomers: form.acceptsCustomers,
           photos: form.photos,
+          documents: form.documents,
+          logoUrl: form.logoUrl.trim() || null,
         },
         { token },
       );
@@ -126,7 +138,7 @@ export default function WholesaleSellerWarehousesScreen() {
       await load();
       Alert.alert(
         "Submitted",
-        "Warehouse registered as pending. An admin must verify it before you can publish products in that country.",
+        "Warehouse submitted for verification. Publish stays blocked until this depot is verified.",
       );
     } catch (e: any) {
       Alert.alert("Error", e?.message || "Could not save warehouse");
@@ -179,18 +191,62 @@ export default function WholesaleSellerWarehousesScreen() {
               <Text style={styles.gpsText}>Use GPS (optional)</Text>
             </Pressable>
             <Field label="Warehouse name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} placeholder="Delmas Depot" />
-            <Field label="Country" value={form.country} onChange={(v) => setForm({ ...form, country: v })} placeholder="Haiti" />
-            <Field label="Region / state" value={form.region} onChange={(v) => setForm({ ...form, region: v })} placeholder="Ouest" />
+            <Field label="Country (sell market — not home address)" value={form.country} onChange={(v) => setForm({ ...form, country: v })} placeholder="Haiti" />
+            <Field label="State / province / department" value={form.region} onChange={(v) => setForm({ ...form, region: v })} placeholder="Ouest" />
             <Field label="City" value={form.city} onChange={(v) => setForm({ ...form, city: v })} placeholder="Port-au-Prince" />
-            <Field label="Full address" value={form.address} onChange={(v) => setForm({ ...form, address: v })} placeholder="Route de Delmas 33" />
+            <Field label="Physical address" value={form.address} onChange={(v) => setForm({ ...form, address: v })} placeholder="Route de Delmas 33" />
+            <Field label="Postal code (optional)" value={form.postalCode} onChange={(v) => setForm({ ...form, postalCode: v })} placeholder="HT6110" />
+            <Text style={styles.section}>Warehouse type</Text>
+            <View style={styles.row2}>
+              {(["private", "commercial"] as const).map((t) => (
+                <Pressable
+                  key={t}
+                  style={[styles.typeChip, form.warehouseType === t && styles.typeChipOn]}
+                  onPress={() => setForm({ ...form, warehouseType: t, addressVisibility: t === "private" ? "private" : form.addressVisibility })}
+                >
+                  <Text style={[styles.typeChipText, form.warehouseType === t && styles.typeChipTextOn]}>{t}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text style={styles.section}>Address visibility</Text>
+            <View style={styles.row2}>
+              {(["private", "public"] as const).map((t) => (
+                <Pressable
+                  key={t}
+                  style={[styles.typeChip, form.addressVisibility === t && styles.typeChipOn]}
+                  onPress={() => setForm({ ...form, addressVisibility: t })}
+                  disabled={form.warehouseType === "private" && t === "public"}
+                >
+                  <Text style={[styles.typeChipText, form.addressVisibility === t && styles.typeChipTextOn]}>{t}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Pressable
+              style={styles.checkRow}
+              onPress={() => setForm({ ...form, acceptsCustomers: !form.acceptsCustomers })}
+              testID="wholesale-warehouse-pickup"
+            >
+              <Text style={styles.checkBox}>{form.acceptsCustomers ? "☑" : "☐"}</Text>
+              <Text style={styles.checkText}>Customer pickup available at this depot</Text>
+            </Pressable>
             <View style={styles.row2}>
               <View style={{ flex: 1 }}>
-                <Field label="Latitude" value={form.latitude} onChange={(v) => setForm({ ...form, latitude: v })} placeholder="18.55" keyboard="decimal-pad" />
+                <Field label="Latitude (optional)" value={form.latitude} onChange={(v) => setForm({ ...form, latitude: v })} placeholder="18.55" keyboard="decimal-pad" />
               </View>
               <View style={{ flex: 1 }}>
-                <Field label="Longitude" value={form.longitude} onChange={(v) => setForm({ ...form, longitude: v })} placeholder="-72.30" keyboard="decimal-pad" />
+                <Field label="Longitude (optional)" value={form.longitude} onChange={(v) => setForm({ ...form, longitude: v })} placeholder="-72.30" keyboard="decimal-pad" />
               </View>
             </View>
+            <NativePhotoField
+              token={token}
+              value={form.logoUrl ? [form.logoUrl] : []}
+              onChange={(urls) => setForm((f) => ({ ...f, logoUrl: urls[0] || "" }))}
+              max={1}
+              variant="circle"
+              label="Warehouse logo (optional)"
+              addLabel="Logo"
+              testID="wholesale-warehouse-logo"
+            />
             <NativePhotoField
               token={token}
               value={form.photos}
@@ -199,8 +255,19 @@ export default function WholesaleSellerWarehousesScreen() {
               multiple
               label={`Warehouse photo gallery (${form.photos.length}/12)`}
               addLabel="Photo Picker"
-              helpText="Depot photos for admin verification. Native system picker."
+              helpText="Depot photos for admin verification. GPS is optional — never forced."
               testID="wholesale-warehouse-photos"
+            />
+            <NativePhotoField
+              token={token}
+              value={form.documents}
+              onChange={(documents) => setForm((f) => ({ ...f, documents }))}
+              max={12}
+              multiple
+              label={`Supporting documents (${form.documents.length}/12)`}
+              addLabel="Add document photo"
+              helpText="Private — only you and Flexa staff can view."
+              testID="wholesale-warehouse-docs"
             />
             <Pressable
               style={[styles.save, saving && { opacity: 0.7 }]}
@@ -241,7 +308,17 @@ export default function WholesaleSellerWarehousesScreen() {
                   {w.city}
                   {w.region ? `, ${w.region}` : ""} · {w.country}
                 </Text>
+                <Text style={styles.meta}>
+                  {w.warehouseType || "private"} · address {w.addressVisibility || "private"}
+                  {w.acceptsCustomers ? " · pickup" : ""}
+                </Text>
                 {w.address ? <Text style={styles.meta}>{w.address}</Text> : null}
+                {w.verificationMethod ? (
+                  <Text style={styles.coords}>
+                    Review: {w.verificationMethod}
+                    {w.verificationReason ? ` · ${w.verificationReason}` : ""}
+                  </Text>
+                ) : null}
                 {w.latitude != null && w.longitude != null ? (
                   <Text style={styles.coords}>
                     GPS {w.latitude.toFixed(4)}, {w.longitude.toFixed(4)}
@@ -392,5 +469,20 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { marginTop: 10, fontSize: 15, fontWeight: "800", color: T.ink },
   emptyBody: { marginTop: 6, fontSize: 13, color: T.muted, textAlign: "center", lineHeight: 18 },
+  typeChip: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    backgroundColor: T.mintSoft,
+    alignItems: "center",
+  },
+  typeChipOn: { backgroundColor: T.accentSoft, borderColor: T.accent },
+  typeChipText: { fontSize: 12, fontWeight: "800", color: T.muted, textTransform: "uppercase" },
+  typeChipTextOn: { color: T.forest },
+  checkRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12 },
+  checkBox: { fontSize: 16, color: T.forest },
+  checkText: { flex: 1, fontSize: 13, fontWeight: "700", color: T.ink },
   error: { color: T.danger, fontWeight: "700", marginTop: 12 },
 });

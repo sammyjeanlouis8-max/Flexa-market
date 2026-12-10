@@ -16,6 +16,16 @@ test("OTA bootstrap uses premium modal instead of system Alert", () => {
   assert.match(boot, /isOtaUnsafePathname|isOtaBusy/);
   assert.match(boot, /dismissOtaPromptForSession/);
   assert.match(boot, /setPhase\("preparing"\)/);
+  // Foreground retry + auto-apply (no tap required when safe)
+  assert.match(boot, /AppState\.addEventListener/);
+  assert.match(boot, /reloadToApplyOta|applyNow/);
+  assert.match(boot, /syncOnce/);
+});
+
+test("OTA unsafe paths do not block Home via loose /identity substring", () => {
+  const gate = read("lib/otaBusyGate.ts");
+  assert.match(gate, /\/restaurant\/owner\/identity/);
+  assert.equal(gate.includes('"/identity"'), false);
 });
 
 test("OTA modal has Flexa branding + Update now / Not now", () => {

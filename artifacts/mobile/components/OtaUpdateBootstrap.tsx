@@ -1,11 +1,11 @@
 /**
- * Boots EAS Update sync once per cold start on native release builds.
- * Premium modal (not system Alert). Defers during unsafe activities.
- * Never prompts in Expo Go / web. Does not publish production OTAs.
+ * Boots EAS Update sync on native release builds.
+ * Retries on every foreground. Auto-applies when safe (no tap required).
+ * Premium modal shows progress; "Not now" only skips the current update for this session.
  */
 import { usePathname } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Platform } from "react-native";
+import { AppState, type NativeEventSubscription, Platform } from "react-native";
 import { OtaSuccessToast } from "@/components/ota/OtaSuccessToast";
 import { OtaUpdateModal, type OtaModalPhase } from "@/components/ota/OtaUpdateModal";
 import { useLanguage } from "@/context/LanguageContext";
@@ -33,10 +33,11 @@ import { getPlayerState } from "@/lib/musicPlayer";
 export function OtaUpdateBootstrap() {
   const { t } = useLanguage();
   const pathname = usePathname();
-  const ran = useRef(false);
   const applyingRef = useRef(false);
-  const pendingManifest = useRef<unknown>(null);
   const pendingKey = useRef<string>("pending");
+  const downloadedRef = useRef(false);
+  const inFlightRef = useRef(false);
+  const waitingCleanup = useRef<(() => void) | null>(null);
   const [visible, setVisible] = useState(false);
   const [phase, setPhase] = useState<OtaModalPhase>("ready");
   const [releaseNotes, setReleaseNotes] = useState<string | null>(null);
@@ -64,120 +65,149 @@ export function OtaUpdateBootstrap() {
     return false;
   }, [pathname, busyTick]);
 
+  const clearWaiting = useCallback(() => {
+    waitingCleanup.current?.();
+    waitingCleanup.current = null;
+  }, []);
+
+  const applyNow = useCallback(async () => {
+    if (applyingRef.current) return;
+    if (wasOtaPromptDismissedThisSession(pendingKey.current)) return;
+    if (isUnsafe()) return;
+
+    applyingRef.current = true;
+    clearWaiting();
+    setApplying(true);
+    setVisible(true);
+    setPhase("preparing");
+    setErrorMessage(null);
+
+    try {
+      const check = await checkForOtaUpdate();
+      if (check.isAvailable) {
+        const downloaded = await downloadOtaUpdate();
+        if (!downloaded.ok && downloaded.reason !== "already_current") {
+          throw new Error(downloaded.reason || "download_failed");
+        }
+      }
+      await markOtaAppliedForSuccessToast(
+        getOtaDiagnostics().updateId || pendingKey.current,
+      );
+      // Auto-apply — no Update now tap required.
+      await reloadToApplyOta();
+    } catch (e) {
+      applyingRef.current = false;
+      setApplying(false);
+      setPhase("error");
+      setErrorMessage(e instanceof Error ? e.message : "update_failed");
+    }
+  }, [clearWaiting, isUnsafe]);
+
   const presentWhenSafe = useCallback(() => {
     if (wasOtaPromptDismissedThisSession(pendingKey.current)) return;
-    if (visible || applyingRef.current) return;
+    if (applyingRef.current) return;
+    if (!downloadedRef.current) return;
 
-    const tryShow = () => {
-      if (wasOtaPromptDismissedThisSession(pendingKey.current)) return;
+    const tryApply = () => {
+      if (wasOtaPromptDismissedThisSession(pendingKey.current)) return false;
+      if (applyingRef.current) return false;
       if (isUnsafe()) return false;
       if (AppState.currentState !== "active") return false;
-      setPhase("ready");
+      setPhase("preparing");
       setErrorMessage(null);
       setVisible(true);
+      void applyNow();
       return true;
     };
 
-    if (tryShow()) return;
+    if (tryApply()) return;
+    if (waitingCleanup.current) return;
 
     const unsubBusy = subscribeOtaBusy(() => {
-      if (tryShow()) {
-        unsubBusy();
-        appSub?.remove();
-      }
+      if (tryApply()) clearWaiting();
     });
-    const appSub = AppState.addEventListener("change", (state) => {
-      if (state === "active" && tryShow()) {
-        unsubBusy();
-        appSub.remove();
-      }
-    });
-  }, [isUnsafe, visible]);
+    const appSub: NativeEventSubscription = AppState.addEventListener(
+      "change",
+      (state) => {
+        if (state === "active" && tryApply()) clearWaiting();
+      },
+    );
+    waitingCleanup.current = () => {
+      unsubBusy();
+      appSub.remove();
+    };
+  }, [applyNow, clearWaiting, isUnsafe]);
 
-  useEffect(() => {
-    if (ran.current) return;
+  const syncOnce = useCallback(async () => {
     if (Platform.OS === "web") return;
-    ran.current = true;
-
     const diag = getOtaDiagnostics();
     if (__DEV__ || !diag.isEnabled) return;
+    if (inFlightRef.current || applyingRef.current) return;
 
-    let cancelled = false;
+    inFlightRef.current = true;
+    try {
+      const check = await checkForOtaUpdate();
+      if (!check.isAvailable) return;
 
-    const run = async () => {
-      try {
-        const check = await checkForOtaUpdate();
-        if (cancelled || !check.isAvailable) return;
+      const key = otaUpdateKeyFromManifest(check.manifest);
+      pendingKey.current = key;
+      setReleaseNotes(extractVerifiedReleaseNotes(check.manifest));
 
-        const key = otaUpdateKeyFromManifest(check.manifest);
-        pendingKey.current = key;
-        pendingManifest.current = check.manifest;
-        setReleaseNotes(extractVerifiedReleaseNotes(check.manifest));
+      if (wasOtaPromptDismissedThisSession(key)) return;
 
-        if (wasOtaPromptDismissedThisSession(key)) return;
+      const downloaded = await downloadOtaUpdate();
+      if (!downloaded.ok && downloaded.reason !== "already_current") return;
 
-        const downloaded = await downloadOtaUpdate();
-        if (cancelled || !downloaded.ok) return;
-
-        presentWhenSafe();
-      } catch {
-        /* non-fatal — keep embedded bundle */
-      }
-    };
-
-    void run();
-    return () => {
-      cancelled = true;
-    };
+      downloadedRef.current = true;
+      presentWhenSafe();
+    } catch {
+      /* non-fatal — keep current bundle */
+    } finally {
+      inFlightRef.current = false;
+    }
   }, [presentWhenSafe]);
+
+  // Cold start + every foreground return
+  useEffect(() => {
+    void syncOnce();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") void syncOnce();
+    });
+    return () => {
+      sub.remove();
+      clearWaiting();
+    };
+  }, [clearWaiting, syncOnce]);
+
+  // Path became safe while an update is already downloaded
+  useEffect(() => {
+    if (downloadedRef.current && !applyingRef.current) {
+      presentWhenSafe();
+    }
+  }, [pathname, busyTick, presentWhenSafe]);
 
   const onNotNow = useCallback(() => {
     if (applyingRef.current) return;
     dismissOtaPromptForSession(pendingKey.current);
+    clearWaiting();
     setVisible(false);
     setPhase("ready");
     setErrorMessage(null);
-  }, []);
+  }, [clearWaiting]);
 
   const onUpdateNow = useCallback(() => {
     if (applyingRef.current) return;
     if (isUnsafe()) {
       setPhase("error");
+      setVisible(true);
       setErrorMessage(
         t("ota_finishActionFirst") ||
           "Finish your current action first, then try Update now.",
       );
       return;
     }
-
-    applyingRef.current = true;
-    setApplying(true);
-    setPhase("preparing");
-    setErrorMessage(null);
-
-    void (async () => {
-      try {
-        // Re-verify download before reload (handles interrupted network).
-        const check = await checkForOtaUpdate();
-        if (check.isAvailable) {
-          const downloaded = await downloadOtaUpdate();
-          if (!downloaded.ok && downloaded.reason !== "already_current") {
-            throw new Error(downloaded.reason || "download_failed");
-          }
-        }
-        await markOtaAppliedForSuccessToast(
-          getOtaDiagnostics().updateId || pendingKey.current,
-        );
-        // Auth token / cart / drafts live in AsyncStorage — survive reloadAsync.
-        await reloadToApplyOta();
-      } catch (e) {
-        applyingRef.current = false;
-        setApplying(false);
-        setPhase("error");
-        setErrorMessage(e instanceof Error ? e.message : "update_failed");
-      }
-    })();
-  }, [isUnsafe, t]);
+    void applyNow();
+  }, [applyNow, isUnsafe, t]);
 
   return (
     <>

@@ -106,7 +106,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (res.ok) {
           const data = (await res.json()) as User;
           applyUser(data);
-          void identifyRevenueCatUser(data.id);
+          void identifyRevenueCatUser(data.id).catch(() => {
+            /* RevenueCat native mismatch must never block auth / OTA */
+          });
           return data;
         }
         if (res.status === 401) {

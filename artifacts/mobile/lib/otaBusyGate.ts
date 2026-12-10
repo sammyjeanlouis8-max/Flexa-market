@@ -75,14 +75,15 @@ export function subscribeOtaBusy(listener: Listener): () => void {
 export function isOtaUnsafePathname(pathname: string | null | undefined): boolean {
   const p = String(pathname || "").toLowerCase();
   if (!p) return false;
-  const needles = [
+  // Prefer exact / prefix matches — avoid substring traps that block Home forever.
+  const prefixes = [
     "/checkout",
     "/stripe-checkout",
     "/sell",
     "/sell-edit",
     "/verification",
     "/kyc",
-    "/identity",
+    "/restaurant/owner/identity",
     "/restaurant/cart",
     "/restaurant/checkout",
     "/restaurant/order",
@@ -92,5 +93,5 @@ export function isOtaUnsafePathname(pathname: string | null | undefined): boolea
     "/beauty/onboarding",
     "/boost-video",
   ];
-  return needles.some((n) => p === n || p.startsWith(`${n}/`) || p.includes(n));
+  return prefixes.some((n) => p === n || p.startsWith(`${n}/`) || p.endsWith(n));
 }

@@ -46,6 +46,11 @@ import {
   type WholesaleTierDraft,
 } from "@/lib/wholesaleDraft";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import {
+  allowedCurrenciesForCountry,
+  defaultCurrencyForCountry,
+} from "@/lib/flexaCurrency";
+import { CurrencyPriceField } from "@/components/CurrencySelector";
 
 type LocalMedia = {
   key: string;
@@ -58,14 +63,12 @@ type LocalMedia = {
   abort?: AbortController;
 };
 
-const CURRENCIES = ["USD", "HTG", "EUR", "DOP"];
-
 function emptyDraft(): WholesaleProductDraft {
   return {
     title: "",
     description: "",
     unitPrice: "",
-    currency: "USD",
+    currency: defaultCurrencyForCountry("Haiti"),
     minOrderQty: "5",
     stockQuantity: "100",
     wholesaleUnitType: "carton",
@@ -286,8 +289,9 @@ export default function WholesaleSellerNewScreen() {
       unitPrice: draft.unitPrice,
     });
     if (!packCheck.ok) return packCheck.error;
-    if (!CURRENCIES.includes((draft.currency || "").toUpperCase())) {
-      return `Currency must be one of: ${CURRENCIES.join(", ")}`;
+    const allowed = allowedCurrenciesForCountry(draft.country || selectedWarehouse?.country || "Haiti");
+    if (!allowed.includes((draft.currency || "").toUpperCase())) {
+      return `Currency must be one of: ${allowed.join(", ")}`;
     }
     const stock = Math.floor(Number(draft.stockQuantity) || -1);
     if (stock < 0) return "Available wholesale stock (packages) is required.";
@@ -507,25 +511,17 @@ export default function WholesaleSellerNewScreen() {
           placeholder="Bulk depot stock…"
           multiline
         />
-        <View style={styles.row2}>
-          <View style={{ flex: 1 }}>
-            <Field label="Price per package" value={draft.unitPrice} onChange={(v) => updateDraft({ unitPrice: v })} placeholder="120.00" keyboard="decimal-pad" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.fieldLabel}>Currency</Text>
-            <View style={styles.currencyRow}>
-              {CURRENCIES.map((c) => (
-                <Pressable testID="auto-new-0f699780"
-                  key={c}
-                  style={[styles.currencyChip, draft.currency === c && styles.currencyChipOn]}
-                  onPress={() => updateDraft({ currency: c })}
-                >
-                  <Text style={[styles.currencyText, draft.currency === c && styles.currencyTextOn]}>{c}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        </View>
+        <Text style={styles.fieldLabel}>Price per package</Text>
+        <CurrencyPriceField
+          country={draft.country || selectedWarehouse?.country || "Haiti"}
+          currency={draft.currency || defaultCurrencyForCountry(draft.country || selectedWarehouse?.country)}
+          onCurrencyChange={(code) => updateDraft({ currency: code })}
+          amount={draft.unitPrice}
+          onAmountChange={(v) => updateDraft({ unitPrice: v })}
+          placeholder="120.00"
+          testID="wholesale-price"
+          style={{ marginBottom: 10 }}
+        />
 
         <Text style={styles.fieldLabel}>Wholesale packaging type</Text>
         <View style={styles.currencyRow}>

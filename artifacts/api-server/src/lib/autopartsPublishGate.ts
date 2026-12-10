@@ -5,6 +5,10 @@ import {
   AUTOPARTS_CONDITIONS,
   canTransitionAutopartsListing,
 } from "./autopartsAccess";
+import {
+  allowedCurrenciesForCountry,
+  localCurrencyForCountry,
+} from "./flexaCurrency";
 
 export function isValidCondition(condition: string): boolean {
   return (AUTOPARTS_CONDITIONS as readonly string[]).includes(condition);
@@ -52,18 +56,11 @@ export function canPublishListing(input: {
   return { ok: true };
 }
 
-/** Authorized listing currencies by store country (platform rules). */
+/** Authorized listing currencies by store publication country (platform rules). */
 export function currencyForAutopartsCountry(country: string | null | undefined): string {
-  const c = String(country || "").trim().toLowerCase();
-  if (!c) return "USD";
-  if (c === "ht" || c.includes("haiti") || c.includes("haïti")) return "HTG";
-  if (c === "do" || c.includes("dominican") || c.includes("dominicaine") || c.includes("dominicana")) {
-    return "DOP";
-  }
-  return "USD";
+  return localCurrencyForCountry(country);
 }
 
 export function allowedAutopartsCurrencies(country: string | null | undefined): string[] {
-  const primary = currencyForAutopartsCountry(country);
-  return primary === "USD" ? ["USD"] : [primary, "USD"];
+  return allowedCurrenciesForCountry(country);
 }

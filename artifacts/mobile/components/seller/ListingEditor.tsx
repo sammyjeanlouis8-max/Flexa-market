@@ -28,6 +28,7 @@ import {
 } from "@/lib/sellerListingsApi";
 import { smartScanBarcode } from "@/lib/smartScanApi";
 import { uploadListingImage } from "@/lib/uploadMedia";
+import { CurrencyPriceField } from "@/components/CurrencySelector";
 
 const ORANGE = "#FF7A00";
 const ORANGE_DEEP = "#F97316";
@@ -225,8 +226,6 @@ export function ListingEditor({
       return { ...hint, category: hit };
     });
   }, [categories]);
-
-  const currencySymbol = currency === "HTG" ? "G" : currency === "DOP" ? "RD$" : "$";
 
   const locationLabel = [city, stateName, country].filter(Boolean).join(", ") || "Select location";
 
@@ -524,17 +523,15 @@ export function ListingEditor({
         <View style={styles.priceStockRow}>
           <View style={{ flex: 1 }}>
             <LabelRow icon="dollar-sign" label={`Price (${currency})`} required />
-            <View style={styles.priceInputWrap}>
-              <Text style={styles.currencyPrefix}>{currencySymbol}</Text>
-              <TextInput
-                style={[styles.input, { flex: 1, borderWidth: 0, paddingHorizontal: 0 }]}
-                value={price}
-                onChangeText={(v) => setPrice(v.replace(/[^0-9.]/g, ""))}
-                keyboardType="decimal-pad"
-                placeholder="0.00"
-                placeholderTextColor="#94A3B8"
-              />
-            </View>
+            <CurrencyPriceField
+              country={country}
+              currency={currency}
+              onCurrencyChange={(code) => setCurrency(code as typeof currency)}
+              amount={price}
+              onAmountChange={setPrice}
+              placeholder="0.00"
+              testID="listing-price"
+            />
           </View>
           <View style={{ flex: 1 }}>
             <LabelRow icon="package" label="Stock Quantity" />

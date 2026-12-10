@@ -96,7 +96,14 @@ import {
   zoneAllowsAddress,
   type RestaurantDeliveryMethod,
 } from "../lib/restaurantDelivery";
-import { toMinorUnits, fromMinorUnits } from "../lib/restaurantMoney";
+import {
+  toMinorUnits,
+  fromMinorUnits,
+  validateSellerCurrency,
+  defaultCurrencyForCountry,
+  FlexaCurrencyError,
+  resolveCurrencyUpdate,
+} from "../lib/restaurantMoney";
 import {
   createRestaurantPaymentIntent,
   refundRestaurantOrder,
@@ -1975,7 +1982,20 @@ router.post("/restaurants/:id/dish-models", requireRestaurantAuthAccess, require
   if (defaultAvailable && photos.length < 1) {
     res.status(400).json({ error: "At least one food image is required before a dish can be available" }); return;
   }
-  const currency = String(body.currency || "USD");
+  let currency: string;
+  try {
+    currency = validateSellerCurrency(
+      body.currency ?? defaultCurrencyForCountry(restaurant.country),
+      restaurant.country,
+      { fallbackToLocal: false },
+    );
+  } catch (e) {
+    if (e instanceof FlexaCurrencyError) {
+      res.status(e.http).json({ error: e.detail || e.message, code: e.code });
+      return;
+    }
+    throw e;
+  }
   const availableForCustomers = defaultAvailable && photos.length > 0;
   const [dish] = await db.insert(restaurantDishModelsTable).values({
     restaurantId: id,
@@ -2034,8 +2054,29 @@ router.patch("/restaurants/:id/dish-models/:dishId", requireAuth, async (req, re
     res.json({ ok: true }); return;
   }
   const patch: Record<string, unknown> = { updatedAt: new Date() };
-  for (const k of ["name", "description", "category", "ingredients", "allergens", "portionInfo", "currency"] as const) {
+  for (const k of ["name", "description", "category", "ingredients", "allergens", "portionInfo"] as const) {
     if (body[k] != null) patch[k] = String(body[k]);
+  }
+  const [existingDish] = await db.select().from(restaurantDishModelsTable)
+    .where(and(eq(restaurantDishModelsTable.id, dishId), eq(restaurantDishModelsTable.restaurantId, id))).limit(1);
+  if (!existingDish) { res.status(404).json({ error: "Dish not found" }); return; }
+  if (body.currency != null) {
+    try {
+      // Explicit seller update is treated as verified (UI sent a new currency choice).
+      // Amount is NOT converted — only the ISO code changes when seller confirms.
+      patch.currency = resolveCurrencyUpdate({
+        existingCurrency: existingDish.currency,
+        nextCurrency: body.currency,
+        publicationCountry: restaurant.country,
+        verifiedChange: true,
+      });
+    } catch (e) {
+      if (e instanceof FlexaCurrencyError) {
+        res.status(e.http).json({ error: e.detail || e.message, code: e.code });
+        return;
+      }
+      throw e;
+    }
   }
   if (body.price != null) {
     const nextPrice = Number(body.price);
@@ -2043,8 +2084,9 @@ router.patch("/restaurants/:id/dish-models/:dishId", requireAuth, async (req, re
       res.status(400).json({ error: "Price must be a valid non-negative number", code: "INVALID_PRICE" });
       return;
     }
+    const currencyForMinor = String(patch.currency || existingDish.currency || defaultCurrencyForCountry(restaurant.country));
     patch.price = nextPrice;
-    patch.priceMinor = toMinorUnits(nextPrice, String(body.currency || "USD"));
+    patch.priceMinor = toMinorUnits(nextPrice, currencyForMinor);
   }
   if (body.prepMinutes != null) {
     const prep = Number(body.prepMinutes);

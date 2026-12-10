@@ -35,6 +35,7 @@ import {
 } from "@/lib/revenueCat";
 import { type NativePaidPlanId } from "@/lib/sellerPlanIds";
 import { fetchNativeEntitlement, waitForNativePurchaseSync } from "@/lib/subscriptionApi";
+import { defaultCurrencyForCountry } from "@/lib/flexaCurrency";
 
 const DRAFT_KEY = "flexa_sell_draft_v2";
 const DRAFT_MAX_AGE_MS = 7 * 24 * 3_600_000;
@@ -79,12 +80,7 @@ export default function SellScreen() {
       title: "",
       description: "",
       price: "",
-      currency:
-        listingCountry === "Dominican Republic"
-          ? "DOP"
-          : listingCountry === "Haiti"
-            ? "HTG"
-            : "USD",
+      currency: defaultCurrencyForCountry(listingCountry) as ListingEditorValues["currency"],
       categoryId: null,
       condition: "new",
       city: user?.city || user?.location || cities[0] || "",

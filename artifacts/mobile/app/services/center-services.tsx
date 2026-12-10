@@ -29,6 +29,8 @@ import {
 } from "@/lib/servicesApi";
 import { isHttpsImageUrl } from "@/lib/nativePhotoPicker";
 import { servicesTheme as T } from "@/lib/servicesTheme";
+import { CurrencyPriceField } from "@/components/CurrencySelector";
+import { defaultCurrencyForCountry } from "@/lib/flexaCurrency";
 
 export default function ServicesCenterServicesScreen() {
   const { t } = useLanguage();
@@ -38,7 +40,8 @@ export default function ServicesCenterServicesScreen() {
   const businessId = Number(params.businessId);
 
   const [services, setServices] = useState<ServicesOffering[]>([]);
-  const [currency, setCurrency] = useState("USD");
+  const [businessCountry, setBusinessCountry] = useState("Haiti");
+  const [currency, setCurrency] = useState("HTG");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +79,9 @@ export default function ServicesCenterServicesScreen() {
     setError(null);
     const data = await fetchMyServicesBusiness(businessId, { token });
     setServices((data.services || []).filter((s) => s.status !== "deleted"));
-    setCurrency(data.business.currency || "USD");
+    const country = data.business.country || "Haiti";
+    setBusinessCountry(country);
+    setCurrency(data.business.currency || defaultCurrencyForCountry(country));
   }, [businessId, token, t]);
 
   useFocusEffect(
@@ -380,29 +385,35 @@ export default function ServicesCenterServicesScreen() {
               />
             </>
           )}
-          <View style={styles.row}>
+          {priceType !== "quote" ? (
+            <CurrencyPriceField
+              country={businessCountry}
+              currency={currency}
+              onCurrencyChange={setCurrency}
+              amount={price}
+              onAmountChange={setPrice}
+              placeholder={t("services_price") || "Price"}
+              testID="services-price"
+              style={{ marginBottom: 8 }}
+            />
+          ) : (
             <TextInput
-              style={[styles.input, { flex: 1 }]}
+              style={styles.input}
               value={price}
               onChangeText={setPrice}
-              placeholder={
-                priceType === "quote"
-                  ? (t("services_priceN/A") || "N/A (on quote)")
-                  : t("services_price")
-              }
+              placeholder={t("services_priceN/A") || "N/A (on quote)"}
               placeholderTextColor={T.muted}
-              keyboardType="decimal-pad"
-              editable={priceType !== "quote"}
+              editable={false}
             />
-            <TextInput
-              style={[styles.input, { flex: 1 }]}
-              value={duration}
-              onChangeText={setDuration}
-              placeholder={t("services_durationMin")}
-              placeholderTextColor={T.muted}
-              keyboardType="number-pad"
-            />
-          </View>
+          )}
+          <TextInput
+            style={styles.input}
+            value={duration}
+            onChangeText={setDuration}
+            placeholder={t("services_durationMin")}
+            placeholderTextColor={T.muted}
+            keyboardType="number-pad"
+          />
           <NativePhotoField
             token={token}
             value={imageUrls}

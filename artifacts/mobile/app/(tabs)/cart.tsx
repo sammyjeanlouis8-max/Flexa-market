@@ -24,6 +24,7 @@ import {
   cartHasDominicanItems,
   isDominicanListingCountry,
 } from "@/lib/checkoutApi";
+import { cartTotalsByCurrency, formatCompactAmount } from "@/lib/flexaCurrency";
 
 const QTY_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30];
 const FOREST = "#146C43";
@@ -40,7 +41,8 @@ function groupBySeller(items: CartItem[]): { sellerId: number; items: CartItem[]
 }
 
 function formatMoney(amount: number, currency: string | null) {
-  const symbol = currency === "HTG" ? "G" : currency === "DOP" ? "RD$" : "$";
+  if (currency) return formatCompactAmount(amount, currency);
+  const symbol = "$";
   return `${symbol}${amount.toLocaleString(undefined, {
     minimumFractionDigits: amount % 1 ? 2 : 0,
     maximumFractionDigits: 2,
@@ -87,17 +89,22 @@ export default function CartScreen() {
     () => visibleItems.filter((i) => selected.has(i.listingId)),
     [visibleItems, selected],
   );
-  const subtotal = useMemo(
-    () =>
-      Math.round(
-        selectedItems.reduce((s, i) => s + i.price * i.quantity, 0) * 100,
-      ) / 100,
+  const currencyTotals = useMemo(
+    () => cartTotalsByCurrency(selectedItems),
     [selectedItems],
   );
   const summaryCurrency = useMemo(() => {
-    const cur = new Set(selectedItems.map((i) => i.currency ?? "USD"));
-    return cur.size === 1 ? [...cur][0] : null;
-  }, [selectedItems]);
+    return currencyTotals.length === 1 ? currencyTotals[0].currency : null;
+  }, [currencyTotals]);
+  const subtotal = useMemo(
+    () =>
+      currencyTotals.length === 1
+        ? currencyTotals[0].total
+        : Math.round(
+            selectedItems.reduce((s, i) => s + i.price * i.quantity, 0) * 100,
+          ) / 100,
+    [currencyTotals, selectedItems],
+  );
   const sellerGroups = useMemo(() => groupBySeller(visibleItems), [visibleItems]);
   const hasDominican = cartHasDominicanItems(selectedItems);
 
@@ -292,10 +299,25 @@ export default function CartScreen() {
                 <Text style={styles.footerLabel}>
                   {selectedItems.length} selected · Subtotal
                 </Text>
-                <Text style={styles.footerTotal}>
-                  {formatMoney(subtotal, summaryCurrency)}
-                </Text>
+                {currencyTotals.length > 1 ? (
+                  <View style={{ alignItems: "flex-end", gap: 2 }}>
+                    {currencyTotals.map((row) => (
+                      <Text key={row.currency} style={styles.footerTotal}>
+                        {formatCompactAmount(row.total, row.currency)}
+                      </Text>
+                    ))}
+                  </View>
+                ) : (
+                  <Text style={styles.footerTotal}>
+                    {formatMoney(subtotal, summaryCurrency)}
+                  </Text>
+                )}
               </View>
+              {currencyTotals.length > 1 ? (
+                <Text style={styles.multiSellerNote}>
+                  Mixed currencies — totals stay separate (no automatic conversion)
+                </Text>
+              ) : null}
               {sellerGroups.length > 1 ? (
                 <Text style={styles.multiSellerNote}>
                   {sellerGroups.length} sellers · checkout may group delivery fees separately

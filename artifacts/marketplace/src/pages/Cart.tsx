@@ -12,6 +12,7 @@ import { useCart, CartItem } from "@/contexts/cart";
 import { useAuth } from "@/contexts/auth";
 import { useAuthRequired } from "@/components/auth/AuthRequiredModal";
 import { formatPrice } from "@/lib/currency";
+import { cartTotalsByCurrency, formatCompactAmount } from "@/lib/flexaCurrency";
 import { readSavedCheckoutAddress, saveCheckoutAddress } from "@/lib/savedCheckoutAddress";
 import { fetchUserAddresses, persistCheckoutAddress } from "@/lib/userAddressesApi";
 import {
@@ -604,6 +605,7 @@ export default function Cart() {
   };
   const handleClearAll = () => { clearCart(); setSelected(new Set()); setShowClearConfirm(false); };
 
+  const currencyTotals = useMemo(() => cartTotalsByCurrency(selectedItems), [selectedItems]);
   const subtotal = useMemo(() => selectedItems.reduce((s, i) => s + i.price * (i.quantity ?? 1), 0), [selectedItems]);
   const total = subtotal;
   const deliveryTotal = deliveryFees.filter(d => !d.loading).reduce((s, d) => s + d.feeUsd, 0);
@@ -898,8 +900,27 @@ export default function Cart() {
             >
               <div className="flex justify-between text-sm">
                 <span style={{ color: muted }}>{t("cart.subtotal", { count: selectedItems.length })}</span>
-                <span className="font-bold text-gray-900 tabular-nums">${subtotal.toFixed(2)}</span>
+                {currencyTotals.length > 1 ? (
+                  <span className="text-right font-bold text-gray-900 tabular-nums space-y-0.5">
+                    {currencyTotals.map((row) => (
+                      <div key={row.currency}>{formatCompactAmount(row.total, row.currency)}</div>
+                    ))}
+                  </span>
+                ) : (
+                  <span className="font-bold text-gray-900 tabular-nums">
+                    {currencyTotals[0]
+                      ? formatCompactAmount(currencyTotals[0].total, currencyTotals[0].currency)
+                      : `$${subtotal.toFixed(2)}`}
+                  </span>
+                )}
               </div>
+              {currencyTotals.length > 1 ? (
+                <p className="text-[11px] text-amber-700">
+                  {t("cart.mixedCurrencies", {
+                    defaultValue: "Mixed currencies — totals stay separate (no automatic conversion).",
+                  })}
+                </p>
+              ) : null}
               {sellerCount > 1 && (
                 <div className="flex justify-between text-sm">
                   <span style={{ color: muted }}>{t("cart.separateDelivery", { count: sellerCount })}</span>

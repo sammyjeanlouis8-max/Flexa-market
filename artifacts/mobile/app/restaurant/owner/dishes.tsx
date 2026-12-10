@@ -26,6 +26,7 @@ import {
   deleteDishModel,
   fetchDishModels,
   fetchDishOptions,
+  fetchRestaurant,
   formatMoney,
   setDishAvailability,
   updateDishModel,
@@ -33,6 +34,8 @@ import {
   type DishOptionGroup,
 } from "@/lib/restaurantApi";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
+import { CurrencyPriceField } from "@/components/CurrencySelector";
+import { defaultCurrencyForCountry } from "@/lib/flexaCurrency";
 
 export default function OwnerDishesScreen() {
   const { t } = useLanguage();
@@ -46,6 +49,8 @@ export default function OwnerDishesScreen() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
+  const [publicationCountry, setPublicationCountry] = useState<string>("Haiti");
+  const [currency, setCurrency] = useState("HTG");
   const [photos, setPhotos] = useState<string[]>([]);
   const [photoError, setPhotoError] = useState(false);
   const [allergens, setAllergens] = useState("");
@@ -56,6 +61,7 @@ export default function OwnerDishesScreen() {
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editPrice, setEditPrice] = useState("");
+  const [editCurrency, setEditCurrency] = useState("HTG");
   const [editCategory, setEditCategory] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
   const [expanded, setExpanded] = useState<number | null>(null);
@@ -68,7 +74,16 @@ export default function OwnerDishesScreen() {
     if (!restaurantId) return;
     setError(null);
     try {
-      setDishes(await fetchDishModels(restaurantId, { token }));
+      const [dishRows, restaurant] = await Promise.all([
+        fetchDishModels(restaurantId, { token }),
+        fetchRestaurant(restaurantId, { token }).catch(() => null),
+      ]);
+      setDishes(dishRows);
+      if (restaurant?.country) {
+        const local = defaultCurrencyForCountry(restaurant.country);
+        setPublicationCountry(restaurant.country);
+        setCurrency((prev) => (prev === "HTG" ? local : prev));
+      }
     } catch (e: any) {
       setError(e?.message || t("restaurant_loadError"));
     }
@@ -103,6 +118,7 @@ export default function OwnerDishesScreen() {
           name: name.trim(),
           description: description.trim(),
           price: Number(price) || 0,
+          currency,
           photos: validPhotos.slice(0, 8),
           allergens: allergens.trim(),
           defaultAvailable: true,
@@ -129,6 +145,7 @@ export default function OwnerDishesScreen() {
     setEditName(dish.name || "");
     setEditDescription(dish.description || "");
     setEditPrice(String(dish.price ?? ""));
+    setEditCurrency(dish.currency || defaultCurrencyForCountry(publicationCountry));
     setEditCategory(String((dish as any).category || (dish as any).foodCategory || ""));
     setError(null);
   }
@@ -150,6 +167,7 @@ export default function OwnerDishesScreen() {
         name: editName.trim() || undefined,
         description: editDescription.trim(),
         price: Number(editPrice) || 0,
+        currency: editCurrency,
       };
       if (editCategory.trim()) body.category = editCategory.trim();
       await updateDishModel(restaurantId, editingId, body, { token });
@@ -264,7 +282,16 @@ export default function OwnerDishesScreen() {
           <Text style={styles.section}>{t("restaurant_addFood") || "Add food"}</Text>
           <TextInput value={name} onChangeText={setName} placeholder="Name" placeholderTextColor={T.muted} style={styles.input} />
           <TextInput value={description} onChangeText={setDescription} placeholder="Description" placeholderTextColor={T.muted} style={styles.input} multiline />
-          <TextInput value={price} onChangeText={setPrice} placeholder="Price" placeholderTextColor={T.muted} style={styles.input} keyboardType="decimal-pad" />
+          <CurrencyPriceField
+            country={publicationCountry}
+            currency={currency}
+            onCurrencyChange={setCurrency}
+            amount={price}
+            onAmountChange={setPrice}
+            placeholder={t("restaurant_price") || "Price"}
+            testID="restaurant-dish-price"
+            style={{ marginBottom: 8 }}
+          />
           <NativePhotoField
             token={token}
             value={photos}
@@ -326,13 +353,14 @@ export default function OwnerDishesScreen() {
                     style={styles.input}
                     multiline
                   />
-                  <TextInput
-                    value={editPrice}
-                    onChangeText={setEditPrice}
-                    placeholder="Price"
-                    placeholderTextColor={T.muted}
-                    style={styles.input}
-                    keyboardType="decimal-pad"
+                  <CurrencyPriceField
+                    country={publicationCountry}
+                    currency={editCurrency}
+                    onCurrencyChange={setEditCurrency}
+                    amount={editPrice}
+                    onAmountChange={setEditPrice}
+                    placeholder={t("restaurant_price") || "Price"}
+                    testID="restaurant-dish-edit-price"
                   />
                   <TextInput
                     value={editCategory}

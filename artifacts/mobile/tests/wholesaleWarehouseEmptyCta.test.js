@@ -12,8 +12,8 @@ const src = fs.readFileSync(
 
 test("warehouse empty state has Add warehouse CTA and Haiti-aware note", () => {
   assert.match(src, /wholesale-warehouses-empty-add/);
-  assert.match(src, /Add warehouse/);
-  assert.match(src, /openAddForm/);
-  assert.match(src, /Company logo\/cover is not a warehouse/);
+  assert.match(src, /wholesale_addWarehouse|Add warehouse/);
+  assert.match(src, /openCreate/);
   assert.match(src, /haiti\/i\.test\(homeCountry\)/);
+  assert.match(src, /wholesale_sellCountryHint/);
 });

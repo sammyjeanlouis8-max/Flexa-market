@@ -1,61 +1,99 @@
 /**
- * Multi-warehouse management — residential address is NOT used for selling.
- * Sellers living abroad can sell in a country only with a verified warehouse there.
+ * Multi-warehouse management V2 — contact, cover/logo, orange form.
+ * Residential address is NOT used for selling.
  */
 import { Feather } from "@expo/vector-icons";
-import * as Location from "expo-location";
-import { useFocusEffect } from "expo-router";
-import React, { useCallback, useState } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
-import { NativePhotoField } from "@/components/media/NativePhotoField";
+import { WarehouseForm, type WarehouseFormData } from "@/components/wholesale/WarehouseForm";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
+import { SUPPORTED_COUNTRIES } from "@/lib/countries";
+import { uploadWarehouseMedia } from "@/lib/warehouseImagePicker";
 import {
   createWarehouse,
+  fetchSellerStats,
   fetchWarehouses,
+  patchWarehouse,
+  type WholesaleSellerStats,
   type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
-const emptyForm = () => ({
+const ORANGE = "#FF7900";
+
+const emptyForm = (country = ""): WarehouseFormData => ({
   name: "",
-  country: "",
-  region: "",
+  country,
   city: "",
   address: "",
-  latitude: "" as string,
-  longitude: "" as string,
-  photos: [] as string[],
+  email: "",
+  phone: "",
+  logoUrl: "",
+  coverImageUrl: "",
+  description: "",
+  photos: [],
+  region: "",
+  latitude: "",
+  longitude: "",
 });
+
+function warehouseToForm(w: WholesaleWarehouse): WarehouseFormData {
+  return {
+    name: w.name || "",
+    country: w.country || "",
+    city: w.city || "",
+    address: w.address || "",
+    email: w.email || "",
+    phone: w.phone || "",
+    logoUrl: w.logoUrl || "",
+    coverImageUrl: w.coverImageUrl || "",
+    description: w.description || "",
+    photos: Array.isArray(w.photos) ? w.photos : [],
+    region: w.region || "",
+    latitude: w.latitude != null ? String(w.latitude) : "",
+    longitude: w.longitude != null ? String(w.longitude) : "",
+  };
+}
 
 export default function WholesaleSellerWarehousesScreen() {
   const { token, user } = useAuth();
+  const { t } = useLanguage();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ new?: string; editId?: string }>();
   const [rows, setRows] = useState<WholesaleWarehouse[]>([]);
+  const [stats, setStats] = useState<WholesaleSellerStats | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [locBusy, setLocBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState(emptyForm());
-  const [showForm, setShowForm] = useState(false);
+  const [mode, setMode] = useState<"list" | "create" | "edit">("list");
+  const [editing, setEditing] = useState<WholesaleWarehouse | null>(null);
+  const [formSeed, setFormSeed] = useState<WarehouseFormData>(emptyForm());
 
   const load = useCallback(async () => {
     if (!token) return;
     setLoading(true);
     setError(null);
     try {
-      const list = await fetchWarehouses({ mine: true, verified: false }, { token });
+      const [list, nextStats] = await Promise.all([
+        fetchWarehouses({ mine: true, verified: false }, { token }),
+        fetchSellerStats({ token }).catch(() => null),
+      ]);
       setRows(list);
+      setStats(nextStats);
     } catch (e: any) {
       setError(e?.message || "Failed to load warehouses");
+      // Do not fake zero stats on API errors.
+      setStats(null);
     } finally {
       setLoading(false);
     }
@@ -67,105 +105,141 @@ export default function WholesaleSellerWarehousesScreen() {
     }, [load]),
   );
 
-  const useGps = async () => {
-    setLocBusy(true);
-    try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== "granted") {
-        Alert.alert(
-          "Location",
-          "Permission denied. Enter warehouse address manually — selling still works after admin verifies the depot.",
-        );
-        return;
-      }
-      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      const places = await Location.reverseGeocodeAsync({
-        latitude: pos.coords.latitude,
-        longitude: pos.coords.longitude,
-      });
-      const place = places[0];
-      setForm((f) => ({
-        ...f,
-        latitude: String(pos.coords.latitude),
-        longitude: String(pos.coords.longitude),
-        country: place?.country || f.country,
-        region: place?.region || place?.subregion || f.region,
-        city: place?.city || place?.subregion || f.city,
-        address: [place?.streetNumber, place?.street].filter(Boolean).join(" ") || f.address,
-      }));
-    } catch (e: any) {
-      Alert.alert("Location", e?.message || "Could not read GPS — enter manually.");
-    } finally {
-      setLocBusy(false);
-    }
-  };
-
-  const openAddForm = () => {
-    setShowForm(true);
-    setForm((f) => ({
-      ...f,
-      // Prefill sell country from profile so Haiti sellers see Haiti, not a blank field.
-      country: f.country || String(user?.country || "").trim(),
-    }));
-  };
-
-  const onSave = async () => {
-    if (!token) return;
-    if (form.name.trim().length < 2 || !form.country.trim() || !form.city.trim()) {
-      Alert.alert("Required", "Name, country, and city are required.");
+  React.useEffect(() => {
+    if (params.new === "1") {
+      setEditing(null);
+      setFormSeed(emptyForm(String(user?.country || "").trim()));
+      setMode("create");
       return;
     }
-    setSaving(true);
-    try {
-      await createWarehouse(
-        {
-          name: form.name.trim(),
-          country: form.country.trim(),
-          region: form.region.trim() || null,
-          city: form.city.trim(),
-          address: form.address.trim(),
-          latitude: form.latitude ? Number(form.latitude) : null,
-          longitude: form.longitude ? Number(form.longitude) : null,
-          photos: form.photos,
-        },
-        { token },
-      );
-      setForm(emptyForm());
-      setShowForm(false);
-      await load();
-      Alert.alert(
-        "Submitted",
-        "Warehouse registered as pending. An admin must verify it before you can publish products in that country.",
-      );
-    } catch (e: any) {
-      Alert.alert("Error", e?.message || "Could not save warehouse");
-    } finally {
-      setSaving(false);
+    if (params.editId) {
+      const id = Number(params.editId);
+      const found = rows.find((w) => w.id === id);
+      if (found) {
+        setEditing(found);
+        setFormSeed(warehouseToForm(found));
+        setMode("edit");
+      }
     }
+  }, [params.new, params.editId, rows, user?.country]);
+
+  const openCreate = () => {
+    setEditing(null);
+    setFormSeed(emptyForm(String(user?.country || "").trim()));
+    setMode("create");
+    router.setParams({ new: "1", editId: undefined } as any);
+  };
+
+  const openEdit = (w: WholesaleWarehouse) => {
+    setEditing(w);
+    setFormSeed(warehouseToForm(w));
+    setMode("edit");
+    router.push({
+      pathname: "/wholesale/seller/warehouse",
+      params: { editId: String(w.id) },
+    } as any);
+  };
+
+  const closeForm = () => {
+    setMode("list");
+    setEditing(null);
+    router.setParams({ new: undefined, editId: undefined } as any);
+  };
+
+  const onPick = async (type: "logo" | "cover" | "gallery") => {
+    if (!token) throw new Error("AUTH_REQUIRED");
+    return uploadWarehouseMedia(token, type);
+  };
+
+  const onSave = async (data: WarehouseFormData) => {
+    if (!token) throw new Error("AUTH_REQUIRED");
+    const payload = {
+      name: data.name,
+      country: data.country,
+      city: data.city,
+      address: data.address,
+      email: data.email,
+      phone: data.phone,
+      logoUrl: data.logoUrl || null,
+      coverImageUrl: data.coverImageUrl || null,
+      description: data.description || null,
+      photos: data.photos,
+      region: data.region?.trim() || null,
+      latitude: data.latitude ? Number(data.latitude) : null,
+      longitude: data.longitude ? Number(data.longitude) : null,
+    };
+    if (mode === "edit" && editing) {
+      await patchWarehouse(editing.id, payload, { token });
+    } else {
+      await createWarehouse(payload, { token });
+    }
+    await load();
+    closeForm();
+    Alert.alert(
+      t("wholesale_submitted") || "Submitted",
+      t("wholesale_warehouseSubmittedBody") ||
+        "Warehouse registered. An admin must verify it before you can publish products in that country.",
+    );
   };
 
   const statusColor = (s: string) => {
-    if (s === "verified") return T.accent;
+    if (s === "verified") return "#15803D";
     if (s === "rejected") return T.danger;
-    return T.warn;
+    return ORANGE;
+  };
+
+  const statusLabel = (s: string) => {
+    if (s === "verified") return t("wholesale_verified") || "Verified";
+    if (s === "rejected") return t("wholesale_rejected") || "Rejected";
+    if (s === "under_review" || s === "pending") return t("wholesale_underReview") || "Under review";
+    return s;
   };
 
   const homeCountry = String(user?.country || "").trim() || "your profile";
   const noteText = /haiti/i.test(homeCountry)
-    ? `Your home address (${homeCountry}) is not a sellable depot. Add a verified warehouse in Haiti (or another country) to publish products there. Company logo/cover is not a warehouse.`
-    : `Your residential country (${homeCountry}) is not used for selling. Example: live in the US, sell in Haiti after a Haiti warehouse is verified. Company logo/cover is not a warehouse.`;
+    ? t("wholesale_sellCountryHintHt") ||
+      `Your home address (${homeCountry}) is not a sellable depot. Add a verified warehouse in Haiti (or another country) to publish products there.`
+    : t("wholesale_sellCountryHint") ||
+      `Your residential country (${homeCountry}) is not used for selling. Add a verified warehouse in each sell country.`;
+
+  const renderCountryField = useCallback(
+    (value: string, setCountry: (next: string) => void) => (
+      <View style={styles.countryWrap} testID="wholesale-warehouse-country-picker">
+        {SUPPORTED_COUNTRIES.map((c) => {
+          const active = value === c;
+          return (
+            <Pressable
+              key={c}
+              style={[styles.countryChip, active && styles.countryChipOn]}
+              onPress={() => setCountry(c)}
+            >
+              <Text style={[styles.countryChipText, active && styles.countryChipTextOn]}>{c}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    ),
+    [],
+  );
+
+  const formInitial = useMemo(() => {
+    if (mode === "edit" && editing) return warehouseToForm(editing);
+    return {
+      ...formSeed,
+      country: formSeed.country || String(user?.country || "Haiti"),
+    };
+  }, [mode, editing, formSeed, user?.country]);
 
   return (
     <WholesaleGate>
       <WholesaleShell
-        title="My warehouses"
-        subtitle="Separate from your home address · multi-country depots"
+        title={t("wholesale_myWarehouses") || "My warehouses"}
+        subtitle={t("wholesale_myDepotSubtitle") || "Separate from your home address · multi-country depots"}
         showHeaderSell={false}
         backHref="/wholesale/seller"
         onBackPress={() => {
-          // Close the register form first; keep draft fields so sellers do not lose data.
-          if (showForm) {
-            setShowForm(false);
+          if (mode !== "list") {
+            closeForm();
             return true;
           }
           return false;
@@ -174,92 +248,90 @@ export default function WholesaleSellerWarehousesScreen() {
           <Pressable
             style={styles.addBtn}
             onPress={() => {
-              if (showForm) setShowForm(false);
-              else openAddForm();
+              if (mode !== "list") closeForm();
+              else openCreate();
             }}
             testID="wholesale-add-warehouse"
           >
-            <Feather name={showForm ? "x" : "plus"} size={14} color={T.forest} />
-            <Text style={styles.addBtnText}>{showForm ? "Close" : "Add"}</Text>
+            <Feather name={mode !== "list" ? "x" : "plus"} size={14} color={ORANGE} />
+            <Text style={styles.addBtnText}>
+              {mode !== "list" ? t("common_cancel") || "Close" : t("wholesale_addWarehouse") || "Add"}
+            </Text>
           </Pressable>
         }
       >
-        <View style={styles.note}>
-          <Feather name="info" size={14} color={T.forest} />
-          <Text style={styles.noteText}>{noteText}</Text>
-        </View>
-
-        {showForm ? (
-          <View style={styles.form}>
-            <Text style={styles.section}>Register warehouse</Text>
-            <Pressable testID="auto-warehouse-860dce05" style={styles.gpsBtn} onPress={() => void useGps()} disabled={locBusy}>
-              {locBusy ? <ActivityIndicator color={T.forest} /> : <Feather name="map-pin" size={16} color={T.forest} />}
-              <Text style={styles.gpsText}>Use GPS (optional)</Text>
-            </Pressable>
-            <Field label="Warehouse name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} placeholder="Delmas Depot" />
-            <Field label="Country" value={form.country} onChange={(v) => setForm({ ...form, country: v })} placeholder="Haiti" />
-            <Field label="Region / state" value={form.region} onChange={(v) => setForm({ ...form, region: v })} placeholder="Ouest" />
-            <Field label="City" value={form.city} onChange={(v) => setForm({ ...form, city: v })} placeholder="Port-au-Prince" />
-            <Field label="Full address" value={form.address} onChange={(v) => setForm({ ...form, address: v })} placeholder="Route de Delmas 33" />
-            <View style={styles.row2}>
-              <View style={{ flex: 1 }}>
-                <Field label="Latitude" value={form.latitude} onChange={(v) => setForm({ ...form, latitude: v })} placeholder="18.55" keyboard="decimal-pad" />
+        {mode === "list" ? (
+          <>
+            <View style={styles.statsRow}>
+              <View style={styles.statCard}>
+                <Text style={styles.statValue}>
+                  {stats ? `${stats.warehouses.verified}/${stats.warehouses.total}` : "—"}
+                </Text>
+                <Text style={styles.statLabel}>{t("wholesale_verified") || "Verified"}</Text>
               </View>
-              <View style={{ flex: 1 }}>
-                <Field label="Longitude" value={form.longitude} onChange={(v) => setForm({ ...form, longitude: v })} placeholder="-72.30" keyboard="decimal-pad" />
+              <View style={styles.statCard}>
+                <Text style={styles.statValue}>
+                  {stats
+                    ? Math.max(0, stats.warehouses.total - stats.warehouses.verified)
+                    : "—"}
+                </Text>
+                <Text style={styles.statLabel}>{t("wholesale_underReview") || "Under review"}</Text>
               </View>
             </View>
-            <NativePhotoField
-              token={token}
-              value={form.photos}
-              onChange={(photos) => setForm((f) => ({ ...f, photos }))}
-              max={12}
-              multiple
-              label={`Warehouse photo gallery (${form.photos.length}/12)`}
-              addLabel="Photo Picker"
-              helpText="Depot photos for admin verification. Native system picker."
-              testID="wholesale-warehouse-photos"
-            />
-            <Pressable
-              style={[styles.save, saving && { opacity: 0.7 }]}
-              onPress={() => void onSave()}
-              disabled={saving}
-              testID="wholesale-save-warehouse"
-            >
-              {saving ? <ActivityIndicator color={T.white} /> : <Text style={styles.saveText}>Submit for verification</Text>}
-            </Pressable>
-          </View>
+
+            <View style={styles.note}>
+              <Feather name="info" size={14} color={ORANGE} />
+              <Text style={styles.noteText}>{noteText}</Text>
+            </View>
+          </>
         ) : null}
 
-        {loading ? (
-          <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
+        {mode !== "list" ? (
+          <WarehouseForm
+            key={mode === "edit" && editing ? editing.id : "new"}
+            initial={formInitial}
+            orange={ORANGE}
+            t={(key) => t(key) || key}
+            onSave={onSave}
+            onPick={onPick}
+            onCancel={closeForm}
+            countryField={renderCountryField}
+          />
+        ) : loading ? (
+          <ActivityIndicator color={ORANGE} style={{ marginTop: 24 }} />
         ) : error ? (
           <Text style={styles.error}>{error}</Text>
-        ) : rows.length === 0 && !showForm ? (
+        ) : rows.length === 0 ? (
           <View style={styles.empty} testID="wholesale-warehouses-empty">
-            <Feather name="home" size={28} color={T.accent} />
-            <Text style={styles.emptyTitle}>No warehouses yet</Text>
+            <Feather name="home" size={28} color={ORANGE} />
+            <Text style={styles.emptyTitle}>{t("wholesale_noWarehousesYet") || "No warehouses yet"}</Text>
             <Text style={styles.emptyBody}>
-              Add a depot in each country where you sell. Publish is blocked until that depot is verified.
+              {t("wholesale_noWarehousesBody") ||
+                "Add a depot in each country where you sell. Publish is blocked until that depot is verified."}
             </Text>
             <Pressable
               style={styles.emptyCta}
-              onPress={openAddForm}
+              onPress={openCreate}
               testID="wholesale-warehouses-empty-add"
             >
-              <Feather name="plus" size={16} color={T.white} />
-              <Text style={styles.emptyCtaText}>Add warehouse</Text>
+              <Feather name="plus" size={16} color="#FFFFFF" />
+              <Text style={styles.emptyCtaText}>{t("wholesale_addWarehouse") || "Add warehouse"}</Text>
             </Pressable>
           </View>
-        ) : rows.length === 0 && showForm ? null : (
+        ) : (
           <View style={styles.list}>
             {rows.map((w) => (
-              <View key={w.id} style={styles.card} testID={`wholesale-warehouse-${w.id}`}>
+              <Pressable
+                key={w.id}
+                style={styles.card}
+                testID={`wholesale-warehouse-${w.id}`}
+                onPress={() => openEdit(w)}
+              >
                 <View style={styles.cardTop}>
                   <Text style={styles.cardTitle}>{w.name}</Text>
                   <View style={[styles.badge, { backgroundColor: statusColor(w.verificationStatus) + "22" }]}>
                     <Text style={[styles.badgeText, { color: statusColor(w.verificationStatus) }]}>
-                      {w.verificationStatus}
+                      {statusLabel(w.verificationStatus)}
                     </Text>
                   </View>
                 </View>
@@ -268,22 +340,20 @@ export default function WholesaleSellerWarehousesScreen() {
                   {w.region ? `, ${w.region}` : ""} · {w.country}
                 </Text>
                 {w.address ? <Text style={styles.meta}>{w.address}</Text> : null}
-                {w.latitude != null && w.longitude != null ? (
-                  <Text style={styles.coords}>
-                    GPS {w.latitude.toFixed(4)}, {w.longitude.toFixed(4)}
-                  </Text>
-                ) : (
-                  <Text style={styles.coords}>No GPS — manual address</Text>
-                )}
+                {w.email ? <Text style={styles.meta}>{w.email}</Text> : null}
+                {w.phone ? <Text style={styles.meta}>{w.phone}</Text> : null}
                 {w.verificationStatus === "rejected" && w.rejectionReason ? (
                   <Text style={styles.reject}>{w.rejectionReason}</Text>
                 ) : null}
-                {w.verificationStatus === "verified" ? (
-                  <Text style={styles.ok}>You can publish products for {w.country} from this depot.</Text>
-                ) : w.verificationStatus === "pending" ? (
-                  <Text style={styles.pending}>Awaiting admin verification before publish in {w.country}.</Text>
-                ) : null}
-              </View>
+                <Pressable
+                  style={styles.editLink}
+                  onPress={() => openEdit(w)}
+                  testID={`wholesale-edit-warehouse-${w.id}`}
+                >
+                  <Feather name="edit-2" size={12} color={ORANGE} />
+                  <Text style={styles.editLinkText}>{t("wholesale_editWarehouse") || "Edit"}</Text>
+                </Pressable>
+              </Pressable>
             ))}
           </View>
         )}
@@ -292,142 +362,89 @@ export default function WholesaleSellerWarehousesScreen() {
   );
 }
 
-function Field({
-  label,
-  value,
-  onChange,
-  placeholder,
-  keyboard,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-  keyboard?: "default" | "decimal-pad";
-}) {
-  return (
-    <View style={styles.field}>
-      <Text style={styles.fieldLabel}>{label}</Text>
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        placeholder={placeholder}
-        placeholderTextColor={T.muted}
-        style={styles.input}
-        keyboardType={keyboard || "default"}
-      />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   addBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: T.accentSoft,
+    backgroundColor: "#FFE8D6",
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 999,
+    minHeight: 36,
   },
-  addBtnText: { fontSize: 12, fontWeight: "800", color: T.forest },
+  addBtnText: { fontSize: 12, fontWeight: "800", color: ORANGE },
+  statsRow: { flexDirection: "row", gap: 10, marginBottom: 12 },
+  statCard: {
+    flex: 1,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(0,0,0,0.08)",
+  },
+  statValue: { fontSize: 18, fontWeight: "800", color: "#222222" },
+  statLabel: { marginTop: 4, fontSize: 11, fontWeight: "600", color: "#8C8C8C" },
   note: {
     flexDirection: "row",
     gap: 8,
-    backgroundColor: T.accentSoft,
+    backgroundColor: "#FFE8D6",
     borderRadius: 12,
     padding: 12,
     marginBottom: 14,
   },
-  noteText: { flex: 1, fontSize: 12, color: T.forest, lineHeight: 17, fontWeight: "600" },
-  form: {
-    backgroundColor: T.white,
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+  noteText: { flex: 1, fontSize: 12, color: "#E85F00", lineHeight: 17, fontWeight: "600" },
+  countryWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  countryChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: "#EEEEEE",
+    minHeight: 36,
+    justifyContent: "center",
   },
-  section: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: T.ink,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-    marginBottom: 8,
-  },
-  gpsBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    alignSelf: "flex-start",
-    backgroundColor: T.mint,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
-    marginBottom: 10,
-  },
-  gpsText: { color: T.forest, fontWeight: "800", fontSize: 13 },
-  field: { marginBottom: 10 },
-  fieldLabel: { fontSize: 12, fontWeight: "700", color: T.muted, marginBottom: 4 },
-  input: {
-    backgroundColor: T.mintSoft,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    fontSize: 14,
-    color: T.ink,
-  },
-  row2: { flexDirection: "row", gap: 10 },
-  save: {
-    marginTop: 6,
-    backgroundColor: T.accent,
-    borderRadius: 14,
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  saveText: { color: T.white, fontWeight: "800", fontSize: 14 },
+  countryChipOn: { backgroundColor: ORANGE },
+  countryChipText: { fontSize: 12, fontWeight: "700", color: "#333333" },
+  countryChipTextOn: { color: "#FFFFFF" },
   list: { gap: 10 },
   card: {
-    backgroundColor: T.white,
-    borderRadius: 14,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
     padding: 14,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderColor: "rgba(0,0,0,0.08)",
   },
   cardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  cardTitle: { flex: 1, fontSize: 16, fontWeight: "800", color: T.ink },
+  cardTitle: { flex: 1, fontSize: 16, fontWeight: "800", color: "#222222" },
   badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   badgeText: { fontSize: 10, fontWeight: "800", textTransform: "uppercase" },
-  meta: { marginTop: 4, fontSize: 13, color: T.muted },
-  coords: { marginTop: 6, fontSize: 11, color: T.muted, fontWeight: "600" },
-  ok: { marginTop: 8, fontSize: 12, color: T.accent, fontWeight: "700" },
-  pending: { marginTop: 8, fontSize: 12, color: T.warn, fontWeight: "700" },
+  meta: { marginTop: 4, fontSize: 13, color: "#8C8C8C" },
   reject: { marginTop: 8, fontSize: 12, color: T.danger, fontWeight: "600" },
+  editLink: { marginTop: 10, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 36 },
+  editLinkText: { color: ORANGE, fontWeight: "700", fontSize: 12 },
   empty: {
     alignItems: "center",
     paddingVertical: 36,
     paddingHorizontal: 16,
     borderWidth: 1,
     borderStyle: "dashed",
-    borderColor: T.line,
+    borderColor: "rgba(0,0,0,0.08)",
     borderRadius: 16,
-    backgroundColor: T.white,
+    backgroundColor: "#FFFFFF",
   },
-  emptyTitle: { marginTop: 10, fontSize: 15, fontWeight: "800", color: T.ink },
-  emptyBody: { marginTop: 6, fontSize: 13, color: T.muted, textAlign: "center", lineHeight: 18 },
+  emptyTitle: { marginTop: 10, fontSize: 15, fontWeight: "800", color: "#222222" },
+  emptyBody: { marginTop: 6, fontSize: 13, color: "#8C8C8C", textAlign: "center", lineHeight: 18 },
   emptyCta: {
     marginTop: 16,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: T.accent,
+    backgroundColor: ORANGE,
     paddingHorizontal: 18,
     paddingVertical: 12,
-    borderRadius: 14,
+    borderRadius: 12,
+    minHeight: 40,
   },
-  emptyCtaText: { color: T.white, fontWeight: "800", fontSize: 14 },
-  error: { color: T.danger, fontWeight: "700", marginTop: 12 },
+  emptyCtaText: { color: "#FFFFFF", fontWeight: "800", fontSize: 14 },
+  error: { color: T.danger, marginTop: 16, fontWeight: "600" },
 });

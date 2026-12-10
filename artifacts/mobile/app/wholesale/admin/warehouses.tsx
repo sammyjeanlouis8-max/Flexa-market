@@ -14,7 +14,7 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 export default function AdminWarehousesScreen() {
   const { token, user } = useAuth();
   const [rows, setRows] = useState<WholesaleWarehouse[]>([]);
-  const [filter, setFilter] = useState<"pending" | "verified" | "rejected" | "all">("pending");
+  const [filter, setFilter] = useState<"under_review" | "pending" | "verified" | "rejected" | "all">("under_review");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -70,7 +70,7 @@ export default function AdminWarehousesScreen() {
     <WholesaleGate>
       <WholesaleShell title="Admin · depots" subtitle="Verify warehouse ownership by country">
         <View style={styles.filters}>
-          {(["pending", "verified", "rejected", "all"] as const).map((f) => (
+          {(["under_review", "pending", "verified", "rejected", "all"] as const).map((f) => (
             <Pressable testID="auto-warehouses-1adff4f8"
               key={f}
               style={[styles.chip, filter === f && styles.chipOn]}

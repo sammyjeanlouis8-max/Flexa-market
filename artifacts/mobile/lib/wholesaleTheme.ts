@@ -15,7 +15,7 @@ export const wholesaleTheme = {
   line: "rgba(0,0,0,0.08)",
   danger: "#FF4D4F",
   warn: "#B54708",
-  verified: "#1677FF",
+  verified: "#15803D",
   cardShadow: "rgba(0,0,0,0.08)",
 } as const;
 

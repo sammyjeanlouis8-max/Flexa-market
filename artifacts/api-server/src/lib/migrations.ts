@@ -7480,6 +7480,24 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: module auto-review columns failed (non-fatal)");
   }
 
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE wholesale_warehouses
+        ADD COLUMN IF NOT EXISTS email TEXT,
+        ADD COLUMN IF NOT EXISTS phone TEXT,
+        ADD COLUMN IF NOT EXISTS logo_url TEXT,
+        ADD COLUMN IF NOT EXISTS cover_image_url TEXT,
+        ADD COLUMN IF NOT EXISTS description TEXT;
+      CREATE INDEX IF NOT EXISTS wholesale_warehouses_seller_idx
+        ON wholesale_warehouses (seller_id);
+    `));
+    applied += 1;
+    logger.info("Migration: wholesale warehouse contact + media columns (V2)");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: wholesale warehouse V2 columns failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

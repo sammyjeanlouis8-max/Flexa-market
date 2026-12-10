@@ -16,7 +16,8 @@ type StorefrontWarehouse = {
   name: string;
   logoUrl?: string | null;
   coverImageUrl?: string | null;
-  address: string;
+  /** May be null when public privacy redacts the street. */
+  address: string | null;
   city: string;
   country: string;
   email?: string | null;
@@ -117,7 +118,9 @@ export function WarehouseStorefront({
               <Text style={styles.verified}>{t("wholesale_verified") || "Verified"}</Text>
             ) : null}
             <Text style={styles.meta}>
-              {warehouse.address}, {warehouse.city}, {warehouse.country}
+              {[warehouse.address, warehouse.city, warehouse.country]
+                .filter(Boolean)
+                .join(", ")}
             </Text>
             {warehouse.description ? (
               <Text style={styles.description}>{warehouse.description}</Text>

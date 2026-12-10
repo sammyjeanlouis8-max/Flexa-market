@@ -58,3 +58,14 @@ test("videosApi exposes TikTok save endpoints", () => {
   assert.match(api, /export async function savePromoVideo/);
   assert.match(api, /export async function unsavePromoVideo/);
 });
+
+test("promo feed stops audio when leaving the screen (back / blur)", () => {
+  const src = read("app/videos.tsx");
+  assert.match(src, /screenFocused/);
+  assert.match(src, /setScreenFocused\(false\)/);
+  assert.match(src, /active=\{screenFocused && index === activeIndex\}/);
+  assert.match(src, /muted=\{muted \|\| !screenFocused\}/);
+  assert.match(src, /unloadAsync/);
+  assert.match(src, /useFocusEffect/);
+  assert.match(src, /staysActiveInBackground:\s*false/);
+});

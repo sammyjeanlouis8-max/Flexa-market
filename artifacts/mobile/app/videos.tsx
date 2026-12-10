@@ -121,9 +121,20 @@ function FeedItem({
   const desc = (item.description || item.title || "").trim();
   const longDesc = desc.length > 72;
 
+  const hardStop = useCallback(async () => {
+    const player = videoRef.current;
+    if (!player) return;
+    try {
+      await player.pauseAsync();
+      await player.setStatusAsync({ shouldPlay: false });
+    } catch {
+      /* already stopped / unloaded */
+    }
+  }, []);
+
   useEffect(() => {
     if (!active) {
-      void videoRef.current?.pauseAsync();
+      void hardStop();
       return;
     }
     if (!impressed.current && listingId) {
@@ -135,15 +146,31 @@ function FeedItem({
     if (!paused) {
       void videoRef.current?.playAsync().catch(() => {});
     }
-  }, [active, listingId, paused, token]);
+  }, [active, hardStop, listingId, paused, token]);
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
-      if (state !== "active") void videoRef.current?.pauseAsync();
+      if (state !== "active") void hardStop();
       else if (active && !paused) void videoRef.current?.playAsync().catch(() => {});
     });
     return () => sub.remove();
-  }, [active, paused]);
+  }, [active, hardStop, paused]);
+
+  // Stack screens stay mounted after back — unload so audio cannot leak to Home.
+  useEffect(() => {
+    return () => {
+      const player = videoRef.current;
+      if (!player) return;
+      void (async () => {
+        try {
+          await player.pauseAsync();
+          await player.unloadAsync();
+        } catch {
+          /* ignore */
+        }
+      })();
+    };
+  }, []);
 
   useEffect(() => {
     if (!active || paused) {
@@ -348,8 +375,8 @@ function FeedItem({
             resizeMode={ResizeMode.COVER}
             shouldPlay={active && !paused}
             isLooping
-            isMuted={muted}
-            volume={1}
+            isMuted={muted || !active}
+            volume={active && !muted ? 1 : 0}
             posterSource={thumb ? { uri: thumb } : undefined}
             usePoster={!!thumb}
             onPlaybackStatusUpdate={onStatus}
@@ -555,6 +582,8 @@ export default function VideosScreen() {
   const [hasMore, setHasMore] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [muted, setMuted] = useState(false);
+  /** Stack keeps /videos mounted after back — gate playback on focus. */
+  const [screenFocused, setScreenFocused] = useState(true);
   const [commentsVideo, setCommentsVideo] = useState<PromoVideo | null>(null);
   const [menuVideo, setMenuVideo] = useState<PromoVideo | null>(null);
   const [searchOpen, setSearchOpen] = useState(!!params.q);
@@ -569,26 +598,6 @@ export default function VideosScreen() {
 
   // Full-bleed TikTok pages — chrome overlays the video (header + dark bottom nav).
   const feedHeight = Math.max(480, winH);
-
-  useEffect(() => {
-    // Promo video takes audio focus — pause Flexa Music without unloading the queue.
-    void import("@/lib/musicPlayer").then(({ yieldToExternalAudio }) =>
-      yieldToExternalAudio("promo-videos-feed"),
-    );
-    void Audio.setAudioModeAsync({
-      playsInSilentModeIOS: true,
-      staysActiveInBackground: false,
-      shouldDuckAndroid: true,
-    });
-    return () => {
-      void import("@/lib/musicPlayer").then(
-        async ({ applyMusicAudioSession, resumeAfterInterruption }) => {
-          await applyMusicAudioSession();
-          await resumeAfterInterruption("promo-videos-feed-end");
-        },
-      );
-    };
-  }, []);
 
   const updateVideo = useCallback((id: number, patch: Partial<PromoVideo>) => {
     setVideos((prev) => prev.map((v) => (v.id === id ? { ...v, ...patch } : v)));
@@ -668,7 +677,32 @@ export default function VideosScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      setScreenFocused(true);
+      // Promo feed takes audio focus — pause Flexa Music without clearing the queue.
+      void import("@/lib/musicPlayer").then(({ yieldToExternalAudio }) =>
+        yieldToExternalAudio("promo-videos-feed"),
+      );
+      void Audio.setAudioModeAsync({
+        playsInSilentModeIOS: true,
+        staysActiveInBackground: false,
+        shouldDuckAndroid: true,
+      }).catch(() => {});
       void load("initial");
+      return () => {
+        // Back / blur: stop feed audio immediately (screen often stays mounted).
+        setScreenFocused(false);
+        void Audio.setAudioModeAsync({
+          playsInSilentModeIOS: false,
+          staysActiveInBackground: false,
+          shouldDuckAndroid: true,
+        }).catch(() => {});
+        void import("@/lib/musicPlayer").then(
+          async ({ applyMusicAudioSession, resumeAfterInterruption }) => {
+            await applyMusicAudioSession();
+            await resumeAfterInterruption("promo-videos-feed-end");
+          },
+        );
+      };
       // intentionally only re-fetch when feed inputs change
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [tab, country, token]),
@@ -867,9 +901,9 @@ export default function VideosScreen() {
               <FeedItem
                 item={item}
                 index={index}
-                active={index === activeIndex}
+                active={screenFocused && index === activeIndex}
                 height={feedHeight}
-                muted={muted}
+                muted={muted || !screenFocused}
                 onToggleMute={() => setMuted((m) => !m)}
                 onOpenComments={setCommentsVideo}
                 onOpenMenu={setMenuVideo}

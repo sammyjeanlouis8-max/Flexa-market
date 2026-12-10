@@ -2,8 +2,9 @@
  * RevenueCat / StoreKit / Play Billing bridge for native seller subscriptions.
  * Never simulates a successful purchase. Never opens Stripe or web checkout.
  *
- * Requires a binary that includes `react-native-purchases`. Until the next store
- * build links that native module, purchase buttons stay disabled with a clear message.
+ * Requires a binary that includes `react-native-purchases` (>= 9 for Google Play
+ * Billing Library 8+). Until the next store build links that native module,
+ * purchase buttons stay disabled with a clear message.
  */
 import { Platform } from "react-native";
 import { NATIVE_PLAN_STORE_PRODUCTS } from "./sellerPlanIds";

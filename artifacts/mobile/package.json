@@ -79,7 +79,7 @@
     "expo-updates": "~29.0.20",
     "react": "19.1.0",
     "react-native": "0.81.5",
-    "react-native-purchases": "^8.11.8",
+    "react-native-purchases": "^11.1.1",
     "socket.io-client": "^4.8.3"
   }
 }

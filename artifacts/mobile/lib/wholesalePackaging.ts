@@ -17,6 +17,9 @@ export const WHOLESALE_PACKAGING_TYPES = [
 
 export type WholesalePackagingType = (typeof WHOLESALE_PACKAGING_TYPES)[number];
 
+/** B2B wholesale never sells as retail single-piece MOQ=1. */
+export const WHOLESALE_MIN_MOQ = 2;
+
 export function normalizePackagingType(raw: unknown): WholesalePackagingType | null {
   const v = String(raw ?? "")
     .trim()
@@ -63,7 +66,7 @@ export function isWholesaleConfigComplete(input: {
   const inc = Math.floor(Number(input.quantityIncrement));
   const price = Number(input.unitPrice);
   if (!Number.isFinite(items) || items < 1) return false;
-  if (!Number.isFinite(moq) || moq < 1) return false;
+  if (!Number.isFinite(moq) || moq < WHOLESALE_MIN_MOQ) return false;
   if (!Number.isFinite(inc) || inc < 1) return false;
   if (!Number.isFinite(price) || price <= 0) return false;
   return true;
@@ -74,7 +77,7 @@ export function clampWholesaleQty(
   qty: number,
   opts: { minOrderQty: number; quantityIncrement: number; stockQuantity: number | null | undefined },
 ): number {
-  const moq = Math.max(1, Math.floor(opts.minOrderQty) || 1);
+  const moq = Math.max(WHOLESALE_MIN_MOQ, Math.floor(opts.minOrderQty) || WHOLESALE_MIN_MOQ);
   const inc = Math.max(1, Math.floor(opts.quantityIncrement) || 1);
   let q = Math.max(moq, Math.floor(Number(qty) || moq));
   // Snap up to next valid increment step from MOQ
@@ -112,9 +115,12 @@ export function validateWholesalePublishFields(body: {
   if (!Number.isFinite(Number(body.itemsPerPackage)) || itemsPerPackage < 1) {
     return { ok: false, error: "Items per package must be at least 1" };
   }
-  const minOrderQty = Math.max(1, Math.floor(Number(body.minOrderQty) || 0));
-  if (!Number.isFinite(Number(body.minOrderQty)) || minOrderQty < 1) {
-    return { ok: false, error: "Minimum order quantity (packages) must be at least 1" };
+  const minOrderQty = Math.max(WHOLESALE_MIN_MOQ, Math.floor(Number(body.minOrderQty) || 0));
+  if (!Number.isFinite(Number(body.minOrderQty)) || Number(body.minOrderQty) < WHOLESALE_MIN_MOQ) {
+    return {
+      ok: false,
+      error: `Minimum order quantity (packages) must be at least ${WHOLESALE_MIN_MOQ} for wholesale`,
+    };
   }
   const quantityIncrement = Math.max(1, Math.floor(Number(body.quantityIncrement) || 1));
   const unitPrice = Number(body.unitPrice);

@@ -322,7 +322,9 @@ router.get("/wholesale/launch", (req, res): void => {
 router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Promise<void> => {
   const mine = String(req.query.mine ?? "") === "1";
   const verifiedOnly = String(req.query.verified ?? "1") !== "0";
-  const adminAll = !!req.user?.isSuperAdmin && (String(req.query.admin ?? "") === "1" || !mine);
+  // Public Accueil/Fabricants: never auto-elevate Super Admin into admin catalog.
+  // Explicit ?admin=1 is required for staff audits (keeps QA fixtures off buyer UI).
+  const adminAll = !!req.user?.isSuperAdmin && String(req.query.admin ?? "") === "1";
   if ((mine || adminAll) && !req.userId) {
     res.status(401).json({ error: "Authentication required" });
     return;
@@ -385,9 +387,26 @@ router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Pr
     .limit(limit)
     .offset(offset);
 
+  const visible = mine || adminAll
+    ? rows
+    : rows.filter(
+        (r) =>
+          !isWholesaleQaListing({
+            title: r.warehouse.name,
+            sellerName: r.sellerName,
+            description: null,
+            sku: null,
+          }),
+      );
+
   res.json({
-    warehouses: rows.map((r) => shapeWarehouse(r.warehouse, r.sellerName)),
-    pagination: { limit, offset, total, hasMore: offset + rows.length < total },
+    warehouses: visible.map((r) => shapeWarehouse(r.warehouse, r.sellerName)),
+    pagination: {
+      limit,
+      offset,
+      total: mine || adminAll ? total : Math.max(0, total - (rows.length - visible.length)),
+      hasMore: offset + rows.length < total,
+    },
     countryFilter: !mine && !adminAll ? country : country,
   });
 });
@@ -697,13 +716,15 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
 
   const showStockBySeller = await loadShowStockBySellerIds(rows.map((r) => r.product.sellerId));
 
-  // Public catalog: hide incomplete packaging + QA/test listings (do not delete seller rows).
+  // Public catalog: hide incomplete packaging + QA/test listings for everyone
+  // (including Super Admin Accueil). Staff audit uses mine=1 or ?admin=1.
+  const adminCatalog = isAdmin && String(req.query.admin ?? "") === "1";
   const visibleRows = mine
     ? rows
     : rows.filter((r) => {
-        if (!(isWholesaleConfigComplete(r.product) || isAdmin)) return false;
+        if (!adminCatalog && !isWholesaleConfigComplete(r.product)) return false;
         if (
-          !isAdmin &&
+          !adminCatalog &&
           isWholesaleQaListing({
             title: r.product.title,
             description: r.product.description,
@@ -766,7 +787,8 @@ router.get("/wholesale/products/:id", requireWholesaleAccess, async (req, res): 
 
   const isOwner = row.product.sellerId === req.userId;
   const isAdmin = !!req.user?.isSuperAdmin;
-  if (!isOwner && !isAdmin) {
+  const adminDetail = isAdmin && String(req.query.admin ?? "") === "1";
+  if (!isOwner && !adminDetail) {
     const reviewOk = String((row.product as any).reviewStatus || "approved").toLowerCase() === "approved";
     if (!reviewOk) {
       res.status(404).json({ error: "Product not found" });
@@ -1376,10 +1398,11 @@ router.get("/wholesale/favorites", requireWholesaleAuthAccess, async (req, res):
 
   const showStockBySeller = await loadShowStockBySellerIds(rows.map((r) => r.product.sellerId));
 
+  const adminFavs = isAdmin && String(req.query.admin ?? "") === "1";
   const visibleFavs = rows.filter((r) => {
-    if (!(isWholesaleConfigComplete(r.product) || isAdmin)) return false;
+    if (!adminFavs && !isWholesaleConfigComplete(r.product)) return false;
     if (
-      !isAdmin &&
+      !adminFavs &&
       isWholesaleQaListing({
         title: r.product.title,
         description: r.product.description,

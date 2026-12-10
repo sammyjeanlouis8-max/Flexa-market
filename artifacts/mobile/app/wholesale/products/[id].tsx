@@ -55,7 +55,7 @@ export default function WholesaleProductScreen() {
       .then((p) => {
         if (!alive) return;
         setProduct(p);
-        const moq = Math.max(1, p.minOrderQty || 1);
+        const moq = Math.max(2, p.minOrderQty || 2);
         const inc = Math.max(1, p.quantityIncrement || 1);
         setQty(
           clampWholesaleQty(moq, {
@@ -77,7 +77,7 @@ export default function WholesaleProductScreen() {
     };
   }, [token, productId, user?.country]);
 
-  const moq = Math.max(1, product?.minOrderQty || 1);
+  const moq = Math.max(2, product?.minOrderQty || 2);
   const inc = Math.max(1, product?.quantityIncrement || 1);
   const itemsPer = Math.max(1, product?.itemsPerPackage || 1);
   const pack = product?.wholesaleUnitType || "package";

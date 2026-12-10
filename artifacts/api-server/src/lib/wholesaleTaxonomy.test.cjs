@@ -31,7 +31,9 @@ test("API taxonomy lists 12 B2B wholesale categories", () => {
 test("API hides QA listings on public catalog and detail", () => {
   assert.match(routes, /isWholesaleQaListing/);
   assert.match(tax, /QA\[-_\]\?ISO|QA-ISO/);
-  assert.match(routes, /Public catalog: hide incomplete packaging \+ QA/);
+  assert.match(routes, /Public catalog: hide incomplete packaging \+ QA\/test listings for everyone/);
+  assert.match(routes, /adminCatalog/);
+  assert.match(pack, /WHOLESALE_MIN_MOQ/);
 });
 
 test("API packaging allowlist includes bulk", () => {

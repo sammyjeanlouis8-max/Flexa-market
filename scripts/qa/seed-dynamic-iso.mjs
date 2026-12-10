@@ -148,8 +148,13 @@ async function main() {
         city: "Port-au-Prince",
         warehouseId,
         // Force Haiti label (never ISO HT) so inquiry country gate matches buyer.
-        minOrderQty: 1,
+        // Wholesale MOQ must stay ≥2 (never retail qty 1). Seed stays draft/archived from public feeds.
+        minOrderQty: 10,
+        wholesaleUnitType: "bag",
+        itemsPerPackage: 25,
+        quantityIncrement: 1,
         stockQuantity: 50,
+        status: "archived",
         images: [
           "https://res.cloudinary.com/dvkbgodbk/image/upload/v1781183450/flexa-market/okm0vsotdf3du5o2lwca.jpg",
         ],

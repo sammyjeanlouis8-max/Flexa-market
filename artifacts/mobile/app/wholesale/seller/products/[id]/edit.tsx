@@ -37,7 +37,7 @@ export default function EditProductScreen() {
   const [description, setDescription] = useState("");
   const [unitPrice, setUnitPrice] = useState("");
   const [currency, setCurrency] = useState("USD");
-  const [minOrderQty, setMinOrderQty] = useState("1");
+  const [minOrderQty, setMinOrderQty] = useState("5");
   const [stockQuantity, setStockQuantity] = useState("0");
   const [category, setCategory] = useState("");
   const [sku, setSku] = useState("");
@@ -120,7 +120,7 @@ export default function EditProductScreen() {
           description: description.trim(),
           unitPrice: Number(unitPrice),
           currency,
-          minOrderQty: Math.max(1, Math.floor(Number(minOrderQty) || 1)),
+          minOrderQty: Math.max(2, Math.floor(Number(minOrderQty) || 5)),
           stockQuantity: Math.max(0, Math.floor(Number(stockQuantity) || 0)),
           category: category.trim() || null,
           sku: sku.trim() || null,

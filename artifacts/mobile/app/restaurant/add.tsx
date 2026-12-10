@@ -351,7 +351,11 @@ export default function RestaurantAddScreen() {
       }
       await AsyncStorage.removeItem(DRAFT_KEY);
       // Unblock funnel: finish identity → food-safety quiz → owner submit-for-review.
-      router.replace(`/restaurant/owner/identity?rid=${id}&next=food-safety` as any);
+      // Pass exact restaurant id — never rely on first-of-mine fallback.
+      router.replace({
+        pathname: "/restaurant/owner/identity",
+        params: { rid: String(id), next: "food-safety" },
+      } as any);
     } catch (e: any) {
       setError(e?.message || "Failed");
     } finally {

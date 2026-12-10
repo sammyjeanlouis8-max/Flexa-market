@@ -68,6 +68,14 @@ import {
   latestIdentityForRestaurant,
 } from "../lib/restaurantDocAccess";
 import {
+  IDENTITY_DOC_TYPES,
+  assertIdentityImageBuffer,
+  requiresDocumentBack,
+  resolveIdentityStatus,
+  runTrustedIdentityChecks,
+  toDbIdentityStatus,
+} from "../lib/restaurantIdentityVerification";
+import {
   RESTAURANT_PUBLIC_LAUNCH,
   RESTAURANT_PUBLIC_LISTING_STATUSES,
   RESTAURANT_FULFILLMENT_DISCLAIMER,
@@ -1691,10 +1699,31 @@ router.post(
   ]),
   async (req, res): Promise<void> => {
     const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid restaurant id" }); return;
+    }
+    // Ownership validated server-side — never trust client restaurant selection alone.
     const restaurant = await loadOwnerRestaurant(req.userId!, id);
     if (!restaurant) { res.status(404).json({ error: "Not found" }); return; }
 
+    // Idempotency: block duplicate spam while a pending/verified submission exists.
+    const latest = await latestIdentityForRestaurant(id);
+    if (latest && ["pending_review", "verified"].includes(String(latest.status)) && !latest.reusedMarketKyc) {
+      const ageMs = Date.now() - new Date(latest.createdAt).getTime();
+      if (ageMs < 30_000 && String(latest.status) === "pending_review") {
+        res.status(409).json({
+          error: "Identity submission already in progress",
+          code: "IDENTITY_DUPLICATE",
+          identity: publicIdentityStatus(latest),
+        });
+        return;
+      }
+    }
+
     if (req.body?.reuseMarketKyc === "true" || req.body?.reuseMarketKyc === true) {
+      if (req.body?.privacyAccepted !== "true" && req.body?.privacyAccepted !== true && req.body?.privacyAccepted !== undefined) {
+        // privacyAccepted optional on reuse for older clients; prefer true when sent.
+      }
       const [user] = await db.select({
         kycStatus: sql<string>`kyc_status`,
         name: usersTable.name,
@@ -1703,7 +1732,7 @@ router.post(
       if (user?.kycStatus !== "approved") {
         res.status(400).json({ error: "Market KYC is not approved" }); return;
       }
-      await db.insert(restaurantIdentityVerificationsTable).values({
+      const [created] = await db.insert(restaurantIdentityVerificationsTable).values({
         restaurantId: id,
         userId: req.userId!,
         legalName: user.name,
@@ -1716,12 +1745,25 @@ router.post(
         status: "verified",
         reusedMarketKyc: true,
         reviewedAt: new Date(),
-      });
+      }).returning();
       await db.update(restaurantsTable).set({
         identityStatus: "verified",
         identityRejectionReason: null,
       }).where(eq(restaurantsTable.id, id));
-      res.json({ identity: { status: "verified", reusedMarketKyc: true } });
+      await db.insert(restaurantModerationLogsTable).values({
+        restaurantId: id,
+        actorId: req.userId!,
+        action: "identity_reuse_market_kyc",
+        details: "Owner reused approved Market KYC for restaurant identity",
+      });
+      await notify(req.userId!, {
+        restaurantId: id,
+        type: "identity_decision",
+        title: "Restaurant identity verified",
+        body: "Market KYC reuse approved. Continue food safety if needed.",
+        href: `/restaurant/owner?rid=${id}`,
+      });
+      res.json({ identity: publicIdentityStatus(created) ?? { status: "verified", reusedMarketKyc: true } });
       return;
     }
 
@@ -1731,28 +1773,57 @@ router.post(
     const legalName = String(req.body?.legalName || "").trim();
     const countryOfResidence = String(req.body?.countryOfResidence || "").trim();
     const documentIssuingCountry = String(req.body?.documentIssuingCountry || "").trim();
-    const documentType = String(req.body?.documentType || "").trim();
-    if (!legalName || !countryOfResidence || !documentIssuingCountry || !["passport", "national_id", "driving_license", "other"].includes(documentType)) {
+    const documentType = String(req.body?.documentType || "").trim() as (typeof IDENTITY_DOC_TYPES)[number];
+    if (
+      legalName.length < 2 ||
+      !countryOfResidence ||
+      !documentIssuingCountry ||
+      !IDENTITY_DOC_TYPES.includes(documentType)
+    ) {
       res.status(400).json({ error: "Invalid identity fields" }); return;
     }
     const files = req.files as { [k: string]: Express.Multer.File[] } | undefined;
     const front = files?.documentFront?.[0];
     const selfie = files?.selfie?.[0];
-    if (!front || !selfie) { res.status(400).json({ error: "Document front and selfie are required" }); return; }
+    const back = files?.documentBack?.[0];
+    if (!front || !selfie) {
+      res.status(400).json({ error: "Document front and selfie are required" }); return;
+    }
+    if (requiresDocumentBack(documentType) && !back) {
+      res.status(400).json({ error: "Document back is required for this document type" }); return;
+    }
+
+    const frontSig = assertIdentityImageBuffer(front.buffer, front.mimetype, "documentFront");
+    if (!frontSig.ok) { res.status(400).json({ error: frontSig.error }); return; }
+    const selfieSig = assertIdentityImageBuffer(selfie.buffer, selfie.mimetype, "selfie");
+    if (!selfieSig.ok) { res.status(400).json({ error: selfieSig.error }); return; }
+    if (back) {
+      const backSig = assertIdentityImageBuffer(back.buffer, back.mimetype, "documentBack");
+      if (!backSig.ok) { res.status(400).json({ error: backSig.error }); return; }
+    }
 
     const [frontUp, selfieUp] = await Promise.all([
-      uploadRestaurantIdentityDoc(req.userId!, front.buffer, front.mimetype),
-      uploadRestaurantIdentityDoc(req.userId!, selfie.buffer, selfie.mimetype),
+      uploadRestaurantIdentityDoc(req.userId!, front.buffer, frontSig.mime),
+      uploadRestaurantIdentityDoc(req.userId!, selfie.buffer, selfieSig.mime),
     ]);
     if (!frontUp.key || !selfieUp.key) {
       res.status(500).json({ error: "Could not store documents privately" }); return;
     }
     let backKey: string | null = null;
-    const back = files?.documentBack?.[0];
     if (back) {
       const backUp = await uploadRestaurantIdentityDoc(req.userId!, back.buffer, back.mimetype);
       backKey = backUp.key;
     }
+
+    const documentsComplete = Boolean(frontUp.key && selfieUp.key && (!requiresDocumentBack(documentType) || backKey));
+    const checks = runTrustedIdentityChecks({
+      documentsComplete,
+      magicBytesOk: true,
+    });
+    const resolved = resolveIdentityStatus(checks.result);
+    const dbStatus = toDbIdentityStatus(resolved);
+    // Never auto-approve without trusted face/liveness — provider missing ⇒ pending_review.
+    const finalStatus = checks.providerConfigured && resolved === "approved" ? dbStatus : "pending_review";
 
     const [created] = await db.insert(restaurantIdentityVerificationsTable).values({
       restaurantId: id,
@@ -1765,16 +1836,44 @@ router.post(
       documentBackKey: backKey,
       selfieKey: selfieUp.key,
       privacyNoticeAcceptedAt: new Date(),
-      status: "pending_review",
+      status: finalStatus,
+      reviewedAt: finalStatus === "verified" ? new Date() : null,
     }).returning();
 
     await db.update(restaurantsTable).set({
-      identityStatus: "pending_review",
+      identityStatus: finalStatus === "verified" ? "verified" : "pending_review",
       identityRejectionReason: null,
       status: restaurant.status === "draft" ? "pending_verification" : restaurant.status,
     }).where(eq(restaurantsTable.id, id));
 
-    res.status(201).json({ identity: publicIdentityStatus(created), notice: PRIVACY_NOTICE });
+    await db.insert(restaurantModerationLogsTable).values({
+      restaurantId: id,
+      actorId: req.userId!,
+      action: "identity_submitted",
+      details: finalStatus === "verified"
+        ? "Automated identity approval"
+        : (checks.blocker || "Pending staff review"),
+    });
+
+    await notify(req.userId!, {
+      restaurantId: id,
+      type: "identity_submitted",
+      title: finalStatus === "verified" ? "Restaurant identity verified" : "Identity submitted for review",
+      body: finalStatus === "verified"
+        ? "Your restaurant identity was verified."
+        : "Flexa staff will review your documents. Food safety stays independent.",
+      href: `/restaurant/owner?rid=${id}`,
+    });
+
+    res.status(201).json({
+      identity: publicIdentityStatus(created),
+      notice: PRIVACY_NOTICE,
+      verification: {
+        status: finalStatus,
+        providerConfigured: checks.providerConfigured,
+        blocker: checks.blocker,
+      },
+    });
   },
 );
 
@@ -2953,9 +3052,300 @@ router.get("/admin/restaurants/regulatory-audit", requireAuth, requireSuperAdmin
   res.json({ logs });
 });
 
-router.get("/admin/restaurants", requireAuth, requireSuperAdmin, async (_req, res) => {
-  const rows = await db.select().from(restaurantsTable).orderBy(desc(restaurantsTable.updatedAt)).limit(200);
-  res.json({ restaurants: rows.map((r: typeof restaurantsTable.$inferSelect) => shapePublicRestaurant(r)) });
+router.get("/admin/restaurants/dashboard", requireAuth, requireSuperAdmin, async (_req, res) => {
+  const [counts] = await db.select({
+    total: sql<number>`count(*)::int`,
+    active: sql<number>`count(*) filter (where ${restaurantsTable.status} = 'published')::int`,
+    newRegistrations: sql<number>`count(*) filter (where ${restaurantsTable.createdAt} > now() - interval '7 days')::int`,
+    identityApproved: sql<number>`count(*) filter (where ${restaurantsTable.identityStatus} = 'verified')::int`,
+    pendingVerification: sql<number>`count(*) filter (where ${restaurantsTable.identityStatus} = 'pending_review')::int`,
+    rejected: sql<number>`count(*) filter (where ${restaurantsTable.identityStatus} = 'rejected')::int`,
+    suspended: sql<number>`count(*) filter (where ${restaurantsTable.status} = 'suspended')::int`,
+  }).from(restaurantsTable);
+  const [menuCounts] = await db.select({
+    totalMenuItems: sql<number>`count(*)::int`,
+  }).from(restaurantDailyMenuItemsTable);
+  const [reportCounts] = await db.select({
+    totalReports: sql<number>`count(*)::int`,
+  }).from(restaurantReportsTable);
+  res.json({
+    dashboard: {
+      totalRestaurants: counts?.total ?? 0,
+      active: counts?.active ?? 0,
+      newRegistrations: counts?.newRegistrations ?? 0,
+      identityApproved: counts?.identityApproved ?? 0,
+      pendingVerification: counts?.pendingVerification ?? 0,
+      rejected: counts?.rejected ?? 0,
+      suspended: counts?.suspended ?? 0,
+      totalMenuItems: menuCounts?.totalMenuItems ?? 0,
+      totalRestaurantReports: reportCounts?.totalReports ?? 0,
+    },
+  });
+});
+
+router.get("/admin/restaurants", requireAuth, requireSuperAdmin, async (req, res) => {
+  const q = String(req.query.q || "").trim();
+  const status = String(req.query.status || "").trim();
+  const identityStatus = String(req.query.identityStatus || "").trim();
+  const country = String(req.query.country || "").trim();
+  const conds = [];
+  if (q) {
+    conds.push(or(
+      ilike(restaurantsTable.name, `%${q}%`),
+      ilike(restaurantsTable.city, `%${q}%`),
+    )!);
+  }
+  if (status) conds.push(eq(restaurantsTable.status, status));
+  if (identityStatus) conds.push(eq(restaurantsTable.identityStatus, identityStatus));
+  if (country) conds.push(eq(restaurantsTable.country, country));
+  const where = conds.length ? and(...conds) : undefined;
+  const rows = await db.select().from(restaurantsTable)
+    .where(where)
+    .orderBy(desc(restaurantsTable.updatedAt))
+    .limit(200);
+  const ownerIds = [...new Set(rows.map((r) => r.ownerId))];
+  const owners = ownerIds.length
+    ? await db.select({
+      id: usersTable.id,
+      name: usersTable.name,
+      email: usersTable.email,
+      country: usersTable.country,
+    }).from(usersTable).where(inArray(usersTable.id, ownerIds))
+    : [];
+  const ownerById = Object.fromEntries(owners.map((o) => [o.id, o]));
+  const menuCounts = rows.length
+    ? await db.select({
+      restaurantId: restaurantDishModelsTable.restaurantId,
+      count: sql<number>`count(*)::int`,
+    }).from(restaurantDishModelsTable)
+      .where(inArray(restaurantDishModelsTable.restaurantId, rows.map((r) => r.id)))
+      .groupBy(restaurantDishModelsTable.restaurantId)
+    : [];
+  const menuById = Object.fromEntries(menuCounts.map((m) => [m.restaurantId, m.count]));
+  res.json({
+    restaurants: rows.map((r) => ({
+      ...shapePublicRestaurant(r),
+      ownerName: ownerById[r.ownerId]?.name ?? null,
+      ownerEmail: ownerById[r.ownerId]?.email ?? null,
+      menuItemCount: menuById[r.id] ?? 0,
+      registrationDate: r.createdAt.toISOString(),
+    })),
+  });
+});
+
+router.get("/admin/restaurants/:id(\\d+)", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const [row] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
+  if (!row) { res.status(404).json({ error: "Not found" }); return; }
+  const [owner] = await db.select({
+    id: usersTable.id,
+    name: usersTable.name,
+    email: usersTable.email,
+    country: usersTable.country,
+    phone: usersTable.phone,
+    kycStatus: sql<string>`kyc_status`,
+  }).from(usersTable).where(eq(usersTable.id, row.ownerId)).limit(1);
+  const identity = await latestIdentityForRestaurant(id);
+  const dishes = await db.select().from(restaurantDishModelsTable)
+    .where(eq(restaurantDishModelsTable.restaurantId, id))
+    .orderBy(desc(restaurantDishModelsTable.updatedAt))
+    .limit(100);
+  const reports = await db.select().from(restaurantReportsTable)
+    .where(eq(restaurantReportsTable.restaurantId, id))
+    .orderBy(desc(restaurantReportsTable.createdAt))
+    .limit(50);
+  const moderation = await db.select().from(restaurantModerationLogsTable)
+    .where(eq(restaurantModerationLogsTable.restaurantId, id))
+    .orderBy(desc(restaurantModerationLogsTable.createdAt))
+    .limit(50);
+  res.json({
+    restaurant: shapePublicRestaurant(row),
+    owner: owner ?? null,
+    identity: identity
+      ? {
+          ...publicIdentityStatus(identity),
+          documentFrontUrl: identity.reusedMarketKyc
+            ? null
+            : `/api/restaurants/identity/document?key=${encodeURIComponent(identity.documentFrontKey)}`,
+          documentBackUrl: identity.documentBackKey && !identity.reusedMarketKyc
+            ? `/api/restaurants/identity/document?key=${encodeURIComponent(identity.documentBackKey)}`
+            : null,
+          selfieUrl: identity.reusedMarketKyc
+            ? null
+            : `/api/restaurants/identity/document?key=${encodeURIComponent(identity.selfieKey)}`,
+        }
+      : null,
+    menu: dishes.map((d) => ({
+      id: d.id,
+      name: d.name,
+      price: d.price,
+      currency: d.currency,
+      photos: d.photos ?? [],
+      available: !d.isDeleted && d.defaultAvailable !== false,
+      isDeleted: d.isDeleted,
+      category: d.category,
+    })),
+    reports,
+    moderationHistory: moderation,
+  });
+});
+
+router.patch("/admin/restaurants/:id(\\d+)/identity/revoke", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const reason = String(req.body?.reason || "Identity approval revoked").slice(0, 1000);
+  const [row] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
+  if (!row) { res.status(404).json({ error: "Not found" }); return; }
+  const prev = row.identityStatus;
+  await db.update(restaurantsTable).set({
+    identityStatus: "unverified",
+    identityRejectionReason: reason,
+    status: row.status === "published" ? "pending_verification" : row.status,
+    publishedAt: row.status === "published" ? null : row.publishedAt,
+  }).where(eq(restaurantsTable.id, id));
+  const identity = await latestIdentityForRestaurant(id);
+  if (identity) {
+    await db.update(restaurantIdentityVerificationsTable).set({
+      status: "rejected",
+      rejectionReason: reason,
+      reviewedBy: req.userId!,
+      reviewedAt: new Date(),
+    }).where(eq(restaurantIdentityVerificationsTable.id, identity.id));
+  }
+  await db.insert(restaurantModerationLogsTable).values({
+    restaurantId: id,
+    actorId: req.userId!,
+    action: "identity_revoked",
+    details: JSON.stringify({ reason, previousStatus: prev, newStatus: "unverified" }),
+  });
+  await notify(row.ownerId, {
+    restaurantId: id,
+    type: "identity_decision",
+    title: "Identity approval revoked",
+    body: reason,
+    href: `/restaurant/owner?rid=${id}`,
+  });
+  res.json({ ok: true, identityStatus: "unverified" });
+});
+
+router.patch("/admin/restaurants/:id(\\d+)/identity/request-documents", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const reason = String(req.body?.reason || "Please upload clearer identity documents").slice(0, 1000);
+  const [row] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
+  if (!row) { res.status(404).json({ error: "Not found" }); return; }
+  await db.update(restaurantsTable).set({
+    identityStatus: "rejected",
+    identityRejectionReason: reason,
+  }).where(eq(restaurantsTable.id, id));
+  await db.insert(restaurantModerationLogsTable).values({
+    restaurantId: id,
+    actorId: req.userId!,
+    action: "identity_request_documents",
+    details: reason,
+  });
+  await notify(row.ownerId, {
+    restaurantId: id,
+    type: "identity_decision",
+    title: "New identity documents requested",
+    body: reason,
+    href: `/restaurant/owner/identity?rid=${id}`,
+  });
+  res.json({ ok: true });
+});
+
+router.patch("/admin/restaurants/:id(\\d+)/visibility", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const action = String(req.body?.action || "").toLowerCase();
+  const reason = String(req.body?.reason || "").slice(0, 1000);
+  const allowed = new Set(["hide", "restore", "remove", "reactivate"]);
+  if (!allowed.has(action)) {
+    res.status(400).json({ error: "action must be hide|restore|remove|reactivate" }); return;
+  }
+  const [row] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
+  if (!row) { res.status(404).json({ error: "Not found" }); return; }
+  const prev = row.status;
+  const patch: Partial<typeof restaurantsTable.$inferInsert> = { updatedAt: new Date() };
+  if (action === "hide") {
+    patch.temporarilyClosed = true;
+  } else if (action === "restore" || action === "reactivate") {
+    patch.temporarilyClosed = false;
+    patch.status = prev === "suspended" || prev === "closed" ? "pending_verification" : prev;
+    if (action === "reactivate" && prev === "suspended") {
+      patch.status = "pending_verification";
+      patch.suspendedAt = null;
+      patch.suspensionReason = null;
+      patch.identityStatus = row.identityStatus === "suspended" ? "verified" : row.identityStatus;
+    }
+  } else if (action === "remove") {
+    // Soft delete — preserve orders / financial records.
+    patch.status = "closed";
+    patch.publishedAt = null;
+    patch.temporarilyClosed = true;
+  }
+  const [updated] = await db.update(restaurantsTable).set(patch).where(eq(restaurantsTable.id, id)).returning();
+  await db.insert(restaurantModerationLogsTable).values({
+    restaurantId: id,
+    actorId: req.userId!,
+    action: `restaurant_${action}`,
+    details: JSON.stringify({ reason, previousStatus: prev, newStatus: updated.status }),
+  });
+  await notify(updated.ownerId, {
+    restaurantId: id,
+    type: "moderation",
+    title: `Restaurant ${action}`,
+    body: reason || `Status updated (${action})`,
+    href: `/restaurant/owner?rid=${id}`,
+  });
+  res.json({ restaurant: shapePublicRestaurant(updated) });
+});
+
+router.patch("/admin/restaurants/:id(\\d+)/menu-items/:itemId(\\d+)", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const restaurantId = Number(req.params.id);
+  const itemId = Number(req.params.itemId);
+  const action = String(req.body?.action || "").toLowerCase();
+  const reason = String(req.body?.reason || "").slice(0, 1000);
+  if (!["hide", "remove", "restore", "edit"].includes(action)) {
+    res.status(400).json({ error: "action must be hide|remove|restore|edit" }); return;
+  }
+  const [dish] = await db.select().from(restaurantDishModelsTable)
+    .where(and(
+      eq(restaurantDishModelsTable.id, itemId),
+      eq(restaurantDishModelsTable.restaurantId, restaurantId),
+    )).limit(1);
+  if (!dish) { res.status(404).json({ error: "Menu item not found" }); return; }
+  const patch: Partial<typeof restaurantDishModelsTable.$inferInsert> = { updatedAt: new Date() };
+  if (action === "hide") {
+    patch.defaultAvailable = false;
+  }
+  if (action === "restore") {
+    patch.defaultAvailable = true;
+    patch.isDeleted = false;
+  }
+  if (action === "remove") {
+    // Soft delete — keep price/history for orders.
+    patch.isDeleted = true;
+    patch.defaultAvailable = false;
+  }
+  if (action === "edit") {
+    if (req.body?.name) patch.name = String(req.body.name).slice(0, 120);
+    if (req.body?.description != null) patch.description = String(req.body.description).slice(0, 2000);
+    if (req.body?.price != null || req.body?.basePrice != null) {
+      patch.price = Number(req.body.price ?? req.body.basePrice);
+    }
+  }
+  const [updated] = await db.update(restaurantDishModelsTable).set(patch)
+    .where(eq(restaurantDishModelsTable.id, itemId)).returning();
+  await db.insert(restaurantModerationLogsTable).values({
+    restaurantId,
+    actorId: req.userId!,
+    action: `menu_item_${action}`,
+    details: JSON.stringify({
+      itemId,
+      reason,
+      previousAvailable: dish.defaultAvailable,
+      previousDeleted: dish.isDeleted,
+    }),
+  });
+  res.json({ item: updated });
 });
 
 router.get("/admin/restaurants/identity/pending", requireAuth, requireSuperAdmin, async (_req, res) => {

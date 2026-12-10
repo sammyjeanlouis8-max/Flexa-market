@@ -763,6 +763,107 @@ export async function decideRestaurantIdentity(
   return parseJson(res, "Identity decision failed");
 }
 
+export async function fetchAdminRestaurantDashboard(opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/admin/restaurants/dashboard`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ dashboard?: Record<string, number> }>(res, "Dashboard failed");
+  return data.dashboard ?? {};
+}
+
+export async function fetchAdminRestaurantDetail(id: number, opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/admin/restaurants/${id}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{
+    restaurant: Restaurant;
+    owner: any;
+    identity: any;
+    menu: any[];
+    reports: any[];
+    moderationHistory: any[];
+  }>(res, "Restaurant detail failed");
+}
+
+export async function revokeRestaurantIdentity(
+  id: number,
+  body: { reason?: string },
+  opts: AuthOpts,
+) {
+  const res = await fetch(`${getApiBase()}/admin/restaurants/${id}/identity/revoke`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Revoke identity failed");
+}
+
+export async function requestRestaurantIdentityDocuments(
+  id: number,
+  body: { reason?: string },
+  opts: AuthOpts,
+) {
+  const res = await fetch(`${getApiBase()}/admin/restaurants/${id}/identity/request-documents`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Request documents failed");
+}
+
+export async function setRestaurantVisibilityAdmin(
+  id: number,
+  body: { action: "hide" | "restore" | "remove" | "reactivate"; reason?: string },
+  opts: AuthOpts,
+) {
+  const res = await fetch(`${getApiBase()}/admin/restaurants/${id}/visibility`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Visibility update failed");
+}
+
+export async function moderateRestaurantMenuItem(
+  restaurantId: number,
+  itemId: number,
+  body: { action: "hide" | "remove" | "restore" | "edit"; reason?: string; name?: string; price?: number },
+  opts: AuthOpts,
+) {
+  const res = await fetch(
+    `${getApiBase()}/admin/restaurants/${restaurantId}/menu-items/${itemId}`,
+    {
+      method: "PATCH",
+      headers: headers(opts.token),
+      body: JSON.stringify(body),
+      signal: opts.signal,
+    },
+  );
+  return parseJson(res, "Menu item moderation failed");
+}
+
+export async function fetchAdminRestaurantsFiltered(
+  query: { q?: string; status?: string; identityStatus?: string; country?: string },
+  opts: AuthOpts,
+) {
+  const qs = new URLSearchParams();
+  if (query.q) qs.set("q", query.q);
+  if (query.status) qs.set("status", query.status);
+  if (query.identityStatus) qs.set("identityStatus", query.identityStatus);
+  if (query.country) qs.set("country", query.country);
+  const res = await fetch(`${getApiBase()}/admin/restaurants?${qs.toString()}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ restaurants?: any[] }>(res, "Failed to load restaurants");
+  return data.restaurants ?? [];
+}
+
 /** Rate a completed restaurant order (1–5). Owners cannot rate their own restaurant. */
 export async function rateRestaurant(
   restaurantId: number,

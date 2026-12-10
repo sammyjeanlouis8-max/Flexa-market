@@ -1,7 +1,14 @@
 import { Image } from "expo-image";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -14,11 +21,14 @@ import { restaurantTheme as T } from "@/lib/restaurantTheme";
 type Picked = { uri: string; name: string; mimeType: string };
 
 const DOC_TYPES = [
-  { id: "national_id", label: "National ID" },
-  { id: "passport", label: "Passport" },
-  { id: "driving_license", label: "Driver’s license" },
-  { id: "other", label: "Other ID" },
+  { id: "national_id", labelKey: "restaurant_docNationalId", fallback: "National ID" },
+  { id: "driving_license", labelKey: "restaurant_docDriversLicense", fallback: "Driver's license" },
+  { id: "passport", labelKey: "restaurant_docPassport", fallback: "Passport" },
+  { id: "other", labelKey: "restaurant_docOther", fallback: "Other government-issued ID" },
 ] as const;
+
+const PRIVACY_NOTICE =
+  "Your identity documents and selfie are strictly confidential. They are securely stored and accessible only to authorized Flexa Market verification staff. They will never appear on your public profile.";
 
 export default function OwnerIdentityScreen() {
   const { t } = useLanguage();
@@ -26,10 +36,9 @@ export default function OwnerIdentityScreen() {
   const router = useRouter();
   const { rid, next } = useLocalSearchParams<{ rid?: string; next?: string }>();
 
-  const [restaurantId, setRestaurantId] = useState(Number(rid) || 0);
-  // Live Market KYC — never trust a stale user cache for hiding upload fields.
+  const ridNum = Number(rid) || 0;
+  const [restaurantId, setRestaurantId] = useState(ridNum > 0 ? ridNum : 0);
   const [canReuseKyc, setCanReuseKyc] = useState(false);
-  // Default OFF so ID + selfie pickers are always visible.
   const [reuseKyc, setReuseKyc] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [legalName, setLegalName] = useState(user?.name || "");
@@ -42,11 +51,14 @@ export default function OwnerIdentityScreen() {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const submittingRef = useRef(false);
 
+  // Exact restaurant from params only — never auto-pick first of many.
   useEffect(() => {
     const fromParam = Number(rid) || 0;
-    if (fromParam) {
+    if (fromParam > 0) {
       setRestaurantId(fromParam);
+      setErr(null);
       return;
     }
     if (!token) return;
@@ -54,13 +66,22 @@ export default function OwnerIdentityScreen() {
     void fetchRestaurants({ mine: true }, { token })
       .then((list) => {
         if (cancelled) return;
-        const first = list[0];
-        if (first?.id) setRestaurantId(first.id);
-        else setErr(t("restaurant_identityNeedRestaurant") || "Open this page from your restaurant Owner dashboard.");
+        if (list.length === 1 && list[0]?.id) {
+          setRestaurantId(list[0].id);
+          return;
+        }
+        setRestaurantId(0);
+        setErr(
+          t("restaurant_identityNeedRestaurant") ||
+            "Open Identity from your Owner dashboard for the correct restaurant. Multiple restaurants — pick one first.",
+        );
       })
       .catch(() => {
         if (!cancelled) {
-          setErr(t("restaurant_identityNeedRestaurant") || "Open this page from your restaurant Owner dashboard.");
+          setErr(
+            t("restaurant_identityNeedRestaurant") ||
+              "Open this page from your restaurant Owner dashboard.",
+          );
         }
       });
     return () => {
@@ -76,7 +97,6 @@ export default function OwnerIdentityScreen() {
         if (cancelled) return;
         const ok = String(s.status || "").toLowerCase() === "approved";
         setCanReuseKyc(ok);
-        // Keep reuse OFF by default — upload path must stay visible.
         setReuseKyc(false);
       })
       .catch(() => {
@@ -98,20 +118,58 @@ export default function OwnerIdentityScreen() {
     }
   }, [user?.name, user?.country]);
 
-  // Always show ID + selfie pickers. Reuse is optional shortcut only —
-  // never hide Add photo (old TF showed reuse-only and felt "incomplete").
+  // Reset photos when document type changes (passport vs two-sided).
+  useEffect(() => {
+    setFront(null);
+    setBack(null);
+  }, [documentType]);
+
   const usingReuse = reuseKyc && canReuseKyc;
+  const requiresBack = documentType !== "passport";
 
   const missing = useMemo(() => {
-    if (usingReuse) return [] as string[];
-    const m: string[] = [];
-    if (!privacyAccepted) m.push("privacy");
-    if (legalName.trim().length < 2) m.push("legalName");
-    if (!countryOfResidence.trim()) m.push("country");
-    if (!documentIssuingCountry.trim()) m.push("issuingCountry");
-    if (!front) m.push("documentFront");
-    if (!selfie) m.push("selfie");
-    return m;
+    const fields: string[] = [];
+    if (!privacyAccepted) fields.push("privacy");
+    if (usingReuse && canReuseKyc) return fields;
+    if (legalName.trim().length < 2) fields.push("legalName");
+    if (!countryOfResidence.trim()) fields.push("country");
+    if (!documentIssuingCountry.trim()) fields.push("issuingCountry");
+    if (!front?.uri) fields.push("documentFront");
+    if (requiresBack && !back?.uri) fields.push("documentBack");
+    if (!selfie?.uri) fields.push("selfie");
+    return fields;
+  }, [
+    usingReuse,
+    canReuseKyc,
+    privacyAccepted,
+    legalName,
+    countryOfResidence,
+    documentIssuingCountry,
+    requiresBack,
+    front,
+    back,
+    selfie,
+  ]);
+
+  const canSubmit =
+    Boolean(token) &&
+    Number.isSafeInteger(restaurantId) &&
+    restaurantId > 0 &&
+    missing.length === 0 &&
+    !saving;
+
+  const progressDone = useMemo(() => {
+    let n = 0;
+    const total = usingReuse ? 1 : 6 + (requiresBack ? 1 : 0);
+    if (privacyAccepted) n += 1;
+    if (usingReuse) return { n, total: 1 };
+    if (legalName.trim().length >= 2) n += 1;
+    if (countryOfResidence.trim()) n += 1;
+    if (documentIssuingCountry.trim()) n += 1;
+    if (front?.uri) n += 1;
+    if (!requiresBack || back?.uri) n += 1;
+    if (selfie?.uri) n += 1;
+    return { n, total };
   }, [
     usingReuse,
     privacyAccepted,
@@ -119,125 +177,179 @@ export default function OwnerIdentityScreen() {
     countryOfResidence,
     documentIssuingCountry,
     front,
+    back,
+    requiresBack,
     selfie,
   ]);
 
   async function pickPhoto(
-    setter: (p: Picked) => void,
-    opts: { cameraOnly?: boolean; title?: string } = {},
+    setter: (photo: Picked) => void,
+    opts: { cameraOnly?: boolean; frontCamera?: boolean; title?: string } = {},
   ) {
-    const photos = await presentPhotoSourceMenu({
-      quality: 0.85,
-      cameraOnly: !!opts.cameraOnly,
-      copy: {
-        title: opts.title || "Add photo",
-        gallery: t("kycChoosePhoto") || "Choose Photo",
-        camera: t("kycTakePhoto") || "Take Photo",
-        cancel: t("common_cancel") || "Cancel",
-        permPhotos: "Allow photo access to continue, or take a photo with the camera.",
-        permCamera: "Camera access is required to capture this photo.",
-      },
-    });
-    if (!photos[0]) return;
-    const a = photos[0];
-    setter({
-      uri: a.localUri,
-      name: a.fileName || "photo.jpg",
-      mimeType: a.mimeType || "image/jpeg",
-    });
+    setErr(null);
+    try {
+      const photos = await presentPhotoSourceMenu({
+        quality: 0.85,
+        cameraOnly: Boolean(opts.cameraOnly),
+        frontCamera: Boolean(opts.frontCamera),
+        copy: {
+          title: opts.title || t("kycChoosePhoto") || "Add photo",
+          gallery: t("kycChoosePhoto") || "Choose Photo",
+          camera: t("kycTakePhoto") || "Take Photo",
+          cancel: t("common_cancel") || "Cancel",
+          permPhotos:
+            t("restaurant_photoPermission") ||
+            "Allow photo access to continue, or take a photo with the camera.",
+          permCamera:
+            t("restaurant_cameraPermission") ||
+            "Camera access is required to capture this photo.",
+        },
+      });
+      const photo = photos?.[0];
+      if (!photo) return;
+      if (!photo.localUri) {
+        throw new Error(t("restaurant_invalidPhoto") || "Invalid photo — try again.");
+      }
+      setter({
+        uri: photo.localUri,
+        name: photo.fileName || "identity.jpg",
+        mimeType: photo.mimeType || "image/jpeg",
+      });
+    } catch (error) {
+      setErr(
+        error instanceof Error
+          ? error.message
+          : t("restaurant_photoCaptureFailed") || "Photo capture failed",
+      );
+    }
   }
 
   async function submit() {
-    if (!token) {
-      setErr("Sign in required");
-      return;
-    }
-    if (!restaurantId) {
-      setErr(t("restaurant_identityNeedRestaurant") || "Missing restaurant — open Identity from Owner dashboard.");
-      return;
-    }
+    if (!canSubmit || submittingRef.current) return;
+    submittingRef.current = true;
     setSaving(true);
-    setMsg(null);
     setErr(null);
+    setMsg(null);
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 90_000);
+
     try {
-      if (usingReuse) {
-        const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/identity`, {
-          method: "POST",
-          headers: {
-            Accept: "application/json",
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ reuseMarketKyc: true }),
+      const headers: Record<string, string> = {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      };
+      let body: FormData | string;
+
+      if (usingReuse && canReuseKyc) {
+        headers["Content-Type"] = "application/json";
+        body = JSON.stringify({
+          reuseMarketKyc: true,
+          privacyAccepted: true,
         });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          setReuseKyc(false);
-          setCanReuseKyc(false);
-          throw new Error(data.error || "Market KYC reuse failed — upload ID photos below");
-        }
       } else {
-        if (missing.length) {
-          throw new Error(
-            t("restaurant_identityCompleteFields")
-              || "Accept privacy, enter your legal name, and add ID front + selfie photos.",
-          );
-        }
         const fd = new FormData();
         fd.append("privacyAccepted", "true");
         fd.append("legalName", legalName.trim());
         fd.append("countryOfResidence", countryOfResidence.trim());
         fd.append("documentIssuingCountry", documentIssuingCountry.trim());
         fd.append("documentType", documentType);
-        fd.append("documentFront", {
-          uri: front!.uri,
-          name: front!.name,
-          type: front!.mimeType,
-        } as any);
-        if (back) {
-          fd.append("documentBack", {
-            uri: back.uri,
-            name: back.name,
-            type: back.mimeType,
+        const appendPhoto = (field: string, photo: Picked) => {
+          fd.append(field, {
+            uri: photo.uri,
+            name: photo.name,
+            type: photo.mimeType,
           } as any);
-        }
-        fd.append("selfie", {
-          uri: selfie!.uri,
-          name: selfie!.name,
-          type: selfie!.mimeType,
-        } as any);
-
-        const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/identity`, {
-          method: "POST",
-          headers: {
-            Accept: "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: fd,
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || "Identity submit failed");
+        };
+        appendPhoto("documentFront", front!);
+        if (back) appendPhoto("documentBack", back);
+        appendPhoto("selfie", selfie!);
+        body = fd;
+        // Never set multipart Content-Type — RN must generate the boundary.
       }
 
-      setMsg(t("restaurant_identitySubmitted") || "Identity submitted for review");
-      const nextPath =
-        next === "food-safety"
-          ? `/restaurant/owner/food-safety?rid=${restaurantId}&next=owner`
-          : `/restaurant/owner?rid=${restaurantId}`;
-      setTimeout(() => router.replace(nextPath as any), 700);
-    } catch (e: any) {
-      setErr(e?.message || "Failed");
+      const response = await fetch(`${getApiBase()}/restaurants/${restaurantId}/identity`, {
+        method: "POST",
+        headers,
+        body,
+        signal: controller.signal,
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (usingReuse) {
+          setReuseKyc(false);
+          setCanReuseKyc(false);
+        }
+        throw new Error(
+          data.error || t("restaurant_identitySubmitFailed") || "Identity submit failed",
+        );
+      }
+
+      const status = String(
+        data.identity?.status ?? data.status ?? "",
+      ).toLowerCase();
+
+      if (status === "approved" || status === "verified") {
+        setMsg(t("restaurant_identityApproved") || "Identity verified");
+        router.replace({
+          pathname: "/restaurant/owner",
+          params: { rid: String(restaurantId) },
+        } as any);
+      } else if (
+        status === "pending_review" ||
+        status === "under_review" ||
+        status === "processing"
+      ) {
+        setMsg(t("restaurant_identitySubmitted") || "Identity submitted for review");
+        router.replace({
+          pathname: "/restaurant/owner",
+          params: { rid: String(restaurantId) },
+        } as any);
+      } else if (status === "rejected") {
+        setErr(t("restaurant_identityRejected") || "Identity was rejected — upload clearer photos.");
+      } else {
+        throw new Error(
+          t("restaurant_identityUnknownStatus") || "Unknown identity status from server",
+        );
+      }
+    } catch (error) {
+      setErr(
+        error instanceof Error && error.name === "AbortError"
+          ? t("restaurant_identityTimeout") || "Upload timed out — try again"
+          : error instanceof Error
+            ? error.message
+            : t("restaurant_identitySubmitFailed") || "Identity submit failed",
+      );
     } finally {
+      clearTimeout(timeout);
+      submittingRef.current = false;
       setSaving(false);
     }
   }
+
+  useFocusEffect(
+    useCallback(() => {
+      setMsg(null);
+    }, []),
+  );
 
   return (
     <RestaurantShell
       title={t("restaurant_identityVerification") || "Identity verification"}
       subtitle={t("restaurant_identityVerificationSubtitle") || ""}
     >
-      <Text style={styles.note}>{t("restaurant_identityPrivacyBody")}</Text>
+      <View style={styles.progressBox} testID="restaurant-identity-progress">
+        <Text style={styles.progressLabel}>
+          {t("restaurant_verificationProgress") || "Verification progress"}
+        </Text>
+        <Text style={styles.progressValue}>
+          {progressDone.n}/{progressDone.total}
+        </Text>
+      </View>
+
+      <Text style={styles.note} testID="restaurant-identity-privacy-notice">
+        {t("restaurant_identityPrivacyStrict") || PRIVACY_NOTICE}
+      </Text>
 
       {!canReuseKyc ? (
         <View style={styles.warnBox} testID="restaurant-identity-kyc-warn">
@@ -245,8 +357,8 @@ export default function OwnerIdentityScreen() {
             {t("restaurant_marketKycNotApproved") || "Market KYC is not approved"}
           </Text>
           <Text style={styles.warnBody}>
-            {t("restaurant_uploadIdInstead")
-              || "Upload your government ID front and a live selfie below to continue. You can also complete Market KYC first."}
+            {t("restaurant_uploadIdInstead") ||
+              "Upload your government ID front and a live selfie below to continue. You can also complete Market KYC first."}
           </Text>
           <Pressable
             testID="restaurant-identity-open-market-kyc"
@@ -265,11 +377,12 @@ export default function OwnerIdentityScreen() {
           onPress={() => setReuseKyc((v) => !v)}
         >
           <Text style={{ fontSize: 18 }}>{reuseKyc ? "☑" : "☐"}</Text>
-          <Text style={styles.p}>{t("restaurant_reuseMarketKyc") || "Reuse verified Flexa Market KYC"}</Text>
+          <Text style={styles.p}>
+            {t("restaurant_reuseMarketKyc") || "Reuse verified Flexa Market KYC"}
+          </Text>
         </Pressable>
       )}
 
-      {/* Always show upload — never a reuse-only screen. */}
       <View testID="restaurant-identity-upload-form">
         <Pressable
           testID="restaurant-identity-privacy"
@@ -278,88 +391,127 @@ export default function OwnerIdentityScreen() {
         >
           <Text style={{ fontSize: 18 }}>{privacyAccepted ? "☑" : "☐"}</Text>
           <Text style={styles.p}>
-            {t("restaurant_identityPrivacyAccept")
-              || "I accept the privacy notice for private ID documents"}
+            {t("restaurant_identityPrivacyAccept") ||
+              "I accept the privacy notice for private ID documents"}
           </Text>
         </Pressable>
 
-        <TextInput
-          value={legalName}
-          onChangeText={setLegalName}
-          placeholder={t("restaurant_legalName") || "Legal name"}
-          placeholderTextColor={T.muted}
-          style={styles.input}
-        />
-        <TextInput
-          value={countryOfResidence}
-          onChangeText={setCountryOfResidence}
-          placeholder={t("restaurant_countryOfResidence") || "Country of residence"}
-          placeholderTextColor={T.muted}
-          style={styles.input}
-          autoCapitalize="characters"
-        />
-        <TextInput
-          value={documentIssuingCountry}
-          onChangeText={setDocumentIssuingCountry}
-          placeholder={t("restaurant_documentIssuingCountry") || "Document issuing country"}
-          placeholderTextColor={T.muted}
-          style={styles.input}
-          autoCapitalize="characters"
-        />
+        {!usingReuse ? (
+          <>
+            <TextInput
+              value={legalName}
+              onChangeText={setLegalName}
+              placeholder={t("restaurant_legalName") || "Legal name"}
+              placeholderTextColor={T.muted}
+              style={styles.input}
+            />
+            <TextInput
+              value={countryOfResidence}
+              onChangeText={setCountryOfResidence}
+              placeholder={t("restaurant_countryOfResidence") || "Country of residence"}
+              placeholderTextColor={T.muted}
+              style={styles.input}
+              autoCapitalize="characters"
+            />
+            <TextInput
+              value={documentIssuingCountry}
+              onChangeText={setDocumentIssuingCountry}
+              placeholder={t("restaurant_documentIssuingCountry") || "Document issuing country"}
+              placeholderTextColor={T.muted}
+              style={styles.input}
+              autoCapitalize="characters"
+            />
 
-        <View style={styles.row}>
-          {DOC_TYPES.map((d) => (
-            <Pressable
-              testID={`restaurant-identity-doc-${d.id}`}
-              key={d.id}
-              style={[styles.chip, documentType === d.id && styles.chipOn]}
-              onPress={() => setDocumentType(d.id)}
-            >
-              <Text style={[styles.chipText, documentType === d.id && styles.chipTextOn]}>{d.label}</Text>
-            </Pressable>
-          ))}
-        </View>
+            <View style={styles.row}>
+              {DOC_TYPES.map((d) => (
+                <Pressable
+                  testID={`restaurant-identity-doc-${d.id}`}
+                  key={d.id}
+                  style={[styles.chip, documentType === d.id && styles.chipOn]}
+                  onPress={() => setDocumentType(d.id)}
+                >
+                  <Text style={[styles.chipText, documentType === d.id && styles.chipTextOn]}>
+                    {t(d.labelKey) || d.fallback}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
 
-        <PhotoPickCard
-          testID="restaurant-identity-front"
-          label={t("restaurant_documentFront") || "ID document front"}
-          picked={front}
-          onPick={() => void pickPhoto(setFront, { title: "ID document front" })}
-          onClear={() => setFront(null)}
-        />
-        <PhotoPickCard
-          testID="restaurant-identity-back"
-          label={t("restaurant_documentBackOptional") || "ID document back (optional)"}
-          picked={back}
-          onPick={() => void pickPhoto(setBack, { title: "ID document back" })}
-          onClear={() => setBack(null)}
-        />
-        <PhotoPickCard
-          testID="restaurant-identity-selfie"
-          label={t("restaurant_liveSelfie") || "Live selfie"}
-          picked={selfie}
-          onPick={() => void pickPhoto(setSelfie, { cameraOnly: true, title: "Live selfie" })}
-          onClear={() => setSelfie(null)}
-        />
+            <PhotoPickCard
+              testID="restaurant-identity-front"
+              label={
+                documentType === "passport"
+                  ? t("restaurant_passportInfoPage") || "Passport identity page"
+                  : t("restaurant_documentFront") || "ID document front"
+              }
+              picked={front}
+              onPick={() =>
+                void pickPhoto(setFront, {
+                  title: t("restaurant_documentFront") || "ID document front",
+                })
+              }
+              onClear={() => setFront(null)}
+            />
+            {requiresBack ? (
+              <PhotoPickCard
+                testID="restaurant-identity-back"
+                label={t("restaurant_documentBack") || "ID document back"}
+                picked={back}
+                onPick={() =>
+                  void pickPhoto(setBack, {
+                    title: t("restaurant_documentBack") || "ID document back",
+                  })
+                }
+                onClear={() => setBack(null)}
+              />
+            ) : null}
+            <PhotoPickCard
+              testID="restaurant-identity-selfie"
+              label={t("restaurant_liveSelfie") || "Live selfie"}
+              picked={selfie}
+              onPick={() =>
+                void pickPhoto(setSelfie, {
+                  cameraOnly: true,
+                  frontCamera: true,
+                  title: t("restaurant_liveSelfie") || "Live selfie",
+                })
+              }
+              onClear={() => setSelfie(null)}
+            />
 
-        <Text style={styles.hint}>
-          {t("restaurant_identityUploadHint")
-            || "Photos stay private — only Flexa staff review them. They never appear on your public restaurant profile."}
-        </Text>
+            <Text style={styles.hint}>
+              {t("restaurant_identityUploadHint") ||
+                "Photos stay private — only Flexa staff review them. They never appear on your public restaurant profile."}
+            </Text>
+          </>
+        ) : null}
       </View>
 
-      <Pressable
-        testID="restaurant-identity-submit"
-        style={[styles.btn, (saving || (!usingReuse && missing.length > 0) || !restaurantId) && { opacity: 0.6 }]}
-        disabled={saving || (!usingReuse && missing.length > 0) || !restaurantId}
-        onPress={() => void submit()}
-      >
-        {saving ? (
-          <ActivityIndicator color={T.white} />
-        ) : (
-          <Text style={styles.btnText}>{t("restaurant_submitIdentity") || "Submit identity"}</Text>
-        )}
-      </Pressable>
+      {missing.length > 0 ? (
+        <View style={styles.incompleteNote} testID="restaurant-identity-incomplete">
+          <Text style={styles.incompleteText}>
+            {t("restaurant_completeIdentityRequirements") ||
+              "Complete privacy acceptance, required fields, and photos before submit appears."}
+          </Text>
+        </View>
+      ) : (
+        <Pressable
+          testID="restaurant-identity-submit"
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !canSubmit, busy: saving }}
+          disabled={!canSubmit}
+          onPress={() => void submit()}
+          style={[styles.btn, !canSubmit && { opacity: 0.5 }]}
+        >
+          {saving ? (
+            <ActivityIndicator color={T.white} />
+          ) : (
+            <Text style={styles.btnText}>
+              {t("restaurant_submitIdentity") || "Submit identity"}
+            </Text>
+          )}
+        </Pressable>
+      )}
       {err ? <Text style={styles.err}>{err}</Text> : null}
       {msg ? <Text style={styles.msg}>{msg}</Text> : null}
     </RestaurantShell>
@@ -384,7 +536,12 @@ function PhotoPickCard({
       <Text style={styles.photoLabel}>{label}</Text>
       {picked ? (
         <View style={styles.previewWrap}>
-          <Image source={{ uri: picked.uri }} style={styles.preview} contentFit="cover" />
+          <Image
+            source={{ uri: picked.uri }}
+            style={styles.preview}
+            contentFit="cover"
+            cachePolicy="none"
+          />
           <View style={styles.previewActions}>
             <Pressable testID={`${testID}-retake`} onPress={onPick} style={styles.smallBtn}>
               <Text style={styles.smallBtnText}>Retake</Text>
@@ -404,6 +561,20 @@ function PhotoPickCard({
 }
 
 const styles = StyleSheet.create({
+  progressBox: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    backgroundColor: T.white,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+  },
+  progressLabel: { fontSize: 13, fontWeight: "700", color: T.ink },
+  progressValue: { fontSize: 13, fontWeight: "900", color: T.accent },
   note: { fontSize: 13, color: T.muted, marginBottom: 12, lineHeight: 18 },
   p: { flex: 1, fontSize: 14, color: T.ink, lineHeight: 20 },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12, alignItems: "center" },
@@ -427,6 +598,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
     marginBottom: 8,
+    minHeight: 44,
   },
   chip: {
     backgroundColor: T.white,
@@ -435,6 +607,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
+    minHeight: 36,
   },
   chipOn: { backgroundColor: T.accent, borderColor: T.accent },
   chipText: { fontSize: 11, fontWeight: "800", color: T.ink },
@@ -449,6 +622,8 @@ const styles = StyleSheet.create({
     paddingVertical: 22,
     alignItems: "center",
     backgroundColor: T.white,
+    minHeight: 64,
+    justifyContent: "center",
   },
   addPhotoText: { color: T.accent, fontWeight: "800" },
   previewWrap: { borderRadius: 14, overflow: "hidden", backgroundColor: T.white },
@@ -459,6 +634,8 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
+    minHeight: 40,
+    justifyContent: "center",
   },
   smallBtnText: { color: T.white, fontWeight: "800", fontSize: 12 },
   smallBtnGhost: {
@@ -467,14 +644,27 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
+    minHeight: 40,
+    justifyContent: "center",
   },
   smallBtnGhostText: { color: T.ink, fontWeight: "700", fontSize: 12 },
   hint: { fontSize: 12, color: T.muted, marginBottom: 12, lineHeight: 17 },
+  incompleteNote: {
+    backgroundColor: "#F8FAFC",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+  },
+  incompleteText: { fontSize: 13, color: T.muted, lineHeight: 18, fontWeight: "600" },
   btn: {
     backgroundColor: T.accent,
     borderRadius: 16,
     paddingVertical: 14,
     alignItems: "center",
+    minHeight: 48,
+    justifyContent: "center",
   },
   btnText: { color: T.white, fontWeight: "900" },
   msg: { marginTop: 10, color: T.accent, fontWeight: "700" },

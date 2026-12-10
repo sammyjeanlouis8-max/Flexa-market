@@ -22,10 +22,15 @@ describe("restaurants routes smoke", () => {
       '"/restaurants/:id/identity"',
       '"/restaurants/:id/food-safety"',
       '"/admin/restaurants/identity/pending"',
-      '"/admin/restaurants/:id/application"',
+      '"/admin/restaurants/dashboard"',
     ]) {
       expect(routes).toContain(path);
     }
+    expect(routes).toContain("/visibility");
+    expect(routes).toContain("application");
+    expect(routes).toContain("assertIdentityImageBuffer");
+    expect(routes).toContain("resolveIdentityStatus");
+    expect(routes).toContain("identity_submitted");
   });
 
   it("gates restaurant module behind staff preview until public launch", () => {

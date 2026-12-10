@@ -61,6 +61,11 @@ export type PickPhotosOptions = {
    * Used so selfie verification cannot be bypassed with a library photo.
    */
   cameraOnly?: boolean;
+  /**
+   * Prefer front-facing camera (live selfie). Uses expo-image-picker CameraType —
+   * no new native dependency / binary required.
+   */
+  frontCamera?: boolean;
   /** Prefer gallery without showing the action sheet. */
   galleryOnly?: boolean;
   /**
@@ -248,6 +253,8 @@ export async function captureFromCamera(
     aspect: options.aspect,
     exif: false,
     videoMaxDuration: options.videoOnly || options.includeVideo ? maxDur : undefined,
+    // Live selfie / liveness — front camera when requested (OTA-safe).
+    cameraType: options.frontCamera ? ImagePicker.CameraType.front : ImagePicker.CameraType.back,
   });
   if (result.canceled || !result.assets?.[0]) return [];
   return [await preparePhotoForUpload(result.assets[0], { maxEdge: options.maxEdge })];

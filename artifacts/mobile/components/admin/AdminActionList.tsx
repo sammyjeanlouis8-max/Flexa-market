@@ -586,10 +586,30 @@ export function AdminActionList({
             break;
           }
           case "restaurants": {
-            const res = await apiRequest<any>("/admin/restaurants", { token }).catch(() =>
-              apiRequest<any>("/admin/restaurants/identity/pending", { token }),
-            );
-            next = Array.isArray(res) ? res : res?.restaurants ?? res?.items ?? res?.pending ?? [];
+            const [res, pending] = await Promise.all([
+              apiRequest<any>("/admin/restaurants", { token }).catch(() => ({ restaurants: [] })),
+              apiRequest<any>("/admin/restaurants/identity/pending", { token }).catch(() => ({
+                submissions: [],
+              })),
+            ]);
+            const restaurants = Array.isArray(res)
+              ? res
+              : res?.restaurants ?? res?.items ?? [];
+            const submissions = pending?.submissions ?? pending?.pending ?? [];
+            next = [
+              {
+                id: "open-native-mgmt",
+                label: "OPEN NATIVE MANAGEMENT",
+                value: "Tap Approve on any row or open /admin/restaurants",
+                href: "/admin/restaurants",
+              },
+              {
+                id: "idv-pending",
+                label: "IDENTITY PENDING",
+                value: Array.isArray(submissions) ? submissions.length : "—",
+              },
+              ...restaurants.slice(0, 40),
+            ];
             break;
           }
           case "autoparts": {
@@ -1016,10 +1036,24 @@ export function AdminActionList({
                     : kind === "services"
                       ? `/services/admin/businesses/${it.id}/decide`
                       : kind === "restaurants"
-                        ? `/admin/restaurants/${it.id}/application`
+                        ? it.id === "open-native-mgmt" || it.id === "idv-pending"
+                          ? null
+                          : `/admin/restaurants/${it.id}/application`
                         : kind === "autoparts"
                           ? `/autoparts/admin/stores/${it.id}/review`
                           : null;
+                if (kind === "restaurants" && it.href === "/admin/restaurants") {
+                  return (
+                    <Pressable
+                      key={it.id ?? i}
+                      style={styles.card}
+                      onPress={() => router.push("/admin/restaurants" as any)}
+                    >
+                      <Text style={styles.rowTitle}>Open Restaurant Management</Text>
+                      <Text style={styles.meta}>Native Super Admin · identity · moderation</Text>
+                    </Pressable>
+                  );
+                }
                 return (
                   <View key={it.id ?? i} style={styles.card}>
                     <Text style={styles.rowTitle}>{title}</Text>
@@ -1037,7 +1071,7 @@ export function AdminActionList({
                               method: kind === "restaurants" ? "PATCH" : "POST",
                               body:
                                 kind === "restaurants"
-                                  ? { status: "approved" }
+                                  ? { decision: "approved" }
                                   : { decision: "approve" },
                               confirm: `Approve ${title}?`,
                             })
@@ -1052,7 +1086,7 @@ export function AdminActionList({
                               method: kind === "restaurants" ? "PATCH" : "POST",
                               body:
                                 kind === "restaurants"
-                                  ? { status: "rejected", reason: "Rejected from native Flexa Control" }
+                                  ? { decision: "rejected", note: "Rejected from native Flexa Control" }
                                   : {
                                       decision: "reject",
                                       reason: "Rejected from native Flexa Control",
@@ -1061,6 +1095,14 @@ export function AdminActionList({
                             })
                           }
                         />
+                        {kind === "restaurants" && it.id ? (
+                          <ActionChip
+                            label="Open"
+                            tone="ok"
+                            disabled={false}
+                            onPress={() => router.push(`/admin/restaurant/${it.id}` as any)}
+                          />
+                        ) : null}
                       </View>
                     ) : null}
                   </View>

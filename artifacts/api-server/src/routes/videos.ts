@@ -669,26 +669,9 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
             NOT LIKE '/api/storage/objects/%'
         ` as ReturnType<typeof eq>,
       );
-
-      if (req.userId || guestKey) {
-        conditions.push(
-          sql`
-            (${recentViewerImpressions})
-            < ${MAX_AUTO_IMPRESSIONS_PER_VIEWER_24H}
-          ` as ReturnType<typeof eq>,
-          sql`
-            COALESCE(
-              (${lastViewerImpression}),
-              '1970-01-01'::timestamp
-            )
-            <= NOW() -
-              (
-                ${MIN_AUTO_IMPRESSION_INTERVAL_MS}
-                * INTERVAL '1 millisecond'
-              )
-          ` as ReturnType<typeof eq>,
-        );
-      }
+      // Impression pacing is a SOFT ranking signal below — never hard-hide the
+      // only eligible promo video after one homepage view (small markets).
+      // Hard caps still apply when recording impressions (boostAnalytics).
     }
 
     const pinSelected = sql<number>`CASE WHEN ${selectedId > 0} AND ${listingsTable.id} = ${selectedId} THEN 0 ELSE 1 END`;
@@ -753,6 +736,21 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
       )
     `;
 
+    // Soft demote recently / frequently seen videos for this viewer without
+    // removing them from the strip (so a single live campaign stays visible).
+    const viewerRecencyPenalty = (req.userId || guestKey)
+      ? sql`
+          CASE
+            WHEN (${recentViewerImpressions}) >= ${MAX_AUTO_IMPRESSIONS_PER_VIEWER_24H}
+              THEN 2.5
+            WHEN COALESCE((${lastViewerImpression}), '1970-01-01'::timestamp)
+              > NOW() - (${MIN_AUTO_IMPRESSION_INTERVAL_MS} * INTERVAL '1 millisecond')
+              THEN 1.25
+            ELSE 0
+          END
+        `
+      : sql`0`;
+
     const homeDeliveryScore = sql`
       (
         LN(1 + ${campaignRemainingCapacity}) * 0.35
@@ -765,6 +763,7 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
           )::bit(32)::bigint
           / 4294967296.0
         )
+        - ${viewerRecencyPenalty}
       )
     `;
 

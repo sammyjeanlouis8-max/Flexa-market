@@ -23,6 +23,7 @@ import {
   createAutopartsListingFitment,
   currencyForAutopartsCountry,
   fetchAutopartsCategories,
+  fetchAutopartsListing,
   fetchMyAutopartsStores,
   publishAutopartsListing,
   scanAutopartsProductImageUri,
@@ -89,7 +90,7 @@ export default function AutopartsAddProductScreen() {
   const { t, lang } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
-  const { storeId: storeIdParam } = useLocalSearchParams<{ storeId?: string }>();
+  const { storeId: storeIdParam, editId } = useLocalSearchParams<{ storeId?: string; editId?: string }>();
   const [permission, requestPermission] = useCameraPermissions();
 
   const [stores, setStores] = useState<AutopartsStore[]>([]);
@@ -139,6 +140,29 @@ export default function AutopartsAddProductScreen() {
   useEffect(() => {
     void loadMeta();
   }, [loadMeta]);
+
+  useEffect(() => {
+    const id = Number(editId);
+    if (!token || !Number.isFinite(id) || id <= 0) return;
+    void fetchAutopartsListing(id, { token })
+      .then((listing: any) => {
+        setForm((f) => ({
+          ...f,
+          title: listing.title || f.title,
+          description: listing.description || f.description,
+          price: listing.price != null ? String(listing.price) : f.price,
+          currency: listing.currency || f.currency,
+          condition: listing.condition || f.condition,
+          oemNumber: listing.oem || listing.oemNumber || f.oemNumber,
+          brand: listing.brand || f.brand,
+          stockQuantity: listing.stockQuantity != null ? String(listing.stockQuantity) : f.stockQuantity,
+          categoryId: listing.categoryId != null ? String(listing.categoryId) : f.categoryId,
+          photos: Array.isArray(listing.photos) ? listing.photos : f.photos,
+          storeId: listing.storeId || f.storeId,
+        }));
+      })
+      .catch((e: any) => setError(e?.message || "Could not load product"));
+  }, [editId, token]);
 
   useEffect(() => {
     AsyncStorage.getItem(DRAFT_KEY)
@@ -286,10 +310,17 @@ export default function AutopartsAddProductScreen() {
     if (form.photos.length < 1) return t("autoparts_photoRequired") || "At least one product image is required.";
     if (!form.title.trim()) return t("autoparts_titleRequired") || "Title is required";
     if (!form.categoryId) return t("autoparts_categoryRequired") || "Category is required";
-    if (!form.price || Number(form.price) <= 0) return t("autoparts_priceRequired") || "Valid price is required";
+    const price = Number(form.price);
+    if (!form.price || !Number.isFinite(price) || price <= 0 || price > Number.MAX_SAFE_INTEGER) {
+      return t("autoparts_priceRequired") || "Valid price is required";
+    }
     if (!form.condition) return t("autoparts_conditionRequired") || "Condition is required";
-    if (form.stockQuantity === "" || Number(form.stockQuantity) < 0) {
-      return t("autoparts_stockRequired") || "Stock quantity is required";
+    const stock = Number(form.stockQuantity);
+    if (form.stockQuantity === "" || !Number.isSafeInteger(stock) || stock < 0) {
+      return t("autoparts_stockRequired") || "Stock quantity must be a whole number";
+    }
+    if (form.photos.some((url) => /^(file|content|blob|data):/i.test(url) || !/^https:\/\//i.test(url))) {
+      return t("autoparts_uploadFailed") || "Product photos must finish uploading before publish.";
     }
     return null;
   }
@@ -323,8 +354,14 @@ export default function AutopartsAddProductScreen() {
         photos: form.photos,
         catalogProductId: form.catalogProductId ?? undefined,
       };
-      let listing = await createAutopartsListing(payload, { token });
-      listing = await updateAutopartsListing(listing.id, payload, { token });
+      const editingId = Number(editId);
+      let listing =
+        Number.isFinite(editingId) && editingId > 0
+          ? await updateAutopartsListing(editingId, payload, { token })
+          : await createAutopartsListing(payload, { token });
+      if (!(Number.isFinite(editingId) && editingId > 0)) {
+        listing = await updateAutopartsListing(listing.id, payload, { token });
+      }
       listing = await publishAutopartsListing(listing.id, { token });
       const make = form.vehicleMake.trim();
       const model = form.vehicleModel.trim();

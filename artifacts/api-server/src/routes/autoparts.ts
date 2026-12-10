@@ -881,6 +881,15 @@ router.post("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestri
     res.status(400).json({ error: "Store name, account country, business address, phone, and email are required" });
     return;
   }
+  const phoneDigits = phone.replace(/[^\d+]/g, "");
+  if (!/^\+?[1-9]\d{6,14}$/.test(phoneDigits.replace(/^\+/, "+")) && !/^\+?\d{7,15}$/.test(phoneDigits)) {
+    res.status(400).json({ error: "Enter a valid business phone number" });
+    return;
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    res.status(400).json({ error: "Enter a valid business email" });
+    return;
+  }
 
   const baseSlug = slugify(name);
   let slug = baseSlug;
@@ -1284,7 +1293,11 @@ router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRest
     return;
   }
   const oemRaw = body.oem ?? body.oemNumber ?? null;
-  const photos = Array.isArray(body.photos) ? body.photos.map(String).filter(Boolean).slice(0, 20) : [];
+  const photos = sanitizeAutopartsMediaList(body.photos, 20);
+  if (Array.isArray(body.photos) && body.photos.length && photos.length === 0) {
+    res.status(400).json({ error: "Product photos must be uploaded HTTPS image URLs" });
+    return;
+  }
 
   const [listing] = await db
     .insert(autopartsListingsTable)
@@ -1401,7 +1414,14 @@ router.patch("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireNo
     patch.condition = c;
   }
   if (body.warranty != null) patch.warranty = String(body.warranty).slice(0, 240);
-  if (Array.isArray(body.photos)) patch.photos = body.photos.map(String).filter(Boolean).slice(0, 20);
+  if (Array.isArray(body.photos)) {
+    const photos = sanitizeAutopartsMediaList(body.photos, 20);
+    if (body.photos.length && photos.length === 0) {
+      res.status(400).json({ error: "Product photos must be uploaded HTTPS image URLs" });
+      return;
+    }
+    patch.photos = photos;
+  }
   if (body.offersDelivery != null) patch.offersDelivery = Boolean(body.offersDelivery);
   if (body.offersPickup != null) patch.offersPickup = Boolean(body.offersPickup);
   if (body.quantity != null || body.stockQuantity != null || body.stockQty != null) {

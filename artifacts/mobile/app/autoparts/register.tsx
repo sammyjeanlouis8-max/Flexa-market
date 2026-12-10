@@ -270,15 +270,15 @@ export default function AutopartsRegisterScreen() {
 
     fetchSellerVerificationStatus(token, "autoparts")
       .then((data) => {
+        if (data?.badges?.identityVerified || data?.priorIdentity?.canReuse || data?.marketKyc?.canReuse) {
+          setIdentityStatus("verified");
+          return;
+        }
         const fromProfile =
           typeof data?.profile?.identityStatus === "string"
             ? data.profile.identityStatus
             : null;
-        if (fromProfile) {
-          setIdentityStatus(fromProfile);
-          return;
-        }
-        setIdentityStatus(data?.badges?.identityVerified ? "verified" : "unverified");
+        setIdentityStatus(fromProfile || "unverified");
       })
       .catch(() => undefined);
   }, [token, t, router, patch]);
@@ -356,7 +356,7 @@ export default function AutopartsRegisterScreen() {
         ? fullPhone(draft.phoneDialIso, draft.whatsappLocal)
         : undefined,
       email: draft.email.trim(),
-      country: draft.country.trim(),
+      country: String(user?.country || draft.country).trim(),
       region: draft.region.trim() || undefined,
       city: draft.city.trim(),
       streetAddress: draft.streetAddress.trim(),

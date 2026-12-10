@@ -12,8 +12,16 @@ import {
   Platform,
 } from "react-native";
 import { CountryPicker } from "@/components/wholesale/CountryPicker";
-import { citiesForCountry } from "@/lib/countries";
+import {
+  WarehouseAddressInput,
+  type WarehouseAddress,
+} from "@/components/wholesale/WarehouseAddressInput";
+import { useAuth } from "@/context/AuthContext";
 import { warehouseCountryCatalog } from "@/lib/warehouseCountries";
+import {
+  resolveWarehouseAddress,
+  searchWarehouseAddresses,
+} from "@/lib/wholesaleApi";
 import { validateWarehouse } from "@/lib/wholesaleWarehouseValidation";
 
 export type WarehouseFormData = {
@@ -31,6 +39,8 @@ export type WarehouseFormData = {
   postalCode?: string;
   latitude?: string;
   longitude?: string;
+  placeId?: string;
+  addressSource?: "manual" | "suggestion";
 };
 
 type Props = {
@@ -67,6 +77,8 @@ function clearedLocation(previous: WarehouseFormData, country: string): Warehous
     address: "",
     latitude: "",
     longitude: "",
+    placeId: "",
+    addressSource: "manual",
   };
 }
 
@@ -80,13 +92,25 @@ export function WarehouseForm({
   confirmCountryChange = false,
   countryField,
 }: Props) {
+  const { token } = useAuth();
   const [form, setForm] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const supportedCountries = useMemo(() => warehouseCountryCatalog(t), [t]);
-  const cityOptions = useMemo(() => citiesForCountry(form.country), [form.country]);
 
-  const fields = ["name", "country", "city", "address", "email", "phone"] as const;
+  const fields = ["name", "country", "address", "email", "phone"] as const;
+
+  const warehouseAddress: WarehouseAddress = {
+    country: form.country,
+    address: form.address,
+    postalCode: form.postalCode || "",
+    city: form.city,
+    region: form.region || "",
+    latitude: form.latitude ? Number(form.latitude) : null,
+    longitude: form.longitude ? Number(form.longitude) : null,
+    placeId: form.placeId || null,
+    addressSource: form.addressSource === "suggestion" ? "suggestion" : "manual",
+  };
 
   function applyCountry(country: string) {
     if (country === form.country) return;
@@ -219,72 +243,32 @@ export function WarehouseForm({
               />
             );
           }
-          if (field === "city") {
+          if (field === "address") {
             return (
-              <View key={field} style={styles.field}>
-                <Text style={styles.label}>
-                  {t("wholesale_city") || "City"} *
-                </Text>
-                <TextInput
-                  editable={!busy}
-                  style={styles.input}
-                  value={form.city}
-                  onChangeText={(value) =>
-                    setForm((previous) => ({
-                      ...previous,
-                      city: value,
-                    }))
-                  }
-                  testID="wholesale-warehouse-city"
-                />
-                {cityOptions.length > 0 ? (
-                  <View style={styles.cityWrap}>
-                    {cityOptions.map((city) => {
-                      const active = form.city === city;
-                      return (
-                        <Pressable
-                          key={city}
-                          disabled={busy}
-                          onPress={() =>
-                            setForm((previous) => ({ ...previous, city }))
-                          }
-                          style={[styles.cityChip, active && { backgroundColor: orange }]}
-                        >
-                          <Text style={[styles.cityChipText, active && { color: "#FFFFFF" }]}>
-                            {city}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                ) : null}
-                <Text style={styles.label}>{t("wholesale_region") || "Region / state"}</Text>
-                <TextInput
-                  editable={!busy}
-                  style={styles.input}
-                  value={form.region || ""}
-                  onChangeText={(region) =>
-                    setForm((previous) => ({
-                      ...previous,
-                      region,
-                    }))
-                  }
-                  testID="wholesale-warehouse-region"
-                />
-                <Text style={styles.label}>{t("wholesale_postalCode") || "Postal code"}</Text>
-                <TextInput
-                  editable={!busy}
-                  style={styles.input}
-                  value={form.postalCode || ""}
-                  onChangeText={(postalCode) =>
-                    setForm((previous) => ({
-                      ...previous,
-                      postalCode,
-                    }))
-                  }
-                  testID="wholesale-warehouse-postal"
-                />
-              </View>
+              <WarehouseAddressInput
+                key={field}
+                value={warehouseAddress}
+                orange={orange}
+                disabled={busy}
+                t={t}
+                onChange={(next) =>
+                  setForm((previous) => ({
+                    ...previous,
+                    address: next.address,
+                    postalCode: next.postalCode,
+                    city: next.city,
+                    region: next.region,
+                    latitude: next.latitude != null ? String(next.latitude) : "",
+                    longitude: next.longitude != null ? String(next.longitude) : "",
+                    placeId: next.placeId || "",
+                    addressSource: next.addressSource,
+                  }))
+                }
+                searchAddresses={(query, country, signal) =>
+                  searchWarehouseAddresses(query, country, { token, signal })
+                }
+                resolveAddress={(id, country) => resolveWarehouseAddress(id, country, { token })}
+              />
             );
           }
           return (
@@ -433,14 +417,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#222222",
   },
-  cityWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8, marginBottom: 10 },
-  cityChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: "#F3F3F3",
-  },
-  cityChipText: { fontSize: 12, fontWeight: "600", color: "#333333" },
   gallery: {
     flexDirection: "row",
     flexWrap: "wrap",

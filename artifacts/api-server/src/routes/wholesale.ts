@@ -39,6 +39,14 @@ import {
 } from "../lib/wholesalePackaging";
 import { validateWarehouse } from "../lib/wholesaleWarehouseValidation";
 import {
+  geocodeManualAddress,
+  postalsConsistent,
+  resolveWarehouseAddress,
+  searchWarehouseAddresses,
+  validatePostalForCountry,
+} from "../lib/wholesaleWarehouseAddress";
+import rateLimit from "express-rate-limit";
+import {
   WHOLESALE_CATEGORIES,
   canonicalizeWholesaleCategory,
   findWholesaleCategory,
@@ -457,6 +465,125 @@ router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Pr
   });
 });
 
+const warehouseAddressLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many address searches. Please wait a moment." },
+});
+
+async function applyWarehouseAddress(body: Record<string, unknown>, country: string, address: string, postalCode: string | null) {
+  const source = body.addressSource === "suggestion" ? "suggestion" : "manual";
+  const placeId = typeof body.placeId === "string" ? body.placeId.trim().slice(0, 180) : "";
+  let city = body.city != null ? String(body.city).trim().slice(0, 80) : "";
+  let region = body.region != null ? String(body.region).trim().slice(0, 80) : "";
+  let latitude = body.latitude != null && body.latitude !== "" ? Number(body.latitude) : null;
+  let longitude = body.longitude != null && body.longitude !== "" ? Number(body.longitude) : null;
+  let nextPostal = postalCode;
+  let addressValidated = false;
+  let resolvedPlaceId: string | null = source === "suggestion" && placeId ? placeId : null;
+
+  if (source === "suggestion" && placeId) {
+    try {
+      const details = await resolveWarehouseAddress(placeId, country);
+      city = details.city || city;
+      region = details.region || region;
+      latitude = details.latitude;
+      longitude = details.longitude;
+      if (!nextPostal && details.postalCode) nextPostal = details.postalCode;
+      if (nextPostal && details.postalCode && !postalsConsistent(nextPostal, details.postalCode)) {
+        return { error: "POSTAL_MISMATCH" as const };
+      }
+      addressValidated = details.latitude != null && details.longitude != null;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "";
+      if (message === "COUNTRY_MISMATCH") return { error: "COUNTRY_MISMATCH" as const };
+      // Place expired or provider unavailable — keep the typed address.
+      resolvedPlaceId = null;
+    }
+  } else {
+    const geo = await geocodeManualAddress(address, country);
+    if (geo) {
+      city = geo.city || city;
+      region = geo.region || region;
+      latitude = geo.latitude;
+      longitude = geo.longitude;
+      if (!nextPostal && geo.postalCode) nextPostal = geo.postalCode;
+      addressValidated = geo.latitude != null && geo.longitude != null;
+    } else {
+      // Manual addresses stay valid when geocoding returns nothing.
+      latitude = Number.isFinite(latitude as number) ? latitude : null;
+      longitude = Number.isFinite(longitude as number) ? longitude : null;
+    }
+  }
+
+  if (nextPostal) {
+    const postalErr = validatePostalForCountry(country, nextPostal);
+    if (postalErr) return { error: postalErr };
+  }
+
+  return {
+    city: city || "",
+    region: region || null,
+    postalCode: nextPostal,
+    latitude: latitude != null && Number.isFinite(latitude) ? latitude : null,
+    longitude: longitude != null && Number.isFinite(longitude) ? longitude : null,
+    placeId: resolvedPlaceId,
+    addressSource: resolvedPlaceId ? "suggestion" : "manual",
+    addressValidated,
+  };
+}
+
+router.get(
+  "/wholesale/warehouses/address-search",
+  requireWholesaleAuthAccess,
+  warehouseAddressLimiter,
+  async (req, res): Promise<void> => {
+    const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    const country = typeof req.query.country === "string" ? req.query.country.trim() : "";
+    if (q.length > 300) {
+      res.status(400).json({ error: "Query too long" });
+      return;
+    }
+    if (!country) {
+      res.status(400).json({ error: "Country required" });
+      return;
+    }
+    try {
+      const results = await searchWarehouseAddresses(q, country, 5);
+      res.json({ results });
+    } catch {
+      res.status(502).json({ error: "Address search temporarily unavailable", results: [] });
+    }
+  },
+);
+
+router.get(
+  "/wholesale/warehouses/address-resolve",
+  requireWholesaleAuthAccess,
+  warehouseAddressLimiter,
+  async (req, res): Promise<void> => {
+    const id = typeof req.query.id === "string" ? req.query.id.trim() : "";
+    const country = typeof req.query.country === "string" ? req.query.country.trim() : "";
+    if (!id || !country) {
+      res.status(400).json({ error: "Place and country required" });
+      return;
+    }
+    try {
+      const details = await resolveWarehouseAddress(id, country);
+      res.json({ details });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "";
+      if (message === "COUNTRY_MISMATCH") {
+        res.status(422).json({ error: "COUNTRY_MISMATCH" });
+        return;
+      }
+      res.status(404).json({ error: "PLACE_NOT_FOUND" });
+    }
+  },
+);
+
 router.post("/wholesale/warehouses", requireWholesaleAuthAccess, requireSellerModule, async (req, res): Promise<void> => {
   const userId = req.userId!;
   const body = req.body ?? {};
@@ -469,10 +596,20 @@ router.post("/wholesale/warehouses", requireWholesaleAuthAccess, requireSellerMo
     return;
   }
 
-  const region = body.region ? String(body.region).trim().slice(0, 80) : null;
-  const postalCode = body.postalCode != null ? String(body.postalCode).trim().slice(0, 32) || null : null;
-  const latitude = body.latitude != null && body.latitude !== "" ? Number(body.latitude) : null;
-  const longitude = body.longitude != null && body.longitude !== "" ? Number(body.longitude) : null;
+  const postalCode = body.postalCode != null ? String(body.postalCode).trim().slice(0, 20) || null : null;
+  const resolvedAddress = await applyWarehouseAddress(
+    body as Record<string, unknown>,
+    validation.data.country,
+    validation.data.address,
+    postalCode,
+  );
+  if ("error" in resolvedAddress) {
+    res.status(422).json({ error: "VALIDATION_ERROR", fields: { address: resolvedAddress.error } });
+    return;
+  }
+  const region = resolvedAddress.region;
+  const latitude = resolvedAddress.latitude;
+  const longitude = resolvedAddress.longitude;
   const photos = sanitizeHttpsUrlList(body.photos, 12);
   const documents = sanitizeHttpsUrlList(body.documents, 12);
   const logoUrl = sanitizeOptionalHttpsUrl(body.logoUrl ?? body.logo_url);
@@ -501,7 +638,7 @@ router.post("/wholesale/warehouses", requireWholesaleAuthAccess, requireSellerMo
   });
   const evidence = emptyEvidence({
     identityVerified,
-    addressValidated: false,
+    addressValidated: resolvedAddress.addressValidated,
     warehouseEvidenceVerified: photos.length > 0 || documents.length > 0,
     ownershipOrUsageVerified: false,
     stockEvidenceVerified: false,
@@ -516,9 +653,12 @@ router.post("/wholesale/warehouses", requireWholesaleAuthAccess, requireSellerMo
     .insert(wholesaleWarehousesTable)
     .values({
       ...validation.data,
+      city: resolvedAddress.city || validation.data.city || "",
       sellerId: userId,
       region,
-      postalCode,
+      postalCode: resolvedAddress.postalCode,
+      placeId: resolvedAddress.placeId,
+      addressSource: resolvedAddress.addressSource,
       latitude: latitude != null && Number.isFinite(latitude) ? latitude : null,
       longitude: longitude != null && Number.isFinite(longitude) ? longitude : null,
       photos,
@@ -716,8 +856,10 @@ router.patch("/wholesale/warehouses/:id", requireWholesaleAuthAccess, async (req
   if (body.country != null) patch.country = String(body.country).trim().slice(0, 80);
   if (body.region != null) patch.region = String(body.region).trim().slice(0, 80) || null;
   if (body.city != null) patch.city = String(body.city).trim().slice(0, 80);
-  if (body.address != null) patch.address = String(body.address).trim().slice(0, 240);
-  if (body.postalCode != null) patch.postalCode = String(body.postalCode).trim().slice(0, 32) || null;
+  if (body.address != null) patch.address = String(body.address).trim().slice(0, 300);
+  if (body.postalCode != null) patch.postalCode = String(body.postalCode).trim().slice(0, 20) || null;
+  // Never trust client-supplied warehouse verification status.
+  delete (body as { verificationStatus?: unknown }).verificationStatus;
   if (body.email != null) patch.email = String(body.email).trim().toLowerCase().slice(0, 254) || null;
   if (body.phone != null) {
     const phone = String(body.phone).replace(/[\s()-]/g, "");
@@ -782,6 +924,28 @@ router.patch("/wholesale/warehouses/:id", requireWholesaleAuthAccess, async (req
   if (patch.address != null) patch.address = validation.data.address;
   if (patch.email != null) patch.email = validation.data.email || null;
   if (patch.phone != null) patch.phone = validation.data.phone || null;
+
+  const addressTouched =
+    body.address != null || body.postalCode != null || body.placeId != null || body.country != null;
+  if (addressTouched) {
+    const resolvedAddress = await applyWarehouseAddress(
+      body as Record<string, unknown>,
+      validation.data.country,
+      validation.data.address,
+      (patch.postalCode as string | null | undefined) ?? (existing as any).postalCode ?? null,
+    );
+    if ("error" in resolvedAddress) {
+      res.status(422).json({ error: "VALIDATION_ERROR", fields: { address: resolvedAddress.error } });
+      return;
+    }
+    patch.city = resolvedAddress.city || validation.data.city || "";
+    patch.region = resolvedAddress.region;
+    patch.postalCode = resolvedAddress.postalCode;
+    patch.latitude = resolvedAddress.latitude;
+    patch.longitude = resolvedAddress.longitude;
+    patch.placeId = resolvedAddress.placeId;
+    patch.addressSource = resolvedAddress.addressSource;
+  }
 
   // Physical address / country changes trigger reverification + pause listings.
   const locationTouched =

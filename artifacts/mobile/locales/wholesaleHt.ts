@@ -157,5 +157,11 @@ export const WHOLESALE_HT: Record<string, string> = {
   wholesale_country_Bahamas: "Bahamas",
   wholesale_country_Trinidad_and_Tobago: "Trinidad ak Tobago",
   wholesale_country_Barbados: "Babad",
-  wholesale_country_Puerto_Rico: "Pòtoriko"
+  wholesale_country_Puerto_Rico: "Pòtoriko",
+  wholesale_fullAddress: "Adrès konplè",
+  wholesale_addressPlaceholder: "Antre adrès depo a",
+  wholesale_postalCodePlaceholder: "Antre kòd postal la",
+  wholesale_useEnteredAddress: "Itilize adrès sa a",
+  wholesale_manualAddressAvailable: "Ou kapab antre adrès ou manyèlman.",
+  wholesale_INVALID_POSTAL_CODE: "Antre yon kòd postal valab pou peyi sa a"
 };

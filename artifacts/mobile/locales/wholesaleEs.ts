@@ -157,5 +157,11 @@ export const WHOLESALE_ES: Record<string, string> = {
   wholesale_country_Bahamas: "Bahamas",
   wholesale_country_Trinidad_and_Tobago: "Trinidad y Tobago",
   wholesale_country_Barbados: "Barbados",
-  wholesale_country_Puerto_Rico: "Puerto Rico"
+  wholesale_country_Puerto_Rico: "Puerto Rico",
+  wholesale_fullAddress: "Dirección completa",
+  wholesale_addressPlaceholder: "Introducir dirección",
+  wholesale_postalCodePlaceholder: "Introducir código postal",
+  wholesale_useEnteredAddress: "Usar esta dirección",
+  wholesale_manualAddressAvailable: "Puede introducir su dirección manualmente.",
+  wholesale_INVALID_POSTAL_CODE: "Ingresa un código postal válido para este país"
 };

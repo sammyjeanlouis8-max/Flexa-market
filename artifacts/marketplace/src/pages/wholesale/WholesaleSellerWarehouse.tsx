@@ -8,7 +8,7 @@ import {
   wholesaleBtnPrimary,
 } from "@/components/wholesale/wholesaleButtons";
 import { CountryPicker } from "@/components/wholesale/CountryPicker";
-import { citiesFor, statesFor } from "@/lib/countries";
+import { WarehouseAddressInput } from "@/components/wholesale/WarehouseAddressInput";
 import {
   createWarehouse,
   fetchWarehouses,
@@ -31,6 +31,8 @@ const emptyForm = () => ({
   latitude: "",
   longitude: "",
   postalCode: "",
+  placeId: "",
+  addressSource: "manual" as "manual" | "suggestion",
 });
 
 export default function WholesaleSellerWarehouse() {
@@ -91,6 +93,8 @@ export default function WholesaleSellerWarehouse() {
       latitude: w.latitude != null ? String(w.latitude) : "",
       longitude: w.longitude != null ? String(w.longitude) : "",
       postalCode: w.postalCode || "",
+      placeId: w.placeId || "",
+      addressSource: w.addressSource === "suggestion" ? "suggestion" : "manual",
     });
     setShowForm(true);
     setError(null);
@@ -124,6 +128,9 @@ export default function WholesaleSellerWarehouse() {
       acceptsCustomers: false,
       latitude: form.latitude ? Number(form.latitude) : null,
       longitude: form.longitude ? Number(form.longitude) : null,
+      placeId: form.placeId || null,
+      addressSource: form.addressSource || "manual",
+      city: form.city,
     };
     try {
       if (editingId) {
@@ -234,84 +241,41 @@ export default function WholesaleSellerWarehouse() {
                     address: "",
                     latitude: "",
                     longitude: "",
+                    placeId: "",
+                    addressSource: "manual",
                   }));
                 }}
               />
-              <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">
-                  {t("wholesale.regionState")}
-                </label>
-                {statesFor(form.country).length > 0 ? (
-                  <select
-                    value={form.region}
-                    onChange={(e) => setForm({ ...form, region: e.target.value })}
-                    className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
-                  >
-                    <option value="">{t("wholesale.regionState")}</option>
-                    {statesFor(form.country).map((region) => (
-                      <option key={region} value={region}>
-                        {region}
-                      </option>
-                    ))}
-                    {form.region && !statesFor(form.country).includes(form.region) ? (
-                      <option value={form.region}>{form.region}</option>
-                    ) : null}
-                  </select>
-                ) : (
-                  <input
-                    value={form.region}
-                    onChange={(e) => setForm({ ...form, region: e.target.value })}
-                    className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
-                    placeholder="Ouest"
-                  />
-                )}
-              </div>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">
-                  {t("wholesale.city")}
-                </label>
-                <input
-                  value={form.city}
-                  onChange={(e) => setForm({ ...form, city: e.target.value })}
-                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
-                  placeholder="Port-au-Prince"
-                  list="wholesale-warehouse-cities"
-                />
-                {citiesFor(form.country).length > 0 ? (
-                  <datalist id="wholesale-warehouse-cities">
-                    {citiesFor(form.country).map((city) => (
-                      <option key={city} value={city} />
-                    ))}
-                  </datalist>
-                ) : null}
-              </div>
-              <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">
-                  {t("wholesale.postalCode", { defaultValue: "Postal code" })}
-                </label>
-                <input
-                  value={form.postalCode}
-                  onChange={(e) => setForm({ ...form, postalCode: e.target.value })}
-                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
-                />
-              </div>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">
-                  {t("wholesale.address", { defaultValue: "Full address" })} *
-                </label>
-                <input
-                  value={form.address}
-                  onChange={(e) => setForm({ ...form, address: e.target.value })}
-                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
-                  placeholder="Route de Delmas 33"
-                  data-testid="wholesale-depot-address"
-                />
-              </div>
-            </div>
+            <WarehouseAddressInput
+              disabled={saving}
+              t={t}
+              orange="#FF7900"
+              value={{
+                country: form.country,
+                address: form.address,
+                postalCode: form.postalCode,
+                city: form.city,
+                region: form.region,
+                latitude: form.latitude ? Number(form.latitude) : null,
+                longitude: form.longitude ? Number(form.longitude) : null,
+                placeId: form.placeId || null,
+                addressSource: form.addressSource === "suggestion" ? "suggestion" : "manual",
+              }}
+              onChange={(next) =>
+                setForm((previous) => ({
+                  ...previous,
+                  address: next.address,
+                  postalCode: next.postalCode,
+                  city: next.city,
+                  region: next.region,
+                  latitude: next.latitude != null ? String(next.latitude) : "",
+                  longitude: next.longitude != null ? String(next.longitude) : "",
+                  placeId: next.placeId || "",
+                  addressSource: next.addressSource,
+                }))
+              }
+            />
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="text-xs font-semibold uppercase text-muted-foreground">

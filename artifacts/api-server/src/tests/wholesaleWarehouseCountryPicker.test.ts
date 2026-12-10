@@ -91,7 +91,7 @@ describe("wholesale warehouse country picker", () => {
     expect(form).toContain("clearedLocation");
     expect(form).toContain("city: \"\"");
     expect(form).toContain("region: \"\"");
-    expect(form).toContain("citiesForCountry(form.country)");
+    expect(form).toContain("WarehouseAddressInput");
     expect(seller).not.toMatch(/geolocation|getCurrentPosition|navigator\.geolocation/);
   });
 
@@ -100,8 +100,7 @@ describe("wholesale warehouse country picker", () => {
     expect(webSeller).not.toContain("<select\n                  value={form.country}");
     expect(webPicker).toContain("SUPPORTED_COUNTRIES");
     expect(webPicker).toContain("max-w-[540px]");
-    expect(webSeller).toContain("citiesFor(form.country)");
-    expect(webSeller).toContain("statesFor(form.country)");
+    expect(webSeller).toContain("WarehouseAddressInput");
   });
 
   it("ships EN/FR/HT/ES picker copy", () => {

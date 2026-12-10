@@ -91,18 +91,38 @@ export default function RestaurantOwnerScreen() {
   const [truckLabel, setTruckLabel] = useState("");
   const [busyDishId, setBusyDishId] = useState<number | null>(null);
 
-  const active = mine.find((r) => (ridParam ? r.id === ridParam : true)) ?? mine[0];
+  // Prefer explicit rid. Never silently swap when multiple restaurants exist.
+  const active = useMemo(() => {
+    if (ridParam > 0) return mine.find((r) => r.id === ridParam) ?? null;
+    if (mine.length === 1) return mine[0] ?? null;
+    return null;
+  }, [mine, ridParam]);
   const checklist = useMemo(() => (active ? publishChecklist(active) : []), [active]);
   const checklistReady = checklist.every((c) => c.ok);
   const isPublished = String(active?.status || "").toLowerCase() === "published";
   const isSubmitted = ["submitted", "under_review"].includes(String(active?.status || "").toLowerCase());
+
+  const openIdentity = useCallback(
+    (restaurant: Restaurant, nextStep: "owner" | "food-safety" = "owner") => {
+      router.push({
+        pathname: "/restaurant/owner/identity",
+        params: { rid: String(restaurant.id), next: nextStep },
+      } as any);
+    },
+    [router],
+  );
 
   const load = useCallback(async () => {
     setMsg(null);
     try {
       const list = await fetchRestaurants({ mine: true }, { token });
       setMine(list);
-      const current = list.find((r) => (ridParam ? r.id === ridParam : true)) ?? list[0];
+      const current =
+        ridParam > 0
+          ? list.find((r) => r.id === ridParam) ?? null
+          : list.length === 1
+            ? list[0]
+            : null;
       if (current) {
         const [s, o, d] = await Promise.all([
           fetchOwnerStats(current.id, { token }),
@@ -319,6 +339,27 @@ export default function RestaurantOwnerScreen() {
 
         {loading ? (
           <ActivityIndicator color={C.primary} style={{ marginTop: 24 }} />
+        ) : !active && mine.length > 1 ? (
+          <View style={styles.card} testID="restaurant-owner-pick-restaurant">
+            <Text style={styles.title}>
+              {t("restaurant_selectRestaurant") || "Select a restaurant"}
+            </Text>
+            <Text style={styles.muted}>
+              {t("restaurant_selectRestaurantHint") ||
+                "You manage multiple restaurants — choose which one to open."}
+            </Text>
+            {mine.map((r) => (
+              <Pressable
+                key={r.id}
+                style={[styles.btn, { marginTop: 8 }]}
+                onPress={() =>
+                  router.setParams({ rid: String(r.id) })
+                }
+              >
+                <Text style={styles.btnText}>{r.name}</Text>
+              </Pressable>
+            ))}
+          </View>
         ) : !active ? (
           <View style={styles.card}>
             <Text style={styles.title}>{t("restaurant_myRestaurant") || "My restaurant"}</Text>
@@ -368,18 +409,27 @@ export default function RestaurantOwnerScreen() {
                     const safetyMissing = checklist.some((c) => c.key === "safety" && !c.ok);
                     const imageMissing = checklist.some((c) => c.key === "image" && !c.ok);
                     if (identityMissing) {
-                      router.push(`/restaurant/owner/identity?rid=${active.id}&next=food-safety` as any);
+                      openIdentity(active, "food-safety");
                       return;
                     }
                     if (safetyMissing) {
-                      router.push(`/restaurant/owner/food-safety?rid=${active.id}` as any);
+                      router.push({
+                        pathname: "/restaurant/owner/food-safety",
+                        params: { rid: String(active.id) },
+                      } as any);
                       return;
                     }
                     if (imageMissing) {
-                      router.push(`/restaurant/owner/settings?rid=${active.id}` as any);
+                      router.push({
+                        pathname: "/restaurant/owner/settings",
+                        params: { rid: String(active.id) },
+                      } as any);
                       return;
                     }
-                    router.push(`/restaurant/owner/settings?rid=${active.id}` as any);
+                    router.push({
+                      pathname: "/restaurant/owner/settings",
+                      params: { rid: String(active.id) },
+                    } as any);
                   }}
                 >
                   <Text style={styles.btnText}>
@@ -646,17 +696,28 @@ export default function RestaurantOwnerScreen() {
                     <Text style={[styles.checkText, !c.ok && { color: C.muted }]}>{c.label}</Text>
                     {!c.ok && (c.key === "identity" || c.key === "safety") ? (
                       <Pressable
-                        onPress={() =>
-                          router.push(
-                            `/restaurant/owner/${c.key === "identity" ? "identity" : "food-safety"}?rid=${active.id}` as any,
-                          )
-                        }
+                        onPress={() => {
+                          if (c.key === "identity") openIdentity(active, "owner");
+                          else {
+                            router.push({
+                              pathname: "/restaurant/owner/food-safety",
+                              params: { rid: String(active.id) },
+                            } as any);
+                          }
+                        }}
                       >
                         <Text style={styles.linkText}>Fix</Text>
                       </Pressable>
                     ) : null}
                     {!c.ok && c.key === "image" ? (
-                      <Pressable onPress={() => router.push(`/restaurant/owner/settings?rid=${active.id}` as any)}>
+                      <Pressable
+                        onPress={() =>
+                          router.push({
+                            pathname: "/restaurant/owner/settings",
+                            params: { rid: String(active.id) },
+                          } as any)
+                        }
+                      >
                         <Text style={styles.linkText}>Fix</Text>
                       </Pressable>
                     ) : null}
@@ -673,11 +734,14 @@ export default function RestaurantOwnerScreen() {
                       const identityMissing = checklist.some((c) => c.key === "identity" && !c.ok);
                       const safetyMissing = checklist.some((c) => c.key === "safety" && !c.ok);
                       if (identityMissing) {
-                        router.push(`/restaurant/owner/identity?rid=${active.id}&next=food-safety` as any);
+                        openIdentity(active, "owner");
                         return;
                       }
                       if (safetyMissing) {
-                        router.push(`/restaurant/owner/food-safety?rid=${active.id}` as any);
+                        router.push({
+                          pathname: "/restaurant/owner/food-safety",
+                          params: { rid: String(active.id) },
+                        } as any);
                         return;
                       }
                       Alert.alert(

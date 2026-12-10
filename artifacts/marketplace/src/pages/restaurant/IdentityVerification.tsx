@@ -46,9 +46,24 @@ export default function IdentityVerification() {
     setPreview(URL.createObjectURL(file));
   }
 
+  const requiresBack = documentType !== "passport";
+
   async function onSubmit() {
-    if (!restaurantId || !accepted || !frontFile || !selfieFile || !legalName.trim()) {
-      setError("Complete all required fields, accept privacy notice, and attach document + selfie.");
+    if (
+      !restaurantId ||
+      !accepted ||
+      !frontFile ||
+      !selfieFile ||
+      !legalName.trim() ||
+      !countryOfResidence.trim() ||
+      !documentIssuingCountry.trim() ||
+      (requiresBack && !backFile)
+    ) {
+      setError(
+        requiresBack
+          ? "Complete all required fields, accept privacy notice, and attach document front, back, and selfie."
+          : "Complete all required fields, accept privacy notice, and attach passport page + selfie.",
+      );
       return;
     }
     setError(null);

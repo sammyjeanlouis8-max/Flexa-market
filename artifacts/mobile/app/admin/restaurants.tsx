@@ -1,0 +1,398 @@
+/**
+ * Super Admin — Flexa Restaurant Management (native, no WebView).
+ */
+import { Image } from "expo-image";
+import { useFocusEffect, useRouter } from "expo-router";
+import React, { useCallback, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { FlexaControlShell } from "@/components/admin/FlexaControlShell";
+import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
+import {
+  decideRestaurantApplication,
+  decideRestaurantIdentity,
+  fetchAdminRestaurantDashboard,
+  fetchAdminRestaurantsFiltered,
+  fetchRestaurantIdentityPending,
+  suspendRestaurantAdmin,
+} from "@/lib/restaurantApi";
+
+type Dash = Record<string, number>;
+
+export default function AdminRestaurantsScreen() {
+  const { t } = useLanguage();
+  const { token, user } = useAuth();
+  const router = useRouter();
+  const [loading, setLoading] = useState(true);
+  const [dash, setDash] = useState<Dash>({});
+  const [rows, setRows] = useState<any[]>([]);
+  const [pending, setPending] = useState<any[]>([]);
+  const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<"all" | "pending_identity" | "suspended" | "published">("all");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  const isStaff = useMemo(
+    () =>
+      ["admin", "super_admin", "superadmin", "moderator"].includes(
+        String(user?.role || "").toLowerCase(),
+      ) || !!(user as any)?.isAdmin || !!(user as any)?.isSuperAdmin,
+    [user],
+  );
+
+  const load = useCallback(async () => {
+    if (!token) return;
+    setErr(null);
+    try {
+      const identityFilter = filter === "pending_identity" ? "pending_review" : undefined;
+      const statusFilter =
+        filter === "suspended" ? "suspended" : filter === "published" ? "published" : undefined;
+      const [d, list, idv] = await Promise.all([
+        fetchAdminRestaurantDashboard({ token }),
+        fetchAdminRestaurantsFiltered(
+          {
+            q: q.trim() || undefined,
+            status: statusFilter,
+            identityStatus: identityFilter,
+          },
+          { token },
+        ),
+        fetchRestaurantIdentityPending({ token }),
+      ]);
+      setDash(d);
+      setRows(list);
+      setPending(idv);
+    } catch (e: any) {
+      setErr(e?.message || "Failed to load");
+    }
+  }, [token, q, filter]);
+
+  useFocusEffect(
+    useCallback(() => {
+      setLoading(true);
+      void load().finally(() => setLoading(false));
+    }, [load]),
+  );
+
+  async function run(id: string, fn: () => Promise<unknown>) {
+    setBusy(id);
+    try {
+      await fn();
+      await load();
+    } catch (e: any) {
+      Alert.alert("Error", e?.message || "Action failed");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (!isStaff) {
+    return (
+      <FlexaControlShell activeTab="more">
+        <View style={styles.pad}>
+          <Text style={styles.title}>Staff only</Text>
+        </View>
+      </FlexaControlShell>
+    );
+  }
+
+  const counters = [
+    { label: "Total", value: dash.totalRestaurants },
+    { label: "Active", value: dash.active },
+    { label: "New 7d", value: dash.newRegistrations },
+    { label: "ID OK", value: dash.identityApproved },
+    { label: "ID pending", value: dash.pendingVerification },
+    { label: "Rejected", value: dash.rejected },
+    { label: "Suspended", value: dash.suspended },
+    { label: "Menu items", value: dash.totalMenuItems },
+    { label: "Reports", value: dash.totalRestaurantReports },
+  ];
+
+  return (
+    <FlexaControlShell activeTab="more">
+      <FlatList
+        data={rows}
+        keyExtractor={(item) => String(item.id)}
+        contentContainerStyle={styles.pad}
+        ListHeaderComponent={
+          <View>
+            <Text style={styles.title}>{t("restaurant_adminManagement") || "Restaurant Management"}</Text>
+            <View style={styles.counterGrid}>
+              {counters.map((c) => (
+                <View key={c.label} style={styles.counter}>
+                  <Text style={styles.counterVal}>{c.value ?? "—"}</Text>
+                  <Text style={styles.counterLabel}>{c.label}</Text>
+                </View>
+              ))}
+            </View>
+
+            <TextInput
+              value={q}
+              onChangeText={setQ}
+              onSubmitEditing={() => void load()}
+              placeholder="Search name or city"
+              placeholderTextColor="#94A3B8"
+              style={styles.search}
+            />
+            <View style={styles.filters}>
+              {(
+                [
+                  ["all", "All"],
+                  ["pending_identity", "ID pending"],
+                  ["published", "Published"],
+                  ["suspended", "Suspended"],
+                ] as const
+              ).map(([k, label]) => (
+                <Pressable
+                  key={k}
+                  style={[styles.chip, filter === k && styles.chipOn]}
+                  onPress={() => setFilter(k)}
+                >
+                  <Text style={[styles.chipText, filter === k && styles.chipTextOn]}>{label}</Text>
+                </Pressable>
+              ))}
+              <Pressable style={styles.chip} onPress={() => void load()}>
+                <Text style={styles.chipText}>Refresh</Text>
+              </Pressable>
+            </View>
+
+            {pending.length ? (
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>
+                  {t("restaurant_adminPendingIdentity") || "Pending identity"} ({pending.length})
+                </Text>
+                {pending.slice(0, 8).map((p) => (
+                  <View key={p.id} style={styles.card}>
+                    <Text style={styles.rowTitle}>
+                      {p.restaurantName || `Restaurant #${p.restaurantId}`} · {p.legalName}
+                    </Text>
+                    <Text style={styles.meta}>
+                      {p.documentType} · {p.status} · #{p.id}
+                    </Text>
+                    <View style={styles.actions}>
+                      <Action
+                        label={t("restaurant_adminApproveIdentity") || "Approve identity"}
+                        disabled={busy === `idv-ok-${p.id}`}
+                        onPress={() =>
+                          void run(`idv-ok-${p.id}`, () =>
+                            decideRestaurantIdentity(p.id, { decision: "verified" }, { token: token! }),
+                          )
+                        }
+                      />
+                      <Action
+                        label={t("restaurant_adminRejectIdentity") || "Reject identity"}
+                        danger
+                        disabled={busy === `idv-no-${p.id}`}
+                        onPress={() =>
+                          Alert.alert("Reject identity?", "Owner must re-upload documents.", [
+                            { text: "Cancel", style: "cancel" },
+                            {
+                              text: "Reject",
+                              style: "destructive",
+                              onPress: () =>
+                                void run(`idv-no-${p.id}`, () =>
+                                  decideRestaurantIdentity(
+                                    p.id,
+                                    { decision: "rejected", rejectionReason: "Documents unclear" },
+                                    { token: token! },
+                                  ),
+                                ),
+                            },
+                          ])
+                        }
+                      />
+                      <Action
+                        label="Open"
+                        disabled={false}
+                        onPress={() =>
+                          router.push(`/admin/restaurant/${p.restaurantId}` as any)
+                        }
+                      />
+                    </View>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+
+            <Text style={[styles.sectionTitle, { marginTop: 12 }]}>Restaurants</Text>
+            {loading ? <ActivityIndicator style={{ marginVertical: 16 }} /> : null}
+            {err ? <Text style={styles.err}>{err}</Text> : null}
+          </View>
+        }
+        renderItem={({ item }) => (
+          <Pressable
+            style={styles.card}
+            onPress={() => router.push(`/admin/restaurant/${item.id}` as any)}
+          >
+            <View style={styles.row}>
+              <Image
+                source={{ uri: item.logoUrl || item.coverUrl || undefined }}
+                style={styles.thumb}
+                contentFit="cover"
+              />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowTitle}>{item.name}</Text>
+                <Text style={styles.meta}>
+                  {item.ownerName || "—"} · {item.country} · {item.businessType || "—"}
+                </Text>
+                <Text style={styles.meta}>
+                  {item.status} · ID {item.identityStatus} · menu {item.menuItemCount ?? 0}
+                </Text>
+                <Text style={styles.meta}>
+                  {item.registrationDate
+                    ? new Date(item.registrationDate).toLocaleDateString()
+                    : "—"}
+                </Text>
+              </View>
+            </View>
+            <View style={styles.actions}>
+              <Action
+                label="Approve app"
+                disabled={busy === `app-${item.id}`}
+                onPress={() =>
+                  Alert.alert("Approve application?", item.name, [
+                    { text: "Cancel", style: "cancel" },
+                    {
+                      text: "Approve",
+                      onPress: () =>
+                        void run(`app-${item.id}`, () =>
+                          decideRestaurantApplication(
+                            item.id,
+                            { decision: "approved" },
+                            { token: token! },
+                          ),
+                        ),
+                    },
+                  ])
+                }
+              />
+              <Action
+                label={t("restaurant_adminSuspend") || "Suspend"}
+                danger
+                disabled={busy === `sus-${item.id}`}
+                onPress={() =>
+                  Alert.alert("Suspend restaurant?", item.name, [
+                    { text: "Cancel", style: "cancel" },
+                    {
+                      text: "Suspend",
+                      style: "destructive",
+                      onPress: () =>
+                        void run(`sus-${item.id}`, () =>
+                          suspendRestaurantAdmin(
+                            item.id,
+                            { reason: "Suspended from Flexa Control" },
+                            { token: token! },
+                          ),
+                        ),
+                    },
+                  ])
+                }
+              />
+            </View>
+          </Pressable>
+        )}
+        ListEmptyComponent={
+          !loading ? <Text style={styles.meta}>No restaurants match filters.</Text> : null
+        }
+      />
+    </FlexaControlShell>
+  );
+}
+
+function Action({
+  label,
+  onPress,
+  danger,
+  disabled,
+}: {
+  label: string;
+  onPress: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={[styles.actionBtn, danger && styles.actionDanger, disabled && { opacity: 0.5 }]}
+    >
+      <Text style={[styles.actionText, danger && { color: "#FEF2F2" }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  pad: { padding: 14, paddingBottom: 40 },
+  title: { fontSize: 22, fontWeight: "900", color: "#0F172A", marginBottom: 12 },
+  counterGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
+  counter: {
+    width: "30%",
+    minWidth: 96,
+    backgroundColor: "#F8FAFC",
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
+  },
+  counterVal: { fontSize: 18, fontWeight: "900", color: "#0F172A" },
+  counterLabel: { fontSize: 11, color: "#64748B", fontWeight: "600", marginTop: 2 },
+  search: {
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 8,
+    minHeight: 44,
+    color: "#0F172A",
+  },
+  filters: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
+  chip: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 14,
+    backgroundColor: "#fff",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
+    minHeight: 36,
+  },
+  chipOn: { backgroundColor: "#0F766E", borderColor: "#0F766E" },
+  chipText: { fontSize: 12, fontWeight: "700", color: "#0F172A" },
+  chipTextOn: { color: "#fff" },
+  section: { marginBottom: 8 },
+  sectionTitle: { fontSize: 15, fontWeight: "800", color: "#0F172A", marginBottom: 8 },
+  card: {
+    backgroundColor: "#fff",
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
+  },
+  row: { flexDirection: "row", gap: 10 },
+  thumb: { width: 56, height: 56, borderRadius: 10, backgroundColor: "#E2E8F0" },
+  rowTitle: { fontSize: 15, fontWeight: "800", color: "#0F172A" },
+  meta: { fontSize: 12, color: "#64748B", marginTop: 2 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
+  actionBtn: {
+    backgroundColor: "#0F766E",
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    minHeight: 40,
+    justifyContent: "center",
+  },
+  actionDanger: { backgroundColor: "#B91C1C" },
+  actionText: { color: "#fff", fontWeight: "800", fontSize: 12 },
+  err: { color: "#B91C1C", fontWeight: "700", marginBottom: 8 },
+});

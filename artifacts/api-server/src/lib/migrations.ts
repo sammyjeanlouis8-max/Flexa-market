@@ -7524,6 +7524,24 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: wholesale warehouse V2 columns failed (non-fatal)");
   }
 
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE wholesale_warehouses
+        ADD COLUMN IF NOT EXISTS postal_code TEXT,
+        ADD COLUMN IF NOT EXISTS place_id TEXT,
+        ADD COLUMN IF NOT EXISTS address_source TEXT NOT NULL DEFAULT 'manual';
+      ALTER TABLE wholesale_warehouses
+        ALTER COLUMN city DROP NOT NULL;
+      ALTER TABLE wholesale_warehouses
+        ALTER COLUMN city SET DEFAULT '';
+    `));
+    applied += 1;
+    logger.info("Migration: wholesale warehouse address autocomplete columns");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: wholesale warehouse address columns failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

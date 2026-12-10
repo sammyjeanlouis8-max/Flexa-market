@@ -15,6 +15,8 @@ export type WholesaleWarehouse = {
   city: string;
   address: string | null;
   postalCode?: string | null;
+  placeId?: string | null;
+  addressSource?: string | null;
   email?: string | null;
   phone?: string | null;
   coverImageUrl?: string | null;
@@ -338,6 +340,39 @@ export async function fetchWarehouses(params?: {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "Failed to load warehouses");
   return data.warehouses ?? [];
+}
+
+export async function searchWarehouseAddresses(
+  query: string,
+  country: string,
+  signal?: AbortSignal,
+): Promise<Array<{ id: string; label: string; country: string }>> {
+  const qs = new URLSearchParams({ q: query, country });
+  const res = await fetch(`/api/wholesale/warehouses/address-search?${qs}`, {
+    headers: authHeaders(),
+    signal,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Address search unavailable");
+  return Array.isArray(data.results) ? data.results : [];
+}
+
+export async function resolveWarehouseAddress(id: string, country: string): Promise<{
+  country: string;
+  address: string;
+  postalCode: string;
+  city: string;
+  region: string;
+  latitude: number | null;
+  longitude: number | null;
+}> {
+  const qs = new URLSearchParams({ id, country });
+  const res = await fetch(`/api/wholesale/warehouses/address-resolve?${qs}`, {
+    headers: authHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Address resolve failed");
+  return data.details;
 }
 
 export async function createWarehouse(body: Record<string, unknown>): Promise<WholesaleWarehouse> {

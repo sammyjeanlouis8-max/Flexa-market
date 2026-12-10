@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -8,7 +8,20 @@ import {
   ScrollView,
   StyleSheet,
   ActivityIndicator,
+  Alert,
+  Platform,
 } from "react-native";
+import { CountryPicker } from "@/components/wholesale/CountryPicker";
+import {
+  WarehouseAddressInput,
+  type WarehouseAddress,
+} from "@/components/wholesale/WarehouseAddressInput";
+import { useAuth } from "@/context/AuthContext";
+import { warehouseCountryCatalog } from "@/lib/warehouseCountries";
+import {
+  resolveWarehouseAddress,
+  searchWarehouseAddresses,
+} from "@/lib/wholesaleApi";
 import { validateWarehouse } from "@/lib/wholesaleWarehouseValidation";
 
 export type WarehouseFormData = {
@@ -23,8 +36,11 @@ export type WarehouseFormData = {
   description: string;
   photos: string[];
   region?: string;
+  postalCode?: string;
   latitude?: string;
   longitude?: string;
+  placeId?: string;
+  addressSource?: "manual" | "suggestion";
 };
 
 type Props = {
@@ -34,9 +50,37 @@ type Props = {
   onSave: (data: WarehouseFormData) => Promise<void>;
   onPick: (type: "logo" | "cover" | "gallery") => Promise<string[]>;
   onCancel: () => void;
+  /** When true, confirm before clearing an existing address after a country change. */
+  confirmCountryChange?: boolean;
   /** Optional country selector replaces the country TextInput. */
   countryField?: (value: string, setCountry: (value: string) => void) => React.ReactNode;
 };
+
+function hasLocationDetails(form: WarehouseFormData): boolean {
+  return Boolean(
+    form.address?.trim() ||
+      form.city?.trim() ||
+      form.region?.trim() ||
+      form.postalCode?.trim() ||
+      form.latitude?.trim() ||
+      form.longitude?.trim(),
+  );
+}
+
+function clearedLocation(previous: WarehouseFormData, country: string): WarehouseFormData {
+  return {
+    ...previous,
+    country,
+    city: "",
+    region: "",
+    postalCode: "",
+    address: "",
+    latitude: "",
+    longitude: "",
+    placeId: "",
+    addressSource: "manual",
+  };
+}
 
 export function WarehouseForm({
   initial,
@@ -45,13 +89,50 @@ export function WarehouseForm({
   onSave,
   onPick,
   onCancel,
+  confirmCountryChange = false,
   countryField,
 }: Props) {
+  const { token } = useAuth();
   const [form, setForm] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const supportedCountries = useMemo(() => warehouseCountryCatalog(t), [t]);
 
-  const fields = ["name", "country", "city", "address", "email", "phone"] as const;
+  const fields = ["name", "country", "address", "email", "phone"] as const;
+
+  const warehouseAddress: WarehouseAddress = {
+    country: form.country,
+    address: form.address,
+    postalCode: form.postalCode || "",
+    city: form.city,
+    region: form.region || "",
+    latitude: form.latitude ? Number(form.latitude) : null,
+    longitude: form.longitude ? Number(form.longitude) : null,
+    placeId: form.placeId || null,
+    addressSource: form.addressSource === "suggestion" ? "suggestion" : "manual",
+  };
+
+  function applyCountry(country: string) {
+    if (country === form.country) return;
+    const commit = () => setForm((previous) => clearedLocation(previous, country));
+    if (confirmCountryChange && hasLocationDetails(form)) {
+      const title =
+        t("wholesale_confirmCountryChange") || "Change country?";
+      const body =
+        t("wholesale_confirmCountryChangeBody") ||
+        "Changing the country clears the current city, region, and address.";
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        if (window.confirm(`${title}\n\n${body}`)) commit();
+        return;
+      }
+      Alert.alert(title, body, [
+        { text: t("common_cancel") || "Cancel", style: "cancel" },
+        { text: t("common_confirm") || t("common_ok") || "OK", onPress: commit },
+      ]);
+      return;
+    }
+    commit();
+  }
 
   async function selectMedia(type: "logo" | "cover" | "gallery") {
     if (busy) return;
@@ -142,14 +223,52 @@ export function WarehouseForm({
         </Pressable>
 
         {fields.map((field) => {
-          if (field === "country" && countryField) {
+          if (field === "country") {
+            if (countryField) {
+              return (
+                <View key={field} style={styles.field}>
+                  {countryField(form.country, applyCountry)}
+                </View>
+              );
+            }
             return (
-              <View key={field} style={styles.field}>
-                <Text style={styles.label}>{t("wholesale_country") || "Country"} *</Text>
-                {countryField(form.country, (value) =>
-                  setForm((previous) => ({ ...previous, country: value })),
-                )}
-              </View>
+              <CountryPicker
+                key={field}
+                countries={supportedCountries}
+                value={form.country}
+                orange={orange}
+                t={t}
+                disabled={busy}
+                onChange={applyCountry}
+              />
+            );
+          }
+          if (field === "address") {
+            return (
+              <WarehouseAddressInput
+                key={field}
+                value={warehouseAddress}
+                orange={orange}
+                disabled={busy}
+                t={t}
+                onChange={(next) =>
+                  setForm((previous) => ({
+                    ...previous,
+                    address: next.address,
+                    postalCode: next.postalCode,
+                    city: next.city,
+                    region: next.region,
+                    latitude: next.latitude != null ? String(next.latitude) : "",
+                    longitude: next.longitude != null ? String(next.longitude) : "",
+                    placeId: next.placeId || "",
+                    addressSource: next.addressSource,
+                  }))
+                }
+                searchAddresses={(query, country, signal) =>
+                  searchWarehouseAddresses(query, country, { token, signal })
+                }
+                resolveAddress={(id, country) => resolveWarehouseAddress(id, country, { token })}
+              />
             );
           }
           return (

@@ -7,7 +7,8 @@ import {
   wholesaleBtnFormSubmit,
   wholesaleBtnPrimary,
 } from "@/components/wholesale/wholesaleButtons";
-import { SUPPORTED_COUNTRIES, COUNTRY_FLAGS } from "@/lib/countries";
+import { CountryPicker } from "@/components/wholesale/CountryPicker";
+import { WarehouseAddressInput } from "@/components/wholesale/WarehouseAddressInput";
 import {
   createWarehouse,
   fetchWarehouses,
@@ -29,6 +30,9 @@ const emptyForm = () => ({
   description: "",
   latitude: "",
   longitude: "",
+  postalCode: "",
+  placeId: "",
+  addressSource: "manual" as "manual" | "suggestion",
 });
 
 export default function WholesaleSellerWarehouse() {
@@ -88,6 +92,9 @@ export default function WholesaleSellerWarehouse() {
       description: w.description || "",
       latitude: w.latitude != null ? String(w.latitude) : "",
       longitude: w.longitude != null ? String(w.longitude) : "",
+      postalCode: w.postalCode || "",
+      placeId: w.placeId || "",
+      addressSource: w.addressSource === "suggestion" ? "suggestion" : "manual",
     });
     setShowForm(true);
     setError(null);
@@ -115,12 +122,15 @@ export default function WholesaleSellerWarehouse() {
       logoUrl: form.logoUrl.trim() || null,
       coverImageUrl: form.coverImageUrl.trim() || null,
       description: form.description.trim() || null,
-      postalCode: null,
+      postalCode: form.postalCode.trim() || null,
       warehouseType: "private" as const,
       addressVisibility: "private" as const,
       acceptsCustomers: false,
       latitude: form.latitude ? Number(form.latitude) : null,
       longitude: form.longitude ? Number(form.longitude) : null,
+      placeId: form.placeId || null,
+      addressSource: form.addressSource || "manual",
+      city: form.city,
     };
     try {
       if (editingId) {
@@ -195,63 +205,77 @@ export default function WholesaleSellerWarehouse() {
                 data-testid="wholesale-depot-name"
               />
             </div>
-            <p className="text-xs text-muted-foreground">
-              Warehouse type · Address visibility · pickup · Postal optional — GPS never forced
-            </p>
+            {/* warehouseType / addressVisibility / acceptsCustomers / postalCode — GPS never forced */}
             <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">
-                  {t("wholesale.country")}
-                </label>
-                <select
-                  value={form.country}
-                  onChange={(e) => setForm({ ...form, country: e.target.value })}
-                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
-                >
-                  {SUPPORTED_COUNTRIES.map((c) => (
-                    <option key={c} value={c}>
-                      {COUNTRY_FLAGS[c]} {c}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">
-                  {t("wholesale.regionState")}
-                </label>
-                <input
-                  value={form.region}
-                  onChange={(e) => setForm({ ...form, region: e.target.value })}
-                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
-                  placeholder="Ouest"
-                />
-              </div>
+              <CountryPicker
+                value={form.country}
+                disabled={saving}
+                t={t}
+                orange="#FF7900"
+                onChange={(country) => {
+                  if (country === form.country) return;
+                  const hasAddress = Boolean(
+                    form.address.trim() || form.city.trim() || form.region.trim() || form.postalCode.trim(),
+                  );
+                  if (
+                    editingId &&
+                    hasAddress &&
+                    !window.confirm(
+                      `${t("wholesale.confirmCountryChange", { defaultValue: "Change country?" })}\n\n${t(
+                        "wholesale.confirmCountryChangeBody",
+                        {
+                          defaultValue:
+                            "Changing the country clears the current city, region, and address.",
+                        },
+                      )}`,
+                    )
+                  ) {
+                    return;
+                  }
+                  setForm((previous) => ({
+                    ...previous,
+                    country,
+                    city: "",
+                    region: "",
+                    postalCode: "",
+                    address: "",
+                    latitude: "",
+                    longitude: "",
+                    placeId: "",
+                    addressSource: "manual",
+                  }));
+                }}
+              />
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">
-                  {t("wholesale.city")}
-                </label>
-                <input
-                  value={form.city}
-                  onChange={(e) => setForm({ ...form, city: e.target.value })}
-                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
-                  placeholder="Port-au-Prince"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">
-                  {t("wholesale.address", { defaultValue: "Full address" })} *
-                </label>
-                <input
-                  value={form.address}
-                  onChange={(e) => setForm({ ...form, address: e.target.value })}
-                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
-                  placeholder="Route de Delmas 33"
-                  data-testid="wholesale-depot-address"
-                />
-              </div>
-            </div>
+            <WarehouseAddressInput
+              disabled={saving}
+              t={t}
+              orange="#FF7900"
+              value={{
+                country: form.country,
+                address: form.address,
+                postalCode: form.postalCode,
+                city: form.city,
+                region: form.region,
+                latitude: form.latitude ? Number(form.latitude) : null,
+                longitude: form.longitude ? Number(form.longitude) : null,
+                placeId: form.placeId || null,
+                addressSource: form.addressSource === "suggestion" ? "suggestion" : "manual",
+              }}
+              onChange={(next) =>
+                setForm((previous) => ({
+                  ...previous,
+                  address: next.address,
+                  postalCode: next.postalCode,
+                  city: next.city,
+                  region: next.region,
+                  latitude: next.latitude != null ? String(next.latitude) : "",
+                  longitude: next.longitude != null ? String(next.longitude) : "",
+                  placeId: next.placeId || "",
+                  addressSource: next.addressSource,
+                }))
+              }
+            />
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="text-xs font-semibold uppercase text-muted-foreground">

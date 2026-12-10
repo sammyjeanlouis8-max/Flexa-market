@@ -18,7 +18,6 @@ import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { SUPPORTED_COUNTRIES } from "@/lib/countries";
 import { uploadWarehouseMedia } from "@/lib/warehouseImagePicker";
 import {
   createWarehouse,
@@ -44,8 +43,11 @@ const emptyForm = (country = ""): WarehouseFormData => ({
   description: "",
   photos: [],
   region: "",
+  postalCode: "",
   latitude: "",
   longitude: "",
+  placeId: "",
+  addressSource: "manual",
 });
 
 function warehouseToForm(w: WholesaleWarehouse): WarehouseFormData {
@@ -61,8 +63,11 @@ function warehouseToForm(w: WholesaleWarehouse): WarehouseFormData {
     description: w.description || "",
     photos: Array.isArray(w.photos) ? w.photos : [],
     region: w.region || "",
+    postalCode: w.postalCode || "",
     latitude: w.latitude != null ? String(w.latitude) : "",
     longitude: w.longitude != null ? String(w.longitude) : "",
+    placeId: w.placeId || "",
+    addressSource: w.addressSource === "suggestion" ? "suggestion" : "manual",
   };
 }
 
@@ -165,13 +170,15 @@ export default function WholesaleSellerWarehousesScreen() {
       description: data.description || null,
       photos: data.photos,
       region: data.region?.trim() || null,
-      postalCode: null,
+      postalCode: data.postalCode?.trim() || null,
       // Defaults for verification privacy engine (GPS never forced).
       warehouseType: "private" as const,
       addressVisibility: "private" as const,
       acceptsCustomers: false,
       latitude: data.latitude ? Number(data.latitude) : null,
       longitude: data.longitude ? Number(data.longitude) : null,
+      placeId: data.placeId || null,
+      addressSource: data.addressSource || "manual",
     };
     if (mode === "edit" && editing) {
       await patchWarehouse(editing.id, payload, { token });
@@ -206,26 +213,6 @@ export default function WholesaleSellerWarehousesScreen() {
       `Your home address (${homeCountry}) is not a sellable depot. Add a verified warehouse in Haiti (or another country) to publish products there.`
     : t("wholesale_sellCountryHint") ||
       `Your residential country (${homeCountry}) is not used for selling. Add a verified warehouse in each sell country.`;
-
-  const renderCountryField = useCallback(
-    (value: string, setCountry: (next: string) => void) => (
-      <View style={styles.countryWrap} testID="wholesale-warehouse-country-picker">
-        {SUPPORTED_COUNTRIES.map((c) => {
-          const active = value === c;
-          return (
-            <Pressable
-              key={c}
-              style={[styles.countryChip, active && styles.countryChipOn]}
-              onPress={() => setCountry(c)}
-            >
-              <Text style={[styles.countryChipText, active && styles.countryChipTextOn]}>{c}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    ),
-    [],
-  );
 
   const formInitial = useMemo(() => {
     if (mode === "edit" && editing) return warehouseToForm(editing);
@@ -292,21 +279,16 @@ export default function WholesaleSellerWarehousesScreen() {
         ) : null}
 
         {mode !== "list" ? (
-          <>
-            <Text style={styles.meta}>
-              Warehouse type · Address visibility · pickup · Postal optional — GPS never forced
-            </Text>
-            <WarehouseForm
-              key={mode === "edit" && editing ? editing.id : "new"}
-              initial={formInitial}
-              orange={ORANGE}
-              t={(key) => t(key) || key}
-              onSave={onSave}
-              onPick={onPick}
-              onCancel={closeForm}
-              countryField={renderCountryField}
-            />
-          </>
+          <WarehouseForm
+            key={mode === "edit" && editing ? editing.id : "new"}
+            initial={formInitial}
+            orange={ORANGE}
+            t={(key) => t(key) || key}
+            onSave={onSave}
+            onPick={onPick}
+            onCancel={closeForm}
+            confirmCountryChange={mode === "edit"}
+          />
         ) : loading ? (
           <ActivityIndicator color={ORANGE} style={{ marginTop: 24 }} />
         ) : error ? (
@@ -404,18 +386,6 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   noteText: { flex: 1, fontSize: 12, color: "#E85F00", lineHeight: 17, fontWeight: "600" },
-  countryWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  countryChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: "#EEEEEE",
-    minHeight: 36,
-    justifyContent: "center",
-  },
-  countryChipOn: { backgroundColor: ORANGE },
-  countryChipText: { fontSize: 12, fontWeight: "700", color: "#333333" },
-  countryChipTextOn: { color: "#FFFFFF" },
   list: { gap: 10 },
   card: {
     backgroundColor: "#FFFFFF",

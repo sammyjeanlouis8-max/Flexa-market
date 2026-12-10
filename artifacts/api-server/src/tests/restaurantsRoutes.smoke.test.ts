@@ -31,6 +31,8 @@ describe("restaurants routes smoke", () => {
     expect(routes).toContain("assertIdentityImageBuffer");
     expect(routes).toContain("resolveIdentityStatus");
     expect(routes).toContain("identity_submitted");
+    // Express 5 / path-to-regexp rejects :id(\\d+) at boot — never ship that form.
+    expect(routes).not.toMatch(/:id\(\\/);
   });
 
   it("gates restaurant module behind staff preview until public launch", () => {

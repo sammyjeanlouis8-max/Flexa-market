@@ -22,6 +22,7 @@ import { uploadToStorage } from "../lib/storage";
 import { sendEmail } from "../lib/email";
 import { kycStatusEmail } from "../lib/emailTemplates";
 import { logAdminAction } from "../lib/auditLogger";
+import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -42,12 +43,18 @@ router.get("/kyc/status", requireAuth, async (req, res): Promise<void> => {
 
   if (!user) { res.status(404).json({ error: "User not found" }); return; }
 
+  const prior = await userHasVerifiedIdentity(req.userId!);
+
   res.json({
     status:           user.kycStatus ?? "not_submitted",
     documentType:     user.kycDocumentType ?? null,
     rejectionReason:  user.kycRejectionReason ?? null,
     submittedAt:      user.kycSubmittedAt ?? null,
     reviewedAt:       user.kycReviewedAt ?? null,
+    // Cross-module: verified in any module ⇒ reusable for Restaurant / Beauty / Services / seller IDV.
+    identityEligible: prior.ok,
+    identitySource: prior.source,
+    canReuseAcrossModules: prior.ok,
   });
 });
 

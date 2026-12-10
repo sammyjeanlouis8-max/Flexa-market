@@ -83,8 +83,9 @@ describe("seller verification API + UI contracts", () => {
     expect(route).toMatch(/skipBusinessDocs/);
     expect(route).toMatch(/Optional/);
     expect(route).toMatch(/Individual Sellers are never required to form an LLC/);
-    // Auto-approve only with reused Market KYC — never photo alone
-    expect(route).toMatch(/reused && kyc\.approved/);
+    // Auto-approve only with reused prior identity — never photo alone
+    expect(route).toMatch(/reused && prior\.ok/);
+    expect(route).toMatch(/userHasVerifiedIdentity/);
     expect(route).toMatch(/pending_review/);
   });
 

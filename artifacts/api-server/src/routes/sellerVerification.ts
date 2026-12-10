@@ -27,8 +27,10 @@ import {
   uploadSellerPrivateDoc,
   yearsOld,
 } from "../lib/sellerVerificationDocs";
+import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
 
 const router = Router();
+
 
 async function ensureIntlDocSeeds(): Promise<void> {
   for (const row of INTERNATIONAL_BUSINESS_DOC_SEEDS) {
@@ -133,6 +135,7 @@ router.get("/seller-verification/status", requireAuth, async (req, res): Promise
     .where(eq(sellerIdentityProfilesTable.userId, userId))
     .limit(1);
   const kyc = await marketKycApproved(userId);
+  const prior = await userHasVerifiedIdentity(userId);
   const docs = profile
     ? await db
         .select()
@@ -176,7 +179,13 @@ router.get("/seller-verification/status", requireAuth, async (req, res): Promise
     marketKyc: {
       approved: kyc.approved,
       documentType: kyc.documentType,
-      canReuse: kyc.approved,
+      // Reuse when Market KYC or any other module identity is already verified.
+      canReuse: prior.ok,
+    },
+    priorIdentity: {
+      ok: prior.ok,
+      source: prior.source,
+      canReuse: prior.ok,
     },
     account: {
       phone: user.phone,
@@ -320,6 +329,7 @@ router.post(
     const businessDocumentKey = String(body.businessDocumentKey || "").trim();
 
     const kyc = await marketKycApproved(userId);
+    const prior = await userHasVerifiedIdentity(userId);
     const files = req.files as { [k: string]: Express.Multer.File[] } | undefined;
     const idFile = files?.idDocument?.[0];
     const selfieFile = files?.selfie?.[0];
@@ -329,10 +339,11 @@ router.post(
     let selfieKey: string | null = null;
     let reused = false;
 
-    if (reuseMarketKyc && kyc.approved) {
+    if (reuseMarketKyc && prior.ok) {
       reused = true;
-      idKey = `seller-idv/${userId}/reused-market-kyc`;
-      selfieKey = `seller-idv/${userId}/reused-market-kyc-selfie`;
+      const reuseTag = prior.source === "market_kyc" ? "reused-market-kyc" : `reused-${prior.source || "prior"}-identity`;
+      idKey = `seller-idv/${userId}/${reuseTag}`;
+      selfieKey = `seller-idv/${userId}/${reuseTag}-selfie`;
     } else {
       if (idFile) {
         const up = await uploadSellerPrivateDoc(userId, idFile.buffer, idFile.mimetype, "id");
@@ -358,8 +369,8 @@ router.post(
       latitude: latNum,
       longitude: lngNum,
       idDocumentType: reused ? kyc.documentType || idDocumentType : idDocumentType,
-      hasId: !!idKey || (reused && !!kyc.documentUrl),
-      hasSelfie: !!selfieKey || (reused && !!kyc.selfieUrl),
+      hasId: !!idKey || (reused && (!!kyc.documentUrl || prior.ok)),
+      hasSelfie: !!selfieKey || (reused && (!!kyc.selfieUrl || prior.ok)),
       termsAccepted,
       commercialConfirmed,
       phoneVerified: !!user.isPhoneVerified,
@@ -375,9 +386,10 @@ router.post(
       return;
     }
 
-    // Auto-approve identity only when Market KYC is already approved (trusted prior verification).
-    // Fresh uploads without KYC go to manual review — never treat a photo/Gemini alone as proof.
-    const identityStatus = reused && kyc.approved ? "verified" : "pending_review";
+    // Auto-approve when any prior module identity is already verified.
+    // Fresh uploads without prior verification go to manual review —
+    // never treat a photo/Gemini alone as proof.
+    const identityStatus = reused && prior.ok ? "verified" : "pending_review";
 
     const [existing] = await db
       .select()

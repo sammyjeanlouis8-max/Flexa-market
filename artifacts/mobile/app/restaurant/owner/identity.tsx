@@ -88,7 +88,9 @@ export default function OwnerIdentityScreen() {
     void fetchKycStatus({ token })
       .then((s) => {
         if (cancelled) return;
-        setCanReuseKyc(String(s.status || "").toLowerCase() === "approved");
+        const approved = String(s.status || "").toLowerCase() === "approved";
+        const eligible = !!(s as any).identityEligible || !!(s as any).canReuseAcrossModules;
+        setCanReuseKyc(approved || eligible);
         setReuseKyc(false);
       })
       .catch(() => {
@@ -342,7 +344,7 @@ export default function OwnerIdentityScreen() {
                 >
                   <Text style={{ fontSize: 18 }}>{reuseKyc ? "☑" : "☐"}</Text>
                   <Text style={styles.reuseText}>
-                    {tt("restaurant_reuseMarketKyc", "Reuse verified Flexa Market KYC")}
+                    {tt("restaurant_reuseMarketKyc", "Reuse verified Flexa identity")}
                   </Text>
                 </Pressable>
                 {reuseKyc ? (

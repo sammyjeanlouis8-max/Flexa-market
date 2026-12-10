@@ -4,6 +4,7 @@
  * No secondary product strip / quick-entry row (Orders & Favorites live in Account).
  */
 import { Feather } from "@expo/vector-icons";
+import { ResizeMode, Video } from "expo-av";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -81,6 +82,11 @@ function HomePromoVideoCell({
 }) {
   const cellRef = useRef<View>(null);
   const firedRef = useRef(alreadyImpressed);
+  const videoRef = useRef<Video>(null);
+  const [posterFailed, setPosterFailed] = useState(false);
+  const posterUri = resolvePromoVideoPoster(video);
+  // Always keep the Video Promo tile — still poster when present, else first frame.
+  const useVideoFrame = !posterUri || posterFailed;
 
   useEffect(() => {
     if (!impressionsEnabled || firedRef.current) return;
@@ -112,12 +118,27 @@ function HomePromoVideoCell({
     return () => clearInterval(interval);
   }, [video.id, onImpressed, visibleMsRef, impressionsEnabled]);
 
-  const [posterFailed, setPosterFailed] = useState(false);
-  const posterUri = resolvePromoVideoPoster(video);
-  // Never paint a black camera tile — hide cell if poster missing/broken.
-  if (!posterUri || posterFailed) {
-    return <View ref={cellRef} style={{ width: 0, height: 0 }} collapsable={false} />;
-  }
+  // Peek frame 0 so Wasabi/mp4 tiles show a real thumbnail instead of black.
+  useEffect(() => {
+    if (!useVideoFrame || !video.videoUrl) return;
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const player = videoRef.current;
+        if (!player || cancelled) return;
+        await player.setPositionAsync(0);
+        await player.playAsync();
+        await new Promise((r) => setTimeout(r, 120));
+        if (!cancelled) await player.pauseAsync();
+      } catch {
+        // Keep tile + play badge even if frame peek fails.
+      }
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [useVideoFrame, video.videoUrl, video.id]);
 
   return (
     <View ref={cellRef} style={promoStyles.cell} collapsable={false}>
@@ -127,13 +148,29 @@ function HomePromoVideoCell({
         onPress={onOpen}
         testID={`home-promo-video-${video.id}`}
       >
-        <Image
-          source={{ uri: posterUri }}
-          style={promoStyles.poster}
-          contentFit="cover"
-          cachePolicy="memory-disk"
-          onError={() => setPosterFailed(true)}
-        />
+        {useVideoFrame && video.videoUrl ? (
+          <Video
+            ref={videoRef}
+            source={{ uri: video.videoUrl }}
+            style={promoStyles.poster}
+            resizeMode={ResizeMode.COVER}
+            shouldPlay={false}
+            isMuted
+            isLooping={false}
+            useNativeControls={false}
+            pointerEvents="none"
+          />
+        ) : posterUri ? (
+          <Image
+            source={{ uri: posterUri }}
+            style={promoStyles.poster}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+            onError={() => setPosterFailed(true)}
+          />
+        ) : (
+          <View style={[promoStyles.poster, { backgroundColor: "#1A1A1A" }]} />
+        )}
         <View style={promoStyles.play} pointerEvents="none">
           <Feather name="play" size={22} color="#FFFFFF" />
         </View>
@@ -265,8 +302,6 @@ export default function HomeTab() {
           response.videos
             .filter((video) => {
               if (!video.videoUrl) return false;
-              // Home strip requires a real poster — no black Video Promo tiles.
-              if (!resolvePromoVideoPoster(video)) return false;
               if (seen.has(video.id)) return false;
               seen.add(video.id);
               return true;

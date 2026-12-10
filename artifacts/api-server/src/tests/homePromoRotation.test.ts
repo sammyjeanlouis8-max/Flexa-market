@@ -86,7 +86,7 @@ describe("home personalized promo video rotation", () => {
     expect(mobileHomeSrc).not.toMatch(/homePromoVideos\.map\(\(v\) => String\(v\.id\)\)/);
   });
 
-  it("home video feed prefers boostImageUrl for posters (no black camera tile)", () => {
+  it("home video feed prefers boostImageUrl and keeps Video Promo with frame fallback", () => {
     expect(videosSrc).toMatch(/boostImageUrl:\s*listingsTable\.boostImageUrl/);
     expect(videosSrc).toMatch(/const boostPoster = typeof r\.boostImageUrl/);
     expect(videosSrc).toMatch(/if \(boostPoster\) return boostPoster/);
@@ -94,6 +94,8 @@ describe("home personalized promo video rotation", () => {
     expect(mobileVideosApiSrc).toMatch(/raw\.boostImageUrl/);
     expect(mobileHomeSrc).toMatch(/onError=\{\(\) => setPosterFailed\(true\)\}/);
     expect(mobileHomeSrc).toMatch(/resolvePromoVideoPoster\(video\)/);
-    expect(mobileHomeSrc).not.toMatch(/from "expo-av"/);
+    expect(mobileHomeSrc).toMatch(/from "expo-av"/);
+    expect(mobileHomeSrc).toMatch(/useVideoFrame/);
+    expect(mobileHomeSrc).not.toMatch(/if \(!resolvePromoVideoPoster\(video\)\) return false/);
   });
 });

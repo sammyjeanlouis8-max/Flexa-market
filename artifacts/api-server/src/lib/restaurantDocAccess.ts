@@ -8,9 +8,15 @@ import { hasRole } from "../middlewares/auth";
 
 export const restaurantDocUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 12 * 1024 * 1024, files: 1 },
+  // Front + optional back + selfie (3). Keep headroom for retries.
+  limits: { fileSize: 12 * 1024 * 1024, files: 5 },
   fileFilter: (_req, file, cb) => {
-    const ok = ["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(file.mimetype);
+    const raw = String(file.mimetype || "").toLowerCase().replace("image/jpg", "image/jpeg");
+    // RN multipart sometimes omits/mislabels MIME — magic-byte check runs after.
+    const ok =
+      !raw ||
+      raw === "application/octet-stream" ||
+      ["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(raw);
     if (ok) cb(null, true);
     else cb(new Error("Unsupported file type"));
   },

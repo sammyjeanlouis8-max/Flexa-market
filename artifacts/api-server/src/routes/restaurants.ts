@@ -1698,6 +1698,7 @@ router.post(
     { name: "selfie", maxCount: 1 },
   ]),
   async (req, res): Promise<void> => {
+    try {
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id) || id <= 0) {
       res.status(400).json({ error: "Invalid restaurant id" }); return;
@@ -1797,8 +1798,9 @@ router.post(
     if (!frontSig.ok) { res.status(400).json({ error: frontSig.error }); return; }
     const selfieSig = assertIdentityImageBuffer(selfie.buffer, selfie.mimetype, "selfie");
     if (!selfieSig.ok) { res.status(400).json({ error: selfieSig.error }); return; }
+    let backSig: { ok: true; mime: string } | { ok: false; error: string } | null = null;
     if (back) {
-      const backSig = assertIdentityImageBuffer(back.buffer, back.mimetype, "documentBack");
+      backSig = assertIdentityImageBuffer(back.buffer, back.mimetype, "documentBack");
       if (!backSig.ok) { res.status(400).json({ error: backSig.error }); return; }
     }
 
@@ -1810,9 +1812,12 @@ router.post(
       res.status(500).json({ error: "Could not store documents privately" }); return;
     }
     let backKey: string | null = null;
-    if (back) {
-      const backUp = await uploadRestaurantIdentityDoc(req.userId!, back.buffer, back.mimetype);
+    if (back && backSig && backSig.ok) {
+      const backUp = await uploadRestaurantIdentityDoc(req.userId!, back.buffer, backSig.mime);
       backKey = backUp.key;
+      if (!backKey) {
+        res.status(500).json({ error: "Could not store documents privately" }); return;
+      }
     }
 
     const documentsComplete = Boolean(frontUp.key && selfieUp.key && (!requiresDocumentBack(documentType) || backKey));
@@ -1874,6 +1879,18 @@ router.post(
         blocker: checks.blocker,
       },
     });
+    } catch (err: any) {
+      req.log?.error?.({ err }, "restaurant identity submit failed");
+      if (!res.headersSent) {
+        const msg = err instanceof Error ? err.message : "Identity submit failed";
+        // Storage / Wasabi misconfig should be actionable, not a bare 500.
+        if (/Wasabi|storage|not configured/i.test(msg)) {
+          res.status(503).json({ error: "Private document storage unavailable — try again shortly", code: "IDV_STORAGE" });
+          return;
+        }
+        res.status(500).json({ error: "Identity submit failed" });
+      }
+    }
   },
 );
 

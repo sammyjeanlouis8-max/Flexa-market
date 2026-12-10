@@ -84,6 +84,7 @@ import {
   canAccessRestaurantStaff,
   canTransitionRestaurantOrder,
   normalizeRestaurantOrderStatus,
+  isQaIsoRestaurantName,
   parseRestaurantAdminStatusFilter,
   staffBypassesCustomerGeoFilters,
 } from "../lib/restaurantAccess";
@@ -642,6 +643,11 @@ router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, re
     } else {
       conds.push(sql`lower(${restaurantsTable.status}) IN ('published', 'approved')`);
     }
+    // QA-ISO seed fixtures never appear on Accueil / Découvrir (admin list keeps them).
+    const allowQaIso = staffOps && /^qa(-iso)?$/i.test(q.trim());
+    if (!allowQaIso) {
+      conds.push(sql`trim(${restaurantsTable.name}) !~* '^QA-ISO-[0-9]+([[:space:]]|$)'`);
+    }
     if (country) conds.push(sql`lower(${restaurantsTable.country}) = lower(${country})`);
     if (businessType && businessType !== "all") {
       conds.push(sql`lower(replace(${restaurantsTable.businessType}, '-', '_')) = ${businessType}`);
@@ -677,6 +683,7 @@ router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, re
     const out = [];
     for (const row of rows) {
       try {
+        if (!allowQaIso && isQaIsoRestaurantName(row.name)) continue;
         const hours = await db.select().from(restaurantOpeningHoursTable).where(eq(restaurantOpeningHoursTable.restaurantId, row.id));
         const [delivery] = await db.select().from(restaurantDeliverySettingsTable).where(eq(restaurantDeliverySettingsTable.restaurantId, row.id)).limit(1);
         const availabilityStatus = getRestaurantAvailabilityStatus(hours, row.timezone, new Date(), {

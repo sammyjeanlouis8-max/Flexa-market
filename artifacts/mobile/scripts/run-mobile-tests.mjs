@@ -53,6 +53,7 @@ const PREFLIGHT_TESTS = [
   "homeBoostPremium.test.js",
   "nativeAdminAllCountries.test.js",
   "promoVideoTikTokNative.test.js",
+  "restaurantQaIsoHide.test.js",
 ];
 
 const available = new Set(readdirSync(testsDir));

@@ -20,13 +20,18 @@ const mobileVideosApiSrc = readFileSync(
 );
 
 describe("home personalized promo video rotation", () => {
-  it("scopes home placement to max 3 videos with budget-aware delivery", () => {
+  it("scopes home placement to max 3 videos with budget-aware soft pacing", () => {
     expect(videosSrc).toMatch(/placement === "home"/);
     expect(videosSrc).toMatch(/homeDeliveryScore/);
+    expect(videosSrc).toMatch(/viewerRecencyPenalty/);
     expect(videosSrc).toMatch(/campaignRemainingCapacity|IMPRESSIONS_PER_USD/);
     expect(videosSrc).toMatch(/\.limit\(homePlacement \? 3 : limit \+ 1\)/);
     expect(videosSrc).toMatch(/MAX_AUTO_IMPRESSIONS_PER_VIEWER_24H/);
     expect(videosSrc).toMatch(/MIN_AUTO_IMPRESSION_INTERVAL_MS/);
+    // Soft demote only — never hard-filter feed rows by recent impressions.
+    expect(videosSrc).not.toMatch(
+      /conditions\.push\(\s*sql`\s*\(\$\{recentViewerImpressions\}\)/,
+    );
     expect(analyticsSrc).toMatch(/MAX_AUTO_IMPRESSIONS_PER_VIEWER_24H = 3/);
     expect(analyticsSrc).toMatch(/MIN_AUTO_IMPRESSION_INTERVAL_MS = 30 \* 60 \* 1000/);
   });
@@ -40,6 +45,7 @@ describe("home personalized promo video rotation", () => {
     expect(homeSrc).toMatch(/promo-fill-/);
     expect(homeSrc).toMatch(/source: "homepage"/);
     expect(homeSrc).toMatch(/IntersectionObserver/);
+    expect(homeSrc).toMatch(/impressionsEnabled/);
     expect(homeSrc).toMatch(/selectHomePromoFillers/);
     expect(homeSrc).toMatch(/if \(loading\) return null/);
     expect(homeSrc).toMatch(/cards\.length \+ fillers\.length === 0/);
@@ -53,6 +59,7 @@ describe("home personalized promo video rotation", () => {
     expect(mobileHomeSrc).toMatch(/getOrCreateBoostGuestId/);
     expect(mobileHomeSrc).toMatch(/homePromoFillers/);
     expect(mobileHomeSrc).toMatch(/HomePromoVideoCell/);
+    expect(mobileHomeSrc).toMatch(/impressionsEnabled/);
     expect(mobileHomeSrc).toMatch(/source: "homepage"/);
     expect(mobileHomeSrc).toMatch(/measureInWindow/);
     expect(mobileHomeSrc).toMatch(/params: \{ selected: String\(video\.id\) \}/);

@@ -1,3 +1,14 @@
+/** Cloudinary video → still poster when listing images / thumbnails are missing. */
+export function cloudinaryVideoPoster(videoUrl: string | null | undefined): string | null {
+  if (!videoUrl) return null;
+  if (!videoUrl.includes("res.cloudinary.com") || !videoUrl.includes("/video/upload/")) {
+    return null;
+  }
+  return videoUrl
+    .replace("/video/upload/", "/video/upload/so_0,w_360,h_640,c_fill,q_70/")
+    .replace(/\.(mp4|webm|mov|avi|mkv)(\?.*)?$/i, ".jpg");
+}
+
 export function captureVideoPosterFrame(
   video: HTMLVideoElement,
   maxWidth = 720,

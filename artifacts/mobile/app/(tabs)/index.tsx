@@ -66,6 +66,7 @@ function HomePromoVideoCell({
   video,
   badgeLabel,
   alreadyImpressed,
+  impressionsEnabled = true,
   visibleMsRef,
   onImpressed,
   onOpen,
@@ -73,6 +74,7 @@ function HomePromoVideoCell({
   video: PromoVideo;
   badgeLabel: string;
   alreadyImpressed: boolean;
+  impressionsEnabled?: boolean;
   visibleMsRef: React.MutableRefObject<Map<number, number>>;
   onImpressed: (videoId: number) => void;
   onOpen: () => void;
@@ -81,7 +83,7 @@ function HomePromoVideoCell({
   const firedRef = useRef(alreadyImpressed);
 
   useEffect(() => {
-    if (firedRef.current) return;
+    if (!impressionsEnabled || firedRef.current) return;
     const tickMs = 250;
     const interval = setInterval(() => {
       if (firedRef.current) {
@@ -108,7 +110,7 @@ function HomePromoVideoCell({
       });
     }, tickMs);
     return () => clearInterval(interval);
-  }, [video.id, onImpressed, visibleMsRef]);
+  }, [video.id, onImpressed, visibleMsRef, impressionsEnabled]);
 
   const posterUri = resolvePromoVideoPoster(video);
 
@@ -630,6 +632,7 @@ export default function HomeTab() {
               video={video}
               badgeLabel={t("videoPromo") || "Video Promo"}
               alreadyImpressed={impressedPromoIds.current.has(video.id)}
+              impressionsEnabled={isReady && (!!token || !!country || isAllCountries)}
               visibleMsRef={promoVisibleMs}
               onImpressed={recordHomePromoImpression}
               onOpen={() =>

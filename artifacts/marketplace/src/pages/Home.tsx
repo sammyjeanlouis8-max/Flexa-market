@@ -167,12 +167,15 @@ type VideoPromoSectionProps = {
   countryFilter: string | null;
   products: PromoFillProduct[];
   onFillersChange?: (ids: number[]) => void;
+  /** False while country picker / blocking overlay covers the strip. */
+  impressionsEnabled?: boolean;
 };
 
 function VideoPromoSection({
   countryFilter,
   products,
   onFillersChange,
+  impressionsEnabled = true,
 }: VideoPromoSectionProps) {
   const { t } = useTranslation();
   const { token, user } = useAuth();
@@ -270,7 +273,15 @@ function VideoPromoSection({
   );
 
   useEffect(() => {
-    if (typeof IntersectionObserver === "undefined" || cards.length === 0) return;
+    if (
+      !impressionsEnabled ||
+      typeof IntersectionObserver === "undefined" ||
+      cards.length === 0
+    ) {
+      timersRef.current.forEach((timer) => clearTimeout(timer));
+      timersRef.current.clear();
+      return;
+    }
     const nodes = Array.from(
       document.querySelectorAll<HTMLElement>("[data-home-promo-video-card='true']"),
     );
@@ -302,7 +313,7 @@ function VideoPromoSection({
       timersRef.current.forEach((timer) => clearTimeout(timer));
       timersRef.current.clear();
     };
-  }, [cards, recordHomeImpression]);
+  }, [cards, recordHomeImpression, impressionsEnabled]);
 
   if (loading) return null;
 
@@ -1377,6 +1388,11 @@ export default function Home() {
           countryFilter={isAdmin ? effectiveAdminCountry : (activeCountry ?? null)}
           onFillersChange={onPromoFillersChange}
           products={promoFillProducts}
+          impressionsEnabled={
+            !needsGuestCountry &&
+            !(user && !isAdmin && !user.country) &&
+            !!(isAdmin || activeCountry)
+          }
         />
 
         {/* === FEATURED PRODUCTS (3-col mobile Alibaba density) — shared PROMAX order === */}

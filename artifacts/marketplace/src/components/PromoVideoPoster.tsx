@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Play } from "lucide-react";
-import { captureVideoPosterFrame } from "@/lib/videoPoster";
+import { captureVideoPosterFrame, cloudinaryVideoPoster } from "@/lib/videoPoster";
 
 interface PromoVideoPosterProps {
   videoUrl: string | null;
@@ -21,12 +21,13 @@ export default function PromoVideoPoster({
   const frameCallbackRef = useRef<number | null>(null);
   const captureTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [shouldCapture, setShouldCapture] = useState(false);
-  const [storedPoster, setStoredPoster] = useState(thumbnailUrl);
+  const initialPoster = thumbnailUrl ?? cloudinaryVideoPoster(videoUrl);
+  const [storedPoster, setStoredPoster] = useState(initialPoster);
   const [capturedPoster, setCapturedPoster] = useState<string | null>(null);
   const posterUrl = storedPoster ?? capturedPoster;
 
   useEffect(() => {
-    setStoredPoster(thumbnailUrl);
+    setStoredPoster(thumbnailUrl ?? cloudinaryVideoPoster(videoUrl));
     setCapturedPoster(null);
     captureStartedRef.current = false;
   }, [thumbnailUrl, videoUrl]);

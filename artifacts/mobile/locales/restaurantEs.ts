@@ -153,7 +153,6 @@ export const RESTAURANT_ES: Record<string, string> = {
   restaurant_adminRemove: "Eliminar restaurante",
   restaurant_adminViewDocuments: "Ver documentos",
   restaurant_identityPrivateDocs: "Documentos privados — nunca en su perfil público.",
-  restaurant_information: "Información",
   restaurant_documents: "Documentos",
   restaurant_submit: "Enviar",
   restaurant_personalInformation: "Información personal",

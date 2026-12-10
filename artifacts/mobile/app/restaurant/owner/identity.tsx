@@ -98,7 +98,11 @@ export default function OwnerIdentityScreen() {
 
   function pickCountry(_field: "residence" | "issuing", callback: (c: string) => void) {
     const title = tt("restaurant_selectCountry", "Select country");
-    const cancel = { text: tt("common_cancel", "Cancel"), style: "cancel" as const };
+    const cancel = {
+    text: tt("common_cancel", "Cancel"),
+    style: "cancel" as const,
+    onPress: () => {},
+  };
     const primary = SUPPORTED_COUNTRIES.slice(0, 8).map((c) => ({
       text: c,
       onPress: () => callback(c),

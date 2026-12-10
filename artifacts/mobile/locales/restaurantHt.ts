@@ -152,7 +152,6 @@ export const RESTAURANT_HT: Record<string, string> = {
   restaurant_adminRemove: "Retire restoran",
   restaurant_adminViewDocuments: "Wè dokiman yo",
   restaurant_identityPrivateDocs: "Dokiman prive — yo pap janm parèt sou pwofil piblik ou.",
-  restaurant_information: "Enfòmasyon",
   restaurant_documents: "Dokiman",
   restaurant_submit: "Voye",
   restaurant_personalInformation: "Enfòmasyon pèsonèl",

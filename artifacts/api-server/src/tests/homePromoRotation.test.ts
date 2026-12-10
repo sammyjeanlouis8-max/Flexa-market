@@ -56,13 +56,19 @@ describe("home personalized promo video rotation", () => {
     expect(homeSrc).not.toMatch(/videoIds\.has/);
   });
 
-  it("caps promo strip and home cards on desktop so tiles stay compact", () => {
+  it("fills desktop width with compact square promo tiles (no empty gutter)", () => {
     expect(homeCss).toMatch(/\.fm-promo-single-row/);
-    expect(homeCss).toMatch(/minmax\(0, 168px\)/);
-    expect(homeCss).toMatch(/minmax\(0, 196px\)/);
+    expect(homeCss).toMatch(
+      /@media \(min-width: 768px\)[\s\S]*\.fm-promo-single-row[\s\S]*repeat\(3, minmax\(0, 1fr\)\)/,
+    );
+    expect(homeCss).toMatch(
+      /\[data-home-promo-video-card="true"\][\s\S]*aspect-ratio: 1 \/ 1/,
+    );
+    expect(homeCss).not.toMatch(/minmax\(0, 168px\)/);
     expect(homeCss).toMatch(
       /@media \(min-width: 768px\)[\s\S]*\.fm-home-image[\s\S]*aspect-ratio: 1 \/ 1/,
     );
+    expect(homeSrc).toMatch(/aspect-\[3\/4\] md:aspect-square/);
   });
 
   it("native home requests placement=home and fills empty cells", () => {

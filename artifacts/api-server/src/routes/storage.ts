@@ -1098,6 +1098,51 @@ router.get("/storage/uploads/chunk-status/:uploadId", requireAuth, async (req: R
 });
 
 
+// GET /api/storage/video-poster?key=uploads/videos/xxx.mp4
+// Returns a cached JPEG still (first frame) for home Video Promo thumbnails.
+router.get("/storage/video-poster", optionalAuth, async (req: Request, res: Response) => {
+  const key = req.query["key"];
+  if (!key || typeof key !== "string") {
+    res.status(400).json({ error: "Missing key" }); return;
+  }
+  if (!/^[a-zA-Z0-9_-]+\/[A-Za-z0-9._\/-]+$/.test(key)) {
+    res.status(400).json({ error: "Invalid key" }); return;
+  }
+
+  try {
+    const { canViewerAccessMedia } = await import("../lib/mediaReviewService");
+    const { hasRole } = await import("../middlewares/auth");
+    const { parseAndVerifyProof } = await import("../lib/boostVideoAsset");
+    const { getOrCreateVideoPosterJpeg } = await import("../lib/videoPoster");
+    const assetToken = typeof req.query["asset"] === "string" ? req.query["asset"] : "";
+    const proof = assetToken ? parseAndVerifyProof(assetToken) : null;
+    const proofOk = !!(proof && proof.key === key);
+    const allowed = proofOk || await canViewerAccessMedia({
+      storageKey: key,
+      viewerId: req.userId ?? (proof?.ownerId ?? null),
+      isStaff: hasRole(req.user, "moderator"),
+    });
+    if (!allowed) {
+      res.status(403).json({ error: "Media is private until approved" });
+      return;
+    }
+
+    const jpeg = await getOrCreateVideoPosterJpeg(key);
+    if (!jpeg) {
+      res.status(404).json({ error: "Poster unavailable" });
+      return;
+    }
+    res.status(200);
+    res.setHeader("Content-Type", "image/jpeg");
+    res.setHeader("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
+    res.setHeader("Content-Length", String(jpeg.length));
+    res.end(jpeg);
+  } catch (err: any) {
+    req.log?.error?.({ err, key }, "video-poster error");
+    if (!res.headersSent) res.status(500).json({ error: "Video poster failed" });
+  }
+});
+
 // GET /api/storage/video-stream?key=uploads/videos/xxx.mov
 // Streams the Wasabi object through the same origin and forwards byte ranges.
 // This avoids the cross-origin 307 path that can leave mobile browsers playing

@@ -11,6 +11,7 @@ import {
 import { eq, and, sql, desc, inArray } from "drizzle-orm";
 import { getRole, hasRole, optionalAuth } from "../middlewares/auth";
 import { extractWasabiKey } from "../lib/s3";
+import { wasabiVideoPosterPath } from "../lib/videoPoster";
 import {
   getAdminScopeCities,
   getAdminScopeCountries,
@@ -896,7 +897,8 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
               .replace("/video/upload/", "/video/upload/so_0,w_360,h_640,c_fill,q_70/")
               .replace(/\.(mp4|webm|mov|avi|mkv)(\?.*)?$/i, ".jpg");
           }
-          return null;
+          // Wasabi / proxy videos: cached first-frame JPEG so home always has a still.
+          return wasabiVideoPosterPath(r.boostVideoUrl);
         })(),
         boostImageUrl:    r.boostImageUrl ?? null,
         title:            r.title,

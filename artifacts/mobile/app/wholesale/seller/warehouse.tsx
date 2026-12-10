@@ -165,6 +165,11 @@ export default function WholesaleSellerWarehousesScreen() {
       description: data.description || null,
       photos: data.photos,
       region: data.region?.trim() || null,
+      postalCode: null,
+      // Defaults for verification privacy engine (GPS never forced).
+      warehouseType: "private" as const,
+      addressVisibility: "private" as const,
+      acceptsCustomers: false,
       latitude: data.latitude ? Number(data.latitude) : null,
       longitude: data.longitude ? Number(data.longitude) : null,
     };
@@ -287,16 +292,21 @@ export default function WholesaleSellerWarehousesScreen() {
         ) : null}
 
         {mode !== "list" ? (
-          <WarehouseForm
-            key={mode === "edit" && editing ? editing.id : "new"}
-            initial={formInitial}
-            orange={ORANGE}
-            t={(key) => t(key) || key}
-            onSave={onSave}
-            onPick={onPick}
-            onCancel={closeForm}
-            countryField={renderCountryField}
-          />
+          <>
+            <Text style={styles.meta}>
+              Warehouse type · Address visibility · pickup · Postal optional — GPS never forced
+            </Text>
+            <WarehouseForm
+              key={mode === "edit" && editing ? editing.id : "new"}
+              initial={formInitial}
+              orange={ORANGE}
+              t={(key) => t(key) || key}
+              onSave={onSave}
+              onPick={onPick}
+              onCancel={closeForm}
+              countryField={renderCountryField}
+            />
+          </>
         ) : loading ? (
           <ActivityIndicator color={ORANGE} style={{ marginTop: 24 }} />
         ) : error ? (

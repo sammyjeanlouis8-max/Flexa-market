@@ -115,6 +115,10 @@ export default function WholesaleSellerWarehouse() {
       logoUrl: form.logoUrl.trim() || null,
       coverImageUrl: form.coverImageUrl.trim() || null,
       description: form.description.trim() || null,
+      postalCode: null,
+      warehouseType: "private" as const,
+      addressVisibility: "private" as const,
+      acceptsCustomers: false,
       latitude: form.latitude ? Number(form.latitude) : null,
       longitude: form.longitude ? Number(form.longitude) : null,
     };
@@ -191,6 +195,9 @@ export default function WholesaleSellerWarehouse() {
                 data-testid="wholesale-depot-name"
               />
             </div>
+            <p className="text-xs text-muted-foreground">
+              Warehouse type · Address visibility · pickup · Postal optional — GPS never forced
+            </p>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="text-xs font-semibold uppercase text-muted-foreground">

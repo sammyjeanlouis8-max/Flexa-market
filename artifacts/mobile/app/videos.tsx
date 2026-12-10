@@ -17,6 +17,7 @@ import {
   Modal,
   Pressable,
   Share,
+  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -780,6 +781,7 @@ export default function VideosScreen() {
 
   return (
     <View style={styles.root}>
+      <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
       <View style={{ flex: 1, backgroundColor: "#000" }}>
         {loading ? (
           <View style={styles.center}>
@@ -879,26 +881,31 @@ export default function VideosScreen() {
         )}
       </View>
 
-      {/* Overlay chrome — TikTok transparent header + tabs */}
-      <View pointerEvents="box-none" style={[styles.chromeTop, { paddingTop: insets.top }]}>
-        <View style={styles.header}>
+      {/* Overlay chrome — TikTok: video under status bar, tabs only (no white title block) */}
+      <View pointerEvents="box-none" style={[styles.chromeTop, { paddingTop: Math.max(insets.top, 8) }]}>
+        <View style={styles.tabRow}>
           <Pressable
             onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
             style={styles.iconBtn}
             accessibilityLabel={t("back")}
             testID="promo-videos-back"
           >
-            <Feather name="arrow-left" size={22} color="#FFFFFF" />
+            <Feather name="chevron-left" size={28} color="#FFFFFF" />
           </Pressable>
-          <View style={styles.brandRow}>
-            <Image
-              source={require("../assets/images/flexa-logo-v2.png")}
-              style={styles.logo}
-              contentFit="contain"
-            />
-            <Text style={styles.brandTitle} numberOfLines={1}>
-              {t("pvTitle")}
-            </Text>
+          <View style={styles.tabsCenter}>
+            {tabs.map((item) => {
+              const active = tab === item.id;
+              return (
+                <Pressable
+                  key={item.id}
+                  onPress={() => setTab(item.id)}
+                  style={[styles.tab, active && styles.tabActive]}
+                  testID={`promo-tab-${item.id}`}
+                >
+                  <Text style={[styles.tabText, active && styles.tabTextActive]}>{item.label}</Text>
+                </Pressable>
+              );
+            })}
           </View>
           <Pressable
             onPress={() => setSearchOpen(true)}
@@ -908,22 +915,6 @@ export default function VideosScreen() {
           >
             <Feather name="search" size={22} color="#FFFFFF" />
           </Pressable>
-        </View>
-
-        <View style={styles.tabRow}>
-          {tabs.map((item) => {
-            const active = tab === item.id;
-            return (
-              <Pressable
-                key={item.id}
-                onPress={() => setTab(item.id)}
-                style={[styles.tab, active && styles.tabActive]}
-                testID={`promo-tab-${item.id}`}
-              >
-                <Text style={[styles.tabText, active && styles.tabTextActive]}>{item.label}</Text>
-              </Pressable>
-            );
-          })}
         </View>
       </View>
 
@@ -1064,6 +1055,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 20,
+    backgroundColor: "transparent",
   },
   chromeBottom: {
     position: "absolute",
@@ -1072,58 +1064,42 @@ const styles = StyleSheet.create({
     bottom: 0,
     zIndex: 20,
   },
-  header: {
-    height: 44,
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 4,
-  },
   iconBtn: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     alignItems: "center",
     justifyContent: "center",
-  },
-  brandRow: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingHorizontal: 4,
-  },
-  logo: { width: 20, height: 20 },
-  brandTitle: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: "#FFFFFF",
-    maxWidth: 180,
-    textShadowColor: "rgba(0,0,0,0.55)",
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
   },
   tabRow: {
     flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 4,
+    paddingBottom: 4,
+    backgroundColor: "transparent",
+  },
+  tabsCenter: {
+    flex: 1,
+    flexDirection: "row",
     justifyContent: "center",
-    gap: 6,
-    paddingHorizontal: 16,
-    paddingBottom: 8,
+    alignItems: "center",
+    gap: 4,
   },
   tab: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 999,
-    minHeight: 32,
+    minHeight: 30,
     justifyContent: "center",
   },
   tabActive: { backgroundColor: colors.flexaGreen },
   tabText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "700",
-    color: "rgba(255,255,255,0.82)",
-    textShadowColor: "rgba(0,0,0,0.45)",
+    color: "rgba(255,255,255,0.88)",
+    textShadowColor: "rgba(0,0,0,0.65)",
     textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
+    textShadowRadius: 3,
   },
   tabTextActive: { color: "#FFFFFF", textShadowRadius: 0 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#000" },

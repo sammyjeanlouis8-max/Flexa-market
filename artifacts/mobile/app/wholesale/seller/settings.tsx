@@ -198,8 +198,8 @@ function Row({
 }
 
 const styles = StyleSheet.create({
-  form: { gap: 12 },
-  fieldLabel: { fontSize: 12, fontWeight: "700", color: T.muted, textTransform: "uppercase" },
+  form: { gap: 16 },
+  fieldLabel: { fontSize: 12, fontWeight: "700", color: T.muted, textTransform: "uppercase", marginTop: 4 },
   input: {
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,

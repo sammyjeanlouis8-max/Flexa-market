@@ -309,49 +309,83 @@ export function NativePhotoField({
       ) : null}
 
       <View style={styles.row}>
-        {items.map((item) => (
-          <Pressable
-            key={item.key}
-            style={thumbStyle}
-            onPress={() => {
-              if (item.status === "error") void retry(item);
-              else if (item.status === "done" && max === 1) void addPhotos(item.key);
-            }}
-            accessibilityLabel={t("nativePhoto_change") || "Change photo"}
-          >
-            <Image
-              source={{ uri: item.url || item.localUri || undefined }}
-              style={styles.thumb}
-              resizeMode="cover"
-            />
-            {item.status === "uploading" || item.status === "pending" ? (
-              <View style={styles.overlay}>
-                <ActivityIndicator color="#fff" />
-                <Text style={styles.pct}>{Math.round(item.progress)}%</Text>
-              </View>
-            ) : null}
-            {item.status === "error" ? (
-              <View style={styles.overlay}>
-                <Text style={styles.errMini}>{t("nativePhoto_failed") || "Failed"}</Text>
-                <Pressable onPress={() => void retry(item)} style={styles.retryBtn}>
-                  <Text style={styles.retryText}>{t("nativePhoto_retry") || "Retry"}</Text>
-                </Pressable>
-              </View>
-            ) : null}
-            {item.status === "done" && max === 1 ? (
-              <View style={styles.changeChip}>
-                <Text style={styles.changeChipText}>{t("nativePhoto_change") || "Change"}</Text>
-              </View>
-            ) : null}
-            <Pressable
-              style={styles.remove}
-              onPress={() => removeAt(item.key)}
-              accessibilityLabel={t("nativePhoto_remove") || "Remove"}
+        {items.map((item) => {
+          const isCircle = variant === "circle";
+          const showInlineChange = item.status === "done" && max === 1 && !isCircle;
+          return (
+            <View
+              key={item.key}
+              style={isCircle ? styles.circleBlock : styles.thumbOuter}
             >
-              <Text style={styles.removeText}>×</Text>
-            </Pressable>
-          </Pressable>
-        ))}
+              <Pressable
+                style={thumbStyle}
+                onPress={() => {
+                  if (item.status === "error") void retry(item);
+                  else if (item.status === "done" && max === 1) void addPhotos(item.key);
+                }}
+                accessibilityLabel={t("nativePhoto_change") || "Change photo"}
+              >
+                <Image
+                  source={{ uri: item.url || item.localUri || undefined }}
+                  style={styles.thumb}
+                  resizeMode="cover"
+                />
+                {item.status === "uploading" || item.status === "pending" ? (
+                  <View style={styles.overlay}>
+                    <ActivityIndicator color="#fff" />
+                    <Text style={styles.pct}>{Math.round(item.progress)}%</Text>
+                  </View>
+                ) : null}
+                {item.status === "error" ? (
+                  <View style={styles.overlay}>
+                    <Text style={styles.errMini}>{t("nativePhoto_failed") || "Failed"}</Text>
+                    <Pressable onPress={() => void retry(item)} style={styles.retryBtn}>
+                      <Text style={styles.retryText}>{t("nativePhoto_retry") || "Retry"}</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+                {showInlineChange ? (
+                  <View style={styles.changeChip} pointerEvents="none">
+                    <Text style={styles.changeChipText}>{t("nativePhoto_change") || "Change"}</Text>
+                  </View>
+                ) : null}
+              </Pressable>
+
+              {isCircle ? (
+                <View style={styles.circleActions}>
+                  {item.status === "done" && max === 1 ? (
+                    <Pressable
+                      style={styles.circleActionBtn}
+                      onPress={() => void addPhotos(item.key)}
+                      accessibilityLabel={t("nativePhoto_change") || "Change photo"}
+                      testID={testID ? `${testID}-change` : undefined}
+                    >
+                      <Text style={styles.circleActionText}>
+                        {t("nativePhoto_change") || "Change photo"}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    style={[styles.circleActionBtn, styles.circleRemoveBtn]}
+                    onPress={() => removeAt(item.key)}
+                    accessibilityLabel={t("nativePhoto_remove") || "Remove"}
+                    testID={testID ? `${testID}-remove` : undefined}
+                  >
+                    <Text style={styles.circleRemoveText}>×</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Pressable
+                  style={styles.remove}
+                  onPress={() => removeAt(item.key)}
+                  accessibilityLabel={t("nativePhoto_remove") || "Remove"}
+                >
+                  <Text style={styles.removeText}>×</Text>
+                </Pressable>
+              )}
+            </View>
+          );
+        })}
 
         {items.length < max ? (
           <Pressable
@@ -399,7 +433,16 @@ const styles = StyleSheet.create({
   labelError: { color: "#C62828" },
   help: { fontSize: 12, color: "#6B7280", marginBottom: 8 },
   errorText: { fontSize: 12, color: "#C62828", fontWeight: "600", marginBottom: 8 },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: 10, alignItems: "flex-start" },
+  thumbOuter: {
+    position: "relative",
+    alignSelf: "flex-start",
+  },
+  circleBlock: {
+    alignItems: "center",
+    gap: 10,
+    maxWidth: 220,
+  },
   thumbWrap: {
     width: 92,
     height: 92,
@@ -413,6 +456,8 @@ const styles = StyleSheet.create({
     borderRadius: 48,
     overflow: "hidden",
     backgroundColor: "#E5E7EB",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(0,0,0,0.08)",
   },
   thumbWide: {
     width: "100%",
@@ -442,26 +487,50 @@ const styles = StyleSheet.create({
   retryText: { fontSize: 11, fontWeight: "800", color: "#111" },
   remove: {
     position: "absolute",
-    top: 4,
-    right: 4,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: "rgba(0,0,0,0.65)",
+    top: -6,
+    right: -6,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: "rgba(0,0,0,0.72)",
     alignItems: "center",
     justifyContent: "center",
+    zIndex: 2,
   },
   removeText: { color: "#fff", fontSize: 16, fontWeight: "700", lineHeight: 18 },
   changeChip: {
     position: "absolute",
-    left: 4,
-    bottom: 4,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
+    left: 8,
+    bottom: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
     backgroundColor: "rgba(0,0,0,0.65)",
   },
-  changeChipText: { color: "#fff", fontSize: 10, fontWeight: "800" },
+  changeChipText: { color: "#fff", fontSize: 11, fontWeight: "800" },
+  circleActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    flexWrap: "wrap",
+  },
+  circleActionBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: "#111827",
+    minHeight: 36,
+    justifyContent: "center",
+  },
+  circleActionText: { color: "#fff", fontSize: 12, fontWeight: "800" },
+  circleRemoveBtn: {
+    width: 36,
+    paddingHorizontal: 0,
+    alignItems: "center",
+    backgroundColor: "#991B1B",
+  },
+  circleRemoveText: { color: "#fff", fontSize: 18, fontWeight: "800", lineHeight: 20 },
   addThumb: {
     width: 92,
     height: 92,

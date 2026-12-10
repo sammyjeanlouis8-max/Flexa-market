@@ -31,6 +31,8 @@ export default function WholesaleProductPage() {
   const [zoom, setZoom] = useState(false);
   const [qty, setQty] = useState(1);
   const [error, setError] = useState<string | null>(null);
+  /** Chat/quote failures must not blank the PDP (Alibaba keeps the listing visible). */
+  const [actionError, setActionError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [chatting, setChatting] = useState(false);
   const [quoting, setQuoting] = useState(false);
@@ -54,6 +56,7 @@ export default function WholesaleProductPage() {
     }
     let cancelled = false;
     setLoading(true);
+    setActionError(null);
     fetchWholesaleProduct(id)
       .then(async (p) => {
         if (cancelled) return;
@@ -61,6 +64,7 @@ export default function WholesaleProductPage() {
         setImgIndex(0);
         setQty(Math.max(1, p.minOrderQty || 1));
         setError(null);
+        setActionError(null);
         try {
           const list = await fetchWholesaleProducts({
             country: p.country || undefined,
@@ -109,16 +113,27 @@ export default function WholesaleProductPage() {
       ? t("wholesale.pickup", { defaultValue: "Warehouse pickup available" })
       : null);
 
+  const packagingReady = product?.wholesaleConfigComplete !== false;
+
   const onChatSeller = async () => {
     if (!product || chatting) return;
     // While wholesale is Super-Admin gated, allow SA preview threads on own listings.
     const isSa = !!(user as any)?.isSuperAdmin || (user as any)?.role === "superadmin";
     if (user?.id === product.sellerId && !isSa) {
-      setError(t("wholesale.ownListing", { defaultValue: "That's your listing — open Seller to edit it." }));
+      setActionError(t("wholesale.ownListing", { defaultValue: "That's your listing — open Seller to edit it." }));
+      return;
+    }
+    if (!packagingReady) {
+      setActionError(
+        t("wholesale.packagingIncompleteBuyer", {
+          defaultValue:
+            "This listing is missing wholesale packaging configuration. The seller must complete it before chat quotes.",
+        }),
+      );
       return;
     }
     setChatting(true);
-    setError(null);
+    setActionError(null);
     try {
       captureWholesalePageForChat({ productId: product.id });
       const conv = await startWholesaleChat({
@@ -129,7 +144,7 @@ export default function WholesaleProductPage() {
       });
       setLocation(`/messages/${conv.id}`);
     } catch (err: any) {
-      setError(err?.message || t("wholesale.chatFailed", { defaultValue: "Could not start chat" }));
+      setActionError(err?.message || t("wholesale.chatFailed", { defaultValue: "Could not start chat" }));
     } finally {
       setChatting(false);
     }
@@ -139,11 +154,20 @@ export default function WholesaleProductPage() {
     if (!product || quoting) return;
     const isSa = !!(user as any)?.isSuperAdmin || (user as any)?.role === "superadmin";
     if (user?.id === product.sellerId && !isSa) {
-      setError(t("wholesale.ownListing", { defaultValue: "That's your listing — open Seller to edit it." }));
+      setActionError(t("wholesale.ownListing", { defaultValue: "That's your listing — open Seller to edit it." }));
+      return;
+    }
+    if (!packagingReady) {
+      setActionError(
+        t("wholesale.packagingIncompleteBuyer", {
+          defaultValue:
+            "This listing is missing wholesale packaging configuration. The seller must complete it before chat quotes.",
+        }),
+      );
       return;
     }
     setQuoting(true);
-    setError(null);
+    setActionError(null);
     try {
       captureWholesalePageForChat({ productId: product.id });
       const result = await requestWholesaleQuote({
@@ -156,7 +180,7 @@ export default function WholesaleProductPage() {
       });
       setLocation(`/messages/${result.conversationId}`);
     } catch (err: any) {
-      setError(err?.message || "Could not send quotation request");
+      setActionError(err?.message || "Could not send quotation request");
     } finally {
       setQuoting(false);
     }
@@ -194,6 +218,39 @@ export default function WholesaleProductPage() {
         </div>
       ) : (
         <div className="space-y-8">
+        {actionError ? (
+          <div
+            className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+            data-testid="wholesale-pdp-action-error"
+            role="alert"
+          >
+            {actionError}
+            {user?.id === product.sellerId ? (
+              <div className="mt-2">
+                <Link
+                  href={`/wholesale/seller`}
+                  className="font-semibold underline"
+                  data-testid="wholesale-pdp-fix-packaging"
+                >
+                  {t("wholesale.completePackaging", {
+                    defaultValue: "Complete packaging in Seller Center",
+                  })}
+                </Link>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        {!packagingReady ? (
+          <div
+            className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+            data-testid="wholesale-pdp-packaging-banner"
+          >
+            {t("wholesale.packagingIncompleteBanner", {
+              defaultValue:
+                "Wholesale packaging (carton/dozen/…) is incomplete — chat quotes stay locked until the seller finishes B2B setup.",
+            })}
+          </div>
+        ) : null}
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(300px,0.9fr)]">
           <div className="overflow-hidden rounded-xl border border-border/80 bg-white dark:bg-[hsl(152,16%,12%)]" data-testid="wholesale-pdp-gallery">
             <div className="flex gap-3 p-3">
@@ -379,7 +436,8 @@ export default function WholesaleProductPage() {
               <button
                 type="button"
                 onClick={() => setShowQuoteForm((v) => !v)}
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#FF6A00] px-4 text-sm font-bold text-white hover:bg-[#E85F00] sm:w-fit"
+                disabled={!packagingReady}
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#FF6A00] px-4 text-sm font-bold text-white hover:bg-[#E85F00] disabled:opacity-50 sm:w-fit"
                 data-testid="wholesale-request-quote"
               >
                 Request Quote
@@ -387,8 +445,8 @@ export default function WholesaleProductPage() {
               <button
                 type="button"
                 onClick={() => void onChatSeller()}
-                disabled={chatting}
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#FF6A00]/40 px-4 text-sm font-bold text-[#FF6A00] disabled:opacity-70 hover:bg-[#FFF4EC] sm:w-fit"
+                disabled={chatting || !packagingReady}
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#FF6A00]/40 px-4 text-sm font-bold text-[#FF6A00] disabled:opacity-50 hover:bg-[#FFF4EC] sm:w-fit"
                 data-testid="wholesale-chat-seller"
               >
                 <MessageCircle className="h-4 w-4" />

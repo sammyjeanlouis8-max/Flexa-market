@@ -40,6 +40,10 @@ export type WholesaleProduct = {
   warehouse?: WholesaleWarehouse | null;
   minOrderQty: number;
   wholesaleUnitType: string;
+  itemsPerPackage?: number;
+  quantityIncrement?: number;
+  /** False when packaging is retail "unit" / incomplete — chat quotes blocked. */
+  wholesaleConfigComplete?: boolean;
   stockQuantity: number | null;
   stockVisible?: boolean;
   sku: string | null;

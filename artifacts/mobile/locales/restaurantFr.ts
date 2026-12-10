@@ -186,4 +186,11 @@ export const RESTAURANT_FR: Record<string, string> = {
   restaurant_reuseMarketKyc: "Réutiliser le KYC Market vérifié",
   restaurant_identityPrivacyAccept:
     "Je confirme que les informations sont exactes et j’accepte les conditions de confidentialité.",
+  restaurant_identityUnderReview:
+    "Identité envoyée — le staff Flexa examine vos documents.",
+  restaurant_identityPendingNext: "Vous pouvez continuer la sécurité alimentaire pendant la revue.",
+  restaurant_identityRejectedResubmit: "Identité rejetée — renvoyer",
+  restaurant_continueFoodSafety: "Continuer la sécurité alimentaire",
+  restaurant_backToOwner: "Retour au tableau Owner",
+  restaurant_resubmitIdentity: "Remplacer les documents",
 };

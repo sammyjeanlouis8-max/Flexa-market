@@ -26,10 +26,12 @@ export default function OwnerIdentityScreen() {
 
   const ridNum = Number(rid) || 0;
   const [restaurantId, setRestaurantId] = useState(ridNum > 0 ? ridNum : 0);
+  const [identityStatus, setIdentityStatus] = useState<string>("");
   const [canReuseKyc, setCanReuseKyc] = useState(false);
   const [reuseKyc, setReuseKyc] = useState(false);
   const [shellErr, setShellErr] = useState<string | null>(null);
   const [shellMsg, setShellMsg] = useState<string | null>(null);
+  const [forceResubmit, setForceResubmit] = useState(false);
 
   const tt = (key: string, fallback?: string) => {
     const v = t(key);
@@ -38,22 +40,26 @@ export default function OwnerIdentityScreen() {
   };
 
   useEffect(() => {
-    const fromParam = Number(rid) || 0;
-    if (fromParam > 0) {
-      setRestaurantId(fromParam);
-      setShellErr(null);
-      return;
-    }
     if (!token) return;
     let cancelled = false;
+    const fromParam = Number(rid) || 0;
     void fetchRestaurants({ mine: true }, { token })
       .then((list) => {
         if (cancelled) return;
-        if (list.length === 1 && list[0]?.id) {
-          setRestaurantId(list[0].id);
+        const match =
+          fromParam > 0
+            ? list.find((r) => r.id === fromParam) ?? null
+            : list.length === 1
+              ? list[0]
+              : null;
+        if (match?.id) {
+          setRestaurantId(match.id);
+          setIdentityStatus(String(match.identityStatus || ""));
+          setShellErr(null);
           return;
         }
         setRestaurantId(0);
+        setIdentityStatus("");
         setShellErr(
           tt(
             "restaurant_identityNeedRestaurant",
@@ -241,6 +247,14 @@ export default function OwnerIdentityScreen() {
     }
   }
 
+  const statusLc = String(identityStatus || "").toLowerCase();
+  const showPendingPanel =
+    !forceResubmit &&
+    (statusLc === "pending_review" ||
+      statusLc === "under_review" ||
+      statusLc === "processing" ||
+      statusLc === "verified");
+
   return (
     <RestaurantShell
       title={tt("restaurant_identityVerification", "Identity verification")}
@@ -255,6 +269,51 @@ export default function OwnerIdentityScreen() {
             "Open Identity from your Owner dashboard for the correct restaurant.",
           )}
         </Text>
+      ) : showPendingPanel ? (
+        <View style={styles.reuseCard} testID="restaurant-identity-status-panel">
+          <Text style={styles.reuseText}>
+            {statusLc === "verified"
+              ? tt("restaurant_identityApproved", "Identity verified")
+              : tt(
+                  "restaurant_identityUnderReview",
+                  "Identity submitted — Flexa staff is reviewing your documents.",
+                )}
+          </Text>
+          <Text style={styles.reuseHint}>
+            {tt(
+              "restaurant_identityPendingNext",
+              "You can continue food safety while staff reviews your ID.",
+            )}
+          </Text>
+          <Pressable
+            testID="restaurant-identity-continue-owner"
+            style={styles.reuseBtn}
+            onPress={() =>
+              router.replace({
+                pathname:
+                  next === "food-safety" ? "/restaurant/owner/food-safety" : "/restaurant/owner",
+                params: { rid: String(restaurantId) },
+              } as any)
+            }
+          >
+            <Text style={styles.reuseBtnText}>
+              {next === "food-safety"
+                ? tt("restaurant_continueFoodSafety", "Continue food safety")
+                : tt("restaurant_backToOwner", "Back to Owner dashboard")}
+            </Text>
+          </Pressable>
+          {statusLc !== "verified" ? (
+            <Pressable
+              testID="restaurant-identity-resubmit"
+              onPress={() => setForceResubmit(true)}
+              style={{ marginTop: 8 }}
+            >
+              <Text style={styles.link}>
+                {tt("restaurant_resubmitIdentity", "Replace documents")}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
       ) : (
         <RestaurantIdentityForm
           initialName={user?.name || ""}

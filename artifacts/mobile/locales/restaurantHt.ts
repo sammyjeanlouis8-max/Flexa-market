@@ -185,4 +185,11 @@ export const RESTAURANT_HT: Record<string, string> = {
   restaurant_reuseMarketKyc: "Itilize KYC Market ki verifye a",
   restaurant_identityPrivacyAccept:
     "Mwen konfime enfòmasyon yo kòrèk epi mwen dakò ak kondisyon confidansyalite yo.",
+  restaurant_identityUnderReview:
+    "Idantite voye — staff Flexa ap revize dokiman ou yo.",
+  restaurant_identityPendingNext: "Ou ka kontinye food safety pandan yo ap revize ID ou.",
+  restaurant_identityRejectedResubmit: "Idantite rejte — voye ankò",
+  restaurant_continueFoodSafety: "Kontinye food safety",
+  restaurant_backToOwner: "Retounen nan Owner dashboard",
+  restaurant_resubmitIdentity: "Ranplase dokiman yo",
 };

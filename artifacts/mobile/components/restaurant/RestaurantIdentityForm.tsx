@@ -1,6 +1,6 @@
 /**
  * Flexa Restaurant — premium identity verification form (OTA-safe UI).
- * Photos only via nativePhotoPicker — never storage keys / Wasabi credentials.
+ * Photos only via nativePhotoPicker — never raw storage keys in the UI.
  */
 import React, { useMemo, useRef, useState } from "react";
 import {

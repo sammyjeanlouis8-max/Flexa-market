@@ -365,12 +365,21 @@ export async function uploadPickedPhoto(
   });
 }
 
+/**
+ * Accept absolute http(s) image URLs and same-origin Wasabi proxy paths
+ * (`/api/storage/...`). Reject data/blob/file — mirrors restaurant media sanitize.
+ */
 export function isHttpsImageUrl(url: string | null | undefined): boolean {
   const u = String(url || "").trim();
   if (!u) return false;
-  if (!/^https?:\/\//i.test(u)) return false;
   if (/^(data:|blob:|file:)/i.test(u)) return false;
-  return true;
+  if (/^https?:\/\//i.test(u)) return true;
+  // Relative CDN / object-storage proxy used by restaurant & listing media
+  if (/^\/api\/storage\//i.test(u)) return true;
+  return false;
 }
+
+/** @deprecated alias — prefer isHttpsImageUrl (now accepts /api/storage too). */
+export const isValidRemoteImageUrl = isHttpsImageUrl;
 
 export { mimeFromUri };

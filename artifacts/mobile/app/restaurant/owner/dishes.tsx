@@ -67,6 +67,8 @@ export default function OwnerDishesScreen() {
   const load = useCallback(async () => {
     if (!restaurantId) return;
     setError(null);
+    setPhotoError(false);
+    setEditPhotoError(false);
     try {
       setDishes(await fetchDishModels(restaurantId, { token }));
     } catch (e: any) {

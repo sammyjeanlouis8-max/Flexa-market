@@ -64,8 +64,10 @@ export default function RestaurantDiscoverScreen() {
   const [country, setCountry] = useState(
     staffBrowse.allCountries ? "" : (staffBrowse.country || user?.country || "Haiti"),
   );
-  const [allCountries, setAllCountries] = useState(staffBrowse.allCountries);
+  const [allCountries, setAllCountries] = useState(staffBrowse.allCountries || staffBrowse.staffBrowse);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
+  const [previewAsCustomer, setPreviewAsCustomer] = useState(false);
+  const [adminStatus, setAdminStatus] = useState<string>("all");
 
   useEffect(() => {
     if (initialQ) setQ(initialQ);
@@ -97,6 +99,7 @@ export default function RestaurantDiscoverScreen() {
     setLoading(true);
     setError(null);
     try {
+      const staffOps = staffBrowse.staffBrowse && !previewAsCustomer;
       setRows(
         await fetchRestaurants(
           {
@@ -107,12 +110,19 @@ export default function RestaurantDiscoverScreen() {
             businessType: businessType === "all" ? undefined : businessType,
             openNow: openNow || undefined,
             menuPreview: true,
-            status: "published",
-            nearby: lat != null && lng != null,
-            radiusKm: lat != null && lng != null ? radiusKm : undefined,
+            // Super Admin ops: all statuses, no 40 km radius. Preview restores customer rules.
+            status: staffOps
+              ? (adminStatus !== "all" ? adminStatus : undefined)
+              : "published",
+            nearby: !staffOps && lat != null && lng != null,
+            radiusKm: !staffOps && lat != null && lng != null ? radiusKm : undefined,
             lat: lat ?? undefined,
             lng: lng ?? undefined,
-            sortBy: lat != null && lng != null ? "distance" : "rating",
+            sortBy: !staffOps && lat != null && lng != null ? "distance" : "rating",
+            adminView: staffOps || undefined,
+            includeAllStatuses: staffOps || undefined,
+            skipDistance: staffOps || undefined,
+            previewAsCustomer: previewAsCustomer || undefined,
           },
           { token },
         ),
@@ -130,7 +140,21 @@ export default function RestaurantDiscoverScreen() {
     } finally {
       setLoading(false);
     }
-  }, [token, country, allCountries, q, cuisine, businessType, openNow, lat, lng, radiusKm]);
+  }, [
+    token,
+    country,
+    allCountries,
+    q,
+    cuisine,
+    businessType,
+    openNow,
+    lat,
+    lng,
+    radiusKm,
+    staffBrowse.staffBrowse,
+    previewAsCustomer,
+    adminStatus,
+  ]);
 
   useEffect(() => {
     if (staffBrowse.allCountries) {
@@ -162,7 +186,14 @@ export default function RestaurantDiscoverScreen() {
     return () => clearTimeout(id);
   }, [load]);
 
-  const title = useMemo(() => t("restaurant_nearYou") || "Near You", [t]);
+  const staffOps = staffBrowse.staffBrowse && !previewAsCustomer;
+  const title = useMemo(
+    () =>
+      staffOps
+        ? t("restaurant_adminAllRestaurants") || "All restaurants (admin)"
+        : t("restaurant_nearYou") || "Near You",
+    [t, staffOps],
+  );
   const openCount = useMemo(() => rows.filter((r) => r.openNow || r.isOpenNow).length, [rows]);
 
   return (
@@ -193,8 +224,11 @@ export default function RestaurantDiscoverScreen() {
             <View style={styles.heroPill}>
               <Feather name="map-pin" size={13} color={FOREST_DARK} />
               <Text style={styles.heroPillText} numberOfLines={1}>
-                {country}
-                {lat != null && lng != null ? ` · ${radiusKm} km` : ""}
+                {allCountries || (staffOps && !country)
+                  ? t("restaurant_allCountries") || "All countries"
+                  : country || "—"}
+                {!staffOps && lat != null && lng != null ? ` · ${radiusKm} km` : ""}
+                {staffOps ? ` · ${t("restaurant_adminNoRadius") || "no radius"}` : ""}
               </Text>
             </View>
             {!loading && rows.length > 0 ? (
@@ -245,6 +279,18 @@ export default function RestaurantDiscoverScreen() {
             <Feather name="clock" size={13} color={openNow ? T.white : FOREST_DARK} />
             <Text style={[styles.chipText, openNow && styles.chipTextOn]}>{t("restaurant_openNow")}</Text>
           </Pressable>
+          {staffBrowse.staffBrowse ? (
+            <Pressable
+              testID="restaurant-preview-as-customer"
+              style={[styles.chip, previewAsCustomer && styles.chipOn]}
+              onPress={() => setPreviewAsCustomer((v) => !v)}
+            >
+              <Feather name="eye" size={13} color={previewAsCustomer ? T.white : FOREST_DARK} />
+              <Text style={[styles.chipText, previewAsCustomer && styles.chipTextOn]}>
+                {t("restaurant_previewAsCustomer") || "Preview"}
+              </Text>
+            </Pressable>
+          ) : null}
           {!loading && rows.length > 0 && openCount > 0 ? (
             <View style={styles.countChip}>
               <Text style={styles.countChipText}>
@@ -253,6 +299,30 @@ export default function RestaurantDiscoverScreen() {
             </View>
           ) : null}
         </View>
+
+        {staffOps ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+            {(
+              [
+                ["all", t("restaurant_statusAll") || "All statuses"],
+                ["published", "Published"],
+                ["under_review", "In review"],
+                ["suspended", "Suspended"],
+                ["rejected", "Rejected"],
+                ["draft", "Unpublished"],
+              ] as const
+            ).map(([id, label]) => (
+              <Pressable
+                key={id}
+                testID={`restaurant-admin-status-${id}`}
+                style={[styles.chip, adminStatus === id && styles.chipOn]}
+                onPress={() => setAdminStatus(id)}
+              >
+                <Text style={[styles.chipText, adminStatus === id && styles.chipTextOn]}>{label}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : null}
 
         <Text style={styles.section}>
           {title}

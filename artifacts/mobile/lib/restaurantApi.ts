@@ -219,6 +219,13 @@ export async function fetchRestaurants(
     lat?: number;
     lng?: number;
     sortBy?: "rating" | "distance" | "name";
+    /** Super Admin ops: include every application status */
+    adminView?: boolean;
+    includeAllStatuses?: boolean;
+    skipDistance?: boolean;
+    /** Super Admin sees catalog exactly as customers do */
+    previewAsCustomer?: boolean;
+    enforceRadius?: boolean;
   },
   opts: AuthOpts,
 ): Promise<Restaurant[]> {
@@ -238,6 +245,11 @@ export async function fetchRestaurants(
   if (params.lat != null) qs.set("lat", String(params.lat));
   if (params.lng != null) qs.set("lng", String(params.lng));
   if (params.sortBy) qs.set("sortBy", params.sortBy);
+  if (params.adminView) qs.set("adminView", "1");
+  if (params.includeAllStatuses) qs.set("includeAllStatuses", "1");
+  if (params.skipDistance) qs.set("skipDistance", "1");
+  if (params.previewAsCustomer) qs.set("previewAsCustomer", "1");
+  if (params.enforceRadius) qs.set("enforceRadius", "1");
   const path = params.mine ? `/restaurants/mine` : `/restaurants?${qs.toString()}`;
   const res = await fetch(`${getApiBase()}${path}`, { headers: headers(opts.token), signal: opts.signal });
   const data = await parseJson<{ restaurants?: Restaurant[] }>(res, "Failed to load restaurants");
@@ -848,7 +860,14 @@ export async function moderateRestaurantMenuItem(
 }
 
 export async function fetchAdminRestaurantsFiltered(
-  query: { q?: string; status?: string; identityStatus?: string; country?: string },
+  query: {
+    q?: string;
+    status?: string;
+    identityStatus?: string;
+    country?: string;
+    businessType?: string;
+    category?: string;
+  },
   opts: AuthOpts,
 ) {
   const qs = new URLSearchParams();
@@ -856,6 +875,8 @@ export async function fetchAdminRestaurantsFiltered(
   if (query.status) qs.set("status", query.status);
   if (query.identityStatus) qs.set("identityStatus", query.identityStatus);
   if (query.country) qs.set("country", query.country);
+  if (query.businessType) qs.set("businessType", query.businessType);
+  if (query.category) qs.set("category", query.category);
   const res = await fetch(`${getApiBase()}/admin/restaurants?${qs.toString()}`, {
     headers: headers(opts.token),
     signal: opts.signal,

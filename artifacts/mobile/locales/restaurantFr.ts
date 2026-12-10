@@ -237,4 +237,9 @@ export const RESTAURANT_FR: Record<string, string> = {
     "Le commerce livre ou le client retire — Flexa Driver ne transporte jamais la nourriture des restaurants",
   restaurant_fs_q6_c: "N’importe quel coursier du marketplace peut accepter",
   restaurant_fs_q6_d: "Uniquement les chauffeurs Super Admin",
+  restaurant_previewAsCustomer: "Aperçu (vue client)",
+  restaurant_adminAllRestaurants: "Tous les restaurants (admin)",
+  restaurant_adminNoRadius: "sans rayon",
+  restaurant_allCountries: "Tous les pays",
+  restaurant_statusAll: "Tous les statuts"
 };

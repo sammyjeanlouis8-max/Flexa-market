@@ -45,6 +45,50 @@ export type RestaurantApplicationStatus = (typeof RESTAURANT_APPLICATION_STATUSE
 export const RESTAURANT_PUBLIC_LISTING_STATUSES = new Set(["published", "approved"]);
 
 /**
+ * Super Admin ops may list every application state (active, review, suspended,
+ * rejected, unpublished). Never used for normal customer discover.
+ */
+export const RESTAURANT_ADMIN_LISTING_STATUSES = new Set([
+  "draft",
+  "submitted",
+  "under_review",
+  "additional_info_required",
+  "pending_verification",
+  "approved",
+  "published",
+  "rejected",
+  "suspended",
+  "closed",
+]);
+
+/** Parse admin status filter: empty/"all" → null (no filter). */
+export function parseRestaurantAdminStatusFilter(
+  raw: string | null | undefined,
+): string | null {
+  const s = String(raw || "").trim().toLowerCase();
+  if (!s || s === "all" || s === "*") return null;
+  if (!RESTAURANT_ADMIN_LISTING_STATUSES.has(s) && s !== "pending_review") return null;
+  return s;
+}
+
+/**
+ * Super Admin / staff discover must not inherit customer 40 km radius.
+ * Opt back into radius only with enforceRadius=1 (customer Preview mode).
+ */
+export function staffBypassesCustomerGeoFilters(opts: {
+  staff: boolean;
+  adminView?: boolean;
+  skipDistance?: boolean;
+  includeAllStatuses?: boolean;
+  enforceRadius?: boolean;
+}): boolean {
+  if (!opts.staff) return false;
+  if (opts.enforceRadius) return false;
+  // Staff ops default: no distance filter (missing GPS and far restaurants stay visible).
+  return true;
+}
+
+/**
  * Business-managed order lifecycle.
  * No Flexa Driver steps — restaurant owns prep + delivery/pickup confirmation.
  */

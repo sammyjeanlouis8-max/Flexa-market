@@ -234,4 +234,9 @@ export const RESTAURANT_EN: Record<string, string> = {
     "The business delivers or the customer picks up — Flexa Driver never transports restaurant food",
   restaurant_fs_q6_c: "Any marketplace courier can accept the job",
   restaurant_fs_q6_d: "Only Super Admin drivers",
+  restaurant_previewAsCustomer: "Preview (customer view)",
+  restaurant_adminAllRestaurants: "All restaurants (admin)",
+  restaurant_adminNoRadius: "no radius",
+  restaurant_allCountries: "All countries",
+  restaurant_statusAll: "All statuses"
 };

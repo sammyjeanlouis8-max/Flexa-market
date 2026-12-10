@@ -233,4 +233,9 @@ export const RESTAURANT_HT: Record<string, string> = {
     "Biznis la livre oswa kliyan an vin pran — Flexa Driver pa janm transpòte manje restoran",
   restaurant_fs_q6_c: "Nenpòt kurye marketplace ka aksepte travay la",
   restaurant_fs_q6_d: "Sèlman chofè Super Admin",
+  restaurant_previewAsCustomer: "Preview (jan kliyan)",
+  restaurant_adminAllRestaurants: "Tout restoran (admin)",
+  restaurant_adminNoRadius: "san reyon",
+  restaurant_allCountries: "Tout peyi",
+  restaurant_statusAll: "Tout estati"
 };

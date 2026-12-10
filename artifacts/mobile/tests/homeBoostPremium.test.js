@@ -109,4 +109,9 @@ test("home boost interstitial requests videoOnly=1 while keeping country", () =>
   assert.match(host, /gpsAllowed:\s*gps\.gpsAllowed/);
   assert.match(host, /boostVideoUrl/);
   assert.match(host, /autoplay:\s*"1"/);
+  // Must not re-open /videos/watch when buyer taps Market from a module.
+  assert.match(host, /Pathname must NOT retrigger/);
+  assert.match(host, /if \(!thumb\) return/);
+  assert.match(host, /\}, \[\]\);/);
+  assert.doesNotMatch(host, /\[pathname, token, country, router\]/);
 });

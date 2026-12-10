@@ -93,6 +93,7 @@ describe("home personalized promo video rotation", () => {
     expect(mobileVideosApiSrc).toMatch(/video\.boostImageUrl/);
     expect(mobileVideosApiSrc).toMatch(/raw\.boostImageUrl/);
     expect(mobileHomeSrc).toMatch(/onError=\{\(\) => setPosterFailed\(true\)\}/);
-    expect(mobileHomeSrc).toMatch(/ResizeMode\.COVER/);
+    expect(mobileHomeSrc).toMatch(/resolvePromoVideoPoster\(video\)/);
+    expect(mobileHomeSrc).not.toMatch(/from "expo-av"/);
   });
 });

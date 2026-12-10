@@ -18,11 +18,21 @@ test("resolvePromoVideoPoster prefers boostImageUrl over empty gallery", () => {
   assert.match(src, /cloudinaryVideoPoster/);
 });
 
-test("home promo cell falls back to muted Video when poster missing/broken", () => {
+test("home promo never shows black camera tile without poster", () => {
   const src = read("app/(tabs)/index.tsx");
   assert.match(src, /posterFailed/);
   assert.match(src, /onError=\{\(\) => setPosterFailed\(true\)\}/);
-  assert.match(src, /from "expo-av"/);
-  assert.match(src, /shouldPlay=\{false\}/);
-  assert.match(src, /isMuted/);
+  assert.match(src, /if \(!resolvePromoVideoPoster\(video\)\) return false/);
+  assert.doesNotMatch(src, /from "expo-av"/);
+  assert.doesNotMatch(src, /Feather name="video"/);
+});
+
+test("boost interstitial does not fire on module→Market pathname changes", () => {
+  const src = read("components/BoostAdOverlay.tsx");
+  assert.match(src, /Never hijacks navigation/);
+  assert.match(src, /prev\.match\(\/inactive\|background\/\)/);
+  assert.match(src, /if \(!thumb\) return/);
+  assert.match(src, /Pathname must NOT retrigger/);
+  assert.match(src, /\}, \[\]\);/);
+  assert.doesNotMatch(src, /\[pathname, token, country, router\]/);
 });

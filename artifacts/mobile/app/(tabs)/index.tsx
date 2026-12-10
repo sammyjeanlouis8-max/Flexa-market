@@ -4,6 +4,7 @@
  * No secondary product strip / quick-entry row (Orders & Favorites live in Account).
  */
 import { Feather } from "@expo/vector-icons";
+import { ResizeMode, Video } from "expo-av";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -112,7 +113,10 @@ function HomePromoVideoCell({
     return () => clearInterval(interval);
   }, [video.id, onImpressed, visibleMsRef, impressionsEnabled]);
 
+  const [posterFailed, setPosterFailed] = useState(false);
   const posterUri = resolvePromoVideoPoster(video);
+  const showPoster = !!posterUri && !posterFailed;
+  const videoUri = resolveMediaUrl(video.videoUrl) || video.videoUrl || "";
 
   return (
     <View ref={cellRef} style={promoStyles.cell} collapsable={false}>
@@ -120,13 +124,27 @@ function HomePromoVideoCell({
         accessibilityRole="button"
         accessibilityLabel={video.title || badgeLabel}
         onPress={onOpen}
+        testID={`home-promo-video-${video.id}`}
       >
-        {posterUri ? (
+        {showPoster ? (
           <Image
             source={{ uri: posterUri }}
             style={promoStyles.poster}
             contentFit="cover"
             cachePolicy="memory-disk"
+            onError={() => setPosterFailed(true)}
+          />
+        ) : videoUri ? (
+          <Video
+            source={{ uri: videoUri }}
+            style={promoStyles.poster}
+            resizeMode={ResizeMode.COVER}
+            shouldPlay={false}
+            isMuted
+            isLooping={false}
+            useNativeControls={false}
+            posterSource={posterUri ? { uri: posterUri } : undefined}
+            usePoster={!!posterUri && posterFailed}
           />
         ) : (
           <View style={[promoStyles.poster, promoStyles.posterFallback]}>

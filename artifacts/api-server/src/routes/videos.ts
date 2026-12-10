@@ -804,6 +804,7 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
         status:           listingsTable.status,
         images:           listingsTable.images,
         boostVideoUrl:    listingsTable.boostVideoUrl,
+        boostImageUrl:    listingsTable.boostImageUrl,
         boostStartAt:     listingsTable.boostStartAt,
         boostExpiresAt:   listingsTable.boostExpiresAt,
         viewCount:        listingsTable.viewCount,
@@ -882,15 +883,22 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
         id:               r.id,
         videoUrl,
         thumbnailUrl:     (() => {
-          if (r.images?.[0]) return r.images[0];
-          // Generate thumbnail from Cloudinary video URL when no listing images exist
-          if (r.boostVideoUrl?.includes('res.cloudinary.com') && r.boostVideoUrl.includes('/video/upload/')) {
+          // Prefer dedicated boost poster, then listing gallery, then Cloudinary still.
+          // Wasabi-only videos often have empty images[] — boostImageUrl is the still.
+          const boostPoster = typeof r.boostImageUrl === "string" ? r.boostImageUrl.trim() : "";
+          if (boostPoster) return boostPoster;
+          const gallery = Array.isArray(r.images)
+            ? r.images.find((u): u is string => typeof u === "string" && u.trim().length > 0)
+            : null;
+          if (gallery) return gallery;
+          if (r.boostVideoUrl?.includes("res.cloudinary.com") && r.boostVideoUrl.includes("/video/upload/")) {
             return r.boostVideoUrl
-              .replace('/video/upload/', '/video/upload/so_0,w_360,h_640,c_fill,q_70/')
-              .replace(/\.(mp4|webm|mov|avi|mkv)(\?.*)?$/i, '.jpg');
+              .replace("/video/upload/", "/video/upload/so_0,w_360,h_640,c_fill,q_70/")
+              .replace(/\.(mp4|webm|mov|avi|mkv)(\?.*)?$/i, ".jpg");
           }
           return null;
         })(),
+        boostImageUrl:    r.boostImageUrl ?? null,
         title:            r.title,
         description:      r.description ?? "",
         price:            r.price,

@@ -10,6 +10,7 @@ export type PromoVideo = {
   thumbnail?: string | null;
   thumbnailUrl?: string | null;
   posterUrl?: string | null;
+  boostImageUrl?: string | null;
   sellerId?: number | null;
   sellerName?: string | null;
   sellerAvatar?: string | null;
@@ -109,19 +110,32 @@ export function cloudinaryVideoPoster(videoUrl: string | null | undefined): stri
     .replace(/\.(mp4|webm|mov|avi|mkv)(\?.*)?$/i, ".jpg");
 }
 
-/** Resolve home/feed poster: thumbnail → Cloudinary still → empty. */
+/** Resolve home/feed poster: boostImage → thumbnail → gallery → Cloudinary still → empty. */
 export function resolvePromoVideoPoster(video: {
   thumbnailUrl?: string | null;
   thumbnail?: string | null;
   posterUrl?: string | null;
+  boostImageUrl?: string | null;
+  images?: string[] | null;
   videoUrl?: string | null;
 }): string {
+  const galleryFirst = Array.isArray(video.images)
+    ? video.images.find((u) => typeof u === "string" && u.trim().length > 0)
+    : null;
   const direct =
-    resolveMediaUrl(video.thumbnailUrl || video.thumbnail || video.posterUrl) ||
-    video.thumbnailUrl ||
-    video.thumbnail ||
-    video.posterUrl ||
-    "";
+    resolveMediaUrl(
+      video.boostImageUrl
+        || video.thumbnailUrl
+        || video.thumbnail
+        || video.posterUrl
+        || galleryFirst,
+    )
+    || video.boostImageUrl
+    || video.thumbnailUrl
+    || video.thumbnail
+    || video.posterUrl
+    || galleryFirst
+    || "";
   if (direct) return direct;
   const videoUrl = resolveMediaUrl(video.videoUrl) || video.videoUrl || "";
   return cloudinaryVideoPoster(videoUrl) || "";
@@ -130,10 +144,19 @@ export function resolvePromoVideoPoster(video: {
 function normalizeVideo(raw: any): PromoVideo {
   const id = Number(raw.id);
   const videoUrl = resolveMediaUrl(raw.videoUrl || raw.boostVideoUrl) ?? raw.videoUrl ?? null;
+  const galleryFirst = Array.isArray(raw.images)
+    ? raw.images.find((u: unknown) => typeof u === "string" && String(u).trim().length > 0)
+    : null;
   const thumb =
-    resolveMediaUrl(raw.thumbnailUrl || raw.thumbnail || raw.posterUrl || raw.images?.[0]) ??
-    cloudinaryVideoPoster(videoUrl) ??
-    null;
+    resolveMediaUrl(
+      raw.boostImageUrl
+        || raw.thumbnailUrl
+        || raw.thumbnail
+        || raw.posterUrl
+        || galleryFirst,
+    )
+    ?? cloudinaryVideoPoster(videoUrl)
+    ?? null;
   return {
     id,
     listingId: raw.listingId != null ? Number(raw.listingId) : id,
@@ -143,6 +166,7 @@ function normalizeVideo(raw: any): PromoVideo {
     thumbnail: thumb,
     thumbnailUrl: thumb,
     posterUrl: thumb,
+    boostImageUrl: resolveMediaUrl(raw.boostImageUrl) ?? raw.boostImageUrl ?? null,
     sellerId: raw.sellerId ?? null,
     sellerName: raw.sellerName ?? null,
     sellerAvatar: resolveMediaUrl(raw.sellerAvatar) ?? raw.sellerAvatar ?? null,

@@ -85,4 +85,14 @@ describe("home personalized promo video rotation", () => {
     expect(mobileHomeSrc).toMatch(/homePromoVideos\.length \+ homePromoFillers\.length > 0/);
     expect(mobileHomeSrc).not.toMatch(/homePromoVideos\.map\(\(v\) => String\(v\.id\)\)/);
   });
+
+  it("home video feed prefers boostImageUrl for posters (no black camera tile)", () => {
+    expect(videosSrc).toMatch(/boostImageUrl:\s*listingsTable\.boostImageUrl/);
+    expect(videosSrc).toMatch(/const boostPoster = typeof r\.boostImageUrl/);
+    expect(videosSrc).toMatch(/if \(boostPoster\) return boostPoster/);
+    expect(mobileVideosApiSrc).toMatch(/video\.boostImageUrl/);
+    expect(mobileVideosApiSrc).toMatch(/raw\.boostImageUrl/);
+    expect(mobileHomeSrc).toMatch(/onError=\{\(\) => setPosterFailed\(true\)\}/);
+    expect(mobileHomeSrc).toMatch(/ResizeMode\.COVER/);
+  });
 });

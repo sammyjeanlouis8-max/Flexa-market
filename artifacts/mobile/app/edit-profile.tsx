@@ -327,11 +327,14 @@ export default function EditProfileScreen() {
           </View>
         ) : null}
         <Field
-          label="Location / city"
+          label="Residential address / city"
           value={location}
           onChangeText={setLocation}
           placeholder="City or neighborhood"
         />
+        <Text style={styles.meta}>
+          Confidential — residential address is never used to decide where you can sell on Wholesale.
+        </Text>
         <Field
           label="Bio"
           value={bio}

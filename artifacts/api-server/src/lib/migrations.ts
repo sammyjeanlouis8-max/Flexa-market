@@ -7480,6 +7480,32 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: module auto-review columns failed (non-fatal)");
   }
 
+  // Flexa Wholesale international warehouse verification patch (additive columns).
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE wholesale_warehouses
+        ADD COLUMN IF NOT EXISTS postal_code TEXT,
+        ADD COLUMN IF NOT EXISTS logo_url TEXT,
+        ADD COLUMN IF NOT EXISTS warehouse_type TEXT NOT NULL DEFAULT 'private',
+        ADD COLUMN IF NOT EXISTS address_visibility TEXT NOT NULL DEFAULT 'private',
+        ADD COLUMN IF NOT EXISTS accepts_customers BOOLEAN NOT NULL DEFAULT false,
+        ADD COLUMN IF NOT EXISTS documents TEXT[] NOT NULL DEFAULT '{}',
+        ADD COLUMN IF NOT EXISTS verification_method TEXT,
+        ADD COLUMN IF NOT EXISTS verification_reason TEXT,
+        ADD COLUMN IF NOT EXISTS verification_evidence JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+      -- Normalize legacy under_review → manual_review for new engine (keep under_review readable).
+      UPDATE wholesale_warehouses
+        SET verification_status = 'manual_review'
+        WHERE verification_status = 'under_review';
+    `));
+    applied += 1;
+    logger.info("Migration: wholesale warehouse international verification columns");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: wholesale warehouse verification columns failed (non-fatal)");
+  }
+
   try {
     await db.execute(sql.raw(`
       ALTER TABLE wholesale_warehouses

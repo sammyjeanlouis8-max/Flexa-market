@@ -86,7 +86,7 @@ export default function WarehousePublicStorefrontScreen() {
               name: warehouse.name,
               logoUrl: warehouse.logoUrl,
               coverImageUrl: warehouse.coverImageUrl,
-              address: warehouse.address,
+              address: warehouse.address ?? null,
               city: warehouse.city,
               country: warehouse.country,
               email: warehouse.email,

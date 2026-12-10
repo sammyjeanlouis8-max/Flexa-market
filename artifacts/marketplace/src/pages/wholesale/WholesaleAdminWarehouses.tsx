@@ -1,18 +1,42 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
 import { WholesaleEmpty, WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/contexts/auth";
 import { fetchWarehouses, patchWarehouse, type WholesaleWarehouse } from "@/lib/wholesaleApi";
 
-type Filter = "pending" | "verified" | "rejected" | "all";
+type Filter =
+  | "manual_review"
+  | "needs_information"
+  | "verified"
+  | "rejected"
+  | "suspended"
+  | "all";
+
+const FILTERS: Filter[] = [
+  "manual_review",
+  "needs_information",
+  "verified",
+  "rejected",
+  "suspended",
+  "all",
+];
+
+const ACTIONABLE = new Set([
+  "pending",
+  "under_review",
+  "manual_review",
+  "auto_review",
+  "needs_information",
+  "verified",
+  "suspended",
+]);
 
 export default function WholesaleAdminWarehouses() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const [warehouses, setWarehouses] = useState<WholesaleWarehouse[]>([]);
-  const [filter, setFilter] = useState<Filter>("pending");
+  const [filter, setFilter] = useState<Filter>("manual_review");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +59,11 @@ export default function WholesaleAdminWarehouses() {
     void load();
   }, [load]);
 
-  const setStatus = async (w: WholesaleWarehouse, verificationStatus: "verified" | "rejected") => {
+  const setStatus = async (
+    w: WholesaleWarehouse,
+    verificationStatus: string,
+    rejectionReason?: string | null,
+  ) => {
     if (!user?.isSuperAdmin) {
       setError(t("wholesale.superAdminOnly", { defaultValue: "Super Admin only can verify depots." }));
       return;
@@ -46,13 +74,9 @@ export default function WholesaleAdminWarehouses() {
     try {
       await patchWarehouse(w.id, {
         verificationStatus,
-        rejectionReason: verificationStatus === "rejected" ? "Failed verification review" : null,
+        rejectionReason: rejectionReason ?? null,
       });
-      setNotice(
-        verificationStatus === "verified"
-          ? t("wholesale.depotVerified", { defaultValue: `Verified ${w.name}` })
-          : t("wholesale.depotRejected", { defaultValue: `Rejected ${w.name}` }),
-      );
+      setNotice(`${verificationStatus}: ${w.name}`);
       await load();
     } catch (err: any) {
       setError(err?.message || "Update failed");
@@ -66,11 +90,11 @@ export default function WholesaleAdminWarehouses() {
       <WholesaleShell
         title={t("wholesale.adminDepots", { defaultValue: "Admin · depots" })}
         subtitle={t("wholesale.adminDepotsSubtitle", {
-          defaultValue: "Verify warehouse ownership by country — Super Admin.",
+          defaultValue: "Worldwide verification · Super Admin · audit logged server-side.",
         })}
       >
         <div className="mb-3 flex flex-wrap gap-2" data-testid="wholesale-admin-depot-filters">
-          {(["pending", "verified", "rejected", "all"] as const).map((f) => (
+          {FILTERS.map((f) => (
             <button
               key={f}
               type="button"
@@ -105,7 +129,7 @@ export default function WholesaleAdminWarehouses() {
           <WholesaleEmpty
             title={t("wholesale.noDepotsFilter", { defaultValue: "No depots in this filter" })}
             body={t("wholesale.noDepotsFilterBody", {
-              defaultValue: "Pending seller warehouses will appear here for verification.",
+              defaultValue: "Seller warehouses awaiting verification appear here.",
             })}
           />
         ) : (
@@ -118,44 +142,54 @@ export default function WholesaleAdminWarehouses() {
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <p className="text-sm font-bold">{w.name}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
+                    <p className="font-extrabold text-foreground">{w.name}</p>
+                    <p className="text-sm text-muted-foreground">
                       {w.sellerName || `Seller #${w.sellerId}`} · {w.city}, {w.country}
                     </p>
-                    {w.address ? <p className="mt-0.5 text-xs text-muted-foreground">{w.address}</p> : null}
-                    <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-[hsl(152,45%,28%)]">
+                    {w.address ? <p className="text-xs text-muted-foreground">{w.address}</p> : null}
+                    <p className="mt-1 text-xs font-semibold uppercase text-amber-700">
                       {w.verificationStatus}
+                      {w.verificationMethod ? ` · ${w.verificationMethod}` : ""}
+                      {w.verificationReason ? ` · ${w.verificationReason}` : ""}
                     </p>
                   </div>
-                  <Link
-                    href={`/wholesale/stores/${w.sellerId}`}
-                    className="text-xs font-semibold text-[hsl(152,55%,28%)] underline"
-                  >
-                    Store
-                  </Link>
+                  {ACTIONABLE.has(String(w.verificationStatus)) ? (
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={busyId === w.id}
+                        onClick={() => void setStatus(w, "verified")}
+                        className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-60"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === w.id}
+                        onClick={() => void setStatus(w, "needs_information", "Additional documents required")}
+                        className="rounded-lg bg-slate-200 px-3 py-1.5 text-xs font-bold text-slate-800 disabled:opacity-60"
+                      >
+                        Need info
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === w.id}
+                        onClick={() => void setStatus(w, "rejected", "Failed verification review")}
+                        className="rounded-lg bg-red-100 px-3 py-1.5 text-xs font-bold text-red-700 disabled:opacity-60"
+                      >
+                        Reject
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === w.id}
+                        onClick={() => void setStatus(w, "suspended")}
+                        className="rounded-lg bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-800 disabled:opacity-60"
+                      >
+                        Suspend
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
-                {w.verificationStatus === "pending" ? (
-                  <div className="mt-3 flex gap-2">
-                    <button
-                      type="button"
-                      disabled={busyId === w.id}
-                      onClick={() => void setStatus(w, "verified")}
-                      className="rounded-xl bg-[hsl(152,55%,28%)] px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
-                      data-testid={`admin-warehouse-verify-${w.id}`}
-                    >
-                      {busyId === w.id ? "…" : t("wholesale.verify", { defaultValue: "Verify" })}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId === w.id}
-                      onClick={() => void setStatus(w, "rejected")}
-                      className="rounded-xl border border-red-300 bg-white px-3 py-2 text-xs font-bold text-red-700 disabled:opacity-50"
-                      data-testid={`admin-warehouse-reject-${w.id}`}
-                    >
-                      {t("wholesale.reject", { defaultValue: "Reject" })}
-                    </button>
-                  </div>
-                ) : null}
               </div>
             ))}
           </div>

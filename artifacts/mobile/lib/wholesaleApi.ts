@@ -21,7 +21,8 @@ export type WholesaleWarehouse = {
   country: string;
   region: string | null;
   city: string;
-  address: string;
+  address: string | null;
+  postalCode?: string | null;
   email?: string | null;
   phone?: string | null;
   logoUrl?: string | null;
@@ -30,7 +31,14 @@ export type WholesaleWarehouse = {
   photos?: string[];
   latitude: number | null;
   longitude: number | null;
-  verificationStatus: "pending" | "under_review" | "verified" | "rejected" | string;
+  warehouseType?: "commercial" | "private" | string;
+  addressVisibility?: "public" | "private" | string;
+  acceptsCustomers?: boolean;
+  documents?: string[];
+  verificationStatus: string;
+  verificationMethod?: string | null;
+  verificationReason?: string | null;
+  verificationEvidence?: Record<string, unknown> | null;
   verifiedAt: string | null;
   rejectionReason?: string | null;
   isActive: boolean;

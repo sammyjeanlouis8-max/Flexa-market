@@ -78,4 +78,14 @@ describe("beauty messaging metadata", () => {
     expect(profileMobile).toContain("Linking.openURL");
     expect(profileMobile).toContain("fetchBeautyPortfolio");
   });
+
+  it("selected beauty model/serviceId is passed into chat from profile + book", () => {
+    expect(profileMobile).toContain("selectedServiceId");
+    expect(profileMobile).toContain("resolvedServiceId");
+    expect(profileMobile).toContain("beauty-model-message-");
+    expect(profileMobile).toContain("beauty-service-message-");
+    expect(bookMobile).toContain("startBeautyConversation");
+    expect(bookMobile).toContain("beauty-book-message-model");
+    expect(bookMobile).toContain("serviceId: selectedService.id");
+  });
 });

@@ -189,15 +189,26 @@ function BusinessDetailBody({ id }: { id: number }) {
     }
   }
 
-  async function onMessage() {
+  async function onMessage(serviceId?: number) {
     setBusy("msg");
     try {
       const { saveBeautyNavContext } = await import("@/lib/beautyNavContext");
+      const resolvedServiceId =
+        serviceId != null && Number.isFinite(serviceId) && serviceId > 0
+          ? serviceId
+          : undefined;
       saveBeautyNavContext(
-        { path: `/beauty/${biz!.id}`, businessId: biz!.id },
+        {
+          path: `/beauty/${biz!.id}`,
+          businessId: biz!.id,
+          serviceId: resolvedServiceId,
+        },
         { markChatReturn: true },
       );
-      const conv = await startBeautyConversation({ businessId: biz!.id });
+      const conv = await startBeautyConversation({
+        businessId: biz!.id,
+        serviceId: resolvedServiceId,
+      });
       window.location.assign(`/messages/${conv.id}`);
     } catch {
       /* ignore */
@@ -408,6 +419,15 @@ function BusinessDetailBody({ id }: { id: number }) {
                   <p className="text-[15px] font-extrabold text-[#087A36]">
                     {formatBeautyPrice(s.price, s.currency)}
                   </p>
+                  <button
+                    type="button"
+                    data-testid={`beauty-service-message-${s.id}`}
+                    className="inline-flex min-h-9 min-w-[68px] items-center justify-center rounded-full border border-[#087A36] bg-white px-3 text-[12px] font-bold text-[#087A36]"
+                    onClick={() => void onMessage(s.id)}
+                    disabled={busy === "msg"}
+                  >
+                    {t("beauty.message", { defaultValue: "Message" })}
+                  </button>
                   <Link
                     href={`/beauty/book/${biz.id}?serviceId=${s.id}`}
                     className="inline-flex min-h-10 min-w-[68px] items-center justify-center rounded-full bg-[#087A36] px-3 text-[13px] font-bold text-white"
@@ -433,9 +453,8 @@ function BusinessDetailBody({ id }: { id: number }) {
           ) : (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {models.map((s) => (
-                <Link
+                <div
                   key={s.id}
-                  href={`/beauty/book/${biz.id}?serviceId=${s.id}`}
                   className="overflow-hidden rounded-xl border border-[#E3E6E4] bg-white"
                   data-testid={`beauty-model-card-${s.id}`}
                 >
@@ -445,16 +464,30 @@ function BusinessDetailBody({ id }: { id: number }) {
                     className="aspect-square w-full object-cover"
                     loading="lazy"
                   />
-                  <div className="space-y-0.5 p-2">
+                  <div className="space-y-1.5 p-2">
                     <p className="truncate text-xs font-extrabold text-[#241C20]">{s.name}</p>
                     <p className="text-[11px] font-bold text-[#087A36]">
                       {formatBeautyPrice(s.price, s.currency)} · {s.durationMinutes} min
                     </p>
-                    <span className="inline-flex text-[11px] font-bold text-[#087A36]">
-                      {t("beauty.book", { defaultValue: "Book" })} →
-                    </span>
+                    <div className="flex flex-col gap-1.5">
+                      <button
+                        type="button"
+                        data-testid={`beauty-model-message-${s.id}`}
+                        className="inline-flex min-h-8 w-full items-center justify-center rounded-full border border-[#087A36] bg-white text-[11px] font-bold text-[#087A36]"
+                        onClick={() => void onMessage(s.id)}
+                        disabled={busy === "msg"}
+                      >
+                        {t("beauty.message", { defaultValue: "Message" })}
+                      </button>
+                      <Link
+                        href={`/beauty/book/${biz.id}?serviceId=${s.id}`}
+                        className="inline-flex min-h-8 w-full items-center justify-center rounded-full bg-[#087A36] text-[11px] font-bold text-white"
+                      >
+                        {t("beauty.book", { defaultValue: "Book" })}
+                      </Link>
+                    </div>
                   </div>
-                </Link>
+                </div>
               ))}
             </div>
           )}

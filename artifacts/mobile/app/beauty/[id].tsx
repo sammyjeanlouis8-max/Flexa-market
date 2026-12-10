@@ -81,6 +81,8 @@ export default function BeautyBusinessProfileScreen() {
   const [search, setSearch] = useState("");
   const [favorited, setFavorited] = useState(false);
   const [coverIndex, setCoverIndex] = useState(0);
+  /** Selected model/service — Message injects this into the beauty chat card. */
+  const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     if (!Number.isFinite(businessId)) return;
@@ -175,7 +177,12 @@ export default function BeautyBusinessProfileScreen() {
     [row?.services],
   );
 
+  function selectService(service: BeautyService) {
+    setSelectedServiceId(service.id);
+  }
+
   function bookService(service?: BeautyService) {
+    if (service) setSelectedServiceId(service.id);
     router.push({
       pathname: "/beauty/book",
       params: {
@@ -311,14 +318,28 @@ export default function BeautyBusinessProfileScreen() {
       setError(t("beauty_cannotMessageSelf") || "You cannot message your own business.");
       return;
     }
+    const resolvedServiceId =
+      serviceId != null && Number.isFinite(serviceId) && serviceId > 0
+        ? serviceId
+        : selectedServiceId != null && selectedServiceId > 0
+          ? selectedServiceId
+          : undefined;
+    if (resolvedServiceId) setSelectedServiceId(resolvedServiceId);
     setBusy("msg");
     setError(null);
     try {
       await saveBeautyNavContext(
-        { path: `/beauty/${businessId}`, businessId, serviceId },
+        {
+          path: `/beauty/${businessId}`,
+          businessId,
+          serviceId: resolvedServiceId,
+        },
         { markChatReturn: true },
       );
-      const conv = await startBeautyConversation({ businessId, serviceId }, { token });
+      const conv = await startBeautyConversation(
+        { businessId, serviceId: resolvedServiceId },
+        { token },
+      );
       router.push(`/chat/${conv.id}` as any);
     } catch (e: any) {
       setError(e?.message || t("beauty_messageFailed") || "Could not start conversation.");
@@ -448,7 +469,12 @@ export default function BeautyBusinessProfileScreen() {
                     </Pressable>
                   ) : null}
                   {!isOwner ? (
-                    <Pressable style={styles.actionPill} disabled={busy === "msg"} onPress={() => void onMessage()}>
+                    <Pressable
+                      style={styles.actionPill}
+                      disabled={busy === "msg"}
+                      onPress={() => void onMessage()}
+                      testID="beauty-message-business"
+                    >
                       {busy === "msg" ? (
                         <ActivityIndicator color={GREEN} size="small" />
                       ) : (
@@ -542,8 +568,15 @@ export default function BeautyBusinessProfileScreen() {
                       <Text style={styles.muted}>{t("beauty_noServices")}</Text>
                     ) : (
                       filteredServices.map((svc) => (
-                        <View key={svc.id} style={styles.serviceCard}>
-                          <Pressable onPress={() => bookService(svc)}>
+                        <View
+                          key={svc.id}
+                          style={[
+                            styles.serviceCard,
+                            selectedServiceId === svc.id && styles.serviceCardSelected,
+                          ]}
+                          testID={`beauty-service-${svc.id}`}
+                        >
+                          <Pressable onPress={() => selectService(svc)}>
                             {svc.imageUrl ? (
                               <Image source={{ uri: svc.imageUrl }} style={styles.svcImg} />
                             ) : (
@@ -552,7 +585,7 @@ export default function BeautyBusinessProfileScreen() {
                               </View>
                             )}
                           </Pressable>
-                          <Pressable style={{ flex: 1, gap: 3 }} onPress={() => bookService(svc)}>
+                          <Pressable style={{ flex: 1, gap: 3 }} onPress={() => selectService(svc)}>
                             <Text style={styles.svcName} numberOfLines={2}>{svc.name}</Text>
                             {svc.description ? (
                               <Text style={styles.svcDesc} numberOfLines={2}>{svc.description}</Text>
@@ -566,6 +599,15 @@ export default function BeautyBusinessProfileScreen() {
                             <Text style={styles.price}>
                               {formatBeautyMoney(svc.price, svc.currency)}
                             </Text>
+                            <Pressable
+                              style={styles.messageBtnSmall}
+                              onPress={() => void onMessage(svc.id)}
+                              testID={`beauty-service-message-${svc.id}`}
+                            >
+                              <Text style={styles.messageBtnSmallText}>
+                                {t("beauty_message") || "Message"}
+                              </Text>
+                            </Pressable>
                             <Pressable style={styles.bookBtn} onPress={() => bookService(svc)}>
                               <Text style={styles.bookBtnText}>{t("beauty_book") || "Book"}</Text>
                             </Pressable>
@@ -584,33 +626,55 @@ export default function BeautyBusinessProfileScreen() {
                   ) : (
                     <View style={styles.portfolioGrid} testID="beauty-models-grid">
                       {models.map((svc) => (
-                        <Pressable
+                        <View
                           key={svc.id}
+                          style={[
+                            styles.modelCard,
+                            selectedServiceId === svc.id && styles.modelCardSelected,
+                          ]}
                           testID={`beauty-model-${svc.id}`}
-                          style={styles.modelCard}
-                          onPress={() => bookService(svc)}
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            t("beauty_bookFromPhoto") || `Book ${svc.name}`
-                          }
                         >
-                          {svc.imageUrl ? (
-                            <Image source={{ uri: svc.imageUrl }} style={styles.modelImg} />
-                          ) : (
-                            <View style={[styles.modelImg, styles.heroPlaceholder]} />
-                          )}
-                          <Text style={styles.modelName} numberOfLines={2}>
-                            {svc.name}
-                          </Text>
-                          <Text style={styles.modelMeta}>
-                            {formatBeautyMoney(svc.price, svc.currency)} · {svc.durationMinutes} min
-                          </Text>
-                          <View style={styles.modelBookPill}>
-                            <Text style={styles.modelBookText}>
-                              {t("beauty_book") || "Book"}
+                          <Pressable
+                            onPress={() => selectService(svc)}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: selectedServiceId === svc.id }}
+                            accessibilityLabel={
+                              t("beauty_selectModel") || `Select ${svc.name}`
+                            }
+                          >
+                            {svc.imageUrl ? (
+                              <Image source={{ uri: svc.imageUrl }} style={styles.modelImg} />
+                            ) : (
+                              <View style={[styles.modelImg, styles.heroPlaceholder]} />
+                            )}
+                            <Text style={styles.modelName} numberOfLines={2}>
+                              {svc.name}
                             </Text>
+                            <Text style={styles.modelMeta}>
+                              {formatBeautyMoney(svc.price, svc.currency)} · {svc.durationMinutes} min
+                            </Text>
+                          </Pressable>
+                          <View style={styles.modelActions}>
+                            <Pressable
+                              style={styles.modelMsgPill}
+                              onPress={() => void onMessage(svc.id)}
+                              testID={`beauty-model-message-${svc.id}`}
+                            >
+                              <Text style={styles.modelMsgText}>
+                                {t("beauty_message") || "Message"}
+                              </Text>
+                            </Pressable>
+                            <Pressable
+                              style={styles.modelBookPill}
+                              onPress={() => bookService(svc)}
+                              testID={`beauty-model-book-${svc.id}`}
+                            >
+                              <Text style={styles.modelBookText}>
+                                {t("beauty_book") || "Book"}
+                              </Text>
+                            </Pressable>
                           </View>
-                        </Pressable>
+                        </View>
                       ))}
                     </View>
                   )
@@ -908,11 +972,27 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 9,
   },
+  serviceCardSelected: {
+    borderColor: GREEN,
+    backgroundColor: LIGHT_GREEN,
+  },
   svcImg: { width: 78, height: 84, borderRadius: 10 },
   svcName: { fontSize: 15, fontWeight: "800", color: DARK },
   svcDesc: { fontSize: 12, color: MUTED, lineHeight: 16 },
   muted: { fontSize: 12, color: MUTED },
   price: { fontSize: 15, fontWeight: "800", color: GREEN },
+  messageBtnSmall: {
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: GREEN,
+    minHeight: 34,
+    minWidth: 68,
+    borderRadius: 17,
+    paddingHorizontal: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  messageBtnSmallText: { color: GREEN, fontWeight: "700", fontSize: 12 },
   bookBtn: {
     backgroundColor: GREEN,
     minHeight: 40,
@@ -935,6 +1015,10 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     paddingBottom: 10,
   },
+  modelCardSelected: {
+    borderColor: GREEN,
+    backgroundColor: LIGHT_GREEN,
+  },
   modelImg: { width: "100%", height: 140, backgroundColor: BORDER },
   modelName: {
     fontSize: 13,
@@ -949,9 +1033,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     marginTop: 2,
   },
-  modelBookPill: {
+  modelActions: {
     marginTop: 8,
     marginHorizontal: 10,
+    gap: 6,
+  },
+  modelMsgPill: {
+    minHeight: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: GREEN,
+    backgroundColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modelMsgText: { color: GREEN, fontWeight: "800", fontSize: 12 },
+  modelBookPill: {
     minHeight: 34,
     borderRadius: 17,
     backgroundColor: GREEN,

@@ -52,6 +52,8 @@ import {
   type ChatMessage,
   type Conversation,
 } from "@/lib/chatApi";
+import { startBeautyConversation } from "@/lib/beautyApi";
+import { readBeautyNavContext } from "@/lib/beautyNavContext";
 import { blockUser, reportContent } from "@/lib/engagementApi";
 import {
   emitStopTyping,
@@ -293,10 +295,55 @@ export default function ChatThreadScreen() {
     }, 1200);
   };
 
+  const beautyCardSeedAttempted = useRef(false);
+
+  /** If buyer selected a beauty model before opening chat, seed its card before text. */
+  const ensureBeautySelectedModelCard = useCallback(async () => {
+    if (!token || !Number.isFinite(convId)) return;
+    const type = String(meta?.conversationType || "").toLowerCase();
+    const businessId = Number(meta?.beautyBusinessId);
+    if (type !== "beauty" || !Number.isFinite(businessId) || businessId <= 0) return;
+    const already = (messages ?? []).some(
+      (m) => String(m.messageType || "").toLowerCase() === "beauty_card",
+    );
+    if (already) {
+      beautyCardSeedAttempted.current = true;
+      return;
+    }
+    if (beautyCardSeedAttempted.current) return;
+    beautyCardSeedAttempted.current = true;
+    const ctx = await readBeautyNavContext();
+    const serviceId = Number(ctx?.serviceId);
+    if (
+      !ctx
+      || Number(ctx.businessId) !== businessId
+      || !Number.isFinite(serviceId)
+      || serviceId <= 0
+    ) {
+      return;
+    }
+    try {
+      await startBeautyConversation({ businessId, serviceId }, { token });
+      await loadMessages("silent");
+    } catch {
+      /* non-blocking — text send still proceeds */
+    }
+  }, [token, convId, meta?.conversationType, meta?.beautyBusinessId, messages, loadMessages]);
+
+  useEffect(() => {
+    beautyCardSeedAttempted.current = false;
+  }, [convId]);
+
+  useEffect(() => {
+    if (!meta || messages == null) return;
+    void ensureBeautySelectedModelCard();
+  }, [meta, messages, ensureBeautySelectedModelCard]);
+
   const onSend = async () => {
     if (!token || !user || !Number.isFinite(convId)) return;
     const content = draft.trim();
     if (!content || sending) return;
+    await ensureBeautySelectedModelCard();
     const clientMessageId = `c-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const replyToMessageId = replyTo?.id && replyTo.id > 0 ? replyTo.id : undefined;
     const optimistic: ChatMessage = {

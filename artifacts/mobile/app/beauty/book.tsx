@@ -22,10 +22,12 @@ import {
   fetchBeautyService,
   formatBeautyMoney,
   payBeautyAppointment,
+  startBeautyConversation,
   type BeautyBusiness,
   type BeautyProfessional,
   type BeautyService,
 } from "@/lib/beautyApi";
+import { saveBeautyNavContext } from "@/lib/beautyNavContext";
 import { presentBeautyPayment } from "@/lib/beautyStripePay";
 import { estimateBeautyPayment } from "@/lib/beautyPaymentPolicy";
 import { beautyTheme as T } from "@/lib/beautyTheme";
@@ -103,6 +105,7 @@ export default function BeautyBookScreen() {
     () => services.find((s) => s.id === serviceId) || services[0],
     [services, serviceId],
   );
+  const isOwner = !!user?.id && !!biz?.ownerId && Number(user.id) === Number(biz.ownerId);
 
   const maxDate = addDaysYmd(todayYmd(), BOOKING_HORIZON_DAYS);
   const minDate = todayYmd();
@@ -249,6 +252,35 @@ export default function BeautyBookScreen() {
       }
     } catch (e: any) {
       setError(e?.message || t("beauty_bookFailed"));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function messageSeller() {
+    if (!selectedService || !token || !Number.isFinite(businessId)) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      await saveBeautyNavContext(
+        {
+          path: `/beauty/${businessId}`,
+          businessId,
+          serviceId: selectedService.id,
+        },
+        { markChatReturn: true },
+      );
+      const conv = await startBeautyConversation(
+        {
+          businessId,
+          serviceId: selectedService.id,
+          professionalId: professionalId || undefined,
+        },
+        { token },
+      );
+      router.push(`/chat/${conv.id}` as any);
+    } catch (e: any) {
+      setError(e?.message || t("beauty_messageFailed") || "Could not start conversation.");
     } finally {
       setSubmitting(false);
     }
@@ -717,6 +749,20 @@ export default function BeautyBookScreen() {
             {error ? <Text style={styles.err}>{error}</Text> : null}
             {msg ? <Text style={styles.ok}>{msg}</Text> : null}
 
+            {selectedService && !isOwner ? (
+              <Pressable
+                testID="beauty-book-message-model"
+                disabled={submitting}
+                onPress={() => void messageSeller()}
+                style={[styles.messageSellerBtn, submitting && { opacity: 0.7 }]}
+              >
+                <Feather name="message-circle" size={16} color={FOREST} />
+                <Text style={styles.messageSellerText}>
+                  {t("beauty_messageAboutModel") || t("beauty_message") || "Message about this model"}
+                </Text>
+              </Pressable>
+            ) : null}
+
             {pendingPayApptId ? (
               <Pressable testID="auto-book-0ebb4d61"
                 disabled={submitting}
@@ -768,6 +814,23 @@ export default function BeautyBookScreen() {
 }
 
 const styles = StyleSheet.create({
+  messageSellerBtn: {
+    minHeight: 44,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: FOREST,
+    backgroundColor: MINT,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginBottom: 10,
+  },
+  messageSellerText: {
+    color: FOREST,
+    fontWeight: "800",
+    fontSize: 14,
+  },
   hero: {
     marginBottom: 12,
     paddingHorizontal: 16,

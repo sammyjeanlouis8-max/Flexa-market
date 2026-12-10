@@ -58,17 +58,36 @@ const OWNER_LINKS = [
   { path: "food-safety", title: "Food safety", icon: "medkit-outline" as const, body: "Safety quiz & acknowledgment" },
 ] as const;
 
+function identityStepState(r: Restaurant): {
+  ok: boolean;
+  pending: boolean;
+  label: string;
+} {
+  const status = String(r.identityStatus || "").toLowerCase();
+  // Owner progress: submitted docs count as done; Super Admin still verifies before public publish.
+  if (status === "verified") {
+    return { ok: true, pending: false, label: "Identity verified" };
+  }
+  if (status === "pending_review" || status === "under_review" || status === "processing") {
+    return { ok: true, pending: true, label: "Identity under review" };
+  }
+  if (status === "rejected") {
+    return { ok: false, pending: false, label: "Identity rejected — resubmit" };
+  }
+  return { ok: false, pending: false, label: "Identity verified" };
+}
+
 function publishChecklist(r: Restaurant) {
   const hasImage = !!(r.logoUrl || r.coverUrl);
   const hasPhone = phoneOk(r.phone) || phoneOk(r.whatsapp);
-  const identityOk = String(r.identityStatus || "").toLowerCase() === "verified";
+  const identity = identityStepState(r);
   const safetyOk = !!r.foodSafetyCompleted;
   return [
-    { key: "image", ok: hasImage, label: "Logo or cover photo" },
-    { key: "phone", ok: hasPhone, label: "Valid business phone" },
-    { key: "identity", ok: identityOk, label: "Identity verified" },
-    { key: "safety", ok: safetyOk, label: "Food safety completed" },
-    { key: "profile", ok: !!(r.name && r.city && r.country), label: "Complete profile" },
+    { key: "image", ok: hasImage, label: "Logo or cover photo", pending: false },
+    { key: "phone", ok: hasPhone, label: "Valid business phone", pending: false },
+    { key: "identity", ok: identity.ok, label: identity.label, pending: identity.pending },
+    { key: "safety", ok: safetyOk, label: "Food safety completed", pending: false },
+    { key: "profile", ok: !!(r.name && r.city && r.country), label: "Complete profile", pending: false },
   ];
 }
 
@@ -460,11 +479,19 @@ export default function RestaurantOwnerScreen() {
                       label={isPublished ? "Published" : isSubmitted ? "Under review" : active.status}
                     />
                     <StatusBadge
-                      active={String(active.identityStatus).toLowerCase() === "verified"}
+                      active={
+                        ["verified", "pending_review", "under_review", "processing"].includes(
+                          String(active.identityStatus).toLowerCase(),
+                        )
+                      }
                       label={
                         String(active.identityStatus).toLowerCase() === "verified"
                           ? t("restaurant_identityVerified") || "ID verified"
-                          : t("restaurant_identityUnverified") || "ID unverified"
+                          : ["pending_review", "under_review", "processing"].includes(
+                                String(active.identityStatus).toLowerCase(),
+                              )
+                            ? t("restaurant_identityUnderReview") || "ID under review"
+                            : t("restaurant_identityUnverified") || "ID unverified"
                       }
                     />
                   </View>
@@ -689,11 +716,23 @@ export default function RestaurantOwnerScreen() {
                 {checklist.map((c) => (
                   <View key={c.key} style={styles.checkRow}>
                     <Ionicons
-                      name={c.ok ? "checkmark-circle" : "ellipse-outline"}
+                      name={
+                        c.pending
+                          ? "time-outline"
+                          : c.ok
+                            ? "checkmark-circle"
+                            : "ellipse-outline"
+                      }
                       size={18}
                       color={c.ok ? C.primary : C.muted}
                     />
-                    <Text style={[styles.checkText, !c.ok && { color: C.muted }]}>{c.label}</Text>
+                    <Text style={[styles.checkText, !c.ok && { color: C.muted }]}>
+                      {c.key === "identity" && c.pending
+                        ? t("restaurant_identityUnderReview") || c.label
+                        : c.key === "identity" && !c.ok && String(active.identityStatus).toLowerCase() === "rejected"
+                          ? t("restaurant_identityRejectedResubmit") || c.label
+                          : c.label}
+                    </Text>
                     {!c.ok && (c.key === "identity" || c.key === "safety") ? (
                       <Pressable
                         onPress={() => {

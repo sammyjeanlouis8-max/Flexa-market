@@ -25,8 +25,10 @@ test("promo videos feed is full-bleed TikTok layout", () => {
   assert.match(src, /StatusBar/);
   assert.match(src, /translucent/);
   assert.match(src, /styles\.tabsCenter/);
+  assert.match(src, /styles\.tabUnderline/);
   assert.equal(/styles\.brandTitle/.test(src), false);
   assert.equal(/styles\.brandRow/.test(src), false);
+  assert.equal(/styles\.tabActive/.test(src), false);
   assert.match(src, /chromeTop:[\s\S]*?backgroundColor:\s*"transparent"/);
   // No bulky dual CTA chrome
   assert.equal(/styles\.ctaRow/.test(src), false);

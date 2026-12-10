@@ -881,8 +881,8 @@ export default function VideosScreen() {
         )}
       </View>
 
-      {/* Overlay chrome — TikTok: video under status bar, tabs only (no white title block) */}
-      <View pointerEvents="box-none" style={[styles.chromeTop, { paddingTop: Math.max(insets.top, 8) }]}>
+      {/* Overlay chrome — TikTok Shop: video edge-to-edge under status bar (no white header) */}
+      <View pointerEvents="box-none" style={[styles.chromeTop, { paddingTop: insets.top }]}>
         <View style={styles.tabRow}>
           <Pressable
             onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
@@ -899,10 +899,11 @@ export default function VideosScreen() {
                 <Pressable
                   key={item.id}
                   onPress={() => setTab(item.id)}
-                  style={[styles.tab, active && styles.tabActive]}
+                  style={styles.tab}
                   testID={`promo-tab-${item.id}`}
                 >
                   <Text style={[styles.tabText, active && styles.tabTextActive]}>{item.label}</Text>
+                  {active ? <View style={styles.tabUnderline} /> : <View style={styles.tabUnderlineSpacer} />}
                 </Pressable>
               );
             })}
@@ -1074,34 +1075,48 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 4,
-    paddingBottom: 4,
+    paddingHorizontal: 2,
+    paddingBottom: 2,
     backgroundColor: "transparent",
   },
   tabsCenter: {
     flex: 1,
     flexDirection: "row",
     justifyContent: "center",
-    alignItems: "center",
-    gap: 4,
+    alignItems: "flex-end",
+    gap: 14,
   },
   tab: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    minHeight: 30,
+    alignItems: "center",
     justifyContent: "center",
+    paddingHorizontal: 2,
+    minHeight: 28,
   },
-  tabActive: { backgroundColor: colors.flexaGreen },
   tabText: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "700",
-    color: "rgba(255,255,255,0.88)",
-    textShadowColor: "rgba(0,0,0,0.65)",
+    color: "rgba(255,255,255,0.72)",
+    textShadowColor: "rgba(0,0,0,0.7)",
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
   },
-  tabTextActive: { color: "#FFFFFF", textShadowRadius: 0 },
+  tabTextActive: {
+    color: "#FFFFFF",
+    fontWeight: "800",
+    textShadowRadius: 0,
+  },
+  tabUnderline: {
+    marginTop: 4,
+    height: 3,
+    width: "72%",
+    borderRadius: 2,
+    backgroundColor: colors.flexaGreen,
+  },
+  tabUnderlineSpacer: {
+    marginTop: 4,
+    height: 3,
+    width: "72%",
+  },
   center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#000" },
   missing: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#0F172A" },
   missingText: { color: "#fff", fontWeight: "700" },

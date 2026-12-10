@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -8,7 +8,12 @@ import {
   ScrollView,
   StyleSheet,
   ActivityIndicator,
+  Alert,
+  Platform,
 } from "react-native";
+import { CountryPicker } from "@/components/wholesale/CountryPicker";
+import { citiesForCountry } from "@/lib/countries";
+import { warehouseCountryCatalog } from "@/lib/warehouseCountries";
 import { validateWarehouse } from "@/lib/wholesaleWarehouseValidation";
 
 export type WarehouseFormData = {
@@ -23,6 +28,7 @@ export type WarehouseFormData = {
   description: string;
   photos: string[];
   region?: string;
+  postalCode?: string;
   latitude?: string;
   longitude?: string;
 };
@@ -34,9 +40,35 @@ type Props = {
   onSave: (data: WarehouseFormData) => Promise<void>;
   onPick: (type: "logo" | "cover" | "gallery") => Promise<string[]>;
   onCancel: () => void;
+  /** When true, confirm before clearing an existing address after a country change. */
+  confirmCountryChange?: boolean;
   /** Optional country selector replaces the country TextInput. */
   countryField?: (value: string, setCountry: (value: string) => void) => React.ReactNode;
 };
+
+function hasLocationDetails(form: WarehouseFormData): boolean {
+  return Boolean(
+    form.address?.trim() ||
+      form.city?.trim() ||
+      form.region?.trim() ||
+      form.postalCode?.trim() ||
+      form.latitude?.trim() ||
+      form.longitude?.trim(),
+  );
+}
+
+function clearedLocation(previous: WarehouseFormData, country: string): WarehouseFormData {
+  return {
+    ...previous,
+    country,
+    city: "",
+    region: "",
+    postalCode: "",
+    address: "",
+    latitude: "",
+    longitude: "",
+  };
+}
 
 export function WarehouseForm({
   initial,
@@ -45,13 +77,38 @@ export function WarehouseForm({
   onSave,
   onPick,
   onCancel,
+  confirmCountryChange = false,
   countryField,
 }: Props) {
   const [form, setForm] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const supportedCountries = useMemo(() => warehouseCountryCatalog(t), [t]);
+  const cityOptions = useMemo(() => citiesForCountry(form.country), [form.country]);
 
   const fields = ["name", "country", "city", "address", "email", "phone"] as const;
+
+  function applyCountry(country: string) {
+    if (country === form.country) return;
+    const commit = () => setForm((previous) => clearedLocation(previous, country));
+    if (confirmCountryChange && hasLocationDetails(form)) {
+      const title =
+        t("wholesale_confirmCountryChange") || "Change country?";
+      const body =
+        t("wholesale_confirmCountryChangeBody") ||
+        "Changing the country clears the current city, region, and address.";
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        if (window.confirm(`${title}\n\n${body}`)) commit();
+        return;
+      }
+      Alert.alert(title, body, [
+        { text: t("common_cancel") || "Cancel", style: "cancel" },
+        { text: t("common_confirm") || t("common_ok") || "OK", onPress: commit },
+      ]);
+      return;
+    }
+    commit();
+  }
 
   async function selectMedia(type: "logo" | "cover" | "gallery") {
     if (busy) return;
@@ -142,13 +199,91 @@ export function WarehouseForm({
         </Pressable>
 
         {fields.map((field) => {
-          if (field === "country" && countryField) {
+          if (field === "country") {
+            if (countryField) {
+              return (
+                <View key={field} style={styles.field}>
+                  {countryField(form.country, applyCountry)}
+                </View>
+              );
+            }
+            return (
+              <CountryPicker
+                key={field}
+                countries={supportedCountries}
+                value={form.country}
+                orange={orange}
+                t={t}
+                disabled={busy}
+                onChange={applyCountry}
+              />
+            );
+          }
+          if (field === "city") {
             return (
               <View key={field} style={styles.field}>
-                <Text style={styles.label}>{t("wholesale_country") || "Country"} *</Text>
-                {countryField(form.country, (value) =>
-                  setForm((previous) => ({ ...previous, country: value })),
-                )}
+                <Text style={styles.label}>
+                  {t("wholesale_city") || "City"} *
+                </Text>
+                <TextInput
+                  editable={!busy}
+                  style={styles.input}
+                  value={form.city}
+                  onChangeText={(value) =>
+                    setForm((previous) => ({
+                      ...previous,
+                      city: value,
+                    }))
+                  }
+                  testID="wholesale-warehouse-city"
+                />
+                {cityOptions.length > 0 ? (
+                  <View style={styles.cityWrap}>
+                    {cityOptions.map((city) => {
+                      const active = form.city === city;
+                      return (
+                        <Pressable
+                          key={city}
+                          disabled={busy}
+                          onPress={() =>
+                            setForm((previous) => ({ ...previous, city }))
+                          }
+                          style={[styles.cityChip, active && { backgroundColor: orange }]}
+                        >
+                          <Text style={[styles.cityChipText, active && { color: "#FFFFFF" }]}>
+                            {city}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : null}
+                <Text style={styles.label}>{t("wholesale_region") || "Region / state"}</Text>
+                <TextInput
+                  editable={!busy}
+                  style={styles.input}
+                  value={form.region || ""}
+                  onChangeText={(region) =>
+                    setForm((previous) => ({
+                      ...previous,
+                      region,
+                    }))
+                  }
+                  testID="wholesale-warehouse-region"
+                />
+                <Text style={styles.label}>{t("wholesale_postalCode") || "Postal code"}</Text>
+                <TextInput
+                  editable={!busy}
+                  style={styles.input}
+                  value={form.postalCode || ""}
+                  onChangeText={(postalCode) =>
+                    setForm((previous) => ({
+                      ...previous,
+                      postalCode,
+                    }))
+                  }
+                  testID="wholesale-warehouse-postal"
+                />
               </View>
             );
           }
@@ -298,6 +433,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#222222",
   },
+  cityWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8, marginBottom: 10 },
+  cityChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: "#F3F3F3",
+  },
+  cityChipText: { fontSize: 12, fontWeight: "600", color: "#333333" },
   gallery: {
     flexDirection: "row",
     flexWrap: "wrap",

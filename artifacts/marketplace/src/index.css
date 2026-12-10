@@ -35,6 +35,27 @@
   overflow: hidden;
 }
 
+/* Desktop: 3× full-width 3:4 cells become billboard-tall — cap tile width. */
+@media (min-width: 768px) {
+  .fm-promo-single-row {
+    grid-template-columns: repeat(3, minmax(0, 168px));
+    justify-content: start;
+    gap: 8px;
+  }
+
+  .fm-promo-single-row a,
+  .fm-promo-single-row .fm-home-card {
+    border-radius: 10px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .fm-promo-single-row {
+    grid-template-columns: repeat(3, minmax(0, 196px));
+    gap: 10px;
+  }
+}
+
 /* Premium home product grid — image + price only (Alibaba density) */
 .fm-home-grid {
   display: grid;
@@ -123,13 +144,37 @@
 
 @media (min-width: 768px) {
   .fm-home-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+    padding: 6px;
+    background: transparent;
+  }
+
+  .fm-home-card {
+    border-radius: 10px;
+  }
+
+  .fm-home-image {
+    /* Keep portrait feel without towering over the desktop viewport */
+    aspect-ratio: 1 / 1;
+  }
+
+  .fm-home-price {
+    font-size: 14px;
+    line-height: 18px;
+    padding: 8px 8px 10px;
   }
 }
 
 @media (min-width: 1200px) {
   .fm-home-grid {
     grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1440px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
   }
 }
 

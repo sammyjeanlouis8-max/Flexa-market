@@ -18,6 +18,10 @@ const mobileVideosApiSrc = readFileSync(
   join(here, "../../../mobile/lib/videosApi.ts"),
   "utf8",
 );
+const homeCss = readFileSync(
+  join(here, "../../../marketplace/src/index.css"),
+  "utf8",
+);
 
 describe("home personalized promo video rotation", () => {
   it("scopes home placement to max 3 videos with budget-aware soft pacing", () => {
@@ -50,6 +54,15 @@ describe("home personalized promo video rotation", () => {
     expect(homeSrc).toMatch(/if \(loading\) return null/);
     expect(homeSrc).toMatch(/cards\.length \+ fillers\.length === 0/);
     expect(homeSrc).not.toMatch(/videoIds\.has/);
+  });
+
+  it("caps promo strip and home cards on desktop so tiles stay compact", () => {
+    expect(homeCss).toMatch(/\.fm-promo-single-row/);
+    expect(homeCss).toMatch(/minmax\(0, 168px\)/);
+    expect(homeCss).toMatch(/minmax\(0, 196px\)/);
+    expect(homeCss).toMatch(
+      /@media \(min-width: 768px\)[\s\S]*\.fm-home-image[\s\S]*aspect-ratio: 1 \/ 1/,
+    );
   });
 
   it("native home requests placement=home and fills empty cells", () => {

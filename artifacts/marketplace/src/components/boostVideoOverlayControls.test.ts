@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 const here = dirname(fileURLToPath(import.meta.url));
 const overlaySrc = readFileSync(join(here, "BoostVideoOverlay.tsx"), "utf8");
 const homeSrc = readFileSync(join(here, "../pages/Home.tsx"), "utf8");
+const homeCss = readFileSync(join(here, "../index.css"), "utf8");
 
 describe("BoostVideoOverlay in-frame controls contract", () => {
   it("anchors Message + Skip inside the player frame and drops the bottom banner", () => {
@@ -63,5 +64,12 @@ describe("Home promo strip contract", () => {
     const featuredIdx = homeSrc.indexOf("FEATURED PRODUCTS");
     expect(featuredIdx).toBeGreaterThan(-1);
     expect(homeSrc.slice(featuredIdx)).not.toMatch(/VideoPromoSection/);
+  });
+
+  it("caps promo strip tile width on desktop so cards are not billboard-tall", () => {
+    expect(homeCss).toMatch(/\.fm-promo-single-row/);
+    expect(homeCss).toMatch(/minmax\(0, 168px\)/);
+    expect(homeCss).toMatch(/minmax\(0, 196px\)/);
+    expect(homeCss).toMatch(/@media \(min-width: 768px\)[\s\S]*\.fm-home-image[\s\S]*aspect-ratio: 1 \/ 1/);
   });
 });

@@ -33,6 +33,7 @@ import {
   resolveAutopartsFulfillmentMode,
 } from "../lib/autopartsStripe";
 import { optionalAuth, requireAuth, requireNotRestricted, requireSuperAdmin, hasRole } from "../middlewares/auth";
+import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
 import { requireSellerModule } from "../middlewares/sellerModules";
 import {
   AUTOPARTS_PUBLIC_LAUNCH,
@@ -861,10 +862,23 @@ router.post("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestri
 
   const body = req.body || {};
   const name = String(body.name || "").trim().slice(0, 120);
-  const country = normalizeCountry(body.country || req.user?.country);
+  const accountCountry = normalizeCountry(req.user?.country);
+  const requestedCountry = body.country != null ? normalizeCountry(body.country) : accountCountry;
+  if (requestedCountry && accountCountry && requestedCountry.toLowerCase() !== accountCountry.toLowerCase()) {
+    res.status(403).json({ error: "Auto Parts stores must use the authenticated account country" });
+    return;
+  }
+  const country = accountCountry || requestedCountry;
   const city = String(body.city || "").trim().slice(0, 80);
+  const phone = body.phone ? String(body.phone).trim().slice(0, 40) : "";
+  const email = body.email ? String(body.email).trim().slice(0, 120) : "";
+  const streetAddress = String(body.streetAddress || body.address || "").trim().slice(0, 240);
   if (name.length < 2 || !country || !city) {
     res.status(400).json({ error: "name, country, and city are required" });
+    return;
+  }
+  if (!phone || !email || streetAddress.length < 5) {
+    res.status(400).json({ error: "Store name, account country, business address, phone, and email are required" });
     return;
   }
 
@@ -907,13 +921,13 @@ router.post("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestri
       businessType: sanitizeBusinessType(body.businessType, "parts_shop"),
       legalName: body.legalName ? String(body.legalName).slice(0, 200) : null,
       taxId: body.taxId ? String(body.taxId).slice(0, 80) : null,
-      phone: body.phone ? String(body.phone).slice(0, 40) : null,
-      email: body.email ? String(body.email).slice(0, 120) : null,
+      phone,
+      email,
       whatsapp: body.whatsapp ? String(body.whatsapp).slice(0, 40) : null,
       country,
       region: body.region ? String(body.region).slice(0, 80) : null,
       city,
-      streetAddress: String(body.streetAddress || body.address || "").slice(0, 240),
+      streetAddress,
       postalCode: body.postalCode ? String(body.postalCode).slice(0, 30) : null,
       latitude: body.latitude != null ? Number(body.latitude) : null,
       longitude: body.longitude != null ? Number(body.longitude) : null,
@@ -986,7 +1000,15 @@ router.patch("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestr
   if (body.phone != null) patch.phone = String(body.phone).slice(0, 40);
   if (body.email != null) patch.email = String(body.email).slice(0, 120);
   if (body.whatsapp != null) patch.whatsapp = String(body.whatsapp).slice(0, 40);
-  if (body.country != null) patch.country = normalizeCountry(body.country);
+  if (body.country != null) {
+    const accountCountry = normalizeCountry(req.user?.country);
+    const nextCountry = normalizeCountry(body.country);
+    if (accountCountry && nextCountry && nextCountry.toLowerCase() !== accountCountry.toLowerCase()) {
+      res.status(403).json({ error: "Auto Parts store country cannot be changed away from the account country" });
+      return;
+    }
+    patch.country = accountCountry || nextCountry;
+  }
   if (body.region != null) patch.region = String(body.region).slice(0, 80);
   if (body.city != null) patch.city = String(body.city).trim().slice(0, 80);
   if (body.streetAddress != null || body.address != null) {
@@ -1135,6 +1157,20 @@ router.post("/autoparts/stores/:id/submit", requireAutopartsAuthAccess, requireN
     res.status(400).json({ error: "Business phone and email are required before submit" });
     return;
   }
+  if (!String(store.streetAddress || "").trim()) {
+    res.status(400).json({ error: "Complete business address is required before submit" });
+    return;
+  }
+  const accountCountry = normalizeCountry(req.user?.country);
+  if (accountCountry && store.country && accountCountry.toLowerCase() !== String(store.country).toLowerCase()) {
+    res.status(403).json({ error: "Auto Parts stores must stay in the authenticated account country" });
+    return;
+  }
+  const identity = await userHasVerifiedIdentity(req.userId!);
+  if (!identity.ok) {
+    res.status(403).json({ error: "IDENTITY_REQUIRED", message: "Verified identity is required before store submission" });
+    return;
+  }
   if (!Array.isArray(store.specialties) || store.specialties.length === 0) {
     res.status(400).json({ error: "Select at least one automotive specialty before submit" });
     return;
@@ -1226,12 +1262,25 @@ router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRest
   const requestedCurrency = String(body.currency || currencyForAutopartsCountry(store.country) || "USD")
     .toUpperCase()
     .slice(0, 8);
-  const currency = allowed.includes(requestedCurrency) ? requestedCurrency : allowed[0];
+  if (body.currency != null && !allowed.includes(requestedCurrency)) {
+    res.status(400).json({ error: "Unsupported currency", allowed });
+    return;
+  }
+  const currency = body.currency != null ? requestedCurrency : (allowed.includes(requestedCurrency) ? requestedCurrency : "USD");
   const priceMinor =
     body.priceMinor != null
       ? Math.round(Number(body.priceMinor))
       : toMinorUnits(Number(body.price ?? 0), currency);
+  if (!Number.isFinite(priceMinor) || priceMinor < 0) {
+    res.status(400).json({ error: "Invalid price" });
+    return;
+  }
   const quantityRaw = body.quantity ?? body.stockQuantity ?? body.stockQty ?? 0;
+  const quantityNum = Number(quantityRaw);
+  if (!Number.isFinite(quantityNum) || quantityNum < 0 || !Number.isInteger(quantityNum)) {
+    res.status(400).json({ error: "Invalid stock quantity" });
+    return;
+  }
   const oemRaw = body.oem ?? body.oemNumber ?? null;
   const photos = Array.isArray(body.photos) ? body.photos.map(String).filter(Boolean).slice(0, 20) : [];
 
@@ -1247,7 +1296,7 @@ router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRest
       categoryId: body.categoryId ? Number(body.categoryId) : null,
       priceMinor: Math.max(0, priceMinor),
       currency,
-      quantity: Math.max(0, Math.round(Number(quantityRaw))),
+      quantity: quantityNum,
       condition,
       warranty: body.warranty ? String(body.warranty).slice(0, 240) : null,
       photos,
@@ -1277,6 +1326,40 @@ router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRest
   }
 
   res.status(201).json({ listing: shapeListing(listing) });
+});
+
+router.delete("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const [listing] = await db
+    .select()
+    .from(autopartsListingsTable)
+    .where(eq(autopartsListingsTable.id, id))
+    .limit(1);
+  if (!listing) {
+    res.status(404).json({ error: "Listing not found" });
+    return;
+  }
+  const store = await assertStoreOwner(listing.storeId, req.userId!);
+  if (!store) {
+    res.status(403).json({ error: "Not authorized for this listing" });
+    return;
+  }
+  const [order] = await db
+    .select({ id: autopartsOrdersTable.id })
+    .from(autopartsOrdersTable)
+    .where(eq(autopartsOrdersTable.listingId, listing.id))
+    .limit(1);
+  if (order) {
+    await db
+      .update(autopartsListingsTable)
+      .set({ status: "unpublished", updatedAt: new Date() })
+      .where(eq(autopartsListingsTable.id, listing.id));
+    res.status(409).json({ error: "Listing has orders and was hidden instead of deleted", deletedId: null });
+    return;
+  }
+  await db.delete(autopartsReviewsTable).where(eq(autopartsReviewsTable.listingId, listing.id));
+  await db.delete(autopartsListingsTable).where(eq(autopartsListingsTable.id, listing.id));
+  res.json({ ok: true, deletedId: listing.id });
 });
 
 router.patch("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
@@ -1320,13 +1403,26 @@ router.patch("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireNo
   if (body.offersDelivery != null) patch.offersDelivery = Boolean(body.offersDelivery);
   if (body.offersPickup != null) patch.offersPickup = Boolean(body.offersPickup);
   if (body.quantity != null || body.stockQuantity != null || body.stockQty != null) {
-    patch.quantity = Math.max(0, Math.round(Number(body.quantity ?? body.stockQuantity ?? body.stockQty)));
+    const quantityNum = Number(body.quantity ?? body.stockQuantity ?? body.stockQty);
+    if (!Number.isFinite(quantityNum) || quantityNum < 0 || !Number.isInteger(quantityNum)) {
+      res.status(400).json({ error: "Invalid stock quantity" });
+      return;
+    }
+    patch.quantity = quantityNum;
   }
   if (body.priceMinor != null || body.price != null) {
     const allowed = allowedAutopartsCurrencies(store.country);
     const requested = String(body.currency || listing.currency || currencyForAutopartsCountry(store.country) || "USD")
       .toUpperCase();
-    const currency = allowed.includes(requested) ? requested : allowed[0];
+    if (body.currency != null && !allowed.includes(requested)) {
+      res.status(400).json({ error: "Unsupported currency", allowed });
+      return;
+    }
+    const currency = allowed.includes(requested) ? requested : listing.currency;
+    if (body.price != null && (!Number.isFinite(Number(body.price)) || Number(body.price) < 0)) {
+      res.status(400).json({ error: "Invalid price" });
+      return;
+    }
     patch.currency = currency;
     patch.priceMinor =
       body.priceMinor != null

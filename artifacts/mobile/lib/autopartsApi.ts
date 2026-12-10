@@ -439,6 +439,60 @@ export async function publishAutopartsListing(id: number | string, opts: AuthOpt
 }
 
 
+export async function searchAutopartsStoreAddresses(
+  query: string,
+  country: string,
+  opts: AuthOpts = {},
+): Promise<Array<{ id: string; label: string; country: string }>> {
+  const qs = new URLSearchParams({ q: query, country });
+  const res = await fetch(`${getApiBase()}/wholesale/warehouses/address-search?${qs}`, {
+    headers: {
+      Accept: "application/json",
+      ...(opts.token ? { Authorization: `Bearer ${opts.token}` } : {}),
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) return [];
+  return Array.isArray(data.results) ? data.results.slice(0, 5) : [];
+}
+
+export async function resolveAutopartsStoreAddress(
+  id: string,
+  country: string,
+  opts: AuthOpts = {},
+): Promise<{
+  address?: string;
+  postalCode?: string;
+  city?: string;
+  region?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+} | null> {
+  const qs = new URLSearchParams({ id, country });
+  const res = await fetch(`${getApiBase()}/wholesale/warehouses/address-resolve?${qs}`, {
+    headers: {
+      Accept: "application/json",
+      ...(opts.token ? { Authorization: `Bearer ${opts.token}` } : {}),
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) return null;
+  return data.details ?? null;
+}
+
+export async function deleteAutopartsListing(id: number | string, opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/listings/me/${id}`, {
+    method: "DELETE",
+    headers: {
+      Accept: "application/json",
+      ...(opts.token ? { Authorization: `Bearer ${opts.token}` } : {}),
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not delete listing");
+  return data;
+}
+
 export async function unpublishAutopartsListing(id: number | string, opts: AuthOpts = {}) {
   return updateAutopartsListing(id, { status: "unpublished" }, opts);
 }

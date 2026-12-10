@@ -31,6 +31,7 @@ import {
   type AutopartsStore,
 } from "@/lib/autopartsApi";
 import { uploadLocalFile } from "@/lib/mediaUpload";
+import { captureAutoPartsPhoto, pickAutoPartsPhotos } from "@/lib/autopartsPhotoPicker";
 import { smartScanBarcode, smartScanQr } from "@/lib/smartScanApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 import { CurrencyPriceField } from "@/components/CurrencySelector";
@@ -161,31 +162,21 @@ export default function AutopartsAddProductScreen() {
 
   async function pickImages(fromCamera: boolean) {
     setError(null);
-    if (fromCamera) {
-      const perm = await ImagePicker.requestCameraPermissionsAsync();
-      if (!perm.granted) {
+    let assets: ImagePicker.ImagePickerAsset[] = [];
+    try {
+      assets = fromCamera ? await captureAutoPartsPhoto() : await pickAutoPartsPhotos(true);
+    } catch (e: any) {
+      if (e?.message === "CAMERA_PERMISSION_DENIED") {
         setError(t("autoparts_cameraDenied") || "Camera permission denied.");
         return;
       }
-    } else {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        setError(t("autoparts_photosDenied") || "Photo library permission denied.");
-        return;
-      }
+      setError(e?.message || t("autoparts_photosDenied") || "Photo selection failed.");
+      return;
     }
-    const result = fromCamera
-      ? await ImagePicker.launchCameraAsync({ quality: 0.8, allowsEditing: false })
-      : await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ["images"],
-          quality: 0.8,
-          allowsMultipleSelection: true,
-          selectionLimit: Math.max(1, MAX_PHOTOS - form.photos.length),
-        });
-    if (result.canceled || !result.assets?.length) return;
+    if (!assets.length) return;
 
-    for (let i = 0; i < result.assets.length; i++) {
-      const asset = result.assets[i];
+    for (let i = 0; i < assets.length; i++) {
+      const asset = assets[i];
       if (!asset.uri) continue;
       if (form.photos.length + i >= MAX_PHOTOS) break;
       setUploadPct(0);

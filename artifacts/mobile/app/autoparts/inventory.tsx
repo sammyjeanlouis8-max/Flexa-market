@@ -21,6 +21,7 @@ import {
   formatAutopartsMoney,
   publishAutopartsListing,
   unpublishAutopartsListing,
+  deleteAutopartsListing,
   updateAutopartsListing,
   type AutopartsListing,
 } from "@/lib/autopartsApi";
@@ -219,14 +220,14 @@ export default function AutopartsInventoryScreen() {
                       {
                         key: "delete",
                         onPress: () =>
-                          Alert.alert("Unpublish product?", "Removes it from public search.", [
+                          Alert.alert("Delete product?", "This removes the product from your store.", [
                             { text: "Cancel", style: "cancel" },
                             {
-                              text: "Unpublish",
+                              text: "Delete",
                               style: "destructive",
                               onPress: () =>
                                 void run(item.id, () =>
-                                  unpublishAutopartsListing(item.id, { token }),
+                                  deleteAutopartsListing(item.id, { token }),
                                 ),
                             },
                           ]),

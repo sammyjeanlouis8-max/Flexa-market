@@ -100,6 +100,15 @@ export default function WholesaleSellerWarehousesScreen() {
     }
   };
 
+  const openAddForm = () => {
+    setShowForm(true);
+    setForm((f) => ({
+      ...f,
+      // Prefill sell country from profile so Haiti sellers see Haiti, not a blank field.
+      country: f.country || String(user?.country || "").trim(),
+    }));
+  };
+
   const onSave = async () => {
     if (!token) return;
     if (form.name.trim().length < 2 || !form.country.trim() || !form.city.trim()) {
@@ -141,6 +150,11 @@ export default function WholesaleSellerWarehousesScreen() {
     return T.warn;
   };
 
+  const homeCountry = String(user?.country || "").trim() || "your profile";
+  const noteText = /haiti/i.test(homeCountry)
+    ? `Your home address (${homeCountry}) is not a sellable depot. Add a verified warehouse in Haiti (or another country) to publish products there. Company logo/cover is not a warehouse.`
+    : `Your residential country (${homeCountry}) is not used for selling. Example: live in the US, sell in Haiti after a Haiti warehouse is verified. Company logo/cover is not a warehouse.`;
+
   return (
     <WholesaleGate>
       <WholesaleShell
@@ -157,7 +171,14 @@ export default function WholesaleSellerWarehousesScreen() {
           return false;
         }}
         headerRight={
-          <Pressable style={styles.addBtn} onPress={() => setShowForm((v) => !v)} testID="wholesale-add-warehouse">
+          <Pressable
+            style={styles.addBtn}
+            onPress={() => {
+              if (showForm) setShowForm(false);
+              else openAddForm();
+            }}
+            testID="wholesale-add-warehouse"
+          >
             <Feather name={showForm ? "x" : "plus"} size={14} color={T.forest} />
             <Text style={styles.addBtnText}>{showForm ? "Close" : "Add"}</Text>
           </Pressable>
@@ -165,10 +186,7 @@ export default function WholesaleSellerWarehousesScreen() {
       >
         <View style={styles.note}>
           <Feather name="info" size={14} color={T.forest} />
-          <Text style={styles.noteText}>
-            Your residential country ({user?.country || "profile"}) is not used for selling.
-            Example: live in the US, sell in Haiti after a Haiti warehouse is verified.
-          </Text>
+          <Text style={styles.noteText}>{noteText}</Text>
         </View>
 
         {showForm ? (
@@ -217,15 +235,23 @@ export default function WholesaleSellerWarehousesScreen() {
           <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
         ) : error ? (
           <Text style={styles.error}>{error}</Text>
-        ) : rows.length === 0 ? (
-          <View style={styles.empty}>
+        ) : rows.length === 0 && !showForm ? (
+          <View style={styles.empty} testID="wholesale-warehouses-empty">
             <Feather name="home" size={28} color={T.accent} />
             <Text style={styles.emptyTitle}>No warehouses yet</Text>
             <Text style={styles.emptyBody}>
               Add a depot in each country where you sell. Publish is blocked until that depot is verified.
             </Text>
+            <Pressable
+              style={styles.emptyCta}
+              onPress={openAddForm}
+              testID="wholesale-warehouses-empty-add"
+            >
+              <Feather name="plus" size={16} color={T.white} />
+              <Text style={styles.emptyCtaText}>Add warehouse</Text>
+            </Pressable>
           </View>
-        ) : (
+        ) : rows.length === 0 && showForm ? null : (
           <View style={styles.list}>
             {rows.map((w) => (
               <View key={w.id} style={styles.card} testID={`wholesale-warehouse-${w.id}`}>
@@ -392,5 +418,16 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { marginTop: 10, fontSize: 15, fontWeight: "800", color: T.ink },
   emptyBody: { marginTop: 6, fontSize: 13, color: T.muted, textAlign: "center", lineHeight: 18 },
+  emptyCta: {
+    marginTop: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: T.accent,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: 14,
+  },
+  emptyCtaText: { color: T.white, fontWeight: "800", fontSize: 14 },
   error: { color: T.danger, fontWeight: "700", marginTop: 12 },
 });

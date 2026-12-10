@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import assert from "node:assert/strict";
 import {
   allowedCurrenciesForCountry,
   cartTotalsByCurrency,
@@ -6,31 +6,26 @@ import {
   formatCompactAmount,
   localCurrencyForCountry,
   validateSellerCurrency,
-} from "./flexaCurrency";
+} from "./flexaCurrency.ts";
 
-describe("mobile flexaCurrency", () => {
-  it("defaults local currency from publication country", () => {
-    expect(defaultCurrencyForCountry("Haiti")).toBe("HTG");
-    expect(allowedCurrenciesForCountry("Dominican Republic")).toEqual(["DOP", "USD"]);
-    expect(allowedCurrenciesForCountry("USA")).toEqual(["USD"]);
-  });
+assert.equal(defaultCurrencyForCountry("Haiti"), "HTG");
+assert.deepEqual(allowedCurrenciesForCountry("Dominican Republic"), ["DOP", "USD"]);
+assert.deepEqual(allowedCurrenciesForCountry("USA"), ["USD"]);
 
-  it("formats compact amounts for selectors", () => {
-    expect(formatCompactAmount(500, "HTG")).toContain("HTG");
-    expect(formatCompactAmount(15.99, "USD")).toContain("USD");
-  });
+assert.match(formatCompactAmount(500, "HTG"), /HTG/);
+assert.match(formatCompactAmount(15.99, "USD"), /USD/);
 
-  it("keeps cart totals separated by currency", () => {
-    const totals = cartTotalsByCurrency([
-      { price: 10, quantity: 1, currency: "USD" },
-      { price: 100, quantity: 2, currency: "HTG" },
-    ]);
-    expect(totals.map((t) => t.currency).sort()).toEqual(["HTG", "USD"]);
-  });
+const totals = cartTotalsByCurrency([
+  { price: 10, quantity: 1, currency: "USD" },
+  { price: 100, quantity: 2, currency: "HTG" },
+]);
+assert.deepEqual(
+  totals.map((t) => t.currency).sort(),
+  ["HTG", "USD"],
+);
 
-  it("rejects currency not allowed for publication country", () => {
-    expect(validateSellerCurrency("USD", "France")).toBe("USD");
-    expect(localCurrencyForCountry("France")).toBe("EUR");
-    expect(() => validateSellerCurrency("CAD", "France", { fallbackToLocal: false })).toThrow();
-  });
-});
+assert.equal(validateSellerCurrency("USD", "France"), "USD");
+assert.equal(localCurrencyForCountry("France"), "EUR");
+assert.throws(() => validateSellerCurrency("CAD", "France", { fallbackToLocal: false }));
+
+console.log("flexaCurrency.test.ts OK");

@@ -253,7 +253,10 @@ export async function fetchRestaurants(
   const path = params.mine ? `/restaurants/mine` : `/restaurants?${qs.toString()}`;
   const res = await fetch(`${getApiBase()}${path}`, { headers: headers(opts.token), signal: opts.signal });
   const data = await parseJson<{ restaurants?: Restaurant[] }>(res, "Failed to load restaurants");
-  return data.restaurants ?? [];
+  const rows = data.restaurants ?? [];
+  // Never show QA-ISO seed fixtures on Accueil / Découvrir (admin screens use /admin).
+  if (params.mine) return rows;
+  return rows.filter((r) => !/^QA-ISO-[0-9]+(?:\s|$)/i.test(String(r.name || "").trim()));
 }
 
 export async function fetchRestaurant(id: number, opts: AuthOpts): Promise<Restaurant> {

@@ -152,3 +152,10 @@ export const RESTAURANT_FULFILLMENT_DISCLAIMER =
 
 export const RESTAURANT_DRIVER_POLICY =
   "Flexa Driver never transports Flexa Restaurant food orders. The business is fully responsible for preparation, packaging, temperature control, and delivery or pickup.";
+
+/** Seed / ISO QA fixtures must never appear on Accueil / Découvrir (same rule as Services). */
+export const RESTAURANT_QA_ISO_NAME_RE = /^QA-ISO-[0-9]+(?:\s|$)/i;
+
+export function isQaIsoRestaurantName(name?: string | null): boolean {
+  return RESTAURANT_QA_ISO_NAME_RE.test(String(name ?? "").trim());
+}

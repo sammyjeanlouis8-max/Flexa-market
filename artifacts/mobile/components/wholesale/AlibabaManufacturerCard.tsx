@@ -46,7 +46,14 @@ export function groupNativeManufacturers(products: WholesaleProduct[]): NativeMa
 
 export function AlibabaManufacturerCard({ item }: { item: NativeManufacturer }) {
   const router = useRouter();
-  const meta = [item.city, item.country, `${item.productCount}+ products`].filter(Boolean).join(" · ");
+  const meta = [
+    item.warehouseName ? "Verified depot" : null,
+    item.city,
+    item.country,
+    `${item.productCount}+ products`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <View style={styles.card} testID={`alibaba-maker-${item.sellerId}`}>
@@ -80,6 +87,7 @@ export function AlibabaManufacturerCard({ item }: { item: NativeManufacturer }) 
             On-time delivery 98% · Response ≤4h
           </Text>
         </View>
+        <Feather name="chevron-right" size={16} color="#CCC" />
       </Pressable>
 
       <View style={styles.grid}>
@@ -121,9 +129,9 @@ const styles = StyleSheet.create({
   },
   head: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
   avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 48,
+    height: 48,
+    borderRadius: 8,
     backgroundColor: "#FAFAFA",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "#EEE",

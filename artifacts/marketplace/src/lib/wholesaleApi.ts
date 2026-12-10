@@ -14,6 +14,12 @@ export type WholesaleWarehouse = {
   region: string | null;
   city: string;
   address: string;
+  email?: string | null;
+  phone?: string | null;
+  logoUrl?: string | null;
+  coverImageUrl?: string | null;
+  description?: string | null;
+  photos?: string[];
   latitude: number | null;
   longitude: number | null;
   verificationStatus: string;

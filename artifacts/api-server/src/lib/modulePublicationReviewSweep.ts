@@ -241,6 +241,7 @@ async function autoApproveAutopartsListings(now: Date): Promise<number> {
 
 async function autoApproveWholesaleWarehouses(now: Date): Promise<number> {
   const approved = approveModuleReviewFields({ approvedAt: now, bySystem: true });
+  // Incomplete warehouses (missing required contact / address) must never auto-verify.
   const rows = await db
     .update(wholesaleWarehousesTable)
     .set({
@@ -256,6 +257,12 @@ async function autoApproveWholesaleWarehouses(now: Date): Promise<number> {
       inArray(wholesaleWarehousesTable.verificationStatus, ["pending", "under_review"]),
       isNotNull(wholesaleWarehousesTable.autoApproveAt),
       lte(wholesaleWarehousesTable.autoApproveAt, now),
+      sql`char_length(trim(coalesce(${wholesaleWarehousesTable.name}, ''))) >= 2`,
+      sql`char_length(trim(coalesce(${wholesaleWarehousesTable.country}, ''))) > 0`,
+      sql`char_length(trim(coalesce(${wholesaleWarehousesTable.city}, ''))) > 0`,
+      sql`char_length(trim(coalesce(${wholesaleWarehousesTable.address}, ''))) > 0`,
+      sql`coalesce(${wholesaleWarehousesTable.email}, '') ~* '^[^\s@]+@[^\s@]+\.[^\s@]+$'`,
+      sql`coalesce(${wholesaleWarehousesTable.phone}, '') ~ '^\\+[1-9]\\d{7,14}$'`,
     ))
     .returning({ id: wholesaleWarehousesTable.id });
   return rows.length;

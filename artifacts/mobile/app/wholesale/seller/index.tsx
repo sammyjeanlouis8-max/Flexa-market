@@ -87,7 +87,12 @@ export default function SellerHomeScreen() {
           <View style={styles.headerActions}>
             <Pressable
               style={styles.compactOutline}
-              onPress={() => router.push("/wholesale/seller/warehouse?new=1" as any)}
+              onPress={() =>
+                router.push({
+                  pathname: "/wholesale/seller/warehouse",
+                  params: { new: "1" },
+                } as any)
+              }
               testID="wholesale-seller-add-warehouse"
             >
               <Feather name="plus" size={14} color={T.forest} />

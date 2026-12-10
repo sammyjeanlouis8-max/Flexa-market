@@ -126,9 +126,18 @@ export default function WholesaleStoreScreen() {
               <View style={styles.block}>
                 <Text style={styles.label}>Depots</Text>
                 {warehouses.map((w) => (
-                  <Text key={w.id} style={styles.meta}>
-                    {w.name} · {w.city}, {w.country}
-                  </Text>
+                  <Pressable
+                    key={w.id}
+                    onPress={() => router.push(`/wholesale/warehouses/${w.id}` as any)}
+                    testID={`wholesale-store-warehouse-${w.id}`}
+                  >
+                    <Text style={styles.meta}>
+                      {w.name} · {w.city}, {w.country}
+                      {w.verificationStatus === "verified" ? " · ✓" : ""}
+                    </Text>
+                    {w.email ? <Text style={styles.meta}>{w.email}</Text> : null}
+                    {w.phone ? <Text style={styles.meta}>{w.phone}</Text> : null}
+                  </Pressable>
                 ))}
               </View>
             ) : null}

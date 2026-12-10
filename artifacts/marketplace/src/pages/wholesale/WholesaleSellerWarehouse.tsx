@@ -14,6 +14,7 @@ import {
   patchWarehouse,
   type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
+import { validateWarehouse } from "@/lib/wholesaleWarehouseValidation";
 
 const emptyForm = () => ({
   name: "",
@@ -21,6 +22,11 @@ const emptyForm = () => ({
   region: "",
   city: "",
   address: "",
+  email: "",
+  phone: "",
+  logoUrl: "",
+  coverImageUrl: "",
+  description: "",
   latitude: "",
   longitude: "",
 });
@@ -75,6 +81,11 @@ export default function WholesaleSellerWarehouse() {
       region: w.region || "",
       city: w.city || "",
       address: w.address || "",
+      email: w.email || "",
+      phone: w.phone || "",
+      logoUrl: w.logoUrl || "",
+      coverImageUrl: w.coverImageUrl || "",
+      description: w.description || "",
       latitude: w.latitude != null ? String(w.latitude) : "",
       longitude: w.longitude != null ? String(w.longitude) : "",
     });
@@ -84,10 +95,14 @@ export default function WholesaleSellerWarehouse() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (form.name.trim().length < 2 || !form.country.trim() || !form.city.trim()) {
+    const validation = validateWarehouse(form as unknown as Record<string, unknown>, {
+      requireContact: !editingId || !!(form.email.trim() || form.phone.trim()),
+    });
+    if (!validation.valid) {
+      const code = Object.values(validation.errors)[0];
       setError(
-        t("wholesale.warehouseRequired", {
-          defaultValue: "Name, country, and city are required.",
+        t(`wholesale.${code}`, {
+          defaultValue: code,
         }),
       );
       return;
@@ -95,11 +110,11 @@ export default function WholesaleSellerWarehouse() {
     setSaving(true);
     setError(null);
     const payload = {
-      name: form.name.trim(),
-      country: form.country.trim(),
+      ...validation.data,
       region: form.region.trim() || null,
-      city: form.city.trim(),
-      address: form.address.trim(),
+      logoUrl: form.logoUrl.trim() || null,
+      coverImageUrl: form.coverImageUrl.trim() || null,
+      description: form.description.trim() || null,
       latitude: form.latitude ? Number(form.latitude) : null,
       longitude: form.longitude ? Number(form.longitude) : null,
     };
@@ -219,15 +234,81 @@ export default function WholesaleSellerWarehouse() {
               </div>
               <div>
                 <label className="text-xs font-semibold uppercase text-muted-foreground">
-                  {t("wholesale.address")}
+                  {t("wholesale.address", { defaultValue: "Full address" })} *
                 </label>
                 <input
                   value={form.address}
                   onChange={(e) => setForm({ ...form, address: e.target.value })}
                   className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
                   placeholder="Route de Delmas 33"
+                  data-testid="wholesale-depot-address"
                 />
               </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="text-xs font-semibold uppercase text-muted-foreground">
+                  {t("wholesale.email", { defaultValue: "Email" })} *
+                </label>
+                <input
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+                  placeholder="depot@flexamarket.com"
+                  data-testid="wholesale-depot-email"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold uppercase text-muted-foreground">
+                  {t("wholesale.phone", { defaultValue: "Phone" })} *
+                </label>
+                <input
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+                  placeholder="+50937123456"
+                  data-testid="wholesale-depot-phone"
+                />
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="text-xs font-semibold uppercase text-muted-foreground">
+                  {t("wholesale.logoUrl", { defaultValue: "Logo URL" })}
+                </label>
+                <input
+                  value={form.logoUrl}
+                  onChange={(e) => setForm({ ...form, logoUrl: e.target.value })}
+                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+                  placeholder="https://"
+                  data-testid="wholesale-depot-logo"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold uppercase text-muted-foreground">
+                  {t("wholesale.coverUrl", { defaultValue: "Cover URL" })}
+                </label>
+                <input
+                  value={form.coverImageUrl}
+                  onChange={(e) => setForm({ ...form, coverImageUrl: e.target.value })}
+                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+                  placeholder="https://"
+                  data-testid="wholesale-depot-cover"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-semibold uppercase text-muted-foreground">
+                {t("wholesale.description", { defaultValue: "Description" })}
+              </label>
+              <textarea
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                className="mt-1 min-h-20 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+                maxLength={2000}
+                data-testid="wholesale-depot-description"
+              />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>

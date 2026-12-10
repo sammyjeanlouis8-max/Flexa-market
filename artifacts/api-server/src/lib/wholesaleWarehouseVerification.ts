@@ -290,6 +290,8 @@ export function serializeOwnerWarehouse(
     city: warehouse.city,
     address: warehouse.address,
     postalCode: (warehouse as any).postalCode ?? null,
+    placeId: (warehouse as any).placeId ?? null,
+    addressSource: (warehouse as any).addressSource ?? "manual",
     email: (warehouse as any).email ?? null,
     phone: (warehouse as any).phone ?? null,
     coverImageUrl: (warehouse as any).coverImageUrl ?? null,

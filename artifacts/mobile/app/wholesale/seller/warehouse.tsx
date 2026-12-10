@@ -46,6 +46,8 @@ const emptyForm = (country = ""): WarehouseFormData => ({
   postalCode: "",
   latitude: "",
   longitude: "",
+  placeId: "",
+  addressSource: "manual",
 });
 
 function warehouseToForm(w: WholesaleWarehouse): WarehouseFormData {
@@ -64,6 +66,8 @@ function warehouseToForm(w: WholesaleWarehouse): WarehouseFormData {
     postalCode: w.postalCode || "",
     latitude: w.latitude != null ? String(w.latitude) : "",
     longitude: w.longitude != null ? String(w.longitude) : "",
+    placeId: w.placeId || "",
+    addressSource: w.addressSource === "suggestion" ? "suggestion" : "manual",
   };
 }
 
@@ -173,6 +177,8 @@ export default function WholesaleSellerWarehousesScreen() {
       acceptsCustomers: false,
       latitude: data.latitude ? Number(data.latitude) : null,
       longitude: data.longitude ? Number(data.longitude) : null,
+      placeId: data.placeId || null,
+      addressSource: data.addressSource || "manual",
     };
     if (mode === "edit" && editing) {
       await patchWarehouse(editing.id, payload, { token });

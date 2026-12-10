@@ -22,6 +22,7 @@ import { uploadWarehouseMedia } from "@/lib/warehouseImagePicker";
 import {
   createWarehouse,
   fetchSellerStats,
+  fetchWarehouseById,
   fetchWarehouses,
   patchWarehouse,
   type WholesaleSellerStats,
@@ -48,6 +49,8 @@ const emptyForm = (country = ""): WarehouseFormData => ({
   longitude: "",
   placeId: "",
   addressSource: "manual",
+  addressVisibility: "private",
+  warehouseType: "private",
 });
 
 function warehouseToForm(w: WholesaleWarehouse): WarehouseFormData {
@@ -68,6 +71,8 @@ function warehouseToForm(w: WholesaleWarehouse): WarehouseFormData {
     longitude: w.longitude != null ? String(w.longitude) : "",
     placeId: w.placeId || "",
     addressSource: w.addressSource === "suggestion" ? "suggestion" : "manual",
+    addressVisibility: w.addressVisibility === "public" ? "public" : "private",
+    warehouseType: w.warehouseType === "commercial" ? "commercial" : "private",
   };
 }
 
@@ -83,6 +88,7 @@ export default function WholesaleSellerWarehousesScreen() {
   const [mode, setMode] = useState<"list" | "create" | "edit">("list");
   const [editing, setEditing] = useState<WholesaleWarehouse | null>(null);
   const [formSeed, setFormSeed] = useState<WarehouseFormData>(emptyForm());
+  const [isSaving, setIsSaving] = useState(false);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -90,7 +96,7 @@ export default function WholesaleSellerWarehousesScreen() {
     setError(null);
     try {
       const [list, nextStats] = await Promise.all([
-        fetchWarehouses({ mine: true, verified: false }, { token }),
+        fetchWarehouses({ mine: true, verified: false, limit: 50 }, { token }),
         fetchSellerStats({ token }).catch(() => null),
       ]);
       setRows(list);
@@ -124,7 +130,18 @@ export default function WholesaleSellerWarehousesScreen() {
         setEditing(found);
         setFormSeed(warehouseToForm(found));
         setMode("edit");
+        return;
       }
+      if (!token || !Number.isFinite(id) || id <= 0) return;
+      void fetchWarehouseById(id, { token })
+        .then((row) => {
+          setEditing(row);
+          setFormSeed(warehouseToForm(row));
+          setMode("edit");
+        })
+        .catch((e: unknown) => {
+          setError(e instanceof Error ? e.message : "Warehouse not found");
+        });
     }
   }, [params.new, params.editId, rows, user?.country]);
 
@@ -156,8 +173,12 @@ export default function WholesaleSellerWarehousesScreen() {
     return uploadWarehouseMedia(token, type);
   };
 
+  const reloadWarehouses = load;
+
   const onSave = async (data: WarehouseFormData) => {
     if (!token) throw new Error("AUTH_REQUIRED");
+    if (isSaving) return;
+    setIsSaving(true);
     const payload = {
       name: data.name,
       country: data.country,
@@ -171,27 +192,38 @@ export default function WholesaleSellerWarehousesScreen() {
       photos: data.photos,
       region: data.region?.trim() || null,
       postalCode: data.postalCode?.trim() || null,
-      // Defaults for verification privacy engine (GPS never forced).
-      warehouseType: "private" as const,
-      addressVisibility: "private" as const,
-      acceptsCustomers: false,
+      warehouseType: data.warehouseType === "commercial" ? "commercial" : "private",
+      addressVisibility: data.addressVisibility === "public" ? "public" : "private",
+      acceptsCustomers: data.addressVisibility === "public",
+      // GPS never forced — coordinates stay optional.
       latitude: data.latitude ? Number(data.latitude) : null,
       longitude: data.longitude ? Number(data.longitude) : null,
       placeId: data.placeId || null,
       addressSource: data.addressSource || "manual",
     };
-    if (mode === "edit" && editing) {
-      await patchWarehouse(editing.id, payload, { token });
-    } else {
-      await createWarehouse(payload, { token });
+    try {
+      if (mode === "edit" && editing) {
+        await patchWarehouse(editing.id, payload, { token });
+      } else {
+        await createWarehouse(payload, { token });
+      }
+      await reloadWarehouses();
+      closeForm();
+      Alert.alert(
+        t("wholesale_submitted") || "Submitted",
+        t("wholesale_warehouseSubmittedBody") ||
+          "Warehouse saved. Publication stays blocked until verification completes.",
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : t("wholesale_saveFailed") || "Save failed";
+      setError(message);
+      throw error;
+    } finally {
+      setIsSaving(false);
     }
-    await load();
-    closeForm();
-    Alert.alert(
-      t("wholesale_submitted") || "Submitted",
-      t("wholesale_warehouseSubmittedBody") ||
-        "Warehouse registered. An admin must verify it before you can publish products in that country.",
-    );
   };
 
   const statusColor = (s: string) => {
@@ -264,7 +296,8 @@ export default function WholesaleSellerWarehousesScreen() {
               <View style={styles.statCard}>
                 <Text style={styles.statValue}>
                   {stats
-                    ? Math.max(0, stats.warehouses.total - stats.warehouses.verified)
+                    ? stats.warehouses.pending ??
+                      Math.max(0, stats.warehouses.total - stats.warehouses.verified)
                     : "—"}
                 </Text>
                 <Text style={styles.statLabel}>{t("wholesale_underReview") || "Under review"}</Text>

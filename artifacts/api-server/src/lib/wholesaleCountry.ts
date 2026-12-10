@@ -12,7 +12,17 @@ export function countriesMatch(a: string | null | undefined, b: string | null | 
   const left = normalizeWholesaleCountry(a);
   const right = normalizeWholesaleCountry(b);
   if (!left || !right) return false;
-  return left.toLowerCase() === right.toLowerCase();
+  if (left.toLowerCase() === right.toLowerCase()) return true;
+  const canon = (value: string) => {
+    const input = value.trim().toLowerCase();
+    if (["us", "usa", "united states", "united states of america"].includes(input)) return "usa";
+    if (["uk", "gb", "united kingdom"].includes(input)) return "united kingdom";
+    if (["ht", "haiti", "haïti"].includes(input)) return "haiti";
+    if (["do", "dominican republic"].includes(input)) return "dominican republic";
+    if (["ca", "canada"].includes(input)) return "canada";
+    return input;
+  };
+  return canon(left) === canon(right);
 }
 
 /**

@@ -41,6 +41,8 @@ export type WarehouseFormData = {
   longitude?: string;
   placeId?: string;
   addressSource?: "manual" | "suggestion";
+  addressVisibility?: "public" | "private";
+  warehouseType?: "commercial" | "private";
 };
 
 type Props = {
@@ -335,6 +337,26 @@ export function WarehouseForm({
             <Text>+</Text>
           </Pressable>
         </View>
+
+        <Pressable
+          disabled={busy}
+          onPress={() =>
+            setForm((previous) => ({
+              ...previous,
+              addressVisibility: previous.addressVisibility === "public" ? "private" : "public",
+            }))
+          }
+          style={styles.touchTarget}
+          testID="wholesale-warehouse-visibility"
+        >
+          <Text style={styles.label}>
+            {(t("wholesale_addressVisibility") || "Address visibility") +
+              ": " +
+              (form.addressVisibility === "public"
+                ? t("wholesale_visibilityPublic") || "Public"
+                : t("wholesale_visibilityPrivate") || "Private")}
+          </Text>
+        </Pressable>
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
 

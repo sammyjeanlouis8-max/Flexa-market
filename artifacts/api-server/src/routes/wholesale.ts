@@ -34,10 +34,15 @@ import {
 } from "../lib/wholesaleChatCard";
 import {
   clampWholesaleQty,
+  validateWholesaleQuantity,
   isWholesaleConfigComplete,
   validateWholesalePublishFields,
 } from "../lib/wholesalePackaging";
-import { validateWarehouse } from "../lib/wholesaleWarehouseValidation";
+import {
+  postalRequiredForCountry,
+  validateCoordinates,
+  validateWarehouse,
+} from "../lib/wholesaleWarehouseValidation";
 import {
   geocodeManualAddress,
   postalsConsistent,
@@ -165,7 +170,7 @@ function sanitizeHttpsUrlList(raw: unknown, max: number): string[] {
   const out: string[] = [];
   for (const item of raw) {
     const u = String(item || "").trim();
-    if (!/^https?:\/\//i.test(u)) continue;
+    if (!/^https:\/\//i.test(u)) continue;
     if (/^(data:|blob:|file:)/i.test(u)) continue;
     out.push(u);
     if (out.length >= max) break;
@@ -176,7 +181,7 @@ function sanitizeHttpsUrlList(raw: unknown, max: number): string[] {
 function sanitizeOptionalHttpsUrl(raw: unknown): string | null {
   if (raw == null || raw === "") return null;
   const u = String(raw).trim();
-  if (!/^https?:\/\//i.test(u)) return null;
+  if (!/^https:\/\//i.test(u)) return null;
   if (/^(data:|blob:|file:)/i.test(u)) return null;
   return u.slice(0, 2048);
 }
@@ -495,7 +500,8 @@ async function applyWarehouseAddress(body: Record<string, unknown>, country: str
       if (nextPostal && details.postalCode && !postalsConsistent(nextPostal, details.postalCode)) {
         return { error: "POSTAL_MISMATCH" as const };
       }
-      addressValidated = details.latitude != null && details.longitude != null;
+      // Coordinates alone are not proof of a verified commercial address.
+      addressValidated = true;
     } catch (err) {
       const message = err instanceof Error ? err.message : "";
       if (message === "COUNTRY_MISMATCH") return { error: "COUNTRY_MISMATCH" as const };
@@ -510,7 +516,8 @@ async function applyWarehouseAddress(body: Record<string, unknown>, country: str
       latitude = geo.latitude;
       longitude = geo.longitude;
       if (!nextPostal && geo.postalCode) nextPostal = geo.postalCode;
-      addressValidated = geo.latitude != null && geo.longitude != null;
+      // Manual geocoding may fill city/region/GPS, but does not auto-verify the address.
+      addressValidated = false;
     } else {
       // Manual addresses stay valid when geocoding returns nothing.
       latitude = Number.isFinite(latitude as number) ? latitude : null;
@@ -521,14 +528,22 @@ async function applyWarehouseAddress(body: Record<string, unknown>, country: str
   if (nextPostal) {
     const postalErr = validatePostalForCountry(country, nextPostal);
     if (postalErr) return { error: postalErr };
+  } else if (postalRequiredForCountry(country)) {
+    return { error: "INVALID_POSTAL_CODE" };
+  }
+
+  const lat = latitude != null && Number.isFinite(latitude) ? latitude : null;
+  const lng = longitude != null && Number.isFinite(longitude) ? longitude : null;
+  if (!validateCoordinates(lat, lng)) {
+    return { error: "INVALID_COORDINATES" };
   }
 
   return {
     city: city || "",
     region: region || null,
     postalCode: nextPostal,
-    latitude: latitude != null && Number.isFinite(latitude) ? latitude : null,
-    longitude: longitude != null && Number.isFinite(longitude) ? longitude : null,
+    latitude: lat,
+    longitude: lng,
     placeId: resolvedPlaceId,
     addressSource: resolvedPlaceId ? "suggestion" : "manual",
     addressValidated,
@@ -619,12 +634,8 @@ router.post("/wholesale/warehouses", requireWholesaleAuthAccess, requireSellerMo
   const addressVisibility = parseAddressVisibility(body.addressVisibility ?? body.visibility);
   const acceptsCustomers = body.acceptsCustomers === true || body.acceptsCustomers === "true";
 
-  if (latitude != null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) {
-    res.status(400).json({ error: "Invalid latitude" });
-    return;
-  }
-  if (longitude != null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)) {
-    res.status(400).json({ error: "Invalid longitude" });
+  if (!validateCoordinates(latitude, longitude)) {
+    res.status(400).json({ error: "Invalid coordinates" });
     return;
   }
 
@@ -633,7 +644,7 @@ router.post("/wholesale/warehouses", requireWholesaleAuthAccess, requireSellerMo
   const duplicateConflict = await detectDuplicateWarehouse({
     sellerId: userId,
     country: validation.data.country,
-    city: validation.data.city,
+    city: resolvedAddress.city || validation.data.city,
     address: validation.data.address,
   });
   const evidence = emptyEvidence({
@@ -904,6 +915,7 @@ router.patch("/wholesale/warehouses/:id", requireWholesaleAuthAccess, async (req
     address: (patch.address as string | undefined) ?? existing.address,
     email: (patch.email as string | null | undefined) ?? (existing as any).email ?? "",
     phone: (patch.phone as string | null | undefined) ?? (existing as any).phone ?? "",
+    postalCode: (patch.postalCode as string | null | undefined) ?? (existing as any).postalCode ?? "",
   };
   const legacyMissingContact =
     !String((existing as any).email ?? "").trim() && !String((existing as any).phone ?? "").trim();
@@ -2037,7 +2049,8 @@ router.post("/wholesale/inquiries", requireWholesaleAuthAccess, async (req, res)
   const buyerId = req.userId!;
   const sellerId = Number(req.body?.sellerId);
   const productId = req.body?.productId != null ? Number(req.body.productId) : null;
-  const qty = Math.max(1, Math.floor(Number(req.body?.qty) || 1));
+  const qtyProvided = req.body?.qty != null && String(req.body.qty).trim() !== "";
+  const qty = qtyProvided ? Math.floor(Number(req.body.qty)) : 0;
   const message = String(req.body?.message ?? "").trim().slice(0, 2000);
 
   if (!Number.isFinite(sellerId) || sellerId <= 0) {
@@ -2078,13 +2091,25 @@ router.post("/wholesale/inquiries", requireWholesaleAuthAccess, async (req, res)
     return;
   }
 
+  const inquiryMoq = Math.max(2, Math.floor(Number(loaded.product.minOrderQty) || 2));
+  const inquiryInc = Math.max(1, Math.floor(Number((loaded.product as any).quantityIncrement) || 1));
+  const inquiryStock = Math.max(0, Math.floor(Number(loaded.product.stockQuantity) || 0));
+  const inquiryQty = qtyProvided ? qty : inquiryMoq;
+  if (
+    qtyProvided &&
+    !validateWholesaleQuantity(inquiryQty, inquiryMoq, inquiryInc, inquiryStock)
+  ) {
+    res.status(400).json({ error: "INVALID_WHOLESALE_QUANTITY" });
+    return;
+  }
+
   const [created] = await db
     .insert(wholesaleInquiriesTable)
     .values({
       buyerId,
       sellerId,
       productId,
-      qty,
+      qty: inquiryQty,
       message,
       status: "open",
     })
@@ -2227,13 +2252,10 @@ router.get("/wholesale/seller/stats", requireWholesaleAuthAccess, async (req, re
   const [whCounts] = await db
     .select({
       total: sql<number>`count(*)`,
-      verified: sql<number>`
-        count(*) filter (
-          where
-            ${wholesaleWarehousesTable.verificationStatus} = 'verified'
-            and ${wholesaleWarehousesTable.isActive} = true
-        )
-      `,
+      verified: sql<number>`count(*) filter (where ${wholesaleWarehousesTable.verificationStatus} = 'verified')`,
+      pending: sql<number>`count(*) filter (where ${wholesaleWarehousesTable.verificationStatus} in ('pending', 'auto_review', 'manual_review', 'under_review', 'needs_information'))`,
+      rejected: sql<number>`count(*) filter (where ${wholesaleWarehousesTable.verificationStatus} = 'rejected')`,
+      active: sql<number>`count(*) filter (where ${wholesaleWarehousesTable.isActive} = true)`,
     })
     .from(wholesaleWarehousesTable)
     .where(eq(wholesaleWarehousesTable.sellerId, userId));
@@ -2263,6 +2285,9 @@ router.get("/wholesale/seller/stats", requireWholesaleAuthAccess, async (req, re
     warehouses: {
       total: Number(whCounts?.total ?? 0),
       verified: Number(whCounts?.verified ?? 0),
+      pending: Number((whCounts as { pending?: number } | undefined)?.pending ?? 0),
+      rejected: Number((whCounts as { rejected?: number } | undefined)?.rejected ?? 0),
+      active: Number((whCounts as { active?: number } | undefined)?.active ?? 0),
     },
     openInquiries: Number(inqCounts?.open ?? 0),
     sellableCountries: countries.map((c) => c.country).filter(Boolean),
@@ -2279,7 +2304,8 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, async (req, 
   const sellerId = Number(req.body?.sellerId);
   const productId = Number(req.body?.productId);
   const productTitle = String(req.body?.productTitle ?? "Wholesale product").trim().slice(0, 160);
-  const qty = Math.max(1, Math.floor(Number(req.body?.qty) || 1));
+  const qtyProvided = req.body?.qty != null && String(req.body.qty).trim() !== "";
+  const qty = qtyProvided ? Math.floor(Number(req.body.qty)) : 0;
 
   if (!Number.isFinite(sellerId) || sellerId <= 0) {
     res.status(400).json({ error: "Invalid seller" });
@@ -2340,11 +2366,37 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, async (req, 
     .select()
     .from(wholesalePriceTiersTable)
     .where(eq(wholesalePriceTiersTable.productId, product.id));
-  const clampedQty = clampWholesaleQty(qty, {
-    minOrderQty: product.minOrderQty,
-    quantityIncrement: Math.max(1, Number((product as any).quantityIncrement) || 1),
-    stockQuantity: includeStock ? product.stockQuantity : null,
-  });
+  const minOrderQty = Math.max(2, Math.floor(Number(product.minOrderQty) || 2));
+  const quantityIncrement = Math.max(1, Math.floor(Number((product as any).quantityIncrement) || 1));
+  const availableStock = Math.max(0, Math.floor(Number(product.stockQuantity) || 0));
+  const requestedQty = Math.floor(Number(qty));
+  if (
+    qtyProvided &&
+    includeStock &&
+    !validateWholesaleQuantity(requestedQty, minOrderQty, quantityIncrement, availableStock)
+  ) {
+    res.status(400).json({ error: "INVALID_WHOLESALE_QUANTITY" });
+    return;
+  }
+  if (
+    qtyProvided &&
+    !includeStock &&
+    !(
+      Number.isSafeInteger(requestedQty) &&
+      requestedQty >= minOrderQty &&
+      (requestedQty - minOrderQty) % quantityIncrement === 0
+    )
+  ) {
+    res.status(400).json({ error: "INVALID_WHOLESALE_QUANTITY" });
+    return;
+  }
+  const clampedQty = qtyProvided
+    ? requestedQty
+    : clampWholesaleQty(minOrderQty, {
+        minOrderQty,
+        quantityIncrement,
+        stockQuantity: includeStock ? availableStock : null,
+      });
   const sortedTiers = [...tiers].sort((a, b) => b.minQuantity - a.minQuantity);
   let unitPrice = Number(product.unitPrice);
   for (const tier of sortedTiers) {

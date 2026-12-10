@@ -160,7 +160,12 @@ export async function detectDuplicateWarehouse(input: {
 
 export function currenciesForWarehouseCountry(country: string): string[] {
   const key = country.trim().toLowerCase();
-  return WAREHOUSE_COUNTRY_CURRENCIES[key] || ["USD"];
+  if (WAREHOUSE_COUNTRY_CURRENCIES[key]) return WAREHOUSE_COUNTRY_CURRENCIES[key];
+  if (["us", "united states", "united states of america"].includes(key)) return ["USD"];
+  if (["ht", "haiti"].includes(key)) return ["USD", "HTG"];
+  if (["ca", "canada"].includes(key)) return ["USD", "CAD"];
+  if (["do", "dominican republic"].includes(key)) return ["USD", "DOP"];
+  return ["USD"];
 }
 
 export function isCurrencyAllowedForCountry(country: string, currency: string): boolean {

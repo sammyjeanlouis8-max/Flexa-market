@@ -72,6 +72,26 @@ export function isWholesaleConfigComplete(input: {
   return true;
 }
 
+export function validateWholesaleQuantity(
+  quantity: number,
+  minimum: number,
+  increment: number,
+  availableStock: number,
+): boolean {
+  return (
+    Number.isSafeInteger(quantity) &&
+    Number.isSafeInteger(minimum) &&
+    Number.isSafeInteger(increment) &&
+    Number.isSafeInteger(availableStock) &&
+    minimum >= 2 &&
+    increment >= 1 &&
+    availableStock >= 0 &&
+    quantity >= minimum &&
+    quantity <= availableStock &&
+    (quantity - minimum) % increment === 0
+  );
+}
+
 /** Clamp buyer package qty to MOQ / increment / stock. */
 export function clampWholesaleQty(
   qty: number,

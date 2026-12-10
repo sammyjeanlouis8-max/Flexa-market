@@ -33,6 +33,7 @@ const emptyForm = () => ({
   postalCode: "",
   placeId: "",
   addressSource: "manual" as "manual" | "suggestion",
+  addressVisibility: "private" as "private" | "public",
 });
 
 export default function WholesaleSellerWarehouse() {
@@ -95,6 +96,7 @@ export default function WholesaleSellerWarehouse() {
       postalCode: w.postalCode || "",
       placeId: w.placeId || "",
       addressSource: w.addressSource === "suggestion" ? "suggestion" : "manual",
+      addressVisibility: w.addressVisibility === "public" ? "public" : "private",
     });
     setShowForm(true);
     setError(null);
@@ -124,7 +126,7 @@ export default function WholesaleSellerWarehouse() {
       description: form.description.trim() || null,
       postalCode: form.postalCode.trim() || null,
       warehouseType: "private" as const,
-      addressVisibility: "private" as const,
+      addressVisibility: form.addressVisibility === "public" ? "public" : "private",
       acceptsCustomers: false,
       latitude: form.latitude ? Number(form.latitude) : null,
       longitude: form.longitude ? Number(form.longitude) : null,

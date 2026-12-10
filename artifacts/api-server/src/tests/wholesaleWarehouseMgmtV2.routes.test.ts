@@ -39,7 +39,8 @@ describe("wholesale warehouse management V2 routes", () => {
   });
 
   it("seller stats count pending warehouses in total", () => {
-    expect(wholesaleRoute).toContain("and ${wholesaleWarehousesTable.isActive} = true");
+    expect(wholesaleRoute).toContain("verificationStatus} = 'verified'");
+    expect(wholesaleRoute).toContain("pending:");
     // Outer where is seller-only (no isActive gate on total).
     expect(wholesaleRoute).toContain(
       ".where(eq(wholesaleWarehousesTable.sellerId, userId));",

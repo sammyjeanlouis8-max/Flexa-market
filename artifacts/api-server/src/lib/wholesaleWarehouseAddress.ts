@@ -1,5 +1,9 @@
 import { searchGeoPlaces, toMarketIso, type GeoPlace } from "./geoPlaces";
-import { WAREHOUSE_COUNTRY_ISO, postalCodeError } from "./wholesaleWarehouseValidation";
+import {
+  WAREHOUSE_COUNTRY_ISO,
+  normalizeWarehouseCountry,
+  postalCodeError,
+} from "./wholesaleWarehouseValidation";
 
 export type WarehouseAddressSuggestion = {
   id: string;
@@ -29,6 +33,9 @@ function fold(value: string): string {
 }
 
 export function countriesMatchWarehouse(a: string, b: string): boolean {
+  const leftName = normalizeWarehouseCountry(a);
+  const rightName = normalizeWarehouseCountry(b);
+  if (leftName && rightName) return leftName === rightName;
   const left = fold(a);
   const right = fold(b);
   if (!left || !right) return false;
@@ -41,8 +48,30 @@ export function countriesMatchWarehouse(a: string, b: string): boolean {
   return !!mappedA && mappedA === mappedB;
 }
 
+const MAX_CACHED_PLACES = 5000;
+
 function remember(place: GeoPlace, country: string) {
-  placeCache.set(place.id, { at: Date.now(), place, country });
+  const now = Date.now();
+
+  for (const [id, entry] of placeCache) {
+    if (now - entry.at > PLACE_TTL_MS) {
+      placeCache.delete(id);
+    }
+  }
+
+  placeCache.delete(place.id);
+
+  while (placeCache.size >= MAX_CACHED_PLACES) {
+    const oldest = placeCache.keys().next();
+    if (oldest.done) break;
+    placeCache.delete(oldest.value);
+  }
+
+  placeCache.set(place.id, {
+    at: now,
+    place,
+    country,
+  });
 }
 
 function cached(id: string): GeoPlace | null {
@@ -70,7 +99,11 @@ export async function searchWarehouseAddresses(
   });
   const out: WarehouseAddressSuggestion[] = [];
   for (const place of results) {
-    if (place.country && !countriesMatchWarehouse(place.country, country) && place.country !== "Unknown") {
+    if (
+      !place.country ||
+      fold(place.country) === "unknown" ||
+      !countriesMatchWarehouse(place.country, country)
+    ) {
       continue;
     }
     remember(place, country);
@@ -92,7 +125,11 @@ export async function resolveWarehouseAddress(
   if (!place) {
     throw new Error("PLACE_NOT_FOUND");
   }
-  if (place.country && place.country !== "Unknown" && !countriesMatchWarehouse(place.country, country)) {
+  if (
+    !place.country ||
+    fold(place.country) === "unknown" ||
+    !countriesMatchWarehouse(place.country, country)
+  ) {
     throw new Error("COUNTRY_MISMATCH");
   }
   return {
@@ -119,8 +156,8 @@ export async function geocodeManualAddress(
     });
     const match = results.find(
       (place) =>
-        !place.country ||
-        place.country === "Unknown" ||
+        Boolean(place.country) &&
+        fold(place.country) !== "unknown" &&
         countriesMatchWarehouse(place.country, country),
     );
     if (!match) return null;

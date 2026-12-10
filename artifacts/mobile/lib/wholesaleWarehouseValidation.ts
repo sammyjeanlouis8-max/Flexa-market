@@ -54,9 +54,6 @@ export function validateWarehouse(
   if (!data.address || data.address.length < 5 || data.address.length > 300) errors.address = "INVALID_ADDRESS";
   const postal = String(body.postalCode ?? "").trim();
   if (postal.length > 20) errors.postalCode = "INVALID_POSTAL_CODE";
-  if (!postal && ["USA", "Canada", "United Kingdom", "Germany", "Australia"].includes(data.country)) {
-    errors.postalCode = "INVALID_POSTAL_CODE";
-  }
 
   if (requireContact) {
     if (data.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {

@@ -65,6 +65,59 @@ export const WAREHOUSE_COUNTRY_ISO: Record<string, string> = {
 
 const POSTAL_REQUIRED = new Set(["USA", "Canada", "United Kingdom", "Germany", "Australia"]);
 
+export function normalizeWarehouseCountry(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const input = value.trim().toLowerCase();
+  if (!input) return null;
+
+  const aliases: Record<string, string> = {
+    "united states": "USA",
+    "united states of america": "USA",
+    us: "USA",
+    usa: "USA",
+    uk: "United Kingdom",
+    gb: "United Kingdom",
+    ht: "Haiti",
+    haiti: "Haiti",
+    "haïti": "Haiti",
+    do: "Dominican Republic",
+    ca: "Canada",
+  };
+
+  if (aliases[input]) return aliases[input];
+
+  const match = Object.entries(WAREHOUSE_COUNTRY_ISO).find(
+    ([name, iso]) => name.toLowerCase() === input || iso.toLowerCase() === input,
+  );
+
+  return match?.[0] ?? null;
+}
+
+export function validateCoordinates(
+  latitude: number | null,
+  longitude: number | null,
+): boolean {
+  if (latitude === null && longitude === null) {
+    return true;
+  }
+
+  return (
+    typeof latitude === "number" &&
+    typeof longitude === "number" &&
+    Number.isFinite(latitude) &&
+    Number.isFinite(longitude) &&
+    latitude >= -90 &&
+    latitude <= 90 &&
+    longitude >= -180 &&
+    longitude <= 180
+  );
+}
+
+export function postalRequiredForCountry(country: string): boolean {
+  const normalized = normalizeWarehouseCountry(country) || country;
+  return POSTAL_REQUIRED.has(normalized);
+}
+
 const POSTAL_PATTERNS: Record<string, RegExp> = {
   USA: /^\d{5}(-\d{4})?$/,
   Canada: /^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPRSTV-Z]\d$/i,
@@ -78,10 +131,14 @@ const POSTAL_PATTERNS: Record<string, RegExp> = {
 export function postalCodeError(country: string, postalCode: string): string | null {
   const postal = String(postalCode ?? "").trim();
   if (postal.length > 20) return "INVALID_POSTAL_CODE";
-  if (!postal) {
-    return POSTAL_REQUIRED.has(country) ? "INVALID_POSTAL_CODE" : null;
+  if (!postal) return null;
+
+  const normalizedCountry = normalizeWarehouseCountry(country);
+  if (!normalizedCountry) {
+    return "INVALID_COUNTRY";
   }
-  const pattern = POSTAL_PATTERNS[country];
+
+  const pattern = POSTAL_PATTERNS[normalizedCountry];
   if (pattern && !pattern.test(postal)) return "INVALID_POSTAL_CODE";
   if (!/^[A-Za-z0-9][A-Za-z0-9 \-]{0,19}$/.test(postal)) return "INVALID_POSTAL_CODE";
   return null;
@@ -94,19 +151,18 @@ export function validateWarehouseAddress(input: Record<string, unknown>) {
   const postalCode = typeof input.postalCode === "string" ? input.postalCode.trim() : "";
   const errors: Record<string, string> = {};
 
+  const normalizedCountry = normalizeWarehouseCountry(countryRaw);
   const isoOk = /^[A-Z]{2}$/.test(country);
-  const nameOk = countryRaw.length > 0 && countryRaw.length <= 80;
-  if (!isoOk && !nameOk) {
-    errors.country = "COUNTRY_REQUIRED";
+
+  if (!normalizedCountry) {
+    errors.country = "INVALID_COUNTRY";
   }
 
   if (address.length < 5 || address.length > 300) {
     errors.address = "INVALID_ADDRESS";
   }
 
-  const postalCountry = isoOk
-    ? Object.entries(WAREHOUSE_COUNTRY_ISO).find(([, iso]) => iso === country)?.[0] || countryRaw
-    : countryRaw;
+  const postalCountry = normalizedCountry || countryRaw;
   const postalErr = postalCodeError(postalCountry, postalCode);
   if (postalErr) errors.postalCode = postalErr;
 
@@ -114,7 +170,7 @@ export function validateWarehouseAddress(input: Record<string, unknown>) {
     valid: Object.keys(errors).length === 0,
     errors,
     data: {
-      country: isoOk ? country : countryRaw,
+      country: normalizedCountry || countryRaw,
       address,
       postalCode,
     },
@@ -131,9 +187,10 @@ export function validateWarehouse(
   opts?: { requireContact?: boolean },
 ): WarehouseValidationResult {
   const requireContact = opts?.requireContact !== false;
+  const rawCountry = String(body.country ?? "").trim();
   const data = {
     name: String(body.name ?? "").trim(),
-    country: String(body.country ?? "").trim(),
+    country: normalizeWarehouseCountry(rawCountry) || rawCountry,
     city: String(body.city ?? "").trim(),
     address: String(body.address ?? "").trim(),
     email: String(body.email ?? "").trim().toLowerCase(),
@@ -146,7 +203,7 @@ export function validateWarehouse(
     errors.name = "INVALID_NAME";
   }
 
-  if (!data.country || data.country.length > 80) {
+  if (!normalizeWarehouseCountry(rawCountry)) {
     errors.country = "INVALID_COUNTRY";
   }
 
@@ -158,6 +215,7 @@ export function validateWarehouse(
     errors.address = "INVALID_ADDRESS";
   }
 
+  // Missing postal is allowed until address resolution can fill it.
   const postalErr = postalCodeError(data.country, String(body.postalCode ?? ""));
   if (postalErr) errors.postalCode = postalErr;
 

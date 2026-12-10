@@ -52,6 +52,10 @@ export default function AdminRestaurants() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [countryFilter, setCountryFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [q, setQ] = useState("");
 
   const load = useCallback(async () => {
     if (!isSa) {
@@ -61,9 +65,14 @@ export default function AdminRestaurants() {
     setLoading(true);
     setError(null);
     try {
+      const qs = new URLSearchParams();
+      if (q.trim()) qs.set("q", q.trim());
+      if (statusFilter !== "all") qs.set("status", statusFilter);
+      if (countryFilter !== "all") qs.set("country", countryFilter);
+      if (categoryFilter !== "all") qs.set("businessType", categoryFilter);
       const [idvRes, listRes] = await Promise.all([
         fetch("/api/admin/restaurants/identity/pending", { headers: authHeaders() }),
-        fetch("/api/admin/restaurants", { headers: authHeaders() }),
+        fetch(`/api/admin/restaurants?${qs.toString()}`, { headers: authHeaders() }),
       ]);
       if (!idvRes.ok || !listRes.ok) throw new Error("Failed to load restaurant admin data");
       const idvData = await idvRes.json();
@@ -75,7 +84,7 @@ export default function AdminRestaurants() {
     } finally {
       setLoading(false);
     }
-  }, [isSa]);
+  }, [isSa, q, statusFilter, countryFilter, categoryFilter]);
 
   useEffect(() => {
     if (canAdmin) void load();
@@ -261,6 +270,68 @@ export default function AdminRestaurants() {
           <h2 className="mt-8 flex items-center gap-2 text-sm font-black uppercase tracking-wide">
             <Ban className="h-4 w-4" /> All restaurants
           </h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Super Admin list ignores customer country isolation and 40 km radius. Use Preview to see the customer view.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void load();
+              }}
+              placeholder="Search name / city / country"
+              className="rounded-full border px-3 py-1.5 text-xs"
+              data-testid="admin-restaurant-search"
+            />
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="rounded-full border px-3 py-1.5 text-xs font-bold"
+              data-testid="admin-restaurant-status"
+            >
+              <option value="all">All statuses</option>
+              <option value="published">Published</option>
+              <option value="under_review">In review</option>
+              <option value="draft">Unpublished</option>
+              <option value="rejected">Rejected</option>
+              <option value="suspended">Suspended</option>
+              <option value="submitted">Submitted</option>
+            </select>
+            <select
+              value={countryFilter}
+              onChange={(e) => setCountryFilter(e.target.value)}
+              className="rounded-full border px-3 py-1.5 text-xs font-bold"
+              data-testid="admin-restaurant-country"
+            >
+              <option value="all">All countries</option>
+              <option value="Haiti">Haiti</option>
+              <option value="Dominican Republic">Dominican Republic</option>
+              <option value="USA">USA</option>
+              <option value="Canada">Canada</option>
+              <option value="France">France</option>
+            </select>
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="rounded-full border px-3 py-1.5 text-xs font-bold"
+              data-testid="admin-restaurant-category"
+            >
+              <option value="all">All categories</option>
+              <option value="traditional">Restaurant</option>
+              <option value="home_kitchen">Home kitchen</option>
+              <option value="food_truck">Food truck</option>
+              <option value="bakery">Bakery</option>
+              <option value="catering">Catering</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="rounded-full bg-[hsl(152,55%,28%)] px-3 py-1.5 text-xs font-bold text-white"
+            >
+              Apply
+            </button>
+          </div>
           <ul className="mt-3 space-y-2">
             {restaurants.map((r) => (
               <li key={r.id} className="flex flex-col gap-2 rounded-xl border border-border bg-card px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
@@ -271,6 +342,13 @@ export default function AdminRestaurants() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  <Link
+                    href={`/restaurant/${r.id}?previewAsCustomer=1`}
+                    className="rounded-full border px-3 py-1 text-xs font-bold"
+                    data-testid={`admin-restaurant-preview-${r.id}`}
+                  >
+                    Preview
+                  </Link>
                   {["submitted", "under_review", "additional_info_required", "draft"].includes(r.status) && (
                     <>
                       <button
@@ -307,7 +385,16 @@ export default function AdminRestaurants() {
                       </button>
                     </>
                   )}
-                  {r.status !== "suspended" && (
+                  {r.status === "suspended" ? (
+                    <button
+                      type="button"
+                      disabled={!!busy}
+                      onClick={() => decideApplication(r.id, "under_review")}
+                      className="rounded-full border px-3 py-1 text-xs font-bold"
+                    >
+                      Reactivate
+                    </button>
+                  ) : (
                     <button
                       type="button"
                       disabled={busy === `suspend-${r.id}`}

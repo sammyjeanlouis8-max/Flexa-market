@@ -119,6 +119,18 @@ export default function AdminRestaurantDetailScreen() {
             <Text style={styles.meta}>
               #{r.id} · {r.status} · ID {r.identityStatus} · {r.country}
             </Text>
+            <View style={styles.actions}>
+              <Btn
+                label={t("restaurant_previewAsCustomer") || "Preview (customer view)"}
+                disabled={false}
+                onPress={() =>
+                  router.push({
+                    pathname: "/restaurant/[id]",
+                    params: { id: String(restaurantId), previewAsCustomer: "1" },
+                  } as any)
+                }
+              />
+            </View>
 
             <Section title="1. Business information">
               <Line label="Type" value={r.businessType} />

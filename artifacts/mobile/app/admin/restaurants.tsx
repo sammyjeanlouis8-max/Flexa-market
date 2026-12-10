@@ -37,7 +37,11 @@ export default function AdminRestaurantsScreen() {
   const [rows, setRows] = useState<any[]>([]);
   const [pending, setPending] = useState<any[]>([]);
   const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<"all" | "pending_identity" | "suspended" | "published">("all");
+  const [filter, setFilter] = useState<
+    "all" | "pending_identity" | "suspended" | "published" | "under_review" | "rejected" | "draft"
+  >("all");
+  const [countryFilter, setCountryFilter] = useState<string>("all");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -55,7 +59,9 @@ export default function AdminRestaurantsScreen() {
     try {
       const identityFilter = filter === "pending_identity" ? "pending_review" : undefined;
       const statusFilter =
-        filter === "suspended" ? "suspended" : filter === "published" ? "published" : undefined;
+        filter === "all" || filter === "pending_identity"
+          ? undefined
+          : filter;
       const [d, list, idv] = await Promise.all([
         fetchAdminRestaurantDashboard({ token }),
         fetchAdminRestaurantsFiltered(
@@ -63,6 +69,8 @@ export default function AdminRestaurantsScreen() {
             q: q.trim() || undefined,
             status: statusFilter,
             identityStatus: identityFilter,
+            country: countryFilter !== "all" ? countryFilter : undefined,
+            businessType: categoryFilter !== "all" ? categoryFilter : undefined,
           },
           { token },
         ),
@@ -74,7 +82,7 @@ export default function AdminRestaurantsScreen() {
     } catch (e: any) {
       setErr(e?.message || "Failed to load");
     }
-  }, [token, q, filter]);
+  }, [token, q, filter, countryFilter, categoryFilter]);
 
   useFocusEffect(
     useCallback(() => {
@@ -146,9 +154,12 @@ export default function AdminRestaurantsScreen() {
             <View style={styles.filters}>
               {(
                 [
-                  ["all", "All"],
+                  ["all", "All statuses"],
                   ["pending_identity", "ID pending"],
                   ["published", "Published"],
+                  ["under_review", "In review"],
+                  ["draft", "Unpublished"],
+                  ["rejected", "Rejected"],
                   ["suspended", "Suspended"],
                 ] as const
               ).map(([k, label]) => (
@@ -158,6 +169,46 @@ export default function AdminRestaurantsScreen() {
                   onPress={() => setFilter(k)}
                 >
                   <Text style={[styles.chipText, filter === k && styles.chipTextOn]}>{label}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <View style={styles.filters}>
+              {(
+                [
+                  ["all", "All countries"],
+                  ["Haiti", "Haiti"],
+                  ["Dominican Republic", "DR"],
+                  ["USA", "USA"],
+                  ["Canada", "Canada"],
+                  ["France", "France"],
+                ] as const
+              ).map(([k, label]) => (
+                <Pressable
+                  key={k}
+                  style={[styles.chip, countryFilter === k && styles.chipOn]}
+                  onPress={() => setCountryFilter(k)}
+                >
+                  <Text style={[styles.chipText, countryFilter === k && styles.chipTextOn]}>{label}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <View style={styles.filters}>
+              {(
+                [
+                  ["all", "All categories"],
+                  ["traditional", "Restaurant"],
+                  ["home_kitchen", "Home kitchen"],
+                  ["food_truck", "Food truck"],
+                  ["bakery", "Bakery"],
+                  ["catering", "Catering"],
+                ] as const
+              ).map(([k, label]) => (
+                <Pressable
+                  key={k}
+                  style={[styles.chip, categoryFilter === k && styles.chipOn]}
+                  onPress={() => setCategoryFilter(k)}
+                >
+                  <Text style={[styles.chipText, categoryFilter === k && styles.chipTextOn]}>{label}</Text>
                 </Pressable>
               ))}
               <Pressable style={styles.chip} onPress={() => void load()}>
@@ -255,6 +306,16 @@ export default function AdminRestaurantsScreen() {
               </View>
             </View>
             <View style={styles.actions}>
+              <Action
+                label={t("restaurant_previewAsCustomer") || "Preview"}
+                disabled={false}
+                onPress={() =>
+                  router.push({
+                    pathname: "/restaurant/[id]",
+                    params: { id: String(item.id), previewAsCustomer: "1" },
+                  } as any)
+                }
+              />
               <Action
                 label="Approve app"
                 disabled={busy === `app-${item.id}`}

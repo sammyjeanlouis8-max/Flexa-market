@@ -84,6 +84,8 @@ import {
   canAccessRestaurantStaff,
   canTransitionRestaurantOrder,
   normalizeRestaurantOrderStatus,
+  parseRestaurantAdminStatusFilter,
+  staffBypassesCustomerGeoFilters,
 } from "../lib/restaurantAccess";
 import {
   RESTAURANT_FLEXA_DELIVERY_ENABLED,
@@ -549,6 +551,18 @@ router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, re
     const sortBy = String(req.query.sortBy || ((nearby || (lat != null && lng != null)) ? "distance" : "rating"));
     const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 24));
     const offset = Math.max(0, Number(req.query.offset) || 0);
+    const adminView = ["1", "true", "yes"].includes(String(req.query.adminView || "").trim().toLowerCase());
+    const skipDistance = ["1", "true", "yes"].includes(String(req.query.skipDistance || "").trim().toLowerCase());
+    const includeAllStatuses = ["1", "true", "yes"].includes(
+      String(req.query.includeAllStatuses || "").trim().toLowerCase(),
+    );
+    const enforceRadius = ["1", "true", "yes"].includes(
+      String(req.query.enforceRadius || "").trim().toLowerCase(),
+    );
+    const previewAsCustomer = ["1", "true", "yes"].includes(
+      String(req.query.previewAsCustomer || "").trim().toLowerCase(),
+    );
+    const statusFilterRaw = String(req.query.status || "").trim();
 
     // Country: authenticated profile wins over query (no spoof). Guests may select via query.
     // Staff may pass ?country= or allCountries=1 for ops preview.
@@ -556,13 +570,24 @@ router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, re
     const profileCountry = String(req.user?.country || "").trim();
     const staff = isStaff(req.user);
     const staffBrowse = staff || hasRole(req.user, "moderator");
-    const forceAllCountries = staffBrowse && ["1", "true", "yes"].includes(
+    // Customer Preview mode: Super Admin sees the public catalog rules (radius + published).
+    const staffOps = staffBrowse && !previewAsCustomer;
+    const bypassCustomerGeo = staffBypassesCustomerGeoFilters({
+      staff: staffOps,
+      adminView,
+      skipDistance,
+      includeAllStatuses,
+      enforceRadius: enforceRadius || previewAsCustomer,
+    });
+    const forceAllCountries = staffOps && ["1", "true", "yes"].includes(
       String(req.query.allCountries || "").trim().toLowerCase(),
     );
+    // Super Admin ops: optional country filter; never force profile-country isolation.
+    // Customer Preview restores normal country isolation.
     const country = forceAllCountries
       ? ""
-      : staffBrowse && queryCountry
-        ? queryCountry
+      : staffOps
+        ? (queryCountry || "")
         : (profileCountry || queryCountry);
     // Guests without a country: return empty success (not a hard error) so the UI
     // can show "choose location" instead of a red failure banner.
@@ -577,11 +602,11 @@ router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, re
       });
       return;
     }
-    if (queryCountry && profileCountry && !staffBrowse && queryCountry.toLowerCase() !== profileCountry.toLowerCase()) {
+    if (queryCountry && profileCountry && !staffOps && queryCountry.toLowerCase() !== profileCountry.toLowerCase()) {
       res.status(403).json({ error: "Cannot browse restaurants outside your selected country" });
       return;
     }
-    if (country && !staffBrowse) {
+    if (country && !staffOps) {
       const countryRow = await getRestaurantCountry(country);
       const gate = assertCountryAllowsPublicOps(countryRow);
       if (!gate.ok) {
@@ -590,9 +615,26 @@ router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, re
       }
     }
 
-    const conds = [
-      sql`lower(${restaurantsTable.status}) IN ('published', 'approved')`,
-    ];
+    const conds = [];
+    // Customers / Preview: published/approved only.
+    // Super Admin ops: all statuses by default (ignore client status=published default).
+    // Pass status=<specific> or statusFilter via admin UI to narrow.
+    if (staffOps) {
+      const wantsSpecific =
+        statusFilterRaw
+        && !["published", "all", "*"].includes(statusFilterRaw.toLowerCase());
+      const adminStatus = wantsSpecific
+        ? parseRestaurantAdminStatusFilter(statusFilterRaw)
+        : (includeAllStatuses || adminView || !statusFilterRaw || statusFilterRaw.toLowerCase() === "all"
+          ? null
+          // status=published alone from customer discover UI → still show ALL for staff ops
+          : null);
+      if (adminStatus) {
+        conds.push(sql`lower(${restaurantsTable.status}) = ${adminStatus}`);
+      }
+    } else {
+      conds.push(sql`lower(${restaurantsTable.status}) IN ('published', 'approved')`);
+    }
     if (country) conds.push(sql`lower(${restaurantsTable.country}) = lower(${country})`);
     if (businessType && businessType !== "all") {
       conds.push(sql`lower(replace(${restaurantsTable.businessType}, '-', '_')) = ${businessType}`);
@@ -620,7 +662,7 @@ router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, re
     const rows = await db
       .select()
       .from(restaurantsTable)
-      .where(and(...conds))
+      .where(conds.length ? and(...conds) : undefined)
       .orderBy(desc(restaurantsTable.avgRating), desc(restaurantsTable.publishedAt))
       .limit(Math.min(200, limit + offset + 40))
       .offset(0);
@@ -649,7 +691,9 @@ router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, re
             Math.cos((lat * Math.PI) / 180) * Math.cos((row.latitude * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
           distanceKm = Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10;
         }
-        if (radiusKm != null && lat != null && lng != null) {
+        // Super Admin ops never inherit the customer 40 km / nearby radius filter.
+        // Missing GPS must remain visible to staff. Customers keep radius isolation.
+        if (!bypassCustomerGeo && radiusKm != null && lat != null && lng != null) {
           // Nearby filter: keep businesses without coords after geo-capable ones, but never invent distance.
           if (distanceKm != null && distanceKm > radiusKm) continue;
         }
@@ -3101,25 +3145,32 @@ router.get("/admin/restaurants/dashboard", requireAuth, requireSuperAdmin, async
 });
 
 router.get("/admin/restaurants", requireAuth, requireSuperAdmin, async (req, res) => {
+  // Super Admin list: never apply customer country isolation or distance radius.
   const q = String(req.query.q || "").trim();
-  const status = String(req.query.status || "").trim();
+  const status = parseRestaurantAdminStatusFilter(String(req.query.status || "").trim());
   const identityStatus = String(req.query.identityStatus || "").trim();
   const country = String(req.query.country || "").trim();
+  const businessTypeRaw = String(req.query.businessType || req.query.category || "").trim();
+  const businessType = businessTypeRaw ? String(businessTypeRaw).toLowerCase().replace(/-/g, "_") : "";
   const conds = [];
   if (q) {
     conds.push(or(
       ilike(restaurantsTable.name, `%${q}%`),
       ilike(restaurantsTable.city, `%${q}%`),
+      ilike(restaurantsTable.country, `%${q}%`),
     )!);
   }
-  if (status) conds.push(eq(restaurantsTable.status, status));
+  if (status) conds.push(sql`lower(${restaurantsTable.status}) = ${status}`);
   if (identityStatus) conds.push(eq(restaurantsTable.identityStatus, identityStatus));
-  if (country) conds.push(eq(restaurantsTable.country, country));
+  if (country) conds.push(sql`lower(${restaurantsTable.country}) = lower(${country})`);
+  if (businessType && businessType !== "all") {
+    conds.push(sql`lower(replace(${restaurantsTable.businessType}, '-', '_')) = ${businessType}`);
+  }
   const where = conds.length ? and(...conds) : undefined;
   const rows = await db.select().from(restaurantsTable)
     .where(where)
     .orderBy(desc(restaurantsTable.updatedAt))
-    .limit(200);
+    .limit(500);
   const ownerIds = [...new Set(rows.map((r) => r.ownerId))];
   const owners = ownerIds.length
     ? await db.select({

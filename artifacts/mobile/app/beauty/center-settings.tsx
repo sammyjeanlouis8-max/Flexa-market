@@ -18,6 +18,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import * as WebBrowser from "expo-web-browser";
 import {
   fetchBeautyBusinessIdentity,
+  reuseBeautyPriorIdentity,
   fetchMyBeautyBusiness,
   fetchMyBeautyBusinesses,
   updateMyBeautyBusiness,
@@ -44,6 +45,8 @@ export default function BeautyCenterSettingsScreen() {
 
   const [biz, setBiz] = useState<BeautyBusiness | null>(null);
   const [identityStatus, setIdentityStatus] = useState<string | null>(null);
+  const [canReuseIdentity, setCanReuseIdentity] = useState(false);
+  const [reusingIdentity, setReusingIdentity] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -68,6 +71,7 @@ export default function BeautyCenterSettingsScreen() {
     ]);
     setBiz(data.business);
     setIdentityStatus(idv?.identityStatus || data.business.identityStatus || null);
+    setCanReuseIdentity(!!idv?.canReusePriorIdentity);
   }, [bidParam, token]);
 
   useEffect(() => {
@@ -214,15 +218,45 @@ export default function BeautyCenterSettingsScreen() {
               <Text style={styles.muted}>
                 {t("beauty_identityStatus") || "Status"}: {identityStatus || "unverified"}
               </Text>
-              <Pressable
-                testID="beauty-open-kyc"
-                style={styles.btnOutline}
-                onPress={() => router.push("/kyc" as any)}
-              >
-                <Text style={styles.btnOutlineText}>
-                  {t("beauty_openIdentitySetup") || "Open identity verification (KYC)"}
-                </Text>
-              </Pressable>
+              {canReuseIdentity && identityStatus !== "verified" ? (
+                <Pressable
+                  testID="beauty-reuse-identity"
+                  style={[styles.btnOutline, reusingIdentity && { opacity: 0.6 }]}
+                  disabled={reusingIdentity}
+                  onPress={() => {
+                    if (!token || !biz?.id) return;
+                    setReusingIdentity(true);
+                    void reuseBeautyPriorIdentity(biz.id, { token })
+                      .then(async () => {
+                        setIdentityStatus("verified");
+                        setCanReuseIdentity(false);
+                        setMessage(t("beauty_identityVerified") || "Identity verified across Flexa modules");
+                        await load();
+                      })
+                      .catch((e: any) => {
+                        setMessage(e?.message || t("beauty_loadError") || "Could not reuse identity");
+                      })
+                      .finally(() => setReusingIdentity(false));
+                  }}
+                >
+                  <Text style={styles.btnOutlineText}>
+                    {reusingIdentity
+                      ? (t("common_loading") || "…")
+                      : (t("beauty_reuseIdentity") || "Reuse verified Flexa identity")}
+                  </Text>
+                </Pressable>
+              ) : null}
+              {identityStatus !== "verified" ? (
+                <Pressable
+                  testID="beauty-open-kyc"
+                  style={[styles.btnOutline, canReuseIdentity ? { marginTop: 10 } : null]}
+                  onPress={() => router.push("/kyc" as any)}
+                >
+                  <Text style={styles.btnOutlineText}>
+                    {t("beauty_openIdentitySetup") || "Open identity verification (KYC)"}
+                  </Text>
+                </Pressable>
+              ) : null}
 
               <Text style={[styles.section, { marginTop: 14 }]}>{t("beauty_payoutsTitle") || "Payouts"}</Text>
               <Text style={styles.muted}>

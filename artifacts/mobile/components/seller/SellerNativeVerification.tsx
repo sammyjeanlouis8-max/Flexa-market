@@ -69,8 +69,9 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
       .then((data) => {
         if (cancelled) return;
         setBadges(data.badges);
-        setCanReuseKyc(!!data.marketKyc.canReuse);
-        setReuseMarketKyc(!!data.marketKyc.canReuse);
+        const canReuse = !!(data.marketKyc?.canReuse || (data as any).priorIdentity?.canReuse);
+        setCanReuseKyc(canReuse);
+        setReuseMarketKyc(canReuse);
         setPhoneVerified(!!data.account.phoneVerified);
         setEmailVerified(!!data.account.emailVerified);
         setPhone(data.account.phone || user?.phone || "");
@@ -293,7 +294,7 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
             {canReuseKyc && (
               <Pressable style={styles.checkRow} onPress={() => setReuseMarketKyc((v) => !v)}>
                 <Text style={styles.checkBox}>{reuseMarketKyc ? "☑" : "☐"}</Text>
-                <Text style={styles.checkText}>Reuse approved Flexa Market KYC (ID + selfie)</Text>
+                <Text style={styles.checkText}>Reuse verified Flexa identity (any module)</Text>
               </Pressable>
             )}
 

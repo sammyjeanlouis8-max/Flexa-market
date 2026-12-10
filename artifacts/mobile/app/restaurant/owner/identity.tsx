@@ -98,11 +98,12 @@ export default function OwnerIdentityScreen() {
     }
   }, [user?.name, user?.country]);
 
-  // Always show manual upload unless the owner explicitly opted into reuse.
-  const showManual = !(reuseKyc && canReuseKyc);
+  // Always show ID + selfie pickers. Reuse is optional shortcut only —
+  // never hide Add photo (old TF showed reuse-only and felt "incomplete").
+  const usingReuse = reuseKyc && canReuseKyc;
 
   const missing = useMemo(() => {
-    if (!showManual) return [] as string[];
+    if (usingReuse) return [] as string[];
     const m: string[] = [];
     if (!privacyAccepted) m.push("privacy");
     if (legalName.trim().length < 2) m.push("legalName");
@@ -112,7 +113,7 @@ export default function OwnerIdentityScreen() {
     if (!selfie) m.push("selfie");
     return m;
   }, [
-    showManual,
+    usingReuse,
     privacyAccepted,
     legalName,
     countryOfResidence,
@@ -159,7 +160,7 @@ export default function OwnerIdentityScreen() {
     setMsg(null);
     setErr(null);
     try {
-      if (reuseKyc && canReuseKyc) {
+      if (usingReuse) {
         const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/identity`, {
           method: "POST",
           headers: {
@@ -268,91 +269,89 @@ export default function OwnerIdentityScreen() {
         </Pressable>
       )}
 
-      {/* Upload fields stay visible unless reuse is explicitly checked. */}
-      {showManual ? (
-        <View testID="restaurant-identity-upload-form">
-          <Pressable
-            testID="restaurant-identity-privacy"
-            style={styles.row}
-            onPress={() => setPrivacyAccepted((v) => !v)}
-          >
-            <Text style={{ fontSize: 18 }}>{privacyAccepted ? "☑" : "☐"}</Text>
-            <Text style={styles.p}>
-              {t("restaurant_identityPrivacyAccept")
-                || "I accept the privacy notice for private ID documents"}
-            </Text>
-          </Pressable>
-
-          <TextInput
-            value={legalName}
-            onChangeText={setLegalName}
-            placeholder={t("restaurant_legalName") || "Legal name"}
-            placeholderTextColor={T.muted}
-            style={styles.input}
-          />
-          <TextInput
-            value={countryOfResidence}
-            onChangeText={setCountryOfResidence}
-            placeholder={t("restaurant_countryOfResidence") || "Country of residence"}
-            placeholderTextColor={T.muted}
-            style={styles.input}
-            autoCapitalize="characters"
-          />
-          <TextInput
-            value={documentIssuingCountry}
-            onChangeText={setDocumentIssuingCountry}
-            placeholder={t("restaurant_documentIssuingCountry") || "Document issuing country"}
-            placeholderTextColor={T.muted}
-            style={styles.input}
-            autoCapitalize="characters"
-          />
-
-          <View style={styles.row}>
-            {DOC_TYPES.map((d) => (
-              <Pressable
-                testID={`restaurant-identity-doc-${d.id}`}
-                key={d.id}
-                style={[styles.chip, documentType === d.id && styles.chipOn]}
-                onPress={() => setDocumentType(d.id)}
-              >
-                <Text style={[styles.chipText, documentType === d.id && styles.chipTextOn]}>{d.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-
-          <PhotoPickCard
-            testID="restaurant-identity-front"
-            label={t("restaurant_documentFront") || "ID document front"}
-            picked={front}
-            onPick={() => void pickPhoto(setFront, { title: "ID document front" })}
-            onClear={() => setFront(null)}
-          />
-          <PhotoPickCard
-            testID="restaurant-identity-back"
-            label={t("restaurant_documentBackOptional") || "ID document back (optional)"}
-            picked={back}
-            onPick={() => void pickPhoto(setBack, { title: "ID document back" })}
-            onClear={() => setBack(null)}
-          />
-          <PhotoPickCard
-            testID="restaurant-identity-selfie"
-            label={t("restaurant_liveSelfie") || "Live selfie"}
-            picked={selfie}
-            onPick={() => void pickPhoto(setSelfie, { cameraOnly: true, title: "Live selfie" })}
-            onClear={() => setSelfie(null)}
-          />
-
-          <Text style={styles.hint}>
-            {t("restaurant_identityUploadHint")
-              || "Photos stay private — only Flexa staff review them. They never appear on your public restaurant profile."}
+      {/* Always show upload — never a reuse-only screen. */}
+      <View testID="restaurant-identity-upload-form">
+        <Pressable
+          testID="restaurant-identity-privacy"
+          style={styles.row}
+          onPress={() => setPrivacyAccepted((v) => !v)}
+        >
+          <Text style={{ fontSize: 18 }}>{privacyAccepted ? "☑" : "☐"}</Text>
+          <Text style={styles.p}>
+            {t("restaurant_identityPrivacyAccept")
+              || "I accept the privacy notice for private ID documents"}
           </Text>
+        </Pressable>
+
+        <TextInput
+          value={legalName}
+          onChangeText={setLegalName}
+          placeholder={t("restaurant_legalName") || "Legal name"}
+          placeholderTextColor={T.muted}
+          style={styles.input}
+        />
+        <TextInput
+          value={countryOfResidence}
+          onChangeText={setCountryOfResidence}
+          placeholder={t("restaurant_countryOfResidence") || "Country of residence"}
+          placeholderTextColor={T.muted}
+          style={styles.input}
+          autoCapitalize="characters"
+        />
+        <TextInput
+          value={documentIssuingCountry}
+          onChangeText={setDocumentIssuingCountry}
+          placeholder={t("restaurant_documentIssuingCountry") || "Document issuing country"}
+          placeholderTextColor={T.muted}
+          style={styles.input}
+          autoCapitalize="characters"
+        />
+
+        <View style={styles.row}>
+          {DOC_TYPES.map((d) => (
+            <Pressable
+              testID={`restaurant-identity-doc-${d.id}`}
+              key={d.id}
+              style={[styles.chip, documentType === d.id && styles.chipOn]}
+              onPress={() => setDocumentType(d.id)}
+            >
+              <Text style={[styles.chipText, documentType === d.id && styles.chipTextOn]}>{d.label}</Text>
+            </Pressable>
+          ))}
         </View>
-      ) : null}
+
+        <PhotoPickCard
+          testID="restaurant-identity-front"
+          label={t("restaurant_documentFront") || "ID document front"}
+          picked={front}
+          onPick={() => void pickPhoto(setFront, { title: "ID document front" })}
+          onClear={() => setFront(null)}
+        />
+        <PhotoPickCard
+          testID="restaurant-identity-back"
+          label={t("restaurant_documentBackOptional") || "ID document back (optional)"}
+          picked={back}
+          onPick={() => void pickPhoto(setBack, { title: "ID document back" })}
+          onClear={() => setBack(null)}
+        />
+        <PhotoPickCard
+          testID="restaurant-identity-selfie"
+          label={t("restaurant_liveSelfie") || "Live selfie"}
+          picked={selfie}
+          onPick={() => void pickPhoto(setSelfie, { cameraOnly: true, title: "Live selfie" })}
+          onClear={() => setSelfie(null)}
+        />
+
+        <Text style={styles.hint}>
+          {t("restaurant_identityUploadHint")
+            || "Photos stay private — only Flexa staff review them. They never appear on your public restaurant profile."}
+        </Text>
+      </View>
 
       <Pressable
         testID="restaurant-identity-submit"
-        style={[styles.btn, (saving || (showManual && missing.length > 0) || !restaurantId) && { opacity: 0.6 }]}
-        disabled={saving || (showManual && missing.length > 0) || !restaurantId}
+        style={[styles.btn, (saving || (!usingReuse && missing.length > 0) || !restaurantId) && { opacity: 0.6 }]}
+        disabled={saving || (!usingReuse && missing.length > 0) || !restaurantId}
         onPress={() => void submit()}
       >
         {saving ? (

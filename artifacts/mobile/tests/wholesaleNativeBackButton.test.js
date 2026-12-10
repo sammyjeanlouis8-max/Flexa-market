@@ -32,9 +32,13 @@ test("seller warehouse / new / edit / settings pin Back to Seller Center", () =>
     assert.match(src, /showHeaderSell=\{false\}/);
   }
   assert.match(warehouse, /onBackPress/);
-  assert.match(warehouse, /setShowForm\(false\)/);
+  assert.match(warehouse, /closeForm/);
   // First Back only closes the form — draft fields must stay for re-open.
   const onBackBlock = warehouse.match(/onBackPress=\{\(\) => \{[\s\S]*?\}\}/)?.[0] ?? "";
-  assert.ok(onBackBlock.includes("setShowForm(false)"));
+  assert.ok(onBackBlock.includes("closeForm()"));
   assert.equal(/emptyForm\(/.test(onBackBlock), false);
+  // closeForm must not wipe the draft seed used when re-opening create.
+  const closeFormBlock = warehouse.match(/const closeForm = \(\) => \{[\s\S]*?\};/)?.[0] ?? "";
+  assert.ok(closeFormBlock.includes('setMode("list")'));
+  assert.equal(/emptyForm\(/.test(closeFormBlock), false);
 });

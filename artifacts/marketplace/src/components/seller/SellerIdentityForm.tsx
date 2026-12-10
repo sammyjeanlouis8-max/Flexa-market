@@ -82,8 +82,9 @@ export function SellerIdentityForm({ module }: Props) {
       .then((data) => {
         if (cancelled) return;
         setBadges(data.badges);
-        setCanReuseKyc(!!data.marketKyc.canReuse);
-        setReuseMarketKyc(!!data.marketKyc.canReuse);
+        const canReuse = !!(data.marketKyc?.canReuse || (data as any).priorIdentity?.canReuse);
+        setCanReuseKyc(canReuse);
+        setReuseMarketKyc(canReuse);
         setPhoneVerified(!!data.account.phoneVerified);
         setEmailVerified(!!data.account.emailVerified);
         setPhone(data.account.phone || "");
@@ -364,7 +365,7 @@ export function SellerIdentityForm({ module }: Props) {
             <input type="checkbox" checked={reuseMarketKyc} onChange={(e) => setReuseMarketKyc(e.target.checked)} className="mt-1" />
             <span>
               {t("sellerVerification.reuseKyc", {
-                defaultValue: "Reuse my approved Flexa Market identity verification (ID + selfie).",
+                defaultValue: "Reuse my verified Flexa identity from any module (ID + selfie).",
               })}
             </span>
           </label>

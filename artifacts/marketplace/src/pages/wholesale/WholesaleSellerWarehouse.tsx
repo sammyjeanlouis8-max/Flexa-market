@@ -14,6 +14,7 @@ import {
   patchWarehouse,
   type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
+import { validateWarehouse } from "@/lib/wholesaleWarehouseValidation";
 
 const emptyForm = () => ({
   name: "",
@@ -21,12 +22,13 @@ const emptyForm = () => ({
   region: "",
   city: "",
   address: "",
-  postalCode: "",
+  email: "",
+  phone: "",
+  logoUrl: "",
+  coverImageUrl: "",
+  description: "",
   latitude: "",
   longitude: "",
-  warehouseType: "private",
-  addressVisibility: "private",
-  acceptsCustomers: false,
 });
 
 export default function WholesaleSellerWarehouse() {
@@ -79,12 +81,13 @@ export default function WholesaleSellerWarehouse() {
       region: w.region || "",
       city: w.city || "",
       address: w.address || "",
-      postalCode: w.postalCode || "",
+      email: w.email || "",
+      phone: w.phone || "",
+      logoUrl: w.logoUrl || "",
+      coverImageUrl: w.coverImageUrl || "",
+      description: w.description || "",
       latitude: w.latitude != null ? String(w.latitude) : "",
       longitude: w.longitude != null ? String(w.longitude) : "",
-      warehouseType: (w.warehouseType as string) || "private",
-      addressVisibility: (w.addressVisibility as string) || "private",
-      acceptsCustomers: !!w.acceptsCustomers,
     });
     setShowForm(true);
     setError(null);
@@ -92,10 +95,14 @@ export default function WholesaleSellerWarehouse() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (form.name.trim().length < 2 || !form.country.trim() || !form.city.trim() || form.address.trim().length < 3) {
+    const validation = validateWarehouse(form as unknown as Record<string, unknown>, {
+      requireContact: !editingId || !!(form.email.trim() || form.phone.trim()),
+    });
+    if (!validation.valid) {
+      const code = Object.values(validation.errors)[0];
       setError(
-        t("wholesale.warehouseRequired", {
-          defaultValue: "Name, country, city, and physical address are required.",
+        t(`wholesale.${code}`, {
+          defaultValue: code,
         }),
       );
       return;
@@ -103,17 +110,13 @@ export default function WholesaleSellerWarehouse() {
     setSaving(true);
     setError(null);
     const payload = {
-      name: form.name.trim(),
-      country: form.country.trim(),
+      ...validation.data,
       region: form.region.trim() || null,
-      city: form.city.trim(),
-      address: form.address.trim(),
-      postalCode: form.postalCode.trim() || null,
+      logoUrl: form.logoUrl.trim() || null,
+      coverImageUrl: form.coverImageUrl.trim() || null,
+      description: form.description.trim() || null,
       latitude: form.latitude ? Number(form.latitude) : null,
       longitude: form.longitude ? Number(form.longitude) : null,
-      warehouseType: form.warehouseType,
-      addressVisibility: form.addressVisibility,
-      acceptsCustomers: form.acceptsCustomers,
     };
     try {
       if (editingId) {
@@ -231,77 +234,86 @@ export default function WholesaleSellerWarehouse() {
               </div>
               <div>
                 <label className="text-xs font-semibold uppercase text-muted-foreground">
-                  {t("wholesale.address")}
+                  {t("wholesale.address", { defaultValue: "Full address" })} *
                 </label>
                 <input
                   value={form.address}
                   onChange={(e) => setForm({ ...form, address: e.target.value })}
                   className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
                   placeholder="Route de Delmas 33"
+                  data-testid="wholesale-depot-address"
                 />
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="text-xs font-semibold uppercase text-muted-foreground">
-                  {t("wholesale.postalCode", { defaultValue: "Postal code" })}
+                  {t("wholesale.email", { defaultValue: "Email" })} *
                 </label>
                 <input
-                  value={form.postalCode}
-                  onChange={(e) => setForm({ ...form, postalCode: e.target.value })}
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
                   className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
-                  placeholder="HT6110"
+                  placeholder="depot@flexamarket.com"
+                  data-testid="wholesale-depot-email"
                 />
               </div>
               <div>
                 <label className="text-xs font-semibold uppercase text-muted-foreground">
-                  {t("wholesale.warehouseType", { defaultValue: "Warehouse type" })}
+                  {t("wholesale.phone", { defaultValue: "Phone" })} *
                 </label>
-                <select
-                  value={form.warehouseType}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      warehouseType: e.target.value,
-                      addressVisibility:
-                        e.target.value === "private" ? "private" : form.addressVisibility,
-                    })
-                  }
+                <input
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
                   className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
-                >
-                  <option value="private">Private</option>
-                  <option value="commercial">Commercial</option>
-                </select>
+                  placeholder="+50937123456"
+                  data-testid="wholesale-depot-phone"
+                />
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="text-xs font-semibold uppercase text-muted-foreground">
-                  {t("wholesale.addressVisibility", { defaultValue: "Address visibility" })}
+                  {t("wholesale.logoUrl", { defaultValue: "Logo URL" })}
                 </label>
-                <select
-                  value={form.addressVisibility}
-                  onChange={(e) => setForm({ ...form, addressVisibility: e.target.value })}
-                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
-                  disabled={form.warehouseType === "private"}
-                >
-                  <option value="private">Private</option>
-                  <option value="public">Public</option>
-                </select>
-              </div>
-              <label className="mt-6 flex items-center gap-2 text-sm font-semibold">
                 <input
-                  type="checkbox"
-                  checked={form.acceptsCustomers}
-                  onChange={(e) => setForm({ ...form, acceptsCustomers: e.target.checked })}
+                  value={form.logoUrl}
+                  onChange={(e) => setForm({ ...form, logoUrl: e.target.value })}
+                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+                  placeholder="https://"
+                  data-testid="wholesale-depot-logo"
                 />
-                {t("wholesale.acceptsCustomers", { defaultValue: "Customer pickup available" })}
+              </div>
+              <div>
+                <label className="text-xs font-semibold uppercase text-muted-foreground">
+                  {t("wholesale.coverUrl", { defaultValue: "Cover URL" })}
+                </label>
+                <input
+                  value={form.coverImageUrl}
+                  onChange={(e) => setForm({ ...form, coverImageUrl: e.target.value })}
+                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+                  placeholder="https://"
+                  data-testid="wholesale-depot-cover"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-semibold uppercase text-muted-foreground">
+                {t("wholesale.description", { defaultValue: "Description" })}
               </label>
+              <textarea
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                className="mt-1 min-h-20 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+                maxLength={2000}
+                data-testid="wholesale-depot-description"
+              />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="text-xs font-semibold uppercase text-muted-foreground">
-                  {t("wholesale.latitude")} ({t("common.optional", { defaultValue: "optional" })})
+                  {t("wholesale.latitude")}
                 </label>
                 <input
                   value={form.latitude}
@@ -313,7 +325,7 @@ export default function WholesaleSellerWarehouse() {
               </div>
               <div>
                 <label className="text-xs font-semibold uppercase text-muted-foreground">
-                  {t("wholesale.longitude")} ({t("common.optional", { defaultValue: "optional" })})
+                  {t("wholesale.longitude")}
                 </label>
                 <input
                   value={form.longitude}
@@ -328,15 +340,11 @@ export default function WholesaleSellerWarehouse() {
               <p className="text-xs text-amber-700">
                 {t("wholesale.editResetsVerification", {
                   defaultValue:
-                    "Changing address or country triggers reverification and pauses public listings until approved.",
+                    "Changing location details may reset verification to pending until an admin re-checks the depot.",
                 })}
               </p>
             ) : (
-              <p className="text-xs text-muted-foreground">
-                {t("wholesale.pickupDepotOnly", {
-                  defaultValue: "GPS is optional. Country is independent from your residential profile.",
-                })}
-              </p>
+              <p className="text-xs text-muted-foreground">{t("wholesale.pickupDepotOnly")}</p>
             )}
             <button
               type="submit"

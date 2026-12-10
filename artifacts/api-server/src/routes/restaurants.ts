@@ -76,6 +76,10 @@ import {
   toDbIdentityStatus,
 } from "../lib/restaurantIdentityVerification";
 import {
+  isLocalIdentityVerified,
+  userHasVerifiedIdentity,
+} from "../lib/userIdentityEligibility";
+import {
   RESTAURANT_PUBLIC_LAUNCH,
   RESTAURANT_PUBLIC_LISTING_STATUSES,
   RESTAURANT_FULFILLMENT_DISCLAIMER,
@@ -1214,11 +1218,9 @@ router.post("/restaurants", requireRestaurantAuthAccess, requireSellerModule, as
     ownerManagedDelivery: true,
   });
 
-  // Reuse approved Market KYC when present
-  const [user] = await db.select({
-    kycStatus: sql<string>`kyc_status`,
-  }).from(usersTable).where(eq(usersTable.id, req.userId!)).limit(1);
-  if (user?.kycStatus === "approved") {
+  // Reuse any prior verified identity (Market KYC / seller / other modules)
+  const prior = await userHasVerifiedIdentity(req.userId!);
+  if (prior.ok) {
     await db.update(restaurantsTable).set({ identityStatus: "verified" }).where(eq(restaurantsTable.id, created.id));
   }
 
@@ -1313,7 +1315,18 @@ router.patch("/restaurants/:id", requireRestaurantAuthAccess, async (req, res): 
     // Soft gate for submit-for-review: identity / food-safety may still be in progress.
     // Hard publish still requires verified + food safety complete.
     if (body.publish === true) {
-      if (row.identityStatus !== "verified") {
+      let identityOk = isLocalIdentityVerified(row.identityStatus);
+      if (!identityOk) {
+        const prior = await userHasVerifiedIdentity(row.ownerId);
+        if (prior.ok) {
+          await db.update(restaurantsTable).set({
+            identityStatus: "verified",
+            identityRejectionReason: null,
+          }).where(eq(restaurantsTable.id, id));
+          identityOk = true;
+        }
+      }
+      if (!identityOk) {
         res.status(400).json({ error: "Identity verification required before publishing" }); return;
       }
       if (!row.foodSafetyCompleted) {
@@ -1788,21 +1801,23 @@ router.post(
         name: usersTable.name,
         country: usersTable.country,
       }).from(usersTable).where(eq(usersTable.id, req.userId!)).limit(1);
-      if (user?.kycStatus !== "approved") {
-        res.status(400).json({ error: "Market KYC is not approved" }); return;
+      const prior = await userHasVerifiedIdentity(req.userId!);
+      if (!prior.ok) {
+        res.status(400).json({ error: "No verified identity found to reuse across modules" }); return;
       }
+      const reuseTag = prior.source === "market_kyc" ? "reused-market-kyc" : `reused-${prior.source || "prior"}-identity`;
       const [created] = await db.insert(restaurantIdentityVerificationsTable).values({
         restaurantId: id,
         userId: req.userId!,
-        legalName: user.name,
-        countryOfResidence: user.country || restaurant.country,
-        documentIssuingCountry: user.country || restaurant.country,
+        legalName: user?.name || "Verified owner",
+        countryOfResidence: user?.country || restaurant.country,
+        documentIssuingCountry: user?.country || restaurant.country,
         documentType: "national_id",
-        documentFrontKey: `restaurant-idv/${req.userId}/reused-market-kyc`,
-        selfieKey: `restaurant-idv/${req.userId}/reused-market-kyc-selfie`,
+        documentFrontKey: `restaurant-idv/${req.userId}/${reuseTag}`,
+        selfieKey: `restaurant-idv/${req.userId}/${reuseTag}-selfie`,
         privacyNoticeAcceptedAt: new Date(),
         status: "verified",
-        reusedMarketKyc: true,
+        reusedMarketKyc: prior.source === "market_kyc",
         reviewedAt: new Date(),
       }).returning();
       await db.update(restaurantsTable).set({
@@ -1812,17 +1827,17 @@ router.post(
       await db.insert(restaurantModerationLogsTable).values({
         restaurantId: id,
         actorId: req.userId!,
-        action: "identity_reuse_market_kyc",
-        details: "Owner reused approved Market KYC for restaurant identity",
+        action: "identity_reuse_prior_verification",
+        details: `Owner reused verified identity from ${prior.source || "prior module"}`,
       });
       await notify(req.userId!, {
         restaurantId: id,
         type: "identity_decision",
         title: "Restaurant identity verified",
-        body: "Market KYC reuse approved. Continue food safety if needed.",
+        body: "Prior verified identity reused. Continue food safety if needed.",
         href: `/restaurant/owner?rid=${id}`,
       });
-      res.json({ identity: publicIdentityStatus(created) ?? { status: "verified", reusedMarketKyc: true } });
+      res.json({ identity: publicIdentityStatus(created) ?? { status: "verified", reusedMarketKyc: prior.source === "market_kyc" } });
       return;
     }
 
@@ -3545,7 +3560,18 @@ router.patch("/admin/restaurants/:id/application", requireAuth, requireSuperAdmi
   const [row] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
   if (decision === "published" || decision === "approved") {
-    if (row.identityStatus !== "verified") {
+    let identityOk = isLocalIdentityVerified(row.identityStatus);
+    if (!identityOk) {
+      const prior = await userHasVerifiedIdentity(row.ownerId);
+      if (prior.ok) {
+        await db.update(restaurantsTable).set({
+          identityStatus: "verified",
+          identityRejectionReason: null,
+        }).where(eq(restaurantsTable.id, id));
+        identityOk = true;
+      }
+    }
+    if (!identityOk) {
       res.status(400).json({ error: "Identity must be verified before approval" }); return;
     }
     if (!row.foodSafetyCompleted) {

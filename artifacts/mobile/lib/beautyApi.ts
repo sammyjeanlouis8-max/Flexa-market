@@ -853,7 +853,29 @@ export async function fetchBeautyBusinessIdentity(businessId: number, opts: Auth
     identityStatus: string;
     identityRejectionReason?: string | null;
     notice?: string;
+    canReusePriorIdentity?: boolean;
+    priorIdentity?: { ok: boolean; source: string | null };
   }>(res, "Failed to load identity");
+}
+
+export async function reuseBeautyPriorIdentity(businessId: number, opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/beauty/my-businesses/${businessId}/identity`, {
+    method: "POST",
+    headers: {
+      ...headers(opts.token),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      reuseMarketKyc: true,
+      privacyAccepted: true,
+      privacyNoticeAccepted: true,
+    }),
+    signal: opts.signal,
+  });
+  return parseJson<{
+    identity?: { status?: string };
+    priorIdentity?: { ok: boolean; source: string | null };
+  }>(res, "Failed to reuse verified identity");
 }
 
 export async function fetchBeautyAdminIdentityPending(opts: AuthOpts) {

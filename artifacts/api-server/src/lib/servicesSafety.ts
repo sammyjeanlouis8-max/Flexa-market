@@ -14,6 +14,10 @@ import {
   servicesSafetyAuditLogsTable,
   servicesNotificationsTable,
 } from "@workspace/db";
+import {
+  isLocalIdentityVerified,
+  userHasVerifiedIdentity,
+} from "./userIdentityEligibility";
 
 export const SERVICES_INPERSON_STATUSES = [
   "requested",
@@ -103,13 +107,15 @@ export async function canCustomerConfirmInPerson(userId: number): Promise<Custom
 
   const isPhoneVerified = !!user?.isPhoneVerified;
   const kycStatus = String(user?.kycStatus || "not_submitted").toLowerCase();
+  const prior = await userHasVerifiedIdentity(userId);
+  const identityOk = kycStatus === "approved" || prior.ok;
   const reasons: string[] = [];
   if (!isPhoneVerified) reasons.push("phone_not_verified");
-  if (kycStatus !== "approved") reasons.push("kyc_not_approved");
+  if (!identityOk) reasons.push("kyc_not_approved");
   return {
     ok: reasons.length === 0,
     isPhoneVerified,
-    kycStatus,
+    kycStatus: identityOk && kycStatus !== "approved" ? `verified_via_${prior.source || "module"}` : kycStatus,
     reasons,
   };
 }
@@ -146,7 +152,18 @@ export async function canProfessionalAccept(businessId: number): Promise<Profess
   const identityStatus = String(biz.identityStatus || "").toLowerCase();
   const businessStatus = String(biz.status || "").toLowerCase();
   const ownerPhoneVerified = !!owner?.isPhoneVerified;
-  const identityOk = identityStatus === "verified" || identityStatus === "approved";
+  let identityOk = isLocalIdentityVerified(identityStatus);
+  if (!identityOk) {
+    const prior = await userHasVerifiedIdentity(biz.ownerId);
+    if (prior.ok) {
+      await db.update(servicesBusinessesTable).set({
+        identityStatus: "verified",
+        identityRejectionReason: null,
+        updatedAt: new Date(),
+      }).where(eq(servicesBusinessesTable.id, businessId));
+      identityOk = true;
+    }
+  }
   const businessOk = businessStatus === "approved";
 
   const catRows = await db.select({

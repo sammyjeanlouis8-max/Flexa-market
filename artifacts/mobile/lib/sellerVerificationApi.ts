@@ -31,6 +31,7 @@ export async function fetchSellerVerificationStatus(
   return data as {
     profile: Record<string, unknown> | null;
     marketKyc: { approved: boolean; documentType: string | null; canReuse: boolean };
+    priorIdentity?: { ok: boolean; source: string | null; canReuse: boolean };
     account: {
       phone: string | null;
       phoneVerified: boolean;

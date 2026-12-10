@@ -37,10 +37,12 @@ describe("beauty identity verification smoke", () => {
     expect(routes).toContain("publicIdentityStatus(latest)");
   });
 
-  it("does not auto-approve providers via Market KYC reuse", () => {
+  it("reuses prior verified identity across modules for Beauty", () => {
     expect(routes).toContain("reuseMarketKyc");
-    expect(routes).toContain("not available for Séduire Beauty");
-    expect(routes).not.toMatch(/reusedMarketKyc:\s*true[\s\S]*identityStatus:\s*"verified"/);
+    expect(routes).toContain("userHasVerifiedIdentity");
+    expect(routes).toContain("identity_reuse_prior_verification");
+    expect(routes).toContain('identityStatus: "verified"');
+    expect(routes).not.toContain("not available for Séduire Beauty");
   });
 
   it("serves identity documents via signed Wasabi URLs only", () => {

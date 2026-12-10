@@ -25,6 +25,10 @@ export const wholesaleWarehousesTable = pgTable("wholesale_warehouses", {
   city: text("city").notNull(),
   address: text("address").notNull().default(""),
   postalCode: text("postal_code"),
+  email: text("email"),
+  phone: text("phone"),
+  coverImageUrl: text("cover_image_url"),
+  description: text("description"),
   latitude: real("latitude"),
   longitude: real("longitude"),
   /** Public depot gallery (Wasabi HTTPS URLs). Max 12 on write. */

@@ -35,6 +35,7 @@ import {
 import { hasRole, optionalAuth, requireAuth, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
 import { requireSellerModule } from "../middlewares/sellerModules";
 import { publicDisplayName } from "../lib/publicDisplayName";
+import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
 import { isValidBusinessPhone, normalizeDialablePhone } from "../lib/restaurantPhone";
 import {
   SERVICES_PUBLIC_LAUNCH,
@@ -1705,6 +1706,16 @@ router.post("/services/businesses", requireServicesAuthAccess, requireNotRestric
     inviteStatus: "active",
     isActive: true,
   });
+
+  // Reuse any prior verified identity across Flexa modules.
+  const priorServicesIdentity = await userHasVerifiedIdentity(req.userId!);
+  if (priorServicesIdentity.ok) {
+    await db.update(servicesBusinessesTable).set({
+      identityStatus: "verified",
+      identityRejectionReason: null,
+      updatedAt: new Date(),
+    }).where(eq(servicesBusinessesTable.id, created.id));
+  }
 
   // Link one or more primary marketplace categories (max 12).
   let categoryIds = Array.isArray(body.categoryIds)
@@ -4694,9 +4705,12 @@ router.get("/services/my-businesses/:id/identity", requireServicesAuthAccess, as
     .where(eq(servicesIdentityVerificationsTable.businessId, id))
     .orderBy(desc(servicesIdentityVerificationsTable.createdAt))
     .limit(10);
+  const prior = await userHasVerifiedIdentity(req.userId!);
   res.json({
     identityStatus: business.identityStatus,
     privacyNotice: SERVICES_IDV_PRIVACY_NOTICE,
+    canReusePriorIdentity: prior.ok && business.identityStatus !== "verified",
+    priorIdentity: { ok: prior.ok, source: prior.source },
     submissions: rows.map((r) => ({
       ...r,
       privacyNoticeAcceptedAt: r.privacyNoticeAcceptedAt?.toISOString() ?? null,
@@ -4730,6 +4744,59 @@ router.post(
   const business = await requireOwnedBusiness(req, res, id);
   if (!business) return;
   const body = req.body ?? {};
+  const reuseRequested =
+    body.reuseMarketKyc === true
+    || body.reuseMarketKyc === "true"
+    || body.reusedMarketKyc === true
+    || body.reusedMarketKyc === "true";
+
+  if (reuseRequested) {
+    const prior = await userHasVerifiedIdentity(req.userId!);
+    if (!prior.ok) {
+      res.status(400).json({ error: "No verified identity found to reuse across modules" });
+      return;
+    }
+    const [user] = await db.select({
+      name: usersTable.name,
+      country: usersTable.country,
+    }).from(usersTable).where(eq(usersTable.id, req.userId!)).limit(1);
+    const reuseTag = prior.source === "market_kyc" ? "reused-market-kyc" : `reused-${prior.source || "prior"}-identity`;
+    const [created] = await db.insert(servicesIdentityVerificationsTable).values({
+      businessId: id,
+      userId: req.userId!,
+      legalName: String(body.legalName || user?.name || business.name || "Verified owner").trim().slice(0, 160),
+      countryOfResidence: String(body.countryOfResidence || user?.country || business.country || "").slice(0, 80),
+      documentIssuingCountry: String(body.documentIssuingCountry || user?.country || business.country || "").slice(0, 80),
+      documentType: String(body.documentType || "national_id").trim().slice(0, 80),
+      documentFrontKey: `services-idv/${req.userId}/${reuseTag}`,
+      selfieKey: `services-idv/${req.userId}/${reuseTag}-selfie`,
+      privacyNoticeAcceptedAt: new Date(),
+      status: "verified",
+      reusedMarketKyc: prior.source === "market_kyc",
+      reviewedAt: new Date(),
+    }).returning();
+    await db.update(servicesBusinessesTable).set({
+      identityStatus: "verified",
+      identityRejectionReason: null,
+      updatedAt: new Date(),
+    }).where(eq(servicesBusinessesTable.id, id));
+    await writeAudit({
+      actorId: req.userId!,
+      businessId: id,
+      action: "identity_reuse_prior_verification",
+      entityType: "identity_verification",
+      entityId: created.id,
+    });
+    res.status(201).json({
+      id: created.id,
+      status: created.status,
+      identityStatus: "verified",
+      privacyNotice: SERVICES_IDV_PRIVACY_NOTICE,
+      priorIdentity: { ok: true, source: prior.source },
+    });
+    return;
+  }
+
   const privacyOk =
     body.privacyNoticeAccepted === true
     || body.privacyNoticeAccepted === "true"
@@ -4814,7 +4881,7 @@ router.post(
     businessDocKey,
     privacyNoticeAcceptedAt: new Date(),
     status: "pending_review",
-    reusedMarketKyc: !!body.reusedMarketKyc && body.reusedMarketKyc !== "false",
+    reusedMarketKyc: false,
   }).returning();
 
   await db.update(servicesBusinessesTable).set({

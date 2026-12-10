@@ -3,6 +3,7 @@ import { db, jobsTable, usersTable } from "@workspace/db";
 import { eq, and, desc, ne, or, isNull, sql, inArray } from "drizzle-orm";
 import { requireAuth, requireNotRestricted, requireSuperAdmin, invalidateAuthUserCache } from "../middlewares/auth";
 import { deductWalletHybrid } from "./wallet";
+import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
 
 const router = Router();
 
@@ -76,7 +77,8 @@ async function loadJobsIdentity(userId: number, user: typeof usersTable.$inferSe
 
   const phoneVerified = Boolean(row?.isPhoneVerified ?? user?.isPhoneVerified);
   const kycStatus = String(row?.kycStatus || "not_submitted");
-  const kycApproved = kycStatus === "approved";
+  const prior = await userHasVerifiedIdentity(userId);
+  const kycApproved = kycStatus === "approved" || prior.ok;
   const isVerifiedEmployer = Boolean(row?.isVerifiedEmployer ?? (user as any)?.isVerifiedEmployer);
   const missing: string[] = [];
   if (!phoneVerified) missing.push("phone");
@@ -86,7 +88,9 @@ async function loadJobsIdentity(userId: number, user: typeof usersTable.$inferSe
   const canPost = canApply && isVerifiedEmployer;
   return {
     phoneVerified,
-    kycStatus,
+    kycStatus: kycApproved && kycStatus !== "approved"
+      ? `verified_via_${prior.source || "module"}`
+      : kycStatus,
     kycApproved,
     isVerifiedEmployer,
     canApply,

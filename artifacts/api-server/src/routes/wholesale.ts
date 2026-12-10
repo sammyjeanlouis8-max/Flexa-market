@@ -37,6 +37,7 @@ import {
   isWholesaleConfigComplete,
   validateWholesalePublishFields,
 } from "../lib/wholesalePackaging";
+import { validateWarehouse } from "../lib/wholesaleWarehouseValidation";
 import {
   WHOLESALE_CATEGORIES,
   canonicalizeWholesaleCategory,
@@ -235,10 +236,14 @@ function shapeWarehouse(
     city: row.city,
     address: null,
     postalCode: null,
+    email: null,
+    phone: null,
     latitude: null,
     longitude: null,
     photos: [],
     logoUrl: (row as any).logoUrl ?? null,
+    coverImageUrl: (row as any).coverImageUrl ?? null,
+    description: (row as any).description ?? null,
     warehouseType: String((row as any).warehouseType || "private"),
     addressVisibility: "private",
     acceptsCustomers: !!(row as any).acceptsCustomers,
@@ -362,7 +367,6 @@ router.get("/wholesale/launch", (req, res): void => {
 
 router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Promise<void> => {
   const mine = String(req.query.mine ?? "") === "1";
-  const verifiedOnly = String(req.query.verified ?? "1") !== "0";
   // Public Accueil/Fabricants: never auto-elevate Super Admin into admin catalog.
   // Explicit ?admin=1 is required for staff audits (keeps QA fixtures off buyer UI).
   const adminAll = !!req.user?.isSuperAdmin && String(req.query.admin ?? "") === "1";
@@ -373,13 +377,14 @@ router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Pr
   const userId = req.userId!;
   const { limit, offset } = parsePagination(req.query);
 
+  // Seller management (`mine`) must never be rejected for missing buyer country.
   const resolved = resolveBuyerCountry({
     queryCountry: String(req.query.country ?? ""),
     profileCountry: req.user?.country ?? null,
     mine,
     admin: adminAll && !mine,
   });
-  if (resolved.error) {
+  if (resolved.error && !mine && !adminAll) {
     res.status(400).json({ error: resolved.error });
     return;
   }
@@ -388,24 +393,22 @@ router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Pr
   const conds = [];
   if (mine) {
     conds.push(eq(wholesaleWarehousesTable.sellerId, userId));
-    // Sellers see all their depots (including pending / inactive) for management.
-  } else if (adminAll && String(req.query.status ?? "").trim()) {
-    conds.push(eq(wholesaleWarehousesTable.verificationStatus, String(req.query.status).trim()));
-  } else {
-    // Buyer browse: only active verified depots in the account country.
-    conds.push(eq(wholesaleWarehousesTable.isActive, true));
-    if (verifiedOnly) conds.push(eq(wholesaleWarehousesTable.verificationStatus, "verified"));
-    if (!resolved.allCountries) {
-      if (!country) {
-        res.status(400).json({ error: "Your account country is required" });
-        return;
-      }
-      conds.push(sql`lower(${wholesaleWarehousesTable.country}) = lower(${country})`);
-    } else if (country) {
-      conds.push(sql`lower(${wholesaleWarehousesTable.country}) = lower(${country})`);
+    // Sellers see all their depots across countries (pending / inactive included).
+    // Optional country query is intentionally NOT applied — multi-country ownership.
+  } else if (adminAll) {
+    const status = String(req.query.status ?? "").trim();
+    if (status) {
+      conds.push(eq(wholesaleWarehousesTable.verificationStatus, status));
     }
-  }
-  if (mine && country) {
+  } else {
+    // Buyer browse: only active verified depots. Public users must never bypass
+    // verification with verified=0.
+    conds.push(eq(wholesaleWarehousesTable.isActive, true));
+    conds.push(eq(wholesaleWarehousesTable.verificationStatus, "verified"));
+    if (!country) {
+      res.status(400).json({ error: "COUNTRY_REQUIRED" });
+      return;
+    }
     conds.push(sql`lower(${wholesaleWarehousesTable.country}) = lower(${country})`);
   }
 
@@ -457,25 +460,28 @@ router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Pr
 router.post("/wholesale/warehouses", requireWholesaleAuthAccess, requireSellerModule, async (req, res): Promise<void> => {
   const userId = req.userId!;
   const body = req.body ?? {};
-  const name = String(body.name ?? "").trim().slice(0, 120);
-  const country = String(body.country ?? "").trim().slice(0, 80);
-  const city = String(body.city ?? "").trim().slice(0, 80);
-  const address = String(body.address ?? "").trim().slice(0, 240);
+  const validation = validateWarehouse(body as Record<string, unknown>, { requireContact: true });
+  if (!validation.valid) {
+    res.status(422).json({
+      error: "VALIDATION_ERROR",
+      fields: validation.errors,
+    });
+    return;
+  }
+
   const region = body.region ? String(body.region).trim().slice(0, 80) : null;
   const postalCode = body.postalCode != null ? String(body.postalCode).trim().slice(0, 32) || null : null;
   const latitude = body.latitude != null && body.latitude !== "" ? Number(body.latitude) : null;
   const longitude = body.longitude != null && body.longitude !== "" ? Number(body.longitude) : null;
   const photos = sanitizeHttpsUrlList(body.photos, 12);
   const documents = sanitizeHttpsUrlList(body.documents, 12);
-  const logoUrl = sanitizeOptionalHttpsUrl(body.logoUrl);
+  const logoUrl = sanitizeOptionalHttpsUrl(body.logoUrl ?? body.logo_url);
+  const coverImageUrl = sanitizeOptionalHttpsUrl(body.coverImageUrl ?? body.cover_image_url);
+  const description = body.description != null ? String(body.description).trim().slice(0, 2000) : null;
   const warehouseType = parseWarehouseType(body.warehouseType ?? body.type);
   const addressVisibility = parseAddressVisibility(body.addressVisibility ?? body.visibility);
   const acceptsCustomers = body.acceptsCustomers === true || body.acceptsCustomers === "true";
 
-  if (name.length < 2 || !country || !city || address.length < 3) {
-    res.status(400).json({ error: "Warehouse name, country, city, and physical address are required" });
-    return;
-  }
   if (latitude != null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) {
     res.status(400).json({ error: "Invalid latitude" });
     return;
@@ -489,9 +495,9 @@ router.post("/wholesale/warehouses", requireWholesaleAuthAccess, requireSellerMo
   const identityVerified = await loadSellerIdentityVerified(userId);
   const duplicateConflict = await detectDuplicateWarehouse({
     sellerId: userId,
-    country,
-    city,
-    address,
+    country: validation.data.country,
+    city: validation.data.city,
+    address: validation.data.address,
   });
   const evidence = emptyEvidence({
     identityVerified,
@@ -509,18 +515,17 @@ router.post("/wholesale/warehouses", requireWholesaleAuthAccess, requireSellerMo
   const [created] = await db
     .insert(wholesaleWarehousesTable)
     .values({
+      ...validation.data,
       sellerId: userId,
-      name,
-      country,
       region,
-      city,
-      address,
       postalCode,
       latitude: latitude != null && Number.isFinite(latitude) ? latitude : null,
       longitude: longitude != null && Number.isFinite(longitude) ? longitude : null,
       photos,
       documents,
       logoUrl,
+      coverImageUrl,
+      description,
       warehouseType,
       addressVisibility,
       acceptsCustomers,
@@ -543,6 +548,45 @@ router.post("/wholesale/warehouses", requireWholesaleAuthAccess, requireSellerMo
     warehouse: shapeWarehouse(created, null, { confidential: true }),
     evaluation: decision,
   });
+});
+
+router.get("/wholesale/warehouses/:id", requireWholesaleAccess, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isFinite(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid warehouse id" });
+    return;
+  }
+
+  const [row] = await db
+    .select({
+      warehouse: wholesaleWarehousesTable,
+      sellerName: usersTable.name,
+    })
+    .from(wholesaleWarehousesTable)
+    .leftJoin(usersTable, eq(wholesaleWarehousesTable.sellerId, usersTable.id))
+    .where(eq(wholesaleWarehousesTable.id, id))
+    .limit(1);
+
+  if (!row) {
+    res.status(404).json({ error: "Warehouse not found" });
+    return;
+  }
+
+  const isOwner = Number(req.userId) === Number(row.warehouse.sellerId);
+  const isAdmin = !!req.user?.isSuperAdmin;
+  if (!isOwner && !isAdmin) {
+    if (!row.warehouse.isActive || row.warehouse.verificationStatus !== "verified") {
+      res.status(404).json({ error: "Warehouse not found" });
+      return;
+    }
+    const buyerCountry = normalizeWholesaleCountry(req.user?.country ?? null);
+    if (!buyerCountry || !countriesMatch(row.warehouse.country, buyerCountry)) {
+      res.status(404).json({ error: "Warehouse not found" });
+      return;
+    }
+  }
+
+  res.json({ warehouse: shapeWarehouse(row.warehouse, row.sellerName) });
 });
 
 router.patch("/wholesale/warehouses/:id", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
@@ -576,6 +620,11 @@ router.patch("/wholesale/warehouses/:id", requireWholesaleAuthAccess, async (req
   }
 
   const body = req.body ?? {};
+  if (body.sellerId != null && Number(body.sellerId) !== existing.sellerId) {
+    res.status(403).json({ error: "sellerId changes are not allowed" });
+    return;
+  }
+
   const patch: Record<string, unknown> = {};
   let pauseListings = false;
   let adminAction: string | null = null;
@@ -591,7 +640,12 @@ router.patch("/wholesale/warehouses/:id", requireWholesaleAuthAccess, async (req
     "suspended",
   ];
 
-  if (body.verificationStatus != null && isWholesaleAdmin) {
+  // Admin verification — sellers cannot change verificationStatus.
+  if (body.verificationStatus != null) {
+    if (!isWholesaleAdmin) {
+      res.status(403).json({ error: "Only admins can change verification status" });
+      return;
+    }
     let status = String(body.verificationStatus).toLowerCase();
     if (status === "approve") status = "verified";
     if (status === "reject") status = "rejected";
@@ -664,10 +718,25 @@ router.patch("/wholesale/warehouses/:id", requireWholesaleAuthAccess, async (req
   if (body.city != null) patch.city = String(body.city).trim().slice(0, 80);
   if (body.address != null) patch.address = String(body.address).trim().slice(0, 240);
   if (body.postalCode != null) patch.postalCode = String(body.postalCode).trim().slice(0, 32) || null;
-  if (body.isActive != null && isWholesaleAdmin) patch.isActive = !!body.isActive;
+  if (body.email != null) patch.email = String(body.email).trim().toLowerCase().slice(0, 254) || null;
+  if (body.phone != null) {
+    const phone = String(body.phone).replace(/[\s()-]/g, "");
+    patch.phone = phone || null;
+  }
+  if (body.description != null) {
+    patch.description = String(body.description).trim().slice(0, 2000) || null;
+  }
+  if (body.logoUrl !== undefined || body.logo_url !== undefined) {
+    patch.logoUrl = sanitizeOptionalHttpsUrl(body.logoUrl ?? body.logo_url);
+  }
+  if (body.coverImageUrl !== undefined || body.cover_image_url !== undefined) {
+    patch.coverImageUrl = sanitizeOptionalHttpsUrl(body.coverImageUrl ?? body.cover_image_url);
+  }
+  if (body.isActive != null && (isWholesaleAdmin || existing.sellerId === userId)) {
+    patch.isActive = !!body.isActive;
+  }
   if (body.photos != null) patch.photos = sanitizeHttpsUrlList(body.photos, 12);
   if (body.documents != null) patch.documents = sanitizeHttpsUrlList(body.documents, 12);
-  if (body.logoUrl !== undefined) patch.logoUrl = sanitizeOptionalHttpsUrl(body.logoUrl);
   if (body.warehouseType != null || body.type != null) {
     patch.warehouseType = parseWarehouseType(body.warehouseType ?? body.type);
   }
@@ -685,6 +754,34 @@ router.patch("/wholesale/warehouses/:id", requireWholesaleAuthAccess, async (req
     const longitude = Number(body.longitude);
     patch.longitude = Number.isFinite(longitude) ? longitude : null;
   }
+
+  const mergedContact = {
+    name: (patch.name as string | undefined) ?? existing.name,
+    country: (patch.country as string | undefined) ?? existing.country,
+    city: (patch.city as string | undefined) ?? existing.city,
+    address: (patch.address as string | undefined) ?? existing.address,
+    email: (patch.email as string | null | undefined) ?? (existing as any).email ?? "",
+    phone: (patch.phone as string | null | undefined) ?? (existing as any).phone ?? "",
+  };
+  const legacyMissingContact =
+    !String((existing as any).email ?? "").trim() && !String((existing as any).phone ?? "").trim();
+  const validation = validateWarehouse(mergedContact, {
+    // Legacy warehouses without contact stay editable; new contact values must still validate.
+    requireContact: !legacyMissingContact || !!(body.email != null || body.phone != null),
+  });
+  if (!validation.valid) {
+    res.status(422).json({
+      error: "VALIDATION_ERROR",
+      fields: validation.errors,
+    });
+    return;
+  }
+  if (patch.name != null) patch.name = validation.data.name;
+  if (patch.country != null) patch.country = validation.data.country;
+  if (patch.city != null) patch.city = validation.data.city;
+  if (patch.address != null) patch.address = validation.data.address;
+  if (patch.email != null) patch.email = validation.data.email || null;
+  if (patch.phone != null) patch.phone = validation.data.phone || null;
 
   // Physical address / country changes trigger reverification + pause listings.
   const locationTouched =
@@ -1966,10 +2063,16 @@ router.get("/wholesale/seller/stats", requireWholesaleAuthAccess, async (req, re
   const [whCounts] = await db
     .select({
       total: sql<number>`count(*)`,
-      verified: sql<number>`count(*) filter (where ${wholesaleWarehousesTable.verificationStatus} = 'verified')`,
+      verified: sql<number>`
+        count(*) filter (
+          where
+            ${wholesaleWarehousesTable.verificationStatus} = 'verified'
+            and ${wholesaleWarehousesTable.isActive} = true
+        )
+      `,
     })
     .from(wholesaleWarehousesTable)
-    .where(and(eq(wholesaleWarehousesTable.sellerId, userId), eq(wholesaleWarehousesTable.isActive, true)));
+    .where(eq(wholesaleWarehousesTable.sellerId, userId));
 
   const [inqCounts] = await db
     .select({ open: sql<number>`count(*) filter (where ${wholesaleInquiriesTable.status} = 'open')` })
@@ -2400,8 +2503,12 @@ router.get("/wholesale/stores/:sellerId", requireWholesaleAccess, async (req, re
   const warehouseConds = [
     eq(wholesaleWarehousesTable.sellerId, sellerId),
     eq(wholesaleWarehousesTable.isActive, true),
-    sql`${wholesaleWarehousesTable.verificationStatus} != 'rejected'`,
   ];
+  if (isStoreOwner || isAdmin) {
+    // Owner/admin may see pending depots on their own store.
+  } else {
+    warehouseConds.push(eq(wholesaleWarehousesTable.verificationStatus, "verified"));
+  }
   if (!isAdmin && buyerCountry) {
     warehouseConds.push(sql`lower(${wholesaleWarehousesTable.country}) = lower(${buyerCountry})`);
   }

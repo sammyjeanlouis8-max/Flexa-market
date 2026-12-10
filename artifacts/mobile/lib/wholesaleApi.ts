@@ -23,10 +23,14 @@ export type WholesaleWarehouse = {
   city: string;
   address: string | null;
   postalCode?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  logoUrl?: string | null;
+  coverImageUrl?: string | null;
+  description?: string | null;
+  photos?: string[];
   latitude: number | null;
   longitude: number | null;
-  photos?: string[];
-  logoUrl?: string | null;
   warehouseType?: "commercial" | "private" | string;
   addressVisibility?: "public" | "private" | string;
   acceptsCustomers?: boolean;
@@ -296,6 +300,19 @@ export async function archiveWholesaleProduct(id: number, opts: AuthOpts): Promi
 
 export async function restoreWholesaleProduct(id: number, opts: AuthOpts): Promise<WholesaleProduct> {
   return patchWholesaleProduct(id, { status: "draft" }, opts);
+}
+
+export async function fetchWarehouseById(
+  id: number,
+  opts: AuthOpts,
+): Promise<WholesaleWarehouse> {
+  const res = await fetch(`${getApiBase()}/wholesale/warehouses/${id}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Warehouse not found");
+  return data.warehouse;
 }
 
 export async function fetchWarehouses(

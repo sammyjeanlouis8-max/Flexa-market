@@ -91,6 +91,7 @@ import {
   serveBeautyIdentityDocument,
   uploadBeautyIdentityDoc,
 } from "../lib/beautyDocAccess";
+import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
 import {
   approveModuleReviewFields,
   isPubliclyVisibleModulePublication,
@@ -1499,6 +1500,16 @@ router.post("/beauty/businesses", requireBeautyAuthAccess, requireNotRestricted,
     isActive: true,
   });
 
+  // Reuse any prior verified identity across Flexa modules.
+  const priorBeautyIdentity = await userHasVerifiedIdentity(req.userId!);
+  if (priorBeautyIdentity.ok) {
+    await db.update(beautyBusinessesTable).set({
+      identityStatus: "verified",
+      identityRejectionReason: null,
+      updatedAt: new Date(),
+    }).where(eq(beautyBusinessesTable.id, created.id));
+  }
+
   // Link one or more primary marketplace categories (max 12).
   let categoryIds = Array.isArray(body.categoryIds)
     ? body.categoryIds.map(Number).filter(Number.isFinite).slice(0, 12)
@@ -2112,11 +2123,14 @@ router.get("/beauty/my-businesses/:id/identity", requireBeautyAuthAccess, async 
   const business = await loadOwnerBusiness(req.userId!, id);
   if (!business) { res.status(404).json({ error: "Not found" }); return; }
   const latest = await latestIdentityForBusiness(id);
+  const prior = await userHasVerifiedIdentity(req.userId!);
   res.json({
     identityStatus: business.identityStatus,
     identityRejectionReason: business.identityRejectionReason,
     notice: BEAUTY_PRIVACY_NOTICE,
     identity: publicIdentityStatus(latest),
+    canReusePriorIdentity: prior.ok && business.identityStatus !== "verified",
+    priorIdentity: { ok: prior.ok, source: prior.source },
   });
 });
 
@@ -2142,8 +2156,46 @@ router.post(
     if (!business) { res.status(404).json({ error: "Not found" }); return; }
 
     if (req.body?.reuseMarketKyc === "true" || req.body?.reuseMarketKyc === true) {
-      res.status(400).json({
-        error: "Market KYC reuse is not available for Séduire Beauty; submit documents for staff review",
+      const prior = await userHasVerifiedIdentity(req.userId!);
+      if (!prior.ok) {
+        res.status(400).json({ error: "No verified identity found to reuse across modules" });
+        return;
+      }
+      const [user] = await db.select({
+        name: usersTable.name,
+        country: usersTable.country,
+      }).from(usersTable).where(eq(usersTable.id, req.userId!)).limit(1);
+      const reuseTag = prior.source === "market_kyc" ? "reused-market-kyc" : `reused-${prior.source || "prior"}-identity`;
+      const [created] = await db.insert(beautyIdentityVerificationsTable).values({
+        businessId: id,
+        userId: req.userId!,
+        legalName: user?.name || business.name || "Verified owner",
+        countryOfResidence: user?.country || business.country || "",
+        documentIssuingCountry: user?.country || business.country || "",
+        documentType: "national_id",
+        documentFrontKey: `beauty-idv/${req.userId}/${reuseTag}`,
+        selfieKey: `beauty-idv/${req.userId}/${reuseTag}-selfie`,
+        privacyNoticeAcceptedAt: new Date(),
+        status: "verified",
+        reusedMarketKyc: prior.source === "market_kyc",
+        reviewedAt: new Date(),
+      }).returning();
+      await db.update(beautyBusinessesTable).set({
+        identityStatus: "verified",
+        identityRejectionReason: null,
+        updatedAt: new Date(),
+      }).where(eq(beautyBusinessesTable.id, id));
+      await writeAudit({
+        actorId: req.userId!,
+        businessId: id,
+        action: "identity_reuse_prior_verification",
+        entityType: "identity_verification",
+        entityId: created.id,
+      });
+      res.status(201).json({
+        identity: publicIdentityStatus(created),
+        notice: BEAUTY_PRIVACY_NOTICE,
+        priorIdentity: { ok: true, source: prior.source },
       });
       return;
     }

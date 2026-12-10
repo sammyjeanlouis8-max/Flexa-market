@@ -22,8 +22,9 @@ describe("autoparts production correction v2", () => {
 
   it("rejects unsupported currencies and invalid stock", () => {
     const routes = read("../routes/autoparts.ts");
-    expect(routes).toContain("Unsupported currency");
-    expect(routes).toContain("Invalid stock quantity");
+    expect(routes).toContain("INVALID_CURRENCY");
+    expect(routes).toContain("INVALID_STOCK");
+    expect(routes).toContain("INVALID_PRICE");
     expect(routes).not.toContain("allowed.includes(requestedCurrency) ? requestedCurrency : allowed[0]");
     expect(allowedAutopartsCurrencies("Haiti")).toContain("USD");
   });

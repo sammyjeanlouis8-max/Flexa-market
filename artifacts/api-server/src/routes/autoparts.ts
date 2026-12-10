@@ -1262,23 +1262,25 @@ router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRest
   const requestedCurrency = String(body.currency || currencyForAutopartsCountry(store.country) || "USD")
     .toUpperCase()
     .slice(0, 8);
-  if (body.currency != null && !allowed.includes(requestedCurrency)) {
-    res.status(400).json({ error: "Unsupported currency", allowed });
+  if (!allowed.includes(requestedCurrency)) {
+    res.status(422).json({ error: "INVALID_CURRENCY" });
     return;
   }
-  const currency = body.currency != null ? requestedCurrency : (allowed.includes(requestedCurrency) ? requestedCurrency : "USD");
+  const currency = requestedCurrency;
   const priceMinor =
     body.priceMinor != null
       ? Math.round(Number(body.priceMinor))
       : toMinorUnits(Number(body.price ?? 0), currency);
-  if (!Number.isFinite(priceMinor) || priceMinor < 0) {
-    res.status(400).json({ error: "Invalid price" });
+  const rawPrice = Number(body.priceMinor ?? body.price ?? 0);
+  if (!Number.isFinite(rawPrice) || rawPrice < 0 ||
+      !Number.isSafeInteger(priceMinor) || priceMinor < 0) {
+    res.status(422).json({ error: "INVALID_PRICE" });
     return;
   }
   const quantityRaw = body.quantity ?? body.stockQuantity ?? body.stockQty ?? 0;
-  const quantityNum = Number(quantityRaw);
-  if (!Number.isFinite(quantityNum) || quantityNum < 0 || !Number.isInteger(quantityNum)) {
-    res.status(400).json({ error: "Invalid stock quantity" });
+  const quantity = Number(quantityRaw);
+  if (!Number.isSafeInteger(quantity) || quantity < 0) {
+    res.status(422).json({ error: "INVALID_STOCK" });
     return;
   }
   const oemRaw = body.oem ?? body.oemNumber ?? null;
@@ -1296,7 +1298,7 @@ router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRest
       categoryId: body.categoryId ? Number(body.categoryId) : null,
       priceMinor: Math.max(0, priceMinor),
       currency,
-      quantity: quantityNum,
+      quantity,
       condition,
       warranty: body.warranty ? String(body.warranty).slice(0, 240) : null,
       photos,
@@ -1403,31 +1405,34 @@ router.patch("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireNo
   if (body.offersDelivery != null) patch.offersDelivery = Boolean(body.offersDelivery);
   if (body.offersPickup != null) patch.offersPickup = Boolean(body.offersPickup);
   if (body.quantity != null || body.stockQuantity != null || body.stockQty != null) {
-    const quantityNum = Number(body.quantity ?? body.stockQuantity ?? body.stockQty);
-    if (!Number.isFinite(quantityNum) || quantityNum < 0 || !Number.isInteger(quantityNum)) {
-      res.status(400).json({ error: "Invalid stock quantity" });
+    const quantity = Number(body.quantity ?? body.stockQuantity ?? body.stockQty);
+    if (!Number.isSafeInteger(quantity) || quantity < 0) {
+      res.status(422).json({ error: "INVALID_STOCK" });
       return;
     }
-    patch.quantity = quantityNum;
+    patch.quantity = quantity;
   }
   if (body.priceMinor != null || body.price != null) {
     const allowed = allowedAutopartsCurrencies(store.country);
     const requested = String(body.currency || listing.currency || currencyForAutopartsCountry(store.country) || "USD")
       .toUpperCase();
-    if (body.currency != null && !allowed.includes(requested)) {
-      res.status(400).json({ error: "Unsupported currency", allowed });
+    if (!allowed.includes(requested)) {
+      res.status(422).json({ error: "INVALID_CURRENCY" });
       return;
     }
-    const currency = allowed.includes(requested) ? requested : listing.currency;
-    if (body.price != null && (!Number.isFinite(Number(body.price)) || Number(body.price) < 0)) {
-      res.status(400).json({ error: "Invalid price" });
+    const currency = requested;
+    const priceMinor =
+      body.priceMinor != null
+        ? Math.round(Number(body.priceMinor))
+        : toMinorUnits(Number(body.price), currency);
+    const rawPrice = Number(body.priceMinor ?? body.price ?? 0);
+    if (!Number.isFinite(rawPrice) || rawPrice < 0 ||
+        !Number.isSafeInteger(priceMinor) || priceMinor < 0) {
+      res.status(422).json({ error: "INVALID_PRICE" });
       return;
     }
     patch.currency = currency;
-    patch.priceMinor =
-      body.priceMinor != null
-        ? Math.max(0, Math.round(Number(body.priceMinor)))
-        : Math.max(0, toMinorUnits(Number(body.price), currency));
+    patch.priceMinor = priceMinor;
   }
   if (body.status === "unpublished" && listing.status === "published") {
     if (canTransitionAutopartsListing(listing.status, "unpublished")) {

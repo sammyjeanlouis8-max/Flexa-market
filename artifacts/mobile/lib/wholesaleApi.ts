@@ -48,6 +48,7 @@ export type WholesaleProduct = {
   warehouse?: WholesaleWarehouse | null;
   minOrderQty: number;
   wholesaleUnitType: string;
+  wholesaleConfigComplete?: boolean;
   itemsPerPackage: number;
   quantityIncrement: number;
   wholesaleConfigComplete?: boolean;

@@ -785,7 +785,9 @@ router.get("/wholesale/products/:id", requireWholesaleAccess, async (req, res): 
     }
     if (!isWholesaleConfigComplete(row.product) || row.product.status !== "active") {
       res.status(404).json({
-        error: "Product not available — seller must complete wholesale packaging configuration",
+        error:
+          "This listing is missing wholesale packaging configuration. The seller must complete it before chat quotes.",
+        code: "WHOLESALE_PACKAGING_INCOMPLETE",
       });
       return;
     }
@@ -908,7 +910,8 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, requireSellerModu
     : Math.max(1, Math.floor(Number(body.quantityIncrement) || 1));
   const wholesaleUnitType = packagingCheck.ok
     ? packagingCheck.packaging
-    : String(body.wholesaleUnitType ?? "unit").slice(0, 40) || "unit";
+    : // Never default drafts to retail "unit" — that blocks chat quotes later.
+      String(body.wholesaleUnitType ?? "carton").slice(0, 40) || "carton";
 
   let warehouse: typeof wholesaleWarehousesTable.$inferSelect | null = null;
   if (status === "active") {

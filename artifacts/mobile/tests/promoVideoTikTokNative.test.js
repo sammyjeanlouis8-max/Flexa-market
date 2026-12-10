@@ -21,12 +21,28 @@ test("promo videos feed is full-bleed TikTok layout", () => {
   assert.match(src, /styles\.disc/);
   assert.match(src, /savePromoVideo|unsavePromoVideo/);
   assert.match(src, /promo-save-/);
+  // Top chrome: transparent tabs over video (no white title block)
+  assert.match(src, /StatusBar/);
+  assert.match(src, /translucent/);
+  assert.match(src, /styles\.tabsCenter/);
+  assert.match(src, /styles\.tabUnderline/);
+  assert.equal(/styles\.brandTitle/.test(src), false);
+  assert.equal(/styles\.brandRow/.test(src), false);
+  assert.equal(/styles\.tabActive/.test(src), false);
+  assert.match(src, /chromeTop:[\s\S]*?backgroundColor:\s*"transparent"/);
   // No bulky dual CTA chrome
   assert.equal(/styles\.ctaRow/.test(src), false);
   assert.equal(/styles\.messageBtn/.test(src), false);
   assert.equal(/styles\.viewBtn/.test(src), false);
   assert.equal(/presentFullscreenPlayer/.test(src), false);
   assert.equal(/formatDuration\(position\)/.test(src), false);
+});
+
+test("videos stack screen is edge-to-edge black (no default header)", () => {
+  const layout = read("app/_layout.tsx");
+  assert.match(layout, /name="videos"/);
+  assert.match(layout, /headerShown:\s*false/);
+  assert.match(layout, /contentStyle:\s*\{\s*backgroundColor:\s*"#000"\s*\}/);
 });
 
 test("promo bottom nav is dark TikTok bar with green accents", () => {

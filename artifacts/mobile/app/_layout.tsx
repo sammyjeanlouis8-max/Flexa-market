@@ -89,7 +89,14 @@ export default function RootLayout() {
                     <Stack.Screen name="my-boosts" />
                     <Stack.Screen name="boost" />
                     <Stack.Screen name="boost-analytics" />
-                    <Stack.Screen name="videos" />
+                    <Stack.Screen
+                      name="videos"
+                      options={{
+                        headerShown: false,
+                        contentStyle: { backgroundColor: "#000" },
+                        animation: "fade",
+                      }}
+                    />
                     <Stack.Screen name="videos/watch" options={{ animation: "fade" }} />
                     <Stack.Screen name="my-videos" />
                     <Stack.Screen name="boost-video" />

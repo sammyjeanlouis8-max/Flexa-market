@@ -1,4 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
+import {
+  currencySelectorOptions,
+  currencySymbol,
+  defaultCurrencyForCountry,
+  localCurrencyForCountry,
+} from "./flexaCurrency";
 
 const CURRENCY_MAP: Record<string, { symbol: string; code: string }> = {
   Haiti:                { symbol: "G ", code: "HTG" },
@@ -12,7 +18,8 @@ const CURRENCY_MAP: Record<string, { symbol: string; code: string }> = {
 
 export function getCurrencySymbol(country: string | null | undefined): string {
   if (!country) return "$";
-  return CURRENCY_MAP[country]?.symbol ?? "$";
+  if (CURRENCY_MAP[country]?.symbol) return CURRENCY_MAP[country].symbol;
+  return currencySymbol(localCurrencyForCountry(country)) + (localCurrencyForCountry(country) === "USD" ? "" : " ");
 }
 
 /** Currencies that display as whole numbers (no decimals). */
@@ -54,33 +61,37 @@ export function formatPrice(
   return `${sym}${formatted}`;
 }
 
-/** Countries that support multiple currencies when posting a listing. */
-export const MULTI_CURRENCY_COUNTRIES: Record<string, { code: string; symbol: string; label: string }[]> = {
-  Haiti: [
-    { code: "USD", symbol: "$",  label: "$ USD" },
-    { code: "HTG", symbol: "G",  label: "G HTG (Goud)" },
-  ],
-  "Dominican Republic": [
-    { code: "USD", symbol: "$",   label: "$ USD" },
-    { code: "DOP", symbol: "RD",  label: "RD DOP (Pèso)" },
-  ],
-  Canada: [
-    { code: "USD", symbol: "$",   label: "$ USD" },
-    { code: "CAD", symbol: "CA$", label: "CA$ CAD" },
-  ],
-  Mexico: [
-    { code: "USD", symbol: "$",   label: "$ USD" },
-    { code: "MXN", symbol: "MX$", label: "MX$ MXN" },
-  ],
-  Brazil: [
-    { code: "USD", symbol: "$",   label: "$ USD" },
-    { code: "BRL", symbol: "R$",  label: "R$ BRL" },
-  ],
-  Chile: [
-    { code: "USD", symbol: "$",   label: "$ USD" },
-    { code: "CLP", symbol: "CL$", label: "CL$ CLP" },
-  ],
-};
+/**
+ * Publication-country currency options for seller price fields.
+ * Local currency first, then USD when distinct. Built from the central
+ * flexaCurrency service so Market / Restaurant / Wholesale / Beauty /
+ * Services / Auto Parts stay aligned.
+ */
+export function multiCurrencyOptionsForCountry(
+  country: string | null | undefined,
+): { code: string; symbol: string; label: string }[] {
+  return currencySelectorOptions(country).map((o) => ({
+    code: o.code,
+    symbol: o.symbol,
+    label: o.code,
+  }));
+}
+
+/** @deprecated Prefer multiCurrencyOptionsForCountry(country) — kept for Sell.tsx compat. */
+export const MULTI_CURRENCY_COUNTRIES: Record<string, { code: string; symbol: string; label: string }[]> =
+  new Proxy({} as Record<string, { code: string; symbol: string; label: string }[]>, {
+    get(_t, prop: string) {
+      if (typeof prop !== "string") return undefined;
+      const opts = multiCurrencyOptionsForCountry(prop);
+      // USD-only countries still return a one-option list (UI hides selector when length <= 1).
+      return opts;
+    },
+    has(_t, prop: string) {
+      return typeof prop === "string" && multiCurrencyOptionsForCountry(prop).length > 0;
+    },
+  });
+
+export { defaultCurrencyForCountry, localCurrencyForCountry };
 
 /**
  * Approximate USD → HTG exchange rate (static fallback).

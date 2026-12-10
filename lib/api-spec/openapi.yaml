@@ -1722,7 +1722,8 @@ components:
           type: number
         currency:
           type: string
-          enum: [USD, HTG, DOP]
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217 currency code; server validates local publication currency or USD
         category:
           type: string
         categorySlug:
@@ -1879,7 +1880,8 @@ components:
           type: number
         currency:
           type: string
-          enum: [USD, HTG, DOP]
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217 currency code; server validates local publication currency or USD
         categoryId:
           type: integer
         subcategoryId:
@@ -1951,7 +1953,8 @@ components:
           type: number
         currency:
           type: string
-          enum: [USD, HTG, DOP]
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217 currency code; server validates local publication currency or USD
         condition:
           type: string
         location:

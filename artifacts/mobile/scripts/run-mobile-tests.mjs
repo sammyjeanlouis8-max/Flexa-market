@@ -106,7 +106,11 @@ for (const name of queue) {
   }
 }
 
-const libSmoke = ["lib/nativePath.test.ts", "lib/planBoosts.test.ts"];
+const libSmoke = [
+  "lib/nativePath.test.ts",
+  "lib/planBoosts.test.ts",
+  "lib/flexaCurrency.test.ts",
+];
 let libPassed = 0;
 for (const rel of libSmoke) {
   const file = path.join(mobileDir, rel);

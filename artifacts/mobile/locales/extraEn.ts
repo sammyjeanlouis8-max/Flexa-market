@@ -1212,4 +1212,10 @@ export const EXTRA_EN: Record<string, string> = {
   restaurant_completeNextStep: "Complete next required step",
   restaurant_identityVerified: "ID verified",
   restaurant_identityUnverified: "ID unverified",
+  currency_local: "Local currency",
+  currency_usd: "US Dollar (USD)",
+  currency_select: "Currency",
+  currency_mixedCart: "Mixed currencies — totals stay separate (no automatic conversion)",
+  currency_fxPreview: "Exchange rate, fees and final amount are shown before you confirm payment",
+  currency_keepOriginal: "Original price and currency are kept on orders and invoices"
 };

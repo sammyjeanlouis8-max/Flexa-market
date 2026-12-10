@@ -35,6 +35,8 @@ import {
   updateBeautyService,
   type BeautyService,
 } from "@/lib/beautyApi";
+import { CurrencyPriceField } from "@/components/CurrencySelector";
+import { defaultCurrencyForCountry } from "@/lib/flexaCurrency";
 
 const GREEN = "#087A36";
 const DARK_GREEN = "#00552D";
@@ -82,7 +84,8 @@ export default function BeautyCenterAddModelScreen() {
   const [paymentModes, setPaymentModes] = useState<string[]>(["full", "deposit"]);
   const [variations, setVariations] = useState<VariationDraft[]>([]);
   const [extraDetails, setExtraDetails] = useState("");
-  const [currency, setCurrency] = useState("USD");
+  const [businessCountry, setBusinessCountry] = useState("Haiti");
+  const [currency, setCurrency] = useState("HTG");
   const [currencyLoaded, setCurrencyLoaded] = useState(false);
   const [existingServices, setExistingServices] = useState<BeautyService[]>([]);
   const [baseServiceId, setBaseServiceId] = useState<number | null>(null);
@@ -94,7 +97,9 @@ export default function BeautyCenterAddModelScreen() {
     if (!token || !Number.isFinite(businessId) || businessId <= 0 || currencyLoaded) return;
     void fetchMyBeautyBusiness(businessId, { token })
       .then((data) => {
-        setCurrency(data.business.currency || "USD");
+        const country = data.business.country || "Haiti";
+        setBusinessCountry(country);
+        setCurrency(data.business.currency || defaultCurrencyForCountry(country));
         setExistingServices((data.services || []).filter((s) => s.status !== "deleted"));
         const slugs = ((data.business as any)?.categories || [])
           .map((c: { slug?: string }) => c.slug)
@@ -386,17 +391,16 @@ export default function BeautyCenterAddModelScreen() {
           <>
             <Text style={styles.section}>{t("beauty_priceDetails") || "Price & Details"}</Text>
             <Text style={styles.label}>{t("beauty_servicePrice") || "Service Price"} *</Text>
-            <View style={styles.priceRow}>
-              <Text style={styles.currency}>{currency}</Text>
-              <TextInput
-                style={styles.priceInput}
-                keyboardType="decimal-pad"
-                value={price}
-                onChangeText={setPrice}
-                placeholder="0.00"
-                placeholderTextColor={MUTED}
-              />
-            </View>
+            <CurrencyPriceField
+              country={businessCountry}
+              currency={currency}
+              onCurrencyChange={setCurrency}
+              amount={price}
+              onAmountChange={setPrice}
+              placeholder="0.00"
+              testID="beauty-service-price"
+              style={{ marginBottom: 8 }}
+            />
 
             <Text style={styles.label}>{t("beauty_duration") || "Duration"} *</Text>
             <View style={styles.chipWrap}>

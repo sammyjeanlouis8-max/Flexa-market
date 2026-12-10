@@ -17,7 +17,11 @@ import { X, Globe, Loader2, ChevronRight, ArrowLeft, Check, Images, ImagePlus, V
 import { useTranslation } from "react-i18next";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { COUNTRY_FLAGS, SUPPORTED_COUNTRIES, citiesFor, stateForCity, statesFor } from "@/lib/countries";
-import { MULTI_CURRENCY_COUNTRIES, getCurrencySymbolByCode } from "@/lib/currency";
+import {
+  defaultCurrencyForCountry,
+  getCurrencySymbolByCode,
+  multiCurrencyOptionsForCountry,
+} from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { STRIPE_SUPPORTED_COUNTRIES, MONCASH_COUNTRIES, isStripeOnlySale } from "@/lib/paymentCountries";
 import ListingCard from "@/components/ListingCard";
@@ -187,7 +191,7 @@ export default function Sell() {
   })();
   const isEditMode = editId !== null;
 
-  const [currency, setCurrency] = useState<"USD" | "HTG" | "DOP">("USD");
+  const [currency, setCurrency] = useState<string>(defaultCurrencyForCountry("Haiti"));
   const [uploadedImages, setUploadedImages] = useState<UploadedImage[]>([]);
   const [uploadingSlot, setUploadingSlot] = useState<number | null>(null);
   const [uploadingSource, setUploadingSource] = useState<"gallery" | null>(null);
@@ -930,16 +934,13 @@ export default function Sell() {
   const cityOptions = useMemo(() => citiesFor(selectedCountry), [selectedCountry]);
   const stateOptions = useMemo(() => statesFor(selectedCountry), [selectedCountry]);
 
-  // Reset currency to USD whenever country changes (unless the selected currency
-  // is still valid for the new country).
+  // Publication country drives currency options. Default to local ISO currency
+  // (never GPS / device locale). Do not auto-convert the price amount.
   useEffect(() => {
-    const options = MULTI_CURRENCY_COUNTRIES[selectedCountry];
-    if (!options) {
-      // Country has no local currency option — always USD
-      setCurrency("USD");
-    } else {
-      const valid = options.some(o => o.code === currency);
-      if (!valid) setCurrency("USD");
+    const options = multiCurrencyOptionsForCountry(selectedCountry);
+    const valid = options.some((o) => o.code === currency);
+    if (!valid) {
+      setCurrency(defaultCurrencyForCountry(selectedCountry));
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCountry]);
@@ -1382,7 +1383,7 @@ export default function Sell() {
                   form.reset();
                   setUploadedImages([]);
                   setListingVideoUrl(null);
-                  setCurrency("USD");
+                  setCurrency(defaultCurrencyForCountry(selectedCountry));
                 }}
                 style={{ fontSize: 11, color: "#93C5FD", background: "none", border: "none", cursor: "pointer", padding: "4px 8px", borderRadius: 6, whiteSpace: "nowrap" }}
               >
@@ -2171,23 +2172,23 @@ export default function Sell() {
                 </FormLabel>
                 {/* Country-aware currency selector */}
                 {(() => {
-                  const options = MULTI_CURRENCY_COUNTRIES[selectedCountry] ?? [{ code: "USD", symbol: "$", label: "$ USD" }];
+                  const options = multiCurrencyOptionsForCountry(selectedCountry);
                   if (options.length <= 1) return null;
                   return (
-                    <div className="flex items-center gap-0 border border-border rounded-lg overflow-hidden">
+                    <div className="flex items-center gap-0 border border-border rounded-lg overflow-hidden" data-testid="currency-selector">
                       {options.map(opt => (
                         <button
                           key={opt.code}
                           type="button"
-                          onClick={() => setCurrency(opt.code as "USD" | "HTG" | "DOP")}
+                          onClick={() => setCurrency(opt.code)}
                           className={cn(
-                            "px-3 py-1 text-xs font-bold transition-colors",
+                            "px-2.5 py-1 text-[11px] font-bold tracking-wide transition-colors",
                             currency === opt.code
                               ? "bg-primary text-white"
                               : "bg-background text-muted-foreground hover:bg-muted"
                           )}
                         >
-                          {opt.label}
+                          {opt.code}
                         </button>
                       ))}
                     </div>

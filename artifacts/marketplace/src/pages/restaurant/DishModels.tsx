@@ -9,6 +9,7 @@ import {
   createDishOptionGroup,
   fetchDishModels,
   fetchDishOptions,
+  fetchRestaurant,
   formatMoney,
   suggestRestaurantMenuCopy,
   uploadRestaurantFoodImage,
@@ -16,6 +17,8 @@ import {
   type DishOptionGroup,
 } from "@/lib/restaurantApi";
 import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
+import { CurrencyPriceField } from "@/components/CurrencyPriceField";
+import { defaultCurrencyForCountry } from "@/lib/currency";
 
 export default function DishModels() {
   const { t } = useTranslation();
@@ -25,6 +28,8 @@ export default function DishModels() {
   const [loading, setLoading] = useState(true);
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
+  const [publicationCountry, setPublicationCountry] = useState("Haiti");
+  const [currency, setCurrency] = useState("HTG");
   const [description, setDescription] = useState("");
   const [allergens, setAllergens] = useState("");
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
@@ -43,8 +48,17 @@ export default function DishModels() {
 
   useEffect(() => {
     if (!restaurantId) return;
-    fetchDishModels(restaurantId)
-      .then(setDishes)
+    Promise.all([
+      fetchDishModels(restaurantId),
+      fetchRestaurant(restaurantId).catch(() => null),
+    ])
+      .then(([dishRows, restaurant]) => {
+        setDishes(dishRows);
+        if (restaurant?.country) {
+          setPublicationCountry(restaurant.country);
+          setCurrency(defaultCurrencyForCountry(restaurant.country));
+        }
+      })
       .finally(() => setLoading(false));
   }, [restaurantId]);
 
@@ -116,6 +130,7 @@ export default function DishModels() {
       const dish = await createDishModel(restaurantId, {
         name: name.trim(),
         price: parsedPrice,
+        currency,
         description: description.trim(),
         photos: [photoUrl],
         allergens: allergens.trim(),
@@ -169,9 +184,18 @@ export default function DishModels() {
         ) : (
           <>
             <div className="mb-4 space-y-2 rounded-2xl border bg-white p-3 dark:bg-[hsl(152,16%,12%)]">
-              <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("restaurant.createDish")} className="flex-1 rounded-xl border px-3 py-2 text-sm" />
-                <input value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0.00" className="w-28 rounded-xl border px-3 py-2 text-sm" />
+                <CurrencyPriceField
+                  country={publicationCountry}
+                  currency={currency}
+                  onCurrencyChange={setCurrency}
+                  amount={price}
+                  onAmountChange={setPrice}
+                  placeholder="0.00"
+                  className="w-full sm:w-52"
+                  data-testid="restaurant-dish-price"
+                />
               </div>
               <textarea
                 value={description}

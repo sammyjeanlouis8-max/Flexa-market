@@ -15,7 +15,8 @@ export type CreateListingInput = {
   title: string;
   description: string;
   price: number;
-  currency?: "USD" | "HTG" | "DOP";
+  /** ISO 4217 — local publication currency or USD */
+  currency?: string;
   categoryId: number;
   subcategoryId?: number | null;
   condition: "new" | "like_new" | "good" | "fair" | "poor";

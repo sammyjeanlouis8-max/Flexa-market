@@ -1206,4 +1206,10 @@ export const EXTRA_FR: Record<string, string> = {
   restaurant_completeNextStep: "Compléter l’étape suivante",
   restaurant_identityVerified: "ID vérifiée",
   restaurant_identityUnverified: "ID non vérifiée",
+  currency_local: "Devise locale",
+  currency_usd: "Dollar américain (USD)",
+  currency_select: "Devise",
+  currency_mixedCart: "Devises mixtes — totaux séparés (pas de conversion automatique)",
+  currency_fxPreview: "Le taux, les frais et le montant final sont affichés avant confirmation",
+  currency_keepOriginal: "Le prix et la devise d’origine sont conservés sur les commandes et factures"
 };

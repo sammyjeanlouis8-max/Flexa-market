@@ -1,53 +1,42 @@
 /**
  * Integer minor-unit helpers for Séduire Beauty.
- * Avoid floating-point for stored totals; convert only at display edges.
+ * Delegates decimal/minor math to the central flexaCurrency service.
  * Invalid / negative / non-finite prices must be rejected — never silently coerced to 0.
  */
+import {
+  currencyDecimals as flexaCurrencyDecimals,
+  toMinorUnits as flexaToMinor,
+  fromMinorUnits as flexaFromMinor,
+  formatMinorUnits as flexaFormatMinor,
+  normalizeCurrencyCode,
+  FlexaCurrencyError,
+} from "./flexaCurrency";
 
-const ZERO_DECIMAL = new Set([
-  "bif", "clp", "djf", "gnf", "jpy", "kmf", "krw", "mga", "pyg", "rwf", "ugx", "vnd", "vuv", "xaf", "xof", "xpf",
-]);
+export { FlexaCurrencyError };
 
 const ALLOWED_CURRENCIES = new Set([
   "USD", "HTG", "EUR", "CAD", "DOP", "MXN", "GBP", "BRL", "COP", "CLP", "ARS", "PEN", "CRC", "JMD", "TTD",
+  "CHF", "AUD", "INR", "PHP", "JPY", "ZAR", "AED", "SAR", "SEK", "NOK", "DKK", "PLN", "KES", "GHS",
 ]);
 
 export function currencyDecimals(currency: string): number {
-  const c = String(currency || "USD").trim().toLowerCase();
-  if (ZERO_DECIMAL.has(c)) return 0;
-  return 2;
+  return flexaCurrencyDecimals(currency);
 }
 
 export function toMinorUnits(amount: number, currency = "USD"): number {
-  if (!Number.isFinite(amount)) {
+  try {
+    return flexaToMinor(amount, currency);
+  } catch {
     throw Object.assign(new Error("INVALID_PRICE"), { http: 400 });
   }
-  if (amount < 0) {
-    throw Object.assign(new Error("INVALID_PRICE"), { http: 400 });
-  }
-  const d = currencyDecimals(currency);
-  const factor = 10 ** d;
-  return Math.round(amount * factor);
 }
 
 export function fromMinorUnits(minor: number, currency = "USD"): number {
-  if (!Number.isFinite(minor)) return 0;
-  const d = currencyDecimals(currency);
-  const factor = 10 ** d;
-  return minor / factor;
+  return flexaFromMinor(minor, currency);
 }
 
 export function formatMinorUnits(minor: number, currency = "USD"): string {
-  const major = fromMinorUnits(minor, currency);
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: "currency",
-      currency: currency.toUpperCase(),
-      maximumFractionDigits: currencyDecimals(currency),
-    }).format(major);
-  } catch {
-    return `${major.toFixed(currencyDecimals(currency))} ${currency.toUpperCase()}`;
-  }
+  return flexaFormatMinor(minor, currency);
 }
 
 /** Parse client priceMinor — reject NaN, Infinity, negatives. Zero is allowed for free services. */
@@ -81,13 +70,7 @@ export function parsePriceMinor(raw: unknown, field = "priceMinor"): number {
 }
 
 export function parseCurrencyCode(raw: unknown, fallback = "USD"): string {
-  const c = String(raw || fallback || "USD").trim().toUpperCase().slice(0, 3);
-  if (!/^[A-Z]{3}$/.test(c)) {
-    throw Object.assign(new Error("INVALID_CURRENCY"), {
-      http: 400,
-      detail: "currency must be a 3-letter ISO code",
-    });
-  }
+  const c = normalizeCurrencyCode(raw) || normalizeCurrencyCode(fallback) || "USD";
   if (!ALLOWED_CURRENCIES.has(c)) {
     throw Object.assign(new Error("INVALID_CURRENCY"), {
       http: 400,

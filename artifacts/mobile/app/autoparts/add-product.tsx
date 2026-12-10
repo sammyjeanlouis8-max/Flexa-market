@@ -4,7 +4,7 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -19,7 +19,6 @@ import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
-  allowedAutopartsCurrencies,
   createAutopartsListing,
   createAutopartsListingFitment,
   currencyForAutopartsCountry,
@@ -34,6 +33,7 @@ import {
 import { uploadLocalFile } from "@/lib/mediaUpload";
 import { smartScanBarcode, smartScanQr } from "@/lib/smartScanApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
+import { CurrencyPriceField } from "@/components/CurrencySelector";
 
 const DRAFT_KEY = "flexa_autoparts_add_product_draft_v1";
 const MAX_PHOTOS = 8;
@@ -104,11 +104,6 @@ export default function AutopartsAddProductScreen() {
   const [preview, setPreview] = useState(false);
   const [scanner, setScanner] = useState<"barcode" | "qr" | null>(null);
   const [scannedOnce, setScannedOnce] = useState(false);
-
-  const currencies = useMemo(
-    () => allowedAutopartsCurrencies(store?.country),
-    [store?.country],
-  );
 
   const loadMeta = useCallback(async () => {
     const [storeRows, cats] = await Promise.all([
@@ -522,32 +517,17 @@ export default function AutopartsAddProductScreen() {
           })}
         </ScrollView>
 
-        <View style={styles.row}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.label}>{t("autoparts_price") || "Price"} *</Text>
-            <TextInput
-              style={styles.input}
-              keyboardType="decimal-pad"
-              value={form.price}
-              onChangeText={(v) => setForm((f) => ({ ...f, price: v }))}
-              placeholderTextColor={T.muted}
-            />
-          </View>
-          <View style={{ width: 100 }}>
-            <Text style={styles.label}>{t("autoparts_currency") || "Currency"}</Text>
-            <View style={styles.row}>
-              {currencies.map((c) => (
-                <Pressable testID="auto-add-product-c561503c"
-                  key={c}
-                  style={[styles.chip, form.currency === c && styles.chipActive, { marginBottom: 8 }]}
-                  onPress={() => setForm((f) => ({ ...f, currency: c }))}
-                >
-                  <Text style={[styles.chipText, form.currency === c && styles.chipTextActive]}>{c}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        </View>
+        <Text style={styles.label}>{t("autoparts_price") || "Price"} *</Text>
+        <CurrencyPriceField
+          country={store?.country}
+          currency={form.currency}
+          onCurrencyChange={(code) => setForm((f) => ({ ...f, currency: code }))}
+          amount={form.price}
+          onAmountChange={(v) => setForm((f) => ({ ...f, price: v }))}
+          placeholder="0.00"
+          testID="autoparts-price"
+          style={{ marginBottom: 10 }}
+        />
 
         <Text style={styles.label}>{t("autoparts_condition") || "Condition"} *</Text>
         <View style={styles.rowWrap}>

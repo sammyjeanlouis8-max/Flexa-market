@@ -1206,4 +1206,10 @@ export const EXTRA_HT: Record<string, string> = {
   restaurant_completeNextStep: "Konplete pwochen etap obligatwa",
   restaurant_identityVerified: "ID verifye",
   restaurant_identityUnverified: "ID pa verifye",
+  currency_local: "Lajan lokal",
+  currency_usd: "Dola ameriken (USD)",
+  currency_select: "Lajan",
+  currency_mixedCart: "Plizyè lajan — total yo rete separe (pa gen konvèsyon otomatik)",
+  currency_fxPreview: "To echanj, frè ak montan final yo montre anvan ou konfime peman an",
+  currency_keepOriginal: "Pri ak lajan orijinal yo konsève nan kòmand ak fakti"
 };

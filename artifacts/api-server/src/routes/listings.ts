@@ -9,6 +9,11 @@ import { alias } from "drizzle-orm/pg-core";
 import { requireAuth, optionalAuth, requireNotRestricted, hasRole, isAdminAccessSuspended } from "../middlewares/auth";
 import { requireListingPublicationAccess } from "../middlewares/listingPublicationAccess";
 import { CreateListingBody, UpdateListingBody, BoostListingBody } from "@workspace/api-zod";
+import {
+  validateSellerCurrency,
+  defaultCurrencyForCountry,
+  FlexaCurrencyError,
+} from "../lib/flexaCurrency";
 import { resolveListingDeliveryMethod } from "../lib/listingDeliveryPolicy";
 import { computeProximity, scoreToLevel, buildProximitySql, buildDistanceSql, type GeoUser } from "../lib/geoRanking";
 import { isPubliclyDiscoverable } from "../lib/productEligibility";
@@ -1196,6 +1201,20 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
   const listingCountry = canChangeListingCountry
     ? ((parsed.data.country ?? "").trim() || sellerCountry || null)
     : sellerCountry;
+  let listingCurrency: string;
+  try {
+    listingCurrency = validateSellerCurrency(
+      parsed.data.currency ?? defaultCurrencyForCountry(listingCountry),
+      listingCountry,
+      { fallbackToLocal: false },
+    );
+  } catch (e) {
+    if (e instanceof FlexaCurrencyError) {
+      res.status(e.http).json({ error: e.detail || e.message, code: e.code });
+      return;
+    }
+    throw e;
+  }
   const requiresStripePayout = isStripeOnlySale(seller?.country, listingCountry);
   // Publishing does not move money and must not require payout onboarding.
   // Preserve the settlement obligation; checkout and escrow still verify it.
@@ -1369,6 +1388,7 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
       }
       const [row] = await tx.insert(listingsTable).values({
         ...parsed.data,
+        currency: listingCurrency,
         ...(canonicalListingVideoUrl ? { listingVideoUrl: canonicalListingVideoUrl } : {}),
         images: imageUrls,
         subcategoryId: parsed.data.subcategoryId ?? null,

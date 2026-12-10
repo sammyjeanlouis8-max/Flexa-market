@@ -1,41 +1,39 @@
 /**
  * Integer minor-unit helpers for Flexa Services.
- * Avoid floating-point for stored totals; convert only at display edges.
+ * Delegates to the central flexaCurrency service, with soft zero fallback
+ * for non-finite amounts (legacy Services behavior).
  */
-
-const ZERO_DECIMAL = new Set([
-  "bif", "clp", "djf", "gnf", "jpy", "kmf", "krw", "mga", "pyg", "rwf", "ugx", "vnd", "vuv", "xaf", "xof", "xpf",
-]);
+import {
+  currencyDecimals as flexaDecimals,
+  toMinorUnits as flexaToMinor,
+  fromMinorUnits as flexaFromMinor,
+  formatMinorUnits as flexaFormat,
+} from "./flexaCurrency";
 
 export function currencyDecimals(currency: string): number {
-  const c = String(currency || "USD").trim().toLowerCase();
-  if (ZERO_DECIMAL.has(c)) return 0;
-  return 2;
+  return flexaDecimals(currency);
 }
 
 export function toMinorUnits(amount: number, currency = "USD"): number {
   if (!Number.isFinite(amount)) return 0;
-  const d = currencyDecimals(currency);
-  const factor = 10 ** d;
-  return Math.round(amount * factor);
+  try {
+    return flexaToMinor(Math.max(0, amount), currency);
+  } catch {
+    return 0;
+  }
 }
 
 export function fromMinorUnits(minor: number, currency = "USD"): number {
-  if (!Number.isFinite(minor)) return 0;
-  const d = currencyDecimals(currency);
-  const factor = 10 ** d;
-  return minor / factor;
+  return flexaFromMinor(minor, currency);
 }
 
 export function formatMinorUnits(minor: number, currency = "USD"): string {
-  const major = fromMinorUnits(minor, currency);
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: "currency",
-      currency: currency.toUpperCase(),
-      maximumFractionDigits: currencyDecimals(currency),
-    }).format(major);
-  } catch {
-    return `${major.toFixed(currencyDecimals(currency))} ${currency.toUpperCase()}`;
-  }
+  return flexaFormat(minor, currency);
 }
+
+export {
+  validateSellerCurrency,
+  defaultCurrencyForCountry,
+  allowedCurrenciesForCountry,
+  localCurrencyForCountry,
+} from "./flexaCurrency";

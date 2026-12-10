@@ -15,8 +15,8 @@ describe("restaurantMoney", () => {
   });
 
   it("rejects non-finite amounts instead of silently converting to zero", () => {
-    expect(() => toMinorUnits(Number.NaN, "USD")).toThrow(/INVALID_AMOUNT/);
-    expect(() => toMinorUnits(Number.POSITIVE_INFINITY, "USD")).toThrow(/INVALID_AMOUNT/);
+    expect(() => toMinorUnits(Number.NaN, "USD")).toThrow(/INVALID_AMOUNT|finite/i);
+    expect(() => toMinorUnits(Number.POSITIVE_INFINITY, "USD")).toThrow(/INVALID_AMOUNT|finite/i);
   });
 });
 

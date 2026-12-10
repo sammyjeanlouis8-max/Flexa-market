@@ -11,6 +11,10 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import {
+  cartTotalsByCurrency,
+  type CartCurrencyTotal,
+} from "@/lib/flexaCurrency";
 
 export type CartItem = {
   listingId: number;
@@ -36,8 +40,15 @@ type CartContextType = {
   count: number;
   /** Sum of quantity across lines */
   totalUnits: number;
-  /** Subtotal in listing USD-equivalent display prices (sum price * qty) */
+  /**
+   * Naive sum of price*qty across currencies — do NOT use for checkout.
+   * Prefer `totalsByCurrency` which never mixes ISO currencies.
+   */
   subtotal: number;
+  /** Separate totals per original listing currency */
+  totalsByCurrency: CartCurrencyTotal[];
+  /** True when cart contains more than one ISO currency */
+  hasMixedCurrencies: boolean;
   itemsForCountry: (country: string) => CartItem[];
 };
 
@@ -54,6 +65,8 @@ const CartContext = createContext<CartContextType>({
   count: 0,
   totalUnits: 0,
   subtotal: 0,
+  totalsByCurrency: [],
+  hasMixedCurrencies: false,
   itemsForCountry: () => [],
 });
 
@@ -162,6 +175,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo<CartContextType>(() => {
+    const totalsByCurrency = cartTotalsByCurrency(items);
     const subtotal = items.reduce((s, i) => s + i.price * i.quantity, 0);
     const totalUnits = items.reduce((s, i) => s + i.quantity, 0);
     return {
@@ -175,6 +189,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       count: items.length,
       totalUnits,
       subtotal: Math.round(subtotal * 100) / 100,
+      totalsByCurrency,
+      hasMixedCurrencies: totalsByCurrency.length > 1,
       itemsForCountry,
     };
   }, [

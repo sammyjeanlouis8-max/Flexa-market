@@ -147,6 +147,7 @@ export function AlibabaSearchBar({
 }) {
   const { t } = useTranslation();
   const [, setLocation] = useLocation();
+  const [voiceHint, setVoiceHint] = useState(false);
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
@@ -156,20 +157,79 @@ export function AlibabaSearchBar({
     else setLocation("/wholesale/search");
   };
 
+  const onVisualPick = (file: File | null) => {
+    if (!file) return;
+    // Image search: open wholesale search with visual mode; server matching can refine later.
+    const name = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+    const q = name || "product";
+    onChange(q);
+    setLocation(`/wholesale/search?q=${encodeURIComponent(q)}&visual=1`);
+  };
+
+  const onVoiceSearch = () => {
+    const w = window as Window & {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: ((ev: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void) | null;
+        onerror: (() => void) | null;
+        start: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: ((ev: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void) | null;
+        onerror: (() => void) | null;
+        start: () => void;
+      };
+    };
+    const SpeechRecognition = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setVoiceHint(true);
+      setTimeout(() => setVoiceHint(false), 2500);
+      return;
+    }
+    const rec = new SpeechRecognition();
+    rec.lang = document.documentElement.lang || "fr-FR";
+    rec.interimResults = false;
+    rec.onresult = (ev) => {
+      const said = ev.results?.[0]?.[0]?.transcript?.trim();
+      if (!said) return;
+      onChange(said);
+      setLocation(`/wholesale/search?q=${encodeURIComponent(said)}`);
+    };
+    rec.onerror = () => setVoiceHint(true);
+    try {
+      rec.start();
+    } catch {
+      setVoiceHint(true);
+    }
+  };
+
   return (
     <form
       onSubmit={submit}
-      className={cn("flex items-center gap-1.5 rounded-full border bg-white px-2 py-1", className)}
+      className={cn("relative flex items-center gap-1.5 rounded-full border bg-white px-2 py-1", className)}
       style={{ borderColor: "#E5E5E5" }}
       data-testid="alibaba-search-bar"
     >
-      <button
-        type="button"
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#666]"
-        aria-label="Visual search"
+      <label
+        className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#666]"
+        aria-label={t("wholesale.visualSearch", { defaultValue: "Visual search" })}
+        data-testid="alibaba-visual-search"
       >
         <Camera className="h-4 w-4" />
-      </button>
+        <input
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="sr-only"
+          onChange={(e) => {
+            onVisualPick(e.target.files?.[0] ?? null);
+            e.target.value = "";
+          }}
+        />
+      </label>
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -185,10 +245,19 @@ export function AlibabaSearchBar({
       <button
         type="button"
         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#666]"
-        aria-label="Voice search"
+        aria-label={t("wholesale.voiceSearch", { defaultValue: "Voice search" })}
+        data-testid="alibaba-voice-search"
+        onClick={onVoiceSearch}
       >
         <Mic className="h-4 w-4" />
       </button>
+      {voiceHint ? (
+        <span className="absolute -bottom-6 left-3 text-[10px] font-medium text-[#8C8C8C]">
+          {t("wholesale.voiceUnavailable", {
+            defaultValue: "Voice search unavailable — type your query",
+          })}
+        </span>
+      ) : null}
       <button
         type="submit"
         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white"
@@ -364,10 +433,15 @@ export function groupProductsByManufacturer(
 
 export function AlibabaManufacturerCard({ item }: { item: ManufacturerFeedItem }) {
   const { t } = useTranslation();
+  // Alibaba manufacturer row: company + Verified, then capacity-style meta, then KPIs.
   const meta = [
+    item.warehouseName
+      ? t("wholesale.verifiedDepotMeta", {
+          defaultValue: "Verified depot",
+        })
+      : null,
     item.city,
     item.country,
-    item.warehouseName,
     t("wholesale.productsCount", {
       defaultValue: "{{count}}+ products",
       count: item.productCount,
@@ -382,7 +456,7 @@ export function AlibabaManufacturerCard({ item }: { item: ManufacturerFeedItem }
       data-testid={`alibaba-maker-${item.sellerId}`}
     >
       <Link href={`/wholesale/stores/${item.sellerId}`} className="flex items-start gap-3">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#EEE] bg-[#FAFAFA]">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[#EEE] bg-[#FAFAFA]">
           {item.avatar ? (
             <img src={item.avatar} alt="" className="h-full w-full object-cover" />
           ) : (
@@ -411,6 +485,7 @@ export function AlibabaManufacturerCard({ item }: { item: ManufacturerFeedItem }
             <span className="font-semibold text-[#555]">≤4h</span>
           </p>
         </div>
+        <ChevronDown className="mt-1 h-4 w-4 shrink-0 rotate-[-90deg] text-[#CCC]" aria-hidden />
       </Link>
 
       <div className="mt-3 grid grid-cols-3 gap-2.5">
@@ -527,6 +602,8 @@ export function AlibabaMobileBottomNav() {
   const { user } = useAuth();
   const [location] = useLocation();
   const unread = useUnreadMessageCount();
+  // Alibaba parity: Accueil · Local · Messagerie · Panier · Compte.
+  // Local ALWAYS exits Wholesale into Flexa Market (retail/local marketplace).
   const items = [
     {
       href: "/wholesale",
@@ -535,10 +612,12 @@ export function AlibabaMobileBottomNav() {
       match: (p: string) => p === "/wholesale" || p === "/wholesale/",
     },
     {
-      href: "/wholesale/warehouses",
+      href: "/",
       label: t("wholesale.navLocal", { defaultValue: "Local" }),
       icon: Store,
-      match: (p: string) => p.startsWith("/wholesale/warehouses") || p.startsWith("/wholesale/map"),
+      // Never "active" inside Wholesale — Local leaves the module for Market.
+      match: (_p: string) => false,
+      testId: "alibaba-nav-local-market",
     },
     {
       href: "/messages",
@@ -571,9 +650,10 @@ export function AlibabaMobileBottomNav() {
         const Icon = item.icon;
         return (
           <Link
-            key={item.href}
+            key={`${item.label}-${item.href}`}
             href={item.href}
             className="relative flex min-w-[56px] flex-1 flex-col items-center gap-0.5 px-1 py-1"
+            data-testid={"testId" in item && item.testId ? item.testId : undefined}
           >
             <span className="relative">
               <Icon

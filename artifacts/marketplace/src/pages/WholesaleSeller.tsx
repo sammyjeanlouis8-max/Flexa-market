@@ -89,10 +89,12 @@ export default function WholesaleSeller() {
   }, [allowed]);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || loading) return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get("new") === "1") setShowForm(true);
-  }, []);
+    if (params.get("new") !== "1") return;
+    if (verifiedWarehouses.length > 0) setShowForm(true);
+    else setLocation("/wholesale/seller/warehouse");
+  }, [loading, verifiedWarehouses.length, setLocation]);
 
   useEffect(() => {
     if (user?.country) setCountry(user.country);
@@ -269,14 +271,26 @@ export default function WholesaleSeller() {
       actions={
         <button
           type="button"
-          onClick={() => setShowForm((v) => !v)}
+          onClick={() => {
+            if (showForm) {
+              setShowForm(false);
+              return;
+            }
+            if (verifiedWarehouses.length === 0) {
+              setLocation("/wholesale/seller/warehouse");
+              return;
+            }
+            setShowForm(true);
+          }}
           className={wholesaleBtnPrimary}
           data-testid="wholesale-toggle-form"
         >
           <Plus className="h-4 w-4" />
           {showForm
             ? t("common.cancel", { defaultValue: "Cancel" })
-            : t("wholesale.newProduct", { defaultValue: "New product" })}
+            : verifiedWarehouses.length === 0
+              ? t("wholesale.addDepotFirst", { defaultValue: "Add depot first" })
+              : t("wholesale.newProduct", { defaultValue: "New product" })}
         </button>
       }
     >
@@ -288,11 +302,38 @@ export default function WholesaleSeller() {
 
       <WholesaleSellerQuickActions warehouseCount={warehouses.length} />
 
+      {verifiedWarehouses.length === 0 ? (
+        <div
+          className="mb-4 rounded-2xl border border-amber-300/80 bg-amber-50 px-4 py-4 dark:border-amber-800 dark:bg-amber-950/30"
+          data-testid="wholesale-depot-required-gate"
+        >
+          <p className="text-sm font-bold text-amber-950 dark:text-amber-100">
+            {t("wholesale.depotRequiredTitle", {
+              defaultValue: "Add a verified depot before posting merchandise",
+            })}
+          </p>
+          <p className="mt-1 text-xs text-amber-900/80 dark:text-amber-100/80">
+            {t("wholesale.depotRequiredBody", {
+              defaultValue:
+                "Alibaba-style wholesale: register your warehouse/depot first. Only verified depots can publish bulk stock (web + native).",
+            })}
+          </p>
+          <Link
+            href="/wholesale/seller/warehouse"
+            className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[hsl(152,55%,28%)] px-3 py-2 text-xs font-bold text-white"
+            data-testid="wholesale-depot-gate-cta"
+          >
+            <Warehouse className="h-3.5 w-3.5" />
+            {t("wholesale.manageDepots", { defaultValue: "Manage depots" })}
+          </Link>
+        </div>
+      ) : null}
+
       {error && (
         <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
       )}
 
-      {showForm && (
+      {showForm && verifiedWarehouses.length > 0 && (
         <form
           onSubmit={onSubmit}
           className="mb-5 space-y-3 rounded-2xl border border-border/70 bg-white p-4 dark:bg-[hsl(152,16%,12%)]"
@@ -379,39 +420,30 @@ export default function WholesaleSeller() {
               <Warehouse className="h-3.5 w-3.5" />
               {t("wholesale.depotSection", { defaultValue: "Verified warehouse" })}
             </p>
-            {warehouses.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                {t("wholesale.noWarehouse", {
-                  defaultValue: "Register and verify a warehouse before publishing wholesale stock.",
-                })}
-              </p>
-            ) : (
-              <select
-                required
-                value={warehouseId ?? ""}
-                onChange={(e) => {
-                  const id = Number(e.target.value) || null;
-                  setWarehouseId(id);
-                  const wh = warehouses.find((w) => w.id === id);
-                  if (wh) {
-                    setCountry(wh.country);
-                    setCity(wh.city || "");
-                  }
-                }}
-                className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
-                data-testid="wholesale-warehouse-select"
-              >
-                <option value="">
-                  {t("wholesale.selectWarehouse", { defaultValue: "Select warehouse" })}
+            <select
+              required
+              value={warehouseId ?? ""}
+              onChange={(e) => {
+                const id = Number(e.target.value) || null;
+                setWarehouseId(id);
+                const wh = verifiedWarehouses.find((w) => w.id === id);
+                if (wh) {
+                  setCountry(wh.country);
+                  setCity(wh.city || "");
+                }
+              }}
+              className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+              data-testid="wholesale-warehouse-select"
+            >
+              <option value="">
+                {t("wholesale.selectWarehouse", { defaultValue: "Select warehouse" })}
+              </option>
+              {verifiedWarehouses.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name} · {w.city}, {w.country}
                 </option>
-                {warehouses.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name} · {w.city}, {w.country} ({w.verificationStatus})
-                    {verifiedWarehouses.some((v) => v.id === w.id) ? "" : " — not verified"}
-                  </option>
-                ))}
-              </select>
-            )}
+              ))}
+            </select>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="text-xs font-semibold text-muted-foreground">
@@ -597,12 +629,20 @@ export default function WholesaleSeller() {
           action={
             <button
               type="button"
-              onClick={() => setShowForm(true)}
+              onClick={() => {
+                if (verifiedWarehouses.length === 0) {
+                  setLocation("/wholesale/seller/warehouse");
+                  return;
+                }
+                setShowForm(true);
+              }}
               className={wholesaleBtnPrimary}
               data-testid="wholesale-empty-add-product"
             >
               <Plus className="h-4 w-4" />
-              {t("wholesale.newProduct", { defaultValue: "New product" })}
+              {verifiedWarehouses.length === 0
+                ? t("wholesale.addDepotFirst", { defaultValue: "Add depot first" })
+                : t("wholesale.newProduct", { defaultValue: "New product" })}
             </button>
           }
         />

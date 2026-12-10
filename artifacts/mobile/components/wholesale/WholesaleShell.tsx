@@ -7,9 +7,7 @@ import { usePathname, useRouter } from "expo-router";
 import React, { type ReactNode, useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 type Tab = {
@@ -21,11 +19,13 @@ type Tab = {
   match: (p: string) => boolean;
 };
 
+/** Alibaba 5-tab chrome: Accueil · Local · Messagerie · Commandes · Compte.
+ *  Fabricants stays in top mode tabs. Local ALWAYS opens Flexa Market. */
 const TABS: Tab[] = [
   {
     key: "home",
     labelKey: "wholesale_tabHome",
-    fallback: "Home",
+    fallback: "Accueil",
     icon: "home",
     href: "/wholesale",
     match: (p) =>
@@ -34,28 +34,26 @@ const TABS: Tab[] = [
       || p.startsWith("/wholesale/featured")
       || p.startsWith("/wholesale/recent")
       || p.startsWith("/wholesale/help")
-      || p.startsWith("/wholesale/products"),
+      || p.startsWith("/wholesale/products")
+      || p.startsWith("/wholesale/categories")
+      || p.startsWith("/wholesale/search")
+      || p.startsWith("/wholesale/warehouses")
+      || p.startsWith("/wholesale/stores")
+      || p.startsWith("/wholesale/map"),
   },
   {
-    key: "categories",
-    labelKey: "wholesale_tabCategories",
-    fallback: "Categories",
-    icon: "grid",
-    href: "/wholesale/categories",
-    match: (p) => p.startsWith("/wholesale/categories") || p.startsWith("/wholesale/search"),
-  },
-  {
-    key: "warehouses",
-    labelKey: "wholesale_tabManufacturers",
-    fallback: "Fabricants",
-    icon: "map-pin",
-    href: "/wholesale/warehouses",
-    match: (p) => p.startsWith("/wholesale/warehouses") || p.startsWith("/wholesale/stores") || p.startsWith("/wholesale/map"),
+    key: "local",
+    labelKey: "wholesale_tabLocal",
+    fallback: "Local",
+    icon: "shopping-bag",
+    href: "/(tabs)",
+    // Never highlighted inside Wholesale — Local exits to Flexa Market.
+    match: () => false,
   },
   {
     key: "chat",
     labelKey: "wholesale_tabChat",
-    fallback: "Chat",
+    fallback: "Messagerie",
     icon: "message-circle",
     href: "/wholesale/inquiries",
     match: (p) =>
@@ -66,28 +64,25 @@ const TABS: Tab[] = [
       || p.startsWith("/wholesale/notifications"),
   },
   {
-    key: "sell",
-    labelKey: "wholesale_tabSell",
-    fallback: "Sell",
-    icon: "shopping-bag",
-    href: "/wholesale/seller",
-    match: (p) => p.startsWith("/wholesale/seller") || p.startsWith("/wholesale/verification"),
-  },
-  {
-    key: "admin",
-    labelKey: "wholesale_tabAdmin",
-    fallback: "Admin",
-    icon: "shield",
-    href: "/wholesale/admin",
-    match: (p) => p.startsWith("/wholesale/admin"),
+    key: "orders",
+    labelKey: "wholesale_tabOrders",
+    fallback: "Commandes",
+    icon: "shopping-cart",
+    href: "/wholesale/orders",
+    match: (p) => p.startsWith("/wholesale/orders"),
   },
   {
     key: "account",
     labelKey: "wholesale_tabAccount",
-    fallback: "Account",
+    fallback: "Compte",
     icon: "user",
-    href: "/(tabs)/profile",
-    match: (p) => p.includes("/profile") || p.includes("/account"),
+    href: "/wholesale/seller",
+    match: (p) =>
+      p.startsWith("/wholesale/seller")
+      || p.startsWith("/wholesale/verification")
+      || p.startsWith("/wholesale/admin")
+      || p.includes("/profile")
+      || p.includes("/account"),
   },
 ];
 
@@ -99,6 +94,7 @@ function isWholesaleTabRoot(pathname: string): boolean {
     || p === "/wholesale/categories"
     || p === "/wholesale/warehouses"
     || p === "/wholesale/inquiries"
+    || p === "/wholesale/orders"
     || p === "/wholesale/seller"
     || p === "/wholesale/admin"
   );
@@ -148,12 +144,7 @@ export function WholesaleShell({
   const router = useRouter();
   const pathname = usePathname();
   const { t } = useLanguage();
-  const { user } = useAuth();
-  const showAdmin = canAccessWholesaleAdmin(user);
-  const tabs = useMemo(
-    () => (showAdmin ? TABS : TABS.filter((tab) => tab.key !== "admin")),
-    [showAdmin],
-  );
+  const tabs = useMemo(() => TABS, []);
   const onSellerOrAdmin =
     pathname.startsWith("/wholesale/seller") || pathname.startsWith("/wholesale/admin");
   const sellVisible = showHeaderSell ?? !onSellerOrAdmin;
@@ -272,9 +263,19 @@ export function WholesaleShell({
           return (
             <Pressable
               key={tab.key}
-              onPress={() => router.push(tab.href as any)}
+              onPress={() => {
+                if (tab.key === "local") {
+                  router.replace("/(tabs)" as any);
+                  return;
+                }
+                router.push(tab.href as any);
+              }}
               style={[styles.tab, on && styles.tabOn]}
-              testID={`wholesale-tab-${tab.key}`}
+              testID={
+                tab.key === "local"
+                  ? "wholesale-nav-local-market"
+                  : `wholesale-tab-${tab.key}`
+              }
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
             >

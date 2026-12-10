@@ -493,6 +493,7 @@ export const EXTRA_ES: Record<string, string> = {
   restaurant_marketKycNotApproved: "El KYC de Market no está aprobado",
   restaurant_uploadIdInstead:
     "Sube el frente de tu documento de identidad y un selfie abajo para continuar. También puedes completar primero el KYC de Market.",
+  restaurant_identityNeedRestaurant: "Abre esta página desde el Owner dashboard de tu restaurante.",
   restaurant_openMarketKyc: "Abrir KYC de Market",
   restaurant_identityPrivacyAccept: "Acepto el aviso de privacidad para documentos de identidad privados",
   restaurant_identityCompleteFields:

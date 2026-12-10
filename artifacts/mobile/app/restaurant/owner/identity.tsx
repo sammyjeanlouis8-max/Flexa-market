@@ -6,7 +6,9 @@ import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { getApiBase } from "@/lib/api";
+import { fetchKycStatus } from "@/lib/kycApi";
 import { presentPhotoSourceMenu } from "@/lib/nativePhotoPicker";
+import { fetchRestaurants } from "@/lib/restaurantApi";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
 
 type Picked = { uri: string; name: string; mimeType: string };
@@ -23,9 +25,11 @@ export default function OwnerIdentityScreen() {
   const { token, user } = useAuth();
   const router = useRouter();
   const { rid, next } = useLocalSearchParams<{ rid?: string; next?: string }>();
-  const restaurantId = Number(rid) || 0;
 
-  const canReuseKyc = user?.kycStatus === "approved";
+  const [restaurantId, setRestaurantId] = useState(Number(rid) || 0);
+  // Live Market KYC — never trust a stale user cache for hiding upload fields.
+  const [canReuseKyc, setCanReuseKyc] = useState(false);
+  // Default OFF so ID + selfie pickers are always visible.
   const [reuseKyc, setReuseKyc] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [legalName, setLegalName] = useState(user?.name || "");
@@ -40,16 +44,62 @@ export default function OwnerIdentityScreen() {
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
-    // Only pre-check reuse when Market KYC is actually approved.
-    setReuseKyc(canReuseKyc);
+    const fromParam = Number(rid) || 0;
+    if (fromParam) {
+      setRestaurantId(fromParam);
+      return;
+    }
+    if (!token) return;
+    let cancelled = false;
+    void fetchRestaurants({ mine: true }, { token })
+      .then((list) => {
+        if (cancelled) return;
+        const first = list[0];
+        if (first?.id) setRestaurantId(first.id);
+        else setErr(t("restaurant_identityNeedRestaurant") || "Open this page from your restaurant Owner dashboard.");
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setErr(t("restaurant_identityNeedRestaurant") || "Open this page from your restaurant Owner dashboard.");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [rid, token, t]);
+
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    void fetchKycStatus({ token })
+      .then((s) => {
+        if (cancelled) return;
+        const ok = String(s.status || "").toLowerCase() === "approved";
+        setCanReuseKyc(ok);
+        // Keep reuse OFF by default — upload path must stay visible.
+        setReuseKyc(false);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCanReuseKyc(false);
+          setReuseKyc(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  useEffect(() => {
     if (user?.name && !legalName) setLegalName(user.name);
     if (user?.country) {
       if (!countryOfResidence) setCountryOfResidence(user.country);
       if (!documentIssuingCountry) setDocumentIssuingCountry(user.country);
     }
-  }, [canReuseKyc, user?.name, user?.country]);
+  }, [user?.name, user?.country]);
 
-  const showManual = !reuseKyc || !canReuseKyc;
+  // Always show manual upload unless the owner explicitly opted into reuse.
+  const showManual = !(reuseKyc && canReuseKyc);
 
   const missing = useMemo(() => {
     if (!showManual) return [] as string[];
@@ -97,12 +147,18 @@ export default function OwnerIdentityScreen() {
   }
 
   async function submit() {
-    if (!restaurantId || !token) return;
+    if (!token) {
+      setErr("Sign in required");
+      return;
+    }
+    if (!restaurantId) {
+      setErr(t("restaurant_identityNeedRestaurant") || "Missing restaurant — open Identity from Owner dashboard.");
+      return;
+    }
     setSaving(true);
     setMsg(null);
     setErr(null);
     try {
-      // Reuse only when Market KYC is actually approved.
       if (reuseKyc && canReuseKyc) {
         const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/identity`, {
           method: "POST",
@@ -115,8 +171,8 @@ export default function OwnerIdentityScreen() {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          // Fall open to manual upload instead of trapping the owner.
           setReuseKyc(false);
+          setCanReuseKyc(false);
           throw new Error(data.error || "Market KYC reuse failed — upload ID photos below");
         }
       } else {
@@ -155,7 +211,6 @@ export default function OwnerIdentityScreen() {
           headers: {
             Accept: "application/json",
             Authorization: `Bearer ${token}`,
-            // Do NOT set Content-Type — RN sets multipart boundary.
           },
           body: fd,
         });
@@ -183,17 +238,8 @@ export default function OwnerIdentityScreen() {
     >
       <Text style={styles.note}>{t("restaurant_identityPrivacyBody")}</Text>
 
-      {canReuseKyc ? (
-        <Pressable
-          testID="restaurant-identity-reuse-kyc"
-          style={styles.row}
-          onPress={() => setReuseKyc((v) => !v)}
-        >
-          <Text style={{ fontSize: 18 }}>{reuseKyc ? "☑" : "☐"}</Text>
-          <Text style={styles.p}>{t("restaurant_reuseMarketKyc") || "Reuse verified Flexa Market KYC"}</Text>
-        </Pressable>
-      ) : (
-        <View style={styles.warnBox}>
+      {!canReuseKyc ? (
+        <View style={styles.warnBox} testID="restaurant-identity-kyc-warn">
           <Text style={styles.warnTitle}>
             {t("restaurant_marketKycNotApproved") || "Market KYC is not approved"}
           </Text>
@@ -211,10 +257,20 @@ export default function OwnerIdentityScreen() {
             </Text>
           </Pressable>
         </View>
+      ) : (
+        <Pressable
+          testID="restaurant-identity-reuse-kyc"
+          style={styles.row}
+          onPress={() => setReuseKyc((v) => !v)}
+        >
+          <Text style={{ fontSize: 18 }}>{reuseKyc ? "☑" : "☐"}</Text>
+          <Text style={styles.p}>{t("restaurant_reuseMarketKyc") || "Reuse verified Flexa Market KYC"}</Text>
+        </Pressable>
       )}
 
+      {/* Upload fields stay visible unless reuse is explicitly checked. */}
       {showManual ? (
-        <View>
+        <View testID="restaurant-identity-upload-form">
           <Pressable
             testID="restaurant-identity-privacy"
             style={styles.row}
@@ -295,8 +351,8 @@ export default function OwnerIdentityScreen() {
 
       <Pressable
         testID="restaurant-identity-submit"
-        style={[styles.btn, (saving || (showManual && missing.length > 0)) && { opacity: 0.6 }]}
-        disabled={saving || (showManual && missing.length > 0)}
+        style={[styles.btn, (saving || (showManual && missing.length > 0) || !restaurantId) && { opacity: 0.6 }]}
+        disabled={saving || (showManual && missing.length > 0) || !restaurantId}
         onPress={() => void submit()}
       >
         {saving ? (

@@ -493,6 +493,7 @@ export const EXTRA_HT: Record<string, string> = {
   restaurant_marketKycNotApproved: "KYC Market pa approve",
   restaurant_uploadIdInstead:
     "Telechaje foto ID (devan) ak yon selfie anba a pou kontinye. Ou ka konplete KYC Market anvan tou.",
+  restaurant_identityNeedRestaurant: "Louvri paj sa a depi Owner dashboard restoran ou.",
   restaurant_openMarketKyc: "Louvri KYC Market",
   restaurant_identityPrivacyAccept: "Mwen aksepte avi confidansyalite pou dokiman ID prive yo",
   restaurant_identityCompleteFields:

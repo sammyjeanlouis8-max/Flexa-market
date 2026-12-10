@@ -195,9 +195,9 @@ function FlexaWholesaleCatalog() {
           </Link>
         </div>
         {loading ? (
-          <div className="grid grid-cols-3 gap-2.5 md:grid-cols-6">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="aspect-square animate-pulse rounded-md bg-[#F0F0F0]" />
+          <div className="fw-product-grid">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="aspect-square animate-pulse rounded-md bg-[#F0F0F0] md:rounded-[10px]" />
             ))}
           </div>
         ) : featured.length === 0 ? (
@@ -217,7 +217,7 @@ function FlexaWholesaleCatalog() {
             }
           />
         ) : (
-          <div className="grid grid-cols-3 gap-2.5 md:grid-cols-6">
+          <div className="fw-product-grid">
             {featured.map((p, i) => (
               <AlibabaProductTile key={p.id} product={p} showLowTariff={i % 2 === 1} />
             ))}

@@ -120,7 +120,7 @@ export function WholesaleDesktopChrome({
   return (
     <div className="hidden lg:block" data-testid="wholesale-desktop-chrome">
       <div className="border-b border-[#EEEEEE] bg-white">
-        <div className="mx-auto flex max-w-[1400px] items-center gap-4 px-5 py-3">
+        <div className="mx-auto flex w-full max-w-[1600px] items-center gap-4 px-5 py-3">
           <Link
             href="/wholesale"
             className="flex shrink-0 items-center gap-2.5"
@@ -298,13 +298,13 @@ export function WholesaleDesktopChrome({
             {trailing}
           </div>
         </div>
-        <div className="mx-auto max-w-[1400px] px-5">
+        <div className="mx-auto w-full max-w-[1600px] px-5">
           <AlibabaModeTabs className="px-0" />
         </div>
       </div>
 
       <div className="text-white" style={{ background: ALIBABA.orange }}>
-        <div className="mx-auto flex max-w-[1400px] items-center gap-1 px-5 py-2">
+        <div className="mx-auto flex w-full max-w-[1600px] items-center gap-1 px-5 py-2">
           <Link
             href="/wholesale/categories"
             className="inline-flex items-center gap-2 rounded-md px-3 py-2 text-[13px] font-bold hover:bg-black/10"

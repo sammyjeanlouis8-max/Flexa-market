@@ -192,11 +192,11 @@ export default function WholesaleStore() {
                 />
               ) : (
                 <div
-                  className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
+                  className="fw-product-grid"
                   data-testid="wholesale-store-products"
                 >
                   {products.map((p) => (
-                    <WholesaleProductCard key={p.id} product={p} compact />
+                    <WholesaleProductCard key={p.id} product={p} compact className="h-full w-full" />
                   ))}
                 </div>
               )}

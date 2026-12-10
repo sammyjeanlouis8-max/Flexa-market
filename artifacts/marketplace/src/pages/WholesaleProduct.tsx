@@ -495,9 +495,9 @@ export default function WholesaleProductPage() {
                 View All →
               </Link>
             </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
+            <div className="fw-product-grid">
               {related.map((p) => (
-                <WholesaleProductCard key={p.id} product={p} compact />
+                <WholesaleProductCard key={p.id} product={p} compact className="h-full w-full" />
               ))}
             </div>
           </section>

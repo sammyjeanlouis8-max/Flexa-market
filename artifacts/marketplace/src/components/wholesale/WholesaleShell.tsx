@@ -212,8 +212,11 @@ export function WholesaleShell({
 
       <main
         className={cn(
-          "mx-auto px-0 py-0 pb-28 sm:px-0",
-          dense ? "max-w-[1400px] lg:px-5 lg:py-5" : "max-w-5xl lg:max-w-[1400px] lg:px-5 lg:py-5",
+          // Match Flexa Market desktop density: full usable width, not a narrow phone column.
+          "mx-auto w-full px-0 py-0 pb-28 sm:px-0",
+          dense || autoBrowse
+            ? "max-w-[1600px] lg:px-5 lg:py-5"
+            : "max-w-5xl lg:max-w-[1600px] lg:px-5 lg:py-5",
           autoBrowse ? "lg:px-5" : "px-3 py-4 sm:px-4 sm:py-5",
         )}
       >

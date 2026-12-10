@@ -244,7 +244,7 @@ export default function WholesaleSearch() {
           <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
         ) : null}
         {loading ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
+          <div className="fw-product-grid">
             {Array.from({ length: 8 }).map((_, i) => (
               <div key={i} className="h-48 animate-pulse rounded-xl bg-muted/70" />
             ))}
@@ -268,9 +268,9 @@ export default function WholesaleSearch() {
             <p className="mb-2 text-xs text-muted-foreground">
               {filtered.length} results · chat only · country-isolated catalog
             </p>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
+            <div className="fw-product-grid">
               {filtered.map((p) => (
-                <WholesaleProductCard key={p.id} product={p} compact />
+                <WholesaleProductCard key={p.id} product={p} compact className="h-full w-full" />
               ))}
             </div>
           </>

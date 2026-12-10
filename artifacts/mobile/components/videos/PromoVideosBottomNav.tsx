@@ -1,7 +1,6 @@
 /**
- * Promotional Videos bottom nav — matches approved reference:
- * Home · Products · Add Video · Messages · Profile
- * White bar, Flexa green active state, green center Add button.
+ * Promotional Videos bottom nav — TikTok-compact dark bar over the feed.
+ * Home · Products · Add · Messages · Profile — Flexa green active accents only.
  */
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -76,11 +75,11 @@ export default function PromoVideosBottomNav({ active = "home", onAdd }: Props) 
     router.push("/boost-video" as any);
   };
 
-  const itemColor = (isActive: boolean) => (isActive ? colors.flexaGreen : "#0F172A");
+  const itemColor = (isActive: boolean) => (isActive ? colors.flexaGreen : "rgba(255,255,255,0.92)");
 
   return (
     <View
-      style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 8) }]}
+      style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 6) }]}
       testID="promo-videos-bottom-nav"
     >
       <View style={styles.row}>
@@ -156,12 +155,12 @@ export default function PromoVideosBottomNav({ active = "home", onAdd }: Props) 
 
 const styles = StyleSheet.create({
   wrap: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "rgba(0,0,0,0.72)",
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "#E2E8F0",
+    borderTopColor: "rgba(255,255,255,0.12)",
   },
   row: {
-    height: 56,
+    height: 52,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 4,
@@ -170,13 +169,13 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: 2,
+    gap: 1,
     minHeight: 44,
   },
   label: {
     fontSize: 10,
     fontWeight: "600",
-    color: "#0F172A",
+    color: "rgba(255,255,255,0.88)",
   },
   labelActive: {
     color: colors.flexaGreen,
@@ -188,18 +187,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   addBtn: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 48,
+    height: 32,
+    borderRadius: 10,
     backgroundColor: colors.flexaGreen,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: -18,
-    shadowColor: "#000",
-    shadowOpacity: 0.18,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 4,
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
   },
   badge: {
     position: "absolute",

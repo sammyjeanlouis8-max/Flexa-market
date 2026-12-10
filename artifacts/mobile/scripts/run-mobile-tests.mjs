@@ -52,6 +52,7 @@ const PREFLIGHT_TESTS = [
   "voiceLinearProgressOta.test.js",
   "homeBoostPremium.test.js",
   "nativeAdminAllCountries.test.js",
+  "promoVideoTikTokNative.test.js",
 ];
 
 const available = new Set(readdirSync(testsDir));

@@ -345,6 +345,34 @@ export async function sharePromoVideo(
   }).catch(() => {});
 }
 
+/** Persist promo video to TikTok-style Saves (bookmark). */
+export async function savePromoVideo(
+  listingId: number,
+  opts: AuthOpts = {},
+): Promise<void> {
+  const res = await fetch(`${getApiBase()}/video-saves/${listingId}`, {
+    method: "POST",
+    headers: authHeaders(opts.token, true),
+    body: "{}",
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Save failed (${res.status})`);
+}
+
+export async function unsavePromoVideo(
+  listingId: number,
+  opts: AuthOpts = {},
+): Promise<void> {
+  const res = await fetch(`${getApiBase()}/video-saves/${listingId}`, {
+    method: "DELETE",
+    headers: authHeaders(opts.token),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Unsave failed (${res.status})`);
+}
+
 function mapComment(c: any, listingId: number, parentFallback?: number): PromoComment {
   const liked = !!(c.isLikedByMe ?? c.isLiked);
   return {

@@ -252,6 +252,11 @@ if (fs.existsSync(publicDir)) {
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 app.use((err: Error, req: Request, res: Response, _next: NextFunction): void => {
   const cause = (err as Error & { cause?: unknown }).cause;
+  const multerErr = err as Error & { code?: string; name?: string };
+  const isMulter =
+    multerErr?.name === "MulterError" ||
+    String(multerErr?.code || "").startsWith("LIMIT_");
+
   logger.error(
     {
       err,
@@ -263,9 +268,26 @@ app.use((err: Error, req: Request, res: Response, _next: NextFunction): void => 
     },
     "Unhandled route error",
   );
-  if (!res.headersSent) {
-    res.status(500).json({ error: "Internal server error" });
+  if (res.headersSent) return;
+
+  if (isMulter) {
+    const code = String(multerErr.code || "LIMIT");
+    if (code === "LIMIT_FILE_COUNT") {
+      res.status(400).json({ error: "Too many files in upload", code });
+      return;
+    }
+    if (code === "LIMIT_FILE_SIZE") {
+      res.status(400).json({ error: "File too large (max 12MB)", code });
+      return;
+    }
+    res.status(400).json({ error: multerErr.message || "Upload rejected", code });
+    return;
   }
+  if (err.message === "Unsupported file type") {
+    res.status(400).json({ error: "Unsupported file type" });
+    return;
+  }
+  res.status(500).json({ error: "Internal server error" });
 });
 
 export default app;

@@ -8,9 +8,14 @@ const PREFIX = "seller-idv";
 
 export const sellerDocUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 12 * 1024 * 1024, files: 1 },
+  // Seller IDV can attach multiple document images in one request.
+  limits: { fileSize: 12 * 1024 * 1024, files: 5 },
   fileFilter: (_req, file, cb) => {
-    const ok = ["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(file.mimetype);
+    const raw = String(file.mimetype || "").toLowerCase().replace("image/jpg", "image/jpeg");
+    const ok =
+      !raw ||
+      raw === "application/octet-stream" ||
+      ["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(raw);
     if (ok) cb(null, true);
     else cb(new Error("Unsupported file type"));
   },

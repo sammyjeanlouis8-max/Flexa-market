@@ -1,6 +1,6 @@
 /**
- * Promotional Videos — TikTok-style vertical feed matching approved reference.
- * Following / For You / Trending + engagement rail + product CTAs + promo bottom nav.
+ * Promotional Videos — native TikTok-parity vertical feed (iOS + Android).
+ * Edge-to-edge COVER video, compact engagement rail, shopping pill, green accents only.
  */
 import { Feather } from "@expo/vector-icons";
 import { Audio, ResizeMode, Video, AVPlaybackStatus } from "expo-av";
@@ -10,7 +10,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   AppState,
+  Easing,
   FlatList,
   Modal,
   Pressable,
@@ -38,13 +40,14 @@ import {
   buildPromoShareUrl,
   fetchVideosFeed,
   formatCompactCount,
-  formatDuration,
   reportListing,
+  savePromoVideo,
   sellerHandle,
   sharePromoVideo,
   trackBoosterEvent,
   trackBuyClick,
   trackVideoImpression,
+  unsavePromoVideo,
   type FeedSort,
   type PromoVideo,
 } from "@/lib/videosApi";
@@ -104,9 +107,11 @@ function FeedItem({
   const [duration, setDuration] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const [likeBusy, setLikeBusy] = useState(false);
+  const [saveBusy, setSaveBusy] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
   const lastTap = useRef(0);
   const impressed = useRef(false);
+  const spinAnim = useRef(new Animated.Value(0)).current;
 
   const listingId = item.listingId || item.id;
   const uri = resolveMediaUrl(item.videoUrl) || item.videoUrl || "";
@@ -138,6 +143,24 @@ function FeedItem({
     });
     return () => sub.remove();
   }, [active, paused]);
+
+  useEffect(() => {
+    if (!active || paused) {
+      spinAnim.stopAnimation();
+      return;
+    }
+    spinAnim.setValue(0);
+    const loop = Animated.loop(
+      Animated.timing(spinAnim, {
+        toValue: 1,
+        duration: 8000,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [active, paused, spinAnim]);
 
   const onStatus = (status: AVPlaybackStatus) => {
     if (!status.isLoaded) return;
@@ -280,7 +303,38 @@ function FeedItem({
     }
   };
 
+  const toggleSave = async () => {
+    if (!token) {
+      requireAuth();
+      return;
+    }
+    if (saveBusy) return;
+    const was = !!item.isSaved;
+    const prev = item.saveCount || 0;
+    onUpdate(item.id, {
+      isSaved: !was,
+      saveCount: Math.max(0, prev + (was ? -1 : 1)),
+    });
+    setSaveBusy(true);
+    try {
+      if (was) await unsavePromoVideo(listingId, { token });
+      else await savePromoVideo(listingId, { token });
+    } catch {
+      onUpdate(item.id, { isSaved: was, saveCount: prev });
+    } finally {
+      setSaveBusy(false);
+    }
+  };
+
   const seekRatio = duration > 0 ? Math.min(1, position / duration) : 0;
+  const spin = spinAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["0deg", "360deg"],
+  });
+  const priceLabel = formatMoney(item.price, item.currency);
+  const shopLabel = !item.isVideoOnly
+    ? [t("pvShop"), item.title, priceLabel].filter(Boolean).join(" · ")
+    : null;
 
   return (
     <View style={{ height, backgroundColor: "#000" }}>
@@ -290,7 +344,7 @@ function FeedItem({
             ref={videoRef}
             style={StyleSheet.absoluteFill}
             source={{ uri }}
-            resizeMode={ResizeMode.CONTAIN}
+            resizeMode={ResizeMode.COVER}
             shouldPlay={active && !paused}
             isLooping
             isMuted={muted}
@@ -309,12 +363,12 @@ function FeedItem({
       {paused ? (
         <View pointerEvents="none" style={styles.playOverlay}>
           <View style={styles.playCircle}>
-            <Feather name="play" size={36} color="#FFFFFF" />
+            <Feather name="play" size={34} color="#FFFFFF" />
           </View>
         </View>
       ) : null}
 
-      {/* Right engagement rail */}
+      {/* Right engagement rail — TikTok compact */}
       <View style={styles.rail}>
         <Pressable onPress={openSeller} style={styles.avatarWrap} testID={`promo-seller-avatar-${item.id}`}>
           {item.sellerAvatar ? (
@@ -332,15 +386,17 @@ function FeedItem({
             >
               <Feather
                 name={item.sellerIsFollowing ? "check" : "plus"}
-                size={12}
-                color="#fff"
+                size={11}
+                color={item.sellerIsFollowing ? "#0F172A" : "#fff"}
               />
             </Pressable>
           ) : null}
         </Pressable>
 
         <Pressable style={styles.railBtn} onPress={() => void toggleLike(false)} testID={`promo-like-${item.id}`}>
-          <Feather name="heart" size={26} color={item.isLiked ? "#EF4444" : "#FFFFFF"} />
+          <View style={styles.railIcon}>
+            <Feather name="heart" size={28} color={item.isLiked ? "#EF4444" : "#FFFFFF"} />
+          </View>
           <Text style={styles.railCount}>{formatCompactCount(item.likeCount)}</Text>
         </Pressable>
 
@@ -349,8 +405,19 @@ function FeedItem({
           onPress={() => onOpenComments(item)}
           testID={`promo-comment-${item.id}`}
         >
-          <Feather name="message-circle" size={26} color="#FFFFFF" />
+          <View style={styles.railIcon}>
+            <Feather name="message-circle" size={27} color="#FFFFFF" />
+          </View>
           <Text style={styles.railCount}>{formatCompactCount(item.commentCount)}</Text>
+        </Pressable>
+
+        <Pressable style={styles.railBtn} onPress={() => void toggleSave()} testID={`promo-save-${item.id}`}>
+          <View style={styles.railIcon}>
+            <Feather name="bookmark" size={26} color={item.isSaved ? "#FBBF24" : "#FFFFFF"} />
+          </View>
+          <Text style={styles.railCount}>
+            {(item.saveCount || 0) > 0 ? formatCompactCount(item.saveCount) : t("pvSave")}
+          </Text>
         </Pressable>
 
         <Pressable
@@ -367,26 +434,44 @@ function FeedItem({
           }}
           testID={`promo-share-${item.id}`}
         >
-          <Feather name="share" size={26} color="#FFFFFF" />
+          <View style={styles.railIcon}>
+            <Feather name="share" size={25} color="#FFFFFF" />
+          </View>
           <Text style={styles.railCount}>{formatCompactCount(item.sharesCount)}</Text>
         </Pressable>
 
         <Pressable style={styles.railBtn} onPress={() => onOpenMenu(item)} testID={`promo-more-${item.id}`}>
-          <Feather name="more-horizontal" size={26} color="#FFFFFF" />
+          <View style={styles.railIcon}>
+            <Feather name="more-horizontal" size={24} color="#FFFFFF" />
+          </View>
+        </Pressable>
+
+        <Pressable onPress={onToggleMute} style={styles.discWrap} testID={`promo-mute-${item.id}`}>
+          <Animated.View style={[styles.disc, { transform: [{ rotate: spin }] }]}>
+            {item.sellerAvatar ? (
+              <Image source={{ uri: item.sellerAvatar }} style={styles.discInner} />
+            ) : (
+              <View style={[styles.discInner, styles.avatarEmpty]}>
+                <Feather name="music" size={14} color="#fff" />
+              </View>
+            )}
+          </Animated.View>
         </Pressable>
       </View>
 
-      {/* Bottom left info */}
+      {/* Bottom info — TikTok exact compact stack */}
       <View style={styles.info}>
+        {shopLabel ? (
+          <Pressable style={styles.shopPill} onPress={openProduct} testID={`promo-product-card-${item.id}`}>
+            <Feather name="shopping-bag" size={13} color="#F97316" />
+            <Text style={styles.shopPillText} numberOfLines={1}>
+              {shopLabel}
+            </Text>
+          </Pressable>
+        ) : null}
+
         <View style={styles.handleRow}>
           <Pressable testID="auto-videos-2ab104e5" onPress={openSeller} style={styles.handlePress}>
-            {item.sellerAvatar ? (
-              <Image source={{ uri: item.sellerAvatar }} style={styles.handleAvatar} />
-            ) : (
-              <View style={[styles.handleAvatar, styles.avatarEmpty]}>
-                <Feather name="user" size={12} color="#fff" />
-              </View>
-            )}
             <Text style={styles.handle}>{sellerHandle(item.sellerName, item.sellerId)}</Text>
             {item.sellerIsVerified ? (
               <Feather name="check-circle" size={14} color={colors.flexaGreen} />
@@ -395,15 +480,18 @@ function FeedItem({
           {!isOwner ? (
             <Pressable
               style={styles.followChip}
-              onPress={() => void toggleFollow()}
-              testID={`promo-follow-btn-${item.id}`}
+              onPress={() => void openMessage()}
+              testID={`promo-message-${item.id}`}
             >
-              <Text style={styles.followChipText}>
-                {item.sellerIsFollowing ? t("pvFollowingBtn") : t("pvFollow")}
-              </Text>
+              <Feather name="send" size={11} color="#fff" />
+              <Text style={styles.followChipText}>{t("pvMessage")}</Text>
             </Pressable>
           ) : (
-            <Pressable testID="auto-videos-fcddae57" style={styles.followChip} onPress={() => router.push("/my-videos" as any)}>
+            <Pressable
+              testID="auto-videos-fcddae57"
+              style={styles.followChip}
+              onPress={() => router.push("/my-videos" as any)}
+            >
               <Text style={styles.followChipText}>{t("pvOwnerManage")}</Text>
             </Pressable>
           )}
@@ -423,66 +511,19 @@ function FeedItem({
         )}
 
         {!item.isVideoOnly ? (
-          <Pressable style={styles.productCard} onPress={openProduct} testID={`promo-product-card-${item.id}`}>
-            {thumb ? (
-              <Image source={{ uri: thumb }} style={styles.productThumb} contentFit="cover" />
-            ) : (
-              <View style={[styles.productThumb, styles.avatarEmpty]}>
-                <Feather name="image" size={16} color="#94A3B8" />
-              </View>
-            )}
-            <View style={styles.productMeta}>
-              <Text style={styles.productTitle} numberOfLines={1}>
-                {item.title || "Product"}
-              </Text>
-              <Text style={styles.productPrice}>
-                {formatMoney(item.price, item.currency) || "—"}
-              </Text>
-            </View>
-            <Feather name="chevron-right" size={18} color="#64748B" />
+          <Pressable onPress={openProduct} testID={`promo-view-product-${item.id}`}>
+            <Text style={styles.priceInline}>{priceLabel || t("pvViewProduct")}</Text>
           </Pressable>
-        ) : null}
+        ) : (
+          <Pressable testID="auto-videos-c7c7f8c1" onPress={openSeller}>
+            <Text style={styles.priceInline}>{t("pvViewSeller")}</Text>
+          </Pressable>
+        )}
+      </View>
 
-        <View style={styles.ctaRow}>
-          <Pressable style={styles.messageBtn} onPress={() => void openMessage()} testID={`promo-message-${item.id}`}>
-            <Feather name="message-circle" size={16} color="#0F172A" />
-            <Text style={styles.messageText}>
-              {isOwner ? t("pvOwnerManage") : t("pvMessage")}
-            </Text>
-          </Pressable>
-          {!item.isVideoOnly ? (
-            <Pressable style={styles.viewBtn} onPress={openProduct} testID={`promo-view-product-${item.id}`}>
-              <Feather name="shopping-cart" size={16} color="#FFFFFF" />
-              <Text style={styles.viewText}>{t("pvViewProduct")}</Text>
-            </Pressable>
-          ) : (
-            <Pressable testID="auto-videos-c7c7f8c1" style={styles.viewBtn} onPress={openSeller}>
-              <Feather name="user" size={16} color="#FFFFFF" />
-              <Text style={styles.viewText}>{t("pvViewSeller")}</Text>
-            </Pressable>
-          )}
-        </View>
-
-        <View style={styles.progressRow}>
-          <Text style={styles.timeText}>
-            {formatDuration(position)} / {formatDuration(duration || item.durationSec)}
-          </Text>
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${seekRatio * 100}%` }]} />
-          </View>
-          <Pressable onPress={onToggleMute} hitSlop={10} testID={`promo-mute-${item.id}`}>
-            <Feather name={muted ? "volume-x" : "volume-2"} size={18} color="#fff" />
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              void videoRef.current?.presentFullscreenPlayer?.();
-            }}
-            hitSlop={10}
-            testID={`promo-fullscreen-${item.id}`}
-          >
-            <Feather name="maximize" size={18} color="#fff" />
-          </Pressable>
-        </View>
+      {/* Thin TikTok scrubber — no timestamps / fullscreen chrome */}
+      <View style={styles.progressTrack} pointerEvents="none">
+        <View style={[styles.progressFill, { width: `${seekRatio * 100}%` }]} />
       </View>
     </View>
   );
@@ -525,7 +566,8 @@ export default function VideosScreen() {
   const videosRef = useRef<PromoVideo[]>([]);
   videosRef.current = videos;
 
-  const feedHeight = Math.max(480, winH - insets.top - 96 - 64 - Math.max(insets.bottom, 8));
+  // Full-bleed TikTok pages — chrome overlays the video (header + dark bottom nav).
+  const feedHeight = Math.max(480, winH);
 
   useEffect(() => {
     // Promo video takes audio focus — pause Flexa Music without unloading the queue.
@@ -737,53 +779,7 @@ export default function VideosScreen() {
   const emptyFollowing = tab === "following" && !token;
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
-          style={styles.iconBtn}
-          accessibilityLabel={t("back")}
-          testID="promo-videos-back"
-        >
-          <Feather name="arrow-left" size={22} color="#0F172A" />
-        </Pressable>
-        <View style={styles.brandRow}>
-          <Image
-            source={require("../assets/images/flexa-logo-v2.png")}
-            style={styles.logo}
-            contentFit="contain"
-          />
-          <View style={styles.brandDivider} />
-          <Text style={styles.brandTitle} numberOfLines={1}>
-            {t("pvTitle")}
-          </Text>
-        </View>
-        <Pressable
-          onPress={() => setSearchOpen(true)}
-          style={styles.iconBtn}
-          accessibilityLabel={t("pvSearch")}
-          testID="promo-videos-search"
-        >
-          <Feather name="search" size={22} color="#0F172A" />
-        </Pressable>
-      </View>
-
-      <View style={styles.tabRow}>
-        {tabs.map((item) => {
-          const active = tab === item.id;
-          return (
-            <Pressable
-              key={item.id}
-              onPress={() => setTab(item.id)}
-              style={[styles.tab, active && styles.tabActive]}
-              testID={`promo-tab-${item.id}`}
-            >
-              <Text style={[styles.tabText, active && styles.tabTextActive]}>{item.label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
+    <View style={styles.root}>
       <View style={{ flex: 1, backgroundColor: "#000" }}>
         {loading ? (
           <View style={styles.center}>
@@ -846,6 +842,8 @@ export default function VideosScreen() {
             pagingEnabled
             showsVerticalScrollIndicator={false}
             snapToInterval={feedHeight}
+            snapToAlignment="start"
+            disableIntervalMomentum
             decelerationRate="fast"
             getItemLayout={(_, index) => ({
               length: feedHeight,
@@ -881,13 +879,63 @@ export default function VideosScreen() {
         )}
       </View>
 
-      <PromoVideosBottomNav
-        active="home"
-        onAdd={() => {
-          if (!token) router.push("/auth/login" as any);
-          else router.push("/boost-video" as any);
-        }}
-      />
+      {/* Overlay chrome — TikTok transparent header + tabs */}
+      <View pointerEvents="box-none" style={[styles.chromeTop, { paddingTop: insets.top }]}>
+        <View style={styles.header}>
+          <Pressable
+            onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+            style={styles.iconBtn}
+            accessibilityLabel={t("back")}
+            testID="promo-videos-back"
+          >
+            <Feather name="arrow-left" size={22} color="#FFFFFF" />
+          </Pressable>
+          <View style={styles.brandRow}>
+            <Image
+              source={require("../assets/images/flexa-logo-v2.png")}
+              style={styles.logo}
+              contentFit="contain"
+            />
+            <Text style={styles.brandTitle} numberOfLines={1}>
+              {t("pvTitle")}
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => setSearchOpen(true)}
+            style={styles.iconBtn}
+            accessibilityLabel={t("pvSearch")}
+            testID="promo-videos-search"
+          >
+            <Feather name="search" size={22} color="#FFFFFF" />
+          </Pressable>
+        </View>
+
+        <View style={styles.tabRow}>
+          {tabs.map((item) => {
+            const active = tab === item.id;
+            return (
+              <Pressable
+                key={item.id}
+                onPress={() => setTab(item.id)}
+                style={[styles.tab, active && styles.tabActive]}
+                testID={`promo-tab-${item.id}`}
+              >
+                <Text style={[styles.tabText, active && styles.tabTextActive]}>{item.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      <View style={styles.chromeBottom}>
+        <PromoVideosBottomNav
+          active="home"
+          onAdd={() => {
+            if (!token) router.push("/auth/login" as any);
+            else router.push("/boost-video" as any);
+          }}
+        />
+      </View>
 
       <PromoVideoCommentsSheet
         visible={!!commentsVideo}
@@ -1009,13 +1057,26 @@ export default function VideosScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#FFFFFF" },
+  root: { flex: 1, backgroundColor: "#000" },
+  chromeTop: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 20,
+  },
+  chromeBottom: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 20,
+  },
   header: {
-    height: 48,
+    height: 44,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 4,
-    backgroundColor: "#FFFFFF",
   },
   iconBtn: {
     width: 44,
@@ -1031,28 +1092,41 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 4,
   },
-  logo: { width: 22, height: 22 },
-  brandDivider: { width: 1, height: 16, backgroundColor: "#CBD5E1" },
-  brandTitle: { fontSize: 14, fontWeight: "800", color: "#0F172A", maxWidth: 180 },
+  logo: { width: 20, height: 20 },
+  brandTitle: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: "#FFFFFF",
+    maxWidth: 180,
+    textShadowColor: "rgba(0,0,0,0.55)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
   tabRow: {
     flexDirection: "row",
     justifyContent: "center",
-    gap: 8,
+    gap: 6,
     paddingHorizontal: 16,
-    paddingBottom: 10,
-    backgroundColor: "#FFFFFF",
+    paddingBottom: 8,
   },
   tab: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 999,
-    minHeight: 36,
+    minHeight: 32,
     justifyContent: "center",
   },
   tabActive: { backgroundColor: colors.flexaGreen },
-  tabText: { fontSize: 13, fontWeight: "700", color: "#0F172A" },
-  tabTextActive: { color: "#FFFFFF" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#fff" },
+  tabText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "rgba(255,255,255,0.82)",
+    textShadowColor: "rgba(0,0,0,0.45)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
+  },
+  tabTextActive: { color: "#FFFFFF", textShadowRadius: 0 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#000" },
   missing: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#0F172A" },
   missingText: { color: "#fff", fontWeight: "700" },
   playOverlay: {
@@ -1061,108 +1135,140 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   playCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: "rgba(255,255,255,0.35)",
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: "rgba(255,255,255,0.28)",
     alignItems: "center",
     justifyContent: "center",
     paddingLeft: 4,
   },
   rail: {
     position: "absolute",
-    right: 10,
-    bottom: 168,
+    right: 8,
+    bottom: 118,
     alignItems: "center",
-    gap: 16,
+    gap: 14,
+    zIndex: 12,
   },
-  avatarWrap: { marginBottom: 4 },
+  avatarWrap: { marginBottom: 6 },
   avatar: { width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: "#fff" },
   avatarEmpty: { backgroundColor: "#334155", alignItems: "center", justifyContent: "center" },
   plusBadge: {
     position: "absolute",
-    bottom: -4,
+    bottom: -5,
     alignSelf: "center",
-    left: 15,
+    left: 14,
     width: 20,
     height: 20,
     borderRadius: 10,
     backgroundColor: colors.flexaGreen,
     alignItems: "center",
     justifyContent: "center",
+    borderWidth: 1.5,
+    borderColor: "#000",
   },
-  plusBadgeDone: { backgroundColor: "#64748B" },
+  plusBadgeDone: { backgroundColor: "#FFFFFF" },
   railBtn: { alignItems: "center", gap: 2 },
-  railCount: { color: "#fff", fontSize: 12, fontWeight: "700" },
+  railIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.28)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.12)",
+  },
+  railCount: {
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "700",
+    textShadowColor: "rgba(0,0,0,0.55)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
+  },
+  discWrap: { marginTop: 4 },
+  disc: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 8,
+    borderColor: "#1F2937",
+    overflow: "hidden",
+    backgroundColor: "#111827",
+  },
+  discInner: { width: "100%", height: "100%" },
   info: {
     position: "absolute",
     left: 12,
     right: 72,
-    bottom: 12,
-    gap: 8,
+    bottom: 78,
+    gap: 6,
+    zIndex: 10,
   },
+  shopPill: {
+    alignSelf: "flex-start",
+    maxWidth: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(15,23,42,0.55)",
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.14)",
+  },
+  shopPillText: { color: "#fff", fontSize: 12, fontWeight: "700", flexShrink: 1 },
   handleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   handlePress: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
-  handleAvatar: { width: 28, height: 28, borderRadius: 14 },
-  handle: { color: "#fff", fontWeight: "800", fontSize: 14 },
+  handle: {
+    color: "#fff",
+    fontWeight: "800",
+    fontSize: 15,
+    textShadowColor: "rgba(0,0,0,0.55)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
   followChip: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "rgba(0,0,0,0.35)",
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.22)",
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
-  followChipText: { color: colors.flexaGreen, fontWeight: "800", fontSize: 12 },
-  caption: { color: "#fff", fontSize: 13, lineHeight: 18 },
-  moreLink: { color: "rgba(255,255,255,0.7)", fontWeight: "700" },
-  productCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    padding: 8,
-    gap: 10,
+  followChipText: { color: "#FFFFFF", fontWeight: "800", fontSize: 11 },
+  caption: {
+    color: "#fff",
+    fontSize: 13,
+    lineHeight: 18,
+    textShadowColor: "rgba(0,0,0,0.45)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
-  productThumb: { width: 44, height: 44, borderRadius: 8, backgroundColor: "#E2E8F0" },
-  productMeta: { flex: 1 },
-  productTitle: { fontSize: 13, fontWeight: "800", color: "#0F172A" },
-  productPrice: { fontSize: 12, fontWeight: "700", color: colors.flexaGreen, marginTop: 2 },
-  ctaRow: { flexDirection: "row", gap: 8 },
-  messageBtn: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: "#0F172A",
-    backgroundColor: "#FFFFFF",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
+  moreLink: { color: "rgba(255,255,255,0.72)", fontWeight: "700" },
+  priceInline: {
+    color: "#FFFFFF",
+    fontWeight: "900",
+    fontSize: 14,
+    textShadowColor: "rgba(0,0,0,0.45)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
-  messageText: { fontWeight: "800", color: "#0F172A", fontSize: 13 },
-  viewBtn: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: 12,
-    backgroundColor: colors.flexaGreen,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
-  viewText: { fontWeight: "800", color: "#FFFFFF", fontSize: 13 },
-  progressRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  timeText: { color: "#fff", fontSize: 11, fontWeight: "600", minWidth: 72 },
   progressTrack: {
-    flex: 1,
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: "rgba(255,255,255,0.35)",
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 70,
+    height: 2,
+    backgroundColor: "rgba(255,255,255,0.28)",
     overflow: "hidden",
+    zIndex: 11,
   },
   progressFill: { height: "100%", backgroundColor: "#FFFFFF" },
   emptyWrap: {
@@ -1170,17 +1276,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 28,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "#000",
     gap: 10,
   },
   emptyTitle: {
     fontSize: 18,
     fontWeight: "800",
-    color: "#0F172A",
+    color: "#FFFFFF",
     textAlign: "center",
     marginTop: 8,
   },
-  emptyHint: { fontSize: 13, color: "#64748B", textAlign: "center", lineHeight: 18 },
+  emptyHint: { fontSize: 13, color: "rgba(255,255,255,0.65)", textAlign: "center", lineHeight: 18 },
   emptyPrimary: {
     marginTop: 8,
     backgroundColor: colors.flexaGreen,

@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
+import { captureAutoPartsPhoto, pickAutoPartsPhotos } from "@/lib/autopartsPhotoPicker";
 import {
   smartScanBarcode,
   smartScanManual,
@@ -109,10 +110,8 @@ export default function SmartScanScreen() {
 
   async function pickAndUpload() {
     setError(null);
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      quality: 0.85,
-    });
+    const assets = await pickAutoPartsPhotos(false);
+    const picked = { canceled: assets.length === 0, assets };
     if (picked.canceled || !picked.assets?.[0]?.uri) return;
     setBusy(true);
     try {
@@ -130,7 +129,14 @@ export default function SmartScanScreen() {
 
   async function captureAndUpload() {
     setError(null);
-    const cam = await ImagePicker.launchCameraAsync({ quality: 0.85 });
+    let camAssets: ImagePicker.ImagePickerAsset[] = [];
+    try {
+      camAssets = await captureAutoPartsPhoto();
+    } catch (e: any) {
+      setError(e?.message === "CAMERA_PERMISSION_DENIED" ? "Camera permission denied." : e?.message || "Camera failed");
+      return;
+    }
+    const cam = { canceled: camAssets.length === 0, assets: camAssets };
     if (cam.canceled || !cam.assets?.[0]?.uri) return;
     setBusy(true);
     try {

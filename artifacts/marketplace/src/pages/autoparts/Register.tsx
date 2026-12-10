@@ -376,6 +376,7 @@ export default function AutopartsRegisterPage() {
             </span>
             <select
               value={form.country}
+              disabled
               onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))}
               className="w-full rounded-xl border border-[hsl(152,20%,88%)] px-3 py-2.5 text-sm"
             >

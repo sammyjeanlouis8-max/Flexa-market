@@ -458,12 +458,17 @@ export default function AutopartsAddProductPage() {
     }
     if (!form.title.trim()) return t("autoparts.titleRequired", { defaultValue: "Title is required" });
     if (!form.categoryId) return t("autoparts.categoryRequired", { defaultValue: "Category is required" });
-    if (!form.price || Number(form.price) <= 0) {
+    const price = Number(form.price);
+    if (!form.price || !Number.isFinite(price) || price <= 0 || price > Number.MAX_SAFE_INTEGER) {
       return t("autoparts.priceRequired", { defaultValue: "Valid price is required" });
     }
     if (!form.condition) return t("autoparts.conditionRequired", { defaultValue: "Condition is required" });
-    if (form.stockQuantity === "" || Number(form.stockQuantity) < 0) {
-      return t("autoparts.stockRequired", { defaultValue: "Stock quantity is required" });
+    const stock = Number(form.stockQuantity);
+    if (form.stockQuantity === "" || !Number.isSafeInteger(stock) || stock < 0) {
+      return t("autoparts.stockRequired", { defaultValue: "Stock quantity must be a whole number" });
+    }
+    if (form.photos.some((url) => /^(file|content|blob|data):/i.test(String(url)) || !/^https:\/\//i.test(String(url)))) {
+      return t("autoparts.photoRequired", { defaultValue: "Product photos must finish uploading before publish." });
     }
     return null;
   }

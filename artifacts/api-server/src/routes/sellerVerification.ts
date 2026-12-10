@@ -210,7 +210,7 @@ router.get("/seller-verification/status", requireAuth, async (req, res): Promise
       // Never return storageKey
     })),
     badges: {
-      identityVerified: !!identityVerified,
+      identityVerified: !!identityVerified || prior.ok,
       businessVerified: !!businessVerified,
       warehouseVerified,
       storeVerified,

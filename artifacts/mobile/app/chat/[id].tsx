@@ -925,6 +925,7 @@ export default function ChatThreadScreen() {
   const subtitle = isSystemThread
     ? MESSAGE_SYSTEM_SUBTITLE
     : meta?.sourceLabel
+      || (String(meta?.conversationType || "").toLowerCase() === "autoparts" ? "From Auto Parts" : null)
       || (meta?.listingTitle
         && meta.listingTitle !== title
         && meta.listingTitle !== meta.otherUserName

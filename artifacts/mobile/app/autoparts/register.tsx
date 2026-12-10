@@ -26,6 +26,8 @@ import {
   fetchAutopartsLaunch,
   fetchMyAutopartsStores,
   registerAutopartsStore,
+  resolveAutopartsStoreAddress,
+  searchAutopartsStoreAddresses,
   submitMyAutopartsStore,
   updateMyAutopartsStore,
 } from "@/lib/autopartsApi";
@@ -141,6 +143,34 @@ export default function AutopartsRegisterScreen() {
   const [error, setError] = useState<string | null>(null);
   const [subNote, setSubNote] = useState<string | null>(null);
   const [identityStatus, setIdentityStatus] = useState<string>("unverified");
+  const [addressSuggestions, setAddressSuggestions] = useState<Array<{ id: string; label: string; country: string }>>([]);
+
+  async function suggestStoreAddress(query: string) {
+    const country = String(user?.country || draft.country || "").trim();
+    if (!token || !country || query.trim().length < 3) {
+      setAddressSuggestions([]);
+      return;
+    }
+    const results = await searchAutopartsStoreAddresses(query.trim(), country, { token });
+    setAddressSuggestions(results.filter((item) => item.country === country).slice(0, 5));
+  }
+
+  async function applyStoreAddress(id: string) {
+    const country = String(user?.country || draft.country || "").trim();
+    if (!token || !country) return;
+    const details = await resolveAutopartsStoreAddress(id, country, { token });
+    setAddressSuggestions([]);
+    if (!details) return;
+    patch({
+      streetAddress: details.address || draft.streetAddress,
+      city: details.city || draft.city,
+      region: details.region || draft.region,
+      postalCode: draft.postalCode || details.postalCode || "",
+      latitude: details.latitude != null ? String(details.latitude) : draft.latitude,
+      longitude: details.longitude != null ? String(details.longitude) : draft.longitude,
+      country: country,
+    });
+  }
 
   const patch = useCallback((partial: Partial<Draft>) => {
     setDraft((prev) => ({ ...prev, ...partial }));
@@ -240,15 +270,15 @@ export default function AutopartsRegisterScreen() {
 
     fetchSellerVerificationStatus(token, "autoparts")
       .then((data) => {
+        if (data?.badges?.identityVerified || data?.priorIdentity?.canReuse || data?.marketKyc?.canReuse) {
+          setIdentityStatus("verified");
+          return;
+        }
         const fromProfile =
           typeof data?.profile?.identityStatus === "string"
             ? data.profile.identityStatus
             : null;
-        if (fromProfile) {
-          setIdentityStatus(fromProfile);
-          return;
-        }
-        setIdentityStatus(data?.badges?.identityVerified ? "verified" : "unverified");
+        setIdentityStatus(fromProfile || "unverified");
       })
       .catch(() => undefined);
   }, [token, t, router, patch]);
@@ -326,7 +356,7 @@ export default function AutopartsRegisterScreen() {
         ? fullPhone(draft.phoneDialIso, draft.whatsappLocal)
         : undefined,
       email: draft.email.trim(),
-      country: draft.country.trim(),
+      country: String(user?.country || draft.country).trim(),
       region: draft.region.trim() || undefined,
       city: draft.city.trim(),
       streetAddress: draft.streetAddress.trim(),
@@ -631,24 +661,11 @@ export default function AutopartsRegisterScreen() {
                 {t("autoparts_countryHint") || "Uses marketplace country visibility rules — not hardcoded."}
               </Text>
               <View style={styles.wrap}>
-                {SUPPORTED_COUNTRIES.map((c) => {
-                  const active = draft.country === c;
-                  return (
-                    <Pressable
-                      key={c}
-                      style={[styles.chip, active && styles.chipActive]}
-                      onPress={() =>
-                        patch({
-                          country: c,
-                          city: "",
-                          phoneDialIso: COUNTRY_TO_ISO[c] || draft.phoneDialIso,
-                        })
-                      }
-                    >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>{c}</Text>
-                    </Pressable>
-                  );
-                })}
+                <View style={[styles.chip, styles.chipActive]}>
+                  <Text style={[styles.chipText, styles.chipTextActive]}>
+                    {user?.country || draft.country || "—"}
+                  </Text>
+                </View>
               </View>
 
               <Text style={styles.label}>{t("autoparts_region") || "State / department"}</Text>
@@ -694,10 +711,22 @@ export default function AutopartsRegisterScreen() {
               <TextInput
                 style={styles.input}
                 value={draft.streetAddress}
-                onChangeText={(streetAddress) => patch({ streetAddress })}
+                onChangeText={(streetAddress) => {
+                  patch({ streetAddress });
+                  void suggestStoreAddress(streetAddress);
+                }}
                 placeholder={t("autoparts_streetAddress") || "Street address"}
                 placeholderTextColor={T.muted}
               />
+              {addressSuggestions.map((item) => (
+                <Pressable
+                  key={item.id}
+                  style={styles.chip}
+                  onPress={() => void applyStoreAddress(item.id)}
+                >
+                  <Text style={styles.chipText}>{item.label}</Text>
+                </Pressable>
+              ))}
 
               <Text style={styles.label}>{t("autoparts_postalCode") || "Postal code"}</Text>
               <TextInput

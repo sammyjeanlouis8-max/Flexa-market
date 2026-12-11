@@ -72,6 +72,61 @@
   }
 }
 
+@media (min-width: 1440px) {
+  .fm-desktop-uniform-section {
+    padding: 0;
+  }
+
+  .fm-desktop-uniform-grid.fm-home-grid {
+    padding: 0;
+    gap: 12px;
+  }
+
+  .fm-promo-single-row,
+  .fm-desktop-uniform-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+    width: 100%;
+    align-items: start;
+  }
+
+  .fm-desktop-uniform-grid > *,
+  .fm-promo-single-row > * {
+    min-width: 0;
+  }
+
+  .fm-promo-single-row .fm-desktop-uniform-media,
+  .fm-desktop-uniform-grid .fm-desktop-uniform-media,
+  .fm-promo-single-row [data-home-promo-video-card="true"],
+  .fm-promo-single-row .fm-home-image,
+  .fm-desktop-uniform-grid .fm-home-image {
+    position: relative;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1 / 1 !important;
+    max-height: none;
+    overflow: hidden;
+    border-radius: 8px;
+    box-sizing: border-box;
+  }
+
+  .fm-promo-single-row .fm-desktop-uniform-media img,
+  .fm-promo-single-row .fm-desktop-uniform-media video,
+  .fm-desktop-uniform-grid .fm-desktop-uniform-media img,
+  .fm-desktop-uniform-grid .fm-desktop-uniform-media video,
+  .fm-promo-single-row [data-home-promo-video-card="true"] img,
+  .fm-promo-single-row [data-home-promo-video-card="true"] video,
+  .fm-promo-single-row .fm-home-image img,
+  .fm-desktop-uniform-grid .fm-home-image img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+  }
+}
+
 /* Premium home product grid — image + price only (Alibaba density) */
 .fm-home-grid {
   display: grid;

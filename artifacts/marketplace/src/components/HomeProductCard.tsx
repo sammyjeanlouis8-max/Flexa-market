@@ -40,7 +40,7 @@ export function HomeProductCard({
       aria-label={`${title}, ${formattedPrice}`}
       data-testid={testId}
     >
-      <div className="fm-home-image">
+      <div className="fm-home-image fm-desktop-uniform-media">
         {showImg ? (
           <img
             src={imageUrl}

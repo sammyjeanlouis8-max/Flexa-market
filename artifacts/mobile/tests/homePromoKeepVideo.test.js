@@ -20,3 +20,10 @@ test("home promo does not clear Video Promo before reload finishes", () => {
   assert.match(src, /useVideoFrame/);
   assert.match(src, /Always keep the Video Promo tile/);
 });
+
+test("home reloads Video Promo when the tab is focused or refreshed", () => {
+  assert.match(src, /useFocusEffect\(/);
+  assert.match(src, /void loadHomePromos\(controller\.signal\)/);
+  assert.match(src, /void loadHomePromos\(\);/);
+  assert.match(src, /campaign renewed from My Videos/);
+});

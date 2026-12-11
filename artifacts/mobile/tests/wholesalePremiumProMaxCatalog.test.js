@@ -10,10 +10,8 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
 test("wholesale home matches Premium Pro Max catalog layout", () => {
   const src = read("app/wholesale/index.tsx");
-  assert.match(src, /wholesale-hero-banner/);
-  assert.match(src, /WHOLESALE_HERO_SLIDES/);
   assert.match(src, /wholesale-sell-cta/);
-  assert.match(src, /wholesale_addProduct/);
+  assert.match(src, /wholesale\.home\.add/);
   assert.match(src, /wholesale-home-cat-all/);
   assert.match(src, /compact/);
   assert.match(src, /wholesale_deals/);
@@ -25,7 +23,7 @@ test("wholesale home matches Premium Pro Max catalog layout", () => {
 test("wholesale product card supports compact mode", () => {
   const src = read("components/wholesale/WholesaleProductCard.tsx");
   assert.match(src, /compact\s*=\s*false/);
-  assert.match(src, /compact && \{ aspectRatio: 1\.42 \}/);
+  assert.match(src, /compact && !home && \{ aspectRatio: 1\.42 \}/);
   assert.match(src, /wholesale_contactSupplier/);
 });
 

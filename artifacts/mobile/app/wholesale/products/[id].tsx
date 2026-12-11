@@ -1,5 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
+import { ResizeMode, Video } from "expo-av";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import {
@@ -234,8 +235,13 @@ export default function WholesaleProductScreen() {
   };
 
   const photos = (product?.images || []).filter(Boolean);
+  const videos = (product?.videos || []).filter(Boolean);
+  const slides = [
+    ...videos.map((uri) => ({ kind: "video" as const, uri })),
+    ...photos.map((uri) => ({ kind: "image" as const, uri })),
+  ];
   const showPhoto = (index: number, width = galleryWidth) => {
-    const next = Math.max(0, Math.min(Math.max(photos.length - 1, 0), index));
+    const next = Math.max(0, Math.min(Math.max(slides.length - 1, 0), index));
     setPhotoIndex(next);
     if (width > 0) galleryRef.current?.scrollTo({ x: next * width, animated: true });
   };
@@ -271,7 +277,7 @@ export default function WholesaleProductScreen() {
               onLayout={(event) => setGalleryWidth(event.nativeEvent.layout.width)}
               testID="wholesale-product-gallery"
             >
-              {photos.length && galleryWidth > 0 ? (
+              {slides.length && galleryWidth > 0 ? (
                 <ScrollView
                   ref={galleryRef}
                   horizontal
@@ -280,17 +286,28 @@ export default function WholesaleProductScreen() {
                   showsHorizontalScrollIndicator={false}
                   onMomentumScrollEnd={(event) => {
                     const next = Math.round(event.nativeEvent.contentOffset.x / galleryWidth);
-                    setPhotoIndex(Math.max(0, Math.min(photos.length - 1, next)));
+                    setPhotoIndex(Math.max(0, Math.min(slides.length - 1, next)));
                   }}
                 >
-                  {photos.map((uri, i) => (
-                    <Pressable key={`${uri}-${i}`} onPress={() => setPreviewOpen(true)}>
-                      <Image
-                        source={{ uri }}
+                  {slides.map((slide, i) => (
+                    slide.kind === "video" ? (
+                      <Video
+                        key={`video-${slide.uri}-${i}`}
+                        source={{ uri: slide.uri }}
                         style={[styles.hero, { width: galleryWidth }]}
-                        contentFit="cover"
+                        resizeMode={ResizeMode.CONTAIN}
+                        useNativeControls
+                        testID="wholesale-product-video"
                       />
-                    </Pressable>
+                    ) : (
+                      <Pressable key={`${slide.uri}-${i}`} onPress={() => setPreviewOpen(true)}>
+                        <Image
+                          source={{ uri: slide.uri }}
+                          style={[styles.hero, { width: galleryWidth }]}
+                          contentFit="cover"
+                        />
+                      </Pressable>
+                    )
                   ))}
                 </ScrollView>
               ) : photos.length ? (
@@ -300,27 +317,33 @@ export default function WholesaleProductScreen() {
                   <Feather name="package" size={40} color={T.accent} />
                 </View>
               )}
-              {photos.length ? (
+              {slides.length ? (
                 <View style={styles.photoBadge} pointerEvents="none">
                   <Text style={styles.photoBadgeText}>
-                    Photos {Math.min(photoIndex + 1, photos.length)}/{photos.length}
+                    {slides[photoIndex]?.kind === "video" ? "Video" : "Photos"} {Math.min(photoIndex + 1, slides.length)}/{slides.length}
                   </Text>
                 </View>
               ) : null}
             </View>
-            {photos.length > 1 ? (
+            {slides.length > 1 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.thumbRow}>
-                {photos.map((uri, i) => (
+                {slides.map((slide, i) => (
                   <Pressable
-                    key={`${uri}-${i}`}
+                    key={`${slide.uri}-${i}`}
                     onPress={() => showPhoto(i)}
                     testID={`wholesale-product-thumb-${i}`}
                   >
-                    <Image
-                      source={{ uri }}
-                      style={[styles.thumb, i === photoIndex && styles.thumbOn]}
-                      contentFit="cover"
-                    />
+                    {slide.kind === "video" ? (
+                      <View style={[styles.thumb, styles.videoThumb, i === photoIndex && styles.thumbOn]}>
+                        <Feather name="play" size={18} color="#fff" />
+                      </View>
+                    ) : (
+                      <Image
+                        source={{ uri: slide.uri }}
+                        style={[styles.thumb, i === photoIndex && styles.thumbOn]}
+                        contentFit="cover"
+                      />
+                    )}
                   </Pressable>
                 ))}
               </ScrollView>
@@ -339,20 +362,30 @@ export default function WholesaleProductScreen() {
                   onMomentumScrollEnd={(event) => {
                     const width = event.nativeEvent.layoutMeasurement.width || galleryWidth;
                     const next = Math.round(event.nativeEvent.contentOffset.x / width);
-                    setPhotoIndex(Math.max(0, Math.min(photos.length - 1, next)));
+                    setPhotoIndex(Math.max(0, Math.min(slides.length - 1, next)));
                   }}
                 >
-                  {photos.map((uri, i) => (
-                    <Image
-                      key={`preview-${uri}-${i}`}
-                      source={{ uri }}
-                      style={{ width: galleryWidth || 320, height: "100%" }}
-                      contentFit="contain"
-                    />
+                  {slides.map((slide, i) => (
+                    slide.kind === "video" ? (
+                      <Video
+                        key={`preview-video-${slide.uri}-${i}`}
+                        source={{ uri: slide.uri }}
+                        style={{ width: galleryWidth || 320, height: 320 }}
+                        resizeMode={ResizeMode.CONTAIN}
+                        useNativeControls
+                      />
+                    ) : (
+                      <Image
+                        key={`preview-${slide.uri}-${i}`}
+                        source={{ uri: slide.uri }}
+                        style={{ width: galleryWidth || 320, height: "100%" }}
+                        contentFit="contain"
+                      />
+                    )
                   ))}
                 </ScrollView>
                 <Text style={styles.previewCount}>
-                  {Math.min(photoIndex + 1, photos.length)}/{photos.length}
+                  {Math.min(photoIndex + 1, slides.length)}/{slides.length}
                 </Text>
               </View>
             </Modal>
@@ -603,6 +636,7 @@ const styles = StyleSheet.create({
   thumbRow: { flexDirection: "row", gap: 8, marginTop: 8, paddingHorizontal: 2 },
   thumb: { width: 56, height: 56, borderRadius: 8, backgroundColor: T.mint, borderWidth: 2, borderColor: "transparent" },
   thumbOn: { borderColor: T.accent },
+  videoThumb: { backgroundColor: "#111", alignItems: "center", justifyContent: "center" },
   preview: { flex: 1, backgroundColor: "#000", justifyContent: "center" },
   previewClose: { position: "absolute", top: 52, right: 16, zIndex: 2, padding: 8 },
   previewCount: { position: "absolute", bottom: 36, alignSelf: "center", color: "#fff", fontWeight: "700" },

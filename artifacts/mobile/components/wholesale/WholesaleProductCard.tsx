@@ -115,6 +115,11 @@ export function WholesaleProductCard({
             <Feather name="package" size={28} color={T.accent} />
           </View>
         )}
+        {product.videos?.length ? (
+          <View style={styles.videoBadge}>
+            <Feather name="play" size={11} color="#fff" />
+          </View>
+        ) : null}
         {!compact ? (
           <View style={styles.tag}>
             <Text style={styles.tagText}>{(t("wholesale_bulkBadge") || "Wholesale").toUpperCase()}</Text>
@@ -209,6 +214,17 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   tagText: { color: T.white, fontSize: 9, fontWeight: "800" },
+  videoBadge: {
+    position: "absolute",
+    left: 6,
+    bottom: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   fav: {
     position: "absolute",
     top: 8,

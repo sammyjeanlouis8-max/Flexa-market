@@ -81,6 +81,7 @@ export const wholesaleProductsTable = pgTable("wholesale_products", {
   unitPrice: real("unit_price").notNull(),
   currency: text("currency").notNull().default("USD"),
   images: text("images").array().notNull().default([]),
+  videos: text("videos").array().notNull().default([]),
   category: text("category"),
   /** Marketplace country — copied from verified warehouse at publish. */
   country: text("country"),

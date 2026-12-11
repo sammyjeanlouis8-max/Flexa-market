@@ -295,6 +295,7 @@ function shapeProduct(
     unitPrice: row.unitPrice,
     currency: row.currency,
     images: row.images ?? [],
+    videos: (row as { videos?: string[] | null }).videos ?? [],
     category: row.category,
     country: row.country,
     city: row.city,
@@ -1493,6 +1494,9 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, requireSellerModu
     unitPrice,
     currency: currency.toUpperCase(),
     images,
+    videos: Array.isArray(body.videos)
+      ? body.videos.map((x: unknown) => String(x).trim()).filter((url: string) => /^https:\/\//i.test(url)).slice(0, 4)
+      : [],
     category,
     country: warehouse?.country ?? (body.country ? String(body.country).slice(0, 80) : null),
     city: warehouse?.city ?? (body.city ? String(body.city).slice(0, 80) : null),
@@ -1681,6 +1685,9 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
   }
   if (Array.isArray(body.images)) {
     patch.images = body.images.map((x: unknown) => String(x).trim()).filter(Boolean).slice(0, 8);
+  }
+  if (Array.isArray(body.videos)) {
+    patch.videos = body.videos.map((x: unknown) => String(x).trim()).filter((url: string) => /^https:\/\//i.test(url)).slice(0, 4);
   }
   if (body.warehouseId != null) {
     const whId = Number(body.warehouseId);
@@ -3199,15 +3206,24 @@ router.delete("/wholesale/seller/team/:id", requireWholesaleAuthAccess, async (_
 router.get("/wholesale/seller/media", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
   const userId = req.userId!;
   const products = await db
-    .select({ id: wholesaleProductsTable.id, title: wholesaleProductsTable.title, images: wholesaleProductsTable.images })
+    .select({
+      id: wholesaleProductsTable.id,
+      title: wholesaleProductsTable.title,
+      images: wholesaleProductsTable.images,
+      videos: wholesaleProductsTable.videos,
+      status: wholesaleProductsTable.status,
+    })
     .from(wholesaleProductsTable)
     .where(eq(wholesaleProductsTable.sellerId, userId))
     .orderBy(desc(wholesaleProductsTable.updatedAt))
     .limit(40);
-  const media = products.flatMap((p) =>
-    (p.images ?? []).map((url) => ({ productId: p.id, productTitle: p.title, url })),
+  const photos = products.flatMap((p) =>
+    (p.images ?? []).map((url) => ({ productId: p.id, title: p.title, url, status: p.status })),
   );
-  res.json({ media });
+  const videos = products.flatMap((p) =>
+    (p.videos ?? []).map((url) => ({ productId: p.id, title: p.title, url, status: p.status })),
+  );
+  res.json({ photos, videos, media: photos });
 });
 
 router.get("/wholesale/seller/documents", requireWholesaleAuthAccess, async (_req, res) => {

@@ -13,6 +13,6 @@ test("wholesale product gallery swipes and selects every photo", () => {
   assert.match(src, /pagingEnabled/);
   assert.match(src, /wholesale-product-gallery/);
   assert.match(src, /showPhoto\(i\)/);
-  assert.match(src, /Photos \{/);
+  assert.match(src, /Photos/);
   assert.doesNotMatch(src, /product\.images\[0\]/);
 });

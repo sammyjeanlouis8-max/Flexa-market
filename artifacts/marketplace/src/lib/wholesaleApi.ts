@@ -382,7 +382,7 @@ export async function createWarehouse(body: Record<string, unknown>): Promise<Wh
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Could not create warehouse");
+  if (!res.ok) throw warehouseSaveError(data, "Could not create warehouse");
   return data.warehouse;
 }
 
@@ -393,8 +393,18 @@ export async function patchWarehouse(id: number, body: Record<string, unknown>):
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Could not update warehouse");
+  if (!res.ok) throw warehouseSaveError(data, "Could not update warehouse");
   return data.warehouse;
+}
+
+function warehouseSaveError(
+  data: { error?: string; message?: string; fields?: Record<string, string> },
+  fallback: string,
+): Error {
+  const field = data.fields ? Object.values(data.fields).find((value) => typeof value === "string" && value) : "";
+  if (field) return new Error(field);
+  if (typeof data.message === "string" && data.message.trim()) return new Error(data.message);
+  return new Error(data.error || fallback);
 }
 
 export function priceForQty(product: WholesaleProduct, qty: number): number {

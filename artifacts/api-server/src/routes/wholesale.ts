@@ -39,6 +39,7 @@ import {
   validateWholesalePublishFields,
 } from "../lib/wholesalePackaging";
 import {
+  normalizePostalForCountry,
   postalRequiredForCountry,
   validateCoordinates,
   validateWarehouse,
@@ -526,9 +527,17 @@ async function applyWarehouseAddress(body: Record<string, unknown>, country: str
   }
 
   if (nextPostal) {
-    const postalErr = validatePostalForCountry(country, nextPostal);
-    if (postalErr) return { error: postalErr };
-  } else if (postalRequiredForCountry(country)) {
+    const normalizedPostal = normalizePostalForCountry(country, nextPostal);
+    const postalErr = validatePostalForCountry(country, normalizedPostal);
+    if (postalErr) {
+      // A geocoder postal must not block a save when the seller left the field empty.
+      if (!postalCode) nextPostal = null;
+      else return { error: postalErr };
+    } else {
+      nextPostal = normalizedPostal || null;
+    }
+  }
+  if (!nextPostal && postalRequiredForCountry(country)) {
     return { error: "INVALID_POSTAL_CODE" };
   }
 

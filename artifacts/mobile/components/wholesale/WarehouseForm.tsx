@@ -1,3 +1,4 @@
+import { Feather } from "@expo/vector-icons";
 import React, { useMemo, useState } from "react";
 import {
   View,
@@ -7,6 +8,7 @@ import {
   Image,
   ScrollView,
   StyleSheet,
+  useColorScheme,
   ActivityIndicator,
   Alert,
   Platform,
@@ -95,6 +97,14 @@ export function WarehouseForm({
   countryField,
 }: Props) {
   const { token } = useAuth();
+  const scheme = useColorScheme();
+  const dark = scheme === "dark";
+  const placeholderColor = dark ? "#D1D5DB" : "#4B5563";
+  const labelColor = dark ? "#F3F4F6" : "#333333";
+  const inputStyle = [
+    styles.input,
+    dark ? { backgroundColor: "#1F2937", borderColor: "#4B5563", color: "#F9FAFB" } : null,
+  ];
   const [form, setForm] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -183,8 +193,16 @@ export function WarehouseForm({
         ...form,
         ...validation.data,
       });
-    } catch {
-      setError(t("wholesale_saveFailed") || t("wholesale.saveFailed") || "Save failed");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "";
+      const translated = message ? t(`wholesale_${message}`) : "";
+      setError(
+        translated && translated !== `wholesale_${message}` && translated !== message
+          ? translated
+          : message && !/^Could not /.test(message)
+            ? message
+            : t("wholesale_saveFailed") || t("wholesale.saveFailed") || "Save failed",
+      );
     } finally {
       setBusy(false);
     }
@@ -197,7 +215,10 @@ export function WarehouseForm({
       contentContainerStyle={styles.content}
       testID="wholesale-warehouse-form"
     >
-      <View style={styles.card}>
+      <View style={[styles.card, dark ? { backgroundColor: "#111827" } : null]}>
+        <Text style={[styles.label, { color: labelColor }]}>
+          {t("wholesale_addCover") || "Add cover"}
+        </Text>
         <Pressable
           disabled={busy}
           onPress={() => selectMedia("cover")}
@@ -211,6 +232,9 @@ export function WarehouseForm({
           )}
         </Pressable>
 
+        <Text style={[styles.label, { color: labelColor }]}>
+          {t("wholesale_addLogo") || "Logo"}
+        </Text>
         <Pressable
           disabled={busy}
           onPress={() => selectMedia("logo")}
@@ -275,12 +299,13 @@ export function WarehouseForm({
           }
           return (
             <View key={field} style={styles.field}>
-              <Text style={styles.label}>
+              <Text style={[styles.label, { color: labelColor }]}>
                 {t(`wholesale_${field}`) || field} *
               </Text>
               <TextInput
                 editable={!busy}
-                style={styles.input}
+                style={inputStyle}
+                placeholderTextColor={placeholderColor}
                 value={form[field]}
                 autoCapitalize={field === "email" ? "none" : "sentences"}
                 keyboardType={
@@ -298,11 +323,15 @@ export function WarehouseForm({
           );
         })}
 
+        <Text style={[styles.label, { color: labelColor }]}>
+          {t("wholesale_description") || "Warehouse description (optional)"}
+        </Text>
         <TextInput
           editable={!busy}
           multiline
-          style={[styles.input, { minHeight: 80 }]}
-          placeholder={t("wholesale_description") || "Description"}
+          style={[inputStyle, { minHeight: 80 }]}
+          placeholder={t("wholesale_description") || "Warehouse description (optional)"}
+          placeholderTextColor={placeholderColor}
           value={form.description}
           onChangeText={(description) =>
             setForm((previous) => ({
@@ -313,6 +342,9 @@ export function WarehouseForm({
           testID="wholesale-warehouse-description"
         />
 
+        <Text style={[styles.label, { color: labelColor, marginTop: 12 }]}>
+          {t("wholesale_warehousePhotos") || "Warehouse photos"}
+        </Text>
         <View style={styles.gallery}>
           {form.photos.map((url, index) => (
             <Pressable
@@ -331,10 +363,13 @@ export function WarehouseForm({
           <Pressable
             disabled={busy}
             onPress={() => selectMedia("gallery")}
-            style={styles.thumbnail}
+            style={styles.addPhotos}
             testID="wholesale-warehouse-gallery-add"
+            accessibilityRole="button"
+            accessibilityLabel={t("wholesale_addPhotos") || "Add photos"}
           >
-            <Text>+</Text>
+            <Feather name="image" size={16} color="#FF7900" />
+            <Text style={styles.addPhotosText}>{t("wholesale_addPhotos") || "Add photos"}</Text>
           </Pressable>
         </View>
 
@@ -362,7 +397,9 @@ export function WarehouseForm({
 
         <View style={styles.actions}>
           <Pressable disabled={busy} onPress={onCancel} style={styles.touchTarget} testID="wholesale-warehouse-cancel">
-            <Text>{t("common_cancel") || t("common.cancel") || "Cancel"}</Text>
+            <Text style={{ color: dark ? "#F3F4F6" : "#222222", fontWeight: "600" }}>
+              {t("common_cancel") || t("common.cancel") || "Cancel"}
+            </Text>
           </Pressable>
           <Pressable disabled={busy} onPress={save} style={styles.touchTarget} testID="wholesale-save-warehouse">
             <View style={[styles.button, { backgroundColor: orange }]}>
@@ -452,6 +489,22 @@ const styles = StyleSheet.create({
     backgroundColor: "#EEEEEE",
     alignItems: "center",
     justifyContent: "center",
+  },
+  addPhotos: {
+    minHeight: 44,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#FF7900",
+    backgroundColor: "#FFF4EC",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  addPhotosText: {
+    color: "#C2410C",
+    fontSize: 13,
+    fontWeight: "700",
   },
   actions: {
     flexDirection: "row",

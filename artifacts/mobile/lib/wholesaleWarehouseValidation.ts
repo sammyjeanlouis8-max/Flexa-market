@@ -32,6 +32,21 @@ export function normalizeWarehousePhone(raw: unknown): string {
   return String(raw ?? "").replace(/[\s()-]/g, "");
 }
 
+function normalizeWarehousePostal(country: string, postalCode: string): string {
+  const postal = postalCode.trim();
+  if (/^(haiti|haïti|ht)$/i.test(country.trim())) {
+    return postal.replace(/^HT[\s-]*/i, "").replace(/[\s-]/g, "");
+  }
+  return postal;
+}
+
+function warehousePostalInvalid(country: string, postal: string): boolean {
+  const key = country.trim().toLowerCase();
+  if ((key === "haiti" || key === "haïti" || key === "ht") && !/^\d{4}$/.test(postal)) return true;
+  if ((key === "usa" || key === "united states" || key === "us") && !/^\d{5}(-\d{4})?$/.test(postal)) return true;
+  return !/^[A-Za-z0-9][A-Za-z0-9 \-]{0,19}$/.test(postal);
+}
+
 export function validateWarehouse(
   body: Record<string, unknown>,
   opts?: { requireContact?: boolean },
@@ -52,8 +67,9 @@ export function validateWarehouse(
   if (!data.country || data.country.length > 80) errors.country = "INVALID_COUNTRY";
   if (data.city.length > 80) errors.city = "INVALID_CITY";
   if (!data.address || data.address.length < 5 || data.address.length > 300) errors.address = "INVALID_ADDRESS";
-  const postal = String(body.postalCode ?? "").trim();
+  const postal = normalizeWarehousePostal(data.country, String(body.postalCode ?? ""));
   if (postal.length > 20) errors.postalCode = "INVALID_POSTAL_CODE";
+  else if (postal && warehousePostalInvalid(data.country, postal)) errors.postalCode = "INVALID_POSTAL_CODE";
 
   if (requireContact) {
     if (data.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {

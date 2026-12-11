@@ -117,7 +117,7 @@ export function WarehouseAddressInput({
 
   return (
     <div className="space-y-2" data-testid="wholesale-warehouse-address-input">
-      <label className="text-xs font-semibold uppercase text-muted-foreground">
+      <label className="text-xs font-semibold text-foreground">
         {t("wholesale.fullAddress", { defaultValue: "Full address" })} *
       </label>
       <div className="flex min-h-11 items-center rounded-xl border border-border bg-background px-3">
@@ -141,7 +141,7 @@ export function WarehouseAddressInput({
           }}
           maxLength={300}
           autoCorrect="off"
-          className="h-11 w-full bg-transparent text-sm outline-none"
+          className="h-11 w-full bg-transparent text-sm outline-none placeholder:text-[#4B5563] dark:placeholder:text-[#D1D5DB]"
           data-testid="wholesale-depot-address"
         />
         {(loading || resolving) && <span className="text-xs" style={{ color: orange }}>…</span>}
@@ -191,7 +191,7 @@ export function WarehouseAddressInput({
           })}
         </p>
       ) : null}
-      <label className="text-xs font-semibold uppercase text-muted-foreground">
+      <label className="text-xs font-semibold text-foreground">
         {t("wholesale.postalCode", { defaultValue: "Postal code" })}
       </label>
       <input
@@ -210,7 +210,7 @@ export function WarehouseAddressInput({
           });
         }}
         maxLength={20}
-        className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+        className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm placeholder:text-[#4B5563] dark:placeholder:text-[#D1D5DB]"
         data-testid="wholesale-depot-postal"
       />
       {value.addressSource === "suggestion" ? (

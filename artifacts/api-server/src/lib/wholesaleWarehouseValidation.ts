@@ -128,8 +128,17 @@ const POSTAL_PATTERNS: Record<string, RegExp> = {
   France: /^\d{5}$/,
 };
 
-export function postalCodeError(country: string, postalCode: string): string | null {
+export function normalizePostalForCountry(country: string, postalCode: string): string {
   const postal = String(postalCode ?? "").trim();
+  if (!postal) return "";
+  if (normalizeWarehouseCountry(country) === "Haiti") {
+    return postal.replace(/^HT[\s-]*/i, "").replace(/[\s-]/g, "");
+  }
+  return postal;
+}
+
+export function postalCodeError(country: string, postalCode: string): string | null {
+  const postal = normalizePostalForCountry(country, postalCode);
   if (postal.length > 20) return "INVALID_POSTAL_CODE";
   if (!postal) return null;
 

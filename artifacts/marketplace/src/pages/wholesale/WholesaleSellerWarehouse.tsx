@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { MapPin, Pencil, Plus } from "lucide-react";
+import { ImagePlus, MapPin, Pencil, Plus } from "lucide-react";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
 import { WholesaleEmpty, WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import {
@@ -34,7 +34,33 @@ const emptyForm = () => ({
   placeId: "",
   addressSource: "manual" as "manual" | "suggestion",
   addressVisibility: "private" as "private" | "public",
+  photos: [] as string[],
 });
+
+async function uploadWarehousePhoto(file: File): Promise<string> {
+  const token = localStorage.getItem("flexamarket_token") ?? "";
+  const mime = file.type || "image/jpeg";
+  const presignRes = await fetch("/api/storage/uploads/request-url", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ name: file.name || "warehouse.jpg", size: file.size, contentType: mime }),
+  });
+  if (!presignRes.ok) throw new Error("Upload failed");
+  const { uploadURL, objectPath } = await presignRes.json();
+  const put = await fetch(uploadURL, {
+    method: "PUT",
+    headers: { "Content-Type": mime, Authorization: `Bearer ${token}` },
+    body: file,
+  });
+  if (!put.ok) throw new Error("Upload failed");
+  const data = await put.json().catch(() => ({}));
+  const url = typeof data?.url === "string" ? data.url.trim() : "";
+  if (/^https:\/\//i.test(url) || url.startsWith("/api/storage/")) return url;
+  if (typeof objectPath === "string" && objectPath.trim()) {
+    return `/api/storage/objects${objectPath.replace(/^\/objects/, "")}`;
+  }
+  throw new Error("Upload failed");
+}
 
 export default function WholesaleSellerWarehouse() {
   const { t } = useTranslation();
@@ -97,6 +123,7 @@ export default function WholesaleSellerWarehouse() {
       placeId: w.placeId || "",
       addressSource: w.addressSource === "suggestion" ? "suggestion" : "manual",
       addressVisibility: w.addressVisibility === "public" ? "public" : "private",
+      photos: Array.isArray(w.photos) ? w.photos.filter((url) => typeof url === "string") : [],
     });
     setShowForm(true);
     setError(null);
@@ -124,7 +151,14 @@ export default function WholesaleSellerWarehouse() {
       logoUrl: form.logoUrl.trim() || null,
       coverImageUrl: form.coverImageUrl.trim() || null,
       description: form.description.trim() || null,
-      postalCode: form.postalCode.trim() || null,
+      postalCode: (() => {
+        const postal = form.postalCode.trim();
+        if (!postal) return null;
+        if (/^(haiti|haïti|ht)$/i.test(form.country.trim())) {
+          return postal.replace(/^HT[\s-]*/i, "").replace(/[\s-]/g, "") || null;
+        }
+        return postal;
+      })(),
       warehouseType: "private" as const,
       addressVisibility: form.addressVisibility === "public" ? "public" : "private",
       acceptsCustomers: false,
@@ -133,6 +167,7 @@ export default function WholesaleSellerWarehouse() {
       placeId: form.placeId || null,
       addressSource: form.addressSource || "manual",
       city: form.city,
+      photos: form.photos.filter((url) => /^https:\/\//i.test(url) || url.startsWith("/api/storage/")),
     };
     try {
       if (editingId) {
@@ -145,7 +180,12 @@ export default function WholesaleSellerWarehouse() {
       setShowForm(false);
       load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("wholesale.couldNotSaveWarehouse"));
+      const message = err instanceof Error ? err.message : "";
+      setError(
+        message
+          ? t(`wholesale.${message}`, { defaultValue: message })
+          : t("wholesale.couldNotSaveWarehouse"),
+      );
     } finally {
       setSaving(false);
     }
@@ -196,13 +236,13 @@ export default function WholesaleSellerWarehouse() {
                 : t("wholesale.registerWarehouse", { defaultValue: "Register warehouse" })}
             </p>
             <div>
-              <label className="text-xs font-semibold uppercase text-muted-foreground">
+              <label className="text-xs font-semibold text-foreground">
                 {t("wholesale.depotName")}
               </label>
               <input
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+                className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm placeholder:text-[#4B5563] dark:placeholder:text-[#D1D5DB]"
                 placeholder="Delmas Depot"
                 data-testid="wholesale-depot-name"
               />
@@ -280,26 +320,26 @@ export default function WholesaleSellerWarehouse() {
             />
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">
+                <label className="text-xs font-semibold text-foreground">
                   {t("wholesale.email", { defaultValue: "Email" })} *
                 </label>
                 <input
                   type="email"
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
-                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm placeholder:text-[#4B5563] dark:placeholder:text-[#D1D5DB]"
                   placeholder="depot@flexamarket.com"
                   data-testid="wholesale-depot-email"
                 />
               </div>
               <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">
+                <label className="text-xs font-semibold text-foreground">
                   {t("wholesale.phone", { defaultValue: "Phone" })} *
                 </label>
                 <input
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm placeholder:text-[#4B5563] dark:placeholder:text-[#D1D5DB]"
                   placeholder="+50937123456"
                   data-testid="wholesale-depot-phone"
                 />
@@ -307,63 +347,114 @@ export default function WholesaleSellerWarehouse() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">
+                <label className="text-xs font-semibold text-foreground">
                   {t("wholesale.logoUrl", { defaultValue: "Logo URL" })}
                 </label>
                 <input
                   value={form.logoUrl}
                   onChange={(e) => setForm({ ...form, logoUrl: e.target.value })}
-                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm placeholder:text-[#4B5563] dark:placeholder:text-[#D1D5DB]"
                   placeholder="https://"
                   data-testid="wholesale-depot-logo"
                 />
               </div>
               <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">
+                <label className="text-xs font-semibold text-foreground">
                   {t("wholesale.coverUrl", { defaultValue: "Cover URL" })}
                 </label>
                 <input
                   value={form.coverImageUrl}
                   onChange={(e) => setForm({ ...form, coverImageUrl: e.target.value })}
-                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm placeholder:text-[#4B5563] dark:placeholder:text-[#D1D5DB]"
                   placeholder="https://"
                   data-testid="wholesale-depot-cover"
                 />
               </div>
             </div>
             <div>
-              <label className="text-xs font-semibold uppercase text-muted-foreground">
-                {t("wholesale.description", { defaultValue: "Description" })}
+              <label className="text-xs font-semibold text-foreground">
+                {t("wholesale.warehouseDescription", { defaultValue: "Warehouse description (optional)" })}
               </label>
               <textarea
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
-                className="mt-1 min-h-20 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+                placeholder={t("wholesale.warehouseDescription", { defaultValue: "Warehouse description (optional)" })}
+                className="mt-1 min-h-20 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm placeholder:text-[#4B5563] dark:placeholder:text-[#D1D5DB]"
                 maxLength={2000}
                 data-testid="wholesale-depot-description"
               />
+              <p className="mt-3 text-xs font-semibold text-foreground">
+                {t("wholesale.warehousePhotos", { defaultValue: "Warehouse photos" })}
+              </p>
+              {form.photos.length ? (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {form.photos.map((url) => (
+                    <button
+                      key={url}
+                      type="button"
+                      className="h-16 w-16 overflow-hidden rounded-lg border border-border"
+                      onClick={() =>
+                        setForm((previous) => ({
+                          ...previous,
+                          photos: previous.photos.filter((item) => item !== url),
+                        }))
+                      }
+                    >
+                      <img src={url} alt="" className="h-full w-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <label className="mt-2 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-[#FF7900] bg-[#FFF4EC] px-3 text-sm font-bold text-[#C2410C] dark:bg-[#3A2418] dark:text-[#FDBA74]">
+                <ImagePlus className="h-4 w-4" aria-hidden />
+                {t("wholesale.addPhotos", { defaultValue: "Add photos" })}
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="sr-only"
+                  data-testid="wholesale-depot-photos"
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files || []).slice(0, 12);
+                    e.target.value = "";
+                    if (!files.length) return;
+                    void (async () => {
+                      try {
+                        const urls: string[] = [];
+                        for (const file of files) urls.push(await uploadWarehousePhoto(file));
+                        setForm((previous) => ({
+                          ...previous,
+                          photos: [...previous.photos, ...urls].slice(0, 12),
+                        }));
+                      } catch {
+                        setError(t("wholesale.uploadFailed", { defaultValue: "Upload failed" }));
+                      }
+                    })();
+                  }}
+                />
+              </label>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">
+                <label className="text-xs font-semibold text-foreground">
                   {t("wholesale.latitude")}
                 </label>
                 <input
                   value={form.latitude}
                   onChange={(e) => setForm({ ...form, latitude: e.target.value })}
-                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm placeholder:text-[#4B5563] dark:placeholder:text-[#D1D5DB]"
                   placeholder="18.55"
                   inputMode="decimal"
                 />
               </div>
               <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">
+                <label className="text-xs font-semibold text-foreground">
                   {t("wholesale.longitude")}
                 </label>
                 <input
                   value={form.longitude}
                   onChange={(e) => setForm({ ...form, longitude: e.target.value })}
-                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
+                  className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm placeholder:text-[#4B5563] dark:placeholder:text-[#D1D5DB]"
                   placeholder="-72.30"
                   inputMode="decimal"
                 />

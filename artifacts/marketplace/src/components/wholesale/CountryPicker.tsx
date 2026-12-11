@@ -110,7 +110,7 @@ export function CountryPicker({
 
   return (
     <div className="relative" data-testid="wholesale-warehouse-country-picker">
-      <label className="text-xs font-semibold uppercase text-muted-foreground">
+      <label className="text-xs font-semibold text-foreground">
         {t("wholesale.country")} *
       </label>
       <button
@@ -159,7 +159,7 @@ export function CountryPicker({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t("wholesale.searchCountry", { defaultValue: "Search countries..." })}
-                className="h-11 flex-1 bg-transparent text-sm outline-none"
+                className="h-11 flex-1 bg-transparent text-sm outline-none placeholder:text-[#4B5563] dark:placeholder:text-[#D1D5DB]"
                 autoCorrect="off"
                 autoCapitalize="none"
                 data-testid="wholesale-warehouse-country-search"

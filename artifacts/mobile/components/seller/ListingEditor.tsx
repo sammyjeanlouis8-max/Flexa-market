@@ -28,6 +28,7 @@ import {
 } from "@/lib/sellerListingsApi";
 import { smartScanBarcode } from "@/lib/smartScanApi";
 import { uploadListingImage } from "@/lib/uploadMedia";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { CurrencyPriceField } from "@/components/CurrencySelector";
 
 const ORANGE = "#FF7A00";
@@ -407,7 +408,11 @@ export function ListingEditor({
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.mediaRow}>
             {images.map((uri, idx) => (
               <Pressable key={uri} style={styles.mediaCard} onLongPress={() => setMainImage(uri)}>
-                <Image source={{ uri }} style={styles.mediaImg} contentFit="cover" />
+                <Image
+                  source={{ uri: resolveMediaUrl(uri) || uri }}
+                  style={styles.mediaImg}
+                  contentFit="cover"
+                />
                 {idx === 0 ? (
                   <View style={styles.mainBadge}>
                     <Text style={styles.mainBadgeText}>Main</Text>

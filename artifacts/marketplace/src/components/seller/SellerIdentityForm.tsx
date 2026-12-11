@@ -533,23 +533,14 @@ export function SellerIdentityForm({ module }: Props) {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
+            data-testid="seller-verification-biz-photo"
             className="rounded-lg border bg-white px-3 py-1.5 text-xs font-bold"
             onClick={() => {
               setSkipBiz(false);
               bizRef.current?.click();
             }}
           >
-            {t("sellerVerification.uploadDocument", { defaultValue: "Upload Document" })}
-          </button>
-          <button
-            type="button"
-            className="rounded-lg border bg-white px-3 py-1.5 text-xs font-bold"
-            onClick={() => {
-              setSkipBiz(false);
-              bizRef.current?.click();
-            }}
-          >
-            {t("sellerVerification.takePhoto", { defaultValue: "Take Photo" })}
+            {t("sellerVerification.addPhoto", { defaultValue: "Add photo" })}
           </button>
           <button
             type="button"

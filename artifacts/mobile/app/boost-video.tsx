@@ -338,8 +338,8 @@ export default function BoostVideoScreen() {
         planId: selectedPlan.id,
         plan: selectedPlan.id,
         budget: selectedPlan.amountUsd,
-        startDate: start.toISOString().slice(0, 10),
-        endDate: end.toISOString().slice(0, 10),
+        startDate: start.toISOString(),
+        endDate: end.toISOString(),
         ctaType: mode === "video_only" ? "message" : "buy_now",
       };
       const saved = await saveBoosterCampaign(body, { token });

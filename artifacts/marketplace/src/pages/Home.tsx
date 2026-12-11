@@ -16,6 +16,7 @@ import {
   HOME_PROMO_VIDEO_CARD_LIMIT,
   HOME_PROMO_VIDEO_DESKTOP_LIMIT,
   HOME_PROMO_VIDEO_PREVIEW_QUERY_LIMIT,
+  homePromoCardLimit,
   selectHomePromoFillers,
   selectHomePromoVideos,
 } from "@/lib/boostAdControls";
@@ -184,16 +185,10 @@ function VideoPromoSection({
   const { token, user } = useAuth();
   const [videos, setVideos] = useState<PromoVideoItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [cardLimit, setCardLimit] = useState(() =>
-    typeof window !== "undefined" && window.innerWidth >= 1440
-      ? HOME_PROMO_VIDEO_DESKTOP_LIMIT
-      : HOME_PROMO_VIDEO_CARD_LIMIT,
-  );
+  const [cardLimit, setCardLimit] = useState(() => homePromoCardLimit(typeof window === "undefined" ? 0 : window.innerWidth));
 
   useEffect(() => {
-    const updateLimit = () => {
-      setCardLimit(window.innerWidth >= 1440 ? HOME_PROMO_VIDEO_DESKTOP_LIMIT : HOME_PROMO_VIDEO_CARD_LIMIT);
-    };
+    const updateLimit = () => setCardLimit(homePromoCardLimit(window.innerWidth));
     updateLimit();
     window.addEventListener("resize", updateLimit);
     return () => window.removeEventListener("resize", updateLimit);
@@ -346,7 +341,7 @@ function VideoPromoSection({
       data-promo-card-limit={cardLimit}
       aria-label={t("home.videoPromo", { defaultValue: "Video Promo" })}
     >
-      <div className="fm-promo-single-row">
+      <div className="fm-promo-single-row fm-home-unified-promo-grid">
         {cards.map((v) => (
           <div
             key={`promo-video-${v.id}`}
@@ -639,12 +634,14 @@ export default function Home() {
     [allListings, activeCategory, activeCountry, isAdmin],
   );
 
-  // Keep one row of Picks on each viewport, using the same breakpoints as the grid.
+  // Keep one row of Picks on each viewport. Desktop follows the product grid columns.
+  const dealSlotCountForWidth = (viewportWidth: number) =>
+    viewportWidth >= 1024 ? homePromoCardLimit(viewportWidth) : getTodaysDealSlotCount(viewportWidth);
   const [todaysDealSlotCount, setTodaysDealSlotCount] = useState(() =>
-    getTodaysDealSlotCount(typeof window === "undefined" ? 0 : window.innerWidth),
+    dealSlotCountForWidth(typeof window === "undefined" ? 0 : window.innerWidth),
   );
   useEffect(() => {
-    const updateSlotCount = () => setTodaysDealSlotCount(getTodaysDealSlotCount(window.innerWidth));
+    const updateSlotCount = () => setTodaysDealSlotCount(dealSlotCountForWidth(window.innerWidth));
     window.addEventListener("resize", updateSlotCount);
     updateSlotCount();
     return () => window.removeEventListener("resize", updateSlotCount);
@@ -1355,7 +1352,7 @@ export default function Home() {
         {/* === TODAY'S DEALS / PICKS — 3 mobile, 4 tablet, 5–6 desktop === */}
         {todaysDeals.slots.length > 0 && (
           <section
-            className="fm-desktop-uniform-section rounded-xl border border-orange-300/70 bg-[#FBF6EC] dark:bg-orange-950/15 dark:border-orange-900/40 p-2 sm:p-3"
+            className="rounded-xl border border-orange-300/70 bg-[#FBF6EC] dark:bg-orange-950/15 dark:border-orange-900/40 p-2 sm:p-3"
             data-testid="todays-deals-section"
             data-used-fallback={todaysDeals.usedFallback ? "true" : "false"}
           >
@@ -1372,7 +1369,7 @@ export default function Home() {
                 </span>
               )}
             </div>
-            <div className="fm-home-grid fm-desktop-uniform-grid" data-testid="todays-deals-grid">
+            <div className="fm-home-grid fm-home-unified-promo-grid" data-testid="todays-deals-grid">
               {todaysDeals.slots.map((listing) => {
                 const imageUrl = (listing.images?.find((img) => img && img.trim()) || "").trim();
                 return (

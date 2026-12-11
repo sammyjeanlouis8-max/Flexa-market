@@ -63,11 +63,14 @@ describe("global web desktop layout", () => {
     assert.match(read("pages/WholesaleProduct.tsx"), /product\.images\?\.length/);
   });
 
-  it("uses six equal desktop columns for promo, deals, and nearby business media", () => {
+  it("matches promotional homepage grids to the regular product grid columns", () => {
     const css = read("index.css");
-    assert.match(css, /repeat\(6, minmax\(0, 1fr\)\)/);
-    assert.match(css, /fm-desktop-uniform-media/);
-    assert.match(read("pages/Home.tsx"), /HOME_PROMO_VIDEO_DESKTOP_LIMIT/);
-    assert.match(read("components/restaurant/RestaurantCard.tsx"), /fm-desktop-uniform-media/);
+    assert.match(css, /--fm-home-columns: 4/);
+    assert.match(css, /--fm-home-columns: 5/);
+    assert.match(css, /--fm-home-columns: 6/);
+    assert.match(css, /repeat\(var\(--fm-home-columns\), minmax\(0, 1fr\)\)/);
+    assert.match(read("pages/Home.tsx"), /fm-home-unified-promo-grid/);
+    assert.match(read("lib/boostAdControls.ts"), /homePromoCardLimit/);
+    assert.match(read("pages/Home.tsx"), /viewportWidth >= 1024 \? homePromoCardLimit\(viewportWidth\)/);
   });
 });

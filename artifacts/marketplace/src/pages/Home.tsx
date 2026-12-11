@@ -14,6 +14,7 @@ import MarketHeroCarousel, { type MarketBanner } from "@/components/home/MarketH
 import { getOfficialFallbackBanners, repairHeroImageUrl } from "@/lib/marketHeroBanners";
 import {
   HOME_PROMO_VIDEO_CARD_LIMIT,
+  HOME_PROMO_VIDEO_DESKTOP_LIMIT,
   HOME_PROMO_VIDEO_PREVIEW_QUERY_LIMIT,
   selectHomePromoFillers,
   selectHomePromoVideos,
@@ -183,6 +184,20 @@ function VideoPromoSection({
   const { token, user } = useAuth();
   const [videos, setVideos] = useState<PromoVideoItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [cardLimit, setCardLimit] = useState(() =>
+    typeof window !== "undefined" && window.innerWidth >= 1440
+      ? HOME_PROMO_VIDEO_DESKTOP_LIMIT
+      : HOME_PROMO_VIDEO_CARD_LIMIT,
+  );
+
+  useEffect(() => {
+    const updateLimit = () => {
+      setCardLimit(window.innerWidth >= 1440 ? HOME_PROMO_VIDEO_DESKTOP_LIMIT : HOME_PROMO_VIDEO_CARD_LIMIT);
+    };
+    updateLimit();
+    window.addEventListener("resize", updateLimit);
+    return () => window.removeEventListener("resize", updateLimit);
+  }, []);
   const impressedRef = useRef<Set<number>>(new Set());
   const timersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
 
@@ -199,7 +214,7 @@ function VideoPromoSection({
         if (token) headers["Authorization"] = `Bearer ${token}`;
         const params = new URLSearchParams({
           page: "1",
-          limit: String(HOME_PROMO_VIDEO_PREVIEW_QUERY_LIMIT),
+          limit: String(Math.max(HOME_PROMO_VIDEO_PREVIEW_QUERY_LIMIT, HOME_PROMO_VIDEO_DESKTOP_LIMIT)),
           sort: "all",
           placement: "home",
         });
@@ -217,7 +232,7 @@ function VideoPromoSection({
         setVideos(
           selectHomePromoVideos(
             (data.videos ?? []) as PromoVideoItem[],
-            HOME_PROMO_VIDEO_CARD_LIMIT,
+            HOME_PROMO_VIDEO_DESKTOP_LIMIT,
           ),
         );
       } catch (err) {
@@ -242,13 +257,13 @@ function VideoPromoSection({
 
   // Videos and products are separate entities — never cross-filter by shared numeric IDs.
   const cards = useMemo(
-    () => videos.slice(0, HOME_PROMO_VIDEO_CARD_LIMIT),
-    [videos],
+    () => videos.slice(0, cardLimit),
+    [videos, cardLimit],
   );
 
   const fillers = useMemo(
-    () => selectHomePromoFillers(products, cards.length, HOME_PROMO_VIDEO_CARD_LIMIT),
-    [cards.length, products],
+    () => selectHomePromoFillers(products, cards.length, cardLimit),
+    [cards.length, products, cardLimit],
   );
 
   const fillerIdsKey = fillers.map((f) => f.id).join(",");
@@ -328,7 +343,7 @@ function VideoPromoSection({
       data-testid="home-promo-video-strip"
       data-promo-card-count={cards.length}
       data-promo-fill-count={fillers.length}
-      data-promo-card-limit={HOME_PROMO_VIDEO_CARD_LIMIT}
+      data-promo-card-limit={cardLimit}
       aria-label={t("home.videoPromo", { defaultValue: "Video Promo" })}
     >
       <div className="fm-promo-single-row">
@@ -339,7 +354,7 @@ function VideoPromoSection({
           >
             <Link
               href={`/videos?video=${v.id}`}
-              className="group relative block aspect-[3/4] md:aspect-square w-full overflow-hidden bg-black"
+              className="fm-desktop-uniform-media group relative block aspect-[3/4] md:aspect-square w-full overflow-hidden bg-black"
               style={{ textDecoration: "none" }}
               data-testid={`button-promo-video-${v.id}`}
               data-home-promo-video-card="true"
@@ -1340,7 +1355,7 @@ export default function Home() {
         {/* === TODAY'S DEALS / PICKS — 3 mobile, 4 tablet, 5–6 desktop === */}
         {todaysDeals.slots.length > 0 && (
           <section
-            className="rounded-xl border border-orange-300/70 bg-[#FBF6EC] dark:bg-orange-950/15 dark:border-orange-900/40 p-2 sm:p-3"
+            className="fm-desktop-uniform-section rounded-xl border border-orange-300/70 bg-[#FBF6EC] dark:bg-orange-950/15 dark:border-orange-900/40 p-2 sm:p-3"
             data-testid="todays-deals-section"
             data-used-fallback={todaysDeals.usedFallback ? "true" : "false"}
           >
@@ -1357,7 +1372,7 @@ export default function Home() {
                 </span>
               )}
             </div>
-            <div className="fm-home-grid" data-testid="todays-deals-grid">
+            <div className="fm-home-grid fm-desktop-uniform-grid" data-testid="todays-deals-grid">
               {todaysDeals.slots.map((listing) => {
                 const imageUrl = (listing.images?.find((img) => img && img.trim()) || "").trim();
                 return (

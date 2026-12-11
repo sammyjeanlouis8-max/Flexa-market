@@ -106,6 +106,9 @@ export const HOME_PROMO_VIDEO_CARD_LIMIT = 3;
  */
 export const HOME_PROMO_VIDEO_PREVIEW_QUERY_LIMIT = 3;
 
+/** Large desktop can show one six-column row of eligible promo cards. */
+export const HOME_PROMO_VIDEO_DESKTOP_LIMIT = 6;
+
 /**
  * Filter live (in-window) promos and hard-cap at `limit` (default 3).
  * Do NOT re-sort — preserve server personalized rotation order.
@@ -136,7 +139,7 @@ export function selectHomePromoVideos<T extends HomePromoCandidate>(
       seen.add(video.id);
       return true;
     })
-    .slice(0, Math.min(3, Math.max(0, limit)));
+    .slice(0, Math.min(HOME_PROMO_VIDEO_DESKTOP_LIMIT, Math.max(0, limit)));
 }
 
 /**
@@ -149,7 +152,7 @@ export function selectHomePromoFillers<T extends { id: number }>(
   videoCount: number,
   limit = HOME_PROMO_VIDEO_CARD_LIMIT,
 ): T[] {
-  const cap = Math.min(3, Math.max(0, limit));
+  const cap = Math.min(HOME_PROMO_VIDEO_DESKTOP_LIMIT, Math.max(0, limit));
   const remainingSlots = Math.max(0, cap - Math.max(0, videoCount));
   if (remainingSlots === 0) return [];
 

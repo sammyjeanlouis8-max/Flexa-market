@@ -62,4 +62,12 @@ describe("global web desktop layout", () => {
     assert.match(read("App.tsx"), /MyListingsRedirect/);
     assert.match(read("pages/WholesaleProduct.tsx"), /product\.images\?\.length/);
   });
+
+  it("uses six equal desktop columns for promo, deals, and nearby business media", () => {
+    const css = read("index.css");
+    assert.match(css, /repeat\(6, minmax\(0, 1fr\)\)/);
+    assert.match(css, /fm-desktop-uniform-media/);
+    assert.match(read("pages/Home.tsx"), /HOME_PROMO_VIDEO_DESKTOP_LIMIT/);
+    assert.match(read("components/restaurant/RestaurantCard.tsx"), /fm-desktop-uniform-media/);
+  });
 });

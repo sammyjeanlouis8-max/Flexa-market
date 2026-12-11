@@ -46,9 +46,10 @@ describe("Home promo strip contract", () => {
     expect(homeSrc).toMatch(/placement: "home"/);
     expect(homeSrc).toMatch(/fm-promo-single-row/);
     expect(homeSrc).toMatch(
-      /selectHomePromoVideos\(\s*\(data\.videos \?\? \[\]\) as PromoVideoItem\[\],\s*HOME_PROMO_VIDEO_CARD_LIMIT,\s*\)/,
+      /selectHomePromoVideos\(\s*\(data\.videos \?\? \[\]\) as PromoVideoItem\[\],\s*HOME_PROMO_VIDEO_DESKTOP_LIMIT,\s*\)/,
     );
-    expect(homeSrc).toMatch(/videos\.slice\(0, HOME_PROMO_VIDEO_CARD_LIMIT\)/);
+    expect(homeSrc).toMatch(/videos\.slice\(0, cardLimit\)/);
+    expect(homeSrc).toMatch(/HOME_PROMO_VIDEO_DESKTOP_LIMIT/);
     expect(homeSrc).toMatch(/data-testid="home-promo-video-strip"/);
     expect(homeSrc).toMatch(/data-home-promo-video-card="true"/);
     expect(homeSrc).toMatch(/data-home-promo-video-compact="true"/);

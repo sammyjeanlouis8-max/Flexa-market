@@ -5,6 +5,7 @@ import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleProductList } from "@/components/wholesale/WholesaleProductList";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { blockUser, reportContent } from "@/lib/engagementApi";
 import { fetchStore, type WholesaleProduct, type WholesaleSellerProfile, type WholesaleWarehouse } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
@@ -13,6 +14,7 @@ export default function WholesaleStoreScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const sellerId = Number(id);
   const { token, user } = useAuth();
+  const { country } = useMarketplace();
   const router = useRouter();
   const [sellerName, setSellerName] = useState("");
   const [profile, setProfile] = useState<WholesaleSellerProfile | null>(null);
@@ -26,12 +28,20 @@ export default function WholesaleStoreScreen() {
   const limit = 20;
 
   const load = useCallback(async (nextOffset = 0, append = false) => {
-    if (!token || !Number.isFinite(sellerId)) return;
+    if (!Number.isFinite(sellerId)) {
+      setLoading(false);
+      return;
+    }
     if (append) setLoadingMore(true);
     else setLoading(true);
     setError(null);
     try {
-      const data = await fetchStore(sellerId, { token, limit, offset: nextOffset });
+      const data = await fetchStore(sellerId, {
+        token,
+        country: user?.country || country || undefined,
+        limit,
+        offset: nextOffset,
+      });
       setSellerName(data.seller.name);
       setProfile(data.profile);
       setWarehouses(data.warehouses);
@@ -45,7 +55,7 @@ export default function WholesaleStoreScreen() {
       setLoading(false);
       setLoadingMore(false);
     }
-  }, [token, sellerId]);
+  }, [token, sellerId, user?.country, country]);
 
   useFocusEffect(useCallback(() => { void load(0, false); }, [load]));
 

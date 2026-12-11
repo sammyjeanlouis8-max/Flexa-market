@@ -5,6 +5,7 @@ import { WarehouseStorefront } from "@/components/wholesale/WarehouseStorefront"
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   fetchWarehouseById,
@@ -20,7 +21,9 @@ const ORANGE = "#FF7900";
 export default function WarehousePublicStorefrontScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const warehouseId = Number(id);
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const { country } = useMarketplace();
+  const browseCountry = user?.country || country || undefined;
   const { t } = useLanguage();
   const router = useRouter();
   const [warehouse, setWarehouse] = useState<WholesaleWarehouse | null>(null);
@@ -41,11 +44,12 @@ export default function WarehousePublicStorefrontScreen() {
       try {
         const [wh, page] = await Promise.all([
           nextOffset === 0
-            ? fetchWarehouseById(warehouseId, { token: token ?? null })
+            ? fetchWarehouseById(warehouseId, { token: token ?? null, country: browseCountry })
             : Promise.resolve(null),
           fetchWholesaleProductsPage(
             {
               warehouseId,
+              country: browseCountry,
               limit,
               offset: nextOffset,
             },
@@ -64,7 +68,7 @@ export default function WarehousePublicStorefrontScreen() {
         setLoadingMore(false);
       }
     },
-    [warehouseId, token],
+    [warehouseId, token, browseCountry],
   );
 
   useFocusEffect(

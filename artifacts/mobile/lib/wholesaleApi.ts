@@ -2,6 +2,7 @@
  * Native Flexa Wholesale API client — same Market JWT session as the rest of the app.
  * No WebView. Chat-only wholesale (no cart / checkout).
  */
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getApiBase } from "./api";
 import { isWholesaleQaListing } from "./wholesaleTaxonomy";
 import { isWholesaleConfigComplete } from "./wholesalePackaging";
@@ -308,9 +309,12 @@ export async function restoreWholesaleProduct(id: number, opts: AuthOpts): Promi
 
 export async function fetchWarehouseById(
   id: number,
-  opts: AuthOpts,
+  opts: AuthOpts & { country?: string },
 ): Promise<WholesaleWarehouse> {
-  const res = await fetch(`${getApiBase()}/wholesale/warehouses/${id}`, {
+  const qs = new URLSearchParams();
+  if (opts.country) qs.set("country", opts.country);
+  const suffix = qs.toString() ? `?${qs}` : "";
+  const res = await fetch(`${getApiBase()}/wholesale/warehouses/${id}${suffix}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
@@ -1019,14 +1023,35 @@ export async function removeSellerTeamMember(id: number, opts: AuthOpts): Promis
   if (!res.ok) throw new Error(data.error || "Could not remove member");
 }
 
-export async function fetchCompare(opts: AuthOpts): Promise<WholesaleProduct[]> {
-  const res = await fetch(`${getApiBase()}/wholesale/compare`, {
-    headers: headers(opts.token),
-    signal: opts.signal,
-  });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || "Failed to load compare list");
-  return data.products ?? [];
+const COMPARE_KEY = "flexa_wholesale_compare_v1";
+const COMPARE_LIMIT = 4;
+
+async function readCompareIds(): Promise<number[]> {
+  try {
+    const raw = await AsyncStorage.getItem(COMPARE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0);
+  } catch {
+    return [];
+  }
+}
+
+async function writeCompareIds(ids: number[]): Promise<void> {
+  await AsyncStorage.setItem(COMPARE_KEY, JSON.stringify(ids.slice(0, COMPARE_LIMIT)));
+}
+
+export async function fetchCompare(opts: AuthOpts & { country?: string }): Promise<WholesaleProduct[]> {
+  const ids = await readCompareIds();
+  const products: WholesaleProduct[] = [];
+  for (const id of ids) {
+    try {
+      products.push(await fetchWholesaleProduct(id, opts));
+    } catch {
+      /* Drop products that are no longer visible. */
+    }
+  }
+  return products;
 }
 
 export async function addCompare(productId: number, opts: AuthOpts): Promise<void> {
@@ -1038,6 +1063,12 @@ export async function addCompare(productId: number, opts: AuthOpts): Promise<voi
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || "Could not add to compare");
+  const ids = await readCompareIds();
+  if (!ids.includes(productId)) {
+    if (ids.length >= COMPARE_LIMIT) throw new Error("Compare holds up to 4 products");
+    ids.push(productId);
+    await writeCompareIds(ids);
+  }
 }
 
 export async function removeCompare(productId: number, opts: AuthOpts): Promise<void> {
@@ -1048,6 +1079,8 @@ export async function removeCompare(productId: number, opts: AuthOpts): Promise<
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || "Could not remove from compare");
+  const ids = (await readCompareIds()).filter((id) => id !== productId);
+  await writeCompareIds(ids);
 }
 
 export async function fetchBlocks(opts: AuthOpts): Promise<
@@ -1101,7 +1134,7 @@ export async function fetchDisputes(opts: AuthOpts): Promise<
 }
 
 export async function createDispute(
-  body: { againstId: number; reason: string; productId?: number; inquiryId?: number },
+  body: { againstId?: number; orderId?: number; reason: string; productId?: number; inquiryId?: number },
   opts: AuthOpts,
 ): Promise<void> {
   const res = await fetch(`${getApiBase()}/wholesale/disputes`, {
@@ -1187,7 +1220,7 @@ export async function patchInquiry(
 
 export async function fetchStore(
   sellerId: number,
-  opts: AuthOpts & { limit?: number; offset?: number },
+  opts: AuthOpts & { limit?: number; offset?: number; country?: string },
 ): Promise<{
   seller: { id: number; name: string; avatar: string | null; country: string | null };
   profile: WholesaleSellerProfile | null;
@@ -1198,6 +1231,7 @@ export async function fetchStore(
   const qs = new URLSearchParams();
   if (opts.limit != null) qs.set("limit", String(opts.limit));
   if (opts.offset != null) qs.set("offset", String(opts.offset));
+  if (opts.country) qs.set("country", opts.country);
   const res = await fetch(`${getApiBase()}/wholesale/stores/${sellerId}?${qs}`, {
     headers: headers(opts.token),
     signal: opts.signal,

@@ -17,6 +17,7 @@ import {
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { blockUser, reportContent } from "@/lib/engagementApi";
 import {
   addCompare,
@@ -38,6 +39,7 @@ export default function WholesaleProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const productId = Number(id);
   const { token, user } = useAuth();
+  const { country } = useMarketplace();
   const router = useRouter();
   const [product, setProduct] = useState<WholesaleProduct | null>(null);
   const [loading, setLoading] = useState(true);
@@ -56,10 +58,13 @@ export default function WholesaleProductScreen() {
   const previewRef = React.useRef<ScrollView>(null);
 
   useEffect(() => {
-    if (!token || !Number.isFinite(productId)) return;
+    if (!Number.isFinite(productId)) {
+      setLoading(false);
+      return;
+    }
     let alive = true;
     setLoading(true);
-    fetchWholesaleProduct(productId, { token, country: user?.country || undefined })
+    fetchWholesaleProduct(productId, { token, country: user?.country || country || undefined })
       .then((p) => {
         if (!alive) return;
         setProduct(p);
@@ -83,7 +88,7 @@ export default function WholesaleProductScreen() {
     return () => {
       alive = false;
     };
-  }, [token, productId, user?.country]);
+  }, [token, productId, user?.country, country]);
 
   const moq = Math.max(2, product?.minOrderQty || 2);
   const inc = Math.max(1, product?.quantityIncrement || 1);

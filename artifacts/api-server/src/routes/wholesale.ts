@@ -3,6 +3,8 @@ import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import {
   db,
   usersTable,
+  notificationsTable,
+  userBlocksTable,
   conversationsTable,
   messagesTable,
   wholesalePriceTiersTable,
@@ -12,6 +14,7 @@ import {
   wholesaleInventoryTable,
   wholesaleFavoritesTable,
   wholesaleInquiriesTable,
+  wholesaleQuotationsTable,
   wholesaleOrdersTable,
   wholesaleDisputesTable,
   wholesaleReportsTable,
@@ -406,8 +409,9 @@ router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Pr
   const country = resolved.country;
 
   const conds = [];
-  if (mine) {
-    conds.push(eq(wholesaleWarehousesTable.sellerId, userId));
+    if (mine) {
+    const managedSellerIds = await wholesaleManagedSellerIds(userId);
+    conds.push(inArray(wholesaleWarehousesTable.sellerId, managedSellerIds));
     // Sellers see all their depots across countries (pending / inactive included).
     // Optional country query is intentionally NOT applied — multi-country ownership.
   } else if (adminAll) {
@@ -740,7 +744,11 @@ router.get("/wholesale/warehouses/:id", requireWholesaleAccess, async (req, res)
       res.status(404).json({ error: "Warehouse not found" });
       return;
     }
-    const buyerCountry = normalizeWholesaleCountry(req.user?.country ?? null);
+    const resolvedCountry = resolveBuyerCountry({
+      queryCountry: String(req.query.country ?? ""),
+      profileCountry: req.user?.country ?? null,
+    });
+    const buyerCountry = resolvedCountry.country;
     if (!buyerCountry || !countriesMatch(row.warehouse.country, buyerCountry)) {
       res.status(404).json({ error: "Warehouse not found" });
       return;
@@ -1085,7 +1093,8 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
 
   const conds = [];
   if (mine) {
-    conds.push(eq(wholesaleProductsTable.sellerId, userId));
+    const managedSellerIds = await wholesaleManagedSellerIds(userId);
+    conds.push(inArray(wholesaleProductsTable.sellerId, managedSellerIds));
     if (statusFilter && ["active", "draft", "archived"].includes(statusFilter)) {
       conds.push(eq(wholesaleProductsTable.status, statusFilter));
     }
@@ -1321,9 +1330,19 @@ router.get("/wholesale/products/:id", requireWholesaleAccess, async (req, res): 
       });
       return;
     }
-    const buyerCountry = normalizeWholesaleCountry(req.user?.country ?? null);
+    const resolvedCountry = resolveBuyerCountry({
+      queryCountry: String(req.query.country ?? ""),
+      profileCountry: req.user?.country ?? null,
+    });
+    const buyerCountry = resolvedCountry.country;
+    if (!buyerCountry) {
+      res.status(400).json({
+        error: resolvedCountry.error || "Your account country is required",
+        countryFilter: null,
+      });
+      return;
+    }
     if (
-      !buyerCountry ||
       !isWarehouseBuyerVisible({
         warehouse: row.warehouse,
         product: row.product,
@@ -1769,10 +1788,11 @@ router.get("/wholesale/inventory", requireWholesaleAuthAccess, async (req, res):
   const userId = req.userId!;
   const warehouseId = req.query.warehouseId != null ? Number(req.query.warehouseId) : null;
 
+  const managedSellerIds = await wholesaleManagedSellerIds(userId);
   const myWarehouses = await db
     .select()
     .from(wholesaleWarehousesTable)
-    .where(eq(wholesaleWarehousesTable.sellerId, userId));
+    .where(inArray(wholesaleWarehousesTable.sellerId, managedSellerIds));
   const whIds = myWarehouses.map((w) => w.id);
   if (!whIds.length) {
     res.json({ inventory: [], warehouses: [] });
@@ -2669,9 +2689,14 @@ router.get("/wholesale/stores/:sellerId", requireWholesaleAccess, async (req, re
     .limit(1);
   const profileRow = shapeStoreProfileFromSettings(sellerId, seller.name ?? "", settingsRow);
 
-  const buyerCountry = normalizeWholesaleCountry(req.user?.country ?? null);
   const isAdmin = !!req.user?.isSuperAdmin;
   const isStoreOwner = Number(req.userId) === Number(sellerId);
+  const resolvedCountry = resolveBuyerCountry({
+    queryCountry: String(req.query.country ?? ""),
+    profileCountry: req.user?.country ?? null,
+    admin: isAdmin,
+  });
+  const buyerCountry = resolvedCountry.country;
   const { limit, offset } = parsePagination(req.query);
 
   const productConds = [
@@ -3156,7 +3181,17 @@ router.get("/wholesale/admin/reports", requireWholesaleAuthAccess, async (req, r
   });
 });
 
-/** Compare / blocks / disputes / notifications — chat-only ops stubs backed by empty real responses. */
+const WHOLESALE_TEAM_INVITE = "wholesale_team_invite";
+
+async function wholesaleManagedSellerIds(userId: number): Promise<number[]> {
+  const invites = await db
+    .select({ actorId: notificationsTable.actorId })
+    .from(notificationsTable)
+    .where(and(eq(notificationsTable.userId, userId), eq(notificationsTable.type, WHOLESALE_TEAM_INVITE)));
+  return [...new Set([userId, ...invites.map((row) => row.actorId).filter((id) => id > 0)])];
+}
+
+/** Compare stays client-local. The API still validates the product id. */
 router.get("/wholesale/compare", requireWholesaleAuthAccess, async (_req, res) => {
   res.json({ products: [] });
 });
@@ -3172,34 +3207,297 @@ router.delete("/wholesale/compare/:productId", requireWholesaleAuthAccess, async
   res.json({ ok: true });
 });
 
-router.get("/wholesale/blocks", requireWholesaleAuthAccess, async (_req, res) => {
-  res.json({ blocks: [] });
+router.get("/wholesale/blocks", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const rows = await db
+    .select({
+      id: userBlocksTable.id,
+      blockedId: userBlocksTable.blockedId,
+      createdAt: userBlocksTable.createdAt,
+      blockedName: usersTable.name,
+      blockedAvatar: usersTable.avatar,
+    })
+    .from(userBlocksTable)
+    .innerJoin(usersTable, eq(usersTable.id, userBlocksTable.blockedId))
+    .where(eq(userBlocksTable.blockerId, req.userId!))
+    .orderBy(desc(userBlocksTable.createdAt));
+  res.json({
+    blocks: rows.map((row) => ({
+      id: row.id,
+      blockedId: row.blockedId,
+      reason: "",
+      createdAt: row.createdAt.toISOString(),
+      blockedName: row.blockedName ?? null,
+      blockedAvatar: row.blockedAvatar ?? null,
+    })),
+  });
 });
-router.delete("/wholesale/blocks/:blockedId", requireWholesaleAuthAccess, async (_req, res) => {
+router.delete("/wholesale/blocks/:blockedId", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const blockedId = Number(req.params.blockedId);
+  if (!Number.isFinite(blockedId) || blockedId <= 0) {
+    res.status(400).json({ error: "Invalid user id" });
+    return;
+  }
+  await db
+    .delete(userBlocksTable)
+    .where(and(eq(userBlocksTable.blockerId, req.userId!), eq(userBlocksTable.blockedId, blockedId)));
   res.json({ ok: true });
 });
 
-router.get("/wholesale/disputes", requireWholesaleAuthAccess, async (_req, res) => {
-  res.json({ disputes: [], note: "Wholesale disputes are handled in chat with Flexa support." });
-});
-router.post("/wholesale/disputes", requireWholesaleAuthAccess, async (_req, res) => {
-  res.status(501).json({ error: "Open a Market support chat — wholesale disputes are not filed as online tickets." });
+router.get("/wholesale/disputes", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const rows = await db
+    .select({
+      dispute: wholesaleDisputesTable,
+      buyerId: wholesaleOrdersTable.buyerId,
+      sellerId: wholesaleOrdersTable.sellerId,
+    })
+    .from(wholesaleDisputesTable)
+    .innerJoin(wholesaleOrdersTable, eq(wholesaleOrdersTable.id, wholesaleDisputesTable.orderId))
+    .where(or(
+      eq(wholesaleDisputesTable.raisedBy, userId),
+      eq(wholesaleOrdersTable.buyerId, userId),
+      eq(wholesaleOrdersTable.sellerId, userId),
+    ))
+    .orderBy(desc(wholesaleDisputesTable.createdAt))
+    .limit(100);
+  res.json({
+    disputes: rows.map((row) => ({
+      id: row.dispute.id,
+      openerId: row.dispute.raisedBy,
+      againstId: row.dispute.raisedBy === row.buyerId ? row.sellerId : row.buyerId,
+      productId: null,
+      inquiryId: null,
+      orderId: row.dispute.orderId,
+      reason: row.dispute.reason,
+      status: row.dispute.status,
+      createdAt: row.dispute.createdAt.toISOString(),
+    })),
+  });
 });
 
-router.get("/wholesale/notifications", requireWholesaleAuthAccess, async (_req, res) => {
-  res.json({ notifications: [] });
+router.post("/wholesale/disputes", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const reason = String(req.body?.reason || "").trim().slice(0, 2000);
+  if (!reason) {
+    res.status(400).json({ error: "Reason required" });
+    return;
+  }
+  const requestedOrderId = Number(req.body?.orderId);
+  const againstId = Number(req.body?.againstId);
+  let order = null as typeof wholesaleOrdersTable.$inferSelect | null;
+  if (Number.isFinite(requestedOrderId) && requestedOrderId > 0) {
+    const [found] = await db.select().from(wholesaleOrdersTable).where(eq(wholesaleOrdersTable.id, requestedOrderId)).limit(1);
+    order = found ?? null;
+  } else if (Number.isFinite(againstId) && againstId > 0) {
+    const [found] = await db
+      .select()
+      .from(wholesaleOrdersTable)
+      .where(or(
+        and(eq(wholesaleOrdersTable.buyerId, userId), eq(wholesaleOrdersTable.sellerId, againstId)),
+        and(eq(wholesaleOrdersTable.sellerId, userId), eq(wholesaleOrdersTable.buyerId, againstId)),
+      ))
+      .orderBy(desc(wholesaleOrdersTable.createdAt))
+      .limit(1);
+    order = found ?? null;
+  }
+  if (!order) {
+    res.status(400).json({ error: "A wholesale order is required to open a dispute" });
+    return;
+  }
+  if (order.buyerId !== userId && order.sellerId !== userId) {
+    res.status(403).json({ error: "Not allowed" });
+    return;
+  }
+  const [dispute] = await db
+    .insert(wholesaleDisputesTable)
+    .values({ orderId: order.id, raisedBy: userId, reason, status: "open" })
+    .returning();
+  await db
+    .update(wholesaleOrdersTable)
+    .set({ status: "disputed", updatedAt: new Date() })
+    .where(eq(wholesaleOrdersTable.id, order.id));
+  const otherId = order.buyerId === userId ? order.sellerId : order.buyerId;
+  await db.insert(notificationsTable).values({
+    userId: otherId,
+    actorId: userId,
+    type: "wholesale_dispute",
+    referenceId: dispute.id,
+    message: reason.slice(0, 180),
+  });
+  res.status(201).json({ dispute });
 });
-router.post("/wholesale/notifications/read", requireWholesaleAuthAccess, async (_req, res) => {
+
+router.get("/wholesale/notifications", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit ?? 30) || 30));
+  const [inquiries, quotations, orders, stored] = await Promise.all([
+    db
+      .select()
+      .from(wholesaleInquiriesTable)
+      .where(or(eq(wholesaleInquiriesTable.buyerId, userId), eq(wholesaleInquiriesTable.sellerId, userId)))
+      .orderBy(desc(wholesaleInquiriesTable.updatedAt))
+      .limit(limit),
+    db
+      .select()
+      .from(wholesaleQuotationsTable)
+      .where(or(eq(wholesaleQuotationsTable.buyerId, userId), eq(wholesaleQuotationsTable.sellerId, userId)))
+      .orderBy(desc(wholesaleQuotationsTable.updatedAt))
+      .limit(limit),
+    db
+      .select()
+      .from(wholesaleOrdersTable)
+      .where(or(eq(wholesaleOrdersTable.buyerId, userId), eq(wholesaleOrdersTable.sellerId, userId)))
+      .orderBy(desc(wholesaleOrdersTable.updatedAt))
+      .limit(limit),
+    db
+      .select()
+      .from(notificationsTable)
+      .where(and(eq(notificationsTable.userId, userId), sql`${notificationsTable.type} LIKE 'wholesale%'`))
+      .orderBy(desc(notificationsTable.createdAt))
+      .limit(limit),
+  ]);
+
+  const notifications = [
+    ...stored.map((row) => ({
+      id: row.id,
+      title: row.type === WHOLESALE_TEAM_INVITE ? "Team invite" : "Wholesale update",
+      body: row.message || row.type,
+      kind: row.type,
+      href: row.type === "wholesale_dispute" ? "/wholesale/disputes" : "/wholesale/notifications",
+      readAt: row.isRead ? row.createdAt.toISOString() : null,
+      createdAt: row.createdAt.toISOString(),
+    })),
+    ...inquiries.map((row) => ({
+      id: 1_000_000 + row.id,
+      title: row.sellerId === userId ? "New wholesale inquiry" : "Inquiry update",
+      body: row.message || `Inquiry #${row.id} is ${row.status}`,
+      kind: "inquiry",
+      href: `/wholesale/inquiries/${row.id}`,
+      readAt: null,
+      createdAt: row.updatedAt.toISOString(),
+    })),
+    ...quotations.map((row) => ({
+      id: 2_000_000 + row.id,
+      title: `Quotation ${row.publicRef}`,
+      body: `Status: ${row.status}`,
+      kind: "quotation",
+      href: `/wholesale/quotes/${row.id}`,
+      readAt: null,
+      createdAt: row.updatedAt.toISOString(),
+    })),
+    ...orders.map((row) => ({
+      id: 3_000_000 + row.id,
+      title: `Order ${row.publicRef}`,
+      body: `Status: ${row.status}`,
+      kind: "order",
+      href: `/wholesale/orders/${row.id}`,
+      readAt: null,
+      createdAt: row.updatedAt.toISOString(),
+    })),
+  ]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, limit);
+
+  res.json({
+    notifications,
+    pagination: { limit, offset: 0, total: notifications.length, hasMore: false },
+  });
+});
+
+router.post("/wholesale/notifications/read", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const ids = Array.isArray(req.body?.ids)
+    ? req.body.ids.map((id: unknown) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0 && id < 1_000_000)
+    : [];
+  const conds = [
+    eq(notificationsTable.userId, req.userId!),
+    sql`${notificationsTable.type} LIKE 'wholesale%'`,
+  ];
+  if (ids.length) conds.push(inArray(notificationsTable.id, ids));
+  await db.update(notificationsTable).set({ isRead: true }).where(and(...conds));
   res.json({ ok: true });
 });
 
-router.get("/wholesale/seller/team", requireWholesaleAuthAccess, async (_req, res) => {
-  res.json({ team: [], note: "Team invites are not enabled for Wholesale yet." });
+router.get("/wholesale/seller/team", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const rows = await db
+    .select({
+      id: notificationsTable.id,
+      message: notificationsTable.message,
+      memberUserId: notificationsTable.userId,
+      createdAt: notificationsTable.createdAt,
+      email: usersTable.email,
+    })
+    .from(notificationsTable)
+    .innerJoin(usersTable, eq(usersTable.id, notificationsTable.userId))
+    .where(and(eq(notificationsTable.actorId, req.userId!), eq(notificationsTable.type, WHOLESALE_TEAM_INVITE)))
+    .orderBy(desc(notificationsTable.createdAt));
+  res.json({
+    members: rows.map((row) => {
+      const [storedEmail, role] = String(row.message || "").split("|");
+      return {
+        id: row.id,
+        email: storedEmail || row.email,
+        role: role || "staff",
+        status: "active",
+        memberUserId: row.memberUserId,
+        createdAt: row.createdAt.toISOString(),
+      };
+    }),
+  });
 });
-router.post("/wholesale/seller/team", requireWholesaleAuthAccess, async (_req, res) => {
-  res.status(501).json({ error: "Team invites are not enabled for Wholesale yet." });
+
+router.post("/wholesale/seller/team", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  const role = String(req.body?.role || "staff").trim().slice(0, 40) || "staff";
+  if (!email.includes("@")) {
+    res.status(400).json({ error: "Enter a valid email" });
+    return;
+  }
+  const [member] = await db
+    .select({ id: usersTable.id, email: usersTable.email })
+    .from(usersTable)
+    .where(sql`lower(${usersTable.email}) = ${email}`)
+    .limit(1);
+  if (!member) {
+    res.status(404).json({ error: "No Flexa account uses that email" });
+    return;
+  }
+  if (member.id === req.userId) {
+    res.status(400).json({ error: "You cannot invite your own account" });
+    return;
+  }
+  const [existing] = await db
+    .select({ id: notificationsTable.id })
+    .from(notificationsTable)
+    .where(and(
+      eq(notificationsTable.actorId, req.userId!),
+      eq(notificationsTable.userId, member.id),
+      eq(notificationsTable.type, WHOLESALE_TEAM_INVITE),
+    ))
+    .limit(1);
+  if (!existing) {
+    await db.insert(notificationsTable).values({
+      userId: member.id,
+      actorId: req.userId!,
+      type: WHOLESALE_TEAM_INVITE,
+      message: `${member.email}|${role}`,
+    });
+  }
+  res.status(201).json({ ok: true });
 });
-router.delete("/wholesale/seller/team/:id", requireWholesaleAuthAccess, async (_req, res) => {
+
+router.delete("/wholesale/seller/team/:id", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isFinite(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid member id" });
+    return;
+  }
+  await db
+    .delete(notificationsTable)
+    .where(and(
+      eq(notificationsTable.id, id),
+      eq(notificationsTable.actorId, req.userId!),
+      eq(notificationsTable.type, WHOLESALE_TEAM_INVITE),
+    ));
   res.json({ ok: true });
 });
 

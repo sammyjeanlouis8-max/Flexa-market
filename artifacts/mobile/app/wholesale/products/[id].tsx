@@ -5,7 +5,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -46,6 +48,11 @@ export default function WholesaleProductScreen() {
   const [preferredDeliveryDate, setPreferredDeliveryDate] = useState("");
   const [additionalRequirements, setAdditionalRequirements] = useState("");
   const [favorited, setFavorited] = useState(false);
+  const [photoIndex, setPhotoIndex] = useState(0);
+  const [galleryWidth, setGalleryWidth] = useState(0);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const galleryRef = React.useRef<ScrollView>(null);
+  const previewRef = React.useRef<ScrollView>(null);
 
   useEffect(() => {
     if (!token || !Number.isFinite(productId)) return;
@@ -226,6 +233,13 @@ export default function WholesaleProductScreen() {
     }
   };
 
+  const photos = (product?.images || []).filter(Boolean);
+  const showPhoto = (index: number, width = galleryWidth) => {
+    const next = Math.max(0, Math.min(Math.max(photos.length - 1, 0), index));
+    setPhotoIndex(next);
+    if (width > 0) galleryRef.current?.scrollTo({ x: next * width, animated: true });
+  };
+
   const onCompare = async () => {
     if (!token || !product) return;
     try {
@@ -252,20 +266,96 @@ export default function WholesaleProductScreen() {
           <ActivityIndicator color={T.accent} />
         ) : (
           <View style={styles.wrap} testID="wholesale-product-detail">
-            {product.images?.[0] ? (
-              <Image source={{ uri: product.images[0] }} style={styles.hero} contentFit="cover" />
-            ) : (
-              <View style={[styles.hero, styles.heroEmpty]}>
-                <Feather name="package" size={40} color={T.accent} />
-              </View>
-            )}
-            {product.images && product.images.length > 1 ? (
-              <View style={styles.thumbRow}>
-                {product.images.slice(0, 6).map((uri, i) => (
-                  <Image key={`${uri}-${i}`} source={{ uri }} style={styles.thumb} contentFit="cover" />
+            <View
+              style={styles.gallery}
+              onLayout={(event) => setGalleryWidth(event.nativeEvent.layout.width)}
+              testID="wholesale-product-gallery"
+            >
+              {photos.length && galleryWidth > 0 ? (
+                <ScrollView
+                  ref={galleryRef}
+                  horizontal
+                  pagingEnabled
+                  nestedScrollEnabled
+                  showsHorizontalScrollIndicator={false}
+                  onMomentumScrollEnd={(event) => {
+                    const next = Math.round(event.nativeEvent.contentOffset.x / galleryWidth);
+                    setPhotoIndex(Math.max(0, Math.min(photos.length - 1, next)));
+                  }}
+                >
+                  {photos.map((uri, i) => (
+                    <Pressable key={`${uri}-${i}`} onPress={() => setPreviewOpen(true)}>
+                      <Image
+                        source={{ uri }}
+                        style={[styles.hero, { width: galleryWidth }]}
+                        contentFit="cover"
+                      />
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              ) : photos.length ? (
+                <Image source={{ uri: photos[0] }} style={styles.hero} contentFit="cover" />
+              ) : (
+                <View style={[styles.hero, styles.heroEmpty]}>
+                  <Feather name="package" size={40} color={T.accent} />
+                </View>
+              )}
+              {photos.length ? (
+                <View style={styles.photoBadge} pointerEvents="none">
+                  <Text style={styles.photoBadgeText}>
+                    Photos {Math.min(photoIndex + 1, photos.length)}/{photos.length}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+            {photos.length > 1 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.thumbRow}>
+                {photos.map((uri, i) => (
+                  <Pressable
+                    key={`${uri}-${i}`}
+                    onPress={() => showPhoto(i)}
+                    testID={`wholesale-product-thumb-${i}`}
+                  >
+                    <Image
+                      source={{ uri }}
+                      style={[styles.thumb, i === photoIndex && styles.thumbOn]}
+                      contentFit="cover"
+                    />
+                  </Pressable>
                 ))}
-              </View>
+              </ScrollView>
             ) : null}
+            <Modal visible={previewOpen} animationType="fade" onRequestClose={() => setPreviewOpen(false)}>
+              <View style={styles.preview}>
+                <Pressable style={styles.previewClose} onPress={() => setPreviewOpen(false)}>
+                  <Feather name="x" size={22} color="#fff" />
+                </Pressable>
+                <ScrollView
+                  ref={previewRef}
+                  horizontal
+                  pagingEnabled
+                  showsHorizontalScrollIndicator={false}
+                  contentOffset={{ x: photoIndex * (galleryWidth || 1), y: 0 }}
+                  onMomentumScrollEnd={(event) => {
+                    const width = event.nativeEvent.layoutMeasurement.width || galleryWidth;
+                    const next = Math.round(event.nativeEvent.contentOffset.x / width);
+                    setPhotoIndex(Math.max(0, Math.min(photos.length - 1, next)));
+                  }}
+                >
+                  {photos.map((uri, i) => (
+                    <Image
+                      key={`preview-${uri}-${i}`}
+                      source={{ uri }}
+                      style={{ width: galleryWidth || 320, height: "100%" }}
+                      contentFit="contain"
+                    />
+                  ))}
+                </ScrollView>
+                <Text style={styles.previewCount}>
+                  {Math.min(photoIndex + 1, photos.length)}/{photos.length}
+                </Text>
+              </View>
+            </Modal>
             <View style={styles.badge}>
               <Text style={styles.badgeText}>WHOLESALE</Text>
             </View>
@@ -497,10 +587,25 @@ export default function WholesaleProductScreen() {
 
 const styles = StyleSheet.create({
   wrap: { gap: 6 },
-  hero: { width: "100%", height: 240, borderRadius: 14, backgroundColor: T.mint },
+  gallery: { width: "100%", backgroundColor: "#111", overflow: "hidden" },
+  hero: { width: "100%", height: 320, backgroundColor: "#111" },
   heroEmpty: { alignItems: "center", justifyContent: "center" },
-  thumbRow: { flexDirection: "row", gap: 8, marginTop: 8 },
-  thumb: { width: 56, height: 56, borderRadius: 10, backgroundColor: T.mint },
+  photoBadge: {
+    position: "absolute",
+    left: 12,
+    bottom: 12,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  photoBadgeText: { color: "#fff", fontSize: 12, fontWeight: "700" },
+  thumbRow: { flexDirection: "row", gap: 8, marginTop: 8, paddingHorizontal: 2 },
+  thumb: { width: 56, height: 56, borderRadius: 8, backgroundColor: T.mint, borderWidth: 2, borderColor: "transparent" },
+  thumbOn: { borderColor: T.accent },
+  preview: { flex: 1, backgroundColor: "#000", justifyContent: "center" },
+  previewClose: { position: "absolute", top: 52, right: 16, zIndex: 2, padding: 8 },
+  previewCount: { position: "absolute", bottom: 36, alignSelf: "center", color: "#fff", fontWeight: "700" },
   badge: {
     alignSelf: "flex-start",
     marginTop: 12,

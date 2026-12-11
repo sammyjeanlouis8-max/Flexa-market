@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { memo, useEffect, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -12,23 +12,38 @@ import {
   startWholesaleChat,
   type WholesaleProduct,
 } from "@/lib/wholesaleApi";
+import {
+  formatWholesaleMoney,
+  WHOLESALE_UI,
+  wholesaleMinimumOrderValue,
+  wholesaleUnitLabel,
+} from "@/lib/wholesaleHomeLayout";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export function WholesaleProductCard({
   product,
   width,
   compact = false,
+  layout,
+  favoritedInitially = false,
 }: {
   product: WholesaleProduct;
   width: number;
   compact?: boolean;
+  layout?: "home";
+  favoritedInitially?: boolean;
 }) {
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
-  const [favorited, setFavorited] = useState(false);
+  const [favorited, setFavorited] = useState(favoritedInitially);
   const [busy, setBusy] = useState(false);
-  const img = product.images?.[0];
+  const [imageFailed, setImageFailed] = useState(false);
+  const home = layout === "home";
+  useEffect(() => {
+    setFavorited(favoritedInitially);
+  }, [favoritedInitially, product.id]);
+  const img = imageFailed ? undefined : product.images?.[0];
   const place = [product.warehouseCity || product.city, product.country].filter(Boolean).join(", ");
   const supplier = product.sellerName || "Supplier";
   const verified =
@@ -45,10 +60,15 @@ export function WholesaleProductCard({
     .filter((n) => Number.isFinite(n) && n > 0);
   const minTier = tierPrices.length ? Math.min(...tierPrices, product.unitPrice) : product.unitPrice;
   const maxTier = tierPrices.length ? Math.max(...tierPrices, product.unitPrice) : product.unitPrice;
+  const money = home ? formatWholesaleMoney : formatMoney;
   const priceLabel =
-    compact && minTier !== maxTier
-      ? `${formatMoney(minTier, product.currency)} – ${formatMoney(maxTier, product.currency)}`
-      : formatMoney(product.unitPrice, product.currency);
+    compact && !home && minTier !== maxTier
+      ? `${money(minTier, product.currency)} – ${money(maxTier, product.currency)}`
+      : money(product.unitPrice, product.currency);
+  const unit = wholesaleUnitLabel(product.wholesaleUnitType, t, 1) || product.wholesaleUnitType;
+  const moqUnit = wholesaleUnitLabel(product.wholesaleUnitType, t, product.minOrderQty) || product.wholesaleUnitType;
+  const minValue = wholesaleMinimumOrderValue(Number(product.unitPrice), Number(product.minOrderQty));
+  const hasMoq = Number.isFinite(product.minOrderQty) && product.minOrderQty > 0;
 
   const onFavorite = async () => {
     if (!token) {
@@ -106,12 +126,13 @@ export function WholesaleProductCard({
         {img ? (
           <Image
             source={{ uri: img }}
-            style={[styles.thumb, compact && { aspectRatio: 1.42 }]}
-            contentFit="cover"
+            style={[styles.thumb, compact && !home && { aspectRatio: 1.42 }, home && styles.thumbHome]}
+            contentFit={home ? "contain" : "cover"}
             transition={150}
+            onError={() => setImageFailed(true)}
           />
         ) : (
-          <View style={[styles.thumb, compact && { aspectRatio: 1.42 }, styles.thumbEmpty]}>
+          <View style={[styles.thumb, compact && !home && { aspectRatio: 1.42 }, home && styles.thumbHome, styles.thumbEmpty]}>
             <Feather name="package" size={28} color={T.accent} />
           </View>
         )}
@@ -135,25 +156,41 @@ export function WholesaleProductCard({
           <Feather name="heart" size={14} color={favorited ? T.danger : T.muted} />
         </Pressable>
       </View>
-      <Text style={[styles.title, compact && styles.titleCompact]} numberOfLines={2}>
+      <Text style={[styles.title, compact && !home && styles.titleCompact, home && styles.titleHome]} numberOfLines={2}>
         {product.title}
       </Text>
       {product.reviewStatus === "under_review" ? (
         <Text style={styles.meta}>{t("wholesale_underReview") || "Under review"}</Text>
       ) : null}
-      <Text style={styles.price}>
+      <Text style={[styles.price, home && styles.priceHome]}>
         {priceLabel}
-        <Text style={styles.unit}> / {product.wholesaleUnitType}</Text>
+        <Text style={styles.unit}> / {unit}</Text>
       </Text>
-      <View style={styles.metaRow}>
-        <Feather name="layers" size={11} color={T.muted} />
-        <Text style={styles.meta} numberOfLines={1}>
-          {t("wholesale_minOrder") || "Min. order"} {product.minOrderQty}
-          {!compact && stockLabel ? ` · ${stockLabel}` : ""}
+      {hasMoq ? (
+        <Text style={[styles.meta, styles.metaBlock]} numberOfLines={2}>
+          {t("wholesale.home.minimumOrder") || t("wholesale_minOrder") || "Min. order"} {product.minOrderQty} {moqUnit}
         </Text>
-      </View>
-      {compact ? (
+      ) : null}
+      {home && minValue != null ? (
+        <Text style={[styles.meta, styles.metaBlock]} numberOfLines={2}>
+          {t("wholesale.home.minimumOrderValue") || "Min. order value"} {formatWholesaleMoney(minValue, product.currency)}
+        </Text>
+      ) : null}
+      {home && stockLabel ? (
+        <Text style={[styles.meta, styles.metaBlock]} numberOfLines={1}>{stockLabel}</Text>
+      ) : null}
+      {home && supplier ? (
+        <Text style={[styles.meta, styles.metaBlock]} numberOfLines={1}>{supplier}</Text>
+      ) : null}
+      {home && (product.warehouseCity || product.city) ? (
+        <Text style={[styles.meta, styles.metaBlock]} numberOfLines={1}>
+          {product.warehouseCity || product.city}
+        </Text>
+      ) : null}
+      {compact && !home ? (
         <View style={{ height: 10 }} />
+      ) : home ? (
+        <View style={{ height: 8 }} />
       ) : (
         <>
           <View style={styles.metaRow}>
@@ -192,10 +229,12 @@ export function WholesaleProductCard({
   );
 }
 
+export const MemoWholesaleProductCard = memo(WholesaleProductCard);
+
 const styles = StyleSheet.create({
   card: {
     backgroundColor: T.white,
-    borderRadius: 14,
+    borderRadius: WHOLESALE_UI.cardRadius,
     overflow: "hidden",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
@@ -248,6 +287,10 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   meta: { flex: 1, fontSize: 11, color: T.muted, fontWeight: "500" },
+  metaBlock: { paddingHorizontal: 8, marginTop: 3, flex: 0, fontSize: WHOLESALE_UI.metadataFontSize },
+  thumbHome: { width: "100%", aspectRatio: WHOLESALE_UI.imageAspectRatio, backgroundColor: "#F5F5F5" },
+  titleHome: { paddingHorizontal: 8, paddingTop: 8, fontSize: WHOLESALE_UI.titleFontSize, minHeight: 0 },
+  priceHome: { paddingHorizontal: 8, marginTop: 4, fontSize: WHOLESALE_UI.priceFontSize, fontWeight: "800", color: T.ink },
   verified: {
     width: 14,
     height: 14,

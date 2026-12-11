@@ -351,6 +351,44 @@ export async function createServicesBusiness(body: Record<string, unknown>, opts
   return data.business;
 }
 
+/** Street-address typeahead (shared Photon / Haiti provider used by wholesale + autoparts). */
+export async function searchServicesBusinessAddresses(
+  query: string,
+  country: string,
+  opts: AuthOpts & { signal?: AbortSignal } = {},
+): Promise<Array<{ id: string; label: string; country: string }>> {
+  const qs = new URLSearchParams({ q: query, country });
+  const res = await fetch(`${getApiBase()}/wholesale/warehouses/address-search?${qs}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) return [];
+  return Array.isArray(data.results) ? data.results.slice(0, 5) : [];
+}
+
+export async function resolveServicesBusinessAddress(
+  id: string,
+  country: string,
+  opts: AuthOpts = {},
+): Promise<{
+  address?: string;
+  postalCode?: string;
+  city?: string;
+  region?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  country?: string;
+} | null> {
+  const qs = new URLSearchParams({ id, country });
+  const res = await fetch(`${getApiBase()}/wholesale/warehouses/address-resolve?${qs}`, {
+    headers: headers(opts.token),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) return null;
+  return data.details ?? null;
+}
+
 export async function fetchMyServicesBusinesses(opts: AuthOpts): Promise<ServicesBusiness[]> {
   const res = await fetch(`${getApiBase()}/services/my-businesses`, {
     headers: headers(opts.token),

@@ -64,6 +64,7 @@ export type WholesaleProduct = {
   stockVisible?: boolean;
   sku: string | null;
   status: string;
+  reviewStatus?: string | null;
   contactOnly: boolean;
   offersLocalDelivery: boolean;
   offersWarehousePickup: boolean;

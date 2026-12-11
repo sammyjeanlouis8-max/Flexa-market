@@ -79,6 +79,11 @@ export function WholesaleProductCard({
         <p className="line-clamp-2 text-[12px] font-semibold leading-snug text-[#222] sm:text-[13px]">
           {product.title}
         </p>
+        {product.reviewStatus === "under_review" ? (
+          <p className="text-[11px] font-semibold text-[#B45309]">
+            {t("wholesale.underReview", { defaultValue: "Under review" })}
+          </p>
+        ) : null}
         <p className="text-[14px] font-extrabold text-[#222] sm:text-[15px]">
           {formatMoney(product.unitPrice, product.currency)}
         </p>

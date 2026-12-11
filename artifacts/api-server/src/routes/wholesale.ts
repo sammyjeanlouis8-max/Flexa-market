@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import {
   db,
   usersTable,
@@ -1092,8 +1092,23 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
       conds.push(sql`lower(${wholesaleProductsTable.country}) = lower(${country})`);
     }
   } else {
-    conds.push(eq(wholesaleProductsTable.status, "active"));
-    conds.push(eq((wholesaleProductsTable as any).reviewStatus, "approved"));
+    const approvedPublic = and(
+      eq(wholesaleProductsTable.status, "active"),
+      eq((wholesaleProductsTable as any).reviewStatus, "approved"),
+    );
+    // The seller can see their own published product while the 16-minute review is still open.
+    if (req.userId) {
+      conds.push(or(
+        approvedPublic,
+        and(
+          eq(wholesaleProductsTable.sellerId, req.userId),
+          eq(wholesaleProductsTable.status, "active"),
+          eq((wholesaleProductsTable as any).reviewStatus, "under_review"),
+        ),
+      )!);
+    } else {
+      conds.push(approvedPublic!);
+    }
     if (!resolved.allCountries) {
       if (!country) {
         res.status(400).json({ error: "Your account country is required" });

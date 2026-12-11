@@ -133,6 +133,9 @@ export function WholesaleProductCard({
       <Text style={styles.title} numberOfLines={2}>
         {product.title}
       </Text>
+      {product.reviewStatus === "under_review" ? (
+        <Text style={styles.meta}>{t("wholesale_underReview") || "Under review"}</Text>
+      ) : null}
       <Text style={styles.price}>
         {priceLabel}
         <Text style={styles.unit}> / {product.wholesaleUnitType}</Text>

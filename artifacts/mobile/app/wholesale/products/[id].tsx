@@ -270,6 +270,11 @@ export default function WholesaleProductScreen() {
               <Text style={styles.badgeText}>WHOLESALE</Text>
             </View>
             <Text style={styles.title}>{product.title}</Text>
+            {product.reviewStatus === "under_review" ? (
+              <Text style={styles.price}>
+                En vérification. Le produit reste visible pour vous et apparaît aux acheteurs après l’approbation.
+              </Text>
+            ) : null}
             <Text style={styles.price}>
               {(() => {
                 const prices = [

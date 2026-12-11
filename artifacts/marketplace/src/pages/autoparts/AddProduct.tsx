@@ -594,7 +594,7 @@ export default function AutopartsAddProductPage() {
             e.preventDefault();
             setPreview(true);
           }}
-          className="space-y-4"
+          className="mx-auto w-full max-w-[1100px] space-y-4"
           data-testid="autoparts-add-product-form"
         >
           {draftRestored && notice && (
@@ -842,7 +842,7 @@ export default function AutopartsAddProductPage() {
           </section>
 
           {/* Core fields */}
-          <section className="space-y-3 rounded-2xl border border-[rgba(11,57,41,0.12)] bg-white p-4 shadow-sm">
+          <section className="grid gap-3 rounded-2xl border border-[rgba(11,57,41,0.12)] bg-white p-4 shadow-sm md:grid-cols-2">
             <label className="block space-y-1">
               <span className="text-xs font-bold text-[#64748B]">
                 {t("autoparts.productTitle", { defaultValue: "Title" })} *
@@ -958,7 +958,7 @@ export default function AutopartsAddProductPage() {
                 className="w-full rounded-xl border px-3 py-2.5 text-sm"
               />
             </label>
-            <label className="block space-y-1">
+            <label className="block space-y-1 md:col-span-2">
               <span className="text-xs font-bold text-[#64748B]">
                 {t("autoparts.description", { defaultValue: "Description" })}
               </span>
@@ -969,7 +969,7 @@ export default function AutopartsAddProductPage() {
                 className="w-full rounded-xl border px-3 py-2.5 text-sm"
               />
             </label>
-            <label className="block space-y-1">
+            <label className="block space-y-1 md:col-span-2">
               <span className="text-xs font-bold text-[#64748B]">
                 {t("autoparts.fitmentVehicle", { defaultValue: "Vehicle fitment (seller-confirmed)" })}
               </span>
@@ -1000,7 +1000,7 @@ export default function AutopartsAddProductPage() {
                 />
               </div>
             </label>
-            <label className="block space-y-1">
+            <label className="block space-y-1 md:col-span-2">
               <span className="text-xs font-bold text-[#64748B]">
                 {t("autoparts.compatibilityOptional", {
                   defaultValue: "Vehicle compatibility notes (optional — verified only)",

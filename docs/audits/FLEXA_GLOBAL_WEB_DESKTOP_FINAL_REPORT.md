@@ -18,11 +18,12 @@ This audit covers the marketplace web app only. Native iOS and Android layout so
 | Production page loads inspected | 138 |
 | Public production routes inspected | 23 |
 | Desktop widths | 1024, 1280, 1366, 1440, 1920, 2560 |
-| Local after-correction page loads | 160 guest loads plus signed-in register, restaurant registration, sell, messages, and settings |
-| Confirmed layout issues | 14 |
-| Source files corrected in this pass | 27 |
+| Local after-correction page loads | 160 guest loads at 390–2560px, plus 135 guest loads at 1024, 1440, and 1920px |
+| Signed-in pages opened as Super Admin | 56 routes at 1440px |
+| Confirmed layout issues | 16 |
+| Source files corrected in this pass | 28 |
 
-Authenticated seller, owner, and admin screens were opened only where a Super Admin session could load them through a read-only proxy to the production API. Mutation flows stay blocked.
+Authenticated screens were opened with a Super Admin session through a read-only proxy to the production API. Separate customer and seller accounts were not available. Mutation flows stay blocked.
 
 ## Confirmed issues and root causes
 
@@ -40,6 +41,8 @@ Authenticated seller, owner, and admin screens were opened only where a Super Ad
 12. Restaurant detail cover used `lg:h-[320px]`, above the 180–240px cover range.
 13. Wholesale hero used `sm:aspect-[21/9]`, so the banner grew with the container width. Wholesale product images used `aspect-[4/3]` or `aspect-square` with no height cap. Production wholesale images measured 305px at 2560px.
 14. Market header content was limited to `max-w-7xl` (1280px), narrower than the 1440px page container. Listing detail used `lg:max-w-7xl` and a gallery max height of 560px.
+15. Auto Parts Add Product used a full-width form. At 1440px the form measured 1400px wide, beyond the 1100px registration and management form width.
+16. Restaurant registration logo preview used `aspect-square max-w-[140px]`, larger than the 96px store logo size.
 
 ## Corrections
 
@@ -56,6 +59,8 @@ Authenticated seller, owner, and admin screens were opened only where a Super Ad
 - Restaurant card images are 168px tall on desktop. Restaurant detail cover is 220px on desktop. Business-type tiles are 120px tall.
 - Wholesale hero is 220px tall on desktop. Wholesale product images are capped at 220px. Wholesale shared buttons are 40px tall.
 - Listing detail gallery max height on desktop is 480px.
+- Auto Parts Add Product is limited to 1100px, and the core fields use two columns on desktop. Description, fitment, and compatibility notes span both columns.
+- Restaurant registration logo preview is 96px. The cover preview stays 200px tall.
 - Restaurant detail routes now read the signed-in user, and guest detail requests send the marketplace country. Country isolation remains in place.
 
 ## Restaurant not found
@@ -67,6 +72,8 @@ Guest detail requests also omitted the marketplace country. A published restaura
 The detail and daily-menu routes now use `optionalAuth`. Guest web and mobile requests send the selected country. Country names are compared after normalization, and the country policy gate still applies. Public consultation still does not require a token.
 
 Rejected QA-ISO kitchens ids 1 and 2 returning 404 for guests is expected.
+
+Local check against the current API: a guest opening `/restaurant/3` sees Restaurant not found because Restau Bon gou is still `pending_verification`. The same Super Admin session opens Restau Bon gou. That guest result is the unpublished-status rule, and it stays in place. The owner and Super Admin 404 came from the missing `optionalAuth` on the detail route.
 
 ## Screenshots
 
@@ -92,6 +99,8 @@ After, local preview of this branch at the same 1440px width unless noted:
 - `docs/audits/screenshots/after/autoparts-1440.png`
 - `docs/audits/screenshots/after/autoparts-register-1440.png`
 - `docs/audits/screenshots/after/sell-1440.png`
+- `docs/audits/screenshots/after/autoparts-add-product-1440.png`
+- `docs/audits/screenshots/after/restaurant-add-1440.png`
 
 Measured after correction:
 
@@ -102,10 +111,13 @@ Measured after correction:
 - Wholesale main at 1920px: 1600px wide, left offset 160px.
 - Home at 390px: 3 columns, image 144px tall. At 768px: 3 columns. At 1024px: 4 columns, image 170px. At 1280px and 1366px: 5 columns. At 1440px: 6 columns, image 177px, 50 cards rendered. At 1920px and 2560px: 6 columns, image 214px, home width 1440px. Overflow: 0.
 - No horizontal overflow greater than 8px was measured on the inspected local pages.
+- Auto Parts Add Product form at 1440px: 1100px wide. At 390px: 351px wide, overflow 0.
+- Restaurant registration logo at 1440px: 96px. Cover preview: 200px tall, 668px wide.
 
 ## Modified source files
 
 - `artifacts/marketplace/src/pages/autoparts/Register.tsx`
+- `artifacts/marketplace/src/pages/autoparts/AddProduct.tsx`
 - `artifacts/marketplace/src/pages/autoparts/Register.media.test.ts`
 - `artifacts/marketplace/src/pages/autoparts/StoreDetail.tsx`
 - `artifacts/marketplace/src/pages/autoparts/ProductDetail.tsx`
@@ -145,7 +157,7 @@ The mobile files only change the restaurant detail request used by the native cl
 
 | Check | Result |
 | --- | --- |
-| `webDesktopLayout.test.ts` | PASS, 6 tests |
+| `webDesktopLayout.test.ts` | PASS, 6 tests, including the Add Product width and restaurant logo assertions |
 | Auto Parts registration media test | PASS, 4 tests |
 | Marketplace production build | PASS |
 | Marketplace TypeScript | FAIL, pre-existing errors in `Cart.tsx` and `Sell.tsx` only |
@@ -156,7 +168,8 @@ The mobile files only change the restaurant detail request used by the native cl
 | Playwright production audit | PASS for page load, 138 loads, 0 navigation errors |
 | Playwright local layout measurement | PASS for the measured containers, cover sizes, and home column counts |
 | Guest mutation flows | BLOCKED, production data must not be changed |
-| Customer, seller, owner, and admin dashboards | BLOCKED except Super Admin pages that loaded: Auto Parts register, restaurant registration, Add Product, Messages, and Settings |
+| Customer and seller role sessions | BLOCKED, those accounts were not available |
+| Super Admin dashboards | PASS for page load on the 56 signed-in routes listed in the local audit, including Auto Parts merchant pages, restaurant owner pages, wholesale seller and admin pages, Beauty center, and Services center |
 | Restaurant owner and customer live detail after the API change | BLOCKED, the API change is not deployed |
 | Payment and checkout submission | BLOCKED, no production payment was started |
 | Mobile web Beauty categories | PASS, photos measured 120px at 390px |
@@ -164,7 +177,8 @@ The mobile files only change the restaurant detail request used by the native cl
 ## Remaining issues
 
 - The live site still serves the previous layout until this change is merged and deployed.
-- Seller, restaurant owner, wholesale admin, and provider dashboards were not visually verified page by page.
+- Customer and seller sessions were not available, so those role-specific layouts were checked only where Super Admin could open the same page.
+- `/my-listings` redirected Super Admin to `/settings`. The seller product list was not shown for that account.
 - Marketplace typecheck still reports the existing `Cart.tsx` and `Sell.tsx` errors.
 - Restaurant registration picker measurement includes the label and buttons, so the card is taller than the 200px preview.
 
@@ -172,6 +186,6 @@ The mobile files only change the restaurant detail request used by the native cl
 
 The confirmed oversized cover, category, banner, and container issues were corrected and measured where the page rendered.
 
-Verified completion for the confirmed visual defects in this audit: 14 of 14 corrected.
+Verified completion for the confirmed visual defects in this audit: 16 of 16 corrected.
 
-Verified completion across every discovered route, including authenticated dashboards: about 40%. The remaining routes were discovered but not all opened, and role-specific pages stay BLOCKED without those sessions.
+Verified completion across every discovered route: about 45%. About 100 distinct routes were opened. The remaining routes were discovered but not opened, and customer-only or seller-only sessions stay BLOCKED.

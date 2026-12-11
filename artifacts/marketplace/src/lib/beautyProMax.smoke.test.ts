@@ -53,6 +53,13 @@ describe("beauty pro max client smoke", () => {
     expect(admin).toContain('"audit"');
   });
 
+  it("hides QA/E2E seed salons from public beauty lists", () => {
+    expect(marketApi).toContain("export function isBeautyQaFixture");
+    expect(marketApi).toContain("isBeautyQaFixture(b)");
+    expect(mobileApi).toContain("export function isBeautyQaFixture");
+    expect(mobileApi).toContain("isBeautyQaFixture(b)");
+  });
+
   it("adds native favorites/map/center revenue-reviews + admin depth", () => {
     expect(mobileShell).toContain('href: "/beauty/favorites"');
     expect(mobileApi).toContain("export async function fetchBeautyFavorites");

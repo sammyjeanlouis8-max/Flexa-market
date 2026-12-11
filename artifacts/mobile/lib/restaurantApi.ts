@@ -254,9 +254,15 @@ export async function fetchRestaurants(
   const res = await fetch(`${getApiBase()}${path}`, { headers: headers(opts.token), signal: opts.signal });
   const data = await parseJson<{ restaurants?: Restaurant[] }>(res, "Failed to load restaurants");
   const rows = data.restaurants ?? [];
-  // Never show QA-ISO seed fixtures on Accueil / Découvrir (admin screens use /admin).
+  // Never show QA-ISO / E2E seed fixtures on Accueil / Découvrir (admin screens use /admin).
   if (params.mine) return rows;
-  return rows.filter((r) => !/^QA-ISO-[0-9]+(?:\s|$)/i.test(String(r.name || "").trim()));
+  return rows.filter((r) => {
+    const name = String(r.name || "").trim();
+    if (/^QA-ISO-[0-9]+(?:\s|$)/i.test(name)) return false;
+    if (/^E2E\b/i.test(name)) return false;
+    if (/^QA[-_\s]/i.test(name)) return false;
+    return true;
+  });
 }
 
 export async function fetchRestaurant(

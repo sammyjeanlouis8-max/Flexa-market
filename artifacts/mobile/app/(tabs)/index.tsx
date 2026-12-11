@@ -275,15 +275,12 @@ export default function HomeTab() {
 
   const homeRows = filtered ? baseRows : rows;
 
-  useEffect(() => {
-    if (!isReady) return;
-    const controller = new AbortController();
-    let active = true;
-    // Keep prior Video Promo tiles while reloading — clearing first fills the
-    // strip with product fillers and looks like the video disappeared.
-    impressedPromoIds.current.clear();
-
-    async function loadHomePromos() {
+  const loadHomePromos = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!isReady) return;
+      // Keep prior Video Promo tiles while reloading — clearing first fills the
+      // strip with product fillers and looks like the video disappeared.
+      impressedPromoIds.current.clear();
       try {
         const viewerKey = token ? undefined : await getOrCreateBoostGuestId();
         const response = await fetchVideosFeed(
@@ -295,9 +292,9 @@ export default function HomeTab() {
             country: isAllCountries ? undefined : country || undefined,
             viewerKey,
           },
-          { token, signal: controller.signal },
+          { token, signal },
         );
-        if (!active) return;
+        if (signal?.aborted) return;
         const seen = new Set<number>();
         setHomePromoVideos(
           response.videos
@@ -312,15 +309,22 @@ export default function HomeTab() {
       } catch {
         // Keep last successful videos on transient feed errors.
       }
-    }
+    },
+    [country, token, isReady, isAllCountries],
+  );
 
-    void loadHomePromos();
-    return () => {
-      active = false;
-      controller.abort();
-      promoVisibleMs.current.clear();
-    };
-  }, [country, token, isReady, isAllCountries]);
+  // Reload when Home is shown again so a campaign renewed from My Videos
+  // replaces the product fillers that were showing while it was expired.
+  useFocusEffect(
+    useCallback(() => {
+      const controller = new AbortController();
+      void loadHomePromos(controller.signal);
+      return () => {
+        controller.abort();
+        promoVisibleMs.current.clear();
+      };
+    }, [loadHomePromos]),
+  );
 
   const recordHomePromoImpression = useCallback(
     (videoId: number) => {
@@ -784,7 +788,10 @@ export default function HomeTab() {
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              onRefresh={() => void loadHome("refresh")}
+              onRefresh={() => {
+                void loadHome("refresh");
+                void loadHomePromos();
+              }}
               tintColor={colors.flexaGreen}
             />
           }

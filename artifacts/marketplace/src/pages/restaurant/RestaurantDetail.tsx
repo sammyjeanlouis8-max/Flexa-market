@@ -48,6 +48,7 @@ export default function RestaurantDetail() {
   const [, setLocation] = useLocation();
   const id = Number(params?.id);
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
+  const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [items, setItems] = useState<DailyMenuItem[]>([]);
   const [menuDate, setMenuDate] = useState<"today" | "tomorrow">("today");
   const [tab, setTab] = useState<Tab>("menu");
@@ -83,10 +84,11 @@ export default function RestaurantDetail() {
           setError(null);
         }
       })
-      .catch((err: Error) => {
+      .catch((err: Error & { status?: number }) => {
         if (!cancelled) {
           setRestaurant(null);
           setError(err.message);
+          setErrorStatus(err.status ?? null);
         }
       })
       .finally(() => {
@@ -278,7 +280,11 @@ export default function RestaurantDetail() {
     return (
       <RestaurantPageGate>
         <div className="mx-auto max-w-3xl p-4">
-          <RestaurantEmpty title={t("restaurant.notFound")} body={error ?? ""} action={<Link href="/restaurant">{t("restaurant.backDiscover")}</Link>} />
+          <RestaurantEmpty
+            title={errorStatus === 404 || !error ? t("restaurant.notFound") : error}
+            body={errorStatus === 404 ? (error ?? "") : ""}
+            action={<Link href="/restaurant">{t("restaurant.backDiscover")}</Link>}
+          />
         </div>
       </RestaurantPageGate>
     );

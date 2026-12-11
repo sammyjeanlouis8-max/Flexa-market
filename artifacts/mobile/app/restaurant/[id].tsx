@@ -29,6 +29,7 @@ import {
   StatusBadge,
 } from "@/components/restaurant/premium/RestaurantPremium";
 import { useAuth } from "@/context/AuthContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { blockUser, reportContent } from "@/lib/engagementApi";
 import {
@@ -73,6 +74,8 @@ function publicAddress(row: Restaurant): string {
 export default function RestaurantDetailScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
+  const { country: marketCountry } = useMarketplace();
+  const browseCountry = user?.country || marketCountry || "";
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -110,16 +113,16 @@ export default function RestaurantDetailScreen() {
   const load = useCallback(async () => {
     if (!Number.isFinite(restaurantId)) return;
     setError(null);
-    const r = await fetchRestaurant(restaurantId, { token });
+    const r = await fetchRestaurant(restaurantId, { token, country: browseCountry });
     setRow(r);
     try {
-      const menu = await fetchDailyMenu(restaurantId, undefined, { token });
+      const menu = await fetchDailyMenu(restaurantId, undefined, { token, country: browseCountry });
       setItems(menu.items || []);
     } catch {
       setItems([]);
     }
     await refreshCart();
-  }, [restaurantId, token, refreshCart]);
+  }, [restaurantId, token, refreshCart, browseCountry]);
 
   useEffect(() => {
     setLoading(true);

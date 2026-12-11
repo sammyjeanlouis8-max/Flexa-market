@@ -916,7 +916,14 @@ router.get("/restaurants/me/notifications", requireAuth, async (req, res) => {
 });
 
 
-router.get("/restaurants/:id", requireRestaurantAccess, async (req, res): Promise<void> => {
+function sameRestaurantCountry(left: string, right: string): boolean {
+  const a = normalizeRestaurantCountryCode(left);
+  const b = normalizeRestaurantCountryCode(right);
+  if (a && b && a === b) return true;
+  return String(left || "").trim().toLowerCase() === String(right || "").trim().toLowerCase();
+}
+
+router.get("/restaurants/:id", optionalAuth, requireRestaurantAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   if (!Number.isFinite(id)) { res.status(400).json({ error: "Invalid id" }); return; }
   const [row] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
@@ -939,12 +946,18 @@ router.get("/restaurants/:id", requireRestaurantAccess, async (req, res): Promis
       });
       return;
     }
-    if (profileCountry && queryCountry && profileCountry.toLowerCase() !== queryCountry.toLowerCase()) {
+    if (profileCountry && queryCountry && !sameRestaurantCountry(profileCountry, queryCountry)) {
       res.status(403).json({ error: "Cannot browse restaurants outside your selected country" });
       return;
     }
-    if (row.country && String(row.country).toLowerCase() !== effective.toLowerCase()) {
+    if (row.country && !sameRestaurantCountry(String(row.country), effective)) {
       res.status(404).json({ error: "Restaurant not found" });
+      return;
+    }
+    const countryRow = await getRestaurantCountry(effective);
+    const gate = assertCountryAllowsPublicOps(countryRow);
+    if (!gate.ok) {
+      res.status(403).json({ error: gate.error, code: gate.code });
       return;
     }
   }
@@ -1034,7 +1047,7 @@ router.post("/restaurants/:id/conversations", requireAuth, requireNotRestricted,
   });
 });
 
-router.get("/restaurants/:id/daily-menu", requireRestaurantAccess, async (req, res): Promise<void> => {
+router.get("/restaurants/:id/daily-menu", optionalAuth, requireRestaurantAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
   if (!restaurant) {

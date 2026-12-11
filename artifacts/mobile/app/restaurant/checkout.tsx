@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { useAuth } from "@/context/AuthContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   fetchRestaurant,
@@ -27,6 +28,8 @@ function newKey() {
 export default function RestaurantCheckoutScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
+  const { country: marketCountry } = useMarketplace();
+  const browseCountry = user?.country || marketCountry || "";
   const router = useRouter();
   const idem = useRef(newKey());
   const [cart, setCart] = useState<RestaurantCartState | null>(null);
@@ -41,7 +44,7 @@ export default function RestaurantCheckoutScreen() {
       setCart(c);
       if (c) {
         try {
-          setRestaurant(await fetchRestaurant(c.restaurantId, { token }));
+          setRestaurant(await fetchRestaurant(c.restaurantId, { token, country: browseCountry }));
         } catch {
           setRestaurant(null);
         }

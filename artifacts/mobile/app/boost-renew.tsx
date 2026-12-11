@@ -131,7 +131,14 @@ export default function BoostRenewScreen() {
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 32 }}>
           <View style={styles.preview}>
             {thumb ? (
-              <Image source={{ uri: thumb }} style={styles.thumb} contentFit="cover" />
+              <Image
+                source={{
+                  uri: thumb,
+                  headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+                }}
+                style={styles.thumb}
+                contentFit="cover"
+              />
             ) : (
               <View style={[styles.thumb, styles.thumbEmpty]}>
                 <Feather name="film" size={22} color={FOREST} />

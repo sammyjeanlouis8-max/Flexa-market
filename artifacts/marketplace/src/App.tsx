@@ -413,6 +413,16 @@ function RedirectHome() {
   return null;
 }
 
+function MyListingsRedirect() {
+  const { user, isLoading } = useAuth();
+  const [, setLocation] = useLocation();
+  useEffect(() => {
+    if (isLoading) return;
+    setLocation(user?.id ? `/profile/${user.id}` : "/auth/login");
+  }, [isLoading, user, setLocation]);
+  return null;
+}
+
 // ── Routed layout (authenticated + public pages) ───────────────────────────────
 function LayoutRoutes() {
   const [location, setLocation] = useLocation();
@@ -476,19 +486,7 @@ function LayoutRoutes() {
             {() => { setLocation("/saved"); return null; }}
           </Route>
           <Route path="/jobs" component={Jobs} />
-          <Route path="/my-listings">
-            {() => {
-              // Seller listings live on the public profile page.
-              try {
-                const raw = localStorage.getItem("flexamarket_user_cache");
-                const id = raw ? (JSON.parse(raw) as { id?: number })?.id : null;
-                setLocation(id ? `/profile/${id}` : "/settings");
-              } catch {
-                setLocation("/settings");
-              }
-              return null;
-            }}
-          </Route>
+          <Route path="/my-listings" component={MyListingsRedirect} />
           <Route path="/analytics">
             {() => { setLocation("/settings/analytics"); return null; }}
           </Route>

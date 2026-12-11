@@ -11,7 +11,7 @@ export function PageSkeleton() {
 
   if (path.startsWith("/listings/") && !path.endsWith("/video")) {
     return (
-      <div className="max-w-7xl mx-auto px-4 py-6 md:py-8" aria-busy="true" aria-live="polite">
+      <div className="max-w-[1440px] mx-auto px-4 py-6 md:py-8" aria-busy="true" aria-live="polite">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           <Skeleton className="aspect-square w-full rounded-2xl" />
           <div className="space-y-4">
@@ -28,7 +28,7 @@ export function PageSkeleton() {
 
   if (path.startsWith("/messages")) {
     return (
-      <div className="h-[calc(100vh-8rem)] max-w-7xl mx-auto px-2 md:px-4" aria-busy="true">
+      <div className="h-[calc(100vh-8rem)] max-w-[1440px] mx-auto px-2 md:px-4" aria-busy="true">
         <div className="grid grid-cols-1 md:grid-cols-[280px_1fr] gap-3 h-full">
           <div className="hidden md:flex flex-col gap-2 border rounded-xl p-3">
             {Array.from({ length: 8 }).map((_, i) => (
@@ -67,7 +67,7 @@ export function PageSkeleton() {
 
   if (path === "/search") {
     return (
-      <div className="max-w-7xl mx-auto px-4 py-6" aria-busy="true">
+      <div className="max-w-[1440px] mx-auto px-4 py-6" aria-busy="true">
         <Skeleton className="h-11 w-full max-w-xl mb-6 rounded-xl" />
         <div className="grid grid-cols-1 md:grid-cols-[240px_1fr] gap-6">
           <div className="hidden md:block space-y-3">
@@ -87,7 +87,7 @@ export function PageSkeleton() {
 
   // Default / Home grid
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8" aria-busy="true" aria-live="polite">
+    <div className="max-w-[1440px] mx-auto px-4 py-8" aria-busy="true" aria-live="polite">
       <Skeleton className="h-7 w-40 mb-6" />
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {Array.from({ length: 8 }).map((_, i) => (

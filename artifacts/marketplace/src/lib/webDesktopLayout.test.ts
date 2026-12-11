@@ -54,5 +54,12 @@ describe("global web desktop layout", () => {
     assert.match(read("pages/autoparts/AddProduct.tsx"), /max-w-\[1100px\]/);
     assert.match(read("pages/autoparts/AddProduct.tsx"), /md:grid-cols-2/);
     assert.match(read("pages/restaurant/AddRestaurant.tsx"), /h-24 w-24 rounded-full/);
+    assert.match(read("pages/Cart.tsx"), /md:max-w-\[1100px\]/);
+    assert.match(read("pages/Settings.tsx"), /md:max-w-\[880px\]/);
+    assert.match(read("components/Footer.tsx"), /max-w-\[1440px\]/);
+    assert.match(read("pages/WholesaleProduct.tsx"), /lg:h-\[360px\]/);
+    assert.match(read("pages/autoparts/ProductDetail.tsx"), /max-h-\[240px\]/);
+    assert.match(read("App.tsx"), /MyListingsRedirect/);
+    assert.match(read("pages/WholesaleProduct.tsx"), /product\.images\?\.length/);
   });
 });

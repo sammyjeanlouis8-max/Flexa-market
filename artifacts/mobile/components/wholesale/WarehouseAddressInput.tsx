@@ -6,6 +6,7 @@ import {
   Pressable,
   ActivityIndicator,
   StyleSheet,
+  useColorScheme,
 } from "react-native";
 
 export type WarehouseAddress = {
@@ -63,6 +64,9 @@ export function WarehouseAddressInput({
   const [resolving, setResolving] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [failed, setFailed] = useState(false);
+  const dark = useColorScheme() === "dark";
+  const labelColor = dark ? "#F3F4F6" : "#222222";
+  const placeholderColor = dark ? "#4B5563" : "#4B5563";
 
   const revision = useRef(0);
   const latest = useRef(value);
@@ -205,7 +209,7 @@ export function WarehouseAddressInput({
 
   return (
     <View style={styles.container} testID="wholesale-warehouse-address-input">
-      <Text style={styles.label}>
+      <Text style={[styles.label, { color: labelColor }]}>
         {label(t, "wholesale_fullAddress", "Full address")} *
       </Text>
 
@@ -214,7 +218,7 @@ export function WarehouseAddressInput({
           value={value.address}
           editable={!disabled && !!value.country}
           placeholder={label(t, "wholesale_addressPlaceholder", "Enter warehouse address")}
-          placeholderTextColor="#999999"
+          placeholderTextColor={placeholderColor}
           onChangeText={updateAddress}
           autoCorrect={false}
           maxLength={300}
@@ -255,14 +259,14 @@ export function WarehouseAddressInput({
         </Text>
       )}
 
-      <Text style={styles.label}>{label(t, "wholesale_postalCode", "Postal code")}</Text>
+      <Text style={[styles.label, { color: labelColor }]}>{label(t, "wholesale_postalCode", "Postal code")}</Text>
 
       <TextInput
         value={value.postalCode}
         editable={!disabled}
         onChangeText={updatePostalCode}
         placeholder={label(t, "wholesale_postalCodePlaceholder", "Enter postal code")}
-        placeholderTextColor="#999999"
+        placeholderTextColor={placeholderColor}
         autoCapitalize="characters"
         autoCorrect={false}
         maxLength={20}

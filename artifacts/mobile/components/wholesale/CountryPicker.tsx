@@ -10,6 +10,7 @@ import {
   SafeAreaView,
   Platform,
   useWindowDimensions,
+  useColorScheme,
 } from "react-native";
 import {
   countryFlag,
@@ -47,6 +48,7 @@ export function CountryPicker({
   const [visible, setVisible] = useState(false);
   const [search, setSearch] = useState("");
   const { width } = useWindowDimensions();
+  const dark = useColorScheme() === "dark";
   const sheetMax = width >= 768 ? 540 : undefined;
 
   const selected = countries.find((country) => country.value === value);
@@ -75,7 +77,7 @@ export function CountryPicker({
 
   return (
     <View style={styles.container} testID="wholesale-warehouse-country-picker">
-      <Text style={styles.label}>
+      <Text style={[styles.label, dark ? { color: "#F3F4F6" } : null]}>
         {countryLabel}
         <Text style={{ color: "#DC2626" }}> *</Text>
       </Text>
@@ -139,7 +141,7 @@ export function CountryPicker({
                 value={search}
                 onChangeText={setSearch}
                 placeholder={searchLabel}
-                placeholderTextColor="#888888"
+                placeholderTextColor="#4B5563"
                 autoCorrect={false}
                 autoCapitalize="none"
                 style={styles.searchInput}

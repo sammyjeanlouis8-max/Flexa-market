@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { useAuth } from "@/context/AuthContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { fetchRestaurant, type Restaurant } from "@/lib/restaurantApi";
 import { getFavoriteIds } from "@/lib/restaurantFavorites";
@@ -26,7 +27,9 @@ const ORANGE = "#F97316";
 
 export default function RestaurantFavoritesScreen() {
   const { t } = useLanguage();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const { country: marketCountry } = useMarketplace();
+  const browseCountry = user?.country || marketCountry || "";
   const router = useRouter();
   const [rows, setRows] = useState<Restaurant[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,7 +43,7 @@ export default function RestaurantFavoritesScreen() {
       const list: Restaurant[] = [];
       for (const id of ids) {
         try {
-          list.push(await fetchRestaurant(id, { token }));
+          list.push(await fetchRestaurant(id, { token, country: browseCountry }));
         } catch {
           /* skip missing */
         }
@@ -49,7 +52,7 @@ export default function RestaurantFavoritesScreen() {
     } catch (e: any) {
       setError(e?.message || t("restaurant_loadError"));
     }
-  }, [token, t]);
+  }, [token, t, browseCountry]);
 
   useFocusEffect(
     useCallback(() => {

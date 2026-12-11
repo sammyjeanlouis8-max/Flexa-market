@@ -259,8 +259,13 @@ export async function fetchRestaurants(
   return rows.filter((r) => !/^QA-ISO-[0-9]+(?:\s|$)/i.test(String(r.name || "").trim()));
 }
 
-export async function fetchRestaurant(id: number, opts: AuthOpts): Promise<Restaurant> {
-  const res = await fetch(`${getApiBase()}/restaurants/${id}`, {
+export async function fetchRestaurant(
+  id: number,
+  opts: AuthOpts & { country?: string | null },
+): Promise<Restaurant> {
+  const country = String(opts.country || "").trim();
+  const qs = !opts.token && country ? `?country=${encodeURIComponent(country)}` : "";
+  const res = await fetch(`${getApiBase()}/restaurants/${id}${qs}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
@@ -283,8 +288,16 @@ export async function fetchRestaurant(id: number, opts: AuthOpts): Promise<Resta
   return data.restaurant;
 }
 
-export async function fetchDailyMenu(restaurantId: number, menuDate: string | undefined, opts: AuthOpts) {
-  const qs = menuDate ? `?date=${encodeURIComponent(menuDate)}` : "";
+export async function fetchDailyMenu(
+  restaurantId: number,
+  menuDate: string | undefined,
+  opts: AuthOpts & { country?: string | null },
+) {
+  const params = new URLSearchParams();
+  if (menuDate) params.set("date", menuDate);
+  const country = String(opts.country || "").trim();
+  if (!opts.token && country) params.set("country", country);
+  const qs = params.toString() ? `?${params.toString()}` : "";
   const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/daily-menu${qs}`, {
     headers: headers(opts.token),
     signal: opts.signal,

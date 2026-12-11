@@ -316,8 +316,28 @@ export function availabilityLabelKey(availability?: string): string {
   return map[availability || ""] || "availUnavailable";
 }
 
+function restaurantBrowseCountry(): string {
+  try {
+    const raw = localStorage.getItem("flexamarket_shopping_location");
+    if (raw) {
+      const parsed = JSON.parse(raw) as { country?: string };
+      if (parsed?.country) return String(parsed.country);
+    }
+  } catch {
+    /* ignore */
+  }
+  return "";
+}
+
+function restaurantDetailQuery(): string {
+  const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
+  if (token) return "";
+  const country = restaurantBrowseCountry();
+  return country ? `?country=${encodeURIComponent(country)}` : "";
+}
+
 export async function fetchRestaurant(id: number): Promise<Restaurant> {
-  const res = await fetch(`/api/restaurants/${id}`, { headers: authHeaders() });
+  const res = await fetch(`/api/restaurants/${id}${restaurantDetailQuery()}`, { headers: authHeaders() });
   const data = await parseJson<{ restaurant: Restaurant }>(res, "Restaurant not found");
   return data.restaurant;
 }
@@ -376,7 +396,14 @@ export async function fetchDailyMenu(restaurantId: number, menuDate?: string): P
   menuDate: string;
   items: DailyMenuItem[];
 }> {
-  const qs = menuDate ? `?date=${encodeURIComponent(menuDate)}` : "";
+  const params = new URLSearchParams();
+  if (menuDate) params.set("date", menuDate);
+  const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
+  if (!token) {
+    const country = restaurantBrowseCountry();
+    if (country) params.set("country", country);
+  }
+  const qs = params.toString() ? `?${params.toString()}` : "";
   const res = await fetch(`/api/restaurants/${restaurantId}/daily-menu${qs}`, { headers: authHeaders() });
   const data = await parseJson<{ menuDate: string; items: DailyMenuItem[] }>(res, "Failed to load menu");
   return { menuDate: data.menuDate, items: data.items ?? [] };

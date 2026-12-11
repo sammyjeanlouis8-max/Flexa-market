@@ -125,7 +125,7 @@ export default function MyVideosScreen() {
               videoUrl: item.boostVideoUrl || "",
               title: item.title,
               thumb: item.thumbnail || "",
-              autoplay: "0",
+              autoplay: "1",
             },
           } as any),
       },

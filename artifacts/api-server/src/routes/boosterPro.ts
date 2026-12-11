@@ -25,6 +25,7 @@ import {
 import { HAITI_COMMUNES_BY_DEPARTMENT, HAITI_DEPARTMENT_NAMES } from "../lib/haitiGeography";
 import { deductWalletHybrid } from "./wallet";
 import { verifyAndCanonicalizeBoostVideoUrl } from "../lib/boostVideoAsset";
+import { resolveBoostCampaignEnd, resolveBoostCampaignStart } from "../lib/boostCampaignWindow";
 import { logger } from "../lib/logger";
 
 const router = Router();
@@ -361,13 +362,11 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
   if (!audienceCheck.ok) { res.status(400).json({ error: audienceCheck.error }); return; }
   const audience = audienceCheck.audience;
 
-  const startsAt = startDate ? new Date(startDate) : new Date();
-  // Native fixed plans always derive expiry from plan days (ignore mismatched endDate).
+  const startsAt = resolveBoostCampaignStart(startDate);
+  // Keep the campaign live until the selected end date and the matching end time.
   const expiresAt = isNativeVideoPricing
     ? new Date(startsAt.getTime() + days * 86_400_000)
-    : endDate
-      ? new Date(endDate)
-      : new Date(startsAt.getTime() + days * 86_400_000);
+    : resolveBoostCampaignEnd(endDate, startsAt, days);
   if (!(expiresAt > startsAt)) {
     res.status(400).json({ error: "End date must be after start date" }); return;
   }

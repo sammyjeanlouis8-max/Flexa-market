@@ -42,11 +42,10 @@ type Category = { id: number; name: string };
 
 function daysFromToday(n: number): { start: string; end: string } {
   const start = new Date();
-  const end = new Date();
-  end.setDate(end.getDate() + n);
+  const end = new Date(start.getTime() + n * 86_400_000);
   return {
-    start: start.toISOString().slice(0, 10),
-    end: end.toISOString().slice(0, 10),
+    start: start.toISOString(),
+    end: end.toISOString(),
   };
 }
 
@@ -995,7 +994,7 @@ export default function BoosterCreate() {
           <div className="rounded-xl bg-violet-50 border border-violet-100 p-3 space-y-1.5 text-sm">
             <div className="flex justify-between"><span>{t("booster.budget.total")}</span><strong>${budget.toFixed(2)} USD</strong></div>
             <div className="flex justify-between"><span>{t("booster.budget.daily", { defaultValue: "Est. daily spend" })}</span><strong>${dailySpend.toFixed(2)}</strong></div>
-            <div className="flex justify-between"><span>{t("booster.review.duration")}</span><strong>{startDate} → {endDate}</strong></div>
+            <div className="flex justify-between"><span>{t("booster.review.duration")}</span><strong>{new Date(startDate).toLocaleString()} → {new Date(endDate).toLocaleString()}</strong></div>
             <p className="text-[11px] text-slate-500 pt-1">
               {t("booster.budget.noGuarantee", { defaultValue: "Budgets do not guarantee views, clicks, or sales." })}
             </p>

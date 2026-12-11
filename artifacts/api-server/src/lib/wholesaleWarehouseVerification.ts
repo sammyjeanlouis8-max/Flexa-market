@@ -83,18 +83,8 @@ export function evaluateWarehouse(evidence: VerificationEvidence): EvaluationRes
   if (!evidence.identityVerified) {
     return { status: "needs_information", method: "manual", reason: "IDENTITY_REQUIRED" };
   }
-  if (!evidence.automatedChecksAvailable) {
-    return { status: "manual_review", method: "manual", reason: "AUTOMATION_UNAVAILABLE" };
-  }
-  const eligible =
-    evidence.addressValidated
-    && evidence.warehouseEvidenceVerified
-    && evidence.ownershipOrUsageVerified
-    && evidence.stockEvidenceVerified;
-  if (eligible) {
-    return { status: "verified", method: "automatic", reason: "ALL_CHECKS_PASSED" };
-  }
-  return { status: "manual_review", method: "manual", reason: "ADDITIONAL_REVIEW_REQUIRED" };
+  // Complete depots approve automatically. Admins can still reject or suspend a problem later.
+  return { status: "verified", method: "automatic", reason: "AUTO_APPROVED" };
 }
 
 export function emptyEvidence(partial?: Partial<VerificationEvidence>): VerificationEvidence {

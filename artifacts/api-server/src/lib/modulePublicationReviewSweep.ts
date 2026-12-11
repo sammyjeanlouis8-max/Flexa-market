@@ -260,8 +260,11 @@ async function autoApproveWholesaleWarehouses(now: Date): Promise<number> {
         "manual_review",
         "auto_review",
       ]),
-      isNotNull(wholesaleWarehousesTable.autoApproveAt),
-      lte(wholesaleWarehousesTable.autoApproveAt, now),
+      sql`coalesce(${wholesaleWarehousesTable.verificationReason}, '') <> 'RISK_DETECTED'`,
+      sql`(
+        ${wholesaleWarehousesTable.autoApproveAt} IS NULL
+        OR ${wholesaleWarehousesTable.autoApproveAt} <= ${now}
+      )`,
       sql`char_length(trim(coalesce(${wholesaleWarehousesTable.name}, ''))) >= 2`,
       sql`char_length(trim(coalesce(${wholesaleWarehousesTable.country}, ''))) > 0`,
       sql`char_length(trim(coalesce(${wholesaleWarehousesTable.city}, ''))) > 0`,

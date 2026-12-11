@@ -4,7 +4,7 @@ import type { WholesaleProduct } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 import { WholesaleProductCard } from "./WholesaleProductCard";
 
-const GAP = 10;
+const GAP = 6;
 
 export function WholesaleProductList({
   products,
@@ -25,7 +25,8 @@ export function WholesaleProductList({
 }) {
   const cardWidth = useMemo(() => {
     const w = Dimensions.get("window").width;
-    return Math.floor((w - 28 - GAP) / 2);
+    const columns = w >= 900 ? 4 : 3;
+    return Math.floor((w - 16 - GAP * (columns - 1)) / columns);
   }, []);
 
   if (loading) return <ActivityIndicator color={T.accent} style={{ marginTop: 16 }} />;

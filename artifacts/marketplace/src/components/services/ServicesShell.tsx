@@ -109,7 +109,7 @@ export function ServicesShell({
       data-testid="services-shell"
     >
       <header className="sticky top-0 z-30 border-b border-[var(--services-charcoal)]/20 bg-[var(--services-charcoal)] text-white">
-        <div className="mx-auto flex max-w-5xl items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4">
+        <div className="mx-auto flex w-full max-w-[1440px] items-center gap-2 px-3 py-2 sm:gap-3 sm:px-5">
           {!atHome && (
             <Link
               href="/services"
@@ -143,7 +143,7 @@ export function ServicesShell({
           {actions}
         </div>
 
-        <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-3 pb-2 sm:px-4" aria-label="Flexa Services">
+        <nav className="mx-auto flex w-full max-w-[1440px] gap-1 overflow-x-auto px-3 pb-2 sm:px-5" aria-label="Flexa Services">
           {TABS.map((tab) => {
             const active = tab.match(location);
             const Icon = tab.icon;
@@ -164,7 +164,7 @@ export function ServicesShell({
         </nav>
       </header>
 
-      <main className="mx-auto max-w-5xl px-3 py-4 pb-24 sm:px-4 sm:py-5">
+      <main className="mx-auto w-full px-3 py-4 pb-24 sm:px-5 sm:py-5" style={{ maxWidth: 1440 }}>
         {(title || subtitle) && (
           <div className="mb-4">
             {title && (

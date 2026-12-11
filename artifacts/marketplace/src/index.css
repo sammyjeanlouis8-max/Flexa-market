@@ -120,6 +120,31 @@
   justify-content: center;
 }
 
+@media (min-width: 1024px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    padding: 8px;
+  }
+  .fm-home-image {
+    aspect-ratio: 1 / 1;
+    max-height: 240px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1440px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
 .fm-home-price {
   padding: 7px 5px;
   font-size: 16px;

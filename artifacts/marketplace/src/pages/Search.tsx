@@ -516,7 +516,7 @@ export default function SearchPage() {
     (priceRange[0] > 0 || priceRange[1] < SEARCH_DEFAULT_MAX_PRICE ? 1 : 0);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-6">
+    <div className="mx-auto w-full max-w-[1440px] px-4 py-6">
 
       {/* ── Hidden file inputs — desktop: gallery/file picker only (no capture) ── */}
       {!prefersDesktopFilePicker() && (

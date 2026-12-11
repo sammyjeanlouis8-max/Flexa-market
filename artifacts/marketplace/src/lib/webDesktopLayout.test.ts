@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, it } from "node:test";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (rel: string) => readFileSync(resolve(root, rel), "utf8");
+
+describe("global web desktop layout", () => {
+  it("keeps Auto Parts cover photos compact and the registration form readable", () => {
+    const register = read("pages/autoparts/Register.tsx");
+    assert.match(register, /max-w-\[1100px\]/);
+    assert.match(register, /max-h-\[220px\]/);
+    assert.match(register, /h-24 w-24/);
+    assert.doesNotMatch(register, /aspect-video w-full/);
+  });
+
+  it("centers module shells at the desktop container width", () => {
+    assert.match(read("components/services/ServicesShell.tsx"), /maxWidth: 1440/);
+    assert.match(read("components/autoparts/AutopartsShell.tsx"), /maxWidth: wide \? 1440 : 1100/);
+    assert.match(read("components/restaurant/RestaurantShell.tsx"), /maxWidth: 1440/);
+    assert.match(read("components/wholesale/WholesaleShell.tsx"), /maxWidth: 1600/);
+    assert.match(read("components/beauty/BeautyShell.tsx"), /maxWidth: 1440/);
+    assert.match(read("pages/Search.tsx"), /max-w-\[1440px\]/);
+  });
+
+  it("uses a denser home product grid on desktop without changing mobile columns", () => {
+    const css = read("index.css");
+    assert.match(css, /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+    assert.match(css, /repeat\(4, minmax\(0, 1fr\)\)/);
+    assert.match(css, /repeat\(6, minmax\(0, 1fr\)\)/);
+  });
+
+  it("keeps wholesale action buttons compact", () => {
+    assert.match(read("components/wholesale/wholesaleButtons.ts"), /h-10/);
+  });
+});

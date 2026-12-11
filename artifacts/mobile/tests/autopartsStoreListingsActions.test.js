@@ -21,6 +21,16 @@ test("store detail shows that store's listings and call, message, directions", (
   assert.match(api, /store\.status === "approved"/);
 });
 
+test("seller featured products persist and the featured catalog filters them", () => {
+  const routes = fs.readFileSync(
+    path.join(root, "../api-server/src/routes/wholesale.ts"),
+    "utf8",
+  );
+  assert.match(routes, /wholesale_featured/);
+  assert.match(routes, /featuredOnly/);
+  assert.match(routes, /featured: featuredIds\.has/);
+});
+
 test("map lists stores without GPS and uses the marketplace country", () => {
   const map = read("app/autoparts/map.tsx");
   assert.match(map, /useMarketplace/);

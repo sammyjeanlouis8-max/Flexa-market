@@ -5,7 +5,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -17,8 +17,13 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { NativePhotoField } from "@/components/media/NativePhotoField";
+import {
+  ensureFocusedInputVisible,
+  KeyboardAwareScrollViewCompat,
+} from "@/components/KeyboardAwareScrollViewCompat";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -34,12 +39,16 @@ import {
 import {
   createServicesBusiness,
   fetchServicesLaunch,
+  resolveServicesBusinessAddress,
+  searchServicesBusinessAddresses,
   updateMyServicesBusiness,
 } from "@/lib/servicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
 const DRAFT_KEY = "flexa_services_onboarding_draft_v2";
 const TOTAL_STEPS = 5;
+
+type AddressSuggestion = { id: string; label: string; country: string };
 
 type Draft = {
   step: number;
@@ -53,6 +62,8 @@ type Draft = {
   region: string;
   city: string;
   streetAddress: string;
+  latitude: number | null;
+  longitude: number | null;
   deliveryMethod: ServicesDeliveryMethod;
   remoteAvailable: boolean;
   terms: boolean;
@@ -71,10 +82,16 @@ function emptyDraft(country = "Haiti"): Draft {
     region: "",
     city: "",
     streetAddress: "",
+    latitude: null,
+    longitude: null,
     deliveryMethod: "at_customer",
     remoteAvailable: false,
     terms: false,
   };
+}
+
+function sameCountry(a: string, b: string) {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
 function domainFromCategories(slugs: string[]): "local" | "digital" | "both" {
@@ -98,12 +115,28 @@ export default function ServicesOnboardingScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollView>(null);
+  const contentRef = useRef<View>(null);
+  const nameRef = useRef<TextInput>(null);
+  const descriptionRef = useRef<TextInput>(null);
+  const categoryQueryRef = useRef<TextInput>(null);
+  const regionRef = useRef<TextInput>(null);
+  const cityRef = useRef<TextInput>(null);
+  const streetRef = useRef<TextInput>(null);
 
   const [draft, setDraft] = useState<Draft>(() => emptyDraft(user?.country || "Haiti"));
   const [draftReady, setDraftReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [subNote, setSubNote] = useState<string | null>(null);
+  const [addressSuggestions, setAddressSuggestions] = useState<AddressSuggestion[]>([]);
+  const [addressSuggestLoading, setAddressSuggestLoading] = useState(false);
+  const addressPickLock = useRef(false);
+
+  const focusField = useCallback((fieldRef: React.RefObject<TextInput | null>) => {
+    ensureFocusedInputVisible(scrollRef, contentRef, fieldRef);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -161,6 +194,57 @@ export default function ServicesOnboardingScreen() {
     setDraft((prev) => ({ ...prev, ...partial }));
     setError(null);
   }, []);
+
+  // Address typeahead — propose places as soon as the user types 3+ characters.
+  useEffect(() => {
+    if (draft.step !== 3 || addressPickLock.current) return;
+    const q = draft.streetAddress.trim();
+    const country = draft.country.trim();
+    if (!token || !country || q.length < 3) {
+      setAddressSuggestions([]);
+      setAddressSuggestLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setAddressSuggestLoading(true);
+    const timer = setTimeout(() => {
+      void searchServicesBusinessAddresses(q, country, { token, signal: controller.signal })
+        .then((rows) => {
+          setAddressSuggestions(
+            rows.filter((item) => sameCountry(item.country, country)).slice(0, 5),
+          );
+        })
+        .catch(() => setAddressSuggestions([]))
+        .finally(() => setAddressSuggestLoading(false));
+    }, 280);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [draft.step, draft.streetAddress, draft.country, token]);
+
+  async function applyAddressSuggestion(item: AddressSuggestion) {
+    if (!token) return;
+    addressPickLock.current = true;
+    setAddressSuggestions([]);
+    setAddressSuggestLoading(false);
+    try {
+      const details = await resolveServicesBusinessAddress(item.id, draft.country.trim(), { token });
+      patch({
+        streetAddress: details?.address || item.label,
+        city: details?.city || draft.city,
+        region: details?.region || draft.region,
+        latitude: details?.latitude ?? null,
+        longitude: details?.longitude ?? null,
+      });
+    } catch {
+      patch({ streetAddress: item.label });
+    } finally {
+      setTimeout(() => {
+        addressPickLock.current = false;
+      }, 400);
+    }
+  }
 
   const filteredLocal = useMemo(() => {
     const q = draft.categoryQuery.trim().toLowerCase();
@@ -251,6 +335,8 @@ export default function ServicesOnboardingScreen() {
           country: draft.country.trim(),
           region: draft.region.trim() || undefined,
           streetAddress: draft.streetAddress.trim() || undefined,
+          latitude: draft.latitude ?? undefined,
+          longitude: draft.longitude ?? undefined,
           logoUrl: draft.logoUrls[0] || undefined,
           categorySlugs: draft.categorySlugs,
           homeServiceAvailable: offersMobile,
@@ -320,12 +406,15 @@ export default function ServicesOnboardingScreen() {
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
+        keyboardVerticalOffset={Platform.OS === "ios" ? insets.top + 96 : 0}
       >
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
+        <KeyboardAwareScrollViewCompat
+          ref={scrollRef}
           contentContainerStyle={styles.scroll}
+          bottomOffset={40}
+          testID="services-onboarding-scroll"
         >
+          <View ref={contentRef} collapsable={false}>
           <Text style={styles.stepHeading}>{stepTitle}</Text>
           {subNote ? <Text style={styles.note}>{subNote}</Text> : null}
 
@@ -333,9 +422,11 @@ export default function ServicesOnboardingScreen() {
             <View>
               <Text style={styles.label}>{t("services_businessName")}</Text>
               <TextInput
+                ref={nameRef}
                 style={styles.input}
                 value={draft.name}
                 onChangeText={(name) => patch({ name })}
+                onFocus={() => focusField(nameRef)}
                 placeholder={t("services_businessName")}
                 placeholderTextColor={T.muted}
                 testID="services-onboarding-name"
@@ -376,12 +467,15 @@ export default function ServicesOnboardingScreen() {
 
               <Text style={styles.label}>{t("services_description")}</Text>
               <TextInput
+                ref={descriptionRef}
                 style={[styles.input, styles.multiline]}
                 value={draft.description}
                 onChangeText={(description) => patch({ description })}
+                onFocus={() => focusField(descriptionRef)}
                 multiline
                 placeholder={t("services_description")}
                 placeholderTextColor={T.muted}
+                testID="services-onboarding-description"
               />
             </View>
           ) : null}
@@ -389,9 +483,11 @@ export default function ServicesOnboardingScreen() {
           {draft.step === 2 ? (
             <View>
               <TextInput
+                ref={categoryQueryRef}
                 style={styles.input}
                 value={draft.categoryQuery}
                 onChangeText={(categoryQuery) => patch({ categoryQuery })}
+                onFocus={() => focusField(categoryQueryRef)}
                 placeholder={t("services_searchCategories") || "Search categories"}
                 placeholderTextColor={T.muted}
                 testID="services-onboarding-category-search"
@@ -449,28 +545,61 @@ export default function ServicesOnboardingScreen() {
               />
               <Text style={styles.label}>{t("services_region") || "State / department"}</Text>
               <TextInput
+                ref={regionRef}
                 style={styles.input}
                 value={draft.region}
                 onChangeText={(region) => patch({ region })}
+                onFocus={() => focusField(regionRef)}
                 placeholder={t("services_region") || "State / department"}
                 placeholderTextColor={T.muted}
               />
               <Text style={styles.label}>{t("services_city")}</Text>
               <TextInput
+                ref={cityRef}
                 style={styles.input}
                 value={draft.city}
                 onChangeText={(city) => patch({ city })}
+                onFocus={() => focusField(cityRef)}
                 placeholder={t("services_city")}
                 placeholderTextColor={T.muted}
               />
               <Text style={styles.label}>{t("services_address") || "Business address"}</Text>
               <TextInput
+                ref={streetRef}
                 style={styles.input}
                 value={draft.streetAddress}
-                onChangeText={(streetAddress) => patch({ streetAddress })}
+                onChangeText={(streetAddress) => {
+                  addressPickLock.current = false;
+                  patch({
+                    streetAddress,
+                    latitude: null,
+                    longitude: null,
+                  });
+                }}
+                onFocus={() => focusField(streetRef)}
                 placeholder={t("services_address") || "Business address (optional)"}
                 placeholderTextColor={T.muted}
+                autoCorrect={false}
+                testID="services-onboarding-address"
               />
+              {addressSuggestLoading ? (
+                <ActivityIndicator color={T.green} style={{ marginTop: 8 }} />
+              ) : null}
+              {addressSuggestions.length > 0 ? (
+                <View style={styles.suggestBox} testID="services-onboarding-address-suggestions">
+                  {addressSuggestions.map((item) => (
+                    <Pressable
+                      key={item.id}
+                      style={styles.suggestRow}
+                      onPress={() => void applyAddressSuggestion(item)}
+                      testID={`services-address-suggest-${item.id}`}
+                    >
+                      <Feather name="map-pin" size={14} color={T.green} />
+                      <Text style={styles.suggestText}>{item.label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
 
               <Text style={styles.label}>{t("services_deliveryMethod") || "Service delivery"}</Text>
               <View style={styles.wrap}>
@@ -599,14 +728,15 @@ export default function ServicesOnboardingScreen() {
               </Pressable>
             )}
           </View>
-        </ScrollView>
+          </View>
+        </KeyboardAwareScrollViewCompat>
       </KeyboardAvoidingView>
     </ServicesShell>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { paddingBottom: 40 },
+  scroll: { paddingBottom: 120, flexGrow: 1 },
   stepHeading: {
     fontSize: 16,
     fontWeight: "800",
@@ -643,6 +773,25 @@ const styles = StyleSheet.create({
   },
   multiline: { minHeight: 90, textAlignVertical: "top" },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  suggestBox: {
+    marginTop: 8,
+    backgroundColor: T.white,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    overflow: "hidden",
+  },
+  suggestRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    minHeight: 44,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: T.line,
+  },
+  suggestText: { flex: 1, color: T.ink, fontSize: 13, fontWeight: "600" },
   chip: {
     flexDirection: "row",
     alignItems: "center",

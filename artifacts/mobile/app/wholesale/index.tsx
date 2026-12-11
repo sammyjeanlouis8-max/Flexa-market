@@ -53,7 +53,7 @@ export default function WholesaleCatalogScreen() {
     ? ""
     : (browse.country || user?.country || country || "Haiti");
   const { width } = useWindowDimensions();
-  const columns = 4;
+  const columns = width >= 900 ? 4 : 3;
   const cardWidth = Math.floor((width - 16 - GAP * (columns - 1)) / columns);
   const request = useRef(0);
   const load = useCallback(

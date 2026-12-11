@@ -25,7 +25,8 @@ export function WholesaleProductList({
 }) {
   const cardWidth = useMemo(() => {
     const w = Dimensions.get("window").width;
-    return Math.floor((w - 16 - GAP * 3) / 4);
+    const columns = w >= 900 ? 4 : 3;
+    return Math.floor((w - 16 - GAP * (columns - 1)) / columns);
   }, []);
 
   if (loading) return <ActivityIndicator color={T.accent} style={{ marginTop: 16 }} />;

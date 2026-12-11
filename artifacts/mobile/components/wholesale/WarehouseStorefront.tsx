@@ -64,7 +64,7 @@ export function WarehouseStorefront({
   error,
 }: StorefrontProps) {
   const { width } = useWindowDimensions();
-  const columns = width >= 1100 ? 5 : 4;
+  const columns = width >= 900 ? 4 : 3;
   const [q, setQ] = useState("");
   const [category, setCategory] = useState<string>("all");
 

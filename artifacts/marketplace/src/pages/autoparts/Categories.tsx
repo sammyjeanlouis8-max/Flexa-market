@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
+import { useAuth } from "@/contexts/auth";
+import { useShoppingLocation } from "@/contexts/shopping-location";
 import { AutopartsPageGate } from "@/components/autoparts/AutopartsPageGate";
 import { AutopartsEmpty, AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import {
@@ -15,6 +17,9 @@ import "@/components/autoparts/autoparts-desktop.css";
 
 export default function AutopartsCategoriesPage() {
   const { t, i18n } = useTranslation();
+  const { user } = useAuth();
+  const { country: shopCountry } = useShoppingLocation();
+  const browseCountry = user?.country || shopCountry || undefined;
   const search = useSearch();
   const params = useMemo(() => new URLSearchParams(search), [search]);
   const q = params.get("q") || "";
@@ -41,9 +46,10 @@ export default function AutopartsCategoriesPage() {
             vehicleMake: make || undefined,
             vehicleModel: model || undefined,
             vehicleYear: year ? Number(year) : undefined,
+            country: browseCountry,
             limit: 48,
           }).catch(() => ({ listings: [] as AutopartsListing[] }))
-        : fetchAutopartsSearch({ limit: 24 }).catch(() => ({ listings: [] as AutopartsListing[] })),
+        : fetchAutopartsSearch({ country: browseCountry, limit: 24 }).catch(() => ({ listings: [] as AutopartsListing[] })),
     ])
       .then(([cats, searchRes]) => {
         if (cancelled) return;
@@ -63,7 +69,7 @@ export default function AutopartsCategoriesPage() {
     return () => {
       cancelled = true;
     };
-  }, [q, c, make, model, year]);
+  }, [q, c, make, model, year, browseCountry]);
 
   const lang = (i18n.language || "en").slice(0, 2).toLowerCase();
   const tiles =

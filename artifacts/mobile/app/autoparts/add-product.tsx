@@ -366,22 +366,31 @@ export default function AutopartsAddProductScreen() {
       const make = form.vehicleMake.trim();
       const model = form.vehicleModel.trim();
       if (make && model) {
-        await createAutopartsListingFitment(
-          listing.id,
-          {
-            make,
-            model,
-            yearFrom: form.vehicleYearFrom ? Number(form.vehicleYearFrom) : null,
-            yearTo: form.vehicleYearTo
-              ? Number(form.vehicleYearTo)
-              : form.vehicleYearFrom
-                ? Number(form.vehicleYearFrom)
-                : null,
-            engine: form.vehicleEngine.trim() || null,
-            status: "verified",
-          },
-          { token },
-        ).catch(() => undefined);
+        try {
+          await createAutopartsListingFitment(
+            listing.id,
+            {
+              make,
+              model,
+              yearFrom: form.vehicleYearFrom ? Number(form.vehicleYearFrom) : null,
+              yearTo: form.vehicleYearTo
+                ? Number(form.vehicleYearTo)
+                : form.vehicleYearFrom
+                  ? Number(form.vehicleYearFrom)
+                  : null,
+              engine: form.vehicleEngine.trim() || null,
+              status: "verified",
+            },
+            { token },
+          );
+        } catch (fitmentError: any) {
+          setError(
+            fitmentError?.message ||
+              t("autoparts_fitmentSaveFailed") ||
+              "Product published, but vehicle fitment could not be saved.",
+          );
+          return;
+        }
       }
       await AsyncStorage.removeItem(DRAFT_KEY).catch(() => undefined);
       router.replace(`/autoparts/product/${listing.id}` as any);

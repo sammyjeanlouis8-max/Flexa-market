@@ -251,7 +251,11 @@ export async function fetchAutopartsSearch(
     headers: headers(opts.token),
     signal: opts.signal,
   });
-  return parseJson<{ listings: AutopartsListing[]; stores?: AutopartsStore[] }>(res, "Search failed");
+  const data = await parseJson<{ listings?: any[]; stores?: AutopartsStore[] }>(res, "Search failed");
+  return {
+    listings: (data.listings ?? []).map(normalizeListing),
+    stores: data.stores,
+  };
 }
 
 export async function registerAutopartsStore(body: Record<string, unknown>, opts: AuthOpts = {}) {
@@ -719,6 +723,33 @@ export async function fetchAutopartsRequests(opts: AuthOpts = {}) {
   return data.requests ?? [];
 }
 
+export async function fetchOpenAutopartsRequests(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/part-requests`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ requests?: AutopartsPartRequest[] }>(
+    res,
+    "Failed to load open requests",
+  );
+  return data.requests ?? [];
+}
+
+export async function createAutopartsOffer(
+  requestId: number,
+  body: { price: number; currency?: string; message?: string; listingId?: number },
+  opts: AuthOpts = {},
+) {
+  const res = await fetch(`${getApiBase()}/autoparts/part-requests/${requestId}/offers`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ offer: AutopartsPartOffer }>(res, "Could not send offer");
+  return data.offer;
+}
+
 export async function createAutopartsRequest(body: Record<string, unknown>, opts: AuthOpts = {}) {
   const res = await fetch(`${getApiBase()}/autoparts/part-requests`, {
     method: "POST",
@@ -879,6 +910,15 @@ export async function verifyAutopartsOrderPayment(id: number, opts: AuthOpts = {
     res,
     "Could not verify payment",
   );
+}
+
+export async function fetchStoreAutopartsOrders(opts: AuthOpts = {}) {
+  const res = await fetch(`${getApiBase()}/autoparts/orders/store`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ orders?: AutopartsOrder[] }>(res, "Failed to load store orders");
+  return data.orders ?? [];
 }
 
 export async function fetchMyAutopartsOrders(opts: AuthOpts = {}) {

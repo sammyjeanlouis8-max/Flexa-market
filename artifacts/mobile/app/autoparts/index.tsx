@@ -414,10 +414,41 @@ export default function AutopartsHubScreen() {
           </View>
 
           {fitmentEmpty ? (
-            <Text style={styles.fitmentNote}>
-              {t("autoparts_fitmentEmpty") ||
-                "Verified vehicle fitment data is not available yet. Compatible parts appear when sellers publish verified records."}
-            </Text>
+            <View>
+              <Text style={styles.fitmentNote}>
+                {t("autoparts_fitmentEmpty") ||
+                  "Verified vehicle fitment data is not available yet. Compatible parts appear when sellers publish verified records."}
+              </Text>
+              <TextInput
+                style={styles.vehicleInput}
+                value={make}
+                onChangeText={(value) => {
+                  setMake(value);
+                  setModel("");
+                  setYear("");
+                }}
+                placeholder={t("autoparts_make") || "Make"}
+                placeholderTextColor={T.muted}
+                testID="autoparts-vehicle-make"
+              />
+              <TextInput
+                style={styles.vehicleInput}
+                value={model}
+                onChangeText={setModel}
+                placeholder={t("autoparts_model") || "Model"}
+                placeholderTextColor={T.muted}
+                testID="autoparts-vehicle-model"
+              />
+              <TextInput
+                style={styles.vehicleInput}
+                value={year}
+                onChangeText={setYear}
+                placeholder={t("autoparts_year") || "Year"}
+                placeholderTextColor={T.muted}
+                keyboardType="number-pad"
+                testID="autoparts-vehicle-year"
+              />
+            </View>
           ) : null}
 
           <View style={styles.selectorRow}>
@@ -771,6 +802,16 @@ const styles = StyleSheet.create({
   vehicleSub: { fontSize: 12, color: T.muted, marginTop: 4 },
   vehicleImg: { width: 72, height: 48, borderRadius: 10 },
   fitmentNote: { fontSize: 11, color: T.muted, marginBottom: 10, lineHeight: 15 },
+  vehicleInput: {
+    borderWidth: 1,
+    borderColor: T.border,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginBottom: 8,
+    color: T.ink,
+    backgroundColor: T.white,
+  },
   selectorRow: { flexDirection: "row", gap: 8, marginBottom: 10 },
   selector: {
     flex: 1,

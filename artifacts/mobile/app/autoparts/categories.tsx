@@ -11,6 +11,7 @@ import {
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import {
   fetchAutopartsCategories,
   fetchAutopartsSearch,
@@ -35,7 +36,9 @@ function localizedName(cat: AutopartsCategory | undefined, slug: string, lang: s
 
 export default function AutopartsCategoriesScreen() {
   const { t, lang } = useLanguage();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const { country: marketCountry } = useMarketplace();
+  const browseCountry = String(user?.country || marketCountry || "").trim();
   const router = useRouter();
   const params = useLocalSearchParams<{
     q?: string;
@@ -75,6 +78,7 @@ export default function AutopartsCategoriesScreen() {
             vehicleMake: params.vehicleMake,
             vehicleModel: params.vehicleModel,
             vehicleYear: params.vehicleYear,
+            country: browseCountry || undefined,
             limit: 40,
           },
           { token },
@@ -113,6 +117,7 @@ export default function AutopartsCategoriesScreen() {
     params.vehicleYear,
     hasQuery,
     token,
+    browseCountry,
   ]);
 
   const tiles = useMemo(() => {
@@ -190,6 +195,7 @@ export default function AutopartsCategoriesScreen() {
                       vehicleMake: params.vehicleMake,
                       vehicleModel: params.vehicleModel,
                       vehicleYear: params.vehicleYear,
+                      country: browseCountry || undefined,
                       limit: 40,
                     },
                     { token },

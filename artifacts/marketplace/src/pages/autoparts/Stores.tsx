@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
 import { BadgeCheck, MapPin, Star } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
+import { useShoppingLocation } from "@/contexts/shopping-location";
 import { AutopartsPageGate } from "@/components/autoparts/AutopartsPageGate";
 import { AutopartsEmpty, AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { fetchAutopartsStores, type AutopartsStore } from "@/lib/autopartsApi";
@@ -10,6 +11,8 @@ import { fetchAutopartsStores, type AutopartsStore } from "@/lib/autopartsApi";
 export default function AutopartsStoresPage() {
   const { t } = useTranslation();
   const { user } = useAuth();
+  const { country: shopCountry } = useShoppingLocation();
+  const browseCountry = user?.country || shopCountry || undefined;
   const [stores, setStores] = useState<AutopartsStore[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -17,7 +20,7 @@ export default function AutopartsStoresPage() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    fetchAutopartsStores({ country: user?.country || undefined, limit: 40 })
+    fetchAutopartsStores({ country: browseCountry, limit: 40 })
       .then((res) => {
         if (cancelled) return;
         setStores(res.stores);
@@ -35,7 +38,7 @@ export default function AutopartsStoresPage() {
     return () => {
       cancelled = true;
     };
-  }, [user?.country]);
+  }, [browseCountry]);
 
   return (
     <AutopartsPageGate>

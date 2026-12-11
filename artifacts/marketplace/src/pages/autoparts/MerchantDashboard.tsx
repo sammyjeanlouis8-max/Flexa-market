@@ -151,6 +151,16 @@ export default function AutopartsMerchantDashboardPage() {
                 label={t("autoparts.reviews", { defaultValue: "Reviews" })}
               />
               <ActionTile
+                href="/autoparts/orders?scope=store"
+                icon={Package}
+                label={t("autoparts.storeOrders", { defaultValue: "Store orders" })}
+              />
+              <ActionTile
+                href="/autoparts/merchant/requests"
+                icon={Package}
+                label={t("autoparts.partsRequests", { defaultValue: "Parts requests" })}
+              />
+              <ActionTile
                 href="/autoparts/register/status"
                 icon={Settings}
                 label={t("autoparts.viewStatus", { defaultValue: "Voir le statut" })}

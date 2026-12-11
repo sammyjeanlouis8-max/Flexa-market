@@ -5,8 +5,7 @@ import { BadgeCheck, MapPin, Phone, Star } from "lucide-react";
 import { AutopartsPageGate } from "@/components/autoparts/AutopartsPageGate";
 import { AutopartsEmpty, AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import {
-  fetchAutopartsListings,
-  fetchAutopartsStore,
+  fetchAutopartsStoreDetail,
   formatAutopartsPrice,
   type AutopartsListing,
   type AutopartsStore,
@@ -25,14 +24,11 @@ export default function AutopartsStoreDetailPage() {
     if (!id) return;
     let cancelled = false;
     setLoading(true);
-    Promise.all([
-      fetchAutopartsStore(id),
-      fetchAutopartsListings({ storeId: Number(id), limit: 40 }).catch(() => []),
-    ])
-      .then(([s, items]) => {
+    fetchAutopartsStoreDetail(id)
+      .then((detail) => {
         if (cancelled) return;
-        setStore(s);
-        setListings(items);
+        setStore(detail.store);
+        setListings(detail.listings);
         setError(null);
       })
       .catch((e: Error) => {

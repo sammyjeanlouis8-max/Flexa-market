@@ -1147,6 +1147,18 @@ export async function createDispute(
   if (!res.ok) throw new Error(data.error || "Could not open dispute");
 }
 
+const NOTIFICATION_READ_KEY = "flexa_wholesale_notification_reads_v1";
+
+async function readNotificationReads(): Promise<number[]> {
+  try {
+    const raw = await AsyncStorage.getItem(NOTIFICATION_READ_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.map(Number).filter((id) => Number.isFinite(id)) : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchWholesaleNotifications(
   opts: AuthOpts & { limit?: number; offset?: number },
 ): Promise<{
@@ -1170,8 +1182,12 @@ export async function fetchWholesaleNotifications(
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || "Failed to load notifications");
+  const readIds = new Set(await readNotificationReads());
+  const notifications = (data.notifications ?? []).map((item: { id: number; readAt: string | null }) =>
+    readIds.has(item.id) ? { ...item, readAt: item.readAt || new Date().toISOString() } : item,
+  );
   return {
-    notifications: data.notifications ?? [],
+    notifications,
     pagination: data.pagination ?? { limit: 20, offset: 0, total: 0, hasMore: false },
   };
 }
@@ -1187,6 +1203,16 @@ export async function markWholesaleNotificationsRead(
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || "Could not mark read");
+  if (opts.ids?.length) {
+    const current = new Set(await readNotificationReads());
+    for (const id of opts.ids) current.add(id);
+    await AsyncStorage.setItem(NOTIFICATION_READ_KEY, JSON.stringify([...current]));
+    return;
+  }
+  const page = await fetchWholesaleNotifications({ token: opts.token, limit: 50 });
+  const current = new Set(await readNotificationReads());
+  for (const item of page.notifications) current.add(item.id);
+  await AsyncStorage.setItem(NOTIFICATION_READ_KEY, JSON.stringify([...current]));
 }
 
 export async function fetchInquiry(

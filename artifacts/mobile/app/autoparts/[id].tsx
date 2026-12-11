@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,9 +15,9 @@ import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
-  fetchAutopartsListings,
-  fetchAutopartsStore,
+  fetchAutopartsStoreDetail,
   formatAutopartsMoney,
+  startAutopartsChat,
   type AutopartsListing,
   type AutopartsStore,
 } from "@/lib/autopartsApi";
@@ -35,13 +36,10 @@ export default function AutopartsStoreDetailScreen() {
 
   useEffect(() => {
     if (!id) return;
-    Promise.all([
-      fetchAutopartsStore(id, { token }),
-      fetchAutopartsListings({ storeId: Number(id), limit: 40 }, { token }).catch(() => []),
-    ])
-      .then(([s, items]) => {
-        setStore(s);
-        setListings(items);
+    fetchAutopartsStoreDetail(id, { token })
+      .then((detail) => {
+        setStore(detail.store);
+        setListings(detail.listings);
         setError(null);
       })
       .catch((e) => {
@@ -100,6 +98,70 @@ export default function AutopartsStoreDetailScreen() {
           ) : null}
 
           {store.description ? <Text style={styles.body}>{store.description}</Text> : null}
+
+          <View style={styles.safetyRow}>
+            {store.phone ? (
+              <Pressable
+                testID="autoparts-store-call"
+                style={styles.safetyBtn}
+                onPress={() => void Linking.openURL(`tel:${store.phone}`)}
+              >
+                <Text style={styles.safetyText}>{t("autoparts_call") || "Call"}</Text>
+              </Pressable>
+            ) : null}
+            {store.ownerId && user?.id !== store.ownerId ? (
+              <Pressable
+                testID="autoparts-store-message"
+                style={styles.safetyBtn}
+                onPress={() => {
+                  if (!token) {
+                    router.push("/auth/login" as any);
+                    return;
+                  }
+                  const listing = listings[0];
+                  if (!listing) {
+                    Alert.alert(
+                      t("autoparts_message") || "Message",
+                      t("autoparts_emptyProductsBody") || "No products yet.",
+                    );
+                    return;
+                  }
+                  void startAutopartsChat(
+                    { listingId: listing.id, sellerId: store.ownerId },
+                    { token },
+                  )
+                    .then((conv) => router.push(`/chat/${conv.id}` as any))
+                    .catch((e: unknown) =>
+                      Alert.alert(
+                        t("autoparts_chatFailed") || "Could not start chat",
+                        e instanceof Error ? e.message : "Try again",
+                      ),
+                    );
+                }}
+              >
+                <Text style={styles.safetyText}>{t("autoparts_message") || "Message"}</Text>
+              </Pressable>
+            ) : null}
+            {store.latitude != null || store.streetAddress || store.address || store.city ? (
+              <Pressable
+                testID="autoparts-store-directions"
+                style={styles.safetyBtn}
+                onPress={() => {
+                  const query =
+                    store.latitude != null && store.longitude != null
+                      ? `${store.latitude},${store.longitude}`
+                      : [store.streetAddress || store.address, store.city, store.country]
+                          .filter(Boolean)
+                          .join(", ");
+                  void Linking.openURL(
+                    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`,
+                  );
+                }}
+              >
+                <Text style={styles.safetyText}>{t("autoparts_directions") || "Directions"}</Text>
+              </Pressable>
+            ) : null}
+          </View>
 
           {store.ownerId && user?.id !== store.ownerId ? (
             <View style={styles.safetyRow}>

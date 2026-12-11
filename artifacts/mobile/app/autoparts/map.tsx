@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text } from "react-native";
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { fetchAutopartsStores, type AutopartsStore } from "@/lib/autopartsApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
@@ -10,15 +11,16 @@ import { autopartsTheme as T } from "@/lib/autopartsTheme";
 export default function AutopartsMapScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
+  const { country } = useMarketplace();
   const router = useRouter();
   const [rows, setRows] = useState<AutopartsStore[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchAutopartsStores({ country: user?.country || undefined, limit: 48 }, { token })
+    fetchAutopartsStores({ country: user?.country || country || undefined, limit: 48 }, { token })
       .then((list) => {
-        setRows(list.filter((s) => s.latitude != null && s.longitude != null));
+        setRows(list);
         setError(null);
       })
       .catch((e) => {
@@ -26,7 +28,7 @@ export default function AutopartsMapScreen() {
         setError(e?.message || "Error");
       })
       .finally(() => setLoading(false));
-  }, [token, user?.country]);
+  }, [token, user?.country, country]);
 
   return (
     <AutopartsShell title={t("autoparts_map") || "Map"}>
@@ -48,7 +50,9 @@ export default function AutopartsMapScreen() {
           >
             <Text style={styles.title}>{s.name}</Text>
             <Text style={styles.meta}>
-              {s.city} · {Number(s.latitude).toFixed(4)}, {Number(s.longitude).toFixed(4)}
+              {s.latitude != null && s.longitude != null
+                ? `${s.city} · ${Number(s.latitude).toFixed(4)}, ${Number(s.longitude).toFixed(4)}`
+                : `${s.city} · ${t("autoparts_noMapLocation") || "No map location"}`}
             </Text>
           </Pressable>
         ))

@@ -219,12 +219,24 @@ export async function fetchAutopartsStores(
 }
 
 export async function fetchAutopartsStore(id: number | string, opts: AuthOpts = {}) {
+  const detail = await fetchAutopartsStoreDetail(id, opts);
+  return detail.store;
+}
+
+export async function fetchAutopartsStoreDetail(id: number | string, opts: AuthOpts = {}) {
   const res = await fetch(`${getApiBase()}/autoparts/stores/${id}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
-  const data = await parseJson<{ store?: AutopartsStore } | AutopartsStore>(res, "Failed to load store");
-  return (data as { store?: AutopartsStore }).store ?? (data as AutopartsStore);
+  const data = await parseJson<{ store?: AutopartsStore; listings?: AutopartsListing[] } | AutopartsStore>(
+    res,
+    "Failed to load store",
+  );
+  const store = (data as { store?: AutopartsStore }).store ?? (data as AutopartsStore);
+  const listings = Array.isArray((data as { listings?: AutopartsListing[] }).listings)
+    ? (data as { listings: AutopartsListing[] }).listings.map(normalizeListing)
+    : [];
+  return { store, listings };
 }
 
 export async function fetchAutopartsSearch(
@@ -959,7 +971,7 @@ export async function fetchAutopartsFavorites(opts: AuthOpts = {}) {
     signal: opts.signal,
   });
   const data = await parseJson<{ stores?: AutopartsStore[] }>(res, "Failed to load favorites");
-  return data.stores ?? [];
+  return (data.stores ?? []).filter((store) => !store.status || store.status === "approved");
 }
 
 export async function addAutopartsFavoriteStore(id: number, opts: AuthOpts = {}) {

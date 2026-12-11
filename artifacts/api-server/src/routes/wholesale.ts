@@ -1849,7 +1849,8 @@ router.patch("/wholesale/inventory/:id", requireWholesaleAuthAccess, async (req,
     .where(eq(wholesaleInventoryTable.id, id))
     .limit(1);
 
-  if (!row || row.warehouse.sellerId !== userId) {
+  const managedSellerIds = await wholesaleManagedSellerIds(userId);
+  if (!row || !managedSellerIds.includes(row.warehouse.sellerId)) {
     res.status(404).json({ error: "Inventory row not found" });
     return;
   }
@@ -3111,8 +3112,21 @@ router.get("/wholesale/admin/flags", requireWholesaleAuthAccess, async (req, res
     res.status(403).json({ error: "Admin only" });
     return;
   }
-  // Honest empty until a product flag queue is wired — do not invent demo cards.
-  res.json({ products: [], note: "No wholesale flag queue yet — use depot verification and product archive." });
+  const rows = await db
+    .select()
+    .from(wholesaleProductsTable)
+    .where(eq(wholesaleProductsTable.status, "active"))
+    .limit(200);
+  const products = rows
+    .filter((product) => !(product.images ?? []).length || !product.warehouseId)
+    .map((product) => ({
+      id: product.id,
+      title: product.title,
+      images: product.images ?? [],
+      warehouseId: product.warehouseId,
+      status: product.status,
+    }));
+  res.json({ products });
 });
 
 router.get("/wholesale/admin/reports", requireWholesaleAuthAccess, async (req, res): Promise<void> => {

@@ -49,26 +49,25 @@ export function BeautyCategoryCard({
     <Link
       href={href}
       className={cn(
-        "group relative block overflow-hidden rounded-2xl bg-[hsl(350,25%,94%)] shadow-[0_6px_16px_rgba(40,20,30,0.08)]",
+        "group block overflow-hidden rounded-2xl border border-[hsl(350,20%,90%)] bg-white shadow-[0_4px_14px_rgba(40,20,30,0.06)]",
         className,
       )}
       data-testid={`beauty-category-${href.replace(/\W+/g, "-")}`}
     >
-      <div className="relative aspect-[5/4] w-full overflow-hidden">
+      <div className="relative h-[120px] w-full overflow-hidden md:h-[150px] lg:h-[200px]">
         <img
           src={photo}
           alt=""
           className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
+          style={{ objectFit: "cover" }}
           loading="lazy"
         />
-        {/* Soft bottom fade only — no heavy dark overlay */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/25 to-transparent" />
-        <div className="absolute inset-x-0 bottom-2.5 flex justify-center px-2">
-          <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[hsl(350,45%,28%)] shadow-sm backdrop-blur-sm sm:text-xs">
-            <Icon className="h-3 w-3 shrink-0 text-[hsl(350,45%,38%)]" aria-hidden />
-            <span className="truncate">{t(labelKey, { defaultValue: fallback })}</span>
-          </span>
-        </div>
+      </div>
+      <div className="flex items-center gap-2 px-3 py-2.5">
+        <Icon className="h-3.5 w-3.5 shrink-0 text-[hsl(350,45%,38%)]" aria-hidden />
+        <span className="truncate text-[13px] font-semibold tracking-tight text-[hsl(350,18%,16%)] lg:text-[15px]">
+          {t(labelKey, { defaultValue: fallback })}
+        </span>
       </div>
     </Link>
   );

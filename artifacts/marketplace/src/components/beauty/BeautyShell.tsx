@@ -98,7 +98,10 @@ export function BeautyShell({
       data-testid="beauty-shell"
     >
       <header className="sticky top-0 z-30 border-b border-[var(--beauty-charcoal)]/20 bg-[var(--beauty-charcoal)] text-white">
-        <div className="mx-auto flex max-w-5xl items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4">
+        <div
+          className="mx-auto flex w-full items-center gap-2 px-3 py-2 sm:gap-3 sm:px-5"
+          style={{ maxWidth: 1440 }}
+        >
           {!atHome && (
             <Link
               href="/beauty"
@@ -109,11 +112,11 @@ export function BeautyShell({
             </Link>
           )}
           <Link href="/beauty" className="flex min-w-0 flex-1 items-center gap-2.5">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[var(--beauty-rose)] shadow-sm">
-              <Scissors className="h-5 w-5" />
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[var(--beauty-rose)] shadow-sm">
+              <Scissors className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <h1 className="truncate text-[19px] font-extrabold leading-tight tracking-tight sm:text-[21px]">
+              <h1 className="truncate text-[17px] font-extrabold leading-tight tracking-tight sm:text-[18px]">
                 {brand}
               </h1>
               <p className="truncate text-[11px] font-medium text-white/70">
@@ -132,7 +135,11 @@ export function BeautyShell({
           {actions}
         </div>
 
-        <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-3 pb-2 sm:px-4" aria-label="Séduire Beauty">
+        <nav
+          className="mx-auto flex w-full gap-1 overflow-x-auto px-3 pb-1.5 sm:px-5"
+          style={{ maxWidth: 1440 }}
+          aria-label="Séduire Beauty"
+        >
           {TABS.map((tab) => {
             const active = tab.match(location);
             const Icon = tab.icon;
@@ -141,7 +148,7 @@ export function BeautyShell({
                 key={tab.href}
                 href={tab.href}
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors",
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-semibold transition-colors",
                   active ? "bg-white text-[var(--beauty-charcoal)]" : "text-white/80 hover:bg-white/10",
                 )}
               >
@@ -153,7 +160,7 @@ export function BeautyShell({
         </nav>
       </header>
 
-      <main className="mx-auto max-w-5xl px-3 py-4 pb-24 sm:px-4 sm:py-5">
+      <main className="mx-auto w-full px-3 py-4 pb-24 sm:px-5 sm:py-5" style={{ maxWidth: 1440 }}>
         {(title || subtitle) && (
           <div className="mb-4">
             {title && (

@@ -7472,6 +7472,8 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
         ADD COLUMN IF NOT EXISTS rejected_by INTEGER;
       CREATE INDEX IF NOT EXISTS wholesale_products_review_status_idx
         ON wholesale_products(review_status);
+      ALTER TABLE wholesale_products
+        ADD COLUMN IF NOT EXISTS videos text[] NOT NULL DEFAULT '{}';
     `));
     applied += 1;
     logger.info("Migration: module 16-minute publication auto-review columns");

@@ -5,9 +5,11 @@
 import { Feather } from "@expo/vector-icons";
 import { usePathname, useRouter } from "expo-router";
 import React, { type ReactNode, useMemo } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "@/context/LanguageContext";
+import { WHOLESALE_UI } from "@/lib/wholesaleHomeLayout";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 type Tab = {
@@ -141,9 +143,11 @@ export function WholesaleShell({
   onBackPress?: () => boolean | void;
 }) {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const router = useRouter();
   const pathname = usePathname();
   const { t } = useLanguage();
+  const showSubtitle = width >= 430;
   const tabs = useMemo(() => TABS, []);
   const onSellerOrAdmin =
     pathname.startsWith("/wholesale/seller") || pathname.startsWith("/wholesale/admin");
@@ -196,7 +200,8 @@ export function WholesaleShell({
   );
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]} testID="wholesale-native-shell">
+    <View style={[styles.root, { paddingTop: insets.top, backgroundColor: T.forest }]} testID="wholesale-native-shell">
+      <StatusBar style="light" />
       <View style={styles.header}>
         <View style={styles.headerRow}>
           {backVisible ? (
@@ -223,9 +228,11 @@ export function WholesaleShell({
               <Text style={styles.brand} numberOfLines={1}>
                 {t("wholesale_brand") || "Flexa Wholesale"}
               </Text>
-              <Text style={styles.brandLine} numberOfLines={1}>
-                {t("wholesale_brandSubtitle") || "Wholesale · Manufacturers · MOQ"}
-              </Text>
+              {showSubtitle ? (
+                <Text style={styles.brandLine} numberOfLines={1}>
+                  {t("wholesale_brandSubtitle") || "Wholesale · Suppliers"}
+                </Text>
+              ) : null}
             </View>
           </Pressable>
           <Pressable
@@ -246,14 +253,14 @@ export function WholesaleShell({
             >
               <Feather name="plus" size={14} color={T.forest} />
               <Text style={styles.sellBtnText} numberOfLines={1}>
-                {t("wholesale_sellWholesale") || "Sell Wholesale"}
+                {t("wholesale.home.add") || t("wholesale_addProduct") || "Add"}
               </Text>
             </Pressable>
           ) : null}
           {headerRight}
         </View>
       </View>
-      {body}
+      <View style={styles.bodyWrap}>{body}</View>
       <View
         style={[styles.bottomNav, { paddingBottom: Math.max(insets.bottom, 8) }]}
         testID="wholesale-bottom-nav"
@@ -280,7 +287,7 @@ export function WholesaleShell({
               accessibilityState={{ selected: on }}
             >
               <View style={[styles.tabIconWrap, on && styles.tabIconWrapOn]}>
-                <Feather name={tab.icon} size={17} color={on ? T.white : T.muted} />
+                <Feather name={tab.icon} size={22} color={on ? T.white : T.muted} />
               </View>
               <Text style={[styles.tabLabel, on && styles.tabLabelOn]} numberOfLines={1}>
                 {t(tab.labelKey) || tab.fallback}
@@ -297,15 +304,15 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: T.mintSoft },
   header: {
     backgroundColor: T.forest,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "rgba(255,255,255,0.12)",
+    minHeight: WHOLESALE_UI.headerHeight,
+    justifyContent: "center",
   },
   headerRow: {
+    minHeight: WHOLESALE_UI.headerHeight,
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    gap: 8,
   },
   iconBtn: {
     width: 36,
@@ -315,7 +322,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  brandBlock: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
+  brandBlock: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 },
   brandTextCol: { flex: 1, minWidth: 0 },
   brandIcon: {
     width: 36,
@@ -331,10 +338,11 @@ const styles = StyleSheet.create({
   marketBtn: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     gap: 4,
     backgroundColor: T.white,
     paddingHorizontal: 10,
-    height: 36,
+    minHeight: 44,
     borderRadius: 10,
     flexShrink: 0,
   },
@@ -342,15 +350,16 @@ const styles = StyleSheet.create({
   sellBtn: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     gap: 3,
     backgroundColor: T.white,
     paddingHorizontal: 10,
-    height: 36,
+    minHeight: 44,
     borderRadius: 10,
     flexShrink: 0,
-    maxWidth: 128,
   },
   sellBtnText: { color: T.forest, fontSize: 11, fontWeight: "800" },
+  bodyWrap: { flex: 1, backgroundColor: T.mintSoft },
   body: { flex: 1 },
   bodyContent: { padding: 14, paddingBottom: 28 },
   pageHead: { marginBottom: 12 },
@@ -370,6 +379,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 2,
     paddingVertical: 4,
+    minHeight: WHOLESALE_UI.touchTargetMin,
   },
   tabOn: {},
   tabIconWrap: {
@@ -380,6 +390,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   tabIconWrapOn: { backgroundColor: T.forest },
-  tabLabel: { color: T.muted, fontSize: 9, fontWeight: "700" },
+  tabLabel: { color: T.muted, fontSize: 11, fontWeight: "700" },
   tabLabelOn: { color: T.forest },
 });

@@ -245,6 +245,21 @@ export function buildHomepageBanners(
   return result.slice(0, 10);
 }
 
+const BROKEN_HERO_IMAGES: Record<string, string> = {
+  "photo-1556911220-bff31c812dce":
+    "https://images.unsplash.com/photo-1556910103-1c02745aae4d?auto=format&fit=crop&w=1600&h=900&q=80",
+  "photo-1556742049-0cfed4f7a7d8":
+    "https://images.unsplash.com/photo-1556740738-b6a63e27c4df?auto=format&fit=crop&w=1600&h=900&q=80",
+  "photo-1556741533-f6acd64748f4":
+    "https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1600&h=900&q=80",
+};
+
+/** Replace hero image URLs that no longer load. */
+export function repairHeroImageUrl(url: string): string {
+  const match = Object.entries(BROKEN_HERO_IMAGES).find(([id]) => url.includes(id));
+  return match ? match[1] : url;
+}
+
 /** Official Flexa Market fallback creatives when DB has none for a country. */
 export function getOfficialFallbackBanners(
   countryCode: string,
@@ -283,7 +298,7 @@ export function getOfficialFallbackBanners(
       id: "official-home",
       source: "official",
       imageUrl:
-        "https://images.unsplash.com/photo-1556911220-bff31c812dce?auto=format&fit=crop&w=1600&h=900&q=80",
+        "https://images.unsplash.com/photo-1556910103-1c02745aae4d?auto=format&fit=crop&w=1600&h=900&q=80",
       title: t("home.heroHomeTitle", { defaultValue: "Home & Kitchen" }),
       subtitle: t("home.heroHomeSubtitle", { defaultValue: "Everyday Essentials" }),
       description: t("home.heroHomeBody", {
@@ -309,7 +324,7 @@ export function getOfficialFallbackBanners(
       id: "official-sell",
       source: "official",
       imageUrl:
-        "https://images.unsplash.com/photo-1556742049-0cfed4f7a7d8?auto=format&fit=crop&w=1600&h=900&q=80",
+        "https://images.unsplash.com/photo-1556740738-b6a63e27c4df?auto=format&fit=crop&w=1600&h=900&q=80",
       title: t("home.heroSellTitle", { defaultValue: "Sell on Flexa" }),
       subtitle: t("home.heroSellSubtitle", { defaultValue: "Reach Buyers" }),
       description: t("home.heroSellBody", {
@@ -322,7 +337,7 @@ export function getOfficialFallbackBanners(
       id: "official-modules",
       source: "official",
       imageUrl:
-        "https://images.unsplash.com/photo-1556741533-f6acd64748f4?auto=format&fit=crop&w=1600&h=900&q=80",
+        "https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1600&h=900&q=80",
       title: t("home.heroModulesTitle", { defaultValue: "More on Flexa" }),
       subtitle: t("home.heroModulesSubtitle", { defaultValue: "Modules" }),
       description: t("home.heroModulesBody", {

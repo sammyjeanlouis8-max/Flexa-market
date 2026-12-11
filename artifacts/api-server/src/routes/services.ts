@@ -36,6 +36,7 @@ import { hasRole, optionalAuth, requireAuth, requireNotRestricted, requireSuperA
 import { requireSellerModule } from "../middlewares/sellerModules";
 import { publicDisplayName } from "../lib/publicDisplayName";
 import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
+import { normalizeServicesDomain, servicesRequiresCity } from "../lib/servicesDomain";
 import { isValidBusinessPhone, normalizeDialablePhone } from "../lib/restaurantPhone";
 import {
   SERVICES_PUBLIC_LAUNCH,
@@ -819,7 +820,8 @@ router.get("/services/businesses", optionalAuth, requireServicesAccess, async (r
     const businessType = businessTypeRaw ? normalizeBusinessType(businessTypeRaw) : "";
     const categorySlug = String(req.query.categorySlug || "").trim();
     const domainRaw = String(req.query.domain || "").trim().toLowerCase();
-    const domain = domainRaw === "digital" || domainRaw === "local" ? domainRaw : "";
+    const domain =
+      domainRaw === "digital" || domainRaw === "local" || domainRaw === "both" ? domainRaw : "";
     const openNowOnly = req.query.openNow === "1" || req.query.openNow === "true";
     const homeService = req.query.homeService === "1" || req.query.homeService === "true";
     const featuredOnly = req.query.featured === "1" || req.query.featured === "true";
@@ -899,8 +901,13 @@ router.get("/services/businesses", optionalAuth, requireServicesAccess, async (r
     if (businessType && businessType !== "all") {
       conds.push(sql`lower(replace(${servicesBusinessesTable.businessType}, '-', '_')) = ${businessType}`);
     }
-    if (domain === "digital" || domain === "local") {
-      conds.push(sql`lower(coalesce(${servicesBusinessesTable.serviceDomain}, 'local')) = ${domain}`);
+    // BOTH providers appear in digital (worldwide) and local (geo-filtered) discovery.
+    if (domain === "digital") {
+      conds.push(sql`lower(coalesce(${servicesBusinessesTable.serviceDomain}, 'local')) IN ('digital', 'both')`);
+    } else if (domain === "local") {
+      conds.push(sql`lower(coalesce(${servicesBusinessesTable.serviceDomain}, 'local')) IN ('local', 'both')`);
+    } else if (domain === "both") {
+      conds.push(sql`lower(coalesce(${servicesBusinessesTable.serviceDomain}, 'local')) = 'both'`);
     }
     if (homeService) conds.push(eq(servicesBusinessesTable.homeServiceAvailable, true));
     if (featuredOnly) {
@@ -1604,10 +1611,19 @@ router.post("/services/businesses", requireServicesAuthAccess, requireNotRestric
   const body = req.body ?? {};
   const name = String(body.name || "").trim().slice(0, 120);
   const country = String(body.country || "").trim();
+  const serviceDomain = normalizeServicesDomain(body.serviceDomain || body.domain || "local");
   const city = String(body.city || "").trim();
   const businessType = normalizeBusinessType(String(body.businessType || "independent_professional"));
-  if (name.length < 2 || !country || !city) {
-    res.status(400).json({ error: "Name, country, and city are required" }); return;
+  if (name.length < 2 || !country) {
+    res.status(400).json({ error: "Name and country are required" }); return;
+  }
+  if (servicesRequiresCity(serviceDomain) && !city) {
+    res.status(400).json({
+      error: "City is required for local and hybrid (local + digital) providers",
+      code: "CITY_REQUIRED_FOR_LOCAL",
+      serviceDomain,
+    });
+    return;
   }
   if (businessType === "__forbidden_beauty__") {
     res.status(400).json({
@@ -1641,9 +1657,27 @@ router.post("/services/businesses", requireServicesAuthAccess, requireNotRestric
     slug = `${baseSlug}-${Math.floor(Math.random() * 9000 + 1000)}`;
   }
 
-  const serviceDomain = String(body.serviceDomain || body.domain || "local").toLowerCase() === "digital"
-    ? "digital"
-    : "local";
+  // DIGITAL: no physical address / GPS required. LOCAL/BOTH: keep location fields.
+  const streetAddress =
+    serviceDomain === "digital"
+      ? String(body.streetAddress || "").trim()
+      : String(body.streetAddress || "").trim();
+  const lat =
+    serviceDomain === "digital"
+      ? body.latitude != null && body.latitude !== ""
+        ? Number(body.latitude)
+        : null
+      : body.latitude != null
+        ? Number(body.latitude)
+        : null;
+  const lng =
+    serviceDomain === "digital"
+      ? body.longitude != null && body.longitude !== ""
+        ? Number(body.longitude)
+        : null
+      : body.longitude != null
+        ? Number(body.longitude)
+        : null;
 
   const [created] = await db.insert(servicesBusinessesTable).values({
     ownerId: req.userId!,
@@ -1659,12 +1693,12 @@ router.post("/services/businesses", requireServicesAuthAccess, requireNotRestric
     whatsapp: whatsappRaw ? normalizeDialablePhone(whatsappRaw).slice(0, 40) : null,
     country,
     region: body.region ? String(body.region).trim() : null,
-    city,
+    city: city || (serviceDomain === "digital" ? "" : city),
     commune: body.commune ? String(body.commune).trim() : null,
-    streetAddress: String(body.streetAddress || "").trim(),
+    streetAddress,
     postalCode: body.postalCode ? String(body.postalCode) : null,
-    latitude: body.latitude != null ? Number(body.latitude) : null,
-    longitude: body.longitude != null ? Number(body.longitude) : null,
+    latitude: lat != null && Number.isFinite(lat) ? lat : null,
+    longitude: lng != null && Number.isFinite(lng) ? lng : null,
     timezone: String(body.timezone || "America/Port-au-Prince"),
     privateResidentialAddress: body.privateResidentialAddress
       ? String(body.privateResidentialAddress).slice(0, 500)

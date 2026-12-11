@@ -116,9 +116,23 @@ export function yearsOld(dob: string): number | null {
   const d = Number(m[3]);
   if (!y || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
   const birth = new Date(Date.UTC(y, mo - 1, d));
+  if (Number.isNaN(birth.getTime())) return null;
   const now = new Date();
+  // Reject future dates explicitly (invalid DOB).
+  if (birth.getTime() > Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())) {
+    return -1;
+  }
   let age = now.getUTCFullYear() - birth.getUTCFullYear();
   const md = now.getUTCMonth() - birth.getUTCMonth();
   if (md < 0 || (md === 0 && now.getUTCDate() < birth.getUTCDate())) age -= 1;
   return age;
+}
+
+/** Parse DOB validation outcome for API clients. */
+export function validateDateOfBirth(dob: string, minAge = 18): "ok" | "invalid" | "future" | "underage" {
+  const age = yearsOld(dob);
+  if (age == null) return "invalid";
+  if (age < 0) return "future";
+  if (age < minAge) return "underage";
+  return "ok";
 }

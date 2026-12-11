@@ -286,7 +286,12 @@ export default function ServicesOnboardingScreen() {
       }
     }
     if (step === 3) {
-      if (!draft.city.trim() || !draft.country.trim()) return t("services_onboardingRequired");
+      const domain = domainFromCategories(draft.categorySlugs);
+      if (!draft.country.trim()) return t("services_onboardingRequired");
+      // Digital-only: country of residence only — no city / GPS / shop address.
+      if (domain !== "digital" && !draft.city.trim()) {
+        return t("services_onboardingRequired");
+      }
     }
     if (step === 5) {
       if (!draft.terms) return t("services_termsRequired");
@@ -318,32 +323,32 @@ export default function ServicesOnboardingScreen() {
     setSubmitting(true);
     setError(null);
     try {
-      const domain = domainFromCategories(draft.categorySlugs);
-      const serviceDomain = domain === "both" ? "local" : domain;
+      const serviceDomain = domainFromCategories(draft.categorySlugs);
       const locationMode = locationModeFromDelivery(draft.deliveryMethod, draft.remoteAvailable);
       const offersMobile =
         draft.deliveryMethod === "at_customer" ||
         draft.deliveryMethod === "multiple" ||
         draft.businessType === "mobile_service_provider";
+      const isDigitalOnly = serviceDomain === "digital";
 
       const created = await createServicesBusiness(
         {
           name: draft.name.trim(),
           businessType: draft.businessType,
           description: draft.description.trim(),
-          city: draft.city.trim(),
+          city: isDigitalOnly ? "" : draft.city.trim(),
           country: draft.country.trim(),
-          region: draft.region.trim() || undefined,
-          streetAddress: draft.streetAddress.trim() || undefined,
-          latitude: draft.latitude ?? undefined,
-          longitude: draft.longitude ?? undefined,
+          region: isDigitalOnly ? undefined : draft.region.trim() || undefined,
+          streetAddress: isDigitalOnly ? undefined : draft.streetAddress.trim() || undefined,
+          latitude: isDigitalOnly ? undefined : draft.latitude ?? undefined,
+          longitude: isDigitalOnly ? undefined : draft.longitude ?? undefined,
           logoUrl: draft.logoUrls[0] || undefined,
           categorySlugs: draft.categorySlugs,
-          homeServiceAvailable: offersMobile,
-          serviceLocationMode: locationMode,
+          homeServiceAvailable: isDigitalOnly ? false : offersMobile,
+          serviceLocationMode: isDigitalOnly ? "remote" : locationMode,
           serviceDomain,
           domain: serviceDomain,
-          remoteAvailable: draft.remoteAvailable || draft.deliveryMethod === "remote",
+          remoteAvailable: isDigitalOnly || draft.remoteAvailable || draft.deliveryMethod === "remote",
           termsAccepted: true,
           onboardingStep: TOTAL_STEPS,
         },
@@ -543,6 +548,13 @@ export default function ServicesOnboardingScreen() {
                 placeholder={t("services_country")}
                 placeholderTextColor={T.muted}
               />
+              {domainFromCategories(draft.categorySlugs) === "digital" ? (
+                <Text style={styles.hint} testID="services-onboarding-digital-location-hint">
+                  {t("services_digitalNoPhysicalAddress") ||
+                    "Digital services: only your country of residence is required. No shop address or GPS."}
+                </Text>
+              ) : (
+                <>
               <Text style={styles.label}>{t("services_region") || "State / department"}</Text>
               <TextInput
                 ref={regionRef}
@@ -634,6 +646,8 @@ export default function ServicesOnboardingScreen() {
                   {t("services_remoteAvailable") || "Also available remotely / online"}
                 </Text>
               </Pressable>
+                </>
+              )}
             </View>
           ) : null}
 
@@ -833,6 +847,7 @@ const styles = StyleSheet.create({
   verifyTitle: { fontSize: 16, fontWeight: "800", color: T.ink },
   verifyBody: { fontSize: 13, lineHeight: 19, color: T.muted },
   verifyHint: { fontSize: 12, color: T.green, fontWeight: "700", marginTop: 4 },
+  hint: { fontSize: 13, color: T.muted, marginTop: 10, lineHeight: 18 },
   previewCard: {
     backgroundColor: T.white,
     borderRadius: 14,

@@ -635,6 +635,8 @@ export const EXTRA_ES: Record<string, string> = {
   services_localModeHint: 'Encuentra un profesional cerca y pide un presupuesto.',
   services_digitalModeHint: 'Ofertas a precio fijo. Pide en línea y recibe archivos.',
   services_digitalWorldwideHint: 'Las ofertas digitales están disponibles en todo el mundo — sin dirección ni GPS.',
+  services_digitalNoPhysicalAddress:
+    "Servicios digitales: solo se requiere su país de residencia. Sin dirección de local ni GPS.",
   services_localAddHint: 'Oficio + zona · presupuesto',
   services_digitalAddHint: 'Precio fijo · entrega',
   services_placeOrder: 'Hacer pedido',

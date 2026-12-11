@@ -43,6 +43,9 @@ export async function fetchSellerVerificationStatus(
       latitude: number | null;
       longitude: number | null;
     };
+    /** False for digital-only Flexa Services — skip shop address / GPS. */
+    requirePhysicalPresence?: boolean;
+    serviceDomain?: "local" | "digital" | "both" | null;
     businessDocuments: Array<{
       id: number;
       documentKey: string;

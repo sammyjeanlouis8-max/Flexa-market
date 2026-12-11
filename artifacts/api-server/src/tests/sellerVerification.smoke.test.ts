@@ -60,6 +60,10 @@ describe("seller verification age gate", () => {
     expect(yearsOld(y19)).toBeGreaterThanOrEqual(18);
     expect(yearsOld("not-a-date")).toBeNull();
   });
+
+  it("rejects future dates of birth", () => {
+    expect(yearsOld("2099-12-31")).toBe(-1);
+  });
 });
 
 describe("seller verification API + UI contracts", () => {
@@ -89,9 +93,10 @@ describe("seller verification API + UI contracts", () => {
     expect(route).toMatch(/pending_review/);
   });
 
-  it("ships native + web verification surfaces for Wholesale and Autoparts", () => {
+  it("ships native + web verification surfaces for Wholesale, Autoparts, and Services", () => {
     const webWholesale = readFileSync(join(root, "marketplace/src/pages/wholesale/WholesaleVerification.tsx"), "utf8");
     const webAutoparts = readFileSync(join(root, "marketplace/src/pages/autoparts/Verification.tsx"), "utf8");
+    const webServices = readFileSync(join(root, "marketplace/src/pages/services/Verification.tsx"), "utf8");
     const mobileWholesale = readFileSync(join(root, "mobile/app/wholesale/verification.tsx"), "utf8");
     const mobileAutoparts = readFileSync(join(root, "mobile/app/autoparts/verification.tsx"), "utf8");
     const form = readFileSync(join(root, "marketplace/src/components/seller/SellerIdentityForm.tsx"), "utf8");
@@ -100,6 +105,7 @@ describe("seller verification API + UI contracts", () => {
 
     expect(webWholesale).toMatch(/SellerIdentityForm/);
     expect(webAutoparts).toMatch(/module="autoparts"/);
+    expect(webServices).toMatch(/module="services"/);
     expect(mobileWholesale).toMatch(/SellerNativeVerification/);
     expect(mobileAutoparts).toMatch(/module="autoparts"/);
     expect(form).toMatch(/Skip for Now/);
@@ -107,8 +113,10 @@ describe("seller verification API + UI contracts", () => {
     expect(form).toMatch(/Upload Document/);
     expect(form).toMatch(/clientMissing/);
     expect(form).toMatch(/disabled=\{!canSubmit\}/);
+    expect(form).toMatch(/requirePhysicalPresence/);
     expect(admin).toMatch(/International Business Document Settings/);
     expect(app).toMatch(/\/autoparts\/verification/);
+    expect(app).toMatch(/\/services\/verification/);
     expect(app).toMatch(/\/admin\/international-business-documents/);
   });
 

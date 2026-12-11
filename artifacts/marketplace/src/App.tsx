@@ -292,6 +292,7 @@ const ServicesBookingConfirmation    = lazy(() => import("@/pages/services/Booki
 const ServicesMyBookings             = lazy(() => import("@/pages/services/MyBookings"));
 const ServicesFavorites              = lazy(() => import("@/pages/services/Favorites"));
 const ServicesOnboarding             = lazy(() => import("@/pages/services/Onboarding"));
+const ServicesVerification           = lazy(() => import("@/pages/services/Verification"));
 const ServicesSafetyCenter           = lazy(() => import("@/pages/services/SafetyCenter"));
 const ServicesBookingPins            = lazy(() => import("@/pages/services/BookingPins"));
 const ServicesCenterDashboard        = lazy(() => import("@/pages/services/center/Dashboard"));
@@ -767,6 +768,7 @@ function LayoutRoutes() {
             <Route path="/services/center/:businessId" component={ServicesCenterDashboard} />
             <Route path="/services/center" component={ServicesCenterDashboard} />
             <Route path="/services/onboarding" component={ServicesOnboarding} />
+            <Route path="/services/verification" component={ServicesVerification} />
             <Route path="/services/my-bookings" component={ServicesMyBookings} />
             <Route path="/services/my-quotes" component={ServicesMyQuotes} />
             <Route path="/services/quote" component={ServicesQuote} />

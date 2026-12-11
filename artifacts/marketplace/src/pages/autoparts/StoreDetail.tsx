@@ -60,7 +60,7 @@ export default function AutopartsStoreDetailPage() {
         ) : (
           <div className="space-y-5">
             <div className="overflow-hidden rounded-2xl border border-[hsl(152,20%,88%)] bg-white">
-              <div className="relative aspect-video w-full bg-[hsl(152,20%,22%)]">
+              <div className="relative h-[180px] w-full max-h-[220px] bg-[hsl(152,20%,22%)] sm:h-[220px]">
                 {store.coverUrl ? (
                   <img src={store.coverUrl} alt="" className="h-full w-full object-cover" data-testid="autoparts-store-cover" />
                 ) : (

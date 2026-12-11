@@ -3,6 +3,29 @@
  */
 import { getApiBase } from "./api";
 
+/**
+ * Hide QA / E2E seed salons from public Accueil / Discover / Favorites.
+ * Owner "my-businesses" and admin screens keep full lists.
+ */
+export function isBeautyQaFixture(input: {
+  name?: string | null;
+  slug?: string | null;
+  description?: string | null;
+}): boolean {
+  const name = String(input.name ?? "").trim();
+  const slug = String(input.slug ?? "").trim();
+  const desc = String(input.description ?? "").trim();
+  const blob = `${name}\n${slug}\n${desc}`;
+  if (/^QA-ISO-[0-9]+(?:\s|$)/i.test(name)) return true;
+  if (/^QA[-_\s]/i.test(name)) return true;
+  if (/^E2E\b/i.test(name)) return true;
+  if (/^e2e[-_]/i.test(slug)) return true;
+  if (/\bQA[-_]?ISO\b/i.test(blob)) return true;
+  if (/\bE2E\s+(test|beauty|salon|barber)/i.test(blob)) return true;
+  if (/\b(delete after QA|isolated QA)\b/i.test(desc)) return true;
+  return false;
+}
+
 export type BeautyService = {
   id: number;
   businessId: number;
@@ -256,7 +279,7 @@ export async function fetchBeautyBusinesses(
     signal: opts.signal,
   });
   const data = await parseJson<{ businesses?: BeautyBusiness[] }>(res, "Failed to load beauty businesses");
-  return data.businesses ?? [];
+  return (data.businesses ?? []).filter((b) => !isBeautyQaFixture(b));
 }
 
 export async function fetchBeautyService(
@@ -811,7 +834,7 @@ export async function fetchBeautyFavorites(opts: AuthOpts = {}): Promise<BeautyB
     signal: opts.signal,
   });
   const data = await parseJson<{ businesses?: BeautyBusiness[] }>(res, "Failed to load favorites");
-  return data.businesses ?? [];
+  return (data.businesses ?? []).filter((b) => !isBeautyQaFixture(b));
 }
 
 export async function addBeautyFavorite(businessId: number, opts: AuthOpts) {

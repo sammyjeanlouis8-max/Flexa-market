@@ -1,5 +1,28 @@
 /** Séduire Beauty client API — mirrors restaurantApi auth / parse patterns. */
 
+/**
+ * Hide QA / E2E seed salons from public Accueil / Discover / Favorites.
+ * Owner and admin screens keep full lists.
+ */
+export function isBeautyQaFixture(input: {
+  name?: string | null;
+  slug?: string | null;
+  description?: string | null;
+}): boolean {
+  const name = String(input.name ?? "").trim();
+  const slug = String(input.slug ?? "").trim();
+  const desc = String(input.description ?? "").trim();
+  const blob = `${name}\n${slug}\n${desc}`;
+  if (/^QA-ISO-[0-9]+(?:\s|$)/i.test(name)) return true;
+  if (/^QA[-_\s]/i.test(name)) return true;
+  if (/^E2E\b/i.test(name)) return true;
+  if (/^e2e[-_]/i.test(slug)) return true;
+  if (/\bQA[-_]?ISO\b/i.test(blob)) return true;
+  if (/\bE2E\s+(test|beauty|salon|barber)/i.test(blob)) return true;
+  if (/\b(delete after QA|isolated QA)\b/i.test(desc)) return true;
+  return false;
+}
+
 export type BeautyBusinessType =
   | "beauty_studio"
   | "barbershop"
@@ -406,7 +429,13 @@ export async function fetchBeautyBusinesses(params?: {
     res,
     "Failed to load beauty businesses",
   );
-  return { businesses: data.businesses ?? [], total: data.total ?? 0 };
+  const raw = data.businesses ?? [];
+  const businesses = raw.filter((b) => !isBeautyQaFixture(b));
+  const removed = raw.length - businesses.length;
+  return {
+    businesses,
+    total: Math.max(0, (data.total ?? raw.length) - removed),
+  };
 }
 
 export async function fetchBeautyBusiness(
@@ -844,7 +873,7 @@ export async function removeBeautyFavorite(businessId: number): Promise<void> {
 export async function fetchBeautyFavorites(): Promise<BeautyBusiness[]> {
   const res = await fetch("/api/beauty/favorites", { headers: authHeaders() });
   const data = await parseJson<{ businesses?: BeautyBusiness[] }>(res, "Failed to load favorites");
-  return data.businesses ?? [];
+  return (data.businesses ?? []).filter((b) => !isBeautyQaFixture(b));
 }
 
 export async function trackBeautyRecentlyViewed(businessId: number): Promise<void> {
@@ -861,7 +890,7 @@ export async function fetchBeautyRecentlyViewed(): Promise<BeautyBusiness[]> {
     res,
     "Failed to load recently viewed",
   );
-  return data.recentlyViewed ?? data.businesses ?? [];
+  return (data.recentlyViewed ?? data.businesses ?? []).filter((b) => !isBeautyQaFixture(b));
 }
 
 /* ─── Reviews / messaging / reports ─────────────────────────────────────── */

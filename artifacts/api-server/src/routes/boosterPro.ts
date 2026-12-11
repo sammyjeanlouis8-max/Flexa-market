@@ -25,6 +25,8 @@ import {
 import { HAITI_COMMUNES_BY_DEPARTMENT, HAITI_DEPARTMENT_NAMES } from "../lib/haitiGeography";
 import { deductWalletHybrid } from "./wallet";
 import { verifyAndCanonicalizeBoostVideoUrl } from "../lib/boostVideoAsset";
+import { wasabiVideoPosterPath } from "../lib/videoPoster";
+import { listingAudienceFieldsForActivation } from "../lib/boostDelivery";
 import { resolveBoostCampaignEnd, resolveBoostCampaignStart } from "../lib/boostCampaignWindow";
 import { logger } from "../lib/logger";
 
@@ -154,6 +156,13 @@ router.get("/booster/campaigns", requireAuth, async (req, res): Promise<void> =>
       images: listingsTable.images,
       boostVideoUrl: listingsTable.boostVideoUrl,
       boostImageUrl: listingsTable.boostImageUrl,
+      audienceType: boostsTable.audienceType,
+      audienceCountry: boostsTable.audienceCountry,
+      audienceState: boostsTable.audienceState,
+      audienceCity: boostsTable.audienceCity,
+      audienceCities: boostsTable.audienceCities,
+      audienceRadiusKm: boostsTable.audienceRadiusKm,
+      durationDays: boostsTable.durationDays,
       adFormat: sql<string>`COALESCE(${boostsTable.adFormat}, ${listingsTable.boostAdFormat}, 'video')`,
       paymentStatus: boostsTable.paymentStatus,
       campaignStatus: boostsTable.campaignStatus,
@@ -187,8 +196,20 @@ router.get("/booster/campaigns", requireAuth, async (req, res): Promise<void> =>
       listingId: r.listingId,
       title: r.title,
       description: r.description,
-      thumbnail: r.boostImageUrl || r.images?.[0] || null,
+      thumbnail:
+        r.boostImageUrl
+        || r.images?.[0]
+        || wasabiVideoPosterPath(r.boostVideoUrl)
+        || null,
+      posterUrl: wasabiVideoPosterPath(r.boostVideoUrl),
       boostVideoUrl: r.boostVideoUrl,
+      audienceType: r.audienceType ?? "advantage_plus",
+      audienceCountry: r.audienceCountry ?? null,
+      audienceState: r.audienceState ?? null,
+      audienceCity: r.audienceCity ?? null,
+      audienceCities: r.audienceCities ?? null,
+      audienceRadiusKm: r.audienceRadiusKm ?? null,
+      durationDays: r.durationDays ?? null,
       boostImageUrl: r.boostImageUrl,
       adFormat: r.adFormat,
       status,
@@ -568,6 +589,173 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
   } catch (err) {
     logger.error({ err }, "booster/campaigns launch failed");
     res.status(500).json({ error: "Failed to launch campaign" });
+  }
+});
+
+/**
+ * Renew an expired campaign with the same video.
+ * audienceMode "keep" reuses the previous audience. "modify" applies the submitted audience.
+ */
+router.post("/booster/campaigns/:id/renew", requireAuth, requireNotRestricted, requireCardNotBlocked, async (req, res): Promise<void> => {
+  const boostId = parseInt(String(req.params.id), 10);
+  const userId = req.userId!;
+  if (!boostId) { res.status(400).json({ error: "Invalid id" }); return; }
+
+  const [boost] = await db.select().from(boostsTable).where(and(eq(boostsTable.id, boostId), eq(boostsTable.userId, userId)));
+  if (!boost) { res.status(404).json({ error: "Campaign not found" }); return; }
+  if (boost.paymentStatus !== "paid" && boost.paymentStatus !== "cancelled") {
+    res.status(400).json({ error: "Only a finished campaign can be renewed" });
+    return;
+  }
+
+  const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, boost.listingId));
+  if (!listing || listing.sellerId !== userId) {
+    res.status(404).json({ error: "Listing not found" });
+    return;
+  }
+
+  const now = new Date();
+  const listingStillActive = !!listing.isBoosted && !!listing.boostExpiresAt && listing.boostExpiresAt > now;
+  if (listingStillActive) {
+    res.status(409).json({ error: "This video already has an active boost" });
+    return;
+  }
+
+  const videoUrl = listing.boostVideoUrl;
+  if (!videoUrl) {
+    res.status(400).json({ error: "This campaign has no video to renew" });
+    return;
+  }
+
+  const requestedDays = Number(req.body?.durationDays ?? boost.durationDays ?? 0);
+  const days = Number.isFinite(requestedDays) && requestedDays >= 1 && requestedDays <= 30
+    ? Math.round(requestedDays)
+    : (boost.durationDays && boost.durationDays > 0 ? boost.durationDays : 3);
+  const plan: Plan = days <= 1 ? "1day" : days <= 3 ? "3day" : "7day";
+  const previousBudget = Number(boost.budget ?? boost.price ?? 0);
+  const budget = previousBudget > 0 ? previousBudget : PLAN_META[plan].basePrice;
+
+  const mode = req.body?.audienceMode === "modify" ? "modify" : "keep";
+  let audienceType = boost.audienceType === "custom" ? "custom" : "advantage_plus";
+  let audienceCountry = boost.audienceCountry ?? req.user?.country ?? listing.country ?? "Haiti";
+  let audienceState = boost.audienceState ?? null;
+  let audienceCity = boost.audienceCity ?? null;
+  let audienceCities = boost.audienceCities ?? null;
+  let audienceNeighborhood = boost.audienceNeighborhood ?? null;
+  let audienceRadiusKm = boost.audienceRadiusKm ?? null;
+  let audienceInterests = boost.audienceInterests ?? null;
+  let audienceAgeMin = boost.audienceAgeMin ?? 18;
+  let audienceAgeMax = boost.audienceAgeMax ?? 65;
+  let audienceGender = boost.audienceGender ?? "all";
+  let objective = boost.objective ?? "auto";
+
+  if (mode === "modify") {
+    const audienceCheck = validateAudience(
+      { ...req.body?.audience, country: req.body?.audience?.country ?? req.user?.country },
+      req.user?.country,
+    );
+    if (!audienceCheck.ok) { res.status(400).json({ error: audienceCheck.error }); return; }
+    const audience = audienceCheck.audience;
+    audienceType = audience.audienceType === "custom" ? "custom" : "advantage_plus";
+    audienceCountry = audience.country;
+    audienceState = audience.state ?? null;
+    audienceCity = audience.city ?? null;
+    audienceCities = audience.cities ?? null;
+    audienceNeighborhood = audience.neighborhood ?? null;
+    audienceRadiusKm = audience.radiusKm ?? null;
+    audienceInterests = audience.interests ?? null;
+    audienceAgeMin = audience.ageMin ?? 18;
+    audienceAgeMax = audience.ageMax ?? 65;
+    audienceGender = audience.gender ?? "all";
+    objective = audience.objective ?? "auto";
+  }
+
+  const startsAt = now;
+  const expiresAt = new Date(startsAt.getTime() + days * 86_400_000);
+  const paymentRef = `booster-renew-${userId}-${boostId}-${Date.now()}`;
+
+  try {
+    const result = await deductWalletHybrid(userId, budget, `Renew boost #${boostId}`, "boost_debit", userId);
+    if (!result.ok) {
+      res.status(402).json({
+        error: "Insufficient wallet balance",
+        code: "INSUFFICIENT_WALLET",
+        amountNeeded: budget,
+      });
+      return;
+    }
+
+    const [created] = await db.insert(boostsTable).values({
+      listingId: listing.id,
+      userId,
+      plan,
+      price: budget,
+      budget,
+      audienceType,
+      audienceCountry,
+      audienceState,
+      audienceCity,
+      audienceCities,
+      audienceNeighborhood,
+      audienceRadiusKm,
+      audienceAgeMin,
+      audienceAgeMax,
+      audienceGender,
+      audienceInterests,
+      objective,
+      dailyBudget: dailyBudgetFromTotal(budget, plan),
+      durationDays: days,
+      paymentMethod: "wallet",
+      paymentStatus: "paid",
+      paymentRef,
+      campaignStatus: "active",
+      adFormat: boost.adFormat ?? "video",
+      adTitle: boost.adTitle ?? listing.title,
+      adDescription: boost.adDescription,
+      startsAt,
+      expiresAt,
+    }).returning();
+
+    const activatedAudience = listingAudienceFieldsForActivation({
+      audienceType,
+      audienceCountry,
+      audienceState,
+      audienceCity,
+      audienceCities,
+      audienceNeighborhood,
+      audienceRadiusKm,
+    });
+
+    await db.update(listingsTable).set({
+      isBoosted: true,
+      boostStartAt: startsAt,
+      boostExpiresAt: expiresAt,
+      boostVideoUrl: videoUrl,
+      boostAudienceAgeMin: audienceAgeMin,
+      boostAudienceAgeMax: audienceAgeMax,
+      boostAudienceGender: audienceGender,
+      boostAudienceInterests: audienceInterests,
+      boostAudienceObjective: objective,
+      boostDailyBudget: dailyBudgetFromTotal(budget, plan),
+      boostDurationDays: days,
+      ...activatedAudience,
+    }).where(eq(listingsTable.id, listing.id));
+
+    await db.update(boostsTable).set({ campaignStatus: "completed" }).where(eq(boostsTable.id, boostId));
+
+    res.status(201).json({
+      boostId: created.id,
+      listingId: listing.id,
+      status: "active",
+      audienceMode: mode,
+      startsAt: startsAt.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+      budget,
+      durationDays: days,
+    });
+  } catch (err) {
+    logger.error({ err }, "booster campaign renew failed");
+    res.status(500).json({ error: "Failed to renew campaign" });
   }
 });
 

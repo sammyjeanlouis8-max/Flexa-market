@@ -270,7 +270,7 @@ export default function MyVideosScreen() {
   );
 
   const renderItem = ({ item }: { item: BoosterCampaign }) => {
-    const thumb = resolveMediaUrl(item.thumbnail) || item.thumbnail;
+    const thumb = resolveMediaUrl(item.thumbnail || item.posterUrl) || item.thumbnail || item.posterUrl;
     const dur = formatDuration(item.durationSec);
     const showRenew = tab === "expired" || !!item.canRenew;
     return (
@@ -324,22 +324,37 @@ export default function MyVideosScreen() {
               </Text>
             </View>
             {showRenew ? (
-              <Pressable
-                style={styles.renewBtn}
-                onPress={() =>
-                  router.push({
-                    pathname: "/boost-analytics",
-                    params: {
-                      boostId: String(item.boostId),
-                      listingId: String(item.listingId),
-                    },
-                  } as any)
-                }
-                testID={`view-boost-campaign-${item.boostId}`}
-              >
-                <Feather name="bar-chart-2" size={14} color="#fff" />
-                <Text style={styles.renewText}>View campaign</Text>
-              </Pressable>
+              <View style={styles.actionRow}>
+                <Pressable
+                  style={styles.viewBtn}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/boost-analytics",
+                      params: {
+                        boostId: String(item.boostId),
+                        listingId: String(item.listingId),
+                      },
+                    } as any)
+                  }
+                  testID={`view-boost-campaign-${item.boostId}`}
+                >
+                  <Feather name="bar-chart-2" size={14} color={FOREST_DARK} />
+                  <Text style={styles.viewText}>View campaign</Text>
+                </Pressable>
+                <Pressable
+                  style={styles.renewBtn}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/boost-renew",
+                      params: { boostId: String(item.boostId) },
+                    } as any)
+                  }
+                  testID={`renew-boost-campaign-${item.boostId}`}
+                >
+                  <Feather name="refresh-cw" size={14} color="#fff" />
+                  <Text style={styles.renewText}>Renew</Text>
+                </Pressable>
+              </View>
             ) : null}
           </View>
         </Pressable>
@@ -548,8 +563,20 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   statusText: { fontSize: 10, fontWeight: "800" },
+  actionRow: { marginTop: 10, gap: 8 },
+  viewBtn: {
+    backgroundColor: "#FFF7ED",
+    borderRadius: 12,
+    minHeight: 40,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    borderWidth: 1,
+    borderColor: "#FED7AA",
+  },
+  viewText: { color: FOREST_DARK, fontSize: 13, fontWeight: "800" },
   renewBtn: {
-    marginTop: 10,
     backgroundColor: ORANGE,
     borderRadius: 12,
     minHeight: 40,

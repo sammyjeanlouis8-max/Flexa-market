@@ -219,6 +219,14 @@ export type BoosterCampaign = {
   createdAt?: string | null;
   canRenew?: boolean;
   durationSec?: number | null;
+  posterUrl?: string | null;
+  audienceType?: string | null;
+  audienceCountry?: string | null;
+  audienceState?: string | null;
+  audienceCity?: string | null;
+  audienceCities?: string[] | null;
+  audienceRadiusKm?: number | null;
+  durationDays?: number | null;
 };
 
 export type MyVideosTab = "active" | "under_review" | "rejected" | "expired";
@@ -256,7 +264,15 @@ export async function fetchBoosterCampaigns(opts: AuthOpts): Promise<BoosterCamp
       listingId: Number(r.listingId),
       title: r.title || `Campaign #${r.boostId}`,
       description: r.description ?? null,
-      thumbnail: r.thumbnail ?? null,
+      thumbnail: r.thumbnail ?? r.posterUrl ?? null,
+      posterUrl: r.posterUrl ?? null,
+      audienceType: r.audienceType ?? null,
+      audienceCountry: r.audienceCountry ?? null,
+      audienceState: r.audienceState ?? null,
+      audienceCity: r.audienceCity ?? null,
+      audienceCities: Array.isArray(r.audienceCities) ? r.audienceCities : null,
+      audienceRadiusKm: r.audienceRadiusKm ?? null,
+      durationDays: r.durationDays ?? null,
       boostVideoUrl: r.boostVideoUrl ?? null,
       boostImageUrl: r.boostImageUrl ?? null,
       adFormat: r.adFormat ?? "video",
@@ -313,22 +329,25 @@ export async function saveBoosterCampaign(
   };
 }
 
-/** Quarantined — paid renew requires store IAP, not offered in app. */
 export async function renewBoost(
-  _boostId: number,
-  _body: {
-    plan?: string;
-    budget?: number;
+  boostId: number,
+  body: {
+    audienceMode: "keep" | "modify";
+    durationDays?: number;
     audience?: Record<string, unknown>;
-    idempotencyKey: string;
+    idempotencyKey?: string;
   },
-  _opts: AuthOpts,
-): Promise<never> {
-  throw new ApiError(
-    "Boost renewals are unavailable in the store app until in-app billing is approved.",
-    403,
-    { code: "ANDROID_DIGITAL_PURCHASE_UNAVAILABLE" },
-  );
+  opts: AuthOpts,
+): Promise<{ boostId: number; listingId: number; expiresAt: string; status: string }> {
+  const res = await authed(`/booster/campaigns/${boostId}/renew`, { ...opts, method: "POST", body });
+  const data = await readJson(res);
+  if (!res.ok) throw new ApiError(data.error || `Renew failed (${res.status})`, res.status, data);
+  return {
+    boostId: Number(data.boostId),
+    listingId: Number(data.listingId),
+    expiresAt: String(data.expiresAt || ""),
+    status: String(data.status || "active"),
+  };
 }
 
 export async function cancelBoosterCampaign(boostId: number, opts: AuthOpts): Promise<void> {

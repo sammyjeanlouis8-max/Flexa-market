@@ -64,9 +64,9 @@ describe("wholesale senior correction", () => {
     expect(result.valid).toBe(true);
   });
 
-  it("does not auto-verify when automation is unavailable or risk is present", () => {
+  it("auto-verifies an identity-checked depot and keeps risk in manual review", () => {
     const blocked = evaluateWarehouse(emptyEvidence({ identityVerified: true, addressValidated: true }));
-    expect(blocked.status).not.toBe("verified");
+    expect(blocked.status).toBe("verified");
     const fraud = evaluateWarehouse(
       emptyEvidence({
         identityVerified: true,

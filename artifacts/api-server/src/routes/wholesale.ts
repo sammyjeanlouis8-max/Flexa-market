@@ -1484,7 +1484,6 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, requireSellerModu
     if (wh && wh.sellerId === userId) warehouse = wh;
   }
 
-  const productReviewClock = status === "active" ? startModuleReviewClock() : null;
   const [created] = await db.insert(wholesaleProductsTable).values({
     sellerId: userId,
     warehouseId: warehouse?.id ?? null,
@@ -1505,9 +1504,9 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, requireSellerModu
     stockQuantity,
     sku: body.sku ? String(body.sku).slice(0, 60) : null,
     status,
-    reviewStatus: productReviewClock ? productReviewClock.reviewStatus : "approved",
-    reviewSubmittedAt: productReviewClock?.reviewSubmittedAt ?? null,
-    autoApproveAt: productReviewClock?.autoApproveAt ?? null,
+    reviewStatus: "approved",
+    reviewSubmittedAt: status === "active" ? new Date() : null,
+    autoApproveAt: null,
     rejectionReason: null,
     rejectedAt: null,
     rejectedBy: null,
@@ -1655,10 +1654,9 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
       patch.minOrderQty = packagingCheck.minOrderQty;
       patch.quantityIncrement = packagingCheck.quantityIncrement;
       if (existing.status !== "active") {
-        const productReviewClock = startModuleReviewClock();
-        patch.reviewStatus = productReviewClock.reviewStatus;
-        patch.reviewSubmittedAt = productReviewClock.reviewSubmittedAt;
-        patch.autoApproveAt = productReviewClock.autoApproveAt;
+        patch.reviewStatus = "approved";
+        patch.reviewSubmittedAt = new Date();
+        patch.autoApproveAt = null;
         patch.rejectionReason = null;
         patch.rejectedAt = null;
         patch.rejectedBy = null;

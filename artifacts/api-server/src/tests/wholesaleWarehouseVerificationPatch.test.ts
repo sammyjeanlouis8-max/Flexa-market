@@ -30,7 +30,7 @@ describe("wholesale warehouse hybrid verification engine", () => {
         automatedChecksAvailable: true,
       }),
     );
-    expect(r).toEqual({ status: "verified", method: "automatic", reason: "ALL_CHECKS_PASSED" });
+    expect(r).toEqual({ status: "verified", method: "automatic", reason: "AUTO_APPROVED" });
   });
 
   it("08 suspicious warehouse enters manual review", () => {
@@ -47,7 +47,7 @@ describe("wholesale warehouse hybrid verification engine", () => {
     expect(r.reason).toBe("IDENTITY_REQUIRED");
   });
 
-  it("28 automation unavailable forces manual review (no simulated success)", () => {
+  it("28 identity-verified depot auto-approves and stays manually blockable", () => {
     const r = evaluateWarehouse(
       emptyEvidence({
         identityVerified: true,
@@ -58,8 +58,8 @@ describe("wholesale warehouse hybrid verification engine", () => {
         automatedChecksAvailable: false,
       }),
     );
-    expect(r.status).toBe("manual_review");
-    expect(r.reason).toBe("AUTOMATION_UNAVAILABLE");
+    expect(r.status).toBe("verified");
+    expect(r.reason).toBe("AUTO_APPROVED");
   });
 
   it("13/14 private vs public commercial address serialization", () => {

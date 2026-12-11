@@ -11,26 +11,28 @@ import {
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchWarehouses, type WholesaleWarehouse } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 /** Native depot map surface — GPS list + system Maps deep links (no WebView). */
 export default function WholesaleMapScreen() {
   const { token, user } = useAuth();
+  const { country: marketCountry } = useMarketplace();
   const router = useRouter();
   const [rows, setRows] = useState<WholesaleWarehouse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const country = user?.country || "";
+  const country = user?.country || marketCountry || "";
 
   const load = useCallback(async () => {
-    if (!token) return;
     setLoading(true);
     setError(null);
     try {
       if (!country) {
         setError("Set your profile country to see warehouses on the map.");
         setRows([]);
+        setLoading(false);
         return;
       }
       const list = await fetchWarehouses({ verified: true, country, limit: 100 }, { token });

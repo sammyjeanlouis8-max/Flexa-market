@@ -4,21 +4,22 @@ import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleProductList } from "@/components/wholesale/WholesaleProductList";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchWholesaleProductsPage, type WholesaleProduct } from "@/lib/wholesaleApi";
 
 export default function FeaturedProductsScreen() {
   const { token, user } = useAuth();
+  const { country: marketCountry } = useMarketplace();
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [offset, setOffset] = useState(0);
-  const country = user?.country || "";
+  const country = user?.country || marketCountry || "";
   const limit = 20;
 
   const load = useCallback(async (nextOffset = 0, append = false) => {
-    if (!token) return;
     if (!country) {
       setError("Your account country is required.");
       setProducts([]);

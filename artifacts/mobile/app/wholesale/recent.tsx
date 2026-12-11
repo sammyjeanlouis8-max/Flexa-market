@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import {
   fetchWholesaleProduct,
   formatMoney,
@@ -13,20 +14,20 @@ import { loadRecentProductIds } from "@/lib/wholesaleDraft";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function WholesaleRecentScreen() {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const { country } = useMarketplace();
   const router = useRouter();
   const [rows, setRows] = useState<WholesaleProduct[]>([]);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    if (!token) return;
     setLoading(true);
     try {
       const ids = await loadRecentProductIds();
       const products: WholesaleProduct[] = [];
       for (const id of ids.slice(0, 20)) {
         try {
-          products.push(await fetchWholesaleProduct(id, { token }));
+          products.push(await fetchWholesaleProduct(id, { token, country: user?.country || country || undefined }));
         } catch {
           /* skip missing */
         }
@@ -35,7 +36,7 @@ export default function WholesaleRecentScreen() {
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, user?.country, country]);
 
   useFocusEffect(
     useCallback(() => {

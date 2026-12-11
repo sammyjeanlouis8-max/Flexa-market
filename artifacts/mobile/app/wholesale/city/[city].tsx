@@ -4,13 +4,15 @@ import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleProductList } from "@/components/wholesale/WholesaleProductList";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchWholesaleProductsPage, type WholesaleProduct } from "@/lib/wholesaleApi";
 
 export default function CityProductsScreen() {
   const { city } = useLocalSearchParams<{ city: string }>();
   const cityName = decodeURIComponent(String(city || ""));
   const { token, user } = useAuth();
-  const country = user?.country || "";
+  const { country: marketCountry } = useMarketplace();
+  const country = user?.country || marketCountry || "";
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -20,7 +22,6 @@ export default function CityProductsScreen() {
   const limit = 20;
 
   const load = useCallback(async (nextOffset = 0, append = false) => {
-    if (!token) return;
     if (!country) {
       setError("Your account country is required.");
       setLoading(false);

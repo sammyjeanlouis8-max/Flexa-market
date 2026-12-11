@@ -444,6 +444,27 @@ export default function WholesaleProductPage() {
               </button>
               <button
                 type="button"
+                data-testid="wholesale-add-compare"
+                onClick={() => {
+                  const key = "flexa_wholesale_compare_v1";
+                  const current = (() => {
+                    try {
+                      const parsed = JSON.parse(localStorage.getItem(key) || "[]");
+                      return Array.isArray(parsed) ? parsed.map(Number).filter((n) => n > 0) : [];
+                    } catch {
+                      return [];
+                    }
+                  })();
+                  if (!current.includes(product.id) && current.length < 4) current.push(product.id);
+                  localStorage.setItem(key, JSON.stringify(current));
+                  setLocation("/wholesale/compare");
+                }}
+                className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-border px-4 text-sm font-bold sm:w-fit"
+              >
+                Add to compare
+              </button>
+              <button
+                type="button"
                 onClick={() => void onChatSeller()}
                 disabled={chatting || !packagingReady}
                 className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#FF6A00]/40 px-4 text-sm font-bold text-[#FF6A00] disabled:opacity-50 hover:bg-[#FFF4EC] sm:w-fit"

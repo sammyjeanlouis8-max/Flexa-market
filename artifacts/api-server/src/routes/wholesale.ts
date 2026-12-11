@@ -1176,6 +1176,20 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
     )`);
   }
 
+  const featuredOnly = String(req.query.featured ?? "") === "1";
+  const featuredIds = await wholesaleFeaturedProductIds();
+  if (featuredOnly) {
+    if (featuredIds.size === 0) {
+      res.json({
+        products: [],
+        pagination: { limit, offset, total: 0, hasMore: false },
+        countryFilter: country,
+      });
+      return;
+    }
+    conds.push(inArray(wholesaleProductsTable.id, [...featuredIds]));
+  }
+
   const whereClause = and(...conds);
   const buyerJoinRequired = !mine && !resolved.allCountries;
 
@@ -1258,13 +1272,16 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
     products: visibleRows.map((r) => {
       const isOwner = r.product.sellerId === userId;
       const hideStock = !mine && !isOwner && !isAdmin && showStockBySeller.get(r.product.sellerId) === false;
-      return shapeProduct(
-        r.product,
-        r.sellerId ? { id: r.sellerId, name: r.sellerName ?? "", avatar: r.sellerAvatar } : null,
-        tiersByProduct.get(r.product.id) ?? [],
-        r.warehouse,
-        { hideStock },
-      );
+      return {
+        ...shapeProduct(
+          r.product,
+          r.sellerId ? { id: r.sellerId, name: r.sellerName ?? "", avatar: r.sellerAvatar } : null,
+          tiersByProduct.get(r.product.id) ?? [],
+          r.warehouse,
+          { hideStock },
+        ),
+        featured: featuredIds.has(r.product.id),
+      };
     }),
     pagination: {
       limit,
@@ -1708,6 +1725,10 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
   if (Array.isArray(body.videos)) {
     patch.videos = body.videos.map((x: unknown) => String(x).trim()).filter((url: string) => /^https:\/\//i.test(url)).slice(0, 4);
   }
+  if (typeof body.featured === "boolean") {
+    await setWholesaleProductFeatured(id, existing.sellerId, userId, body.featured);
+  }
+
   if (body.warehouseId != null) {
     const whId = Number(body.warehouseId);
     const [wh] = await db.select().from(wholesaleWarehousesTable).where(eq(wholesaleWarehousesTable.id, whId)).limit(1);
@@ -1779,7 +1800,13 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
     warehouse = wh ?? null;
   }
 
-  res.json({ product: shapeProduct(updated, seller ?? null, tiers, warehouse) });
+  const featuredIds = await wholesaleFeaturedProductIds();
+  res.json({
+    product: {
+      ...shapeProduct(updated, seller ?? null, tiers, warehouse),
+      featured: featuredIds.has(updated.id),
+    },
+  });
 });
 
 /* ─── Inventory ──────────────────────────────────────────────────────────── */
@@ -1849,7 +1876,8 @@ router.patch("/wholesale/inventory/:id", requireWholesaleAuthAccess, async (req,
     .where(eq(wholesaleInventoryTable.id, id))
     .limit(1);
 
-  if (!row || row.warehouse.sellerId !== userId) {
+  const managedSellerIds = await wholesaleManagedSellerIds(userId);
+  if (!row || !managedSellerIds.includes(row.warehouse.sellerId)) {
     res.status(404).json({ error: "Inventory row not found" });
     return;
   }
@@ -2904,7 +2932,7 @@ router.get("/wholesale/seller/analytics", requireWholesaleAuthAccess, async (req
     products: {
       active: Number(listingCounts?.active ?? 0),
       draft: Number(listingCounts?.draft ?? 0),
-      featured: 0,
+      featured: (await wholesaleFeaturedProductIds()).size,
       totalStock: Number(listingCounts?.totalStock ?? 0),
     },
     inquiries: {
@@ -3111,8 +3139,21 @@ router.get("/wholesale/admin/flags", requireWholesaleAuthAccess, async (req, res
     res.status(403).json({ error: "Admin only" });
     return;
   }
-  // Honest empty until a product flag queue is wired — do not invent demo cards.
-  res.json({ products: [], note: "No wholesale flag queue yet — use depot verification and product archive." });
+  const rows = await db
+    .select()
+    .from(wholesaleProductsTable)
+    .where(eq(wholesaleProductsTable.status, "active"))
+    .limit(200);
+  const products = rows
+    .filter((product) => !(product.images ?? []).length || !product.warehouseId)
+    .map((product) => ({
+      id: product.id,
+      title: product.title,
+      images: product.images ?? [],
+      warehouseId: product.warehouseId,
+      status: product.status,
+    }));
+  res.json({ products });
 });
 
 router.get("/wholesale/admin/reports", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
@@ -3182,6 +3223,46 @@ router.get("/wholesale/admin/reports", requireWholesaleAuthAccess, async (req, r
 });
 
 const WHOLESALE_TEAM_INVITE = "wholesale_team_invite";
+
+const WHOLESALE_FEATURED = "wholesale_featured";
+
+async function wholesaleFeaturedProductIds(): Promise<Set<number>> {
+  const rows = await db
+    .select({ referenceId: notificationsTable.referenceId })
+    .from(notificationsTable)
+    .where(eq(notificationsTable.type, WHOLESALE_FEATURED));
+  return new Set(rows.map((row) => row.referenceId).filter((id): id is number => !!id && id > 0));
+}
+
+async function setWholesaleProductFeatured(productId: number, sellerId: number, actorId: number, featured: boolean) {
+  if (featured) {
+    const [existing] = await db
+      .select({ id: notificationsTable.id })
+      .from(notificationsTable)
+      .where(and(
+        eq(notificationsTable.type, WHOLESALE_FEATURED),
+        eq(notificationsTable.referenceId, productId),
+        eq(notificationsTable.userId, sellerId),
+      ))
+      .limit(1);
+    if (!existing) {
+      await db.insert(notificationsTable).values({
+        userId: sellerId,
+        actorId,
+        type: WHOLESALE_FEATURED,
+        referenceId: productId,
+        message: "featured",
+        isRead: true,
+      });
+    }
+    return;
+  }
+  await db.delete(notificationsTable).where(and(
+    eq(notificationsTable.type, WHOLESALE_FEATURED),
+    eq(notificationsTable.referenceId, productId),
+    eq(notificationsTable.userId, sellerId),
+  ));
+}
 
 async function wholesaleManagedSellerIds(userId: number): Promise<number[]> {
   const invites = await db
@@ -3352,7 +3433,11 @@ router.get("/wholesale/notifications", requireWholesaleAuthAccess, async (req, r
     db
       .select()
       .from(notificationsTable)
-      .where(and(eq(notificationsTable.userId, userId), sql`${notificationsTable.type} LIKE 'wholesale%'`))
+      .where(and(
+      eq(notificationsTable.userId, userId),
+      sql`${notificationsTable.type} LIKE 'wholesale%'`,
+      sql`${notificationsTable.type} <> 'wholesale_featured'`,
+    ))
       .orderBy(desc(notificationsTable.createdAt))
       .limit(limit),
   ]);

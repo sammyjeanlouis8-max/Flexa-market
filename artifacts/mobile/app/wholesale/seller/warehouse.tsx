@@ -32,6 +32,15 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 const ORANGE = "#FF7900";
 
+function normalizeSavedPostal(country: string, postalCode?: string): string | null {
+  const postal = String(postalCode ?? "").trim();
+  if (!postal) return null;
+  if (/^(haiti|haïti|ht)$/i.test(country.trim())) {
+    return postal.replace(/^HT[\s-]*/i, "").replace(/[\s-]/g, "") || null;
+  }
+  return postal;
+}
+
 const emptyForm = (country = ""): WarehouseFormData => ({
   name: "",
   country,
@@ -191,7 +200,7 @@ export default function WholesaleSellerWarehousesScreen() {
       description: data.description || null,
       photos: data.photos,
       region: data.region?.trim() || null,
-      postalCode: data.postalCode?.trim() || null,
+      postalCode: normalizeSavedPostal(data.country, data.postalCode),
       warehouseType: data.warehouseType === "commercial" ? "commercial" : "private",
       addressVisibility: data.addressVisibility === "public" ? "public" : "private",
       acceptsCustomers: data.addressVisibility === "public",

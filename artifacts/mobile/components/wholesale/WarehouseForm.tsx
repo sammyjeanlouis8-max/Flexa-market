@@ -193,8 +193,16 @@ export function WarehouseForm({
         ...form,
         ...validation.data,
       });
-    } catch {
-      setError(t("wholesale_saveFailed") || t("wholesale.saveFailed") || "Save failed");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "";
+      const translated = message ? t(`wholesale_${message}`) : "";
+      setError(
+        translated && translated !== `wholesale_${message}` && translated !== message
+          ? translated
+          : message && !/^Could not /.test(message)
+            ? message
+            : t("wholesale_saveFailed") || t("wholesale.saveFailed") || "Save failed",
+      );
     } finally {
       setBusy(false);
     }

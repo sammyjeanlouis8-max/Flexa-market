@@ -151,7 +151,14 @@ export default function WholesaleSellerWarehouse() {
       logoUrl: form.logoUrl.trim() || null,
       coverImageUrl: form.coverImageUrl.trim() || null,
       description: form.description.trim() || null,
-      postalCode: form.postalCode.trim() || null,
+      postalCode: (() => {
+        const postal = form.postalCode.trim();
+        if (!postal) return null;
+        if (/^(haiti|haïti|ht)$/i.test(form.country.trim())) {
+          return postal.replace(/^HT[\s-]*/i, "").replace(/[\s-]/g, "") || null;
+        }
+        return postal;
+      })(),
       warehouseType: "private" as const,
       addressVisibility: form.addressVisibility === "public" ? "public" : "private",
       acceptsCustomers: false,
@@ -173,7 +180,12 @@ export default function WholesaleSellerWarehouse() {
       setShowForm(false);
       load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("wholesale.couldNotSaveWarehouse"));
+      const message = err instanceof Error ? err.message : "";
+      setError(
+        message
+          ? t(`wholesale.${message}`, { defaultValue: message })
+          : t("wholesale.couldNotSaveWarehouse"),
+      );
     } finally {
       setSaving(false);
     }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isWarehouseCompleteForAutoApprove,
   normalizeWarehousePhone,
+  postalCodeError,
   validateWarehouse,
 } from "../lib/wholesaleWarehouseValidation";
 
@@ -83,6 +84,19 @@ describe("validateWarehouse", () => {
         phone: "+50937123456",
       }),
     ).toBe(true);
+  });
+});
+
+describe("warehouse postal codes", () => {
+  it("accepts Haiti four-digit codes and HT prefixes", () => {
+    expect(postalCodeError("Haiti", "6110")).toBeNull();
+    expect(postalCodeError("Haiti", "HT6110")).toBeNull();
+    expect(postalCodeError("Haiti", "HT-6110")).toBeNull();
+    expect(postalCodeError("Haiti", "")).toBeNull();
+  });
+
+  it("rejects a five-digit Haiti postal code", () => {
+    expect(postalCodeError("Haiti", "61110")).toBe("INVALID_POSTAL_CODE");
   });
 });
 

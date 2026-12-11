@@ -626,7 +626,7 @@ export default function Cart() {
   const accentBtn = "linear-gradient(135deg, #f97316 0%, #ea580c 100%)";
 
   return (
-    <div className="min-h-screen bg-background" style={{ background: bg }}>
+    <div className="min-h-screen bg-background md:mx-auto md:max-w-[1100px]" style={{ background: bg }} data-testid="cart-desktop-shell">
 
       {/* ══ STICKY HEADER ══ */}
       <div

@@ -254,7 +254,7 @@ export default function WholesaleProductPage() {
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(300px,0.9fr)]">
           <div className="overflow-hidden rounded-xl border border-border/80 bg-white dark:bg-[hsl(152,16%,12%)]" data-testid="wholesale-pdp-gallery">
             <div className="flex gap-3 p-3">
-              {product.images.length > 1 ? (
+              {(product.images?.length ?? 0) > 1 ? (
                 <div className="hidden max-h-[480px] flex-col gap-2 overflow-y-auto sm:flex">
                   {product.images.map((src, i) => (
                     <button
@@ -271,7 +271,7 @@ export default function WholesaleProductPage() {
                   ))}
                 </div>
               ) : null}
-              <div className="relative min-h-[280px] flex-1 overflow-hidden rounded-lg bg-[#F8FAFC] dark:bg-[hsl(152,18%,18%)] lg:min-h-[420px]">
+              <div className="relative h-[280px] max-h-[360px] flex-1 overflow-hidden rounded-lg bg-[#F8FAFC] dark:bg-[hsl(152,18%,18%)] lg:h-[360px]">
                 {product.images?.[imgIndex] ? (
                   <img
                     src={product.images[imgIndex]}
@@ -299,9 +299,9 @@ export default function WholesaleProductPage() {
                 ) : null}
               </div>
             </div>
-            {product.images.length > 1 ? (
+            {(product.images?.length ?? 0) > 1 ? (
               <div className="flex gap-2 overflow-x-auto px-3 pb-3 sm:hidden">
-                {product.images.map((src, i) => (
+                {(product.images ?? []).map((src, i) => (
                   <button key={src + i} type="button" onClick={() => setImgIndex(i)}>
                     <img
                       src={src}

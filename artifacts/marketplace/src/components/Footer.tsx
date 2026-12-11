@@ -46,7 +46,7 @@ export default function Footer() {
       className="border-t border-border bg-card mt-12 pb-24 md:pb-8"
       data-testid="site-footer"
     >
-      <div className="max-w-7xl mx-auto px-4 py-10">
+      <div className="mx-auto max-w-[1440px] px-4 py-10">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
           {/* Brand */}
           <div className="col-span-2 md:col-span-1 space-y-3">

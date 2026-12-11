@@ -171,7 +171,7 @@ export default function AutopartsProductDetailPage() {
         ) : (
           <div className="space-y-4">
             <div className="overflow-hidden rounded-2xl border border-[rgba(11,57,41,0.12)] bg-white shadow-sm">
-              <div className="h-[200px] max-h-[280px] bg-[#E8F3EC] sm:h-[260px]">
+              <div className="h-[200px] max-h-[240px] bg-[#E8F3EC] sm:h-[220px]">
                 {image ? (
                   <img src={image} alt="" className="h-full w-full object-cover" />
                 ) : null}

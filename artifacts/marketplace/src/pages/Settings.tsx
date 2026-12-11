@@ -199,7 +199,7 @@ export default function Settings() {
   ];
 
   return (
-    <div className="max-w-2xl mx-auto p-3 sm:p-4 md:p-5 space-y-4 pb-24">
+    <div className="mx-auto max-w-2xl space-y-4 p-3 pb-24 sm:p-4 md:max-w-[880px] md:p-5">
       {/* Profile card */}
       <Card className="overflow-hidden rounded-2xl border-border">
         <div className="p-4 flex items-center gap-3">

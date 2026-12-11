@@ -11,7 +11,7 @@ import { useShoppingLocation } from "@/contexts/shopping-location";
 import { HomeProductCard } from "@/components/HomeProductCard";
 import PromoVideoPoster from "@/components/PromoVideoPoster";
 import MarketHeroCarousel, { type MarketBanner } from "@/components/home/MarketHeroCarousel";
-import { getOfficialFallbackBanners } from "@/lib/marketHeroBanners";
+import { getOfficialFallbackBanners, repairHeroImageUrl } from "@/lib/marketHeroBanners";
 import {
   HOME_PROMO_VIDEO_CARD_LIMIT,
   HOME_PROMO_VIDEO_PREVIEW_QUERY_LIMIT,
@@ -78,7 +78,9 @@ function HomeHeroCarousel({
 
   const banners = useMemo(() => {
     const fromApi = Array.isArray(data?.banners) ? data!.banners! : [];
-    if (fromApi.length > 0) return fromApi.slice(0, 10);
+    if (fromApi.length > 0) {
+      return fromApi.slice(0, 10).map((banner) => ({ ...banner, imageUrl: repairHeroImageUrl(banner.imageUrl) }));
+    }
     // Client-side official fallbacks if API unavailable — never invent seller products
     return getOfficialFallbackBanners(country, t).map((b) => ({
       id: b.id,

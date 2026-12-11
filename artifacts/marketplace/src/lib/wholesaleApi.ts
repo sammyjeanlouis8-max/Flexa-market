@@ -76,6 +76,17 @@ export type WholesaleProduct = {
   updatedAt: string;
 };
 
+/** Guests browse by the selected shopping country. Signed-in buyers stay locked to profile country. */
+function guestShoppingCountry(): string {
+  try {
+    const raw = localStorage.getItem("flexamarket_shopping_location");
+    const country = raw ? String((JSON.parse(raw) as { country?: string }).country || "").trim() : "";
+    return country;
+  } catch {
+    return "";
+  }
+}
+
 function authHeaders(): HeadersInit {
   const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
   return {
@@ -96,7 +107,8 @@ export async function fetchWholesaleProducts(params?: {
 }): Promise<WholesaleProduct[]> {
   const qs = new URLSearchParams();
   if (params?.q) qs.set("q", params.q);
-  if (params?.country) qs.set("country", params.country);
+  const country = params?.country || guestShoppingCountry();
+  if (country) qs.set("country", country);
   if (params?.category) qs.set("category", params.category);
   if (params?.warehouseId != null) qs.set("warehouseId", String(params.warehouseId));
   if (params?.mine) qs.set("mine", "1");
@@ -110,7 +122,9 @@ export async function fetchWholesaleProducts(params?: {
 }
 
 export async function fetchWholesaleProduct(id: number): Promise<WholesaleProduct> {
-  const res = await fetch(`/api/wholesale/products/${id}`, { headers: authHeaders() });
+  const country = guestShoppingCountry();
+  const qs = country ? `?country=${encodeURIComponent(country)}` : "";
+  const res = await fetch(`/api/wholesale/products/${id}${qs}`, { headers: authHeaders() });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "Product not found");
   return data.product;
@@ -135,7 +149,8 @@ export async function fetchWholesaleFavorites(params?: {
   limit?: number;
 }): Promise<WholesaleProduct[]> {
   const qs = new URLSearchParams();
-  if (params?.country) qs.set("country", params.country);
+  const country = params?.country || guestShoppingCountry();
+  if (country) qs.set("country", country);
   if (params?.limit != null) qs.set("limit", String(params.limit));
   const res = await fetch(`/api/wholesale/favorites?${qs}`, { headers: authHeaders() });
   const data = await res.json().catch(() => ({}));
@@ -333,7 +348,8 @@ export async function fetchWarehouses(params?: {
 }): Promise<WholesaleWarehouse[]> {
   const qs = new URLSearchParams();
   if (params?.mine) qs.set("mine", "1");
-  if (params?.country) qs.set("country", params.country);
+  const country = params?.country || (params?.mine || params?.admin ? "" : guestShoppingCountry());
+  if (country) qs.set("country", country);
   if (params?.verified === false) qs.set("verified", "0");
   if (params?.admin) qs.set("admin", "1");
   if (params?.status) qs.set("status", params.status);

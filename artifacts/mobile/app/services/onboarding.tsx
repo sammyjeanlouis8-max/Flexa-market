@@ -5,7 +5,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -17,8 +17,13 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { NativePhotoField } from "@/components/media/NativePhotoField";
+import {
+  ensureFocusedInputVisible,
+  KeyboardAwareScrollViewCompat,
+} from "@/components/KeyboardAwareScrollViewCompat";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -98,12 +103,25 @@ export default function ServicesOnboardingScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollView>(null);
+  const contentRef = useRef<View>(null);
+  const nameRef = useRef<TextInput>(null);
+  const descriptionRef = useRef<TextInput>(null);
+  const categoryQueryRef = useRef<TextInput>(null);
+  const regionRef = useRef<TextInput>(null);
+  const cityRef = useRef<TextInput>(null);
+  const streetRef = useRef<TextInput>(null);
 
   const [draft, setDraft] = useState<Draft>(() => emptyDraft(user?.country || "Haiti"));
   const [draftReady, setDraftReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [subNote, setSubNote] = useState<string | null>(null);
+
+  const focusField = useCallback((fieldRef: React.RefObject<TextInput | null>) => {
+    ensureFocusedInputVisible(scrollRef, contentRef, fieldRef);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -320,12 +338,15 @@ export default function ServicesOnboardingScreen() {
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
+        keyboardVerticalOffset={Platform.OS === "ios" ? insets.top + 96 : 0}
       >
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
+        <KeyboardAwareScrollViewCompat
+          ref={scrollRef}
           contentContainerStyle={styles.scroll}
+          bottomOffset={40}
+          testID="services-onboarding-scroll"
         >
+          <View ref={contentRef} collapsable={false}>
           <Text style={styles.stepHeading}>{stepTitle}</Text>
           {subNote ? <Text style={styles.note}>{subNote}</Text> : null}
 
@@ -333,9 +354,11 @@ export default function ServicesOnboardingScreen() {
             <View>
               <Text style={styles.label}>{t("services_businessName")}</Text>
               <TextInput
+                ref={nameRef}
                 style={styles.input}
                 value={draft.name}
                 onChangeText={(name) => patch({ name })}
+                onFocus={() => focusField(nameRef)}
                 placeholder={t("services_businessName")}
                 placeholderTextColor={T.muted}
                 testID="services-onboarding-name"
@@ -376,12 +399,15 @@ export default function ServicesOnboardingScreen() {
 
               <Text style={styles.label}>{t("services_description")}</Text>
               <TextInput
+                ref={descriptionRef}
                 style={[styles.input, styles.multiline]}
                 value={draft.description}
                 onChangeText={(description) => patch({ description })}
+                onFocus={() => focusField(descriptionRef)}
                 multiline
                 placeholder={t("services_description")}
                 placeholderTextColor={T.muted}
+                testID="services-onboarding-description"
               />
             </View>
           ) : null}
@@ -389,9 +415,11 @@ export default function ServicesOnboardingScreen() {
           {draft.step === 2 ? (
             <View>
               <TextInput
+                ref={categoryQueryRef}
                 style={styles.input}
                 value={draft.categoryQuery}
                 onChangeText={(categoryQuery) => patch({ categoryQuery })}
+                onFocus={() => focusField(categoryQueryRef)}
                 placeholder={t("services_searchCategories") || "Search categories"}
                 placeholderTextColor={T.muted}
                 testID="services-onboarding-category-search"
@@ -449,25 +477,31 @@ export default function ServicesOnboardingScreen() {
               />
               <Text style={styles.label}>{t("services_region") || "State / department"}</Text>
               <TextInput
+                ref={regionRef}
                 style={styles.input}
                 value={draft.region}
                 onChangeText={(region) => patch({ region })}
+                onFocus={() => focusField(regionRef)}
                 placeholder={t("services_region") || "State / department"}
                 placeholderTextColor={T.muted}
               />
               <Text style={styles.label}>{t("services_city")}</Text>
               <TextInput
+                ref={cityRef}
                 style={styles.input}
                 value={draft.city}
                 onChangeText={(city) => patch({ city })}
+                onFocus={() => focusField(cityRef)}
                 placeholder={t("services_city")}
                 placeholderTextColor={T.muted}
               />
               <Text style={styles.label}>{t("services_address") || "Business address"}</Text>
               <TextInput
+                ref={streetRef}
                 style={styles.input}
                 value={draft.streetAddress}
                 onChangeText={(streetAddress) => patch({ streetAddress })}
+                onFocus={() => focusField(streetRef)}
                 placeholder={t("services_address") || "Business address (optional)"}
                 placeholderTextColor={T.muted}
               />
@@ -599,14 +633,15 @@ export default function ServicesOnboardingScreen() {
               </Pressable>
             )}
           </View>
-        </ScrollView>
+          </View>
+        </KeyboardAwareScrollViewCompat>
       </KeyboardAvoidingView>
     </ServicesShell>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { paddingBottom: 40 },
+  scroll: { paddingBottom: 120, flexGrow: 1 },
   stepHeading: {
     fontSize: 16,
     fontWeight: "800",

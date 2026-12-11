@@ -1,9 +1,11 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Image,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -12,8 +14,13 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { NativePhotoField } from "@/components/media/NativePhotoField";
+import {
+  ensureFocusedInputVisible,
+  KeyboardAwareScrollViewCompat,
+} from "@/components/KeyboardAwareScrollViewCompat";
 import { OwnerManageBar } from "@/components/owner/OwnerManageBar";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -36,8 +43,20 @@ export default function ServicesCenterServicesScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ businessId?: string }>();
   const businessId = Number(params.businessId);
+  const scrollRef = useRef<ScrollView>(null);
+  const contentRef = useRef<View>(null);
+  const nameRef = useRef<TextInput>(null);
+  const includesRef = useRef<TextInput>(null);
+  const durationRef = useRef<TextInput>(null);
+  const editNameRef = useRef<TextInput>(null);
+  const editDescRef = useRef<TextInput>(null);
+
+  const focusField = useCallback((fieldRef: React.RefObject<TextInput | null>) => {
+    ensureFocusedInputVisible(scrollRef, contentRef, fieldRef);
+  }, []);
 
   const [services, setServices] = useState<ServicesOffering[]>([]);
   const [businessCountry, setBusinessCountry] = useState("Haiti");
@@ -269,8 +288,15 @@ export default function ServicesCenterServicesScreen() {
 
   return (
     <ServicesShell title={t("services_services")} subtitle={t("services_servicesManage")} scroll={false}>
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        keyboardVerticalOffset={Platform.OS === "ios" ? insets.top + 88 : 0}
+      >
+      <KeyboardAwareScrollViewCompat
+        ref={scrollRef}
+        testID="services-center-services-scroll"
+        bottomOffset={40}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -283,8 +309,9 @@ export default function ServicesCenterServicesScreen() {
             tintColor={T.accent}
           />
         }
-        contentContainerStyle={{ paddingBottom: 28 }}
+        contentContainerStyle={{ paddingBottom: 120, flexGrow: 1 }}
       >
+        <View ref={contentRef} collapsable={false}>
         <View style={styles.form}>
           <Text style={styles.label}>{t("services_addService")}</Text>
           <View style={styles.domainRow} testID="services-add-domain">
@@ -314,9 +341,11 @@ export default function ServicesCenterServicesScreen() {
             </Pressable>
           </View>
           <TextInput
+            ref={nameRef}
             style={styles.input}
             value={name}
             onChangeText={setName}
+            onFocus={() => focusField(nameRef)}
             placeholder={
               domainKind === "digital"
                 ? t("services_gigTitle") || "Offer title (e.g. Logo design)"
@@ -368,9 +397,11 @@ export default function ServicesCenterServicesScreen() {
           ) : (
             <>
               <TextInput
+                ref={includesRef}
                 style={styles.input}
                 value={includesText}
                 onChangeText={setIncludesText}
+                onFocus={() => focusField(includesRef)}
                 placeholder={t("services_offerIncludes") || "What the client receives (files, revisions…)"}
                 placeholderTextColor={T.muted}
                 multiline
@@ -407,9 +438,11 @@ export default function ServicesCenterServicesScreen() {
             />
           )}
           <TextInput
+            ref={durationRef}
             style={styles.input}
             value={duration}
             onChangeText={setDuration}
+            onFocus={() => focusField(durationRef)}
             placeholder={t("services_durationMin")}
             placeholderTextColor={T.muted}
             keyboardType="number-pad"
@@ -475,16 +508,20 @@ export default function ServicesCenterServicesScreen() {
               {editingId === svc.id ? (
                 <View style={{ marginTop: 10, gap: 8 }}>
                   <TextInput
+                    ref={editNameRef}
                     style={styles.input}
                     value={editName}
                     onChangeText={setEditName}
+                    onFocus={() => focusField(editNameRef)}
                     placeholder={t("services_serviceName")}
                     placeholderTextColor={T.muted}
                   />
                   <TextInput
+                    ref={editDescRef}
                     style={styles.input}
                     value={editDescription}
                     onChangeText={setEditDescription}
+                    onFocus={() => focusField(editDescRef)}
                     placeholder="Description"
                     placeholderTextColor={T.muted}
                     multiline
@@ -602,7 +639,9 @@ export default function ServicesCenterServicesScreen() {
             </View>
           ))
         )}
-      </ScrollView>
+        </View>
+      </KeyboardAwareScrollViewCompat>
+      </KeyboardAvoidingView>
     </ServicesShell>
   );
 }

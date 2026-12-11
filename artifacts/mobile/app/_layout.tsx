@@ -100,6 +100,7 @@ export default function RootLayout() {
                     <Stack.Screen name="videos/watch" options={{ animation: "fade" }} />
                     <Stack.Screen name="my-videos" />
                     <Stack.Screen name="boost-video" />
+                    <Stack.Screen name="boost-renew" />
                     <Stack.Screen name="offers" />
                     <Stack.Screen name="sales" />
                     <Stack.Screen name="kyc" />

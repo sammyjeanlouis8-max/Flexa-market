@@ -185,7 +185,7 @@
 
 @media (min-width: 768px) {
   .fm-home-grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
     padding: 6px;
     background: transparent;
@@ -207,15 +207,24 @@
   }
 }
 
-@media (min-width: 1200px) {
+@media (min-width: 1024px) {
   .fm-home-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    padding: 8px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .fm-home-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 
 @media (min-width: 1440px) {
   .fm-home-grid {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 16px;
   }
 }
 

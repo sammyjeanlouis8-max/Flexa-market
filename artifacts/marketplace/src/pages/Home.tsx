@@ -858,7 +858,7 @@ export default function Home() {
   }, [isAdmin]);
 
   return (
-    <div className="w-full fm-home-amazon fm-home-alibaba" data-home-alibaba="true">
+    <div className="mx-auto w-full fm-home-amazon fm-home-alibaba" data-home-alibaba="true" style={{ maxWidth: 1440 }}>
       {/* Mobile search is in Layout header chrome so it stays fixed while scrolling. */}
 
       <div className="px-2.5 py-2 space-y-2.5 md:px-4 md:py-4 md:space-y-5">

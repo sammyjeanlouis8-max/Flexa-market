@@ -2107,7 +2107,7 @@ export default function ListingDetail() {
 
       {/* Desktop three-column product stage — gallery-dominant, calm buy box */}
       <div
-        className="lg:max-w-7xl lg:mx-auto lg:px-4 lg:pt-5 lg:pb-2 lg:grid lg:grid-cols-[minmax(360px,1.35fr)_minmax(260px,0.95fr)_minmax(280px,340px)] lg:gap-5 lg:items-start"
+        className="lg:max-w-[1440px] lg:mx-auto lg:px-4 lg:pt-5 lg:pb-2 lg:grid lg:grid-cols-[minmax(360px,1.35fr)_minmax(260px,0.95fr)_minmax(280px,340px)] lg:gap-5 lg:items-start"
         data-testid="pdp-desktop-stage"
       >
 
@@ -2128,7 +2128,7 @@ export default function ListingDetail() {
           {/* Main media stage */}
           <div
             ref={heroRef}
-            className="relative flex-1 min-w-0 bg-muted/20 overflow-hidden aspect-square sm:aspect-[5/4] md:aspect-[4/3] lg:aspect-square max-h-[min(52vh,380px)] md:max-h-[420px] lg:max-h-[min(72vh,560px)] rounded-sm"
+            className="relative flex-1 min-w-0 bg-muted/20 overflow-hidden aspect-square sm:aspect-[5/4] md:aspect-[4/3] lg:aspect-square max-h-[min(52vh,380px)] md:max-h-[420px] lg:max-h-[480px] rounded-sm"
             style={{ touchAction: zoom > 1 ? "none" : "pan-y" }}
             onTouchStart={onHeroTouchStart}
             onTouchMove={onHeroTouchMove}
@@ -2743,7 +2743,7 @@ export default function ListingDetail() {
 
       {/* Safety actions */}
       {user && user.id !== listing.sellerId && (
-        <div className="flex items-center justify-end gap-3 px-4 py-1.5 text-[11px] border-b border-border/50 bg-muted/20 lg:max-w-7xl lg:mx-auto">
+        <div className="flex items-center justify-end gap-3 px-4 py-1.5 text-[11px] border-b border-border/50 bg-muted/20 lg:max-w-[1440px] lg:mx-auto">
           <button
             type="button"
             className="text-muted-foreground hover:text-destructive transition-colors"
@@ -2797,7 +2797,7 @@ export default function ListingDetail() {
 
       {/* Listing video (non-boost) */}
       {listingVideoUrl && (
-        <div className="mx-4 mt-2 lg:max-w-7xl lg:mx-auto lg:px-4 rounded-xl overflow-hidden border border-border bg-black relative" data-testid="listing-video">
+        <div className="mx-4 mt-2 lg:max-w-[1440px] lg:mx-auto lg:px-4 rounded-xl overflow-hidden border border-border bg-black relative" data-testid="listing-video">
           <video src={listingVideoUrl} controls playsInline className="w-full max-h-56 lg:max-h-80 object-contain" preload="metadata" />
           {isOwner && (
             <button
@@ -2813,7 +2813,7 @@ export default function ListingDetail() {
       )}
 
       {/* ══════════ BELOW-FOLD SECTIONS ══════════ */}
-      <div className="pb-8 lg:max-w-7xl lg:mx-auto lg:px-4">
+      <div className="pb-8 lg:max-w-[1440px] lg:mx-auto lg:px-4">
 
         {/* Sticky scope ends before Related Products so the tab bar unsticks
             and never floats over the related grid. */}

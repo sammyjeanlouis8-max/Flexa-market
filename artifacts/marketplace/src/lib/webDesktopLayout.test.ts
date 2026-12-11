@@ -35,4 +35,21 @@ describe("global web desktop layout", () => {
   it("keeps wholesale action buttons compact", () => {
     assert.match(read("components/wholesale/wholesaleButtons.ts"), /h-10/);
   });
+
+  it("keeps later home grid rules from restoring oversized desktop columns", () => {
+    const css = read("index.css");
+    const start = css.indexOf("@media (min-width: 768px) {\n  .fm-home-grid");
+    const tail = css.slice(start, css.indexOf(".fw-product-grid"));
+    assert.match(tail, /repeat\(4, minmax\(0, 1fr\)\)/);
+    assert.match(tail, /repeat\(6, minmax\(0, 1fr\)\)/);
+    assert.doesNotMatch(tail, /repeat\(8, minmax\(0, 1fr\)\)/);
+  });
+
+  it("caps category, restaurant, and wholesale media on desktop", () => {
+    assert.match(read("components/services/ServicesCategoryCard.tsx"), /lg:h-\[190px\]/);
+    assert.match(read("components/restaurant/RestaurantCard.tsx"), /lg:h-\[168px\]/);
+    assert.match(read("pages/restaurant/RestaurantDetail.tsx"), /lg:h-\[220px\]/);
+    assert.match(read("components/wholesale/WholesaleHeroBanner.tsx"), /lg:h-\[220px\]/);
+    assert.match(read("pages/Home.tsx"), /maxWidth: 1440/);
+  });
 });

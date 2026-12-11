@@ -376,7 +376,7 @@ function HubBody() {
           count: mode === "digital" ? SERVICES_DIGITAL_CATEGORIES.length : SERVICES_LOCAL_CATEGORIES.length,
         })}
       >
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
           {categoryTiles.map((tile) => (
             <ServicesCategoryCard
               key={tile.slug}

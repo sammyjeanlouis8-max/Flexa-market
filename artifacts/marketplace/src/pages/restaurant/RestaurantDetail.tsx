@@ -309,7 +309,7 @@ export default function RestaurantDetail() {
       <div className="min-h-dvh bg-[hsl(152,22%,97%)] pb-28 lg:min-h-0 lg:bg-transparent lg:pb-8">
         {/* Hero */}
         <div className="relative mx-auto max-w-3xl lg:max-w-6xl">
-          <div className="relative h-56 overflow-hidden bg-[hsl(152,30%,20%)] sm:h-72 sm:rounded-b-3xl lg:h-[320px] lg:rounded-xl">
+          <div className="relative h-44 overflow-hidden bg-[hsl(152,30%,20%)] sm:h-52 sm:rounded-b-3xl lg:h-[220px] lg:rounded-xl">
             {restaurant.coverUrl ? (
               <img src={restaurant.coverUrl} alt="" className="h-full w-full object-cover" />
             ) : (

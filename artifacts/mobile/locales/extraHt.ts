@@ -635,6 +635,8 @@ export const EXTRA_HT: Record<string, string> = {
   services_localModeHint: 'Jwenn yon pwofesyonèl nan zòn ou epi mande yon devis.',
   services_digitalModeHint: 'Òf a pri fiks. Kòmande sou entènèt, resevwa fichye.',
   services_digitalWorldwideHint: 'Òf dijital yo disponib toupatou — pa bezwen adrès ni GPS.',
+  services_digitalNoPhysicalAddress:
+    "Sèvis dijital: se sèlman peyi rezidans ou ki obligatwa. Pa bezwen adrès yon lokal ni GPS.",
   services_localAddHint: 'Metye + zòn · devis',
   services_digitalAddHint: 'Pri fiks · livrezon',
   services_placeOrder: 'Pase kòmann',

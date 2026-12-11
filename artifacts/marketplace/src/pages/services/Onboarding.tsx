@@ -14,7 +14,7 @@ import {
   updateMyServicesBusiness,
   type ServicesBusiness,
 } from "@/lib/servicesApi";
-import { SERVICES_PRIMARY_CATEGORIES } from "@/lib/servicesCategoriesCatalog";
+import { SERVICES_PRIMARY_CATEGORIES, domainFromCategorySlugs } from "@/lib/servicesCategoriesCatalog";
 import { SUPPORTED_COUNTRIES } from "@/lib/countries";
 import { cn } from "@/lib/utils";
 
@@ -126,12 +126,14 @@ function OnboardingBody() {
     try {
       let businessId = draft.businessId;
       if (!businessId) {
-        if (draft.name.trim().length < 2 || !draft.country || !draft.city) {
+        const serviceDomain = domainFromCategorySlugs(draft.categorySlugs);
+        const isDigitalOnly = serviceDomain === "digital";
+        if (draft.name.trim().length < 2 || !draft.country || (!isDigitalOnly && !draft.city)) {
           throw new Error(t("services.completeRequiredFields", { defaultValue: "Please complete required fields." }));
         }
         const offersMobile =
-          draft.homeServiceAvailable
-          || draft.businessType === "mobile_service_provider";
+          !isDigitalOnly &&
+          (draft.homeServiceAvailable || draft.businessType === "mobile_service_provider");
         const created = await createServicesBusiness({
           name: draft.name.trim(),
           businessType: draft.businessType,
@@ -140,12 +142,14 @@ function OnboardingBody() {
           whatsapp: draft.whatsapp || null,
           email: draft.email || null,
           country: draft.country,
-          region: draft.region || null,
-          city: draft.city,
-          streetAddress: draft.streetAddress,
-          showPublicAddress: draft.showPublicAddress,
+          region: isDigitalOnly ? null : draft.region || null,
+          city: isDigitalOnly ? "" : draft.city,
+          streetAddress: isDigitalOnly ? "" : draft.streetAddress,
+          showPublicAddress: isDigitalOnly ? false : draft.showPublicAddress,
           homeServiceAvailable: offersMobile,
-          serviceLocationMode: offersMobile ? "both" : "at_business",
+          serviceLocationMode: isDigitalOnly ? "remote" : offersMobile ? "both" : "at_business",
+          serviceDomain,
+          domain: serviceDomain,
           serviceRadiusKm: Math.max(1, Math.min(200, Math.floor(Number(draft.serviceRadiusKm) || 25))),
           logoUrl: draft.logoUrl || null,
           categorySlugs: draft.categorySlugs,
@@ -155,9 +159,11 @@ function OnboardingBody() {
         businessId = created.id;
         patch({ businessId });
       } else {
+        const serviceDomain = domainFromCategorySlugs(draft.categorySlugs);
+        const isDigitalOnly = serviceDomain === "digital";
         const offersMobile =
-          draft.homeServiceAvailable
-          || draft.businessType === "mobile_service_provider";
+          !isDigitalOnly &&
+          (draft.homeServiceAvailable || draft.businessType === "mobile_service_provider");
         await updateMyServicesBusiness(businessId, {
           name: draft.name.trim(),
           businessType: draft.businessType,
@@ -166,12 +172,14 @@ function OnboardingBody() {
           whatsapp: draft.whatsapp || null,
           email: draft.email || null,
           country: draft.country,
-          region: draft.region || null,
-          city: draft.city,
-          streetAddress: draft.streetAddress,
-          showPublicAddress: draft.showPublicAddress,
+          region: isDigitalOnly ? null : draft.region || null,
+          city: isDigitalOnly ? "" : draft.city,
+          streetAddress: isDigitalOnly ? "" : draft.streetAddress,
+          showPublicAddress: isDigitalOnly ? false : draft.showPublicAddress,
           homeServiceAvailable: offersMobile,
-          serviceLocationMode: offersMobile ? "both" : "at_business",
+          serviceLocationMode: isDigitalOnly ? "remote" : offersMobile ? "both" : "at_business",
+          serviceDomain,
+          domain: serviceDomain,
           serviceRadiusKm: Math.max(1, Math.min(200, Math.floor(Number(draft.serviceRadiusKm) || 25))),
           logoUrl: draft.logoUrl || null,
           categorySlugs: draft.categorySlugs,
@@ -196,7 +204,8 @@ function OnboardingBody() {
       }
     }
     if (draft.step === 2) {
-      if (!draft.country || !draft.city) {
+      const domain = domainFromCategorySlugs(draft.categorySlugs);
+      if (!draft.country || (domain !== "digital" && !draft.city)) {
         setError(t("services.fieldRequired"));
         return;
       }
@@ -394,6 +403,15 @@ function OnboardingBody() {
               ))}
             </select>
           </label>
+          {domainFromCategorySlugs(draft.categorySlugs) === "digital" ? (
+            <p className="text-xs text-muted-foreground" data-testid="services-onboarding-digital-location-hint">
+              {t("services.digitalNoPhysicalAddress", {
+                defaultValue:
+                  "Digital services: only your country of residence is required. No shop address or GPS.",
+              })}
+            </p>
+          ) : (
+            <>
           <Field label={t("services.city")} value={draft.city} onChange={(v) => patch({ city: v })} required />
           <Field label={t("services.region")} value={draft.region} onChange={(v) => patch({ region: v })} />
           <Field label={t("services.streetAddress")} value={draft.streetAddress} onChange={(v) => patch({ streetAddress: v })} />
@@ -418,6 +436,8 @@ function OnboardingBody() {
             />
             {t("services.homeServiceAvailable")}
           </label>
+            </>
+          )}
         </div>
       )}
 
@@ -456,8 +476,19 @@ function OnboardingBody() {
       {draft.step === 6 && (
         <div className="space-y-3 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-4 text-sm">
           <p><strong>{draft.name}</strong> · {draft.businessType}</p>
-          <p className="text-muted-foreground">{[draft.city, draft.country].filter(Boolean).join(", ")}</p>
+          <p className="text-muted-foreground">
+            {domainFromCategorySlugs(draft.categorySlugs).toUpperCase()} ·{" "}
+            {[draft.city, draft.country].filter(Boolean).join(", ") || draft.country}
+          </p>
           <p className="text-muted-foreground">{draft.description}</p>
+          <p className="text-xs text-muted-foreground">
+            {t("services.verificationNextHint", {
+              defaultValue: "After saving, complete identity verification if needed (skipped when already verified).",
+            })}{" "}
+            <Link href="/services/verification" className="font-semibold text-[hsl(152,45%,40%)]">
+              {t("services.openVerification", { defaultValue: "Open verification" })}
+            </Link>
+          </p>
           <label className="flex items-start gap-2 pt-2">
             <input
               type="checkbox"

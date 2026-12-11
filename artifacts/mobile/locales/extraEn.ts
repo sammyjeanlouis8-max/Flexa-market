@@ -641,6 +641,8 @@ export const EXTRA_EN: Record<string, string> = {
   services_localModeHint: 'Find a pro nearby and request a quote.',
   services_digitalModeHint: 'Fixed-price offers. Order online, get files.',
   services_digitalWorldwideHint: 'Digital offers are available worldwide — no address or GPS required.',
+  services_digitalNoPhysicalAddress:
+    "Digital services: only your country of residence is required. No shop address or GPS.",
   services_localAddHint: 'Trade + zone · quote',
   services_digitalAddHint: 'Fixed price · delivery',
   services_placeOrder: 'Place order',

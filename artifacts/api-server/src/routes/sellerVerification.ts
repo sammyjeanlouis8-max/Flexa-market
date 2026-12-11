@@ -10,6 +10,7 @@ import {
   sellerIdentityProfilesTable,
   internationalBusinessDocumentTypesTable,
   sellerBusinessDocumentsTable,
+  servicesBusinessesTable,
 } from "@workspace/db";
 import { requireAuth, requireSuperAdmin } from "../middlewares/auth";
 import {
@@ -25,9 +26,10 @@ import {
   sellerDocUpload,
   serveSellerPrivateDocument,
   uploadSellerPrivateDoc,
-  yearsOld,
+  validateDateOfBirth,
 } from "../lib/sellerVerificationDocs";
 import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
+import { normalizeServicesDomain, servicesRequiresPhysicalPresence } from "../lib/servicesDomain";
 
 const router = Router();
 
@@ -92,23 +94,34 @@ function missingRequired(input: {
   commercialConfirmed: boolean;
   phoneVerified: boolean;
   emailPresent: boolean;
+  /** When false (digital-only services), skip shop address + GPS. */
+  requirePhysicalPresence?: boolean;
 }): string[] {
   const missing: string[] = [];
+  const needPhysical = input.requirePhysicalPresence !== false;
   if (input.legalFullName.trim().length < 2) missing.push("legalFullName");
   if (!input.dateOfBirth) missing.push("dateOfBirth");
   else {
-    const age = yearsOld(input.dateOfBirth);
-    if (age == null) missing.push("dateOfBirth");
-    else if (age < 18) missing.push("minimumAge18");
+    const dobCheck = validateDateOfBirth(input.dateOfBirth, 18);
+    if (dobCheck === "invalid") missing.push("dateOfBirth");
+    else if (dobCheck === "future") missing.push("dateOfBirthFuture");
+    else if (dobCheck === "underage") missing.push("minimumAge18");
   }
   if (!input.phone.trim()) missing.push("phone");
   if (!input.phoneVerified) missing.push("phoneVerified");
   if (!input.email.trim() || !input.emailPresent) missing.push("emailVerified");
   if (!input.countryOfResidence.trim()) missing.push("countryOfResidence");
   if (input.tradeName.trim().length < 2) missing.push("tradeName");
-  if (input.businessAddress.trim().length < 3) missing.push("businessAddress");
-  if (input.latitude == null || input.longitude == null || !Number.isFinite(input.latitude) || !Number.isFinite(input.longitude)) {
-    missing.push("gpsLocation");
+  if (needPhysical) {
+    if (input.businessAddress.trim().length < 3) missing.push("businessAddress");
+    if (
+      input.latitude == null ||
+      input.longitude == null ||
+      !Number.isFinite(input.latitude) ||
+      !Number.isFinite(input.longitude)
+    ) {
+      missing.push("gpsLocation");
+    }
   }
   if (!["national_id", "passport", "driving_license"].includes(input.idDocumentType)) {
     missing.push("idDocumentType");
@@ -174,6 +187,33 @@ router.get("/seller-verification/status", requireAuth, async (req, res): Promise
   // shows Identity Verified after profile identityStatus is verified (or KYC reuse auto-approve).
   const businessVerified = profile?.businessStatus === "verified";
 
+  let requirePhysicalPresence = true;
+  let serviceDomain: string | null = null;
+  if (module === "services") {
+    const owned = await db
+      .select({ serviceDomain: servicesBusinessesTable.serviceDomain })
+      .from(servicesBusinessesTable)
+      .where(eq(servicesBusinessesTable.ownerId, userId));
+    if (owned.length) {
+      const domains = owned.map((b: { serviceDomain: string | null }) =>
+        normalizeServicesDomain(b.serviceDomain),
+      );
+      const allDigital = domains.every((d: string) => d === "digital");
+      const anyLocalOrBoth = domains.some((d: string) => d === "local" || d === "both");
+      requirePhysicalPresence = anyLocalOrBoth || !allDigital;
+      serviceDomain = allDigital
+        ? "digital"
+        : domains.some((d: string) => d === "both") || (domains.includes("local") && domains.includes("digital"))
+          ? "both"
+          : domains.includes("digital")
+            ? "digital"
+            : "local";
+    } else {
+      requirePhysicalPresence = true;
+      serviceDomain = null;
+    }
+  }
+
   res.json({
     profile: publicSellerProfile(profile),
     marketKyc: {
@@ -199,6 +239,9 @@ router.get("/seller-verification/status", requireAuth, async (req, res): Promise
       latitude: user.latitude,
       longitude: user.longitude,
     },
+    // Services digital onboarding: clients skip GPS / shop address when false.
+    requirePhysicalPresence,
+    serviceDomain,
     businessDocuments: docs.map((d) => ({
       id: d.id,
       documentKey: d.documentKey,
@@ -317,8 +360,11 @@ router.post(
       "XX";
     const tradeName = String(body.tradeName || "").trim().slice(0, 160);
     const businessAddress = String(body.businessAddress || "").trim().slice(0, 320);
-    const latitude = body.latitude != null && body.latitude !== "" ? Number(body.latitude) : user.latitude;
-    const longitude = body.longitude != null && body.longitude !== "" ? Number(body.longitude) : user.longitude;
+    // Never invent GPS from account location for digital; only use explicit body coords.
+    const latitude =
+      body.latitude != null && body.latitude !== "" ? Number(body.latitude) : null;
+    const longitude =
+      body.longitude != null && body.longitude !== "" ? Number(body.longitude) : null;
     const idDocumentType = String(body.idDocumentType || "national_id").trim();
     const reuseMarketKyc = body.reuseMarketKyc === "true" || body.reuseMarketKyc === true;
     const termsAccepted = body.termsAccepted === "true" || body.termsAccepted === true;
@@ -334,6 +380,35 @@ router.post(
     const idFile = files?.idDocument?.[0];
     const selfieFile = files?.selfie?.[0];
     const bizFile = files?.businessDocument?.[0];
+
+    // Digital-only Flexa Services: no physical shop address / GPS required.
+    let requirePhysicalPresence = true;
+    let servicesDomainHint = normalizeServicesDomain(body.serviceDomain || body.domain || "");
+    if (module === "services") {
+      const owned = await db
+        .select({
+          id: servicesBusinessesTable.id,
+          serviceDomain: servicesBusinessesTable.serviceDomain,
+        })
+        .from(servicesBusinessesTable)
+        .where(eq(servicesBusinessesTable.ownerId, userId));
+      if (owned.length) {
+        const domains = owned.map((b: { serviceDomain: string | null }) =>
+          normalizeServicesDomain(b.serviceDomain),
+        );
+        const allDigital = domains.every((d: string) => d === "digital");
+        const anyLocalOrBoth = domains.some((d: string) => d === "local" || d === "both");
+        requirePhysicalPresence = anyLocalOrBoth || !allDigital;
+        if (allDigital) servicesDomainHint = "digital";
+        else if (domains.some((d: string) => d === "both") || (domains.includes("local") && domains.includes("digital"))) {
+          servicesDomainHint = "both";
+        } else if (domains.includes("local")) servicesDomainHint = "local";
+      } else {
+        requirePhysicalPresence = servicesRequiresPhysicalPresence(servicesDomainHint);
+      }
+    } else if (body.serviceDomain != null || body.domain != null) {
+      requirePhysicalPresence = servicesRequiresPhysicalPresence(servicesDomainHint);
+    }
 
     let idKey: string | null = null;
     let selfieKey: string | null = null;
@@ -375,6 +450,7 @@ router.post(
       commercialConfirmed,
       phoneVerified: !!user.isPhoneVerified,
       emailPresent: !!user.email,
+      requirePhysicalPresence,
     });
 
     if (missing.length) {
@@ -382,6 +458,8 @@ router.post(
         error: "Required identity fields incomplete",
         missing,
         submitEnabled: false,
+        requirePhysicalPresence,
+        serviceDomain: module === "services" ? servicesDomainHint : undefined,
       });
       return;
     }
@@ -474,10 +552,27 @@ router.post(
       .where(eq(sellerIdentityProfilesTable.id, profileId))
       .limit(1);
 
+    // Keep Flexa Services businesses in sync with the central identity profile.
+    // Activation / publish remains separate from identityStatus.
+    if (module === "services") {
+      const servicesIdentityStatus =
+        identityStatus === "verified" ? "verified" : "pending_review";
+      await db
+        .update(servicesBusinessesTable)
+        .set({
+          identityStatus: servicesIdentityStatus,
+          identityRejectionReason: null,
+          updatedAt: new Date(),
+        })
+        .where(eq(servicesBusinessesTable.ownerId, userId));
+    }
+
     res.status(201).json({
       ok: true,
       profile: publicSellerProfile(profile),
       autoApprovedIdentity: identityStatus === "verified",
+      requirePhysicalPresence,
+      serviceDomain: module === "services" ? servicesDomainHint : undefined,
       message:
         identityStatus === "verified"
           ? "Identity verified using your approved Flexa Market KYC."
@@ -628,15 +723,25 @@ router.get("/admin/seller-identity/pending", requireAuth, requireSuperAdmin, asy
 router.patch("/admin/seller-identity/:id/decide", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const decision = String(req.body?.decision || "").trim();
-  if (!["verified", "rejected"].includes(decision)) {
-    res.status(400).json({ error: "decision must be verified or rejected" });
+  const allowed = ["verified", "rejected", "additional_information_required"];
+  if (!allowed.includes(decision)) {
+    res.status(400).json({
+      error: "decision must be verified, rejected, or additional_information_required",
+    });
     return;
   }
+  const reason =
+    decision === "verified"
+      ? null
+      : String(req.body?.reason || (decision === "rejected" ? "Rejected" : "Additional information required")).slice(
+          0,
+          500,
+        );
   const [updated] = await db
     .update(sellerIdentityProfilesTable)
     .set({
       identityStatus: decision,
-      identityRejectionReason: decision === "rejected" ? String(req.body?.reason || "Rejected").slice(0, 500) : null,
+      identityRejectionReason: reason,
       identityReviewedBy: req.userId!,
       identityReviewedAt: new Date(),
       updatedAt: new Date(),
@@ -647,6 +752,21 @@ router.patch("/admin/seller-identity/:id/decide", requireAuth, requireSuperAdmin
     res.status(404).json({ error: "Not found" });
     return;
   }
+  // Mirror decision onto owned Flexa Services businesses (identity ≠ activation).
+  const servicesStatus =
+    decision === "verified"
+      ? "verified"
+      : decision === "additional_information_required"
+        ? "additional_information_required"
+        : "rejected";
+  await db
+    .update(servicesBusinessesTable)
+    .set({
+      identityStatus: servicesStatus,
+      identityRejectionReason: reason,
+      updatedAt: new Date(),
+    })
+    .where(eq(servicesBusinessesTable.ownerId, updated.userId));
   res.json({ profile: publicSellerProfile(updated) });
 });
 

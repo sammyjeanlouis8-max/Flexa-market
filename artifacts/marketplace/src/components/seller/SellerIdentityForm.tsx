@@ -58,6 +58,8 @@ export function SellerIdentityForm({ module }: Props) {
   const [phoneVerified, setPhoneVerified] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
   const [identityStatus, setIdentityStatus] = useState<string | null>(null);
+  const [requirePhysicalPresence, setRequirePhysicalPresence] = useState(true);
+  const [serviceDomain, setServiceDomain] = useState<"local" | "digital" | "both" | null>(null);
 
   const [entityType, setEntityType] = useState<"individual" | "registered_business">("individual");
   const [legalFullName, setLegalFullName] = useState("");
@@ -107,8 +109,13 @@ export function SellerIdentityForm({ module }: Props) {
           const dob = String(data.account.dateOfBirth).slice(0, 10);
           setDateOfBirth(dob);
         }
-        if (data.account.latitude != null) setLatitude(String(data.account.latitude));
-        if (data.account.longitude != null) setLongitude(String(data.account.longitude));
+        const needPhysical = module === "services" ? data.requirePhysicalPresence !== false : true;
+        setRequirePhysicalPresence(needPhysical);
+        setServiceDomain(data.serviceDomain ?? null);
+        if (needPhysical) {
+          if (data.account.latitude != null) setLatitude(String(data.account.latitude));
+          if (data.account.longitude != null) setLongitude(String(data.account.longitude));
+        }
         const p = data.profile as any;
         if (p) {
           setIdentityStatus(p.identityStatus || null);
@@ -118,8 +125,10 @@ export function SellerIdentityForm({ module }: Props) {
           setBusinessAddress(p.businessAddress || "");
           if (p.dateOfBirth) setDateOfBirth(String(p.dateOfBirth).slice(0, 10));
           if (p.countryOfResidence) setCountryOfResidence(p.countryOfResidence);
-          if (p.latitude != null) setLatitude(String(p.latitude));
-          if (p.longitude != null) setLongitude(String(p.longitude));
+          if (needPhysical) {
+            if (p.latitude != null) setLatitude(String(p.latitude));
+            if (p.longitude != null) setLongitude(String(p.longitude));
+          }
           setTermsAccepted(!!p.termsAcceptedAt);
           setCommercialConfirmed(!!p.commercialActivityConfirmedAt);
           setSkipBiz(p.businessStatus === "skipped" || p.businessStatus === "not_applicable");
@@ -159,13 +168,17 @@ export function SellerIdentityForm({ module }: Props) {
     };
   }, [countryOfResidence, lang]);
 
+  const alreadyVerified = identityStatus === "verified" || !!badges?.identityVerified;
+
   const clientMissing = useMemo(() => {
+    if (alreadyVerified) return [] as string[];
     const m: string[] = [];
     if (legalFullName.trim().length < 2) m.push("legalFullName");
     if (!dateOfBirth) m.push("dateOfBirth");
     else {
       const age = ageFromDob(dateOfBirth);
       if (age == null) m.push("dateOfBirth");
+      else if (age < 0) m.push("dateOfBirthFuture");
       else if (age < 18) m.push("minimumAge18");
     }
     if (!phone.trim()) m.push("phone");
@@ -173,9 +186,11 @@ export function SellerIdentityForm({ module }: Props) {
     if (!email.trim() || !emailVerified) m.push("emailVerified");
     if (!countryOfResidence.trim()) m.push("countryOfResidence");
     if (tradeName.trim().length < 2) m.push("tradeName");
-    if (businessAddress.trim().length < 3) m.push("businessAddress");
-    if (!latitude || !longitude || !Number.isFinite(Number(latitude)) || !Number.isFinite(Number(longitude))) {
-      m.push("gpsLocation");
+    if (requirePhysicalPresence) {
+      if (businessAddress.trim().length < 3) m.push("businessAddress");
+      if (!latitude || !longitude || !Number.isFinite(Number(latitude)) || !Number.isFinite(Number(longitude))) {
+        m.push("gpsLocation");
+      }
     }
     if (!reuseMarketKyc && !idFile) m.push("idDocument");
     if (!reuseMarketKyc && !selfieFile) m.push("selfie");
@@ -183,6 +198,7 @@ export function SellerIdentityForm({ module }: Props) {
     if (!commercialConfirmed) m.push("commercialActivityConfirmed");
     return m;
   }, [
+    alreadyVerified,
     legalFullName,
     dateOfBirth,
     phone,
@@ -194,6 +210,7 @@ export function SellerIdentityForm({ module }: Props) {
     businessAddress,
     latitude,
     longitude,
+    requirePhysicalPresence,
     reuseMarketKyc,
     idFile,
     selfieFile,
@@ -201,7 +218,7 @@ export function SellerIdentityForm({ module }: Props) {
     commercialConfirmed,
   ]);
 
-  const canSubmit = clientMissing.length === 0 && !busy;
+  const canSubmit = clientMissing.length === 0 && !busy && !alreadyVerified;
 
   function pick(file: File | undefined, setF: (f: File | null) => void, setP: (u: string | null) => void) {
     if (!file) return;
@@ -241,9 +258,10 @@ export function SellerIdentityForm({ module }: Props) {
       fd.append("email", email.trim());
       fd.append("countryOfResidence", countryOfResidence.trim());
       fd.append("tradeName", tradeName.trim());
-      fd.append("businessAddress", businessAddress.trim());
-      fd.append("latitude", latitude);
-      fd.append("longitude", longitude);
+      fd.append("businessAddress", requirePhysicalPresence ? businessAddress.trim() : "");
+      if (requirePhysicalPresence && latitude) fd.append("latitude", latitude);
+      if (requirePhysicalPresence && longitude) fd.append("longitude", longitude);
+      if (module === "services" && serviceDomain) fd.append("serviceDomain", serviceDomain);
       fd.append("idDocumentType", idDocumentType);
       fd.append("reuseMarketKyc", reuseMarketKyc && canReuseKyc ? "true" : "false");
       fd.append("termsAccepted", "true");
@@ -356,6 +374,8 @@ export function SellerIdentityForm({ module }: Props) {
             {t("sellerVerification.tradeName", { defaultValue: "Trade name" })} *
             <input value={tradeName} onChange={(e) => setTradeName(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm" />
           </label>
+          {requirePhysicalPresence ? (
+            <>
           <label className="block text-sm font-semibold sm:col-span-2">
             {businessAddressLabel(module, t)} *
             <input value={businessAddress} onChange={(e) => setBusinessAddress(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm" />
@@ -368,10 +388,20 @@ export function SellerIdentityForm({ module }: Props) {
             {t("sellerVerification.longitude", { defaultValue: "GPS longitude" })} *
             <input value={longitude} onChange={(e) => setLongitude(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm" />
           </label>
+            </>
+          ) : (
+            <p className="sm:col-span-2 text-xs text-muted-foreground" data-testid="seller-verification-digital-no-gps">
+              {t("sellerVerification.digitalNoPhysical", {
+                defaultValue: "Digital services: physical shop address and GPS are not required.",
+              })}
+            </p>
+          )}
         </div>
+        {requirePhysicalPresence ? (
         <button type="button" onClick={captureGps} className="rounded-lg border px-3 py-1.5 text-xs font-bold">
           {t("sellerVerification.captureGps", { defaultValue: "Use current GPS location" })}
         </button>
+        ) : null}
 
         {canReuseKyc && (
           <label className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm">
@@ -586,7 +616,11 @@ function ageFromDob(dob: string): number | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob);
   if (!m) return null;
   const birth = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  if (Number.isNaN(birth.getTime())) return null;
   const now = new Date();
+  if (birth.getTime() > Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())) {
+    return -1;
+  }
   let age = now.getUTCFullYear() - birth.getUTCFullYear();
   const md = now.getUTCMonth() - birth.getUTCMonth();
   if (md < 0 || (md === 0 && now.getUTCDate() < birth.getUTCDate())) age -= 1;

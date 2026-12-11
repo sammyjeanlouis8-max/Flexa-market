@@ -78,3 +78,12 @@ export const SERVICES_DIGITAL_COVER = "/images/services/digital-cover.webp";
 export function servicesCategoryBySlug(slug: string): ServicesPrimaryCategoryDef | undefined {
   return SERVICES_PRIMARY_CATEGORIES.find((c) => c.slug === slug);
 }
+
+/** Derive provider domain from selected category slugs. */
+export function domainFromCategorySlugs(slugs: string[]): "local" | "digital" | "both" {
+  const hasLocal = slugs.some((s) => SERVICES_LOCAL_CATEGORIES.some((c) => c.slug === s));
+  const hasDigital = slugs.some((s) => SERVICES_DIGITAL_CATEGORIES.some((c) => c.slug === s));
+  if (hasLocal && hasDigital) return "both";
+  if (hasDigital) return "digital";
+  return "local";
+}

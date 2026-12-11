@@ -34,6 +34,9 @@ export type SellerVerificationLocale = {
   missingTitle: string;
   autopartsTitle: string;
   autopartsSubtitle: string;
+  servicesTitle: string;
+  servicesSubtitle: string;
+  digitalNoPhysical: string;
   adminTitle: string;
   adminSubtitle: string;
   pendingReview: string;
@@ -93,6 +96,10 @@ export const sellerVerificationEn: SellerVerificationLocale = {
   missingTitle: "Missing required fields",
   autopartsTitle: "Seller identity verification",
   autopartsSubtitle: "Required for Flexa Autoparts sellers. Business documents are optional.",
+  servicesTitle: "Provider identity verification",
+  servicesSubtitle:
+    "Reuse your Flexa identity when already verified. Digital providers do not need a shop address or GPS.",
+  digitalNoPhysical: "Digital services: physical shop address and GPS are not required.",
   adminTitle: "International Business Document Settings",
   adminSubtitle: "Super Admin catalog — changes apply without a new mobile build.",
   pendingReview: "Identities needing extra review",

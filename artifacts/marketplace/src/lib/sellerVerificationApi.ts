@@ -1,6 +1,6 @@
 /** Centralized seller identity + optional international business documents. */
 
-export type SellerVerificationModule = "wholesale" | "autoparts";
+export type SellerVerificationModule = "wholesale" | "autoparts" | "services" | "beauty";
 
 export type SellerBadges = {
   identityVerified: boolean;
@@ -50,6 +50,9 @@ export async function fetchSellerVerificationStatus(module: SellerVerificationMo
       latitude: number | null;
       longitude: number | null;
     };
+    /** False for digital-only Flexa Services — skip shop address / GPS. */
+    requirePhysicalPresence?: boolean;
+    serviceDomain?: "local" | "digital" | "both" | null;
     businessDocuments: Array<{
       id: number;
       documentKey: string;

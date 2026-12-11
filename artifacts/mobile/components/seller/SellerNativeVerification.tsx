@@ -44,6 +44,8 @@ export function missingFieldLabel(key: string, module: SellerVerificationModule)
   const map: Record<string, string> = {
     legalFullName: "Full legal name",
     dateOfBirth: "Date of birth",
+    dateOfBirthFuture: "Date of birth cannot be in the future",
+    minimumAge18: "You must be at least 18 years old",
     phone: "Phone number",
     phoneVerified: "Verified phone (confirm in account settings)",
     emailVerified: "Verified email (confirm in account settings)",
@@ -57,6 +59,25 @@ export function missingFieldLabel(key: string, module: SellerVerificationModule)
     commercialActivityConfirmed: "Confirm commercial activity",
   };
   return map[key] || key;
+}
+
+function isValidDob(value: string): "ok" | "invalid" | "future" | "underage" {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || "").trim());
+  if (!m) return "invalid";
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  if (!y || mo < 1 || mo > 12 || d < 1 || d > 31) return "invalid";
+  const birth = new Date(Date.UTC(y, mo - 1, d));
+  if (Number.isNaN(birth.getTime())) return "invalid";
+  const now = new Date();
+  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  if (birth.getTime() > todayUtc) return "future";
+  let age = now.getUTCFullYear() - birth.getUTCFullYear();
+  const md = now.getUTCMonth() - birth.getUTCMonth();
+  if (md < 0 || (md === 0 && now.getUTCDate() < birth.getUTCDate())) age -= 1;
+  if (age < 18) return "underage";
+  return "ok";
 }
 
 export function SellerNativeVerification({ module }: { module: SellerVerificationModule }) {
@@ -74,6 +95,10 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
   const [canReuseKyc, setCanReuseKyc] = useState(false);
   const [phoneVerified, setPhoneVerified] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
+  /** Digital-only Services: no shop address / GPS. Default true for other modules. */
+  const [requirePhysicalPresence, setRequirePhysicalPresence] = useState(true);
+  const [serviceDomain, setServiceDomain] = useState<"local" | "digital" | "both" | null>(null);
+  const [alreadyVerified, setAlreadyVerified] = useState(false);
 
   const [entityType, setEntityType] = useState<"individual" | "registered_business">("individual");
   const [legalFullName, setLegalFullName] = useState("");
@@ -104,27 +129,38 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
       .then((data) => {
         if (cancelled) return;
         setBadges(data.badges);
-        const canReuse = !!(data.marketKyc?.canReuse || (data as any).priorIdentity?.canReuse);
+        const canReuse = !!(data.marketKyc?.canReuse || data.priorIdentity?.canReuse);
         setCanReuseKyc(canReuse);
         setReuseMarketKyc(canReuse);
+        const identityOk = !!(data.badges?.identityVerified || canReuse);
+        setAlreadyVerified(identityOk && !!data.profile && (data.profile as any).identityStatus === "verified");
         setPhoneVerified(!!data.account.phoneVerified);
         setEmailVerified(!!data.account.emailVerified);
         setPhone(data.account.phone || user?.phone || "");
         setEmail(data.account.email || user?.email || "");
         setCountryOfResidence(data.account.country || user?.country || "");
+        // Only use a stored DOB — never invent a default date.
         if (data.account.dateOfBirth) setDateOfBirth(String(data.account.dateOfBirth).slice(0, 10));
-        if (data.account.latitude != null) setLatitude(String(data.account.latitude));
-        if (data.account.longitude != null) setLongitude(String(data.account.longitude));
+        const needPhysical = data.requirePhysicalPresence !== false;
+        setRequirePhysicalPresence(module === "services" ? needPhysical : true);
+        setServiceDomain(data.serviceDomain ?? null);
+        // Prefill GPS only when physical presence is required.
+        if (needPhysical || module !== "services") {
+          if (data.account.latitude != null) setLatitude(String(data.account.latitude));
+          if (data.account.longitude != null) setLongitude(String(data.account.longitude));
+        }
         const p = data.profile as any;
         if (p) {
           setEntityType(p.entityType === "registered_business" ? "registered_business" : "individual");
-          setLegalFullName(p.legalFullName || "");
+          setLegalFullName(p.legalFullName || user?.name || "");
           setTradeName(p.tradeName || "");
           setBusinessAddress(p.businessAddress || "");
           if (p.dateOfBirth) setDateOfBirth(String(p.dateOfBirth).slice(0, 10));
           if (p.countryOfResidence) setCountryOfResidence(p.countryOfResidence);
           setTermsAccepted(!!p.termsAcceptedAt);
           setCommercialConfirmed(!!p.commercialActivityConfirmedAt);
+        } else if (!legalFullName) {
+          setLegalFullName(user?.name || "");
         }
       })
       .catch((e: Error) => {
@@ -149,22 +185,32 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
   }, [token, countryOfResidence, lang]);
 
   const missing = useMemo(() => {
+    if (alreadyVerified) return [];
     const m: string[] = [];
     if (legalFullName.trim().length < 2) m.push("legalFullName");
     if (!dateOfBirth) m.push("dateOfBirth");
+    else {
+      const dob = isValidDob(dateOfBirth);
+      if (dob === "invalid") m.push("dateOfBirth");
+      else if (dob === "future") m.push("dateOfBirthFuture");
+      else if (dob === "underage") m.push("minimumAge18");
+    }
     if (!phone.trim()) m.push("phone");
     if (!phoneVerified) m.push("phoneVerified");
     if (!email.trim() || !emailVerified) m.push("emailVerified");
     if (!countryOfResidence.trim()) m.push("countryOfResidence");
     if (tradeName.trim().length < 2) m.push("tradeName");
-    if (businessAddress.trim().length < 3) m.push("businessAddress");
-    if (!latitude || !longitude) m.push("gpsLocation");
+    if (requirePhysicalPresence) {
+      if (businessAddress.trim().length < 3) m.push("businessAddress");
+      if (!latitude || !longitude) m.push("gpsLocation");
+    }
     if (!reuseMarketKyc && !idFile) m.push("idDocument");
     if (!reuseMarketKyc && !selfieFile) m.push("selfie");
     if (!termsAccepted) m.push("termsAccepted");
     if (!commercialConfirmed) m.push("commercialActivityConfirmed");
     return m;
   }, [
+    alreadyVerified,
     legalFullName,
     dateOfBirth,
     phone,
@@ -176,6 +222,7 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
     businessAddress,
     latitude,
     longitude,
+    requirePhysicalPresence,
     reuseMarketKyc,
     idFile,
     selfieFile,
@@ -221,7 +268,7 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
   }
 
   async function onSubmit() {
-    if (!token || missing.length) return;
+    if (!token || missing.length || alreadyVerified) return;
     setBusy(true);
     setError(null);
     try {
@@ -234,9 +281,10 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
       fd.append("email", email.trim());
       fd.append("countryOfResidence", countryOfResidence.trim());
       fd.append("tradeName", tradeName.trim());
-      fd.append("businessAddress", businessAddress.trim());
-      fd.append("latitude", latitude);
-      fd.append("longitude", longitude);
+      fd.append("businessAddress", requirePhysicalPresence ? businessAddress.trim() : "");
+      if (requirePhysicalPresence && latitude) fd.append("latitude", latitude);
+      if (requirePhysicalPresence && longitude) fd.append("longitude", longitude);
+      if (module === "services" && serviceDomain) fd.append("serviceDomain", serviceDomain);
       fd.append("idDocumentType", idDocumentType);
       fd.append("reuseMarketKyc", reuseMarketKyc && canReuseKyc ? "true" : "false");
       fd.append("termsAccepted", "true");
@@ -255,6 +303,7 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
       }
       const res = await submitSellerVerification(token, fd);
       setDoneMsg(res.message || "Submitted");
+      setAlreadyVerified(res.profile?.identityStatus === "verified");
       setBadges({
         identityVerified: res.profile?.identityStatus === "verified",
         businessVerified: res.profile?.businessStatus === "verified",
@@ -281,6 +330,16 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
               {module === "autoparts" && <Badge on={!!badges?.storeVerified} label="Store Verified" />}
             </View>
 
+            {alreadyVerified && (
+              <View style={styles.okBox} testID="seller-verification-already-verified">
+                <Text style={styles.ok}>
+                  Your Flexa identity is already verified. No new ID or selfie is required.
+                </Text>
+              </View>
+            )}
+
+            {!alreadyVerified && (
+              <>
             <Field label="Activity type">
               <View style={styles.row}>
                 <Chip
@@ -302,17 +361,37 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
               <TextInput style={styles.input} value={dateOfBirth} onChangeText={setDateOfBirth} placeholder="1990-01-15" />
             </Field>
             <Field label={`Verified phone * ${phoneVerified ? "✓" : "(verify in settings)"}`}>
-              <TextInput style={styles.input} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+              <TextInput
+                style={[styles.input, phoneVerified && styles.inputLocked]}
+                value={phone}
+                onChangeText={setPhone}
+                keyboardType="phone-pad"
+                editable={!phoneVerified}
+              />
             </Field>
             <Field label={`Verified email * ${emailVerified ? "✓" : ""}`}>
-              <TextInput style={styles.input} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+              <TextInput
+                style={[styles.input, emailVerified && styles.inputLocked]}
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                editable={!emailVerified}
+              />
             </Field>
             <Field label="Country of residence *">
               <TextInput style={styles.input} value={countryOfResidence} onChangeText={setCountryOfResidence} />
+              {module === "services" && !requirePhysicalPresence ? (
+                <Text style={styles.optionalHint}>
+                  Residence country only — GPS is not used to override this for digital services.
+                </Text>
+              ) : null}
             </Field>
             <Field label={module === "services" ? "Professional / trade name *" : "Trade name *"}>
               <TextInput style={styles.input} value={tradeName} onChangeText={setTradeName} />
             </Field>
+            {requirePhysicalPresence ? (
+              <>
             <Field label={businessAddressLabel}>
               <TextInput
                 style={styles.input}
@@ -339,6 +418,12 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
                 <Text style={styles.secondaryBtnText}>Use current GPS</Text>
               </Pressable>
             </Field>
+              </>
+            ) : (
+              <Text style={styles.optionalHint} testID="seller-verification-digital-no-gps">
+                Digital services: physical shop address and GPS are not required.
+              </Text>
+            )}
 
             {canReuseKyc && (
               <Pressable style={styles.checkRow} onPress={() => setReuseMarketKyc((v) => !v)}>
@@ -466,8 +551,6 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
                 ))}
               </View>
             )}
-            {error && <Text style={styles.error}>{error}</Text>}
-            {doneMsg && <Text style={styles.ok}>{doneMsg}</Text>}
 
             <Pressable
               style={[styles.cta, (missing.length > 0 || busy) && styles.ctaDisabled]}
@@ -476,6 +559,11 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
             >
               {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.ctaText}>Submit</Text>}
             </Pressable>
+              </>
+            )}
+
+            {error && <Text style={styles.error}>{error}</Text>}
+            {doneMsg && <Text style={styles.ok}>{doneMsg}</Text>}
 
             {module === "wholesale" && (
               <Pressable style={styles.link} onPress={() => router.push("/wholesale/seller/warehouse")}>
@@ -536,6 +624,14 @@ const styles = StyleSheet.create({
     backgroundColor: T.white,
     fontSize: 14,
     color: T.ink,
+  },
+  inputLocked: { backgroundColor: "#f3f4f6", color: "#6b7280" },
+  okBox: {
+    backgroundColor: "#ecfdf5",
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#a7f3d0",
   },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { borderRadius: 999, borderWidth: 1, borderColor: T.line, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: T.white },

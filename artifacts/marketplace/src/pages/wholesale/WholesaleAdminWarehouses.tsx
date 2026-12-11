@@ -144,7 +144,11 @@ export default function WholesaleAdminWarehouses() {
                   <div>
                     <p className="font-extrabold text-foreground">{w.name}</p>
                     <p className="text-sm text-muted-foreground">
-                      {w.sellerName || `Seller #${w.sellerId}`} · {w.city}, {w.country}
+                      <a href={`/wholesale/stores/${w.sellerId}`} className="font-semibold text-emerald-700">
+                        {w.sellerName || `Seller #${w.sellerId}`}
+                      </a>
+                      {" · "}
+                      {w.city}, {w.country}
                     </p>
                     {w.address ? <p className="text-xs text-muted-foreground">{w.address}</p> : null}
                     <p className="mt-1 text-xs font-semibold uppercase text-amber-700">
@@ -158,6 +162,7 @@ export default function WholesaleAdminWarehouses() {
                       <button
                         type="button"
                         disabled={busyId === w.id}
+                        data-testid="admin-warehouse-verify"
                         onClick={() => void setStatus(w, "verified")}
                         className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-60"
                       >
@@ -174,6 +179,7 @@ export default function WholesaleAdminWarehouses() {
                       <button
                         type="button"
                         disabled={busyId === w.id}
+                        data-testid="admin-warehouse-reject"
                         onClick={() => void setStatus(w, "rejected", "Failed verification review")}
                         className="rounded-lg bg-red-100 px-3 py-1.5 text-xs font-bold text-red-700 disabled:opacity-60"
                       >

@@ -15,6 +15,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   confirmWholesaleOrderDelivered,
+  createDispute,
   fetchWholesaleOrder,
   formatMoney,
   shipWholesaleOrder,
@@ -35,6 +36,7 @@ export default function WholesaleOrderDetailScreen() {
   const [trackingNumber, setTrackingNumber] = useState("");
   const [rating, setRating] = useState("5");
   const [comment, setComment] = useState("");
+  const [disputeReason, setDisputeReason] = useState("");
 
   const load = useCallback(async () => {
     if (!token || !Number.isFinite(orderId)) return;
@@ -95,6 +97,26 @@ export default function WholesaleOrderDetailScreen() {
       await load();
     } catch (e: any) {
       setError(e?.message || "Confirm failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onDispute = async () => {
+    if (!token || !order || busy) return;
+    const reason = disputeReason.trim();
+    if (reason.length < 4) {
+      setError("Describe the dispute");
+      return;
+    }
+    setBusy(true);
+    try {
+      await createDispute({ orderId: order.id, reason }, { token });
+      setDisputeReason("");
+      Alert.alert("Dispute opened", "The other party was notified.");
+      await load();
+    } catch (e: any) {
+      setError(e?.message || "Could not open dispute");
     } finally {
       setBusy(false);
     }
@@ -230,6 +252,29 @@ export default function WholesaleOrderDetailScreen() {
                 />
                 <Pressable style={styles.primary} disabled={busy} onPress={() => void onReview()}>
                   <Text style={styles.primaryText}>{t("wholesale_submitReview") || "Submit review"}</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            {(isBuyer || isSeller) && order.status !== "cancelled" ? (
+              <View style={styles.card}>
+                <Text style={styles.title}>Open a dispute</Text>
+                <TextInput
+                  value={disputeReason}
+                  onChangeText={setDisputeReason}
+                  style={[styles.input, { minHeight: 72 }]}
+                  multiline
+                  placeholder="What went wrong with this order?"
+                  placeholderTextColor={T.muted}
+                  testID="wholesale-dispute-reason"
+                />
+                <Pressable
+                  style={styles.secondary}
+                  disabled={busy}
+                  onPress={() => void onDispute()}
+                  testID="wholesale-dispute-submit"
+                >
+                  <Text style={styles.secondaryText}>Submit dispute</Text>
                 </Pressable>
               </View>
             ) : null}

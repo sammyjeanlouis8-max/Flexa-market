@@ -109,6 +109,14 @@ export const HOME_PROMO_VIDEO_PREVIEW_QUERY_LIMIT = 3;
 /** Large desktop can show one six-column row of eligible promo cards. */
 export const HOME_PROMO_VIDEO_DESKTOP_LIMIT = 6;
 
+/** Match the regular homepage product grid column count. */
+export function homePromoCardLimit(viewportWidth: number): number {
+  if (viewportWidth >= 1440) return 6;
+  if (viewportWidth >= 1280) return 5;
+  if (viewportWidth >= 1024) return 4;
+  return HOME_PROMO_VIDEO_CARD_LIMIT;
+}
+
 /**
  * Filter live (in-window) promos and hard-cap at `limit` (default 3).
  * Do NOT re-sort — preserve server personalized rotation order.

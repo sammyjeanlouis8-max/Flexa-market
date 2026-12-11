@@ -284,7 +284,7 @@ function RestaurantSection({
         <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
       ) : null}
       {loading ? (
-        <div className="fm-desktop-uniform-grid grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
           {Array.from({ length: 4 }).map((_, i) => (
             <RestaurantCardSkeleton key={i} />
           ))}
@@ -326,7 +326,7 @@ function RestaurantSection({
           }
         />
       ) : (
-        <div className="fm-desktop-uniform-grid grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
           {restaurants.map((r) => (
             <RestaurantCard key={r.id} restaurant={r} desktop />
           ))}

@@ -64,7 +64,7 @@ export function RestaurantCard({
         data-testid={`restaurant-card-${r.id}`}
       >
         <Link href={`/restaurant/${r.id}`} className="block">
-          <div className="fm-desktop-uniform-media relative h-[140px] max-h-[200px] bg-[#F8FAFC] lg:h-[168px]">
+          <div className="relative h-[140px] max-h-[200px] bg-[#F8FAFC] lg:h-[168px]">
             {cover ? (
               <img src={cover} alt="" className="h-full w-full object-cover" loading="lazy" />
             ) : (
@@ -228,7 +228,7 @@ export function RestaurantCard({
 export function RestaurantCardSkeleton() {
   return (
     <div className="overflow-hidden rounded-xl border border-border/80 bg-white shadow-sm animate-pulse">
-      <div className="fm-desktop-uniform-media h-[140px] max-h-[200px] bg-[hsl(152,20%,92%)] lg:h-[168px]" />
+      <div className="h-[140px] max-h-[200px] bg-[hsl(152,20%,92%)] lg:h-[168px]" />
       <div className="space-y-2 px-3 pb-3 pt-7">
         <div className="h-4 w-2/3 rounded bg-[hsl(152,20%,92%)]" />
         <div className="h-3 w-1/2 rounded bg-[hsl(152,20%,94%)]" />

@@ -1,5 +1,5 @@
 import { Feather } from "@expo/vector-icons";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -25,6 +25,13 @@ import {
   searchWarehouseAddresses,
 } from "@/lib/wholesaleApi";
 import { validateWarehouse } from "@/lib/wholesaleWarehouseValidation";
+import {
+  clearWarehouseDraft,
+  isOfflineSaveError,
+  readWarehouseDraft,
+  warehouseDraftHasContent,
+  writeWarehouseDraft,
+} from "@/lib/warehouseDraft";
 
 export type WarehouseFormData = {
   name: string;
@@ -58,6 +65,9 @@ type Props = {
   confirmCountryChange?: boolean;
   /** Optional country selector replaces the country TextInput. */
   countryField?: (value: string, setCountry: (value: string) => void) => React.ReactNode;
+  /** Local draft slot, for example "create" or "edit-12". */
+  draftSlot?: string;
+  draftUserId?: number | string;
 };
 
 function hasLocationDetails(form: WarehouseFormData): boolean {
@@ -95,8 +105,12 @@ export function WarehouseForm({
   onCancel,
   confirmCountryChange = false,
   countryField,
+  draftSlot,
+  draftUserId,
 }: Props) {
   const { token } = useAuth();
+  const draftReady = useRef(!draftSlot);
+  const [draftNote, setDraftNote] = useState("");
   const scheme = useColorScheme();
   const dark = scheme === "dark";
   const placeholderColor = dark ? "#D1D5DB" : "#4B5563";
@@ -109,6 +123,36 @@ export function WarehouseForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const supportedCountries = useMemo(() => warehouseCountryCatalog(t), [t]);
+
+  useEffect(() => {
+    if (!draftSlot) return;
+    let cancelled = false;
+    void readWarehouseDraft(draftUserId, draftSlot).then((draft) => {
+      if (cancelled) return;
+      if (draft && warehouseDraftHasContent(draft)) {
+        setForm({
+          ...initial,
+          ...draft,
+          photos: Array.isArray(draft.photos) ? draft.photos : [],
+        });
+        setDraftNote(
+          t("wholesale_warehouseDraftRestored") || "Warehouse draft restored.",
+        );
+      }
+      draftReady.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [draftSlot, draftUserId]);
+
+  useEffect(() => {
+    if (!draftSlot || !draftReady.current) return;
+    const timer = setTimeout(() => {
+      void writeWarehouseDraft(draftUserId, draftSlot, form);
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [form, draftSlot, draftUserId]);
 
   const fields = ["name", "country", "address", "email", "phone"] as const;
 
@@ -193,7 +237,16 @@ export function WarehouseForm({
         ...form,
         ...validation.data,
       });
+      if (draftSlot) await clearWarehouseDraft(draftUserId, draftSlot);
     } catch (err) {
+      if (draftSlot) await writeWarehouseDraft(draftUserId, draftSlot, form);
+      if (isOfflineSaveError(err)) {
+        setError(
+          t("wholesale_warehouseDraftKept") ||
+            "Connection lost. The warehouse was kept as a draft.",
+        );
+        return;
+      }
       const message = err instanceof Error ? err.message : "";
       const translated = message ? t(`wholesale_${message}`) : "";
       setError(
@@ -216,6 +269,11 @@ export function WarehouseForm({
       testID="wholesale-warehouse-form"
     >
       <View style={[styles.card, dark ? { backgroundColor: "#111827" } : null]}>
+        {draftNote ? (
+          <Text style={[styles.label, { color: labelColor }]} testID="wholesale-warehouse-draft-restored">
+            {draftNote}
+          </Text>
+        ) : null}
         <Text style={[styles.label, { color: labelColor }]}>
           {t("wholesale_addCover") || "Add cover"}
         </Text>

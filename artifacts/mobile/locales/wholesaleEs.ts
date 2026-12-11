@@ -69,6 +69,8 @@ export const WHOLESALE_ES: Record<string, string> = {
   wholesale_description: "Descripción del almacén (opcional)",
   wholesale_warehousePhotos: "Fotos del almacén",
   wholesale_addPhotos: "Añadir fotos",
+  wholesale_warehouseDraftKept: "Se cortó la conexión. El almacén se guardó como borrador.",
+  wholesale_warehouseDraftRestored: "Borrador del almacén restaurado.",
   wholesale_products: "Productos",
   wholesale_minimumOrder: "Pedido mínimo",
   wholesale_saveFailed: "Error al guardar",

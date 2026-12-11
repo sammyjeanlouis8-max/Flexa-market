@@ -37,6 +37,66 @@ const emptyForm = () => ({
   photos: [] as string[],
 });
 
+type WarehouseDraft = ReturnType<typeof emptyForm>;
+
+function warehouseDraftUserId(): string {
+  try {
+    const raw = localStorage.getItem("flexamarket_user_cache");
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed?.id != null ? String(parsed.id) : "anon";
+  } catch {
+    return "anon";
+  }
+}
+
+function warehouseDraftKey(slot: string): string {
+  return `flexa_wholesale_warehouse_draft_v1:${warehouseDraftUserId()}:${slot}`;
+}
+
+function warehouseDraftHasContent(draft: WarehouseDraft | null): boolean {
+  if (!draft) return false;
+  return Boolean(
+    draft.name?.trim() ||
+      draft.address?.trim() ||
+      draft.email?.trim() ||
+      draft.phone?.trim() ||
+      draft.description?.trim() ||
+      draft.postalCode?.trim() ||
+      draft.logoUrl ||
+      draft.coverImageUrl ||
+      draft.photos.length,
+  );
+}
+
+function readWarehouseDraft(slot: string): WarehouseDraft | null {
+  try {
+    const raw = localStorage.getItem(warehouseDraftKey(slot));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    const draft = { ...emptyForm(), ...parsed, photos: Array.isArray(parsed.photos) ? parsed.photos : [] };
+    return warehouseDraftHasContent(draft) ? draft : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeWarehouseDraft(slot: string, form: WarehouseDraft) {
+  try {
+    localStorage.setItem(warehouseDraftKey(slot), JSON.stringify(form));
+  } catch {
+    // Draft persistence must not block the form.
+  }
+}
+
+function clearWarehouseDraft(slot: string) {
+  try {
+    localStorage.removeItem(warehouseDraftKey(slot));
+  } catch {
+    // Ignore storage cleanup failures.
+  }
+}
+
 async function uploadWarehousePhoto(file: File): Promise<string> {
   const token = localStorage.getItem("flexamarket_token") ?? "";
   const mime = file.type || "image/jpeg";
@@ -71,6 +131,7 @@ export default function WholesaleSellerWarehouse() {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState(emptyForm());
+  const [draftNotice, setDraftNotice] = useState("");
 
   const load = useCallback(() => {
     setLoading(true);
@@ -92,14 +153,18 @@ export default function WholesaleSellerWarehouse() {
     const params = new URLSearchParams(window.location.search);
     if (params.get("new") === "1") {
       setEditingId(null);
-      setForm(emptyForm());
+      const draft = readWarehouseDraft("create");
+      setForm(draft || emptyForm());
+      setDraftNotice(draft ? t("wholesale.warehouseDraftRestored", { defaultValue: "Warehouse draft restored." }) : "");
       setShowForm(true);
     }
   }, []);
 
   const openCreate = () => {
     setEditingId(null);
-    setForm(emptyForm());
+    const draft = readWarehouseDraft("create");
+    setForm(draft || emptyForm());
+    setDraftNotice(draft ? t("wholesale.warehouseDraftRestored", { defaultValue: "Warehouse draft restored." }) : "");
     setShowForm(true);
     setError(null);
   };
@@ -125,9 +190,22 @@ export default function WholesaleSellerWarehouse() {
       addressVisibility: w.addressVisibility === "public" ? "public" : "private",
       photos: Array.isArray(w.photos) ? w.photos.filter((url) => typeof url === "string") : [],
     });
+    const draft = readWarehouseDraft(`edit-${w.id}`);
+    if (draft) {
+      setForm({ ...emptyForm(), ...draft });
+      setDraftNotice(t("wholesale.warehouseDraftRestored", { defaultValue: "Warehouse draft restored." }));
+    } else {
+      setDraftNotice("");
+    }
     setShowForm(true);
     setError(null);
   };
+
+  useEffect(() => {
+    if (!showForm) return;
+    const slot = editingId ? `edit-${editingId}` : "create";
+    writeWarehouseDraft(slot, form);
+  }, [form, showForm, editingId]);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -141,6 +219,11 @@ export default function WholesaleSellerWarehouse() {
           defaultValue: code,
         }),
       );
+      return;
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      writeWarehouseDraft(editingId ? `edit-${editingId}` : "create", form);
+      setError(t("wholesale.warehouseDraftKept", { defaultValue: "Connection lost. The warehouse was kept as a draft." }));
       return;
     }
     setSaving(true);
@@ -175,16 +258,23 @@ export default function WholesaleSellerWarehouse() {
       } else {
         await createWarehouse(payload);
       }
+      clearWarehouseDraft(editingId ? `edit-${editingId}` : "create");
       setForm(emptyForm());
       setEditingId(null);
+      setDraftNotice("");
       setShowForm(false);
       load();
     } catch (err) {
+      writeWarehouseDraft(editingId ? `edit-${editingId}` : "create", form);
       const message = err instanceof Error ? err.message : "";
+      const offline = /failed to fetch|network|offline|internet|timed out|timeout/i.test(message)
+        || (typeof navigator !== "undefined" && navigator.onLine === false);
       setError(
-        message
-          ? t(`wholesale.${message}`, { defaultValue: message })
-          : t("wholesale.couldNotSaveWarehouse"),
+        offline
+          ? t("wholesale.warehouseDraftKept", { defaultValue: "Connection lost. The warehouse was kept as a draft." })
+          : message
+            ? t(`wholesale.${message}`, { defaultValue: message })
+            : t("wholesale.couldNotSaveWarehouse"),
       );
     } finally {
       setSaving(false);
@@ -230,6 +320,11 @@ export default function WholesaleSellerWarehouse() {
             className="mb-4 space-y-3 rounded-2xl border border-border/70 bg-white p-4 dark:bg-[hsl(152,16%,12%)]"
             onSubmit={onSubmit}
           >
+            {draftNotice ? (
+              <p className="text-xs font-semibold text-foreground" data-testid="wholesale-warehouse-draft-restored">
+                {draftNotice}
+              </p>
+            ) : null}
             <p className="text-xs font-extrabold uppercase tracking-wide text-foreground">
               {editingId
                 ? t("wholesale.editWarehouse", { defaultValue: "Edit warehouse" })

@@ -330,6 +330,8 @@ export default function WholesaleSellerWarehousesScreen() {
             onPick={onPick}
             onCancel={closeForm}
             confirmCountryChange={mode === "edit"}
+            draftUserId={user?.id}
+            draftSlot={mode === "edit" && editing ? `edit-${editing.id}` : "create"}
           />
         ) : loading ? (
           <ActivityIndicator color={ORANGE} style={{ marginTop: 24 }} />

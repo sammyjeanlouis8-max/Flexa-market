@@ -69,6 +69,8 @@ export const WHOLESALE_FR: Record<string, string> = {
   wholesale_description: "Description du dépôt (facultatif)",
   wholesale_warehousePhotos: "Photos du dépôt",
   wholesale_addPhotos: "Ajouter des photos",
+  wholesale_warehouseDraftKept: "Connexion interrompue. Le dépôt est conservé en brouillon.",
+  wholesale_warehouseDraftRestored: "Brouillon du dépôt restauré.",
   wholesale_products: "Produits",
   wholesale_minimumOrder: "Commande minimum",
   wholesale_saveFailed: "Échec de l'enregistrement",

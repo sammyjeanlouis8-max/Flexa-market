@@ -24,6 +24,7 @@ import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { uploadLocalFile } from "@/lib/mediaUpload";
 import { presentVideoSourceMenu } from "@/lib/nativePhotoPicker";
 import {
@@ -92,6 +93,7 @@ function emptyDraft(): WholesaleProductDraft {
 
 export default function WholesaleSellerNewScreen() {
   const { token } = useAuth();
+  const { t } = useLanguage();
   const router = useRouter();
   const mounted = useRef(true);
   const [draft, setDraft] = useState<WholesaleProductDraft>(emptyDraft());
@@ -129,7 +131,7 @@ export default function WholesaleSellerNewScreen() {
         }
         if (token) {
           try {
-            const list = await fetchWarehouses({ mine: true, verified: false }, { token });
+            const list = await fetchWarehouses({ mine: true, verified: false, limit: 50 }, { token });
             if (alive) setWarehouses(list);
           } catch {
             /* ignore — form still usable */
@@ -172,6 +174,29 @@ export default function WholesaleSellerNewScreen() {
     () => warehouses.filter((w) => w.verificationStatus === "verified" && w.isActive),
     [warehouses],
   );
+
+  const pendingWarehouses = useMemo(
+    () => warehouses.filter((w) => !(w.verificationStatus === "verified" && w.isActive)),
+    [warehouses],
+  );
+
+  useEffect(() => {
+    if (draft.warehouseId || verifiedWarehouses.length !== 1) return;
+    const only = verifiedWarehouses[0];
+    setDraft((prev) => {
+      if (prev.warehouseId) return prev;
+      const next = {
+        ...prev,
+        warehouseId: only.id,
+        warehouseName: only.name,
+        warehouseCity: only.city,
+        country: only.country,
+        city: only.city,
+      };
+      void persist(next);
+      return next;
+    });
+  }, [draft.warehouseId, verifiedWarehouses, persist]);
 
   const selectedWarehouse = useMemo(
     () => warehouses.find((w) => w.id === draft.warehouseId) ?? null,
@@ -272,12 +297,32 @@ export default function WholesaleSellerNewScreen() {
     updateDraft({ tiers: draft.tiers.filter((_, i) => i !== index) });
   };
 
+  const resolvedPublishWarehouse = (): WholesaleWarehouse | null => {
+    const current = warehouses.find((w) => w.id === draft.warehouseId) ?? null;
+    if (current?.verificationStatus === "verified" && current.isActive) return current;
+    if (!draft.warehouseId && verifiedWarehouses.length === 1) return verifiedWarehouses[0];
+    return current;
+  };
+
   const validateForPublish = (): string | null => {
-    if (!draft.warehouseId) {
-      return "Add/select a verified depot first — then publish the product.";
+    const publishWarehouse = resolvedPublishWarehouse();
+    if (!draft.warehouseId && !publishWarehouse) {
+      if (pendingWarehouses.length > 0 && verifiedWarehouses.length === 0) {
+        return (
+          t("wholesale_depotAwaitingVerification") ||
+          "Your depot is still waiting for verification. Publish the product after the depot is verified."
+        );
+      }
+      if (verifiedWarehouses.length > 1) {
+        return t("wholesale_selectVerifiedDepot") || "Select a verified depot first — then publish the product.";
+      }
+      return t("wholesale_addVerifiedDepot") || "Add a verified depot first — then publish the product.";
     }
-    if (!selectedWarehouse || selectedWarehouse.verificationStatus !== "verified") {
-      return "Selected warehouse is not verified yet. Open Depots / Seller → Warehouses first.";
+    if (!publishWarehouse || publishWarehouse.verificationStatus !== "verified" || !publishWarehouse.isActive) {
+      return (
+        t("wholesale_depotAwaitingVerification") ||
+        "Your depot is still waiting for verification. Publish the product after the depot is verified."
+      );
     }
     if (draft.title.trim().length < 3) return "Enter a product title (at least 3 characters).";
     if (!draft.category.trim()) return "Category is required.";
@@ -289,7 +334,7 @@ export default function WholesaleSellerNewScreen() {
       unitPrice: draft.unitPrice,
     });
     if (!packCheck.ok) return packCheck.error;
-    const allowed = allowedCurrenciesForCountry(draft.country || selectedWarehouse?.country || "Haiti");
+    const allowed = allowedCurrenciesForCountry(draft.country || publishWarehouse.country || "Haiti");
     if (!allowed.includes((draft.currency || "").toUpperCase())) {
       return `Currency must be one of: ${allowed.join(", ")}`;
     }
@@ -325,7 +370,7 @@ export default function WholesaleSellerNewScreen() {
       quantityIncrement: Math.max(1, Math.floor(Number(draft.quantityIncrement) || 1)),
       category: draft.category.trim() || null,
       subcategory: draft.subcategory.trim() || undefined,
-      warehouseId: draft.warehouseId,
+      warehouseId: draft.warehouseId || (verifiedWarehouses.length === 1 ? verifiedWarehouses[0].id : null),
       sku: draft.sku || null,
       images: donePhotoUrls,
       videos: doneVideoUrls,
@@ -411,8 +456,16 @@ export default function WholesaleSellerNewScreen() {
         {verifiedWarehouses.length === 0 ? (
           <View style={styles.warnBox}>
             <Text style={styles.warn}>
-              No verified warehouses yet. Create one under Depots / Seller → Warehouses, then return here.
+              {pendingWarehouses.length > 0
+                ? t("wholesale_depotAwaitingVerification") ||
+                  "Your depot is still waiting for verification. Publish the product after the depot is verified."
+                : "No verified warehouses yet. Create one under Depots / Seller → Warehouses, then return here."}
             </Text>
+            {pendingWarehouses.map((w) => (
+              <Text key={w.id} style={styles.hint}>
+                {w.name} · {w.verificationStatus}
+              </Text>
+            ))}
             <Pressable testID="auto-new-a9c1c1a2" style={styles.linkBtn} onPress={() => router.push("/wholesale/seller/warehouse")}>
               <Text style={styles.linkBtnText}>Add / manage depots</Text>
             </Pressable>

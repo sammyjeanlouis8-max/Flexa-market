@@ -69,6 +69,8 @@ export const WHOLESALE_HT: Record<string, string> = {
   wholesale_description: "Deskripsyon depo a (opsyonèl)",
   wholesale_warehousePhotos: "Foto depo a",
   wholesale_addPhotos: "Ajoute foto",
+  wholesale_warehouseDraftKept: "Koneksyon an koupe. Depo a rete nan bouyon.",
+  wholesale_warehouseDraftRestored: "Bouyon depo a retounen.",
   wholesale_products: "Pwodwi",
   wholesale_minimumOrder: "Kantite minimòm",
   wholesale_saveFailed: "Anrejistreman an echwe",

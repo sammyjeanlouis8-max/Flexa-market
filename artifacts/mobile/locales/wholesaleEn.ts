@@ -69,6 +69,8 @@ export const WHOLESALE_EN: Record<string, string> = {
   wholesale_description: "Warehouse description (optional)",
   wholesale_warehousePhotos: "Warehouse photos",
   wholesale_addPhotos: "Add photos",
+  wholesale_warehouseDraftKept: "Connection lost. The warehouse was kept as a draft.",
+  wholesale_warehouseDraftRestored: "Warehouse draft restored.",
   wholesale_products: "Products",
   wholesale_minimumOrder: "Minimum order",
   wholesale_saveFailed: "Save failed",

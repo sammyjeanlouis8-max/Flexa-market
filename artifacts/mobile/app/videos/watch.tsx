@@ -55,6 +55,7 @@ export default function VideoWatchScreen() {
   const [isVideoOnly, setIsVideoOnly] = useState(params.isVideoOnly === "1");
   const [thumb, setThumb] = useState(params.thumb || "");
   const autoplay = params.autoplay !== "0";
+  const [playing, setPlaying] = useState(autoplay);
 
   const videoRef = useRef<Video>(null);
   const [muted, setMuted] = useState(false);
@@ -150,10 +151,20 @@ export default function VideoWatchScreen() {
     const sub = AppState.addEventListener("change", (state) => {
       if (state !== "active") {
         void videoRef.current?.pauseAsync();
+        setPlaying(false);
       }
     });
     return () => sub.remove();
   }, []);
+
+  const togglePlay = () => {
+    setPlaying((current) => {
+      const next = !current;
+      if (next) void videoRef.current?.playAsync();
+      else void videoRef.current?.pauseAsync();
+      return next;
+    });
+  };
 
   const stopAndClose = useCallback(async () => {
     if (skipHandled.current) return;
@@ -206,23 +217,39 @@ export default function VideoWatchScreen() {
       <View style={styles.stage}>
         <View style={[styles.playerFrame, { width: playerW, height: playerH }]}>
           {videoUrl ? (
-            <Video
-              ref={videoRef}
+            <Pressable
               style={StyleSheet.absoluteFill}
-              source={{ uri: videoUrl }}
-              resizeMode={ResizeMode.CONTAIN}
-              shouldPlay={autoplay}
-              isLooping={false}
-              isMuted={muted}
-              volume={1}
-              posterSource={thumb ? { uri: resolveMediaUrl(thumb) || thumb } : undefined}
-              usePoster={!!thumb}
-              onReadyForDisplay={(e) => {
-                const s = e.naturalSize;
-                if (s?.width && s?.height) setNatural({ w: s.width, h: s.height });
-              }}
-              onPlaybackStatusUpdate={onStatus}
-            />
+              onPress={togglePlay}
+              accessibilityRole="button"
+              accessibilityLabel={playing ? "Pause video" : "Play video"}
+              testID="promo-play-toggle"
+            >
+              <Video
+                ref={videoRef}
+                style={StyleSheet.absoluteFill}
+                source={{ uri: videoUrl }}
+                resizeMode={ResizeMode.CONTAIN}
+                shouldPlay={playing}
+                isLooping={false}
+                isMuted={muted}
+                volume={1}
+                posterSource={thumb ? { uri: resolveMediaUrl(thumb) || thumb } : undefined}
+                usePoster={!!thumb}
+                onReadyForDisplay={(e) => {
+                  const s = e.naturalSize;
+                  if (s?.width && s?.height) setNatural({ w: s.width, h: s.height });
+                  if (playing) void videoRef.current?.playAsync();
+                }}
+                onPlaybackStatusUpdate={onStatus}
+              />
+              {!playing ? (
+                <View style={styles.pausedOverlay} pointerEvents="none">
+                  <View style={styles.pausedCircle}>
+                    <Feather name="play" size={22} color="#fff" />
+                  </View>
+                </View>
+              ) : null}
+            </Pressable>
           ) : (
             <View style={styles.missing}>
               <Text style={styles.missingText}>Video unavailable</Text>
@@ -334,6 +361,19 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
   },
   missing: { flex: 1, alignItems: "center", justifyContent: "center" },
+  pausedOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pausedCircle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   missingText: { color: "#fff", fontSize: 13 },
   sponsored: {
     position: "absolute",

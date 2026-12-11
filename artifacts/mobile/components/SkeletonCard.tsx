@@ -3,7 +3,7 @@ import { Animated, Dimensions, StyleSheet, View } from "react-native";
 
 const CARD_WIDTH = (Dimensions.get("window").width - 12 * 3) / 2;
 
-export function SkeletonCard() {
+export function SkeletonCard({ width }: { width?: number }) {
   const opacity = useRef(new Animated.Value(0.4)).current;
 
   useEffect(() => {
@@ -18,7 +18,7 @@ export function SkeletonCard() {
   }, [opacity]);
 
   return (
-    <Animated.View style={[styles.card, { opacity }]}>
+    <Animated.View style={[styles.card, { opacity, width: width ?? CARD_WIDTH }]}>
       <View style={styles.imageArea} />
       <View style={styles.info}>
         <View style={[styles.line, { width: "50%" }]} />

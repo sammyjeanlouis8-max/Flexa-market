@@ -23,6 +23,7 @@ interface ListingCardProps {
   onFavoriteToggle?: (id: number, isFav: boolean) => void;
   isFavorited?: boolean;
   priceOnly?: boolean;
+  width?: number;
 }
 
 export function ListingCard({
@@ -30,12 +31,17 @@ export function ListingCard({
   onFavoriteToggle,
   isFavorited = false,
   priceOnly = false,
+  width,
 }: ListingCardProps) {
   const { t } = useLanguage();
   const { width: winW } = useWindowDimensions();
   // Match WebView: square media at the same useful width (169@390, 154@360).
-  const cardWidth = priceOnly ? (winW - 14) / 3 : homeCardWidth(winW);
-  const imageHeight = priceOnly ? Math.round(cardWidth * 4 / 3) : homeImageHeight(winW);
+  const cardWidth = width ?? (priceOnly ? (winW - 14) / 3 : homeCardWidth(winW));
+  const imageHeight = width != null
+    ? Math.round(cardWidth)
+    : priceOnly
+      ? Math.round(cardWidth * 4 / 3)
+      : homeImageHeight(winW);
 
   const imageUri = resolveMediaUrl(item.images?.[0]);
   const price = Number(item.price || 0);

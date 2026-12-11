@@ -13,6 +13,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
@@ -26,6 +27,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { fetchCategories, fetchListings, recordHomeSearch, type Listing } from "@/lib/api";
+import { getGridMetrics } from "@/lib/getGridMetrics";
 import {
   fetchGlobalSearch,
   moduleLabel,
@@ -47,6 +49,13 @@ export default function CategoriesTab() {
   const params = useLocalSearchParams<{ category?: string; q?: string; boosted?: string }>();
   const { token } = useAuth();
   const { country } = useMarketplace();
+  const { width: windowWidth } = useWindowDimensions();
+  const gridMetrics = getGridMetrics(windowWidth);
+  const categoryColumns = gridMetrics.columns;
+  const categoryCardWidth =
+    Math.floor(
+      ((windowWidth - 24 - gridMetrics.gap * (categoryColumns - 1)) / categoryColumns) * 100,
+    ) / 100;
   const { t } = useLanguage();
 
   const restored = peekSearchBrowseState();
@@ -256,13 +265,15 @@ export default function CategoriesTab() {
 
       {loading ? (
         <View style={styles.skeletonGrid}>
-          <View style={styles.row}>
-            <SkeletonCard />
-            <SkeletonCard />
+          <View style={[styles.row, { gap: gridMetrics.gap }]}>
+            {Array.from({ length: categoryColumns }).map((_, i) => (
+              <SkeletonCard key={`sk-a-${i}`} width={categoryCardWidth} />
+            ))}
           </View>
-          <View style={styles.row}>
-            <SkeletonCard />
-            <SkeletonCard />
+          <View style={[styles.row, { gap: gridMetrics.gap }]}>
+            {Array.from({ length: categoryColumns }).map((_, i) => (
+              <SkeletonCard key={`sk-b-${i}`} width={categoryCardWidth} />
+            ))}
           </View>
         </View>
       ) : error ? (
@@ -314,8 +325,9 @@ export default function CategoriesTab() {
           ref={listRef}
           data={showResults ? listings : []}
           keyExtractor={(item) => String(item.id)}
-          numColumns={2}
-          columnWrapperStyle={styles.row}
+          numColumns={categoryColumns}
+          key={`categories-grid-${categoryColumns}`}
+          columnWrapperStyle={[styles.row, { gap: gridMetrics.gap }]}
           ListHeaderComponent={discoveryHeader}
           contentContainerStyle={styles.list}
           onScroll={onScroll}
@@ -330,7 +342,7 @@ export default function CategoriesTab() {
               </Text>
             ) : null
           }
-          renderItem={({ item }) => <ListingCard item={item} />}
+          renderItem={({ item }) => <ListingCard item={item} width={categoryCardWidth} />}
           ListFooterComponent={<View style={{ height: 24 }} />}
         />
       )}

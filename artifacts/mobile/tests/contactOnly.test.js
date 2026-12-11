@@ -44,5 +44,6 @@ test("search browse restore module + tab wiring exist", () => {
   assert.match(search, /saveSearchBrowseState/);
   assert.match(search, /useFocusEffect/);
   assert.match(search, /scrollToOffset/);
-  assert.match(search, /numColumns=\{2\}/);
+  assert.match(search, /numColumns=\{categoryColumns\}/);
+  assert.match(search, /getGridMetrics/);
 });

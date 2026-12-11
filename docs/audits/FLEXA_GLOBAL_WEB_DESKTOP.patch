@@ -1,0 +1,1147 @@
+diff --git a/artifacts/api-server/src/routes/restaurants.ts b/artifacts/api-server/src/routes/restaurants.ts
+index 4c0d27584..2adb4d7bc 100644
+--- a/artifacts/api-server/src/routes/restaurants.ts
++++ b/artifacts/api-server/src/routes/restaurants.ts
+@@ -916,7 +916,14 @@ router.get("/restaurants/me/notifications", requireAuth, async (req, res) => {
+ });
+ 
+ 
+-router.get("/restaurants/:id", requireRestaurantAccess, async (req, res): Promise<void> => {
++function sameRestaurantCountry(left: string, right: string): boolean {
++  const a = normalizeRestaurantCountryCode(left);
++  const b = normalizeRestaurantCountryCode(right);
++  if (a && b && a === b) return true;
++  return String(left || "").trim().toLowerCase() === String(right || "").trim().toLowerCase();
++}
++
++router.get("/restaurants/:id", optionalAuth, requireRestaurantAccess, async (req, res): Promise<void> => {
+   const id = Number(req.params.id);
+   if (!Number.isFinite(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+   const [row] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
+@@ -939,14 +946,20 @@ router.get("/restaurants/:id", requireRestaurantAccess, async (req, res): Promis
+       });
+       return;
+     }
+-    if (profileCountry && queryCountry && profileCountry.toLowerCase() !== queryCountry.toLowerCase()) {
++    if (profileCountry && queryCountry && !sameRestaurantCountry(profileCountry, queryCountry)) {
+       res.status(403).json({ error: "Cannot browse restaurants outside your selected country" });
+       return;
+     }
+-    if (row.country && String(row.country).toLowerCase() !== effective.toLowerCase()) {
++    if (row.country && !sameRestaurantCountry(String(row.country), effective)) {
+       res.status(404).json({ error: "Restaurant not found" });
+       return;
+     }
++    const countryRow = await getRestaurantCountry(effective);
++    const gate = assertCountryAllowsPublicOps(countryRow);
++    if (!gate.ok) {
++      res.status(403).json({ error: gate.error, code: gate.code });
++      return;
++    }
+   }
+   await db.update(restaurantsTable).set({ profileViews: sql`${restaurantsTable.profileViews} + 1` }).where(eq(restaurantsTable.id, id));
+   const hours = await db.select().from(restaurantOpeningHoursTable).where(eq(restaurantOpeningHoursTable.restaurantId, id));
+@@ -1034,7 +1047,7 @@ router.post("/restaurants/:id/conversations", requireAuth, requireNotRestricted,
+   });
+ });
+ 
+-router.get("/restaurants/:id/daily-menu", requireRestaurantAccess, async (req, res): Promise<void> => {
++router.get("/restaurants/:id/daily-menu", optionalAuth, requireRestaurantAccess, async (req, res): Promise<void> => {
+   const id = Number(req.params.id);
+   const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
+   if (!restaurant) {
+diff --git a/artifacts/api-server/src/tests/restaurantDetailAuth.test.ts b/artifacts/api-server/src/tests/restaurantDetailAuth.test.ts
+new file mode 100644
+index 000000000..a118429d5
+--- /dev/null
++++ b/artifacts/api-server/src/tests/restaurantDetailAuth.test.ts
+@@ -0,0 +1,29 @@
++import { describe, expect, it } from "vitest";
++import { readFileSync } from "node:fs";
++import { resolve } from "node:path";
++
++describe("restaurant detail auth and country isolation", () => {
++  const routes = readFileSync(resolve(__dirname, "../routes/restaurants.ts"), "utf8");
++  const webApi = readFileSync(resolve(__dirname, "../../../marketplace/src/lib/restaurantApi.ts"), "utf8");
++  const mobileApi = readFileSync(resolve(__dirname, "../../../mobile/lib/restaurantApi.ts"), "utf8");
++  const detail = routes.slice(routes.indexOf('router.get("/restaurants/:id"'), routes.indexOf('router.post("/restaurants/:id/conversations"'));
++  const menu = routes.slice(routes.indexOf('router.get("/restaurants/:id/daily-menu"'), routes.indexOf('router.post("/restaurants"'));
++
++  it("reads the signed-in user on public detail and menu routes", () => {
++    expect(detail).toContain('router.get("/restaurants/:id", optionalAuth, requireRestaurantAccess');
++    expect(menu).toContain('router.get("/restaurants/:id/daily-menu", optionalAuth, requireRestaurantAccess');
++  });
++
++  it("keeps country isolation and compares normalized country names", () => {
++    expect(detail).toContain("sameRestaurantCountry");
++    expect(detail).toContain("COUNTRY_REQUIRED");
++    expect(detail).toContain("assertCountryAllowsPublicOps");
++    expect(routes).toContain("normalizeRestaurantCountryCode");
++  });
++
++  it("sends the guest marketplace country from web and mobile detail requests", () => {
++    expect(webApi).toContain("restaurantDetailQuery");
++    expect(webApi).toContain("flexamarket_shopping_location");
++    expect(mobileApi).toContain("country=${encodeURIComponent(country)}");
++  });
++});
+diff --git a/artifacts/marketplace/src/components/autoparts/AutopartsShell.tsx b/artifacts/marketplace/src/components/autoparts/AutopartsShell.tsx
+index e7f8ae5c9..f9d8a2197 100644
+--- a/artifacts/marketplace/src/components/autoparts/AutopartsShell.tsx
++++ b/artifacts/marketplace/src/components/autoparts/AutopartsShell.tsx
+@@ -114,7 +114,7 @@ export function AutopartsShell({
+   const brand = t("nav.flexaAutoparts", { defaultValue: "Flexa Auto Parts" });
+   const marketLabel = t("autoparts.toFlexaMarket", { defaultValue: "Flexa Market" });
+   const atHome = location === "/autoparts" || location === "/autoparts/";
+-  const contentMax = wide ? "max-w-[1680px]" : "max-w-5xl";
++  const contentMax = wide ? "max-w-[1440px]" : "max-w-[1100px]";
+ 
+   useEffect(() => {
+     const prev = document.title;
+@@ -223,7 +223,10 @@ export function AutopartsShell({
+         </nav>
+       </header>
+ 
+-      <main className={cn("mx-auto px-3 py-4 pb-28 sm:px-5 sm:py-5", contentMax)}>
++      <main
++        className="mx-auto px-3 py-4 pb-28 sm:px-5 sm:py-5"
++        style={{ maxWidth: wide ? 1440 : 1100 }}
++      >
+         {(title || subtitle) && (
+           <div className="mb-3">
+             {title && (
+diff --git a/artifacts/marketplace/src/components/beauty/BeautyCategoryCard.tsx b/artifacts/marketplace/src/components/beauty/BeautyCategoryCard.tsx
+index c0e90a30d..1ac9b7ddf 100644
+--- a/artifacts/marketplace/src/components/beauty/BeautyCategoryCard.tsx
++++ b/artifacts/marketplace/src/components/beauty/BeautyCategoryCard.tsx
+@@ -49,26 +49,25 @@ export function BeautyCategoryCard({
+     <Link
+       href={href}
+       className={cn(
+-        "group relative block overflow-hidden rounded-2xl bg-[hsl(350,25%,94%)] shadow-[0_6px_16px_rgba(40,20,30,0.08)]",
++        "group block overflow-hidden rounded-2xl border border-[hsl(350,20%,90%)] bg-white shadow-[0_4px_14px_rgba(40,20,30,0.06)]",
+         className,
+       )}
+       data-testid={`beauty-category-${href.replace(/\W+/g, "-")}`}
+     >
+-      <div className="relative aspect-[5/4] w-full overflow-hidden">
++      <div className="relative h-[120px] w-full overflow-hidden md:h-[150px] lg:h-[200px]">
+         <img
+           src={photo}
+           alt=""
+           className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
++          style={{ objectFit: "cover" }}
+           loading="lazy"
+         />
+-        {/* Soft bottom fade only — no heavy dark overlay */}
+-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/25 to-transparent" />
+-        <div className="absolute inset-x-0 bottom-2.5 flex justify-center px-2">
+-          <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[hsl(350,45%,28%)] shadow-sm backdrop-blur-sm sm:text-xs">
+-            <Icon className="h-3 w-3 shrink-0 text-[hsl(350,45%,38%)]" aria-hidden />
+-            <span className="truncate">{t(labelKey, { defaultValue: fallback })}</span>
+-          </span>
+-        </div>
++      </div>
++      <div className="flex items-center gap-2 px-3 py-2.5">
++        <Icon className="h-3.5 w-3.5 shrink-0 text-[hsl(350,45%,38%)]" aria-hidden />
++        <span className="truncate text-[13px] font-semibold tracking-tight text-[hsl(350,18%,16%)] lg:text-[15px]">
++          {t(labelKey, { defaultValue: fallback })}
++        </span>
+       </div>
+     </Link>
+   );
+diff --git a/artifacts/marketplace/src/components/beauty/BeautyShell.tsx b/artifacts/marketplace/src/components/beauty/BeautyShell.tsx
+index df7dec780..83251389f 100644
+--- a/artifacts/marketplace/src/components/beauty/BeautyShell.tsx
++++ b/artifacts/marketplace/src/components/beauty/BeautyShell.tsx
+@@ -98,7 +98,10 @@ export function BeautyShell({
+       data-testid="beauty-shell"
+     >
+       <header className="sticky top-0 z-30 border-b border-[var(--beauty-charcoal)]/20 bg-[var(--beauty-charcoal)] text-white">
+-        <div className="mx-auto flex max-w-5xl items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4">
++        <div
++          className="mx-auto flex w-full items-center gap-2 px-3 py-2 sm:gap-3 sm:px-5"
++          style={{ maxWidth: 1440 }}
++        >
+           {!atHome && (
+             <Link
+               href="/beauty"
+@@ -109,11 +112,11 @@ export function BeautyShell({
+             </Link>
+           )}
+           <Link href="/beauty" className="flex min-w-0 flex-1 items-center gap-2.5">
+-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[var(--beauty-rose)] shadow-sm">
+-              <Scissors className="h-5 w-5" />
++            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[var(--beauty-rose)] shadow-sm">
++              <Scissors className="h-4 w-4" />
+             </span>
+             <div className="min-w-0">
+-              <h1 className="truncate text-[19px] font-extrabold leading-tight tracking-tight sm:text-[21px]">
++              <h1 className="truncate text-[17px] font-extrabold leading-tight tracking-tight sm:text-[18px]">
+                 {brand}
+               </h1>
+               <p className="truncate text-[11px] font-medium text-white/70">
+@@ -132,7 +135,11 @@ export function BeautyShell({
+           {actions}
+         </div>
+ 
+-        <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-3 pb-2 sm:px-4" aria-label="Séduire Beauty">
++        <nav
++          className="mx-auto flex w-full gap-1 overflow-x-auto px-3 pb-1.5 sm:px-5"
++          style={{ maxWidth: 1440 }}
++          aria-label="Séduire Beauty"
++        >
+           {TABS.map((tab) => {
+             const active = tab.match(location);
+             const Icon = tab.icon;
+@@ -141,7 +148,7 @@ export function BeautyShell({
+                 key={tab.href}
+                 href={tab.href}
+                 className={cn(
+-                  "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors",
++                  "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-semibold transition-colors",
+                   active ? "bg-white text-[var(--beauty-charcoal)]" : "text-white/80 hover:bg-white/10",
+                 )}
+               >
+@@ -153,7 +160,7 @@ export function BeautyShell({
+         </nav>
+       </header>
+ 
+-      <main className="mx-auto max-w-5xl px-3 py-4 pb-24 sm:px-4 sm:py-5">
++      <main className="mx-auto w-full px-3 py-4 pb-24 sm:px-5 sm:py-5" style={{ maxWidth: 1440 }}>
+         {(title || subtitle) && (
+           <div className="mb-4">
+             {title && (
+diff --git a/artifacts/marketplace/src/components/restaurant/RestaurantDesktopChrome.tsx b/artifacts/marketplace/src/components/restaurant/RestaurantDesktopChrome.tsx
+index 0ca0a8333..62ecbc76a 100644
+--- a/artifacts/marketplace/src/components/restaurant/RestaurantDesktopChrome.tsx
++++ b/artifacts/marketplace/src/components/restaurant/RestaurantDesktopChrome.tsx
+@@ -136,7 +136,7 @@ export function RestaurantDesktopChrome({
+   return (
+     <div className="hidden lg:block" data-testid="restaurant-desktop-chrome">
+       <div className="border-b border-border/70 bg-white">
+-        <div className="mx-auto flex max-w-[1400px] items-center gap-4 px-5 py-3">
++        <div className="mx-auto flex w-full max-w-[1440px] items-center gap-4 px-5 py-3">
+           <Link href="/restaurant" className="flex shrink-0 items-center gap-2.5" data-testid="restaurant-brand">
+             <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#105D33] text-white shadow-sm">
+               <UtensilsCrossed className="h-5 w-5" />
+@@ -304,7 +304,7 @@ export function RestaurantDesktopChrome({
+       </div>
+ 
+       <div className="bg-[#105D33] text-white">
+-        <div className="mx-auto flex max-w-[1400px] items-center gap-1 px-5 py-2">
++        <div className="mx-auto flex w-full max-w-[1440px] items-center gap-1 px-5 py-2">
+           <Link
+             href="/restaurant/discover"
+             className="inline-flex items-center gap-2 rounded-md bg-[#147A42] px-3 py-2 text-[13px] font-bold hover:bg-[#169248]"
+diff --git a/artifacts/marketplace/src/components/restaurant/RestaurantShell.tsx b/artifacts/marketplace/src/components/restaurant/RestaurantShell.tsx
+index 1791f5eca..9df0dc043 100644
+--- a/artifacts/marketplace/src/components/restaurant/RestaurantShell.tsx
++++ b/artifacts/marketplace/src/components/restaurant/RestaurantShell.tsx
+@@ -131,9 +131,10 @@ export function RestaurantShell({
+ 
+       <main
+         className={cn(
+-          "mx-auto px-3 py-4 pb-24 sm:px-4 sm:py-5",
+-          dense ? "max-w-[1400px] lg:px-5 lg:py-5" : "max-w-5xl lg:max-w-[1400px] lg:px-5",
++          "mx-auto w-full px-3 py-4 pb-24 sm:px-4 sm:py-5",
++          dense ? "lg:px-5 lg:py-5" : "lg:px-5",
+         )}
++        style={{ maxWidth: 1440 }}
+       >
+         {(title || subtitle) && (
+           <div className="mb-4">
+diff --git a/artifacts/marketplace/src/components/services/ServicesShell.tsx b/artifacts/marketplace/src/components/services/ServicesShell.tsx
+index 2c8d5bc90..2e97e42f9 100644
+--- a/artifacts/marketplace/src/components/services/ServicesShell.tsx
++++ b/artifacts/marketplace/src/components/services/ServicesShell.tsx
+@@ -109,7 +109,7 @@ export function ServicesShell({
+       data-testid="services-shell"
+     >
+       <header className="sticky top-0 z-30 border-b border-[var(--services-charcoal)]/20 bg-[var(--services-charcoal)] text-white">
+-        <div className="mx-auto flex max-w-5xl items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4">
++        <div className="mx-auto flex w-full max-w-[1440px] items-center gap-2 px-3 py-2 sm:gap-3 sm:px-5">
+           {!atHome && (
+             <Link
+               href="/services"
+@@ -143,7 +143,7 @@ export function ServicesShell({
+           {actions}
+         </div>
+ 
+-        <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-3 pb-2 sm:px-4" aria-label="Flexa Services">
++        <nav className="mx-auto flex w-full max-w-[1440px] gap-1 overflow-x-auto px-3 pb-2 sm:px-5" aria-label="Flexa Services">
+           {TABS.map((tab) => {
+             const active = tab.match(location);
+             const Icon = tab.icon;
+@@ -164,7 +164,7 @@ export function ServicesShell({
+         </nav>
+       </header>
+ 
+-      <main className="mx-auto max-w-5xl px-3 py-4 pb-24 sm:px-4 sm:py-5">
++      <main className="mx-auto w-full px-3 py-4 pb-24 sm:px-5 sm:py-5" style={{ maxWidth: 1440 }}>
+         {(title || subtitle) && (
+           <div className="mb-4">
+             {title && (
+diff --git a/artifacts/marketplace/src/components/wholesale/WholesaleShell.tsx b/artifacts/marketplace/src/components/wholesale/WholesaleShell.tsx
+index 0fd742c6c..11f6c27f5 100644
+--- a/artifacts/marketplace/src/components/wholesale/WholesaleShell.tsx
++++ b/artifacts/marketplace/src/components/wholesale/WholesaleShell.tsx
+@@ -215,10 +215,11 @@ export function WholesaleShell({
+           // Match Flexa Market desktop density: full usable width, not a narrow phone column.
+           "mx-auto w-full px-0 py-0 pb-28 sm:px-0",
+           dense || autoBrowse
+-            ? "max-w-[1600px] lg:px-5 lg:py-5"
+-            : "max-w-5xl lg:max-w-[1600px] lg:px-5 lg:py-5",
++            ? "lg:px-5 lg:py-5"
++            : "lg:px-5 lg:py-5",
+           autoBrowse ? "lg:px-5" : "px-3 py-4 sm:px-4 sm:py-5",
+         )}
++        style={{ maxWidth: 1600 }}
+       >
+         {(title || subtitle) && !autoBrowse && (
+           <div className="mb-4 px-3 lg:px-0">
+diff --git a/artifacts/marketplace/src/components/wholesale/wholesaleButtons.ts b/artifacts/marketplace/src/components/wholesale/wholesaleButtons.ts
+index 91f91da2e..21343a477 100644
+--- a/artifacts/marketplace/src/components/wholesale/wholesaleButtons.ts
++++ b/artifacts/marketplace/src/components/wholesale/wholesaleButtons.ts
+@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
+ 
+ /** Shared Flexa Wholesale buttons — Alibaba orange primary. */
+ export const wholesaleBtnBase =
+-  "inline-flex h-11 w-fit max-w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition-colors disabled:opacity-60";
++  "inline-flex h-10 w-fit max-w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition-colors disabled:opacity-60";
+ 
+ export const wholesaleBtnPrimary = cn(
+   wholesaleBtnBase,
+diff --git a/artifacts/marketplace/src/index.css b/artifacts/marketplace/src/index.css
+index 6789f24c0..50c6c03e5 100644
+--- a/artifacts/marketplace/src/index.css
++++ b/artifacts/marketplace/src/index.css
+@@ -120,6 +120,31 @@
+   justify-content: center;
+ }
+ 
++@media (min-width: 1024px) {
++  .fm-home-grid {
++    grid-template-columns: repeat(4, minmax(0, 1fr));
++    gap: 16px;
++    padding: 8px;
++  }
++  .fm-home-image {
++    aspect-ratio: 1 / 1;
++    max-height: 240px;
++  }
++}
++
++@media (min-width: 1280px) {
++  .fm-home-grid {
++    grid-template-columns: repeat(5, minmax(0, 1fr));
++  }
++}
++
++@media (min-width: 1440px) {
++  .fm-home-grid {
++    grid-template-columns: repeat(6, minmax(0, 1fr));
++    gap: 16px;
++  }
++}
++
+ .fm-home-price {
+   padding: 7px 5px;
+   font-size: 16px;
+diff --git a/artifacts/marketplace/src/lib/restaurantApi.ts b/artifacts/marketplace/src/lib/restaurantApi.ts
+index 69ee603ee..ca61fa821 100644
+--- a/artifacts/marketplace/src/lib/restaurantApi.ts
++++ b/artifacts/marketplace/src/lib/restaurantApi.ts
+@@ -316,8 +316,28 @@ export function availabilityLabelKey(availability?: string): string {
+   return map[availability || ""] || "availUnavailable";
+ }
+ 
++function restaurantBrowseCountry(): string {
++  try {
++    const raw = localStorage.getItem("flexamarket_shopping_location");
++    if (raw) {
++      const parsed = JSON.parse(raw) as { country?: string };
++      if (parsed?.country) return String(parsed.country);
++    }
++  } catch {
++    /* ignore */
++  }
++  return "";
++}
++
++function restaurantDetailQuery(): string {
++  const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
++  if (token) return "";
++  const country = restaurantBrowseCountry();
++  return country ? `?country=${encodeURIComponent(country)}` : "";
++}
++
+ export async function fetchRestaurant(id: number): Promise<Restaurant> {
+-  const res = await fetch(`/api/restaurants/${id}`, { headers: authHeaders() });
++  const res = await fetch(`/api/restaurants/${id}${restaurantDetailQuery()}`, { headers: authHeaders() });
+   const data = await parseJson<{ restaurant: Restaurant }>(res, "Restaurant not found");
+   return data.restaurant;
+ }
+@@ -376,7 +396,14 @@ export async function fetchDailyMenu(restaurantId: number, menuDate?: string): P
+   menuDate: string;
+   items: DailyMenuItem[];
+ }> {
+-  const qs = menuDate ? `?date=${encodeURIComponent(menuDate)}` : "";
++  const params = new URLSearchParams();
++  if (menuDate) params.set("date", menuDate);
++  const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
++  if (!token) {
++    const country = restaurantBrowseCountry();
++    if (country) params.set("country", country);
++  }
++  const qs = params.toString() ? `?${params.toString()}` : "";
+   const res = await fetch(`/api/restaurants/${restaurantId}/daily-menu${qs}`, { headers: authHeaders() });
+   const data = await parseJson<{ menuDate: string; items: DailyMenuItem[] }>(res, "Failed to load menu");
+   return { menuDate: data.menuDate, items: data.items ?? [] };
+diff --git a/artifacts/marketplace/src/lib/webDesktopLayout.test.ts b/artifacts/marketplace/src/lib/webDesktopLayout.test.ts
+new file mode 100644
+index 000000000..7b7ab09f9
+--- /dev/null
++++ b/artifacts/marketplace/src/lib/webDesktopLayout.test.ts
+@@ -0,0 +1,38 @@
++import assert from "node:assert/strict";
++import { readFileSync } from "node:fs";
++import { dirname, resolve } from "node:path";
++import { fileURLToPath } from "node:url";
++import { describe, it } from "node:test";
++
++const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
++const read = (rel: string) => readFileSync(resolve(root, rel), "utf8");
++
++describe("global web desktop layout", () => {
++  it("keeps Auto Parts cover photos compact and the registration form readable", () => {
++    const register = read("pages/autoparts/Register.tsx");
++    assert.match(register, /max-w-\[1100px\]/);
++    assert.match(register, /max-h-\[220px\]/);
++    assert.match(register, /h-24 w-24/);
++    assert.doesNotMatch(register, /aspect-video w-full/);
++  });
++
++  it("centers module shells at the desktop container width", () => {
++    assert.match(read("components/services/ServicesShell.tsx"), /maxWidth: 1440/);
++    assert.match(read("components/autoparts/AutopartsShell.tsx"), /maxWidth: wide \? 1440 : 1100/);
++    assert.match(read("components/restaurant/RestaurantShell.tsx"), /maxWidth: 1440/);
++    assert.match(read("components/wholesale/WholesaleShell.tsx"), /maxWidth: 1600/);
++    assert.match(read("components/beauty/BeautyShell.tsx"), /maxWidth: 1440/);
++    assert.match(read("pages/Search.tsx"), /max-w-\[1440px\]/);
++  });
++
++  it("uses a denser home product grid on desktop without changing mobile columns", () => {
++    const css = read("index.css");
++    assert.match(css, /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
++    assert.match(css, /repeat\(4, minmax\(0, 1fr\)\)/);
++    assert.match(css, /repeat\(6, minmax\(0, 1fr\)\)/);
++  });
++
++  it("keeps wholesale action buttons compact", () => {
++    assert.match(read("components/wholesale/wholesaleButtons.ts"), /h-10/);
++  });
++});
+diff --git a/artifacts/marketplace/src/pages/Search.tsx b/artifacts/marketplace/src/pages/Search.tsx
+index 5cc651bc2..f1dc6053a 100644
+--- a/artifacts/marketplace/src/pages/Search.tsx
++++ b/artifacts/marketplace/src/pages/Search.tsx
+@@ -516,7 +516,7 @@ export default function SearchPage() {
+     (priceRange[0] > 0 || priceRange[1] < SEARCH_DEFAULT_MAX_PRICE ? 1 : 0);
+ 
+   return (
+-    <div className="max-w-7xl mx-auto px-4 py-6">
++    <div className="mx-auto w-full max-w-[1440px] px-4 py-6">
+ 
+       {/* ── Hidden file inputs — desktop: gallery/file picker only (no capture) ── */}
+       {!prefersDesktopFilePicker() && (
+diff --git a/artifacts/marketplace/src/pages/SedureBeauty.tsx b/artifacts/marketplace/src/pages/SedureBeauty.tsx
+index 879f2123b..5cf43043b 100644
+--- a/artifacts/marketplace/src/pages/SedureBeauty.tsx
++++ b/artifacts/marketplace/src/pages/SedureBeauty.tsx
+@@ -8,12 +8,16 @@ import { BeautyEmpty, BeautyNotice, BeautyShell } from "@/components/beauty/Beau
+ import { BeautyCard, BeautyCardSkeleton } from "@/components/beauty/BeautyCard";
+ import { BeautyCategoryCard } from "@/components/beauty/BeautyCategoryCard";
+ import {
++  fetchBeautyBusiness,
+   fetchBeautyBusinesses,
+   fetchBeautyFavorites,
+   fetchBeautyRecentlyViewed,
++  formatBeautyPrice,
+   type BeautyBusiness,
++  type BeautyProfessional,
++  type BeautyService,
+ } from "@/lib/beautyApi";
+-import { BEAUTY_HOME_CATEGORIES, BEAUTY_PRIMARY_CATEGORIES } from "@/lib/beautyCategoriesCatalog";
++import { BEAUTY_PRIMARY_CATEGORIES } from "@/lib/beautyCategoriesCatalog";
+ import { SUPPORTED_COUNTRIES } from "@/lib/countries";
+ 
+ function Section({
+@@ -55,6 +59,8 @@ function HubBody() {
+   const [topRated, setTopRated] = useState<BeautyBusiness[]>([]);
+   const [recent, setRecent] = useState<BeautyBusiness[]>([]);
+   const [favorites, setFavorites] = useState<BeautyBusiness[]>([]);
++  const [services, setServices] = useState<Array<BeautyService & { businessName: string }>>([]);
++  const [professionals, setProfessionals] = useState<Array<BeautyProfessional & { businessName: string }>>([]);
+   const [loading, setLoading] = useState(true);
+   const [error, setError] = useState<string | null>(null);
+ 
+@@ -92,7 +98,7 @@ function HubBody() {
+       user ? fetchBeautyRecentlyViewed().catch(() => []) : Promise.resolve([]),
+       user ? fetchBeautyFavorites().catch(() => []) : Promise.resolve([]),
+     ])
+-      .then(([nearRes, featRes, topRes, recentRows, favRows]) => {
++      .then(async ([nearRes, featRes, topRes, recentRows, favRows]) => {
+         if (cancelled) return;
+         setNearby(nearRes.businesses);
+         setFeatured(featRes.businesses);
+@@ -100,6 +106,28 @@ function HubBody() {
+         setRecent(recentRows);
+         setFavorites(favRows);
+         setError(null);
++        const source = [...featRes.businesses, ...nearRes.businesses, ...topRes.businesses]
++          .filter((row, index, all) => all.findIndex((item) => item.id === row.id) === index)
++          .slice(0, 6);
++        const details = await Promise.all(
++          source.map((row) => fetchBeautyBusiness(row.id, { country: country || undefined }).catch(() => null)),
++        );
++        if (cancelled) return;
++        const nextServices: Array<BeautyService & { businessName: string }> = [];
++        const nextPros: Array<BeautyProfessional & { businessName: string }> = [];
++        for (const detail of details) {
++          if (!detail) continue;
++          for (const service of detail.services ?? []) {
++            if (service.status && service.status !== "active" && service.status !== "published") continue;
++            nextServices.push({ ...service, businessName: detail.name });
++          }
++          for (const pro of detail.professionals ?? []) {
++            if (pro.isActive === false) continue;
++            nextPros.push({ ...pro, businessName: detail.name });
++          }
++        }
++        setServices(nextServices.slice(0, 8));
++        setProfessionals(nextPros.slice(0, 8));
+       })
+       .catch((err: Error) => {
+         if (cancelled) return;
+@@ -133,10 +161,37 @@ function HubBody() {
+     : `/beauty/discover${country ? `?country=${encodeURIComponent(country)}` : ""}`;
+ 
+   return (
+-    <div className="space-y-6">
++    <div className="space-y-6" data-testid="beauty-home">
+       <BeautyNotice>{t("beauty.privacyNotice")}</BeautyNotice>
+ 
+       <div className="space-y-3">
++        <form
++          className="flex flex-col gap-2 sm:flex-row"
++          onSubmit={(e) => {
++            e.preventDefault();
++            window.location.assign(searchHref);
++          }}
++        >
++          <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[hsl(350,20%,88%)] bg-white px-3 py-3 shadow-sm">
++            <Search className="h-4 w-4 shrink-0 text-[hsl(350,40%,42%)]" />
++            <input
++              value={q}
++              onChange={(e) => setQ(e.target.value)}
++              placeholder={t("beauty.searchServicesSalonsPros", {
++                defaultValue: "Search services, salons, and professionals",
++              })}
++              className="min-w-0 flex-1 bg-transparent text-sm outline-none"
++              data-testid="beauty-home-search"
++            />
++          </label>
++          <button
++            type="submit"
++            className="inline-flex items-center justify-center rounded-xl bg-[hsl(350,45%,38%)] px-5 py-3 text-sm font-bold text-white"
++          >
++            {t("beauty.searchAction", { defaultValue: "Search" })}
++          </button>
++        </form>
++
+         <div className="flex flex-wrap items-center gap-2">
+           <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[hsl(350,20%,88%)] bg-white px-3 py-2.5 text-sm shadow-sm">
+             <MapPin className="h-4 w-4 shrink-0 text-[hsl(350,40%,42%)]" />
+@@ -161,30 +216,6 @@ function HubBody() {
+             {t("beauty.viewMap")}
+           </Link>
+         </div>
+-
+-        <form
+-          className="flex gap-2"
+-          onSubmit={(e) => {
+-            e.preventDefault();
+-            window.location.assign(searchHref);
+-          }}
+-        >
+-          <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[hsl(350,20%,88%)] bg-white px-3 py-2.5 shadow-sm">
+-            <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+-            <input
+-              value={q}
+-              onChange={(e) => setQ(e.target.value)}
+-              placeholder={t("beauty.searchPlaceholder")}
+-              className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+-            />
+-          </label>
+-          <Link
+-            href={searchHref}
+-            className="inline-flex items-center rounded-xl bg-[hsl(350,45%,38%)] px-4 py-2.5 text-sm font-bold text-white"
+-          >
+-            {t("beauty.discoverTitle", { defaultValue: "Discover" })}
+-          </Link>
+-        </form>
+       </div>
+ 
+       <section className="space-y-3">
+@@ -202,8 +233,8 @@ function HubBody() {
+             })}
+           </Link>
+         </div>
+-        <div className="grid grid-cols-2 gap-3">
+-          {BEAUTY_HOME_CATEGORIES.map((tile) => (
++        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4" data-testid="beauty-home-categories">
++          {BEAUTY_PRIMARY_CATEGORIES.map((tile) => (
+             <BeautyCategoryCard
+               key={tile.slug}
+               href={tile.href}
+@@ -237,11 +268,82 @@ function HubBody() {
+         </div>
+       ) : (
+         <>
++          <Section title={t("beauty.popularServices", { defaultValue: "Popular services" })} href="/beauty/discover">
++            {services.length === 0 ? (
++              <BeautyEmpty
++                title={t("beauty.emptyServicesTitle", { defaultValue: "No services yet" })}
++                body={t("beauty.emptyNearbyBody")}
++              />
++            ) : (
++              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="beauty-home-services">
++                {services.map((service) => (
++                  <Link
++                    key={service.id}
++                    href={`/beauty/service/${service.id}`}
++                    className="flex gap-3 rounded-2xl border border-[hsl(350,20%,90%)] bg-white p-3"
++                  >
++                    {service.imageUrl ? (
++                      <img src={service.imageUrl} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover" />
++                    ) : (
++                      <span className="h-16 w-16 shrink-0 rounded-xl bg-[hsl(350,30%,94%)]" />
++                    )}
++                    <span className="min-w-0">
++                      <span className="block truncate text-sm font-semibold text-[hsl(350,18%,16%)]">{service.name}</span>
++                      <span className="mt-0.5 block truncate text-xs text-[hsl(350,10%,42%)]">{service.businessName}</span>
++                      <span className="mt-1 block text-xs font-semibold text-[hsl(350,45%,36%)]">
++                        {formatBeautyPrice(service.price, service.currency)}
++                      </span>
++                    </span>
++                  </Link>
++                ))}
++              </div>
++            )}
++          </Section>
++
++          <Section title={t("beauty.professionals", { defaultValue: "Professionals" })} href="/beauty/discover">
++            {professionals.length === 0 ? (
++              <BeautyEmpty
++                title={t("beauty.emptyProfessionals", { defaultValue: "No professionals yet" })}
++                body={t("beauty.emptyNearbyBody")}
++              />
++            ) : (
++              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4" data-testid="beauty-home-professionals">
++                {professionals.map((pro) => (
++                  <Link
++                    key={pro.id}
++                    href={`/beauty/pro/${pro.id}`}
++                    className="rounded-2xl border border-[hsl(350,20%,90%)] bg-white p-3"
++                  >
++                    {pro.photoUrl ? (
++                      <img src={pro.photoUrl} alt="" className="mb-2 h-24 w-full rounded-xl object-cover" />
++                    ) : (
++                      <span className="mb-2 block h-24 rounded-xl bg-[hsl(350,30%,94%)]" />
++                    )}
++                    <span className="block truncate text-sm font-semibold text-[hsl(350,18%,16%)]">{pro.fullName}</span>
++                    <span className="mt-0.5 block truncate text-xs text-[hsl(350,10%,42%)]">{pro.businessName}</span>
++                  </Link>
++                ))}
++              </div>
++            )}
++          </Section>
++
++          <Section title={t("beauty.availableSalons", { defaultValue: "Available salons" })} href="/beauty/discover">
++            {nearby.length === 0 ? (
++              <BeautyEmpty title={t("beauty.emptyNearbyTitle")} body={t("beauty.emptyNearbyBody")} />
++            ) : (
++              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="beauty-home-salons">
++                {nearby.map((b) => (
++                  <BeautyCard key={b.id} business={b} />
++                ))}
++              </div>
++            )}
++          </Section>
++
+           <Section title={t("beauty.nearYou")} href="/beauty/discover">
+             {nearby.length === 0 ? (
+               <BeautyEmpty title={t("beauty.emptyNearbyTitle")} body={t("beauty.emptyNearbyBody")} />
+             ) : (
+-              <div className="space-y-3">
++              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                 {nearby.map((b) => (
+                   <BeautyCard key={b.id} business={b} />
+                 ))}
+diff --git a/artifacts/marketplace/src/pages/autoparts/ProductDetail.tsx b/artifacts/marketplace/src/pages/autoparts/ProductDetail.tsx
+index 117c31035..4d6cd83c2 100644
+--- a/artifacts/marketplace/src/pages/autoparts/ProductDetail.tsx
++++ b/artifacts/marketplace/src/pages/autoparts/ProductDetail.tsx
+@@ -171,7 +171,7 @@ export default function AutopartsProductDetailPage() {
+         ) : (
+           <div className="space-y-4">
+             <div className="overflow-hidden rounded-2xl border border-[rgba(11,57,41,0.12)] bg-white shadow-sm">
+-              <div className="aspect-[16/10] bg-[#E8F3EC]">
++              <div className="h-[200px] max-h-[280px] bg-[#E8F3EC] sm:h-[260px]">
+                 {image ? (
+                   <img src={image} alt="" className="h-full w-full object-cover" />
+                 ) : null}
+diff --git a/artifacts/marketplace/src/pages/autoparts/Register.media.test.ts b/artifacts/marketplace/src/pages/autoparts/Register.media.test.ts
+index b79a7ce2e..9213a9cf0 100644
+--- a/artifacts/marketplace/src/pages/autoparts/Register.media.test.ts
++++ b/artifacts/marketplace/src/pages/autoparts/Register.media.test.ts
+@@ -18,6 +18,8 @@ describe("autoparts website store registration media parity", () => {
+     assert.match(register, /autoparts-cover-upload/);
+     assert.match(register, /autoparts-logo-upload/);
+     assert.match(register, /aspect="wide"/);
++    assert.match(register, /max-h-\[220px\]/);
++    assert.doesNotMatch(register, /aspect-video w-full/);
+     assert.match(register, /aspect="circle"/);
+     assert.match(register, /flexa_autoparts_store_registration_draft_v1/);
+     assert.match(register, /useCurrentLocation/);
+diff --git a/artifacts/marketplace/src/pages/autoparts/Register.tsx b/artifacts/marketplace/src/pages/autoparts/Register.tsx
+index 3853681e9..a727cda89 100644
+--- a/artifacts/marketplace/src/pages/autoparts/Register.tsx
++++ b/artifacts/marketplace/src/pages/autoparts/Register.tsx
+@@ -311,7 +311,7 @@ export default function AutopartsRegisterPage() {
+           defaultValue: "Add cover, logo, gallery, and location — then submit for Flexa review.",
+         })}
+       >
+-        <form onSubmit={submit} className="space-y-4 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-4" data-testid="autoparts-register-form">
++        <form onSubmit={submit} className="mx-auto grid w-full max-w-[1100px] gap-4 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-4 md:grid-cols-2" data-testid="autoparts-register-form">
+           <ImageUploadCard
+             label={t("autoparts.coverPhoto", { defaultValue: "Cover photo" })}
+             hint={t("autoparts.coverHint", { defaultValue: "Landscape 16:9 recommended" })}
+@@ -365,7 +365,7 @@ export default function AutopartsRegisterPage() {
+                 required={required}
+                 value={form[key]}
+                 onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
+-                className="w-full rounded-xl border border-[hsl(152,20%,88%)] px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[hsl(152,45%,40%)]/40"
++                className="h-[42px] w-full rounded-xl border border-[hsl(152,20%,88%)] px-3 text-sm outline-none focus:ring-2 focus:ring-[hsl(152,45%,40%)]/40"
+               />
+             </label>
+           ))}
+@@ -538,7 +538,7 @@ export default function AutopartsRegisterPage() {
+             </span>
+           </label>
+ 
+-          {draftNote && <p className="text-sm font-semibold text-emerald-700">{draftNote}</p>}
++          {draftNote && <p className="text-sm font-semibold text-emerald-700 md:col-span-2">{draftNote}</p>}
+           {error && <p className="text-sm font-semibold text-red-600">{error}</p>}
+ 
+           <div className="flex flex-col gap-2 sm:flex-row">
+@@ -599,8 +599,8 @@ function ImageUploadCard({
+       <div
+         className={`mt-2 overflow-hidden bg-[hsl(152,20%,22%)] ${
+           aspect === "circle"
+-            ? "aspect-square max-w-[140px] rounded-full"
+-            : "aspect-video w-full rounded-xl"
++            ? "h-24 w-24 rounded-full"
++            : "h-[180px] w-full max-h-[220px] rounded-xl sm:h-[200px]"
+         }`}
+       >
+         {url ? (
+diff --git a/artifacts/marketplace/src/pages/autoparts/StoreDetail.tsx b/artifacts/marketplace/src/pages/autoparts/StoreDetail.tsx
+index 59b6dbf03..ea074e149 100644
+--- a/artifacts/marketplace/src/pages/autoparts/StoreDetail.tsx
++++ b/artifacts/marketplace/src/pages/autoparts/StoreDetail.tsx
+@@ -60,7 +60,7 @@ export default function AutopartsStoreDetailPage() {
+         ) : (
+           <div className="space-y-5">
+             <div className="overflow-hidden rounded-2xl border border-[hsl(152,20%,88%)] bg-white">
+-              <div className="relative aspect-video w-full bg-[hsl(152,20%,22%)]">
++              <div className="relative h-[180px] w-full max-h-[220px] bg-[hsl(152,20%,22%)] sm:h-[220px]">
+                 {store.coverUrl ? (
+                   <img src={store.coverUrl} alt="" className="h-full w-full object-cover" data-testid="autoparts-store-cover" />
+                 ) : (
+diff --git a/artifacts/marketplace/src/pages/restaurant/AddRestaurant.tsx b/artifacts/marketplace/src/pages/restaurant/AddRestaurant.tsx
+index 3cf759cf9..07bf43c19 100644
+--- a/artifacts/marketplace/src/pages/restaurant/AddRestaurant.tsx
++++ b/artifacts/marketplace/src/pages/restaurant/AddRestaurant.tsx
+@@ -1635,7 +1635,7 @@ function ImageUploadCard({
+       <p className="text-[11px] text-muted-foreground">{hint}</p>
+       <div
+         className={`mt-2 overflow-hidden rounded-xl bg-[hsl(152,20%,22%)] ${
+-          aspect === "square" ? "aspect-square max-w-[140px]" : "aspect-video w-full"
++          aspect === "square" ? "aspect-square max-w-[140px]" : "h-[160px] w-full max-h-[220px] sm:h-[200px]"
+         }`}
+       >
+         {url ? (
+diff --git a/artifacts/marketplace/src/pages/restaurant/RestaurantDetail.tsx b/artifacts/marketplace/src/pages/restaurant/RestaurantDetail.tsx
+index 5b7e09d47..6664cc8ce 100644
+--- a/artifacts/marketplace/src/pages/restaurant/RestaurantDetail.tsx
++++ b/artifacts/marketplace/src/pages/restaurant/RestaurantDetail.tsx
+@@ -48,6 +48,7 @@ export default function RestaurantDetail() {
+   const [, setLocation] = useLocation();
+   const id = Number(params?.id);
+   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
++  const [errorStatus, setErrorStatus] = useState<number | null>(null);
+   const [items, setItems] = useState<DailyMenuItem[]>([]);
+   const [menuDate, setMenuDate] = useState<"today" | "tomorrow">("today");
+   const [tab, setTab] = useState<Tab>("menu");
+@@ -83,10 +84,11 @@ export default function RestaurantDetail() {
+           setError(null);
+         }
+       })
+-      .catch((err: Error) => {
++      .catch((err: Error & { status?: number }) => {
+         if (!cancelled) {
+           setRestaurant(null);
+           setError(err.message);
++          setErrorStatus(err.status ?? null);
+         }
+       })
+       .finally(() => {
+@@ -278,7 +280,11 @@ export default function RestaurantDetail() {
+     return (
+       <RestaurantPageGate>
+         <div className="mx-auto max-w-3xl p-4">
+-          <RestaurantEmpty title={t("restaurant.notFound")} body={error ?? ""} action={<Link href="/restaurant">{t("restaurant.backDiscover")}</Link>} />
++          <RestaurantEmpty
++            title={errorStatus === 404 || !error ? t("restaurant.notFound") : error}
++            body={errorStatus === 404 ? (error ?? "") : ""}
++            action={<Link href="/restaurant">{t("restaurant.backDiscover")}</Link>}
++          />
+         </div>
+       </RestaurantPageGate>
+     );
+diff --git a/artifacts/mobile/app/restaurant/[id].tsx b/artifacts/mobile/app/restaurant/[id].tsx
+index 98d0118b6..d7e788793 100644
+--- a/artifacts/mobile/app/restaurant/[id].tsx
++++ b/artifacts/mobile/app/restaurant/[id].tsx
+@@ -29,6 +29,7 @@ import {
+   StatusBadge,
+ } from "@/components/restaurant/premium/RestaurantPremium";
+ import { useAuth } from "@/context/AuthContext";
++import { useMarketplace } from "@/context/MarketplaceContext";
+ import { useLanguage } from "@/context/LanguageContext";
+ import { blockUser, reportContent } from "@/lib/engagementApi";
+ import {
+@@ -73,6 +74,8 @@ function publicAddress(row: Restaurant): string {
+ export default function RestaurantDetailScreen() {
+   const { t } = useLanguage();
+   const { token, user } = useAuth();
++  const { country: marketCountry } = useMarketplace();
++  const browseCountry = user?.country || marketCountry || "";
+   const router = useRouter();
+   const insets = useSafeAreaInsets();
+   const { id } = useLocalSearchParams<{ id: string }>();
+@@ -110,16 +113,16 @@ export default function RestaurantDetailScreen() {
+   const load = useCallback(async () => {
+     if (!Number.isFinite(restaurantId)) return;
+     setError(null);
+-    const r = await fetchRestaurant(restaurantId, { token });
++    const r = await fetchRestaurant(restaurantId, { token, country: browseCountry });
+     setRow(r);
+     try {
+-      const menu = await fetchDailyMenu(restaurantId, undefined, { token });
++      const menu = await fetchDailyMenu(restaurantId, undefined, { token, country: browseCountry });
+       setItems(menu.items || []);
+     } catch {
+       setItems([]);
+     }
+     await refreshCart();
+-  }, [restaurantId, token, refreshCart]);
++  }, [restaurantId, token, refreshCart, browseCountry]);
+ 
+   useEffect(() => {
+     setLoading(true);
+diff --git a/artifacts/mobile/app/restaurant/checkout.tsx b/artifacts/mobile/app/restaurant/checkout.tsx
+index d98fa78a4..20db8f31c 100644
+--- a/artifacts/mobile/app/restaurant/checkout.tsx
++++ b/artifacts/mobile/app/restaurant/checkout.tsx
+@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
+ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+ import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
+ import { useAuth } from "@/context/AuthContext";
++import { useMarketplace } from "@/context/MarketplaceContext";
+ import { useLanguage } from "@/context/LanguageContext";
+ import {
+   fetchRestaurant,
+@@ -27,6 +28,8 @@ function newKey() {
+ export default function RestaurantCheckoutScreen() {
+   const { t } = useLanguage();
+   const { token, user } = useAuth();
++  const { country: marketCountry } = useMarketplace();
++  const browseCountry = user?.country || marketCountry || "";
+   const router = useRouter();
+   const idem = useRef(newKey());
+   const [cart, setCart] = useState<RestaurantCartState | null>(null);
+@@ -41,7 +44,7 @@ export default function RestaurantCheckoutScreen() {
+       setCart(c);
+       if (c) {
+         try {
+-          setRestaurant(await fetchRestaurant(c.restaurantId, { token }));
++          setRestaurant(await fetchRestaurant(c.restaurantId, { token, country: browseCountry }));
+         } catch {
+           setRestaurant(null);
+         }
+diff --git a/artifacts/mobile/app/restaurant/favorites.tsx b/artifacts/mobile/app/restaurant/favorites.tsx
+index b7e6bc4b6..c709b5cd5 100644
+--- a/artifacts/mobile/app/restaurant/favorites.tsx
++++ b/artifacts/mobile/app/restaurant/favorites.tsx
+@@ -14,6 +14,7 @@ import {
+ } from "react-native";
+ import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
+ import { useAuth } from "@/context/AuthContext";
++import { useMarketplace } from "@/context/MarketplaceContext";
+ import { useLanguage } from "@/context/LanguageContext";
+ import { fetchRestaurant, type Restaurant } from "@/lib/restaurantApi";
+ import { getFavoriteIds } from "@/lib/restaurantFavorites";
+@@ -26,7 +27,9 @@ const ORANGE = "#F97316";
+ 
+ export default function RestaurantFavoritesScreen() {
+   const { t } = useLanguage();
+-  const { token } = useAuth();
++  const { token, user } = useAuth();
++  const { country: marketCountry } = useMarketplace();
++  const browseCountry = user?.country || marketCountry || "";
+   const router = useRouter();
+   const [rows, setRows] = useState<Restaurant[]>([]);
+   const [loading, setLoading] = useState(true);
+@@ -40,7 +43,7 @@ export default function RestaurantFavoritesScreen() {
+       const list: Restaurant[] = [];
+       for (const id of ids) {
+         try {
+-          list.push(await fetchRestaurant(id, { token }));
++          list.push(await fetchRestaurant(id, { token, country: browseCountry }));
+         } catch {
+           /* skip missing */
+         }
+@@ -49,7 +52,7 @@ export default function RestaurantFavoritesScreen() {
+     } catch (e: any) {
+       setError(e?.message || t("restaurant_loadError"));
+     }
+-  }, [token, t]);
++  }, [token, t, browseCountry]);
+ 
+   useFocusEffect(
+     useCallback(() => {
+diff --git a/artifacts/mobile/lib/restaurantApi.ts b/artifacts/mobile/lib/restaurantApi.ts
+index 763b9d286..b61473d0c 100644
+--- a/artifacts/mobile/lib/restaurantApi.ts
++++ b/artifacts/mobile/lib/restaurantApi.ts
+@@ -259,8 +259,13 @@ export async function fetchRestaurants(
+   return rows.filter((r) => !/^QA-ISO-[0-9]+(?:\s|$)/i.test(String(r.name || "").trim()));
+ }
+ 
+-export async function fetchRestaurant(id: number, opts: AuthOpts): Promise<Restaurant> {
+-  const res = await fetch(`${getApiBase()}/restaurants/${id}`, {
++export async function fetchRestaurant(
++  id: number,
++  opts: AuthOpts & { country?: string | null },
++): Promise<Restaurant> {
++  const country = String(opts.country || "").trim();
++  const qs = !opts.token && country ? `?country=${encodeURIComponent(country)}` : "";
++  const res = await fetch(`${getApiBase()}/restaurants/${id}${qs}`, {
+     headers: headers(opts.token),
+     signal: opts.signal,
+   });
+@@ -283,8 +288,16 @@ export async function fetchRestaurant(id: number, opts: AuthOpts): Promise<Resta
+   return data.restaurant;
+ }
+ 
+-export async function fetchDailyMenu(restaurantId: number, menuDate: string | undefined, opts: AuthOpts) {
+-  const qs = menuDate ? `?date=${encodeURIComponent(menuDate)}` : "";
++export async function fetchDailyMenu(
++  restaurantId: number,
++  menuDate: string | undefined,
++  opts: AuthOpts & { country?: string | null },
++) {
++  const params = new URLSearchParams();
++  if (menuDate) params.set("date", menuDate);
++  const country = String(opts.country || "").trim();
++  if (!opts.token && country) params.set("country", country);
++  const qs = params.toString() ? `?${params.toString()}` : "";
+   const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/daily-menu${qs}`, {
+     headers: headers(opts.token),
+     signal: opts.signal,
+diff --git a/docs/audits/FLEXA_GLOBAL_WEB_DESKTOP_FINAL_REPORT.md b/docs/audits/FLEXA_GLOBAL_WEB_DESKTOP_FINAL_REPORT.md
+new file mode 100644
+index 000000000..afa731973
+--- /dev/null
++++ b/docs/audits/FLEXA_GLOBAL_WEB_DESKTOP_FINAL_REPORT.md
+@@ -0,0 +1,146 @@
++# Flexa Market global web desktop correction
++
++Date: 11 December 2026
++
++This audit covers the marketplace web app only. Native iOS and Android sources were not changed. No native build, OTA, deployment, or merge was performed. No production listings, orders, or payments were created.
++
++## Scope counts
++
++| Item | Count |
++| --- | --- |
++| Routes discovered in `artifacts/marketplace/src/App.tsx` | 369 |
++| Market routes | 198 |
++| Wholesale routes | 62 |
++| Services routes | 34 |
++| Auto Parts routes | 28 |
++| Beauty routes | 24 |
++| Restaurant routes | 23 |
++| Production page loads inspected | 138 |
++| Public routes inspected | 23 |
++| Desktop widths | 1024, 1280, 1366, 1440, 1920, 2560 |
++| Confirmed layout issues | 8 |
++| Pages or components corrected | 14 |
++
++Authenticated seller, owner, and admin screens were not fully walked in a browser. Those checks are marked BLOCKED where login redirected or the page needs a role session.
++
++## Confirmed issues and root causes
++
++1. Auto Parts registration cover photo. `ImageUploadCard` used `aspect-video w-full`. On a wide desktop the empty preview grew with the form width and filled the viewport. The registration form also stretched across the Auto Parts shell.
++2. Auto Parts store logo preview used a square capped at 140px, slightly larger than the 96px target.
++3. Auto Parts store detail cover used `aspect-video w-full`, so the cover grew with the page width.
++4. Auto Parts product gallery used `aspect-[16/10]` with no height cap.
++5. Restaurant registration cover used the same `aspect-video w-full` pattern.
++6. Séduire Beauty category photos used `aspect-[5/4]` inside a 2-column grid. On production at 1440px the photos measured 558px tall and 698px wide.
++7. Services shell content was capped at `max-w-5xl` (1024px), which left the desktop layout narrower than the rest of the modules. Auto Parts used `max-w-[1680px]`.
++8. A global `main { max-width: 100%; }` rule in `index.css` overrides Tailwind max-width classes on `main`. Header containers could be limited, while the page body still spanned the viewport.
++
++Home product cards stay 3 columns on phones. Desktop columns were also 3, which made cards large on wide screens.
++
++## Corrections
++
++- Registration cover previews are 180–200px tall, max 220px, with `object-fit: cover`.
++- Auto Parts logo preview is 96px.
++- Registration form max width is 1100px, with a two-column field grid on desktop and 42px inputs.
++- Upload, Replace, and Remove controls stay compact.
++- Beauty category photos are 200px tall on desktop, 4 columns from 1024px, 3 on tablet, and 2 on mobile.
++- Beauty main content is centered at 1440px.
++- Services, Auto Parts, and Restaurant mains use an inline max width so the global `main` rule cannot cancel it. Services, Auto Parts, and Restaurant use 1440px. Wholesale uses 1600px.
++- Search page container is 1440px.
++- Home product grid uses 4 columns from 1024px, 5 from 1280px, and 6 from 1440px. Images on desktop are square and capped at 240px. Mobile remains 3 columns.
++- Wholesale shared buttons are 40px tall.
++- Restaurant detail routes now read the signed-in user, and guest detail requests send the marketplace country. Country isolation remains in place.
++
++## Restaurant not found
++
++Production check: Restau Bon gou is restaurant id 3, status `pending_verification`, country Haiti. `GET /restaurants/:id` did not run `optionalAuth`, so a signed-in owner or Super Admin was treated as a guest. The public status check then returned HTTP 404 `Restaurant not found`.
++
++Guest detail requests also omitted the marketplace country. A published restaurant opened without a country can return HTTP 400 `COUNTRY_REQUIRED`. The web page previously labeled every failure as Restaurant not found.
++
++The detail and daily-menu routes now use `optionalAuth`. Guest web and mobile requests send the selected country. Country names are compared after normalization, and the country policy gate still applies. Public consultation still does not require a token.
++
++Rejected QA-ISO kitchens ids 1 and 2 returning 404 for guests is expected.
++
++## Screenshots
++
++Before, production at 1440px:
++
++- `docs/audits/screenshots/before/beauty-1440.png`
++- `docs/audits/screenshots/before/autoparts-register-1440.png` is the guest login redirect, because registration requires sign-in. The oversized cover was observed on the signed-in production page.
++
++After, local preview of this branch:
++
++- `docs/audits/screenshots/after/beauty-1440.png`
++- `docs/audits/screenshots/after/autoparts-register-1440.png`
++- `docs/audits/screenshots/after/services-1920.png`
++
++Measured after correction:
++
++- Auto Parts register cover at 1440px: 200px tall, 499px wide. Logo: 96px. Form: 1100px.
++- Beauty category photos: 200px tall at 1440px and 1920px. At 1920px the Beauty main is 1440px wide and centered with 240px on each side.
++- Services, Auto Parts categories, and Restaurant mains at 1920px: 1440px wide, left offset 240px.
++- Wholesale main at 1920px: 1600px wide, left offset 160px.
++- No horizontal overflow was measured on the inspected pages.
++
++## Modified source files
++
++- `artifacts/marketplace/src/pages/autoparts/Register.tsx`
++- `artifacts/marketplace/src/pages/autoparts/Register.media.test.ts`
++- `artifacts/marketplace/src/pages/autoparts/StoreDetail.tsx`
++- `artifacts/marketplace/src/pages/autoparts/ProductDetail.tsx`
++- `artifacts/marketplace/src/pages/restaurant/AddRestaurant.tsx`
++- `artifacts/marketplace/src/pages/SedureBeauty.tsx`
++- `artifacts/marketplace/src/pages/Search.tsx`
++- `artifacts/marketplace/src/index.css`
++- `artifacts/marketplace/src/components/beauty/BeautyCategoryCard.tsx`
++- `artifacts/marketplace/src/components/beauty/BeautyShell.tsx`
++- `artifacts/marketplace/src/components/services/ServicesShell.tsx`
++- `artifacts/marketplace/src/components/autoparts/AutopartsShell.tsx`
++- `artifacts/marketplace/src/components/restaurant/RestaurantShell.tsx`
++- `artifacts/marketplace/src/components/restaurant/RestaurantDesktopChrome.tsx`
++- `artifacts/marketplace/src/components/wholesale/WholesaleShell.tsx`
++- `artifacts/marketplace/src/components/wholesale/wholesaleButtons.ts`
++- `artifacts/marketplace/src/lib/webDesktopLayout.test.ts`
++- `artifacts/marketplace/src/lib/restaurantApi.ts`
++- `artifacts/marketplace/src/pages/restaurant/RestaurantDetail.tsx`
++- `artifacts/api-server/src/routes/restaurants.ts`
++- `artifacts/api-server/src/tests/restaurantDetailAuth.test.ts`
++- `artifacts/mobile/lib/restaurantApi.ts`
++- `artifacts/mobile/app/restaurant/[id].tsx`
++- `artifacts/mobile/app/restaurant/favorites.tsx`
++- `artifacts/mobile/app/restaurant/checkout.tsx`
++
++The mobile files only change the restaurant detail request used by the native clients. No native layout, build, or OTA change is included.
++
++## Test results
++
++| Check | Result |
++| --- | --- |
++| `webDesktopLayout.test.ts` | PASS, 4 tests |
++| Auto Parts registration media test | PASS, 4 tests |
++| Marketplace production build | PASS |
++| Marketplace TypeScript | FAIL, pre-existing errors in `Cart.tsx` and `Sell.tsx` only |
++| Mobile TypeScript | PASS |
++| Restaurant detail auth tests | PASS, 14 tests |
++| ESLint | BLOCKED, the marketplace package has no ESLint script. CI uses a structural lint gate. |
++| Playwright production audit | PASS for page load, 138 loads, 0 navigation errors |
++| Playwright local layout measurement | PASS for the measured containers and cover sizes |
++| Home grid column measurement | BLOCKED locally, the preview cannot load the product feed without the API proxy, and the guest home asks for a country |
++| Guest mutation flows | BLOCKED, production data must not be changed |
++| Customer, seller, owner, and admin dashboards | BLOCKED, those sessions were not available except Super Admin for the registration preview |
++| Restaurant owner and customer live detail after the API change | BLOCKED, the API change is not deployed |
++| Payment and checkout submission | BLOCKED, no production payment was started |
++
++## Remaining issues
++
++- The live site still serves the previous layout until this change is merged and deployed.
++- Authenticated dashboards for seller, restaurant owner, and admin were not visually verified page by page.
++- Marketplace typecheck still reports the existing `Cart.tsx` and `Sell.tsx` errors.
++- Home grid columns could not be measured in the local preview because the product feed did not render.
++
++## Verified completion
++
++The confirmed oversized cover and Beauty category issues were corrected and measured. Container centering was measured after the `main` max-width override was fixed.
++
++Verified completion for the confirmed visual defects in this audit: 8 of 8 corrected.
++
++Verified completion across every discovered route, including authenticated dashboards: about 35%. The remaining routes were discovered but not all opened, and role-specific pages stay BLOCKED without those sessions.
+diff --git a/docs/audits/screenshots/after/autoparts-register-1440.png b/docs/audits/screenshots/after/autoparts-register-1440.png
+new file mode 100644
+index 000000000..367b5ede4
+Binary files /dev/null and b/docs/audits/screenshots/after/autoparts-register-1440.png differ
+diff --git a/docs/audits/screenshots/after/beauty-1440.png b/docs/audits/screenshots/after/beauty-1440.png
+new file mode 100644
+index 000000000..9db2abfd0
+Binary files /dev/null and b/docs/audits/screenshots/after/beauty-1440.png differ
+diff --git a/docs/audits/screenshots/after/services-1920.png b/docs/audits/screenshots/after/services-1920.png
+new file mode 100644
+index 000000000..3f3154a38
+Binary files /dev/null and b/docs/audits/screenshots/after/services-1920.png differ
+diff --git a/docs/audits/screenshots/before/autoparts-register-1440.png b/docs/audits/screenshots/before/autoparts-register-1440.png
+new file mode 100644
+index 000000000..581373b76
+Binary files /dev/null and b/docs/audits/screenshots/before/autoparts-register-1440.png differ
+diff --git a/docs/audits/screenshots/before/beauty-1440.png b/docs/audits/screenshots/before/beauty-1440.png
+new file mode 100644
+index 000000000..baf4902f9
+Binary files /dev/null and b/docs/audits/screenshots/before/beauty-1440.png differ

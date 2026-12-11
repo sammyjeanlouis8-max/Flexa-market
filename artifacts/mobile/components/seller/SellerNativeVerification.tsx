@@ -357,31 +357,23 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
                   </View>
                 </Field>
                 <Field label="Valid ID *">
-                  <View style={styles.row}>
-                    <Pressable
-                      style={styles.secondaryBtn}
-                      onPress={() => void pickImage(setIdFile, { galleryOnly: true, title: "ID document" })}
-                    >
-                      <Text style={styles.secondaryBtnText}>Choose Photo</Text>
-                    </Pressable>
-                    <Pressable
-                      style={styles.secondaryBtn}
-                      onPress={() => void pickImage(setIdFile, { cameraOnly: true, title: "ID document" })}
-                    >
-                      <Text style={styles.secondaryBtnText}>Take Photo</Text>
-                    </Pressable>
-                  </View>
+                  <Pressable
+                    style={styles.secondaryBtn}
+                    testID="seller-verification-id-photo"
+                    onPress={() => void pickImage(setIdFile, { title: "ID document" })}
+                  >
+                    <Text style={styles.secondaryBtnText}>Add photo</Text>
+                  </Pressable>
                   {idFile && <Text style={styles.fileName}>{idFile.name}</Text>}
                 </Field>
                 <Field label="Selfie *">
-                  <View style={styles.row}>
-                    <Pressable
-                      style={styles.secondaryBtn}
-                      onPress={() => void pickImage(setSelfieFile, { cameraOnly: true, title: "Live selfie" })}
-                    >
-                      <Text style={styles.secondaryBtnText}>Take Photo</Text>
-                    </Pressable>
-                  </View>
+                  <Pressable
+                    style={styles.secondaryBtn}
+                    testID="seller-verification-selfie"
+                    onPress={() => void pickImage(setSelfieFile, { cameraOnly: true, title: "Live selfie" })}
+                  >
+                    <Text style={styles.secondaryBtnText}>Take Photo</Text>
+                  </Pressable>
                   <Text style={styles.optionalHint}>
                     Live camera capture is required for selfie verification. Gallery selection is not allowed.
                   </Text>
@@ -413,32 +405,27 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
                   </View>
                 </Pressable>
               ))}
+              <Pressable
+                style={styles.secondaryBtn}
+                testID="seller-verification-biz-photo"
+                onPress={() => {
+                  setSkipBiz(false);
+                  void pickImage(setBizFile, { title: "Business document" });
+                }}
+              >
+                <Text style={styles.secondaryBtnText}>Add photo</Text>
+              </Pressable>
               <View style={styles.row}>
                 <Pressable
                   style={styles.secondaryBtn}
-                  onPress={() => {
-                    setSkipBiz(false);
-                    void pickImage(setBizFile, { galleryOnly: true, title: "Business document" });
-                  }}
+                  testID="seller-verification-biz-skip"
+                  onPress={() => { setSkipBiz(true); setBizFile(null); }}
                 >
-                  <Text style={styles.secondaryBtnText}>Choose Photo</Text>
-                </Pressable>
-                <Pressable
-                  style={styles.secondaryBtn}
-                  onPress={() => {
-                    setSkipBiz(false);
-                    void pickImage(setBizFile, { cameraOnly: true, title: "Business document" });
-                  }}
-                >
-                  <Text style={styles.secondaryBtnText}>Take Photo</Text>
-                </Pressable>
-              </View>
-              <View style={styles.row}>
-                <Pressable style={styles.secondaryBtn} onPress={() => { setSkipBiz(true); setBizFile(null); }}>
                   <Text style={styles.secondaryBtnText}>Skip for Now</Text>
                 </Pressable>
                 <Pressable
                   style={styles.secondaryBtn}
+                  testID="seller-verification-biz-later"
                   onPress={async () => {
                     if (!token) return;
                     try {

@@ -240,6 +240,51 @@ function shapePublicStore(store: typeof autopartsStoresTable.$inferSelect) {
   };
 }
 
+async function rememberListingIdentifiers(
+  listing: typeof autopartsListingsTable.$inferSelect,
+  userId: number,
+  ids: { barcode?: unknown; oem?: unknown },
+) {
+  const barcode = ids.barcode ? normalizeIdentifier(String(ids.barcode)).slice(0, 80) : "";
+  const oem = ids.oem ? normalizeIdentifier(String(ids.oem)).slice(0, 80) : "";
+  if (!barcode && !oem) return listing;
+  let next = listing;
+  let catalogProductId = listing.catalogProductId;
+  if (!catalogProductId) {
+    const [catalog] = await db
+      .insert(autopartsCatalogProductsTable)
+      .values({
+        canonicalName: listing.title.slice(0, 200),
+        brand: listing.brand,
+        categoryId: listing.categoryId,
+        description: listing.description || "",
+        verificationStatus: "pending",
+        provenance: "merchant",
+        createdBy: userId,
+        specs: listing.oem ? { oem: listing.oem } : {},
+      })
+      .returning();
+    catalogProductId = catalog.id;
+    const [updated] = await db
+      .update(autopartsListingsTable)
+      .set({ catalogProductId, updatedAt: new Date() })
+      .where(eq(autopartsListingsTable.id, listing.id))
+      .returning();
+    next = updated ?? { ...listing, catalogProductId };
+  }
+  const rows: Array<{ catalogProductId: number; idType: string; value: string }> = [];
+  if (barcode) rows.push({ catalogProductId: catalogProductId!, idType: "barcode", value: barcode });
+  if (oem) rows.push({ catalogProductId: catalogProductId!, idType: "oem", value: oem });
+  for (const row of rows) {
+    try {
+      await db.insert(autopartsCatalogIdentifiersTable).values(row);
+    } catch {
+      /* duplicate identifier stays linked to the first catalog row */
+    }
+  }
+  return next;
+}
+
 function shapeListing(row: typeof autopartsListingsTable.$inferSelect) {
   const photos = Array.isArray(row.photos) ? (row.photos as string[]) : [];
   return {
@@ -1323,24 +1368,12 @@ router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRest
     })
     .returning();
 
-  // Optional identifier attachment when creating against catalog
-  if (body.barcode || body.gtin || body.upc || body.ean) {
-    const idType = body.barcode ? "barcode" : body.gtin ? "gtin" : body.upc ? "upc" : "ean";
-    const value = normalizeIdentifier(String(body.barcode || body.gtin || body.upc || body.ean));
-    if (value && listing.catalogProductId && isValidIdentifierType(idType)) {
-      try {
-        await db.insert(autopartsCatalogIdentifiersTable).values({
-          catalogProductId: listing.catalogProductId,
-          idType,
-          value,
-        });
-      } catch {
-        /* duplicate ok */
-      }
-    }
-  }
+  const saved = await rememberListingIdentifiers(listing, req.userId!, {
+    barcode: body.barcode || body.gtin || body.upc || body.ean,
+    oem: oemRaw,
+  });
 
-  res.status(201).json({ listing: shapeListing(listing) });
+  res.status(201).json({ listing: shapeListing(saved) });
 });
 
 router.delete("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
@@ -1454,17 +1487,27 @@ router.patch("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireNo
     patch.currency = currency;
     patch.priceMinor = priceMinor;
   }
+  const fitmentNote = String(body.fitmentNotes ?? body.compatibilityNotes ?? "").trim();
+  if (fitmentNote) {
+    const base = String(patch.description ?? listing.description ?? "").trim();
+    const line = `Fitment: ${fitmentNote}`.slice(0, 4000);
+    patch.description = base.includes(line) ? base : [base, line].filter(Boolean).join("\n\n").slice(0, 4000);
+  }
   if (body.status === "unpublished" && listing.status === "published") {
     if (canTransitionAutopartsListing(listing.status, "unpublished")) {
       patch.status = "unpublished";
     }
   }
 
-  const [updated] = await db
+  const [updatedRaw] = await db
     .update(autopartsListingsTable)
     .set(patch)
     .where(eq(autopartsListingsTable.id, listing.id))
     .returning();
+  const updated = await rememberListingIdentifiers(updatedRaw, req.userId!, {
+    barcode: body.barcode || body.gtin || body.upc || body.ean,
+    oem: body.oem ?? body.oemNumber ?? updatedRaw.oem,
+  });
 
   res.json({ listing: shapeListing(updated) });
 });
@@ -1762,38 +1805,40 @@ router.get("/autoparts/products/search", optionalAuth, requireAutopartsAccess, a
   if (categoryId != null) {
     listingConds.push(eq(autopartsListingsTable.categoryId, categoryId));
   }
-  if (fitmentCatalogIds.length) {
+  const vehicleFilter = Boolean(vehicleMake || vehicleModel || vehicleYear != null);
+  if (vehicleFilter && fitmentCatalogIds.length) {
     listingConds.push(
       sql`${autopartsListingsTable.catalogProductId} IN (${sql.join(
         fitmentCatalogIds.map((id) => sql`${id}`),
         sql`, `,
       )})`,
     );
+  } else if (vehicleFilter) {
+    // No seller-confirmed fitment for this vehicle — do not return unrelated parts.
+    listingConds.push(sql`false`);
+  }
+  if (barcode) {
+    const catalogIds = catalogHits.map((row) => row.id).filter(Boolean);
+    if (catalogIds.length) {
+      listingConds.push(
+        sql`${autopartsListingsTable.catalogProductId} IN (${sql.join(
+          catalogIds.map((id) => sql`${id}`),
+          sql`, `,
+        )})`,
+      );
+    } else {
+      listingConds.push(sql`false`);
+    }
   }
 
-  const hasQuery =
-    !!(
-      q ||
-      oem ||
-      barcode ||
-      brand ||
-      categoryId != null ||
-      fitmentCatalogIds.length ||
-      vehicleMake ||
-      vehicleModel ||
-      vehicleYear != null ||
-      (Number.isFinite(storeId) && storeId > 0)
-    );
-
-  const listings = hasQuery
-    ? await db
-        .select({ listing: autopartsListingsTable, store: autopartsStoresTable })
-        .from(autopartsListingsTable)
-        .innerJoin(autopartsStoresTable, eq(autopartsStoresTable.id, autopartsListingsTable.storeId))
-        .where(and(...listingConds))
-        .orderBy(desc(autopartsListingsTable.updatedAt))
-        .limit(limit)
-    : [];
+  // Empty filters browse recent published parts. Vehicle and barcode searches stay exact.
+  const listings = await db
+    .select({ listing: autopartsListingsTable, store: autopartsStoresTable })
+    .from(autopartsListingsTable)
+    .innerJoin(autopartsStoresTable, eq(autopartsStoresTable.id, autopartsListingsTable.storeId))
+    .where(and(...listingConds))
+    .orderBy(desc(autopartsListingsTable.updatedAt))
+    .limit(limit);
 
   res.json({
     catalog: catalogHits,
@@ -1908,12 +1953,16 @@ router.post("/autoparts/part-requests", requireAutopartsAuthAccess, requireNotRe
       garageVehicleId: body.garageVehicleId ? Number(body.garageVehicleId) : null,
       title,
       description: String(body.description || "").slice(0, 4000),
-      oem: body.oem ? normalizeIdentifier(String(body.oem)).slice(0, 80) : null,
+      oem: (body.oem ?? body.oemNumber)
+        ? normalizeIdentifier(String(body.oem ?? body.oemNumber)).slice(0, 80)
+        : null,
       brand: body.brand ? String(body.brand).slice(0, 120) : null,
       categoryId: body.categoryId ? Number(body.categoryId) : null,
-      make: body.make ? String(body.make).slice(0, 80) : null,
-      model: body.model ? String(body.model).slice(0, 80) : null,
-      year: body.year != null ? Number(body.year) : null,
+      make: (body.make ?? body.vehicleMake) ? String(body.make ?? body.vehicleMake).slice(0, 80) : null,
+      model: (body.model ?? body.vehicleModel) ? String(body.model ?? body.vehicleModel).slice(0, 80) : null,
+      year: (body.year ?? body.vehicleYear) != null && Number.isFinite(Number(body.year ?? body.vehicleYear))
+        ? Number(body.year ?? body.vehicleYear)
+        : null,
       country: normalizeCountry(body.country || req.user?.country) || null,
       city: body.city ? String(body.city).slice(0, 80) : null,
       photos: Array.isArray(body.photos) ? body.photos.map(String).slice(0, 10) : [],
@@ -1930,7 +1979,15 @@ router.get("/autoparts/part-requests/me", requireAutopartsAuthAccess, async (req
     .where(eq(autopartsPartRequestsTable.userId, req.userId!))
     .orderBy(desc(autopartsPartRequestsTable.createdAt))
     .limit(100);
-  res.json({ requests: rows });
+  res.json({
+    requests: rows.map((row) => ({
+      ...row,
+      vehicleMake: row.make,
+      vehicleModel: row.model,
+      vehicleYear: row.year,
+      oemNumber: row.oem,
+    })),
+  });
 });
 
 router.get("/autoparts/part-requests", requireAutopartsAuthAccess, async (req, res): Promise<void> => {
@@ -1947,7 +2004,16 @@ router.get("/autoparts/part-requests", requireAutopartsAuthAccess, async (req, r
     .where(and(...conds))
     .orderBy(desc(autopartsPartRequestsTable.createdAt))
     .limit(100);
-  res.json({ requests: rows, country: country || null });
+  res.json({
+    requests: rows.map((row) => ({
+      ...row,
+      vehicleMake: row.make,
+      vehicleModel: row.model,
+      vehicleYear: row.year,
+      oemNumber: row.oem,
+    })),
+    country: country || null,
+  });
 });
 
 router.post("/autoparts/part-requests/:id/offers", requireAutopartsAuthAccess, requireNotRestricted, requireSellerModule, async (req, res): Promise<void> => {
@@ -3028,10 +3094,27 @@ router.post("/autoparts/part-offers/:id/accept", requireAutopartsAuthAccess, req
       currency = listing.currency || currency;
     }
   } else {
-    // Create a lightweight draft listing reference is not required — use store country.
-    // Orders require listingId FK — if no listing, refuse.
-    res.status(400).json({ error: "Offer must reference a listing to checkout" });
-    return;
+    const [createdListing] = await db.insert(autopartsListingsTable).values({
+      storeId: store.id,
+      title: String(request.title || "Requested part").slice(0, 200),
+      description: String(offer.message || request.description || "").slice(0, 4000),
+      oem: request.oem || null,
+      categoryId: request.categoryId || null,
+      priceMinor: offer.priceMinor,
+      currency,
+      quantity: 1,
+      condition: "new",
+      photos: Array.isArray(request.photos) ? request.photos.map(String).slice(0, 8) : [],
+      status: "published",
+      country: store.country,
+      city: store.city,
+      publishedAt: new Date(),
+    }).returning();
+    listingId = createdListing.id;
+    await db.update(autopartsPartOffersTable).set({
+      listingId,
+      updatedAt: new Date(),
+    }).where(eq(autopartsPartOffersTable.id, offerId));
   }
 
   const body = req.body ?? {};

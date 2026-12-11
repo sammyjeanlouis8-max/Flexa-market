@@ -18,6 +18,8 @@ import {
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
+import { addAutopartsCartItem } from "@/lib/autopartsCart";
 import { blockUser } from "@/lib/engagementApi";
 import {
   createAutopartsOrder,
@@ -51,6 +53,8 @@ export default function AutopartsProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t } = useLanguage();
   const { token, user } = useAuth();
+  const { country: marketCountry } = useMarketplace();
+  const browseCountry = user?.country || marketCountry || undefined;
   const router = useRouter();
   const [item, setItem] = useState<AutopartsListing | null>(null);
   const [fitment, setFitment] = useState<AutopartsListingFitment[]>([]);
@@ -63,13 +67,15 @@ export default function AutopartsProductScreen() {
   const [shipCity, setShipCity] = useState("");
   const [shipPhone, setShipPhone] = useState("");
   const [galleryIndex, setGalleryIndex] = useState(0);
+  const [quantity, setQuantity] = useState(1);
+  const [cartNote, setCartNote] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
     setLoading(true);
     Promise.all([
-      fetchAutopartsListing(id, { token, country: user?.country ?? undefined }),
+      fetchAutopartsListing(id, { token, country: browseCountry }),
       fetchAutopartsListingFitment(id, { token }).catch(() => ({ fitment: [] as AutopartsListingFitment[] })),
     ])
       .then(([listing, fit]) => {
@@ -90,7 +96,7 @@ export default function AutopartsProductScreen() {
     return () => {
       cancelled = true;
     };
-  }, [id, token, user?.country]);
+  }, [id, token, browseCountry]);
 
   const images = useMemo(() => {
     const urls = (item?.imageUrls || []).filter(Boolean) as string[];
@@ -148,7 +154,7 @@ export default function AutopartsProductScreen() {
     try {
       const body: Record<string, unknown> = {
         listingId: item.id,
-        quantity: 1,
+        quantity,
         fulfillmentMode,
       };
       if (fulfillmentMode === "delivery") {
@@ -418,6 +424,51 @@ export default function AutopartsProductScreen() {
           ) : null}
 
           {!isOwn ? (
+            <View style={styles.qtyRow}>
+              <Pressable
+                testID="autoparts-qty-minus"
+                style={styles.qtyBtn}
+                onPress={() => setQuantity((n) => Math.max(1, n - 1))}
+              >
+                <Text style={styles.qtyText}>−</Text>
+              </Pressable>
+              <Text style={styles.qtyValue}>{quantity}</Text>
+              <Pressable
+                testID="autoparts-qty-plus"
+                style={styles.qtyBtn}
+                onPress={() =>
+                  setQuantity((n) =>
+                    Math.min(item.stockQuantity && item.stockQuantity > 0 ? item.stockQuantity : 99, n + 1),
+                  )
+                }
+              >
+                <Text style={styles.qtyText}>+</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
+          {!isOwn ? (
+            <Pressable
+              testID="autoparts-add-cart"
+              style={styles.cta}
+              onPress={() => {
+                void addAutopartsCartItem({
+                  listingId: item.id,
+                  title: item.title,
+                  price: item.price,
+                  currency: item.currency,
+                  quantity,
+                  imageUrl: item.imageUrl,
+                  storeId: item.storeId,
+                }).then(() => setCartNote(t("autoparts_addedToCart") || "Added to cart"));
+              }}
+            >
+              <Text style={styles.ctaText}>{t("autoparts_addToCart") || "Add to cart"}</Text>
+            </Pressable>
+          ) : null}
+          {cartNote ? <Text style={styles.meta}>{cartNote}</Text> : null}
+
+          {!isOwn ? (
             <Pressable
               style={[styles.cta, styles.ctaSecondary, buying && styles.ctaDisabled]}
               onPress={() => void onBuy()}
@@ -534,6 +585,19 @@ const styles = StyleSheet.create({
   ctaDisabled: { opacity: 0.6 },
   ctaText: { color: "#fff", fontWeight: "800", fontSize: 15 },
   ctaSecondaryText: { color: "#fff", fontWeight: "800", fontSize: 15 },
+  qtyRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 12 },
+  qtyBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: T.white,
+    borderWidth: 1,
+    borderColor: T.border,
+  },
+  qtyText: { fontSize: 18, fontWeight: "800", color: T.ink },
+  qtyValue: { fontSize: 16, fontWeight: "800", color: T.ink, minWidth: 24, textAlign: "center" },
   safetyRow: {
     flexDirection: "row",
     alignItems: "center",

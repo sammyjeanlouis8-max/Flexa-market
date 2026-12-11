@@ -248,9 +248,19 @@ export async function fetchAutopartsStores(params?: {
 }
 
 export async function fetchAutopartsStore(id: number | string): Promise<AutopartsStore> {
+  const detail = await fetchAutopartsStoreDetail(id);
+  return detail.store;
+}
+
+export async function fetchAutopartsStoreDetail(
+  id: number | string,
+): Promise<{ store: AutopartsStore; listings: AutopartsListing[] }> {
   const res = await fetch(`/api/autoparts/stores/${id}`, { headers: authHeaders() });
-  const data = await parseJson<{ store?: any }>(res, "Failed to load store");
-  return normalizeStore(data.store ?? data);
+  const data = await parseJson<{ store?: any; listings?: any[] }>(res, "Failed to load store");
+  return {
+    store: normalizeStore(data.store ?? data),
+    listings: Array.isArray(data.listings) ? data.listings.map(normalizeListing) : [],
+  };
 }
 
 export async function fetchAutopartsSearch(params: {
@@ -801,7 +811,40 @@ export async function removeAutopartsFavoriteStore(id: number): Promise<void> {
 export async function fetchAutopartsFavorites(): Promise<AutopartsStore[]> {
   const res = await fetch("/api/autoparts/favorites", { headers: authHeaders() });
   const data = await parseJson<{ stores?: any[] }>(res, "Failed to load favorites");
-  return (data.stores ?? []).map(normalizeStore);
+  return (data.stores ?? [])
+    .map(normalizeStore)
+    .filter((store) => !store.status || store.status === "approved");
+}
+
+export async function fetchOpenAutopartsRequests(): Promise<AutopartsPartRequest[]> {
+  const res = await fetch("/api/autoparts/part-requests", { headers: authHeaders() });
+  const data = await parseJson<{ requests?: AutopartsPartRequest[] }>(res, "Failed to load open requests");
+  return data.requests ?? [];
+}
+
+export async function createAutopartsOffer(
+  requestId: number,
+  body: { price: number; currency?: string; message?: string; listingId?: number },
+): Promise<AutopartsPartOffer> {
+  const res = await fetch(`/api/autoparts/part-requests/${requestId}/offers`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await parseJson<{ offer: AutopartsPartOffer }>(res, "Could not send offer");
+  return data.offer;
+}
+
+export async function createAutopartsListingFitment(
+  listingId: number | string,
+  body: { make: string; model: string; yearFrom?: number | null; yearTo?: number | null; engine?: string | null; status?: string },
+) {
+  const res = await fetch(`/api/autoparts/listings/me/${listingId}/fitment`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  return parseJson(res, "Failed to save fitment");
 }
 
 export async function fetchAutopartsStoreReviews(storeId: number): Promise<AutopartsReview[]> {

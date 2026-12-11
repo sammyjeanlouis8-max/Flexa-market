@@ -1,4 +1,4 @@
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
@@ -14,6 +14,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   fetchMyAutopartsOrders,
+  fetchStoreAutopartsOrders,
   formatAutopartsMoney,
   type AutopartsOrder,
 } from "@/lib/autopartsApi";
@@ -23,6 +24,8 @@ export default function AutopartsOrdersScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
+  const { scope } = useLocalSearchParams<{ scope?: string }>();
+  const storeScope = scope === "store";
   const [rows, setRows] = useState<AutopartsOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -31,12 +34,12 @@ export default function AutopartsOrdersScreen() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      setRows(await fetchMyAutopartsOrders({ token }));
+      setRows(storeScope ? await fetchStoreAutopartsOrders({ token }) : await fetchMyAutopartsOrders({ token }));
     } catch (e: any) {
       setError(e?.message || t("autoparts_loadError") || "Error");
       setRows([]);
     }
-  }, [token, t]);
+  }, [token, t, storeScope]);
 
   useFocusEffect(
     useCallback(() => {
@@ -46,7 +49,7 @@ export default function AutopartsOrdersScreen() {
   );
 
   return (
-    <AutopartsShell title={t("autoparts_tabOrders") || "My Orders"} scroll={false}>
+    <AutopartsShell title={storeScope ? t("autoparts_storeOrders") || "Store orders" : t("autoparts_tabOrders") || "My Orders"} scroll={false}>
       <ScrollView
         refreshControl={
           <RefreshControl
@@ -70,7 +73,7 @@ export default function AutopartsOrdersScreen() {
             <Pressable
               key={o.id}
               style={styles.card}
-              onPress={() => router.push(`/autoparts/order/${o.id}` as any)}
+              onPress={() => router.push(`/autoparts/order/${o.id}${storeScope ? "?from=store" : ""}` as any)}
             >
               <View style={styles.row}>
                 <Text style={styles.title}>#{o.id}</Text>

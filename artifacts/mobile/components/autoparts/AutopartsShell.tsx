@@ -91,10 +91,10 @@ export function AutopartsShell({
               </Pressable>
 
               <Pressable
-                onPress={() => router.push("/autoparts/orders" as any)}
+                onPress={() => router.push("/autoparts/cart" as any)}
                 style={styles.iconBtn}
                 accessibilityRole="button"
-                accessibilityLabel={t("autoparts_tabOrders") || "Orders"}
+                accessibilityLabel={t("autoparts_cart") || "Cart"}
                 hitSlop={6}
               >
                 <Feather name="shopping-bag" size={20} color={T.white} />

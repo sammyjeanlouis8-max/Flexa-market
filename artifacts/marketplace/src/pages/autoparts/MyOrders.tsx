@@ -5,6 +5,7 @@ import { AutopartsPageGate } from "@/components/autoparts/AutopartsPageGate";
 import { AutopartsEmpty, AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import {
   fetchMyAutopartsOrders,
+  fetchStoreAutopartsOrders,
   formatAutopartsPrice,
   type AutopartsOrder,
 } from "@/lib/autopartsApi";
@@ -26,11 +27,12 @@ function Body() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const paidBanner = search.includes("paid=1");
+  const storeScope = search.includes("scope=store");
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    fetchMyAutopartsOrders()
+    (storeScope ? fetchStoreAutopartsOrders() : fetchMyAutopartsOrders())
       .then((list) => {
         if (!cancelled) {
           setRows(list);
@@ -49,7 +51,7 @@ function Body() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [storeScope]);
 
   if (loading) {
     return <p className="text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>;

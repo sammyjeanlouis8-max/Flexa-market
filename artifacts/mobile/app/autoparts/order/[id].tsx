@@ -26,7 +26,7 @@ import { presentAutopartsPayment } from "@/lib/autopartsStripePay";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 
 export default function AutopartsOrderDetailScreen() {
-  const { id, pay } = useLocalSearchParams<{ id: string; pay?: string }>();
+  const { id, pay, from } = useLocalSearchParams<{ id: string; pay?: string; from?: string }>();
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
@@ -292,7 +292,7 @@ export default function AutopartsOrderDetailScreen() {
         </View>
       ) : null}
 
-      <Pressable onPress={() => router.push("/autoparts/orders" as any)}>
+      <Pressable onPress={() => router.push((from === "store" ? "/autoparts/orders?scope=store" : "/autoparts/orders") as any)}>
         <Text style={styles.link}>{t("autoparts_backToOrders") || "Back to orders"}</Text>
       </Pressable>
     </AutopartsShell>

@@ -66,7 +66,7 @@ export default function AutopartsCenterScreen() {
       labelKey: "autoparts_orders",
       fallback: "Orders",
       icon: "package",
-      href: "/autoparts/orders",
+      href: "/autoparts/orders?scope=store",
     },
     {
       key: "revenue",
@@ -94,7 +94,7 @@ export default function AutopartsCenterScreen() {
       labelKey: "autoparts_partsRequests",
       fallback: "Parts Requests",
       icon: "clipboard",
-      href: "/autoparts/request",
+      href: "/autoparts/seller-requests",
     },
     {
       key: "profile",

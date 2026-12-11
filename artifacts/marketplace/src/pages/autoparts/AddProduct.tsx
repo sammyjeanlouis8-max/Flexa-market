@@ -21,6 +21,7 @@ import {
   fetchAutopartsCategories,
   fetchMyAutopartsStores,
   publishAutopartsListing,
+  createAutopartsListingFitment,
   scanAutopartsProductImage,
   updateAutopartsListing,
   type AutopartsCategory,
@@ -46,6 +47,10 @@ type DraftForm = {
   stockQuantity: string;
   categoryId: string;
   compatibilityNotes: string;
+  vehicleMake: string;
+  vehicleModel: string;
+  vehicleYearFrom: string;
+  vehicleYearTo: string;
   photos: string[];
   catalogProductId: number | null;
   storeId: number | null;
@@ -64,6 +69,10 @@ const emptyForm = (): DraftForm => ({
   stockQuantity: "",
   categoryId: "",
   compatibilityNotes: "",
+  vehicleMake: "",
+  vehicleModel: "",
+  vehicleYearFrom: "",
+  vehicleYearTo: "",
   photos: [],
   catalogProductId: null,
   storeId: null,
@@ -507,6 +516,21 @@ export default function AutopartsAddProductPage() {
       // Ensure photos/category persisted then publish
       listing = await updateAutopartsListing(listing.id, payload);
       listing = await publishAutopartsListing(listing.id);
+      const make = form.vehicleMake.trim();
+      const model = form.vehicleModel.trim();
+      if (make && model) {
+        await createAutopartsListingFitment(listing.id, {
+          make,
+          model,
+          yearFrom: form.vehicleYearFrom ? Number(form.vehicleYearFrom) : null,
+          yearTo: form.vehicleYearTo
+            ? Number(form.vehicleYearTo)
+            : form.vehicleYearFrom
+              ? Number(form.vehicleYearFrom)
+              : null,
+          status: "verified",
+        });
+      }
       clearDraft();
       setLocation(`/autoparts/product/${listing.id}`);
     } catch (err) {
@@ -944,6 +968,37 @@ export default function AutopartsAddProductPage() {
                 rows={3}
                 className="w-full rounded-xl border px-3 py-2.5 text-sm"
               />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-bold text-[#64748B]">
+                {t("autoparts.fitmentVehicle", { defaultValue: "Vehicle fitment (seller-confirmed)" })}
+              </span>
+              <input
+                value={form.vehicleMake}
+                onChange={(e) => setForm((f) => ({ ...f, vehicleMake: e.target.value }))}
+                placeholder={t("autoparts.make", { defaultValue: "Make" })}
+                className="w-full rounded-xl border px-3 py-2.5 text-sm"
+              />
+              <input
+                value={form.vehicleModel}
+                onChange={(e) => setForm((f) => ({ ...f, vehicleModel: e.target.value }))}
+                placeholder={t("autoparts.model", { defaultValue: "Model" })}
+                className="w-full rounded-xl border px-3 py-2.5 text-sm"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  value={form.vehicleYearFrom}
+                  onChange={(e) => setForm((f) => ({ ...f, vehicleYearFrom: e.target.value }))}
+                  placeholder={t("autoparts.yearFrom", { defaultValue: "Year from" })}
+                  className="w-full rounded-xl border px-3 py-2.5 text-sm"
+                />
+                <input
+                  value={form.vehicleYearTo}
+                  onChange={(e) => setForm((f) => ({ ...f, vehicleYearTo: e.target.value }))}
+                  placeholder={t("autoparts.yearTo", { defaultValue: "Year to" })}
+                  className="w-full rounded-xl border px-3 py-2.5 text-sm"
+                />
+              </div>
             </label>
             <label className="block space-y-1">
               <span className="text-xs font-bold text-[#64748B]">

@@ -13,6 +13,7 @@ import {
   type AutopartsListing,
 } from "@/lib/autopartsApi";
 import { captureAutopartsPageForChat } from "@/lib/autopartsNavContext";
+import { addAutopartsCartItem } from "@/lib/autopartsCart";
 
 export default function AutopartsProductDetailPage() {
   const { t } = useTranslation();
@@ -27,6 +28,8 @@ export default function AutopartsProductDetailPage() {
   const [buying, setBuying] = useState(false);
   const [fulfillmentMode, setFulfillmentMode] = useState<"pickup" | "delivery">("pickup");
   const [activeImage, setActiveImage] = useState(0);
+  const [quantity, setQuantity] = useState(1);
+  const [cartNote, setCartNote] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -118,7 +121,7 @@ export default function AutopartsProductDetailPage() {
     try {
       const body: Record<string, unknown> = {
         listingId: listing.id,
-        quantity: 1,
+        quantity,
         fulfillmentMode,
       };
       if (fulfillmentMode === "delivery") {
@@ -285,6 +288,41 @@ export default function AutopartsProductDetailPage() {
                 {t("autoparts.delivery", { defaultValue: "Delivery" })}
               </button>
             </div>
+
+            <div className="flex items-center gap-2">
+              <button type="button" className="h-9 w-9 rounded-lg border" onClick={() => setQuantity((n) => Math.max(1, n - 1))}>
+                −
+              </button>
+              <span className="min-w-6 text-center text-sm font-bold">{quantity}</span>
+              <button
+                type="button"
+                className="h-9 w-9 rounded-lg border"
+                onClick={() => setQuantity((n) => Math.min(listing.stockQuantity && listing.stockQuantity > 0 ? listing.stockQuantity : 99, n + 1))}
+              >
+                +
+              </button>
+            </div>
+
+            <button
+              type="button"
+              data-testid="autoparts-add-cart"
+              onClick={() => {
+                addAutopartsCartItem({
+                  listingId: listing.id,
+                  title: listing.title,
+                  price: listing.price,
+                  currency: listing.currency,
+                  quantity,
+                  imageUrl: listing.imageUrl,
+                  storeId: listing.storeId,
+                });
+                setCartNote(t("autoparts.addedToCart", { defaultValue: "Added to cart" }));
+              }}
+              className="flex w-full items-center justify-center rounded-xl border border-[#287A55] px-4 py-3 text-sm font-bold text-[#287A55]"
+            >
+              {t("autoparts.addToCart", { defaultValue: "Add to cart" })}
+            </button>
+            {cartNote ? <p className="text-xs font-semibold text-[#287A55]">{cartNote}</p> : null}
 
             <button
               type="button"

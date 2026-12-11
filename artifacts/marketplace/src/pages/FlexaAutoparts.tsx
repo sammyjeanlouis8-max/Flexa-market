@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { AutopartsPageGate } from "@/components/autoparts/AutopartsPageGate";
 import { AutoPartsDesktopHome } from "@/components/autoparts/AutoPartsDesktopHome";
 import { useAuth } from "@/contexts/auth";
+import { useShoppingLocation } from "@/contexts/shopping-location";
 import {
   fetchAutopartsCategories,
   fetchAutopartsGarage,
@@ -47,6 +48,8 @@ function localizedCategoryName(cat: AutopartsCategory, lang: string): string {
 function HubBody() {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
+  const { country: shopCountry } = useShoppingLocation();
+  const browseCountry = user?.country || shopCountry || undefined;
   const [apiCategories, setApiCategories] = useState<AutopartsCategory[]>([]);
   const [garage, setGarage] = useState<AutopartsGarageVehicle[]>([]);
   const [products, setProducts] = useState<AutopartsListing[]>([]);
@@ -85,7 +88,7 @@ function HubBody() {
   useEffect(() => {
     let cancelled = false;
     setLoadingProducts(true);
-    fetchAutopartsSearch({ country: user?.country || undefined, limit: 18 })
+    fetchAutopartsSearch({ country: browseCountry, limit: 18 })
       .then((res) => {
         if (!cancelled) setProducts(res.listings || []);
       })
@@ -98,7 +101,7 @@ function HubBody() {
     return () => {
       cancelled = true;
     };
-  }, [user?.country]);
+  }, [browseCountry]);
 
   useEffect(() => {
     let cancelled = false;

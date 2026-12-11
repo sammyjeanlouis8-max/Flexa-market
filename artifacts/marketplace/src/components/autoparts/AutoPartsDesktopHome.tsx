@@ -158,7 +158,7 @@ export function AutoPartsDesktopHome({
             <Heart size={19} />
             <span>{t("autoparts.tabFavorites", { defaultValue: "Favorites" })}</span>
           </Link>
-          <Link href="/cart">
+          <Link href="/autoparts/cart">
             <ShoppingCart size={19} />
             <span>{t("nav.cart", { defaultValue: "Cart" })}</span>
           </Link>

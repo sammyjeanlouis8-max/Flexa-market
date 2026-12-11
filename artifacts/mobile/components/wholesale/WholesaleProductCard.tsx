@@ -130,7 +130,7 @@ export function WholesaleProductCard({
           <Feather name="heart" size={14} color={favorited ? T.danger : T.muted} />
         </Pressable>
       </View>
-      <Text style={styles.title} numberOfLines={2}>
+      <Text style={[styles.title, compact && styles.titleCompact]} numberOfLines={2}>
         {product.title}
       </Text>
       {product.reviewStatus === "under_review" ? (
@@ -221,6 +221,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   title: { paddingHorizontal: 10, paddingTop: 8, fontSize: 13, fontWeight: "800", color: T.ink, minHeight: 36 },
+  titleCompact: { paddingHorizontal: 6, paddingTop: 6, fontSize: 11, minHeight: 30 },
   price: { paddingHorizontal: 10, marginTop: 4, fontSize: 14, fontWeight: "800", color: T.ink },
   unit: { fontSize: 11, fontWeight: "600", color: T.muted },
   metaRow: {

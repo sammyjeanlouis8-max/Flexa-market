@@ -64,7 +64,7 @@ export function WarehouseStorefront({
   error,
 }: StorefrontProps) {
   const { width } = useWindowDimensions();
-  const columns = width >= 900 ? 4 : width >= 640 ? 3 : 2;
+  const columns = width >= 1100 ? 5 : 4;
   const [q, setQ] = useState("");
   const [category, setCategory] = useState<string>("all");
 
@@ -274,7 +274,7 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 12, fontWeight: "700", color: "#333333" },
   chipTextOn: { color: "#FFFFFF" },
   sectionTitle: { fontSize: 16, fontWeight: "700", marginBottom: 10, color: "#222222" },
-  productRow: { paddingHorizontal: 12, justifyContent: "space-between" },
+  productRow: { paddingHorizontal: 8, gap: 6, justifyContent: "flex-start" },
   productCard: {
     backgroundColor: "#FFFFFF",
     borderRadius: 12,
@@ -282,11 +282,11 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   productImage: { width: "100%", aspectRatio: 1, backgroundColor: "#EEEEEE" },
-  productBody: { padding: 9 },
-  productTitle: { fontSize: 13, color: "#222222", fontWeight: "600" },
-  price: { fontWeight: "700", fontSize: 16, marginTop: 4 },
-  minOrder: { fontSize: 11, color: "#666666", marginTop: 2 },
-  stock: { fontSize: 11, color: "#15803D", marginTop: 2, fontWeight: "600" },
+  productBody: { padding: 6 },
+  productTitle: { fontSize: 11, color: "#222222", fontWeight: "600" },
+  price: { fontWeight: "700", fontSize: 13, marginTop: 3 },
+  minOrder: { fontSize: 10, color: "#666666", marginTop: 2 },
+  stock: { fontSize: 10, color: "#15803D", marginTop: 2, fontWeight: "600" },
   error: { color: "#B91C1C", paddingHorizontal: 12, marginBottom: 8 },
   empty: { color: "#666666", paddingHorizontal: 12, marginBottom: 12 },
 });

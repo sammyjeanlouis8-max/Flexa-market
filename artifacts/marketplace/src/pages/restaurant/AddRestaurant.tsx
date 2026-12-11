@@ -1635,7 +1635,7 @@ function ImageUploadCard({
       <p className="text-[11px] text-muted-foreground">{hint}</p>
       <div
         className={`mt-2 overflow-hidden rounded-xl bg-[hsl(152,20%,22%)] ${
-          aspect === "square" ? "aspect-square max-w-[140px]" : "aspect-video w-full"
+          aspect === "square" ? "aspect-square max-w-[140px]" : "h-[160px] w-full max-h-[220px] sm:h-[200px]"
         }`}
       >
         {url ? (

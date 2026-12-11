@@ -311,7 +311,7 @@ export default function AutopartsRegisterPage() {
           defaultValue: "Add cover, logo, gallery, and location — then submit for Flexa review.",
         })}
       >
-        <form onSubmit={submit} className="space-y-4 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-4" data-testid="autoparts-register-form">
+        <form onSubmit={submit} className="mx-auto w-full max-w-3xl space-y-4 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-4" data-testid="autoparts-register-form">
           <ImageUploadCard
             label={t("autoparts.coverPhoto", { defaultValue: "Cover photo" })}
             hint={t("autoparts.coverHint", { defaultValue: "Landscape 16:9 recommended" })}
@@ -600,7 +600,7 @@ function ImageUploadCard({
         className={`mt-2 overflow-hidden bg-[hsl(152,20%,22%)] ${
           aspect === "circle"
             ? "aspect-square max-w-[140px] rounded-full"
-            : "aspect-video w-full rounded-xl"
+            : "h-[160px] w-full max-h-[220px] rounded-xl sm:h-[200px]"
         }`}
       >
         {url ? (

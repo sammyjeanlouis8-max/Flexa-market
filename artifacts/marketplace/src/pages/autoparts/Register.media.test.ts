@@ -18,6 +18,8 @@ describe("autoparts website store registration media parity", () => {
     assert.match(register, /autoparts-cover-upload/);
     assert.match(register, /autoparts-logo-upload/);
     assert.match(register, /aspect="wide"/);
+    assert.match(register, /max-h-\[220px\]/);
+    assert.doesNotMatch(register, /aspect-video w-full/);
     assert.match(register, /aspect="circle"/);
     assert.match(register, /flexa_autoparts_store_registration_draft_v1/);
     assert.match(register, /useCurrentLocation/);

@@ -40,6 +40,25 @@ export function businessAddressLabelForModule(module: SellerVerificationModule):
   }
 }
 
+export function missingFieldLabel(key: string, module: SellerVerificationModule): string {
+  const map: Record<string, string> = {
+    legalFullName: "Full legal name",
+    dateOfBirth: "Date of birth",
+    phone: "Phone number",
+    phoneVerified: "Verified phone (confirm in account settings)",
+    emailVerified: "Verified email (confirm in account settings)",
+    countryOfResidence: "Country of residence",
+    tradeName: module === "services" ? "Professional / trade name" : "Trade name",
+    businessAddress: businessAddressLabelForModule(module).replace(/\s*\*$/, ""),
+    gpsLocation: "GPS location (use current GPS)",
+    idDocument: "Valid ID photo",
+    selfie: "Live selfie",
+    termsAccepted: "Accept Terms of Service",
+    commercialActivityConfirmed: "Confirm commercial activity",
+  };
+  return map[key] || key;
+}
+
 export function SellerNativeVerification({ module }: { module: SellerVerificationModule }) {
   const { lang: appLang } = useLanguage();
   const { token, user } = useAuth();
@@ -438,10 +457,12 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
             </View>
 
             {missing.length > 0 && (
-              <View style={styles.missingBox}>
+              <View style={styles.missingBox} testID="seller-verification-missing">
                 <Text style={styles.missingTitle}>Missing required fields</Text>
                 {missing.map((k) => (
-                  <Text key={k} style={styles.missingItem}>• {k}</Text>
+                  <Text key={k} style={styles.missingItem}>
+                    • {missingFieldLabel(k, module)}
+                  </Text>
                 ))}
               </View>
             )}

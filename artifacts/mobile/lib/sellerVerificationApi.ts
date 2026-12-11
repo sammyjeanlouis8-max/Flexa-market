@@ -23,7 +23,7 @@ export async function fetchSellerVerificationStatus(
   module: SellerVerificationModule = "wholesale",
 ) {
   const res = await fetch(
-    `${getApiBase()}/api/seller-verification/status?module=${encodeURIComponent(module)}`,
+    `${getApiBase()}/seller-verification/status?module=${encodeURIComponent(module)}`,
     { headers: authHeaders(token) },
   );
   const data = await res.json().catch(() => ({}));
@@ -55,7 +55,7 @@ export async function fetchSellerVerificationStatus(
 
 export async function fetchBusinessDocsForCountry(token: string, country: string, lang = "en") {
   const qs = new URLSearchParams({ country, lang });
-  const res = await fetch(`${getApiBase()}/api/seller-verification/business-docs?${qs}`, {
+  const res = await fetch(`${getApiBase()}/seller-verification/business-docs?${qs}`, {
     headers: authHeaders(token),
   });
   const data = await res.json().catch(() => ({}));
@@ -76,7 +76,7 @@ export async function fetchBusinessDocsForCountry(token: string, country: string
 }
 
 export async function submitSellerVerification(token: string, form: FormData) {
-  const res = await fetch(`${getApiBase()}/api/seller-verification/submit`, {
+  const res = await fetch(`${getApiBase()}/seller-verification/submit`, {
     method: "POST",
     headers: authHeaders(token, false),
     body: form,
@@ -90,7 +90,7 @@ export async function submitSellerVerification(token: string, form: FormData) {
 }
 
 export async function skipBusinessDocs(token: string) {
-  const res = await fetch(`${getApiBase()}/api/seller-verification/business-docs/skip`, {
+  const res = await fetch(`${getApiBase()}/seller-verification/business-docs/skip`, {
     method: "POST",
     headers: authHeaders(token),
     body: "{}",

@@ -114,7 +114,7 @@ export function AutopartsShell({
   const brand = t("nav.flexaAutoparts", { defaultValue: "Flexa Auto Parts" });
   const marketLabel = t("autoparts.toFlexaMarket", { defaultValue: "Flexa Market" });
   const atHome = location === "/autoparts" || location === "/autoparts/";
-  const contentMax = wide ? "max-w-[1680px]" : "max-w-5xl";
+  const contentMax = wide ? "max-w-[1440px]" : "max-w-[1100px]";
 
   useEffect(() => {
     const prev = document.title;
@@ -223,7 +223,10 @@ export function AutopartsShell({
         </nav>
       </header>
 
-      <main className={cn("mx-auto px-3 py-4 pb-28 sm:px-5 sm:py-5", contentMax)}>
+      <main
+        className="mx-auto px-3 py-4 pb-28 sm:px-5 sm:py-5"
+        style={{ maxWidth: wide ? 1440 : 1100 }}
+      >
         {(title || subtitle) && (
           <div className="mb-3">
             {title && (

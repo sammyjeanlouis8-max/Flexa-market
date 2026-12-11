@@ -104,7 +104,7 @@ export function ServicesCategoryCard({
       )}
       data-testid={`services-category-${href.replace(/\W+/g, "-")}`}
     >
-      <span className="relative block aspect-[4/3] w-full overflow-hidden bg-[hsl(152,20%,94%)]">
+      <span className="relative block h-[120px] w-full overflow-hidden bg-[hsl(152,20%,94%)] md:h-[150px] lg:h-[190px]">
         {showPhoto ? (
           <img
             src={photo}

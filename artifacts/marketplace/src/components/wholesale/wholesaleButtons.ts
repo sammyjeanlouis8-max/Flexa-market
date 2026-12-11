@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 
 /** Shared Flexa Wholesale buttons — Alibaba orange primary. */
 export const wholesaleBtnBase =
-  "inline-flex h-11 w-fit max-w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition-colors disabled:opacity-60";
+  "inline-flex h-10 w-fit max-w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition-colors disabled:opacity-60";
 
 export const wholesaleBtnPrimary = cn(
   wholesaleBtnBase,

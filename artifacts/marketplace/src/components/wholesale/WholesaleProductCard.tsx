@@ -46,7 +46,7 @@ export function WholesaleProductCard({
       <div
         className={cn(
           "relative w-full bg-[#F5F5F5]",
-          compact ? "aspect-square" : "aspect-[4/3]",
+          compact ? "aspect-square max-h-[220px]" : "aspect-[4/3] max-h-[220px]",
         )}
       >
         {img ? (

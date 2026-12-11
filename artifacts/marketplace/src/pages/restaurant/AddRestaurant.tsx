@@ -939,7 +939,7 @@ function BusinessInfoStep({
                 }`}
                 data-testid={`reg-type-${ty.id}`}
               >
-                <div className="relative aspect-[4/3] bg-[hsl(152,20%,20%)]">
+                <div className="relative h-[96px] bg-[hsl(152,20%,20%)] sm:h-[120px]">
                   <img src={ty.photo} alt="" className="h-full w-full object-cover" />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
                   <span className="absolute bottom-2 left-2 right-2 text-xs font-bold text-white">
@@ -1635,7 +1635,7 @@ function ImageUploadCard({
       <p className="text-[11px] text-muted-foreground">{hint}</p>
       <div
         className={`mt-2 overflow-hidden rounded-xl bg-[hsl(152,20%,22%)] ${
-          aspect === "square" ? "aspect-square max-w-[140px]" : "h-[160px] w-full max-h-[220px] sm:h-[200px]"
+          aspect === "square" ? "h-24 w-24 rounded-full" : "h-[180px] w-full max-h-[220px] sm:h-[200px]"
         }`}
       >
         {url ? (

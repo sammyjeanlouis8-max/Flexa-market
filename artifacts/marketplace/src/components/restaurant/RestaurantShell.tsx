@@ -131,9 +131,10 @@ export function RestaurantShell({
 
       <main
         className={cn(
-          "mx-auto px-3 py-4 pb-24 sm:px-4 sm:py-5",
-          dense ? "max-w-[1400px] lg:px-5 lg:py-5" : "max-w-5xl lg:max-w-[1400px] lg:px-5",
+          "mx-auto w-full px-3 py-4 pb-24 sm:px-4 sm:py-5",
+          dense ? "lg:px-5 lg:py-5" : "lg:px-5",
         )}
+        style={{ maxWidth: 1440 }}
       >
         {(title || subtitle) && (
           <div className="mb-4">

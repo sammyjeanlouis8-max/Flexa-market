@@ -311,7 +311,7 @@ export default function AutopartsRegisterPage() {
           defaultValue: "Add cover, logo, gallery, and location — then submit for Flexa review.",
         })}
       >
-        <form onSubmit={submit} className="mx-auto w-full max-w-3xl space-y-4 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-4" data-testid="autoparts-register-form">
+        <form onSubmit={submit} className="mx-auto grid w-full max-w-[1100px] gap-4 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-4 md:grid-cols-2" data-testid="autoparts-register-form">
           <ImageUploadCard
             label={t("autoparts.coverPhoto", { defaultValue: "Cover photo" })}
             hint={t("autoparts.coverHint", { defaultValue: "Landscape 16:9 recommended" })}
@@ -365,7 +365,7 @@ export default function AutopartsRegisterPage() {
                 required={required}
                 value={form[key]}
                 onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
-                className="w-full rounded-xl border border-[hsl(152,20%,88%)] px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[hsl(152,45%,40%)]/40"
+                className="h-[42px] w-full rounded-xl border border-[hsl(152,20%,88%)] px-3 text-sm outline-none focus:ring-2 focus:ring-[hsl(152,45%,40%)]/40"
               />
             </label>
           ))}
@@ -538,7 +538,7 @@ export default function AutopartsRegisterPage() {
             </span>
           </label>
 
-          {draftNote && <p className="text-sm font-semibold text-emerald-700">{draftNote}</p>}
+          {draftNote && <p className="text-sm font-semibold text-emerald-700 md:col-span-2">{draftNote}</p>}
           {error && <p className="text-sm font-semibold text-red-600">{error}</p>}
 
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -599,8 +599,8 @@ function ImageUploadCard({
       <div
         className={`mt-2 overflow-hidden bg-[hsl(152,20%,22%)] ${
           aspect === "circle"
-            ? "aspect-square max-w-[140px] rounded-full"
-            : "h-[160px] w-full max-h-[220px] rounded-xl sm:h-[200px]"
+            ? "h-24 w-24 rounded-full"
+            : "h-[180px] w-full max-h-[220px] rounded-xl sm:h-[200px]"
         }`}
       >
         {url ? (

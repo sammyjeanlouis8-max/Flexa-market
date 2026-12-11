@@ -16,7 +16,7 @@ export function WholesaleHeroBanner() {
       data-testid="wholesale-hero-banner"
       aria-label={t("nav.flexaWholesale", { defaultValue: "Flexa Wholesale" })}
     >
-      <div className="relative aspect-[16/9] min-h-[168px] w-full sm:aspect-[21/9] sm:min-h-[200px]">
+      <div className="relative h-[168px] w-full sm:h-[200px] lg:h-[220px]">
         <img
           src={HERO_SRC}
           alt=""

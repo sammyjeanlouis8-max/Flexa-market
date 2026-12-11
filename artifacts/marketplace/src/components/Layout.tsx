@@ -1024,7 +1024,7 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
           data-testid={isHomePage ? "home-sticky-chrome" : undefined}
         >
           <div
-            className="mobile-app-header-row w-full max-w-7xl mx-auto flex items-center gap-2 md:h-16 md:px-3 md:max-h-none"
+            className="mobile-app-header-row w-full max-w-[1440px] mx-auto flex items-center gap-2 md:h-16 md:px-3 md:max-h-none"
           >
             {/* Hamburger — mobile menu (top left). Opens left drawer with all role menus. */}
             {!isCommissionPromoPage && (
@@ -1172,7 +1172,7 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
           {/* Secondary category nav — hide on home (Shop by Category is the primary explore zone) */}
           {isMarketGreenHeader && !isHomePage && marketCategories && marketCategories.length > 0 && (
             <div className="hidden md:block bg-[hsl(152,65%,14%)] border-t border-white/10">
-              <div className="max-w-7xl mx-auto px-3 flex items-center gap-1 overflow-x-auto scrollbar-none h-10" data-testid="header-category-nav">
+              <div className="max-w-[1440px] mx-auto px-3 flex items-center gap-1 overflow-x-auto scrollbar-none h-10" data-testid="header-category-nav">
                 <button
                   type="button"
                   onClick={() => setMoreOpen(true)}

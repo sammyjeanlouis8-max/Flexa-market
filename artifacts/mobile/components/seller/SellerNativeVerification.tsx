@@ -25,11 +25,27 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 type Picked = { uri: string; name: string; mimeType: string };
 
+/** Address label by module — never ask Services/Beauty for a "warehouse". */
+export function businessAddressLabelForModule(module: SellerVerificationModule): string {
+  switch (module) {
+    case "wholesale":
+      return "Business / warehouse address *";
+    case "autoparts":
+      return "Business / store address *";
+    case "beauty":
+      return "Business / studio address *";
+    case "services":
+    default:
+      return "Business address *";
+  }
+}
+
 export function SellerNativeVerification({ module }: { module: SellerVerificationModule }) {
   const { lang: appLang } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
   const lang = (appLang || "en").slice(0, 2);
+  const businessAddressLabel = businessAddressLabelForModule(module);
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -275,11 +291,25 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
             <Field label="Country of residence *">
               <TextInput style={styles.input} value={countryOfResidence} onChangeText={setCountryOfResidence} />
             </Field>
-            <Field label="Trade name *">
+            <Field label={module === "services" ? "Professional / trade name *" : "Trade name *"}>
               <TextInput style={styles.input} value={tradeName} onChangeText={setTradeName} />
             </Field>
-            <Field label="Business / warehouse address *">
-              <TextInput style={styles.input} value={businessAddress} onChangeText={setBusinessAddress} />
+            <Field label={businessAddressLabel}>
+              <TextInput
+                style={styles.input}
+                value={businessAddress}
+                onChangeText={setBusinessAddress}
+                placeholder={
+                  module === "services"
+                    ? "Service / business street address"
+                    : module === "beauty"
+                      ? "Studio / shop street address"
+                      : module === "autoparts"
+                        ? "Store street address"
+                        : "Warehouse / business street address"
+                }
+                testID="seller-verification-business-address"
+              />
             </Field>
             <Field label="GPS *">
               <View style={styles.row}>

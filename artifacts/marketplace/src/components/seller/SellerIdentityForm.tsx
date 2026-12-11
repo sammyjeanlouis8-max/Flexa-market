@@ -32,6 +32,19 @@ function labelForLang(row: (typeof ID_TYPES)[number], lang: string) {
   return row.en;
 }
 
+function businessAddressLabel(module: SellerVerificationModule, t: (key: string, opts?: Record<string, string>) => string) {
+  if (module === "services") {
+    return t("sellerVerification.businessAddressServices", { defaultValue: "Business address" });
+  }
+  if (module === "beauty") {
+    return t("sellerVerification.businessAddressBeauty", { defaultValue: "Business / studio address" });
+  }
+  if (module === "autoparts") {
+    return t("sellerVerification.businessAddressAutoparts", { defaultValue: "Business / store address" });
+  }
+  return t("sellerVerification.businessAddress", { defaultValue: "Business / warehouse address" });
+}
+
 export function SellerIdentityForm({ module }: Props) {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language || "en").slice(0, 2);
@@ -344,7 +357,7 @@ export function SellerIdentityForm({ module }: Props) {
             <input value={tradeName} onChange={(e) => setTradeName(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm" />
           </label>
           <label className="block text-sm font-semibold sm:col-span-2">
-            {t("sellerVerification.businessAddress", { defaultValue: "Business / warehouse address" })} *
+            {businessAddressLabel(module, t)} *
             <input value={businessAddress} onChange={(e) => setBusinessAddress(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm" />
           </label>
           <label className="block text-sm font-semibold">

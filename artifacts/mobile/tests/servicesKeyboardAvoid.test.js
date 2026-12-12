@@ -33,3 +33,14 @@ test("services center add-service form uses keyboard-aware scroll", () => {
   assert.match(src, /services-center-services-scroll/);
   assert.match(src, /onFocus=\{\(\) => focusField\(editDescRef\)\}/);
 });
+
+test("digital Créer gig description scrolls above the keyboard", () => {
+  const src = read("app/services/digital/sell.tsx");
+  assert.match(src, /scroll=\{false\}/);
+  assert.match(src, /KeyboardAvoidingView/);
+  assert.match(src, /KeyboardAwareScrollViewCompat/);
+  assert.match(src, /ensureFocusedInputVisible/);
+  assert.match(src, /digital-sell-description/);
+  assert.match(src, /onFocus=\{\(\) => focusField\(descriptionRef\)\}/);
+  assert.match(src, /keyboardVerticalOffset/);
+});

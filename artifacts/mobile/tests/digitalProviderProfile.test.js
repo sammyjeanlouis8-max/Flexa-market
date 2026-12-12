@@ -14,6 +14,7 @@ test("provider profile screen matches reference structure (tabs, cover, message 
   assert.match(src, /"reviews"/);
   assert.match(src, /"portfolio"/);
   assert.match(src, /provider-message-cta|provider-edit-cta/);
+  assert.match(src, /provider-create-service/);
   assert.match(src, /#00583B/);
   assert.match(src, /coverPhotoUrl/);
   assert.match(src, /createConversation/);
@@ -31,5 +32,14 @@ test("digital API client exposes provider profile helpers", () => {
   assert.match(api, /fetchDigitalProviderProfile/);
   assert.match(api, /upsertDigitalProviderProfile/);
   assert.match(api, /fetchDigitalProviderReviews/);
+  assert.match(api, /fetchDigitalProviderPortfolio/);
   assert.match(api, /coverPhotoUrl/);
+  assert.match(api, /professionalCategory/);
+});
+
+test("provider portfolio management screen exists", () => {
+  const src = fs.readFileSync(path.join(root, "app/services/provider/portfolio.tsx"), "utf8");
+  assert.match(src, /provider-portfolio-screen/);
+  assert.match(src, /createDigitalPortfolioProject/);
+  assert.match(src, /deleteDigitalPortfolioProject/);
 });

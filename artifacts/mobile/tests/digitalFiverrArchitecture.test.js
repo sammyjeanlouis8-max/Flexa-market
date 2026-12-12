@@ -20,11 +20,12 @@ test("Services hub Accueil is Market-style unified feed (text chips, no category
   assert.match(hub, /services-category-chips/);
   assert.match(hub, /services-chip-all/);
   assert.match(hub, /ServicesFeedCard/);
-  assert.match(hub, /getGridMetrics/);
+  assert.match(hub, /columns/);
   assert.match(hub, /fetchDigitalListingsPage/);
   assert.doesNotMatch(hub, /DigitalExploreSections/);
   assert.doesNotMatch(hub, /ServicesCategoryTile/);
   assert.doesNotMatch(hub, /DIGITAL_EXPLORE_CANVAS/);
+  assert.doesNotMatch(hub, /services-sell-service/);
 });
 
 test("digital PDP has selectable packages, Order now, and Chat FAB", () => {

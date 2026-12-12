@@ -44,4 +44,11 @@ describe("digital listing create publish policy", () => {
     expect(src).toMatch(/digital_provider_favorites/);
     expect(src).toMatch(/Username already taken/);
   });
+
+  it("supports username profile lookup and portfolio project CRUD", () => {
+    expect(src).toMatch(/resolveDigitalProviderUserId/);
+    expect(src).toMatch(/digital_portfolio_projects/);
+    expect(src).toMatch(/professional_category|professionalCategory/);
+    expect(src).toMatch(/profiles\/:userId\/portfolio/);
+  });
 });

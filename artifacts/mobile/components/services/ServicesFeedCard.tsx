@@ -2,32 +2,44 @@ import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { GigFavoriteButton } from "@/components/services/GigCard";
+import { useGigFavorites } from "@/components/services/GigFavorites";
 import { useLanguage } from "@/context/LanguageContext";
-import { HOME_METRICS } from "@/constants/layoutMetrics";
-import { servicesTheme as T } from "@/lib/servicesTheme";
+
+const C = {
+  green: "#00583B",
+  ink: "#101020",
+  muted: "#626877",
+  border: "#DFE4E8",
+  white: "#FFFFFF",
+  soft: "#F7FAF8",
+};
 
 export type ServicesFeedCardProps = {
   id: string | number;
   title: string;
   imageUrl?: string | null;
+  /** Full price string already formatted (e.g. "50,00 $ US") */
   formattedPrice?: string | null;
   providerName?: string | null;
+  providerAvatarUrl?: string | null;
   location?: string | null;
   rating?: number | null;
   reviewCount?: number | null;
   verified?: boolean;
-  width: number;
+  /** When true, omit provider header row (owner profile services list). */
+  hideProviderHeader?: boolean;
+  /** Full-width card (homepage single column). Ignored when width set for grids. */
+  width?: number;
   onOpen: () => void;
   onProviderPress?: () => void;
-  /** Digital gig favorite (uses GigFavorites). Omit for local businesses. */
   digitalFavoriteId?: number;
+  /** Owner management menu */
+  onMenu?: () => void;
   testID?: string;
 };
 
 /**
- * Market-style listing tile for Flexa Services feed (image + title + price + meta).
- * Only shows provider-uploaded covers — never category stock art.
+ * Reference feed card: provider row → landscape cover → title → À partir de / price.
  */
 export function ServicesFeedCard({
   id,
@@ -35,38 +47,108 @@ export function ServicesFeedCard({
   imageUrl,
   formattedPrice,
   providerName,
+  providerAvatarUrl,
   location,
-  rating,
-  reviewCount,
-  verified,
+  hideProviderHeader = false,
   width,
   onOpen,
   onProviderPress,
   digitalFavoriteId,
+  onMenu,
   testID,
 }: ServicesFeedCardProps) {
   const { t } = useLanguage();
+  const { favorites, toggleFavorite } = useGigFavorites();
   const uri = imageUrl?.trim() || undefined;
-  const imageHeight = Math.round(width);
-  const ratingNum = Number(rating) || 0;
-  const reviews = Number(reviewCount) || 0;
+  const avatar = providerAvatarUrl?.trim() || undefined;
+  const initials = (providerName || "?").slice(0, 2).toUpperCase();
+  const favorited = digitalFavoriteId != null ? !!favorites[digitalFavoriteId] : false;
 
   return (
     <Pressable
-      style={[
-        styles.card,
-        {
-          width,
-          borderRadius: HOME_METRICS.cardRadius,
-          marginBottom: HOME_METRICS.rowGap / 2,
-        },
-      ]}
+      style={[styles.card, width != null ? { width } : styles.cardFull]}
       onPress={onOpen}
       accessibilityRole="button"
       accessibilityLabel={title}
       testID={testID || `services-feed-card-${id}`}
     >
-      <View style={[styles.imageContainer, { height: imageHeight }]}>
+      {!hideProviderHeader ? (
+        <View style={styles.providerRow}>
+          <Pressable
+            style={styles.providerLeft}
+            onPress={(e) => {
+              e.stopPropagation?.();
+              (onProviderPress || onOpen)();
+            }}
+            hitSlop={4}
+          >
+            {avatar ? (
+              <Image source={{ uri: avatar }} style={styles.avatar} contentFit="cover" />
+            ) : (
+              <View style={[styles.avatar, styles.avatarFallback]}>
+                <Text style={styles.initials}>{initials}</Text>
+              </View>
+            )}
+            <View style={styles.providerMeta}>
+              <Text style={styles.providerName} numberOfLines={1}>
+                {providerName || "—"}
+              </Text>
+              {location ? (
+                <View style={styles.locRow}>
+                  <Feather name="map-pin" size={11} color={C.muted} />
+                  <Text style={styles.location} numberOfLines={1}>
+                    {location}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          </Pressable>
+          {digitalFavoriteId != null ? (
+            <Pressable
+              style={styles.heartWrap}
+              onPress={(e) => {
+                e.stopPropagation?.();
+                toggleFavorite(digitalFavoriteId);
+              }}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={t("services_tabFavorites") || "Favorite"}
+              testID={`feed-fav-${digitalFavoriteId}`}
+            >
+              <Feather name="heart" size={20} color={favorited ? C.green : C.ink} />
+            </Pressable>
+          ) : onMenu ? (
+            <Pressable
+              onPress={(e) => {
+                e.stopPropagation?.();
+                onMenu();
+              }}
+              hitSlop={8}
+              style={styles.menuBtn}
+              testID={`services-feed-menu-${id}`}
+            >
+              <Feather name="more-vertical" size={18} color={C.ink} />
+            </Pressable>
+          ) : null}
+        </View>
+      ) : (
+        <View style={styles.ownerActions}>
+          {onMenu ? (
+            <Pressable
+              onPress={(e) => {
+                e.stopPropagation?.();
+                onMenu();
+              }}
+              hitSlop={8}
+              style={styles.menuBtn}
+            >
+              <Feather name="more-vertical" size={18} color={C.ink} />
+            </Pressable>
+          ) : null}
+        </View>
+      )}
+
+      <View style={styles.imageContainer}>
         {uri ? (
           <Image
             source={{ uri }}
@@ -81,54 +163,20 @@ export function ServicesFeedCard({
             <Feather name="image" size={28} color="#94a3b8" />
           </View>
         )}
-        {digitalFavoriteId != null ? <GigFavoriteButton id={digitalFavoriteId} /> : null}
-        {verified ? (
-          <View style={styles.verifiedPill} pointerEvents="none">
-            <Feather name="check-circle" size={11} color={T.white} />
-            <Text style={styles.verifiedText}>{t("services_verified") || "Verified"}</Text>
-          </View>
-        ) : null}
       </View>
 
-      <View style={[styles.info, { padding: HOME_METRICS.infoPadding }]}>
-        <Text style={styles.title} numberOfLines={2}>
-          {title}
-        </Text>
+      <View style={styles.info}>
+        <Text style={styles.title}>{title}</Text>
         {formattedPrice ? (
-          <Text style={styles.price} numberOfLines={1}>
-            {formattedPrice}
-          </Text>
+          <>
+            <Text style={styles.fromLabel}>{t("services_fromPrice") || "À partir de"}</Text>
+            <Text style={styles.price}>{formattedPrice}</Text>
+          </>
         ) : (
-          <Text style={styles.priceMuted} numberOfLines={1}>
+          <Text style={styles.priceMuted}>
             {t("services_quoteOnRequest") || "Quote on request"}
           </Text>
         )}
-        {providerName ? (
-          <Pressable
-            onPress={(e) => {
-              e.stopPropagation?.();
-              (onProviderPress || onOpen)();
-            }}
-            hitSlop={4}
-          >
-            <Text style={styles.provider} numberOfLines={1}>
-              {providerName}
-            </Text>
-          </Pressable>
-        ) : null}
-        {location ? (
-          <View style={styles.locRow}>
-            <Feather name="map-pin" size={10} color="#94A3B8" />
-            <Text style={styles.location} numberOfLines={1}>
-              {location}
-            </Text>
-          </View>
-        ) : null}
-        {reviews > 0 ? (
-          <Text style={styles.rating} numberOfLines={1}>
-            ★ {ratingNum.toFixed(1)} ({reviews})
-          </Text>
-        ) : null}
       </View>
     </Pressable>
   );
@@ -137,41 +185,44 @@ export function ServicesFeedCard({
 const styles = StyleSheet.create({
   card: {
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: C.border,
+    borderRadius: 16,
     overflow: "hidden",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: C.white,
+    marginBottom: 16,
+    padding: 12,
   },
+  cardFull: { width: "100%", alignSelf: "stretch" },
+  providerRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    marginBottom: 10,
+    gap: 8,
+  },
+  providerLeft: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 },
+  avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: C.soft },
+  avatarFallback: { alignItems: "center", justifyContent: "center", backgroundColor: "#F5C542" },
+  initials: { fontSize: 13, fontWeight: "900", color: C.white },
+  providerMeta: { flex: 1, minWidth: 0, gap: 2 },
+  providerName: { fontSize: 15, fontWeight: "800", color: C.ink },
+  locRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  location: { flex: 1, fontSize: 12, color: C.muted, fontWeight: "600" },
+  heartWrap: { marginTop: 2 },
+  ownerActions: { alignItems: "flex-end", marginBottom: 4 },
+  menuBtn: { padding: 4 },
   imageContainer: {
     width: "100%",
-    backgroundColor: "#F1F5F9",
-    position: "relative",
+    aspectRatio: 2,
+    borderRadius: 12,
+    overflow: "hidden",
+    backgroundColor: C.soft,
   },
   image: { width: "100%", height: "100%" },
-  fallback: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#F1F5F9",
-  },
-  verifiedPill: {
-    position: "absolute",
-    left: 8,
-    bottom: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: T.green,
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  verifiedText: { color: T.white, fontSize: 10, fontWeight: "800" },
-  info: { gap: 2 },
-  title: { fontSize: 12, fontWeight: "700", color: T.ink, lineHeight: 16 },
-  price: { fontSize: 14, fontWeight: "900", color: T.ink },
-  priceMuted: { fontSize: 12, fontWeight: "600", color: T.muted },
-  provider: { fontSize: 11, fontWeight: "600", color: T.muted },
-  locRow: { flexDirection: "row", alignItems: "center", gap: 3 },
-  location: { flex: 1, fontSize: 10, color: "#94A3B8" },
-  rating: { fontSize: 11, fontWeight: "700", color: T.ink },
+  fallback: { flex: 1, alignItems: "center", justifyContent: "center" },
+  info: { marginTop: 12, gap: 2 },
+  title: { fontSize: 18, fontWeight: "800", color: C.ink, lineHeight: 24 },
+  fromLabel: { marginTop: 6, fontSize: 13, color: C.muted, fontWeight: "600" },
+  price: { fontSize: 21, fontWeight: "900", color: C.ink },
+  priceMuted: { marginTop: 6, fontSize: 14, fontWeight: "600", color: C.muted },
 });

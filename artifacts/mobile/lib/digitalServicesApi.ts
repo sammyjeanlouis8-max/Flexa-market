@@ -51,6 +51,17 @@ export type DigitalReview = {
   listingTitle?: string | null;
 };
 
+export type DigitalPortfolioProject = {
+  id: number;
+  userId?: number;
+  title: string;
+  description?: string;
+  images: string[];
+  status?: string;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
 export type DigitalProviderProfile = {
   userId: number;
   displayName: string;
@@ -60,6 +71,10 @@ export type DigitalProviderProfile = {
   skills?: string[];
   languages?: string[];
   country?: string | null;
+  professionalCategory?: string | null;
+  locationPublic?: string | null;
+  availability?: string | null;
+  experienceText?: string | null;
   portfolioUrls?: string[];
   avatarUrl?: string | null;
   coverPhotoUrl?: string | null;
@@ -120,10 +135,11 @@ function mapListing(raw: DigitalListing & Record<string, unknown>): DigitalListi
 }
 
 export async function fetchDigitalProviderProfile(
-  userId: number,
+  userIdOrUsername: number | string,
   opts: AuthOpts = {},
 ): Promise<DigitalProviderProfile> {
-  const res = await fetch(`${getApiBase()}/services/digital/profiles/${userId}`, {
+  const key = encodeURIComponent(String(userIdOrUsername).replace(/^@/, ""));
+  const res = await fetch(`${getApiBase()}/services/digital/profiles/${key}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
@@ -131,23 +147,96 @@ export async function fetchDigitalProviderProfile(
 }
 
 export async function fetchDigitalProviderReviews(
-  userId: number,
+  userIdOrUsername: number | string,
   opts: AuthOpts = {},
-): Promise<{ avgRating: number; reviewCount: number; reviews: DigitalReview[] }> {
-  const res = await fetch(`${getApiBase()}/services/digital/profiles/${userId}/reviews`, {
+): Promise<{
+  avgRating: number;
+  reviewCount: number;
+  distribution: Record<string, number>;
+  reviews: DigitalReview[];
+}> {
+  const key = encodeURIComponent(String(userIdOrUsername).replace(/^@/, ""));
+  const res = await fetch(`${getApiBase()}/services/digital/profiles/${key}/reviews`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
   const data = await parseJson<{
     avgRating?: number;
     reviewCount?: number;
+    distribution?: Record<string, number>;
     reviews?: DigitalReview[];
   }>(res, "Could not load reviews");
   return {
     avgRating: Number(data.avgRating) || 0,
     reviewCount: Number(data.reviewCount) || 0,
+    distribution: data.distribution ?? {},
     reviews: data.reviews ?? [],
   };
+}
+
+export async function fetchDigitalProviderPortfolio(
+  userIdOrUsername: number | string,
+  opts: AuthOpts = {},
+): Promise<DigitalPortfolioProject[]> {
+  const key = encodeURIComponent(String(userIdOrUsername).replace(/^@/, ""));
+  const res = await fetch(`${getApiBase()}/services/digital/profiles/${key}/portfolio`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ projects?: DigitalPortfolioProject[] }>(
+    res,
+    "Could not load portfolio",
+  );
+  return (data.projects || []).map((p) => ({
+    id: Number(p.id),
+    userId: p.userId != null ? Number(p.userId) : undefined,
+    title: String(p.title || ""),
+    description: p.description || "",
+    images: Array.isArray(p.images) ? p.images.filter(Boolean) : [],
+    status: p.status,
+    createdAt: p.createdAt,
+    updatedAt: p.updatedAt,
+  }));
+}
+
+export async function createDigitalPortfolioProject(
+  body: { title: string; description?: string; images?: string[] },
+  opts: AuthOpts,
+): Promise<DigitalPortfolioProject> {
+  const res = await fetch(`${getApiBase()}/services/digital/portfolio`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ project?: DigitalPortfolioProject }>(res, "Could not create project");
+  if (!data.project) throw new Error("Could not create project");
+  return data.project;
+}
+
+export async function updateDigitalPortfolioProject(
+  id: number,
+  body: { title: string; description?: string; images?: string[]; status?: string },
+  opts: AuthOpts,
+): Promise<DigitalPortfolioProject> {
+  const res = await fetch(`${getApiBase()}/services/digital/portfolio/${id}`, {
+    method: "PUT",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ project?: DigitalPortfolioProject }>(res, "Could not update project");
+  if (!data.project) throw new Error("Could not update project");
+  return data.project;
+}
+
+export async function deleteDigitalPortfolioProject(id: number, opts: AuthOpts): Promise<void> {
+  const res = await fetch(`${getApiBase()}/services/digital/portfolio/${id}`, {
+    method: "DELETE",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  await parseJson(res, "Could not delete project");
 }
 
 export async function upsertDigitalProviderProfile(
@@ -158,6 +247,10 @@ export async function upsertDigitalProviderProfile(
     skills?: string[];
     languages?: string[];
     country?: string;
+    professionalCategory?: string;
+    locationPublic?: string;
+    availability?: string;
+    experienceText?: string;
     portfolioUrls?: string[];
     avatarUrl?: string | null;
     coverPhotoUrl?: string | null;

@@ -3,16 +3,14 @@ import { usePathname, useRouter } from "expo-router";
 import React, { type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ServicesBottomNav } from "@/components/services/ServicesBottomNav";
 import { useLanguage } from "@/context/LanguageContext";
-import { servicesTheme as T } from "@/lib/servicesTheme";
 
-const TABS = [
-  { key: "hub", labelKey: "services_tabHome", href: "/services", icon: "home" as const },
-  { key: "bookings", labelKey: "services_tabBookings", href: "/services/my-bookings", icon: "calendar" as const },
-  { key: "safety", labelKey: "services_tabSafety", href: "/services/safety", icon: "shield" as const },
-  { key: "center", labelKey: "services_tabCenter", href: "/services/center", icon: "briefcase" as const },
-  { key: "favorites", labelKey: "services_tabFavorites", href: "/services/favorites", icon: "heart" as const },
-];
+const C = {
+  green: "#00583B",
+  white: "#FFFFFF",
+  soft: "#FFFFFF",
+};
 
 export function ServicesShell({
   children,
@@ -20,8 +18,11 @@ export function ServicesShell({
   subtitle,
   scroll = true,
   compactHeader = false,
-  hideTabs = false,
+  hideTabs = true,
+  showBottomNav = true,
+  bottomNavActive,
   progress,
+  showBack,
 }: {
   children: ReactNode;
   title?: string;
@@ -29,60 +30,57 @@ export function ServicesShell({
   scroll?: boolean;
   /** Hub homepage uses a tighter brand row (matches reference). */
   compactHeader?: boolean;
-  /** Onboarding: hide module tabs to avoid accidental exits / clipped nav. */
+  /** Hide legacy horizontal header tabs (bottom nav replaces them). */
   hideTabs?: boolean;
+  showBottomNav?: boolean;
+  bottomNavActive?: "home" | "bookings" | "myservices" | "safety" | "profile";
   /** Optional step progress 0–1 for multi-step flows. */
   progress?: { step: number; total: number } | null;
+  /** Force back arrow even on home-like screens. */
+  showBack?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const pathname = usePathname();
   const { t } = useLanguage();
   const atHome = pathname === "/services" || pathname === "/services/";
+  const withBack = showBack ?? !atHome;
 
   const body = scroll ? (
     <ScrollView
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 24 }]}
+      contentContainerStyle={[styles.body, { paddingBottom: 16 }]}
     >
       {children}
     </ScrollView>
   ) : (
-    <View style={[styles.body, { flex: 1, paddingBottom: insets.bottom + 8 }]}>{children}</View>
+    <View style={[styles.body, { flex: 1 }]}>{children}</View>
   );
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={[styles.header, compactHeader && styles.headerCompact]}>
         <View style={styles.brandRow}>
-          {!atHome ? (
+          {withBack ? (
             <Pressable
-              onPress={() => router.push("/services" as any)}
+              onPress={() => router.back()}
               style={styles.backBtn}
               accessibilityRole="button"
               hitSlop={8}
             >
-              <Feather name="arrow-left" size={18} color={T.white} />
+              <Feather name="arrow-left" size={20} color={C.white} />
             </Pressable>
-          ) : (
-            <View style={styles.logoMark}>
-              <Feather name="tool" size={16} color={T.rose} />
-            </View>
-          )}
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.brand} numberOfLines={1}>
-              {t("services_hubTitle") || "Flexa Services"}
-            </Text>
-            <Text style={styles.brandLine} numberOfLines={1}>
-              {t("services_brandLine") || "Local & Digital Professionals"}
-            </Text>
-          </View>
+          ) : null}
+          <Text style={styles.brand} numberOfLines={1}>
+            {t("services_hubTitle") || "Flexa Services"}
+          </Text>
           <Pressable
             onPress={() => router.replace("/")}
             style={styles.exitPill}
             accessibilityRole="button"
+            testID="services-header-market"
           >
-            <Feather name="home" size={12} color={T.roseDark} />
+            <Feather name="shopping-bag" size={13} color={C.white} />
             <Text style={styles.exitText}>Flexa Market</Text>
           </Pressable>
         </View>
@@ -112,109 +110,49 @@ export function ServicesShell({
             </View>
           </View>
         ) : null}
-
-        {!hideTabs ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.tabs}
-            contentContainerStyle={styles.tabsContent}
-          >
-            {TABS.map((tab) => {
-              const active =
-                tab.href === "/services"
-                  ? pathname === "/services" || pathname === "/services/"
-                  : tab.href === "/services/center"
-                    ? pathname === "/services/center"
-                      || pathname.startsWith("/services/center/")
-                      || pathname.startsWith("/services/center-")
-                    : tab.href === "/services/safety"
-                      ? pathname.startsWith("/services/safety")
-                        || pathname.startsWith("/services/pins")
-                        || pathname.startsWith("/services/incident")
-                      : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
-              return (
-                <Pressable
-                  key={tab.key}
-                  onPress={() => router.push(tab.href as any)}
-                  style={[styles.tab, active && styles.tabActive]}
-                  accessibilityRole="button"
-                >
-                  <Feather name={tab.icon} size={13} color={active ? T.roseDark : "rgba(255,255,255,0.85)"} />
-                  <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
-                    {t(tab.labelKey) || tab.key}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        ) : null}
       </View>
-      {body}
+      <View style={styles.content}>{body}</View>
+      {showBottomNav ? <ServicesBottomNav forceActive={bottomNavActive} /> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.blushSoft },
-  header: { backgroundColor: T.rose, paddingHorizontal: 14, paddingBottom: 8 },
-  headerCompact: { paddingBottom: 8 },
-  brandRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 6 },
-  logoMark: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: T.white,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  root: { flex: 1, backgroundColor: C.soft },
+  header: { backgroundColor: C.green, paddingHorizontal: 16, paddingBottom: 12, paddingTop: 8 },
+  headerCompact: { paddingBottom: 12 },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "rgba(255,255,255,0.12)",
     alignItems: "center",
     justifyContent: "center",
   },
-  brand: { color: T.white, fontSize: 18, fontWeight: "900", letterSpacing: 0.2 },
-  brandLine: { color: "rgba(255,255,255,0.72)", fontSize: 11, fontWeight: "600", marginTop: 1 },
+  brand: { flex: 1, color: C.white, fontSize: 22, fontWeight: "900", letterSpacing: 0.2 },
   exitPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    backgroundColor: T.white,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+    gap: 6,
+    borderWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.9)",
     borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
-  exitText: { color: T.roseDark, fontSize: 11, fontWeight: "800" },
-  titleBlock: { marginTop: 8 },
-  pageTitle: { color: T.white, fontSize: 16, fontWeight: "800" },
-  pageSub: { color: "rgba(255,255,255,0.75)", fontSize: 12, marginTop: 2 },
+  exitText: { color: C.white, fontSize: 12, fontWeight: "700" },
+  titleBlock: { marginTop: 10, gap: 2 },
+  pageTitle: { color: C.white, fontSize: 20, fontWeight: "900" },
+  pageSub: { color: "rgba(255,255,255,0.8)", fontSize: 13, fontWeight: "600" },
   progressWrap: { marginTop: 10, gap: 6 },
-  progressLabel: { color: "rgba(255,255,255,0.9)", fontSize: 12, fontWeight: "700" },
+  progressLabel: { color: "rgba(255,255,255,0.85)", fontSize: 12, fontWeight: "700" },
   progressTrack: {
     height: 6,
     borderRadius: 999,
     backgroundColor: "rgba(255,255,255,0.2)",
     overflow: "hidden",
   },
-  progressFill: { height: "100%", backgroundColor: T.white, borderRadius: 999 },
-  tabs: { marginTop: 10, maxHeight: 40 },
-  tabsContent: { paddingRight: 8, alignItems: "center" },
-  tab: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    minHeight: 36,
-    borderRadius: 10,
-    marginRight: 7,
-    backgroundColor: "rgba(255,255,255,0.08)",
-  },
-  tabActive: { backgroundColor: T.white },
-  tabLabel: { color: "rgba(255,255,255,0.9)", fontSize: 12, fontWeight: "700" },
-  tabLabelActive: { color: T.roseDark },
-  body: { padding: 14 },
+  progressFill: { height: "100%", backgroundColor: C.white },
+  content: { flex: 1 },
+  body: { paddingHorizontal: 0 },
 });

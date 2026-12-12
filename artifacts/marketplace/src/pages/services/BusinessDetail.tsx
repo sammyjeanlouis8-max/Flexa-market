@@ -17,7 +17,10 @@ import { CustomerHomeIdentityGate } from "@/components/CustomerHomeIdentityGate"
 import { ServicesPageGate } from "@/components/services/ServicesPageGate";
 import { ServicesEmpty, ServicesShell } from "@/components/services/ServicesShell";
 import {
+  hasMarketplaceAuthToken,
   isCustomerIdentityRequiredError,
+  isUnauthorizedError,
+  redirectToMarketplaceLogin,
   saveHomeServiceResume,
 } from "@/lib/customerHomeServiceAccess";
 import {
@@ -125,10 +128,15 @@ function BusinessDetailBody({ id }: { id: number }) {
   }
 
   async function onMessage() {
+    const returnPath = `/services/${biz!.id}`;
+    if (!hasMarketplaceAuthToken()) {
+      redirectToMarketplaceLogin(returnPath);
+      return;
+    }
     setBusy("msg");
     try {
       stashServicesChatReturn({
-        href: `/services/${biz!.id}`,
+        href: returnPath,
         scrollY: window.scrollY || 0,
       });
       const conv = await startServicesConversation({
@@ -142,10 +150,18 @@ function BusinessDetailBody({ id }: { id: number }) {
           module: "services",
           businessId: biz!.id,
           serviceLocation: "at_customer",
-          returnPath: `/services/${biz!.id}`,
+          returnPath,
         });
         setShowIdvGate(true);
+        return;
       }
+      if (isUnauthorizedError(e)) {
+        redirectToMarketplaceLogin(returnPath);
+        return;
+      }
+      window.alert(
+        e instanceof Error ? e.message : t("services.messageFailed", { defaultValue: "Could not start conversation" }),
+      );
     } finally {
       setBusy(null);
     }

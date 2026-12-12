@@ -13,6 +13,11 @@ import {
   type BeautyService,
 } from "@/lib/beautyApi";
 import { saveBeautyNavContext } from "@/lib/beautyNavContext";
+import {
+  hasMarketplaceAuthToken,
+  isUnauthorizedError,
+  redirectToMarketplaceLogin,
+} from "@/lib/customerHomeServiceAccess";
 
 export default function BeautyProfessionalDetail() {
   const { id } = useParams<{ id: string }>();
@@ -95,9 +100,14 @@ function Body({ id }: { id: number }) {
           type="button"
           onClick={() => {
             void (async () => {
+              const returnPath = `/beauty/pro/${pro.id}`;
+              if (!hasMarketplaceAuthToken()) {
+                redirectToMarketplaceLogin(returnPath);
+                return;
+              }
               try {
                 saveBeautyNavContext(
-                  { path: `/beauty/pro/${pro.id}`, businessId: business.id },
+                  { path: returnPath, businessId: business.id },
                   { markChatReturn: true },
                 );
                 const conv = await startBeautyConversation({
@@ -105,8 +115,16 @@ function Body({ id }: { id: number }) {
                   professionalId: pro.id,
                 });
                 window.location.assign(`/messages/${conv.id}`);
-              } catch {
-                /* ignore */
+              } catch (e) {
+                if (isUnauthorizedError(e)) {
+                  redirectToMarketplaceLogin(returnPath);
+                  return;
+                }
+                window.alert(
+                  e instanceof Error
+                    ? e.message
+                    : t("beauty.messageFailed", { defaultValue: "Could not start conversation" }),
+                );
               }
             })();
           }}

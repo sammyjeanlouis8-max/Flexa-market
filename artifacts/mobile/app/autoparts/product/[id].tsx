@@ -435,7 +435,7 @@ export default function AutopartsProductScreen() {
               </Text>
             ) : (
               (fitmentExpanded ? fitment : fitment.slice(0, 12)).map((row, i) => {
-                const badge = getFitmentPresentation(row.status);
+                const badge = getFitmentPresentation(row.status ?? undefined);
                 return (
                   <View key={row.id ?? `${row.make}-${i}`} style={styles.fitmentItem}>
                     <Text style={styles.fitmentRow}>{fitmentLabel(row)}</Text>

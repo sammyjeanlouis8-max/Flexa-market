@@ -8,6 +8,7 @@ export type DigitalListing = {
   id: number;
   sellerId?: number;
   sellerName?: string | null;
+  sellerAvatar?: string | null;
   title: string;
   description?: string | null;
   category?: string | null;
@@ -20,6 +21,8 @@ export type DigitalListing = {
   status?: string;
   checkoutEnabled?: boolean;
   updatedAt?: string;
+  startingPriceCents?: number | null;
+  startingCurrency?: string | null;
 };
 
 export type DigitalPackage = {
@@ -65,11 +68,31 @@ export async function fetchDigitalListings(
     headers: headers(opts.token),
     signal: opts.signal,
   });
-  const data = await parseJson<{ listings?: DigitalListing[]; error?: string }>(
+  const data = await parseJson<{ listings?: Array<DigitalListing & Record<string, unknown>>; error?: string }>(
     res,
     "Failed to load digital listings",
   );
-  return data.listings ?? [];
+  return (data.listings ?? []).map((raw) => ({
+    id: Number(raw.id),
+    sellerId: Number(raw.sellerId ?? raw.seller_id) || undefined,
+    sellerName: (raw.sellerName ?? raw.seller_name) as string | null | undefined,
+    title: String(raw.title ?? ""),
+    description: (raw.description as string | null | undefined) ?? null,
+    category: (raw.category as string | null | undefined) ?? null,
+    subcategory: (raw.subcategory as string | null | undefined) ?? null,
+    coverImage: (raw.coverImage ?? raw.cover_image) as string | null | undefined,
+    gallery: (raw.gallery as string[] | undefined) ?? [],
+    country: (raw.country as string | null | undefined) ?? null,
+    language: (raw.language as string | null | undefined) ?? null,
+    status: (raw.status as string | undefined) ?? undefined,
+    checkoutEnabled: false,
+    updatedAt: (raw.updatedAt ?? raw.updated_at) as string | undefined,
+    startingPriceCents:
+      raw.startingPriceCents != null || raw.starting_price_cents != null
+        ? Number(raw.startingPriceCents ?? raw.starting_price_cents)
+        : null,
+    startingCurrency: (raw.startingCurrency ?? raw.starting_currency ?? "USD") as string,
+  }));
 }
 
 export async function fetchDigitalListing(
@@ -91,6 +114,7 @@ export async function fetchDigitalListing(
     id: Number(raw.id),
     sellerId: Number(raw.seller_id ?? raw.sellerId) || undefined,
     sellerName: (raw.sellerName ?? raw.seller_name) as string | null | undefined,
+    sellerAvatar: (raw.sellerAvatar ?? raw.seller_avatar) as string | null | undefined,
     title: String(raw.title ?? ""),
     description: (raw.description as string | null | undefined) ?? null,
     category: (raw.category as string | null | undefined) ?? null,
@@ -101,8 +125,28 @@ export async function fetchDigitalListing(
     language: (raw.language as string | null | undefined) ?? null,
     status: (raw.status as string | undefined) ?? undefined,
     checkoutEnabled: false,
+    startingPriceCents:
+      raw.startingPriceCents != null || raw.starting_price_cents != null
+        ? Number(raw.startingPriceCents ?? raw.starting_price_cents)
+        : null,
+    startingCurrency: (raw.startingCurrency ?? raw.starting_currency ?? "USD") as string,
   };
   return { listing, packages: data.packages ?? [] };
+}
+
+export function formatDigitalStartingPrice(listing: DigitalListing): string | null {
+  const cents = Number(listing.startingPriceCents);
+  if (!Number.isFinite(cents) || cents <= 0) return null;
+  const currency = listing.startingCurrency || "USD";
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 0,
+    }).format(cents / 100);
+  } catch {
+    return `${(cents / 100).toFixed(0)} ${currency}`;
+  }
 }
 
 export async function createDigitalListing(

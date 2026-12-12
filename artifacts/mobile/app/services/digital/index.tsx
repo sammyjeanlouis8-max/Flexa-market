@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -17,21 +17,74 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   fetchDigitalListings,
+  formatDigitalStartingPrice,
   type DigitalListing,
 } from "@/lib/digitalServicesApi";
+import { SERVICES_FEATHER_GLYPH } from "@/lib/servicesCategoriesCatalog";
+import { servicesCategoryImage } from "@/lib/servicesCategoryImages";
+import {
+  DIGITAL_EXPLORE_GROUPS,
+  digitalCategoriesForGroup,
+  digitalTileWash,
+} from "@/lib/servicesDigitalHomeGroups";
 import { servicesTheme as T } from "@/lib/servicesTheme";
+
+type IconName = React.ComponentProps<typeof Feather>["name"];
+
+function GigCarouselCard({
+  item,
+  onPress,
+}: {
+  item: DigitalListing;
+  onPress: () => void;
+}) {
+  const { t } = useLanguage();
+  const from = formatDigitalStartingPrice(item);
+  return (
+    <Pressable style={styles.gigCard} onPress={onPress} testID={`digital-trend-${item.id}`}>
+      {item.coverImage ? (
+        <Image source={{ uri: item.coverImage }} style={styles.gigCover} />
+      ) : (
+        <View style={[styles.gigCover, styles.gigCoverFallback]}>
+          <Feather name="zap" size={28} color={T.green} />
+        </View>
+      )}
+      <View style={styles.gigBody}>
+        <Text style={styles.gigSeller} numberOfLines={1}>
+          {item.sellerName || t("services_digitalServices") || "Digital"}
+        </Text>
+        <Text style={styles.gigTitle} numberOfLines={2}>
+          {item.title}
+        </Text>
+        {from ? (
+          <Text style={styles.gigPrice}>
+            {t("services_fromPrice") || "From"} {from}
+          </Text>
+        ) : (
+          <Text style={styles.gigPriceMuted}>{item.category || "—"}</Text>
+        )}
+      </View>
+    </Pressable>
+  );
+}
 
 export default function DigitalServicesHomeScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
-  const [q, setQ] = useState("");
+  const params = useLocalSearchParams<{ q?: string; category?: string }>();
+  const [q, setQ] = useState(String(params.q || params.category || ""));
   const [listings, setListings] = useState<DigitalListing[]>([]);
   const [mine, setMine] = useState<DigitalListing[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const country = user?.country || undefined;
+
+  useEffect(() => {
+    const incoming = String(params.q || params.category || "").trim();
+    if (incoming) setQ(incoming);
+  }, [params.q, params.category]);
 
   const load = useCallback(async () => {
     setError(null);
@@ -56,6 +109,8 @@ export default function DigitalServicesHomeScreen() {
     void load().finally(() => setLoading(false));
   }, [load]);
 
+  const trending = useMemo(() => listings.slice(0, 12), [listings]);
+
   return (
     <ServicesShell
       title={t("services_digitalServices") || "Digital Services"}
@@ -74,13 +129,9 @@ export default function DigitalServicesHomeScreen() {
             tintColor={T.accent}
           />
         }
-        contentContainerStyle={{ paddingBottom: 28 }}
+        contentContainerStyle={{ paddingBottom: 36 }}
+        testID="digital-fiverr-home"
       >
-        <Text style={styles.banner}>
-          {t("services_checkoutDisabledBanner") ||
-            "Browsing and listing are available. Paid checkout stays disabled until Apple App Store and Google Play payment requirements are verified."}
-        </Text>
-
         <View style={styles.searchRow}>
           <Feather name="search" size={16} color={T.muted} />
           <TextInput
@@ -113,46 +164,38 @@ export default function DigitalServicesHomeScreen() {
         {error ? <Text style={styles.error}>{error}</Text> : null}
 
         {mine.length > 0 ? (
-          <View style={{ marginBottom: 16 }} testID="digital-my-gigs">
-            <Text style={styles.sectionHead}>
-              {t("services_myDigitalGigs") || "My gigs"}
-            </Text>
-            {mine.map((item) => (
-              <Pressable
-                key={`mine-${item.id}`}
-                style={styles.card}
-                onPress={() => router.push(`/services/digital/${item.id}` as any)}
-                testID={`digital-mine-${item.id}`}
-              >
-                {item.coverImage ? (
-                  <Image source={{ uri: item.coverImage }} style={styles.cover} />
-                ) : (
-                  <View style={[styles.cover, styles.coverPlaceholder]}>
-                    <Feather name="image" size={22} color={T.muted} />
-                  </View>
-                )}
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.cat} numberOfLines={1}>
-                    {item.status === "draft"
-                      ? t("services_draftBadge") || "Draft"
-                      : item.category || t("services_digitalServices") || "Digital"}
-                  </Text>
-                  <Text style={styles.title} numberOfLines={2}>
+          <View style={{ marginBottom: 18 }} testID="digital-my-gigs">
+            <Text style={styles.sectionHead}>{t("services_myDigitalGigs") || "My gigs"}</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hPad}>
+              {mine.map((item) => (
+                <Pressable
+                  key={`mine-${item.id}`}
+                  style={styles.mineChip}
+                  onPress={() => router.push(`/services/digital/${item.id}` as any)}
+                  testID={`digital-mine-${item.id}`}
+                >
+                  {item.coverImage ? (
+                    <Image source={{ uri: item.coverImage }} style={styles.mineCover} />
+                  ) : (
+                    <View style={[styles.mineCover, styles.gigCoverFallback]}>
+                      <Feather name="image" size={16} color={T.muted} />
+                    </View>
+                  )}
+                  <Text style={styles.mineTitle} numberOfLines={2}>
                     {item.title}
                   </Text>
-                </View>
-              </Pressable>
-            ))}
+                </Pressable>
+              ))}
+            </ScrollView>
           </View>
         ) : null}
 
         <Text style={styles.sectionHead}>
-          {t("services_digitalMarketplace") || "Freelance marketplace"}
+          {t("services_exploreTrends") || "Inspired by latest freelance trends"}
         </Text>
-
         {loading ? (
-          <ActivityIndicator color={T.accent} style={{ marginTop: 28 }} />
-        ) : listings.length === 0 ? (
+          <ActivityIndicator color={T.accent} style={{ marginVertical: 20 }} />
+        ) : trending.length === 0 ? (
           <View style={styles.empty}>
             <Feather name="zap" size={26} color={T.muted} />
             <Text style={styles.emptyTitle}>
@@ -160,53 +203,105 @@ export default function DigitalServicesHomeScreen() {
             </Text>
           </View>
         ) : (
-          listings.map((item) => (
-            <Pressable
-              key={item.id}
-              style={styles.card}
-              onPress={() => router.push(`/services/digital/${item.id}` as any)}
-              testID={`digital-listing-${item.id}`}
-            >
-              {item.coverImage ? (
-                <Image source={{ uri: item.coverImage }} style={styles.cover} />
-              ) : (
-                <View style={[styles.cover, styles.coverPlaceholder]}>
-                  <Feather name="image" size={22} color={T.muted} />
-                </View>
-              )}
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.cat} numberOfLines={1}>
-                  {item.category || t("services_digitalServices") || "Digital"}
-                </Text>
-                <Text style={styles.title} numberOfLines={2}>
-                  {item.title}
-                </Text>
-                {item.description ? (
-                  <Text style={styles.desc} numberOfLines={2}>
-                    {item.description}
-                  </Text>
-                ) : null}
-              </View>
-            </Pressable>
-          ))
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.hPad}
+            style={{ marginBottom: 20 }}
+          >
+            {trending.map((item) => (
+              <GigCarouselCard
+                key={item.id}
+                item={item}
+                onPress={() => router.push(`/services/digital/${item.id}` as any)}
+              />
+            ))}
+          </ScrollView>
         )}
+
+        {DIGITAL_EXPLORE_GROUPS.map((group) => {
+          const cats = digitalCategoriesForGroup(group);
+          if (!cats.length) return null;
+          return (
+            <View key={group.id} style={{ marginBottom: 18 }} testID={`digital-group-${group.id}`}>
+              <Text style={styles.sectionHead}>{t(group.titleKey) || group.titleFallback}</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hPad}>
+                {cats.map((cat) => {
+                  const featherName = (SERVICES_FEATHER_GLYPH[cat.glyph] || "zap") as IconName;
+                  const bundled = servicesCategoryImage(cat.photoSlug);
+                  return (
+                    <Pressable
+                      key={cat.slug}
+                      style={[styles.exploreTile, { backgroundColor: digitalTileWash(cat.color) }]}
+                      onPress={() => {
+                        setQ(cat.slug.replace(/-/g, " "));
+                      }}
+                      testID={`digital-explore-${cat.slug}`}
+                    >
+                      {bundled ? (
+                        <Image source={bundled} style={styles.exploreImg} resizeMode="cover" />
+                      ) : (
+                        <View style={[styles.exploreImg, { alignItems: "center", justifyContent: "center" }]}>
+                          <Feather name={featherName} size={28} color={cat.color} />
+                        </View>
+                      )}
+                      <Text style={styles.exploreLabel} numberOfLines={2}>
+                        {t(cat.labelKey) || cat.slug}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          );
+        })}
+
+        <View style={styles.rowBetween}>
+          <Text style={[styles.sectionHead, { marginBottom: 0 }]}>
+            {t("services_digitalMarketplace") || "Freelance marketplace"}
+          </Text>
+          <Text style={styles.seeAll}>{t("services_seeAll") || "See all"}</Text>
+        </View>
+
+        {!loading &&
+          listings.map((item) => {
+            const from = formatDigitalStartingPrice(item);
+            return (
+              <Pressable
+                key={item.id}
+                style={styles.listCard}
+                onPress={() => router.push(`/services/digital/${item.id}` as any)}
+                testID={`digital-listing-${item.id}`}
+              >
+                {item.coverImage ? (
+                  <Image source={{ uri: item.coverImage }} style={styles.listCover} />
+                ) : (
+                  <View style={[styles.listCover, styles.gigCoverFallback]}>
+                    <Feather name="image" size={22} color={T.muted} />
+                  </View>
+                )}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.cat} numberOfLines={1}>
+                    {item.category || t("services_digitalServices") || "Digital"}
+                  </Text>
+                  <Text style={styles.listTitle} numberOfLines={2}>
+                    {item.title}
+                  </Text>
+                  {from ? (
+                    <Text style={styles.gigPrice}>
+                      {t("services_fromPrice") || "From"} {from}
+                    </Text>
+                  ) : null}
+                </View>
+              </Pressable>
+            );
+          })}
       </ScrollView>
     </ServicesShell>
   );
 }
 
 const styles = StyleSheet.create({
-  banner: {
-    backgroundColor: "rgba(245, 158, 11, 0.12)",
-    borderColor: "rgba(245, 158, 11, 0.35)",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
-    padding: 12,
-    color: T.ink,
-    fontSize: 12,
-    lineHeight: 17,
-    marginBottom: 12,
-  },
   searchRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -227,6 +322,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   link: { color: T.accent, fontWeight: "700", fontSize: 12 },
+  seeAll: { color: T.accent, fontWeight: "700", fontSize: 12 },
   cta: {
     backgroundColor: T.accent,
     borderRadius: 999,
@@ -243,15 +339,62 @@ const styles = StyleSheet.create({
     borderStyle: "dashed",
     borderColor: T.line,
     gap: 8,
+    marginBottom: 16,
   },
   emptyTitle: { color: T.muted, fontSize: 13, textAlign: "center" },
   sectionHead: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: "800",
     color: T.ink,
-    marginBottom: 10,
+    marginBottom: 12,
+    letterSpacing: -0.2,
   },
-  card: {
+  hPad: { paddingRight: 8, gap: 12 },
+  gigCard: {
+    width: 168,
+    borderRadius: 14,
+    backgroundColor: T.white,
+    overflow: "hidden",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    marginRight: 4,
+  },
+  gigCover: { width: "100%", height: 118, backgroundColor: T.blushSoft },
+  gigCoverFallback: { alignItems: "center", justifyContent: "center" },
+  gigBody: { padding: 10, gap: 4 },
+  gigSeller: { fontSize: 11, color: T.muted, fontWeight: "600" },
+  gigTitle: { fontSize: 13, fontWeight: "800", color: T.ink, minHeight: 34 },
+  gigPrice: { marginTop: 2, fontSize: 12, fontWeight: "800", color: T.green },
+  gigPriceMuted: { marginTop: 2, fontSize: 11, color: T.muted },
+  exploreTile: {
+    width: 132,
+    borderRadius: 16,
+    overflow: "hidden",
+    marginRight: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+  },
+  exploreImg: { width: "100%", height: 96, backgroundColor: T.white },
+  exploreLabel: {
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    fontSize: 12,
+    fontWeight: "800",
+    color: T.ink,
+    minHeight: 44,
+  },
+  mineChip: {
+    width: 120,
+    marginRight: 4,
+    borderRadius: 12,
+    backgroundColor: T.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    overflow: "hidden",
+  },
+  mineCover: { width: "100%", height: 64, backgroundColor: T.blushSoft },
+  mineTitle: { padding: 8, fontSize: 11, fontWeight: "700", color: T.ink, minHeight: 40 },
+  listCard: {
     flexDirection: "row",
     gap: 12,
     backgroundColor: T.white,
@@ -260,9 +403,9 @@ const styles = StyleSheet.create({
     borderColor: T.line,
     padding: 12,
     marginBottom: 10,
+    marginTop: 10,
   },
-  cover: { width: 72, height: 72, borderRadius: 12, backgroundColor: T.blushSoft },
-  coverPlaceholder: { alignItems: "center", justifyContent: "center" },
+  listCover: { width: 72, height: 72, borderRadius: 12, backgroundColor: T.blushSoft },
   cat: {
     fontSize: 10,
     fontWeight: "700",
@@ -270,6 +413,5 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
     letterSpacing: 0.4,
   },
-  title: { marginTop: 2, fontSize: 15, fontWeight: "800", color: T.ink },
-  desc: { marginTop: 4, fontSize: 12, color: T.muted, lineHeight: 16 },
+  listTitle: { marginTop: 2, fontSize: 15, fontWeight: "800", color: T.ink },
 });

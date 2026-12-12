@@ -222,12 +222,24 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
   try {
     const pat = q ? `%${q.replace(/[%_\\]/g, "\\$&")}%` : null;
     const rows = rowsOf(await db.execute(sql`
-      SELECT l.*, u.name AS seller_name
+      SELECT l.*, u.name AS seller_name,
+        (
+          SELECT MIN(p.price_cents)
+          FROM digital_service_packages p
+          WHERE p.listing_id = l.id
+        ) AS starting_price_cents,
+        (
+          SELECT p.currency
+          FROM digital_service_packages p
+          WHERE p.listing_id = l.id
+          ORDER BY p.price_cents ASC
+          LIMIT 1
+        ) AS starting_currency
       FROM digital_service_listings l
       LEFT JOIN users u ON u.id = l.seller_id
       WHERE
         ${mine ? sql`l.seller_id = ${req.userId!}` : sql`l.status = 'published'`}
-        ${pat ? sql`AND (l.title ILIKE ${pat} OR COALESCE(l.description, '') ILIKE ${pat})` : sql``}
+        ${pat ? sql`AND (l.title ILIKE ${pat} OR COALESCE(l.description, '') ILIKE ${pat} OR COALESCE(l.category, '') ILIKE ${pat})` : sql``}
         ${Number.isFinite(sellerId) && sellerId > 0 ? sql`AND l.seller_id = ${sellerId}` : sql``}
       ORDER BY l.updated_at DESC
       LIMIT ${limit}
@@ -249,6 +261,9 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
         status: l.status,
         checkoutEnabled: false,
         updatedAt: l.updated_at,
+        startingPriceCents:
+          l.starting_price_cents != null ? Number(l.starting_price_cents) : null,
+        startingCurrency: l.starting_currency || "USD",
       })),
     });
   } catch (err) {

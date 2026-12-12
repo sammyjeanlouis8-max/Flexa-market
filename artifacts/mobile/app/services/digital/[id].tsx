@@ -1,7 +1,9 @@
+import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -9,6 +11,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -21,15 +24,19 @@ import {
 } from "@/lib/digitalServicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
+const TIER_ORDER = ["basic", "standard", "premium"];
+
 export default function DigitalServiceDetailScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ id?: string }>();
   const id = Number(params.id);
 
   const [listing, setListing] = useState<DigitalListing | null>(null);
   const [packages, setPackages] = useState<DigitalPackage[]>([]);
+  const [selectedPkgId, setSelectedPkgId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +51,15 @@ export default function DigitalServiceDetailScreen() {
     try {
       const data = await fetchDigitalListing(id, { token });
       setListing(data.listing);
-      setPackages(data.packages);
+      const sorted = [...data.packages].sort(
+        (a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier),
+      );
+      setPackages(sorted);
+      setSelectedPkgId((prev) => {
+        if (prev && sorted.some((p) => p.id === prev)) return prev;
+        const mid = sorted.find((p) => p.tier === "standard") || sorted[0];
+        return mid?.id ?? null;
+      });
     } catch (e: any) {
       setError(e?.message || "Not found");
       setListing(null);
@@ -57,93 +72,227 @@ export default function DigitalServiceDetailScreen() {
     void load().finally(() => setLoading(false));
   }, [load]);
 
+  const selected = useMemo(
+    () => packages.find((p) => p.id === selectedPkgId) || null,
+    [packages, selectedPkgId],
+  );
+
+  const isOwner =
+    !!token &&
+    !!listing &&
+    user?.id != null &&
+    Number(listing.sellerId) === Number(user.id);
+
+  function onOrder() {
+    if (!token) {
+      router.push("/auth/login" as any);
+      return;
+    }
+    Alert.alert(
+      t("services_orderNow") || "Order now",
+      t("services_checkoutDisabledBanner") ||
+        "Checkout is disabled until App Store and Google Play payment requirements are verified.",
+    );
+  }
+
+  function onChat() {
+    if (!token) {
+      router.push("/auth/login" as any);
+      return;
+    }
+    if (listing?.sellerId) {
+      router.push(`/shop/${listing.sellerId}` as any);
+      return;
+    }
+    Alert.alert(
+      t("services_chatSeller") || "Chat",
+      t("services_sellerProfileUnavailable") || "Seller profile is unavailable.",
+    );
+  }
+
+  const features = Array.isArray(selected?.features) ? selected!.features! : [];
+
   return (
     <ServicesShell title={t("services_digitalServices") || "Digital Services"} scroll={false}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 28 }} testID="digital-service-detail">
-        <Pressable testID="auto-id-47deb448" onPress={() => router.push("/services/digital" as any)} style={{ marginBottom: 12 }}>
-          <Text style={styles.back}>← {t("services_digitalServices") || "Digital Services"}</Text>
-        </Pressable>
+      <View style={{ flex: 1 }} testID="digital-service-detail">
+        <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
+          <Pressable
+            testID="auto-id-47deb448"
+            onPress={() => router.push("/services/digital" as any)}
+            style={{ marginBottom: 12 }}
+          >
+            <Text style={styles.back}>← {t("services_digitalServices") || "Digital Services"}</Text>
+          </Pressable>
 
-        {loading ? (
-          <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
-        ) : error || !listing ? (
-          <Text style={styles.error}>{error || "Not found"}</Text>
-        ) : (
-          <>
-            {listing.coverImage ? (
-              <Image source={{ uri: listing.coverImage }} style={styles.hero} />
-            ) : null}
-            <Text style={styles.cat}>{listing.category || "Digital"}</Text>
-            <Text style={styles.title}>{listing.title}</Text>
-            {listing.sellerName ? (
-              <Text style={styles.seller}>{listing.sellerName}</Text>
-            ) : null}
-            <Text style={styles.body}>
-              {listing.description ||
-                t("services_noDescription") ||
-                "No description provided."}
-            </Text>
+          {loading ? (
+            <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
+          ) : error || !listing ? (
+            <Text style={styles.error}>{error || "Not found"}</Text>
+          ) : (
+            <>
+              {listing.coverImage ? (
+                <Image source={{ uri: listing.coverImage }} style={styles.hero} />
+              ) : (
+                <View style={[styles.hero, styles.heroFallback]}>
+                  <Feather name="zap" size={36} color={T.green} />
+                </View>
+              )}
 
-            <Text style={styles.section}>{t("services_packages") || "Packages"}</Text>
-            {!packages.length ? (
-              <Text style={styles.muted}>No packages yet.</Text>
-            ) : (
-              packages.map((pkg) => (
-                <View key={pkg.id} style={styles.pkg}>
-                  <View style={styles.pkgHead}>
-                    <Text style={styles.pkgTitle}>
-                      {pkg.tier}: {pkg.title}
-                    </Text>
-                    <Text style={styles.pkgPrice}>{formatDigitalPackagePrice(pkg)}</Text>
+              <View style={styles.sellerRow}>
+                {listing.sellerAvatar ? (
+                  <Image source={{ uri: listing.sellerAvatar }} style={styles.avatar} />
+                ) : (
+                  <View style={[styles.avatar, styles.avatarFallback]}>
+                    <Feather name="user" size={16} color={T.green} />
                   </View>
-                  {pkg.description ? <Text style={styles.muted}>{pkg.description}</Text> : null}
-                  <Text style={styles.meta}>
-                    {pkg.delivery_days ?? "—"} days · {pkg.revisions ?? "—"} revisions
+                )}
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.sellerName}>
+                    {listing.sellerName || t("services_digitalServices") || "Seller"}
+                  </Text>
+                  <Text style={styles.sellerMeta}>
+                    {listing.category || t("services_digitalServices") || "Digital"}
                   </Text>
                 </View>
-              ))
-            )}
+              </View>
 
-            {token &&
-            listing.status === "draft" &&
-            user?.id != null &&
-            Number(listing.sellerId) === Number(user.id) ? (
+              <Text style={styles.title}>{listing.title}</Text>
+              <Text style={styles.body}>
+                {listing.description ||
+                  t("services_noDescription") ||
+                  "No description provided."}
+              </Text>
+
+              {packages.length > 0 ? (
+                <>
+                  <Text style={styles.section}>{t("services_packages") || "Packages"}</Text>
+                  <View style={styles.tierRow} testID="digital-package-tiers">
+                    {packages.map((pkg) => {
+                      const active = pkg.id === selectedPkgId;
+                      return (
+                        <Pressable
+                          key={pkg.id}
+                          style={[styles.tierChip, active && styles.tierChipOn]}
+                          onPress={() => setSelectedPkgId(pkg.id)}
+                          testID={`digital-pkg-${pkg.tier}`}
+                        >
+                          <Text style={[styles.tierPrice, active && styles.tierPriceOn]}>
+                            {formatDigitalPackagePrice(pkg)}
+                          </Text>
+                          <Text style={[styles.tierLabel, active && styles.tierLabelOn]}>
+                            {pkg.tier}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
+                  {selected ? (
+                    <View style={styles.pkgCard}>
+                      <Text style={styles.pkgTitle}>{selected.title}</Text>
+                      {selected.description ? (
+                        <Text style={styles.muted}>{selected.description}</Text>
+                      ) : null}
+                      <View style={styles.metaRow}>
+                        <Text style={styles.meta}>
+                          {selected.delivery_days ?? "—"}{" "}
+                          {t("services_deliveryDays") || "delivery days"}
+                        </Text>
+                        <Text style={styles.meta}>
+                          {selected.revisions == null || Number(selected.revisions) < 0
+                            ? t("services_unlimitedRevisions") || "Unlimited revisions"
+                            : `${selected.revisions} ${t("services_revisions") || "revisions"}`}
+                        </Text>
+                      </View>
+                      {features.length > 0 ? (
+                        <View style={{ marginTop: 10, gap: 6 }}>
+                          {features.map((f, i) => (
+                            <View key={`${f}-${i}`} style={styles.featureRow}>
+                              <Feather name="check" size={14} color={T.green} />
+                              <Text style={styles.featureText}>{f}</Text>
+                            </View>
+                          ))}
+                        </View>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <Text style={styles.section}>{t("services_packages") || "Packages"}</Text>
+                  <Text style={styles.muted}>{t("services_noPackagesYet") || "No packages yet."}</Text>
+                </>
+              )}
+
+              {isOwner && listing.status === "draft" ? (
+                <Pressable
+                  testID="digital-publish-gig"
+                  style={[styles.publishBtn, publishing && { opacity: 0.6 }]}
+                  disabled={publishing}
+                  onPress={async () => {
+                    setPublishing(true);
+                    setError(null);
+                    try {
+                      await updateDigitalListing(id, { status: "published" }, { token });
+                      await load();
+                    } catch (e: any) {
+                      setError(e?.message || "Could not publish");
+                    } finally {
+                      setPublishing(false);
+                    }
+                  }}
+                >
+                  {publishing ? (
+                    <ActivityIndicator color={T.white} />
+                  ) : (
+                    <Text style={styles.publishText}>
+                      {t("services_publishGigCta") || "Publish gig"}
+                    </Text>
+                  )}
+                </Pressable>
+              ) : null}
+
+              <View style={styles.banner}>
+                <Text style={styles.bannerText}>
+                  {t("services_checkoutDisabledBanner") ||
+                    "Checkout is disabled until App Store and Google Play payment requirements are verified."}
+                </Text>
+              </View>
+            </>
+          )}
+        </ScrollView>
+
+        {!loading && listing ? (
+          <>
+            <View style={[styles.orderBar, { paddingBottom: Math.max(12, insets.bottom) }]}>
               <Pressable
-                testID="digital-publish-gig"
-                style={[styles.publishBtn, publishing && { opacity: 0.6 }]}
-                disabled={publishing}
-                onPress={async () => {
-                  setPublishing(true);
-                  setError(null);
-                  try {
-                    await updateDigitalListing(id, { status: "published" }, { token });
-                    await load();
-                  } catch (e: any) {
-                    setError(e?.message || "Could not publish");
-                  } finally {
-                    setPublishing(false);
-                  }
-                }}
+                style={styles.orderBtn}
+                onPress={onOrder}
+                testID="digital-order-now"
               >
-                {publishing ? (
-                  <ActivityIndicator color={T.white} />
+                <Text style={styles.orderBtnText}>
+                  {t("services_orderNow") || "Order now"}
+                  {selected ? ` · ${formatDigitalPackagePrice(selected)}` : ""}
+                </Text>
+              </Pressable>
+            </View>
+            {!isOwner ? (
+              <Pressable
+                style={[styles.chatFab, { bottom: 72 + insets.bottom }]}
+                onPress={onChat}
+                testID="digital-chat-fab"
+              >
+                {listing.sellerAvatar ? (
+                  <Image source={{ uri: listing.sellerAvatar }} style={styles.chatAvatar} />
                 ) : (
-                  <Text style={styles.publishText}>
-                    {t("services_publishGigCta") || "Publish gig"}
-                  </Text>
+                  <Feather name="message-circle" size={22} color={T.white} />
                 )}
+                <Text style={styles.chatLabel}>{t("services_chatSeller") || "Chat"}</Text>
               </Pressable>
             ) : null}
-
-            <View style={styles.banner}>
-              <Text style={styles.bannerText}>
-                {t("services_checkoutDisabledBanner") ||
-                  "Checkout is disabled until App Store and Google Play payment requirements are verified."}
-              </Text>
-            </View>
           </>
-        )}
-      </ScrollView>
+        ) : null}
+      </View>
     </ServicesShell>
   );
 }
@@ -151,6 +300,55 @@ export default function DigitalServiceDetailScreen() {
 const styles = StyleSheet.create({
   back: { color: T.muted, fontSize: 13, fontWeight: "600" },
   error: { color: "#b91c1c", marginTop: 16, fontSize: 13 },
+  hero: {
+    width: "100%",
+    height: 200,
+    borderRadius: 16,
+    marginBottom: 14,
+    backgroundColor: T.blushSoft,
+  },
+  heroFallback: { alignItems: "center", justifyContent: "center" },
+  sellerRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 },
+  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: T.blushSoft },
+  avatarFallback: { alignItems: "center", justifyContent: "center" },
+  sellerName: { fontSize: 14, fontWeight: "800", color: T.ink },
+  sellerMeta: { fontSize: 12, color: T.muted, marginTop: 2 },
+  title: { fontSize: 22, fontWeight: "900", color: T.ink, letterSpacing: -0.3 },
+  body: { marginTop: 12, fontSize: 14, lineHeight: 21, color: T.ink },
+  section: { marginTop: 22, marginBottom: 10, fontSize: 14, fontWeight: "800", color: T.ink },
+  muted: { color: T.muted, fontSize: 13, lineHeight: 18 },
+  tierRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
+  tierChip: {
+    flex: 1,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    backgroundColor: T.white,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    alignItems: "center",
+  },
+  tierChipOn: {
+    borderColor: T.green,
+    backgroundColor: "rgba(15, 92, 58, 0.08)",
+  },
+  tierPrice: { fontSize: 14, fontWeight: "900", color: T.ink },
+  tierPriceOn: { color: T.green },
+  tierLabel: { marginTop: 4, fontSize: 11, fontWeight: "700", color: T.muted, textTransform: "capitalize" },
+  tierLabelOn: { color: T.green },
+  pkgCard: {
+    backgroundColor: T.white,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    padding: 14,
+    marginBottom: 10,
+  },
+  pkgTitle: { fontWeight: "800", color: T.ink, fontSize: 15, marginBottom: 6 },
+  metaRow: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 8 },
+  meta: { fontSize: 11, color: T.muted, fontWeight: "600" },
+  featureRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  featureText: { flex: 1, fontSize: 13, color: T.ink },
   publishBtn: {
     marginTop: 16,
     backgroundColor: T.accent,
@@ -159,44 +357,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   publishText: { color: T.white, fontWeight: "800", fontSize: 14 },
-  hero: {
-    width: "100%",
-    height: 180,
-    borderRadius: 16,
-    marginBottom: 14,
-    backgroundColor: T.blushSoft,
-  },
-  cat: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: T.muted,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-  },
-  title: { marginTop: 4, fontSize: 22, fontWeight: "900", color: T.ink, letterSpacing: -0.3 },
-  seller: { marginTop: 4, fontSize: 13, color: T.muted, fontWeight: "600" },
-  body: { marginTop: 12, fontSize: 14, lineHeight: 21, color: T.ink },
-  section: { marginTop: 22, marginBottom: 10, fontSize: 14, fontWeight: "800", color: T.ink },
-  muted: { color: T.muted, fontSize: 13, lineHeight: 18 },
-  pkg: {
-    backgroundColor: T.white,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-    padding: 14,
-    marginBottom: 10,
-  },
-  pkgHead: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    gap: 10,
-    alignItems: "flex-start",
-  },
-  pkgTitle: { flex: 1, fontWeight: "800", color: T.ink, textTransform: "capitalize" },
-  pkgPrice: { fontWeight: "700", color: T.ink, fontVariant: ["tabular-nums"] },
-  meta: { marginTop: 8, fontSize: 11, color: T.muted },
   banner: {
-    marginTop: 8,
+    marginTop: 12,
     backgroundColor: "rgba(245, 158, 11, 0.12)",
     borderColor: "rgba(245, 158, 11, 0.35)",
     borderWidth: StyleSheet.hairlineWidth,
@@ -204,4 +366,40 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   bannerText: { color: T.ink, fontSize: 12, lineHeight: 17 },
+  orderBar: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    backgroundColor: T.blushSoft,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: T.line,
+  },
+  orderBtn: {
+    backgroundColor: T.accent,
+    borderRadius: 14,
+    paddingVertical: 15,
+    alignItems: "center",
+  },
+  orderBtnText: { color: T.white, fontWeight: "900", fontSize: 15 },
+  chatFab: {
+    position: "absolute",
+    right: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: T.green,
+    borderRadius: 999,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    shadowColor: "#0A3D28",
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  chatAvatar: { width: 28, height: 28, borderRadius: 14 },
+  chatLabel: { color: T.white, fontWeight: "800", fontSize: 13 },
 });

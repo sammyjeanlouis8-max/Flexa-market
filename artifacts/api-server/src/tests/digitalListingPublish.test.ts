@@ -14,4 +14,9 @@ describe("digital listing create publish policy", () => {
   it("keeps public browse filtered to published while mine=1 returns owner rows", () => {
     expect(src).toMatch(/mine \? sql`l\.seller_id = \$\{req\.userId!\}` : sql`l\.status = 'published'`/);
   });
+
+  it("exposes starting package price on list for Fiverr-style cards", () => {
+    expect(src).toMatch(/starting_price_cents/);
+    expect(src).toMatch(/startingPriceCents/);
+  });
 });

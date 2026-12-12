@@ -13,16 +13,14 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { DigitalExploreSections } from "@/components/services/DigitalExploreSections";
 import { ServicesCategoryTile } from "@/components/services/ServicesCategoryTile";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import {
-  SERVICES_DIGITAL_CATEGORIES,
   SERVICES_HOME_CATEGORIES,
-  SERVICES_HOME_DIGITAL_CATEGORIES,
-  SERVICES_LOCAL_CATEGORIES,
   SERVICES_PRIMARY_CATEGORIES,
 } from "@/lib/servicesCategoriesCatalog";
 import { fetchServicesBusinesses, fetchServicesLaunch, type ServicesBusiness } from "@/lib/servicesApi";
@@ -184,41 +182,36 @@ export default function ServicesHubScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.sectionHead}>
-          <Text style={styles.sectionTitle}>
-            {mode === "digital"
-              ? t("services_popularDigitalServices") || "Popular Digital Services"
-              : t("services_popularLocalServices") || "Popular Local Services"}
-          </Text>
-          <Pressable
-            testID="auto-index-05211b7a"
-            onPress={() =>
-              router.push(
-                (mode === "digital" ? "/services/digital" : "/services/categories?domain=local") as any,
-              )
-            }
-          >
-            <Text style={styles.seeAll}>{t("services_seeAll") || "See all"}</Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.grid2}>
-          {(mode === "digital" ? SERVICES_HOME_DIGITAL_CATEGORIES : SERVICES_HOME_CATEGORIES).map((c) => (
-            <ServicesCategoryTile
-              key={c.slug}
-              href={
-                mode === "digital"
-                  ? `/services/digital?q=${encodeURIComponent(c.slug.replace(/-/g, " "))}`
-                  : c.href
-              }
-              labelKey={c.labelKey}
-              photoSlug={c.photoSlug}
-              glyph={c.glyph}
-              color={c.color}
-              testID={`services-cat-${c.slug}`}
-            />
-          ))}
-        </View>
+        {mode === "digital" ? (
+          <DigitalExploreSections testID="services-hub-digital-explore" />
+        ) : (
+          <>
+            <View style={styles.sectionHead}>
+              <Text style={styles.sectionTitle}>
+                {t("services_popularLocalServices") || "Popular Local Services"}
+              </Text>
+              <Pressable
+                testID="auto-index-05211b7a"
+                onPress={() => router.push("/services/categories?domain=local" as any)}
+              >
+                <Text style={styles.seeAll}>{t("services_seeAll") || "See all"}</Text>
+              </Pressable>
+            </View>
+            <View style={styles.grid2}>
+              {SERVICES_HOME_CATEGORIES.map((c) => (
+                <ServicesCategoryTile
+                  key={c.slug}
+                  href={c.href}
+                  labelKey={c.labelKey}
+                  photoSlug={c.photoSlug}
+                  glyph={c.glyph}
+                  color={c.color}
+                  testID={`services-cat-${c.slug}`}
+                />
+              ))}
+            </View>
+          </>
+        )}
 
         <Pressable
           style={styles.sellCta}

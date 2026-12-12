@@ -20,16 +20,8 @@ import {
   formatDigitalStartingPrice,
   type DigitalListing,
 } from "@/lib/digitalServicesApi";
-import { SERVICES_FEATHER_GLYPH } from "@/lib/servicesCategoriesCatalog";
-import { servicesCategoryImage } from "@/lib/servicesCategoryImages";
-import {
-  DIGITAL_EXPLORE_GROUPS,
-  digitalCategoriesForGroup,
-  digitalTileWash,
-} from "@/lib/servicesDigitalHomeGroups";
+import { DigitalExploreSections } from "@/components/services/DigitalExploreSections";
 import { servicesTheme as T } from "@/lib/servicesTheme";
-
-type IconName = React.ComponentProps<typeof Feather>["name"];
 
 function GigCarouselCard({
   item,
@@ -227,42 +219,7 @@ export default function DigitalServicesHomeScreen() {
           </ScrollView>
         )}
 
-        {DIGITAL_EXPLORE_GROUPS.map((group) => {
-          const cats = digitalCategoriesForGroup(group);
-          if (!cats.length) return null;
-          return (
-            <View key={group.id} style={{ marginBottom: 18 }} testID={`digital-group-${group.id}`}>
-              <Text style={styles.sectionHead}>{t(group.titleKey) || group.titleFallback}</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hPad}>
-                {cats.map((cat) => {
-                  const featherName = (SERVICES_FEATHER_GLYPH[cat.glyph] || "zap") as IconName;
-                  const bundled = servicesCategoryImage(cat.photoSlug);
-                  return (
-                    <Pressable
-                      key={cat.slug}
-                      style={[styles.exploreTile, { backgroundColor: digitalTileWash(cat.color) }]}
-                      onPress={() => {
-                        setQ(cat.slug.replace(/-/g, " "));
-                      }}
-                      testID={`digital-explore-${cat.slug}`}
-                    >
-                      {bundled ? (
-                        <Image source={bundled} style={styles.exploreImg} resizeMode="cover" />
-                      ) : (
-                        <View style={[styles.exploreImg, { alignItems: "center", justifyContent: "center" }]}>
-                          <Feather name={featherName} size={28} color={cat.color} />
-                        </View>
-                      )}
-                      <Text style={styles.exploreLabel} numberOfLines={2}>
-                        {t(cat.labelKey) || cat.slug}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            </View>
-          );
-        })}
+        <DigitalExploreSections testID="digital-fiverr-explore" />
 
         <View style={styles.rowBetween}>
           <Text style={[styles.sectionHead, { marginBottom: 0 }]}>
@@ -382,23 +339,6 @@ const styles = StyleSheet.create({
   gigRating: { marginTop: 2, fontSize: 11, fontWeight: "700", color: T.ink },
   gigPrice: { marginTop: 2, fontSize: 12, fontWeight: "800", color: T.green },
   gigPriceMuted: { marginTop: 2, fontSize: 11, color: T.muted },
-  exploreTile: {
-    width: 132,
-    borderRadius: 16,
-    overflow: "hidden",
-    marginRight: 4,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-  },
-  exploreImg: { width: "100%", height: 96, backgroundColor: T.white },
-  exploreLabel: {
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    fontSize: 12,
-    fontWeight: "800",
-    color: T.ink,
-    minHeight: 44,
-  },
   mineChip: {
     width: 120,
     marginRight: 4,

@@ -1,10 +1,13 @@
 import { Stack } from "expo-router";
+import { GigFavoritesProvider } from "@/components/services/GigFavorites";
 import { ServicesGate } from "@/components/services/ServicesGate";
 
 export default function ServicesLayout() {
   return (
     <ServicesGate>
-      <Stack screenOptions={{ headerShown: false }} />
+      <GigFavoritesProvider>
+        <Stack screenOptions={{ headerShown: false }} />
+      </GigFavoritesProvider>
     </ServicesGate>
   );
 }

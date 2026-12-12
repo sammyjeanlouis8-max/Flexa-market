@@ -12,6 +12,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { GigFavoriteButton } from "@/components/services/GigCard";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -36,13 +37,16 @@ function GigCarouselCard({
   const reviews = Number(item.reviewCount) || 0;
   return (
     <Pressable style={styles.gigCard} onPress={onPress} testID={`digital-trend-${item.id}`}>
-      {item.coverImage ? (
-        <Image source={{ uri: item.coverImage }} style={styles.gigCover} />
-      ) : (
-        <View style={[styles.gigCover, styles.gigCoverFallback]}>
-          <Feather name="zap" size={28} color={T.green} />
-        </View>
-      )}
+      <View style={styles.gigCoverWrap}>
+        {item.coverImage ? (
+          <Image source={{ uri: item.coverImage }} style={styles.gigCover} />
+        ) : (
+          <View style={[styles.gigCover, styles.gigCoverFallback]}>
+            <Feather name="zap" size={28} color={T.green} />
+          </View>
+        )}
+        <GigFavoriteButton id={item.id} />
+      </View>
       <View style={styles.gigBody}>
         <Text style={styles.gigSeller} numberOfLines={1}>
           {item.sellerName || t("services_digitalServices") || "Digital"}
@@ -262,13 +266,16 @@ export default function DigitalServicesHomeScreen() {
                 onPress={() => router.push(`/services/digital/${item.id}` as any)}
                 testID={`digital-listing-${item.id}`}
               >
-                {item.coverImage ? (
-                  <Image source={{ uri: item.coverImage }} style={styles.listCover} />
-                ) : (
-                  <View style={[styles.listCover, styles.gigCoverFallback]}>
-                    <Feather name="image" size={22} color={T.muted} />
-                  </View>
-                )}
+                <View style={styles.listCoverWrap}>
+                  {item.coverImage ? (
+                    <Image source={{ uri: item.coverImage }} style={styles.listCover} />
+                  ) : (
+                    <View style={[styles.listCover, styles.gigCoverFallback]}>
+                      <Feather name="image" size={22} color={T.muted} />
+                    </View>
+                  )}
+                  <GigFavoriteButton id={item.id} />
+                </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.cat} numberOfLines={1}>
                     {item.sellerLevel || item.category || t("services_digitalServices") || "Digital"}
@@ -353,6 +360,7 @@ const styles = StyleSheet.create({
     borderColor: T.line,
     marginRight: 4,
   },
+  gigCoverWrap: { position: "relative" },
   gigCover: { width: "100%", height: 118, backgroundColor: T.blushSoft },
   gigCoverFallback: { alignItems: "center", justifyContent: "center" },
   gigBody: { padding: 10, gap: 4 },
@@ -383,6 +391,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     marginTop: 10,
   },
+  listCoverWrap: { position: "relative" },
   listCover: { width: 72, height: 72, borderRadius: 12, backgroundColor: T.blushSoft },
   cat: {
     fontSize: 10,

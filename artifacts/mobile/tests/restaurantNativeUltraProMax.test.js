@@ -8,25 +8,45 @@ const test = require("node:test");
 const root = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-test("native restaurant home is Ultra Pro Max: hero, list card, cuisine rail, featured grid", () => {
+test("native restaurant home: search-first, no onboarding creation promo, responsive cards", () => {
   const hub = read("app/restaurant/index.tsx");
-  const hero = read("components/restaurant/RestaurantHeroBanner.tsx");
-  assert.match(hub, /RestaurantHeroBanner/);
-  assert.match(hub, /restaurant-onboarding-card/);
+  assert.doesNotMatch(hub, /restaurant-onboarding-card/);
+  assert.doesNotMatch(hub, /restaurant-start-listing/);
+  assert.doesNotMatch(hub, /RestaurantHeroBanner/);
   assert.match(hub, /RESTAURANT_HOME_CUISINES/);
   assert.match(hub, /RestaurantFeaturedCard/);
   assert.match(hub, /restaurant-featured-grid/);
-  assert.match(hero, /restaurant_exploreRestaurants|Explore Restaurants/);
+  assert.match(hub, /useWindowDimensions/);
+  assert.match(hub, /debouncedQuery/);
+  assert.match(hub, /setTimeout/);
+  assert.match(hub, /requestVersion/);
+  assert.match(hub, /AbortController/);
+  assert.match(hub, /fetchRestaurantLaunch/);
+  assert.match(hub, /showHeaderAdd=\{false\}/);
+  assert.match(hub, /restaurant-home-owner-link|restaurant\/owner/);
   assert.doesNotMatch(hub, /CATEGORY_CHIPS/);
+  // Open / featured should de-dupe when possible
+  assert.match(hub, /openIds/);
 });
 
-test("restaurant shell has brand header, Market exit, yellow Add CTA, bottom tabs", () => {
+test("restaurant shell: brand header, Market exit, profile tab, cart badge, no default add CTA", () => {
   const shell = read("components/restaurant/RestaurantShell.tsx");
   assert.match(shell, /restaurant-native-shell/);
   assert.match(shell, /restaurant-exit-to-market/);
-  assert.match(shell, /restaurant-add-cta/);
   assert.match(shell, /restaurant-bottom-nav/);
-  assert.match(shell, /FFCC00|T\.yellow/);
+  assert.match(shell, /key: "profile"|restaurant-tab-\$\{tab\.key\}/);
+  assert.match(shell, /restaurant-cart-badge/);
+  assert.match(shell, /showHeaderAdd = false/);
+  assert.match(shell, /RESTAURANT_COLORS\.primary/);
+  // Add CTA only when explicitly enabled
+  assert.match(shell, /restaurant-add-cta/);
+  assert.match(shell, /showHeaderAdd \?/);
+});
+
+test("restaurant creation remains on owner profile", () => {
+  const owner = read("app/restaurant/owner.tsx");
+  assert.match(owner, /restaurant-owner-add-restaurant/);
+  assert.match(owner, /\/restaurant\/add/);
 });
 
 test("home catalog cuisines match desktop slugs", () => {
@@ -51,6 +71,9 @@ test("restaurant Ultra Pro Max i18n keys exist in en/ht/fr/es", () => {
       "restaurant_listCardTitle",
       "restaurant_featured",
       "restaurant_cuisineHaitian",
+      "restaurant_tabProfile",
+      "restaurant_paymentCanceled",
+      "restaurant_deliveryFeeUnknown",
     ]) {
       assert.match(src, new RegExp(`${key}:`));
     }
@@ -67,4 +90,13 @@ test("discover accepts cuisine + openNow query and API sends cuisine", () => {
   assert.match(discover, /cuisine/);
   const api = read("lib/restaurantApi.ts");
   assert.match(api, /if \(params\.cuisine\) qs\.set\("cuisine"/);
+});
+
+test("featured card shows real rating/fee/prep when present and favorite heart", () => {
+  const card = read("components/restaurant/RestaurantFeaturedCard.tsx");
+  assert.match(card, /avgRating/);
+  assert.match(card, /estimatedPrepMinutes/);
+  assert.match(card, /deliveryFee/);
+  assert.match(card, /restaurant-favorite-/);
+  assert.match(card, /compact/);
 });

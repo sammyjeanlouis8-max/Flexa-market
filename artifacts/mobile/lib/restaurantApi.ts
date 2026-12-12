@@ -469,6 +469,30 @@ export async function fetchRestaurantOrders(
   return data.orders ?? [];
 }
 
+/** Customer-side order lookup for payment verification after Stripe / hosted checkout. */
+export async function fetchMyRestaurantOrder(
+  orderId: number,
+  opts: AuthOpts,
+): Promise<Order | null> {
+  const orders = await fetchRestaurantOrders({ mine: true }, opts);
+  return orders.find((o) => Number(o.id) === Number(orderId)) ?? null;
+}
+
+export function isRestaurantOrderPaid(
+  order: { paymentStatus?: string | null; status?: string | null } | null | undefined,
+): boolean {
+  if (!order) return false;
+  const pay = String(order.paymentStatus || "").toLowerCase();
+  if (pay === "paid") return true;
+  if (["requires_payment", "failed", "canceled", "expired", "processing"].includes(pay)) {
+    return false;
+  }
+  const status = String(order.status || "").toLowerCase();
+  if (status === "pending_payment") return false;
+  // Pay-later / cash paths may confirm without a Stripe paymentStatus.
+  return !pay && ["order_placed", "confirmed", "preparing", "ready", "completed"].includes(status);
+}
+
 export async function patchOrderStatus(
   orderId: number,
   status: string,

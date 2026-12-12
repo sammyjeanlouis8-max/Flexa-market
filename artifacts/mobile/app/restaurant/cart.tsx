@@ -24,9 +24,15 @@ export default function RestaurantCartScreen() {
   const { t } = useLanguage();
   const router = useRouter();
   const [cart, setCart] = useState<RestaurantCartState | null>(null);
+  const [cartLoading, setCartLoading] = useState(true);
 
   const reload = useCallback(async () => {
-    setCart(await getRestaurantCart());
+    setCartLoading(true);
+    try {
+      setCart(await getRestaurantCart());
+    } finally {
+      setCartLoading(false);
+    }
   }, []);
 
   useFocusEffect(
@@ -37,7 +43,7 @@ export default function RestaurantCartScreen() {
 
   const totals = cartTotals(cart);
   const lineCount = useMemo(
-    () => cart?.lines.reduce((n, l) => n + l.quantity, 0) ?? 0,
+    () => cart?.lines.filter((l) => l.mode === "order").reduce((n, l) => n + l.quantity, 0) ?? 0,
     [cart],
   );
 
@@ -45,9 +51,10 @@ export default function RestaurantCartScreen() {
     if (!cart) return;
     const line = cart.lines[lineIndex];
     if (!line) return;
+    const nextQty = Math.max(0, Math.floor(line.quantity + delta));
     const next = await upsertCartLine(
       { id: cart.restaurantId, name: cart.restaurantName },
-      { ...line, quantity: line.quantity + delta },
+      { ...line, quantity: nextQty },
     );
     setCart(next.lines.length ? next : null);
   }
@@ -79,8 +86,12 @@ export default function RestaurantCartScreen() {
           ) : null}
         </LinearGradient>
 
-        {!cart || cart.lines.length === 0 ? (
-          <View style={styles.emptyCard}>
+        {cartLoading ? (
+          <View style={styles.emptyCard} testID="restaurant-cart-loading">
+            <Text style={styles.emptyTitle}>{t("common_loading") || "Loading…"}</Text>
+          </View>
+        ) : !cart || cart.lines.length === 0 ? (
+          <View style={styles.emptyCard} testID="restaurant-cart-empty">
             <View style={styles.emptyIconTile}>
               <Feather name="shopping-cart" size={24} color={FOREST_DARK} />
             </View>

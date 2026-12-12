@@ -1,13 +1,14 @@
 /**
- * Flexa Restaurant immersive shell — Ultra Pro Max header + bottom nav.
+ * Flexa Restaurant immersive shell — green header + bottom nav.
  */
 import { Feather } from "@expo/vector-icons";
-import { usePathname, useRouter } from "expo-router";
-import React, { type ReactNode } from "react";
+import { useFocusEffect, usePathname, useRouter } from "expo-router";
+import React, { type ReactNode, useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "@/context/LanguageContext";
-import { restaurantTheme as T } from "@/lib/restaurantTheme";
+import { getRestaurantCart, orderableLines } from "@/lib/restaurantCart";
+import { RESTAURANT_COLORS, restaurantTheme as T } from "@/lib/restaurantTheme";
 
 type Tab = {
   key: string;
@@ -22,7 +23,7 @@ const TABS: Tab[] = [
   {
     key: "home",
     labelKey: "restaurant_tabHome",
-    fallback: "Home",
+    fallback: "Accueil",
     icon: "home",
     href: "/restaurant",
     match: (p) => p === "/restaurant" || p === "/restaurant/",
@@ -30,8 +31,8 @@ const TABS: Tab[] = [
   {
     key: "discover",
     labelKey: "restaurant_tabDiscover",
-    fallback: "Discover",
-    icon: "search",
+    fallback: "Explorer",
+    icon: "compass",
     href: "/restaurant/discover",
     match: (p) =>
       p.startsWith("/restaurant/discover")
@@ -42,7 +43,7 @@ const TABS: Tab[] = [
   {
     key: "cart",
     labelKey: "restaurant_tabCart",
-    fallback: "Cart",
+    fallback: "Panier",
     icon: "shopping-cart",
     href: "/restaurant/cart",
     match: (p) => p.startsWith("/restaurant/cart") || p.startsWith("/restaurant/checkout"),
@@ -50,7 +51,7 @@ const TABS: Tab[] = [
   {
     key: "orders",
     labelKey: "restaurant_tabOrders",
-    fallback: "Orders",
+    fallback: "Commandes",
     icon: "shopping-bag",
     href: "/restaurant/my-orders",
     match: (p) =>
@@ -58,12 +59,15 @@ const TABS: Tab[] = [
       || p.startsWith("/restaurant/my-reservations"),
   },
   {
-    key: "owner",
-    labelKey: "restaurant_tabOwner",
-    fallback: "Owner",
-    icon: "coffee",
+    key: "profile",
+    labelKey: "restaurant_tabProfile",
+    fallback: "Profil",
+    icon: "user",
     href: "/restaurant/owner",
-    match: (p) => p.startsWith("/restaurant/owner") || p.startsWith("/restaurant/add"),
+    match: (p) =>
+      p.startsWith("/restaurant/owner")
+      || p.startsWith("/restaurant/add")
+      || p.startsWith("/restaurant/account"),
   },
 ];
 
@@ -72,12 +76,13 @@ export function RestaurantShell({
   title,
   subtitle,
   scroll = true,
-  showHeaderAdd = true,
+  showHeaderAdd = false,
 }: {
   children: ReactNode;
   title?: string;
   subtitle?: string;
   scroll?: boolean;
+  /** Customer homepage must not promote restaurant creation. Owner profile owns that CTA. */
   showHeaderAdd?: boolean;
 }) {
   const insets = useSafeAreaInsets();
@@ -85,6 +90,20 @@ export function RestaurantShell({
   const pathname = usePathname();
   const { t } = useLanguage();
   const atHome = pathname === "/restaurant" || pathname === "/restaurant/";
+  const [cartCount, setCartCount] = useState(0);
+
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      void getRestaurantCart().then((cart) => {
+        if (!alive) return;
+        setCartCount(orderableLines(cart).reduce((n, l) => n + l.quantity, 0));
+      });
+      return () => {
+        alive = false;
+      };
+    }, []),
+  );
 
   const body = scroll ? (
     <ScrollView
@@ -141,7 +160,7 @@ export function RestaurantShell({
                 {t("restaurant_brand") || "Flexa Restaurant"}
               </Text>
               <Text style={styles.brandLine} numberOfLines={1}>
-                {t("restaurant_brandSubtitle") || "Order · Discover · List Your Restaurant"}
+                {t("restaurant_brandSubtitle") || "Order · Discover · Reserve"}
               </Text>
             </View>
           </Pressable>
@@ -186,7 +205,12 @@ export function RestaurantShell({
               accessibilityState={{ selected: on }}
             >
               <View style={[styles.tabIconWrap, on && styles.tabIconWrapOn]}>
-                <Feather name={tab.icon} size={17} color={on ? T.white : T.muted} />
+                <Feather name={tab.icon} size={22} color={on ? RESTAURANT_COLORS.primary : T.ink} />
+                {tab.key === "cart" && cartCount > 0 ? (
+                  <View style={styles.badge} testID="restaurant-cart-badge">
+                    <Text style={styles.badgeText}>{cartCount > 99 ? "99+" : String(cartCount)}</Text>
+                  </View>
+                ) : null}
               </View>
               <Text style={[styles.tabLabel, on && styles.tabLabelOn]} numberOfLines={1}>
                 {t(tab.labelKey) || tab.fallback}
@@ -200,9 +224,9 @@ export function RestaurantShell({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.mintSoft },
+  root: { flex: 1, backgroundColor: RESTAURANT_COLORS.softBackground },
   header: {
-    backgroundColor: T.forest,
+    backgroundColor: RESTAURANT_COLORS.primary,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "rgba(255,255,255,0.12)",
   },
@@ -241,6 +265,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 8,
+    minHeight: 44,
   },
   marketBtnText: { color: T.forest, fontSize: 11, fontWeight: "800" },
   addBtn: {
@@ -252,18 +277,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
     maxWidth: 130,
+    minHeight: 44,
   },
   addBtnText: { color: T.ink, fontSize: 11, fontWeight: "900" },
   body: { flex: 1 },
-  bodyContent: { padding: 14, paddingBottom: 28 },
+  bodyContent: { padding: 16, paddingBottom: 28 },
   pageHead: { marginBottom: 10 },
   pageTitle: { fontSize: 20, fontWeight: "900", color: T.ink },
   pageSub: { marginTop: 2, fontSize: 13, color: T.muted, fontWeight: "600" },
   bottomNav: {
     flexDirection: "row",
-    backgroundColor: T.white,
+    backgroundColor: RESTAURANT_COLORS.white,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: T.line,
+    borderTopColor: RESTAURANT_COLORS.border,
     paddingTop: 6,
     paddingHorizontal: 4,
   },
@@ -272,17 +298,31 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 2,
-    paddingVertical: 4,
+    paddingVertical: 6,
+    minHeight: 44,
   },
   tabOn: {},
   tabIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
   },
-  tabIconWrapOn: { backgroundColor: T.forest },
-  tabLabel: { color: T.muted, fontSize: 9, fontWeight: "700" },
-  tabLabelOn: { color: T.forest },
+  tabIconWrapOn: { backgroundColor: "rgba(0,88,59,0.12)" },
+  tabLabel: { color: T.ink, fontSize: 10, fontWeight: "700" },
+  tabLabelOn: { color: RESTAURANT_COLORS.primary },
+  badge: {
+    position: "absolute",
+    top: -2,
+    right: -4,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: RESTAURANT_COLORS.danger,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 3,
+  },
+  badgeText: { color: "#fff", fontSize: 9, fontWeight: "900" },
 });

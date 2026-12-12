@@ -84,6 +84,7 @@ export const WHOLESALE_EN: Record<string, string> = {
   wholesale_shortcutHowItWorks: "How it works",
   wholesale_shortcutDeals: "Deals",
   wholesale_searchPlaceholder: "Search wholesale products…",
+  wholesale_noSearchMatches: "No products match your search.",
   wholesale_filters: "Filters",
   wholesale_popularCategories: "Popular Wholesale Categories",
   wholesale_recommended: "Recommended Wholesale Products",

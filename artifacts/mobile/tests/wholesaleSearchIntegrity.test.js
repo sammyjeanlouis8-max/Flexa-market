@@ -34,6 +34,7 @@ test("wholesale search uses server filters and stable offset pagination", () => 
   assert.match(search, /AbortController/);
   assert.match(search, /page\.pagination\.offset \+ page\.pagination\.limit/);
   assert.match(search, /setRevision/);
+  assert.match(search, /wholesale_noSearchMatches/);
   assert.match(api, /minPrice\?: number/);
   assert.match(api, /inStockOnly/);
   assert.match(api, /qs\.set\("inStockOnly", "1"\)/);

@@ -13,6 +13,7 @@ import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleProductList } from "@/components/wholesale/WholesaleProductList";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import {
@@ -24,6 +25,7 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function WholesaleSearchScreen() {
   const { token, user } = useAuth();
+  const { t } = useLanguage();
   const { country: marketCountry } = useMarketplace();
   const browse = resolveStaffBrowseCountry({ user, marketCountry });
   const router = useRouter();
@@ -257,7 +259,7 @@ export default function WholesaleSearchScreen() {
             products={products}
             loading={loading}
             error={error}
-            empty="Aucun produit trouvé."
+            empty={t("wholesale_noSearchMatches") || "Aucun produit trouvé."}
             hasMore={hasMore}
             loadingMore={loadingMore}
             onLoadMore={() => {

@@ -84,6 +84,7 @@ export const WHOLESALE_HT: Record<string, string> = {
   wholesale_shortcutHowItWorks: "Kijan li mache",
   wholesale_shortcutDeals: "Bons Plan",
   wholesale_searchPlaceholder: "Chèche pwodwi angro…",
+  wholesale_noSearchMatches: "Pa gen pwodwi ki koresponn ak rechèch ou a.",
   wholesale_filters: "Filtè",
   wholesale_popularCategories: "Kategori Angro Popilè",
   wholesale_recommended: "Pwodwi Angro Rekòmande",

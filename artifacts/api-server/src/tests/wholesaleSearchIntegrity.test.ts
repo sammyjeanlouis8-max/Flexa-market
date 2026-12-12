@@ -6,6 +6,7 @@ import {
   priceForWholesaleQty,
   validateWholesaleQuantity,
 } from "../lib/wholesalePackaging";
+import { calculateWholesaleQuoteTotals } from "../lib/wholesalePricing";
 
 const read = (rel: string) => readFileSync(resolve(__dirname, rel), "utf8");
 
@@ -52,8 +53,11 @@ describe("wholesale search integrity — price tiers (group B)", () => {
   });
 
   it("keeps negotiated quotation unit prices unchanged", () => {
-    const negotiated = 7.5;
-    expect(negotiated).toBe(7.5);
+    const negotiated = calculateWholesaleQuoteTotals({
+      lines: [{ quantity: 20, unitPrice: 7.5, minOrderQty: 20 }],
+    });
+    expect(negotiated.lines[0]?.unitPrice).toBe(7.5);
+    expect(negotiated.subtotal).toBe(150);
     expect(priceForWholesaleQty(product, 20)).toBe(8);
   });
 });

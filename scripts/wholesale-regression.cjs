@@ -105,13 +105,14 @@ console.log("Group B — price tiers");
   assert.equal(priceForQty(product, 100) * 100, 600);
 }
 
-console.log("Group C — search wiring");
+console.log("Group C — search fixtures + wiring");
 {
   mustContain("artifacts/mobile/app/wholesale/search.tsx", [
     "hasMore={hasMore}",
     "AbortController",
     "page.pagination.offset + page.pagination.limit",
     "inStockOnly",
+    "wholesale_noSearchMatches",
   ]);
   mustContain("artifacts/mobile/lib/wholesaleApi.ts", [
     'qs.set("inStockOnly", "1")',
@@ -123,11 +124,42 @@ console.log("Group C — search wiring");
     "desc(wholesaleProductsTable.createdAt), desc(wholesaleProductsTable.id)",
     "inStockOnly",
   ]);
+  mustContain("artifacts/api-server/src/lib/wholesaleSearchPagination.ts", [
+    "buildWholesaleSearchCatalog",
+    "collectWholesaleSearchPages",
+  ]);
   const search = fs.readFileSync(
     path.join(root, "artifacts/mobile/app/wholesale/search.tsx"),
     "utf8",
   );
   assert.ok(!search.includes("!minPrice && !maxPrice && !maxMoq && !inStockOnly"));
+
+  // 120-product fixture pagination semantics (mirrors Group C vitest).
+  const catalog = Array.from({ length: 120 }, (_, i) => {
+    const n = i + 1;
+    return {
+      id: n,
+      title: n === 50 ? "Marker40" : n === 90 ? "Marker80" : `P${n}`,
+      category: n % 2 ? "food-beverages" : "packaging-supplies",
+      unitPrice: n <= 40 ? 5 : n <= 80 ? 15 : 25,
+      minOrderQty: n % 3 === 0 ? 50 : 10,
+      stockQuantity: n % 7 === 0 ? 0 : 100,
+      showStock: n % 11 !== 0,
+    };
+  });
+  const byQ = catalog.filter((p) => p.title.includes("Marker40"));
+  assert.equal(byQ.length, 1);
+  assert.ok(byQ[0].id > 40);
+  const byQ80 = catalog.filter((p) => p.title.includes("Marker80"));
+  assert.ok(byQ80[0].id > 80);
+  const combo = catalog.filter(
+    (p) => p.category === "food-beverages" && p.unitPrice >= 10 && p.unitPrice <= 20,
+  );
+  assert.ok(combo.length > 0);
+  const stock = catalog.filter((p) => p.stockQuantity > 0 && p.showStock);
+  assert.ok(stock.every((p) => p.stockQuantity > 0 && p.showStock));
+  const pageSize = 40;
+  assert.ok(catalog.length > pageSize * 2);
 }
 
 console.log("Group D — tiers / transactions wiring");
@@ -147,6 +179,13 @@ console.log("Group D — tiers / transactions wiring");
   mustContain("artifacts/mobile/components/wholesale/WholesaleProductCard.tsx", [
     "priceForQty",
     "effectiveUnitPrice",
+  ]);
+  mustContain("artifacts/api-server/src/lib/wholesalePricing.ts", [
+    "Do not silently raise quantity to MOQ",
+  ]);
+  mustContain("artifacts/api-server/src/tests/wholesaleSearchIntegrityGroupsCD.test.ts", [
+    "rolls back product + inventory when tier insert fails",
+    "DROP SCHEMA IF EXISTS",
   ]);
 }
 

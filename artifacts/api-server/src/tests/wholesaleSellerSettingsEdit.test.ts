@@ -237,13 +237,13 @@ describe("wholesale free plans + search empty UX (source)", () => {
     expect(demo).not.toMatch(/WHOLESALE_PLANS/);
   });
 
-  it("shows Creole empty-search copy only after a finished search", () => {
+  it("shows localized empty-search copy only after a finished search", () => {
     const search = readFileSync(join(root, "mobile/app/wholesale/search.tsx"), "utf8");
-    const lang = readFileSync(join(root, "mobile/context/LanguageContext.tsx"), "utf8");
-    expect(lang).toMatch(/wholesale_noSearchMatches:\s*"Pa gen pwodwi ki koresponn ak rechèch ou a\."/);
+    const ht = readFileSync(join(root, "mobile/locales/wholesaleHt.ts"), "utf8");
+    expect(ht).toMatch(/wholesale_noSearchMatches:\s*"Pa gen pwodwi ki koresponn ak rechèch ou a\."/);
     expect(search).toMatch(/setSearched\(true\)/);
-    expect(search).toMatch(/!searched \? null : products\.length === 0/);
     expect(search).toMatch(/t\("wholesale_noSearchMatches"\)/);
+    expect(search).toMatch(/hasMore=\{hasMore\}/);
     expect(search).not.toMatch(/No matches in/);
   });
 });

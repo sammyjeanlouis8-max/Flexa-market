@@ -168,7 +168,10 @@ export function SellerIdentityForm({ module }: Props) {
     };
   }, [countryOfResidence, lang]);
 
-  const alreadyVerified = identityStatus === "verified" || !!badges?.identityVerified;
+  // Any prior Flexa identity (restaurant, Market KYC, seller profile, etc.)
+  // unlocks Services — no second ID/selfie pass.
+  const alreadyVerified =
+    identityStatus === "verified" || !!badges?.identityVerified || canReuseKyc;
 
   const clientMissing = useMemo(() => {
     if (alreadyVerified) return [] as string[];
@@ -315,12 +318,25 @@ export function SellerIdentityForm({ module }: Props) {
     <div className="space-y-6">
       <SellerVerificationBadges badges={badges} />
 
-      {identityStatus && (
+      {alreadyVerified && (
+        <p
+          className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900"
+          data-testid="seller-verification-already-verified"
+        >
+          {t("sellerVerification.alreadyVerified", {
+            defaultValue:
+              "Your Flexa identity is already verified (including restaurant). No new ID or selfie is required for digital Services.",
+          })}
+        </p>
+      )}
+
+      {identityStatus && !alreadyVerified && (
         <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
           {t("sellerVerification.identityStatus", { defaultValue: "Identity status" })}: <strong>{identityStatus}</strong>
         </p>
       )}
 
+      {!alreadyVerified && (
       <section className="space-y-3">
         <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
           {t("sellerVerification.requiredSection", { defaultValue: "Required identity information" })}
@@ -487,6 +503,7 @@ export function SellerIdentityForm({ module }: Props) {
           </span>
         </label>
       </section>
+      )}
 
       <section className="space-y-3 rounded-2xl border border-dashed border-amber-300 bg-amber-50/40 p-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -589,6 +606,7 @@ export function SellerIdentityForm({ module }: Props) {
       {error && <p className="text-sm text-destructive">{error}</p>}
       {doneMsg && <p className="text-sm font-semibold text-emerald-800">{doneMsg}</p>}
 
+      {!alreadyVerified && (
       <button
         type="button"
         disabled={!canSubmit}
@@ -599,6 +617,7 @@ export function SellerIdentityForm({ module }: Props) {
           ? t("common.loading", { defaultValue: "Loading…" })
           : t("sellerVerification.submit", { defaultValue: "Submit" })}
       </button>
+      )}
     </div>
   );
 }

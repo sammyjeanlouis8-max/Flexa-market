@@ -26,6 +26,18 @@ test("services verification never asks for warehouse address", () => {
   );
 });
 
+test("restaurant-verified identity skips Services ID and selfie form", () => {
+  const native = read("components/seller/SellerNativeVerification.tsx");
+  assert.match(native, /badges\?\.identityVerified \|\| canReuse \|\| profileVerified/);
+  assert.match(native, /seller-verification-already-verified/);
+  assert.match(native, /including restaurant/);
+
+  const onboarding = read("app/services/onboarding.tsx");
+  assert.match(onboarding, /priorIdentityReused/);
+  assert.match(onboarding, /identityAlreadyOk/);
+  assert.match(onboarding, /\/services\/center\?businessId=/);
+});
+
 test("businessAddressLabelForModule keeps warehouse wording only for wholesale", () => {
   // Mirror exported switch for lock-in without TS transpile.
   function businessAddressLabelForModule(module) {

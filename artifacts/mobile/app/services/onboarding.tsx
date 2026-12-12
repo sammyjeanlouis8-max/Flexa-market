@@ -370,7 +370,16 @@ export default function ServicesOnboardingScreen() {
       ).catch(() => undefined);
 
       await AsyncStorage.removeItem(DRAFT_KEY).catch(() => undefined);
-      router.replace("/services/verification" as any);
+      // Restaurant / Market / any prior Flexa identity already unlocks Services.
+      const identityAlreadyOk =
+        created.identityStatus === "verified" ||
+        !!created.identityVerifiedBadge ||
+        !!(created as { priorIdentityReused?: boolean }).priorIdentityReused;
+      if (identityAlreadyOk) {
+        router.replace(`/services/center?businessId=${created.id}` as any);
+      } else {
+        router.replace("/services/verification" as any);
+      }
     } catch (e: any) {
       setError(e?.message || t("services_onboardingFailed"));
     } finally {

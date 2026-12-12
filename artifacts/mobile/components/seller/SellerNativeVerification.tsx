@@ -132,8 +132,10 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
         const canReuse = !!(data.marketKyc?.canReuse || data.priorIdentity?.canReuse);
         setCanReuseKyc(canReuse);
         setReuseMarketKyc(canReuse);
-        const identityOk = !!(data.badges?.identityVerified || canReuse);
-        setAlreadyVerified(identityOk && !!data.profile && (data.profile as any).identityStatus === "verified");
+        // Restaurant / Market / any-module identity already unlocks Services.
+        // Do not require a local seller profile before skipping ID + selfie.
+        const profileVerified = (data.profile as any)?.identityStatus === "verified";
+        setAlreadyVerified(!!(data.badges?.identityVerified || canReuse || profileVerified));
         setPhoneVerified(!!data.account.phoneVerified);
         setEmailVerified(!!data.account.emailVerified);
         setPhone(data.account.phone || user?.phone || "");
@@ -333,7 +335,7 @@ export function SellerNativeVerification({ module }: { module: SellerVerificatio
             {alreadyVerified && (
               <View style={styles.okBox} testID="seller-verification-already-verified">
                 <Text style={styles.ok}>
-                  Your Flexa identity is already verified. No new ID or selfie is required.
+                  Your Flexa identity is already verified (including restaurant). No new ID or selfie is required for digital Services.
                 </Text>
               </View>
             )}

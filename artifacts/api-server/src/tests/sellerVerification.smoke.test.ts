@@ -100,6 +100,7 @@ describe("seller verification API + UI contracts", () => {
     const mobileWholesale = readFileSync(join(root, "mobile/app/wholesale/verification.tsx"), "utf8");
     const mobileAutoparts = readFileSync(join(root, "mobile/app/autoparts/verification.tsx"), "utf8");
     const form = readFileSync(join(root, "marketplace/src/components/seller/SellerIdentityForm.tsx"), "utf8");
+    const native = readFileSync(join(root, "mobile/components/seller/SellerNativeVerification.tsx"), "utf8");
     const admin = readFileSync(join(root, "marketplace/src/pages/AdminInternationalBusinessDocuments.tsx"), "utf8");
     const app = readFileSync(join(root, "marketplace/src/App.tsx"), "utf8");
 
@@ -114,6 +115,10 @@ describe("seller verification API + UI contracts", () => {
     expect(form).toMatch(/clientMissing/);
     expect(form).toMatch(/disabled=\{!canSubmit\}/);
     expect(form).toMatch(/requirePhysicalPresence/);
+    expect(form).toMatch(/seller-verification-already-verified/);
+    expect(form).toMatch(/canReuseKyc/);
+    expect(native).toMatch(/seller-verification-already-verified/);
+    expect(native).toMatch(/badges\?\.identityVerified \|\| canReuse \|\| profileVerified/);
     expect(admin).toMatch(/International Business Document Settings/);
     expect(app).toMatch(/\/autoparts\/verification/);
     expect(app).toMatch(/\/services\/verification/);

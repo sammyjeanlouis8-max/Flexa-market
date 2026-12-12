@@ -72,6 +72,9 @@ export type ActiveBoost = {
   boostId: number;
   plan: string | null;
   budget: number;
+  dailyBudget?: number | null;
+  durationDays?: number | null;
+  estimatedSpentUsd?: number;
   remainingBudgetUsd?: number;
   isExpired: boolean;
 };

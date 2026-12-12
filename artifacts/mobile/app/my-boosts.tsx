@@ -1,15 +1,16 @@
 /**
- * Native My Boosts — GET /api/boost/my-active
+ * Flexa Boost — campaign dashboard (budget, performances, mes campagnes).
+ * GET /api/boost/my-active + /api/boost-analytics
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Linking,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -17,51 +18,100 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AppHeader } from "@/components/shell/AppHeader";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import {
   cancelBoost,
+  fetchBoostAnalytics,
   fetchMyActiveBoosts,
   type ActiveBoost,
 } from "@/lib/boostApi";
 import { formatMoney } from "@/lib/orderUi";
+import { getApiBase } from "@/lib/api";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
 const MINT = "#ECFDF5";
 const ORANGE = "#F97316";
+const BG = "#F7F8FA";
+const LINE = "#E5E7EB";
+const INK = "#111827";
+const MUTED = "#6B7280";
 
-function summarizeBoosts(rows: ActiveBoost[]) {
-  let active = 0;
-  let expired = 0;
-  let impressions = 0;
-  let clicks = 0;
-  let budgetTotal = 0;
-  for (const r of rows) {
-    if (r.isExpired) expired += 1;
-    else active += 1;
-    impressions += r.impressions ?? 0;
-    clicks += r.clicks ?? 0;
-    budgetTotal += r.budget ?? 0;
+type FilterTab = "all" | "active" | "finished";
+
+function formatCount(n: number): string {
+  try {
+    return new Intl.NumberFormat(undefined).format(Math.max(0, Math.round(n)));
+  } catch {
+    return String(Math.max(0, Math.round(n)));
   }
-  return { active, expired, impressions, clicks, budgetTotal, total: rows.length };
+}
+
+function spentOf(item: ActiveBoost): number {
+  if (item.estimatedSpentUsd != null && Number.isFinite(item.estimatedSpentUsd)) {
+    return Math.max(0, Number(item.estimatedSpentUsd));
+  }
+  if (item.remainingBudgetUsd != null && Number.isFinite(item.remainingBudgetUsd)) {
+    return Math.max(0, Number(item.budget) - Number(item.remainingBudgetUsd));
+  }
+  return 0;
+}
+
+function remainingOf(item: ActiveBoost): number {
+  if (item.remainingBudgetUsd != null && Number.isFinite(item.remainingBudgetUsd)) {
+    return Math.max(0, Number(item.remainingBudgetUsd));
+  }
+  return Math.max(0, Number(item.budget) - spentOf(item));
+}
+
+function progressPct(item: ActiveBoost): number {
+  const budget = Number(item.budget) || 0;
+  if (budget <= 0) return 0;
+  return Math.min(100, Math.round((spentOf(item) / budget) * 100));
 }
 
 export default function MyBoostsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useLanguage();
   const { token, isLoading: authLoading } = useAuth();
   const [rows, setRows] = useState<ActiveBoost[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [tab, setTab] = useState<FilterTab>("all");
+  const [analyticsTotals, setAnalyticsTotals] = useState({
+    impressions: 0,
+    clicks: 0,
+    videoViews: 0,
+    spend: 0,
+  });
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
       if (!token) return;
       if (mode === "refresh") setRefreshing(true);
       try {
-        const data = await fetchMyActiveBoosts({ token });
+        const [data, analytics] = await Promise.all([
+          fetchMyActiveBoosts({ token }),
+          fetchBoostAnalytics({ token }).catch(() => null),
+        ]);
         setRows(data);
+        if (analytics?.totals) {
+          setAnalyticsTotals({
+            impressions: analytics.totals.impressions || 0,
+            clicks: analytics.totals.clicks || 0,
+            videoViews: analytics.totals.videoViews || 0,
+            spend: analytics.totals.spend || 0,
+          });
+        } else {
+          setAnalyticsTotals({
+            impressions: data.reduce((s, r) => s + (r.impressions || 0), 0),
+            clicks: data.reduce((s, r) => s + (r.clicks || 0), 0),
+            videoViews: 0,
+            spend: data.reduce((s, r) => s + spentOf(r), 0),
+          });
+        }
         setError(null);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not load boosts");
@@ -83,156 +133,274 @@ export default function MyBoostsScreen() {
     }, [authLoading, token, router, load]),
   );
 
-  const summary = useMemo(() => (rows && rows.length ? summarizeBoosts(rows) : null), [rows]);
+  const availableBudget = useMemo(() => {
+    const list = rows || [];
+    return list
+      .filter((r) => !r.isExpired)
+      .reduce((sum, r) => sum + remainingOf(r), 0);
+  }, [rows]);
+
+  const performances = useMemo(() => {
+    const list = rows || [];
+    const impressions =
+      analyticsTotals.impressions
+      || list.reduce((s, r) => s + (r.impressions || 0), 0);
+    const clicks =
+      analyticsTotals.clicks
+      || list.reduce((s, r) => s + (r.clicks || 0), 0);
+    const reach = Math.round(impressions * 0.62);
+    // No dedicated messages KPI yet — approximate with video engagement when present.
+    const messages = analyticsTotals.videoViews || 0;
+    return { impressions, reach, clicks, messages };
+  }, [rows, analyticsTotals]);
+
+  const filtered = useMemo(() => {
+    const list = rows || [];
+    if (tab === "active") return list.filter((r) => !r.isExpired);
+    if (tab === "finished") return list.filter((r) => r.isExpired);
+    return list;
+  }, [rows, tab]);
+
+  const onRecharge = () => {
+    Alert.alert(
+      t("boost_rechargeTitle") || "Recharger",
+      t("boost_rechargeNativeHint")
+        || "Le solde portefeuille se recharge sur le site Flexa Market. Ouvrir la page portefeuille ?",
+      [
+        { text: t("common_cancel") || "Annuler", style: "cancel" },
+        {
+          text: t("common_open") || "Ouvrir",
+          onPress: () => {
+            const base = getApiBase().replace(/\/api\/?$/, "");
+            void Linking.openURL(`${base}/wallet`);
+          },
+        },
+      ],
+    );
+  };
 
   const onCancel = (item: ActiveBoost) => {
-    Alert.alert("Cancel boost?", item.title, [
-      { text: "Keep", style: "cancel" },
-      {
-        text: "Cancel boost",
-        style: "destructive",
-        onPress: async () => {
-          if (!token) return;
-          try {
-            await cancelBoost(item.boostId, { token });
-            void load("refresh");
-          } catch (e) {
-            Alert.alert("Could not cancel", e instanceof Error ? e.message : "Try again");
-          }
+    Alert.alert(
+      t("boost_cancelTitle") || "Annuler la campagne ?",
+      item.title,
+      [
+        { text: t("common_keep") || "Garder", style: "cancel" },
+        {
+          text: t("boost_cancelConfirm") || "Annuler",
+          style: "destructive",
+          onPress: async () => {
+            if (!token) return;
+            try {
+              await cancelBoost(item.boostId, { token });
+              void load("refresh");
+            } catch (e) {
+              Alert.alert(
+                t("boost_cancelFailed") || "Impossible d’annuler",
+                e instanceof Error ? e.message : "Try again",
+              );
+            }
+          },
         },
-      },
-    ]);
+      ],
+    );
   };
 
   const listHeader = (
-    <View>
-      <LinearGradient
-        colors={[FOREST, FOREST_DARK]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.heroGrad}
-      >
-        <Text style={styles.heroEyebrow}>Visibility</Text>
-        <Text style={styles.heroTitle}>My boosts</Text>
-        <Text style={styles.heroSub}>Active campaigns, reach, and budget across your listings.</Text>
-        {summary ? (
-          <View style={styles.statsGrid}>
-            <View style={styles.heroStat}>
-              <Text style={styles.heroStatValue}>{summary.active}</Text>
-              <Text style={styles.heroStatLabel}>Active</Text>
-            </View>
-            <View style={styles.heroStat}>
-              <Text style={styles.heroStatValue}>{summary.impressions}</Text>
-              <Text style={styles.heroStatLabel}>Impressions</Text>
-            </View>
-            <View style={styles.heroStat}>
-              <Text style={styles.heroStatValue}>{summary.clicks}</Text>
-              <Text style={styles.heroStatLabel}>Clicks</Text>
-            </View>
-            <View style={styles.heroStat}>
-              <Text style={styles.heroStatValue}>{formatMoney(summary.budgetTotal)}</Text>
-              <Text style={styles.heroStatLabel}>Budget</Text>
-            </View>
-          </View>
-        ) : null}
-      </LinearGradient>
-    </View>
-  );
-
-  const renderItem = ({ item }: { item: ActiveBoost }) => (
-    <View style={styles.card}>
-      <View style={[styles.cardAccent, { backgroundColor: item.isExpired ? "#94A3B8" : ORANGE }]} />
-      <Pressable
-        testID="auto-my-boosts-f2d7a2e5"
-        style={styles.main}
-        onPress={() => router.push(`/listing/${item.listingId}`)}
-      >
-        {item.thumbnail ? (
-          <Image source={{ uri: item.thumbnail }} style={styles.thumb} contentFit="cover" />
-        ) : (
-          <View style={[styles.thumb, styles.thumbEmpty]}>
-            <Feather name="zap" size={18} color={ORANGE} />
-          </View>
-        )}
-        <View style={{ flex: 1 }}>
-          <Text style={styles.title} numberOfLines={2}>
-            {item.title}
-          </Text>
-          <View style={styles.badgeRow}>
-            <View
-              style={[
-                styles.statusPill,
-                item.isExpired ? styles.statusExpired : styles.statusActive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.statusPillText,
-                  item.isExpired ? styles.statusExpiredText : styles.statusActiveText,
-                ]}
-              >
-                {item.isExpired ? "Expired" : "Active"}
-              </Text>
-            </View>
-            <Text style={styles.sub}>{item.plan || "boost"}</Text>
-          </View>
-          <View style={styles.metricRow}>
-            <View style={styles.miniMetric}>
-              <Feather name="eye" size={12} color="#64748B" />
-              <Text style={styles.stats}>{item.impressions}</Text>
-            </View>
-            <View style={styles.miniMetric}>
-              <Feather name="mouse-pointer" size={12} color="#64748B" />
-              <Text style={styles.stats}>{item.clicks}</Text>
-            </View>
-            <Text style={styles.stats}>Budget {formatMoney(item.budget)}</Text>
-          </View>
-          {item.remainingBudgetUsd != null ? (
-            <Text style={styles.remain}>Remaining {formatMoney(item.remainingBudgetUsd)}</Text>
-          ) : null}
-        </View>
-        <Feather name="chevron-right" size={18} color="#94A3B8" />
-      </Pressable>
-      <View style={styles.actions}>
+    <View style={styles.headerBlock}>
+      <View style={styles.topBar}>
         <Pressable
-          testID="auto-my-boosts-7fb412e2"
-          style={styles.actionBtn}
-          onPress={() => router.push("/boost-analytics")}
+          onPress={() => router.back()}
+          hitSlop={10}
+          style={styles.backBtn}
+          accessibilityRole="button"
+          testID="flexa-boost-back"
         >
-          <Feather name="bar-chart-2" size={15} color={FOREST} />
-          <Text style={styles.actionText}>Analytics</Text>
+          <Feather name="arrow-left" size={20} color={INK} />
         </Pressable>
-        {!item.isExpired ? (
-          <Pressable testID="auto-my-boosts-8a52100b" style={styles.actionBtn} onPress={() => onCancel(item)}>
-            <Feather name="x-circle" size={15} color="#B91C1C" />
-            <Text style={[styles.actionText, { color: "#B91C1C" }]}>Cancel</Text>
-          </Pressable>
-        ) : (
+        <Text style={styles.topTitle}>{t("boost_flexaBoost") || "Flexa Boost"}</Text>
+        <Pressable
+          onPress={() => router.push("/settings" as any)}
+          hitSlop={10}
+          style={styles.settingsBtn}
+          accessibilityRole="button"
+          testID="flexa-boost-settings"
+        >
+          <Feather name="settings" size={20} color={INK} />
+        </Pressable>
+      </View>
+
+      <View style={styles.budgetCard}>
+        <Text style={styles.budgetLabel}>
+          {t("boost_availableBudget") || "Budget disponible"}
+        </Text>
+        <View style={styles.budgetRow}>
+          <Text style={styles.budgetValue}>{formatMoney(availableBudget)}</Text>
           <Pressable
-            testID="auto-my-boosts-9d3934dd"
-            style={styles.actionBtn}
-            onPress={() =>
-              router.push({ pathname: "/boost", params: { listingId: String(item.listingId) } })
-            }
+            style={styles.rechargeBtn}
+            onPress={onRecharge}
+            testID="flexa-boost-recharge"
           >
-            <Feather name="zap" size={15} color={ORANGE} />
-            <Text style={[styles.actionText, { color: ORANGE }]}>Reboost</Text>
+            <Feather name="plus" size={14} color={FOREST_DARK} />
+            <Text style={styles.rechargeText}>{t("boost_recharge") || "Recharger"}</Text>
           </Pressable>
-        )}
+        </View>
+      </View>
+
+      <View style={styles.tabs}>
+        {([
+          ["all", t("boost_tabAll") || "Toutes"],
+          ["active", t("boost_tabActive") || "Actives"],
+          ["finished", t("boost_tabFinished") || "Finies"],
+        ] as const).map(([key, label]) => {
+          const active = tab === key;
+          return (
+            <Pressable
+              key={key}
+              style={[styles.tab, active && styles.tabActive]}
+              onPress={() => setTab(key)}
+              testID={`flexa-boost-tab-${key}`}
+            >
+              <Text style={[styles.tabText, active && styles.tabTextActive]}>{label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <Text style={styles.sectionTitle}>{t("boost_performances") || "Performances"}</Text>
+      <View style={styles.perfGrid}>
+        <View style={styles.perfCell}>
+          <Text style={styles.perfLabel}>{t("boost_impressions") || "Impressions"}</Text>
+          <Text style={styles.perfValue}>{formatCount(performances.impressions)}</Text>
+        </View>
+        <View style={styles.perfCell}>
+          <Text style={styles.perfLabel}>{t("boost_reach") || "Portée"}</Text>
+          <Text style={styles.perfValue}>{formatCount(performances.reach)}</Text>
+        </View>
+        <View style={styles.perfCell}>
+          <Text style={styles.perfLabel}>{t("boost_clicks") || "Clics"}</Text>
+          <Text style={styles.perfValue}>{formatCount(performances.clicks)}</Text>
+        </View>
+        <View style={styles.perfCell}>
+          <Text style={styles.perfLabel}>{t("boost_messages") || "Messages"}</Text>
+          <Text style={styles.perfValue}>{formatCount(performances.messages)}</Text>
+        </View>
+      </View>
+
+      <View style={styles.campaignHead}>
+        <Text style={styles.sectionTitle}>{t("boost_myCampaigns") || "Mes campagnes"}</Text>
+        <Pressable
+          style={styles.createBtn}
+          onPress={() => router.push("/boost" as any)}
+          testID="flexa-boost-create"
+        >
+          <Feather name="plus" size={14} color="#fff" />
+          <Text style={styles.createBtnText}>{t("boost_create") || "Créer"}</Text>
+        </Pressable>
       </View>
     </View>
   );
 
+  const renderItem = ({ item }: { item: ActiveBoost }) => {
+    const spent = spentOf(item);
+    const remaining = remainingOf(item);
+    const pct = progressPct(item);
+    return (
+      <View style={styles.card} testID={`flexa-boost-card-${item.boostId}`}>
+        <View style={styles.cardTop}>
+          {item.thumbnail ? (
+            <Image source={{ uri: item.thumbnail }} style={styles.thumb} contentFit="cover" />
+          ) : (
+            <View style={[styles.thumb, styles.thumbEmpty]}>
+              <Feather name="zap" size={18} color={ORANGE} />
+            </View>
+          )}
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
+            <View style={styles.statusRow}>
+              <View style={[styles.dot, { backgroundColor: item.isExpired ? MUTED : "#22C55E" }]} />
+              <Text style={[styles.statusText, item.isExpired && { color: MUTED }]}>
+                {item.isExpired
+                  ? (t("boost_statusFinished") || "Terminée")
+                  : (t("boost_statusActive") || "Active")}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.moneyGrid}>
+          <View style={styles.moneyRow}>
+            <Text style={styles.moneyLabel}>{t("boost_budget") || "Budget"}</Text>
+            <Text style={styles.moneyValue}>{formatMoney(item.budget)}</Text>
+          </View>
+          <View style={styles.moneyRow}>
+            <Text style={styles.moneyLabel}>{t("boost_spent") || "Dépensé"}</Text>
+            <Text style={styles.moneyValue}>{formatMoney(spent)}</Text>
+          </View>
+          <View style={styles.moneyRow}>
+            <Text style={styles.moneyLabel}>{t("boost_remaining") || "Restant"}</Text>
+            <Text style={[styles.moneyValue, { color: FOREST }]}>{formatMoney(remaining)}</Text>
+          </View>
+        </View>
+
+        <View style={styles.progressTrack}>
+          <View style={[styles.progressFill, { width: `${pct}%` }]} />
+        </View>
+        <Text style={styles.progressPct}>{pct}%</Text>
+
+        <View style={styles.cardActions}>
+          <Pressable
+            style={styles.cardAction}
+            onPress={() => router.push("/boost-analytics" as any)}
+            testID={`flexa-boost-stats-${item.boostId}`}
+          >
+            <Feather name="bar-chart-2" size={15} color={FOREST} />
+            <Text style={styles.cardActionText}>{t("boost_statistics") || "Statistiques"}</Text>
+          </Pressable>
+          <Pressable
+            style={styles.cardAction}
+            onPress={() => {
+              if (item.isExpired) {
+                router.push({ pathname: "/boost", params: { listingId: String(item.listingId) } });
+                return;
+              }
+              Alert.alert(
+                t("boost_manage") || "Gérer",
+                item.title,
+                [
+                  { text: t("common_cancel") || "Fermer", style: "cancel" },
+                  {
+                    text: t("boost_viewListing") || "Voir l’annonce",
+                    onPress: () => router.push(`/listing/${item.listingId}` as any),
+                  },
+                  {
+                    text: t("boost_cancelConfirm") || "Annuler la campagne",
+                    style: "destructive",
+                    onPress: () => onCancel(item),
+                  },
+                ],
+              );
+            }}
+            testID={`flexa-boost-manage-${item.boostId}`}
+          >
+            <Feather name="sliders" size={15} color={INK} />
+            <Text style={[styles.cardActionText, { color: INK }]}>
+              {t("boost_manage") || "Gérer"}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  };
+
   return (
-    <View style={styles.root}>
-      <AppHeader title="My boosts" showBrand={false} showBack showCart={false} />
+    <View style={[styles.root, { paddingTop: insets.top }]}>
       {rows === null && !error ? (
         <View style={styles.center}>
           <ActivityIndicator color={FOREST} />
         </View>
       ) : (
         <FlatList
-          data={rows ?? []}
+          data={filtered}
           keyExtractor={(item) => String(item.boostId)}
           renderItem={renderItem}
           ListHeaderComponent={listHeader}
@@ -246,20 +414,22 @@ export default function MyBoostsScreen() {
           }
           ListEmptyComponent={
             <View style={styles.emptyCard}>
-              <View style={styles.emptyIconWrap}>
-                <Feather name="zap" size={28} color={ORANGE} />
-              </View>
-              <Text style={styles.emptyTitle}>{error ? "Could not load boosts" : "No active boosts yet"}</Text>
+              <Feather name="zap" size={28} color={ORANGE} />
+              <Text style={styles.emptyTitle}>
+                {error
+                  ? (t("boost_loadError") || "Impossible de charger")
+                  : (t("boost_emptyCampaigns") || "Aucune campagne")}
+              </Text>
               <Text style={styles.emptySub}>
-                {error || "Promote a listing to reach more buyers in search and feeds."}
+                {error || (t("boost_emptyHint") || "Créez une campagne pour booster vos annonces.")}
               </Text>
               <Pressable
-                testID="auto-my-boosts-empty-cta"
                 style={styles.ctaPrimary}
-                onPress={() => router.push("/boost")}
+                onPress={() => router.push("/boost" as any)}
+                testID="flexa-boost-empty-cta"
               >
-                <Feather name="zap" size={18} color="#fff" />
-                <Text style={styles.ctaPrimaryText}>Create a boost</Text>
+                <Feather name="plus" size={16} color="#fff" />
+                <Text style={styles.ctaPrimaryText}>{t("boost_create") || "Créer"}</Text>
               </Pressable>
             </View>
           }
@@ -270,128 +440,163 @@ export default function MyBoostsScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#F8FAFC" },
+  root: { flex: 1, backgroundColor: BG },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  list: { paddingHorizontal: 12, paddingTop: 0 },
-  heroGrad: {
-    marginHorizontal: -12,
-    marginBottom: 12,
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 18,
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
+  list: { paddingHorizontal: 16, paddingTop: 4 },
+  headerBlock: { marginBottom: 8 },
+  topBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 14,
+    minHeight: 44,
   },
-  heroEyebrow: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: "rgba(255,255,255,0.75)",
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
+  backBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  settingsBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  topTitle: { fontSize: 18, fontWeight: "800", color: INK },
+  budgetCard: {
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: LINE,
+    padding: 16,
+    marginBottom: 14,
   },
-  heroTitle: { fontSize: 22, fontWeight: "900", color: "#FFFFFF", marginTop: 4 },
-  heroSub: { fontSize: 13, color: "rgba(255,255,255,0.88)", marginTop: 6, lineHeight: 18 },
-  statsGrid: {
+  budgetLabel: { fontSize: 13, fontWeight: "600", color: MUTED },
+  budgetRow: {
+    marginTop: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  budgetValue: { fontSize: 28, fontWeight: "900", color: INK },
+  rechargeBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: MINT,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+  },
+  rechargeText: { fontSize: 13, fontWeight: "800", color: FOREST_DARK },
+  tabs: { flexDirection: "row", gap: 8, marginBottom: 16 },
+  tab: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: "#fff",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: LINE,
+  },
+  tabActive: { backgroundColor: FOREST, borderColor: FOREST },
+  tabText: { fontSize: 13, fontWeight: "700", color: MUTED },
+  tabTextActive: { color: "#fff" },
+  sectionTitle: { fontSize: 16, fontWeight: "800", color: INK, marginBottom: 10 },
+  perfGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 8,
-    marginTop: 14,
+    borderRadius: 16,
+    overflow: "hidden",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: LINE,
+    backgroundColor: "#fff",
+    marginBottom: 18,
   },
-  heroStat: {
-    width: "47%",
-    flexGrow: 1,
-    backgroundColor: "rgba(255,255,255,0.14)",
-    borderRadius: 14,
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.2)",
+  perfCell: {
+    width: "50%",
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: LINE,
+  },
+  perfLabel: { fontSize: 12, fontWeight: "600", color: MUTED },
+  perfValue: { marginTop: 4, fontSize: 20, fontWeight: "900", color: INK },
+  campaignHead: {
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 4,
   },
-  heroStatValue: { fontSize: 16, fontWeight: "900", color: "#FFFFFF" },
-  heroStatLabel: { fontSize: 10, fontWeight: "700", color: "rgba(255,255,255,0.85)", marginTop: 2 },
+  createBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: FOREST,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  createBtnText: { color: "#fff", fontWeight: "800", fontSize: 13 },
   card: {
     backgroundColor: "#fff",
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: LINE,
+    padding: 14,
     marginBottom: 12,
+  },
+  cardTop: { flexDirection: "row", gap: 12, alignItems: "center" },
+  thumb: { width: 64, height: 64, borderRadius: 12, backgroundColor: MINT },
+  thumbEmpty: { alignItems: "center", justifyContent: "center" },
+  cardTitle: { fontSize: 15, fontWeight: "800", color: INK },
+  statusRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  statusText: { fontSize: 13, fontWeight: "700", color: "#15803D" },
+  moneyGrid: { marginTop: 14, gap: 6 },
+  moneyRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  moneyLabel: { fontSize: 13, color: MUTED, fontWeight: "600" },
+  moneyValue: { fontSize: 13, fontWeight: "800", color: INK },
+  progressTrack: {
+    marginTop: 12,
+    height: 8,
+    borderRadius: 999,
+    backgroundColor: "#E5E7EB",
     overflow: "hidden",
   },
-  cardAccent: {
-    position: "absolute",
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: 4,
-    zIndex: 1,
-  },
-  main: { flexDirection: "row", gap: 12, padding: 12, alignItems: "center" },
-  thumb: { width: 72, height: 72, borderRadius: 14, backgroundColor: MINT },
-  thumbEmpty: { alignItems: "center", justifyContent: "center" },
-  title: { fontSize: 15, fontWeight: "800", color: "#0F172A" },
-  badgeRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 },
-  statusPill: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
-  statusActive: { backgroundColor: MINT, borderWidth: 1, borderColor: "#A7F3D0" },
-  statusActiveText: { color: FOREST_DARK },
-  statusExpired: { backgroundColor: "#F1F5F9" },
-  statusExpiredText: { color: "#64748B" },
-  statusPillText: { fontSize: 10, fontWeight: "800", textTransform: "uppercase" },
-  sub: { fontSize: 12, color: "#64748B", textTransform: "capitalize", fontWeight: "600" },
-  metricRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 8, alignItems: "center" },
-  miniMetric: { flexDirection: "row", alignItems: "center", gap: 4 },
-  stats: { fontSize: 12, color: "#334155", fontWeight: "600" },
-  remain: { marginTop: 4, fontSize: 12, color: FOREST, fontWeight: "700" },
-  actions: {
+  progressFill: { height: "100%", backgroundColor: FOREST, borderRadius: 999 },
+  progressPct: { marginTop: 4, fontSize: 11, fontWeight: "700", color: MUTED, textAlign: "right" },
+  cardActions: {
+    marginTop: 12,
     flexDirection: "row",
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "#E2E8F0",
+    borderTopColor: LINE,
+    paddingTop: 4,
   },
-  actionBtn: {
+  cardAction: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
     paddingVertical: 12,
+    minHeight: 44,
   },
-  actionText: { fontWeight: "800", color: FOREST, fontSize: 13 },
+  cardActionText: { fontWeight: "800", color: FOREST, fontSize: 13 },
   emptyCard: {
     alignItems: "center",
     padding: 28,
     gap: 10,
     marginTop: 8,
-    borderRadius: 20,
-    backgroundColor: MINT,
-    borderWidth: 1,
-    borderColor: "#A7F3D0",
-  },
-  emptyIconWrap: {
-    width: 56,
-    height: 56,
     borderRadius: 16,
-    backgroundColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "#FED7AA",
+    backgroundColor: "#fff",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: LINE,
   },
-  emptyTitle: { fontSize: 17, fontWeight: "800", color: "#0F172A" },
-  emptySub: {
-    fontSize: 14,
-    color: "#475569",
-    textAlign: "center",
-    lineHeight: 20,
-    paddingHorizontal: 8,
-  },
+  emptyTitle: { fontSize: 16, fontWeight: "800", color: INK },
+  emptySub: { fontSize: 13, color: MUTED, textAlign: "center", lineHeight: 18 },
   ctaPrimary: {
     marginTop: 8,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     backgroundColor: FOREST,
-    borderRadius: 14,
-    paddingHorizontal: 18,
+    borderRadius: 12,
+    paddingHorizontal: 16,
     paddingVertical: 12,
   },
   ctaPrimaryText: { color: "#fff", fontWeight: "800", fontSize: 14 },

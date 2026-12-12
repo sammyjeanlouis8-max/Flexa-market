@@ -32,6 +32,7 @@ const flexaMusicNowPlaying = path.resolve(
   projectRoot,
   "modules/flexa-music-now-playing/src/index.ts",
 );
+const stripeWebShim = path.resolve(projectRoot, "shims/stripe-react-native.web.js");
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   const importer = context.originModulePath || "";
   if (
@@ -52,6 +53,14 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   }
   if (moduleName === "flexa-music-now-playing") {
     return { type: "sourceFile", filePath: flexaMusicNowPlaying };
+  }
+  // Native Stripe SDK cannot bundle on web (codegenNativeComponent).
+  if (
+    platform === "web" &&
+    (moduleName === "@stripe/stripe-react-native" ||
+      moduleName.startsWith("@stripe/stripe-react-native/"))
+  ) {
+    return { type: "sourceFile", filePath: stripeWebShim };
   }
   return context.resolveRequest(context, moduleName, platform);
 };

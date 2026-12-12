@@ -214,6 +214,45 @@ export function formatBeautyMoney(amount: number, currency = "USD"): string {
   }
 }
 
+/** Format appointment times in the salon business timezone (not device-local alone). */
+export function formatBeautyTime(
+  isoDate: string,
+  timezone: string | null | undefined,
+  locale?: string,
+  opts?: { dateStyle?: "short" | "medium"; timeStyle?: "short" | "medium" },
+): string {
+  const tz = timezone && String(timezone).trim() ? String(timezone) : undefined;
+  try {
+    return new Intl.DateTimeFormat(locale || undefined, {
+      timeZone: tz,
+      dateStyle: opts?.dateStyle,
+      timeStyle: opts?.timeStyle ?? "short",
+      hour: opts?.timeStyle ? undefined : "2-digit",
+      minute: opts?.timeStyle ? undefined : "2-digit",
+    }).format(new Date(isoDate));
+  } catch {
+    try {
+      return new Date(isoDate).toLocaleString(locale || undefined, {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    } catch {
+      return isoDate;
+    }
+  }
+}
+
+export function formatBeautyDateTime(
+  isoDate: string,
+  timezone: string | null | undefined,
+  locale?: string,
+): string {
+  return formatBeautyTime(isoDate, timezone, locale, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
 export function beautyStatusLabel(status: string): string {
   return String(status || "").replace(/_/g, " ");
 }

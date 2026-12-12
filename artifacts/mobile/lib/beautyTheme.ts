@@ -1,12 +1,25 @@
-/** Séduire Beauty chrome — burgundy / warm white (reference design). */
+/** Séduire Beauty — premium salon marketplace (Fresha / Booksy inspired). */
 export const beautyTheme = {
-  rose: "#7A1F3D",
-  roseDark: "#5C152C",
-  blushSoft: "#FBF6F7",
-  accent: "#8B2E4A",
-  ink: "#1A1214",
-  muted: "#7A656A",
+  primary: "#00583B",
+  primaryDark: "#003F2B",
+  secondary: "#00875A",
+  gold: "#B48A45",
+  ivory: "#FCFAF6",
+  background: "#FFFFFF",
+  surface: "#FFFFFF",
+  text: "#171717",
+  muted: "#737373",
+  border: "#E9E7E2",
+  success: "#039855",
+  danger: "#D92D20",
+  // Legacy aliases used across existing screens
+  rose: "#00583B",
+  roseDark: "#003F2B",
+  blushSoft: "#FCFAF6",
+  accent: "#00875A",
+  ink: "#171717",
   white: "#ffffff",
-  line: "rgba(122, 31, 61, 0.14)",
-  gold: "#C4A484",
+  line: "#E9E7E2",
 };
+
+export const BEAUTY_COLORS = beautyTheme;

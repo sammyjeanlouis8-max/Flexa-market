@@ -6,11 +6,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "@/context/LanguageContext";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 
+/** Five mobile destinations — Accueil · Explorer · Rendez-vous · Messages · Profil */
 const TABS = [
   { key: "hub", labelKey: "beauty_tabHome", href: "/beauty", icon: "home" as const },
+  { key: "explore", labelKey: "beauty_tabDiscover", href: "/beauty/discover", icon: "search" as const },
   { key: "appointments", labelKey: "beauty_tabAppointments", href: "/beauty/my-appointments", icon: "calendar" as const },
-  { key: "center", labelKey: "beauty_tabCenter", href: "/beauty/center", icon: "briefcase" as const },
-  { key: "favorites", labelKey: "beauty_tabFavorites", href: "/beauty/favorites", icon: "heart" as const },
+  { key: "messages", labelKey: "beauty_tabMessages", href: "/messages", icon: "message-circle" as const },
+  { key: "profile", labelKey: "beauty_tabCenter", href: "/beauty/center", icon: "user" as const },
 ];
 
 export function BeautyShell({
@@ -32,16 +34,17 @@ export function BeautyShell({
   const pathname = usePathname();
   const { t } = useLanguage();
   const atHome = pathname === "/beauty" || pathname === "/beauty/";
+  const bottomPad = Math.max(insets.bottom, 8);
 
-  const body = scroll ? (
+  const renderedBody = scroll ? (
     <ScrollView
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 24 }]}
+      contentContainerStyle={[styles.body, { paddingBottom: bottomPad + 72 }]}
     >
       {children}
     </ScrollView>
   ) : (
-    <View style={[styles.body, { flex: 1, paddingBottom: insets.bottom + 8 }]}>{children}</View>
+    <View style={[styles.body, { flex: 1, paddingBottom: bottomPad + 64 }]}>{children}</View>
   );
 
   return (
@@ -59,7 +62,7 @@ export function BeautyShell({
             </Pressable>
           ) : (
             <View style={styles.logoMark}>
-              <Feather name="scissors" size={16} color={T.rose} />
+              <Feather name="scissors" size={16} color={T.primary} />
             </View>
           )}
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -67,7 +70,7 @@ export function BeautyShell({
               {t("beauty_hubTitle") || "Séduire Beauty"}
             </Text>
             <Text style={styles.brandLine} numberOfLines={1}>
-              {t("beauty_brandLine") || "Beauty · Studio · Barbershop"}
+              {title || subtitle || t("beauty_brandLine") || "Beauty · Studio · Barbershop"}
             </Text>
           </View>
           <Pressable
@@ -75,53 +78,56 @@ export function BeautyShell({
             style={styles.exitPill}
             accessibilityRole="button"
           >
-            <Feather name="home" size={12} color={T.roseDark} />
+            <Feather name="home" size={12} color={T.primaryDark} />
             <Text style={styles.exitText}>Flexa Market</Text>
           </Pressable>
         </View>
-
-        {(title || subtitle) && !compactHeader ? (
-          <View style={styles.titleBlock}>
-            {title ? <Text style={styles.pageTitle}>{title}</Text> : null}
-            {subtitle ? <Text style={styles.pageSub}>{subtitle}</Text> : null}
-          </View>
-        ) : null}
-
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs}>
-          {TABS.map((tab) => {
-            const active =
-              tab.href === "/beauty"
-                ? pathname === "/beauty" || pathname === "/beauty/"
-                : tab.href === "/beauty/center"
-                  ? pathname === "/beauty/center"
-                    || pathname.startsWith("/beauty/center/")
-                    || pathname.startsWith("/beauty/center-")
-                  : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
-            return (
-              <Pressable
-                key={tab.key}
-                onPress={() => router.push(tab.href as any)}
-                style={[styles.tab, active && styles.tabActive]}
-                accessibilityRole="button"
-              >
-                <Feather name={tab.icon} size={13} color={active ? T.roseDark : "rgba(255,255,255,0.85)"} />
-                <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
-                  {t(tab.labelKey) || tab.key}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
       </View>
-      {body}
+
+      {renderedBody}
+
+      <View style={[styles.bottomNav, { paddingBottom: bottomPad }]}>
+        {TABS.map((tab) => {
+          const active =
+            tab.href === "/beauty"
+              ? pathname === "/beauty" || pathname === "/beauty/"
+              : tab.href === "/beauty/center"
+                ? pathname === "/beauty/center"
+                  || pathname.startsWith("/beauty/center/")
+                  || pathname.startsWith("/beauty/center-")
+                  || pathname.startsWith("/beauty/onboarding")
+                : tab.href === "/messages"
+                  ? pathname.startsWith("/messages") || pathname.startsWith("/chat")
+                  : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+          return (
+            <Pressable
+              key={tab.key}
+              onPress={() => router.push(tab.href as any)}
+              style={styles.bottomTab}
+              accessibilityRole="button"
+              hitSlop={6}
+              testID={`beauty-nav-${tab.key}`}
+            >
+              <Feather
+                name={tab.icon}
+                size={22}
+                color={active ? T.primary : T.text}
+              />
+              <Text style={[styles.bottomLabel, active && styles.bottomLabelActive]} numberOfLines={1}>
+                {t(tab.labelKey) || tab.key}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.blushSoft },
-  header: { backgroundColor: T.rose, paddingHorizontal: 14, paddingBottom: 8 },
-  headerCompact: { paddingBottom: 8 },
+  root: { flex: 1, backgroundColor: T.ivory },
+  header: { backgroundColor: T.primary, paddingHorizontal: 14, paddingBottom: 10 },
+  headerCompact: { paddingBottom: 10 },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 6 },
   logoMark: {
     width: 36,
@@ -150,23 +156,23 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 999,
   },
-  exitText: { color: T.roseDark, fontSize: 11, fontWeight: "800" },
-  titleBlock: { marginTop: 8 },
-  pageTitle: { color: T.white, fontSize: 16, fontWeight: "800" },
-  pageSub: { color: "rgba(255,255,255,0.75)", fontSize: 12, marginTop: 2 },
-  tabs: { marginTop: 10, maxHeight: 36 },
-  tab: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 10,
-    marginRight: 7,
-    backgroundColor: "rgba(255,255,255,0.08)",
-  },
-  tabActive: { backgroundColor: T.white },
-  tabLabel: { color: "rgba(255,255,255,0.9)", fontSize: 12, fontWeight: "700" },
-  tabLabelActive: { color: T.roseDark },
+  exitText: { color: T.primaryDark, fontSize: 11, fontWeight: "800" },
   body: { padding: 14 },
+  bottomNav: {
+    flexDirection: "row",
+    backgroundColor: T.white,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: T.border,
+    paddingTop: 8,
+    paddingHorizontal: 4,
+  },
+  bottomTab: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 44,
+    gap: 2,
+  },
+  bottomLabel: { fontSize: 10, fontWeight: "600", color: T.text },
+  bottomLabelActive: { color: T.primary, fontWeight: "800" },
 });

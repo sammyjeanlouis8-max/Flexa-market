@@ -191,7 +191,11 @@ router.get("/seller-verification/status", requireAuth, async (req, res): Promise
   let serviceDomain: string | null = null;
   if (module === "services") {
     const owned = await db
-      .select({ serviceDomain: servicesBusinessesTable.serviceDomain })
+      .select({
+        id: servicesBusinessesTable.id,
+        serviceDomain: servicesBusinessesTable.serviceDomain,
+        identityStatus: servicesBusinessesTable.identityStatus,
+      })
       .from(servicesBusinessesTable)
       .where(eq(servicesBusinessesTable.ownerId, userId));
     if (owned.length) {
@@ -208,6 +212,22 @@ router.get("/seller-verification/status", requireAuth, async (req, res): Promise
           : domains.includes("digital")
             ? "digital"
             : "local";
+      // Restaurant (or any prior) identity already verified — mark Services businesses once.
+      if (prior.ok) {
+        const pending = owned.filter(
+          (b: { identityStatus: string | null }) => String(b.identityStatus || "") !== "verified",
+        );
+        if (pending.length) {
+          await db
+            .update(servicesBusinessesTable)
+            .set({
+              identityStatus: "verified",
+              identityRejectionReason: null,
+              updatedAt: new Date(),
+            })
+            .where(eq(servicesBusinessesTable.ownerId, userId));
+        }
+      }
     } else {
       requirePhysicalPresence = true;
       serviceDomain = null;

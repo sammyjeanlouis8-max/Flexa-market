@@ -1741,14 +1741,16 @@ router.post("/services/businesses", requireServicesAuthAccess, requireNotRestric
     isActive: true,
   });
 
-  // Reuse any prior verified identity across Flexa modules.
+  // Reuse any prior verified identity across Flexa modules (e.g. restaurant).
   const priorServicesIdentity = await userHasVerifiedIdentity(req.userId!);
+  let businessRow = created;
   if (priorServicesIdentity.ok) {
-    await db.update(servicesBusinessesTable).set({
+    const [updated] = await db.update(servicesBusinessesTable).set({
       identityStatus: "verified",
       identityRejectionReason: null,
       updatedAt: new Date(),
-    }).where(eq(servicesBusinessesTable.id, created.id));
+    }).where(eq(servicesBusinessesTable.id, created.id)).returning();
+    if (updated) businessRow = updated;
   }
 
   // Link one or more primary marketplace categories (max 12).
@@ -1779,7 +1781,11 @@ router.post("/services/businesses", requireServicesAuthAccess, requireNotRestric
     entityId: created.id,
   });
 
-  res.status(201).json({ business: shapeOwnerBusiness(created) });
+  res.status(201).json({
+    business: shapeOwnerBusiness(businessRow),
+    priorIdentityReused: priorServicesIdentity.ok,
+    priorIdentitySource: priorServicesIdentity.source,
+  });
 });
 
 router.get("/services/my-businesses", requireServicesAuthAccess, async (req, res): Promise<void> => {

@@ -10,6 +10,7 @@ import {
   usersTable,
   sellerIdentityProfilesTable,
   restaurantsTable,
+  restaurantIdentityVerificationsTable,
   beautyBusinessesTable,
   servicesBusinessesTable,
 } from "@workspace/db";
@@ -60,6 +61,18 @@ export async function userHasVerifiedIdentity(userId: number): Promise<VerifiedI
     ))
     .limit(1);
   if (restaurant) return { ok: true, source: "restaurant" };
+
+  // Also honor a verified restaurant IDV submission even if the restaurant row
+  // status drifted (older admin flows / partial updates).
+  const [restaurantIdv] = await db
+    .select({ id: restaurantIdentityVerificationsTable.id })
+    .from(restaurantIdentityVerificationsTable)
+    .where(and(
+      eq(restaurantIdentityVerificationsTable.userId, userId),
+      eq(restaurantIdentityVerificationsTable.status, "verified"),
+    ))
+    .limit(1);
+  if (restaurantIdv) return { ok: true, source: "restaurant" };
 
   const [beauty] = await db
     .select({ id: beautyBusinessesTable.id })

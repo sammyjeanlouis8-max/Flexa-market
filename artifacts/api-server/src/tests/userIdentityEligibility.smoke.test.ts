@@ -17,6 +17,7 @@ describe("cross-module identity eligibility", () => {
     expect(helper).toContain("market_kyc");
     expect(helper).toContain("seller_profile");
     expect(helper).toContain("restaurantsTable");
+    expect(helper).toContain("restaurantIdentityVerificationsTable");
     expect(helper).toContain("beautyBusinessesTable");
     expect(helper).toContain("servicesBusinessesTable");
   });

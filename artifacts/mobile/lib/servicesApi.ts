@@ -340,15 +340,26 @@ export async function fetchServicesAvailability(
   }>(res, "Failed to load availability");
 }
 
-export async function createServicesBusiness(body: Record<string, unknown>, opts: AuthOpts): Promise<ServicesBusiness> {
+export async function createServicesBusiness(
+  body: Record<string, unknown>,
+  opts: AuthOpts,
+): Promise<ServicesBusiness & { priorIdentityReused?: boolean; priorIdentitySource?: string | null }> {
   const res = await fetch(`${getApiBase()}/services/businesses`, {
     method: "POST",
     headers: headers(opts.token),
     body: JSON.stringify(body),
     signal: opts.signal,
   });
-  const data = await parseJson<{ business: ServicesBusiness }>(res, "Could not create business");
-  return data.business;
+  const data = await parseJson<{
+    business: ServicesBusiness;
+    priorIdentityReused?: boolean;
+    priorIdentitySource?: string | null;
+  }>(res, "Could not create business");
+  return {
+    ...data.business,
+    priorIdentityReused: !!data.priorIdentityReused,
+    priorIdentitySource: data.priorIdentitySource ?? null,
+  };
 }
 
 /** Street-address typeahead (shared Photon / Haiti provider used by wholesale + autoparts). */

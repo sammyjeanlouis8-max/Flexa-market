@@ -755,6 +755,7 @@ export const EXTRA_ES: Record<string, string> = {
   services_noDescription: "No description provided.",
   services_noDigitalListings: "Aún no hay servicios digitales publicados.",
   services_myDigitalGigs: "Mis gigs",
+  services_quoteOnRequest: "Cotización a pedido",
   services_gigFilterAll: "Todos",
   services_gigStatusPublished: "Publicado",
   services_gigStatusSuspended: "Suspendido",

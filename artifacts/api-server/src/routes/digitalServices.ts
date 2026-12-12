@@ -308,13 +308,18 @@ router.put("/services/digital/profile", requireAuth, async (req, res): Promise<v
 
 router.get("/services/digital/listings", optionalAuth, async (req, res): Promise<void> => {
   const q = clampText(req.query.q, 200);
+  const category = clampText(req.query.category, 120);
   // Digital (Fiverr) gigs are worldwide — no country gate on browse (matchesServiceGeography).
   const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 20));
+  const offset = Math.max(0, Number(req.query.offset) || 0);
   const sellerId = Number(req.query.sellerId);
   const mine = req.query.mine === "1" && req.userId;
 
   try {
     const pat = q ? `%${q.replace(/[%_\\]/g, "\\$&")}%` : null;
+    const catPat = category
+      ? `%${category.replace(/[%_\\]/g, "\\$&").replace(/-/g, " ")}%`
+      : null;
     const rows = rowsOf(await db.execute(sql`
       SELECT l.*, u.name AS seller_name, u.avatar AS seller_avatar,
         (
@@ -350,9 +355,11 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
       WHERE
         ${mine ? sql`l.seller_id = ${req.userId!}` : sql`l.status = 'published'`}
         ${pat ? sql`AND (l.title ILIKE ${pat} OR COALESCE(l.description, '') ILIKE ${pat} OR COALESCE(l.category, '') ILIKE ${pat})` : sql``}
+        ${catPat ? sql`AND COALESCE(l.category, '') ILIKE ${catPat}` : sql``}
         ${Number.isFinite(sellerId) && sellerId > 0 ? sql`AND l.seller_id = ${sellerId}` : sql``}
       ORDER BY l.updated_at DESC
       LIMIT ${limit}
+      OFFSET ${offset}
     `));
     res.json({
       listings: rows.map((l) => ({
@@ -380,13 +387,15 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
         sellerLevel: sellerLevelFromOrders(Number(l.seller_completed_orders) || 0),
         sellerCompletedOrders: Number(l.seller_completed_orders) || 0,
       })),
+      limit,
+      offset,
+      hasMore: rows.length >= limit,
     });
   } catch (err) {
     logger.warn({ err: (err as Error).message }, "digital listings list failed");
-    res.json({ listings: [] });
+    res.json({ listings: [], limit, offset, hasMore: false });
   }
 });
-
 router.get("/services/digital/listings/:id", optionalAuth, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   if (!Number.isFinite(id)) {

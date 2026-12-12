@@ -755,6 +755,7 @@ export const EXTRA_HT: Record<string, string> = {
   services_noDescription: "Non description provided.",
   services_noDigitalListings: "Pokò pa gen sèvis dijital ki pibliye.",
   services_myDigitalGigs: "Gig mwen yo",
+  services_quoteOnRequest: "Pri sou demann",
   services_gigFilterAll: "Tout",
   services_gigStatusPublished: "Pibliye",
   services_gigStatusSuspended: "Sispann",

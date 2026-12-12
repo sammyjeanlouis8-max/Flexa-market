@@ -96,24 +96,58 @@ function mapListing(raw: DigitalListing & Record<string, unknown>): DigitalListi
 }
 
 export async function fetchDigitalListings(
-  params: { q?: string; country?: string; limit?: number; mine?: boolean } = {},
+  params: {
+    q?: string;
+    country?: string;
+    category?: string;
+    limit?: number;
+    offset?: number;
+    mine?: boolean;
+  } = {},
   opts: AuthOpts = {},
 ): Promise<DigitalListing[]> {
+  const page = await fetchDigitalListingsPage(params, opts);
+  return page.listings;
+}
+
+export async function fetchDigitalListingsPage(
+  params: {
+    q?: string;
+    country?: string;
+    category?: string;
+    limit?: number;
+    offset?: number;
+    mine?: boolean;
+  } = {},
+  opts: AuthOpts = {},
+): Promise<{ listings: DigitalListing[]; hasMore: boolean; offset: number; limit: number }> {
   const qs = new URLSearchParams();
   if (params.q?.trim()) qs.set("q", params.q.trim());
   if (params.country) qs.set("country", params.country);
+  if (params.category?.trim()) qs.set("category", params.category.trim());
   if (params.limit != null) qs.set("limit", String(params.limit));
+  if (params.offset != null) qs.set("offset", String(params.offset));
   if (params.mine) qs.set("mine", "1");
   const suffix = qs.toString() ? `?${qs.toString()}` : "";
   const res = await fetch(`${getApiBase()}/services/digital/listings${suffix}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
-  const data = await parseJson<{ listings?: Array<DigitalListing & Record<string, unknown>>; error?: string }>(
-    res,
-    "Failed to load digital listings",
-  );
-  return (data.listings ?? []).map(mapListing);
+  const data = await parseJson<{
+    listings?: Array<DigitalListing & Record<string, unknown>>;
+    hasMore?: boolean;
+    offset?: number;
+    limit?: number;
+    error?: string;
+  }>(res, "Failed to load digital listings");
+  const listings = (data.listings ?? []).map(mapListing);
+  const limit = Number(data.limit ?? params.limit ?? 20) || 20;
+  return {
+    listings,
+    hasMore: data.hasMore != null ? !!data.hasMore : listings.length >= limit,
+    offset: Number(data.offset ?? params.offset ?? 0) || 0,
+    limit,
+  };
 }
 
 export async function fetchDigitalListing(

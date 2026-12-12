@@ -16,11 +16,13 @@ import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
+  createDigitalOrder,
   fetchDigitalListing,
   formatDigitalPackagePrice,
   updateDigitalListing,
   type DigitalListing,
   type DigitalPackage,
+  type DigitalReview,
 } from "@/lib/digitalServicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
@@ -36,9 +38,11 @@ export default function DigitalServiceDetailScreen() {
 
   const [listing, setListing] = useState<DigitalListing | null>(null);
   const [packages, setPackages] = useState<DigitalPackage[]>([]);
+  const [reviews, setReviews] = useState<DigitalReview[]>([]);
   const [selectedPkgId, setSelectedPkgId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
+  const [ordering, setOrdering] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -51,6 +55,7 @@ export default function DigitalServiceDetailScreen() {
     try {
       const data = await fetchDigitalListing(id, { token });
       setListing(data.listing);
+      setReviews(data.reviews || []);
       const sorted = [...data.packages].sort(
         (a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier),
       );
@@ -64,6 +69,7 @@ export default function DigitalServiceDetailScreen() {
       setError(e?.message || "Not found");
       setListing(null);
       setPackages([]);
+      setReviews([]);
     }
   }, [id, token]);
 
@@ -83,16 +89,39 @@ export default function DigitalServiceDetailScreen() {
     user?.id != null &&
     Number(listing.sellerId) === Number(user.id);
 
-  function onOrder() {
+  async function onOrder() {
     if (!token) {
       router.push("/auth/login" as any);
       return;
     }
-    Alert.alert(
-      t("services_orderNow") || "Order now",
-      t("services_checkoutDisabledBanner") ||
-        "Checkout is disabled until App Store and Google Play payment requirements are verified.",
-    );
+    if (!selected?.id) {
+      Alert.alert(
+        t("services_orderNow") || "Order now",
+        t("services_noPackagesYet") || "No packages yet.",
+      );
+      return;
+    }
+    setOrdering(true);
+    try {
+      const order = await createDigitalOrder(
+        { listingId: id, packageId: selected.id },
+        { token },
+      );
+      Alert.alert(
+        t("services_orderStarted") || "Order started",
+        t("services_orderStartedBody") ||
+          `Order #${order.id || "—"} is in progress. In-app payment stays disabled — settle offline with the seller.`,
+      );
+    } catch (e: any) {
+      Alert.alert(
+        t("services_orderNow") || "Order now",
+        e?.message ||
+          t("services_checkoutDisabledBanner") ||
+          "Checkout is disabled until store payment requirements are verified.",
+      );
+    } finally {
+      setOrdering(false);
+    }
   }
 
   function onChat() {
@@ -151,8 +180,14 @@ export default function DigitalServiceDetailScreen() {
                     {listing.sellerName || t("services_digitalServices") || "Seller"}
                   </Text>
                   <Text style={styles.sellerMeta}>
-                    {listing.category || t("services_digitalServices") || "Digital"}
+                    {listing.sellerLevel || "New"}
+                    {Number(listing.reviewCount) > 0
+                      ? ` · ★ ${(Number(listing.avgRating) || 0).toFixed(1)} (${listing.reviewCount})`
+                      : ""}
                   </Text>
+                </View>
+                <View style={styles.levelBadge}>
+                  <Text style={styles.levelBadgeText}>{listing.sellerLevel || "New"}</Text>
                 </View>
               </View>
 
@@ -224,6 +259,22 @@ export default function DigitalServiceDetailScreen() {
                 </>
               )}
 
+              <Text style={styles.section}>{t("services_reviews") || "Reviews"}</Text>
+              {reviews.length === 0 ? (
+                <Text style={styles.muted} testID="digital-no-reviews">
+                  {t("services_noReviews") || "No reviews yet."}
+                </Text>
+              ) : (
+                reviews.slice(0, 8).map((r) => (
+                  <View key={r.id} style={styles.reviewCard} testID={`digital-review-${r.id}`}>
+                    <Text style={styles.reviewHead}>
+                      ★ {r.rating} · {r.reviewerName || t("services_buyer") || "Buyer"}
+                    </Text>
+                    {r.comment ? <Text style={styles.muted}>{r.comment}</Text> : null}
+                  </View>
+                ))
+              )}
+
               {isOwner && listing.status === "draft" ? (
                 <Pressable
                   testID="digital-publish-gig"
@@ -266,14 +317,19 @@ export default function DigitalServiceDetailScreen() {
           <>
             <View style={[styles.orderBar, { paddingBottom: Math.max(12, insets.bottom) }]}>
               <Pressable
-                style={styles.orderBtn}
-                onPress={onOrder}
+                style={[styles.orderBtn, (ordering || isOwner) && { opacity: 0.6 }]}
+                onPress={() => void onOrder()}
+                disabled={ordering || isOwner}
                 testID="digital-order-now"
               >
-                <Text style={styles.orderBtnText}>
-                  {t("services_orderNow") || "Order now"}
-                  {selected ? ` · ${formatDigitalPackagePrice(selected)}` : ""}
-                </Text>
+                {ordering ? (
+                  <ActivityIndicator color={T.white} />
+                ) : (
+                  <Text style={styles.orderBtnText}>
+                    {t("services_orderNow") || "Order now"}
+                    {selected ? ` · ${formatDigitalPackagePrice(selected)}` : ""}
+                  </Text>
+                )}
               </Pressable>
             </View>
             {!isOwner ? (
@@ -313,6 +369,22 @@ const styles = StyleSheet.create({
   avatarFallback: { alignItems: "center", justifyContent: "center" },
   sellerName: { fontSize: 14, fontWeight: "800", color: T.ink },
   sellerMeta: { fontSize: 12, color: T.muted, marginTop: 2 },
+  levelBadge: {
+    backgroundColor: "rgba(15, 92, 58, 0.12)",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  levelBadgeText: { color: T.green, fontWeight: "800", fontSize: 11 },
+  reviewCard: {
+    backgroundColor: T.white,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    padding: 12,
+    marginBottom: 8,
+  },
+  reviewHead: { fontWeight: "800", color: T.ink, marginBottom: 4, fontSize: 13 },
   title: { fontSize: 22, fontWeight: "900", color: T.ink, letterSpacing: -0.3 },
   body: { marginTop: 12, fontSize: 14, lineHeight: 21, color: T.ink },
   section: { marginTop: 22, marginBottom: 10, fontSize: 14, fontWeight: "800", color: T.ink },

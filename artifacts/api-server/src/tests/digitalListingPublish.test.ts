@@ -19,4 +19,10 @@ describe("digital listing create publish policy", () => {
     expect(src).toMatch(/starting_price_cents/);
     expect(src).toMatch(/startingPriceCents/);
   });
+
+  it("aggregates ratings and seller level for discovery cards", () => {
+    expect(src).toMatch(/avg_rating/);
+    expect(src).toMatch(/sellerLevelFromOrders/);
+    expect(src).toMatch(/defaultPackagesFromBody/);
+  });
 });

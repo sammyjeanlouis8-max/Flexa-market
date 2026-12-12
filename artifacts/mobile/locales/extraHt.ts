@@ -771,6 +771,13 @@ export const EXTRA_HT: Record<string, string> = {
   services_unlimitedRevisions: "Revizyon san limit",
   services_revisions: "revizyon",
   services_noPackagesYet: "Pokò pa gen pakè.",
+  services_packagesAutoHint:
+    "Nou kreye pakè Basic / Standard / Premium apati pri depa ou.",
+  services_orderStarted: "Kòmann lan kòmanse",
+  services_orderStartedBody:
+    "Kòmann lan ap mache. Peman nan app la toujou dezaktive — regle ak vandè a deyò app la.",
+  services_buyer: "Achtè",
+  services_startingPrice: "Pri depa (USD)",
   services_noPortfolio: "Non portfolio photos yet.",
   services_noRevenue: "Non paid bookings in this period.",
   services_noReviews: "Non reviews yet.",

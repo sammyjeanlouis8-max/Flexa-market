@@ -771,6 +771,13 @@ export const EXTRA_FR: Record<string, string> = {
   services_unlimitedRevisions: "Révisions illimitées",
   services_revisions: "révisions",
   services_noPackagesYet: "Aucun forfait pour le moment.",
+  services_packagesAutoHint:
+    "Nous créons les forfaits Basic / Standard / Premium à partir de votre prix de départ.",
+  services_orderStarted: "Commande démarrée",
+  services_orderStartedBody:
+    "Votre commande est en cours. Le paiement in-app reste désactivé — réglez hors app avec le pro.",
+  services_buyer: "Acheteur",
+  services_startingPrice: "Prix de départ (USD)",
   services_noPortfolio: "Non portfolio photos yet.",
   services_noRevenue: "Non paid bookings in this period.",
   services_noReviews: "Non reviews yet.",

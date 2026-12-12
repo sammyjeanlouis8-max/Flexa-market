@@ -771,7 +771,13 @@ export default function PremiumListingDetail() {
       router.push("/auth/login");
       return;
     }
-    router.push({ pathname: "/stripe-checkout", params: { listingId: String(listingId) } });
+    router.push({
+      pathname: "/stripe-checkout",
+      params: {
+        listingId: String(listingId),
+        quantity: String(Math.max(1, Math.floor(Number(qty) || 1))),
+      },
+    });
   };
 
   const onOpenOffer = () => {

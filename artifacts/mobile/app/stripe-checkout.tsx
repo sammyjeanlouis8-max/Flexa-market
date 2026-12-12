@@ -5,7 +5,7 @@
  */
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -24,23 +24,38 @@ import { useCart } from "@/context/CartContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { listAddresses, type UserAddress } from "@/lib/addressesApi";
-import { calculateDeliveryPrice, isDominicanListingCountry } from "@/lib/checkoutApi";
+import { isDominicanListingCountry } from "@/lib/checkoutApi";
+import { formatCompactAmount } from "@/lib/flexaCurrency";
 import { beginOtaBusy, endOtaBusy } from "@/lib/otaBusyGate";
 import { fetchListing, type Listing } from "@/lib/api";
 import { presentMarketPayment } from "@/lib/marketStripePay";
 import {
   createMarketPaymentIntent,
   createStripeCheckoutSession,
+  fetchMarketCheckoutQuote,
+  type MarketCheckoutQuote,
 } from "@/lib/stripeCheckoutApi";
+
+type DeliveryStatus = "idle" | "loading" | "ready" | "error";
 
 export default function StripeCheckoutScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { listingId: listingIdParam, canceled } = useLocalSearchParams<{
+  const {
+    listingId: listingIdParam,
+    quantity: quantityParam,
+    canceled,
+  } = useLocalSearchParams<{
     listingId?: string;
+    quantity?: string;
     canceled?: string;
   }>();
   const listingId = Number(listingIdParam);
+  const quantityRaw = quantityParam === undefined ? 1 : Number(quantityParam);
+  const validQuantity =
+    Number.isSafeInteger(quantityRaw) && quantityRaw >= 1 && quantityRaw <= 30;
+  const quantity = validQuantity ? quantityRaw : 0;
+
   const { token, user, isLoading: authLoading } = useAuth();
   const { country: marketplaceCountry } = useMarketplace();
   const { removeItem } = useCart();
@@ -58,10 +73,24 @@ export default function StripeCheckoutScreen() {
   const [deliveryMethod, setDeliveryMethod] = useState<"motorcycle" | "car" | "pickup">(
     "motorcycle",
   );
-  const [deliveryFee, setDeliveryFee] = useState(0);
-  const [deliveryLoading, setDeliveryLoading] = useState(false);
+  const [deliveryStatus, setDeliveryStatus] = useState<DeliveryStatus>("idle");
+  const [deliveryFee, setDeliveryFee] = useState<number | null>(null);
+  const [deliveryError, setDeliveryError] = useState<string | null>(null);
+  const [confirmedQuote, setConfirmedQuote] = useState<MarketCheckoutQuote | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [addresses, setAddresses] = useState<UserAddress[]>([]);
+  const deliveryRequestId = useRef(0);
+  const paymentInProgress = useRef(false);
+  const cityDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [debouncedCity, setDebouncedCity] = useState(city);
+
+  useEffect(() => {
+    if (cityDebounce.current) clearTimeout(cityDebounce.current);
+    cityDebounce.current = setTimeout(() => setDebouncedCity(city), 350);
+    return () => {
+      if (cityDebounce.current) clearTimeout(cityDebounce.current);
+    };
+  }, [city]);
 
   useEffect(() => {
     if (!authLoading && !token) router.replace("/auth/login");
@@ -74,26 +103,41 @@ export default function StripeCheckoutScreen() {
 
   useEffect(() => {
     if (canceled === "1") {
-      Alert.alert("Checkout canceled", "Stripe checkout was canceled. You can try again.");
+      Alert.alert(
+        t("market_paymentCanceled") || "Checkout canceled",
+        t("market_paymentCanceledBody") || "Stripe checkout was canceled. You can try again.",
+      );
     }
-  }, [canceled]);
+  }, [canceled, t]);
 
   useEffect(() => {
     if (!listingId || !Number.isFinite(listingId)) {
       setLoadError("Missing listing");
       return;
     }
+    if (!validQuantity) {
+      setLoadError(t("market_invalidQuantity") || "Invalid quantity");
+      return;
+    }
     let cancelled = false;
     (async () => {
       try {
         const row = await fetchListing(listingId, {
-          // Prefer shopper marketplace country (guest/local) over account country
           country: marketplaceCountry || user?.country || "Haiti",
         });
-        if (!cancelled) {
-          setListing(row);
-          setLoadError(null);
+        if (cancelled) return;
+        if (row.stockQuantity == null && quantity !== 1) {
+          setLoadError(t("market_singleQuantityOnly") || "This listing only allows quantity 1");
+          setListing(null);
+          return;
         }
+        if (row.stockQuantity != null && quantity > row.stockQuantity) {
+          setLoadError(t("market_insufficientStock") || "Not enough stock available");
+          setListing(null);
+          return;
+        }
+        setListing(row);
+        setLoadError(null);
       } catch (e) {
         if (!cancelled) {
           setLoadError(e instanceof Error ? e.message : "Listing not found");
@@ -103,7 +147,7 @@ export default function StripeCheckoutScreen() {
     return () => {
       cancelled = true;
     };
-  }, [listingId, marketplaceCountry, user?.country]);
+  }, [listingId, marketplaceCountry, user?.country, quantity, validQuantity, t]);
 
   useEffect(() => {
     if (!token) return;
@@ -125,45 +169,104 @@ export default function StripeCheckoutScreen() {
   }, [token]);
 
   const refreshDelivery = useCallback(async () => {
-    if (!token || !listing || !city.trim()) {
-      setDeliveryFee(0);
+    const requestId = ++deliveryRequestId.current;
+    setDeliveryError(null);
+    setConfirmedQuote(null);
+
+    if (!token || !listing || !validQuantity) {
+      setDeliveryFee(null);
+      setDeliveryStatus("idle");
       return;
     }
+
     if (deliveryMethod === "pickup") {
-      setDeliveryFee(0);
+      // Still fetch authoritative quote for pickup (deliveryFee should be 0).
+    } else if (!debouncedCity.trim()) {
+      setDeliveryFee(null);
+      setDeliveryStatus("idle");
       return;
     }
-    const sellerCity = listing.city || listing.location || "";
-    if (!sellerCity) {
-      setDeliveryFee(0);
-      return;
-    }
-    setDeliveryLoading(true);
+
+    setDeliveryStatus("loading");
+    setDeliveryFee(null);
+
     try {
-      const quote = await calculateDeliveryPrice(
+      const quote = await fetchMarketCheckoutQuote(
         {
-          sellerCity,
-          buyerCity: city.trim(),
-          country: listing.country || user?.country || "Haiti",
-          method: deliveryMethod,
-          listingPriceUsd: Number(listing.price) || 0,
+          listingId: listing.id,
+          quantity,
+          deliveryMethod,
+          shippingCity: debouncedCity.trim() || undefined,
+          shippingCountry: listing.country || user?.country || undefined,
+          deliveryPickupCity: listing.city || listing.location || undefined,
         },
         { token },
       );
-      setDeliveryFee(quote.feeUsd);
-    } catch {
-      setDeliveryFee(0);
-    } finally {
-      setDeliveryLoading(false);
+
+      if (requestId !== deliveryRequestId.current) return;
+
+      if (
+        quote.deliveryFee == null
+        || !Number.isFinite(Number(quote.deliveryFee))
+        || Number(quote.deliveryFee) < 0
+      ) {
+        throw new Error("INVALID_DELIVERY_QUOTE");
+      }
+
+      setDeliveryFee(Number(quote.deliveryFee));
+      setConfirmedQuote(quote);
+      setDeliveryStatus("ready");
+    } catch (error) {
+      if (requestId !== deliveryRequestId.current) return;
+      setDeliveryFee(null);
+      setConfirmedQuote(null);
+      setDeliveryStatus("error");
+      setDeliveryError(
+        error instanceof Error && error.message
+          ? (t("market_deliveryFeeUnknown") || "Impossible de calculer les frais de livraison.")
+          : (t("market_deliveryFeeUnknown") || "Impossible de calculer les frais de livraison."),
+      );
     }
-  }, [token, listing, city, deliveryMethod, user?.country]);
+  }, [
+    token,
+    listing,
+    quantity,
+    validQuantity,
+    debouncedCity,
+    deliveryMethod,
+    user?.country,
+    t,
+  ]);
 
   useEffect(() => {
     void refreshDelivery();
   }, [refreshDelivery]);
 
+  const quoteMatchesSelection = Boolean(
+    confirmedQuote
+    && listing
+    && confirmedQuote.listingId === listing.id
+    && confirmedQuote.quantity === quantity
+    && deliveryFee !== null
+    && Number(confirmedQuote.deliveryFee) === Number(deliveryFee),
+  );
+
+  const canPay = Boolean(
+    token
+    && listing
+    && validQuantity
+    && !submitting
+    && deliveryStatus === "ready"
+    && deliveryFee !== null
+    && quoteMatchesSelection
+    && name.trim()
+    && phone.trim()
+    && (deliveryMethod === "pickup" || (street.trim() && city.trim())),
+  );
+
   const shippingBody = () => ({
     listingId: listing!.id,
+    quantity,
     shippingName: name.trim(),
     shippingPhone: phone.trim(),
     shippingEmail: email.trim() || undefined,
@@ -172,20 +275,58 @@ export default function StripeCheckoutScreen() {
     shippingRegion: region.trim() || undefined,
     shippingZip: zip.trim() || undefined,
     shippingCountry: listing!.country || user?.country || undefined,
-    deliveryFeeUsd: deliveryFee > 0 ? deliveryFee : undefined,
+    deliveryFeeUsd: deliveryFee != null && deliveryFee > 0 ? deliveryFee : undefined,
     deliveryMethod,
+    deliveryPickupCity: listing!.city || listing!.location || undefined,
   });
 
   const onPay = async () => {
-    if (!token || !listing) return;
-    if (!name.trim() || !phone.trim() || !street.trim() || !city.trim()) {
+    if (paymentInProgress.current || !canPay || !token || !listing) return;
+    if (!validQuantity) {
+      Alert.alert(t("market_invalidQuantity") || "Invalid quantity");
+      return;
+    }
+    if (deliveryMethod !== "pickup" && (!street.trim() || !city.trim())) {
       Alert.alert(t("market_shippingRequired"), t("market_shippingRequiredBody"));
       return;
     }
+    if (deliveryMethod === "pickup" && (!name.trim() || !phone.trim())) {
+      Alert.alert(t("market_shippingRequired"), t("market_shippingRequiredBody"));
+      return;
+    }
+
+    paymentInProgress.current = true;
     setSubmitting(true);
     try {
+      // Refresh quote right before pay — notify if total changed.
+      const latest = await fetchMarketCheckoutQuote(
+        {
+          listingId: listing.id,
+          quantity,
+          deliveryMethod,
+          shippingCity: city.trim() || undefined,
+          shippingCountry: listing.country || user?.country || undefined,
+          deliveryPickupCity: listing.city || listing.location || undefined,
+        },
+        { token },
+      );
+      if (
+        confirmedQuote
+        && Math.abs(Number(latest.total) - Number(confirmedQuote.total)) > 0.009
+      ) {
+        setConfirmedQuote(latest);
+        setDeliveryFee(Number(latest.deliveryFee));
+        Alert.alert(
+          t("market_priceChanged") || "Price updated",
+          t("market_priceChangedBody")
+            || `The payable total is now ${formatCompactAmount(latest.total, latest.paymentCurrency)}. Confirm to continue.`,
+        );
+        return;
+      }
+      setConfirmedQuote(latest);
+      setDeliveryFee(Number(latest.deliveryFee));
+
       const body = shippingBody();
-      // Prefer PaymentIntent + PaymentSheet (real PI client_secret only).
       let clientSecret: string | null = null;
       try {
         const pi = await createMarketPaymentIntent(body, { token });
@@ -203,11 +344,15 @@ export default function StripeCheckoutScreen() {
           listingId: listing.id,
         });
         if (result.status === "completed") {
+          // Remove purchased qty only after confirmed payment.
           removeItem(listing.id);
-          Alert.alert(t("market_paymentSuccess"), t("market_paymentSuccessBody"), [
-            { text: t("market_viewOrders"), onPress: () => router.replace("/orders") },
-            { text: "OK" },
-          ]);
+          router.replace({
+            pathname: "/checkout-success",
+            params: {
+              listingId: String(listing.id),
+              quantity: String(quantity),
+            },
+          } as any);
           return;
         }
         if (result.status === "canceled") {
@@ -225,10 +370,8 @@ export default function StripeCheckoutScreen() {
           Alert.alert(t("market_checkoutFailed"), result.message);
           return;
         }
-        // result.status === "unavailable" → fall through to hosted Checkout Session.
       }
 
-      // Hosted fallback when PaymentIntent/PaymentSheet unavailable (Expo Go, etc.).
       const session = await createStripeCheckoutSession(body, { token });
       if (!session.url) throw new Error(t("market_checkoutNoUrl"));
       const { default: WebBrowser } = await import("expo-web-browser");
@@ -248,17 +391,23 @@ export default function StripeCheckoutScreen() {
         Alert.alert(t("market_cardUnavailable"), err.message);
       } else if (err.code === "ANDROID_DIGITAL_PURCHASE_UNAVAILABLE") {
         Alert.alert(t("market_notAvailable"), err.message);
+      } else if (err.code === "INSUFFICIENT_STOCK" || err.code === "OUT_OF_STOCK") {
+        Alert.alert(t("market_insufficientStock") || "Not enough stock", err.message);
       } else {
         Alert.alert(t("market_checkoutFailed"), err.message || t("market_checkoutFailed"));
       }
     } finally {
+      paymentInProgress.current = false;
       setSubmitting(false);
     }
   };
 
   const dominican = isDominicanListingCountry(listing?.country);
-  const price = Number(listing?.price ?? 0) || 0;
-  const orderTotal = price + deliveryFee;
+  const unitPrice = Number(listing?.price ?? 0) || 0;
+  const listingCurrency = listing?.currency || "USD";
+  const displayTotal = confirmedQuote
+    ? formatCompactAmount(confirmedQuote.total, confirmedQuote.paymentCurrency)
+    : null;
 
   return (
     <View style={styles.root}>
@@ -283,31 +432,46 @@ export default function StripeCheckoutScreen() {
           contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 32 }}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.heroSummary}>
+          <View style={styles.heroSummary} testID="stripe-checkout-summary">
             <View style={styles.heroDecorA} />
             <View style={styles.heroDecorB} />
-            <Text style={styles.heroEyebrow}>ORDER TOTAL</Text>
-            <Text style={styles.heroPrice}>
-              $
-              {orderTotal.toLocaleString(undefined, {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
+            <Text style={styles.heroEyebrow}>{t("market_orderTotal") || "ORDER TOTAL"}</Text>
+            <Text style={styles.heroPrice} testID="stripe-checkout-total">
+              {displayTotal
+                || (deliveryStatus === "loading" ? "…" : "—")}
             </Text>
             <Text style={styles.summaryTitle} numberOfLines={2}>
               {listing.title}
             </Text>
-            <Text style={styles.summaryBreakdown}>
-              Item ${price.toFixed(2)}
-              {deliveryLoading
-                ? " · delivery…"
-                : deliveryFee > 0
-                  ? ` · delivery $${deliveryFee.toFixed(2)}`
-                  : deliveryMethod === "pickup"
-                    ? " · pickup"
-                    : ""}
+            <Text style={styles.summaryBreakdown} testID="stripe-checkout-qty">
+              {t("market_unitPrice") || "Unit"}: {formatCompactAmount(unitPrice, listingCurrency)}
+              {"\n"}
+              {t("market_qty") || "Qty"}: {quantity}
+              {"\n"}
+              {t("market_subtotal") || "Subtotal"}:{" "}
+              {formatCompactAmount(unitPrice * quantity, listingCurrency)}
+              {confirmedQuote
+                ? `\n${t("market_delivery") || "Delivery"}: ${formatCompactAmount(confirmedQuote.deliveryFee, confirmedQuote.paymentCurrency)}`
+                : deliveryStatus === "loading"
+                  ? `\n${t("market_delivery") || "Delivery"}…`
+                  : ""}
+              {confirmedQuote && confirmedQuote.buyerFees > 0
+                ? `\n${t("market_buyerFees") || "Buyer fees"}: ${formatCompactAmount(confirmedQuote.buyerFees, confirmedQuote.paymentCurrency)}`
+                : ""}
+              {confirmedQuote && confirmedQuote.originalCurrency !== confirmedQuote.paymentCurrency
+                ? `\n${t("market_paymentCurrency") || "Pay in"} ${confirmedQuote.paymentCurrency}`
+                : ""}
             </Text>
           </View>
+
+          {deliveryStatus === "error" ? (
+            <View style={styles.deliveryErr} testID="stripe-checkout-delivery-error">
+              <Text style={styles.error}>{deliveryError}</Text>
+              <Pressable style={styles.retryBtn} onPress={() => void refreshDelivery()}>
+                <Text style={styles.retryText}>{t("common_retry") || "Réessayer"}</Text>
+              </Pressable>
+            </View>
+          ) : null}
 
           <View style={styles.trustStrip}>
             <Feather name="lock" size={14} color={colors.flexaEmerald} />
@@ -318,7 +482,7 @@ export default function StripeCheckoutScreen() {
 
           {addresses.length > 0 ? (
             <View style={styles.sectionCard}>
-              <SectionHeader icon="map-pin" title="Saved addresses" />
+              <SectionHeader icon="map-pin" title={t("market_savedAddresses") || "Saved addresses"} />
               {addresses.slice(0, 3).map((a) => (
                 <Pressable
                   testID="auto-stripe-checkout-873cd45a"
@@ -343,30 +507,43 @@ export default function StripeCheckoutScreen() {
           ) : null}
 
           <View style={styles.sectionCard}>
-            <SectionHeader icon="truck" title="Shipping" />
-            <Field label="Full name" value={name} onChangeText={setName} />
-            <Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+            <SectionHeader icon="truck" title={t("market_shipping") || "Shipping"} />
+            <Field label={t("market_fullName") || "Full name"} value={name} onChangeText={setName} />
             <Field
-              label="Email"
+              label={t("market_phone") || "Phone"}
+              value={phone}
+              onChangeText={setPhone}
+              keyboardType="phone-pad"
+            />
+            <Field
+              label={t("market_email") || "Email"}
               value={email}
               onChangeText={setEmail}
               autoCapitalize="none"
               keyboardType="email-address"
             />
-            <Field label="Street" value={street} onChangeText={setStreet} />
-            <Field label="City" value={city} onChangeText={setCity} />
-            <Field label="Region / state" value={region} onChangeText={setRegion} />
-            <Field label="Postal code" value={zip} onChangeText={setZip} />
+            {deliveryMethod !== "pickup" ? (
+              <>
+                <Field label={t("market_street") || "Street"} value={street} onChangeText={setStreet} />
+                <Field label={t("market_city") || "City"} value={city} onChangeText={setCity} />
+                <Field
+                  label={t("market_region") || "Region / state"}
+                  value={region}
+                  onChangeText={setRegion}
+                />
+                <Field label={t("market_postal") || "Postal code"} value={zip} onChangeText={setZip} />
+              </>
+            ) : null}
           </View>
 
           <View style={styles.sectionCard}>
-            <SectionHeader icon="navigation" title="Delivery method" />
+            <SectionHeader icon="navigation" title={t("market_deliveryMethod") || "Delivery method"} />
             <View style={styles.methods}>
               {(
                 [
-                  ["motorcycle", "Motorcycle"],
-                  ["car", "Car"],
-                  ["pickup", "Pickup"],
+                  ["motorcycle", t("market_motorcycle") || "Motorcycle"],
+                  ["car", t("market_car") || "Car"],
+                  ["pickup", t("market_pickup") || "Pickup"],
                 ] as const
               ).map(([key, label]) => (
                 <Pressable
@@ -385,16 +562,20 @@ export default function StripeCheckoutScreen() {
 
           <Pressable
             testID="auto-stripe-checkout-dac0ee9f"
-            style={[styles.payBtn, submitting && { opacity: 0.7 }]}
+            accessibilityRole="button"
+            style={[styles.payBtn, !canPay && styles.disabled]}
             onPress={() => void onPay()}
-            disabled={submitting}
+            disabled={!canPay}
           >
             {submitting ? (
               <ActivityIndicator color="#fff" />
             ) : (
               <>
                 <Feather name="credit-card" size={18} color="#fff" />
-                <Text style={styles.payBtnText}>{t("market_payWithCard")}</Text>
+                <Text style={styles.payBtnText}>
+                  {t("market_confirmPayment") || t("market_payWithCard") || "Confirmer le paiement"}
+                  {displayTotal ? ` · ${displayTotal}` : ""}
+                </Text>
               </>
             )}
           </Pressable>
@@ -442,6 +623,23 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.light.background },
   centered: { paddingTop: 40, alignItems: "center", paddingHorizontal: 16 },
   error: { color: colors.light.destructive, fontWeight: "600" },
+  deliveryErr: {
+    backgroundColor: "#FEF2F2",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+    gap: 8,
+  },
+  retryBtn: {
+    alignSelf: "flex-start",
+    backgroundColor: "#fff",
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.light.border,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  retryText: { fontWeight: "800", color: colors.flexaGreen },
   heroSummary: {
     borderRadius: colors.radius + 4,
     padding: 18,
@@ -475,7 +673,7 @@ const styles = StyleSheet.create({
   },
   heroPrice: { color: "#fff", fontSize: 30, fontWeight: "900", marginTop: 4 },
   summaryTitle: { color: "rgba(255,255,255,0.95)", fontSize: 15, fontWeight: "800", marginTop: 10 },
-  summaryBreakdown: { color: "rgba(255,255,255,0.78)", fontSize: 13, marginTop: 6, fontWeight: "600" },
+  summaryBreakdown: { color: "rgba(255,255,255,0.78)", fontSize: 13, marginTop: 6, fontWeight: "600", lineHeight: 20 },
   trustStrip: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -564,8 +762,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexDirection: "row",
     gap: 8,
+    paddingHorizontal: 16,
   },
-  payBtnText: { color: colors.light.primaryForeground, fontWeight: "800", fontSize: 16 },
+  disabled: { opacity: 0.45 },
+  payBtnText: { color: colors.light.primaryForeground, fontWeight: "800", fontSize: 15 },
   footerNote: {
     marginTop: 12,
     fontSize: 12,

@@ -15,10 +15,26 @@ export function decrementStock(
   return next > 0 ? { stockQuantity: next } : { stockQuantity: 0, status: "sold" };
 }
 
+/** Soft parse for metadata / settlement — clamps into [1, 99]. */
 export function parseCheckoutQuantity(raw: unknown): number {
   const n = typeof raw === "number" ? raw : Number(raw);
   if (!Number.isFinite(n)) return 1;
   return Math.max(1, Math.min(99, Math.floor(n)));
+}
+
+/**
+ * Strict validation for new checkout / quote requests.
+ * Returns null when the client sent an invalid quantity (do not silently clamp).
+ * Missing quantity defaults to 1 for backward compatibility.
+ */
+export function validateCheckoutQuantity(raw: unknown): number | null {
+  if (raw === undefined || raw === null || raw === "") return 1;
+  if (typeof raw !== "number" && typeof raw !== "string") return null;
+  if (typeof raw === "string" && !/^[1-9][0-9]*$/.test(raw.trim())) return null;
+  if (typeof raw === "number" && (!Number.isSafeInteger(raw) || raw < 1)) return null;
+  const quantity = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 99) return null;
+  return quantity;
 }
 
 export async function recordListingCheckout(sessionId: string, order: typeof transactionsTable.$inferInsert) {

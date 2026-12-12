@@ -1,5 +1,10 @@
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
-import { parseCheckoutQuantity, recordListingCheckout, settleListingCheckout } from "../lib/listingCheckoutOrder";
+import {
+  parseCheckoutQuantity,
+  recordListingCheckout,
+  settleListingCheckout,
+  validateCheckoutQuantity,
+} from "../lib/listingCheckoutOrder";
 import {
   createMarketPaymentIntent,
   markMarketOrderPaidFromStripe,
@@ -64,6 +69,134 @@ router.get("/stripe/config", optionalAuth, async (req: any, res) => {
   } catch (err) {
     logger.error({ err }, "stripe/config error");
     res.status(503).json({ error: "Stripe is not configured" });
+  }
+});
+
+/**
+ * POST /api/stripe/checkout/quote
+ * Authoritative marketplace quote (no charge). Same pricing path as payment creation.
+ */
+router.post("/stripe/checkout/quote", requireAuth, async (req: any, res) => {
+  try {
+    const {
+      listingId,
+      deliveryMethod,
+      shippingCity,
+      shippingCountry,
+      deliveryPickupCity,
+    } = req.body ?? {};
+
+    if (!listingId) return res.status(400).json({ error: "listingId is required" });
+
+    const quantity = validateCheckoutQuantity(req.body?.quantity);
+    if (quantity === null) {
+      return res.status(400).json({ error: "INVALID_QUANTITY", code: "INVALID_QUANTITY" });
+    }
+
+    const [listing] = await db
+      .select()
+      .from(listingsTable)
+      .where(eq(listingsTable.id, Number(listingId)));
+
+    if (!listing) return res.status(404).json({ error: "Listing not found" });
+    if (listing.status !== "available") return res.status(400).json({ error: "Listing is not available" });
+    if (listing.sellerId === req.userId) return res.status(400).json({ error: "Cannot buy your own listing" });
+
+    if (listing.stockQuantity === null || listing.stockQuantity === undefined) {
+      if (quantity !== 1) {
+        return res.status(400).json({ error: "SINGLE_QUANTITY_ONLY", code: "SINGLE_QUANTITY_ONLY" });
+      }
+    } else if (listing.stockQuantity < quantity) {
+      return res.status(409).json({ error: "INSUFFICIENT_STOCK", code: "INSUFFICIENT_STOCK" });
+    }
+
+    const marketplaceCountry = listing.country;
+    if (!marketplaceCountry) {
+      return res.status(400).json({ error: "Listing country is required", code: "INVALID_COUNTRY" });
+    }
+    if (typeof shippingCountry === "string" && shippingCountry.trim() && shippingCountry.trim() !== marketplaceCountry) {
+      return res.status(400).json({ error: "Shipping country must match listing country", code: "INVALID_COUNTRY" });
+    }
+
+    const listingCurrency = listing.currency ?? "USD";
+    const exchangeRates = await getAllRates();
+    const unitPrice = listing.price;
+    const unitPriceUsd = convertToUsd(
+      unitPrice,
+      listingCurrency,
+      exchangeRates.htg.displayRate,
+      exchangeRates.dop.rate,
+    );
+    const listingPriceUsd = unitPriceUsd * quantity;
+
+    let safeDeliveryFee = 0;
+    let safeDeliveryMethod = typeof deliveryMethod === "string" ? deliveryMethod : null;
+    const safePickupCity = typeof deliveryPickupCity === "string" && deliveryPickupCity.trim()
+      ? deliveryPickupCity.trim()
+      : (listing.city || listing.location || null);
+
+    try {
+      if (safeDeliveryMethod === "motorcycle" || safeDeliveryMethod === "car") {
+        if (FM_DELIVERY_COUNTRIES.has(marketplaceCountry)) {
+          const pickupCity = safePickupCity || marketplaceCountry;
+          const destCity = typeof shippingCity === "string" && shippingCity.trim()
+            ? shippingCity.trim()
+            : pickupCity;
+          const priced = calculateDeliveryPrice(
+            pickupCity,
+            destCity,
+            marketplaceCountry,
+            safeDeliveryMethod,
+            exchangeRates.htg.displayRate,
+            undefined,
+            false,
+            listingPriceUsd,
+          );
+          safeDeliveryFee = priced.feeUsd;
+        }
+      } else if (safeDeliveryMethod === "pickup" || safeDeliveryMethod === "self") {
+        safeDeliveryFee = 0;
+      } else if (safeDeliveryMethod) {
+        const shipping = resolveDominicanCheckout(listing, safeDeliveryMethod);
+        if (shipping) {
+          safeDeliveryFee = shipping.fee;
+          safeDeliveryMethod = shipping.method;
+        }
+      } else {
+        return res.status(400).json({ error: "deliveryMethod is required", code: "DELIVERY_REQUIRED" });
+      }
+    } catch (error) {
+      return res.status(400).json({ error: (error as Error).message, code: "DELIVERY_QUOTE_FAILED" });
+    }
+
+    if (!Number.isFinite(safeDeliveryFee) || safeDeliveryFee < 0) {
+      return res.status(400).json({ error: "INVALID_DELIVERY_QUOTE", code: "INVALID_DELIVERY_QUOTE" });
+    }
+
+    const quote = await quoteStripeMarketplacePurchase(
+      { sellerId: listing.sellerId, price: listingPriceUsd },
+      safeDeliveryFee,
+    );
+
+    return res.json({
+      listingId: listing.id,
+      quantity,
+      originalCurrency: listingCurrency,
+      originalUnitPrice: unitPrice,
+      originalSubtotal: unitPrice * quantity,
+      paymentCurrency: "USD",
+      convertedSubtotal: quote.totalAmount,
+      deliveryFee: quote.deliveryFeeUsd,
+      buyerFees: quote.buyerFeeAmount,
+      discount: 0,
+      total: quote.buyerTotal,
+      deliveryMethod: safeDeliveryMethod,
+      stockQuantity: listing.stockQuantity ?? null,
+      expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+    });
+  } catch (err) {
+    logger.error({ err }, "stripe/checkout/quote error");
+    return res.status(500).json({ error: "Could not build checkout quote" });
   }
 });
 
@@ -204,7 +337,10 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       return res.status(400).json({ error: "shippingName, shippingPhone, shippingStreet, and shippingCity are required" });
     }
 
-    const quantity = parseCheckoutQuantity(req.body.quantity);
+    const quantity = validateCheckoutQuantity(req.body.quantity);
+    if (quantity === null) {
+      return res.status(400).json({ error: "INVALID_QUANTITY", code: "INVALID_QUANTITY" });
+    }
 
     const [listing] = await db
       .select()
@@ -232,10 +368,10 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
 
     if (listing.stockQuantity === null || listing.stockQuantity === undefined) {
       if (quantity !== 1) {
-        return res.status(400).json({ error: "This listing only allows quantity 1" });
+        return res.status(400).json({ error: "SINGLE_QUANTITY_ONLY", code: "SINGLE_QUANTITY_ONLY" });
       }
     } else if (listing.stockQuantity < quantity) {
-      return res.status(409).json({ error: "Not enough stock available", code: "OUT_OF_STOCK" });
+      return res.status(409).json({ error: "INSUFFICIENT_STOCK", code: "INSUFFICIENT_STOCK" });
     }
 
     const [buyer] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId));
@@ -511,7 +647,10 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
       return res.status(400).json({ error: "shippingName, shippingPhone, shippingStreet, and shippingCity are required" });
     }
 
-    const quantity = parseCheckoutQuantity(req.body.quantity);
+    const quantity = validateCheckoutQuantity(req.body.quantity);
+    if (quantity === null) {
+      return res.status(400).json({ error: "INVALID_QUANTITY", code: "INVALID_QUANTITY" });
+    }
 
     const [listing] = await db
       .select()
@@ -539,10 +678,10 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
 
     if (listing.stockQuantity === null || listing.stockQuantity === undefined) {
       if (quantity !== 1) {
-        return res.status(400).json({ error: "This listing only allows quantity 1" });
+        return res.status(400).json({ error: "SINGLE_QUANTITY_ONLY", code: "SINGLE_QUANTITY_ONLY" });
       }
     } else if (listing.stockQuantity < quantity) {
-      return res.status(409).json({ error: "Not enough stock available", code: "OUT_OF_STOCK" });
+      return res.status(409).json({ error: "INSUFFICIENT_STOCK", code: "INSUFFICIENT_STOCK" });
     }
 
     const [buyer] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId));

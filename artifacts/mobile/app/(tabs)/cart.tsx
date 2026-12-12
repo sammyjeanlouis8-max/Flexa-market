@@ -97,13 +97,8 @@ export default function CartScreen() {
     return currencyTotals.length === 1 ? currencyTotals[0].currency : null;
   }, [currencyTotals]);
   const subtotal = useMemo(
-    () =>
-      currencyTotals.length === 1
-        ? currencyTotals[0].total
-        : Math.round(
-            selectedItems.reduce((s, i) => s + i.price * i.quantity, 0) * 100,
-          ) / 100,
-    [currencyTotals, selectedItems],
+    () => (currencyTotals.length === 1 ? currencyTotals[0].total : null),
+    [currencyTotals],
   );
   const sellerGroups = useMemo(() => groupBySeller(visibleItems), [visibleItems]);
   const hasDominican = cartHasDominicanItems(selectedItems);
@@ -142,9 +137,18 @@ export default function CartScreen() {
     }
     // Always Stripe card checkout (single or multi-item picker). No Wallet.
     if (selectedItems.length === 1) {
+      const selectedItem = selectedItems[0];
+      const qty = Number(selectedItem.quantity);
+      if (!Number.isSafeInteger(qty) || qty < 1) {
+        Alert.alert("Invalid quantity", "Choose a valid quantity before checkout.");
+        return;
+      }
       router.push({
         pathname: "/stripe-checkout",
-        params: { listingId: String(selectedItems[0].listingId) },
+        params: {
+          listingId: String(selectedItem.listingId),
+          quantity: String(qty),
+        },
       });
       return;
     }
@@ -309,7 +313,9 @@ export default function CartScreen() {
                   </View>
                 ) : (
                   <Text style={styles.footerTotal}>
-                    {formatMoney(subtotal, summaryCurrency)}
+                    {subtotal == null
+                      ? "—"
+                      : formatMoney(subtotal, summaryCurrency)}
                   </Text>
                 )}
               </View>

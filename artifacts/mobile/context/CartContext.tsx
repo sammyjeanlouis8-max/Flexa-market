@@ -70,6 +70,10 @@ const CartContext = createContext<CartContextType>({
   itemsForCountry: () => [],
 });
 
+export function isValidCartQuantity(quantity: number): boolean {
+  return Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= 30;
+}
+
 function normalize(raw: unknown): CartItem[] {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -78,6 +82,8 @@ function normalize(raw: unknown): CartItem[] {
       const sellerId = Number(row?.sellerId);
       const price = Number(row?.price);
       if (!listingId || !sellerId || !Number.isFinite(price)) return null;
+      const qtyRaw = Number(row?.quantity);
+      const quantity = isValidCartQuantity(qtyRaw) ? qtyRaw : 1;
       return {
         listingId,
         title: String(row?.title ?? "Listing"),
@@ -87,7 +93,7 @@ function normalize(raw: unknown): CartItem[] {
         country: row?.country ?? null,
         city: row?.city ?? null,
         sellerId,
-        quantity: Math.max(1, Number(row?.quantity) || 1),
+        quantity,
       } as CartItem;
     })
     .filter(Boolean) as CartItem[];
@@ -135,7 +141,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             country: item.country,
             city: item.city,
             sellerId: item.sellerId,
-            quantity: Math.max(1, Math.min(30, item.quantity ?? 1)),
+            quantity: isValidCartQuantity(item.quantity ?? 1)
+              ? (item.quantity ?? 1)
+              : 1,
           },
         ];
       });
@@ -159,9 +167,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       setItems((prev) => prev.filter((i) => i.listingId !== listingId));
       return;
     }
+    if (!isValidCartQuantity(qty)) return;
     setItems((prev) =>
       prev.map((i) =>
-        i.listingId === listingId ? { ...i, quantity: Math.min(30, qty) } : i,
+        i.listingId === listingId ? { ...i, quantity: qty } : i,
       ),
     );
   }, []);

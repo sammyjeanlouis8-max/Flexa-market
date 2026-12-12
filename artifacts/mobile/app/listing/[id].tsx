@@ -358,7 +358,10 @@ export default function ListingDetailScreen() {
     // Native apps: Stripe card checkout only (Wallet removed).
     router.push({
       pathname: "/stripe-checkout",
-      params: { listingId: String(listingId) },
+      params: {
+        listingId: String(listingId),
+        quantity: String(Math.max(1, Math.floor(qty) || 1)),
+      },
     });
   };
 

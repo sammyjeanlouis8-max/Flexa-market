@@ -197,6 +197,7 @@ export default function HomeTab() {
   const gridMetrics = useMemo(() => getGridMetrics(windowWidth), [windowWidth]);
 
   const [query, setQuery] = useState("");
+  const [submittedQuery, setSubmittedQuery] = useState("");
   const [categories, setCategories] = useState<Category[]>([]);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [listings, setListings] = useState<Listing[]>([]);
@@ -207,6 +208,9 @@ export default function HomeTab() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [paginationError, setPaginationError] = useState<string | null>(null);
+  const requestVersion = useRef(0);
+  const loadingMoreRef = useRef(false);
 
   const [picks, setPicks] = useState<{ key: string; rows: Listing[] } | null>(null);
   const [slide, setSlide] = useState(0);
@@ -215,7 +219,7 @@ export default function HomeTab() {
   const impressedPromoIds = useRef<Set<number>>(new Set());
   const promoVisibleMs = useRef<Map<number, number>>(new Map());
   const feedKey =
-    token && user && isReady && !query.trim() && !activeCategory
+    token && user && isReady && !submittedQuery.trim() && !activeCategory
       ? JSON.stringify([user.id, country])
       : "";
   useFocusEffect(
@@ -260,7 +264,19 @@ export default function HomeTab() {
     });
   }, [visiblePicks, listings]);
 
-  const filtered = Boolean(query.trim() || activeCategory);
+  const filtered = Boolean(submittedQuery.trim() || activeCategory);
+
+  const buildListingParams = useCallback(
+    (pageNumber: number) => ({
+      country: isAllCountries ? undefined : country,
+      allCountries: isAllCountries,
+      q: submittedQuery.trim() || undefined,
+      category: activeCategory || undefined,
+      page: pageNumber,
+      limit: 20,
+    }),
+    [country, isAllCountries, submittedQuery, activeCategory],
+  );
 
   const { slides, rows } = useMemo(
     () =>
@@ -370,32 +386,30 @@ export default function HomeTab() {
   const loadHome = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
       if (!isReady) return;
+      const version = ++requestVersion.current;
       if (mode === "refresh") setRefreshing(true);
       else setLoading(true);
       setError(null);
+      setPaginationError(null);
       try {
+        const hasActiveFilters = Boolean(submittedQuery.trim() || activeCategory);
         const [stats, page1, cats] = await Promise.all([
           fetchHomeStats(isAllCountries ? null : country, {
             token,
             allCountries: isAllCountries,
           }),
-          fetchListings(
-            {
-              country: isAllCountries ? undefined : country,
-              allCountries: isAllCountries,
-              page: 1,
-              limit: 20,
-              category: activeCategory || undefined,
-            },
-            { token },
-          ),
+          fetchListings(buildListingParams(1), { token }),
           fetchCategories({ token }).catch(() => []),
         ]);
+        if (version !== requestVersion.current) return;
         setFeatured(stats.featuredListings ?? []);
+        const pageListings = page1.listings ?? [];
         const rows =
-          (page1.listings && page1.listings.length > 0
-            ? page1.listings
-            : stats.recentListings) ?? [];
+          pageListings.length > 0
+            ? pageListings
+            : hasActiveFilters
+              ? []
+              : (stats.recentListings ?? []);
         setListings(rows);
         setPage(page1.page ?? 1);
         setTotalPages(page1.totalPages ?? 1);
@@ -406,13 +420,16 @@ export default function HomeTab() {
             : [];
         setCategories(catList as Category[]);
       } catch (e) {
+        if (version !== requestVersion.current) return;
         setError(e instanceof Error ? e.message : "Could not load marketplace");
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (version === requestVersion.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
-    [activeCategory, country, isAllCountries, isReady, token],
+    [activeCategory, buildListingParams, country, isAllCountries, isReady, submittedQuery, token],
   );
 
   useEffect(() => {
@@ -420,58 +437,71 @@ export default function HomeTab() {
   }, [loadHome]);
 
   const runSearch = useCallback(async () => {
+    const nextQuery = query.trim();
+    setSubmittedQuery(nextQuery);
+    const version = ++requestVersion.current;
     setLoading(true);
     setError(null);
+    setPaginationError(null);
     try {
       const page1 = await fetchListings(
         {
           country: isAllCountries ? undefined : country,
           allCountries: isAllCountries,
-          q: query.trim() || undefined,
+          q: nextQuery || undefined,
           page: 1,
           limit: 20,
           category: activeCategory || undefined,
         },
         { token },
       );
-      if (token && query.trim().length >= 2) {
-        void recordHomeSearch(token, query, activeCategory).catch(() => {});
+      if (version !== requestVersion.current) return;
+      if (token && nextQuery.length >= 2) {
+        void recordHomeSearch(token, nextQuery, activeCategory).catch(() => {});
       }
       setListings(page1.listings ?? []);
       setPage(page1.page ?? 1);
       setTotalPages(page1.totalPages ?? 1);
     } catch (e) {
+      if (version !== requestVersion.current) return;
       setError(e instanceof Error ? e.message : "Search failed");
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
   }, [activeCategory, country, isAllCountries, query, token]);
 
   const loadMore = useCallback(async () => {
-    if (loading || loadingMore || page >= totalPages) return;
+    if (
+      loading
+      || loadingMore
+      || loadingMoreRef.current
+      || page >= totalPages
+    ) {
+      return;
+    }
+    const version = requestVersion.current;
+    loadingMoreRef.current = true;
     setLoadingMore(true);
+    setPaginationError(null);
     try {
       const next = page + 1;
-      const data = await fetchListings(
-        {
-          country: isAllCountries ? undefined : country,
-          allCountries: isAllCountries,
-          q: query.trim() || undefined,
-          page: next,
-          limit: 20,
-          category: activeCategory || undefined,
-        },
-        { token },
-      );
-      setListings((prev) => [...prev, ...(data.listings ?? [])]);
+      const data = await fetchListings(buildListingParams(next), { token });
+      if (version !== requestVersion.current) return;
+      setListings((previous) => {
+        const combined = [...previous, ...(data.listings ?? [])];
+        return Array.from(new Map(combined.map((item) => [item.id, item])).values());
+      });
       setPage(data.page ?? next);
       setTotalPages(data.totalPages ?? totalPages);
     } catch {
-      /* ignore */
+      if (version === requestVersion.current) {
+        setPaginationError("Impossible de charger les autres produits.");
+      }
     } finally {
-      setLoadingMore(false);
+      loadingMoreRef.current = false;
+      if (version === requestVersion.current) setLoadingMore(false);
     }
-  }, [activeCategory, country, isAllCountries, loading, loadingMore, page, query, token, totalPages]);
+  }, [loading, loadingMore, page, totalPages, token, buildListingParams]);
 
   useFocusEffect(
     useCallback(() => {
@@ -651,7 +681,6 @@ export default function HomeTab() {
                 key={String(cat.id)}
                 style={styles.catTile}
                 onPress={() => {
-                  setActiveCategory(cat.slug);
                   router.push({ pathname: "/search", params: { category: cat.slug } } as any);
                 }}
               >
@@ -800,6 +829,17 @@ export default function HomeTab() {
           ListFooterComponent={
             loadingMore ? (
               <ActivityIndicator style={{ marginVertical: 16 }} color={colors.flexaGreen} />
+            ) : paginationError ? (
+              <View style={{ paddingVertical: 16, alignItems: "center", gap: 8 }}>
+                <Text style={styles.error}>{paginationError}</Text>
+                <Pressable
+                  onPress={() => void loadMore()}
+                  style={styles.emptyCta}
+                  testID="home-pagination-retry"
+                >
+                  <Text style={styles.emptyCtaText}>Réessayer</Text>
+                </Pressable>
+              </View>
             ) : (
               <View style={{ height: 24 }} />
             )

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { decrementStock, parseCheckoutQuantity } from "../lib/listingCheckoutOrder";
+import {
+  decrementStock,
+  parseCheckoutQuantity,
+  validateCheckoutQuantity,
+} from "../lib/listingCheckoutOrder";
 
 describe("listingCheckoutOrder stock settlement", () => {
   it("marks single-item listings sold", () => {
@@ -24,5 +28,13 @@ describe("listingCheckoutOrder stock settlement", () => {
   it("parses checkout quantity safely", () => {
     expect(parseCheckoutQuantity("2")).toBe(2);
     expect(parseCheckoutQuantity(-1)).toBe(1);
+  });
+
+  it("validates checkout quantity strictly for new requests", () => {
+    expect(validateCheckoutQuantity(undefined)).toBe(1);
+    expect(validateCheckoutQuantity(5)).toBe(5);
+    expect(validateCheckoutQuantity(0)).toBeNull();
+    expect(validateCheckoutQuantity(1.5)).toBeNull();
+    expect(validateCheckoutQuantity("abc")).toBeNull();
   });
 });

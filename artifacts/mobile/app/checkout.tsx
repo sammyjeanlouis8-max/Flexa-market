@@ -20,6 +20,7 @@ import { useCart } from "@/context/CartContext";
 import { useLanguage } from "@/context/LanguageContext";
 import colors from "@/constants/colors";
 import { beginOtaBusy, endOtaBusy } from "@/lib/otaBusyGate";
+import { cartTotalsByCurrency, formatCompactAmount } from "@/lib/flexaCurrency";
 
 export default function CheckoutScreen() {
   const insets = useSafeAreaInsets();
@@ -49,29 +50,38 @@ export default function CheckoutScreen() {
     [items, selectedIds],
   );
 
-  const cartSubtotal = useMemo(
-    () =>
-      checkoutItems.reduce((sum, i) => sum + Number(i.price) * (i.quantity || 1), 0),
+  const currencyTotals = useMemo(
+    () => cartTotalsByCurrency(checkoutItems),
     [checkoutItems],
   );
 
-  const payItem = (listingId: number) => {
+  const payItem = (listingId: number, quantity: number) => {
     if (!token || !user) {
       router.push("/auth/login");
       return;
     }
+    if (!Number.isSafeInteger(quantity) || quantity < 1) {
+      return;
+    }
     router.push({
       pathname: "/stripe-checkout",
-      params: { listingId: String(listingId) },
+      params: {
+        listingId: String(listingId),
+        quantity: String(quantity),
+      },
     });
   };
 
-  // Single selected item → jump straight to Stripe
+  // Single selected item → jump straight to Stripe with quantity preserved
   useEffect(() => {
     if (checkoutItems.length === 1 && token && user) {
+      const item = checkoutItems[0];
       router.replace({
         pathname: "/stripe-checkout",
-        params: { listingId: String(checkoutItems[0].listingId) },
+        params: {
+          listingId: String(item.listingId),
+          quantity: String(item.quantity),
+        },
       });
     }
   }, [checkoutItems, token, user, router]);
@@ -93,10 +103,12 @@ export default function CheckoutScreen() {
           <View style={styles.heroCard}>
             <View style={styles.heroDecorA} />
             <View style={styles.heroDecorB} />
-            <Text style={styles.heroEyebrow}>ORDER SUMMARY</Text>
-            <Text style={styles.heroTotal}>
-              ${cartSubtotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </Text>
+            <Text style={styles.heroEyebrow}>{t("market_orderSummary") || "ORDER SUMMARY"}</Text>
+            {currencyTotals.map((row) => (
+              <Text key={row.currency} style={styles.heroTotal} testID={`checkout-total-${row.currency}`}>
+                {formatCompactAmount(row.total, row.currency)}
+              </Text>
+            ))}
             <Text style={styles.heroMeta}>
               {checkoutItems.length} item{checkoutItems.length === 1 ? "" : "s"} · pay each with card
             </Text>
@@ -140,13 +152,17 @@ export default function CheckoutScreen() {
                     {item.title}
                   </Text>
                   <Text style={styles.itemMeta}>
-                    {t("market_qty")} {item.quantity} · $
-                    {(Number(item.price) * (item.quantity || 1)).toFixed(2)}
+                    {t("market_qty")} {item.quantity}
+                    {" · "}
+                    {formatCompactAmount(
+                      Number(item.price) * item.quantity,
+                      item.currency || "USD",
+                    )}
                   </Text>
                 </View>
                 <Pressable
                   style={styles.payBtn}
-                  onPress={() => payItem(item.listingId)}
+                  onPress={() => payItem(item.listingId, item.quantity)}
                   testID={`checkout-pay-${item.listingId}`}
                 >
                   <Text style={styles.payBtnText}>{t("market_payWithCard")}</Text>
@@ -193,7 +209,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: 0.8,
   },
-  heroTotal: { color: "#fff", fontSize: 32, fontWeight: "900", marginTop: 6 },
+  heroTotal: { color: "#fff", fontSize: 28, fontWeight: "900", marginTop: 6 },
   heroMeta: { color: "rgba(255,255,255,0.82)", fontSize: 13, marginTop: 6, fontWeight: "600" },
   trustStrip: {
     flexDirection: "row",

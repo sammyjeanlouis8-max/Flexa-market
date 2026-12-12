@@ -9,6 +9,7 @@ import { getApiBase } from "./api";
 
 export type StripeCheckoutBody = {
   listingId: number;
+  quantity?: number;
   shippingName: string;
   shippingPhone: string;
   shippingEmail?: string;
@@ -23,6 +24,21 @@ export type StripeCheckoutBody = {
   /** Prefer hosted so we can open session.url in the system browser. */
   uiMode?: "hosted" | "embedded";
   saveCard?: boolean;
+};
+
+export type MarketCheckoutQuote = {
+  listingId: number;
+  quantity: number;
+  originalCurrency: string;
+  originalUnitPrice: number;
+  originalSubtotal: number;
+  paymentCurrency: string;
+  convertedSubtotal: number;
+  deliveryFee: number;
+  buyerFees: number;
+  discount: number;
+  total: number;
+  expiresAt?: string | null;
 };
 
 export type StripeCheckoutSession = {
@@ -58,6 +74,7 @@ export async function createStripeCheckoutSession(
     },
     body: JSON.stringify({
       listingId: body.listingId,
+      quantity: body.quantity ?? 1,
       shippingName: body.shippingName,
       shippingPhone: body.shippingPhone,
       shippingEmail: body.shippingEmail,
@@ -115,6 +132,7 @@ export async function createMarketPaymentIntent(
     },
     body: JSON.stringify({
       listingId: body.listingId,
+      quantity: body.quantity ?? 1,
       shippingName: body.shippingName,
       shippingPhone: body.shippingPhone,
       shippingEmail: body.shippingEmail,
@@ -149,5 +167,59 @@ export async function createMarketPaymentIntent(
     uiMode: data.uiMode,
     flexaModule: data.flexaModule,
     capabilities: data.capabilities,
+  };
+}
+
+/** Authoritative backend quote — no charge. Reuses Stripe checkout pricing path. */
+export async function fetchMarketCheckoutQuote(
+  body: {
+    listingId: number;
+    quantity?: number;
+    deliveryMethod?: string;
+    shippingCity?: string;
+    shippingCountry?: string;
+    deliveryPickupCity?: string;
+  },
+  opts: AuthOpts,
+): Promise<MarketCheckoutQuote> {
+  const res = await fetch(`${getApiBase()}/stripe/checkout/quote`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${opts.token}`,
+      "User-Agent": "FlexaMarketAndroid",
+    },
+    body: JSON.stringify({
+      listingId: body.listingId,
+      quantity: body.quantity ?? 1,
+      deliveryMethod: body.deliveryMethod,
+      shippingCity: body.shippingCity,
+      shippingCountry: body.shippingCountry,
+      deliveryPickupCity: body.deliveryPickupCity,
+    }),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) {
+    const err = new Error(data.error || `Checkout quote failed (${res.status})`) as Error & {
+      code?: string;
+    };
+    err.code = data.code || data.error;
+    throw err;
+  }
+  return {
+    listingId: Number(data.listingId),
+    quantity: Number(data.quantity),
+    originalCurrency: String(data.originalCurrency || "USD"),
+    originalUnitPrice: Number(data.originalUnitPrice) || 0,
+    originalSubtotal: Number(data.originalSubtotal) || 0,
+    paymentCurrency: String(data.paymentCurrency || "USD"),
+    convertedSubtotal: Number(data.convertedSubtotal) || 0,
+    deliveryFee: Number(data.deliveryFee) || 0,
+    buyerFees: Number(data.buyerFees) || 0,
+    discount: Number(data.discount) || 0,
+    total: Number(data.total) || 0,
+    expiresAt: data.expiresAt ?? null,
   };
 }

@@ -120,3 +120,25 @@ export function isCustomerIdentityRequiredError(err: unknown): boolean {
     || String(anyErr?.message || "").includes(CUSTOMER_IDENTITY_REQUIRED)
   );
 }
+
+/** Marketplace SPA auth token (web). */
+export function hasMarketplaceAuthToken(): boolean {
+  try {
+    return !!(localStorage.getItem("flexamarket_token") || localStorage.getItem("token"));
+  } catch {
+    return false;
+  }
+}
+
+export function isUnauthorizedError(err: unknown): boolean {
+  const anyErr = err as { status?: number; message?: string; code?: string };
+  if (anyErr?.status === 401) return true;
+  const raw = String(anyErr?.message || anyErr?.code || "");
+  return /401|unauthorized|unauthenticated|sign\s*in|log\s*in required/i.test(raw);
+}
+
+/** Send guests to login, preserving return path for Message / Book resume. */
+export function redirectToMarketplaceLogin(returnPath: string): void {
+  const next = returnPath.startsWith("/") ? returnPath : `/${returnPath}`;
+  window.location.assign(`/auth/login?next=${encodeURIComponent(next)}`);
+}

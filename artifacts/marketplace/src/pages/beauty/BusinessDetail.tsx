@@ -17,7 +17,10 @@ import { BeautyPageGate } from "@/components/beauty/BeautyPageGate";
 import { BeautyEmpty, BeautyShell } from "@/components/beauty/BeautyShell";
 import { CustomerHomeIdentityGate } from "@/components/CustomerHomeIdentityGate";
 import {
+  hasMarketplaceAuthToken,
   isCustomerIdentityRequiredError,
+  isUnauthorizedError,
+  redirectToMarketplaceLogin,
   saveHomeServiceResume,
 } from "@/lib/customerHomeServiceAccess";
 import {
@@ -196,16 +199,21 @@ function BusinessDetailBody({ id }: { id: number }) {
   }
 
   async function onMessage(serviceId?: number) {
+    const returnPath = `/beauty/${biz!.id}`;
+    if (!hasMarketplaceAuthToken()) {
+      redirectToMarketplaceLogin(returnPath);
+      return;
+    }
     setBusy("msg");
+    const resolvedServiceId =
+      serviceId != null && Number.isFinite(serviceId) && serviceId > 0
+        ? serviceId
+        : undefined;
     try {
       const { saveBeautyNavContext } = await import("@/lib/beautyNavContext");
-      const resolvedServiceId =
-        serviceId != null && Number.isFinite(serviceId) && serviceId > 0
-          ? serviceId
-          : undefined;
       saveBeautyNavContext(
         {
-          path: `/beauty/${biz!.id}`,
+          path: returnPath,
           businessId: biz!.id,
           serviceId: resolvedServiceId,
         },
@@ -224,10 +232,18 @@ function BusinessDetailBody({ id }: { id: number }) {
           businessId: biz!.id,
           serviceId: resolvedServiceId ?? null,
           serviceLocation: "at_customer",
-          returnPath: `/beauty/${biz!.id}`,
+          returnPath,
         });
         setShowIdvGate(true);
+        return;
       }
+      if (isUnauthorizedError(e)) {
+        redirectToMarketplaceLogin(returnPath);
+        return;
+      }
+      window.alert(
+        e instanceof Error ? e.message : t("beauty.messageFailed", { defaultValue: "Could not start conversation" }),
+      );
     } finally {
       setBusy(null);
     }

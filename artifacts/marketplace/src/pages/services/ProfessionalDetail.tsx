@@ -13,6 +13,11 @@ import {
   type ServicesOffering,
 } from "@/lib/servicesApi";
 import { stashServicesChatReturn } from "@/lib/servicesNavContext";
+import {
+  hasMarketplaceAuthToken,
+  isUnauthorizedError,
+  redirectToMarketplaceLogin,
+} from "@/lib/customerHomeServiceAccess";
 
 export default function ServicesProfessionalDetail() {
   const { id } = useParams<{ id: string }>();
@@ -109,16 +114,31 @@ function Body({ id }: { id: number }) {
         type="button"
         disabled={busy}
         onClick={() => {
+          const returnPath = `/services/pro/${pro.id}`;
+          if (!hasMarketplaceAuthToken()) {
+            redirectToMarketplaceLogin(returnPath);
+            return;
+          }
           setBusy(true);
           stashServicesChatReturn({
-            href: `/services/pro/${pro.id}`,
+            href: returnPath,
             scrollY: window.scrollY || 0,
           });
           void startServicesConversation({ businessId: business.id })
             .then((conv) => {
               window.location.assign(`/messages/${conv.id}`);
             })
-            .catch(() => undefined)
+            .catch((e) => {
+              if (isUnauthorizedError(e)) {
+                redirectToMarketplaceLogin(returnPath);
+                return;
+              }
+              window.alert(
+                e instanceof Error
+                  ? e.message
+                  : t("services.messageFailed", { defaultValue: "Could not start conversation" }),
+              );
+            })
             .finally(() => setBusy(false));
         }}
         className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[hsl(152,45%,38%)] bg-white py-3.5 text-sm font-extrabold text-[hsl(152,45%,32%)]"

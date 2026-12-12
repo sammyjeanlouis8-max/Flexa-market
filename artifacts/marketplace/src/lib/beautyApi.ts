@@ -877,6 +877,8 @@ export async function fetchBeautyFavorites(): Promise<BeautyBusiness[]> {
 }
 
 export async function trackBeautyRecentlyViewed(businessId: number): Promise<void> {
+  const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
+  if (!token) return;
   const res = await fetch(`/api/beauty/recently-viewed/${businessId}`, {
     method: "POST",
     headers: authHeaders(),

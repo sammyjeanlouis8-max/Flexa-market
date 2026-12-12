@@ -1032,6 +1032,8 @@ export async function fetchServicesFavorites(): Promise<ServicesBusiness[]> {
 }
 
 export async function trackServicesRecentlyViewed(businessId: number): Promise<void> {
+  const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
+  if (!token) return;
   const res = await fetch(`/api/services/recently-viewed/${businessId}`, {
     method: "POST",
     headers: authHeaders(),

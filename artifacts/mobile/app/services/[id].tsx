@@ -159,7 +159,7 @@ export default function ServicesBusinessProfileScreen() {
 
   async function onMessage(offeringId?: number) {
     if (!token) {
-      Alert.alert(t("services_hubTitle"), t("services_loginRequired") || "Sign in to message");
+      router.push("/auth/login" as any);
       return;
     }
     const offering = row?.services?.find((o) => o.id === offeringId);

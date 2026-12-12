@@ -27,6 +27,7 @@ export default function DigitalServicesHomeScreen() {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [listings, setListings] = useState<DigitalListing[]>([]);
+  const [mine, setMine] = useState<DigitalListing[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,14 +36,18 @@ export default function DigitalServicesHomeScreen() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const rows = await fetchDigitalListings(
-        { q: q.trim() || undefined, country, limit: 40 },
-        { token },
-      );
+      const [rows, own] = await Promise.all([
+        fetchDigitalListings({ q: q.trim() || undefined, country, limit: 40 }, { token }),
+        token
+          ? fetchDigitalListings({ mine: true, limit: 40 }, { token }).catch(() => [] as DigitalListing[])
+          : Promise.resolve([] as DigitalListing[]),
+      ]);
       setListings(rows);
+      setMine(own);
     } catch (e: any) {
       setError(e?.message || t("services_loadError") || "Could not load listings");
       setListings([]);
+      setMine([]);
     }
   }, [q, country, token, t]);
 
@@ -106,6 +111,44 @@ export default function DigitalServicesHomeScreen() {
         </View>
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
+
+        {mine.length > 0 ? (
+          <View style={{ marginBottom: 16 }} testID="digital-my-gigs">
+            <Text style={styles.sectionHead}>
+              {t("services_myDigitalGigs") || "My gigs"}
+            </Text>
+            {mine.map((item) => (
+              <Pressable
+                key={`mine-${item.id}`}
+                style={styles.card}
+                onPress={() => router.push(`/services/digital/${item.id}` as any)}
+                testID={`digital-mine-${item.id}`}
+              >
+                {item.coverImage ? (
+                  <Image source={{ uri: item.coverImage }} style={styles.cover} />
+                ) : (
+                  <View style={[styles.cover, styles.coverPlaceholder]}>
+                    <Feather name="image" size={22} color={T.muted} />
+                  </View>
+                )}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.cat} numberOfLines={1}>
+                    {item.status === "draft"
+                      ? t("services_draftBadge") || "Draft"
+                      : item.category || t("services_digitalServices") || "Digital"}
+                  </Text>
+                  <Text style={styles.title} numberOfLines={2}>
+                    {item.title}
+                  </Text>
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+
+        <Text style={styles.sectionHead}>
+          {t("services_digitalMarketplace") || "Freelance marketplace"}
+        </Text>
 
         {loading ? (
           <ActivityIndicator color={T.accent} style={{ marginTop: 28 }} />
@@ -202,6 +245,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   emptyTitle: { color: T.muted, fontSize: 13, textAlign: "center" },
+  sectionHead: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: T.ink,
+    marginBottom: 10,
+  },
   card: {
     flexDirection: "row",
     gap: 12,

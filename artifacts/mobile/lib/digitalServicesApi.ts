@@ -127,6 +127,20 @@ export async function createDigitalListing(
   return parseJson(res, "Could not create listing");
 }
 
+export async function updateDigitalListing(
+  id: number,
+  body: Record<string, unknown>,
+  opts: AuthOpts,
+): Promise<{ ok?: boolean; status?: string }> {
+  const res = await fetch(`${getApiBase()}/services/digital/listings/${id}`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Could not update listing");
+}
+
 export async function assistDigitalListing(
   body: { language?: string; notes: string },
   opts: AuthOpts,

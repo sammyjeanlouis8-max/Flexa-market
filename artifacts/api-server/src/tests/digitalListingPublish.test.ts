@@ -1,0 +1,17 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+describe("digital listing create publish policy", () => {
+  const src = readFileSync(join(process.cwd(), "src/routes/digitalServices.ts"), "utf8");
+
+  it("publishes for discovery when cover + title present unless draft requested", () => {
+    expect(src).toMatch(/coverImage && title\.length >= 3/);
+    expect(src).toMatch(/status = "published"/);
+    expect(src).toMatch(/requested === "draft"/);
+  });
+
+  it("keeps public browse filtered to published while mine=1 returns owner rows", () => {
+    expect(src).toMatch(/mine \? sql`l\.seller_id = \$\{req\.userId!\}` : sql`l\.status = 'published'`/);
+  });
+});

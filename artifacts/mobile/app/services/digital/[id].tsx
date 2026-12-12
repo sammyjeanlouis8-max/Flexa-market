@@ -15,6 +15,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import {
   fetchDigitalListing,
   formatDigitalPackagePrice,
+  updateDigitalListing,
   type DigitalListing,
   type DigitalPackage,
 } from "@/lib/digitalServicesApi";
@@ -22,7 +23,7 @@ import { servicesTheme as T } from "@/lib/servicesTheme";
 
 export default function DigitalServiceDetailScreen() {
   const { t } = useLanguage();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string }>();
   const id = Number(params.id);
@@ -30,6 +31,7 @@ export default function DigitalServiceDetailScreen() {
   const [listing, setListing] = useState<DigitalListing | null>(null);
   const [packages, setPackages] = useState<DigitalPackage[]>([]);
   const [loading, setLoading] = useState(true);
+  const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -102,6 +104,37 @@ export default function DigitalServiceDetailScreen() {
               ))
             )}
 
+            {token &&
+            listing.status === "draft" &&
+            user?.id != null &&
+            Number(listing.sellerId) === Number(user.id) ? (
+              <Pressable
+                testID="digital-publish-gig"
+                style={[styles.publishBtn, publishing && { opacity: 0.6 }]}
+                disabled={publishing}
+                onPress={async () => {
+                  setPublishing(true);
+                  setError(null);
+                  try {
+                    await updateDigitalListing(id, { status: "published" }, { token });
+                    await load();
+                  } catch (e: any) {
+                    setError(e?.message || "Could not publish");
+                  } finally {
+                    setPublishing(false);
+                  }
+                }}
+              >
+                {publishing ? (
+                  <ActivityIndicator color={T.white} />
+                ) : (
+                  <Text style={styles.publishText}>
+                    {t("services_publishGigCta") || "Publish gig"}
+                  </Text>
+                )}
+              </Pressable>
+            ) : null}
+
             <View style={styles.banner}>
               <Text style={styles.bannerText}>
                 {t("services_checkoutDisabledBanner") ||
@@ -118,6 +151,14 @@ export default function DigitalServiceDetailScreen() {
 const styles = StyleSheet.create({
   back: { color: T.muted, fontSize: 13, fontWeight: "600" },
   error: { color: "#b91c1c", marginTop: 16, fontSize: 13 },
+  publishBtn: {
+    marginTop: 16,
+    backgroundColor: T.accent,
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: "center",
+  },
+  publishText: { color: T.white, fontWeight: "800", fontSize: 14 },
   hero: {
     width: "100%",
     height: 180,

@@ -319,16 +319,25 @@ router.post("/services/digital/listings", requireAuth, async (req, res): Promise
   try {
     const keywordsArr = pgTextArray(keywords);
     const galleryArr = pgTextArray(gallery);
+    // Checkout stays disabled. Discovery visibility uses status=published when the
+    // seller saved a cover + title (Créer gig). Explicit status=draft still allowed.
+    const requested = clampText(req.body?.status, 32).toLowerCase();
+    let status: "draft" | "published" | "paused" = "draft";
+    if (requested === "draft" || requested === "paused" || requested === "published") {
+      status = requested;
+    } else if (coverImage && title.length >= 3) {
+      status = "published";
+    }
     const row = rowOne<{ id: number }>(await db.execute(sql`
       INSERT INTO digital_service_listings
         (seller_id, title, description, category, subcategory, keywords, cover_image, gallery,
          country, language, status, checkout_enabled)
       VALUES
         (${userId}, ${title}, ${description}, ${category}, ${subcategory}, ${keywordsArr},
-         ${coverImage}, ${galleryArr}, ${country}, ${language}, 'draft', FALSE)
+         ${coverImage}, ${galleryArr}, ${country}, ${language}, ${status}, FALSE)
       RETURNING id
     `));
-    res.status(201).json({ id: row?.id, status: "draft" });
+    res.status(201).json({ id: row?.id, status });
   } catch (err) {
     logger.warn({ err: (err as Error).message }, "digital listing create failed");
     res.status(500).json({ error: "Could not create listing" });

@@ -116,7 +116,7 @@ export default function DigitalServiceSellScreen() {
 
             <Text style={styles.banner}>
               {t("services_digitalCheckoutDisabled") ||
-                "Digital checkout is disabled. Saving creates a draft for discovery review — not an online payment listing."}
+                "Digital checkout is disabled. Saving publishes your gig for discovery — not an online payment listing."}
             </Text>
 
             <NativePhotoField
@@ -242,16 +242,17 @@ export default function DigitalServiceSellScreen() {
                         language: (lang || "en").slice(0, 2),
                         coverImage: photos[0],
                         gallery: photos.slice(1),
-                        status: "draft",
+                        // Visible in Freelance marketplace; checkout stays off server-side.
+                        status: "published",
                       },
                       { token },
                     );
                     await AsyncStorage.removeItem(DRAFT_KEY);
                     const id = data.id;
-                    const status = data.status ?? "draft";
+                    const status = data.status ?? "published";
                     setNotice(
-                      t("services_digitalDraftSaved") ||
-                        `Saved as ${status}. Checkout remains disabled.`,
+                      t("services_digitalPublishedSaved") ||
+                        `Published for discovery (${status}). Checkout remains disabled.`,
                     );
                     if (id) router.replace(`/services/digital/${id}` as any);
                   } catch (err: any) {
@@ -266,7 +267,7 @@ export default function DigitalServiceSellScreen() {
                   <ActivityIndicator color={T.white} />
                 ) : (
                   <Text style={styles.btnText}>
-                    {t("services_saveDigitalDraft") || "Save draft listing"}
+                    {t("services_publishDigitalGig") || "Publish for discovery"}
                   </Text>
                 )}
               </Pressable>

@@ -253,9 +253,9 @@ export default function ServicesCenterServicesScreen() {
 
   function confirmDelete(svc: ServicesOffering) {
     Alert.alert(t("services_deleteService") || "Delete service?", svc.name, [
-      { text: "Cancel", style: "cancel" },
+      { text: t("common_cancel") || t("services_cancel") || "Cancel", style: "cancel" },
       {
-        text: "Delete",
+        text: t("ownerManage_delete") || t("common_delete") || "Delete",
         style: "destructive",
         onPress: () => {
           void (async () => {
@@ -406,6 +406,9 @@ export default function ServicesCenterServicesScreen() {
                 placeholderTextColor={T.muted}
                 multiline
               />
+              <Text style={styles.fieldLabel}>
+                {t("services_deliveryDaysLabel") || t("services_deliveryDays") || "Delivery time (days)"}
+              </Text>
               <TextInput
                 style={styles.input}
                 value={deliveryDays}
@@ -437,6 +440,9 @@ export default function ServicesCenterServicesScreen() {
               editable={false}
             />
           )}
+          <Text style={styles.fieldLabel}>
+            {t("services_durationLabel") || t("services_durationMin") || "Duration (minutes)"}
+          </Text>
           <TextInput
             ref={durationRef}
             style={styles.input}
@@ -467,7 +473,12 @@ export default function ServicesCenterServicesScreen() {
             helpText={t("services_serviceImageHelp") || "Service photo required."}
             testID="services-service-photo"
           />
-          <Pressable testID="auto-center-services-c02e31a8" style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void addService()}>
+          <Pressable
+            testID="auto-center-services-c02e31a8"
+            style={[styles.btn, styles.btnFull, saving && { opacity: 0.6 }]}
+            disabled={saving}
+            onPress={() => void addService()}
+          >
             {saving ? <ActivityIndicator color={T.white} /> : <Text style={styles.btnText}>{t("services_save")}</Text>}
           </Pressable>
         </View>
@@ -499,7 +510,11 @@ export default function ServicesCenterServicesScreen() {
                         ? (t("services_remote") || "Remote")
                         : (t("services_onSite") || "On-site")}
                       {" · "}
-                      {svc.durationMinutes} min · {svc.status}
+                      {svc.durationMinutes} {t("services_minutesShort") || "min"}
+                      {" · "}
+                      {String(svc.status).toLowerCase() === "active"
+                        ? (t("services_active") || "Active")
+                        : (t("services_inactive") || "Inactive")}
                       {!svc.imageUrl ? ` · ${t("restaurant_missingImage") || "missing image"}` : ""}
                     </Text>
                   </View>
@@ -522,16 +537,16 @@ export default function ServicesCenterServicesScreen() {
                     value={editDescription}
                     onChangeText={setEditDescription}
                     onFocus={() => focusField(editDescRef)}
-                    placeholder="Description"
+                    placeholder={t("services_description") || "Description"}
                     placeholderTextColor={T.muted}
                     multiline
                   />
                   <View style={styles.chipRow}>
                     {([
-                      ["fixed", "Fixed"],
-                      ["starting", "From"],
-                      ["quote", "Quote"],
-                      ["hourly", "Hourly"],
+                      ["fixed", t("services_priceFixed") || "Fixed"],
+                      ["starting", t("services_priceStarting") || "From"],
+                      ["quote", t("services_priceQuote") || "On quote"],
+                      ["hourly", t("services_priceHourly") || "Hourly"],
                     ] as const).map(([id, label]) => (
                       <Pressable
                         key={id}
@@ -544,10 +559,10 @@ export default function ServicesCenterServicesScreen() {
                   </View>
                   <View style={styles.chipRow}>
                     {([
-                      ["at_customer", "On-site"],
-                      ["at_business", "Shop"],
-                      ["both", "Both"],
-                      ["remote", "Remote"],
+                      ["at_customer", t("services_onSite") || "On-site"],
+                      ["at_business", t("services_atBusiness") || "At shop"],
+                      ["both", t("services_bothLocations") || "Both"],
+                      ["remote", t("services_remote") || "Remote"],
                     ] as const).map(([id, label]) => (
                       <Pressable
                         key={id}
@@ -673,7 +688,8 @@ const styles = StyleSheet.create({
   domainTitleOn: { color: T.white },
   domainSub: { fontSize: 10, color: T.muted, lineHeight: 13 },
   domainSubOn: { color: "rgba(255,255,255,0.85)" },
-  chipLabel: { fontWeight: "700", color: T.muted, fontSize: 11, textTransform: "uppercase" },
+  chipLabel: { fontWeight: "700", color: T.muted, fontSize: 12, letterSpacing: 0.2 },
+  fieldLabel: { fontWeight: "700", color: T.ink, fontSize: 12, marginTop: 2 },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: {
     borderRadius: 999,
@@ -718,6 +734,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     alignSelf: "flex-start",
   },
+  btnFull: { alignSelf: "stretch", marginTop: 4 },
   btnText: { color: T.white, fontWeight: "800", fontSize: 13 },
   outlineBtn: {
     paddingHorizontal: 12,

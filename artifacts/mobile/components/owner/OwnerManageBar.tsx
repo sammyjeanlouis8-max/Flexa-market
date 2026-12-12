@@ -4,6 +4,7 @@
  */
 import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { useLanguage } from "@/context/LanguageContext";
 
 export type OwnerManageAction =
   | "add"
@@ -20,7 +21,7 @@ export type OwnerManageAction =
   | "sold_out"
   | "available";
 
-const LABELS: Record<OwnerManageAction, string> = {
+const FALLBACK_LABELS: Record<OwnerManageAction, string> = {
   add: "Add",
   edit: "Edit",
   delete: "Delete",
@@ -29,11 +30,27 @@ const LABELS: Record<OwnerManageAction, string> = {
   activate: "Activate",
   deactivate: "Deactivate",
   preview: "Preview",
-  photos: "Manage Photos",
+  photos: "Manage photos",
   archive: "Archive",
   restore: "Restore",
   sold_out: "Sold out",
   available: "Available",
+};
+
+const I18N_KEYS: Record<OwnerManageAction, string> = {
+  add: "ownerManage_add",
+  edit: "ownerManage_edit",
+  delete: "ownerManage_delete",
+  publish: "ownerManage_publish",
+  unpublish: "ownerManage_unpublish",
+  activate: "ownerManage_activate",
+  deactivate: "ownerManage_deactivate",
+  preview: "ownerManage_preview",
+  photos: "ownerManage_photos",
+  archive: "ownerManage_archive",
+  restore: "ownerManage_restore",
+  sold_out: "ownerManage_soldOut",
+  available: "ownerManage_available",
 };
 
 type Props = {
@@ -54,12 +71,22 @@ export function OwnerManageBar({
   accent = "#146C43",
   danger = "#B91C1C",
 }: Props) {
+  const { t } = useLanguage();
   if (!actions.length) return null;
+
+  const labelFor = (key: OwnerManageAction, override?: string) => {
+    if (override) return override;
+    const translated = t(I18N_KEYS[key]);
+    if (translated && translated !== I18N_KEYS[key]) return translated;
+    return FALLBACK_LABELS[key];
+  };
+
   return (
     <View style={styles.wrap}>
       {busy ? <ActivityIndicator color={accent} style={{ marginRight: 6 }} /> : null}
       {actions.map((a) => {
         const isDanger = a.key === "delete" || a.key === "sold_out";
+        const label = labelFor(a.key, a.label);
         return (
           <Pressable
             key={a.key}
@@ -71,11 +98,9 @@ export function OwnerManageBar({
             disabled={a.disabled || busy}
             onPress={a.onPress}
             accessibilityRole="button"
-            accessibilityLabel={a.label || LABELS[a.key]}
+            accessibilityLabel={label}
           >
-            <Text style={[styles.chipText, { color: isDanger ? danger : accent }]}>
-              {a.label || LABELS[a.key]}
-            </Text>
+            <Text style={[styles.chipText, { color: isDanger ? danger : accent }]}>{label}</Text>
           </Pressable>
         );
       })}

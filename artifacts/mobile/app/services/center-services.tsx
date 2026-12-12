@@ -28,6 +28,7 @@ import {
   createServicesOffering,
   deleteServicesOffering,
   fetchMyServicesBusiness,
+  fetchServicesCategories,
   formatServicesMoney,
   publishServicesOffering,
   unpublishServicesOffering,
@@ -38,6 +39,10 @@ import { isHttpsImageUrl } from "@/lib/nativePhotoPicker";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 import { CurrencyPriceField } from "@/components/CurrencySelector";
 import { defaultCurrencyForCountry } from "@/lib/flexaCurrency";
+import {
+  DIGITAL_OFFER_CATEGORIES,
+  digitalFormConfigForSlug,
+} from "@/lib/servicesDigitalFormProfiles";
 
 export default function ServicesCenterServicesScreen() {
   const { t } = useLanguage();
@@ -75,8 +80,16 @@ export default function ServicesCenterServicesScreen() {
   const [deliveryDays, setDeliveryDays] = useState("3");
   const [includesText, setIncludesText] = useState("");
   const [revisionsText, setRevisionsText] = useState("1");
+  const [digitalCategorySlug, setDigitalCategorySlug] = useState<string>("");
+  const [categoryIdBySlug, setCategoryIdBySlug] = useState<Record<string, number>>({});
+  const [formatsText, setFormatsText] = useState("");
+  const [techNotesText, setTechNotesText] = useState("");
+  const [wordCountText, setWordCountText] = useState("");
+  const [videoMinutesText, setVideoMinutesText] = useState("");
+  const [campaignDaysText, setCampaignDaysText] = useState("30");
   const [imageUrls, setImageUrls] = useState<string[]>([]);
   const [imageError, setImageError] = useState(false);
+  const digitalForm = digitalFormConfigForSlug(digitalCategorySlug);
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editImages, setEditImages] = useState<string[]>([]);
@@ -102,6 +115,18 @@ export default function ServicesCenterServicesScreen() {
     const country = data.business.country || "Haiti";
     setBusinessCountry(country);
     setCurrency(data.business.currency || defaultCurrencyForCountry(country));
+    try {
+      const cats = await fetchServicesCategories({ token });
+      const map: Record<string, number> = {};
+      for (const c of cats) {
+        const slug = String((c as { slug?: string }).slug || "");
+        const id = Number((c as { id?: number }).id);
+        if (slug && Number.isFinite(id) && id > 0) map[slug] = id;
+      }
+      setCategoryIdBySlug(map);
+    } catch {
+      /* catalog chips still work without server ids */
+    }
   }, [businessId, token, t]);
 
   useFocusEffect(
@@ -119,25 +144,54 @@ export default function ServicesCenterServicesScreen() {
       setPriceType("fixed");
       setServiceLocation("remote");
       if (!deliveryDays.trim()) setDeliveryDays("3");
+      if (!digitalCategorySlug) setDigitalCategorySlug(DIGITAL_OFFER_CATEGORIES[0]?.slug || "logo-design");
     } else {
       setPriceType("quote");
       setServiceLocation("at_customer");
       if (!duration.trim()) setDuration("60");
+      setDigitalCategorySlug("");
     }
   }
 
   function buildDigitalDescription() {
-    const days = Math.max(1, Math.floor(Number(deliveryDays) || 3));
+    const cfg = digitalFormConfigForSlug(digitalCategorySlug);
     const parts: string[] = [];
+    if (digitalCategorySlug) {
+      parts.push(`Category: ${digitalCategorySlug}`);
+    }
     if (includesText.trim()) {
       parts.push(`${t("services_includesLabel") || "Includes"}: ${includesText.trim()}`);
     }
-    parts.push(
-      `${t("services_deliveryDaysLabel") || "Delivery time (days)"}: ${days}`,
-    );
-    if (revisionsText.trim()) {
+    if (cfg.formats && formatsText.trim()) {
+      parts.push(`${t("services_formatsLabel") || "File formats"}: ${formatsText.trim()}`);
+    }
+    if (cfg.techNotes && techNotesText.trim()) {
+      parts.push(`${t("services_techNotesLabel") || "Tech / stack"}: ${techNotesText.trim()}`);
+    }
+    if (cfg.wordCount && wordCountText.trim()) {
+      parts.push(`${t("services_wordCountLabel") || "Word count"}: ${wordCountText.trim()}`);
+    }
+    if (cfg.videoMinutes && videoMinutesText.trim()) {
+      parts.push(
+        `${t("services_videoLengthLabel") || "Video length (min)"}: ${videoMinutesText.trim()}`,
+      );
+    }
+    if (cfg.campaignDays) {
+      const days = Math.max(1, Math.floor(Number(campaignDaysText) || 30));
+      parts.push(`${t("services_campaignDaysLabel") || "Campaign length (days)"}: ${days}`);
+    }
+    if (cfg.deliveryDays) {
+      const days = Math.max(1, Math.floor(Number(deliveryDays) || 3));
+      parts.push(`${t("services_deliveryDaysLabel") || "Delivery time (days)"}: ${days}`);
+    }
+    if (cfg.revisions && revisionsText.trim()) {
       const rev = Math.max(0, Math.floor(Number(revisionsText) || 0));
       parts.push(`${t("services_revisionsLabel") || "Revisions"}: ${rev}`);
+    }
+    if (cfg.sessionMinutes && duration.trim()) {
+      parts.push(
+        `${t("services_sessionMinutesLabel") || "Session (minutes)"}: ${Math.max(15, Math.floor(Number(duration) || 60))}`,
+      );
     }
     return parts.join("\n");
   }
@@ -160,14 +214,28 @@ export default function ServicesCenterServicesScreen() {
       return;
     }
     if (domainKind === "digital") {
+      if (!digitalCategorySlug) {
+        setError(t("services_digitalCategoryRequired") || "Choose a digital category.");
+        return;
+      }
       if (!includesText.trim()) {
         setError(t("services_includesRequired") || "Describe what the client receives.");
         return;
       }
-      const days = Math.floor(Number(deliveryDays));
-      if (!Number.isFinite(days) || days < 1) {
-        setError(t("services_deliveryDaysRequired") || "Enter delivery time in days.");
-        return;
+      const cfg = digitalFormConfigForSlug(digitalCategorySlug);
+      if (cfg.deliveryDays) {
+        const days = Math.floor(Number(deliveryDays));
+        if (!Number.isFinite(days) || days < 1) {
+          setError(t("services_deliveryDaysRequired") || "Enter delivery time in days.");
+          return;
+        }
+      }
+      if (cfg.campaignDays) {
+        const days = Math.floor(Number(campaignDaysText));
+        if (!Number.isFinite(days) || days < 1) {
+          setError(t("services_campaignDaysRequired") || "Enter campaign length in days.");
+          return;
+        }
       }
     }
     const imageUrl = imageUrls.find(isHttpsImageUrl) || "";
@@ -180,6 +248,7 @@ export default function ServicesCenterServicesScreen() {
     setError(null);
     setImageError(false);
     try {
+      const cfg = digitalFormConfigForSlug(digitalCategorySlug);
       const created = await createServicesOffering(
         businessId,
         {
@@ -189,16 +258,21 @@ export default function ServicesCenterServicesScreen() {
             domainKind === "digital" || priceType !== "quote"
               ? Math.round(dollars * 100)
               : 0,
-          // Digital gigs use delivery days in description; keep durationMinutes as a stable API default.
           durationMinutes:
             domainKind === "digital"
-              ? 60
+              ? cfg.sessionMinutes
+                ? Math.max(15, Math.floor(Number(duration) || 60))
+                : 60
               : Math.max(5, Math.floor(Number(duration) || 60)),
           currency,
           description:
             domainKind === "digital" ? buildDigitalDescription() : undefined,
           imageUrl,
           serviceLocation: domainKind === "digital" ? "remote" : serviceLocation,
+          categoryId:
+            domainKind === "digital" && digitalCategorySlug
+              ? categoryIdBySlug[digitalCategorySlug] || null
+              : null,
           status: "active",
         },
         { token },
@@ -209,6 +283,11 @@ export default function ServicesCenterServicesScreen() {
       setDuration("60");
       setIncludesText("");
       setRevisionsText("1");
+      setFormatsText("");
+      setTechNotesText("");
+      setWordCountText("");
+      setVideoMinutesText("");
+      setCampaignDaysText("30");
       setDeliveryDays("3");
       applyDomainKind(domainKind);
       setImageUrls([]);
@@ -385,10 +464,33 @@ export default function ServicesCenterServicesScreen() {
             </Pressable>
           </View>
           {domainKind === "digital" ? (
-            <Text style={styles.digitalHint} testID="services-digital-form-hint">
-              {t("services_digitalFormHint") ||
-                "Digital offer: fixed price, remote delivery, clear deliverables and deadline."}
-            </Text>
+            <>
+              <Text style={styles.chipLabel}>
+                {t("services_digitalCategoryLabel") || "Digital category"}
+              </Text>
+              <View style={styles.chipRow} testID="services-digital-category-picker">
+                {DIGITAL_OFFER_CATEGORIES.map((cat) => {
+                  const on = digitalCategorySlug === cat.slug;
+                  return (
+                    <Pressable
+                      key={cat.slug}
+                      testID={`services-digital-cat-${cat.slug}`}
+                      style={[styles.chip, on && styles.chipOn]}
+                      onPress={() => setDigitalCategorySlug(cat.slug)}
+                    >
+                      <Text style={[styles.chipText, on && styles.chipTextOn]}>
+                        {t(cat.labelKey) || cat.slug}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text style={styles.digitalHint} testID="services-digital-form-hint">
+                {t(digitalForm.hintKey) ||
+                  t("services_digitalFormHint") ||
+                  "Digital offer: fixed price, remote delivery, clear deliverables and deadline."}
+              </Text>
+            </>
           ) : null}
           <Text style={styles.fieldLabel}>
             {domainKind === "digital"
@@ -403,7 +505,7 @@ export default function ServicesCenterServicesScreen() {
             onFocus={() => focusField(nameRef)}
             placeholder={
               domainKind === "digital"
-                ? t("services_gigTitle") || "Offer title (e.g. Logo design)"
+                ? t(digitalForm.titlePlaceholderKey) || t("services_gigTitle") || "Offer title"
                 : t("services_serviceName")
             }
             placeholderTextColor={T.muted}
@@ -470,41 +572,151 @@ export default function ServicesCenterServicesScreen() {
                 value={includesText}
                 onChangeText={setIncludesText}
                 onFocus={() => focusField(includesRef)}
-                placeholder={t("services_offerIncludes") || "What the client receives (files, revisions…)"}
+                placeholder={
+                  t(digitalForm.includesPlaceholderKey) ||
+                  t("services_offerIncludes") ||
+                  "What the client receives"
+                }
                 placeholderTextColor={T.muted}
                 multiline
                 textAlignVertical="top"
               />
-              <View style={styles.row}>
-                <View style={{ flex: 1 }}>
+              {digitalForm.formats ? (
+                <>
                   <Text style={styles.fieldLabel}>
-                    {t("services_deliveryDaysLabel") || t("services_deliveryDays") || "Delivery time (days)"}
+                    {t("services_formatsLabel") || "File formats"}
                   </Text>
                   <TextInput
                     style={styles.input}
-                    value={deliveryDays}
-                    onChangeText={setDeliveryDays}
-                    placeholder={t("services_deliveryDays") || "Delivery days"}
+                    value={formatsText}
+                    onChangeText={setFormatsText}
+                    placeholder={t("services_formatsPlaceholder") || "PNG, SVG, PDF…"}
                     placeholderTextColor={T.muted}
-                    keyboardType="number-pad"
-                    testID="services-digital-delivery-days"
+                    testID="services-digital-formats"
                   />
-                </View>
-                <View style={{ flex: 1 }}>
+                </>
+              ) : null}
+              {digitalForm.techNotes ? (
+                <>
                   <Text style={styles.fieldLabel}>
-                    {t("services_revisionsLabel") || "Revisions"}
+                    {t("services_techNotesLabel") || "Tech / stack"}
+                  </Text>
+                  <TextInput
+                    style={[styles.input, styles.textarea]}
+                    value={techNotesText}
+                    onChangeText={setTechNotesText}
+                    placeholder={t("services_techNotesPlaceholder") || "React, Node, WordPress…"}
+                    placeholderTextColor={T.muted}
+                    multiline
+                    textAlignVertical="top"
+                    testID="services-digital-tech"
+                  />
+                </>
+              ) : null}
+              {digitalForm.wordCount ? (
+                <>
+                  <Text style={styles.fieldLabel}>
+                    {t("services_wordCountLabel") || "Word count"}
                   </Text>
                   <TextInput
                     style={styles.input}
-                    value={revisionsText}
-                    onChangeText={setRevisionsText}
-                    placeholder={t("services_revisionsPlaceholder") || "e.g. 2"}
+                    value={wordCountText}
+                    onChangeText={setWordCountText}
+                    placeholder={t("services_wordCountPlaceholder") || "e.g. 800"}
                     placeholderTextColor={T.muted}
                     keyboardType="number-pad"
-                    testID="services-digital-revisions"
+                    testID="services-digital-wordcount"
                   />
+                </>
+              ) : null}
+              {digitalForm.videoMinutes ? (
+                <>
+                  <Text style={styles.fieldLabel}>
+                    {t("services_videoLengthLabel") || "Video length (minutes)"}
+                  </Text>
+                  <TextInput
+                    style={styles.input}
+                    value={videoMinutesText}
+                    onChangeText={setVideoMinutesText}
+                    placeholder={t("services_videoLengthPlaceholder") || "e.g. 60"}
+                    placeholderTextColor={T.muted}
+                    keyboardType="number-pad"
+                    testID="services-digital-video-length"
+                  />
+                </>
+              ) : null}
+              {digitalForm.campaignDays ? (
+                <>
+                  <Text style={styles.fieldLabel}>
+                    {t("services_campaignDaysLabel") || "Campaign length (days)"}
+                  </Text>
+                  <TextInput
+                    style={styles.input}
+                    value={campaignDaysText}
+                    onChangeText={setCampaignDaysText}
+                    placeholder={t("services_campaignDaysPlaceholder") || "e.g. 30"}
+                    placeholderTextColor={T.muted}
+                    keyboardType="number-pad"
+                    testID="services-digital-campaign-days"
+                  />
+                </>
+              ) : null}
+              {digitalForm.deliveryDays || digitalForm.revisions ? (
+                <View style={styles.row}>
+                  {digitalForm.deliveryDays ? (
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.fieldLabel}>
+                        {t("services_deliveryDaysLabel") ||
+                          t("services_deliveryDays") ||
+                          "Delivery time (days)"}
+                      </Text>
+                      <TextInput
+                        style={styles.input}
+                        value={deliveryDays}
+                        onChangeText={setDeliveryDays}
+                        placeholder={t("services_deliveryDays") || "Delivery days"}
+                        placeholderTextColor={T.muted}
+                        keyboardType="number-pad"
+                        testID="services-digital-delivery-days"
+                      />
+                    </View>
+                  ) : null}
+                  {digitalForm.revisions ? (
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.fieldLabel}>
+                        {t("services_revisionsLabel") || "Revisions"}
+                      </Text>
+                      <TextInput
+                        style={styles.input}
+                        value={revisionsText}
+                        onChangeText={setRevisionsText}
+                        placeholder={t("services_revisionsPlaceholder") || "e.g. 2"}
+                        placeholderTextColor={T.muted}
+                        keyboardType="number-pad"
+                        testID="services-digital-revisions"
+                      />
+                    </View>
+                  ) : null}
                 </View>
-              </View>
+              ) : null}
+              {digitalForm.sessionMinutes ? (
+                <>
+                  <Text style={styles.fieldLabel}>
+                    {t("services_sessionMinutesLabel") || "Session length (minutes)"}
+                  </Text>
+                  <TextInput
+                    ref={durationRef}
+                    style={styles.input}
+                    value={duration}
+                    onChangeText={setDuration}
+                    onFocus={() => focusField(durationRef)}
+                    placeholder={t("services_durationMin") || "60"}
+                    placeholderTextColor={T.muted}
+                    keyboardType="number-pad"
+                    testID="services-digital-session-minutes"
+                  />
+                </>
+              ) : null}
             </>
           )}
           {domainKind === "digital" || priceType !== "quote" ? (

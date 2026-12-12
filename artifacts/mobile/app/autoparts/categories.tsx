@@ -1,8 +1,9 @@
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  FlatList,
   Pressable,
   StyleSheet,
   Text,
@@ -25,6 +26,8 @@ import {
   photoForAutopartsCategory,
 } from "@/lib/autopartsCategoriesCatalog";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
+
+const PAGE_SIZE = 20;
 
 function localizedName(cat: AutopartsCategory | undefined, slug: string, lang: string): string {
   if (lang === "en" || !lang) return labelForAutopartsCategory(slug);
@@ -50,9 +53,15 @@ export default function AutopartsCategoriesScreen() {
   }>();
 
   const [categories, setCategories] = useState<AutopartsCategory[]>([]);
-  const [rows, setRows] = useState<AutopartsListing[]>([]);
+  const [products, setProducts] = useState<AutopartsListing[]>([]);
+  const [offset, setOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [paginationError, setPaginationError] = useState<string | null>(null);
+  const loadingMoreRef = useRef(false);
+  const requestVersion = useRef(0);
 
   const hasQuery = Boolean(
     params.q ||
@@ -63,62 +72,89 @@ export default function AutopartsCategoriesScreen() {
   );
   const showAllGrid = params.all === "1" || !hasQuery;
 
-  useEffect(() => {
-    let cancelled = false;
+  const searchParams = useCallback(
+    (nextOffset: number) => ({
+      q: params.q,
+      category: params.c,
+      vehicleMake: params.vehicleMake,
+      vehicleModel: params.vehicleModel,
+      vehicleYear: params.vehicleYear,
+      country: browseCountry || undefined,
+      limit: PAGE_SIZE,
+      offset: nextOffset,
+    }),
+    [
+      params.q,
+      params.c,
+      params.vehicleMake,
+      params.vehicleModel,
+      params.vehicleYear,
+      browseCountry,
+    ],
+  );
+
+  const loadFirstPage = useCallback(async () => {
+    const version = ++requestVersion.current;
     setLoading(true);
-    const tasks: Promise<unknown>[] = [
-      fetchAutopartsCategories({ token }).catch(() => [] as AutopartsCategory[]),
-    ];
-    if (hasQuery) {
-      tasks.push(
-        fetchAutopartsSearch(
-          {
-            q: params.q,
-            category: params.c,
-            vehicleMake: params.vehicleMake,
-            vehicleModel: params.vehicleModel,
-            vehicleYear: params.vehicleYear,
-            country: browseCountry || undefined,
-            limit: 40,
-          },
-          { token },
-        ),
+    setError(null);
+    setPaginationError(null);
+    setOffset(0);
+    setHasMore(true);
+    try {
+      const cats = await fetchAutopartsCategories({ token }).catch(
+        () => [] as AutopartsCategory[],
       );
+      if (version !== requestVersion.current) return;
+      setCategories(cats);
+      if (!hasQuery) {
+        setProducts([]);
+        return;
+      }
+      const search = await fetchAutopartsSearch(searchParams(0), { token });
+      if (version !== requestVersion.current) return;
+      setProducts(search.listings || []);
+      setOffset(search.pagination.offset);
+      setHasMore(search.pagination.hasMore);
+    } catch (e: any) {
+      if (version !== requestVersion.current) return;
+      setError(e?.message || "Error");
+      setProducts([]);
+    } finally {
+      if (version === requestVersion.current) setLoading(false);
     }
-    Promise.all(tasks)
-      .then((results) => {
-        if (cancelled) return;
-        setCategories(results[0] as AutopartsCategory[]);
-        if (hasQuery) {
-          const search = results[1] as { listings: AutopartsListing[] };
-          setRows(search.listings || []);
-        } else {
-          setRows([]);
-        }
-        setError(null);
-      })
-      .catch((e: Error) => {
-        if (!cancelled) {
-          setError(e.message || "Error");
-          setRows([]);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+  }, [hasQuery, searchParams, token]);
+
+  useEffect(() => {
+    void loadFirstPage();
+  }, [loadFirstPage]);
+
+  const loadMore = useCallback(async () => {
+    if (!hasQuery || loading || loadingMore || loadingMoreRef.current || !hasMore) return;
+    const version = requestVersion.current;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    setPaginationError(null);
+    try {
+      const nextOffset = offset + PAGE_SIZE;
+      const search = await fetchAutopartsSearch(searchParams(nextOffset), { token });
+      if (version !== requestVersion.current) return;
+      setProducts((previous) => {
+        const combined = [...previous, ...(search.listings || [])];
+        return Array.from(new Map(combined.map((item) => [item.id, item])).values());
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    params.q,
-    params.c,
-    params.vehicleMake,
-    params.vehicleModel,
-    params.vehicleYear,
-    hasQuery,
-    token,
-    browseCountry,
-  ]);
+      setOffset(search.pagination.offset);
+      setHasMore(search.pagination.hasMore);
+    } catch {
+      if (version === requestVersion.current) {
+        setPaginationError(
+          t("autoparts_loadMoreFailed") || "Impossible de charger les autres produits.",
+        );
+      }
+    } finally {
+      loadingMoreRef.current = false;
+      if (version === requestVersion.current) setLoadingMore(false);
+    }
+  }, [hasQuery, loading, loadingMore, hasMore, offset, searchParams, token, t]);
 
   const tiles = useMemo(() => {
     const bySlug = new Map(categories.map((c) => [c.slug, c]));
@@ -129,7 +165,6 @@ export default function AutopartsCategoriesScreen() {
             .sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999) || a.id - b.id)
             .map((c) => c.slug)
         : order;
-    // ensure 20 visuals covered
     const seen = new Set(slugs);
     for (const s of order) if (!seen.has(s)) slugs.push(s);
     return slugs.map((slug) => {
@@ -156,12 +191,13 @@ export default function AutopartsCategoriesScreen() {
     .filter(Boolean)
     .join(" · ");
 
-  return (
-    <AutopartsShell title={title} subtitle={subtitle || undefined}>
+  const header = (
+    <View>
       {showAllGrid ? (
         <View style={styles.grid}>
           {tiles.map((tile) => (
-            <Pressable testID="auto-categories-be001855"
+            <Pressable
+              testID="auto-categories-be001855"
               key={tile.slug}
               style={styles.tile}
               onPress={() =>
@@ -176,80 +212,87 @@ export default function AutopartsCategoriesScreen() {
           ))}
         </View>
       ) : null}
+    </View>
+  );
 
-      {hasQuery ? (
-        <View style={{ marginTop: showAllGrid ? 16 : 0 }}>
-          {loading ? (
-            <ActivityIndicator color={T.accent} />
+  if (!hasQuery) {
+    return (
+      <AutopartsShell title={title} subtitle={subtitle || undefined}>
+        {loading ? <ActivityIndicator color={T.accent} style={{ marginTop: 12 }} /> : header}
+      </AutopartsShell>
+    );
+  }
+
+  return (
+    <AutopartsShell title={title} subtitle={subtitle || undefined} scroll={false}>
+      <FlatList
+        data={products}
+        keyExtractor={(item) => String(item.id)}
+        ListHeaderComponent={header}
+        contentContainerStyle={{ paddingBottom: 24 }}
+        onEndReached={() => void loadMore()}
+        onEndReachedThreshold={0.4}
+        renderItem={({ item }) => (
+          <Pressable
+            testID="auto-categories-70d26886"
+            style={styles.row}
+            onPress={() => router.push(`/autoparts/product/${item.id}` as any)}
+          >
+            {item.imageUrl ? (
+              <Image source={{ uri: item.imageUrl }} style={styles.thumb} contentFit="cover" />
+            ) : (
+              <View style={[styles.thumb, styles.thumbEmpty]} />
+            )}
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.title} numberOfLines={2}>
+                {item.title}
+              </Text>
+              {item.brand || item.oemNumber ? (
+                <Text style={styles.meta} numberOfLines={1}>
+                  {[item.brand, item.oemNumber].filter(Boolean).join(" · ")}
+                </Text>
+              ) : null}
+              <Text style={styles.price}>
+                {formatAutopartsMoney(item.price, item.currency)}
+              </Text>
+            </View>
+          </Pressable>
+        )}
+        ListEmptyComponent={
+          loading ? (
+            <ActivityIndicator color={T.accent} style={{ marginTop: 16 }} />
           ) : error ? (
             <View style={styles.empty}>
               <Text style={styles.err}>{error}</Text>
-              <Pressable testID="auto-categories-ce3b21dd"
+              <Pressable
+                testID="auto-categories-ce3b21dd"
                 style={styles.retry}
-                onPress={() => {
-                  setLoading(true);
-                  fetchAutopartsSearch(
-                    {
-                      q: params.q,
-                      category: params.c,
-                      vehicleMake: params.vehicleMake,
-                      vehicleModel: params.vehicleModel,
-                      vehicleYear: params.vehicleYear,
-                      country: browseCountry || undefined,
-                      limit: 40,
-                    },
-                    { token },
-                  )
-                    .then((r) => {
-                      setRows(r.listings);
-                      setError(null);
-                    })
-                    .catch((e) => {
-                      setRows([]);
-                      setError(e?.message || "Error");
-                    })
-                    .finally(() => setLoading(false));
-                }}
+                onPress={() => void loadFirstPage()}
               >
                 <Text style={styles.retryText}>{t("autoparts_retry") || "Retry"}</Text>
               </Pressable>
             </View>
-          ) : rows.length === 0 ? (
+          ) : (
             <Text style={styles.emptyText}>
               {t("autoparts_emptyProductsBody") || "Parts published by stores will appear here."}
             </Text>
-          ) : (
-            rows.map((item) => (
-              <Pressable testID="auto-categories-70d26886"
-                key={item.id}
-                style={styles.row}
-                onPress={() => router.push(`/autoparts/product/${item.id}` as any)}
-              >
-                {item.imageUrl ? (
-                  <Image source={{ uri: item.imageUrl }} style={styles.thumb} contentFit="cover" />
-                ) : (
-                  <View style={[styles.thumb, styles.thumbEmpty]} />
-                )}
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.title} numberOfLines={2}>
-                    {item.title}
-                  </Text>
-                  {item.brand || item.oemNumber ? (
-                    <Text style={styles.meta} numberOfLines={1}>
-                      {[item.brand, item.oemNumber].filter(Boolean).join(" · ")}
-                    </Text>
-                  ) : null}
-                  <Text style={styles.price}>
-                    {formatAutopartsMoney(item.price, item.currency)}
-                  </Text>
-                </View>
+          )
+        }
+        ListFooterComponent={
+          loadingMore ? (
+            <ActivityIndicator color={T.accent} style={{ marginVertical: 12 }} />
+          ) : paginationError ? (
+            <View style={styles.empty}>
+              <Text style={styles.err}>{paginationError}</Text>
+              <Pressable style={styles.retry} onPress={() => void loadMore()}>
+                <Text style={styles.retryText}>{t("autoparts_retry") || "Retry"}</Text>
               </Pressable>
-            ))
-          )}
-        </View>
-      ) : loading ? (
-        <ActivityIndicator color={T.accent} style={{ marginTop: 12 }} />
-      ) : null}
+            </View>
+          ) : (
+            <View style={{ height: 12 }} />
+          )
+        }
+      />
     </AutopartsShell>
   );
 }
@@ -260,6 +303,7 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     justifyContent: "space-between",
     rowGap: 10,
+    marginBottom: 12,
   },
   tile: {
     width: "18.5%",

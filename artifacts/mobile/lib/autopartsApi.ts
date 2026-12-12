@@ -251,10 +251,19 @@ export async function fetchAutopartsSearch(
     headers: headers(opts.token),
     signal: opts.signal,
   });
-  const data = await parseJson<{ listings?: any[]; stores?: AutopartsStore[] }>(res, "Search failed");
+  const data = await parseJson<{
+    listings?: any[];
+    stores?: AutopartsStore[];
+    pagination?: { limit?: number; offset?: number; hasMore?: boolean };
+  }>(res, "Search failed");
   return {
     listings: (data.listings ?? []).map(normalizeListing),
     stores: data.stores,
+    pagination: {
+      limit: Number(data.pagination?.limit) || Number(params.limit) || 20,
+      offset: Number(data.pagination?.offset) || Number(params.offset) || 0,
+      hasMore: Boolean(data.pagination?.hasMore),
+    },
   };
 }
 
@@ -883,6 +892,23 @@ export async function createAutopartsOrder(body: Record<string, unknown>, opts: 
   });
   const data = await parseJson<{ order: AutopartsOrder }>(res, "Could not create order");
   return data.order;
+}
+
+/** Authoritative paid check — never trust navigation params alone. */
+export function isAutopartsPaymentConfirmed(
+  verification:
+    | {
+        order?: AutopartsOrder | null;
+        paymentStatus?: string | null;
+        reconciled?: boolean;
+      }
+    | null
+    | undefined,
+): boolean {
+  const status = String(
+    verification?.order?.paymentStatus ?? verification?.paymentStatus ?? "",
+  ).toLowerCase();
+  return status === "paid";
 }
 
 export async function payAutopartsOrder(

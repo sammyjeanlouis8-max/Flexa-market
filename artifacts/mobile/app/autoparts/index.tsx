@@ -124,7 +124,9 @@ export default function AutopartsHubScreen() {
                 country: country || undefined,
                 allCountries: browse.allCountries,
                 city: manualCity || undefined,
-                limit: 20,
+                // Fetch the full approved-store page (server caps at 100), then
+                // sort client-side by GPS distance when available — not a geo DB query.
+                limit: 100,
               },
               { token },
             )
@@ -522,7 +524,10 @@ export default function AutopartsHubScreen() {
               </Text>
             </View>
             <Text style={styles.nearbySub}>
-              {t("autoparts_nearbyStoresSub") || "Stores near your location"}
+              {coords
+                ? (t("autoparts_nearbyStoresSorted") ||
+                    "Sorted by distance from your location (preview of approved stores)")
+                : (t("autoparts_nearbyStoresSub") || "Stores near your location")}
               {manualCity ? ` · ${manualCity}` : ""}
             </Text>
           </View>

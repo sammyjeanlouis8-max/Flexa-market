@@ -151,13 +151,21 @@ export default function DigitalServicesHomeScreen() {
             <Text style={styles.link}>← {t("services_localServices") || "Local Services"}</Text>
           </Pressable>
           {token ? (
-            <Pressable
-              style={styles.cta}
-              onPress={() => router.push("/services/digital/sell" as any)}
-              testID="digital-create-gig"
-            >
-              <Text style={styles.ctaText}>{t("services_createGig") || "Create gig"}</Text>
-            </Pressable>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Pressable
+                onPress={() => router.push("/services/digital/my-gigs" as any)}
+                testID="digital-open-my-gigs"
+              >
+                <Text style={styles.link}>{t("services_myDigitalGigs") || "My gigs"}</Text>
+              </Pressable>
+              <Pressable
+                style={styles.cta}
+                onPress={() => router.push("/services/digital/sell" as any)}
+                testID="digital-create-gig"
+              >
+                <Text style={styles.ctaText}>{t("services_createGig") || "Create gig"}</Text>
+              </Pressable>
+            </View>
           ) : null}
         </View>
 
@@ -165,8 +173,22 @@ export default function DigitalServicesHomeScreen() {
 
         {mine.length > 0 ? (
           <View style={{ marginBottom: 18 }} testID="digital-my-gigs">
-            <Text style={styles.sectionHead}>{t("services_myDigitalGigs") || "My gigs"}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hPad}>
+            <View style={styles.rowBetween}>
+              <Text style={[styles.sectionHead, { marginBottom: 0 }]}>
+                {t("services_myDigitalGigs") || "My gigs"}
+              </Text>
+              <Pressable
+                onPress={() => router.push("/services/digital/my-gigs" as any)}
+                testID="digital-my-gigs-see-all"
+              >
+                <Text style={styles.seeAll}>{t("services_seeAll") || "See all"}</Text>
+              </Pressable>
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={[styles.hPad, { marginTop: 12 }]}
+            >
               {mine.map((item) => (
                 <Pressable
                   key={`mine-${item.id}`}

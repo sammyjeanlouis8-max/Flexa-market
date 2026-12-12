@@ -222,7 +222,6 @@ export default function BoosterMyBoosts() {
             const spent = c.status === "draft" ? 0 : Math.min(c.budget, Math.round(((c.impressions || 0) / 200) * 100) / 100);
             const remaining = Math.max(0, c.budget - spent);
             const progress = c.budget > 0 ? Math.min(100, (spent / c.budget) * 100) : 0;
-            const activeLike = c.status === "active" || c.status === "paused";
             return (
               <div key={c.boostId} className="bp-campaign" data-testid={`booster-campaign-${c.boostId}`} style={{ alignItems: "start" }}>
                 {c.thumbnail ? (

@@ -228,5 +228,12 @@ export const WHOLESALE_HT: Record<string, string> = {
   wholesale_postalCodePlaceholder: "Antre kòd postal la",
   wholesale_useEnteredAddress: "Itilize adrès sa a",
   wholesale_manualAddressAvailable: "Ou kapab antre adrès ou manyèlman.",
-  wholesale_INVALID_POSTAL_CODE: "Antre yon kòd postal valab pou peyi sa a"
+  wholesale_INVALID_POSTAL_CODE: "Antre yon kòd postal valab pou peyi sa a",
+  wholesale_about: "Sou founisè a",
+  wholesale_aboutEmpty: "Founisè sa a poko ajoute yon deskripsyon.",
+  wholesale_editProfile: "Modifye pwofil",
+  wholesale_requestQuote: "Mande yon devis",
+  wholesale_contact: "Kontakte",
+  wholesale_addedFavorite: "Ajoute nan favori",
+  wholesale_reviewsEmpty: "Pokò gen revizyon.",
 };

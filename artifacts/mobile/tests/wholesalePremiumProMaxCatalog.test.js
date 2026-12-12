@@ -44,6 +44,24 @@ test("creation CTA lives on seller profile, not homepage", () => {
   assert.match(store, /isOwner/);
 });
 
+test("supplier store profile has cover, avatar, tabs, and visitor/owner actions", () => {
+  const store = read("app/wholesale/stores/[id].tsx");
+  assert.match(store, /wholesale-store-cover/);
+  assert.match(store, /wholesale-store-avatar/);
+  assert.match(store, /aspectRatio:\s*2\.6/);
+  assert.match(store, /width:\s*90/);
+  assert.match(store, /wholesale-store-tabs/);
+  assert.match(store, /wholesale-store-tab-products/);
+  assert.match(store, /wholesale-store-tab-about/);
+  assert.match(store, /wholesale-store-tab-reviews/);
+  assert.match(store, /wholesale-store-tab-warehouses/);
+  assert.match(store, /wholesale-store-contact/);
+  assert.match(store, /wholesale-store-quote/);
+  assert.match(store, /wholesale-store-edit-profile/);
+  assert.match(store, /wholesale-store-manage-warehouses/);
+  assert.match(store, /WHOLESALE_COLORS\.primary/);
+});
+
 test("wholesale Pro Max i18n keys exist in en/ht/fr/es", () => {
   for (const rel of [
     "locales/wholesaleEn.ts",
@@ -59,6 +77,9 @@ test("wholesale Pro Max i18n keys exist in en/ht/fr/es", () => {
       "wholesale_searchProductsOrSuppliers",
       "wholesale_myProducts",
       "wholesale_resetFilters",
+      "wholesale_about",
+      "wholesale_editProfile",
+      "wholesale_requestQuote",
     ]) {
       assert.match(src, new RegExp(`${key}:`));
     }

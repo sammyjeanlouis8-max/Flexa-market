@@ -228,5 +228,12 @@ export const WHOLESALE_ES: Record<string, string> = {
   wholesale_postalCodePlaceholder: "Introducir código postal",
   wholesale_useEnteredAddress: "Usar esta dirección",
   wholesale_manualAddressAvailable: "Puede introducir su dirección manualmente.",
-  wholesale_INVALID_POSTAL_CODE: "Ingresa un código postal válido para este país"
+  wholesale_INVALID_POSTAL_CODE: "Ingresa un código postal válido para este país",
+  wholesale_about: "Acerca de",
+  wholesale_aboutEmpty: "Este proveedor aún no ha añadido una descripción.",
+  wholesale_editProfile: "Editar perfil",
+  wholesale_requestQuote: "Solicitar cotización",
+  wholesale_contact: "Contactar",
+  wholesale_addedFavorite: "Añadido a favoritos",
+  wholesale_reviewsEmpty: "Aún no hay reseñas.",
 };

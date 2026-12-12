@@ -99,7 +99,7 @@ export default function BeautyHubScreen() {
   return (
     <BeautyShell compactHeader scroll={false}>
       <ScrollView
-        style={{ flex: 1, backgroundColor: T.ivory }}
+        style={{ flex: 1 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -114,6 +114,12 @@ export default function BeautyHubScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        <View style={styles.privacy}>
+          <Text style={styles.privacyText}>
+            {t("beauty_privacyNotice") || "Private residential addresses are never shown publicly."}
+          </Text>
+        </View>
+
         <View style={styles.headerRow}>
           <View>
             <Text style={styles.brand}>Séduire Beauty</Text>
@@ -316,6 +322,17 @@ export default function BeautyHubScreen() {
           })
         )}
 
+        <Pressable
+          style={styles.viewAll}
+          onPress={() => router.push("/beauty/categories" as any)}
+          testID="beauty-view-all-categories"
+        >
+          <Text style={styles.viewAllText}>
+            {t("beauty_viewAllCategories") || "View All Categories"}
+          </Text>
+          <Feather name="arrow-right" size={16} color={T.primary} />
+        </Pressable>
+
         {rows.length > preview.length ? (
           <Pressable style={styles.viewAll} onPress={() => goDiscover()} testID="beauty-view-all-salons">
             <Text style={styles.viewAllText}>{t("beauty_seeAll") || "Voir tout"}</Text>
@@ -347,6 +364,14 @@ export default function BeautyHubScreen() {
 }
 
 const styles = StyleSheet.create({
+  privacy: {
+    backgroundColor: "rgba(0,88,59,0.08)",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 12,
+  },
+  privacyText: { fontSize: 12, color: T.primaryDark, fontWeight: "600", lineHeight: 16 },
   headerRow: {
     flexDirection: "row",
     justifyContent: "space-between",

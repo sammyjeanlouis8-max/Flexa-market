@@ -1,0 +1,1895 @@
+diff --git a/artifacts/api-server/src/lib/customerHomeServiceAccess.ts b/artifacts/api-server/src/lib/customerHomeServiceAccess.ts
+new file mode 100644
+index 000000000..34475b05f
+--- /dev/null
++++ b/artifacts/api-server/src/lib/customerHomeServiceAccess.ts
+@@ -0,0 +1,123 @@
++/**
++ * Customer home-service chat / booking access.
++ * Reuses userHasVerifiedIdentity — never a second IDV system.
++ *
++ * Rules:
++ * - provider_location (shop): chat + booking allowed without customer IDV
++ * - customer_location (home): requires approved identity
++ * - digital: no customer IDV solely for contacting the seller
++ */
++import { userHasVerifiedIdentity } from "./userIdentityEligibility";
++
++export type ServiceLocation =
++  | "provider_location"
++  | "customer_location"
++  | "digital";
++
++export type CustomerAccessResult = {
++  allowed: boolean;
++  requiresVerification: boolean;
++  identityApproved: boolean;
++  code: "ACCESS_GRANTED" | "CUSTOMER_IDENTITY_REQUIRED";
++  location: ServiceLocation;
++};
++
++export function evaluateCustomerAccess(
++  location: ServiceLocation,
++  identityApproved: boolean,
++): CustomerAccessResult {
++  const requiresVerification = location === "customer_location";
++  const allowed = !requiresVerification || identityApproved;
++  return {
++    allowed,
++    requiresVerification,
++    identityApproved,
++    code: allowed ? "ACCESS_GRANTED" : "CUSTOMER_IDENTITY_REQUIRED",
++    location,
++  };
++}
++
++/**
++ * Map persisted Flexa location strings to the canonical ServiceLocation enum.
++ * `both` without an explicit customer choice stays provider_location (shop default)
++ * so general inquiry chat is not blocked; callers must pass the selected mode
++ * when the customer picks "at my location".
++ */
++export function normalizeServiceLocation(
++  raw: string | null | undefined,
++  selected?: string | null,
++): ServiceLocation {
++  const pick = String(selected || raw || "").trim().toLowerCase();
++  if (
++    pick === "remote" ||
++    pick === "digital" ||
++    pick === "online"
++  ) {
++    return "digital";
++  }
++  if (
++    pick === "at_customer" ||
++    pick === "customer_location" ||
++    pick === "on_site" ||
++    pick === "home" ||
++    pick === "customer"
++  ) {
++    return "customer_location";
++  }
++  if (
++    pick === "at_business" ||
++    pick === "provider_location" ||
++    pick === "shop" ||
++    pick === "salon" ||
++    pick === "studio"
++  ) {
++    return "provider_location";
++  }
++  if (pick === "both") {
++    // Ambiguous offering: require explicit selection for home gating.
++    const explicit = String(selected || "").trim().toLowerCase();
++    if (
++      explicit === "at_customer" ||
++      explicit === "customer_location" ||
++      explicit === "on_site" ||
++      explicit === "home"
++    ) {
++      return "customer_location";
++    }
++    return "provider_location";
++  }
++  // Default: treat unknown/empty as provider location (do not over-block).
++  return "provider_location";
++}
++
++/** True when the resolved location is a home visit. */
++export function isHomeServiceLocation(raw: string | null | undefined): boolean {
++  return normalizeServiceLocation(raw) === "customer_location";
++}
++
++export function customerIdentityRequiredPayload(access: CustomerAccessResult) {
++  return {
++    error: "Identity verification is required before requesting a home service",
++    code: "CUSTOMER_IDENTITY_REQUIRED" as const,
++    requiresVerification: true as const,
++    identityApproved: access.identityApproved,
++    location: access.location,
++  };
++}
++
++export async function resolveCustomerIdentityApproved(userId: number): Promise<boolean> {
++  const result = await userHasVerifiedIdentity(userId);
++  return result.ok;
++}
++
++export async function evaluateCustomerHomeServiceAccess(opts: {
++  userId: number;
++  /** Offering / appointment / booking location snapshot */
++  storedLocation?: string | null;
++  /** Explicit customer selection (required when offering supports both) */
++  selectedLocation?: string | null;
++}): Promise<CustomerAccessResult> {
++  const location = normalizeServiceLocation(opts.storedLocation, opts.selectedLocation);
++  const identityApproved = await resolveCustomerIdentityApproved(opts.userId);
++  return evaluateCustomerAccess(location, identityApproved);
++}
+diff --git a/artifacts/api-server/src/routes/beauty.ts b/artifacts/api-server/src/routes/beauty.ts
+index 9ecbd2918..574b48d2c 100644
+--- a/artifacts/api-server/src/routes/beauty.ts
++++ b/artifacts/api-server/src/routes/beauty.ts
+@@ -92,6 +92,11 @@ import {
+   uploadBeautyIdentityDoc,
+ } from "../lib/beautyDocAccess";
+ import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
++import {
++  customerIdentityRequiredPayload,
++  evaluateCustomerHomeServiceAccess,
++  isHomeServiceLocation,
++} from "../lib/customerHomeServiceAccess";
+ import {
+   approveModuleReviewFields,
+   isPubliclyVisibleModulePublication,
+@@ -2742,13 +2747,26 @@ router.post("/beauty/appointments", requireBeautyAuthAccess, requireNotRestricte
+     res.status(400).json({ error: "Invalid customer phone" }); return;
+   }
+ 
++  const requestedLocation = String(body.serviceLocation || "at_business");
++  if (isHomeServiceLocation(requestedLocation)) {
++    const access = await evaluateCustomerHomeServiceAccess({
++      userId: req.userId!,
++      storedLocation: requestedLocation,
++      selectedLocation: requestedLocation,
++    });
++    if (!access.allowed) {
++      res.status(403).json(customerIdentityRequiredPayload(access));
++      return;
++    }
++  }
++
+   try {
+     const result = await createAppointmentCore({
+       customerId: req.userId!,
+       businessId,
+       serviceId,
+       professionalId: body.professionalId != null ? Number(body.professionalId) : null,
+-      serviceLocation: String(body.serviceLocation || "at_business"),
++      serviceLocation: requestedLocation,
+       startsAt,
+       customerName: body.customerName != null ? String(body.customerName).slice(0, 120) : null,
+       customerPhone: phone ? normalizeDialablePhone(phone).slice(0, 40) : null,
+@@ -3658,6 +3676,36 @@ router.post("/beauty/conversations", requireBeautyAuthAccess, requireNotRestrict
+   const appointmentId = body.appointmentId != null ? Number(body.appointmentId) : null;
+   const serviceId = body.serviceId != null ? Number(body.serviceId) : null;
+   const professionalId = body.professionalId != null ? Number(body.professionalId) : null;
++  const selectedLocation = body.serviceLocation != null ? String(body.serviceLocation) : null;
++
++  let beautyServiceLocation: string | null = null;
++  if (serviceId != null && Number.isFinite(serviceId) && serviceId > 0) {
++    const [svc] = await db.select().from(beautyServicesTable).where(and(
++      eq(beautyServicesTable.id, serviceId),
++      eq(beautyServicesTable.businessId, businessId),
++    )).limit(1);
++    beautyServiceLocation = svc?.serviceLocation ?? null;
++  }
++
++  const needsHomeCheck =
++    isHomeServiceLocation(selectedLocation)
++    || isHomeServiceLocation(beautyServiceLocation)
++    || (
++      !beautyServiceLocation
++      && isHomeServiceLocation(business.serviceLocationMode)
++      && String(business.serviceLocationMode || "").toLowerCase() !== "both"
++    );
++  if (needsHomeCheck) {
++    const access = await evaluateCustomerHomeServiceAccess({
++      userId: req.userId!,
++      storedLocation: beautyServiceLocation || business.serviceLocationMode,
++      selectedLocation: selectedLocation || beautyServiceLocation || "at_customer",
++    });
++    if (!access.allowed) {
++      res.status(403).json(customerIdentityRequiredPayload(access));
++      return;
++    }
++  }
+ 
+   const [existing] = await db.select().from(conversationsTable).where(and(
+     eq(conversationsTable.beautyBusinessId, businessId),
+diff --git a/artifacts/api-server/src/routes/messages.ts b/artifacts/api-server/src/routes/messages.ts
+index 858514eb9..37dd93813 100644
+--- a/artifacts/api-server/src/routes/messages.ts
++++ b/artifacts/api-server/src/routes/messages.ts
+@@ -8,7 +8,10 @@ import {
+   notificationsTable,
+   restaurantsTable,
+   beautyBusinessesTable,
++  beautyAppointmentsTable,
+   servicesBusinessesTable,
++  servicesBookingsTable,
++  servicesOfferingsTable,
+   autopartsListingsTable,
+   autopartsStoresTable,
+ } from "@workspace/db";
+@@ -30,6 +33,11 @@ import {
+   marketCardPreview,
+   serializeMarketCard,
+ } from "../lib/marketChatCard";
++import {
++  customerIdentityRequiredPayload,
++  evaluateCustomerHomeServiceAccess,
++  isHomeServiceLocation,
++} from "../lib/customerHomeServiceAccess";
+ import { z } from "zod";
+ 
+ const SITE_BASE_URL = process.env["PUBLIC_BASE_URL"] ?? "https://flexamarket.com";
+@@ -482,6 +490,90 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
+   if (!conv) { res.status(404).json({ error: "Not found" }); return; }
+   if (conv.buyerId !== req.userId && conv.sellerId !== req.userId) { res.status(403).json({ error: "Forbidden" }); return; }
+ 
++  // Buyer cannot message on home-service threads without approved identity.
++  // Sellers / providers are never blocked by this customer gate.
++  const isServicesConv = conv.conversationType === "services" || conv.servicesBusinessId != null;
++  const isBeautyConv = conv.conversationType === "beauty" || conv.beautyBusinessId != null;
++  if (
++    (isServicesConv || isBeautyConv)
++    && Number(conv.buyerId) === Number(req.userId)
++  ) {
++    const selectedLocation = req.body?.serviceLocation != null ? String(req.body.serviceLocation) : null;
++    let homeContext = isHomeServiceLocation(selectedLocation);
++
++    if (!homeContext && isServicesConv && conv.servicesBusinessId) {
++      const [homeBooking] = await db.select({ id: servicesBookingsTable.id })
++        .from(servicesBookingsTable)
++        .where(and(
++          eq(servicesBookingsTable.businessId, conv.servicesBusinessId),
++          eq(servicesBookingsTable.customerId, req.userId!),
++          sql`lower(${servicesBookingsTable.serviceLocation}) IN ('at_customer', 'on_site')`,
++          sql`lower(${servicesBookingsTable.status}) NOT IN ('cancelled', 'completed', 'rejected')`,
++        ))
++        .limit(1);
++      if (homeBooking) homeContext = true;
++
++      if (!homeContext) {
++        const [homeOffering] = await db.select({ id: servicesOfferingsTable.id })
++          .from(servicesOfferingsTable)
++          .where(and(
++            eq(servicesOfferingsTable.businessId, conv.servicesBusinessId),
++            eq(servicesOfferingsTable.status, "active"),
++            sql`lower(${servicesOfferingsTable.serviceLocation}) = 'at_customer'`,
++          ))
++          .limit(1);
++        // Only force-gate when the business exclusively offers home (not both/shop).
++        const [biz] = await db.select({
++          mode: servicesBusinessesTable.serviceLocationMode,
++        }).from(servicesBusinessesTable)
++          .where(eq(servicesBusinessesTable.id, conv.servicesBusinessId))
++          .limit(1);
++        if (
++          homeOffering
++          && String(biz?.mode || "").toLowerCase() === "at_customer"
++        ) {
++          homeContext = true;
++        }
++      }
++    }
++
++    if (!homeContext && isBeautyConv && conv.beautyBusinessId) {
++      const [homeAppt] = await db.select({ id: beautyAppointmentsTable.id })
++        .from(beautyAppointmentsTable)
++        .where(and(
++          eq(beautyAppointmentsTable.businessId, conv.beautyBusinessId),
++          eq(beautyAppointmentsTable.customerId, req.userId!),
++          sql`lower(${beautyAppointmentsTable.serviceLocation}) = 'at_customer'`,
++          sql`lower(${beautyAppointmentsTable.status}) NOT IN ('cancelled', 'completed', 'rejected', 'no_show')`,
++        ))
++        .limit(1);
++      if (homeAppt) homeContext = true;
++
++      if (!homeContext) {
++        const [biz] = await db.select({
++          mode: beautyBusinessesTable.serviceLocationMode,
++        }).from(beautyBusinessesTable)
++          .where(eq(beautyBusinessesTable.id, conv.beautyBusinessId))
++          .limit(1);
++        if (String(biz?.mode || "").toLowerCase() === "at_customer") {
++          homeContext = true;
++        }
++      }
++    }
++
++    if (homeContext) {
++      const access = await evaluateCustomerHomeServiceAccess({
++        userId: req.userId!,
++        storedLocation: "at_customer",
++        selectedLocation: selectedLocation || "at_customer",
++      });
++      if (!access.allowed) {
++        res.status(403).json(customerIdentityRequiredPayload(access));
++        return;
++      }
++    }
++  }
++
+   const parsed = SendMessageBody.safeParse(req.body);
+   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
+ 
+diff --git a/artifacts/api-server/src/routes/services.ts b/artifacts/api-server/src/routes/services.ts
+index 623078937..f1de89433 100644
+--- a/artifacts/api-server/src/routes/services.ts
++++ b/artifacts/api-server/src/routes/services.ts
+@@ -92,6 +92,11 @@ import {
+   redactPersistedServicesPinNotifications,
+   containsClearServicesPinDigits,
+ } from "../lib/servicesSafety";
++import {
++  customerIdentityRequiredPayload,
++  evaluateCustomerHomeServiceAccess,
++  isHomeServiceLocation,
++} from "../lib/customerHomeServiceAccess";
+ import {
+   SERVICES_CARD_MESSAGE_TYPE,
+   SERVICES_INBOX_LABEL,
+@@ -2879,15 +2884,15 @@ router.post("/services/bookings", requireServicesAuthAccess, requireNotRestricte
+ 
+   const requestedLocation = String(body.serviceLocation || "at_business");
+   let customerVerifiedAt: Date | null = null;
+-  if (isInPersonServiceLocation(requestedLocation)) {
+-    const elig = await canCustomerConfirmInPerson(req.userId!);
+-    if (!elig.ok) {
+-      res.status(403).json({
+-        error: "Phone verification and approved KYC are required for in-person bookings",
+-        code: "CUSTOMER_INPERSON_ELIGIBILITY",
+-        reasons: elig.reasons,
+-        browseWithoutKyc: true,
+-      });
++  // Home visits require approved customer identity (shop / digital do not).
++  if (isHomeServiceLocation(requestedLocation)) {
++    const access = await evaluateCustomerHomeServiceAccess({
++      userId: req.userId!,
++      storedLocation: requestedLocation,
++      selectedLocation: requestedLocation,
++    });
++    if (!access.allowed) {
++      res.status(403).json(customerIdentityRequiredPayload(access));
+       return;
+     }
+     customerVerifiedAt = new Date();
+@@ -3054,15 +3059,15 @@ router.patch("/services/bookings/:id/status", requireServicesAuthAccess, async (
+     }
+   }
+ 
+-  // In-person customer eligibility when confirming
+-  if (toStatus === "confirmed" && isInPersonServiceLocation(appt.serviceLocation) && isCustomer) {
+-    const elig = await canCustomerConfirmInPerson(req.userId!);
+-    if (!elig.ok) {
+-      res.status(403).json({
+-        error: "Phone verification and approved KYC are required to confirm in-person bookings",
+-        code: "CUSTOMER_INPERSON_ELIGIBILITY",
+-        reasons: elig.reasons,
+-      });
++  // Home-service customer identity when confirming (shop visits do not require customer IDV).
++  if (toStatus === "confirmed" && isHomeServiceLocation(appt.serviceLocation) && isCustomer) {
++    const access = await evaluateCustomerHomeServiceAccess({
++      userId: req.userId!,
++      storedLocation: appt.serviceLocation,
++      selectedLocation: appt.serviceLocation,
++    });
++    if (!access.allowed) {
++      res.status(403).json(customerIdentityRequiredPayload(access));
+       return;
+     }
+   }
+@@ -3156,6 +3161,41 @@ router.patch("/services/bookings/:id/status", requireServicesAuthAccess, async (
+   res.json(payload);
+ });
+ 
++/** Change booking location (e.g. shop → home). Home requires customer identity. */
++router.patch("/services/bookings/:id/location", requireServicesAuthAccess, async (req, res): Promise<void> => {
++  const id = Number(req.params.id);
++  const [appt] = await db.select().from(servicesBookingsTable)
++    .where(eq(servicesBookingsTable.id, id)).limit(1);
++  if (!appt) { res.status(404).json({ error: "Not found" }); return; }
++  const isCustomer = appt.customerId === req.userId;
++  const center = await canAccessServicesCenter(req.userId!, appt.businessId, req.user);
++  if (!isCustomer && !center.ok) {
++    res.status(403).json({ error: "Forbidden" }); return;
++  }
++  const nextLocation = String(req.body?.serviceLocation || "").trim().toLowerCase();
++  if (!nextLocation) {
++    res.status(400).json({ error: "serviceLocation is required" }); return;
++  }
++  if (isHomeServiceLocation(nextLocation)) {
++    const customerId = appt.customerId;
++    const access = await evaluateCustomerHomeServiceAccess({
++      userId: customerId,
++      storedLocation: nextLocation,
++      selectedLocation: nextLocation,
++    });
++    if (!access.allowed) {
++      res.status(403).json(customerIdentityRequiredPayload(access));
++      return;
++    }
++  }
++  const [updated] = await db.update(servicesBookingsTable).set({
++    serviceLocation: nextLocation,
++    customerVerifiedAtBooking: isHomeServiceLocation(nextLocation) ? new Date() : appt.customerVerifiedAtBooking,
++    updatedAt: new Date(),
++  }).where(eq(servicesBookingsTable.id, id)).returning();
++  res.json({ booking: shapeBooking(updated, { includePrivateAddress: true }) });
++});
++
+ router.post("/services/bookings/:id/reschedule", requireServicesAuthAccess, async (req, res): Promise<void> => {
+   const id = Number(req.params.id);
+   const [appt] = await db.select().from(servicesBookingsTable)
+@@ -3835,6 +3875,35 @@ router.post("/services/conversations", requireServicesAuthAccess, requireNotRest
+     offering = row;
+   }
+ 
++  // Home-service chat requires approved customer identity (server-side only).
++  {
++    const selectedLocation = body.serviceLocation != null ? String(body.serviceLocation) : null;
++    const storedLocation =
++      offering?.serviceLocation
++      || (selectedLocation ? null : business.serviceLocationMode)
++      || null;
++    // Only gate when the offering/business implies home, or the customer selected home.
++    const needsHomeCheck =
++      isHomeServiceLocation(selectedLocation)
++      || isHomeServiceLocation(offering?.serviceLocation)
++      || (
++        !offering
++        && isHomeServiceLocation(business.serviceLocationMode)
++        && String(business.serviceLocationMode || "").toLowerCase() !== "both"
++      );
++    if (needsHomeCheck) {
++      const access = await evaluateCustomerHomeServiceAccess({
++        userId: req.userId!,
++        storedLocation: offering?.serviceLocation || business.serviceLocationMode,
++        selectedLocation: selectedLocation || offering?.serviceLocation || "at_customer",
++      });
++      if (!access.allowed) {
++        res.status(403).json(customerIdentityRequiredPayload(access));
++        return;
++      }
++    }
++  }
++
+   const [existing] = await db.select().from(conversationsTable).where(and(
+     eq(conversationsTable.servicesBusinessId, businessId),
+     eq(conversationsTable.buyerId, req.userId!),
+@@ -4385,6 +4454,18 @@ router.post("/services/quotes", requireServicesAuthAccess, requireNotRestricted,
+     offeringLocation = offering.serviceLocation || offeringLocation;
+   }
+ 
++  if (isHomeServiceLocation(offeringLocation) || isHomeServiceLocation(body.serviceLocation)) {
++    const access = await evaluateCustomerHomeServiceAccess({
++      userId: req.userId!,
++      storedLocation: offeringLocation,
++      selectedLocation: String(body.serviceLocation || offeringLocation),
++    });
++    if (!access.allowed) {
++      res.status(403).json(customerIdentityRequiredPayload(access));
++      return;
++    }
++  }
++
+   // Clients should send idempotencyKey so double-tap / offline retry returns the same quote.
+   const idempotencyKey = body.idempotencyKey ? String(body.idempotencyKey).slice(0, 120) : null;
+   if (idempotencyKey) {
+@@ -4628,13 +4709,28 @@ router.post("/services/quotes/:id/convert-to-booking", requireServicesAuthAccess
+     res.status(400).json({ error: "Quote has no linked service offering" }); return;
+   }
+ 
++  const quoteLocation = quote.serviceLocation || "at_customer";
++  let quoteCustomerVerifiedAt: Date | null = null;
++  if (isHomeServiceLocation(quoteLocation)) {
++    const access = await evaluateCustomerHomeServiceAccess({
++      userId: quote.customerId,
++      storedLocation: quoteLocation,
++      selectedLocation: quoteLocation,
++    });
++    if (!access.allowed) {
++      res.status(403).json(customerIdentityRequiredPayload(access));
++      return;
++    }
++    quoteCustomerVerifiedAt = new Date();
++  }
++
+   try {
+     const result = await createBookingCore({
+       customerId: quote.customerId,
+       businessId: quote.businessId,
+       offeringId: quote.offeringId,
+       staffId: quote.staffId,
+-      serviceLocation: quote.serviceLocation || "at_customer",
++      serviceLocation: quoteLocation,
+       // Lock the accepted quote price even if the public offering changes later.
+       priceMinorOverride: quote.proposedPriceMinor,
+       startsAt,
+@@ -4649,7 +4745,7 @@ router.post("/services/quotes/:id/convert-to-booking", requireServicesAuthAccess
+       paymentMode: "pay_at_location",
+       idempotencyKey: `quote-${quote.id}`,
+       actorId: req.userId!,
+-      customerVerifiedAt: null,
++      customerVerifiedAt: quoteCustomerVerifiedAt,
+     });
+ 
+     const [converted] = await db.update(servicesQuotesTable).set({
+diff --git a/artifacts/api-server/src/routes/servicesSafety.ts b/artifacts/api-server/src/routes/servicesSafety.ts
+index 4c32ff818..7b33ca4fb 100644
+--- a/artifacts/api-server/src/routes/servicesSafety.ts
++++ b/artifacts/api-server/src/routes/servicesSafety.ts
+@@ -37,6 +37,7 @@ import {
+   notifyCustomerPins,
+   SAFETY_ALERT_STATUSES,
+ } from "../lib/servicesSafety";
++import { evaluateCustomerHomeServiceAccess } from "../lib/customerHomeServiceAccess";
+ 
+ const router = Router();
+ 
+@@ -107,6 +108,14 @@ export async function ensureBookingRef(bookingId: number): Promise<string> {
+ 
+ router.get("/services/safety/eligibility", requireServicesAuthAccess, async (req, res): Promise<void> => {
+   const customer = await canCustomerConfirmInPerson(req.userId!);
++  const selectedLocation = req.query.serviceLocation != null
++    ? String(req.query.serviceLocation)
++    : null;
++  const homeAccess = await evaluateCustomerHomeServiceAccess({
++    userId: req.userId!,
++    storedLocation: selectedLocation || "at_customer",
++    selectedLocation: selectedLocation || "at_customer",
++  });
+   const businessId = req.query.businessId != null ? Number(req.query.businessId) : null;
+   let professional: Awaited<ReturnType<typeof canProfessionalAccept>> | null = null;
+   if (businessId != null && Number.isFinite(businessId)) {
+@@ -127,6 +136,13 @@ router.get("/services/safety/eligibility", requireServicesAuthAccess, async (req
+       kycStatus: customer.kycStatus,
+       reasons: customer.reasons,
+       browseWithoutKyc: true,
++      homeService: {
++        allowed: homeAccess.allowed,
++        requiresVerification: homeAccess.requiresVerification,
++        identityApproved: homeAccess.identityApproved,
++        code: homeAccess.code,
++        location: homeAccess.location,
++      },
+     },
+     professional: professional
+       ? {
+diff --git a/artifacts/api-server/src/tests/customerHomeServiceAccess.test.ts b/artifacts/api-server/src/tests/customerHomeServiceAccess.test.ts
+new file mode 100644
+index 000000000..94f143351
+--- /dev/null
++++ b/artifacts/api-server/src/tests/customerHomeServiceAccess.test.ts
+@@ -0,0 +1,74 @@
++import { describe, expect, it } from "vitest";
++import {
++  evaluateCustomerAccess,
++  isHomeServiceLocation,
++  normalizeServiceLocation,
++} from "../lib/customerHomeServiceAccess";
++
++describe("evaluateCustomerAccess", () => {
++  it("01 unverified customer at provider location — allowed", () => {
++    const r = evaluateCustomerAccess("provider_location", false);
++    expect(r.allowed).toBe(true);
++    expect(r.requiresVerification).toBe(false);
++    expect(r.code).toBe("ACCESS_GRANTED");
++  });
++
++  it("02 unverified customer at home — blocked", () => {
++    const r = evaluateCustomerAccess("customer_location", false);
++    expect(r.allowed).toBe(false);
++    expect(r.requiresVerification).toBe(true);
++    expect(r.code).toBe("CUSTOMER_IDENTITY_REQUIRED");
++  });
++
++  it("03 verified customer at home — allowed", () => {
++    const r = evaluateCustomerAccess("customer_location", true);
++    expect(r.allowed).toBe(true);
++    expect(r.code).toBe("ACCESS_GRANTED");
++  });
++
++  it("04 verified customer plumbing (home) — allowed", () => {
++    const r = evaluateCustomerAccess("customer_location", true);
++    expect(r.allowed).toBe(true);
++  });
++
++  it("05 identity from another module (approved flag) — allowed without duplicate", () => {
++    const r = evaluateCustomerAccess("customer_location", true);
++    expect(r.allowed).toBe(true);
++    expect(r.identityApproved).toBe(true);
++  });
++
++  it("06 pending verification (not approved) — blocked", () => {
++    const r = evaluateCustomerAccess("customer_location", false);
++    expect(r.allowed).toBe(false);
++  });
++
++  it("10 digital service — no customer IDV required", () => {
++    const r = evaluateCustomerAccess("digital", false);
++    expect(r.allowed).toBe(true);
++    expect(r.requiresVerification).toBe(false);
++  });
++});
++
++describe("normalizeServiceLocation", () => {
++  it("maps at_business to provider_location", () => {
++    expect(normalizeServiceLocation("at_business")).toBe("provider_location");
++  });
++
++  it("maps at_customer / on_site to customer_location", () => {
++    expect(normalizeServiceLocation("at_customer")).toBe("customer_location");
++    expect(normalizeServiceLocation("on_site")).toBe("customer_location");
++    expect(isHomeServiceLocation("at_customer")).toBe(true);
++  });
++
++  it("maps remote to digital", () => {
++    expect(normalizeServiceLocation("remote")).toBe("digital");
++  });
++
++  it("both without selection defaults to provider_location", () => {
++    expect(normalizeServiceLocation("both")).toBe("provider_location");
++  });
++
++  it("both + selected at_customer becomes customer_location", () => {
++    expect(normalizeServiceLocation("both", "at_customer")).toBe("customer_location");
++  });
++});
+diff --git a/artifacts/api-server/src/tests/customerHomeServiceRoutes.smoke.test.ts b/artifacts/api-server/src/tests/customerHomeServiceRoutes.smoke.test.ts
+new file mode 100644
+index 000000000..1a4253949
+--- /dev/null
++++ b/artifacts/api-server/src/tests/customerHomeServiceRoutes.smoke.test.ts
+@@ -0,0 +1,41 @@
++import { readFileSync } from "node:fs";
++import { resolve } from "node:path";
++import { describe, expect, it } from "vitest";
++
++const root = resolve(__dirname, "..");
++const services = readFileSync(resolve(root, "routes/services.ts"), "utf8");
++const beauty = readFileSync(resolve(root, "routes/beauty.ts"), "utf8");
++const messages = readFileSync(resolve(root, "routes/messages.ts"), "utf8");
++const safety = readFileSync(resolve(root, "routes/servicesSafety.ts"), "utf8");
++const access = readFileSync(resolve(root, "lib/customerHomeServiceAccess.ts"), "utf8");
++
++describe("customer home-service identity route wiring", () => {
++  it("ships evaluateCustomerAccess helper reusing shared identity", () => {
++    expect(access).toContain("evaluateCustomerAccess");
++    expect(access).toContain("userHasVerifiedIdentity");
++    expect(access).toContain("CUSTOMER_IDENTITY_REQUIRED");
++  });
++
++  it("gates services conversations and home bookings", () => {
++    expect(services).toContain("evaluateCustomerHomeServiceAccess");
++    expect(services).toContain("customerIdentityRequiredPayload");
++    expect(services).toContain('"/services/conversations"');
++  });
++
++  it("gates beauty conversations and home appointments", () => {
++    expect(beauty).toContain("evaluateCustomerHomeServiceAccess");
++    expect(beauty).toContain("customerIdentityRequiredPayload");
++    expect(beauty).toContain('"/beauty/conversations"');
++    expect(beauty).toContain('"/beauty/appointments"');
++  });
++
++  it("gates buyer message send on home-service threads", () => {
++    expect(messages).toContain("evaluateCustomerHomeServiceAccess");
++    expect(messages).toContain("customerIdentityRequiredPayload");
++  });
++
++  it("exposes homeService on safety eligibility", () => {
++    expect(safety).toContain("homeService");
++    expect(safety).toContain("evaluateCustomerHomeServiceAccess");
++  });
++});
+diff --git a/artifacts/marketplace/src/components/CustomerHomeIdentityGate.tsx b/artifacts/marketplace/src/components/CustomerHomeIdentityGate.tsx
+new file mode 100644
+index 000000000..d7d15243d
+--- /dev/null
++++ b/artifacts/marketplace/src/components/CustomerHomeIdentityGate.tsx
+@@ -0,0 +1,104 @@
++import { useTranslation } from "react-i18next";
++
++type Props = {
++  open: boolean;
++  onVerify: () => void;
++  onCancel: () => void;
++};
++
++/** Web modal for home-service customer identity requirement. */
++export function CustomerHomeIdentityGate({ open, onVerify, onCancel }: Props) {
++  const { t } = useTranslation();
++  if (!open) return null;
++  return (
++    <div
++      role="dialog"
++      aria-modal="true"
++      style={{
++        position: "fixed",
++        inset: 0,
++        zIndex: 80,
++        background: "rgba(15,23,42,0.45)",
++        display: "flex",
++        alignItems: "center",
++        justifyContent: "center",
++        padding: 24,
++      }}
++    >
++      <div
++        style={{
++          width: "100%",
++          maxWidth: 420,
++          background: "#fff",
++          borderRadius: 16,
++          padding: 20,
++          border: "1px solid #E2E8F0",
++          boxShadow: "0 18px 40px rgba(15,23,42,0.18)",
++        }}
++      >
++        <div
++          style={{
++            width: 44,
++            height: 44,
++            borderRadius: 12,
++            background: "#ECFDF5",
++            display: "grid",
++            placeItems: "center",
++            marginBottom: 12,
++            color: "#146C43",
++            fontWeight: 800,
++          }}
++        >
++          ID
++        </div>
++        <h2 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800, color: "#0F172A" }}>
++          {t("homeIdv.title", { defaultValue: "Verify your identity" })}
++        </h2>
++        <p style={{ margin: "0 0 16px", fontSize: 14, lineHeight: 1.45, color: "#475569" }}>
++          {t("homeIdv.body", {
++            defaultValue:
++              "For everyone's safety, identity verification is required before requesting a service at your home.",
++          })}
++        </p>
++        <button
++          type="button"
++          onClick={onVerify}
++          style={{
++            width: "100%",
++            height: 48,
++            borderRadius: 12,
++            border: "none",
++            background: "#146C43",
++            color: "#fff",
++            fontWeight: 800,
++            cursor: "pointer",
++          }}
++        >
++          {t("homeIdv.verifyCta", { defaultValue: "Verify my identity" })}
++        </button>
++        <button
++          type="button"
++          onClick={onCancel}
++          style={{
++            width: "100%",
++            height: 44,
++            marginTop: 8,
++            borderRadius: 12,
++            border: "none",
++            background: "transparent",
++            color: "#64748B",
++            fontWeight: 700,
++            cursor: "pointer",
++          }}
++        >
++          {t("common.cancel", { defaultValue: "Cancel" })}
++        </button>
++        <p style={{ margin: "12px 0 0", fontSize: 12, lineHeight: 1.4, color: "#94A3B8", textAlign: "center" }}>
++          {t("homeIdv.footer", {
++            defaultValue: "You only need to verify your identity once across Flexa Market.",
++          })}
++        </p>
++      </div>
++    </div>
++  );
++}
+diff --git a/artifacts/marketplace/src/i18n/locales/en.ts b/artifacts/marketplace/src/i18n/locales/en.ts
+index aa38030be..ff0023a52 100644
+--- a/artifacts/marketplace/src/i18n/locales/en.ts
++++ b/artifacts/marketplace/src/i18n/locales/en.ts
+@@ -6,6 +6,13 @@ import { servicesEn } from "../servicesLocales";
+ import { autopartsEn } from "../autopartsLocales";
+ 
+ export default {
++  homeIdv: {
++    title: "Verify your identity",
++    body: "For everyone's safety, identity verification is required before requesting a service at your home.",
++    verifyCta: "Verify my identity",
++    footer: "You only need to verify your identity once across Flexa Market.",
++  },
++
+   legalNavigation: {
+     back: "Back",
+     contents: "Contents",
+diff --git a/artifacts/marketplace/src/i18n/locales/es.ts b/artifacts/marketplace/src/i18n/locales/es.ts
+index f959056d4..5ad31ad37 100644
+--- a/artifacts/marketplace/src/i18n/locales/es.ts
++++ b/artifacts/marketplace/src/i18n/locales/es.ts
+@@ -6,6 +6,13 @@ import { servicesEs } from "../servicesLocales";
+ import { autopartsEs } from "../autopartsLocales";
+ 
+ export default {
++  homeIdv: {
++    title: "Verifica tu identidad",
++    body: "Por la seguridad de todos, se requiere verificación de identidad antes de solicitar un servicio en tu domicilio.",
++    verifyCta: "Verificar mi identidad",
++    footer: "Solo necesitas verificar tu identidad una vez en Flexa Market.",
++  },
++
+   legalNavigation: {
+     back: "Volver",
+     contents: "Índice",
+diff --git a/artifacts/marketplace/src/i18n/locales/fr.ts b/artifacts/marketplace/src/i18n/locales/fr.ts
+index 1f92a239a..5dcc418dd 100644
+--- a/artifacts/marketplace/src/i18n/locales/fr.ts
++++ b/artifacts/marketplace/src/i18n/locales/fr.ts
+@@ -6,6 +6,13 @@ import { servicesFr } from "../servicesLocales";
+ import { autopartsFr } from "../autopartsLocales";
+ 
+ export default {
++  homeIdv: {
++    title: "Vérifiez votre identité",
++    body: "Pour la sécurité de tous, une vérification d'identité est requise avant de demander un service à domicile.",
++    verifyCta: "Vérifier mon identité",
++    footer: "Vous n'avez besoin de vérifier votre identité qu'une seule fois sur Flexa Market.",
++  },
++
+   legalNavigation: {
+     back: "Retour",
+     contents: "Sommaire",
+diff --git a/artifacts/marketplace/src/i18n/locales/ht.ts b/artifacts/marketplace/src/i18n/locales/ht.ts
+index f77edc21e..1062c4e62 100644
+--- a/artifacts/marketplace/src/i18n/locales/ht.ts
++++ b/artifacts/marketplace/src/i18n/locales/ht.ts
+@@ -6,6 +6,13 @@ import { servicesHt } from "../servicesLocales";
+ import { autopartsHt } from "../autopartsLocales";
+ 
+ export default {
++  homeIdv: {
++    title: "Verifye idantite ou",
++    body: "Pou sekirite tout moun, verifikasyon idantite obligatwa anvan ou mande yon sèvis lakay ou.",
++    verifyCta: "Verifye idantite mwen",
++    footer: "Ou sèlman bezwen verifye idantite ou yon fwa sou Flexa Market.",
++  },
++
+   legalNavigation: {
+     back: "Retounen",
+     contents: "Kontni",
+diff --git a/artifacts/marketplace/src/lib/beautyApi.ts b/artifacts/marketplace/src/lib/beautyApi.ts
+index 74f22e1ee..7c21377ea 100644
+--- a/artifacts/marketplace/src/lib/beautyApi.ts
++++ b/artifacts/marketplace/src/lib/beautyApi.ts
+@@ -927,6 +927,7 @@ export async function startBeautyConversation(body: {
+   professionalId?: number;
+   appointmentId?: number;
+   message?: string;
++  serviceLocation?: string | null;
+ }): Promise<{ id: number; cardInserted?: boolean }> {
+   const res = await fetch("/api/beauty/conversations", {
+     method: "POST",
+diff --git a/artifacts/marketplace/src/lib/customerHomeServiceAccess.ts b/artifacts/marketplace/src/lib/customerHomeServiceAccess.ts
+new file mode 100644
+index 000000000..c413ccbd9
+--- /dev/null
++++ b/artifacts/marketplace/src/lib/customerHomeServiceAccess.ts
+@@ -0,0 +1,122 @@
++/**
++ * Web mirror of server evaluateCustomerAccess for UX gating.
++ * Server remains authoritative.
++ */
++
++export type ServiceLocation =
++  | "provider_location"
++  | "customer_location"
++  | "digital";
++
++export type CustomerAccessResult = {
++  allowed: boolean;
++  requiresVerification: boolean;
++  identityApproved: boolean;
++  code: "ACCESS_GRANTED" | "CUSTOMER_IDENTITY_REQUIRED";
++  location: ServiceLocation;
++};
++
++export function evaluateCustomerAccess(
++  location: ServiceLocation,
++  identityApproved: boolean,
++): CustomerAccessResult {
++  const requiresVerification = location === "customer_location";
++  const allowed = !requiresVerification || identityApproved;
++  return {
++    allowed,
++    requiresVerification,
++    identityApproved,
++    code: allowed ? "ACCESS_GRANTED" : "CUSTOMER_IDENTITY_REQUIRED",
++    location,
++  };
++}
++
++export function normalizeServiceLocation(
++  raw: string | null | undefined,
++  selected?: string | null,
++): ServiceLocation {
++  const pick = String(selected || raw || "").trim().toLowerCase();
++  if (pick === "remote" || pick === "digital" || pick === "online") return "digital";
++  if (
++    pick === "at_customer"
++    || pick === "customer_location"
++    || pick === "on_site"
++    || pick === "home"
++    || pick === "customer"
++  ) {
++    return "customer_location";
++  }
++  if (
++    pick === "at_business"
++    || pick === "provider_location"
++    || pick === "shop"
++    || pick === "salon"
++    || pick === "studio"
++  ) {
++    return "provider_location";
++  }
++  if (pick === "both") {
++    const explicit = String(selected || "").trim().toLowerCase();
++    if (
++      explicit === "at_customer"
++      || explicit === "customer_location"
++      || explicit === "on_site"
++      || explicit === "home"
++    ) {
++      return "customer_location";
++    }
++    return "provider_location";
++  }
++  return "provider_location";
++}
++
++export const CUSTOMER_IDENTITY_REQUIRED = "CUSTOMER_IDENTITY_REQUIRED";
++const RESUME_KEY = "flexa_home_service_idv_resume_v1";
++
++export type HomeServiceResumeContext = {
++  module: "services" | "beauty";
++  businessId: number;
++  serviceId?: number | null;
++  offeringId?: number | null;
++  serviceLocation?: string | null;
++  returnPath?: string | null;
++  createdAt: string;
++};
++
++export function saveHomeServiceResume(ctx: Omit<HomeServiceResumeContext, "createdAt">): void {
++  try {
++    sessionStorage.setItem(
++      RESUME_KEY,
++      JSON.stringify({ ...ctx, createdAt: new Date().toISOString() }),
++    );
++  } catch {
++    /* ignore */
++  }
++}
++
++export function loadHomeServiceResume(): HomeServiceResumeContext | null {
++  try {
++    const raw = sessionStorage.getItem(RESUME_KEY);
++    if (!raw) return null;
++    return JSON.parse(raw) as HomeServiceResumeContext;
++  } catch {
++    return null;
++  }
++}
++
++export function clearHomeServiceResume(): void {
++  try {
++    sessionStorage.removeItem(RESUME_KEY);
++  } catch {
++    /* ignore */
++  }
++}
++
++export function isCustomerIdentityRequiredError(err: unknown): boolean {
++  const anyErr = err as { code?: string; body?: { code?: string }; message?: string };
++  return (
++    anyErr?.code === CUSTOMER_IDENTITY_REQUIRED
++    || anyErr?.body?.code === CUSTOMER_IDENTITY_REQUIRED
++    || String(anyErr?.message || "").includes(CUSTOMER_IDENTITY_REQUIRED)
++  );
++}
+diff --git a/artifacts/marketplace/src/lib/servicesApi.ts b/artifacts/marketplace/src/lib/servicesApi.ts
+index 9b35a6656..973287882 100644
+--- a/artifacts/marketplace/src/lib/servicesApi.ts
++++ b/artifacts/marketplace/src/lib/servicesApi.ts
+@@ -1082,6 +1082,7 @@ export async function startServicesConversation(body: {
+   serviceId?: number | null;
+   bookingId?: number | null;
+   message?: string;
++  serviceLocation?: string | null;
+ }): Promise<{ id: number; conversationType?: string; servicesBusinessId?: number }> {
+   const res = await fetch("/api/services/conversations", {
+     method: "POST",
+@@ -1091,6 +1092,7 @@ export async function startServicesConversation(body: {
+       offeringId: body.offeringId ?? body.serviceId ?? undefined,
+       bookingId: body.bookingId ?? undefined,
+       message: body.message,
++      serviceLocation: body.serviceLocation ?? undefined,
+     }),
+   });
+   return parseJson(res, "Could not start conversation");
+diff --git a/artifacts/marketplace/src/pages/beauty/BusinessDetail.tsx b/artifacts/marketplace/src/pages/beauty/BusinessDetail.tsx
+index cc2ddb7e1..efc5dab06 100644
+--- a/artifacts/marketplace/src/pages/beauty/BusinessDetail.tsx
++++ b/artifacts/marketplace/src/pages/beauty/BusinessDetail.tsx
+@@ -15,6 +15,11 @@ import {
+ } from "lucide-react";
+ import { BeautyPageGate } from "@/components/beauty/BeautyPageGate";
+ import { BeautyEmpty, BeautyShell } from "@/components/beauty/BeautyShell";
++import { CustomerHomeIdentityGate } from "@/components/CustomerHomeIdentityGate";
++import {
++  isCustomerIdentityRequiredError,
++  saveHomeServiceResume,
++} from "@/lib/customerHomeServiceAccess";
+ import {
+   addBeautyFavorite,
+   businessTypeLabelKey,
+@@ -59,6 +64,7 @@ function BusinessDetailBody({ id }: { id: number }) {
+   const [favorited, setFavorited] = useState(false);
+   const [tab, setTab] = useState<"services" | "models" | "pros" | "portfolio" | "reviews" | "hours">("services");
+   const [busy, setBusy] = useState<string | null>(null);
++  const [showIdvGate, setShowIdvGate] = useState(false);
+ 
+   useEffect(() => {
+     // Deep links open without a country query — API allows approved public profiles.
+@@ -208,10 +214,20 @@ function BusinessDetailBody({ id }: { id: number }) {
+       const conv = await startBeautyConversation({
+         businessId: biz!.id,
+         serviceId: resolvedServiceId,
++        serviceLocation: biz!.serviceLocationMode,
+       });
+       window.location.assign(`/messages/${conv.id}`);
+-    } catch {
+-      /* ignore */
++    } catch (e) {
++      if (isCustomerIdentityRequiredError(e)) {
++        saveHomeServiceResume({
++          module: "beauty",
++          businessId: biz!.id,
++          serviceId: resolvedServiceId ?? null,
++          serviceLocation: "at_customer",
++          returnPath: `/beauty/${biz!.id}`,
++        });
++        setShowIdvGate(true);
++      }
+     } finally {
+       setBusy(null);
+     }
+@@ -243,6 +259,20 @@ function BusinessDetailBody({ id }: { id: number }) {
+ 
+   return (
+     <div className="space-y-4">
++      <CustomerHomeIdentityGate
++        open={showIdvGate}
++        onCancel={() => setShowIdvGate(false)}
++        onVerify={() => {
++          setShowIdvGate(false);
++          saveHomeServiceResume({
++            module: "beauty",
++            businessId: biz.id,
++            serviceLocation: "at_customer",
++            returnPath: `/beauty/${biz.id}`,
++          });
++          window.location.assign("/kyc?resume=home-service");
++        }}
++      />
+       <div className="overflow-hidden rounded-2xl border border-[hsl(350,20%,88%)] bg-white shadow-sm">
+         <div className="relative h-40 bg-[hsl(350,25%,92%)] sm:h-52">
+           {biz.coverUrl ? (
+diff --git a/artifacts/marketplace/src/pages/services/BusinessDetail.tsx b/artifacts/marketplace/src/pages/services/BusinessDetail.tsx
+index 1ed042d3a..cbefaf638 100644
+--- a/artifacts/marketplace/src/pages/services/BusinessDetail.tsx
++++ b/artifacts/marketplace/src/pages/services/BusinessDetail.tsx
+@@ -13,8 +13,13 @@ import {
+   Share2,
+   Star,
+ } from "lucide-react";
++import { CustomerHomeIdentityGate } from "@/components/CustomerHomeIdentityGate";
+ import { ServicesPageGate } from "@/components/services/ServicesPageGate";
+ import { ServicesEmpty, ServicesShell } from "@/components/services/ServicesShell";
++import {
++  isCustomerIdentityRequiredError,
++  saveHomeServiceResume,
++} from "@/lib/customerHomeServiceAccess";
+ import {
+   addServicesFavorite,
+   servicesBusinessTypeLabelKey,
+@@ -57,6 +62,7 @@ function BusinessDetailBody({ id }: { id: number }) {
+   const [favorited, setFavorited] = useState(false);
+   const [tab, setTab] = useState<"services" | "pros" | "portfolio" | "reviews" | "hours">("services");
+   const [busy, setBusy] = useState<string | null>(null);
++  const [showIdvGate, setShowIdvGate] = useState(false);
+ 
+   useEffect(() => {
+     if (!Number.isFinite(id)) return;
+@@ -125,10 +131,21 @@ function BusinessDetailBody({ id }: { id: number }) {
+         href: `/services/${biz!.id}`,
+         scrollY: window.scrollY || 0,
+       });
+-      const conv = await startServicesConversation({ businessId: biz!.id });
++      const conv = await startServicesConversation({
++        businessId: biz!.id,
++        serviceLocation: biz!.serviceLocationMode,
++      });
+       window.location.assign(`/messages/${conv.id}`);
+-    } catch {
+-      /* ignore */
++    } catch (e) {
++      if (isCustomerIdentityRequiredError(e)) {
++        saveHomeServiceResume({
++          module: "services",
++          businessId: biz!.id,
++          serviceLocation: "at_customer",
++          returnPath: `/services/${biz!.id}`,
++        });
++        setShowIdvGate(true);
++      }
+     } finally {
+       setBusy(null);
+     }
+@@ -160,6 +177,20 @@ function BusinessDetailBody({ id }: { id: number }) {
+ 
+   return (
+     <div className="space-y-4">
++      <CustomerHomeIdentityGate
++        open={showIdvGate}
++        onCancel={() => setShowIdvGate(false)}
++        onVerify={() => {
++          setShowIdvGate(false);
++          saveHomeServiceResume({
++            module: "services",
++            businessId: biz.id,
++            serviceLocation: "at_customer",
++            returnPath: `/services/${biz.id}`,
++          });
++          window.location.assign("/kyc?resume=home-service");
++        }}
++      />
+       <div className="overflow-hidden rounded-2xl border border-[hsl(152,20%,88%)] bg-white shadow-sm">
+         <div className="relative h-40 bg-[hsl(152,25%,92%)] sm:h-52">
+           {biz.coverUrl ? (
+diff --git a/artifacts/mobile/app/beauty/[id].tsx b/artifacts/mobile/app/beauty/[id].tsx
+index f7b6c085c..1a4038de8 100644
+--- a/artifacts/mobile/app/beauty/[id].tsx
++++ b/artifacts/mobile/app/beauty/[id].tsx
+@@ -22,6 +22,7 @@ import {
+ } from "react-native";
+ import { useSafeAreaInsets } from "react-native-safe-area-context";
+ import { BeautyShell } from "@/components/beauty/BeautyShell";
++import { CustomerHomeIdentityGate } from "@/components/CustomerHomeIdentityGate";
+ import { useAuth } from "@/context/AuthContext";
+ import { useLanguage } from "@/context/LanguageContext";
+ import {
+@@ -41,6 +42,10 @@ import {
+   type BeautyService,
+ } from "@/lib/beautyApi";
+ import { saveBeautyNavContext } from "@/lib/beautyNavContext";
++import {
++  isCustomerIdentityRequiredError,
++  saveHomeServiceResume,
++} from "@/lib/customerHomeServiceAccess";
+ import { blockUser, reportContent } from "@/lib/engagementApi";
+ 
+ const GREEN = "#087A36";
+@@ -83,6 +88,7 @@ export default function BeautyBusinessProfileScreen() {
+   const [coverIndex, setCoverIndex] = useState(0);
+   /** Selected model/service — Message injects this into the beauty chat card. */
+   const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
++  const [showIdvGate, setShowIdvGate] = useState(false);
+ 
+   const load = useCallback(async () => {
+     if (!Number.isFinite(businessId)) return;
+@@ -327,6 +333,8 @@ export default function BeautyBusinessProfileScreen() {
+     if (resolvedServiceId) setSelectedServiceId(resolvedServiceId);
+     setBusy("msg");
+     setError(null);
++    const service = row?.services?.find((s) => s.id === resolvedServiceId);
++    const serviceLocation = service?.serviceLocation || row?.serviceLocationMode || undefined;
+     try {
+       await saveBeautyNavContext(
+         {
+@@ -337,11 +345,22 @@ export default function BeautyBusinessProfileScreen() {
+         { markChatReturn: true },
+       );
+       const conv = await startBeautyConversation(
+-        { businessId, serviceId: resolvedServiceId },
++        { businessId, serviceId: resolvedServiceId, serviceLocation },
+         { token },
+       );
+       router.push(`/chat/${conv.id}` as any);
+     } catch (e: any) {
++      if (isCustomerIdentityRequiredError(e)) {
++        saveHomeServiceResume({
++          module: "beauty",
++          businessId,
++          serviceId: resolvedServiceId ?? null,
++          serviceLocation: serviceLocation || "at_customer",
++          returnPath: `/beauty/${businessId}`,
++        });
++        setShowIdvGate(true);
++        return;
++      }
+       setError(e?.message || t("beauty_messageFailed") || "Could not start conversation.");
+     } finally {
+       setBusy(null);
+@@ -363,6 +382,21 @@ export default function BeautyBusinessProfileScreen() {
+       subtitle={row ? `${row.city}, ${row.country}` : undefined}
+       scroll={false}
+     >
++      <CustomerHomeIdentityGate
++        visible={showIdvGate}
++        onCancel={() => setShowIdvGate(false)}
++        onVerify={() => {
++          setShowIdvGate(false);
++          saveHomeServiceResume({
++            module: "beauty",
++            businessId,
++            serviceId: selectedServiceId,
++            serviceLocation: "at_customer",
++            returnPath: `/beauty/${businessId}`,
++          });
++          router.push({ pathname: "/kyc", params: { resume: "home-service" } } as any);
++        }}
++      />
+       <View style={{ flex: 1 }}>
+         <ScrollView
+           refreshControl={
+diff --git a/artifacts/mobile/app/kyc.tsx b/artifacts/mobile/app/kyc.tsx
+index 800b362ec..74035020e 100644
+--- a/artifacts/mobile/app/kyc.tsx
++++ b/artifacts/mobile/app/kyc.tsx
+@@ -18,7 +18,13 @@ import { AppHeader } from "@/components/shell/AppHeader";
+ import colors from "@/constants/colors";
+ import { useAuth } from "@/context/AuthContext";
+ import { useLanguage } from "@/context/LanguageContext";
++import {
++  clearHomeServiceResume,
++  loadHomeServiceResume,
++} from "@/lib/customerHomeServiceAccess";
+ import { fetchKycStatus, submitKyc, type KycStatus } from "@/lib/kycApi";
++import { startBeautyConversation } from "@/lib/beautyApi";
++import { startServicesConversation } from "@/lib/servicesApi";
+ 
+ const DOC_TYPES = [
+   { id: "national_id" as const, label: "National ID" },
+@@ -58,12 +64,46 @@ export default function KycScreen() {
+       const s = await fetchKycStatus({ token });
+       setStatus(s);
+       setError(null);
++      // After approval, resume home-service chat if a context was saved.
++      const approved = String(s?.status || "").toLowerCase() === "approved";
++      if (approved) {
++        const resume = await loadHomeServiceResume();
++        if (resume?.businessId) {
++          await clearHomeServiceResume();
++          try {
++            if (resume.module === "beauty") {
++              const conv = await startBeautyConversation(
++                {
++                  businessId: resume.businessId,
++                  serviceId: resume.serviceId ?? undefined,
++                  serviceLocation: resume.serviceLocation || "at_customer",
++                },
++                { token },
++              );
++              router.replace(`/chat/${conv.id}` as any);
++              return;
++            }
++            const conv = await startServicesConversation(
++              {
++                businessId: resume.businessId,
++                offeringId: resume.offeringId ?? resume.serviceId ?? null,
++                serviceLocation: resume.serviceLocation || "at_customer",
++              },
++              { token },
++            );
++            router.replace(`/chat/${conv.id}` as any);
++            return;
++          } catch {
++            if (resume.returnPath) router.replace(resume.returnPath as any);
++          }
++        }
++      }
+     } catch (e) {
+       setError(e instanceof Error ? e.message : "Could not load KYC status");
+     } finally {
+       setLoading(false);
+     }
+-  }, [token]);
++  }, [token, router]);
+ 
+   useFocusEffect(
+     useCallback(() => {
+diff --git a/artifacts/mobile/app/services/[id].tsx b/artifacts/mobile/app/services/[id].tsx
+index 4b982cabf..7bfa1fca5 100644
+--- a/artifacts/mobile/app/services/[id].tsx
++++ b/artifacts/mobile/app/services/[id].tsx
+@@ -11,9 +11,14 @@ import {
+   Text,
+   View,
+ } from "react-native";
++import { CustomerHomeIdentityGate } from "@/components/CustomerHomeIdentityGate";
+ import { ServicesShell } from "@/components/services/ServicesShell";
+ import { useAuth } from "@/context/AuthContext";
+ import { useLanguage } from "@/context/LanguageContext";
++import {
++  isCustomerIdentityRequiredError,
++  saveHomeServiceResume,
++} from "@/lib/customerHomeServiceAccess";
+ import { blockUser, reportContent } from "@/lib/engagementApi";
+ import {
+   fetchServicesBusiness,
+@@ -36,6 +41,8 @@ export default function ServicesBusinessProfileScreen() {
+   const [refreshing, setRefreshing] = useState(false);
+   const [error, setError] = useState<string | null>(null);
+   const [messaging, setMessaging] = useState(false);
++  const [showIdvGate, setShowIdvGate] = useState(false);
++  const [pendingOfferingId, setPendingOfferingId] = useState<number | undefined>(undefined);
+ 
+   const load = useCallback(async () => {
+     if (!Number.isFinite(businessId)) return;
+@@ -155,14 +162,28 @@ export default function ServicesBusinessProfileScreen() {
+       Alert.alert(t("services_hubTitle"), t("services_loginRequired") || "Sign in to message");
+       return;
+     }
++    const offering = row?.services?.find((o) => o.id === offeringId);
++    const serviceLocation = offering?.serviceLocation || row?.serviceLocationMode || undefined;
+     setMessaging(true);
+     try {
+       const conv = await startServicesConversation(
+-        { businessId, offeringId: offeringId ?? null },
++        { businessId, offeringId: offeringId ?? null, serviceLocation },
+         { token },
+       );
+       router.push(`/chat/${conv.id}` as any);
+     } catch (e: any) {
++      if (isCustomerIdentityRequiredError(e)) {
++        setPendingOfferingId(offeringId);
++        saveHomeServiceResume({
++          module: "services",
++          businessId,
++          offeringId: offeringId ?? null,
++          serviceLocation: serviceLocation || "at_customer",
++          returnPath: `/services/${businessId}`,
++        });
++        setShowIdvGate(true);
++        return;
++      }
+       Alert.alert("Message", e?.message || "Could not start conversation");
+     } finally {
+       setMessaging(false);
+@@ -175,6 +196,21 @@ export default function ServicesBusinessProfileScreen() {
+       subtitle={row ? `${row.city}, ${row.country}` : undefined}
+       scroll={false}
+     >
++      <CustomerHomeIdentityGate
++        visible={showIdvGate}
++        onCancel={() => setShowIdvGate(false)}
++        onVerify={() => {
++          setShowIdvGate(false);
++          saveHomeServiceResume({
++            module: "services",
++            businessId,
++            offeringId: pendingOfferingId ?? null,
++            serviceLocation: "at_customer",
++            returnPath: `/services/${businessId}`,
++          });
++          router.push({ pathname: "/kyc", params: { resume: "home-service" } } as any);
++        }}
++      />
+       <ScrollView
+         refreshControl={
+           <RefreshControl
+diff --git a/artifacts/mobile/app/services/book.tsx b/artifacts/mobile/app/services/book.tsx
+index 4e10a8ece..892db5f7d 100644
+--- a/artifacts/mobile/app/services/book.tsx
++++ b/artifacts/mobile/app/services/book.tsx
+@@ -240,6 +240,11 @@ export default function ServicesBookScreen() {
+ 
+       await runPayment(result.booking.id, result.payment?.clientSecret);
+     } catch (e: any) {
++      if (e?.code === "CUSTOMER_IDENTITY_REQUIRED") {
++        setError(t("homeIdv_body") || e.message);
++        router.push({ pathname: "/kyc", params: { resume: "home-service" } } as any);
++        return;
++      }
+       setError(e?.message || t("services_bookFailed"));
+     } finally {
+       setSubmitting(false);
+@@ -259,23 +264,28 @@ export default function ServicesBookScreen() {
+           <Text style={styles.muted}>{t("services_notFound")}</Text>
+         ) : (
+           <>
+-            {eligibility != null && eligibility.eligible === false ? (
++            {eligibility != null
++            && serviceLocation === "at_customer"
++            && eligibility.homeServiceAllowed === false ? (
+               <View style={styles.gate}>
+                 <Text style={styles.gateTitle}>
+-                  {eligibility.message
+-                    || t("services_safetyEligibilityGate")
+-                    || "Complete identity and phone verification to book services."}
++                  {t("homeIdv_title") || "Verify your identity"}
+                 </Text>
+                 <Text style={styles.gateBody}>
+-                  {t("services_safetyVerifiedBadgeNote")
+-                    || "Verified badges show identity status only — documents stay private."}
++                  {t("homeIdv_body") ||
++                    "For everyone's safety, identity verification is required before requesting a service at your home."}
+                 </Text>
+-                <Pressable testID="auto-book-d66d21cb" style={styles.gateBtn} onPress={() => router.push("/kyc" as any)}>
++                <Pressable
++                  testID="auto-book-d66d21cb"
++                  style={styles.gateBtn}
++                  onPress={() => router.push({ pathname: "/kyc", params: { resume: "home-service" } } as any)}
++                >
+                   <Text style={styles.gateBtnText}>
+-                    {t("services_safetyGoKyc") || "Verify identity (KYC)"}
++                    {t("homeIdv_verifyCta") || "Verify my identity"}
+                   </Text>
+                 </Pressable>
+-                <Pressable testID="auto-book-2f9e37f9"
++                <Pressable
++                  testID="auto-book-2f9e37f9"
+                   style={styles.gateBtnOutline}
+                   onPress={() => router.push("/services/safety" as any)}
+                 >
+diff --git a/artifacts/mobile/components/CustomerHomeIdentityGate.tsx b/artifacts/mobile/components/CustomerHomeIdentityGate.tsx
+new file mode 100644
+index 000000000..0ea02c62e
+--- /dev/null
++++ b/artifacts/mobile/components/CustomerHomeIdentityGate.tsx
+@@ -0,0 +1,101 @@
++/**
++ * Modal shown when home-service chat/booking requires customer identity.
++ */
++import { Feather } from "@expo/vector-icons";
++import React from "react";
++import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
++import { useLanguage } from "@/context/LanguageContext";
++import colors from "@/constants/colors";
++
++type Props = {
++  visible: boolean;
++  onVerify: () => void;
++  onCancel: () => void;
++};
++
++export function CustomerHomeIdentityGate({ visible, onVerify, onCancel }: Props) {
++  const { t } = useLanguage();
++  return (
++    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
++      <View style={styles.backdrop}>
++        <View style={styles.card}>
++          <View style={styles.iconWrap}>
++            <Feather name="shield" size={22} color={colors.flexaGreen} />
++          </View>
++          <Text style={styles.title}>
++            {t("homeIdv_title") || "Verify your identity"}
++          </Text>
++          <Text style={styles.body}>
++            {t("homeIdv_body") ||
++              "For everyone's safety, identity verification is required before requesting a service at your home."}
++          </Text>
++          <Pressable testID="home-idv-verify" style={styles.primary} onPress={onVerify}>
++            <Text style={styles.primaryText}>
++              {t("homeIdv_verifyCta") || "Verify my identity"}
++            </Text>
++          </Pressable>
++          <Pressable testID="home-idv-cancel" style={styles.secondary} onPress={onCancel}>
++            <Text style={styles.secondaryText}>{t("common_cancel") || "Cancel"}</Text>
++          </Pressable>
++          <Text style={styles.footer}>
++            {t("homeIdv_footer") ||
++              "You only need to verify your identity once across Flexa Market."}
++          </Text>
++        </View>
++      </View>
++    </Modal>
++  );
++}
++
++const styles = StyleSheet.create({
++  backdrop: {
++    flex: 1,
++    backgroundColor: "rgba(15,23,42,0.45)",
++    alignItems: "center",
++    justifyContent: "center",
++    padding: 24,
++  },
++  card: {
++    width: "100%",
++    maxWidth: 400,
++    backgroundColor: "#fff",
++    borderRadius: 16,
++    padding: 20,
++    borderWidth: StyleSheet.hairlineWidth,
++    borderColor: "#E2E8F0",
++  },
++  iconWrap: {
++    width: 44,
++    height: 44,
++    borderRadius: 12,
++    backgroundColor: "#ECFDF5",
++    alignItems: "center",
++    justifyContent: "center",
++    marginBottom: 12,
++  },
++  title: { fontSize: 18, fontWeight: "800", color: "#0F172A", marginBottom: 8 },
++  body: { fontSize: 14, lineHeight: 20, color: "#475569", marginBottom: 16 },
++  primary: {
++    height: 48,
++    borderRadius: 12,
++    backgroundColor: colors.flexaGreen,
++    alignItems: "center",
++    justifyContent: "center",
++  },
++  primaryText: { color: "#fff", fontWeight: "800", fontSize: 15 },
++  secondary: {
++    height: 44,
++    borderRadius: 12,
++    alignItems: "center",
++    justifyContent: "center",
++    marginTop: 8,
++  },
++  secondaryText: { color: "#64748B", fontWeight: "700", fontSize: 14 },
++  footer: {
++    marginTop: 12,
++    fontSize: 12,
++    lineHeight: 17,
++    color: "#94A3B8",
++    textAlign: "center",
++  },
++});
+diff --git a/artifacts/mobile/lib/beautyApi.ts b/artifacts/mobile/lib/beautyApi.ts
+index 0f4a9c54f..712d3712a 100644
+--- a/artifacts/mobile/lib/beautyApi.ts
++++ b/artifacts/mobile/lib/beautyApi.ts
+@@ -192,7 +192,17 @@ function headers(token?: string | null): Record<string, string> {
+ 
+ async function parseJson<T>(res: Response, fallback: string): Promise<T> {
+   const data = await res.json().catch(() => ({}));
+-  if (!res.ok) throw new Error((data as { error?: string }).error || fallback);
++  if (!res.ok) {
++    const err = new Error((data as { error?: string }).error || fallback) as Error & {
++      code?: string;
++      status?: number;
++      body?: unknown;
++    };
++    err.code = (data as { code?: string }).code;
++    err.status = res.status;
++    err.body = data;
++    throw err;
++  }
+   return data as T;
+ }
+ 
+@@ -612,6 +622,7 @@ export async function startBeautyConversation(
+     professionalId?: number;
+     appointmentId?: number;
+     message?: string;
++    serviceLocation?: string | null;
+   },
+   opts: AuthOpts,
+ ): Promise<{ id: number; cardInserted?: boolean }> {
+diff --git a/artifacts/mobile/lib/customerHomeServiceAccess.ts b/artifacts/mobile/lib/customerHomeServiceAccess.ts
+new file mode 100644
+index 000000000..67747ef0d
+--- /dev/null
++++ b/artifacts/mobile/lib/customerHomeServiceAccess.ts
+@@ -0,0 +1,137 @@
++/**
++ * Client-side mirror of server evaluateCustomerAccess for UX gating.
++ * Server remains authoritative — never trust this alone for security.
++ */
++
++export type ServiceLocation =
++  | "provider_location"
++  | "customer_location"
++  | "digital";
++
++export type CustomerAccessResult = {
++  allowed: boolean;
++  requiresVerification: boolean;
++  identityApproved: boolean;
++  code: "ACCESS_GRANTED" | "CUSTOMER_IDENTITY_REQUIRED";
++  location: ServiceLocation;
++};
++
++export function evaluateCustomerAccess(
++  location: ServiceLocation,
++  identityApproved: boolean,
++): CustomerAccessResult {
++  const requiresVerification = location === "customer_location";
++  const allowed = !requiresVerification || identityApproved;
++  return {
++    allowed,
++    requiresVerification,
++    identityApproved,
++    code: allowed ? "ACCESS_GRANTED" : "CUSTOMER_IDENTITY_REQUIRED",
++    location,
++  };
++}
++
++export function normalizeServiceLocation(
++  raw: string | null | undefined,
++  selected?: string | null,
++): ServiceLocation {
++  const pick = String(selected || raw || "").trim().toLowerCase();
++  if (pick === "remote" || pick === "digital" || pick === "online") return "digital";
++  if (
++    pick === "at_customer"
++    || pick === "customer_location"
++    || pick === "on_site"
++    || pick === "home"
++    || pick === "customer"
++  ) {
++    return "customer_location";
++  }
++  if (
++    pick === "at_business"
++    || pick === "provider_location"
++    || pick === "shop"
++    || pick === "salon"
++    || pick === "studio"
++  ) {
++    return "provider_location";
++  }
++  if (pick === "both") {
++    const explicit = String(selected || "").trim().toLowerCase();
++    if (
++      explicit === "at_customer"
++      || explicit === "customer_location"
++      || explicit === "on_site"
++      || explicit === "home"
++    ) {
++      return "customer_location";
++    }
++    return "provider_location";
++  }
++  return "provider_location";
++}
++
++export function isHomeServiceLocation(raw: string | null | undefined): boolean {
++  return normalizeServiceLocation(raw) === "customer_location";
++}
++
++export const CUSTOMER_IDENTITY_REQUIRED = "CUSTOMER_IDENTITY_REQUIRED";
++
++export type HomeServiceResumeContext = {
++  module: "services" | "beauty";
++  businessId: number;
++  serviceId?: number | null;
++  offeringId?: number | null;
++  serviceLocation?: string | null;
++  conversationId?: number | null;
++  bookingDraft?: Record<string, unknown> | null;
++  returnPath?: string | null;
++  createdAt: string;
++};
++
++const RESUME_KEY = "flexa_home_service_idv_resume_v1";
++
++export function saveHomeServiceResume(ctx: Omit<HomeServiceResumeContext, "createdAt">): void {
++  try {
++    const payload: HomeServiceResumeContext = {
++      ...ctx,
++      createdAt: new Date().toISOString(),
++    };
++    // AsyncStorage may not be available in all test envs — best-effort.
++    // eslint-disable-next-line @typescript-eslint/no-require-imports
++    const AsyncStorage = require("@react-native-async-storage/async-storage").default;
++    void AsyncStorage.setItem(RESUME_KEY, JSON.stringify(payload));
++  } catch {
++    /* ignore */
++  }
++}
++
++export async function loadHomeServiceResume(): Promise<HomeServiceResumeContext | null> {
++  try {
++    // eslint-disable-next-line @typescript-eslint/no-require-imports
++    const AsyncStorage = require("@react-native-async-storage/async-storage").default;
++    const raw = await AsyncStorage.getItem(RESUME_KEY);
++    if (!raw) return null;
++    return JSON.parse(raw) as HomeServiceResumeContext;
++  } catch {
++    return null;
++  }
++}
++
++export async function clearHomeServiceResume(): Promise<void> {
++  try {
++    // eslint-disable-next-line @typescript-eslint/no-require-imports
++    const AsyncStorage = require("@react-native-async-storage/async-storage").default;
++    await AsyncStorage.removeItem(RESUME_KEY);
++  } catch {
++    /* ignore */
++  }
++}
++
++export function isCustomerIdentityRequiredError(err: unknown): boolean {
++  const anyErr = err as { code?: string; status?: number; body?: { code?: string } };
++  return (
++    anyErr?.code === CUSTOMER_IDENTITY_REQUIRED
++    || anyErr?.body?.code === CUSTOMER_IDENTITY_REQUIRED
++    || String((err as Error)?.message || "").includes(CUSTOMER_IDENTITY_REQUIRED)
++  );
++}
+diff --git a/artifacts/mobile/lib/servicesApi.ts b/artifacts/mobile/lib/servicesApi.ts
+index 5285cecb7..f255a037d 100644
+--- a/artifacts/mobile/lib/servicesApi.ts
++++ b/artifacts/mobile/lib/servicesApi.ts
+@@ -178,7 +178,17 @@ function headers(token?: string | null): Record<string, string> {
+ 
+ async function parseJson<T>(res: Response, fallback: string): Promise<T> {
+   const data = await res.json().catch(() => ({}));
+-  if (!res.ok) throw new Error((data as { error?: string }).error || fallback);
++  if (!res.ok) {
++    const err = new Error((data as { error?: string }).error || fallback) as Error & {
++      code?: string;
++      status?: number;
++      body?: unknown;
++    };
++    err.code = (data as { code?: string }).code;
++    err.status = res.status;
++    err.body = data;
++    throw err;
++  }
+   return data as T;
+ }
+ 
+@@ -309,7 +319,12 @@ export async function fetchServicesBusiness(
+ }
+ 
+ export async function startServicesConversation(
+-  body: { businessId: number; offeringId?: number | null; serviceId?: number | null },
++  body: {
++    businessId: number;
++    offeringId?: number | null;
++    serviceId?: number | null;
++    serviceLocation?: string | null;
++  },
+   opts: AuthOpts,
+ ): Promise<{ id: number }> {
+   const res = await fetch(`${getApiBase()}/services/conversations`, {
+@@ -318,6 +333,7 @@ export async function startServicesConversation(
+     body: JSON.stringify({
+       businessId: body.businessId,
+       offeringId: body.offeringId ?? body.serviceId ?? undefined,
++      serviceLocation: body.serviceLocation ?? undefined,
+     }),
+   });
+   return parseJson(res, "Could not start conversation");
+diff --git a/artifacts/mobile/lib/servicesSafetyApi.ts b/artifacts/mobile/lib/servicesSafetyApi.ts
+index b3e2674e5..edf95c468 100644
+--- a/artifacts/mobile/lib/servicesSafetyApi.ts
++++ b/artifacts/mobile/lib/servicesSafetyApi.ts
+@@ -35,6 +35,10 @@ export type ServicesSafetyEligibility = {
+   message?: string;
+   requiresKyc?: boolean;
+   requiresPhone?: boolean;
++  /** Home-visit access from evaluateCustomerAccess (identity only). */
++  homeServiceAllowed?: boolean;
++  homeServiceRequiresVerification?: boolean;
++  homeServiceCode?: string;
+ };
+ 
+ export type ServicesTrustedContact = {
+@@ -47,10 +51,16 @@ export type ServicesTrustedContact = {
+ function normalizeEligibility(raw: any): ServicesSafetyEligibility {
+   if (raw && typeof raw.eligible === "boolean") return raw as ServicesSafetyEligibility;
+   const customer = raw?.customer ?? {};
++  const home = customer.homeService ?? {};
+   const canConfirm = customer.canConfirmInPerson === true;
+   const phoneOk = customer.isPhoneVerified === true;
+-  const kycOk = ["approved", "verified"].includes(String(customer.kycStatus || "").toLowerCase());
++  const kycOk =
++    home.identityApproved === true
++    || ["approved", "verified"].includes(String(customer.kycStatus || "").toLowerCase());
+   const reasons: string[] = Array.isArray(customer.reasons) ? customer.reasons : [];
++  // Prefer explicit homeService payload when present.
++  const homeServiceAllowed =
++    typeof home.allowed === "boolean" ? home.allowed : kycOk;
+   return {
+     eligible: canConfirm,
+     phoneVerified: phoneOk,
+@@ -59,6 +69,9 @@ function normalizeEligibility(raw: any): ServicesSafetyEligibility {
+     requiresPhone: !phoneOk,
+     requiresKyc: !kycOk,
+     reasons,
++    homeServiceAllowed,
++    homeServiceRequiresVerification: home.requiresVerification === true,
++    homeServiceCode: home.code,
+     message: canConfirm
+       ? undefined
+       : reasons[0] || "Complete identity and phone verification to book services.",
+diff --git a/artifacts/mobile/locales/extraEn.ts b/artifacts/mobile/locales/extraEn.ts
+index 050fa385c..42f3fea9e 100644
+--- a/artifacts/mobile/locales/extraEn.ts
++++ b/artifacts/mobile/locales/extraEn.ts
+@@ -1300,5 +1300,9 @@ export const EXTRA_EN: Record<string, string> = {
+   currency_select: "Currency",
+   currency_mixedCart: "Mixed currencies — totals stay separate (no automatic conversion)",
+   currency_fxPreview: "Exchange rate, fees and final amount are shown before you confirm payment",
+-  currency_keepOriginal: "Original price and currency are kept on orders and invoices"
++  currency_keepOriginal: "Original price and currency are kept on orders and invoices",
++  homeIdv_title: "Verify your identity",
++  homeIdv_body: "For everyone's safety, identity verification is required before requesting a service at your home.",
++  homeIdv_verifyCta: "Verify my identity",
++  homeIdv_footer: "You only need to verify your identity once across Flexa Market.",
+ };
+diff --git a/artifacts/mobile/locales/extraEs.ts b/artifacts/mobile/locales/extraEs.ts
+index 3b4b8e7ee..5ee925fb6 100644
+--- a/artifacts/mobile/locales/extraEs.ts
++++ b/artifacts/mobile/locales/extraEs.ts
+@@ -1294,5 +1294,9 @@ export const EXTRA_ES: Record<string, string> = {
+   currency_select: "Moneda",
+   currency_mixedCart: "Monedas mixtas — totales separados (sin conversión automática)",
+   currency_fxPreview: "El tipo de cambio, las tarifas y el monto final se muestran antes de confirmar",
+-  currency_keepOriginal: "El precio y la moneda originales se conservan en pedidos y facturas"
++  currency_keepOriginal: "El precio y la moneda originales se conservan en pedidos y facturas",
++  homeIdv_title: "Verifica tu identidad",
++  homeIdv_body: "Por la seguridad de todos, se requiere verificación de identidad antes de solicitar un servicio en tu domicilio.",
++  homeIdv_verifyCta: "Verificar mi identidad",
++  homeIdv_footer: "Solo necesitas verificar tu identidad una vez en Flexa Market.",
+ };
+diff --git a/artifacts/mobile/locales/extraFr.ts b/artifacts/mobile/locales/extraFr.ts
+index afd44536d..ed4be1a66 100644
+--- a/artifacts/mobile/locales/extraFr.ts
++++ b/artifacts/mobile/locales/extraFr.ts
+@@ -1294,5 +1294,9 @@ export const EXTRA_FR: Record<string, string> = {
+   currency_select: "Devise",
+   currency_mixedCart: "Devises mixtes — totaux séparés (pas de conversion automatique)",
+   currency_fxPreview: "Le taux, les frais et le montant final sont affichés avant confirmation",
+-  currency_keepOriginal: "Le prix et la devise d’origine sont conservés sur les commandes et factures"
++  currency_keepOriginal: "Le prix et la devise d’origine sont conservés sur les commandes et factures",
++  homeIdv_title: "Vérifiez votre identité",
++  homeIdv_body: "Pour la sécurité de tous, une vérification d'identité est requise avant de demander un service à domicile.",
++  homeIdv_verifyCta: "Vérifier mon identité",
++  homeIdv_footer: "Vous n'avez besoin de vérifier votre identité qu'une seule fois sur Flexa Market.",
+ };
+diff --git a/artifacts/mobile/locales/extraHt.ts b/artifacts/mobile/locales/extraHt.ts
+index bd980c30e..82d853d2b 100644
+--- a/artifacts/mobile/locales/extraHt.ts
++++ b/artifacts/mobile/locales/extraHt.ts
+@@ -1294,5 +1294,9 @@ export const EXTRA_HT: Record<string, string> = {
+   currency_select: "Lajan",
+   currency_mixedCart: "Plizyè lajan — total yo rete separe (pa gen konvèsyon otomatik)",
+   currency_fxPreview: "To echanj, frè ak montan final yo montre anvan ou konfime peman an",
+-  currency_keepOriginal: "Pri ak lajan orijinal yo konsève nan kòmand ak fakti"
++  currency_keepOriginal: "Pri ak lajan orijinal yo konsève nan kòmand ak fakti",
++  homeIdv_title: "Verifye idantite ou",
++  homeIdv_body: "Pou sekirite tout moun, verifikasyon idantite obligatwa anvan ou mande yon sèvis lakay ou.",
++  homeIdv_verifyCta: "Verifye idantite mwen",
++  homeIdv_footer: "Ou sèlman bezwen verifye idantite ou yon fwa sou Flexa Market.",
+ };

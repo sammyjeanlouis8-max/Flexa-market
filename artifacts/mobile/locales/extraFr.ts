@@ -768,7 +768,6 @@ export const EXTRA_FR: Record<string, string> = {
   services_orderNow: "Commander",
   services_chatSeller: "Chat",
   services_sellerProfileUnavailable: "Profil vendeur indisponible.",
-  services_deliveryDays: "jours de livraison",
   services_unlimitedRevisions: "Révisions illimitées",
   services_revisions: "révisions",
   services_noPackagesYet: "Aucun forfait pour le moment.",

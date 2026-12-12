@@ -768,7 +768,6 @@ export const EXTRA_HT: Record<string, string> = {
   services_orderNow: "Kòmande kounye a",
   services_chatSeller: "Chat",
   services_sellerProfileUnavailable: "Pwofil vandè a pa disponib.",
-  services_deliveryDays: "jou livrezon",
   services_unlimitedRevisions: "Revizyon san limit",
   services_revisions: "revizyon",
   services_noPackagesYet: "Pokò pa gen pakè.",

@@ -773,7 +773,6 @@ export const EXTRA_EN: Record<string, string> = {
   services_orderNow: "Order now",
   services_chatSeller: "Chat",
   services_sellerProfileUnavailable: "Seller profile is unavailable.",
-  services_deliveryDays: "delivery days",
   services_unlimitedRevisions: "Unlimited revisions",
   services_revisions: "revisions",
   services_noPackagesYet: "No packages yet.",

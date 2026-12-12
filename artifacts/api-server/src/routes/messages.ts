@@ -8,7 +8,10 @@ import {
   notificationsTable,
   restaurantsTable,
   beautyBusinessesTable,
+  beautyAppointmentsTable,
   servicesBusinessesTable,
+  servicesBookingsTable,
+  servicesOfferingsTable,
   autopartsListingsTable,
   autopartsStoresTable,
 } from "@workspace/db";
@@ -30,6 +33,11 @@ import {
   marketCardPreview,
   serializeMarketCard,
 } from "../lib/marketChatCard";
+import {
+  customerIdentityRequiredPayload,
+  evaluateCustomerHomeServiceAccess,
+  isHomeServiceLocation,
+} from "../lib/customerHomeServiceAccess";
 import { z } from "zod";
 
 const SITE_BASE_URL = process.env["PUBLIC_BASE_URL"] ?? "https://flexamarket.com";
@@ -481,6 +489,90 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
   const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, id));
   if (!conv) { res.status(404).json({ error: "Not found" }); return; }
   if (conv.buyerId !== req.userId && conv.sellerId !== req.userId) { res.status(403).json({ error: "Forbidden" }); return; }
+
+  // Buyer cannot message on home-service threads without approved identity.
+  // Sellers / providers are never blocked by this customer gate.
+  const isServicesConv = conv.conversationType === "services" || conv.servicesBusinessId != null;
+  const isBeautyConv = conv.conversationType === "beauty" || conv.beautyBusinessId != null;
+  if (
+    (isServicesConv || isBeautyConv)
+    && Number(conv.buyerId) === Number(req.userId)
+  ) {
+    const selectedLocation = req.body?.serviceLocation != null ? String(req.body.serviceLocation) : null;
+    let homeContext = isHomeServiceLocation(selectedLocation);
+
+    if (!homeContext && isServicesConv && conv.servicesBusinessId) {
+      const [homeBooking] = await db.select({ id: servicesBookingsTable.id })
+        .from(servicesBookingsTable)
+        .where(and(
+          eq(servicesBookingsTable.businessId, conv.servicesBusinessId),
+          eq(servicesBookingsTable.customerId, req.userId!),
+          sql`lower(${servicesBookingsTable.serviceLocation}) IN ('at_customer', 'on_site')`,
+          sql`lower(${servicesBookingsTable.status}) NOT IN ('cancelled', 'completed', 'rejected')`,
+        ))
+        .limit(1);
+      if (homeBooking) homeContext = true;
+
+      if (!homeContext) {
+        const [homeOffering] = await db.select({ id: servicesOfferingsTable.id })
+          .from(servicesOfferingsTable)
+          .where(and(
+            eq(servicesOfferingsTable.businessId, conv.servicesBusinessId),
+            eq(servicesOfferingsTable.status, "active"),
+            sql`lower(${servicesOfferingsTable.serviceLocation}) = 'at_customer'`,
+          ))
+          .limit(1);
+        // Only force-gate when the business exclusively offers home (not both/shop).
+        const [biz] = await db.select({
+          mode: servicesBusinessesTable.serviceLocationMode,
+        }).from(servicesBusinessesTable)
+          .where(eq(servicesBusinessesTable.id, conv.servicesBusinessId))
+          .limit(1);
+        if (
+          homeOffering
+          && String(biz?.mode || "").toLowerCase() === "at_customer"
+        ) {
+          homeContext = true;
+        }
+      }
+    }
+
+    if (!homeContext && isBeautyConv && conv.beautyBusinessId) {
+      const [homeAppt] = await db.select({ id: beautyAppointmentsTable.id })
+        .from(beautyAppointmentsTable)
+        .where(and(
+          eq(beautyAppointmentsTable.businessId, conv.beautyBusinessId),
+          eq(beautyAppointmentsTable.customerId, req.userId!),
+          sql`lower(${beautyAppointmentsTable.serviceLocation}) = 'at_customer'`,
+          sql`lower(${beautyAppointmentsTable.status}) NOT IN ('cancelled', 'completed', 'rejected', 'no_show')`,
+        ))
+        .limit(1);
+      if (homeAppt) homeContext = true;
+
+      if (!homeContext) {
+        const [biz] = await db.select({
+          mode: beautyBusinessesTable.serviceLocationMode,
+        }).from(beautyBusinessesTable)
+          .where(eq(beautyBusinessesTable.id, conv.beautyBusinessId))
+          .limit(1);
+        if (String(biz?.mode || "").toLowerCase() === "at_customer") {
+          homeContext = true;
+        }
+      }
+    }
+
+    if (homeContext) {
+      const access = await evaluateCustomerHomeServiceAccess({
+        userId: req.userId!,
+        storedLocation: "at_customer",
+        selectedLocation: selectedLocation || "at_customer",
+      });
+      if (!access.allowed) {
+        res.status(403).json(customerIdentityRequiredPayload(access));
+        return;
+      }
+    }
+  }
 
   const parsed = SendMessageBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }

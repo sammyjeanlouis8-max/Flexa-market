@@ -35,6 +35,10 @@ export type ServicesSafetyEligibility = {
   message?: string;
   requiresKyc?: boolean;
   requiresPhone?: boolean;
+  /** Home-visit access from evaluateCustomerAccess (identity only). */
+  homeServiceAllowed?: boolean;
+  homeServiceRequiresVerification?: boolean;
+  homeServiceCode?: string;
 };
 
 export type ServicesTrustedContact = {
@@ -47,10 +51,16 @@ export type ServicesTrustedContact = {
 function normalizeEligibility(raw: any): ServicesSafetyEligibility {
   if (raw && typeof raw.eligible === "boolean") return raw as ServicesSafetyEligibility;
   const customer = raw?.customer ?? {};
+  const home = customer.homeService ?? {};
   const canConfirm = customer.canConfirmInPerson === true;
   const phoneOk = customer.isPhoneVerified === true;
-  const kycOk = ["approved", "verified"].includes(String(customer.kycStatus || "").toLowerCase());
+  const kycOk =
+    home.identityApproved === true
+    || ["approved", "verified"].includes(String(customer.kycStatus || "").toLowerCase());
   const reasons: string[] = Array.isArray(customer.reasons) ? customer.reasons : [];
+  // Prefer explicit homeService payload when present.
+  const homeServiceAllowed =
+    typeof home.allowed === "boolean" ? home.allowed : kycOk;
   return {
     eligible: canConfirm,
     phoneVerified: phoneOk,
@@ -59,6 +69,9 @@ function normalizeEligibility(raw: any): ServicesSafetyEligibility {
     requiresPhone: !phoneOk,
     requiresKyc: !kycOk,
     reasons,
+    homeServiceAllowed,
+    homeServiceRequiresVerification: home.requiresVerification === true,
+    homeServiceCode: home.code,
     message: canConfirm
       ? undefined
       : reasons[0] || "Complete identity and phone verification to book services.",

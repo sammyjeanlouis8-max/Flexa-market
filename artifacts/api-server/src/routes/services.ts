@@ -93,6 +93,11 @@ import {
   containsClearServicesPinDigits,
 } from "../lib/servicesSafety";
 import {
+  customerIdentityRequiredPayload,
+  evaluateCustomerHomeServiceAccess,
+  isHomeServiceLocation,
+} from "../lib/customerHomeServiceAccess";
+import {
   SERVICES_CARD_MESSAGE_TYPE,
   SERVICES_INBOX_LABEL,
   buildServicesCardPayload,
@@ -2879,15 +2884,15 @@ router.post("/services/bookings", requireServicesAuthAccess, requireNotRestricte
 
   const requestedLocation = String(body.serviceLocation || "at_business");
   let customerVerifiedAt: Date | null = null;
-  if (isInPersonServiceLocation(requestedLocation)) {
-    const elig = await canCustomerConfirmInPerson(req.userId!);
-    if (!elig.ok) {
-      res.status(403).json({
-        error: "Phone verification and approved KYC are required for in-person bookings",
-        code: "CUSTOMER_INPERSON_ELIGIBILITY",
-        reasons: elig.reasons,
-        browseWithoutKyc: true,
-      });
+  // Home visits require approved customer identity (shop / digital do not).
+  if (isHomeServiceLocation(requestedLocation)) {
+    const access = await evaluateCustomerHomeServiceAccess({
+      userId: req.userId!,
+      storedLocation: requestedLocation,
+      selectedLocation: requestedLocation,
+    });
+    if (!access.allowed) {
+      res.status(403).json(customerIdentityRequiredPayload(access));
       return;
     }
     customerVerifiedAt = new Date();
@@ -3054,15 +3059,15 @@ router.patch("/services/bookings/:id/status", requireServicesAuthAccess, async (
     }
   }
 
-  // In-person customer eligibility when confirming
-  if (toStatus === "confirmed" && isInPersonServiceLocation(appt.serviceLocation) && isCustomer) {
-    const elig = await canCustomerConfirmInPerson(req.userId!);
-    if (!elig.ok) {
-      res.status(403).json({
-        error: "Phone verification and approved KYC are required to confirm in-person bookings",
-        code: "CUSTOMER_INPERSON_ELIGIBILITY",
-        reasons: elig.reasons,
-      });
+  // Home-service customer identity when confirming (shop visits do not require customer IDV).
+  if (toStatus === "confirmed" && isHomeServiceLocation(appt.serviceLocation) && isCustomer) {
+    const access = await evaluateCustomerHomeServiceAccess({
+      userId: req.userId!,
+      storedLocation: appt.serviceLocation,
+      selectedLocation: appt.serviceLocation,
+    });
+    if (!access.allowed) {
+      res.status(403).json(customerIdentityRequiredPayload(access));
       return;
     }
   }
@@ -3154,6 +3159,41 @@ router.patch("/services/bookings/:id/status", requireServicesAuthAccess, async (
     payload.pinExpiresAt = clearPins.expiresAt;
   }
   res.json(payload);
+});
+
+/** Change booking location (e.g. shop → home). Home requires customer identity. */
+router.patch("/services/bookings/:id/location", requireServicesAuthAccess, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const [appt] = await db.select().from(servicesBookingsTable)
+    .where(eq(servicesBookingsTable.id, id)).limit(1);
+  if (!appt) { res.status(404).json({ error: "Not found" }); return; }
+  const isCustomer = appt.customerId === req.userId;
+  const center = await canAccessServicesCenter(req.userId!, appt.businessId, req.user);
+  if (!isCustomer && !center.ok) {
+    res.status(403).json({ error: "Forbidden" }); return;
+  }
+  const nextLocation = String(req.body?.serviceLocation || "").trim().toLowerCase();
+  if (!nextLocation) {
+    res.status(400).json({ error: "serviceLocation is required" }); return;
+  }
+  if (isHomeServiceLocation(nextLocation)) {
+    const customerId = appt.customerId;
+    const access = await evaluateCustomerHomeServiceAccess({
+      userId: customerId,
+      storedLocation: nextLocation,
+      selectedLocation: nextLocation,
+    });
+    if (!access.allowed) {
+      res.status(403).json(customerIdentityRequiredPayload(access));
+      return;
+    }
+  }
+  const [updated] = await db.update(servicesBookingsTable).set({
+    serviceLocation: nextLocation,
+    customerVerifiedAtBooking: isHomeServiceLocation(nextLocation) ? new Date() : appt.customerVerifiedAtBooking,
+    updatedAt: new Date(),
+  }).where(eq(servicesBookingsTable.id, id)).returning();
+  res.json({ booking: shapeBooking(updated, { includePrivateAddress: true }) });
 });
 
 router.post("/services/bookings/:id/reschedule", requireServicesAuthAccess, async (req, res): Promise<void> => {
@@ -3835,6 +3875,35 @@ router.post("/services/conversations", requireServicesAuthAccess, requireNotRest
     offering = row;
   }
 
+  // Home-service chat requires approved customer identity (server-side only).
+  {
+    const selectedLocation = body.serviceLocation != null ? String(body.serviceLocation) : null;
+    const storedLocation =
+      offering?.serviceLocation
+      || (selectedLocation ? null : business.serviceLocationMode)
+      || null;
+    // Only gate when the offering/business implies home, or the customer selected home.
+    const needsHomeCheck =
+      isHomeServiceLocation(selectedLocation)
+      || isHomeServiceLocation(offering?.serviceLocation)
+      || (
+        !offering
+        && isHomeServiceLocation(business.serviceLocationMode)
+        && String(business.serviceLocationMode || "").toLowerCase() !== "both"
+      );
+    if (needsHomeCheck) {
+      const access = await evaluateCustomerHomeServiceAccess({
+        userId: req.userId!,
+        storedLocation: offering?.serviceLocation || business.serviceLocationMode,
+        selectedLocation: selectedLocation || offering?.serviceLocation || "at_customer",
+      });
+      if (!access.allowed) {
+        res.status(403).json(customerIdentityRequiredPayload(access));
+        return;
+      }
+    }
+  }
+
   const [existing] = await db.select().from(conversationsTable).where(and(
     eq(conversationsTable.servicesBusinessId, businessId),
     eq(conversationsTable.buyerId, req.userId!),
@@ -4385,6 +4454,18 @@ router.post("/services/quotes", requireServicesAuthAccess, requireNotRestricted,
     offeringLocation = offering.serviceLocation || offeringLocation;
   }
 
+  if (isHomeServiceLocation(offeringLocation) || isHomeServiceLocation(body.serviceLocation)) {
+    const access = await evaluateCustomerHomeServiceAccess({
+      userId: req.userId!,
+      storedLocation: offeringLocation,
+      selectedLocation: String(body.serviceLocation || offeringLocation),
+    });
+    if (!access.allowed) {
+      res.status(403).json(customerIdentityRequiredPayload(access));
+      return;
+    }
+  }
+
   // Clients should send idempotencyKey so double-tap / offline retry returns the same quote.
   const idempotencyKey = body.idempotencyKey ? String(body.idempotencyKey).slice(0, 120) : null;
   if (idempotencyKey) {
@@ -4628,13 +4709,28 @@ router.post("/services/quotes/:id/convert-to-booking", requireServicesAuthAccess
     res.status(400).json({ error: "Quote has no linked service offering" }); return;
   }
 
+  const quoteLocation = quote.serviceLocation || "at_customer";
+  let quoteCustomerVerifiedAt: Date | null = null;
+  if (isHomeServiceLocation(quoteLocation)) {
+    const access = await evaluateCustomerHomeServiceAccess({
+      userId: quote.customerId,
+      storedLocation: quoteLocation,
+      selectedLocation: quoteLocation,
+    });
+    if (!access.allowed) {
+      res.status(403).json(customerIdentityRequiredPayload(access));
+      return;
+    }
+    quoteCustomerVerifiedAt = new Date();
+  }
+
   try {
     const result = await createBookingCore({
       customerId: quote.customerId,
       businessId: quote.businessId,
       offeringId: quote.offeringId,
       staffId: quote.staffId,
-      serviceLocation: quote.serviceLocation || "at_customer",
+      serviceLocation: quoteLocation,
       // Lock the accepted quote price even if the public offering changes later.
       priceMinorOverride: quote.proposedPriceMinor,
       startsAt,
@@ -4649,7 +4745,7 @@ router.post("/services/quotes/:id/convert-to-booking", requireServicesAuthAccess
       paymentMode: "pay_at_location",
       idempotencyKey: `quote-${quote.id}`,
       actorId: req.userId!,
-      customerVerifiedAt: null,
+      customerVerifiedAt: quoteCustomerVerifiedAt,
     });
 
     const [converted] = await db.update(servicesQuotesTable).set({

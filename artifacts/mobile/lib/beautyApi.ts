@@ -192,7 +192,17 @@ function headers(token?: string | null): Record<string, string> {
 
 async function parseJson<T>(res: Response, fallback: string): Promise<T> {
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((data as { error?: string }).error || fallback);
+  if (!res.ok) {
+    const err = new Error((data as { error?: string }).error || fallback) as Error & {
+      code?: string;
+      status?: number;
+      body?: unknown;
+    };
+    err.code = (data as { code?: string }).code;
+    err.status = res.status;
+    err.body = data;
+    throw err;
+  }
   return data as T;
 }
 
@@ -612,6 +622,7 @@ export async function startBeautyConversation(
     professionalId?: number;
     appointmentId?: number;
     message?: string;
+    serviceLocation?: string | null;
   },
   opts: AuthOpts,
 ): Promise<{ id: number; cardInserted?: boolean }> {

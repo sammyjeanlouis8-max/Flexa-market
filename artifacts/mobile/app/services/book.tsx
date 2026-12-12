@@ -240,6 +240,11 @@ export default function ServicesBookScreen() {
 
       await runPayment(result.booking.id, result.payment?.clientSecret);
     } catch (e: any) {
+      if (e?.code === "CUSTOMER_IDENTITY_REQUIRED") {
+        setError(t("homeIdv_body") || e.message);
+        router.push({ pathname: "/kyc", params: { resume: "home-service" } } as any);
+        return;
+      }
       setError(e?.message || t("services_bookFailed"));
     } finally {
       setSubmitting(false);
@@ -259,23 +264,28 @@ export default function ServicesBookScreen() {
           <Text style={styles.muted}>{t("services_notFound")}</Text>
         ) : (
           <>
-            {eligibility != null && eligibility.eligible === false ? (
+            {eligibility != null
+            && serviceLocation === "at_customer"
+            && eligibility.homeServiceAllowed === false ? (
               <View style={styles.gate}>
                 <Text style={styles.gateTitle}>
-                  {eligibility.message
-                    || t("services_safetyEligibilityGate")
-                    || "Complete identity and phone verification to book services."}
+                  {t("homeIdv_title") || "Verify your identity"}
                 </Text>
                 <Text style={styles.gateBody}>
-                  {t("services_safetyVerifiedBadgeNote")
-                    || "Verified badges show identity status only — documents stay private."}
+                  {t("homeIdv_body") ||
+                    "For everyone's safety, identity verification is required before requesting a service at your home."}
                 </Text>
-                <Pressable testID="auto-book-d66d21cb" style={styles.gateBtn} onPress={() => router.push("/kyc" as any)}>
+                <Pressable
+                  testID="auto-book-d66d21cb"
+                  style={styles.gateBtn}
+                  onPress={() => router.push({ pathname: "/kyc", params: { resume: "home-service" } } as any)}
+                >
                   <Text style={styles.gateBtnText}>
-                    {t("services_safetyGoKyc") || "Verify identity (KYC)"}
+                    {t("homeIdv_verifyCta") || "Verify my identity"}
                   </Text>
                 </Pressable>
-                <Pressable testID="auto-book-2f9e37f9"
+                <Pressable
+                  testID="auto-book-2f9e37f9"
                   style={styles.gateBtnOutline}
                   onPress={() => router.push("/services/safety" as any)}
                 >

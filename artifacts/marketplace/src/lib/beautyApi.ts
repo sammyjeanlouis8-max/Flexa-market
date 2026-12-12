@@ -927,6 +927,7 @@ export async function startBeautyConversation(body: {
   professionalId?: number;
   appointmentId?: number;
   message?: string;
+  serviceLocation?: string | null;
 }): Promise<{ id: number; cardInserted?: boolean }> {
   const res = await fetch("/api/beauty/conversations", {
     method: "POST",

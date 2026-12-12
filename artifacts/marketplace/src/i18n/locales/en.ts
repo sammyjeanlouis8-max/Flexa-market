@@ -6,6 +6,13 @@ import { servicesEn } from "../servicesLocales";
 import { autopartsEn } from "../autopartsLocales";
 
 export default {
+  homeIdv: {
+    title: "Verify your identity",
+    body: "For everyone's safety, identity verification is required before requesting a service at your home.",
+    verifyCta: "Verify my identity",
+    footer: "You only need to verify your identity once across Flexa Market.",
+  },
+
   legalNavigation: {
     back: "Back",
     contents: "Contents",

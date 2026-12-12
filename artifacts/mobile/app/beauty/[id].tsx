@@ -22,6 +22,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BeautyShell } from "@/components/beauty/BeautyShell";
+import { CustomerHomeIdentityGate } from "@/components/CustomerHomeIdentityGate";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -41,6 +42,10 @@ import {
   type BeautyService,
 } from "@/lib/beautyApi";
 import { saveBeautyNavContext } from "@/lib/beautyNavContext";
+import {
+  isCustomerIdentityRequiredError,
+  saveHomeServiceResume,
+} from "@/lib/customerHomeServiceAccess";
 import { blockUser, reportContent } from "@/lib/engagementApi";
 
 const GREEN = "#087A36";
@@ -83,6 +88,7 @@ export default function BeautyBusinessProfileScreen() {
   const [coverIndex, setCoverIndex] = useState(0);
   /** Selected model/service — Message injects this into the beauty chat card. */
   const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
+  const [showIdvGate, setShowIdvGate] = useState(false);
 
   const load = useCallback(async () => {
     if (!Number.isFinite(businessId)) return;
@@ -327,6 +333,8 @@ export default function BeautyBusinessProfileScreen() {
     if (resolvedServiceId) setSelectedServiceId(resolvedServiceId);
     setBusy("msg");
     setError(null);
+    const service = row?.services?.find((s) => s.id === resolvedServiceId);
+    const serviceLocation = service?.serviceLocation || row?.serviceLocationMode || undefined;
     try {
       await saveBeautyNavContext(
         {
@@ -337,11 +345,22 @@ export default function BeautyBusinessProfileScreen() {
         { markChatReturn: true },
       );
       const conv = await startBeautyConversation(
-        { businessId, serviceId: resolvedServiceId },
+        { businessId, serviceId: resolvedServiceId, serviceLocation },
         { token },
       );
       router.push(`/chat/${conv.id}` as any);
     } catch (e: any) {
+      if (isCustomerIdentityRequiredError(e)) {
+        saveHomeServiceResume({
+          module: "beauty",
+          businessId,
+          serviceId: resolvedServiceId ?? null,
+          serviceLocation: serviceLocation || "at_customer",
+          returnPath: `/beauty/${businessId}`,
+        });
+        setShowIdvGate(true);
+        return;
+      }
       setError(e?.message || t("beauty_messageFailed") || "Could not start conversation.");
     } finally {
       setBusy(null);
@@ -363,6 +382,21 @@ export default function BeautyBusinessProfileScreen() {
       subtitle={row ? `${row.city}, ${row.country}` : undefined}
       scroll={false}
     >
+      <CustomerHomeIdentityGate
+        visible={showIdvGate}
+        onCancel={() => setShowIdvGate(false)}
+        onVerify={() => {
+          setShowIdvGate(false);
+          saveHomeServiceResume({
+            module: "beauty",
+            businessId,
+            serviceId: selectedServiceId,
+            serviceLocation: "at_customer",
+            returnPath: `/beauty/${businessId}`,
+          });
+          router.push({ pathname: "/kyc", params: { resume: "home-service" } } as any);
+        }}
+      />
       <View style={{ flex: 1 }}>
         <ScrollView
           refreshControl={

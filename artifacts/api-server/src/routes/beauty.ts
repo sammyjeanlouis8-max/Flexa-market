@@ -93,6 +93,11 @@ import {
 } from "../lib/beautyDocAccess";
 import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
 import {
+  customerIdentityRequiredPayload,
+  evaluateCustomerHomeServiceAccess,
+  isHomeServiceLocation,
+} from "../lib/customerHomeServiceAccess";
+import {
   approveModuleReviewFields,
   isPubliclyVisibleModulePublication,
   moduleReviewApiFields,
@@ -2742,13 +2747,26 @@ router.post("/beauty/appointments", requireBeautyAuthAccess, requireNotRestricte
     res.status(400).json({ error: "Invalid customer phone" }); return;
   }
 
+  const requestedLocation = String(body.serviceLocation || "at_business");
+  if (isHomeServiceLocation(requestedLocation)) {
+    const access = await evaluateCustomerHomeServiceAccess({
+      userId: req.userId!,
+      storedLocation: requestedLocation,
+      selectedLocation: requestedLocation,
+    });
+    if (!access.allowed) {
+      res.status(403).json(customerIdentityRequiredPayload(access));
+      return;
+    }
+  }
+
   try {
     const result = await createAppointmentCore({
       customerId: req.userId!,
       businessId,
       serviceId,
       professionalId: body.professionalId != null ? Number(body.professionalId) : null,
-      serviceLocation: String(body.serviceLocation || "at_business"),
+      serviceLocation: requestedLocation,
       startsAt,
       customerName: body.customerName != null ? String(body.customerName).slice(0, 120) : null,
       customerPhone: phone ? normalizeDialablePhone(phone).slice(0, 40) : null,
@@ -3658,6 +3676,36 @@ router.post("/beauty/conversations", requireBeautyAuthAccess, requireNotRestrict
   const appointmentId = body.appointmentId != null ? Number(body.appointmentId) : null;
   const serviceId = body.serviceId != null ? Number(body.serviceId) : null;
   const professionalId = body.professionalId != null ? Number(body.professionalId) : null;
+  const selectedLocation = body.serviceLocation != null ? String(body.serviceLocation) : null;
+
+  let beautyServiceLocation: string | null = null;
+  if (serviceId != null && Number.isFinite(serviceId) && serviceId > 0) {
+    const [svc] = await db.select().from(beautyServicesTable).where(and(
+      eq(beautyServicesTable.id, serviceId),
+      eq(beautyServicesTable.businessId, businessId),
+    )).limit(1);
+    beautyServiceLocation = svc?.serviceLocation ?? null;
+  }
+
+  const needsHomeCheck =
+    isHomeServiceLocation(selectedLocation)
+    || isHomeServiceLocation(beautyServiceLocation)
+    || (
+      !beautyServiceLocation
+      && isHomeServiceLocation(business.serviceLocationMode)
+      && String(business.serviceLocationMode || "").toLowerCase() !== "both"
+    );
+  if (needsHomeCheck) {
+    const access = await evaluateCustomerHomeServiceAccess({
+      userId: req.userId!,
+      storedLocation: beautyServiceLocation || business.serviceLocationMode,
+      selectedLocation: selectedLocation || beautyServiceLocation || "at_customer",
+    });
+    if (!access.allowed) {
+      res.status(403).json(customerIdentityRequiredPayload(access));
+      return;
+    }
+  }
 
   const [existing] = await db.select().from(conversationsTable).where(and(
     eq(conversationsTable.beautyBusinessId, businessId),

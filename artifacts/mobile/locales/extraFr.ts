@@ -1294,5 +1294,9 @@ export const EXTRA_FR: Record<string, string> = {
   currency_select: "Devise",
   currency_mixedCart: "Devises mixtes — totaux séparés (pas de conversion automatique)",
   currency_fxPreview: "Le taux, les frais et le montant final sont affichés avant confirmation",
-  currency_keepOriginal: "Le prix et la devise d’origine sont conservés sur les commandes et factures"
+  currency_keepOriginal: "Le prix et la devise d’origine sont conservés sur les commandes et factures",
+  homeIdv_title: "Vérifiez votre identité",
+  homeIdv_body: "Pour la sécurité de tous, une vérification d'identité est requise avant de demander un service à domicile.",
+  homeIdv_verifyCta: "Vérifier mon identité",
+  homeIdv_footer: "Vous n'avez besoin de vérifier votre identité qu'une seule fois sur Flexa Market.",
 };

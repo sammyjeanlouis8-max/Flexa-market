@@ -1082,6 +1082,7 @@ export async function startServicesConversation(body: {
   serviceId?: number | null;
   bookingId?: number | null;
   message?: string;
+  serviceLocation?: string | null;
 }): Promise<{ id: number; conversationType?: string; servicesBusinessId?: number }> {
   const res = await fetch("/api/services/conversations", {
     method: "POST",
@@ -1091,6 +1092,7 @@ export async function startServicesConversation(body: {
       offeringId: body.offeringId ?? body.serviceId ?? undefined,
       bookingId: body.bookingId ?? undefined,
       message: body.message,
+      serviceLocation: body.serviceLocation ?? undefined,
     }),
   });
   return parseJson(res, "Could not start conversation");

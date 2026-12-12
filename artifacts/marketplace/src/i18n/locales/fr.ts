@@ -6,6 +6,13 @@ import { servicesFr } from "../servicesLocales";
 import { autopartsFr } from "../autopartsLocales";
 
 export default {
+  homeIdv: {
+    title: "Vérifiez votre identité",
+    body: "Pour la sécurité de tous, une vérification d'identité est requise avant de demander un service à domicile.",
+    verifyCta: "Vérifier mon identité",
+    footer: "Vous n'avez besoin de vérifier votre identité qu'une seule fois sur Flexa Market.",
+  },
+
   legalNavigation: {
     back: "Retour",
     contents: "Sommaire",

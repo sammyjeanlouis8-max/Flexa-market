@@ -14,6 +14,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/context/AuthContext";
 import { getBaseUrl } from "@/hooks/useApi";
 import { blockUser, reportContent } from "@/lib/engagementApi";
+import { AppHeader } from "@/components/shell/AppHeader";
+import { parseDeliveryId } from "@/lib/shipmentTrackingModel";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface Delivery {
@@ -331,7 +333,8 @@ function DriverCard({ driver, isMoto }: { driver: Driver; isMoto: boolean }) {
 
 // ── Main Screen ───────────────────────────────────────────────────────────────
 export default function DeliveryTrackingScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id?: string; deliveryId?: string }>();
+  const deliveryId = parseDeliveryId(params.id ?? params.deliveryId);
   const { token, user } = useAuth();
   const router = useRouter();
 
@@ -343,8 +346,8 @@ export default function DeliveryTrackingScreen() {
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const fetchData = useCallback(async (silent = false) => {
-    if (!id) {
-      setError("No delivery ID provided.");
+    if (deliveryId === null) {
+      setError("");
       setLoading(false);
       return;
     }
@@ -355,9 +358,11 @@ export default function DeliveryTrackingScreen() {
       };
       if (token) headers["Authorization"] = `Bearer ${token}`;
 
-      const r = await fetch(`${getBaseUrl()}/delivery/tracking/${id}`, { headers });
+      const r = await fetch(`${getBaseUrl()}/delivery/tracking/${deliveryId}`, { headers });
       if (!r.ok) {
-        setError("Pa ka jwenn livrezon sa.");
+        setError(r.status === 403 || r.status === 401
+          ? "You do not have access to this live delivery."
+          : "Pa ka jwenn livrezon sa.");
         return;
       }
       const data = await r.json();
@@ -369,7 +374,7 @@ export default function DeliveryTrackingScreen() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [id, token]);
+  }, [deliveryId, token]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -377,14 +382,18 @@ export default function DeliveryTrackingScreen() {
     setRefreshing(false);
   }, [fetchData]);
 
-  // Initial fetch + 10-second poll
+  // Initial fetch + 10-second poll (only with a valid deliveryId)
   useEffect(() => {
+    if (deliveryId === null) {
+      setLoading(false);
+      return;
+    }
     fetchData();
     pollRef.current = setInterval(() => fetchData(true), 10_000);
     return () => {
       if (pollRef.current) clearInterval(pollRef.current);
     };
-  }, [fetchData]);
+  }, [fetchData, deliveryId]);
 
   // Stop polling on delivered / terminal states
   useEffect(() => {
@@ -393,23 +402,67 @@ export default function DeliveryTrackingScreen() {
     }
   }, [delivery?.status]);
 
+  if (deliveryId === null) {
+    return (
+      <View style={{ flex: 1, backgroundColor: "#F5F7F9" }}>
+        <AppHeader title="Live tracking" showBack />
+        <View style={[styles.center, { paddingHorizontal: 24 }]}>
+          <Ionicons name="cube-outline" size={48} color="#146C43" />
+          <Text style={[styles.errorText, { color: "#111827", marginTop: 12 }]}>
+            Live GPS tracking is not available yet.
+          </Text>
+          <Text style={{ color: "#64748B", textAlign: "center", marginTop: 8, lineHeight: 20 }}>
+            Use Track Shipment with your FM number, or open My Orders when a delivery is assigned.
+          </Text>
+          <TouchableOpacity
+            testID="delivery-tracking-open-track"
+            style={[styles.retryBtn, { backgroundColor: "#146C43", marginTop: 20 }]}
+            onPress={() => router.push("/track")}
+          >
+            <Text style={styles.retryBtnText}>Track Shipment</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="delivery-tracking-open-orders"
+            style={[styles.retryBtn, { backgroundColor: "#E8F7EE", marginTop: 10 }]}
+            onPress={() => router.push("/orders")}
+          >
+            <Text style={[styles.retryBtnText, { color: "#146C43" }]}>My Orders</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
   if (loading && !delivery) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#f97316" />
-        <Text style={styles.loadingText}>Ap chaje tracking...</Text>
+      <View style={{ flex: 1, backgroundColor: "#0f172a" }}>
+        <AppHeader title="Live tracking" showBack />
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color="#f97316" />
+          <Text style={styles.loadingText}>Ap chaje tracking...</Text>
+        </View>
       </View>
     );
   }
 
   if (error && !delivery) {
     return (
-      <View style={styles.center}>
-        <Ionicons name="alert-circle" size={48} color="#ef4444" />
-        <Text style={styles.errorText}>{error}</Text>
-        <TouchableOpacity testID="auto-delivery-tracking-e4f994f5" style={styles.retryBtn} onPress={() => fetchData()}>
-          <Text style={styles.retryBtnText}>Try again</Text>
-        </TouchableOpacity>
+      <View style={{ flex: 1, backgroundColor: "#0f172a" }}>
+        <AppHeader title="Live tracking" showBack />
+        <View style={styles.center}>
+          <Ionicons name="alert-circle" size={48} color="#ef4444" />
+          <Text style={styles.errorText}>{error}</Text>
+          <TouchableOpacity testID="auto-delivery-tracking-e4f994f5" style={styles.retryBtn} onPress={() => fetchData()}>
+            <Text style={styles.retryBtnText}>Try again</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="delivery-tracking-fallback-track"
+            style={[styles.retryBtn, { backgroundColor: "#146C43", marginTop: 10 }]}
+            onPress={() => router.push("/track")}
+          >
+            <Text style={styles.retryBtnText}>Track Shipment</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     );
   }

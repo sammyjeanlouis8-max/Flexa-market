@@ -20,6 +20,7 @@ import {
   beautyStatusLabel,
   cancelBeautyAppointment,
   fetchMyBeautyAppointments,
+  formatBeautyDateTime,
   formatBeautyMoney,
   payBeautyAppointment,
   rescheduleBeautyAppointment,
@@ -336,7 +337,10 @@ export default function BeautyMyAppointmentsScreen() {
               <Text style={styles.svc}>{a.serviceNameSnapshot || t("beauty_services")}</Text>
               <View style={styles.metaRow}>
                 <Feather name="clock" size={13} color={T.muted} />
-                <Text style={styles.muted}>{new Date(a.startsAt).toLocaleString()}</Text>
+                <Text style={styles.muted}>
+                  {formatBeautyDateTime(a.startsAt, a.timezone)}
+                  {a.timezone ? ` · ${t("beauty_salonLocalTime") || "Heure locale du salon"}` : ""}
+                </Text>
               </View>
               <View style={styles.metaRow}>
                 <Feather name="dollar-sign" size={13} color={T.muted} />

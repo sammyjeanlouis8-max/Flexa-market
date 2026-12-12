@@ -613,6 +613,10 @@ async function loadBlockingIntervals(
   professionalId: number | null,
   dayStart: Date,
   dayEnd: Date,
+  opts?: {
+    excludeAppointmentId?: number | null;
+    excludeReservationIdempotencyKey?: string | null;
+  },
 ): Promise<Array<{ startsAt: Date; endsAt: Date }>> {
   await expireAbandonedBeautyAppointments({
     businessId,
@@ -627,6 +631,9 @@ async function loadBlockingIntervals(
   ];
   if (professionalId != null) {
     apptConds.push(eq(beautyAppointmentsTable.professionalId, professionalId));
+  }
+  if (opts?.excludeAppointmentId != null) {
+    apptConds.push(sql`${beautyAppointmentsTable.id} <> ${opts.excludeAppointmentId}`);
   }
   const appointments = await db.select({
     startsAt: beautyAppointmentsTable.startsAt,
@@ -643,6 +650,9 @@ async function loadBlockingIntervals(
   if (professionalId != null) {
     resConds.push(eq(beautyAppointmentReservationsTable.professionalId, professionalId));
   }
+  if (opts?.excludeReservationIdempotencyKey) {
+    resConds.push(sql`${beautyAppointmentReservationsTable.idempotencyKey} IS DISTINCT FROM ${opts.excludeReservationIdempotencyKey}`);
+  }
   const reservations = await db.select({
     startsAt: beautyAppointmentReservationsTable.startsAt,
     endsAt: beautyAppointmentReservationsTable.endsAt,
@@ -652,6 +662,81 @@ async function loadBlockingIntervals(
     ...appointments.map((a) => ({ startsAt: a.startsAt, endsAt: a.endsAt })),
     ...reservations.map((r) => ({ startsAt: r.startsAt, endsAt: r.endsAt })),
   ];
+}
+
+/**
+ * Strict customer slot check: requested start must appear in generateDaySlots()
+ * for the professional (hours, breaks, exceptions, lead time, conflicts).
+ * Free-interval-without-conflict alone is NOT enough.
+ */
+async function assertBeautyGeneratedSlot(input: {
+  businessId: number;
+  professionalId: number;
+  timezone: string;
+  startsAt: Date;
+  durationMinutes: number;
+  prepMinutes: number;
+  cleanupMinutes: number;
+  travelMinutes: number;
+  bookingLeadMinutes: number;
+  manual?: boolean;
+  excludeAppointmentId?: number | null;
+  excludeAppointmentIdempotencyKey?: string | null;
+  excludeReservationIdempotencyKey?: string | null;
+}): Promise<void> {
+  const dayYmd = localYmd(input.startsAt, input.timezone);
+  const dayStart = new Date(`${dayYmd}T00:00:00.000Z`);
+  const dayEnd = new Date(`${dayYmd}T23:59:59.999Z`);
+  const hours = await loadHoursForSlot(input.businessId, input.professionalId);
+  const holdKey = input.excludeReservationIdempotencyKey
+    ?? (input.excludeAppointmentIdempotencyKey
+      ? `hold-${input.excludeAppointmentIdempotencyKey}`.slice(0, 80)
+      : null);
+  const existing = await loadBlockingIntervals(
+    input.businessId,
+    input.professionalId,
+    dayStart,
+    dayEnd,
+    {
+      excludeAppointmentId: input.excludeAppointmentId,
+      excludeReservationIdempotencyKey: holdKey,
+    },
+  );
+  const exceptions = await loadExceptions(
+    input.businessId,
+    input.professionalId,
+    dayStart,
+    dayEnd,
+  );
+  const slots = generateDaySlots({
+    dayYmd,
+    timeZone: input.timezone,
+    hours,
+    durationMinutes: input.durationMinutes,
+    prepMinutes: input.prepMinutes,
+    cleanupMinutes: input.cleanupMinutes,
+    travelMinutes: input.travelMinutes,
+    leadMinutes: input.manual ? 0 : input.bookingLeadMinutes,
+    existing,
+    exceptions,
+    now: input.manual ? new Date(0) : new Date(),
+  });
+  const requestedSlot = input.startsAt.toISOString();
+  const isGeneratedSlot = slots.includes(requestedSlot);
+  const endsAtProbe = new Date(
+    input.startsAt.getTime()
+      + (input.durationMinutes + input.prepMinutes + input.cleanupMinutes + input.travelMinutes)
+        * 60_000,
+  );
+  const hasConflict = existing.some(
+    (appointment) =>
+      input.startsAt < appointment.endsAt && endsAtProbe > appointment.startsAt,
+  );
+  // Customer bookings: generated slot + no conflict required.
+  // Authorized manual bookings: may place outside published slots but never over conflicts.
+  if (hasConflict || (!input.manual && !isGeneratedSlot)) {
+    throw Object.assign(new Error("SLOT_UNAVAILABLE"), { http: 409 });
+  }
 }
 
 async function loadExceptions(
@@ -2353,6 +2438,15 @@ async function createAppointmentCore(input: {
     const [existing] = await db.select().from(beautyAppointmentsTable)
       .where(eq(beautyAppointmentsTable.idempotencyKey, input.idempotencyKey)).limit(1);
     if (existing) {
+      // Only reuse when the same authenticated customer retries the same booking shape.
+      const sameCustomer = Number(existing.customerId) === Number(input.customerId);
+      const sameBiz = Number(existing.businessId) === Number(input.businessId);
+      const sameService = Number(existing.serviceId) === Number(input.serviceId);
+      const sameStart = existing.startsAt.getTime() === input.startsAt.getTime();
+      const sameMode = String(existing.paymentMode || "") === String(input.paymentMode);
+      if (!sameCustomer || !sameBiz || !sameService || !sameStart || !sameMode) {
+        throw Object.assign(new Error("IDEMPOTENCY_CONFLICT"), { http: 409 });
+      }
       let clientSecret: string | null = null;
       if (
         (input.paymentMode === "full" || input.paymentMode === "deposit")
@@ -2444,6 +2538,10 @@ async function createAppointmentCore(input: {
     }
   }
 
+  const travelMinutesForSlot = loc === "at_customer"
+    ? (input.estimatedTravelMinutes ?? 15)
+    : 0;
+
   let professionalId = input.professionalId;
   if (professionalId != null) {
     const [pro] = await db.select().from(beautyProfessionalsTable).where(and(
@@ -2458,9 +2556,22 @@ async function createAppointmentCore(input: {
     if (assignments.length && !assignments.some((a) => a.professionalId === professionalId)) {
       throw Object.assign(new Error("PRO_NOT_ASSIGNED"), { http: 400 });
     }
+    if (!input.manual) {
+      await assertBeautyGeneratedSlot({
+        businessId: input.businessId,
+        professionalId,
+        timezone: biz.timezone,
+        startsAt: input.startsAt,
+        durationMinutes: service.durationMinutes,
+        prepMinutes: service.prepMinutes,
+        cleanupMinutes: service.cleanupMinutes,
+        travelMinutes: travelMinutesForSlot,
+        bookingLeadMinutes: biz.bookingLeadMinutes,
+        manual: false,
+      });
+    }
   } else {
-    // Auto-assign first available professional — never leave professionalId null
-    // (DB exclusion only covers non-null pros).
+    // Auto-assign first professional whose generated slots include the requested time.
     const assignments = await db.select().from(beautyServiceAssignmentsTable)
       .where(eq(beautyServiceAssignmentsTable.serviceId, service.id));
     const candidateIds = assignments.length
@@ -2474,48 +2585,29 @@ async function createAppointmentCore(input: {
       throw Object.assign(new Error("NO_PRO_AVAILABLE"), { http: 409 });
     }
 
-    const dayYmd = localYmd(input.startsAt, biz.timezone);
-    const dayStart = new Date(`${dayYmd}T00:00:00.000Z`);
-    const dayEnd = new Date(`${dayYmd}T23:59:59.999Z`);
-    const travelMinutes = loc === "at_customer"
-      ? (input.estimatedTravelMinutes ?? 15)
-      : 0;
-    const totalBlock = service.durationMinutes + service.prepMinutes + service.cleanupMinutes + travelMinutes;
-    const endsAtProbe = new Date(input.startsAt.getTime() + totalBlock * 60_000);
-
     let chosen: number | null = null;
     for (const cand of candidateIds) {
-      const hours = await loadHoursForSlot(input.businessId, cand);
-      const existing = await loadBlockingIntervals(input.businessId, cand, dayStart, dayEnd);
-      const exceptions = await loadExceptions(input.businessId, cand, dayStart, dayEnd);
-      const slots = generateDaySlots({
-        dayYmd,
-        timeZone: biz.timezone,
-        hours,
-        durationMinutes: service.durationMinutes,
-        prepMinutes: service.prepMinutes,
-        cleanupMinutes: service.cleanupMinutes,
-        travelMinutes,
-        leadMinutes: input.manual ? 0 : biz.bookingLeadMinutes,
-        existing,
-        exceptions,
-        now: input.manual ? new Date(0) : new Date(),
-      });
-      if (slots.includes(input.startsAt.toISOString())
-        || existing.every((e) => !(input.startsAt < e.endsAt && endsAtProbe > e.startsAt))) {
-        // Prefer exact slot match; fall back to free interval check.
-        if (slots.includes(input.startsAt.toISOString())
-          || !existing.some((e) => input.startsAt < e.endsAt && endsAtProbe > e.startsAt)) {
-          chosen = cand;
-          break;
-        }
+      try {
+        await assertBeautyGeneratedSlot({
+          businessId: input.businessId,
+          professionalId: cand,
+          timezone: biz.timezone,
+          startsAt: input.startsAt,
+          durationMinutes: service.durationMinutes,
+          prepMinutes: service.prepMinutes,
+          cleanupMinutes: service.cleanupMinutes,
+          travelMinutes: travelMinutesForSlot,
+          bookingLeadMinutes: biz.bookingLeadMinutes,
+          manual: !!input.manual,
+        });
+        chosen = cand;
+        break;
+      } catch (err: any) {
+        if (String(err?.message) !== "SLOT_UNAVAILABLE") throw err;
       }
     }
     if (chosen == null) {
-      chosen = candidateIds[0] ?? null;
-    }
-    if (chosen == null) {
-      throw Object.assign(new Error("NO_PRO_AVAILABLE"), { http: 409 });
+      throw Object.assign(new Error("SLOT_UNAVAILABLE"), { http: 409 });
     }
     professionalId = chosen;
   }
@@ -2523,7 +2615,7 @@ async function createAppointmentCore(input: {
   const travelFeeMinor = loc === "at_customer"
     ? (service.travelFeeMinor || biz.travelFeeMinor || 0)
     : 0;
-  const travelMinutes = loc === "at_customer" ? (input.estimatedTravelMinutes ?? 15) : 0;
+  const travelMinutes = travelMinutesForSlot;
   const totalBlock = service.durationMinutes + service.prepMinutes + service.cleanupMinutes + travelMinutes;
   const endsAt = new Date(input.startsAt.getTime() + totalBlock * 60_000);
   const acceptedModes = Array.isArray((service as any).acceptedPaymentModes)
@@ -2802,10 +2894,21 @@ router.post("/beauty/appointments", requireBeautyAuthAccess, requireNotRestricte
       PRO_NOT_FOUND: [404, "Professional not found"],
       NO_PRO_AVAILABLE: [409, "No professional available for this service"],
       DEPOSIT_NOT_OFFERED: [400, "This service does not require a deposit"],
-      SLOT_TAKEN: [409, "That time slot is no longer available"],
+      SLOT_TAKEN: [409, "Ce créneau n’est plus disponible. Veuillez choisir une autre heure."],
+      SLOT_UNAVAILABLE: [409, "Ce créneau n’est plus disponible. Veuillez choisir une autre heure."],
+      PRO_NOT_ASSIGNED: [400, "Professional is not assigned to this service"],
+      PAYMENT_MODE_NOT_OFFERED: [400, "Payment mode is not offered for this service"],
+      IDEMPOTENCY_CONFLICT: [409, "A different booking already uses this request key. Start a new booking."],
     };
     const hit = map[code];
-    if (hit) { res.status(hit[0]).json({ error: hit[1] }); return; }
+    if (hit) { res.status(hit[0]).json({ error: hit[1], code }); return; }
+    if (err?.http === 409) {
+      res.status(409).json({
+        error: "Ce créneau n’est plus disponible. Veuillez choisir une autre heure.",
+        code,
+      });
+      return;
+    }
     throw err;
   }
 });
@@ -2938,6 +3041,9 @@ router.post("/beauty/appointments/:id/reschedule", requireBeautyAuthAccess, asyn
   if (Number.isNaN(startsAt.getTime())) {
     res.status(400).json({ error: "startsAt is required" }); return;
   }
+  if (startsAt.getTime() < Date.now() - 60_000 && !access.ok) {
+    res.status(400).json({ error: "Cannot reschedule to a past time" }); return;
+  }
   const professionalId = req.body?.professionalId != null
     ? Number(req.body.professionalId)
     : appt.professionalId;
@@ -2947,7 +3053,59 @@ router.post("/beauty/appointments/:id/reschedule", requireBeautyAuthAccess, asyn
   const durationMs = appt.endsAt.getTime() - appt.startsAt.getTime();
   const endsAt = new Date(startsAt.getTime() + (durationMs > 0 ? durationMs : totalBlock * 60_000));
 
+  // Preserve payment / approval state machine — do not force confirmed.
+  let nextStatus = appt.status;
+  if (appt.status === "pending_confirmation") {
+    nextStatus = "pending_confirmation";
+  } else if (appt.status === "confirmed" || appt.status === "rescheduled") {
+    nextStatus = "confirmed";
+  } else if (
+    appt.paymentStatus === "unpaid"
+    || appt.paymentStatus === "failed"
+    || appt.paymentStatus === "requires_payment"
+  ) {
+    nextStatus = "pending_confirmation";
+  }
+
   try {
+    const [biz] = await db.select().from(beautyBusinessesTable)
+      .where(eq(beautyBusinessesTable.id, appt.businessId)).limit(1);
+    if (!biz) {
+      res.status(404).json({ error: "Business not found" }); return;
+    }
+    if (professionalId != null) {
+      const [pro] = await db.select().from(beautyProfessionalsTable).where(and(
+        eq(beautyProfessionalsTable.id, professionalId),
+        eq(beautyProfessionalsTable.businessId, appt.businessId),
+        eq(beautyProfessionalsTable.isActive, true),
+      )).limit(1);
+      if (!pro) {
+        res.status(404).json({ error: "Professional not found" }); return;
+      }
+      if (appt.serviceId) {
+        const assignments = await db.select().from(beautyServiceAssignmentsTable)
+          .where(eq(beautyServiceAssignmentsTable.serviceId, appt.serviceId));
+        if (assignments.length && !assignments.some((a) => a.professionalId === professionalId)) {
+          res.status(400).json({ error: "Professional not assigned to this service" }); return;
+        }
+      }
+      // Customers must pick a generated slot; salon staff may place manually (still conflict-checked).
+      await assertBeautyGeneratedSlot({
+        businessId: appt.businessId,
+        professionalId,
+        timezone: biz.timezone,
+        startsAt,
+        durationMinutes: appt.durationMinutesSnapshot || Math.round(durationMs / 60_000),
+        prepMinutes: 0,
+        cleanupMinutes: 0,
+        travelMinutes: appt.estimatedTravelMinutes || 0,
+        bookingLeadMinutes: biz.bookingLeadMinutes,
+        manual: access.ok && !isCustomer,
+        excludeAppointmentId: id,
+        excludeAppointmentIdempotencyKey: appt.idempotencyKey,
+      });
+    }
+
     await expireAbandonedBeautyAppointments({
       businessId: appt.businessId,
       professionalId: professionalId ?? undefined,
@@ -2975,11 +3133,29 @@ router.post("/beauty/appointments/:id/reschedule", requireBeautyAuthAccess, asyn
         .from(beautyAppointmentsTable).where(and(...conflictConditions)).limit(1);
       if (conflicts.length) throw new Error("SLOT_TAKEN");
 
+      // Active temporary holds (other customers) must also block reschedule.
+      const holdConds = [
+        eq(beautyAppointmentReservationsTable.businessId, appt.businessId),
+        gte(beautyAppointmentReservationsTable.expiresAt, new Date()),
+        sql`${beautyAppointmentReservationsTable.startsAt} < ${endsAt}`,
+        sql`${beautyAppointmentReservationsTable.endsAt} > ${startsAt}`,
+      ];
+      if (professionalId != null) {
+        holdConds.push(eq(beautyAppointmentReservationsTable.professionalId, professionalId));
+      }
+      if (appt.idempotencyKey) {
+        const selfHold = `hold-${appt.idempotencyKey}`.slice(0, 80);
+        holdConds.push(sql`${beautyAppointmentReservationsTable.idempotencyKey} IS DISTINCT FROM ${selfHold}`);
+      }
+      const holds = await tx.select({ id: beautyAppointmentReservationsTable.id })
+        .from(beautyAppointmentReservationsTable).where(and(...holdConds)).limit(1);
+      if (holds.length) throw new Error("SLOT_TAKEN");
+
       const [row] = await tx.update(beautyAppointmentsTable).set({
         startsAt,
         endsAt,
         professionalId,
-        status: "confirmed",
+        status: nextStatus,
         updatedAt: new Date(),
       }).where(eq(beautyAppointmentsTable.id, id)).returning();
       return row;
@@ -2992,13 +3168,17 @@ router.post("/beauty/appointments/:id/reschedule", requireBeautyAuthAccess, asyn
       actorId: req.userId!,
       note: `Rescheduled to ${startsAt.toISOString()}`,
     });
-    await appendAppointmentHistory({
-      appointmentId: id,
-      fromStatus: "rescheduled",
-      toStatus: "confirmed",
-      actorId: req.userId!,
-      note: "Auto-confirmed after reschedule",
-    });
+    if (nextStatus !== appt.status && nextStatus !== "rescheduled") {
+      await appendAppointmentHistory({
+        appointmentId: id,
+        fromStatus: "rescheduled",
+        toStatus: nextStatus,
+        actorId: req.userId!,
+        note: nextStatus === "confirmed"
+          ? "Confirmed after reschedule"
+          : `Status after reschedule: ${nextStatus}`,
+      });
+    }
 
     await notify(isCustomer ? (access.business?.ownerId ?? appt.customerId) : appt.customerId, {
       businessId: appt.businessId,
@@ -3011,8 +3191,12 @@ router.post("/beauty/appointments/:id/reschedule", requireBeautyAuthAccess, asyn
 
     res.json({ appointment: shapeAppointment(updated, { includePrivateAddress: true }) });
   } catch (err: any) {
-    if (String(err?.message) === "SLOT_TAKEN") {
-      res.status(409).json({ error: "That time slot is no longer available" }); return;
+    if (String(err?.message) === "SLOT_TAKEN" || String(err?.message) === "SLOT_UNAVAILABLE") {
+      res.status(409).json({
+        error: "Ce créneau n’est plus disponible. Veuillez choisir une autre heure.",
+        code: String(err?.message),
+      });
+      return;
     }
     throw err;
   }

@@ -17,6 +17,8 @@ import { useLanguage } from "@/context/LanguageContext";
 import {
   beautyStatusLabel,
   fetchBeautyCenterCalendar,
+  formatBeautyDateTime,
+  formatBeautyTime,
   type BeautyAppointment,
 } from "@/lib/beautyApi";
 import { beautyTheme as T } from "@/lib/beautyTheme";
@@ -54,6 +56,7 @@ export default function BeautyCenterCalendarScreen() {
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
   const [appointments, setAppointments] = useState<BeautyAppointment[]>([]);
   const [blocks, setBlocks] = useState<Array<Record<string, unknown>>>([]);
+  const [salonTimezone, setSalonTimezone] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +81,10 @@ export default function BeautyCenterCalendarScreen() {
     );
     setAppointments(data.appointments || []);
     setBlocks(data.blocks || []);
+    const tz = (data as { timezone?: string }).timezone
+      || data.appointments?.[0]?.timezone
+      || undefined;
+    setSalonTimezone(tz);
   }, [businessId, range.from, range.to, token, t]);
 
   useFocusEffect(
@@ -195,10 +202,7 @@ export default function BeautyCenterCalendarScreen() {
                       <View style={styles.timeDot} />
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={styles.apptTitle}>
-                          {new Date(a.startsAt).toLocaleTimeString(undefined, {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}{" "}
+                          {formatBeautyTime(a.startsAt, a.timezone || salonTimezone)}{" "}
                           · {a.serviceNameSnapshot || `#${a.id}`}
                         </Text>
                         <Text style={styles.muted}>

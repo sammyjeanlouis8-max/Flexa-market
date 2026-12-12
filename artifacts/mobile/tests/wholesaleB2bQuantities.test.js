@@ -52,10 +52,10 @@ test("product detail enforces MOQ / increment / quote and supplier CTAs", () => 
   assert.doesNotMatch(src, /Buy now|Add to cart/i);
 });
 
-test("Admin tab remains staff-gated in WholesaleShell", () => {
-  const shell = read("components/wholesale/WholesaleShell.tsx");
+test("Admin access remains staff-gated in seller center", () => {
+  const seller = read("app/wholesale/seller/index.tsx");
   const access = read("lib/wholesaleAccess.ts");
-  assert.match(shell, /canAccessWholesaleAdmin/);
+  assert.match(seller, /canAccessWholesaleAdmin/);
   assert.match(access, /canAccessWholesaleAdmin/);
   assert.match(access, /isSuperAdmin \|\| user\.isAdmin/);
 });

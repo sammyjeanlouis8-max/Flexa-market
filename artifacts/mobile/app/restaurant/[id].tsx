@@ -46,7 +46,12 @@ import {
   buildWhatsAppHref,
   restaurantHasPublicLocation,
 } from "@/lib/restaurantContact";
-import { getRestaurantCart, upsertCartLine } from "@/lib/restaurantCart";
+import {
+  cartConflictsWithRestaurant,
+  clearRestaurantCart,
+  getRestaurantCart,
+  upsertCartLine,
+} from "@/lib/restaurantCart";
 import { isFavorite, toggleFavorite } from "@/lib/restaurantFavorites";
 import { C } from "@/lib/restaurantTheme";
 
@@ -167,6 +172,28 @@ export default function RestaurantDetailScreen() {
     extras?: { optionIds?: number[]; optionLabels?: string[]; priceDelta?: number; notes?: string },
   ) {
     if (!row) return;
+    if (item.soldOut || item.orderableNow === false) {
+      Alert.alert(
+        t("common_error") || "Unavailable",
+        t("restaurant_soldOut") || "This dish is sold out.",
+      );
+      return;
+    }
+    if (await cartConflictsWithRestaurant(row.id)) {
+      const replace = await new Promise<boolean>((resolve) => {
+        Alert.alert(
+          t("restaurant_replaceCartTitle") || "Replace cart?",
+          t("restaurant_replaceCartBody")
+            || "Your cart has items from another restaurant. Replace it?",
+          [
+            { text: t("common_cancel") || "Cancel", style: "cancel", onPress: () => resolve(false) },
+            { text: t("common_continue") || "Replace", style: "destructive", onPress: () => resolve(true) },
+          ],
+        );
+      });
+      if (!replace) return;
+      await clearRestaurantCart();
+    }
     await upsertCartLine(
       { id: row.id, name: row.name },
       {

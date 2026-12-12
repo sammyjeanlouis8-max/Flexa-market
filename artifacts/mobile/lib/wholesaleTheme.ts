@@ -1,22 +1,46 @@
-/** Flexa Wholesale native theme — Alibaba-style orange B2B. */
-export const wholesaleTheme = {
-  forest: "#FF6A00",
-  forestDeep: "#E85F00",
-  forestMid: "#FF8533",
-  mint: "#FFF4EC",
-  mintSoft: "#F5F5F5",
-  accent: "#FF6A00",
-  accentSoft: "#FFE8D6",
-  yellow: "#222222",
-  yellowDeep: "#111111",
+/** Flexa Wholesale native theme — Flexa green B2B marketplace. */
+
+export const WHOLESALE_COLORS = {
+  primary: "#00583B",
+  primaryDark: "#00452E",
+  secondary: "#00875A",
+  mint: "#E8F5EF",
+
+  background: "#FFFFFF",
+  surface: "#FFFFFF",
+  softBackground: "#F6F8F7",
+
+  text: "#101828",
+  secondaryText: "#667085",
+
+  border: "#E4E7EC",
+
+  success: "#039855",
+  warning: "#F79009",
+  danger: "#D92D20",
+
   white: "#FFFFFF",
-  ink: "#222222",
-  muted: "#8C8C8C",
-  line: "rgba(0,0,0,0.08)",
-  danger: "#FF4D4F",
-  warn: "#B54708",
-  verified: "#15803D",
-  cardShadow: "rgba(0,0,0,0.08)",
+} as const;
+
+/** Legacy token map used across Wholesale screens — keep keys stable. */
+export const wholesaleTheme = {
+  forest: WHOLESALE_COLORS.primary,
+  forestDeep: WHOLESALE_COLORS.primaryDark,
+  forestMid: WHOLESALE_COLORS.secondary,
+  mint: WHOLESALE_COLORS.mint,
+  mintSoft: WHOLESALE_COLORS.softBackground,
+  accent: WHOLESALE_COLORS.primary,
+  accentSoft: WHOLESALE_COLORS.mint,
+  yellow: WHOLESALE_COLORS.text,
+  yellowDeep: WHOLESALE_COLORS.text,
+  white: WHOLESALE_COLORS.white,
+  ink: WHOLESALE_COLORS.text,
+  muted: WHOLESALE_COLORS.secondaryText,
+  line: WHOLESALE_COLORS.border,
+  danger: WHOLESALE_COLORS.danger,
+  warn: WHOLESALE_COLORS.warning,
+  verified: WHOLESALE_COLORS.success,
+  cardShadow: "transparent",
 } as const;
 
 /** Compact primary CTA — fit-content style height for native buttons. */

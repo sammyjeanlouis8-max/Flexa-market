@@ -3,6 +3,9 @@
  * Prefers native Stripe PaymentSheet when @stripe/stripe-react-native is linked
  * (EAS production / dev client). Falls back to opening the hosted my-orders page
  * so Payment Element can complete the same PaymentIntent.
+ *
+ * Hosted / external checkout is NEVER treated as settled — callers must verify
+ * backend order.paymentStatus before showing a paid confirmation.
  */
 import * as WebBrowser from "expo-web-browser";
 import { getApiBase } from "./api";
@@ -62,6 +65,7 @@ async function presentNativePaymentSheet(input: {
       if (presented.error.code === "Canceled") return { status: "canceled" };
       return { status: "failed", message: presented.error.message || "Payment failed" };
     }
+    // SDK success is provisional — caller must verify backend paymentStatus.
     return { status: "completed" };
   } catch {
     return null;
@@ -90,6 +94,7 @@ export async function presentRestaurantPayment(input: {
   }
 
   // Hosted fallback: same PaymentIntent reconciled by Stripe webhooks.
+  // Never treat browser dismiss as paid — return unavailable so UI stays pending.
   const base = (process.env.EXPO_PUBLIC_WEB_ORIGIN || "https://flexamarket.com").replace(/\/$/, "");
   const url = `${base}/restaurant/my-orders?payOrder=${input.orderId}`;
   try {
@@ -100,8 +105,10 @@ export async function presentRestaurantPayment(input: {
     if (result.type === "cancel" || result.type === "dismiss") {
       return { status: "canceled" };
     }
-    // User may have completed payment in browser; caller should refresh order status.
-    return { status: "completed" };
+    return {
+      status: "unavailable",
+      message: "Complete payment in the browser. Status will update when confirmed.",
+    };
   } catch (e: any) {
     return {
       status: "failed",

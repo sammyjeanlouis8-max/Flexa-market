@@ -2,24 +2,40 @@
 
 export const WHOLESALE_UI = {
   headerHeight: 56,
-  searchHeight: 44,
+  searchHeight: 46,
+
   horizontalPadding: 12,
   sectionSpacing: 16,
-  cardGap: 10,
-  cardRadius: 12,
-  imageAspectRatio: 4 / 3,
+
+  cardGap: 12,
+  cardRadius: 14,
+
+  imageAspectRatio: 1,
+
   actionIconSize: 21,
-  actionButtonSize: 46,
+  actionButtonSize: 44,
   touchTargetMin: 44,
+
   titleFontSize: 14,
   priceFontSize: 18,
-  metadataFontSize: 12,
-  sectionTitleFontSize: 17,
-  supplierLogoSize: 44,
+  metadataFontSize: 13,
+
+  sectionTitleFontSize: 19,
+
+  supplierLogoSize: 40,
   supplierPreviewMaxWidth: 160,
   supplierPreviewMaxHeight: 120,
-  bottomNavigationHeight: 58,
+
+  bottomNavigationHeight: 64,
 } as const;
+
+export function wholesaleHomeColumns(width: number): number {
+  if (width >= 1200) return 5;
+  if (width >= 1024) return 4;
+  if (width >= 768) return 3;
+  if (width < 320) return 1;
+  return 2;
+}
 
 export function getWholesaleCardWidth(
   screenWidth: number,
@@ -27,17 +43,13 @@ export function getWholesaleCardWidth(
   horizontalPadding = WHOLESALE_UI.horizontalPadding,
   gap = WHOLESALE_UI.cardGap,
 ): number {
-  const cols = Math.max(1, columns);
-  return Math.floor(
-    (screenWidth - horizontalPadding * 2 - gap * (cols - 1)) / cols,
-  );
+  const safeColumns = Math.max(1, columns);
+  const availableWidth =
+    screenWidth - horizontalPadding * 2 - gap * (safeColumns - 1);
+  return Math.max(1, Math.floor(availableWidth / safeColumns));
 }
 
-export function wholesaleHomeColumns(width: number): number {
-  return width >= 768 ? 3 : 2;
-}
-
-/** Display-only minimum order value from stored unit price and MOQ. */
+/** Display-only minimum order value from effective unit price and MOQ. */
 export function wholesaleMinimumOrderValue(
   unitPrice: number,
   minOrderQty: number,

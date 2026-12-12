@@ -1,5 +1,5 @@
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Pressable,
@@ -29,8 +29,11 @@ export default function WholesaleSearchScreen() {
   const { country: marketCountry } = useMarketplace();
   const browse = resolveStaffBrowseCountry({ user, marketCountry });
   const router = useRouter();
-  const [q, setQ] = useState("");
-  const [category, setCategory] = useState("");
+  const params = useLocalSearchParams<{ q?: string; category?: string }>();
+  const initialQ = typeof params.q === "string" ? params.q : "";
+  const initialCategory = typeof params.category === "string" ? params.category : "";
+  const [q, setQ] = useState(initialQ);
+  const [category, setCategory] = useState(initialCategory);
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [maxMoq, setMaxMoq] = useState("");
@@ -41,9 +44,10 @@ export default function WholesaleSearchScreen() {
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [offset, setOffset] = useState(0);
-  const [searched, setSearched] = useState(false);
+  const [searched, setSearched] = useState(Boolean(initialQ.trim() || initialCategory.trim()));
   const [revision, setRevision] = useState(0);
   const active = useRef<AbortController | null>(null);
+  const bootstrapped = useRef(false);
   const country = browse.allCountries
     ? undefined
     : (browse.country || user?.country || marketCountry || "Haiti");
@@ -143,6 +147,14 @@ export default function WholesaleSearchScreen() {
     setSearched(true);
     setRevision((value) => value + 1);
   };
+
+  useEffect(() => {
+    if (bootstrapped.current) return;
+    if (!initialQ.trim() && !initialCategory.trim()) return;
+    bootstrapped.current = true;
+    setSearched(true);
+    setRevision((value) => value + 1);
+  }, [initialQ, initialCategory]);
 
   useEffect(() => {
     if (!searched) return;

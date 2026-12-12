@@ -40,9 +40,10 @@ test("wholesale search uses server filters and stable offset pagination", () => 
   assert.match(api, /qs\.set\("inStockOnly", "1"\)/);
 });
 
-test("product card minimum order value uses MOQ tier price", () => {
+test("product card uses reachable tier pricing at MOQ", () => {
   const card = read("components/wholesale/WholesaleProductCard.tsx");
   assert.match(card, /priceForQty/);
+  assert.match(card, /reachableTierPrices/);
   assert.match(card, /effectiveUnitPrice/);
   assert.doesNotMatch(
     card,

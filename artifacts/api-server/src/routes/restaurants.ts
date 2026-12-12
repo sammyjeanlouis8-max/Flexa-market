@@ -2465,7 +2465,43 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
   if (idempotencyKey) {
     const [existing] = await db.select().from(restaurantOrdersTable)
       .where(eq(restaurantOrdersTable.idempotencyKey, idempotencyKey)).limit(1);
-    if (existing) { res.json({ order: existing, deduped: true }); return; }
+    if (existing) {
+      // Resume payment for the same pending order — do not create a duplicate charge.
+      const stillNeedsPay =
+        existing.customerId === req.userId
+        && (existing.paymentStatus === "requires_payment"
+          || existing.paymentStatus === "failed"
+          || existing.paymentStatus === "processing"
+          || existing.status === "pending_payment");
+      if (stillNeedsPay && Number(existing.totalMinor) > 0) {
+        const payment = await createRestaurantPaymentIntent({
+          orderId: existing.id,
+          totalMinor: existing.totalMinor,
+          currency: existing.currency || "USD",
+          customerId: req.userId!,
+          restaurantId: id,
+          idempotencyKey,
+        });
+        const [fresh] = await db.select().from(restaurantOrdersTable)
+          .where(eq(restaurantOrdersTable.id, existing.id)).limit(1);
+        res.json({
+          order: fresh ?? existing,
+          deduped: true,
+          payment: {
+            platformCommission: 0,
+            platformCommissionMinor: 0,
+            clientSecret: payment.clientSecret,
+            paymentIntentId: payment.paymentIntentId,
+            confirmationPinIssued: true,
+            message: RESTAURANT_FULFILLMENT_DISCLAIMER,
+            driverPolicy: RESTAURANT_DRIVER_POLICY,
+          },
+        });
+        return;
+      }
+      res.json({ order: existing, deduped: true });
+      return;
+    }
   }
 
   const [delivery] = await db.select().from(restaurantDeliverySettingsTable)

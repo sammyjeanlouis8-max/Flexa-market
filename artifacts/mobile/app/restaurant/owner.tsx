@@ -380,11 +380,18 @@ export default function RestaurantOwnerScreen() {
             ))}
           </View>
         ) : !active ? (
-          <View style={styles.card}>
+          <View style={styles.card} testID="restaurant-owner-empty">
             <Text style={styles.title}>{t("restaurant_myRestaurant") || "My restaurant"}</Text>
             <Text style={styles.muted}>{t("restaurant_emptyTitle")}</Text>
-            <Pressable style={styles.btn} onPress={() => router.push("/restaurant/add" as any)}>
-              <Text style={styles.btnText}>{t("restaurant_addRestaurant")}</Text>
+            <Pressable
+              style={styles.btn}
+              onPress={() => router.push("/restaurant/add" as any)}
+              testID="restaurant-owner-add-restaurant"
+              accessibilityLabel={t("restaurant_addRestaurant") || "Add Restaurant"}
+            >
+              <Text style={styles.btnText}>
+                {t("restaurant_addRestaurant") || "+ Ajouter un restaurant"}
+              </Text>
             </Pressable>
           </View>
         ) : (

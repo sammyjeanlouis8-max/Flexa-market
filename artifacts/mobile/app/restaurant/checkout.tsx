@@ -1,28 +1,56 @@
-import { useRouter } from "expo-router";
-import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  AppState,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
+  fetchMyRestaurantOrder,
   fetchRestaurant,
   formatMoney,
+  isRestaurantOrderPaid,
   placeRestaurantOrder,
   type Restaurant,
 } from "@/lib/restaurantApi";
 import {
   cartTotals,
+  clearPendingCheckout,
   clearRestaurantCart,
+  getPendingCheckout,
   getRestaurantCart,
+  orderableLines,
+  savePendingCheckout,
   setCartMeta,
   type RestaurantCartState,
 } from "@/lib/restaurantCart";
 import { presentRestaurantPayment } from "@/lib/restaurantStripePay";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
 
+type CheckoutStatus =
+  | "idle"
+  | "loading"
+  | "submitting"
+  | "payment_pending"
+  | "payment_failed"
+  | "payment_canceled"
+  | "confirmed"
+  | "error";
+
 function newKey() {
   return `rest-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function isPaidStatus(order: { paymentStatus?: string; status?: string } | null): boolean {
+  return isRestaurantOrderPaid(order);
 }
 
 export default function RestaurantCheckoutScreen() {
@@ -32,63 +60,226 @@ export default function RestaurantCheckoutScreen() {
   const browseCountry = user?.country || marketCountry || "";
   const router = useRouter();
   const idem = useRef(newKey());
+  const submittingRef = useRef(false);
   const [cart, setCart] = useState<RestaurantCartState | null>(null);
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
+  const [restaurantLoading, setRestaurantLoading] = useState(true);
+  const [restaurantError, setRestaurantError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const [checkoutStatus, setCheckoutStatus] = useState<CheckoutStatus>("idle");
+  const [pendingOrderId, setPendingOrderId] = useState<number | null>(null);
+  const [confirmedLabel, setConfirmedLabel] = useState<string | null>(null);
 
-  useEffect(() => {
-    void (async () => {
+  const loadRestaurantAndCart = useCallback(async () => {
+    setCheckoutStatus((s) => (s === "confirmed" ? s : "loading"));
+    setRestaurantLoading(true);
+    setRestaurantError(null);
+    try {
       const c = await getRestaurantCart();
       setCart(c);
-      if (c) {
-        try {
-          setRestaurant(await fetchRestaurant(c.restaurantId, { token, country: browseCountry }));
-        } catch {
-          setRestaurant(null);
-        }
+      const pending = await getPendingCheckout();
+      if (pending?.orderId) {
+        setPendingOrderId(pending.orderId);
+        if (pending.idempotencyKey) idem.current = pending.idempotencyKey;
       }
-    })();
-  }, [token]);
+      if (!c) {
+        setRestaurant(null);
+        return;
+      }
+      const r = await fetchRestaurant(c.restaurantId, { token, country: browseCountry });
+      setRestaurant(r);
+    } catch (e: any) {
+      setRestaurant(null);
+      setRestaurantError(e?.message || t("restaurant_loadError") || "Unable to load restaurant");
+    } finally {
+      setRestaurantLoading(false);
+      setCheckoutStatus((s) => (s === "loading" ? "idle" : s));
+    }
+  }, [token, browseCountry, t]);
 
-  const totals = cartTotals(cart, restaurant?.deliveryFee || 0);
-  const canDelivery =
-    (restaurant?.fulfillment === "delivery" || restaurant?.fulfillment === "both")
-    && restaurant?.deliveryAvailable !== false
-    && !restaurant?.deliverySuspended;
-  const canPickup =
-    restaurant?.fulfillment === "pickup"
-    || restaurant?.fulfillment === "both"
-    || !restaurant?.fulfillment
-    || restaurant?.pickupAvailable !== false;
+  useEffect(() => {
+    void loadRestaurantAndCart();
+  }, [loadRestaurantAndCart]);
+
+  const verifyPendingPayment = useCallback(async (orderId: number) => {
+    if (!token || !orderId) return;
+    try {
+      const order = await fetchMyRestaurantOrder(orderId, { token });
+      if (isPaidStatus(order)) {
+        await clearRestaurantCart();
+        await clearPendingCheckout();
+        setCart(null);
+        setPendingOrderId(orderId);
+        setCheckoutStatus("confirmed");
+        setConfirmedLabel(
+          `#${orderId} · ${t("restaurant_orderPlaced") || "Order placed"}`,
+        );
+        setError(null);
+        return;
+      }
+      const pay = String(order?.paymentStatus || "").toLowerCase();
+      if (pay === "failed") {
+        setCheckoutStatus("payment_failed");
+        setError(t("restaurant_paymentFailed") || "Payment failed. Please try again.");
+      } else if (pay === "canceled" || pay === "expired") {
+        setCheckoutStatus("payment_canceled");
+        setError(
+          t("restaurant_paymentCanceled")
+            || "Paiement annulé. Votre commande reste en attente de paiement.",
+        );
+      }
+    } catch {
+      /* keep current status */
+    }
+  }, [token, t]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (pendingOrderId && checkoutStatus === "payment_pending") {
+        void verifyPendingPayment(pendingOrderId);
+      }
+    }, [pendingOrderId, checkoutStatus, verifyPendingPayment]),
+  );
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active" && pendingOrderId && checkoutStatus === "payment_pending") {
+        void verifyPendingPayment(pendingOrderId);
+      }
+    });
+    return () => sub.remove();
+  }, [pendingOrderId, checkoutStatus, verifyPendingPayment]);
+
+  const canPickup = Boolean(
+    restaurant
+    && (restaurant.fulfillment === "pickup" || restaurant.fulfillment === "both")
+    && restaurant.pickupAvailable !== false
+    && !restaurant.temporarilyClosed,
+  );
+
+  const canDelivery = Boolean(
+    restaurant
+    && (restaurant.fulfillment === "delivery" || restaurant.fulfillment === "both")
+    && restaurant.deliveryAvailable !== false
+    && !restaurant.deliverySuspended
+    && !restaurant.temporarilyClosed,
+  );
+
+  const orderLines = useMemo(() => orderableLines(cart), [cart]);
+
+  const rawDeliveryFee = restaurant?.deliveryFee;
+  const deliveryFee =
+    cart?.fulfillment === "delivery"
+      ? rawDeliveryFee != null
+        ? Number(rawDeliveryFee)
+        : null
+      : 0;
+
+  const validDeliveryFee =
+    deliveryFee !== null
+    && Number.isFinite(deliveryFee)
+    && deliveryFee >= 0;
+
+  const totals =
+    cart && restaurant && validDeliveryFee
+      ? cartTotals(cart, deliveryFee as number)
+      : null;
+
+  const selectedFulfillmentAvailable =
+    cart?.fulfillment === "delivery"
+      ? canDelivery
+      : cart?.fulfillment === "pickup"
+        ? canPickup
+        : false;
+
+  const hasValidAddress =
+    cart?.fulfillment !== "delivery" || Boolean(cart?.deliveryAddress?.trim());
+
+  const restaurantAcceptsOrders =
+    Boolean(restaurant)
+    && String(restaurant?.status || "").toLowerCase() === "published"
+    && !restaurant?.temporarilyClosed;
+
+  const canSubmit = Boolean(
+    user
+    && token
+    && restaurant
+    && !restaurantLoading
+    && !restaurantError
+    && !submitting
+    && checkoutStatus !== "submitting"
+    && checkoutStatus !== "confirmed"
+    && orderLines.length > 0
+    && selectedFulfillmentAvailable
+    && hasValidAddress
+    && validDeliveryFee
+    && totals
+    && restaurantAcceptsOrders,
+  );
 
   async function updateFulfillment(f: "pickup" | "delivery") {
+    if (f === "pickup" && !canPickup) {
+      setError(t("restaurant_pickupUnavailable") || "Le retrait est indisponible.");
+      return;
+    }
+    if (f === "delivery" && !canDelivery) {
+      setError(t("restaurant_deliveryUnavailable") || "La livraison est indisponible.");
+      return;
+    }
     const next = await setCartMeta({ fulfillment: f });
     setCart(next);
+    setError(null);
   }
 
   async function submit() {
+    if (submittingRef.current) return;
     if (!user || !token) {
+      setCheckoutStatus("error");
       setError(t("common_loginRequired") || "Sign in required");
       return;
     }
-    if (!cart?.lines.length) return;
+    if (!canSubmit || !cart || !restaurant || !totals) {
+      if (cart?.fulfillment === "pickup" && !canPickup) {
+        setError(t("restaurant_pickupUnavailable") || "Le retrait est indisponible.");
+      } else if (cart?.fulfillment === "delivery" && !canDelivery) {
+        setError(t("restaurant_deliveryUnavailable") || "La livraison est indisponible.");
+      } else if (cart?.fulfillment === "delivery" && !validDeliveryFee) {
+        setError(
+          t("restaurant_deliveryFeeUnknown")
+            || "Impossible de calculer les frais de livraison.",
+        );
+      } else if (!hasValidAddress) {
+        setError(t("restaurant_deliveryAddressRequired") || "Delivery address required");
+      }
+      return;
+    }
+
+    if (cart.fulfillment === "pickup" && !canPickup) {
+      setError(t("restaurant_pickupUnavailable") || "Le retrait est indisponible.");
+      return;
+    }
+    if (cart.fulfillment === "delivery" && !canDelivery) {
+      setError(t("restaurant_deliveryUnavailable") || "La livraison est indisponible.");
+      return;
+    }
+
+    submittingRef.current = true;
     setSubmitting(true);
+    setCheckoutStatus("submitting");
     setError(null);
+
     try {
       const result = await placeRestaurantOrder(
         cart.restaurantId,
         {
           fulfillment: cart.fulfillment,
-          items: cart.lines
-            .filter((l) => l.mode === "order")
-            .map((l) => ({
-              dailyMenuItemId: l.dailyMenuItemId,
-              quantity: l.quantity,
-              notes: l.notes,
-              optionIds: l.optionIds,
-            })),
+          items: orderLines.map((l) => ({
+            dailyMenuItemId: l.dailyMenuItemId,
+            quantity: l.quantity,
+            notes: l.notes,
+            optionIds: l.optionIds,
+          })),
           specialInstructions: cart.specialInstructions,
           deliveryAddress: cart.fulfillment === "delivery" ? cart.deliveryAddress : undefined,
           idempotencyKey: idem.current,
@@ -96,94 +287,187 @@ export default function RestaurantCheckoutScreen() {
         { token },
       );
 
-      const clientSecret = result.payment?.clientSecret;
-      if (clientSecret) {
-        const payResult = await presentRestaurantPayment({
-          clientSecret,
-          orderId: result.order.id,
-          token,
-          country: user?.country,
-          merchantDisplayName: restaurant?.name || "Flexa Restaurant",
-        });
-        if (payResult.status === "canceled") {
-          setError(t("restaurant_paymentCanceled") || "Payment canceled. Your order is pending payment.");
-          setDone(`#${result.order.id}`);
+      setPendingOrderId(result.order.id);
+      await savePendingCheckout({
+        orderId: result.order.id,
+        restaurantId: cart.restaurantId,
+        idempotencyKey: idem.current,
+        clientSecret: result.payment?.clientSecret ?? null,
+        updatedAt: new Date().toISOString(),
+      });
+
+      // Pay-later / cash / zero-total — trust backend order status only.
+      if (!result.payment?.clientSecret) {
+        if (isPaidStatus(result.order) || String(result.order.status) !== "pending_payment") {
+          await clearRestaurantCart();
+          await clearPendingCheckout();
+          setCart(null);
+          setCheckoutStatus("confirmed");
+          setConfirmedLabel(
+            `#${result.order.id} · ${t("restaurant_orderPlaced") || "Order placed"}`,
+          );
           return;
         }
-        if (payResult.status === "failed") {
-          setError(payResult.message || "Payment failed");
-          setDone(`#${result.order.id}`);
-          return;
-        }
-        // completed or unavailable (hosted fallback opened) — clear local cart
-        await clearRestaurantCart();
-        setCart(null);
-        setDone(
-          payResult.status === "completed"
-            ? `#${result.order.id} · ${t("restaurant_orderPlaced") || "Order placed"}`
-            : `#${result.order.id} · ${t("restaurant_completePayment") || "Complete payment to confirm."}`,
+        setCheckoutStatus("payment_pending");
+        setError(
+          t("restaurant_completePayment")
+            || "Complete payment to confirm your order.",
         );
         return;
       }
 
-      await clearRestaurantCart();
-      setCart(null);
-      setDone(`#${result.order.id} · ${t("restaurant_orderPlaced") || "Order placed"}`);
-    } catch (e: any) {
-      setError(e?.message || "Checkout failed");
+      const payResult = await presentRestaurantPayment({
+        clientSecret: result.payment.clientSecret,
+        orderId: result.order.id,
+        token,
+        country: user?.country,
+        merchantDisplayName: restaurant?.name || "Flexa Restaurant",
+      });
+
+      if (payResult.status === "canceled") {
+        setCheckoutStatus("payment_canceled");
+        setPendingOrderId(result.order.id);
+        setError(
+          t("restaurant_paymentCanceled")
+            || "Paiement annulé. Votre commande reste en attente de paiement.",
+        );
+        return;
+      }
+
+      if (payResult.status === "failed") {
+        setCheckoutStatus("payment_failed");
+        setPendingOrderId(result.order.id);
+        setError(
+          payResult.message
+            || t("restaurant_paymentFailed")
+            || "Le paiement a échoué. Veuillez réessayer.",
+        );
+        return;
+      }
+
+      if (payResult.status === "unavailable") {
+        setCheckoutStatus("payment_pending");
+        setPendingOrderId(result.order.id);
+        setError(
+          payResult.message
+            || t("restaurant_paymentPending")
+            || "Paiement en cours. Nous confirmerons dès réception.",
+        );
+        return;
+      }
+
+      // SDK "completed" — still verify authoritative backend status.
+      const verified = await fetchMyRestaurantOrder(result.order.id, { token });
+      if (isPaidStatus(verified)) {
+        await clearRestaurantCart();
+        await clearPendingCheckout();
+        setCart(null);
+        setCheckoutStatus("confirmed");
+        setConfirmedLabel(
+          `#${result.order.id} · ${t("restaurant_orderPlaced") || "Order placed"}`,
+        );
+        setError(null);
+        return;
+      }
+
+      setCheckoutStatus("payment_pending");
+      setPendingOrderId(result.order.id);
+      setError(
+        t("restaurant_paymentPending")
+          || "Paiement en cours. Nous confirmerons dès réception.",
+      );
+    } catch (e: unknown) {
+      setCheckoutStatus("error");
+      setError(e instanceof Error ? e.message : "Une erreur est survenue.");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
 
-  if (done) {
+  if (checkoutStatus === "confirmed") {
     return (
-      <RestaurantShell title={t("restaurant_checkout") || "Checkout"}>
-        <Text style={styles.doneTitle}>{t("restaurant_orderPlaced") || "Request sent"}</Text>
-        <Text style={styles.muted}>{done}</Text>
+      <RestaurantShell title={t("restaurant_checkout") || "Checkout"} showHeaderAdd={false}>
+        <Text style={styles.doneTitle} testID="restaurant-checkout-confirmed">
+          {t("restaurant_orderPlaced") || "Request sent"}
+        </Text>
+        <Text style={styles.muted}>{confirmedLabel}</Text>
         <Text style={styles.note}>{t("restaurant_deliveryManagedByBusiness")}</Text>
-        <Pressable testID="auto-checkout-2614b014" style={styles.btn} onPress={() => router.replace("/restaurant/my-orders" as any)}>
+        <Pressable
+          testID="auto-checkout-2614b014"
+          style={styles.btn}
+          onPress={() => router.replace("/restaurant/my-orders" as any)}
+        >
           <Text style={styles.btnText}>{t("restaurant_myOrdersTitle")}</Text>
         </Pressable>
       </RestaurantShell>
     );
   }
 
-  if (!cart?.lines.length) {
+  if (restaurantLoading && !cart) {
     return (
-      <RestaurantShell title={t("restaurant_checkout") || "Checkout"}>
+      <RestaurantShell title={t("restaurant_checkout") || "Checkout"} showHeaderAdd={false}>
+        <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} testID="restaurant-checkout-loading" />
+      </RestaurantShell>
+    );
+  }
+
+  if (!cart?.lines.length && !pendingOrderId) {
+    return (
+      <RestaurantShell title={t("restaurant_checkout") || "Checkout"} showHeaderAdd={false}>
         <Text style={styles.muted}>{t("restaurant_cartEmpty") || "Cart empty"}</Text>
       </RestaurantShell>
     );
   }
 
   return (
-    <RestaurantShell title={t("restaurant_placeOrderTitle") || "Place order"} subtitle={cart.restaurantName}>
+    <RestaurantShell
+      title={t("restaurant_placeOrderTitle") || "Place order"}
+      subtitle={cart?.restaurantName || restaurant?.name}
+      showHeaderAdd={false}
+    >
       <Text style={styles.note}>{t("restaurant_deliveryManagedByBusiness")}</Text>
       <Text style={styles.note}>{t("restaurant_driverPolicyNote")}</Text>
 
+      {restaurantError ? (
+        <View style={styles.bannerErr} testID="restaurant-checkout-restaurant-error">
+          <Text style={styles.err}>{restaurantError}</Text>
+          <Pressable style={styles.retry} onPress={() => void loadRestaurantAndCart()}>
+            <Text style={styles.retryText}>{t("common_retry") || "Retry"}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {restaurant?.temporarilyClosed ? (
+        <Text style={styles.err} testID="restaurant-checkout-closed">
+          {t("restaurant_temporarilyClosed") || "This restaurant is temporarily closed."}
+        </Text>
+      ) : null}
+
       <View style={styles.row}>
-        <Pressable testID="auto-checkout-fcda551b"
+        <Pressable
+          testID="auto-checkout-fcda551b"
           disabled={!canPickup}
-          style={[styles.ful, cart.fulfillment === "pickup" && styles.fulOn, !canPickup && styles.disabled]}
+          style={[styles.ful, cart?.fulfillment === "pickup" && styles.fulOn, !canPickup && styles.disabled]}
           onPress={() => void updateFulfillment("pickup")}
         >
-          <Text style={[styles.fulText, cart.fulfillment === "pickup" && styles.fulTextOn]}>
+          <Text style={[styles.fulText, cart?.fulfillment === "pickup" && styles.fulTextOn]}>
             {t("restaurant_pickup") || "Pickup"}
           </Text>
         </Pressable>
-        <Pressable testID="auto-checkout-cc5d3a14"
+        <Pressable
+          testID="auto-checkout-cc5d3a14"
           disabled={!canDelivery}
-          style={[styles.ful, cart.fulfillment === "delivery" && styles.fulOn, !canDelivery && styles.disabled]}
+          style={[styles.ful, cart?.fulfillment === "delivery" && styles.fulOn, !canDelivery && styles.disabled]}
           onPress={() => void updateFulfillment("delivery")}
         >
-          <Text style={[styles.fulText, cart.fulfillment === "delivery" && styles.fulTextOn]}>
+          <Text style={[styles.fulText, cart?.fulfillment === "delivery" && styles.fulTextOn]}>
             {t("restaurant_delivery") || "Delivery"}
           </Text>
         </Pressable>
       </View>
 
-      {cart.fulfillment === "delivery" && (
+      {cart?.fulfillment === "delivery" && (
         <TextInput
           value={cart.deliveryAddress}
           onChangeText={(v) => {
@@ -192,11 +476,12 @@ export default function RestaurantCheckoutScreen() {
           placeholder={t("restaurant_deliveryAddress") || "Delivery address"}
           placeholderTextColor={T.muted}
           style={styles.input}
+          testID="restaurant-checkout-address"
         />
       )}
 
       <TextInput
-        value={cart.specialInstructions}
+        value={cart?.specialInstructions || ""}
         onChangeText={(v) => {
           void setCartMeta({ specialInstructions: v }).then(setCart);
         }}
@@ -206,23 +491,70 @@ export default function RestaurantCheckoutScreen() {
         multiline
       />
 
-      <Text style={styles.total}>
-        {t("restaurant_total") || "Total"}: {formatMoney(totals.total, totals.currency)}
-      </Text>
-      <Text style={styles.muted}>{t("restaurant_commissionZero") || "Flexa commission: $0.00"}</Text>
+      {cart?.fulfillment === "delivery" && !validDeliveryFee ? (
+        <View style={styles.bannerErr} testID="restaurant-checkout-fee-error">
+          <Text style={styles.err}>
+            {t("restaurant_deliveryFeeUnknown")
+              || "Impossible de calculer les frais de livraison."}
+          </Text>
+          <Pressable style={styles.retry} onPress={() => void loadRestaurantAndCart()}>
+            <Text style={styles.retryText}>{t("common_retry") || "Retry"}</Text>
+          </Pressable>
+        </View>
+      ) : totals ? (
+        <>
+          <Text style={styles.total} testID="restaurant-checkout-total">
+            {t("restaurant_total") || "Total"}: {formatMoney(totals.total, totals.currency)}
+          </Text>
+          {cart?.fulfillment === "delivery" ? (
+            <Text style={styles.muted}>
+              {t("restaurant_deliveryFee") || "Delivery"}:{" "}
+              {formatMoney(totals.deliveryFee, totals.currency)}
+            </Text>
+          ) : null}
+          <Text style={styles.muted}>{t("restaurant_commissionZero") || "Flexa commission: $0.00"}</Text>
+        </>
+      ) : null}
 
-      {error ? <Text style={styles.err}>{error}</Text> : null}
+      {error ? (
+        <Text
+          style={styles.err}
+          testID={
+            checkoutStatus === "payment_canceled"
+              ? "restaurant-checkout-payment-canceled"
+              : checkoutStatus === "payment_failed"
+                ? "restaurant-checkout-payment-failed"
+                : checkoutStatus === "payment_pending"
+                  ? "restaurant-checkout-payment-pending"
+                  : "restaurant-checkout-error"
+          }
+        >
+          {error}
+        </Text>
+      ) : null}
 
-      <Pressable testID="auto-checkout-acaf6e62"
-        style={[styles.btn, submitting && styles.disabled]}
-        disabled={submitting || (cart.fulfillment === "delivery" && !cart.deliveryAddress.trim())}
+      {pendingOrderId && (checkoutStatus === "payment_canceled" || checkoutStatus === "payment_failed" || checkoutStatus === "payment_pending") ? (
+        <Text style={styles.muted} testID="restaurant-checkout-pending-order">
+          {t("restaurant_pendingOrder") || "Pending order"} #{pendingOrderId}
+        </Text>
+      ) : null}
+
+      <Pressable
+        testID="auto-checkout-acaf6e62"
+        accessibilityRole="button"
+        style={[styles.btn, !canSubmit && styles.disabled]}
+        disabled={!canSubmit}
         onPress={() => void submit()}
       >
         {submitting ? (
           <ActivityIndicator color={T.white} />
         ) : (
           <Text style={styles.btnText}>
-            {t("restaurant_placeOrder") || "Place order"} — {formatMoney(totals.total, totals.currency)}
+            {pendingOrderId
+              && (checkoutStatus === "payment_canceled" || checkoutStatus === "payment_failed")
+              ? (t("restaurant_retryPayment") || "Retry payment")
+              : (t("restaurant_placeOrder") || "Confirmer la commande")}
+            {totals ? ` — ${formatMoney(totals.total, totals.currency)}` : ""}
           </Text>
         )}
       </Pressable>
@@ -242,7 +574,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     alignItems: "center",
   },
-  fulOn: { backgroundColor: "rgba(26,107,71,0.12)", borderColor: T.accent },
+  fulOn: { backgroundColor: "rgba(0,88,59,0.12)", borderColor: T.accent },
   fulText: { fontWeight: "800", color: T.ink },
   fulTextOn: { color: T.accent },
   input: {
@@ -262,9 +594,28 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     paddingVertical: 14,
     alignItems: "center",
+    minHeight: 48,
+    justifyContent: "center",
   },
   btnText: { color: T.white, fontWeight: "900" },
   disabled: { opacity: 0.45 },
-  err: { color: "#b91c1c", marginTop: 8 },
+  err: { color: "#b91c1c", marginTop: 8, fontWeight: "700" },
+  bannerErr: {
+    backgroundColor: "#FEF2F2",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
+    gap: 8,
+  },
+  retry: {
+    alignSelf: "flex-start",
+    backgroundColor: T.white,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  retryText: { fontWeight: "800", color: T.accent },
   doneTitle: { fontSize: 18, fontWeight: "900", color: T.ink, marginBottom: 8 },
 });

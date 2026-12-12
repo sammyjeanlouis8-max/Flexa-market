@@ -8,12 +8,27 @@ const root = path.join(__dirname, "..");
 test("digital home uses Fiverr-style explore groups + trend carousel with Flexa theme", () => {
   const home = fs.readFileSync(path.join(root, "app/services/digital/index.tsx"), "utf8");
   const groups = fs.readFileSync(path.join(root, "lib/servicesDigitalHomeGroups.ts"), "utf8");
+  const explore = fs.readFileSync(
+    path.join(root, "components/services/DigitalExploreSections.tsx"),
+    "utf8",
+  );
   assert.match(home, /digital-fiverr-home/);
-  assert.match(home, /DIGITAL_EXPLORE_GROUPS/);
+  assert.match(home, /DigitalExploreSections/);
   assert.match(home, /GigCarouselCard|digital-trend-/);
   assert.match(home, /servicesTheme/);
   assert.match(groups, /Build a brand identity|Créer|brand/);
-  assert.doesNotMatch(home, /#000000|#000\b/);
+  assert.match(groups, /DIGITAL_EXPLORE_TILE_FOOTER/);
+  assert.match(explore, /DIGITAL_EXPLORE_GROUPS/);
+  assert.match(explore, /LinearGradient/);
+  // Explore canvas may be near-black (Fiverr Accueil parity); Flexa green stays in ServicesShell.
+  assert.doesNotMatch(home, /backgroundColor:\s*["']#000000["']/);
+});
+
+test("Services hub digital Accueil embeds Fiverr explore sections", () => {
+  const hub = fs.readFileSync(path.join(root, "app/services/index.tsx"), "utf8");
+  assert.match(hub, /DigitalExploreSections/);
+  assert.match(hub, /services-hub-digital-explore/);
+  assert.match(hub, /mode === "digital"/);
 });
 
 test("digital PDP has selectable packages, Order now, and Chat FAB", () => {

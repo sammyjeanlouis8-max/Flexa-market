@@ -20,7 +20,9 @@ import {
   fetchBeautyAvailability,
   fetchBeautyBusiness,
   fetchBeautyService,
+  formatBeautyDateTime,
   formatBeautyMoney,
+  formatBeautyTime,
   payBeautyAppointment,
   startBeautyConversation,
   type BeautyBusiness,
@@ -76,6 +78,10 @@ export default function BeautyBookScreen() {
   const businessId = Number(params.businessId);
   const initialServiceId = Number(params.serviceId) || 0;
   const idemRef = useRef(`mobile-${businessId}-${Date.now()}`);
+  const slotRequestVersion = useRef(0);
+  const staffRequestVersion = useRef(0);
+
+  type StaffLoadStatus = "idle" | "loading" | "ready" | "error";
 
   const [biz, setBiz] = useState<BeautyBusiness | null>(null);
   const [serviceId, setServiceId] = useState(initialServiceId);
@@ -99,6 +105,10 @@ export default function BeautyBookScreen() {
   const [msg, setMsg] = useState<string | null>(null);
   const [pendingPayApptId, setPendingPayApptId] = useState<number | null>(null);
   const [servicePros, setServicePros] = useState<BeautyProfessional[] | null>(null);
+  const [staffStatus, setStaffStatus] = useState<StaffLoadStatus>("idle");
+  const [paymentState, setPaymentState] = useState<
+    "idle" | "creating" | "awaiting_payment" | "processing" | "pending_verification" | "deposit_paid" | "paid" | "failed" | "canceled"
+  >("idle");
 
   const services = biz?.services || [];
   const selectedService: BeautyService | undefined = useMemo(
@@ -131,46 +141,66 @@ export default function BeautyBookScreen() {
   useEffect(() => {
     if (!selectedService || !token) {
       setServicePros(null);
+      setStaffStatus("idle");
+      setProfessionalId(null);
       return;
     }
-    let cancelled = false;
-    void fetchBeautyService(selectedService.id, { token })
+    const version = ++staffRequestVersion.current;
+    setStaffStatus("loading");
+    setServicePros(null);
+    setProfessionalId(null);
+    setSlot(null);
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    void fetchBeautyService(selectedService.id, { token, signal: controller?.signal })
       .then((data) => {
-        if (cancelled) return;
-        const pros = data.professionals || [];
-        setServicePros(pros);
-        if (pros.length === 1) setProfessionalId(pros[0].id);
-        else if (
-          professionalId != null
-          && pros.length > 0
-          && !pros.some((p) => p.id === professionalId)
-        ) {
-          setProfessionalId(null);
-        }
+        if (version !== staffRequestVersion.current) return;
+        // Trust API professionals list only — never treat a failed/empty client
+        // cache as authorization for every business professional.
+        const next = Array.isArray(data.professionals) ? data.professionals : [];
+        setServicePros(next);
+        setStaffStatus("ready");
+        if (next.length === 1) setProfessionalId(next[0].id);
       })
       .catch(() => {
-        if (!cancelled) setServicePros(null);
+        if (version !== staffRequestVersion.current) return;
+        setServicePros([]);
+        setStaffStatus("error");
       });
     return () => {
-      cancelled = true;
+      staffRequestVersion.current += 1;
+      controller?.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedService?.id, token]);
 
   const staffForService = useMemo(() => {
-    if (servicePros != null && servicePros.length > 0) return servicePros;
-    return biz?.professionals || [];
-  }, [servicePros, biz?.professionals]);
+    if (!selectedService) return [];
+    if (staffStatus !== "ready") return [];
+    return servicePros ?? [];
+  }, [selectedService, servicePros, staffStatus]);
 
   const selectedPro = useMemo(
     () => staffForService.find((p) => p.id === professionalId) || null,
     [staffForService, professionalId],
   );
 
+  const salonTz = biz?.timezone || undefined;
+
   const loadSlots = useCallback(async () => {
-    if (!selectedService || !Number.isFinite(businessId)) return;
-    setSlotsLoading(true);
+    const version = ++slotRequestVersion.current;
     setSlot(null);
+    setSlots([]);
+    setError(null);
+    if (!selectedService || !Number.isFinite(businessId)) {
+      setSlotsLoading(false);
+      return;
+    }
+    if (staffStatus === "loading" || staffStatus === "idle") {
+      setSlotsLoading(false);
+      return;
+    }
+    setSlotsLoading(true);
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     try {
       const data = await fetchBeautyAvailability(
         {
@@ -180,21 +210,28 @@ export default function BeautyBookScreen() {
           professionalId,
           serviceLocation,
         },
-        { token },
+        { token, signal: controller?.signal },
       );
+      if (version !== slotRequestVersion.current) return;
       setSlots(data.slots || []);
     } catch (e: any) {
+      if (version !== slotRequestVersion.current) return;
+      if (e?.name === "AbortError") return;
       setSlots([]);
       setError(e?.message || t("beauty_loadError"));
     } finally {
-      setSlotsLoading(false);
+      if (version === slotRequestVersion.current) {
+        setSlotsLoading(false);
+      }
     }
-  }, [businessId, selectedService, date, professionalId, serviceLocation, token, t]);
+  }, [businessId, selectedService, date, professionalId, serviceLocation, token, t, staffStatus]);
 
   useEffect(() => {
-    if (!selectedService) return;
     void loadSlots();
-  }, [loadSlots, selectedService]);
+    return () => {
+      slotRequestVersion.current += 1;
+    };
+  }, [loadSlots]);
 
   const calendarCells = useMemo(() => {
     const { year, month } = calendarMonth;
@@ -288,14 +325,34 @@ export default function BeautyBookScreen() {
 
   async function submit() {
     if (!selectedService || !slot || !token) return;
+    if (slotsLoading || staffStatus === "loading") return;
+    if (!slots.includes(slot)) {
+      setError(
+        t("beauty_slotUnavailable")
+          || "Ce créneau n’est plus disponible. Veuillez choisir une autre heure.",
+      );
+      void loadSlots();
+      return;
+    }
     setSubmitting(true);
     setError(null);
     setMsg(null);
+    setPaymentState("creating");
     try {
       if (serviceLocation === "at_customer" && !address.trim()) {
         setError(t("beauty_addressRequired"));
+        setPaymentState("idle");
         return;
       }
+      const bookingKey = [
+        idemRef.current,
+        selectedService.id,
+        professionalId ?? "any",
+        serviceLocation,
+        slot,
+        paymentMode,
+        user?.id ?? "guest",
+      ].join("-");
       const result = await createBeautyAppointment(
         {
           businessId,
@@ -308,7 +365,7 @@ export default function BeautyBookScreen() {
           customerNotes: notes.trim() || undefined,
           customerAddress: address.trim() || undefined,
           paymentMode,
-          idempotencyKey: `${idemRef.current}-${selectedService.id}-${slot}-${paymentMode}`,
+          idempotencyKey: bookingKey.slice(0, 80),
         },
         { token },
       );
@@ -316,27 +373,31 @@ export default function BeautyBookScreen() {
       const appointmentId = result.appointment.id;
 
       if (paymentMode === "pay_at_location") {
+        setPaymentState("idle");
         setMsg(t("beauty_bookedSuccess"));
         setTimeout(() => router.replace("/beauty/my-appointments" as any), 600);
         return;
       }
 
       // Never claim success before payment confirmation.
+      setPaymentState("awaiting_payment");
       let clientSecret = result.payment?.clientSecret ?? null;
       if (!clientSecret) {
         const paid = await payBeautyAppointment(appointmentId, { token }, {
           mode: paymentMode,
-          idempotencyKey: `${idemRef.current}-pay`,
+          idempotencyKey: `${bookingKey}-pay`.slice(0, 80),
         });
         clientSecret = paid.payment?.clientSecret ?? null;
       }
 
       if (!clientSecret) {
         setPendingPayApptId(appointmentId);
+        setPaymentState("failed");
         setError(t("beauty_paymentUnavailable") || "Appointment held. Complete payment to confirm.");
         return;
       }
 
+      setPaymentState("processing");
       const payResult = await presentBeautyPayment({
         clientSecret,
         appointmentId,
@@ -347,24 +408,39 @@ export default function BeautyBookScreen() {
 
       if (payResult.status === "canceled") {
         setPendingPayApptId(appointmentId);
+        setPaymentState("canceled");
         setMsg(t("beauty_paymentCanceled") || "Payment canceled. Appointment is reserved briefly — retry payment.");
         return;
       }
       if (payResult.status === "failed" || payResult.status === "unavailable") {
         setPendingPayApptId(appointmentId);
+        setPaymentState("failed");
         setError(payResult.message);
         return;
       }
 
       const refreshed = await fetchBeautyAppointment(appointmentId, { token }).catch(() => null);
       if (refreshed && isPaidStatus(refreshed.paymentStatus)) {
+        setPaymentState(refreshed.paymentStatus === "deposit_paid" ? "deposit_paid" : "paid");
         setMsg(t("beauty_paymentSuccess") || "Payment confirmed. Appointment booked.");
       } else {
+        setPaymentState("pending_verification");
         setMsg(t("beauty_paymentPendingConfirm") || "Payment submitted. Final confirmation follows Stripe webhook.");
       }
       setTimeout(() => router.replace("/beauty/my-appointments" as any), 800);
     } catch (e: any) {
-      setError(e?.message || t("beauty_bookFailed"));
+      const code = String(e?.code || e?.message || "");
+      if (code === "SLOT_TAKEN" || code === "SLOT_UNAVAILABLE" || /créneau|slot/i.test(String(e?.message || ""))) {
+        setError(
+          t("beauty_slotUnavailable")
+            || "Ce créneau n’est plus disponible. Veuillez choisir une autre heure.",
+        );
+        setSlot(null);
+        void loadSlots();
+      } else {
+        setError(e?.message || t("beauty_bookFailed"));
+      }
+      setPaymentState("failed");
     } finally {
       setSubmitting(false);
     }
@@ -377,14 +453,8 @@ export default function BeautyBookScreen() {
 
   const slotLabel = useMemo(() => {
     if (!slot) return null;
-    return new Date(slot).toLocaleString(undefined, {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  }, [slot]);
+    return formatBeautyDateTime(slot, salonTz);
+  }, [slot, salonTz]);
 
   const bookingStep = useMemo(() => {
     if (pendingPayApptId) return 5;
@@ -464,12 +534,22 @@ export default function BeautyBookScreen() {
             </View>
             </View>
 
-            {staffForService.length > 0 ? (
-              <View style={styles.section}>
-                <View style={styles.sectionHead}>
-                  <Feather name="users" size={16} color={FOREST} />
-                  <Text style={styles.label}>{t("beauty_staff")}</Text>
-                </View>
+            <View style={styles.section}>
+              <View style={styles.sectionHead}>
+                <Feather name="users" size={16} color={FOREST} />
+                <Text style={styles.label}>{t("beauty_staff")}</Text>
+              </View>
+              {staffStatus === "loading" || staffStatus === "idle" ? (
+                <ActivityIndicator color={FOREST} />
+              ) : staffStatus === "error" ? (
+                <Text style={styles.err}>
+                  {t("beauty_staffLoadError") || "Could not load professionals for this service."}
+                </Text>
+              ) : staffForService.length === 0 ? (
+                <Text style={styles.muted}>
+                  {t("beauty_noProsForService") || "Aucun professionnel disponible pour ce service."}
+                </Text>
+              ) : (
                 <View style={styles.wrap}>
                   {staffForService.length > 1 ? (
                     <Pressable testID="auto-book-d91e92e8"
@@ -494,8 +574,8 @@ export default function BeautyBookScreen() {
                     );
                   })}
                 </View>
-              </View>
-            ) : null}
+              )}
+            </View>
 
             {biz.homeServiceAvailable ? (
               <View style={styles.section}>
@@ -596,7 +676,7 @@ export default function BeautyBookScreen() {
               <View style={styles.wrap}>
                 {slots.map((s) => {
                   const active = slot === s;
-                  const label = new Date(s).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+                  const label = formatBeautyTime(s, salonTz);
                   return (
                     <Pressable testID="auto-book-80943811"
                       key={s}
@@ -609,6 +689,12 @@ export default function BeautyBookScreen() {
                 })}
               </View>
             )}
+            {salonTz ? (
+              <Text style={styles.horizonNote}>
+                {t("beauty_salonLocalTime") || "Heure locale du salon"}
+                {` · ${salonTz}`}
+              </Text>
+            ) : null}
             </View>
 
             <View style={styles.section}>
@@ -724,11 +810,73 @@ export default function BeautyBookScreen() {
                   <Text style={styles.summaryStrong}>{selectedService.name}</Text>
                 </Text>
                 <Text style={styles.summaryLine}>
-                  {(t("beauty_price") || "Price") + ": "}
+                  {(t("beauty_salon") || t("beauty_business") || "Salon") + ": "}
+                  <Text style={styles.summaryStrong}>{biz?.name}</Text>
+                </Text>
+                <Text style={styles.summaryLine}>
+                  {(t("beauty_price") || "Prix du service") + ": "}
                   <Text style={styles.summaryStrong}>
                     {formatBeautyMoney(selectedService.price, selectedService.currency)}
                   </Text>
                 </Text>
+                {(() => {
+                  const travelMinor = serviceLocation === "at_customer"
+                    ? (selectedService.travelFeeMinor || 0)
+                    : 0;
+                  const totalMinor = selectedService.priceMinor + travelMinor;
+                  let quote: ReturnType<typeof estimateBeautyPayment> | null = null;
+                  try {
+                    quote = estimateBeautyPayment(selectedService.priceMinor, paymentMode);
+                  } catch {
+                    quote = null;
+                  }
+                  const depositMinor = paymentMode === "deposit"
+                    ? (selectedService.depositMinor && selectedService.depositMinor > 0
+                      ? selectedService.depositMinor
+                      : (quote?.onlinePaymentMinor ?? 0))
+                    : 0;
+                  const remaining = paymentMode === "deposit"
+                    ? Math.max(0, totalMinor - depositMinor)
+                    : paymentMode === "pay_at_location"
+                      ? totalMinor
+                      : 0;
+                  return (
+                    <>
+                      {travelMinor > 0 ? (
+                        <Text style={styles.summaryLine}>
+                          {(t("beauty_travelFee") || "Frais de déplacement") + ": "}
+                          <Text style={styles.summaryStrong}>
+                            {formatBeautyMoney(travelMinor / 100, selectedService.currency)}
+                          </Text>
+                        </Text>
+                      ) : null}
+                      {paymentMode === "deposit" ? (
+                        <>
+                          <Text style={styles.summaryLine}>
+                            {(t("beauty_deposit") || "Acompte") + ": "}
+                            <Text style={styles.summaryStrong}>
+                              {formatBeautyMoney(depositMinor / 100, selectedService.currency)}
+                            </Text>
+                          </Text>
+                          <Text style={styles.summaryLine}>
+                            {(t("beauty_remainingBalance") || "Reste à payer") + ": "}
+                            <Text style={styles.summaryStrong}>
+                              {formatBeautyMoney(remaining / 100, selectedService.currency)}
+                            </Text>
+                          </Text>
+                        </>
+                      ) : null}
+                      {paymentMode === "pay_at_location" ? (
+                        <Text style={styles.summaryLine}>
+                          {(t("beauty_payAtLocationBalance") || "À payer sur place") + ": "}
+                          <Text style={styles.summaryStrong}>
+                            {formatBeautyMoney(remaining / 100, selectedService.currency)}
+                          </Text>
+                        </Text>
+                      ) : null}
+                    </>
+                  );
+                })()}
                 <Text style={styles.summaryLine}>
                   {(t("beauty_duration") || "Duration") + ": "}
                   <Text style={styles.summaryStrong}>{selectedService.durationMinutes} min</Text>
@@ -743,6 +891,12 @@ export default function BeautyBookScreen() {
                   {(t("beauty_time") || "Time") + ": "}
                   <Text style={styles.summaryStrong}>{slotLabel}</Text>
                 </Text>
+                {paymentState !== "idle" ? (
+                  <Text style={styles.summaryLine}>
+                    {(t("beauty_paymentStatus") || "Paiement") + ": "}
+                    <Text style={styles.summaryStrong}>{paymentState.replace(/_/g, " ")}</Text>
+                  </Text>
+                ) : null}
               </View>
             ) : null}
 
@@ -784,11 +938,15 @@ export default function BeautyBookScreen() {
               </Pressable>
             ) : (
               <Pressable testID="auto-book-32b51f8e"
-                disabled={!slot || submitting}
+                disabled={!slot || submitting || slotsLoading || staffStatus === "loading" || staffStatus === "error"}
                 onPress={() => void submit()}
               >
                 <LinearGradient
-                  colors={!slot || submitting ? ["#94A3B8", "#64748B"] : [FOREST, FOREST_DARK]}
+                  colors={
+                    !slot || submitting || slotsLoading || staffStatus === "loading"
+                      ? ["#94A3B8", "#64748B"]
+                      : [FOREST, FOREST_DARK]
+                  }
                   style={styles.submit}
                 >
                   {submitting ? (

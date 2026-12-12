@@ -42,10 +42,13 @@ export default function EditDigitalProviderProfileScreen() {
   const [bio, setBio] = useState("");
   const [skills, setSkills] = useState("");
   const [languages, setLanguages] = useState("");
+  const [professionalCategory, setProfessionalCategory] = useState("");
+  const [locationPublic, setLocationPublic] = useState("");
+  const [availability, setAvailability] = useState("");
+  const [experienceText, setExperienceText] = useState("");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [coverPhotoUrl, setCoverPhotoUrl] = useState<string | null>(null);
   const [coverPosition, setCoverPosition] = useState(0.5);
-  const [portfolioUrls, setPortfolioUrls] = useState<string[]>([]);
 
   useEffect(() => {
     if (!token || !user?.id) {
@@ -60,6 +63,10 @@ export default function EditDigitalProviderProfileScreen() {
         setBio(p.bio || "");
         setSkills((p.skills || []).join(", "));
         setLanguages((p.languages || []).join(", "));
+        setProfessionalCategory(p.professionalCategory || "");
+        setLocationPublic(p.locationPublic || "");
+        setAvailability(p.availability || "");
+        setExperienceText(p.experienceText || "");
         setAvatarUrl(p.avatarUrl || null);
         setCoverPhotoUrl(p.coverPhotoUrl || null);
         setCoverPosition(
@@ -67,7 +74,6 @@ export default function EditDigitalProviderProfileScreen() {
             ? Math.min(1, Math.max(0, p.coverPosition))
             : 0.5,
         );
-        setPortfolioUrls(p.portfolioUrls || []);
       })
       .catch(() => {
         setDisplayName(user.name || "");
@@ -110,7 +116,10 @@ export default function EditDigitalProviderProfileScreen() {
           avatarUrl,
           coverPhotoUrl,
           coverPosition,
-          portfolioUrls,
+          professionalCategory: professionalCategory.trim() || undefined,
+          locationPublic: locationPublic.trim() || undefined,
+          availability: availability.trim() || undefined,
+          experienceText: experienceText.trim() || undefined,
           ...(handle ? { username: handle } : {}),
           isPublic: true,
         },
@@ -241,12 +250,40 @@ export default function EditDigitalProviderProfileScreen() {
             testID="provider-edit-bio"
           />
 
+          <Text style={styles.label}>{t("services_professionalCategory") || "Catégorie professionnelle"}</Text>
+          <TextInput
+            style={styles.input}
+            value={professionalCategory}
+            onChangeText={setProfessionalCategory}
+            placeholder="Web development"
+            placeholderTextColor={C.muted}
+            testID="provider-edit-category"
+          />
+
           <Text style={styles.label}>{t("services_skills") || "Skills"}</Text>
           <TextInput
             style={styles.input}
             value={skills}
             onChangeText={setSkills}
             placeholder="React, Design, …"
+            placeholderTextColor={C.muted}
+          />
+
+          <Text style={styles.label}>{t("services_experience") || "Expérience"}</Text>
+          <TextInput
+            style={styles.input}
+            value={experienceText}
+            onChangeText={setExperienceText}
+            placeholder="5+ years"
+            placeholderTextColor={C.muted}
+          />
+
+          <Text style={styles.label}>{t("services_locationPublic") || "Localisation"}</Text>
+          <TextInput
+            style={styles.input}
+            value={locationPublic}
+            onChangeText={setLocationPublic}
+            placeholder="Port-au-Prince"
             placeholderTextColor={C.muted}
           />
 
@@ -259,16 +296,13 @@ export default function EditDigitalProviderProfileScreen() {
             placeholderTextColor={C.muted}
           />
 
-          <Text style={styles.label}>{t("services_tabPortfolio") || "Portfolio"}</Text>
-          <NativePhotoField
-            token={token}
-            label={t("services_addPortfolio") || "Ajouter une réalisation"}
-            value={portfolioUrls}
-            onChange={setPortfolioUrls}
-            max={12}
-            multiple
-            variant="default"
-            testID="provider-edit-portfolio"
+          <Text style={styles.label}>{t("services_availability") || "Disponibilité"}</Text>
+          <TextInput
+            style={styles.input}
+            value={availability}
+            onChangeText={setAvailability}
+            placeholder="Available weekdays"
+            placeholderTextColor={C.muted}
           />
 
           <Pressable
@@ -299,6 +333,12 @@ export default function EditDigitalProviderProfileScreen() {
             onPress={() => router.push("/services/digital/my-gigs" as any)}
           >
             <Text style={styles.link}>{t("services_myDigitalGigs") || "Gérer mes services"}</Text>
+          </Pressable>
+          <Pressable
+            style={styles.linkRow}
+            onPress={() => router.push("/services/provider/portfolio" as any)}
+          >
+            <Text style={styles.link}>{t("services_managePortfolio") || "Gérer mon portfolio"}</Text>
           </Pressable>
         </ScrollView>
       )}

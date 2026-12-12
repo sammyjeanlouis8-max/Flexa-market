@@ -207,10 +207,39 @@ router.post("/services/digital/orders/:id/checkout", requireAuth, listingCheckou
 router.post("/services/digital/orders/:id/pay", requireAuth, listingCheckoutDisabled);
 router.post("/services/digital/listings/:id/checkout", requireAuth, listingCheckoutDisabled);
 
-/** GET /services/digital/profiles/:userId — public freelancer card (synthesizes from user + listings if needed) */
+/** Resolve numeric id or @username for digital provider profiles */
+async function resolveDigitalProviderUserId(rawParam: string): Promise<number | null> {
+  const raw = String(rawParam || "").trim().replace(/^@+/, "");
+  if (!raw) return null;
+  const asNum = Number(raw);
+  if (Number.isFinite(asNum) && asNum > 0 && String(asNum) === raw) return asNum;
+  const handle = normalizeUsername(raw);
+  if (!handle) return null;
+  const row = rowOne(await db.execute(sql`
+    SELECT id FROM users WHERE lower(username) = ${handle} LIMIT 1
+  `));
+  const id = Number(row?.id);
+  return Number.isFinite(id) && id > 0 ? id : null;
+}
+
+function mapPortfolioProject(r: Record<string, unknown>) {
+  const images = Array.isArray(r.images) ? (r.images as string[]) : [];
+  return {
+    id: Number(r.id),
+    userId: Number(r.user_id),
+    title: String(r.title ?? ""),
+    description: String(r.description ?? ""),
+    images: images.filter(Boolean),
+    status: String(r.status ?? "published"),
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
+/** GET /services/digital/profiles/:userId — public freelancer card (id or @username) */
 router.get("/services/digital/profiles/:userId", optionalAuth, async (req, res): Promise<void> => {
-  const userId = Number(req.params.userId);
-  if (!Number.isFinite(userId) || userId < 1) {
+  const userId = await resolveDigitalProviderUserId(String(req.params.userId || ""));
+  if (!userId) {
     res.status(400).json({ error: "Invalid user id" });
     return;
   }
@@ -284,6 +313,10 @@ router.get("/services/digital/profiles/:userId", optionalAuth, async (req, res):
       skills: profile?.skills ?? [],
       languages: profile?.languages ?? [],
       country: profile?.country ?? user.country ?? null,
+      professionalCategory: profile?.professional_category ?? null,
+      locationPublic: profile?.location_public ?? null,
+      availability: profile?.availability ?? null,
+      experienceText: profile?.experience_text ?? null,
       portfolioUrls: profile?.portfolio_urls ?? [],
       avatarUrl: profile?.avatar_url || user.avatar || null,
       coverPhotoUrl: profile?.cover_photo_url || null,
@@ -306,8 +339,8 @@ router.get("/services/digital/profiles/:userId", optionalAuth, async (req, res):
 
 /** Aggregated reviews across a seller's digital listings */
 router.get("/services/digital/profiles/:userId/reviews", optionalAuth, async (req, res): Promise<void> => {
-  const userId = Number(req.params.userId);
-  if (!Number.isFinite(userId) || userId < 1) {
+  const userId = await resolveDigitalProviderUserId(String(req.params.userId || ""));
+  if (!userId) {
     res.status(400).json({ error: "Invalid user id" });
     return;
   }
@@ -325,9 +358,15 @@ router.get("/services/digital/profiles/:userId/reviews", optionalAuth, async (re
       rows.length > 0
         ? rows.reduce((s, r) => s + (Number(r.rating) || 0), 0) / rows.length
         : 0;
+    const distribution: Record<string, number> = { "1": 0, "2": 0, "3": 0, "4": 0, "5": 0 };
+    for (const r of rows) {
+      const star = Math.min(5, Math.max(1, Math.round(Number(r.rating) || 0)));
+      distribution[String(star)] = (distribution[String(star)] || 0) + 1;
+    }
     res.json({
       avgRating: avg,
       reviewCount: rows.length,
+      distribution,
       reviews: rows.map((r) => ({
         id: r.id,
         rating: Number(r.rating) || 0,
@@ -339,7 +378,111 @@ router.get("/services/digital/profiles/:userId/reviews", optionalAuth, async (re
     });
   } catch (err) {
     logger.warn({ err: (err as Error).message }, "digital profile reviews failed");
-    res.json({ avgRating: 0, reviewCount: 0, reviews: [] });
+    res.json({ avgRating: 0, reviewCount: 0, distribution: {}, reviews: [] });
+  }
+});
+
+/** Published portfolio projects for a digital provider (separate from gig images) */
+router.get("/services/digital/profiles/:userId/portfolio", optionalAuth, async (req, res): Promise<void> => {
+  const userId = await resolveDigitalProviderUserId(String(req.params.userId || ""));
+  if (!userId) {
+    res.status(400).json({ error: "Invalid user id" });
+    return;
+  }
+  try {
+    const isOwner = (req.userId ?? 0) === userId;
+    const rows = rowsOf(await db.execute(sql`
+      SELECT * FROM digital_portfolio_projects
+      WHERE user_id = ${userId}
+        ${isOwner ? sql`` : sql`AND status = 'published'`}
+      ORDER BY updated_at DESC
+      LIMIT 60
+    `));
+    res.json({ projects: rows.map((r) => mapPortfolioProject(r)) });
+  } catch (err) {
+    logger.warn({ err: (err as Error).message }, "digital portfolio list failed");
+    res.json({ projects: [] });
+  }
+});
+
+router.post("/services/digital/portfolio", requireAuth, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const title = clampText(req.body?.title, 160);
+  const description = clampText(req.body?.description, 4000);
+  const images = clampStringArray(req.body?.images, 12, 500);
+  if (!title && images.length === 0) {
+    res.status(400).json({ error: "Title or image required" });
+    return;
+  }
+  try {
+    const imgArr = pgTextArray(images);
+    const row = rowOne(await db.execute(sql`
+      INSERT INTO digital_portfolio_projects (user_id, title, description, images, status, updated_at)
+      VALUES (${userId}, ${title}, ${description}, ${imgArr}, 'published', NOW())
+      RETURNING *
+    `));
+    res.status(201).json({ project: row ? mapPortfolioProject(row) : null });
+  } catch (err) {
+    logger.warn({ err: (err as Error).message }, "digital portfolio create failed");
+    res.status(500).json({ error: "Could not create portfolio project" });
+  }
+});
+
+router.put("/services/digital/portfolio/:id", requireAuth, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const id = Number(req.params.id);
+  if (!Number.isFinite(id) || id < 1) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const title = clampText(req.body?.title, 160);
+  const description = clampText(req.body?.description, 4000);
+  const images = clampStringArray(req.body?.images, 12, 500);
+  const status = clampText(req.body?.status, 24) || "published";
+  try {
+    const imgArr = pgTextArray(images);
+    const row = rowOne(await db.execute(sql`
+      UPDATE digital_portfolio_projects
+      SET title = ${title},
+          description = ${description},
+          images = ${imgArr},
+          status = ${status === "draft" ? "draft" : "published"},
+          updated_at = NOW()
+      WHERE id = ${id} AND user_id = ${userId}
+      RETURNING *
+    `));
+    if (!row) {
+      res.status(404).json({ error: "Project not found" });
+      return;
+    }
+    res.json({ project: mapPortfolioProject(row) });
+  } catch (err) {
+    logger.warn({ err: (err as Error).message }, "digital portfolio update failed");
+    res.status(500).json({ error: "Could not update portfolio project" });
+  }
+});
+
+router.delete("/services/digital/portfolio/:id", requireAuth, async (req, res): Promise<void> => {
+  const userId = req.userId!;
+  const id = Number(req.params.id);
+  if (!Number.isFinite(id) || id < 1) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  try {
+    const row = rowOne(await db.execute(sql`
+      DELETE FROM digital_portfolio_projects
+      WHERE id = ${id} AND user_id = ${userId}
+      RETURNING id
+    `));
+    if (!row) {
+      res.status(404).json({ error: "Project not found" });
+      return;
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    logger.warn({ err: (err as Error).message }, "digital portfolio delete failed");
+    res.status(500).json({ error: "Could not delete portfolio project" });
   }
 });
 
@@ -367,6 +510,10 @@ router.put("/services/digital/profile", requireAuth, async (req, res): Promise<v
   const skills = clampStringArray(req.body?.skills, 24, 80);
   const languages = clampStringArray(req.body?.languages, 12, 16);
   const country = clampText(req.body?.country ?? req.user?.country, 80) || null;
+  const professionalCategory = clampText(req.body?.professionalCategory, 120) || null;
+  const locationPublic = clampText(req.body?.locationPublic, 160) || null;
+  const availability = clampText(req.body?.availability, 160) || null;
+  const experienceText = clampText(req.body?.experienceText, 400) || null;
   const portfolioUrls = clampStringArray(req.body?.portfolioUrls, 12, 500);
   const avatarProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "avatarUrl");
   const coverProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "coverPhotoUrl");
@@ -420,10 +567,12 @@ router.put("/services/digital/profile", requireAuth, async (req, res): Promise<v
     await db.execute(sql`
       INSERT INTO digital_freelancer_profiles
         (user_id, display_name, headline, bio, skills, languages, country, portfolio_urls, avatar_url,
-         cover_photo_url, cover_position, is_public, updated_at)
+         cover_photo_url, cover_position, professional_category, location_public, availability,
+         experience_text, is_public, updated_at)
       VALUES
         (${userId}, ${displayName}, ${headline}, ${bio}, ${skillsArr}, ${languagesArr},
          ${country}, ${portfolioArr}, ${avatarUrl}, ${coverPhotoUrl}, ${nextCoverPos},
+         ${professionalCategory}, ${locationPublic}, ${availability}, ${experienceText},
          ${isPublic}, NOW())
       ON CONFLICT (user_id) DO UPDATE SET
         display_name = EXCLUDED.display_name,
@@ -436,6 +585,10 @@ router.put("/services/digital/profile", requireAuth, async (req, res): Promise<v
         avatar_url = EXCLUDED.avatar_url,
         cover_photo_url = EXCLUDED.cover_photo_url,
         cover_position = EXCLUDED.cover_position,
+        professional_category = EXCLUDED.professional_category,
+        location_public = EXCLUDED.location_public,
+        availability = EXCLUDED.availability,
+        experience_text = EXCLUDED.experience_text,
         is_public = EXCLUDED.is_public,
         updated_at = NOW()
     `);

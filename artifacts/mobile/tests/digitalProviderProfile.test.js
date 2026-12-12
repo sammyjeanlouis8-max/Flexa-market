@@ -31,5 +31,14 @@ test("digital API client exposes provider profile helpers", () => {
   assert.match(api, /fetchDigitalProviderProfile/);
   assert.match(api, /upsertDigitalProviderProfile/);
   assert.match(api, /fetchDigitalProviderReviews/);
+  assert.match(api, /fetchDigitalProviderPortfolio/);
   assert.match(api, /coverPhotoUrl/);
+  assert.match(api, /professionalCategory/);
+});
+
+test("provider portfolio management screen exists", () => {
+  const src = fs.readFileSync(path.join(root, "app/services/provider/portfolio.tsx"), "utf8");
+  assert.match(src, /provider-portfolio-screen/);
+  assert.match(src, /createDigitalPortfolioProject/);
+  assert.match(src, /deleteDigitalPortfolioProject/);
 });

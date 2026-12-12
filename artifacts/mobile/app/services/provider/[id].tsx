@@ -5,7 +5,6 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -22,10 +21,12 @@ import { useLanguage } from "@/context/LanguageContext";
 import { createConversation } from "@/lib/chatApi";
 import {
   fetchDigitalListings,
+  fetchDigitalProviderPortfolio,
   fetchDigitalProviderProfile,
   fetchDigitalProviderReviews,
   formatDigitalStartingPrice,
   type DigitalListing,
+  type DigitalPortfolioProject,
   type DigitalProviderProfile,
   type DigitalReview,
 } from "@/lib/digitalServicesApi";
@@ -45,7 +46,9 @@ type TabKey = "services" | "about" | "reviews" | "portfolio";
 function levelLabel(level: string | null | undefined, t: (k: string) => string): string {
   const l = String(level || "New");
   if (l === "New" || l === "Nouveau") return t("services_gigStatusNew") || "Nouveau";
-  if (l.toLowerCase().includes("top")) return t("services_badgePro") || "Professionnel";
+  if (l.toLowerCase().includes("top") || l.toLowerCase().includes("pro")) {
+    return t("services_badgePro") || "Professionnel";
+  }
   if (l.toLowerCase().includes("verif")) return t("services_verified") || "Vérifié";
   return l;
 }
@@ -88,12 +91,14 @@ export default function DigitalProviderProfileScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const params = useLocalSearchParams<{ id?: string }>();
-  const providerId = Number(params.id);
+  const routeKey = String(params.id || "").trim();
   const { providerFavorites, toggleProviderFavorite } = useGigFavorites();
 
   const [profile, setProfile] = useState<DigitalProviderProfile | null>(null);
   const [gigs, setGigs] = useState<DigitalListing[]>([]);
+  const [projects, setProjects] = useState<DigitalPortfolioProject[]>([]);
   const [reviews, setReviews] = useState<DigitalReview[]>([]);
+  const [distribution, setDistribution] = useState<Record<string, number>>({});
   const [avgRating, setAvgRating] = useState(0);
   const [reviewCount, setReviewCount] = useState(0);
   const [tab, setTab] = useState<TabKey>("services");
@@ -102,64 +107,68 @@ export default function DigitalProviderProfileScreen() {
   const [messaging, setMessaging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [coverPreview, setCoverPreview] = useState(false);
+  const [lightboxUri, setLightboxUri] = useState<string | null>(null);
 
-  const isOwner = !!(profile?.isOwner || (user?.id && Number(user.id) === providerId));
-  const favorited = !!providerFavorites[providerId];
+  const providerId = Number(profile?.userId) || Number(routeKey) || 0;
+  const isOwner = !!(profile?.isOwner || (user?.id && providerId > 0 && Number(user.id) === providerId));
+  const favorited = providerId > 0 ? !!providerFavorites[providerId] : false;
   const coverH = Math.round(width / 2.6);
 
   const load = useCallback(async () => {
-    if (!Number.isFinite(providerId) || providerId < 1) {
+    if (!routeKey) {
       setError("Invalid provider");
       setProfile(null);
       return;
     }
     setError(null);
     try {
-      const [p, listings, rev] = await Promise.all([
-        fetchDigitalProviderProfile(providerId, { token }),
-        fetchDigitalListings({ sellerId: providerId, limit: 40 }, { token }),
-        fetchDigitalProviderReviews(providerId, { token }).catch(() => ({
+      const p = await fetchDigitalProviderProfile(routeKey, { token });
+      const sid = Number(p.userId);
+      const [listings, rev, folio] = await Promise.all([
+        fetchDigitalListings({ sellerId: sid, limit: 40 }, { token }),
+        fetchDigitalProviderReviews(sid, { token }).catch(() => ({
           avgRating: 0,
           reviewCount: 0,
+          distribution: {} as Record<string, number>,
           reviews: [] as DigitalReview[],
         })),
+        fetchDigitalProviderPortfolio(sid, { token }).catch(() => [] as DigitalPortfolioProject[]),
       ]);
       setProfile(p);
       setGigs(listings.filter((l) => String(l.status || "published") === "published" || p.isOwner));
       setReviews(rev.reviews);
+      setDistribution(rev.distribution || {});
       setAvgRating(rev.avgRating || Number(p.avgRating) || 0);
       setReviewCount(rev.reviewCount || Number(p.reviewCount) || 0);
+      setProjects(folio);
     } catch (e: any) {
       setError(e?.message || t("services_loadError") || "Could not load profile");
       setProfile(null);
     }
-  }, [providerId, token, t]);
+  }, [routeKey, token, t]);
 
   useEffect(() => {
     setLoading(true);
     void load().finally(() => setLoading(false));
   }, [load]);
 
-  const portfolioItems = useMemo(() => {
-    const urls = [...(profile?.portfolioUrls || [])];
-    for (const g of gigs) {
-      if (g.coverImage) urls.push(g.coverImage);
-      for (const img of g.gallery || []) urls.push(img);
-    }
-    return Array.from(new Set(urls.filter(Boolean)));
-  }, [profile, gigs]);
-
   const handle = useMemo(() => {
     const u = String(profile?.username || "").replace(/^@/, "");
     return u ? `@${u}` : "";
   }, [profile?.username]);
+
+  const sharePath = useMemo(() => {
+    const u = String(profile?.username || "").replace(/^@/, "");
+    if (u) return `/services/provider/@${u}`;
+    return `/services/provider/${providerId || routeKey}`;
+  }, [profile?.username, providerId, routeKey]);
 
   async function onMessage() {
     if (!token) {
       router.push("/auth/login" as any);
       return;
     }
-    if (isOwner) return;
+    if (isOwner || !providerId) return;
     const listingId = gigs[0]?.id;
     if (!listingId) {
       Alert.alert(
@@ -183,18 +192,14 @@ export default function DigitalProviderProfileScreen() {
   }
 
   async function onShare() {
-    const url = `https://flexamarket.com/services/provider/${providerId}`;
+    const url = `https://flexamarket.com${sharePath}`;
     try {
       await Share.share({
         message: `${profile?.displayName || "Flexa Services"} — ${url}`,
         url,
       });
     } catch {
-      try {
-        await Linking.openURL(url);
-      } catch {
-        /* ignore */
-      }
+      Alert.alert(t("services_shareLink") || "Profile link", url);
     }
   }
 
@@ -296,7 +301,7 @@ export default function DigitalProviderProfileScreen() {
               <View style={styles.actionBtns}>
                 <Pressable
                   style={[styles.iconBtn, favorited && styles.iconBtnOn]}
-                  onPress={() => toggleProviderFavorite(providerId)}
+                  onPress={() => providerId > 0 && toggleProviderFavorite(providerId)}
                   testID="provider-favorite"
                 >
                   <Feather name="heart" size={20} color={favorited ? C.white : C.green} />
@@ -409,16 +414,52 @@ export default function DigitalProviderProfileScreen() {
                     {t("services_noAboutYet") || "Aucune information pour le moment."}
                   </Text>
                 )}
+                {profile.displayName ? (
+                  <>
+                    <Text style={styles.aboutLabel}>
+                      {t("services_businessName") || "Nom professionnel"}
+                    </Text>
+                    <Text style={styles.aboutText}>{profile.displayName}</Text>
+                  </>
+                ) : null}
+                {profile.professionalCategory ? (
+                  <>
+                    <Text style={styles.aboutLabel}>
+                      {t("services_professionalCategory") || "Catégorie professionnelle"}
+                    </Text>
+                    <Text style={styles.aboutText}>{profile.professionalCategory}</Text>
+                  </>
+                ) : null}
                 {profile.skills && profile.skills.length > 0 ? (
                   <>
                     <Text style={styles.aboutLabel}>{t("services_skills") || "Compétences"}</Text>
                     <Text style={styles.aboutText}>{profile.skills.join(" · ")}</Text>
                   </>
                 ) : null}
+                {profile.experienceText ? (
+                  <>
+                    <Text style={styles.aboutLabel}>{t("services_experience") || "Expérience"}</Text>
+                    <Text style={styles.aboutText}>{profile.experienceText}</Text>
+                  </>
+                ) : null}
+                {profile.locationPublic || profile.country ? (
+                  <>
+                    <Text style={styles.aboutLabel}>{t("services_locationPublic") || "Localisation"}</Text>
+                    <Text style={styles.aboutText}>
+                      {profile.locationPublic || profile.country}
+                    </Text>
+                  </>
+                ) : null}
                 {profile.languages && profile.languages.length > 0 ? (
                   <>
                     <Text style={styles.aboutLabel}>{t("services_languages") || "Langues"}</Text>
                     <Text style={styles.aboutText}>{profile.languages.join(" · ")}</Text>
+                  </>
+                ) : null}
+                {profile.availability ? (
+                  <>
+                    <Text style={styles.aboutLabel}>{t("services_availability") || "Disponibilité"}</Text>
+                    <Text style={styles.aboutText}>{profile.availability}</Text>
                   </>
                 ) : null}
                 {profile.memberSince ? (
@@ -443,10 +484,28 @@ export default function DigitalProviderProfileScreen() {
                     ★ {avgRating.toFixed(1)} · {reviewCount}{" "}
                     {t("services_tabReviews") || "avis"}
                   </Text>
+                  <View style={styles.distRow}>
+                    {[5, 4, 3, 2, 1].map((star) => {
+                      const count = Number(distribution[String(star)] || 0);
+                      const pct = reviewCount > 0 ? Math.round((count / reviewCount) * 100) : 0;
+                      return (
+                        <View key={star} style={styles.distItem}>
+                          <Text style={styles.distLabel}>{star}★</Text>
+                          <View style={styles.distTrack}>
+                            <View style={[styles.distFill, { width: `${pct}%` }]} />
+                          </View>
+                          <Text style={styles.distCount}>{count}</Text>
+                        </View>
+                      );
+                    })}
+                  </View>
                   {reviews.map((r) => (
                     <View key={r.id} style={styles.reviewCard}>
                       <Text style={styles.reviewMeta}>
                         ★ {Number(r.rating).toFixed(1)} · {r.reviewerName || "—"}
+                        {r.createdAt
+                          ? ` · ${new Date(r.createdAt).toLocaleDateString()}`
+                          : ""}
                       </Text>
                       {r.listingTitle ? (
                         <Text style={styles.reviewListing}>{r.listingTitle}</Text>
@@ -459,22 +518,54 @@ export default function DigitalProviderProfileScreen() {
             ) : null}
 
             {tab === "portfolio" ? (
-              portfolioItems.length === 0 ? (
-                <Text style={styles.emptyText}>
-                  {t("services_noPortfolio") || "Aucun portfolio pour le moment."}
-                </Text>
-              ) : (
-                <View style={styles.portfolioGrid}>
-                  {portfolioItems.map((uri) => (
-                    <Image
-                      key={uri}
-                      source={{ uri }}
-                      style={styles.portfolioTile}
-                      contentFit="cover"
-                    />
-                  ))}
-                </View>
-              )
+              <View style={{ gap: 14 }}>
+                {isOwner ? (
+                  <Pressable
+                    style={styles.addPortfolio}
+                    onPress={() => router.push("/services/provider/portfolio" as any)}
+                    testID="provider-manage-portfolio"
+                  >
+                    <Feather name="plus" size={16} color={C.green} />
+                    <Text style={styles.addPortfolioText}>
+                      {t("services_managePortfolio") || "Gérer mon portfolio"}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {projects.length === 0 ? (
+                  <Text style={styles.emptyText}>
+                    {t("services_noPortfolio") || "Aucun portfolio pour le moment."}
+                  </Text>
+                ) : (
+                  projects.map((p) => (
+                    <View key={p.id} style={styles.projectCard}>
+                      {p.images[0] ? (
+                        <Pressable onPress={() => setLightboxUri(p.images[0])}>
+                          <Image
+                            source={{ uri: p.images[0] }}
+                            style={styles.projectCover}
+                            contentFit="cover"
+                          />
+                        </Pressable>
+                      ) : null}
+                      {p.title ? <Text style={styles.projectTitle}>{p.title}</Text> : null}
+                      {p.description ? (
+                        <Text style={styles.projectDesc}>{p.description}</Text>
+                      ) : null}
+                      {p.images.length > 1 ? (
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                          <View style={styles.projectThumbs}>
+                            {p.images.slice(1).map((uri) => (
+                              <Pressable key={uri} onPress={() => setLightboxUri(uri)}>
+                                <Image source={{ uri }} style={styles.projectThumb} contentFit="cover" />
+                              </Pressable>
+                            ))}
+                          </View>
+                        </ScrollView>
+                      ) : null}
+                    </View>
+                  ))
+                )}
+              </View>
             ) : null}
           </View>
         </ScrollView>
@@ -487,6 +578,12 @@ export default function DigitalProviderProfileScreen() {
             style={styles.lightboxImg}
             contentFit="contain"
           />
+        </Pressable>
+      ) : null}
+
+      {lightboxUri ? (
+        <Pressable style={styles.lightbox} onPress={() => setLightboxUri(null)}>
+          <Image source={{ uri: lightboxUri }} style={styles.lightboxImg} contentFit="contain" />
         </Pressable>
       ) : null}
     </View>
@@ -638,6 +735,18 @@ const styles = StyleSheet.create({
   aboutLabel: { marginTop: 10, fontSize: 13, fontWeight: "800", color: C.muted },
   aboutText: { fontSize: 15, color: C.ink, lineHeight: 22 },
   ratingSummary: { fontSize: 16, fontWeight: "800", color: C.ink, marginBottom: 12 },
+  distRow: { gap: 6, marginBottom: 14 },
+  distItem: { flexDirection: "row", alignItems: "center", gap: 8 },
+  distLabel: { width: 28, fontSize: 12, color: C.muted, fontWeight: "700" },
+  distTrack: {
+    flex: 1,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: C.light,
+    overflow: "hidden",
+  },
+  distFill: { height: "100%", backgroundColor: C.green },
+  distCount: { width: 24, fontSize: 12, color: C.muted, textAlign: "right" },
   reviewCard: {
     borderWidth: 1,
     borderColor: C.border,
@@ -649,13 +758,42 @@ const styles = StyleSheet.create({
   reviewMeta: { fontSize: 13, fontWeight: "700", color: C.ink },
   reviewListing: { fontSize: 12, color: C.muted },
   reviewBody: { fontSize: 14, color: C.ink, lineHeight: 20 },
-  portfolioGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  portfolioTile: {
-    width: "48%",
-    aspectRatio: 1,
+  addPortfolio: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderColor: C.green,
     borderRadius: 12,
-    backgroundColor: C.light,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    alignSelf: "stretch",
   },
+  addPortfolioText: { color: C.green, fontWeight: "800", fontSize: 14 },
+  projectCard: {
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 16,
+    overflow: "hidden",
+    backgroundColor: C.white,
+    paddingBottom: 12,
+    gap: 8,
+  },
+  projectCover: { width: "100%", height: 170, backgroundColor: C.light },
+  projectTitle: {
+    paddingHorizontal: 12,
+    fontSize: 17,
+    fontWeight: "800",
+    color: C.ink,
+  },
+  projectDesc: {
+    paddingHorizontal: 12,
+    fontSize: 14,
+    color: C.ink,
+    lineHeight: 20,
+  },
+  projectThumbs: { flexDirection: "row", gap: 8, paddingHorizontal: 12 },
+  projectThumb: { width: 72, height: 72, borderRadius: 10, backgroundColor: C.light },
   empty: { alignItems: "center", padding: 40, gap: 12 },
   emptyText: { color: C.muted, fontSize: 14, textAlign: "center" },
   err: { color: "#b91c1c", textAlign: "center" },

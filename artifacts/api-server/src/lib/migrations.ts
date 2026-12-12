@@ -7577,6 +7577,36 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: digital provider favorites failed (non-fatal)");
   }
 
+  // Digital provider profile — public professional fields + portfolio projects.
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE digital_freelancer_profiles
+        ADD COLUMN IF NOT EXISTS professional_category TEXT,
+        ADD COLUMN IF NOT EXISTS location_public TEXT,
+        ADD COLUMN IF NOT EXISTS availability TEXT,
+        ADD COLUMN IF NOT EXISTS experience_text TEXT;
+      CREATE TABLE IF NOT EXISTS digital_portfolio_projects (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        title TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        images TEXT[] NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'published',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS digital_portfolio_projects_user_idx
+        ON digital_portfolio_projects (user_id);
+      CREATE INDEX IF NOT EXISTS digital_portfolio_projects_status_idx
+        ON digital_portfolio_projects (status);
+    `));
+    applied += 1;
+    logger.info("Migration: digital provider about fields + portfolio projects");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: digital portfolio projects failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

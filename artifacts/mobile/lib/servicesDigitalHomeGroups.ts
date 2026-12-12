@@ -77,7 +77,7 @@ export type DigitalExploreCategory = ServicesPrimaryCategoryDef & {
 
 export function digitalCategoriesForGroup(group: DigitalExploreGroup): DigitalExploreCategory[] {
   const bySlug = new Map(SERVICES_DIGITAL_CATEGORIES.map((c) => [c.slug, c]));
-  const tiles =
+  const tiles: DigitalExploreTile[] =
     group.tiles?.length > 0
       ? group.tiles
       : (group.slugs || []).map((slug) => ({

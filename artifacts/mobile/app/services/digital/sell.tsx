@@ -1,14 +1,22 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
+  type ScrollView,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  ensureFocusedInputVisible,
+  KeyboardAwareScrollViewCompat,
+} from "@/components/KeyboardAwareScrollViewCompat";
 import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
@@ -22,6 +30,13 @@ export default function DigitalServiceSellScreen() {
   const { t, lang } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollView>(null);
+  const contentRef = useRef<View>(null);
+  const titleRef = useRef<TextInput>(null);
+  const categoryRef = useRef<TextInput>(null);
+  const descriptionRef = useRef<TextInput>(null);
+
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
@@ -72,160 +87,200 @@ export default function DigitalServiceSellScreen() {
 
   const gated = !token;
 
+  function focusField(fieldRef: React.RefObject<TextInput | null>) {
+    ensureFocusedInputVisible(scrollRef, contentRef, fieldRef);
+  }
+
   return (
-    <ServicesShell title={t("services_createGig") || "Create gig"}>
-      <View testID="digital-service-sell">
-      <Pressable testID="auto-sell-a611db1e" onPress={() => router.push("/services/digital" as any)} style={{ marginBottom: 10 }}>
-        <Text style={styles.back}>← {t("services_digitalServices") || "Digital Services"}</Text>
-      </Pressable>
-
-      <Text style={styles.banner}>
-        {t("services_digitalCheckoutDisabled") ||
-          "Digital checkout is disabled. Saving creates a draft for discovery review — not an online payment listing."}
-      </Text>
-
-      <NativePhotoField
-        token={token}
-        value={photos}
-        onChange={setPhotos}
-        max={6}
-        required
-        multiple
-        label={t("services_coverImage") || "Cover & portfolio photos"}
-        testID="digital-sell-photos"
-      />
-
-      <Pressable testID="auto-sell-0cde331e"
-        style={[styles.aiBtn, (aiLoading || !title.trim()) && styles.disabled]}
-        disabled={aiLoading || !title.trim() || !token}
-        onPress={async () => {
-          if (!token) return;
-          setAiLoading(true);
-          setError(null);
-          try {
-            const data = await assistDigitalListing(
-              {
-                language: (lang || "en").slice(0, 2),
-                notes: `Title: ${title}\nCategory: ${category}\nNotes: ${description}`,
-              },
-              { token },
-            );
-            const s = data.suggestion || data;
-            if (s.title) setTitle((prev) => prev || String(s.title));
-            if (s.description && !description.trim()) setDescription(String(s.description));
-            if (s.category && !category.trim()) setCategory(String(s.category));
-            setNotice(
-              t("services_aiEditableNote") ||
-                "AI suggestions filled empty fields only. Review before saving.",
-            );
-          } catch (err: any) {
-            setError(err?.message || "AI assist unavailable — continue manually.");
-          } finally {
-            setAiLoading(false);
-          }
-        }}
+    <ServicesShell title={t("services_createGig") || "Create gig"} scroll={false}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        keyboardVerticalOffset={Platform.OS === "ios" ? insets.top + 112 : 0}
+        testID="digital-sell-keyboard-avoid"
       >
-        {aiLoading ? (
-          <ActivityIndicator color={T.accent} />
-        ) : (
-          <Text style={styles.aiText}>AI assist</Text>
-        )}
-      </Pressable>
-
-      <TextInput
-        style={styles.input}
-        value={title}
-        onChangeText={setTitle}
-        placeholder={t("services_serviceTitle") || "Service title"}
-        placeholderTextColor={T.muted}
-      />
-      <TextInput
-        style={styles.input}
-        value={category}
-        onChangeText={setCategory}
-        placeholder={t("services_categoryOptional") || "Category (optional)"}
-        placeholderTextColor={T.muted}
-      />
-      <TextInput
-        style={[styles.input, styles.textarea]}
-        value={description}
-        onChangeText={setDescription}
-        placeholder={t("services_descriptionOptional") || "Description (optional)"}
-        placeholderTextColor={T.muted}
-        multiline
-        textAlignVertical="top"
-      />
-
-      {notice ? <Text style={styles.notice}>{notice}</Text> : null}
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-
-      {gated ? (
-        <View style={styles.gate}>
-          <Text style={styles.muted}>
-            {t("services_signInToSaveGig") || "Sign in to save this digital service draft."}
-          </Text>
-          <Pressable testID="auto-sell-470af16a" style={styles.btn} onPress={() => router.push("/auth/login" as any)}>
-            <Text style={styles.btnText}>Log in</Text>
-          </Pressable>
-        </View>
-      ) : (
-        <Pressable
-          style={[styles.btn, (saving || !title.trim()) && styles.disabled]}
-          disabled={saving || !title.trim()}
-          onPress={async () => {
-            if (!photos.length) {
-              setError(
-                t("services_coverRequired") ||
-                  "Upload at least one cover or portfolio photo.",
-              );
-              return;
-            }
-            setSaving(true);
-            setError(null);
-            try {
-              const data = await createDigitalListing(
-                {
-                  title,
-                  description,
-                  category,
-                  language: (lang || "en").slice(0, 2),
-                  coverImage: photos[0],
-                  gallery: photos.slice(1),
-                  status: "draft",
-                },
-                { token },
-              );
-              await AsyncStorage.removeItem(DRAFT_KEY);
-              const id = data.id;
-              const status = data.status ?? "draft";
-              setNotice(
-                t("services_digitalDraftSaved") ||
-                  `Saved as ${status}. Checkout remains disabled.`,
-              );
-              if (id) router.replace(`/services/digital/${id}` as any);
-            } catch (err: any) {
-              setError(err?.message || "Could not create listing");
-            } finally {
-              setSaving(false);
-            }
-          }}
-          testID="digital-save-draft"
+        <KeyboardAwareScrollViewCompat
+          ref={scrollRef}
+          contentContainerStyle={styles.scroll}
+          bottomOffset={48}
+          testID="digital-sell-scroll"
         >
-          {saving ? (
-            <ActivityIndicator color={T.white} />
-          ) : (
-            <Text style={styles.btnText}>
-              {t("services_saveDigitalDraft") || "Save draft listing"}
+          <View ref={contentRef} collapsable={false} testID="digital-service-sell">
+            <Pressable
+              testID="auto-sell-a611db1e"
+              onPress={() => router.push("/services/digital" as any)}
+              style={{ marginBottom: 10 }}
+            >
+              <Text style={styles.back}>← {t("services_digitalServices") || "Digital Services"}</Text>
+            </Pressable>
+
+            <Text style={styles.banner}>
+              {t("services_digitalCheckoutDisabled") ||
+                "Digital checkout is disabled. Saving creates a draft for discovery review — not an online payment listing."}
             </Text>
-          )}
-        </Pressable>
-      )}
-      </View>
+
+            <NativePhotoField
+              token={token}
+              value={photos}
+              onChange={setPhotos}
+              max={6}
+              required
+              multiple
+              label={t("services_coverImage") || "Cover & portfolio photos"}
+              testID="digital-sell-photos"
+            />
+
+            <Pressable
+              testID="auto-sell-0cde331e"
+              style={[styles.aiBtn, (aiLoading || !title.trim()) && styles.disabled]}
+              disabled={aiLoading || !title.trim() || !token}
+              onPress={async () => {
+                if (!token) return;
+                setAiLoading(true);
+                setError(null);
+                try {
+                  const data = await assistDigitalListing(
+                    {
+                      language: (lang || "en").slice(0, 2),
+                      notes: `Title: ${title}\nCategory: ${category}\nNotes: ${description}`,
+                    },
+                    { token },
+                  );
+                  const s = data.suggestion || data;
+                  if (s.title) setTitle((prev) => prev || String(s.title));
+                  if (s.description && !description.trim()) setDescription(String(s.description));
+                  if (s.category && !category.trim()) setCategory(String(s.category));
+                  setNotice(
+                    t("services_aiEditableNote") ||
+                      "AI suggestions filled empty fields only. Review before saving.",
+                  );
+                } catch (err: any) {
+                  setError(err?.message || "AI assist unavailable — continue manually.");
+                } finally {
+                  setAiLoading(false);
+                }
+              }}
+            >
+              {aiLoading ? (
+                <ActivityIndicator color={T.accent} />
+              ) : (
+                <Text style={styles.aiText}>AI assist</Text>
+              )}
+            </Pressable>
+
+            <TextInput
+              ref={titleRef}
+              style={styles.input}
+              value={title}
+              onChangeText={setTitle}
+              onFocus={() => focusField(titleRef)}
+              placeholder={t("services_serviceTitle") || "Service title"}
+              placeholderTextColor={T.muted}
+              returnKeyType="next"
+              onSubmitEditing={() => categoryRef.current?.focus()}
+            />
+            <TextInput
+              ref={categoryRef}
+              style={styles.input}
+              value={category}
+              onChangeText={setCategory}
+              onFocus={() => focusField(categoryRef)}
+              placeholder={t("services_categoryOptional") || "Category (optional)"}
+              placeholderTextColor={T.muted}
+              returnKeyType="next"
+              onSubmitEditing={() => descriptionRef.current?.focus()}
+            />
+            <TextInput
+              ref={descriptionRef}
+              style={[styles.input, styles.textarea]}
+              value={description}
+              onChangeText={setDescription}
+              onFocus={() => focusField(descriptionRef)}
+              placeholder={t("services_descriptionOptional") || "Description (optional)"}
+              placeholderTextColor={T.muted}
+              multiline
+              textAlignVertical="top"
+              testID="digital-sell-description"
+            />
+
+            {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+
+            {gated ? (
+              <View style={styles.gate}>
+                <Text style={styles.muted}>
+                  {t("services_signInToSaveGig") || "Sign in to save this digital service draft."}
+                </Text>
+                <Pressable
+                  testID="auto-sell-470af16a"
+                  style={styles.btn}
+                  onPress={() => router.push("/auth/login" as any)}
+                >
+                  <Text style={styles.btnText}>Log in</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable
+                style={[styles.btn, (saving || !title.trim()) && styles.disabled]}
+                disabled={saving || !title.trim()}
+                onPress={async () => {
+                  if (!photos.length) {
+                    setError(
+                      t("services_coverRequired") ||
+                        "Upload at least one cover or portfolio photo.",
+                    );
+                    return;
+                  }
+                  setSaving(true);
+                  setError(null);
+                  try {
+                    const data = await createDigitalListing(
+                      {
+                        title,
+                        description,
+                        category,
+                        language: (lang || "en").slice(0, 2),
+                        coverImage: photos[0],
+                        gallery: photos.slice(1),
+                        status: "draft",
+                      },
+                      { token },
+                    );
+                    await AsyncStorage.removeItem(DRAFT_KEY);
+                    const id = data.id;
+                    const status = data.status ?? "draft";
+                    setNotice(
+                      t("services_digitalDraftSaved") ||
+                        `Saved as ${status}. Checkout remains disabled.`,
+                    );
+                    if (id) router.replace(`/services/digital/${id}` as any);
+                  } catch (err: any) {
+                    setError(err?.message || "Could not create listing");
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+                testID="digital-save-draft"
+              >
+                {saving ? (
+                  <ActivityIndicator color={T.white} />
+                ) : (
+                  <Text style={styles.btnText}>
+                    {t("services_saveDigitalDraft") || "Save draft listing"}
+                  </Text>
+                )}
+              </Pressable>
+            )}
+          </View>
+        </KeyboardAwareScrollViewCompat>
+      </KeyboardAvoidingView>
     </ServicesShell>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  scroll: { paddingBottom: 40, flexGrow: 1 },
   back: { color: T.muted, fontSize: 13, fontWeight: "600" },
   banner: {
     backgroundColor: "rgba(245, 158, 11, 0.12)",

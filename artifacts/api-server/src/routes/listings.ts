@@ -2018,7 +2018,7 @@ router.get("/listings/:id", optionalAuth, async (req, res): Promise<void> => {
   }
 });
 
-router.put("/listings/:id", requireAuth, async (req, res): Promise<void> => {
+async function updateListingHandler(req: any, res: any): Promise<void> {
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(rawId, 10);
   const [existing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
@@ -2209,7 +2209,11 @@ router.put("/listings/:id", requireAuth, async (req, res): Promise<void> => {
 
   const [seller] = await db.select().from(usersTable).where(eq(usersTable.id, listing.sellerId));
   res.json(await formatListing(listing, seller, cat ?? null, subcat, null, { includeUnapprovedMedia: true }));
-});
+}
+
+router.put("/listings/:id", requireAuth, updateListingHandler);
+// Clients historically called PATCH; keep parity with PUT update semantics.
+router.patch("/listings/:id", requireAuth, updateListingHandler);
 
 /** Seller appeal / correction request for a rejected or pending listing. */
 router.post("/listings/:id/appeal", requireAuth, async (req, res): Promise<void> => {

@@ -45,6 +45,7 @@ import {
   ensureWholesaleLivrezonDelivery,
 } from "../lib/wholesaleFulfillment";
 import { emitConvUpdate, emitNewMessage } from "../lib/socketServer";
+import { validateWholesaleQuantity } from "../lib/wholesalePackaging";
 
 const router = Router();
 
@@ -320,6 +321,8 @@ async function resolveLineItems(rawItems: any[], sellerId: number) {
     minOrderQty: number;
     unitPrice: number;
   }> = [];
+  const combinedQtyByProduct = new Map<number, number>();
+  const stockByProduct = new Map<number, { title: string; stock: number }>();
 
   for (const raw of rawItems) {
     const productId = raw?.productId != null ? Number(raw.productId) : null;
@@ -327,7 +330,7 @@ async function resolveLineItems(rawItems: any[], sellerId: number) {
     let imageUrl = raw?.imageUrl ? String(raw.imageUrl).slice(0, 500) : null;
     let minOrderQty = Math.max(1, Math.floor(Number(raw?.minOrderQty) || 1));
     let unitPrice = Number(raw?.unitPrice);
-    let quantity = Math.max(1, Math.floor(Number(raw?.quantity) || 1));
+    let quantity: number;
 
     if (productId && Number.isFinite(productId)) {
       const [product] = await db
@@ -340,12 +343,44 @@ async function resolveLineItems(rawItems: any[], sellerId: number) {
       }
       title = title || product.title;
       imageUrl = imageUrl || (Array.isArray(product.images) ? product.images[0] ?? null : null);
-      minOrderQty = Math.max(minOrderQty, product.minOrderQty || 1);
-      if (!Number.isFinite(unitPrice) || unitPrice < 0) unitPrice = Number(product.unitPrice);
-      quantity = Math.max(quantity, minOrderQty);
-      if (product.stockQuantity < quantity) {
-        return { error: `Insufficient inventory for "${product.title}"` as const };
+      minOrderQty = Math.max(1, Number(product.minOrderQty) || 1);
+      const step = Number(product.quantityIncrement ?? 1);
+      const base = Math.max(1, Number(product.minOrderQty) || 1);
+      const availableStock = Math.max(0, Math.floor(Number(product.stockQuantity) || 0));
+      const requestedQty =
+        raw.quantity == null ? minOrderQty : Number(raw.quantity);
+
+      if (
+        !Number.isSafeInteger(requestedQty) ||
+        requestedQty < minOrderQty ||
+        !Number.isSafeInteger(step) ||
+        step < 1 ||
+        (requestedQty - base) % step !== 0
+      ) {
+        return { error: "INVALID_WHOLESALE_QUANTITY" as const };
       }
+
+      if (requestedQty > availableStock) {
+        return { error: "INSUFFICIENT_WHOLESALE_STOCK" as const };
+      }
+
+      // Reuse packaging helper semantics (MOQ / increment / stock).
+      if (!validateWholesaleQuantity(requestedQty, minOrderQty, step, availableStock)) {
+        return { error: "INVALID_WHOLESALE_QUANTITY" as const };
+      }
+
+      quantity = requestedQty;
+      if (!Number.isFinite(unitPrice) || unitPrice < 0) unitPrice = Number(product.unitPrice);
+      combinedQtyByProduct.set(
+        productId,
+        (combinedQtyByProduct.get(productId) ?? 0) + quantity,
+      );
+      stockByProduct.set(productId, {
+        title: product.title,
+        stock: Math.max(0, Math.floor(Number(product.stockQuantity) || 0)),
+      });
+    } else {
+      quantity = Math.max(1, Math.floor(Number(raw?.quantity) || 1));
     }
     if (!title) return { error: "Each line needs a title" as const };
     if (!Number.isFinite(unitPrice) || unitPrice < 0) {
@@ -353,6 +388,14 @@ async function resolveLineItems(rawItems: any[], sellerId: number) {
     }
     lines.push({ productId, title, imageUrl, quantity, minOrderQty, unitPrice });
   }
+
+  for (const [productId, totalQty] of combinedQtyByProduct) {
+    const stockInfo = stockByProduct.get(productId);
+    if (stockInfo && totalQty > stockInfo.stock) {
+      return { error: "INSUFFICIENT_WHOLESALE_STOCK" as const };
+    }
+  }
+
   return { lines };
 }
 

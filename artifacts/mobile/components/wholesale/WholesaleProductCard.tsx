@@ -8,6 +8,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import {
   addFavorite,
   formatMoney,
+  priceForQty,
   removeFavorite,
   startWholesaleChat,
   type WholesaleProduct,
@@ -67,7 +68,9 @@ export function WholesaleProductCard({
       : money(product.unitPrice, product.currency);
   const unit = wholesaleUnitLabel(product.wholesaleUnitType, t, 1) || product.wholesaleUnitType;
   const moqUnit = wholesaleUnitLabel(product.wholesaleUnitType, t, product.minOrderQty) || product.wholesaleUnitType;
-  const minValue = wholesaleMinimumOrderValue(Number(product.unitPrice), Number(product.minOrderQty));
+  const moq = Number(product.minOrderQty);
+  const effectiveUnitPrice = priceForQty(product, moq);
+  const minValue = wholesaleMinimumOrderValue(effectiveUnitPrice, moq);
   const hasMoq = Number.isFinite(product.minOrderQty) && product.minOrderQty > 0;
 
   const onFavorite = async () => {

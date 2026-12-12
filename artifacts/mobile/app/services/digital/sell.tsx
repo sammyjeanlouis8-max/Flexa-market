@@ -40,6 +40,10 @@ export default function DigitalServiceSellScreen() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
+  const [price, setPrice] = useState("25");
+  const [deliveryDays, setDeliveryDays] = useState("3");
+  const [revisions, setRevisions] = useState("1");
+  const [includes, setIncludes] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
@@ -203,6 +207,51 @@ export default function DigitalServiceSellScreen() {
               testID="digital-sell-description"
             />
 
+            <TextInput
+              style={[styles.input, styles.textarea]}
+              value={includes}
+              onChangeText={setIncludes}
+              placeholder={t("services_deliverables") || "What the client receives…"}
+              placeholderTextColor={T.muted}
+              multiline
+              textAlignVertical="top"
+              testID="digital-sell-includes"
+            />
+
+            <View style={styles.row2}>
+              <TextInput
+                style={[styles.input, styles.half]}
+                value={price}
+                onChangeText={setPrice}
+                keyboardType="decimal-pad"
+                placeholder={t("services_startingPrice") || "Starting price"}
+                placeholderTextColor={T.muted}
+                testID="digital-sell-price"
+              />
+              <TextInput
+                style={[styles.input, styles.half]}
+                value={deliveryDays}
+                onChangeText={setDeliveryDays}
+                keyboardType="number-pad"
+                placeholder={t("services_deliveryDaysLabel") || "Delivery days"}
+                placeholderTextColor={T.muted}
+                testID="digital-sell-days"
+              />
+            </View>
+            <TextInput
+              style={styles.input}
+              value={revisions}
+              onChangeText={setRevisions}
+              keyboardType="number-pad"
+              placeholder={t("services_revisionsLabel") || "Revisions"}
+              placeholderTextColor={T.muted}
+              testID="digital-sell-revisions"
+            />
+            <Text style={styles.hint}>
+              {t("services_packagesAutoHint") ||
+                "We create Basic / Standard / Premium packages from your starting price."}
+            </Text>
+
             {notice ? <Text style={styles.notice}>{notice}</Text> : null}
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -244,6 +293,10 @@ export default function DigitalServiceSellScreen() {
                         gallery: photos.slice(1),
                         // Visible in Freelance marketplace; checkout stays off server-side.
                         status: "published",
+                        price: Math.max(5, Number(price) || 25),
+                        deliveryDays: Math.max(1, Number(deliveryDays) || 3),
+                        revisions: Math.max(0, Number(revisions) || 1),
+                        includes: includes.trim() || undefined,
                       },
                       { token },
                     );
@@ -317,6 +370,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   textarea: { minHeight: 110 },
+  row2: { flexDirection: "row", gap: 10 },
+  half: { flex: 1 },
+  hint: { color: T.muted, fontSize: 11, marginBottom: 10, lineHeight: 15 },
   notice: { color: "#047857", fontSize: 12, fontWeight: "600", marginBottom: 8 },
   error: { color: "#b91c1c", fontSize: 13, marginBottom: 8 },
   gate: {

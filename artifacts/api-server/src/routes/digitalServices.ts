@@ -55,6 +55,100 @@ function clampStringArray(v: unknown, maxItems: number, maxLen: number): string[
     .slice(0, maxItems);
 }
 
+/** Fiverr-like seller levels from completed digital orders. */
+function sellerLevelFromOrders(completed: number): string {
+  const n = Math.max(0, Number(completed) || 0);
+  if (n >= 50) return "Top Rated";
+  if (n >= 20) return "Level 2";
+  if (n >= 5) return "Level 1";
+  if (n >= 1) return "Rising";
+  return "New";
+}
+
+async function upsertListingPackages(
+  listingId: number,
+  packages: unknown[],
+): Promise<void> {
+  for (const pkg of packages.slice(0, 3)) {
+    const row = pkg as Record<string, unknown>;
+    const tier = clampText(row?.tier, 32).toLowerCase();
+    if (!PACKAGE_TIERS.has(tier)) continue;
+    const title = clampText(row?.title, 200);
+    if (!title) continue;
+    const description = clampText(row?.description, 4000);
+    const priceCents = Math.max(
+      0,
+      Math.min(
+        50_000_000,
+        Math.round(
+          Number(row?.priceCents ?? row?.price ?? 0) * (row?.priceCents != null ? 1 : 100),
+        ),
+      ),
+    );
+    const currency = clampText(row?.currency ?? "USD", 8) || "USD";
+    const deliveryDays = Math.max(1, Math.min(90, Number(row?.deliveryDays) || 3));
+    const revisions = Math.max(0, Math.min(99, Number(row?.revisions) || 1));
+    const features = clampStringArray(row?.features, 20, 200);
+    const featuresArr = pgTextArray(features);
+    await db.execute(sql`
+      INSERT INTO digital_service_packages
+        (listing_id, tier, title, description, price_cents, currency, delivery_days, revisions, features)
+      VALUES
+        (${listingId}, ${tier}, ${title}, ${description}, ${priceCents}, ${currency}, ${deliveryDays}, ${revisions}, ${featuresArr})
+      ON CONFLICT (listing_id, tier) DO UPDATE SET
+        title = EXCLUDED.title,
+        description = EXCLUDED.description,
+        price_cents = EXCLUDED.price_cents,
+        currency = EXCLUDED.currency,
+        delivery_days = EXCLUDED.delivery_days,
+        revisions = EXCLUDED.revisions,
+        features = EXCLUDED.features
+    `);
+  }
+}
+
+function defaultPackagesFromBody(body: Record<string, unknown>, title: string) {
+  const basePrice = Math.max(
+    5,
+    Math.min(50_000, Number(body?.price ?? body?.startingPrice ?? 25) || 25),
+  );
+  const deliveryDays = Math.max(1, Math.min(90, Number(body?.deliveryDays) || 3));
+  const revisions = Math.max(0, Math.min(99, Number(body?.revisions) || 1));
+  const includes = clampText(body?.includes ?? body?.deliverables, 2000);
+  const features = includes
+    ? includes.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean).slice(0, 8)
+    : ["Professional delivery", "Source files when applicable"];
+  return [
+    {
+      tier: "basic",
+      title: `Basic · ${title}`.slice(0, 200),
+      description: "Starter package",
+      price: basePrice,
+      deliveryDays,
+      revisions,
+      features,
+    },
+    {
+      tier: "standard",
+      title: `Standard · ${title}`.slice(0, 200),
+      description: "Most popular",
+      price: Math.round(basePrice * 2),
+      deliveryDays: Math.max(1, deliveryDays - 1),
+      revisions: revisions + 1,
+      features: [...features, "Priority support"].slice(0, 10),
+    },
+    {
+      tier: "premium",
+      title: `Premium · ${title}`.slice(0, 200),
+      description: "Best value",
+      price: Math.round(basePrice * 4),
+      deliveryDays: Math.max(1, deliveryDays - 2),
+      revisions: Math.max(revisions + 2, 5),
+      features: [...features, "Priority support", "Extra revisions"].slice(0, 10),
+    },
+  ];
+}
+
 function publicFileMeta(row: Record<string, unknown>) {
   const objectPath = String(row.object_path || "");
   const downloadUrl = /^https:\/\//i.test(objectPath) ? objectPath : null;
@@ -222,7 +316,7 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
   try {
     const pat = q ? `%${q.replace(/[%_\\]/g, "\\$&")}%` : null;
     const rows = rowsOf(await db.execute(sql`
-      SELECT l.*, u.name AS seller_name,
+      SELECT l.*, u.name AS seller_name, u.avatar AS seller_avatar,
         (
           SELECT MIN(p.price_cents)
           FROM digital_service_packages p
@@ -234,7 +328,23 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
           WHERE p.listing_id = l.id
           ORDER BY p.price_cents ASC
           LIMIT 1
-        ) AS starting_currency
+        ) AS starting_currency,
+        (
+          SELECT COALESCE(AVG(r.rating)::float, 0)
+          FROM digital_service_reviews r
+          WHERE r.listing_id = l.id
+        ) AS avg_rating,
+        (
+          SELECT COUNT(*)::int
+          FROM digital_service_reviews r
+          WHERE r.listing_id = l.id
+        ) AS review_count,
+        (
+          SELECT COUNT(*)::int
+          FROM digital_service_orders o
+          WHERE o.seller_id = l.seller_id
+            AND o.status IN ('completed', 'delivered')
+        ) AS seller_completed_orders
       FROM digital_service_listings l
       LEFT JOIN users u ON u.id = l.seller_id
       WHERE
@@ -249,6 +359,7 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
         id: l.id,
         sellerId: l.seller_id,
         sellerName: l.seller_name,
+        sellerAvatar: l.seller_avatar,
         title: l.title,
         description: l.description,
         category: l.category,
@@ -264,6 +375,10 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
         startingPriceCents:
           l.starting_price_cents != null ? Number(l.starting_price_cents) : null,
         startingCurrency: l.starting_currency || "USD",
+        avgRating: Number(l.avg_rating) || 0,
+        reviewCount: Number(l.review_count) || 0,
+        sellerLevel: sellerLevelFromOrders(Number(l.seller_completed_orders) || 0),
+        sellerCompletedOrders: Number(l.seller_completed_orders) || 0,
       })),
     });
   } catch (err) {
@@ -280,7 +395,35 @@ router.get("/services/digital/listings/:id", optionalAuth, async (req, res): Pro
   }
   try {
     const listing = rowOne(await db.execute(sql`
-      SELECT l.*, u.name AS seller_name, u.avatar AS seller_avatar
+      SELECT l.*, u.name AS seller_name, u.avatar AS seller_avatar,
+        (
+          SELECT COALESCE(AVG(r.rating)::float, 0)
+          FROM digital_service_reviews r
+          WHERE r.listing_id = l.id
+        ) AS avg_rating,
+        (
+          SELECT COUNT(*)::int
+          FROM digital_service_reviews r
+          WHERE r.listing_id = l.id
+        ) AS review_count,
+        (
+          SELECT COUNT(*)::int
+          FROM digital_service_orders o
+          WHERE o.seller_id = l.seller_id
+            AND o.status IN ('completed', 'delivered')
+        ) AS seller_completed_orders,
+        (
+          SELECT MIN(p.price_cents)
+          FROM digital_service_packages p
+          WHERE p.listing_id = l.id
+        ) AS starting_price_cents,
+        (
+          SELECT p.currency
+          FROM digital_service_packages p
+          WHERE p.listing_id = l.id
+          ORDER BY p.price_cents ASC
+          LIMIT 1
+        ) AS starting_currency
       FROM digital_service_listings l
       LEFT JOIN users u ON u.id = l.seller_id
       WHERE l.id = ${id}
@@ -297,16 +440,38 @@ router.get("/services/digital/listings/:id", optionalAuth, async (req, res): Pro
       WHERE listing_id = ${id}
       ORDER BY CASE tier WHEN 'basic' THEN 1 WHEN 'standard' THEN 2 WHEN 'premium' THEN 3 ELSE 4 END
     `));
+    const reviews = rowsOf(await db.execute(sql`
+      SELECT r.id, r.rating, r.comment, r.created_at, u.name AS reviewer_name
+      FROM digital_service_reviews r
+      LEFT JOIN users u ON u.id = r.reviewer_id
+      WHERE r.listing_id = ${id}
+      ORDER BY r.created_at DESC
+      LIMIT 20
+    `));
     res.json({
       listing: {
         ...listing,
         sellerName: listing.seller_name,
         sellerAvatar: listing.seller_avatar,
         checkoutEnabled: false,
+        avgRating: Number(listing.avg_rating) || 0,
+        reviewCount: Number(listing.review_count) || 0,
+        sellerLevel: sellerLevelFromOrders(Number(listing.seller_completed_orders) || 0),
+        sellerCompletedOrders: Number(listing.seller_completed_orders) || 0,
+        startingPriceCents:
+          listing.starting_price_cents != null ? Number(listing.starting_price_cents) : null,
+        startingCurrency: listing.starting_currency || "USD",
       },
       packages: packages.map((p) => ({
         ...p,
         price: Number(p.price_cents) / 100,
+      })),
+      reviews: reviews.map((r) => ({
+        id: r.id,
+        rating: Number(r.rating) || 0,
+        comment: r.comment,
+        createdAt: r.created_at,
+        reviewerName: r.reviewer_name,
       })),
     });
   } catch (err) {
@@ -352,6 +517,20 @@ router.post("/services/digital/listings", requireAuth, async (req, res): Promise
          ${coverImage}, ${galleryArr}, ${country}, ${language}, ${status}, FALSE)
       RETURNING id
     `));
+    const listingId = Number(row?.id);
+    if (Number.isFinite(listingId) && listingId > 0) {
+      const incoming = Array.isArray(req.body?.packages) ? req.body.packages : [];
+      const packages =
+        incoming.length > 0 ? incoming : defaultPackagesFromBody(req.body ?? {}, title);
+      try {
+        await upsertListingPackages(listingId, packages);
+      } catch (pkgErr) {
+        logger.warn(
+          { err: (pkgErr as Error).message, listingId },
+          "digital listing default packages failed",
+        );
+      }
+    }
     res.status(201).json({ id: row?.id, status });
   } catch (err) {
     logger.warn({ err: (err as Error).message }, "digital listing create failed");
@@ -441,41 +620,13 @@ router.put("/services/digital/listings/:id/packages", requireAuth, async (req, r
     return;
   }
 
-  for (const pkg of packages.slice(0, 3)) {
-    const tier = clampText(pkg?.tier, 32).toLowerCase();
-    if (!PACKAGE_TIERS.has(tier)) {
-      res.status(400).json({ error: `Invalid tier: ${tier}` });
-      return;
-    }
-    const title = clampText(pkg?.title, 200);
-    if (!title) {
-      res.status(400).json({ error: "Each package needs a title" });
-      return;
-    }
-    const description = clampText(pkg?.description, 4000);
-    const priceCents = Math.max(0, Math.min(50_000_000, Math.round(Number(pkg?.priceCents ?? pkg?.price ?? 0) * (pkg?.priceCents != null ? 1 : 100))));
-    const currency = clampText(pkg?.currency ?? "USD", 8) || "USD";
-    const deliveryDays = Math.max(1, Math.min(90, Number(pkg?.deliveryDays) || 3));
-    const revisions = Math.max(0, Math.min(99, Number(pkg?.revisions) || 1));
-    const features = clampStringArray(pkg?.features, 20, 200);
-    const featuresArr = pgTextArray(features);
-
-    await db.execute(sql`
-      INSERT INTO digital_service_packages
-        (listing_id, tier, title, description, price_cents, currency, delivery_days, revisions, features)
-      VALUES
-        (${listingId}, ${tier}, ${title}, ${description}, ${priceCents}, ${currency}, ${deliveryDays}, ${revisions}, ${featuresArr})
-      ON CONFLICT (listing_id, tier) DO UPDATE SET
-        title = EXCLUDED.title,
-        description = EXCLUDED.description,
-        price_cents = EXCLUDED.price_cents,
-        currency = EXCLUDED.currency,
-        delivery_days = EXCLUDED.delivery_days,
-        revisions = EXCLUDED.revisions,
-        features = EXCLUDED.features
-    `);
+  try {
+    await upsertListingPackages(listingId, packages);
+    res.json({ ok: true });
+  } catch (err) {
+    logger.warn({ err: (err as Error).message }, "digital packages upsert failed");
+    res.status(500).json({ error: "Could not save packages" });
   }
-  res.json({ ok: true });
 });
 
 router.get("/services/digital/listings/:id/packages", optionalAuth, async (req, res): Promise<void> => {

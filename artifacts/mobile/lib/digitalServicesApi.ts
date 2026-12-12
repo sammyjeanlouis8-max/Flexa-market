@@ -23,6 +23,10 @@ export type DigitalListing = {
   updatedAt?: string;
   startingPriceCents?: number | null;
   startingCurrency?: string | null;
+  avgRating?: number;
+  reviewCount?: number;
+  sellerLevel?: string | null;
+  sellerCompletedOrders?: number;
 };
 
 export type DigitalPackage = {
@@ -36,6 +40,14 @@ export type DigitalPackage = {
   delivery_days?: number;
   revisions?: number;
   features?: string[];
+};
+
+export type DigitalReview = {
+  id: number;
+  rating: number;
+  comment?: string | null;
+  createdAt?: string;
+  reviewerName?: string | null;
 };
 
 type AuthOpts = { token?: string | null; signal?: AbortSignal };
@@ -52,6 +64,35 @@ async function parseJson<T>(res: Response, fallback: string): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error((data as { error?: string }).error || fallback);
   return data as T;
+}
+
+function mapListing(raw: DigitalListing & Record<string, unknown>): DigitalListing {
+  return {
+    id: Number(raw.id),
+    sellerId: Number(raw.sellerId ?? raw.seller_id) || undefined,
+    sellerName: (raw.sellerName ?? raw.seller_name) as string | null | undefined,
+    sellerAvatar: (raw.sellerAvatar ?? raw.seller_avatar) as string | null | undefined,
+    title: String(raw.title ?? ""),
+    description: (raw.description as string | null | undefined) ?? null,
+    category: (raw.category as string | null | undefined) ?? null,
+    subcategory: (raw.subcategory as string | null | undefined) ?? null,
+    coverImage: (raw.coverImage ?? raw.cover_image) as string | null | undefined,
+    gallery: (raw.gallery as string[] | undefined) ?? [],
+    country: (raw.country as string | null | undefined) ?? null,
+    language: (raw.language as string | null | undefined) ?? null,
+    status: (raw.status as string | undefined) ?? undefined,
+    checkoutEnabled: false,
+    updatedAt: (raw.updatedAt ?? raw.updated_at) as string | undefined,
+    startingPriceCents:
+      raw.startingPriceCents != null || raw.starting_price_cents != null
+        ? Number(raw.startingPriceCents ?? raw.starting_price_cents)
+        : null,
+    startingCurrency: (raw.startingCurrency ?? raw.starting_currency ?? "USD") as string,
+    avgRating: Number(raw.avgRating ?? raw.avg_rating ?? 0) || 0,
+    reviewCount: Number(raw.reviewCount ?? raw.review_count ?? 0) || 0,
+    sellerLevel: (raw.sellerLevel ?? raw.seller_level ?? "New") as string,
+    sellerCompletedOrders: Number(raw.sellerCompletedOrders ?? raw.seller_completed_orders ?? 0) || 0,
+  };
 }
 
 export async function fetchDigitalListings(
@@ -72,33 +113,13 @@ export async function fetchDigitalListings(
     res,
     "Failed to load digital listings",
   );
-  return (data.listings ?? []).map((raw) => ({
-    id: Number(raw.id),
-    sellerId: Number(raw.sellerId ?? raw.seller_id) || undefined,
-    sellerName: (raw.sellerName ?? raw.seller_name) as string | null | undefined,
-    title: String(raw.title ?? ""),
-    description: (raw.description as string | null | undefined) ?? null,
-    category: (raw.category as string | null | undefined) ?? null,
-    subcategory: (raw.subcategory as string | null | undefined) ?? null,
-    coverImage: (raw.coverImage ?? raw.cover_image) as string | null | undefined,
-    gallery: (raw.gallery as string[] | undefined) ?? [],
-    country: (raw.country as string | null | undefined) ?? null,
-    language: (raw.language as string | null | undefined) ?? null,
-    status: (raw.status as string | undefined) ?? undefined,
-    checkoutEnabled: false,
-    updatedAt: (raw.updatedAt ?? raw.updated_at) as string | undefined,
-    startingPriceCents:
-      raw.startingPriceCents != null || raw.starting_price_cents != null
-        ? Number(raw.startingPriceCents ?? raw.starting_price_cents)
-        : null,
-    startingCurrency: (raw.startingCurrency ?? raw.starting_currency ?? "USD") as string,
-  }));
+  return (data.listings ?? []).map(mapListing);
 }
 
 export async function fetchDigitalListing(
   id: number,
   opts: AuthOpts = {},
-): Promise<{ listing: DigitalListing; packages: DigitalPackage[] }> {
+): Promise<{ listing: DigitalListing; packages: DigitalPackage[]; reviews: DigitalReview[] }> {
   const res = await fetch(`${getApiBase()}/services/digital/listings/${id}`, {
     headers: headers(opts.token),
     signal: opts.signal,
@@ -106,32 +127,21 @@ export async function fetchDigitalListing(
   const data = await parseJson<{
     listing?: DigitalListing & Record<string, unknown>;
     packages?: DigitalPackage[];
+    reviews?: Array<Record<string, unknown>>;
     error?: string;
   }>(res, "Listing not found");
   if (!data.listing) throw new Error("Listing not found");
-  const raw = data.listing;
-  const listing: DigitalListing = {
-    id: Number(raw.id),
-    sellerId: Number(raw.seller_id ?? raw.sellerId) || undefined,
-    sellerName: (raw.sellerName ?? raw.seller_name) as string | null | undefined,
-    sellerAvatar: (raw.sellerAvatar ?? raw.seller_avatar) as string | null | undefined,
-    title: String(raw.title ?? ""),
-    description: (raw.description as string | null | undefined) ?? null,
-    category: (raw.category as string | null | undefined) ?? null,
-    subcategory: (raw.subcategory as string | null | undefined) ?? null,
-    coverImage: (raw.coverImage ?? raw.cover_image) as string | null | undefined,
-    gallery: (raw.gallery as string[] | undefined) ?? [],
-    country: (raw.country as string | null | undefined) ?? null,
-    language: (raw.language as string | null | undefined) ?? null,
-    status: (raw.status as string | undefined) ?? undefined,
-    checkoutEnabled: false,
-    startingPriceCents:
-      raw.startingPriceCents != null || raw.starting_price_cents != null
-        ? Number(raw.startingPriceCents ?? raw.starting_price_cents)
-        : null,
-    startingCurrency: (raw.startingCurrency ?? raw.starting_currency ?? "USD") as string,
+  return {
+    listing: mapListing(data.listing),
+    packages: data.packages ?? [],
+    reviews: (data.reviews ?? []).map((r) => ({
+      id: Number(r.id),
+      rating: Number(r.rating) || 0,
+      comment: (r.comment as string | null | undefined) ?? null,
+      createdAt: (r.createdAt ?? r.created_at) as string | undefined,
+      reviewerName: (r.reviewerName ?? r.reviewer_name) as string | null | undefined,
+    })),
   };
-  return { listing, packages: data.packages ?? [] };
 }
 
 export function formatDigitalStartingPrice(listing: DigitalListing): string | null {
@@ -159,6 +169,11 @@ export async function createDigitalListing(
     gallery?: string[];
     country?: string;
     status?: string;
+    price?: number;
+    deliveryDays?: number;
+    revisions?: number;
+    includes?: string;
+    packages?: Array<Record<string, unknown>>;
   },
   opts: AuthOpts,
 ): Promise<{ id?: number; status?: string }> {
@@ -183,6 +198,33 @@ export async function updateDigitalListing(
     signal: opts.signal,
   });
   return parseJson(res, "Could not update listing");
+}
+
+export async function putDigitalPackages(
+  listingId: number,
+  packages: Array<Record<string, unknown>>,
+  opts: AuthOpts,
+): Promise<{ ok?: boolean }> {
+  const res = await fetch(`${getApiBase()}/services/digital/listings/${listingId}/packages`, {
+    method: "PUT",
+    headers: headers(opts.token),
+    body: JSON.stringify({ packages }),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Could not save packages");
+}
+
+export async function createDigitalOrder(
+  body: { listingId: number; packageId: number; requirements?: string },
+  opts: AuthOpts,
+): Promise<{ id?: number; status?: string }> {
+  const res = await fetch(`${getApiBase()}/services/digital/orders`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Could not create order");
 }
 
 export async function assistDigitalListing(

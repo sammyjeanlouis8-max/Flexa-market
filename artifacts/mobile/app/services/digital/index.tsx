@@ -40,6 +40,8 @@ function GigCarouselCard({
 }) {
   const { t } = useLanguage();
   const from = formatDigitalStartingPrice(item);
+  const rating = Number(item.avgRating) || 0;
+  const reviews = Number(item.reviewCount) || 0;
   return (
     <Pressable style={styles.gigCard} onPress={onPress} testID={`digital-trend-${item.id}`}>
       {item.coverImage ? (
@@ -52,10 +54,16 @@ function GigCarouselCard({
       <View style={styles.gigBody}>
         <Text style={styles.gigSeller} numberOfLines={1}>
           {item.sellerName || t("services_digitalServices") || "Digital"}
+          {item.sellerLevel ? ` · ${item.sellerLevel}` : ""}
         </Text>
         <Text style={styles.gigTitle} numberOfLines={2}>
           {item.title}
         </Text>
+        {reviews > 0 ? (
+          <Text style={styles.gigRating}>
+            ★ {rating.toFixed(1)} ({reviews})
+          </Text>
+        ) : null}
         {from ? (
           <Text style={styles.gigPrice}>
             {t("services_fromPrice") || "From"} {from}
@@ -266,6 +274,8 @@ export default function DigitalServicesHomeScreen() {
         {!loading &&
           listings.map((item) => {
             const from = formatDigitalStartingPrice(item);
+            const rating = Number(item.avgRating) || 0;
+            const reviews = Number(item.reviewCount) || 0;
             return (
               <Pressable
                 key={item.id}
@@ -282,11 +292,16 @@ export default function DigitalServicesHomeScreen() {
                 )}
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.cat} numberOfLines={1}>
-                    {item.category || t("services_digitalServices") || "Digital"}
+                    {item.sellerLevel || item.category || t("services_digitalServices") || "Digital"}
                   </Text>
                   <Text style={styles.listTitle} numberOfLines={2}>
                     {item.title}
                   </Text>
+                  {reviews > 0 ? (
+                    <Text style={styles.gigRating}>
+                      ★ {rating.toFixed(1)} ({reviews})
+                    </Text>
+                  ) : null}
                   {from ? (
                     <Text style={styles.gigPrice}>
                       {t("services_fromPrice") || "From"} {from}
@@ -364,6 +379,7 @@ const styles = StyleSheet.create({
   gigBody: { padding: 10, gap: 4 },
   gigSeller: { fontSize: 11, color: T.muted, fontWeight: "600" },
   gigTitle: { fontSize: 13, fontWeight: "800", color: T.ink, minHeight: 34 },
+  gigRating: { marginTop: 2, fontSize: 11, fontWeight: "700", color: T.ink },
   gigPrice: { marginTop: 2, fontSize: 12, fontWeight: "800", color: T.green },
   gigPriceMuted: { marginTop: 2, fontSize: 11, color: T.muted },
   exploreTile: {

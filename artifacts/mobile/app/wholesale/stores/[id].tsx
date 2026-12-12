@@ -1,3 +1,4 @@
+import { Feather } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
@@ -5,17 +6,21 @@ import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleProductList } from "@/components/wholesale/WholesaleProductList";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { blockUser, reportContent } from "@/lib/engagementApi";
 import { fetchStore, type WholesaleProduct, type WholesaleSellerProfile, type WholesaleWarehouse } from "@/lib/wholesaleApi";
-import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { WHOLESALE_COLORS, wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function WholesaleStoreScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const sellerId = Number(id);
   const { token, user } = useAuth();
+  const { t } = useLanguage();
   const { country } = useMarketplace();
   const router = useRouter();
+  const isOwner = Boolean(user?.id) && user!.id === sellerId;
+  const showAddProduct = isOwner;
   const [sellerName, setSellerName] = useState("");
   const [profile, setProfile] = useState<WholesaleSellerProfile | null>(null);
   const [warehouses, setWarehouses] = useState<WholesaleWarehouse[]>([]);
@@ -151,13 +156,51 @@ export default function WholesaleStoreScreen() {
                 ))}
               </View>
             ) : null}
+            <View style={styles.productsHeader}>
+              <Text style={styles.productsHeading}>
+                {isOwner
+                  ? (t("wholesale_myProducts") || "Mes produits")
+                  : (t("wholesale.home.products") || "Produits")}
+              </Text>
+              {showAddProduct ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Ajouter un produit"
+                  hitSlop={6}
+                  onPress={() => router.push("/wholesale/seller/new")}
+                  style={styles.addProductButton}
+                  testID="wholesale-store-add-product"
+                >
+                  <Feather name="plus" size={16} color="#FFFFFF" />
+                  <Text style={styles.addProductLabel}>
+                    {t("wholesale.home.add") || t("wholesale_addProduct") || "Ajouter"}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
             <WholesaleProductList
               products={products}
-              empty="No active products for this seller in your country."
+              empty={
+                isOwner
+                  ? (t("wholesale_ownerEmptyProducts") || "Vous n’avez pas encore publié de produit.")
+                  : "No active products for this seller in your country."
+              }
               hasMore={hasMore}
               loadingMore={loadingMore}
               onLoadMore={() => void load(offset, true)}
             />
+            {isOwner && products.length === 0 && !loading ? (
+              <Pressable
+                style={styles.addProductButton}
+                onPress={() => router.push("/wholesale/seller/new")}
+                testID="wholesale-store-empty-add"
+              >
+                <Feather name="plus" size={16} color="#FFFFFF" />
+                <Text style={styles.addProductLabel}>
+                  {t("wholesale_addProduct") || "+ Ajouter un produit"}
+                </Text>
+              </Pressable>
+            ) : null}
           </>
         )}
       </WholesaleShell>
@@ -182,4 +225,30 @@ const styles = StyleSheet.create({
     borderColor: T.line,
   },
   safetyText: { fontSize: 13, fontWeight: "800", color: T.ink },
+  productsHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 14,
+  },
+  productsHeading: {
+    fontSize: 20,
+    color: WHOLESALE_COLORS.text,
+    fontWeight: "800",
+  },
+  addProductButton: {
+    backgroundColor: WHOLESALE_COLORS.primary,
+    borderRadius: 24,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 14,
+    minHeight: 36,
+    alignSelf: "flex-start",
+  },
+  addProductLabel: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "700",
+  },
 });

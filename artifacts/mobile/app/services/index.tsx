@@ -37,6 +37,7 @@ export default function ServicesHubScreen() {
   const router = useRouter();
   const [rows, setRows] = useState<ServicesBusiness[]>([]);
   const [digitalListings, setDigitalListings] = useState<DigitalListing[]>([]);
+  const [myDigitalListings, setMyDigitalListings] = useState<DigitalListing[]>([]);
   const [mode, setMode] = useState<"local" | "digital">("local");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -49,6 +50,7 @@ export default function ServicesHubScreen() {
     setError(null);
     setRows([]);
     setDigitalListings([]);
+    setMyDigitalListings([]);
     if (mode === "local" && !country && !browse.allCountries) {
       setLoading(false);
       return;
@@ -56,11 +58,14 @@ export default function ServicesHubScreen() {
     try {
       await fetchServicesLaunch({ token }).catch(() => null);
       if (mode === "digital") {
-        const listings = await fetchDigitalListings(
-          { q: q.trim() || undefined, limit: 12 },
-          { token },
-        );
+        const [listings, mine] = await Promise.all([
+          fetchDigitalListings({ q: q.trim() || undefined, limit: 12 }, { token }),
+          token
+            ? fetchDigitalListings({ mine: true, limit: 12 }, { token }).catch(() => [] as DigitalListing[])
+            : Promise.resolve([] as DigitalListing[]),
+        ]);
         setDigitalListings(listings);
+        setMyDigitalListings(mine);
       } else {
         const local = await fetchServicesBusinesses(
           {
@@ -79,6 +84,7 @@ export default function ServicesHubScreen() {
       setError(e?.message || t("services_loadError"));
       setRows([]);
       setDigitalListings([]);
+      setMyDigitalListings([]);
     }
   }, [token, country, browse.allCountries, t, mode, q]);
 
@@ -259,25 +265,49 @@ export default function ServicesHubScreen() {
             </Pressable>
           </View>
         ) : mode === "digital" ? (
-          digitalListings.length === 0 ? (
-            <View style={styles.empty}>
-              <Text style={styles.emptyTitle}>
-                {t("services_noDigitalListings") || "No digital services published yet."}
-              </Text>
-            </View>
-          ) : (
-            digitalListings.slice(0, 8).map((item) => (
-              <Pressable
-                key={item.id}
-                style={styles.card}
-                onPress={() => router.push(`/services/digital/${item.id}` as any)}
-                testID={`digital-listing-${item.id}`}
-              >
-                <Text style={styles.cardTitle}>{item.title}</Text>
-                <Text style={styles.cardMeta}>{item.category || "Digital"}</Text>
-              </Pressable>
-            ))
-          )
+          <>
+            {myDigitalListings.length > 0 ? (
+              <View style={{ marginBottom: 12 }} testID="services-my-digital-gigs">
+                <Text style={[styles.cardMeta, { marginBottom: 8, fontWeight: "800" }]}>
+                  {t("services_myDigitalGigs") || "My gigs"}
+                </Text>
+                {myDigitalListings.slice(0, 6).map((item) => (
+                  <Pressable
+                    key={`mine-${item.id}`}
+                    style={styles.card}
+                    onPress={() => router.push(`/services/digital/${item.id}` as any)}
+                    testID={`services-digital-mine-${item.id}`}
+                  >
+                    <Text style={styles.cardTitle}>{item.title}</Text>
+                    <Text style={styles.cardMeta}>
+                      {item.status === "draft"
+                        ? t("services_draftBadge") || "Draft"
+                        : item.category || "Digital"}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+            {digitalListings.length === 0 ? (
+              <View style={styles.empty}>
+                <Text style={styles.emptyTitle}>
+                  {t("services_noDigitalListings") || "No digital services published yet."}
+                </Text>
+              </View>
+            ) : (
+              digitalListings.slice(0, 8).map((item) => (
+                <Pressable
+                  key={item.id}
+                  style={styles.card}
+                  onPress={() => router.push(`/services/digital/${item.id}` as any)}
+                  testID={`digital-listing-${item.id}`}
+                >
+                  <Text style={styles.cardTitle}>{item.title}</Text>
+                  <Text style={styles.cardMeta}>{item.category || "Digital"}</Text>
+                </Pressable>
+              ))
+            )}
+          </>
         ) : rows.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>{t("services_emptyNearbyTitle") || t("services_emptyTitle")}</Text>

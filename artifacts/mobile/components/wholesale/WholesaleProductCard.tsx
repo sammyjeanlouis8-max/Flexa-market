@@ -77,10 +77,15 @@ export function WholesaleProductCard({
   const tierPrices = useMemo(() => reachableTierPrices(product), [product]);
   const minTier = Math.min(...tierPrices, product.unitPrice);
   const maxTier = Math.max(...tierPrices, product.unitPrice);
+  // Single-price labels use priceForQty at MOQ so the displayed unit matches checkout.
+  const effectiveUnitPrice = priceForQty(
+    product,
+    Number.isFinite(moq) && moq > 0 ? moq : 1,
+  );
   const priceLabel =
     minTier !== maxTier
       ? `${money(minTier, product.currency)} – ${money(maxTier, product.currency)}`
-      : money(priceForQty(product, Number.isFinite(moq) && moq > 0 ? moq : 1), product.currency);
+      : money(effectiveUnitPrice, product.currency);
   const hasMoq = Number.isFinite(product.minOrderQty) && product.minOrderQty > 0;
 
   const onFavorite = async () => {

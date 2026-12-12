@@ -178,6 +178,7 @@ console.log("Group D — tiers / transactions wiring");
   ]);
   mustContain("artifacts/mobile/components/wholesale/WholesaleProductCard.tsx", [
     "priceForQty",
+    "effectiveUnitPrice",
     "reachableTierPrices",
   ]);
   mustContain("artifacts/api-server/src/lib/wholesalePricing.ts", [

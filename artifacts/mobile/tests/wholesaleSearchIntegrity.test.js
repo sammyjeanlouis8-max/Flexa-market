@@ -44,6 +44,7 @@ test("product card uses reachable tier pricing at MOQ", () => {
   const card = read("components/wholesale/WholesaleProductCard.tsx");
   assert.match(card, /priceForQty/);
   assert.match(card, /reachableTierPrices/);
+  assert.match(card, /effectiveUnitPrice/);
   assert.doesNotMatch(
     card,
     /wholesaleMinimumOrderValue\(\s*Number\(product\.unitPrice\),\s*Number\(product\.minOrderQty\)\s*\)/,

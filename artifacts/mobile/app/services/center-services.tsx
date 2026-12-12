@@ -432,7 +432,7 @@ export default function ServicesCenterServicesScreen() {
               style={styles.input}
               value={price}
               onChangeText={setPrice}
-              placeholder={t("services_priceN/A") || "N/A (on quote)"}
+              placeholder={t("services_priceNA") || "N/A (on quote)"}
               placeholderTextColor={T.muted}
               editable={false}
             />

@@ -49,10 +49,6 @@ function newKey() {
   return `rest-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function isPaidStatus(order: { paymentStatus?: string; status?: string } | null): boolean {
-  return isRestaurantOrderPaid(order);
-}
-
 export default function RestaurantCheckoutScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
@@ -106,7 +102,7 @@ export default function RestaurantCheckoutScreen() {
     if (!token || !orderId) return;
     try {
       const order = await fetchMyRestaurantOrder(orderId, { token });
-      if (isPaidStatus(order)) {
+      if (isRestaurantOrderPaid(order)) {
         await clearRestaurantCart();
         await clearPendingCheckout();
         setCart(null);
@@ -298,7 +294,7 @@ export default function RestaurantCheckoutScreen() {
 
       // Pay-later / cash / zero-total — trust backend order status only.
       if (!result.payment?.clientSecret) {
-        if (isPaidStatus(result.order) || String(result.order.status) !== "pending_payment") {
+        if (isRestaurantOrderPaid(result.order) || String(result.order.status) !== "pending_payment") {
           await clearRestaurantCart();
           await clearPendingCheckout();
           setCart(null);
@@ -358,7 +354,7 @@ export default function RestaurantCheckoutScreen() {
 
       // SDK "completed" — still verify authoritative backend status.
       const verified = await fetchMyRestaurantOrder(result.order.id, { token });
-      if (isPaidStatus(verified)) {
+      if (isRestaurantOrderPaid(verified)) {
         await clearRestaurantCart();
         await clearPendingCheckout();
         setCart(null);

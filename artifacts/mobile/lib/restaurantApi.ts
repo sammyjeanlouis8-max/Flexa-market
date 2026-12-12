@@ -478,7 +478,9 @@ export async function fetchMyRestaurantOrder(
   return orders.find((o) => Number(o.id) === Number(orderId)) ?? null;
 }
 
-export function isRestaurantOrderPaid(order: Pick<Order, "paymentStatus" | "status"> | null | undefined): boolean {
+export function isRestaurantOrderPaid(
+  order: { paymentStatus?: string | null; status?: string | null } | null | undefined,
+): boolean {
   if (!order) return false;
   const pay = String(order.paymentStatus || "").toLowerCase();
   if (pay === "paid") return true;

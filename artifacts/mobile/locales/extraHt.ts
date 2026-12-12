@@ -1218,6 +1218,7 @@ export const EXTRA_HT: Record<string, string> = {
   market_shipCarrierHint: "Deyò Ayiti: voye ak yon konpayi livrezon epi antre nimewo tracking.",
   market_flexaDelivery: "Livrezon Flexa",
   market_liveTracking: "Suivi an dirèk",
+  market_trackShipment: "Swiv Livrezon",
   market_carrierTracking: "Suivi konpayi",
   market_confirmDelivery: "Konfime livrezon",
   market_leaveReview: "Kite yon revizyon",

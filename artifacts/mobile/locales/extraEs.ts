@@ -1218,6 +1218,7 @@ export const EXTRA_ES: Record<string, string> = {
   market_shipCarrierHint: "Fuera de Haití: envía con un transportista e ingresa el seguimiento.",
   market_flexaDelivery: "Entrega Flexa",
   market_liveTracking: "Seguimiento en vivo",
+  market_trackShipment: "Rastrear envío",
   market_carrierTracking: "Seguimiento del transportista",
   market_confirmDelivery: "Confirmar entrega",
   market_leaveReview: "Dejar una reseña",

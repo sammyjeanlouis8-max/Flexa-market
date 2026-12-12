@@ -18,9 +18,11 @@ test("delivery notification deep-links include delivery id", () => {
 
 test("delivery-tracking clears loading when id is missing", () => {
   const screen = read("app/delivery-tracking.tsx");
-  assert.match(screen, /No delivery ID provided/);
+  // Professional empty state when deliveryId/id is absent (no dark technical error).
+  assert.match(screen, /Live GPS tracking is not available yet|parseDeliveryId/);
   assert.match(screen, /setLoading\(false\)/);
-  assert.match(screen, /params.*id|useLocalSearchParams/);
+  assert.match(screen, /params\.id|useLocalSearchParams|deliveryId/);
+  assert.match(screen, /AppHeader/);
 });
 
 test("public seller profile screen + layout route exist for follow deep-links", () => {

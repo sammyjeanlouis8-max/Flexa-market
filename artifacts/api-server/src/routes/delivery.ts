@@ -49,6 +49,12 @@ import {
   nextFailedPinState,
   resolvePinMaxAttempts,
 } from "../lib/deliverySecurity";
+import {
+  consumePublicTrackRateLimit,
+  normalizeTrackingNumber,
+  toPublicTrackingShipment,
+  validPublicTrackingNumber,
+} from "../lib/publicTrackAdapter";
 
 /** @deprecated Prefer haitiZonesApiPayload / HAITI_COMMUNES_BY_DEPARTMENT */
 export const HAITI_DEPARTMENT_CITIES = HAITI_COMMUNES_BY_DEPARTMENT;
@@ -4498,31 +4504,69 @@ router.post("/delivery", requireAuth, async (req, res): Promise<void> => {
 
 // ── GET /api/track/:trackingNumber — PUBLIC, no auth required ─────────────────
 // Returns safe public tracking info: status, timeline, driver first name only.
-// Never exposes verification code, phone, or full addresses.
+// Never exposes verification code, phone, addresses, GPS, PIN, payment, or IDs.
 router.get("/track/:trackingNumber", async (req, res): Promise<void> => {
-  const tn = String(req.params.trackingNumber).toUpperCase().trim();
-  if (!tn.startsWith("FM-") || tn.length < 6) {
+  const tn = normalizeTrackingNumber(String(req.params.trackingNumber || ""));
+  if (!validPublicTrackingNumber(tn)) {
     res.status(400).json({ error: "Fòma nimewo tracking envalid (FM-XXXXXXXXX)" });
     return;
   }
 
-  const [delivery] = await db
-    .select({
-      id:             deliveriesTable.id,
-      trackingNumber: sql<string>`deliveries.tracking_number`,
-      status:         deliveriesTable.status,
-      deliveryCity:   deliveriesTable.deliveryCity,
-      pickupCity:     deliveriesTable.pickupCity,
-      country:        deliveriesTable.country,
-      createdAt:      deliveriesTable.createdAt,
-      acceptedAt:     deliveriesTable.acceptedAt,
-      pickedUpAt:     deliveriesTable.pickedUpAt,
-      deliveredAt:    deliveriesTable.deliveredAt,
-      driverUserId:   deliveriesTable.driverUserId,
-    })
-    .from(deliveriesTable)
-    .where(sql`deliveries.tracking_number = ${tn}`)
-    .limit(1);
+  const ip =
+    String(req.headers["x-forwarded-for"] || "")
+      .split(",")[0]
+      ?.trim() ||
+    req.ip ||
+    "unknown";
+  const rate = consumePublicTrackRateLimit(ip);
+  if (!rate.ok) {
+    res.setHeader("Retry-After", String(rate.retryAfterSec));
+    res.status(429).json({ error: "Too many tracking requests. Please try again later." });
+    return;
+  }
+
+  let delivery:
+    | {
+        trackingNumber: string | null;
+        status: string | null;
+        deliveryCity: string | null;
+        pickupCity: string | null;
+        country: string | null;
+        createdAt: Date | null;
+        acceptedAt: Date | null;
+        pickedUpAt: Date | null;
+        arrivedAt: Date | null;
+        deliveredAt: Date | null;
+        updatedAt: Date | null;
+        driverUserId: number | null;
+      }
+    | undefined;
+
+  try {
+    const rows = await db
+      .select({
+        trackingNumber: sql<string>`deliveries.tracking_number`,
+        status: deliveriesTable.status,
+        deliveryCity: deliveriesTable.deliveryCity,
+        pickupCity: deliveriesTable.pickupCity,
+        country: deliveriesTable.country,
+        createdAt: deliveriesTable.createdAt,
+        acceptedAt: deliveriesTable.acceptedAt,
+        pickedUpAt: deliveriesTable.pickedUpAt,
+        arrivedAt: deliveriesTable.arrivedAt,
+        deliveredAt: deliveriesTable.deliveredAt,
+        updatedAt: deliveriesTable.updatedAt,
+        driverUserId: deliveriesTable.driverUserId,
+      })
+      .from(deliveriesTable)
+      .where(sql`deliveries.tracking_number = ${tn}`)
+      .limit(1);
+    delivery = rows[0];
+  } catch (err) {
+    req.log?.error?.({ err, tn }, "Public track lookup failed");
+    res.status(503).json({ error: "Unable to load tracking. Please try again." });
+    return;
+  }
 
   if (!delivery) {
     res.status(404).json({ error: "Tracking number not found. Check it and try again." });
@@ -4533,51 +4577,95 @@ router.get("/track/:trackingNumber", async (req, res): Promise<void> => {
   let driverFirstName: string | null = null;
   let driverVehicleType: string | null = null;
   let estimatedMinutes: number | null = null;
+  const driverUserId = delivery.driverUserId;
 
-  if (delivery.driverUserId) {
-    const [drv] = await db
-      .select({
-        name:        usersTable.name,
-        vehicleType: driversTable.vehicleType,
-        latitude:    driversTable.latitude,
-        longitude:   driversTable.longitude,
-      })
-      .from(usersTable)
-      .leftJoin(driversTable, eq(driversTable.userId, usersTable.id))
-      .where(eq(usersTable.id, delivery.driverUserId))
-      .limit(1);
+  if (driverUserId) {
+    try {
+      const [drv] = await db
+        .select({
+          name: usersTable.name,
+          vehicleType: driversTable.vehicleType,
+          latitude: driversTable.latitude,
+          longitude: driversTable.longitude,
+        })
+        .from(usersTable)
+        .leftJoin(driversTable, eq(driversTable.userId, usersTable.id))
+        .where(eq(usersTable.id, driverUserId))
+        .limit(1);
 
-    if (drv) {
-      driverFirstName = drv.name ? drv.name.split(" ")[0] : null;
-      driverVehicleType = drv.vehicleType ?? null;
-      // Simple ETA estimate based on status
-      if (drv.latitude != null && drv.longitude != null && delivery.deliveryCity) {
-        const CITY_COORDS: Record<string, [number, number]> = {
-          "Port-au-Prince": [18.5392, -72.3288], "Pétion-Ville": [18.5128, -72.2872],
-          "Delmas": [18.5494, -72.3072], "Croix-des-Bouquets": [18.5769, -72.2217],
-          "Tabarre": [18.5844, -72.2711], "Cap-Haïtien": [19.7580, -72.2003],
-        };
-        const cityKey = Object.keys(CITY_COORDS).find(k =>
-          delivery.deliveryCity!.toLowerCase().includes(k.toLowerCase())
-        );
-        if (cityKey) {
-          const [dlat, dlng] = CITY_COORDS[cityKey];
-          const dLat = ((dlat - drv.latitude) * Math.PI) / 180;
-          const dLon = ((dlng - drv.longitude) * Math.PI) / 180;
-          const a = Math.sin(dLat/2)**2 + Math.cos(drv.latitude*Math.PI/180)*Math.cos(dlat*Math.PI/180)*Math.sin(dLon/2)**2;
-          const km = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-          estimatedMinutes = Math.max(1, Math.round((km / 30) * 60));
+      if (drv) {
+        driverFirstName = drv.name ? drv.name.split(" ")[0] : null;
+        driverVehicleType = drv.vehicleType ?? null;
+        // Existing ETA estimate from city centroids (minutes only — no invented calendar date).
+        if (drv.latitude != null && drv.longitude != null && delivery.deliveryCity) {
+          const CITY_COORDS: Record<string, [number, number]> = {
+            "Port-au-Prince": [18.5392, -72.3288],
+            "Pétion-Ville": [18.5128, -72.2872],
+            Delmas: [18.5494, -72.3072],
+            "Croix-des-Bouquets": [18.5769, -72.2217],
+            Tabarre: [18.5844, -72.2711],
+            "Cap-Haïtien": [19.7580, -72.2003],
+          };
+          const cityKey = Object.keys(CITY_COORDS).find((k) =>
+            delivery.deliveryCity!.toLowerCase().includes(k.toLowerCase()),
+          );
+          if (cityKey) {
+            const [dlat, dlng] = CITY_COORDS[cityKey]!;
+            const dLat = ((dlat - drv.latitude) * Math.PI) / 180;
+            const dLon = ((dlng - drv.longitude) * Math.PI) / 180;
+            const a =
+              Math.sin(dLat / 2) ** 2 +
+              Math.cos((drv.latitude * Math.PI) / 180) *
+                Math.cos((dlat * Math.PI) / 180) *
+                Math.sin(dLon / 2) ** 2;
+            const km = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            estimatedMinutes = Math.max(1, Math.round((km / 30) * 60));
+          }
         }
       }
+    } catch (err) {
+      req.log?.warn?.({ err }, "Public track driver enrich failed");
     }
   }
 
+  const shipment = toPublicTrackingShipment(
+    {
+      trackingNumber: delivery.trackingNumber,
+      status: delivery.status,
+      deliveryCity: delivery.deliveryCity,
+      pickupCity: delivery.pickupCity,
+      country: delivery.country,
+      createdAt: delivery.createdAt,
+      acceptedAt: delivery.acceptedAt,
+      pickedUpAt: delivery.pickedUpAt,
+      arrivedAt: delivery.arrivedAt,
+      deliveredAt: delivery.deliveredAt,
+      updatedAt: delivery.updatedAt,
+    },
+    { driverFirstName, driverVehicleType, estimatedMinutes },
+  );
+
+  // Legacy `delivery` shape for older clients + `shipment` for the shared contract.
+  // Never include id, driverUserId, addresses, PIN, payment, or GPS.
   res.json({
+    shipment,
     delivery: {
-      ...delivery,
+      trackingNumber: shipment.trackingNumber,
+      status: delivery.status,
+      mappedStatus: shipment.status,
+      deliveryCity: shipment.deliveryCity,
+      pickupCity: shipment.pickupCity,
+      country: shipment.country,
+      createdAt: delivery.createdAt,
+      acceptedAt: delivery.acceptedAt,
+      pickedUpAt: delivery.pickedUpAt,
+      arrivedAt: delivery.arrivedAt,
+      deliveredAt: delivery.deliveredAt,
+      updatedAt: delivery.updatedAt,
       driverFirstName,
       driverVehicleType,
       estimatedMinutes,
+      events: shipment.events,
     },
   });
 });

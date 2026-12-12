@@ -52,6 +52,7 @@ export type OrderDetail = {
   fmDelivery: {
     id: number;
     status: string | null;
+    trackingNumber?: string | null;
     deliveryMethod?: string | null;
     pickupCity?: string | null;
     deliveryCity?: string | null;

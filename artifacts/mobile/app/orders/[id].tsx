@@ -598,18 +598,45 @@ export default function OrderDetailScreen() {
               <Text style={styles.line}>
                 {t("market_status")}: {order.fmDelivery.status ?? "—"}
               </Text>
+              {order.fmDelivery.trackingNumber ? (
+                <Text style={styles.line}>{order.fmDelivery.trackingNumber}</Text>
+              ) : null}
               <Pressable
                 testID="order-live-tracking"
                 style={styles.secondaryBtn}
-                onPress={() =>
-                  router.push({
-                    pathname: "/delivery-tracking",
-                    params: { id: String(order.fmDelivery!.id) },
-                  })
-                }
+                onPress={() => {
+                  const deliveryId = String(order.fmDelivery!.id || "");
+                  if (/^[1-9]\d*$/.test(deliveryId)) {
+                    router.push({
+                      pathname: "/delivery-tracking",
+                      params: { id: deliveryId },
+                    });
+                  } else if (order.fmDelivery?.trackingNumber) {
+                    router.push({
+                      pathname: "/track/[trackingNumber]",
+                      params: { trackingNumber: order.fmDelivery.trackingNumber },
+                    });
+                  } else {
+                    router.push("/track");
+                  }
+                }}
               >
                 <Text style={styles.secondaryBtnText}>{t("market_liveTracking")}</Text>
               </Pressable>
+              {order.fmDelivery.trackingNumber ? (
+                <Pressable
+                  testID="order-public-tracking"
+                  style={[styles.secondaryBtn, { marginTop: 8 }]}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/track/[trackingNumber]",
+                      params: { trackingNumber: order.fmDelivery!.trackingNumber! },
+                    })
+                  }
+                >
+                  <Text style={styles.secondaryBtnText}>{t("market_trackShipment") || "Track Shipment"}</Text>
+                </Pressable>
+              ) : null}
             </View>
           ) : null}
 

@@ -38,6 +38,7 @@ import {
 } from "@/lib/servicesCategoriesCatalog";
 import {
   createServicesBusiness,
+  fetchMyServicesBusinesses,
   fetchServicesLaunch,
   resolveServicesBusinessAddress,
   searchServicesBusinessAddresses,
@@ -189,6 +190,26 @@ export default function ServicesOnboardingScreen() {
       cancelled = true;
     };
   }, [token, t]);
+
+  // Continue an existing draft (e.g. Nova Code) instead of forcing a brand-new business.
+  useEffect(() => {
+    if (!token || !draftReady) return;
+    let cancelled = false;
+    fetchMyServicesBusinesses({ token })
+      .then((list) => {
+        if (cancelled || !list.length) return;
+        const existing =
+          list.find((b) => ["draft", "additional_info_required", "rejected"].includes(String(b.status)))
+          || list[0];
+        if (existing?.id) {
+          router.replace(`/services/center?businessId=${existing.id}` as any);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [token, draftReady, router]);
 
   const patch = useCallback((partial: Partial<Draft>) => {
     setDraft((prev) => ({ ...prev, ...partial }));

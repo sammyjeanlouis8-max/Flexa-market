@@ -104,7 +104,18 @@ function OnboardingBody() {
 
   useEffect(() => {
     fetchMyServicesBusinesses()
-      .then(setExisting)
+      .then((list) => {
+        setExisting(list);
+        // Continue an existing draft (e.g. Nova Code) instead of starting over.
+        if (!draft.businessId && list.length) {
+          const cont =
+            list.find((b) => ["draft", "additional_info_required", "rejected"].includes(String(b.status)))
+            || list[0];
+          if (cont?.id) {
+            window.location.replace(`/services/center/${cont.id}`);
+          }
+        }
+      })
       .catch(() => setExisting([]));
   }, []);
 

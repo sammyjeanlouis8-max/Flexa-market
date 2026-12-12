@@ -304,15 +304,23 @@ export default function ServicesCenterScreen() {
                 >
                   <Text style={styles.primaryBtnText}>{t("services_addService") || "+ Add Service"}</Text>
                 </Pressable>
-                <Pressable
-                  style={styles.outlineBtn}
-                  onPress={() => router.push("/services/verification" as any)}
-                  testID="services-center-verification"
-                >
-                  <Text style={styles.outlineBtnText}>
-                    {t("services_verificationTitle") || "Complete identity verification"}
-                  </Text>
-                </Pressable>
+                {active.identityStatus !== "verified" && !active.identityVerifiedBadge ? (
+                  <Pressable
+                    style={styles.outlineBtn}
+                    onPress={() => router.push("/services/verification" as any)}
+                    testID="services-center-verification"
+                  >
+                    <Text style={styles.outlineBtnText}>
+                      {t("services_verificationTitle") || "Complete identity verification"}
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <View style={styles.outlineBtn} testID="services-center-identity-ok">
+                    <Text style={styles.outlineBtnText}>
+                      {t("services_identityVerified") || "Identity verified"}
+                    </Text>
+                  </View>
+                )}
               </View>
 
               <View style={styles.card}>

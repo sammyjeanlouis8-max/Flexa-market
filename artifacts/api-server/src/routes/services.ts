@@ -1789,10 +1789,32 @@ router.post("/services/businesses", requireServicesAuthAccess, requireNotRestric
 });
 
 router.get("/services/my-businesses", requireServicesAuthAccess, async (req, res): Promise<void> => {
+  // Existing drafts (e.g. Nova Code) reuse restaurant / any prior Flexa identity
+  // so owners can continue without a second IDV pass.
+  const prior = await userHasVerifiedIdentity(req.userId!);
+  if (prior.ok) {
+    await db
+      .update(servicesBusinessesTable)
+      .set({
+        identityStatus: "verified",
+        identityRejectionReason: null,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(servicesBusinessesTable.ownerId, req.userId!),
+          sql`lower(coalesce(${servicesBusinessesTable.identityStatus}, '')) <> 'verified'`,
+        ),
+      );
+  }
+
   const rows = await db.select().from(servicesBusinessesTable)
     .where(eq(servicesBusinessesTable.ownerId, req.userId!))
     .orderBy(desc(servicesBusinessesTable.updatedAt));
-  res.json({ businesses: rows.map(shapeOwnerBusiness) });
+  res.json({
+    businesses: rows.map(shapeOwnerBusiness),
+    priorIdentity: { ok: prior.ok, source: prior.source },
+  });
 });
 
 router.get("/services/my-businesses/:id", requireServicesAuthAccess, async (req, res): Promise<void> => {
@@ -1885,8 +1907,27 @@ router.patch("/services/my-businesses/:id", requireServicesAuthAccess, async (re
   }
 
   if (body.submit === true) {
-    if (!row.name || String(row.name).trim().length < 2 || !row.city || !row.country) {
+    const domain = normalizeServicesDomain(
+      (patch as { serviceDomain?: string }).serviceDomain
+        ?? (row as { serviceDomain?: string | null }).serviceDomain
+        ?? "local",
+    );
+    const needsCity = servicesRequiresCity(domain);
+    if (
+      !row.name
+      || String(row.name).trim().length < 2
+      || !row.country
+      || (needsCity && !row.city)
+    ) {
       res.status(400).json({ error: "Incomplete business profile" }); return;
+    }
+    // Restaurant / prior Flexa identity unlocks submit without a second IDV.
+    if (String(row.identityStatus || "") !== "verified") {
+      const prior = await userHasVerifiedIdentity(req.userId!);
+      if (prior.ok) {
+        patch.identityStatus = "verified";
+        patch.identityRejectionReason = null;
+      }
     }
     const effectivePhone = Object.prototype.hasOwnProperty.call(patch, "phone")
       ? (patch.phone as string | null)

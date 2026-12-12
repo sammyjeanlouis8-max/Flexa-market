@@ -21,7 +21,6 @@ import {
   formatDigitalStartingPrice,
   type DigitalListing,
 } from "@/lib/digitalServicesApi";
-import { DigitalExploreSections } from "@/components/services/DigitalExploreSections";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
 function GigCarouselCard({
@@ -245,13 +244,13 @@ export default function DigitalServicesHomeScreen() {
           </ScrollView>
         )}
 
-        <DigitalExploreSections testID="digital-fiverr-explore" />
-
         <View style={styles.rowBetween}>
           <Text style={[styles.sectionHead, { marginBottom: 0 }]}>
             {t("services_digitalMarketplace") || "Freelance marketplace"}
           </Text>
-          <Text style={styles.seeAll}>{t("services_seeAll") || "See all"}</Text>
+          <Pressable onPress={() => router.push("/services" as any)}>
+            <Text style={styles.seeAll}>{t("services_seeAll") || "See all"}</Text>
+          </Pressable>
         </View>
 
         {!loading &&

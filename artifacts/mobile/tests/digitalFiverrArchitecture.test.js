@@ -5,30 +5,26 @@ const { test } = require("node:test");
 
 const root = path.join(__dirname, "..");
 
-test("digital home uses Fiverr-style explore groups + trend carousel with Flexa theme", () => {
+test("digital home keeps trend carousel + Flexa theme (no dark explore blocks)", () => {
   const home = fs.readFileSync(path.join(root, "app/services/digital/index.tsx"), "utf8");
-  const groups = fs.readFileSync(path.join(root, "lib/servicesDigitalHomeGroups.ts"), "utf8");
-  const explore = fs.readFileSync(
-    path.join(root, "components/services/DigitalExploreSections.tsx"),
-    "utf8",
-  );
   assert.match(home, /digital-fiverr-home/);
-  assert.match(home, /DigitalExploreSections/);
   assert.match(home, /GigCarouselCard|digital-trend-/);
   assert.match(home, /servicesTheme/);
-  assert.match(groups, /Build a brand identity|Créer|brand/);
-  assert.match(groups, /DIGITAL_EXPLORE_TILE_FOOTER/);
-  assert.match(explore, /DIGITAL_EXPLORE_GROUPS/);
-  assert.match(explore, /LinearGradient/);
-  // Explore canvas may be near-black (Fiverr Accueil parity); Flexa green stays in ServicesShell.
-  assert.doesNotMatch(home, /backgroundColor:\s*["']#000000["']/);
+  assert.doesNotMatch(home, /DigitalExploreSections/);
+  assert.doesNotMatch(home, /DIGITAL_EXPLORE_CANVAS|#0B0D0C/);
 });
 
-test("Services hub digital Accueil embeds Fiverr explore sections", () => {
+test("Services hub Accueil is Market-style unified feed (text chips, no category showcase)", () => {
   const hub = fs.readFileSync(path.join(root, "app/services/index.tsx"), "utf8");
-  assert.match(hub, /DigitalExploreSections/);
-  assert.match(hub, /services-hub-digital-explore/);
-  assert.match(hub, /mode === "digital"/);
+  assert.match(hub, /services-unified-feed/);
+  assert.match(hub, /services-category-chips/);
+  assert.match(hub, /services-chip-all/);
+  assert.match(hub, /ServicesFeedCard/);
+  assert.match(hub, /getGridMetrics/);
+  assert.match(hub, /fetchDigitalListingsPage/);
+  assert.doesNotMatch(hub, /DigitalExploreSections/);
+  assert.doesNotMatch(hub, /ServicesCategoryTile/);
+  assert.doesNotMatch(hub, /DIGITAL_EXPLORE_CANVAS/);
 });
 
 test("digital PDP has selectable packages, Order now, and Chat FAB", () => {
@@ -50,10 +46,13 @@ test("Créer gig sends starting price so API seeds Basic/Standard/Premium", () =
   assert.match(sell, /status:\s*"published"/);
 });
 
-test("API client exposes ratings, packages put, and order create", () => {
+test("API client exposes ratings, packages put, order create, and paginated browse", () => {
   const api = fs.readFileSync(path.join(root, "lib/digitalServicesApi.ts"), "utf8");
   assert.match(api, /avgRating/);
   assert.match(api, /sellerLevel/);
   assert.match(api, /putDigitalPackages|createDigitalOrder/);
   assert.match(api, /reviews/);
+  assert.match(api, /fetchDigitalListingsPage/);
+  assert.match(api, /offset/);
+  assert.match(api, /category/);
 });

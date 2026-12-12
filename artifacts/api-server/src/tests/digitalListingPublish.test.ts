@@ -20,6 +20,13 @@ describe("digital listing create publish policy", () => {
     expect(src).toMatch(/startingPriceCents/);
   });
 
+  it("supports category filter + offset pagination on digital listings browse", () => {
+    expect(src).toMatch(/req\.query\.category/);
+    expect(src).toMatch(/req\.query\.offset/);
+    expect(src).toMatch(/hasMore/);
+    expect(src).toMatch(/OFFSET \$\{offset\}/);
+  });
+
   it("aggregates ratings and seller level for discovery cards", () => {
     expect(src).toMatch(/avg_rating/);
     expect(src).toMatch(/sellerLevelFromOrders/);

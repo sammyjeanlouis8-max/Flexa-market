@@ -206,44 +206,85 @@ export default function ServicesCenterServicesScreen() {
     };
   }
 
-  async function addService() {
-    if (!token || !name.trim()) return;
-    const dollars = Number(price);
-    if (priceType !== "quote" && (!Number.isFinite(dollars) || dollars <= 0)) {
-      setError(t("services_invalidPrice"));
-      return;
+  function collectAddServiceMissing(): string[] {
+    const missing: string[] = [];
+    if (!name.trim()) {
+      missing.push(
+        t("services_nameRequired") ||
+          t("services_serviceName") ||
+          (domainKind === "digital" ? "Offer title" : "Service name"),
+      );
+    }
+    const needsPrice = domainKind === "digital" || priceType !== "quote";
+    if (needsPrice) {
+      const dollars = Number(price);
+      if (!Number.isFinite(dollars) || dollars <= 0) {
+        missing.push(t("services_invalidPrice") || "Enter a valid price");
+      }
+    }
+    if (domainKind === "local") {
+      const mins = Math.floor(Number(duration));
+      if (!Number.isFinite(mins) || mins < 5) {
+        missing.push(
+          t("services_durationRequired") ||
+            t("services_durationLabel") ||
+            "Duration (minutes)",
+        );
+      }
     }
     if (domainKind === "digital") {
       if (!digitalCategorySlug) {
-        setError(t("services_digitalCategoryRequired") || "Choose a digital category.");
-        return;
+        missing.push(t("services_digitalCategoryRequired") || "Choose a digital category.");
       }
       if (!includesText.trim()) {
-        setError(t("services_includesRequired") || "Describe what the client receives.");
-        return;
+        missing.push(t("services_includesRequired") || "Describe what the client receives.");
       }
       const cfg = digitalFormConfigForSlug(digitalCategorySlug);
       if (cfg.deliveryDays) {
         const days = Math.floor(Number(deliveryDays));
         if (!Number.isFinite(days) || days < 1) {
-          setError(t("services_deliveryDaysRequired") || "Enter delivery time in days.");
-          return;
+          missing.push(t("services_deliveryDaysRequired") || "Enter delivery time in days.");
         }
       }
       if (cfg.campaignDays) {
         const days = Math.floor(Number(campaignDaysText));
         if (!Number.isFinite(days) || days < 1) {
-          setError(t("services_campaignDaysRequired") || "Enter campaign length in days.");
-          return;
+          missing.push(t("services_campaignDaysRequired") || "Enter campaign length in days.");
+        }
+      }
+      if (cfg.sessionMinutes) {
+        const mins = Math.floor(Number(duration));
+        if (!Number.isFinite(mins) || mins < 15) {
+          missing.push(t("services_sessionMinutesLabel") || "Session length (minutes)");
         }
       }
     }
-    const imageUrl = imageUrls.find(isHttpsImageUrl) || "";
-    if (!imageUrl) {
-      setImageError(true);
-      setError(t("services_serviceImageRequired") || "A service image is required before publishing.");
+    if (!imageUrls.find(isHttpsImageUrl)) {
+      missing.push(t("services_serviceImageRequired") || "A service image is required before publishing.");
+    }
+    return missing;
+  }
+
+  async function addService() {
+    if (!token) {
+      setError(t("services_signInRequired") || "Sign in required.");
       return;
     }
+    const missing = collectAddServiceMissing();
+    if (missing.length) {
+      if (!imageUrls.find(isHttpsImageUrl)) setImageError(true);
+      const header =
+        t("services_missingFieldsTitle") || "Complete these fields before saving:";
+      const message = `${header}\n• ${missing.join("\n• ")}`;
+      setError(message);
+      Alert.alert(
+        t("services_missingFieldsAlertTitle") || "Missing information",
+        `• ${missing.join("\n• ")}`,
+      );
+      return;
+    }
+    const dollars = Number(price);
+    const imageUrl = imageUrls.find(isHttpsImageUrl) || "";
     setSaving(true);
     setError(null);
     setImageError(false);
@@ -785,6 +826,11 @@ export default function ServicesCenterServicesScreen() {
             }
             testID="services-service-photo"
           />
+          {error ? (
+            <View style={styles.errBanner} testID="services-add-missing-banner">
+              <Text style={styles.errBannerText}>{error}</Text>
+            </View>
+          ) : null}
           <Pressable
             testID="auto-center-services-c02e31a8"
             style={[styles.btn, styles.btnFull, saving && { opacity: 0.6 }]}
@@ -797,8 +843,6 @@ export default function ServicesCenterServicesScreen() {
 
         {loading ? (
           <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
-        ) : error ? (
-          <Text style={styles.err}>{error}</Text>
         ) : services.length === 0 ? (
           <Text style={styles.muted}>{t("services_noServices")}</Text>
         ) : (
@@ -1090,4 +1134,20 @@ const styles = StyleSheet.create({
   },
   outlineBtnText: { color: T.ink, fontWeight: "700", fontSize: 12 },
   err: { color: "#b91c1c", marginTop: 8 },
+  errBanner: {
+    marginTop: 8,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: "#FEF2F2",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#FECACA",
+  },
+  errBannerText: {
+    color: "#991B1B",
+    fontSize: 13,
+    fontWeight: "700",
+    lineHeight: 18,
+  },
 });

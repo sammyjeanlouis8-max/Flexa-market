@@ -1224,6 +1224,7 @@ export const EXTRA_EN: Record<string, string> = {
   market_shipCarrierHint: "Outside Haiti: ship with an existing carrier and enter the tracking number.",
   market_flexaDelivery: "Flexa delivery",
   market_liveTracking: "Live tracking",
+  market_trackShipment: "Track Shipment",
   market_carrierTracking: "Carrier tracking",
   market_confirmDelivery: "Confirm delivery",
   market_leaveReview: "Leave a review",

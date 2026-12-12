@@ -904,6 +904,7 @@ async function loadFmDelivery(orderId: number) {
     .select({
       id: deliveriesTable.id,
       status: deliveriesTable.status,
+      trackingNumber: deliveriesTable.trackingNumber,
       deliveryMethod: deliveriesTable.deliveryMethod,
       pickupCity: deliveriesTable.pickupCity,
       deliveryCity: deliveriesTable.deliveryCity,

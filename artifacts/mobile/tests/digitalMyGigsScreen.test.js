@@ -24,11 +24,15 @@ test("Mes gigs screen has filters, 2-col cards, create CTA (Flexa green)", () =>
   assert.match(fav, /user\?\.id \?\? "guest"/);
 });
 
-test("hub and digital home link to Mes gigs screen", () => {
+test("create entry lives on owner profile; digital home can still open Mes gigs", () => {
   const hub = fs.readFileSync(path.join(root, "app/services/index.tsx"), "utf8");
   const home = fs.readFileSync(path.join(root, "app/services/digital/index.tsx"), "utf8");
-  assert.match(hub, /\/services\/digital\/my-gigs/);
+  const profile = fs.readFileSync(path.join(root, "app/services/provider/[id].tsx"), "utf8");
+  assert.doesNotMatch(hub, /\/services\/digital\/my-gigs/);
+  assert.doesNotMatch(hub, /services-sell-service/);
   assert.match(home, /\/services\/digital\/my-gigs/);
+  assert.match(profile, /provider-create-service/);
+  assert.match(profile, /\/services\/digital\/sell/);
 });
 
 test("services layout wraps digital gigs with GigFavoritesProvider", () => {

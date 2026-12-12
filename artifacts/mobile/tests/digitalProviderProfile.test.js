@@ -14,6 +14,7 @@ test("provider profile screen matches reference structure (tabs, cover, message 
   assert.match(src, /"reviews"/);
   assert.match(src, /"portfolio"/);
   assert.match(src, /provider-message-cta|provider-edit-cta/);
+  assert.match(src, /provider-create-service/);
   assert.match(src, /#00583B/);
   assert.match(src, /coverPhotoUrl/);
   assert.match(src, /createConversation/);

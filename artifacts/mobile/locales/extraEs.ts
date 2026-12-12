@@ -796,6 +796,13 @@ export const EXTRA_ES: Record<string, string> = {
   services_portfolioDeleteConfirm: "¿Eliminar este proyecto?",
   services_untitledProject: "Proyecto sin título",
   services_shareLink: "Enlace del perfil",
+  services_searchService: "Buscar un servicio",
+  services_digitalFeedTitle: "Servicios digitales",
+  services_localFeedTitle: "Servicios locales",
+  services_myServicesHeading: "Mis servicios",
+  services_createShort: "+ Crear",
+  services_navMyServices: "Mis servicios",
+  services_navProfile: "Perfil",
 
   services_gigFilterAll: "Todos",
   services_gigStatusPublished: "Publicado",

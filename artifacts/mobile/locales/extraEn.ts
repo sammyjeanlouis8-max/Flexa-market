@@ -801,6 +801,13 @@ export const EXTRA_EN: Record<string, string> = {
   services_portfolioDeleteConfirm: "Delete this project?",
   services_untitledProject: "Untitled project",
   services_shareLink: "Profile link",
+  services_searchService: "Search for a service",
+  services_digitalFeedTitle: "Digital services",
+  services_localFeedTitle: "Local services",
+  services_myServicesHeading: "My services",
+  services_createShort: "+ Create",
+  services_navMyServices: "My services",
+  services_navProfile: "Profile",
 
   services_gigFilterAll: "All",
   services_gigStatusPublished: "Published",

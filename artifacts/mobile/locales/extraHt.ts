@@ -796,6 +796,13 @@ export const EXTRA_HT: Record<string, string> = {
   services_portfolioDeleteConfirm: "Efase realizasyon sa a?",
   services_untitledProject: "Realizasyon san tit",
   services_shareLink: "Lyen pwofil la",
+  services_searchService: "Chèche yon sèvis",
+  services_digitalFeedTitle: "Sèvis dijital",
+  services_localFeedTitle: "Sèvis lokal",
+  services_myServicesHeading: "Sèvis mwen yo",
+  services_createShort: "+ Kreye",
+  services_navMyServices: "Sèvis mwen",
+  services_navProfile: "Pwofil",
 
   services_gigFilterAll: "Tout",
   services_gigStatusPublished: "Pibliye",

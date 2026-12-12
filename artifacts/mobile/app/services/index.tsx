@@ -32,11 +32,18 @@ import {
   fetchServicesLaunch,
   type ServicesBusiness,
 } from "@/lib/servicesApi";
-import { getGridMetrics } from "@/lib/getGridMetrics";
 import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
-import { servicesTheme as T } from "@/lib/servicesTheme";
 
 const PAGE_SIZE = 20;
+
+const C = {
+  green: "#00583B",
+  ink: "#101020",
+  muted: "#626877",
+  border: "#DFE4E8",
+  white: "#FFFFFF",
+  soft: "#F3F5F6",
+};
 
 type Mode = "local" | "digital";
 
@@ -50,7 +57,11 @@ export default function ServicesHubScreen() {
   const { country: shoppingCountry } = useMarketplace();
   const router = useRouter();
   const { width: winW } = useWindowDimensions();
-  const grid = useMemo(() => getGridMetrics(winW), [winW]);
+  const columns = winW >= 900 ? 3 : winW >= 640 ? 2 : 1;
+  const pad = 16;
+  const gap = 12;
+  const cardWidth =
+    columns === 1 ? winW - pad * 2 : Math.floor((winW - pad * 2 - gap * (columns - 1)) / columns);
 
   const [mode, setMode] = useState<Mode>("digital");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -69,7 +80,6 @@ export default function ServicesHubScreen() {
 
   const categories = mode === "digital" ? SERVICES_DIGITAL_CATEGORIES : SERVICES_LOCAL_CATEGORIES;
 
-  // Debounce search
   useEffect(() => {
     const id = setTimeout(() => setSearchQuery(searchInput.trim()), 350);
     return () => clearTimeout(id);
@@ -161,7 +171,6 @@ export default function ServicesHubScreen() {
         skipFocusRefresh.current = false;
         return;
       }
-      // Refresh when returning from publish / detail so new gigs appear.
       void reload();
     }, [reload]),
   );
@@ -176,6 +185,14 @@ export default function ServicesHubScreen() {
     setLoadingMore(true);
     await loadPage({ reset: false, nextOffset: offset }).finally(() => setLoadingMore(false));
   }
+
+  const sectionTitle = useMemo(
+    () =>
+      mode === "digital"
+        ? t("services_digitalFeedTitle") || "Services numériques"
+        : t("services_localFeedTitle") || "Services locaux",
+    [mode, t],
+  );
 
   const header = (
     <View style={styles.headerBlock} testID="services-unified-feed">
@@ -203,27 +220,36 @@ export default function ServicesHubScreen() {
           testID="services-mode-digital"
         >
           <Text style={[styles.modeTitle, mode === "digital" && styles.modeTitleOn]}>
-            {t("services_digitalServices") || "Digital"}
+            {t("services_digitalServices") || "Numérique"}
           </Text>
         </Pressable>
       </View>
 
       <View style={styles.searchRow}>
-        <Feather name="search" size={16} color={T.muted} style={{ marginLeft: 12 }} />
+        <Feather name="search" size={18} color={C.muted} style={{ marginLeft: 12 }} />
         <TextInput
           style={styles.searchInput}
           value={searchInput}
           onChangeText={setSearchInput}
-          placeholder={
-            mode === "digital"
-              ? t("services_searchDigital") || "Search logo, video, writing…"
-              : t("services_searchPlaceholder") || "Search plumbing, electrical…"
-          }
-          placeholderTextColor={T.muted}
+          placeholder={t("services_searchService") || "Rechercher un service"}
+          placeholderTextColor={C.muted}
           returnKeyType="search"
           onSubmitEditing={() => setSearchQuery(searchInput.trim())}
           testID="services-feed-search"
         />
+        <Pressable
+          style={styles.filterBtn}
+          onPress={() => {
+            /* advanced filters: clear category + search as reset for now */
+            setSearchInput("");
+            setSearchQuery("");
+            setSelectedCategory(null);
+          }}
+          hitSlop={8}
+          testID="services-feed-filter"
+        >
+          <Feather name="sliders" size={18} color={C.ink} />
+        </Pressable>
       </View>
 
       <ScrollView
@@ -233,8 +259,15 @@ export default function ServicesHubScreen() {
         style={styles.chipsList}
         testID="services-category-chips"
       >
-        {[{ slug: null as string | null, label: t("services_gigFilterAll") || "Tous" }, ...categories.map((c) => ({ slug: c.slug as string | null, label: t(c.labelKey) || c.slug }))].map((item) => {
-          const on = (item.slug == null && selectedCategory == null) || item.slug === selectedCategory;
+        {[
+          { slug: null as string | null, label: t("services_gigFilterAll") || "Tous" },
+          ...categories.map((c) => ({
+            slug: c.slug as string | null,
+            label: t(c.labelKey) || c.slug,
+          })),
+        ].map((item) => {
+          const on =
+            (item.slug == null && selectedCategory == null) || item.slug === selectedCategory;
           return (
             <Pressable
               key={item.slug || "all"}
@@ -250,55 +283,26 @@ export default function ServicesHubScreen() {
         })}
       </ScrollView>
 
-      <Pressable
-        style={styles.sellCta}
-        onPress={() => {
-          if (!token) {
-            router.push("/auth/login" as any);
-            return;
-          }
-          router.push((mode === "digital" ? "/services/digital/sell" : "/services/center") as any);
-        }}
-        testID="services-sell-service"
-      >
-        <Feather name="plus" size={16} color={T.white} />
-        <Text style={styles.sellText}>
-          {mode === "digital"
-            ? t("services_createGig") || "Create gig"
-            : t("services_addService") || "Add service"}
-        </Text>
-      </Pressable>
-
-      {mode === "digital" && token ? (
-        <Pressable
-          style={styles.myGigsLink}
-          onPress={() => router.push("/services/digital/my-gigs" as any)}
-          testID="services-open-my-gigs"
-        >
-          <Text style={styles.myGigsText}>{t("services_myDigitalGigs") || "My gigs"} →</Text>
-        </Pressable>
-      ) : null}
+      <Text style={styles.sectionTitle}>{sectionTitle}</Text>
     </View>
   );
 
   return (
-    <ServicesShell compactHeader scroll={false}>
+    <ServicesShell compactHeader scroll={false} hideTabs showBottomNav bottomNavActive="home">
       <FlatList
-        key={`services-feed-${mode}-${grid.columns}`}
+        key={`services-feed-${mode}-${columns}`}
         data={items}
         keyExtractor={(item) => `${item.kind}-${item.data.id}`}
-        numColumns={grid.columns}
+        numColumns={columns}
         style={styles.feed}
         contentContainerStyle={{
-          paddingHorizontal: grid.padding,
-          paddingBottom: 36,
-          backgroundColor: "#EEEEEE",
+          paddingHorizontal: pad,
+          paddingBottom: 24,
+          backgroundColor: C.white,
           flexGrow: 1,
         }}
         columnWrapperStyle={
-          grid.columns > 1
-            ? { gap: grid.gap, paddingHorizontal: 0, marginBottom: grid.gap }
-            : undefined
+          columns > 1 ? { gap, marginBottom: 0 } : undefined
         }
         ListHeaderComponent={header}
         refreshControl={
@@ -308,14 +312,14 @@ export default function ServicesHubScreen() {
               setRefreshing(true);
               void reload().finally(() => setRefreshing(false));
             }}
-            tintColor={T.accent}
+            tintColor={C.green}
           />
         }
         onEndReachedThreshold={0.4}
         onEndReached={() => void onEndReached()}
         ListEmptyComponent={
           loading ? (
-            <ActivityIndicator color={T.accent} style={{ marginTop: 40 }} />
+            <ActivityIndicator color={C.green} style={{ marginTop: 40 }} />
           ) : error ? (
             <View style={styles.empty}>
               <Text style={styles.err}>{error}</Text>
@@ -325,7 +329,7 @@ export default function ServicesHubScreen() {
             </View>
           ) : (
             <View style={styles.empty} testID="services-feed-empty">
-              <Feather name="briefcase" size={28} color={T.muted} />
+              <Feather name="briefcase" size={28} color={C.muted} />
               <Text style={styles.emptyTitle}>
                 {t("services_noDigitalListings") || "No services published yet."}
               </Text>
@@ -333,7 +337,7 @@ export default function ServicesHubScreen() {
           )
         }
         ListFooterComponent={
-          loadingMore ? <ActivityIndicator color={T.accent} style={{ marginVertical: 16 }} /> : null
+          loadingMore ? <ActivityIndicator color={C.green} style={{ marginVertical: 16 }} /> : null
         }
         renderItem={({ item }) => {
           if (item.kind === "digital") {
@@ -344,12 +348,13 @@ export default function ServicesHubScreen() {
                 id={g.id}
                 title={g.title}
                 imageUrl={g.coverImage}
-                formattedPrice={from ? `${t("services_fromPrice") || "From"} ${from}` : null}
+                formattedPrice={from}
                 providerName={g.sellerName}
-                location={null}
+                providerAvatarUrl={g.sellerAvatar}
+                location={g.country || null}
                 rating={g.avgRating}
                 reviewCount={g.reviewCount}
-                width={grid.cardWidth}
+                width={columns > 1 ? cardWidth : undefined}
                 digitalFavoriteId={g.id}
                 onOpen={() => router.push(`/services/digital/${g.id}` as any)}
                 onProviderPress={() => {
@@ -371,11 +376,12 @@ export default function ServicesHubScreen() {
               imageUrl={b.coverUrl || b.logoUrl}
               formattedPrice={null}
               providerName={b.name}
+              providerAvatarUrl={b.logoUrl}
               location={loc || null}
               rating={b.avgRating}
               reviewCount={b.ratingCount}
               verified={!!b.identityVerifiedBadge}
-              width={grid.cardWidth}
+              width={columns > 1 ? cardWidth : undefined}
               onOpen={() => router.push(`/services/${b.id}` as any)}
               testID={`services-feed-local-${b.id}`}
             />
@@ -387,77 +393,74 @@ export default function ServicesHubScreen() {
 }
 
 const styles = StyleSheet.create({
-  feed: { flex: 1, backgroundColor: "#EEEEEE" },
+  feed: { flex: 1, backgroundColor: C.white },
   headerBlock: {
-    backgroundColor: T.blushSoft,
-    paddingBottom: 10,
-    marginHorizontal: -3,
-    paddingHorizontal: 10,
-    marginBottom: 8,
+    backgroundColor: C.white,
+    paddingBottom: 8,
+    paddingTop: 12,
   },
-  modeRow: { flexDirection: "row", gap: 8, marginBottom: 10, marginTop: 4 },
+  modeRow: {
+    flexDirection: "row",
+    backgroundColor: C.soft,
+    borderRadius: 999,
+    padding: 4,
+    marginBottom: 12,
+  },
   modeChip: {
     flex: 1,
     alignItems: "center",
     borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-    backgroundColor: T.white,
-    paddingVertical: 10,
+    paddingVertical: 12,
   },
-  modeChipOn: { backgroundColor: T.green, borderColor: T.green },
-  modeTitle: { fontSize: 13, fontWeight: "800", color: T.ink },
-  modeTitleOn: { color: T.white },
+  modeChipOn: { backgroundColor: C.green },
+  modeTitle: { fontSize: 14, fontWeight: "800", color: C.ink },
+  modeTitleOn: { color: C.white },
   searchRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: T.white,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-    marginBottom: 10,
+    backgroundColor: C.white,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: C.border,
+    marginBottom: 12,
+    minHeight: 48,
   },
   searchInput: {
     flex: 1,
     paddingVertical: 12,
     paddingHorizontal: 8,
-    fontSize: 13,
-    color: T.ink,
+    fontSize: 15,
+    color: C.ink,
   },
-  chipsList: { marginBottom: 10, maxHeight: 44 },
+  filterBtn: { paddingHorizontal: 14, paddingVertical: 10 },
+  chipsList: { marginBottom: 14, maxHeight: 44 },
   chipsPad: { gap: 8, paddingRight: 8 },
   chip: {
     borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    backgroundColor: T.white,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: C.white,
+    borderWidth: 1,
+    borderColor: C.border,
   },
-  chipOn: { backgroundColor: T.green, borderColor: T.green },
-  chipText: { fontSize: 12, fontWeight: "700", color: T.muted },
-  chipTextOn: { color: T.white },
-  sellCta: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    backgroundColor: T.accent,
-    borderRadius: 12,
-    paddingVertical: 12,
-    marginBottom: 6,
+  chipOn: { backgroundColor: C.green, borderColor: C.green },
+  chipText: { fontSize: 13, fontWeight: "700", color: C.ink },
+  chipTextOn: { color: C.white },
+  sectionTitle: {
+    fontSize: 22,
+    fontWeight: "900",
+    color: C.ink,
+    marginBottom: 12,
+    marginTop: 4,
   },
-  sellText: { color: T.white, fontWeight: "900", fontSize: 14 },
-  myGigsLink: { alignItems: "center", paddingVertical: 6 },
-  myGigsText: { color: T.green, fontWeight: "800", fontSize: 13 },
   empty: { alignItems: "center", padding: 36, gap: 10 },
-  emptyTitle: { color: T.muted, textAlign: "center", fontSize: 14 },
+  emptyTitle: { color: C.muted, textAlign: "center", fontSize: 14 },
   err: { color: "#b91c1c", textAlign: "center", fontSize: 13 },
   retry: {
-    backgroundColor: T.green,
+    backgroundColor: C.green,
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
-  retryText: { color: T.white, fontWeight: "800" },
+  retryText: { color: C.white, fontWeight: "800" },
 });

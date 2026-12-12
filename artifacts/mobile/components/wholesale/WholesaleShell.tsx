@@ -1,6 +1,5 @@
 /**
- * Flexa Wholesale immersive shell — Ultra Pro Max header + bottom nav.
- * Admin tab is staff-gated via canAccessWholesaleAdmin.
+ * Flexa Wholesale immersive shell — compact green header + bottom nav.
  */
 import { Feather } from "@expo/vector-icons";
 import { usePathname, useRouter } from "expo-router";
@@ -10,7 +9,7 @@ import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "@/context/LanguageContext";
 import { WHOLESALE_UI } from "@/lib/wholesaleHomeLayout";
-import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { WHOLESALE_COLORS, wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 type Tab = {
   key: string;
@@ -21,8 +20,7 @@ type Tab = {
   match: (p: string) => boolean;
 };
 
-/** Alibaba 5-tab chrome: Accueil · Local · Messagerie · Commandes · Compte.
- *  Fabricants stays in top mode tabs. Local ALWAYS opens Flexa Market. */
+/** Accueil · Local · Messages · Commandes · Compte */
 const TABS: Tab[] = [
   {
     key: "home",
@@ -49,13 +47,12 @@ const TABS: Tab[] = [
     fallback: "Local",
     icon: "shopping-bag",
     href: "/(tabs)",
-    // Never highlighted inside Wholesale — Local exits to Flexa Market.
     match: () => false,
   },
   {
     key: "chat",
     labelKey: "wholesale_tabChat",
-    fallback: "Messagerie",
+    fallback: "Messages",
     icon: "message-circle",
     href: "/wholesale/inquiries",
     match: (p) =>
@@ -88,7 +85,6 @@ const TABS: Tab[] = [
   },
 ];
 
-/** Top-level tab destinations — no back arrow. */
 function isWholesaleTabRoot(pathname: string): boolean {
   const p = pathname.replace(/\/$/, "") || "/wholesale";
   return (
@@ -102,7 +98,6 @@ function isWholesaleTabRoot(pathname: string): boolean {
   );
 }
 
-/** Fallback when the nav stack cannot go back. */
 function wholesaleBackFallback(pathname: string): string {
   if (pathname.startsWith("/wholesale/seller/")) return "/wholesale/seller";
   if (pathname.startsWith("/wholesale/admin/")) return "/wholesale/admin";
@@ -123,7 +118,7 @@ export function WholesaleShell({
   subtitle,
   headerRight,
   scroll = true,
-  showHeaderSell,
+  showHeaderSell = false,
   showBack,
   backHref,
   onBackPress,
@@ -133,13 +128,10 @@ export function WholesaleShell({
   subtitle?: string;
   headerRight?: ReactNode;
   scroll?: boolean;
-  /** Yellow Sell CTA — defaults off on seller/admin routes to leave room for Back. */
+  /** Sell CTA — off by default; creation lives in seller profile. */
   showHeaderSell?: boolean;
-  /** Override auto back visibility (nested screens show Back by default). */
   showBack?: boolean;
-  /** Force a specific back destination instead of router.back() / auto fallback. */
   backHref?: string;
-  /** Return true to consume the back press (e.g. close an inline form first). */
   onBackPress?: () => boolean | void;
 }) {
   const insets = useSafeAreaInsets();
@@ -149,15 +141,10 @@ export function WholesaleShell({
   const { t } = useLanguage();
   const showSubtitle = width >= 430;
   const tabs = useMemo(() => TABS, []);
-  const onSellerOrAdmin =
-    pathname.startsWith("/wholesale/seller") || pathname.startsWith("/wholesale/admin");
-  const sellVisible = showHeaderSell ?? !onSellerOrAdmin;
   const backVisible = showBack ?? !isWholesaleTabRoot(pathname);
 
   const onBack = () => {
     if (onBackPress?.() === true) return;
-    // Explicit destinations (e.g. Seller Center) use replace so Back cannot
-    // stack duplicate tab roots and create navigation loops on iOS/Android.
     if (backHref) {
       router.replace(backHref as any);
       return;
@@ -200,7 +187,7 @@ export function WholesaleShell({
   );
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top, backgroundColor: T.forest }]} testID="wholesale-native-shell">
+    <View style={[styles.root, { paddingTop: insets.top, backgroundColor: WHOLESALE_COLORS.primary }]} testID="wholesale-native-shell">
       <StatusBar style="light" />
       <View style={styles.header}>
         <View style={styles.headerRow}>
@@ -221,37 +208,33 @@ export function WholesaleShell({
             accessibilityRole="header"
             testID="wholesale-brand"
           >
-            <View style={styles.brandIcon}>
-              <Feather name="package" size={18} color={T.forest} />
-            </View>
-            <View style={styles.brandTextCol}>
-              <Text style={styles.brand} numberOfLines={1}>
-                {t("wholesale_brand") || "Flexa Wholesale"}
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              {t("wholesale_brand") || "Flexa Wholesale"}
+            </Text>
+            {showSubtitle ? (
+              <Text style={styles.brandLine} numberOfLines={1}>
+                {t("wholesale_brandSubtitle") || "Wholesale · Suppliers"}
               </Text>
-              {showSubtitle ? (
-                <Text style={styles.brandLine} numberOfLines={1}>
-                  {t("wholesale_brandSubtitle") || "Wholesale · Suppliers"}
-                </Text>
-              ) : null}
-            </View>
+            ) : null}
           </Pressable>
           <Pressable
             onPress={() => router.replace("/(tabs)")}
-            style={styles.marketBtn}
-            accessibilityLabel={t("wholesale_market") || "Market"}
+            style={styles.marketButton}
+            accessibilityRole="button"
+            accessibilityLabel={t("wholesale_market") || "Flexa Market"}
             testID="wholesale-exit-to-market"
           >
-            <Feather name="home" size={13} color={T.forest} />
-            <Text style={styles.marketBtnText}>{t("wholesale_market") || "Market"}</Text>
+            <Feather name="shopping-bag" size={16} color={T.white} />
+            <Text style={styles.marketButtonText}>{t("wholesale_market") || "Flexa Market"}</Text>
           </Pressable>
-          {sellVisible ? (
+          {showHeaderSell ? (
             <Pressable
               onPress={() => router.push("/wholesale/seller/new")}
               style={styles.sellBtn}
               accessibilityLabel={t("wholesale_sellWholesale") || "Sell Wholesale"}
               testID="wholesale-sell-cta"
             >
-              <Feather name="plus" size={14} color={T.forest} />
+              <Feather name="plus" size={14} color={T.white} />
               <Text style={styles.sellBtnText} numberOfLines={1}>
                 {t("wholesale.home.add") || t("wholesale_addProduct") || "Add"}
               </Text>
@@ -277,7 +260,7 @@ export function WholesaleShell({
                 }
                 router.push(tab.href as any);
               }}
-              style={[styles.tab, on && styles.tabOn]}
+              style={styles.tab}
               testID={
                 tab.key === "local"
                   ? "wholesale-nav-local-market"
@@ -286,10 +269,8 @@ export function WholesaleShell({
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
             >
-              <View style={[styles.tabIconWrap, on && styles.tabIconWrapOn]}>
-                <Feather name={tab.icon} size={22} color={on ? T.white : T.muted} />
-              </View>
-              <Text style={[styles.tabLabel, on && styles.tabLabelOn]} numberOfLines={1}>
+              <Feather name={tab.icon} size={22} color={on ? WHOLESALE_COLORS.primary : "#667085"} />
+              <Text style={[styles.tabLabel, on && styles.tabLabelActive]} numberOfLines={1}>
                 {t(tab.labelKey) || tab.fallback}
               </Text>
             </Pressable>
@@ -301,18 +282,19 @@ export function WholesaleShell({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.mintSoft },
+  root: { flex: 1, backgroundColor: WHOLESALE_COLORS.softBackground },
   header: {
-    backgroundColor: T.forest,
     minHeight: WHOLESALE_UI.headerHeight,
+    backgroundColor: WHOLESALE_COLORS.primary,
     justifyContent: "center",
   },
   headerRow: {
     minHeight: WHOLESALE_UI.headerHeight,
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 12,
-    gap: 8,
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    gap: 10,
   },
   iconBtn: {
     width: 36,
@@ -322,74 +304,74 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  brandBlock: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 },
-  brandTextCol: { flex: 1, minWidth: 0 },
-  brandIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: T.white,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
+  brandBlock: { flex: 1, minWidth: 0 },
+  headerTitle: {
+    flexShrink: 1,
+    color: WHOLESALE_COLORS.white,
+    fontSize: 21,
+    fontWeight: "800",
   },
-  brand: { color: T.white, fontSize: 15, fontWeight: "800", letterSpacing: -0.3 },
   brandLine: { color: "rgba(255,255,255,0.78)", fontSize: 9, fontWeight: "600", marginTop: 1 },
-  marketBtn: {
+  marketButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
-    backgroundColor: T.white,
-    paddingHorizontal: 10,
-    minHeight: 44,
-    borderRadius: 10,
+    gap: 6,
+    borderWidth: 1,
+    borderColor: WHOLESALE_COLORS.white,
+    borderRadius: 24,
+    paddingHorizontal: 12,
+    minHeight: 36,
     flexShrink: 0,
   },
-  marketBtnText: { color: T.forest, fontSize: 11, fontWeight: "800" },
+  marketButtonText: {
+    color: WHOLESALE_COLORS.white,
+    fontWeight: "700",
+    fontSize: 13,
+  },
   sellBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 3,
-    backgroundColor: T.white,
+    borderWidth: 1,
+    borderColor: WHOLESALE_COLORS.white,
     paddingHorizontal: 10,
-    minHeight: 44,
-    borderRadius: 10,
+    minHeight: 36,
+    borderRadius: 18,
     flexShrink: 0,
   },
-  sellBtnText: { color: T.forest, fontSize: 11, fontWeight: "800" },
-  bodyWrap: { flex: 1, backgroundColor: T.mintSoft },
+  sellBtnText: { color: WHOLESALE_COLORS.white, fontSize: 11, fontWeight: "800" },
+  bodyWrap: { flex: 1, backgroundColor: WHOLESALE_COLORS.softBackground },
   body: { flex: 1 },
   bodyContent: { padding: 14, paddingBottom: 28 },
   pageHead: { marginBottom: 12 },
-  pageTitle: { fontSize: 20, fontWeight: "800", color: T.ink, letterSpacing: -0.3 },
-  pageSub: { marginTop: 4, fontSize: 13, color: T.muted, fontWeight: "500" },
+  pageTitle: { fontSize: 20, fontWeight: "800", color: WHOLESALE_COLORS.text, letterSpacing: -0.3 },
+  pageSub: { marginTop: 4, fontSize: 13, color: WHOLESALE_COLORS.secondaryText, fontWeight: "500" },
   bottomNav: {
+    backgroundColor: WHOLESALE_COLORS.white,
+    borderTopWidth: 1,
+    borderTopColor: WHOLESALE_COLORS.border,
     flexDirection: "row",
-    backgroundColor: T.white,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: T.line,
-    paddingTop: 6,
+    alignItems: "center",
+    justifyContent: "space-around",
+    paddingTop: 8,
     paddingHorizontal: 2,
   },
   tab: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: 2,
-    paddingVertical: 4,
-    minHeight: WHOLESALE_UI.touchTargetMin,
+    minHeight: 48,
+    gap: 4,
   },
-  tabOn: {},
-  tabIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
+  tabLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: "#667085",
   },
-  tabIconWrapOn: { backgroundColor: T.forest },
-  tabLabel: { color: T.muted, fontSize: 11, fontWeight: "700" },
-  tabLabelOn: { color: T.forest },
+  tabLabelActive: {
+    color: WHOLESALE_COLORS.primary,
+    fontWeight: "800",
+  },
 });

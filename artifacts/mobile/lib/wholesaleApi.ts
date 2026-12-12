@@ -176,6 +176,10 @@ export async function fetchWholesaleProductsPage(
     featured?: boolean;
     mine?: boolean;
     status?: string;
+    minPrice?: number;
+    maxPrice?: number;
+    maxMoq?: number;
+    inStockOnly?: boolean;
     limit?: number;
     offset?: number;
     page?: number;
@@ -191,6 +195,14 @@ export async function fetchWholesaleProductsPage(
   if (params?.featured) qs.set("featured", "1");
   if (params?.mine) qs.set("mine", "1");
   if (params?.status) qs.set("status", params.status);
+  for (const key of ["minPrice", "maxPrice", "maxMoq"] as const) {
+    if (params?.[key] != null) {
+      qs.set(key, String(params[key]));
+    }
+  }
+  if (params?.inStockOnly) {
+    qs.set("inStockOnly", "1");
+  }
   if (params?.limit != null) qs.set("limit", String(params.limit));
   if (params?.offset != null) qs.set("offset", String(params.offset));
   if (params?.page != null) qs.set("page", String(params.page));

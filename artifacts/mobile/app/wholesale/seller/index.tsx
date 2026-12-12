@@ -109,6 +109,21 @@ export default function SellerHomeScreen() {
           </View>
         }
       >
+        <View style={styles.productsHeader} testID="wholesale-seller-products-header">
+          <Text style={styles.productsHeading}>{t("wholesale_myProducts") || "Mes produits"}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Ajouter un produit"
+            hitSlop={6}
+            onPress={() => router.push("/wholesale/seller/new")}
+            style={styles.addProductButton}
+            testID="wholesale-seller-add-product-inline"
+          >
+            <Feather name="plus" size={16} color="#FFFFFF" />
+            <Text style={styles.addProductLabel}>{t("wholesale.home.add") || "Ajouter"}</Text>
+          </Pressable>
+        </View>
+
         <View style={styles.quickRow}>
           <Pressable
             style={styles.quickPrimary}
@@ -189,6 +204,31 @@ function Stat({ label, value }: { label: string; value: number }) {
 }
 
 const styles = StyleSheet.create({
+  productsHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 14,
+  },
+  productsHeading: {
+    fontSize: 20,
+    color: T.ink,
+    fontWeight: "800",
+  },
+  addProductButton: {
+    backgroundColor: T.forest,
+    borderRadius: 24,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 14,
+    minHeight: 36,
+  },
+  addProductLabel: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "700",
+  },
   headerActions: { flexDirection: "row", gap: 6, maxWidth: 210 },
   compactOutline: {
     height: 36,

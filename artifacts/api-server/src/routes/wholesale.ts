@@ -39,6 +39,7 @@ import {
   clampWholesaleQty,
   validateWholesaleQuantity,
   isWholesaleConfigComplete,
+  parseWholesaleTiers,
   validateWholesalePublishFields,
 } from "../lib/wholesalePackaging";
 import {
@@ -1176,6 +1177,48 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
     )`);
   }
 
+  const minPrice = req.query.minPrice == null ? null : Number(req.query.minPrice);
+  const maxPrice = req.query.maxPrice == null ? null : Number(req.query.maxPrice);
+  const maxMoq = req.query.maxMoq == null ? null : Number(req.query.maxMoq);
+  const invalidFilters =
+    [minPrice, maxPrice, maxMoq].some(
+      (value) => value !== null && (!Number.isFinite(value) || value < 0),
+    ) ||
+    (maxMoq !== null && !Number.isSafeInteger(maxMoq)) ||
+    (minPrice !== null && maxPrice !== null && minPrice > maxPrice);
+
+  if (invalidFilters) {
+    res.status(400).json({ error: "INVALID_WHOLESALE_FILTERS" });
+    return;
+  }
+
+  if (minPrice !== null) {
+    conds.push(sql`${wholesaleProductsTable.unitPrice} >= ${minPrice}`);
+  }
+  if (maxPrice !== null) {
+    conds.push(sql`${wholesaleProductsTable.unitPrice} <= ${maxPrice}`);
+  }
+  if (maxMoq !== null) {
+    conds.push(sql`${wholesaleProductsTable.minOrderQty} <= ${maxMoq}`);
+  }
+  if (req.query.inStockOnly === "1") {
+    conds.push(sql`${wholesaleProductsTable.stockQuantity} > 0`);
+    if (!mine && !isAdmin) {
+      conds.push(
+        sql`(
+          ${wholesaleProductsTable.sellerId} = ${req.userId ?? null}
+          OR NOT EXISTS (
+            SELECT 1
+            FROM ${wholesaleSellerSettingsTable}
+            WHERE
+              ${wholesaleSellerSettingsTable.sellerId} = ${wholesaleProductsTable.sellerId}
+              AND ${wholesaleSellerSettingsTable.showStock} = false
+          )
+        )`,
+      );
+    }
+  }
+
   const featuredOnly = String(req.query.featured ?? "") === "1";
   const featuredIds = await wholesaleFeaturedProductIds();
   if (featuredOnly) {
@@ -1229,7 +1272,7 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
       )
   )
     .where(whereClause)
-    .orderBy(desc(wholesaleProductsTable.createdAt))
+    .orderBy(desc(wholesaleProductsTable.createdAt), desc(wholesaleProductsTable.id))
     .limit(limit)
     .offset(offset);
 
@@ -1404,17 +1447,6 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, requireSellerModu
   const images = Array.isArray(body.images)
     ? body.images.map((x: unknown) => String(x).trim()).filter(Boolean).slice(0, 8)
     : [];
-  const tiersInput: Array<{ minQuantity?: unknown; maxQuantity?: unknown; unitPrice?: unknown }> = Array.isArray(
-    body.tiers,
-  )
-    ? body.tiers
-        .filter((row: unknown): row is Record<string, unknown> => !!row && typeof row === "object")
-        .map((row: Record<string, unknown>) => ({
-          minQuantity: row.minQuantity,
-          maxQuantity: row.maxQuantity,
-          unitPrice: row.unitPrice,
-        }))
-    : [];
   const subcategoryRaw = body.subcategory ? String(body.subcategory).trim().slice(0, 80) : "";
   const categoryResolved = canonicalizeWholesaleCategory(body.category);
   const category = categoryResolved
@@ -1521,8 +1553,15 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, requireSellerModu
     if (wh && wh.sellerId === userId) warehouse = wh;
   }
 
+  const parsedTiers =
+    body.tiers === undefined ? undefined : parseWholesaleTiers(body.tiers);
+  if (parsedTiers === null) {
+    res.status(400).json({ error: "INVALID_WHOLESALE_TIERS" });
+    return;
+  }
+
   const productReviewClock = status === "active" ? startModuleReviewClock() : null;
-  const [created] = await db.insert(wholesaleProductsTable).values({
+  const productValues = {
     sellerId: userId,
     warehouseId: warehouse?.id ?? null,
     title,
@@ -1554,35 +1593,43 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, requireSellerModu
     contactOnly: true,
     offersLocalDelivery: !!body.offersLocalDelivery,
     offersWarehousePickup: body.offersWarehousePickup !== false,
-  } as typeof wholesaleProductsTable.$inferInsert).returning();
+  } as typeof wholesaleProductsTable.$inferInsert;
 
-  if (warehouse) {
-    await db
-      .insert(wholesaleInventoryTable)
-      .values({
-        warehouseId: warehouse.id,
-        productId: created.id,
-        stockQuantity,
-      })
-      .onConflictDoUpdate({
-        target: [wholesaleInventoryTable.warehouseId, wholesaleInventoryTable.productId],
-        set: { stockQuantity, updatedAt: new Date() },
-      });
-  }
+  const { created, tiers } = await db.transaction(async (tx) => {
+    const [createdRow] = await tx
+      .insert(wholesaleProductsTable)
+      .values(productValues)
+      .returning();
 
-  const tierRows = tiersInput
-    .map((t) => ({
-      productId: created.id,
-      minQuantity: Math.max(1, Math.floor(Number(t.minQuantity) || 1)),
-      maxQuantity: t.maxQuantity == null || t.maxQuantity === "" ? null : Math.floor(Number(t.maxQuantity)),
-      unitPrice: Number(t.unitPrice),
-    }))
-    .filter((t: { unitPrice: number }) => Number.isFinite(t.unitPrice) && t.unitPrice > 0);
+    if (!createdRow) {
+      throw new Error("WHOLESALE_PRODUCT_CREATION_FAILED");
+    }
 
-  let tiers: Array<typeof wholesalePriceTiersTable.$inferSelect> = [];
-  if (tierRows.length) {
-    tiers = await db.insert(wholesalePriceTiersTable).values(tierRows).returning();
-  }
+    if (warehouse) {
+      await tx
+        .insert(wholesaleInventoryTable)
+        .values({
+          warehouseId: warehouse.id,
+          productId: createdRow.id,
+          stockQuantity,
+        })
+        .onConflictDoUpdate({
+          target: [wholesaleInventoryTable.warehouseId, wholesaleInventoryTable.productId],
+          set: { stockQuantity, updatedAt: new Date() },
+        });
+    }
+
+    const rows = (parsedTiers ?? []).map((tier) => ({
+      ...tier,
+      productId: createdRow.id,
+    }));
+
+    const createdTiers = rows.length
+      ? await tx.insert(wholesalePriceTiersTable).values(rows).returning()
+      : [];
+
+    return { created: createdRow, tiers: createdTiers };
+  });
 
   const [seller] = await db
     .select({ id: usersTable.id, name: usersTable.name, avatar: usersTable.avatar })
@@ -1743,12 +1790,23 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
     patch.warehouseCity = wh.city;
   }
 
-  const updated = await db.transaction(async (tx) => {
+  const parsedTiers =
+    body.tiers === undefined ? undefined : parseWholesaleTiers(body.tiers);
+  if (parsedTiers === null) {
+    res.status(400).json({ error: "INVALID_WHOLESALE_TIERS" });
+    return;
+  }
+
+  const { updated, tiers } = await db.transaction(async (tx) => {
     const [product] = await tx
       .update(wholesaleProductsTable)
       .set({ ...patch, updatedAt: new Date() } as typeof wholesaleProductsTable.$inferInsert)
       .where(eq(wholesaleProductsTable.id, id))
       .returning();
+
+    if (!product) {
+      throw new Error("WHOLESALE_PRODUCT_NOT_FOUND");
+    }
 
     if (patch.stockQuantity != null && product.warehouseId) {
       await tx
@@ -1763,32 +1821,30 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
           set: { stockQuantity: product.stockQuantity, updatedAt: new Date() },
         });
     }
-    return product;
+
+    if (parsedTiers !== undefined) {
+      await tx
+        .delete(wholesalePriceTiersTable)
+        .where(eq(wholesalePriceTiersTable.productId, id));
+
+      if (parsedTiers.length > 0) {
+        await tx.insert(wholesalePriceTiersTable).values(
+          parsedTiers.map((tier) => ({
+            ...tier,
+            productId: id,
+          })),
+        );
+      }
+    }
+
+    const nextTiers = await tx
+      .select()
+      .from(wholesalePriceTiersTable)
+      .where(eq(wholesalePriceTiersTable.productId, id));
+
+    return { updated: product, tiers: nextTiers };
   });
 
-  if (Array.isArray(body.tiers)) {
-    await db.delete(wholesalePriceTiersTable).where(eq(wholesalePriceTiersTable.productId, id));
-    const patchTiers: Array<{ minQuantity?: unknown; maxQuantity?: unknown; unitPrice?: unknown }> = body.tiers
-      .filter((row: unknown): row is Record<string, unknown> => !!row && typeof row === "object")
-      .map((row: Record<string, unknown>) => ({
-        minQuantity: row.minQuantity,
-        maxQuantity: row.maxQuantity,
-        unitPrice: row.unitPrice,
-      }));
-    const tierRows = patchTiers
-      .map((t) => ({
-        productId: id,
-        minQuantity: Math.max(1, Math.floor(Number(t.minQuantity) || 1)),
-        maxQuantity: t.maxQuantity == null || t.maxQuantity === "" ? null : Math.floor(Number(t.maxQuantity)),
-        unitPrice: Number(t.unitPrice),
-      }))
-      .filter((t) => Number.isFinite(t.unitPrice) && t.unitPrice > 0);
-    if (tierRows.length) {
-      await db.insert(wholesalePriceTiersTable).values(tierRows);
-    }
-  }
-
-  const tiers = await db.select().from(wholesalePriceTiersTable).where(eq(wholesalePriceTiersTable.productId, id));
   const [seller] = await db
     .select({ id: usersTable.id, name: usersTable.name, avatar: usersTable.avatar })
     .from(usersTable)

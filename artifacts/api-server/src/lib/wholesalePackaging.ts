@@ -116,6 +116,67 @@ export function totalItemsForQty(qty: number, itemsPerPackage: number): number {
   return Math.max(0, Math.floor(qty) * Math.max(1, Math.floor(itemsPerPackage) || 1));
 }
 
+export function parseWholesaleTiers(input: unknown): Array<{
+  minQuantity: number;
+  maxQuantity: number | null;
+  unitPrice: number;
+}> | null {
+  if (!Array.isArray(input)) {
+    return null;
+  }
+
+  const rows: Array<{
+    minQuantity: number;
+    maxQuantity: number | null;
+    unitPrice: number;
+  }> = [];
+
+  for (const tier of input) {
+    if (!tier || typeof tier !== "object") {
+      return null;
+    }
+    const record = tier as Record<string, unknown>;
+    const minQuantity = Number(record.minQuantity ?? 1);
+    const maxQuantity =
+      record.maxQuantity == null || record.maxQuantity === ""
+        ? null
+        : Number(record.maxQuantity);
+    const unitPrice = Number(record.unitPrice);
+
+    if (
+      !Number.isSafeInteger(minQuantity) ||
+      minQuantity < 1 ||
+      (maxQuantity !== null &&
+        (!Number.isSafeInteger(maxQuantity) || maxQuantity < minQuantity)) ||
+      !Number.isFinite(unitPrice) ||
+      unitPrice <= 0
+    ) {
+      return null;
+    }
+
+    rows.push({ minQuantity, maxQuantity, unitPrice });
+  }
+
+  return rows;
+}
+
+/** Resolve unit price for a quantity using price tiers (MOQ-aware). */
+export function priceForWholesaleQty(
+  product: {
+    unitPrice: number;
+    tiers?: Array<{ minQuantity: number; maxQuantity: number | null; unitPrice: number }> | null;
+  },
+  qty: number,
+): number {
+  const sorted = [...(product.tiers ?? [])].sort((a, b) => b.minQuantity - a.minQuantity);
+  for (const tier of sorted) {
+    const inMin = qty >= tier.minQuantity;
+    const inMax = tier.maxQuantity == null || qty <= tier.maxQuantity;
+    if (inMin && inMax) return tier.unitPrice;
+  }
+  return product.unitPrice;
+}
+
 export function validateWholesalePublishFields(body: {
   wholesaleUnitType?: unknown;
   itemsPerPackage?: unknown;

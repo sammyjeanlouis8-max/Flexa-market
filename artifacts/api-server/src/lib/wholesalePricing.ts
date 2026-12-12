@@ -30,9 +30,10 @@ function money(n: number): number {
 
 export function calculateWholesaleQuoteTotals(input: QuoteTotalsInput): QuoteTotals {
   const lines = (input.lines || []).map((line) => {
-    const quantity = Math.max(1, Math.floor(Number(line.quantity) || 1));
-    const minOrderQty = Math.max(1, Math.floor(Number(line.minOrderQty) || 1));
-    const qty = Math.max(quantity, minOrderQty);
+    // Do not silently raise quantity to MOQ — callers must submit a validated qty.
+    // Negotiated quotation unit prices are preserved as provided.
+    const quantity = Number(line.quantity);
+    const qty = Number.isSafeInteger(quantity) && quantity >= 1 ? quantity : 1;
     const unitPrice = money(Math.max(0, Number(line.unitPrice) || 0));
     return { quantity: qty, unitPrice, lineSubtotal: money(qty * unitPrice) };
   });

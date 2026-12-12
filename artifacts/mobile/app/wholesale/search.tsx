@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -13,6 +13,7 @@ import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleProductList } from "@/components/wholesale/WholesaleProductList";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import {
@@ -24,11 +25,15 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function WholesaleSearchScreen() {
   const { token, user } = useAuth();
+  const { t } = useLanguage();
   const { country: marketCountry } = useMarketplace();
   const browse = resolveStaffBrowseCountry({ user, marketCountry });
   const router = useRouter();
-  const [q, setQ] = useState("");
-  const [category, setCategory] = useState("");
+  const params = useLocalSearchParams<{ q?: string; category?: string }>();
+  const initialQ = typeof params.q === "string" ? params.q : "";
+  const initialCategory = typeof params.category === "string" ? params.category : "";
+  const [q, setQ] = useState(initialQ);
+  const [category, setCategory] = useState(initialCategory);
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [maxMoq, setMaxMoq] = useState("");
@@ -39,61 +44,138 @@ export default function WholesaleSearchScreen() {
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [offset, setOffset] = useState(0);
-  const [searched, setSearched] = useState(false);
+  const [searched, setSearched] = useState(Boolean(initialQ.trim() || initialCategory.trim()));
+  const [revision, setRevision] = useState(0);
+  const active = useRef<AbortController | null>(null);
+  const bootstrapped = useRef(false);
   const country = browse.allCountries
     ? undefined
     : (browse.country || user?.country || marketCountry || "Haiti");
-  const limit = 40;
 
   const search = useCallback(
-    async (nextOffset = 0, append = false) => {
-      if (!country && !browse.allCountries) {
-        setError("Set a marketplace country to search Flexa Wholesale.");
-        return;
+    async (nextOffset = 0) => {
+      if (active.current) return;
+
+      const controller = new AbortController();
+      active.current = controller;
+
+      const append = nextOffset > 0;
+
+      if (append) {
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
       }
-      if (append) setLoadingMore(true);
-      else setLoading(true);
+
       setError(null);
-      setSearched(true);
+
       try {
-        const page = await fetchWholesaleProductsPage(
-          {
-            q: q.trim() || undefined,
-            country,
-            category: category || undefined,
-            limit,
-            offset: nextOffset,
-          },
-          { token },
-        );
-        setProducts((prev) => (append ? [...prev, ...page.products] : page.products));
-        setHasMore(page.pagination.hasMore);
-        setOffset(nextOffset + page.products.length);
-      } catch (e: any) {
-        setError(e?.message || "Search failed");
-        if (!append) setProducts([]);
+        if (!country && !browse.allCountries) {
+          throw new Error("Set a marketplace country to search Flexa Wholesale.");
+        }
+
+        const filters = {
+          q: q.trim() || undefined,
+          country,
+          category: category || undefined,
+          minPrice: minPrice.trim() ? Number(minPrice.replace(",", ".")) : undefined,
+          maxPrice: maxPrice.trim() ? Number(maxPrice.replace(",", ".")) : undefined,
+          maxMoq: maxMoq.trim() ? Number(maxMoq) : undefined,
+          inStockOnly,
+          limit: 40,
+        };
+
+        let cursor = nextOffset;
+
+        while (!controller.signal.aborted) {
+          const page = await fetchWholesaleProductsPage(
+            {
+              ...filters,
+              offset: cursor,
+            },
+            {
+              token,
+              signal: controller.signal,
+            },
+          );
+
+          if (controller.signal.aborted) return;
+
+          const next = page.pagination.offset + page.pagination.limit;
+          const more = page.pagination.hasMore && next > cursor;
+          cursor = next;
+
+          if (!page.products.length && more) {
+            continue;
+          }
+
+          setProducts((previous) => {
+            const combined = append ? [...previous, ...page.products] : page.products;
+            return Array.from(new Map(combined.map((product) => [product.id, product])).values());
+          });
+
+          setHasMore(more);
+          setOffset(cursor);
+          break;
+        }
+      } catch (err: unknown) {
+        if (!controller.signal.aborted) {
+          setError(err instanceof Error ? err.message : "Search failed");
+        }
       } finally {
-        setLoading(false);
-        setLoadingMore(false);
+        if (active.current === controller) {
+          active.current = null;
+          setLoading(false);
+          setLoadingMore(false);
+        }
       }
     },
-    [token, q, country, browse.allCountries, category],
+    [
+      token,
+      q,
+      country,
+      browse.allCountries,
+      category,
+      minPrice,
+      maxPrice,
+      maxMoq,
+      inStockOnly,
+    ],
   );
 
-  const filtered = useMemo(() => {
-    return products.filter((p) => {
-      const minP = minPrice.trim() ? Number(minPrice) : null;
-      const maxP = maxPrice.trim() ? Number(maxPrice) : null;
-      const moq = maxMoq.trim() ? Number(maxMoq) : null;
-      if (minP != null && Number.isFinite(minP) && p.unitPrice < minP) return false;
-      if (maxP != null && Number.isFinite(maxP) && p.unitPrice > maxP) return false;
-      if (moq != null && Number.isFinite(moq) && p.minOrderQty > moq) return false;
-      if (inStockOnly) {
-        if (p.stockVisible === false || p.stockQuantity == null || p.stockQuantity <= 0) return false;
-      }
-      return true;
-    });
-  }, [products, minPrice, maxPrice, maxMoq, inStockOnly]);
+  const submit = () => {
+    setSearched(true);
+    setRevision((value) => value + 1);
+  };
+
+  useEffect(() => {
+    if (bootstrapped.current) return;
+    if (!initialQ.trim() && !initialCategory.trim()) return;
+    bootstrapped.current = true;
+    setSearched(true);
+    setRevision((value) => value + 1);
+  }, [initialQ, initialCategory]);
+
+  useEffect(() => {
+    if (!searched) return;
+
+    setProducts([]);
+    setOffset(0);
+    setHasMore(false);
+    setLoadingMore(false);
+    setLoading(true);
+    setError(null);
+
+    const timer = setTimeout(() => {
+      void search(0);
+    }, 250);
+
+    return () => {
+      clearTimeout(timer);
+      active.current?.abort();
+      active.current = null;
+    };
+  }, [searched, revision, search]);
 
   return (
     <WholesaleGate>
@@ -108,13 +190,13 @@ export default function WholesaleSearchScreen() {
             placeholderTextColor={T.muted}
             style={styles.search}
             returnKeyType="search"
-            onSubmitEditing={() => void search(0, false)}
+            onSubmitEditing={submit}
             testID="wholesale-native-search"
           />
           <Pressable
             testID="wholesale-native-search-go"
             style={styles.searchBtn}
-            onPress={() => void search(0, false)}
+            onPress={submit}
           >
             <Feather name="search" size={18} color={T.white} />
           </Pressable>
@@ -186,13 +268,17 @@ export default function WholesaleSearchScreen() {
           <Text style={styles.empty}>Find wholesale products near you in {country || "your country"}.</Text>
         ) : (
           <WholesaleProductList
-            products={filtered}
+            products={products}
             loading={loading}
             error={error}
-            empty={`No matches in ${country || "your country"}.`}
-            hasMore={hasMore && !minPrice && !maxPrice && !maxMoq && !inStockOnly}
+            empty={t("wholesale_noSearchMatches") || "Aucun produit trouvé."}
+            hasMore={hasMore}
             loadingMore={loadingMore}
-            onLoadMore={() => void search(offset, true)}
+            onLoadMore={() => {
+              if (hasMore && !loading && !loadingMore) {
+                void search(offset);
+              }
+            }}
           />
         )}
         <Pressable style={styles.link} onPress={() => router.push("/wholesale/categories")}>

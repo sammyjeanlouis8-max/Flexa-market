@@ -6,7 +6,6 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
-  Image,
   Platform,
   Pressable,
   RefreshControl,
@@ -14,12 +13,12 @@ import {
   Text,
   View,
 } from "react-native";
+import { GigCard } from "@/components/services/GigCard";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   fetchDigitalListings,
-  formatDigitalStartingPrice,
   updateDigitalListing,
   type DigitalListing,
 } from "@/lib/digitalServicesApi";
@@ -34,121 +33,12 @@ function normalizeStatus(raw?: string | null): FilterKey {
   return "draft";
 }
 
-function StatusBadge({ status }: { status: FilterKey }) {
-  const { t } = useLanguage();
-  const label =
-    status === "published"
-      ? t("services_gigStatusPublished") || "Published"
-      : status === "paused"
-        ? t("services_gigStatusSuspended") || "Suspended"
-        : t("services_draftBadge") || "Draft";
-  const tone =
-    status === "published"
-      ? styles.badgePublished
-      : status === "paused"
-        ? styles.badgePaused
-        : styles.badgeDraft;
-  const textTone =
-    status === "published"
-      ? styles.badgePublishedText
-      : status === "paused"
-        ? styles.badgePausedText
-        : styles.badgeDraftText;
-  return (
-    <View style={[styles.badge, tone]}>
-      <Text style={[styles.badgeText, textTone]}>{label}</Text>
-    </View>
-  );
-}
-
-function GigCard({
-  gig,
-  favorited,
-  onToggleFavorite,
-  onOpen,
-  onMenu,
-}: {
-  gig: DigitalListing;
-  favorited: boolean;
-  onToggleFavorite: () => void;
-  onOpen: () => void;
-  onMenu: () => void;
-}) {
-  const { t } = useLanguage();
-  const status = normalizeStatus(gig.status);
-  const from = formatDigitalStartingPrice(gig);
-  const rating = Number(gig.avgRating) || 0;
-  const reviews = Number(gig.reviewCount) || 0;
-
-  return (
-    <Pressable style={styles.card} onPress={onOpen} testID={`my-gig-card-${gig.id}`}>
-      <View style={styles.thumbWrap}>
-        {gig.coverImage ? (
-          <Image source={{ uri: gig.coverImage }} style={styles.thumb} />
-        ) : (
-          <View style={[styles.thumb, styles.thumbFallback]}>
-            <Feather name="image" size={28} color={T.muted} />
-          </View>
-        )}
-        <Pressable
-          style={styles.heartBtn}
-          onPress={(e) => {
-            e.stopPropagation?.();
-            onToggleFavorite();
-          }}
-          hitSlop={8}
-          testID={`my-gig-fav-${gig.id}`}
-        >
-          <Feather
-            name="heart"
-            size={16}
-            color={favorited ? T.accent : T.ink}
-            style={favorited ? { opacity: 1 } : undefined}
-          />
-        </Pressable>
-      </View>
-
-      <Text style={styles.title} numberOfLines={2}>
-        {gig.title}
-      </Text>
-
-      <View style={styles.metaRow}>
-        <View style={styles.ratingRow}>
-          <Text style={styles.star}>★</Text>
-          <Text style={styles.ratingText}>
-            {reviews > 0 ? `${rating.toFixed(1)} (${reviews})` : "—"}
-          </Text>
-        </View>
-        <View style={styles.priceCol}>
-          <Text style={styles.fromLabel}>{t("services_fromPrice") || "From"}</Text>
-          <Text style={styles.priceValue}>{from || "—"}</Text>
-        </View>
-      </View>
-
-      <View style={styles.footerRow}>
-        <StatusBadge status={status} />
-        <Pressable
-          onPress={(e) => {
-            e.stopPropagation?.();
-            onMenu();
-          }}
-          hitSlop={10}
-          testID={`my-gig-menu-${gig.id}`}
-        >
-          <Feather name="more-horizontal" size={20} color={T.muted} />
-        </Pressable>
-      </View>
-    </Pressable>
-  );
-}
-
 export default function MyDigitalGigsScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
   const [rows, setRows] = useState<DigitalListing[]>([]);
   const [filter, setFilter] = useState<FilterKey>("all");
-  const [favorites, setFavorites] = useState<Record<number, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -371,10 +261,6 @@ export default function MyDigitalGigsScreen() {
             <View style={styles.cardSlot}>
               <GigCard
                 gig={item}
-                favorited={!!favorites[item.id]}
-                onToggleFavorite={() =>
-                  setFavorites((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
-                }
                 onOpen={() => router.push(`/services/digital/${item.id}` as any)}
                 onMenu={() => openMenu(item)}
               />
@@ -423,70 +309,6 @@ const styles = StyleSheet.create({
   gridPad: { paddingBottom: 40, paddingTop: 4 },
   gridRow: { gap: 12, marginBottom: 12 },
   cardSlot: { flex: 1, position: "relative" },
-  card: {
-    backgroundColor: T.white,
-    borderRadius: 16,
-    overflow: "hidden",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-    paddingBottom: 10,
-  },
-  thumbWrap: { position: "relative" },
-  thumb: { width: "100%", height: 118, backgroundColor: T.blushSoft },
-  thumbFallback: { alignItems: "center", justifyContent: "center" },
-  heartBtn: {
-    position: "absolute",
-    top: 8,
-    right: 8,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: "rgba(255,255,255,0.92)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  title: {
-    marginTop: 8,
-    paddingHorizontal: 10,
-    fontSize: 13,
-    fontWeight: "800",
-    color: T.ink,
-    minHeight: 36,
-    lineHeight: 18,
-  },
-  metaRow: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
-    paddingHorizontal: 10,
-    marginTop: 6,
-    gap: 6,
-  },
-  ratingRow: { flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 1 },
-  star: { color: T.accent, fontSize: 12, fontWeight: "900" },
-  ratingText: { fontSize: 11, fontWeight: "700", color: T.ink },
-  priceCol: { alignItems: "flex-end" },
-  fromLabel: { fontSize: 10, color: T.muted, fontWeight: "600" },
-  priceValue: { fontSize: 13, fontWeight: "900", color: T.ink },
-  footerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 10,
-    marginTop: 10,
-  },
-  badge: {
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  badgeText: { fontSize: 10, fontWeight: "800" },
-  badgePublished: { backgroundColor: "rgba(15,92,58,0.12)" },
-  badgePublishedText: { color: T.green },
-  badgeDraft: { backgroundColor: "#EEF2F7" },
-  badgeDraftText: { color: "#64748B" },
-  badgePaused: { backgroundColor: "rgba(249,115,22,0.14)" },
-  badgePausedText: { color: T.accent },
   busyOverlay: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: "rgba(15,28,20,0.35)",

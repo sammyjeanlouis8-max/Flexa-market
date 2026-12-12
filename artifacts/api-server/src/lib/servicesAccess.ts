@@ -190,6 +190,25 @@ export function isQaIsoServicesBusinessName(name?: string | null): boolean {
   return SERVICES_QA_ISO_NAME_RE.test(String(name ?? "").trim());
 }
 
+/**
+ * Known demo / sample businesses that must never appear on Accueil / Top rated.
+ * Exact name match (case-insensitive), kept small and explicit.
+ */
+export const SERVICES_DEMO_SAMPLE_NAMES = [
+  "Delmas Plumbing Pro",
+] as const;
+
+export function isServicesDemoSampleBusinessName(name?: string | null): boolean {
+  const n = String(name ?? "").trim().toLowerCase();
+  if (!n) return false;
+  return SERVICES_DEMO_SAMPLE_NAMES.some((sample) => sample.toLowerCase() === n);
+}
+
+/** True when a business must stay off public Services discovery. */
+export function isServicesPublicFixtureHidden(name?: string | null): boolean {
+  return isQaIsoServicesBusinessName(name) || isServicesDemoSampleBusinessName(name);
+}
+
 /** Public discover visibility — approved, not catalog-only, not suspended/closed. */
 export function isServicesBusinessPubliclyVisible(business: {
   name?: string | null;
@@ -197,7 +216,7 @@ export function isServicesBusinessPubliclyVisible(business: {
   catalogOnly?: boolean | null;
 }): boolean {
   if (!business) return false;
-  if (isQaIsoServicesBusinessName(business.name)) return false;
+  if (isServicesPublicFixtureHidden(business.name)) return false;
   if (business.catalogOnly) return false;
   return SERVICES_PUBLIC_LISTING_STATUSES.has(String(business.status || "").toLowerCase());
 }

@@ -51,6 +51,8 @@ import {
   canTransitionServicesQuote,
   canCreateServicesCatalog,
   isServicesBusinessPubliclyVisible,
+  isServicesPublicFixtureHidden,
+  SERVICES_DEMO_SAMPLE_NAMES,
   normalizeServicesBookingStatus,
 } from "../lib/servicesAccess";
 import {
@@ -707,6 +709,32 @@ async function loadExceptions(
   }));
 }
 
+/* ─── Demo / sample purge (Accueil / Top rated must stay clean) ──────────── */
+
+let servicesDemoSamplesPurged = false;
+
+/** Soft-remove known sample businesses once per process (idempotent). */
+async function purgeServicesDemoSamplesOnce(): Promise<void> {
+  if (servicesDemoSamplesPurged) return;
+  servicesDemoSamplesPurged = true;
+  try {
+    for (const sampleName of SERVICES_DEMO_SAMPLE_NAMES) {
+      await db
+        .update(servicesBusinessesTable)
+        .set({
+          status: "suspended",
+          catalogOnly: true,
+          featured: false,
+          updatedAt: new Date(),
+        })
+        .where(sql`lower(trim(${servicesBusinessesTable.name})) = ${sampleName.toLowerCase()}`);
+    }
+  } catch {
+    // Discovery still filters by name even if soft-suspend fails.
+    servicesDemoSamplesPurged = false;
+  }
+}
+
 /* ─── Category seed ──────────────────────────────────────────────────────── */
 
 async function ensureDefaultCategories() {
@@ -885,8 +913,15 @@ router.get("/services/businesses", optionalAuth, requireServicesAccess, async (r
       return;
     }
 
+    await purgeServicesDemoSamplesOnce();
+
     const conds = [
       sql`trim(${servicesBusinessesTable.name}) !~* '^QA-ISO-[0-9]+([[:space:]]|$)'`,
+      // Explicit demo samples (e.g. Delmas Plumbing Pro) never appear on Accueil / Top rated.
+      sql`lower(trim(${servicesBusinessesTable.name})) NOT IN (${sql.join(
+        SERVICES_DEMO_SAMPLE_NAMES.map((n) => sql`${n.toLowerCase()}`),
+        sql`, `,
+      )})`,
       sql`lower(${servicesBusinessesTable.status}) = 'approved'`,
       eq(servicesBusinessesTable.catalogOnly, false),
     ];
@@ -973,6 +1008,7 @@ router.get("/services/businesses", optionalAuth, requireServicesAccess, async (r
     const out = [];
     for (const row of rows) {
       try {
+        if (isServicesPublicFixtureHidden(row.name)) continue;
         const hours = await db.select().from(servicesWorkingHoursTable).where(and(
           eq(servicesWorkingHoursTable.businessId, row.id),
           isNull(servicesWorkingHoursTable.staffId),

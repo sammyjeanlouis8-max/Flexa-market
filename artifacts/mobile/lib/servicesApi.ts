@@ -3,6 +3,21 @@
  */
 import { getApiBase } from "./api";
 
+/** Known demo samples that must never appear on Accueil / Top rated. */
+const SERVICES_DEMO_SAMPLE_NAMES = ["Delmas Plumbing Pro"] as const;
+
+export function isServicesDemoSampleBusiness(input: {
+  name?: string | null;
+  slug?: string | null;
+}): boolean {
+  const name = String(input.name ?? "").trim().toLowerCase();
+  if (SERVICES_DEMO_SAMPLE_NAMES.some((sample) => sample.toLowerCase() === name)) return true;
+  if (/^QA-ISO-[0-9]+(?:\s|$)/i.test(String(input.name ?? "").trim())) return true;
+  const slug = String(input.slug ?? "").trim().toLowerCase();
+  if (slug === "delmas-plumbing-pro") return true;
+  return false;
+}
+
 export type ServicesOffering = {
   id: number;
   businessId: number;
@@ -261,7 +276,7 @@ export async function fetchServicesBusinesses(
     signal: opts.signal,
   });
   const data = await parseJson<{ businesses?: ServicesBusiness[] }>(res, "Failed to load service providers");
-  return data.businesses ?? [];
+  return (data.businesses ?? []).filter((b) => !isServicesDemoSampleBusiness(b));
 }
 
 function normalizeServicesBusiness(raw: ServicesBusiness & {
@@ -857,7 +872,7 @@ export async function fetchServicesFavorites(opts: AuthOpts): Promise<ServicesBu
     signal: opts.signal,
   });
   const data = await parseJson<{ businesses?: ServicesBusiness[] }>(res, "Failed to load favorites");
-  return data.businesses ?? [];
+  return (data.businesses ?? []).filter((b) => !isServicesDemoSampleBusiness(b));
 }
 
 export async function addServicesFavorite(businessId: number, opts: AuthOpts) {

@@ -1300,5 +1300,9 @@ export const EXTRA_EN: Record<string, string> = {
   currency_select: "Currency",
   currency_mixedCart: "Mixed currencies — totals stay separate (no automatic conversion)",
   currency_fxPreview: "Exchange rate, fees and final amount are shown before you confirm payment",
-  currency_keepOriginal: "Original price and currency are kept on orders and invoices"
+  currency_keepOriginal: "Original price and currency are kept on orders and invoices",
+  homeIdv_title: "Verify your identity",
+  homeIdv_body: "For everyone's safety, identity verification is required before requesting a service at your home.",
+  homeIdv_verifyCta: "Verify my identity",
+  homeIdv_footer: "You only need to verify your identity once across Flexa Market.",
 };

@@ -13,8 +13,13 @@ import {
   Share2,
   Star,
 } from "lucide-react";
+import { CustomerHomeIdentityGate } from "@/components/CustomerHomeIdentityGate";
 import { ServicesPageGate } from "@/components/services/ServicesPageGate";
 import { ServicesEmpty, ServicesShell } from "@/components/services/ServicesShell";
+import {
+  isCustomerIdentityRequiredError,
+  saveHomeServiceResume,
+} from "@/lib/customerHomeServiceAccess";
 import {
   addServicesFavorite,
   servicesBusinessTypeLabelKey,
@@ -57,6 +62,7 @@ function BusinessDetailBody({ id }: { id: number }) {
   const [favorited, setFavorited] = useState(false);
   const [tab, setTab] = useState<"services" | "pros" | "portfolio" | "reviews" | "hours">("services");
   const [busy, setBusy] = useState<string | null>(null);
+  const [showIdvGate, setShowIdvGate] = useState(false);
 
   useEffect(() => {
     if (!Number.isFinite(id)) return;
@@ -125,10 +131,21 @@ function BusinessDetailBody({ id }: { id: number }) {
         href: `/services/${biz!.id}`,
         scrollY: window.scrollY || 0,
       });
-      const conv = await startServicesConversation({ businessId: biz!.id });
+      const conv = await startServicesConversation({
+        businessId: biz!.id,
+        serviceLocation: biz!.serviceLocationMode,
+      });
       window.location.assign(`/messages/${conv.id}`);
-    } catch {
-      /* ignore */
+    } catch (e) {
+      if (isCustomerIdentityRequiredError(e)) {
+        saveHomeServiceResume({
+          module: "services",
+          businessId: biz!.id,
+          serviceLocation: "at_customer",
+          returnPath: `/services/${biz!.id}`,
+        });
+        setShowIdvGate(true);
+      }
     } finally {
       setBusy(null);
     }
@@ -160,6 +177,20 @@ function BusinessDetailBody({ id }: { id: number }) {
 
   return (
     <div className="space-y-4">
+      <CustomerHomeIdentityGate
+        open={showIdvGate}
+        onCancel={() => setShowIdvGate(false)}
+        onVerify={() => {
+          setShowIdvGate(false);
+          saveHomeServiceResume({
+            module: "services",
+            businessId: biz.id,
+            serviceLocation: "at_customer",
+            returnPath: `/services/${biz.id}`,
+          });
+          window.location.assign("/kyc?resume=home-service");
+        }}
+      />
       <div className="overflow-hidden rounded-2xl border border-[hsl(152,20%,88%)] bg-white shadow-sm">
         <div className="relative h-40 bg-[hsl(152,25%,92%)] sm:h-52">
           {biz.coverUrl ? (

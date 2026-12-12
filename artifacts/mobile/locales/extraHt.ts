@@ -1294,5 +1294,9 @@ export const EXTRA_HT: Record<string, string> = {
   currency_select: "Lajan",
   currency_mixedCart: "Plizyè lajan — total yo rete separe (pa gen konvèsyon otomatik)",
   currency_fxPreview: "To echanj, frè ak montan final yo montre anvan ou konfime peman an",
-  currency_keepOriginal: "Pri ak lajan orijinal yo konsève nan kòmand ak fakti"
+  currency_keepOriginal: "Pri ak lajan orijinal yo konsève nan kòmand ak fakti",
+  homeIdv_title: "Verifye idantite ou",
+  homeIdv_body: "Pou sekirite tout moun, verifikasyon idantite obligatwa anvan ou mande yon sèvis lakay ou.",
+  homeIdv_verifyCta: "Verifye idantite mwen",
+  homeIdv_footer: "Ou sèlman bezwen verifye idantite ou yon fwa sou Flexa Market.",
 };

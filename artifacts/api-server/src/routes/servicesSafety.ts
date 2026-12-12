@@ -37,6 +37,7 @@ import {
   notifyCustomerPins,
   SAFETY_ALERT_STATUSES,
 } from "../lib/servicesSafety";
+import { evaluateCustomerHomeServiceAccess } from "../lib/customerHomeServiceAccess";
 
 const router = Router();
 
@@ -107,6 +108,14 @@ export async function ensureBookingRef(bookingId: number): Promise<string> {
 
 router.get("/services/safety/eligibility", requireServicesAuthAccess, async (req, res): Promise<void> => {
   const customer = await canCustomerConfirmInPerson(req.userId!);
+  const selectedLocation = req.query.serviceLocation != null
+    ? String(req.query.serviceLocation)
+    : null;
+  const homeAccess = await evaluateCustomerHomeServiceAccess({
+    userId: req.userId!,
+    storedLocation: selectedLocation || "at_customer",
+    selectedLocation: selectedLocation || "at_customer",
+  });
   const businessId = req.query.businessId != null ? Number(req.query.businessId) : null;
   let professional: Awaited<ReturnType<typeof canProfessionalAccept>> | null = null;
   if (businessId != null && Number.isFinite(businessId)) {
@@ -127,6 +136,13 @@ router.get("/services/safety/eligibility", requireServicesAuthAccess, async (req
       kycStatus: customer.kycStatus,
       reasons: customer.reasons,
       browseWithoutKyc: true,
+      homeService: {
+        allowed: homeAccess.allowed,
+        requiresVerification: homeAccess.requiresVerification,
+        identityApproved: homeAccess.identityApproved,
+        code: homeAccess.code,
+        location: homeAccess.location,
+      },
     },
     professional: professional
       ? {

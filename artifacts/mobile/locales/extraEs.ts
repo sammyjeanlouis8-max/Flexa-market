@@ -1294,5 +1294,9 @@ export const EXTRA_ES: Record<string, string> = {
   currency_select: "Moneda",
   currency_mixedCart: "Monedas mixtas — totales separados (sin conversión automática)",
   currency_fxPreview: "El tipo de cambio, las tarifas y el monto final se muestran antes de confirmar",
-  currency_keepOriginal: "El precio y la moneda originales se conservan en pedidos y facturas"
+  currency_keepOriginal: "El precio y la moneda originales se conservan en pedidos y facturas",
+  homeIdv_title: "Verifica tu identidad",
+  homeIdv_body: "Por la seguridad de todos, se requiere verificación de identidad antes de solicitar un servicio en tu domicilio.",
+  homeIdv_verifyCta: "Verificar mi identidad",
+  homeIdv_footer: "Solo necesitas verificar tu identidad una vez en Flexa Market.",
 };

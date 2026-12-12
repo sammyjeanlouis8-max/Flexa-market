@@ -11,9 +11,14 @@ import {
   Text,
   View,
 } from "react-native";
+import { CustomerHomeIdentityGate } from "@/components/CustomerHomeIdentityGate";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import {
+  isCustomerIdentityRequiredError,
+  saveHomeServiceResume,
+} from "@/lib/customerHomeServiceAccess";
 import { blockUser, reportContent } from "@/lib/engagementApi";
 import {
   fetchServicesBusiness,
@@ -36,6 +41,8 @@ export default function ServicesBusinessProfileScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [messaging, setMessaging] = useState(false);
+  const [showIdvGate, setShowIdvGate] = useState(false);
+  const [pendingOfferingId, setPendingOfferingId] = useState<number | undefined>(undefined);
 
   const load = useCallback(async () => {
     if (!Number.isFinite(businessId)) return;
@@ -155,14 +162,28 @@ export default function ServicesBusinessProfileScreen() {
       Alert.alert(t("services_hubTitle"), t("services_loginRequired") || "Sign in to message");
       return;
     }
+    const offering = row?.services?.find((o) => o.id === offeringId);
+    const serviceLocation = offering?.serviceLocation || row?.serviceLocationMode || undefined;
     setMessaging(true);
     try {
       const conv = await startServicesConversation(
-        { businessId, offeringId: offeringId ?? null },
+        { businessId, offeringId: offeringId ?? null, serviceLocation },
         { token },
       );
       router.push(`/chat/${conv.id}` as any);
     } catch (e: any) {
+      if (isCustomerIdentityRequiredError(e)) {
+        setPendingOfferingId(offeringId);
+        saveHomeServiceResume({
+          module: "services",
+          businessId,
+          offeringId: offeringId ?? null,
+          serviceLocation: serviceLocation || "at_customer",
+          returnPath: `/services/${businessId}`,
+        });
+        setShowIdvGate(true);
+        return;
+      }
       Alert.alert("Message", e?.message || "Could not start conversation");
     } finally {
       setMessaging(false);
@@ -175,6 +196,21 @@ export default function ServicesBusinessProfileScreen() {
       subtitle={row ? `${row.city}, ${row.country}` : undefined}
       scroll={false}
     >
+      <CustomerHomeIdentityGate
+        visible={showIdvGate}
+        onCancel={() => setShowIdvGate(false)}
+        onVerify={() => {
+          setShowIdvGate(false);
+          saveHomeServiceResume({
+            module: "services",
+            businessId,
+            offeringId: pendingOfferingId ?? null,
+            serviceLocation: "at_customer",
+            returnPath: `/services/${businessId}`,
+          });
+          router.push({ pathname: "/kyc", params: { resume: "home-service" } } as any);
+        }}
+      />
       <ScrollView
         refreshControl={
           <RefreshControl

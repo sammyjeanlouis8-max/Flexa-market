@@ -6,6 +6,13 @@ import { servicesEs } from "../servicesLocales";
 import { autopartsEs } from "../autopartsLocales";
 
 export default {
+  homeIdv: {
+    title: "Verifica tu identidad",
+    body: "Por la seguridad de todos, se requiere verificación de identidad antes de solicitar un servicio en tu domicilio.",
+    verifyCta: "Verificar mi identidad",
+    footer: "Solo necesitas verificar tu identidad una vez en Flexa Market.",
+  },
+
   legalNavigation: {
     back: "Volver",
     contents: "Índice",

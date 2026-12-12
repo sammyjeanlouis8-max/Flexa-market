@@ -6,6 +6,13 @@ import { servicesHt } from "../servicesLocales";
 import { autopartsHt } from "../autopartsLocales";
 
 export default {
+  homeIdv: {
+    title: "Verifye idantite ou",
+    body: "Pou sekirite tout moun, verifikasyon idantite obligatwa anvan ou mande yon sèvis lakay ou.",
+    verifyCta: "Verifye idantite mwen",
+    footer: "Ou sèlman bezwen verifye idantite ou yon fwa sou Flexa Market.",
+  },
+
   legalNavigation: {
     back: "Retounen",
     contents: "Kontni",

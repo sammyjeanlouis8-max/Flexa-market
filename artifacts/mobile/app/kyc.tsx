@@ -18,7 +18,13 @@ import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import {
+  clearHomeServiceResume,
+  loadHomeServiceResume,
+} from "@/lib/customerHomeServiceAccess";
 import { fetchKycStatus, submitKyc, type KycStatus } from "@/lib/kycApi";
+import { startBeautyConversation } from "@/lib/beautyApi";
+import { startServicesConversation } from "@/lib/servicesApi";
 
 const DOC_TYPES = [
   { id: "national_id" as const, label: "National ID" },
@@ -58,12 +64,46 @@ export default function KycScreen() {
       const s = await fetchKycStatus({ token });
       setStatus(s);
       setError(null);
+      // After approval, resume home-service chat if a context was saved.
+      const approved = String(s?.status || "").toLowerCase() === "approved";
+      if (approved) {
+        const resume = await loadHomeServiceResume();
+        if (resume?.businessId) {
+          await clearHomeServiceResume();
+          try {
+            if (resume.module === "beauty") {
+              const conv = await startBeautyConversation(
+                {
+                  businessId: resume.businessId,
+                  serviceId: resume.serviceId ?? undefined,
+                  serviceLocation: resume.serviceLocation || "at_customer",
+                },
+                { token },
+              );
+              router.replace(`/chat/${conv.id}` as any);
+              return;
+            }
+            const conv = await startServicesConversation(
+              {
+                businessId: resume.businessId,
+                offeringId: resume.offeringId ?? resume.serviceId ?? null,
+                serviceLocation: resume.serviceLocation || "at_customer",
+              },
+              { token },
+            );
+            router.replace(`/chat/${conv.id}` as any);
+            return;
+          } catch {
+            if (resume.returnPath) router.replace(resume.returnPath as any);
+          }
+        }
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load KYC status");
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, router]);
 
   useFocusEffect(
     useCallback(() => {

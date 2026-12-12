@@ -15,6 +15,11 @@ import {
 } from "lucide-react";
 import { BeautyPageGate } from "@/components/beauty/BeautyPageGate";
 import { BeautyEmpty, BeautyShell } from "@/components/beauty/BeautyShell";
+import { CustomerHomeIdentityGate } from "@/components/CustomerHomeIdentityGate";
+import {
+  isCustomerIdentityRequiredError,
+  saveHomeServiceResume,
+} from "@/lib/customerHomeServiceAccess";
 import {
   addBeautyFavorite,
   businessTypeLabelKey,
@@ -59,6 +64,7 @@ function BusinessDetailBody({ id }: { id: number }) {
   const [favorited, setFavorited] = useState(false);
   const [tab, setTab] = useState<"services" | "models" | "pros" | "portfolio" | "reviews" | "hours">("services");
   const [busy, setBusy] = useState<string | null>(null);
+  const [showIdvGate, setShowIdvGate] = useState(false);
 
   useEffect(() => {
     // Deep links open without a country query — API allows approved public profiles.
@@ -208,10 +214,20 @@ function BusinessDetailBody({ id }: { id: number }) {
       const conv = await startBeautyConversation({
         businessId: biz!.id,
         serviceId: resolvedServiceId,
+        serviceLocation: biz!.serviceLocationMode,
       });
       window.location.assign(`/messages/${conv.id}`);
-    } catch {
-      /* ignore */
+    } catch (e) {
+      if (isCustomerIdentityRequiredError(e)) {
+        saveHomeServiceResume({
+          module: "beauty",
+          businessId: biz!.id,
+          serviceId: resolvedServiceId ?? null,
+          serviceLocation: "at_customer",
+          returnPath: `/beauty/${biz!.id}`,
+        });
+        setShowIdvGate(true);
+      }
     } finally {
       setBusy(null);
     }
@@ -243,6 +259,20 @@ function BusinessDetailBody({ id }: { id: number }) {
 
   return (
     <div className="space-y-4">
+      <CustomerHomeIdentityGate
+        open={showIdvGate}
+        onCancel={() => setShowIdvGate(false)}
+        onVerify={() => {
+          setShowIdvGate(false);
+          saveHomeServiceResume({
+            module: "beauty",
+            businessId: biz.id,
+            serviceLocation: "at_customer",
+            returnPath: `/beauty/${biz.id}`,
+          });
+          window.location.assign("/kyc?resume=home-service");
+        }}
+      />
       <div className="overflow-hidden rounded-2xl border border-[hsl(350,20%,88%)] bg-white shadow-sm">
         <div className="relative h-40 bg-[hsl(350,25%,92%)] sm:h-52">
           {biz.coverUrl ? (

@@ -261,9 +261,17 @@ export default function ServicesHubScreen() {
           <>
             {myDigitalListings.length > 0 ? (
               <View style={{ marginBottom: 12 }} testID="services-my-digital-gigs">
-                <Text style={[styles.cardMeta, { marginBottom: 8, fontWeight: "800" }]}>
-                  {t("services_myDigitalGigs") || "My gigs"}
-                </Text>
+                <View style={[styles.sectionHead, { marginBottom: 8 }]}>
+                  <Text style={[styles.cardMeta, { fontWeight: "800", marginTop: 0 }]}>
+                    {t("services_myDigitalGigs") || "My gigs"}
+                  </Text>
+                  <Pressable
+                    onPress={() => router.push("/services/digital/my-gigs" as any)}
+                    testID="services-my-gigs-see-all"
+                  >
+                    <Text style={styles.seeAll}>{t("services_seeAll") || "See all"}</Text>
+                  </Pressable>
+                </View>
                 {myDigitalListings.slice(0, 6).map((item) => (
                   <Pressable
                     key={`mine-${item.id}`}

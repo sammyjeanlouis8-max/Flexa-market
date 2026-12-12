@@ -639,7 +639,8 @@ export const EXTRA_HT: Record<string, string> = {
   services_deleteStaff: "Efase manm sa a?",
   services_description: "Deskripsyon",
   services_descriptionOptional: "Deskripsyon (optional)",
-  services_digitalCheckoutDisabled: "Dijital checkout is disabled. Saving creates a draft for discovery review — not an online payment listing.",
+  services_digitalCheckoutDisabled:
+    "Peman dijital dezaktive. Anrejistreman pibliye gig ou pou yo ka we l — se pa yon lis peman.",
   services_digitalDraftSaved: "Dijital Bouyon Saved",
   services_digitalMarketplace: "Freelance marketplace",
   services_digitalPaymentPolicyNote: "Dijital service checkout on iOS/Android may require in-app purchase or website checkout per store policy.",
@@ -758,8 +759,6 @@ export const EXTRA_HT: Record<string, string> = {
   services_digitalPublishedSaved: "Pibliye pou discovery. Peman toujou dezaktive.",
   services_publishGigCta: "Pibliye gig la",
   services_draftBadge: "Draft",
-  services_digitalCheckoutDisabled:
-    "Peman dijital dezaktive. Anrejistreman pibliye gig ou pou yo ka we l — se pa yon lis peman.",
   services_noPortfolio: "Non portfolio photos yet.",
   services_noRevenue: "Non paid bookings in this period.",
   services_noReviews: "Non reviews yet.",

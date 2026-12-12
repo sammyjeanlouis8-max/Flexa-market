@@ -639,7 +639,8 @@ export const EXTRA_FR: Record<string, string> = {
   services_deleteStaff: "Supprimer ce membre ?",
   services_description: "Description",
   services_descriptionOptional: "Description (optional)",
-  services_digitalCheckoutDisabled: "Numérique checkout is disabled. Saving creates a draft for discovery review — not an online payment listing.",
+  services_digitalCheckoutDisabled:
+    "Le paiement numérique est désactivé. L’enregistrement publie votre gig pour la découverte — pas une annonce payante.",
   services_digitalDraftSaved: "Numérique Brouillon Saved",
   services_digitalMarketplace: "Freelance marketplace",
   services_digitalPaymentPolicyNote: "Numérique service checkout on iOS/Android may require in-app purchase or website checkout per store policy.",
@@ -758,8 +759,6 @@ export const EXTRA_FR: Record<string, string> = {
   services_digitalPublishedSaved: "Publié pour la découverte. Le paiement reste désactivé.",
   services_publishGigCta: "Publier le gig",
   services_draftBadge: "Brouillon",
-  services_digitalCheckoutDisabled:
-    "Le paiement numérique est désactivé. L’enregistrement publie votre gig pour la découverte — pas une annonce payante.",
   services_noPortfolio: "Non portfolio photos yet.",
   services_noRevenue: "Non paid bookings in this period.",
   services_noReviews: "Non reviews yet.",

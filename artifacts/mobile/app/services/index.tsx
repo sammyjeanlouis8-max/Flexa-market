@@ -288,14 +288,19 @@ export default function ServicesHubScreen() {
                 ))}
               </View>
             ) : null}
-            {digitalListings.length === 0 ? (
-              <View style={styles.empty}>
-                <Text style={styles.emptyTitle}>
-                  {t("services_noDigitalListings") || "No digital services published yet."}
-                </Text>
-              </View>
-            ) : (
-              digitalListings.slice(0, 8).map((item) => (
+            {(() => {
+              const mineIds = new Set(myDigitalListings.map((m) => m.id));
+              const marketplace = digitalListings.filter((item) => !mineIds.has(item.id)).slice(0, 8);
+              if (marketplace.length === 0 && myDigitalListings.length === 0) {
+                return (
+                  <View style={styles.empty}>
+                    <Text style={styles.emptyTitle}>
+                      {t("services_noDigitalListings") || "No digital services published yet."}
+                    </Text>
+                  </View>
+                );
+              }
+              return marketplace.map((item) => (
                 <Pressable
                   key={item.id}
                   style={styles.card}
@@ -305,8 +310,8 @@ export default function ServicesHubScreen() {
                   <Text style={styles.cardTitle}>{item.title}</Text>
                   <Text style={styles.cardMeta}>{item.category || "Digital"}</Text>
                 </Pressable>
-              ))
-            )}
+              ));
+            })()}
           </>
         ) : rows.length === 0 ? (
           <View style={styles.empty}>

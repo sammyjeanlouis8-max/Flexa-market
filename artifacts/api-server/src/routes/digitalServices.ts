@@ -434,12 +434,30 @@ router.get("/services/digital/listings/:id", optionalAuth, async (req, res): Pro
       res.status(404).json({ error: "Listing not found" });
       return;
     }
-    const packages = rowsOf(await db.execute(sql`
+    let packages = rowsOf(await db.execute(sql`
       SELECT id, tier, title, description, price_cents, currency, delivery_days, revisions, features
       FROM digital_service_packages
       WHERE listing_id = ${id}
       ORDER BY CASE tier WHEN 'basic' THEN 1 WHEN 'standard' THEN 2 WHEN 'premium' THEN 3 ELSE 4 END
     `));
+    // Gigs created before package seeding: backfill Basic/Standard/Premium once.
+    if (!packages.length) {
+      try {
+        const title = clampText(listing.title, 200) || "Gig";
+        await upsertListingPackages(id, defaultPackagesFromBody({}, title));
+        packages = rowsOf(await db.execute(sql`
+          SELECT id, tier, title, description, price_cents, currency, delivery_days, revisions, features
+          FROM digital_service_packages
+          WHERE listing_id = ${id}
+          ORDER BY CASE tier WHEN 'basic' THEN 1 WHEN 'standard' THEN 2 WHEN 'premium' THEN 3 ELSE 4 END
+        `));
+      } catch (pkgErr) {
+        logger.warn(
+          { err: (pkgErr as Error).message, listingId: id },
+          "digital listing package backfill failed",
+        );
+      }
+    }
     const reviews = rowsOf(await db.execute(sql`
       SELECT r.id, r.rating, r.comment, r.created_at, u.name AS reviewer_name
       FROM digital_service_reviews r
@@ -448,6 +466,15 @@ router.get("/services/digital/listings/:id", optionalAuth, async (req, res): Pro
       ORDER BY r.created_at DESC
       LIMIT 20
     `));
+    const packagePrices = packages
+      .map((p) => Number(p.price_cents) || 0)
+      .filter((n) => n > 0);
+    const startingPriceCents =
+      packagePrices.length > 0
+        ? Math.min(...packagePrices)
+        : listing.starting_price_cents != null
+          ? Number(listing.starting_price_cents)
+          : null;
     res.json({
       listing: {
         ...listing,
@@ -459,8 +486,10 @@ router.get("/services/digital/listings/:id", optionalAuth, async (req, res): Pro
         sellerLevel: sellerLevelFromOrders(Number(listing.seller_completed_orders) || 0),
         sellerCompletedOrders: Number(listing.seller_completed_orders) || 0,
         startingPriceCents:
-          listing.starting_price_cents != null ? Number(listing.starting_price_cents) : null,
-        startingCurrency: listing.starting_currency || "USD",
+          startingPriceCents != null && Number.isFinite(startingPriceCents) && startingPriceCents > 0
+            ? startingPriceCents
+            : null,
+        startingCurrency: listing.starting_currency || packages[0]?.currency || "USD",
       },
       packages: packages.map((p) => ({
         ...p,

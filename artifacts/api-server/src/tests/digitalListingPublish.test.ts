@@ -25,4 +25,9 @@ describe("digital listing create publish policy", () => {
     expect(src).toMatch(/sellerLevelFromOrders/);
     expect(src).toMatch(/defaultPackagesFromBody/);
   });
+
+  it("backfills Basic/Standard/Premium when a gig has zero packages", () => {
+    expect(src).toMatch(/package backfill failed|digital listing package backfill/);
+    expect(src).toMatch(/if \(!packages\.length\)/);
+  });
 });

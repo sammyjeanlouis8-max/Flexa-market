@@ -74,6 +74,7 @@ export default function ServicesCenterServicesScreen() {
   >("at_customer");
   const [deliveryDays, setDeliveryDays] = useState("3");
   const [includesText, setIncludesText] = useState("");
+  const [revisionsText, setRevisionsText] = useState("1");
   const [imageUrls, setImageUrls] = useState<string[]>([]);
   const [imageError, setImageError] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -117,10 +118,38 @@ export default function ServicesCenterServicesScreen() {
     if (next === "digital") {
       setPriceType("fixed");
       setServiceLocation("remote");
+      if (!deliveryDays.trim()) setDeliveryDays("3");
     } else {
       setPriceType("quote");
       setServiceLocation("at_customer");
+      if (!duration.trim()) setDuration("60");
     }
+  }
+
+  function buildDigitalDescription() {
+    const days = Math.max(1, Math.floor(Number(deliveryDays) || 3));
+    const parts: string[] = [];
+    if (includesText.trim()) {
+      parts.push(`${t("services_includesLabel") || "Includes"}: ${includesText.trim()}`);
+    }
+    parts.push(
+      `${t("services_deliveryDaysLabel") || "Delivery time (days)"}: ${days}`,
+    );
+    if (revisionsText.trim()) {
+      const rev = Math.max(0, Math.floor(Number(revisionsText) || 0));
+      parts.push(`${t("services_revisionsLabel") || "Revisions"}: ${rev}`);
+    }
+    return parts.join("\n");
+  }
+
+  function digitalMetaFromDescription(description?: string | null) {
+    const raw = String(description || "");
+    const daysMatch = raw.match(/(?:Delivery time \(days\)|Délai de livraison \(jours\)|Tan livrezon \(jou\)|Plazo de entrega \(días\)|Delivery):\s*(\d+)/i);
+    const revMatch = raw.match(/(?:Revisions|Révisions|Revizyon|Revisiones):\s*(\d+)/i);
+    return {
+      deliveryDays: daysMatch ? Number(daysMatch[1]) : null,
+      revisions: revMatch ? Number(revMatch[1]) : null,
+    };
   }
 
   async function addService() {
@@ -129,6 +158,17 @@ export default function ServicesCenterServicesScreen() {
     if (priceType !== "quote" && (!Number.isFinite(dollars) || dollars <= 0)) {
       setError(t("services_invalidPrice"));
       return;
+    }
+    if (domainKind === "digital") {
+      if (!includesText.trim()) {
+        setError(t("services_includesRequired") || "Describe what the client receives.");
+        return;
+      }
+      const days = Math.floor(Number(deliveryDays));
+      if (!Number.isFinite(days) || days < 1) {
+        setError(t("services_deliveryDaysRequired") || "Enter delivery time in days.");
+        return;
+      }
     }
     const imageUrl = imageUrls.find(isHttpsImageUrl) || "";
     if (!imageUrl) {
@@ -140,20 +180,23 @@ export default function ServicesCenterServicesScreen() {
     setError(null);
     setImageError(false);
     try {
-      const descParts: string[] = [];
-      if (domainKind === "digital") {
-        if (includesText.trim()) descParts.push(`Includes: ${includesText.trim()}`);
-        if (deliveryDays.trim()) descParts.push(`Delivery: ${deliveryDays.trim()} day(s)`);
-      }
       const created = await createServicesOffering(
         businessId,
         {
           name: name.trim(),
-          priceType,
-          priceMinor: priceType === "quote" ? 0 : Math.round(dollars * 100),
-          durationMinutes: Math.max(5, Math.floor(Number(duration) || 60)),
+          priceType: domainKind === "digital" ? "fixed" : priceType,
+          priceMinor:
+            domainKind === "digital" || priceType !== "quote"
+              ? Math.round(dollars * 100)
+              : 0,
+          // Digital gigs use delivery days in description; keep durationMinutes as a stable API default.
+          durationMinutes:
+            domainKind === "digital"
+              ? 60
+              : Math.max(5, Math.floor(Number(duration) || 60)),
           currency,
-          description: descParts.filter(Boolean).join("\n\n") || undefined,
+          description:
+            domainKind === "digital" ? buildDigitalDescription() : undefined,
           imageUrl,
           serviceLocation: domainKind === "digital" ? "remote" : serviceLocation,
           status: "active",
@@ -165,6 +208,7 @@ export default function ServicesCenterServicesScreen() {
       setPrice("");
       setDuration("60");
       setIncludesText("");
+      setRevisionsText("1");
       setDeliveryDays("3");
       applyDomainKind(domainKind);
       setImageUrls([]);
@@ -340,6 +384,17 @@ export default function ServicesCenterServicesScreen() {
               </Text>
             </Pressable>
           </View>
+          {domainKind === "digital" ? (
+            <Text style={styles.digitalHint} testID="services-digital-form-hint">
+              {t("services_digitalFormHint") ||
+                "Digital offer: fixed price, remote delivery, clear deliverables and deadline."}
+            </Text>
+          ) : null}
+          <Text style={styles.fieldLabel}>
+            {domainKind === "digital"
+              ? t("services_gigTitleLabel") || t("services_gigTitle") || "Offer title"
+              : t("services_serviceName") || "Service name"}
+          </Text>
           <TextInput
             ref={nameRef}
             style={styles.input}
@@ -353,29 +408,26 @@ export default function ServicesCenterServicesScreen() {
             }
             placeholderTextColor={T.muted}
           />
-          <Text style={styles.chipLabel}>{t("services_priceModel") || "Pricing"}</Text>
-          <View style={styles.chipRow}>
-            {(domainKind === "digital"
-              ? ([["fixed", t("services_priceFixed") || "Fixed"]] as const)
-              : ([
+          {domainKind === "local" ? (
+            <>
+              <Text style={styles.chipLabel}>{t("services_priceModel") || "Pricing"}</Text>
+              <View style={styles.chipRow}>
+                {([
                   ["fixed", t("services_priceFixed") || "Fixed"],
                   ["starting", t("services_priceStarting") || "From"],
                   ["quote", t("services_priceQuote") || "On quote"],
                   ["hourly", t("services_priceHourly") || "Hourly"],
-                ] as const)
-            ).map(([id, label]) => (
-              <Pressable
-                key={id}
-                testID={`services-price-type-${id}`}
-                style={[styles.chip, priceType === id && styles.chipOn]}
-                onPress={() => setPriceType(id)}
-              >
-                <Text style={[styles.chipText, priceType === id && styles.chipTextOn]}>{label}</Text>
-              </Pressable>
-            ))}
-          </View>
-          {domainKind === "local" ? (
-            <>
+                ] as const).map(([id, label]) => (
+                  <Pressable
+                    key={id}
+                    testID={`services-price-type-${id}`}
+                    style={[styles.chip, priceType === id && styles.chipOn]}
+                    onPress={() => setPriceType(id)}
+                  >
+                    <Text style={[styles.chipText, priceType === id && styles.chipTextOn]}>{label}</Text>
+                  </Pressable>
+                ))}
+              </View>
               <Text style={styles.chipLabel}>{t("services_deliveryMode") || "How it’s done"}</Text>
               <View style={styles.chipRow}>
                 {([
@@ -396,40 +448,79 @@ export default function ServicesCenterServicesScreen() {
             </>
           ) : (
             <>
+              <Text style={styles.chipLabel}>{t("services_priceModel") || "Pricing"}</Text>
+              <View style={styles.chipRow} testID="services-digital-price-fixed-only">
+                <View style={[styles.chip, styles.chipOn]}>
+                  <Text style={[styles.chipText, styles.chipTextOn]}>
+                    {t("services_priceFixed") || "Fixed"}
+                  </Text>
+                </View>
+                <View style={styles.infoChip}>
+                  <Text style={styles.infoChipText}>
+                    {t("services_digitalFixedOnly") || "Digital offers use a fixed price"}
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.fieldLabel}>
+                {t("services_includesLabel") || "What the client receives"}
+              </Text>
               <TextInput
                 ref={includesRef}
-                style={styles.input}
+                style={[styles.input, styles.textarea]}
                 value={includesText}
                 onChangeText={setIncludesText}
                 onFocus={() => focusField(includesRef)}
                 placeholder={t("services_offerIncludes") || "What the client receives (files, revisions…)"}
                 placeholderTextColor={T.muted}
                 multiline
+                textAlignVertical="top"
               />
-              <Text style={styles.fieldLabel}>
-                {t("services_deliveryDaysLabel") || t("services_deliveryDays") || "Delivery time (days)"}
-              </Text>
-              <TextInput
-                style={styles.input}
-                value={deliveryDays}
-                onChangeText={setDeliveryDays}
-                placeholder={t("services_deliveryDays") || "Delivery days"}
-                placeholderTextColor={T.muted}
-                keyboardType="number-pad"
-              />
+              <View style={styles.row}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.fieldLabel}>
+                    {t("services_deliveryDaysLabel") || t("services_deliveryDays") || "Delivery time (days)"}
+                  </Text>
+                  <TextInput
+                    style={styles.input}
+                    value={deliveryDays}
+                    onChangeText={setDeliveryDays}
+                    placeholder={t("services_deliveryDays") || "Delivery days"}
+                    placeholderTextColor={T.muted}
+                    keyboardType="number-pad"
+                    testID="services-digital-delivery-days"
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.fieldLabel}>
+                    {t("services_revisionsLabel") || "Revisions"}
+                  </Text>
+                  <TextInput
+                    style={styles.input}
+                    value={revisionsText}
+                    onChangeText={setRevisionsText}
+                    placeholder={t("services_revisionsPlaceholder") || "e.g. 2"}
+                    placeholderTextColor={T.muted}
+                    keyboardType="number-pad"
+                    testID="services-digital-revisions"
+                  />
+                </View>
+              </View>
             </>
           )}
-          {priceType !== "quote" ? (
-            <CurrencyPriceField
-              country={businessCountry}
-              currency={currency}
-              onCurrencyChange={setCurrency}
-              amount={price}
-              onAmountChange={setPrice}
-              placeholder={t("services_price") || "Price"}
-              testID="services-price"
-              style={{ marginBottom: 8 }}
-            />
+          {domainKind === "digital" || priceType !== "quote" ? (
+            <>
+              <Text style={styles.fieldLabel}>{t("services_price") || "Price"}</Text>
+              <CurrencyPriceField
+                country={businessCountry}
+                currency={currency}
+                onCurrencyChange={setCurrency}
+                amount={price}
+                onAmountChange={setPrice}
+                placeholder={t("services_price") || "Price"}
+                testID="services-price"
+                style={{ marginBottom: 8 }}
+              />
+            </>
           ) : (
             <TextInput
               style={styles.input}
@@ -440,19 +531,23 @@ export default function ServicesCenterServicesScreen() {
               editable={false}
             />
           )}
-          <Text style={styles.fieldLabel}>
-            {t("services_durationLabel") || t("services_durationMin") || "Duration (minutes)"}
-          </Text>
-          <TextInput
-            ref={durationRef}
-            style={styles.input}
-            value={duration}
-            onChangeText={setDuration}
-            onFocus={() => focusField(durationRef)}
-            placeholder={t("services_durationMin")}
-            placeholderTextColor={T.muted}
-            keyboardType="number-pad"
-          />
+          {domainKind === "local" ? (
+            <>
+              <Text style={styles.fieldLabel}>
+                {t("services_durationLabel") || t("services_durationMin") || "Duration (minutes)"}
+              </Text>
+              <TextInput
+                ref={durationRef}
+                style={styles.input}
+                value={duration}
+                onChangeText={setDuration}
+                onFocus={() => focusField(durationRef)}
+                placeholder={t("services_durationMin")}
+                placeholderTextColor={T.muted}
+                keyboardType="number-pad"
+              />
+            </>
+          ) : null}
           <NativePhotoField
             token={token}
             value={imageUrls}
@@ -470,7 +565,12 @@ export default function ServicesCenterServicesScreen() {
                 ? t("services_workSamples") || "Work samples / cover"
                 : t("services_serviceImage") || "Service / model photo"
             }
-            helpText={t("services_serviceImageHelp") || "Service photo required."}
+            helpText={
+              domainKind === "digital"
+                ? t("services_digitalPhotoHelp") ||
+                  "Add a cover or portfolio sample that shows the digital deliverable."
+                : t("services_serviceImageHelp") || "Service photo required."
+            }
             testID="services-service-photo"
           />
           <Pressable
@@ -502,20 +602,34 @@ export default function ServicesCenterServicesScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={styles.title}>{svc.name}</Text>
                     <Text style={styles.muted}>
-                      {String(svc.priceType).toLowerCase() === "quote"
-                        ? (t("services_onQuote") || "On quote")
-                        : formatServicesMoney(svc.price, svc.currency)}
-                      {" · "}
-                      {svc.serviceLocation === "remote"
-                        ? (t("services_remote") || "Remote")
-                        : (t("services_onSite") || "On-site")}
-                      {" · "}
-                      {svc.durationMinutes} {t("services_minutesShort") || "min"}
-                      {" · "}
-                      {String(svc.status).toLowerCase() === "active"
-                        ? (t("services_active") || "Active")
-                        : (t("services_inactive") || "Inactive")}
-                      {!svc.imageUrl ? ` · ${t("restaurant_missingImage") || "missing image"}` : ""}
+                      {(() => {
+                        const isRemote = svc.serviceLocation === "remote";
+                        const dig = isRemote ? digitalMetaFromDescription(svc.description) : null;
+                        const bits = [
+                          String(svc.priceType).toLowerCase() === "quote"
+                            ? (t("services_onQuote") || "On quote")
+                            : formatServicesMoney(svc.price, svc.currency),
+                          isRemote
+                            ? (t("services_remote") || "Remote")
+                            : (t("services_onSite") || "On-site"),
+                        ];
+                        if (isRemote && dig?.deliveryDays) {
+                          bits.push(
+                            `${dig.deliveryDays} ${t("services_daysShort") || "days"}`,
+                          );
+                        } else if (!isRemote) {
+                          bits.push(`${svc.durationMinutes} ${t("services_minutesShort") || "min"}`);
+                        }
+                        bits.push(
+                          String(svc.status).toLowerCase() === "active"
+                            ? (t("services_active") || "Active")
+                            : (t("services_inactive") || "Inactive"),
+                        );
+                        if (!svc.imageUrl) {
+                          bits.push(t("restaurant_missingImage") || "missing image");
+                        }
+                        return bits.join(" · ");
+                      })()}
                     </Text>
                   </View>
                 </View>
@@ -690,6 +804,25 @@ const styles = StyleSheet.create({
   domainSubOn: { color: "rgba(255,255,255,0.85)" },
   chipLabel: { fontWeight: "700", color: T.muted, fontSize: 12, letterSpacing: 0.2 },
   fieldLabel: { fontWeight: "700", color: T.ink, fontSize: 12, marginTop: 2 },
+  digitalHint: {
+    backgroundColor: T.blushSoft,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    color: T.ink,
+    fontSize: 12,
+    lineHeight: 17,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+  },
+  infoChip: {
+    flex: 1,
+    minWidth: 140,
+    justifyContent: "center",
+    paddingHorizontal: 4,
+  },
+  infoChipText: { fontSize: 11, color: T.muted, fontWeight: "600", lineHeight: 15 },
+  textarea: { minHeight: 88, paddingTop: 10 },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: {
     borderRadius: 999,

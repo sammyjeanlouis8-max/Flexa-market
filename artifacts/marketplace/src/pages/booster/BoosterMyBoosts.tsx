@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { BarChart3, Loader2, Pause, Play, Plus, Settings, Wallet } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
 import { useToast } from "@/hooks/use-toast";
-import { apiGet } from "@/lib/api";
 import BoosterLayout from "./BoosterLayout";
 
 interface Campaign {
@@ -55,18 +54,17 @@ export default function BoosterMyBoosts() {
     if (!token) { setLoading(false); return; }
     setLoading(true);
     try {
-      const [campRes, wallet] = await Promise.all([
+      const [campRes, walletRes] = await Promise.all([
         fetch("/api/booster/campaigns", {
           headers: { Authorization: `Bearer ${token}` },
         }).then((r) => r.json()),
-        apiGet("/wallet/balance").catch(() => null) as Promise<{
-          availableUsd?: number;
-          balanceUsd?: number;
-        } | null>,
+        fetch("/api/wallet/balance", {
+          headers: { Authorization: `Bearer ${token}` },
+        }).then(async (r) => (r.ok ? r.json() : null)).catch(() => null),
       ]);
       setCampaigns(campRes.campaigns || []);
-      if (wallet) {
-        setWalletUsd(wallet.availableUsd ?? wallet.balanceUsd ?? 0);
+      if (walletRes) {
+        setWalletUsd(walletRes.availableUsd ?? walletRes.balanceUsd ?? 0);
       }
     } catch {
       setCampaigns([]);

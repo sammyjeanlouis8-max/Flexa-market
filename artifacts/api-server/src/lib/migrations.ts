@@ -7544,6 +7544,39 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: wholesale warehouse address columns failed (non-fatal)");
   }
 
+  // Flexa Services digital provider profile — cover photo (additive).
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE digital_freelancer_profiles
+        ADD COLUMN IF NOT EXISTS cover_photo_url TEXT,
+        ADD COLUMN IF NOT EXISTS cover_position REAL NOT NULL DEFAULT 0.5;
+    `));
+    applied += 1;
+    logger.info("Migration: digital freelancer cover photo columns");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: digital freelancer cover columns failed (non-fatal)");
+  }
+
+  // Digital provider favorites (additive).
+  try {
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS digital_provider_favorites (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        provider_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (user_id, provider_id)
+      );
+      CREATE INDEX IF NOT EXISTS digital_provider_favorites_provider_idx
+        ON digital_provider_favorites (provider_id);
+    `));
+    applied += 1;
+    logger.info("Migration: digital provider favorites table");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: digital provider favorites failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

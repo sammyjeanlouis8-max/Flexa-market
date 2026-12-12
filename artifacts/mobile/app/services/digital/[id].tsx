@@ -130,7 +130,7 @@ export default function DigitalServiceDetailScreen() {
       return;
     }
     if (listing?.sellerId) {
-      router.push(`/shop/${listing.sellerId}` as any);
+      router.push(`/services/provider/${listing.sellerId}` as any);
       return;
     }
     Alert.alert(
@@ -167,7 +167,16 @@ export default function DigitalServiceDetailScreen() {
                 </View>
               )}
 
-              <View style={styles.sellerRow}>
+              <Pressable
+                style={styles.sellerRow}
+                onPress={() => {
+                  const sid = Number(listing.sellerId);
+                  if (Number.isFinite(sid) && sid > 0) {
+                    router.push(`/services/provider/${sid}` as any);
+                  }
+                }}
+                testID="digital-seller-profile-link"
+              >
                 {listing.sellerAvatar ? (
                   <Image source={{ uri: listing.sellerAvatar }} style={styles.avatar} />
                 ) : (
@@ -189,7 +198,7 @@ export default function DigitalServiceDetailScreen() {
                 <View style={styles.levelBadge}>
                   <Text style={styles.levelBadgeText}>{listing.sellerLevel || "New"}</Text>
                 </View>
-              </View>
+              </Pressable>
 
               <Text style={styles.title}>{listing.title}</Text>
               <Text style={styles.body}>

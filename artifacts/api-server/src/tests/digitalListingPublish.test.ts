@@ -37,4 +37,11 @@ describe("digital listing create publish policy", () => {
     expect(src).toMatch(/package backfill failed|digital listing package backfill/);
     expect(src).toMatch(/if \(!packages\.length\)/);
   });
+
+  it("exposes digital provider profile with cover + aggregated reviews + favorites", () => {
+    expect(src).toMatch(/cover_photo_url|coverPhotoUrl/);
+    expect(src).toMatch(/profiles\/:userId\/reviews/);
+    expect(src).toMatch(/digital_provider_favorites/);
+    expect(src).toMatch(/Username already taken/);
+  });
 });

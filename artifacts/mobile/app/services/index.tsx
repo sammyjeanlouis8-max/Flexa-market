@@ -352,6 +352,12 @@ export default function ServicesHubScreen() {
                 width={grid.cardWidth}
                 digitalFavoriteId={g.id}
                 onOpen={() => router.push(`/services/digital/${g.id}` as any)}
+                onProviderPress={() => {
+                  const sid = Number(g.sellerId);
+                  if (Number.isFinite(sid) && sid > 0) {
+                    router.push(`/services/provider/${sid}` as any);
+                  }
+                }}
                 testID={`services-feed-digital-${g.id}`}
               />
             );

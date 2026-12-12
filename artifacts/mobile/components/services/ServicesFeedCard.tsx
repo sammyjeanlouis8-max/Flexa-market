@@ -19,6 +19,7 @@ export type ServicesFeedCardProps = {
   verified?: boolean;
   width: number;
   onOpen: () => void;
+  onProviderPress?: () => void;
   /** Digital gig favorite (uses GigFavorites). Omit for local businesses. */
   digitalFavoriteId?: number;
   testID?: string;
@@ -40,6 +41,7 @@ export function ServicesFeedCard({
   verified,
   width,
   onOpen,
+  onProviderPress,
   digitalFavoriteId,
   testID,
 }: ServicesFeedCardProps) {
@@ -102,9 +104,17 @@ export function ServicesFeedCard({
           </Text>
         )}
         {providerName ? (
-          <Text style={styles.provider} numberOfLines={1}>
-            {providerName}
-          </Text>
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation?.();
+              (onProviderPress || onOpen)();
+            }}
+            hitSlop={4}
+          >
+            <Text style={styles.provider} numberOfLines={1}>
+              {providerName}
+            </Text>
+          </Pressable>
         ) : null}
         {location ? (
           <View style={styles.locRow}>

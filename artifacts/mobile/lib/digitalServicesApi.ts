@@ -48,6 +48,30 @@ export type DigitalReview = {
   comment?: string | null;
   createdAt?: string;
   reviewerName?: string | null;
+  listingTitle?: string | null;
+};
+
+export type DigitalProviderProfile = {
+  userId: number;
+  displayName: string;
+  username?: string | null;
+  headline?: string | null;
+  bio?: string | null;
+  skills?: string[];
+  languages?: string[];
+  country?: string | null;
+  portfolioUrls?: string[];
+  avatarUrl?: string | null;
+  coverPhotoUrl?: string | null;
+  coverPosition?: number;
+  isPublic?: boolean;
+  isOwner?: boolean;
+  sellerLevel?: string | null;
+  sellerCompletedOrders?: number;
+  avgRating?: number;
+  reviewCount?: number;
+  memberSince?: string;
+  updatedAt?: string;
 };
 
 type AuthOpts = { token?: string | null; signal?: AbortSignal };
@@ -95,6 +119,90 @@ function mapListing(raw: DigitalListing & Record<string, unknown>): DigitalListi
   };
 }
 
+export async function fetchDigitalProviderProfile(
+  userId: number,
+  opts: AuthOpts = {},
+): Promise<DigitalProviderProfile> {
+  const res = await fetch(`${getApiBase()}/services/digital/profiles/${userId}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Provider profile not found");
+}
+
+export async function fetchDigitalProviderReviews(
+  userId: number,
+  opts: AuthOpts = {},
+): Promise<{ avgRating: number; reviewCount: number; reviews: DigitalReview[] }> {
+  const res = await fetch(`${getApiBase()}/services/digital/profiles/${userId}/reviews`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{
+    avgRating?: number;
+    reviewCount?: number;
+    reviews?: DigitalReview[];
+  }>(res, "Could not load reviews");
+  return {
+    avgRating: Number(data.avgRating) || 0,
+    reviewCount: Number(data.reviewCount) || 0,
+    reviews: data.reviews ?? [],
+  };
+}
+
+export async function upsertDigitalProviderProfile(
+  body: {
+    displayName: string;
+    headline?: string;
+    bio?: string;
+    skills?: string[];
+    languages?: string[];
+    country?: string;
+    portfolioUrls?: string[];
+    avatarUrl?: string | null;
+    coverPhotoUrl?: string | null;
+    coverPosition?: number;
+    username?: string;
+    isPublic?: boolean;
+  },
+  opts: AuthOpts,
+): Promise<{ profile?: Record<string, unknown> }> {
+  const res = await fetch(`${getApiBase()}/services/digital/profile`, {
+    method: "PUT",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Could not save profile");
+}
+
+export async function fetchDigitalProviderFavorites(
+  opts: AuthOpts,
+): Promise<number[]> {
+  const res = await fetch(`${getApiBase()}/services/digital/favorites/providers`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  if (!res.ok) return [];
+  const data = (await res.json().catch(() => ({}))) as { providerIds?: number[] };
+  return (data.providerIds || []).map(Number).filter((n) => Number.isFinite(n) && n > 0);
+}
+
+export async function setDigitalProviderFavorite(
+  providerId: number,
+  favorited: boolean,
+  opts: AuthOpts,
+): Promise<void> {
+  const res = await fetch(`${getApiBase()}/services/digital/providers/${providerId}/favorite`, {
+    method: favorited ? "POST" : "DELETE",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  if (!res.ok && res.status !== 404) {
+    await parseJson(res, "Could not update favorite");
+  }
+}
+
 export async function fetchDigitalListings(
   params: {
     q?: string;
@@ -103,6 +211,7 @@ export async function fetchDigitalListings(
     limit?: number;
     offset?: number;
     mine?: boolean;
+    sellerId?: number;
   } = {},
   opts: AuthOpts = {},
 ): Promise<DigitalListing[]> {
@@ -118,6 +227,7 @@ export async function fetchDigitalListingsPage(
     limit?: number;
     offset?: number;
     mine?: boolean;
+    sellerId?: number;
   } = {},
   opts: AuthOpts = {},
 ): Promise<{ listings: DigitalListing[]; hasMore: boolean; offset: number; limit: number }> {
@@ -128,6 +238,7 @@ export async function fetchDigitalListingsPage(
   if (params.limit != null) qs.set("limit", String(params.limit));
   if (params.offset != null) qs.set("offset", String(params.offset));
   if (params.mine) qs.set("mine", "1");
+  if (params.sellerId != null) qs.set("sellerId", String(params.sellerId));
   const suffix = qs.toString() ? `?${qs.toString()}` : "";
   const res = await fetch(`${getApiBase()}/services/digital/listings${suffix}`, {
     headers: headers(opts.token),

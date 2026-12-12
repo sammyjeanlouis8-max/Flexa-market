@@ -11,6 +11,10 @@ import { completeChat, isCapabilityEnabled, type ChatTurn } from "../lib/flexaAi
 import { assertWithinDailyQuota, recordAiUsage } from "../lib/flexaAiUsage";
 import { resolveBuyerCountry } from "../lib/wholesaleCountry";
 import { logger } from "../lib/logger";
+import {
+  isValidUsernameCandidate,
+  normalizeUsername,
+} from "../lib/videoProfileUsername";
 
 const router = Router();
 
@@ -203,7 +207,7 @@ router.post("/services/digital/orders/:id/checkout", requireAuth, listingCheckou
 router.post("/services/digital/orders/:id/pay", requireAuth, listingCheckoutDisabled);
 router.post("/services/digital/listings/:id/checkout", requireAuth, listingCheckoutDisabled);
 
-/** GET /services/digital/profiles/:userId — public freelancer card */
+/** GET /services/digital/profiles/:userId — public freelancer card (synthesizes from user + listings if needed) */
 router.get("/services/digital/profiles/:userId", optionalAuth, async (req, res): Promise<void> => {
   const userId = Number(req.params.userId);
   if (!Number.isFinite(userId) || userId < 1) {
@@ -211,34 +215,131 @@ router.get("/services/digital/profiles/:userId", optionalAuth, async (req, res):
     return;
   }
   try {
-    const profile = rowOne(await db.execute(sql`
-      SELECT p.*, u.name AS account_name, u.avatar AS account_avatar
-      FROM digital_freelancer_profiles p
-      INNER JOIN users u ON u.id = p.user_id
-      WHERE p.user_id = ${userId}
-        AND (p.is_public = TRUE OR ${req.userId ?? 0} = p.user_id)
-      LIMIT 1
+    const user = rowOne(await db.execute(sql`
+      SELECT id, name, username, avatar, country, created_at
+      FROM users WHERE id = ${userId} LIMIT 1
     `));
-    if (!profile) {
+    if (!user) {
       res.status(404).json({ error: "Profile not found" });
       return;
     }
+    const profile = rowOne(await db.execute(sql`
+      SELECT * FROM digital_freelancer_profiles WHERE user_id = ${userId} LIMIT 1
+    `));
+    const isOwner = (req.userId ?? 0) === userId;
+    if (profile && profile.is_public === false && !isOwner) {
+      res.status(404).json({ error: "Profile not found" });
+      return;
+    }
+    const hasPublicGig = rowOne(await db.execute(sql`
+      SELECT id FROM digital_service_listings
+      WHERE seller_id = ${userId} AND status = 'published'
+      LIMIT 1
+    `));
+    if (!profile && !hasPublicGig && !isOwner) {
+      res.status(404).json({ error: "Profile not found" });
+      return;
+    }
+    const stats = rowOne(await db.execute(sql`
+      SELECT
+        (
+          SELECT COUNT(*)::int FROM digital_service_orders o
+          WHERE o.seller_id = ${userId} AND o.status IN ('completed', 'delivered')
+        ) AS completed_orders,
+        (
+          SELECT COALESCE(AVG(r.rating)::float, 0)
+          FROM digital_service_reviews r
+          INNER JOIN digital_service_listings l ON l.id = r.listing_id
+          WHERE l.seller_id = ${userId}
+        ) AS avg_rating,
+        (
+          SELECT COUNT(*)::int
+          FROM digital_service_reviews r
+          INNER JOIN digital_service_listings l ON l.id = r.listing_id
+          WHERE l.seller_id = ${userId}
+        ) AS review_count,
+        (
+          SELECT MIN(l.created_at) FROM digital_service_listings l WHERE l.seller_id = ${userId}
+        ) AS first_listing_at
+    `));
+    const completed = Number(stats?.completed_orders) || 0;
+    const displayName =
+      clampText(profile?.display_name, 120) ||
+      clampText(user.name, 120) ||
+      "Provider";
+    const usernameRaw = clampText(user.username, 80).replace(/^@/, "");
+    const username =
+      usernameRaw ||
+      displayName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "")
+        .slice(0, 24) ||
+      `user${userId}`;
     res.json({
-      userId: profile.user_id,
-      displayName: profile.display_name,
-      headline: profile.headline,
-      bio: profile.bio,
-      skills: profile.skills ?? [],
-      languages: profile.languages ?? [],
-      country: profile.country,
-      portfolioUrls: profile.portfolio_urls ?? [],
-      avatarUrl: profile.avatar_url || profile.account_avatar,
-      isPublic: profile.is_public,
-      updatedAt: profile.updated_at,
+      userId,
+      displayName,
+      username,
+      headline: profile?.headline ?? null,
+      bio: profile?.bio ?? "",
+      skills: profile?.skills ?? [],
+      languages: profile?.languages ?? [],
+      country: profile?.country ?? user.country ?? null,
+      portfolioUrls: profile?.portfolio_urls ?? [],
+      avatarUrl: profile?.avatar_url || user.avatar || null,
+      coverPhotoUrl: profile?.cover_photo_url || null,
+      coverPosition:
+        profile?.cover_position != null ? Number(profile.cover_position) : 0.5,
+      isPublic: profile ? profile.is_public !== false : true,
+      isOwner,
+      sellerLevel: sellerLevelFromOrders(completed),
+      sellerCompletedOrders: completed,
+      avgRating: Number(stats?.avg_rating) || 0,
+      reviewCount: Number(stats?.review_count) || 0,
+      memberSince: profile?.created_at || stats?.first_listing_at || user.created_at,
+      updatedAt: profile?.updated_at || user.created_at,
     });
   } catch (err) {
     logger.warn({ err: (err as Error).message }, "digital profile fetch failed");
     res.status(503).json({ error: "Digital profiles unavailable" });
+  }
+});
+
+/** Aggregated reviews across a seller's digital listings */
+router.get("/services/digital/profiles/:userId/reviews", optionalAuth, async (req, res): Promise<void> => {
+  const userId = Number(req.params.userId);
+  if (!Number.isFinite(userId) || userId < 1) {
+    res.status(400).json({ error: "Invalid user id" });
+    return;
+  }
+  try {
+    const rows = rowsOf(await db.execute(sql`
+      SELECT r.id, r.rating, r.comment, r.created_at, u.name AS reviewer_name, l.title AS listing_title
+      FROM digital_service_reviews r
+      INNER JOIN digital_service_listings l ON l.id = r.listing_id
+      LEFT JOIN users u ON u.id = r.reviewer_id
+      WHERE l.seller_id = ${userId}
+      ORDER BY r.created_at DESC
+      LIMIT 50
+    `));
+    const avg =
+      rows.length > 0
+        ? rows.reduce((s, r) => s + (Number(r.rating) || 0), 0) / rows.length
+        : 0;
+    res.json({
+      avgRating: avg,
+      reviewCount: rows.length,
+      reviews: rows.map((r) => ({
+        id: r.id,
+        rating: Number(r.rating) || 0,
+        comment: r.comment,
+        createdAt: r.created_at,
+        reviewerName: r.reviewer_name,
+        listingTitle: r.listing_title,
+      })),
+    });
+  } catch (err) {
+    logger.warn({ err: (err as Error).message }, "digital profile reviews failed");
+    res.json({ avgRating: 0, reviewCount: 0, reviews: [] });
   }
 });
 
@@ -267,19 +368,63 @@ router.put("/services/digital/profile", requireAuth, async (req, res): Promise<v
   const languages = clampStringArray(req.body?.languages, 12, 16);
   const country = clampText(req.body?.country ?? req.user?.country, 80) || null;
   const portfolioUrls = clampStringArray(req.body?.portfolioUrls, 12, 500);
-  const avatarUrl = clampText(req.body?.avatarUrl, 500) || null;
+  const avatarProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "avatarUrl");
+  const coverProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "coverPhotoUrl");
+  const coverPositionRaw = Number(req.body?.coverPosition);
+  const coverPosition = Number.isFinite(coverPositionRaw)
+    ? Math.min(1, Math.max(0, coverPositionRaw))
+    : null;
   const isPublic = req.body?.isPublic !== false;
+  const usernameProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "username");
 
   try {
+    if (usernameProvided) {
+      const next = normalizeUsername(String(req.body?.username ?? ""));
+      if (!next || !isValidUsernameCandidate(String(req.body?.username ?? ""))) {
+        res.status(400).json({ error: "Username must be 3–30 characters: a-z, 0-9, underscore" });
+        return;
+      }
+      const taken = rowOne(await db.execute(sql`
+        SELECT id FROM users
+        WHERE lower(username) = ${next} AND id <> ${userId}
+        LIMIT 1
+      `));
+      if (taken) {
+        res.status(409).json({ error: "Username already taken" });
+        return;
+      }
+      await db.execute(sql`
+        UPDATE users SET username = ${next} WHERE id = ${userId}
+      `);
+    }
+
+    const existing = rowOne(await db.execute(sql`
+      SELECT avatar_url, cover_photo_url, cover_position
+      FROM digital_freelancer_profiles WHERE user_id = ${userId} LIMIT 1
+    `));
+    const avatarUrl = avatarProvided
+      ? clampText(req.body?.avatarUrl, 500) || null
+      : (existing?.avatar_url as string | null) ?? null;
+    const coverPhotoUrl = coverProvided
+      ? clampText(req.body?.coverPhotoUrl, 500) || null
+      : (existing?.cover_photo_url as string | null) ?? null;
+    const nextCoverPos =
+      coverPosition != null
+        ? coverPosition
+        : existing?.cover_position != null
+          ? Number(existing.cover_position)
+          : 0.5;
     const skillsArr = pgTextArray(skills);
     const languagesArr = pgTextArray(languages);
     const portfolioArr = pgTextArray(portfolioUrls);
     await db.execute(sql`
       INSERT INTO digital_freelancer_profiles
-        (user_id, display_name, headline, bio, skills, languages, country, portfolio_urls, avatar_url, is_public, updated_at)
+        (user_id, display_name, headline, bio, skills, languages, country, portfolio_urls, avatar_url,
+         cover_photo_url, cover_position, is_public, updated_at)
       VALUES
         (${userId}, ${displayName}, ${headline}, ${bio}, ${skillsArr}, ${languagesArr},
-         ${country}, ${portfolioArr}, ${avatarUrl}, ${isPublic}, NOW())
+         ${country}, ${portfolioArr}, ${avatarUrl}, ${coverPhotoUrl}, ${nextCoverPos},
+         ${isPublic}, NOW())
       ON CONFLICT (user_id) DO UPDATE SET
         display_name = EXCLUDED.display_name,
         headline = EXCLUDED.headline,
@@ -288,7 +433,9 @@ router.put("/services/digital/profile", requireAuth, async (req, res): Promise<v
         languages = EXCLUDED.languages,
         country = EXCLUDED.country,
         portfolio_urls = EXCLUDED.portfolio_urls,
-        avatar_url = COALESCE(EXCLUDED.avatar_url, digital_freelancer_profiles.avatar_url),
+        avatar_url = EXCLUDED.avatar_url,
+        cover_photo_url = EXCLUDED.cover_photo_url,
+        cover_position = EXCLUDED.cover_position,
         is_public = EXCLUDED.is_public,
         updated_at = NOW()
     `);
@@ -303,6 +450,63 @@ router.put("/services/digital/profile", requireAuth, async (req, res): Promise<v
       error: "Could not save profile",
       detail: String((err as Error)?.message ?? "").slice(0, 200) || undefined,
     });
+  }
+});
+
+/** Persist provider favorites for digital freelancer profiles */
+router.get("/services/digital/favorites/providers", requireAuth, async (req, res): Promise<void> => {
+  try {
+    const rows = rowsOf(await db.execute(sql`
+      SELECT provider_id FROM digital_provider_favorites
+      WHERE user_id = ${req.userId!}
+      ORDER BY created_at DESC
+      LIMIT 200
+    `));
+    res.json({ providerIds: rows.map((r) => Number(r.provider_id)).filter((n) => n > 0) });
+  } catch (err) {
+    logger.warn({ err: (err as Error).message }, "digital provider favorites list failed");
+    res.json({ providerIds: [] });
+  }
+});
+
+router.post("/services/digital/providers/:userId/favorite", requireAuth, async (req, res): Promise<void> => {
+  const providerId = Number(req.params.userId);
+  if (!Number.isFinite(providerId) || providerId < 1) {
+    res.status(400).json({ error: "Invalid provider" });
+    return;
+  }
+  if (providerId === req.userId) {
+    res.status(400).json({ error: "Cannot favorite yourself" });
+    return;
+  }
+  try {
+    await db.execute(sql`
+      INSERT INTO digital_provider_favorites (user_id, provider_id)
+      VALUES (${req.userId!}, ${providerId})
+      ON CONFLICT (user_id, provider_id) DO NOTHING
+    `);
+    res.json({ ok: true });
+  } catch (err) {
+    logger.warn({ err: (err as Error).message }, "digital provider favorite failed");
+    res.status(500).json({ error: "Could not save favorite" });
+  }
+});
+
+router.delete("/services/digital/providers/:userId/favorite", requireAuth, async (req, res): Promise<void> => {
+  const providerId = Number(req.params.userId);
+  if (!Number.isFinite(providerId) || providerId < 1) {
+    res.status(400).json({ error: "Invalid provider" });
+    return;
+  }
+  try {
+    await db.execute(sql`
+      DELETE FROM digital_provider_favorites
+      WHERE user_id = ${req.userId!} AND provider_id = ${providerId}
+    `);
+    res.json({ ok: true });
+  } catch (err) {
+    logger.warn({ err: (err as Error).message }, "digital provider unfavorite failed");
+    res.status(500).json({ error: "Could not remove favorite" });
   }
 });
 
@@ -487,6 +691,7 @@ router.get("/services/digital/listings/:id", optionalAuth, async (req, res): Pro
     res.json({
       listing: {
         ...listing,
+        sellerId: listing.seller_id,
         sellerName: listing.seller_name,
         sellerAvatar: listing.seller_avatar,
         checkoutEnabled: false,

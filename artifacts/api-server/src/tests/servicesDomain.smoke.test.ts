@@ -65,6 +65,14 @@ describe("services digital onboarding contracts", () => {
     expect(route).toMatch(/IN \('digital', 'both'\)/);
   });
 
+  it("my-businesses reuses prior identity and digital submit skips city", () => {
+    const route = readFileSync(join(root, "api-server/src/routes/services.ts"), "utf8");
+    expect(route).toMatch(/userHasVerifiedIdentity/);
+    expect(route).toMatch(/identityStatus: "verified"/);
+    expect(route).toMatch(/servicesRequiresCity\(domain\)/);
+    expect(route).toMatch(/needsCity && !row\.city/);
+  });
+
   it("seller verification skips GPS for digital services", () => {
     const route = readFileSync(join(root, "api-server/src/routes/sellerVerification.ts"), "utf8");
     expect(route).toMatch(/requirePhysicalPresence/);
@@ -83,7 +91,10 @@ describe("services digital onboarding contracts", () => {
     expect(webVerify).toMatch(/module="services"/);
     expect(webOnboard).toMatch(/domainFromCategorySlugs/);
     expect(webOnboard).toMatch(/digitalNoPhysicalAddress/);
+    expect(webOnboard).toMatch(/\/services\/center\/\$\{cont\.id\}/);
     expect(mobileOnboard).toMatch(/services_digitalNoPhysicalAddress|digitalNoPhysicalAddress/);
+    expect(mobileOnboard).toMatch(/fetchMyServicesBusinesses/);
+    expect(mobileOnboard).toMatch(/\/services\/center\?businessId=/);
     expect(native).toMatch(/requirePhysicalPresence/);
     expect(native).toMatch(/seller-verification-digital-no-gps/);
   });

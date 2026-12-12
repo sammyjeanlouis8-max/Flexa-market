@@ -24,3 +24,10 @@ test("hub defaults to digital marketplace feed with Tous chip", () => {
   assert.match(hub, /services-chip-all/);
   assert.match(hub, /backgroundColor:\s*"#EEEEEE"/);
 });
+
+test("digital feed cards hide country (worldwide gigs)", () => {
+  const hub = fs.readFileSync(path.join(root, "app/services/index.tsx"), "utf8");
+  assert.match(hub, /kind === "digital"/);
+  assert.match(hub, /location=\{null\}/);
+  assert.doesNotMatch(hub, /location=\{g\.country/);
+});

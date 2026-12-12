@@ -346,7 +346,7 @@ export default function ServicesHubScreen() {
                 imageUrl={g.coverImage}
                 formattedPrice={from ? `${t("services_fromPrice") || "From"} ${from}` : null}
                 providerName={g.sellerName}
-                location={g.country || null}
+                location={null}
                 rating={g.avgRating}
                 reviewCount={g.reviewCount}
                 width={grid.cardWidth}

@@ -26,6 +26,7 @@ import {
   fetchAutopartsListing,
   fetchAutopartsListingFitment,
   formatAutopartsMoney,
+  isAutopartsPaymentConfirmed,
   payAutopartsOrder,
   startAutopartsChat,
   verifyAutopartsOrderPayment,
@@ -49,6 +50,32 @@ function fitmentLabel(row: AutopartsListingFitment): string {
   return [row.make, row.model, year, row.engine, row.trim].filter(Boolean).join(" ");
 }
 
+function getFitmentPresentation(status?: string) {
+  switch (String(status || "").toLowerCase()) {
+    case "verified":
+      return {
+        labelKey: "autoparts_fitmentVerified",
+        label: "Confirmée par le vendeur",
+        color: "#067647",
+        background: "#E8F7EF",
+      };
+    case "possible":
+      return {
+        labelKey: "autoparts_fitmentPossible",
+        label: "À confirmer",
+        color: "#B54708",
+        background: "#FFF4E5",
+      };
+    default:
+      return {
+        labelKey: "autoparts_fitmentUnknown",
+        label: "Compatibilité inconnue",
+        color: "#667085",
+        background: "#F2F4F7",
+      };
+  }
+}
+
 export default function AutopartsProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t } = useLanguage();
@@ -67,6 +94,7 @@ export default function AutopartsProductScreen() {
   const [shipCity, setShipCity] = useState("");
   const [shipPhone, setShipPhone] = useState("");
   const [galleryIndex, setGalleryIndex] = useState(0);
+  const [fitmentExpanded, setFitmentExpanded] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [cartNote, setCartNote] = useState<string | null>(null);
 
@@ -135,8 +163,25 @@ export default function AutopartsProductScreen() {
     }
   };
 
+  const availableStock =
+    item?.stockQuantity == null ? null : Number(item.stockQuantity);
+  const outOfStock =
+    availableStock !== null
+    && (!Number.isSafeInteger(availableStock) || availableStock <= 0);
+  const maximumQuantity =
+    availableStock === null ? 1 : Math.max(0, Math.min(99, availableStock));
+  const canPurchase =
+    Boolean(item)
+    && !isOwn
+    && !outOfStock
+    && maximumQuantity >= 1
+    && quantity >= 1
+    && quantity <= maximumQuantity
+    && Number.isFinite(Number(item?.price))
+    && Number(item?.price) > 0;
+
   const onBuy = async () => {
-    if (!item || isOwn || buying) return;
+    if (!item || isOwn || buying || !canPurchase) return;
     if (!requireAuth() || !token) return;
     if (fulfillmentMode === "delivery") {
       const address = shipAddress.trim();
@@ -151,11 +196,13 @@ export default function AutopartsProductScreen() {
     }
     setBuying(true);
     setError(null);
+    const checkoutKey = `ap-buy-${item.id}-q${quantity}-${Date.now()}`;
     try {
       const body: Record<string, unknown> = {
         listingId: item.id,
         quantity,
         fulfillmentMode,
+        checkoutKey,
       };
       if (fulfillmentMode === "delivery") {
         body.shippingAddress = shipAddress.trim();
@@ -164,19 +211,50 @@ export default function AutopartsProductScreen() {
         body.shippingPhone = shipPhone.trim() || (user as any)?.phone || undefined;
       }
       const order = await createAutopartsOrder(body, { token });
-      const paid = await payAutopartsOrder(order.id, {}, { token });
-      const secret = paid.payment?.clientSecret as string | null;
-      if (secret) {
-        const result = await presentAutopartsPayment({
-          clientSecret: secret,
-          orderId: order.id,
-          token,
-          country: user?.country,
-        });
-        if (result.status === "completed" || result.status === "pending_verification") {
-          await verifyAutopartsOrderPayment(order.id, { token });
-        }
+      const paid = await payAutopartsOrder(
+        order.id,
+        { idempotencyKey: checkoutKey },
+        { token },
+      );
+      if (paid.payment?.alreadyPaid || isAutopartsPaymentConfirmed({ order: paid.order })) {
+        router.replace(`/autoparts/order/${order.id}` as any);
+        return;
       }
+      const secret = paid.payment?.clientSecret as string | null;
+      if (!secret) {
+        setError(
+          t("autoparts_paymentConfirmFailed") ||
+            "Impossible de confirmer le paiement.",
+        );
+        router.push(`/autoparts/order/${order.id}` as any);
+        return;
+      }
+      const result = await presentAutopartsPayment({
+        clientSecret: secret,
+        orderId: order.id,
+        token,
+        country: user?.country,
+      });
+      if (result.status === "canceled") {
+        setError(
+          t("autoparts_paymentCanceledCartKept") ||
+            "Paiement annulé. Votre commande reste en attente.",
+        );
+        return;
+      }
+      if (result.status === "failed" || result.status === "unavailable") {
+        setError(result.message || t("autoparts_paymentFailed") || "Le paiement a échoué.");
+        return;
+      }
+      const verification = await verifyAutopartsOrderPayment(order.id, { token });
+      if (isAutopartsPaymentConfirmed(verification)) {
+        router.replace(`/autoparts/order/${order.id}` as any);
+        return;
+      }
+      setError(
+        t("autoparts_paymentPendingVerify") ||
+          "Paiement en attente de confirmation.",
+      );
       router.push(`/autoparts/order/${order.id}` as any);
     } catch (e: any) {
       setError(e?.message || t("autoparts_checkoutFailed") || "Checkout failed");
@@ -346,19 +424,42 @@ export default function AutopartsProductScreen() {
             <Text style={styles.fitmentTitle}>
               {t("autoparts_compatibleVehicles") || "Compatible vehicles"}
             </Text>
+            <Text style={styles.fitmentEmpty}>
+              {t("autoparts_fitmentDisclaimer") ||
+                "Vérifiez la référence OEM et la compatibilité avec le vendeur avant l’achat."}
+            </Text>
             {fitment.length === 0 ? (
               <Text style={styles.fitmentEmpty}>
                 {t("autoparts_fitmentNone") ||
                   "No seller-verified fitment published for this part yet. Use My Garage VIN decode or ask the seller for fitment."}
               </Text>
             ) : (
-              fitment.slice(0, 12).map((row, i) => (
-                <Text key={row.id ?? `${row.make}-${i}`} style={styles.fitmentRow}>
-                  {fitmentLabel(row)}
-                  {row.status ? ` · ${row.status}` : ""}
-                </Text>
-              ))
+              (fitmentExpanded ? fitment : fitment.slice(0, 12)).map((row, i) => {
+                const badge = getFitmentPresentation(row.status ?? undefined);
+                return (
+                  <View key={row.id ?? `${row.make}-${i}`} style={styles.fitmentItem}>
+                    <Text style={styles.fitmentRow}>{fitmentLabel(row)}</Text>
+                    <View style={[styles.fitmentBadge, { backgroundColor: badge.background }]}>
+                      <Text style={[styles.fitmentBadgeText, { color: badge.color }]}>
+                        {t(badge.labelKey) || badge.label}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })
             )}
+            {fitment.length > 12 ? (
+              <Pressable
+                onPress={() => setFitmentExpanded((v) => !v)}
+                testID="autoparts-fitment-expand"
+              >
+                <Text style={styles.link}>
+                  {fitmentExpanded
+                    ? t("autoparts_showLess") || "Show less"
+                    : `${t("autoparts_showMore") || "Show more"} (${fitment.length - 12})`}
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
 
           {item.storeId ? (
@@ -423,7 +524,13 @@ export default function AutopartsProductScreen() {
             </View>
           ) : null}
 
-          {!isOwn ? (
+          {outOfStock ? (
+            <Text style={styles.err} testID="autoparts-out-of-stock">
+              {t("autoparts_outOfStock") || "Rupture de stock"}
+            </Text>
+          ) : null}
+
+          {!isOwn && !outOfStock ? (
             <View style={styles.qtyRow}>
               <Pressable
                 testID="autoparts-qty-minus"
@@ -435,11 +542,10 @@ export default function AutopartsProductScreen() {
               <Text style={styles.qtyValue}>{quantity}</Text>
               <Pressable
                 testID="autoparts-qty-plus"
-                style={styles.qtyBtn}
+                style={[styles.qtyBtn, quantity >= maximumQuantity && styles.ctaDisabled]}
+                disabled={outOfStock || quantity >= maximumQuantity}
                 onPress={() =>
-                  setQuantity((n) =>
-                    Math.min(item.stockQuantity && item.stockQuantity > 0 ? item.stockQuantity : 99, n + 1),
-                  )
+                  setQuantity((n) => Math.min(maximumQuantity, n + 1))
                 }
               >
                 <Text style={styles.qtyText}>+</Text>
@@ -447,7 +553,7 @@ export default function AutopartsProductScreen() {
             </View>
           ) : null}
 
-          {!isOwn ? (
+          {!isOwn && canPurchase ? (
             <Pressable
               testID="autoparts-add-cart"
               style={styles.cta}
@@ -468,11 +574,11 @@ export default function AutopartsProductScreen() {
           ) : null}
           {cartNote ? <Text style={styles.meta}>{cartNote}</Text> : null}
 
-          {!isOwn ? (
+          {!isOwn && canPurchase ? (
             <Pressable
               style={[styles.cta, styles.ctaSecondary, buying && styles.ctaDisabled]}
               onPress={() => void onBuy()}
-              disabled={buying}
+              disabled={buying || !canPurchase}
               testID="autoparts-buy-now"
             >
               <Text style={styles.ctaSecondaryText}>
@@ -527,6 +633,14 @@ const styles = StyleSheet.create({
   price: { fontSize: 20, fontWeight: "900", color: T.greenSoft },
   meta: { marginTop: 6, color: T.muted, fontSize: 13 },
   body: { marginTop: 12, color: T.ink, fontSize: 14, lineHeight: 20 },
+  fitmentItem: { marginTop: 8, gap: 4 },
+  fitmentBadge: {
+    alignSelf: "flex-start",
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  fitmentBadgeText: { fontSize: 11, fontWeight: "800" },
   fitmentBox: {
     marginTop: 14,
     padding: 12,

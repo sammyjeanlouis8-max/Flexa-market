@@ -691,9 +691,19 @@ router.post(
       res.status(400).json({ error: "Invalid yearTo" });
       return;
     }
-    // Sellers may declare verified/possible/unknown — never accept "ai_*" statuses.
-    let status = String(body.status || "verified").toLowerCase().slice(0, 40);
-    if (!FITMENT_SELLER_STATUSES.has(status)) status = "verified";
+    // Sellers must explicitly pick verified/possible/unknown — never silently upgrade.
+    const status = String(body.status ?? "unknown").trim().toLowerCase().slice(0, 40);
+    if (!FITMENT_SELLER_STATUSES.has(status)) {
+      res.status(400).json({
+        error: "INVALID_FITMENT_STATUS",
+        allowed: [...FITMENT_SELLER_STATUSES],
+      });
+      return;
+    }
+    if (yearFrom != null && yearTo != null && yearFrom > yearTo) {
+      res.status(400).json({ error: "INVALID_FITMENT_YEAR_RANGE" });
+      return;
+    }
     if (body.aiGenerated === true || body.source === "ai") {
       res.status(400).json({
         error: "AI-generated fitment cannot be saved as confirmed compatibility",
@@ -877,17 +887,24 @@ router.get("/autoparts/stores", optionalAuth, requireAutopartsAccess, async (req
     );
   }
 
+  const storeLimitRaw = Number(req.query.limit ?? 100);
+  const storeLimit = Number.isFinite(storeLimitRaw)
+    ? Math.min(100, Math.max(1, Math.floor(storeLimitRaw)))
+    : 100;
+
   const rows = await db
     .select()
     .from(autopartsStoresTable)
     .where(and(...conds))
     .orderBy(desc(autopartsStoresTable.avgRating), desc(autopartsStoresTable.updatedAt))
-    .limit(100);
+    .limit(storeLimit);
 
   res.json({
     stores: rows.map(shapePublicStore),
     country,
     city: city || null,
+    pagination: { limit: storeLimit, hasMore: rows.length === storeLimit },
+    note: "Client may re-sort by GPS distance. Not a server-side geo query.",
   });
 });
 
@@ -1686,6 +1703,8 @@ router.get("/autoparts/products/search", optionalAuth, requireAutopartsAccess, a
   const categoryIdNumeric = Number(req.query.categoryId ?? NaN);
   const country = trustedAutopartsCountry(req);
   const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 20));
+  const offsetRaw = Number(req.query.offset ?? 0);
+  const offset = Number.isFinite(offsetRaw) && offsetRaw > 0 ? Math.floor(offsetRaw) : 0;
 
   await ensureAutopartsCategories();
   let categoryId: number | null =
@@ -1753,28 +1772,6 @@ router.get("/autoparts/products/search", optionalAuth, requireAutopartsAccess, a
       .limit(40);
   }
 
-  // Vehicle fitment → catalog IDs (make / model / year)
-  let fitmentCatalogIds: number[] = [];
-  if (vehicleMake || vehicleModel || vehicleYear != null) {
-    const fitConds = [];
-    if (vehicleMake) fitConds.push(ilike(autopartsFitmentTable.make, `%${vehicleMake}%`));
-    if (vehicleModel) fitConds.push(ilike(autopartsFitmentTable.model, `%${vehicleModel}%`));
-    if (vehicleYear != null) {
-      fitConds.push(
-        and(
-          sql`(${autopartsFitmentTable.yearFrom} IS NULL OR ${autopartsFitmentTable.yearFrom} <= ${vehicleYear})`,
-          sql`(${autopartsFitmentTable.yearTo} IS NULL OR ${autopartsFitmentTable.yearTo} >= ${vehicleYear})`,
-        )!,
-      );
-    }
-    const fitRows = await db
-      .select({ catalogProductId: autopartsFitmentTable.catalogProductId })
-      .from(autopartsFitmentTable)
-      .where(and(...fitConds))
-      .limit(80);
-    fitmentCatalogIds = [...new Set(fitRows.map((r) => r.catalogProductId).filter(Boolean))];
-  }
-
   const listingConds = [
     eq(autopartsListingsTable.status, "published"),
     eq(autopartsListingsTable.reviewStatus, "approved"),
@@ -1805,17 +1802,38 @@ router.get("/autoparts/products/search", optionalAuth, requireAutopartsAccess, a
   if (categoryId != null) {
     listingConds.push(eq(autopartsListingsTable.categoryId, categoryId));
   }
+  // Vehicle filter: only seller-verified fitment (exact make/model + year range).
+  // Correlated EXISTS — no artificial 80-row prefilter that drops eligible parts.
   const vehicleFilter = Boolean(vehicleMake || vehicleModel || vehicleYear != null);
-  if (vehicleFilter && fitmentCatalogIds.length) {
+  if (vehicleFilter) {
+    const fitConds = [
+      eq(autopartsFitmentTable.status, "verified"),
+      sql`${autopartsFitmentTable.catalogProductId} = ${autopartsListingsTable.catalogProductId}`,
+    ];
+    if (vehicleMake) {
+      fitConds.push(
+        sql`lower(trim(${autopartsFitmentTable.make})) = lower(trim(${vehicleMake}))`,
+      );
+    }
+    if (vehicleModel) {
+      fitConds.push(
+        sql`lower(trim(${autopartsFitmentTable.model})) = lower(trim(${vehicleModel}))`,
+      );
+    }
+    if (vehicleYear != null) {
+      fitConds.push(
+        and(
+          sql`(${autopartsFitmentTable.yearFrom} IS NULL OR ${autopartsFitmentTable.yearFrom} <= ${vehicleYear})`,
+          sql`(${autopartsFitmentTable.yearTo} IS NULL OR ${autopartsFitmentTable.yearTo} >= ${vehicleYear})`,
+        )!,
+      );
+    }
     listingConds.push(
-      sql`${autopartsListingsTable.catalogProductId} IN (${sql.join(
-        fitmentCatalogIds.map((id) => sql`${id}`),
-        sql`, `,
-      )})`,
+      sql`exists (${db
+        .select({ id: autopartsFitmentTable.id })
+        .from(autopartsFitmentTable)
+        .where(and(...fitConds))})`,
     );
-  } else if (vehicleFilter) {
-    // No seller-confirmed fitment for this vehicle — do not return unrelated parts.
-    listingConds.push(sql`false`);
   }
   if (barcode) {
     const catalogIds = catalogHits.map((row) => row.id).filter(Boolean);
@@ -1838,7 +1856,10 @@ router.get("/autoparts/products/search", optionalAuth, requireAutopartsAccess, a
     .innerJoin(autopartsStoresTable, eq(autopartsStoresTable.id, autopartsListingsTable.storeId))
     .where(and(...listingConds))
     .orderBy(desc(autopartsListingsTable.updatedAt))
-    .limit(limit);
+    .limit(limit)
+    .offset(offset);
+
+  const hasMore = listings.length === limit;
 
   res.json({
     catalog: catalogHits,
@@ -1848,6 +1869,7 @@ router.get("/autoparts/products/search", optionalAuth, requireAutopartsAccess, a
     })),
     categoryId,
     categorySlug: categorySlug || null,
+    pagination: { limit, offset, hasMore },
     // Empty results are expected until merchants register — never fabricate.
     empty: catalogHits.length === 0 && listings.length === 0,
   });
@@ -2696,10 +2718,51 @@ async function loadAutopartsOrderForActor(orderId: number, userId: number, user:
 router.post("/autoparts/orders", requireAutopartsAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
   const body = req.body ?? {};
   const listingId = Number(body.listingId);
-  const quantity = Math.max(1, Math.min(99, Math.floor(Number(body.quantity) || 1)));
   if (!Number.isFinite(listingId)) {
     res.status(400).json({ error: "listingId is required" });
     return;
+  }
+
+  const rawQuantity = body.quantity;
+  const quantity =
+    rawQuantity === undefined || rawQuantity === null || rawQuantity === ""
+      ? 1
+      : Number(rawQuantity);
+  if (
+    (rawQuantity !== undefined
+      && rawQuantity !== null
+      && rawQuantity !== ""
+      && typeof rawQuantity !== "number"
+      && typeof rawQuantity !== "string")
+    || !Number.isSafeInteger(quantity)
+    || quantity < 1
+    || quantity > 99
+  ) {
+    res.status(400).json({ error: "INVALID_AUTOPARTS_QUANTITY" });
+    return;
+  }
+
+  const checkoutKey = String(body.checkoutKey || "").trim().slice(0, 80);
+  if (checkoutKey) {
+    const notePrefix = `[ck:${checkoutKey}]`;
+    const [existing] = await db
+      .select()
+      .from(autopartsOrdersTable)
+      .where(
+        and(
+          eq(autopartsOrdersTable.buyerId, req.userId!),
+          eq(autopartsOrdersTable.listingId, listingId),
+          eq(autopartsOrdersTable.quantity, quantity),
+          inArray(autopartsOrdersTable.paymentStatus, ["unpaid", "processing"]),
+          sql`${autopartsOrdersTable.buyerNote} like ${`${notePrefix}%`}`,
+        ),
+      )
+      .orderBy(desc(autopartsOrdersTable.createdAt))
+      .limit(1);
+    if (existing) {
+      res.status(200).json({ order: shapeAutopartsOrder(existing), reused: true });
+      return;
+    }
   }
 
   const [listing] = await db.select().from(autopartsListingsTable)
@@ -2740,6 +2803,10 @@ router.post("/autoparts/orders", requireAutopartsAuthAccess, requireNotRestricte
   const unitPriceMinor = listing.priceMinor;
   const totalMinor = unitPriceMinor * quantity;
   const currency = listing.currency || currencyForAutopartsCountry(listingCountry) || "USD";
+  const noteBody = body.buyerNote != null ? String(body.buyerNote).slice(0, 1900) : "";
+  const buyerNote = checkoutKey
+    ? `[ck:${checkoutKey}]${noteBody}`.slice(0, 2000)
+    : (noteBody || null);
 
   const [order] = await db.insert(autopartsOrdersTable).values({
     buyerId: req.userId!,
@@ -2769,7 +2836,7 @@ router.post("/autoparts/orders", requireAutopartsAuthAccess, requireNotRestricte
       ? String(body.shippingPostal || body.postal).slice(0, 40)
       : null,
     listingCountry,
-    buyerNote: body.buyerNote != null ? String(body.buyerNote).slice(0, 2000) : null,
+    buyerNote,
   }).returning();
 
   await writeAudit({
@@ -3142,7 +3209,24 @@ router.post("/autoparts/part-offers/:id/accept", requireAutopartsAuthAccess, req
     eq(autopartsPartOffersTable.status, "pending"),
   ));
 
-  const quantity = Math.max(1, Math.min(99, Math.floor(Number(body.quantity) || 1)));
+  const rawOfferQty = body.quantity;
+  const quantity =
+    rawOfferQty === undefined || rawOfferQty === null || rawOfferQty === ""
+      ? 1
+      : Number(rawOfferQty);
+  if (
+    (rawOfferQty !== undefined
+      && rawOfferQty !== null
+      && rawOfferQty !== ""
+      && typeof rawOfferQty !== "number"
+      && typeof rawOfferQty !== "string")
+    || !Number.isSafeInteger(quantity)
+    || quantity < 1
+    || quantity > 99
+  ) {
+    res.status(400).json({ error: "INVALID_AUTOPARTS_QUANTITY" });
+    return;
+  }
   const [order] = await db.insert(autopartsOrdersTable).values({
     buyerId: req.userId!,
     sellerId: store.ownerId,

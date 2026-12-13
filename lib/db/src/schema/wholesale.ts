@@ -153,6 +153,31 @@ export const wholesaleFavoritesTable = pgTable("wholesale_favorites", {
   uniq: uniqueIndex("wholesale_favorites_user_product_uidx").on(t.userId, t.productId),
 }));
 
+/** Public product reactions — independent from private favorites. */
+export const wholesaleProductLikesTable = pgTable("wholesale_product_likes", {
+  productId: integer("product_id").notNull().references(() => wholesaleProductsTable.id, { onDelete: "cascade" }),
+  userId: integer("user_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  productIdx: index("wholesale_product_likes_product_idx").on(t.productId),
+  userIdx: index("wholesale_product_likes_user_idx").on(t.userId),
+  uniq: uniqueIndex("wholesale_product_likes_product_user_uidx").on(t.productId, t.userId),
+}));
+
+/** Public product comments (not order reviews). */
+export const wholesaleProductCommentsTable = pgTable("wholesale_product_comments", {
+  id: serial("id").primaryKey(),
+  productId: integer("product_id").notNull().references(() => wholesaleProductsTable.id, { onDelete: "cascade" }),
+  userId: integer("user_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+}, (t) => ({
+  productIdx: index("wholesale_product_comments_product_idx").on(t.productId),
+  userIdx: index("wholesale_product_comments_user_idx").on(t.userId),
+  productCreatedIdx: index("wholesale_product_comments_product_created_idx").on(t.productId, t.createdAt),
+}));
+
 export const wholesaleInquiriesTable = pgTable("wholesale_inquiries", {
   id: serial("id").primaryKey(),
   buyerId: integer("buyer_id").notNull().references(() => usersTable.id),
@@ -420,6 +445,8 @@ export type WholesaleProduct = typeof wholesaleProductsTable.$inferSelect;
 export type WholesalePriceTier = typeof wholesalePriceTiersTable.$inferSelect;
 export type WholesaleInventory = typeof wholesaleInventoryTable.$inferSelect;
 export type WholesaleFavorite = typeof wholesaleFavoritesTable.$inferSelect;
+export type WholesaleProductLike = typeof wholesaleProductLikesTable.$inferSelect;
+export type WholesaleProductComment = typeof wholesaleProductCommentsTable.$inferSelect;
 export type WholesaleInquiry = typeof wholesaleInquiriesTable.$inferSelect;
 export type WholesaleQuotation = typeof wholesaleQuotationsTable.$inferSelect;
 export type WholesaleQuotationItem = typeof wholesaleQuotationItemsTable.$inferSelect;

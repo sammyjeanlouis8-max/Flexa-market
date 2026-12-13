@@ -362,7 +362,12 @@ export default function WholesaleStoreScreen() {
               ) : null}
             </View>
 
-            <View style={styles.tabRow} testID="wholesale-store-tabs">
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.tabRow}
+              testID="wholesale-store-tabs"
+            >
               {tabs.map((item) => {
                 const on = tab === item.key;
                 return (
@@ -388,7 +393,7 @@ export default function WholesaleStoreScreen() {
                   </Pressable>
                 );
               })}
-            </View>
+            </ScrollView>
 
             {tab === "products" ? (
               <View>
@@ -416,6 +421,8 @@ export default function WholesaleStoreScreen() {
                 </View>
                 <WholesaleProductList
                   products={products}
+                  layout="store"
+                  isStoreOwner={isOwner}
                   empty={
                     isOwner
                       ? (t("wholesale_ownerEmptyProducts") || "Vous n’avez pas encore publié de produit.")
@@ -525,24 +532,24 @@ const styles = StyleSheet.create({
   coverWrap: { width: "100%", backgroundColor: WHOLESALE_COLORS.mint },
   cover: {
     width: "100%",
-    aspectRatio: 2.6,
+    aspectRatio: 2.4,
     backgroundColor: WHOLESALE_COLORS.mint,
   },
   coverEmpty: { backgroundColor: WHOLESALE_COLORS.primary },
   identityBlock: {
     paddingHorizontal: 16,
-    marginTop: -45,
-    marginBottom: 8,
+    marginTop: -48,
+    marginBottom: 12,
   },
   avatarWrap: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
+    width: 92,
+    height: 92,
+    borderRadius: 46,
     borderWidth: 4,
     borderColor: WHOLESALE_COLORS.white,
     overflow: "hidden",
     backgroundColor: WHOLESALE_COLORS.white,
-    marginBottom: 10,
+    marginBottom: 12,
   },
   avatar: { width: "100%", height: "100%" },
   avatarEmpty: {
@@ -638,7 +645,8 @@ const styles = StyleSheet.create({
   safetyText: { fontSize: 13, fontWeight: "800", color: T.ink },
   tabRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
+    flexWrap: "nowrap",
+    alignItems: "center",
     gap: 8,
     paddingHorizontal: 16,
     paddingVertical: 12,

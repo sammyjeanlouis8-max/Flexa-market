@@ -523,6 +523,77 @@ export async function removeFavorite(productId: number, opts: AuthOpts): Promise
   if (!res.ok) throw new Error(data.error || "Could not unfavorite");
 }
 
+export type WholesaleSocialComment = {
+  id: number;
+  body: string;
+  createdAt: string;
+  updatedAt?: string;
+  user: { id: number; name: string; avatar: string | null };
+  canDelete?: boolean;
+};
+
+export type WholesaleProductSocial = {
+  likes: number;
+  liked: boolean;
+  count: number;
+  comments: WholesaleSocialComment[];
+  next: number | null;
+};
+
+export function emptyWholesaleProductSocial(): WholesaleProductSocial {
+  return { likes: 0, liked: false, count: 0, comments: [], next: null };
+}
+
+export async function fetchWholesaleProductSocial(
+  productId: number,
+  opts: AuthOpts & { country?: string; offset?: number; limit?: number } = {},
+): Promise<WholesaleProductSocial> {
+  const qs = new URLSearchParams();
+  if (opts.country) qs.set("country", opts.country);
+  if (opts.offset != null) qs.set("offset", String(opts.offset));
+  if (opts.limit != null) qs.set("limit", String(opts.limit));
+  const q = qs.toString();
+  const res = await fetch(
+    `${getApiBase()}/wholesale/products/${productId}/social${q ? `?${q}` : ""}`,
+    { headers: headers(opts.token), signal: opts.signal },
+  );
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Failed to load social");
+  return {
+    likes: Number(data.likes ?? 0),
+    liked: !!data.liked,
+    count: Number(data.count ?? 0),
+    comments: Array.isArray(data.comments) ? data.comments : [],
+    next: data.next == null ? null : Number(data.next),
+  };
+}
+
+export async function postWholesaleProductSocial(
+  productId: number,
+  body:
+    | { action: "like" }
+    | { action: "unlike" }
+    | { action: "comment"; body: string }
+    | { action: "delete"; commentId: number },
+  opts: AuthOpts & { country?: string },
+): Promise<WholesaleProductSocial> {
+  const res = await fetch(`${getApiBase()}/wholesale/products/${productId}/social`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({ ...body, country: opts.country }),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Could not update social");
+  return {
+    likes: Number(data.likes ?? 0),
+    liked: !!data.liked,
+    count: Number(data.count ?? 0),
+    comments: Array.isArray(data.comments) ? data.comments : [],
+    next: data.next == null ? null : Number(data.next),
+  };
+}
+
 export async function fetchInquiries(
   role: "buyer" | "seller",
   opts: AuthOpts,

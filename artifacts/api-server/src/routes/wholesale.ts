@@ -13,13 +13,22 @@ import {
   wholesaleWarehousesTable,
   wholesaleInventoryTable,
   wholesaleFavoritesTable,
+  wholesaleProductLikesTable,
+  wholesaleProductCommentsTable,
   wholesaleInquiriesTable,
   wholesaleQuotationsTable,
   wholesaleOrdersTable,
   wholesaleDisputesTable,
   wholesaleReportsTable,
 } from "@workspace/db";
-import { getRole, requireAuth, optionalAuth } from "../middlewares/auth";
+import { getRole, requireAuth, optionalAuth, requireNotRestricted } from "../middlewares/auth";
+import {
+  WHOLESALE_COMMENT_MAX_LEN,
+  WHOLESALE_COMMENT_PAGE_SIZE,
+  isWholesaleCommentSpam,
+  normalizeWholesaleCommentBody,
+  parseWholesaleSocialAction,
+} from "../lib/wholesaleProductSocial";
 import { requireSellerModule } from "../middlewares/sellerModules";
 import {
   countriesMatch,
@@ -2126,6 +2135,297 @@ router.delete("/wholesale/favorites/:productId", requireWholesaleAuthAccess, asy
     .where(and(eq(wholesaleFavoritesTable.userId, userId), eq(wholesaleFavoritesTable.productId, productId)));
   res.json({ ok: true });
 });
+
+/* ─── Product social (likes + comments; independent of favorites) ─────────── */
+
+const wholesaleSocialWriteLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many reactions. Please wait a moment." },
+});
+
+async function assertWholesaleProductSocialAccess(
+  req: Parameters<typeof requireWholesaleAccess>[0],
+  productId: number,
+): Promise<{ ok: true; product: typeof wholesaleProductsTable.$inferSelect; warehouse: typeof wholesaleWarehousesTable.$inferSelect | null } | { ok: false; status: number; error: string; code?: string; countryFilter?: string | null }> {
+  const loaded = await loadProductWithWarehouse(productId);
+  if (!loaded) return { ok: false, status: 404, error: "Product not found" };
+  const { product, warehouse } = loaded;
+  const isOwner = product.sellerId === req.userId;
+  const isAdmin = !!req.user?.isSuperAdmin || !!req.user?.isAdmin;
+  if (!isOwner && !isAdmin) {
+    const reviewOk = String((product as any).reviewStatus || "approved").toLowerCase() === "approved";
+    if (!reviewOk) return { ok: false, status: 404, error: "Product not found" };
+    if (
+      isWholesaleQaListing({
+        title: product.title,
+        description: product.description,
+        sellerName: null,
+        sku: product.sku,
+      })
+    ) {
+      return { ok: false, status: 404, error: "Product not found" };
+    }
+    if (!isWholesaleConfigComplete(product) || product.status !== "active") {
+      return {
+        ok: false,
+        status: 404,
+        error: "This listing is missing wholesale packaging configuration.",
+        code: "WHOLESALE_PACKAGING_INCOMPLETE",
+      };
+    }
+    const resolvedCountry = resolveBuyerCountry({
+      queryCountry: String(req.query.country ?? ""),
+      profileCountry: req.user?.country ?? null,
+    });
+    const buyerCountry = resolvedCountry.country || normalizeWholesaleCountry(req.user?.country ?? null);
+    if (!buyerCountry) {
+      return {
+        ok: false,
+        status: 400,
+        error: resolvedCountry.error || "Your account country is required",
+        countryFilter: null,
+      };
+    }
+    if (!isWarehouseBuyerVisible({ warehouse, product, buyerCountry })) {
+      return {
+        ok: false,
+        status: 404,
+        error: "Product not available in your account country (requires an active verified warehouse)",
+        countryFilter: buyerCountry,
+      };
+    }
+  }
+  return { ok: true, product, warehouse };
+}
+
+async function loadWholesaleSocialPayload(
+  productId: number,
+  viewerId: number | null | undefined,
+  offset = 0,
+  limit = WHOLESALE_COMMENT_PAGE_SIZE,
+) {
+  const [likesRow] = await db
+    .select({ likes: sql<number>`count(*)::int` })
+    .from(wholesaleProductLikesTable)
+    .where(eq(wholesaleProductLikesTable.productId, productId));
+  const likes = Number(likesRow?.likes ?? 0);
+
+  let liked = false;
+  if (viewerId && viewerId > 0) {
+    const [mine] = await db
+      .select({ productId: wholesaleProductLikesTable.productId })
+      .from(wholesaleProductLikesTable)
+      .where(
+        and(
+          eq(wholesaleProductLikesTable.productId, productId),
+          eq(wholesaleProductLikesTable.userId, viewerId),
+        ),
+      )
+      .limit(1);
+    liked = !!mine;
+  }
+
+  const blockFilter =
+    viewerId && viewerId > 0
+      ? sql`NOT EXISTS (
+          SELECT 1 FROM user_blocks ub
+          WHERE (ub.blocker_id = ${viewerId} AND ub.blocked_id = ${wholesaleProductCommentsTable.userId})
+             OR (ub.blocker_id = ${wholesaleProductCommentsTable.userId} AND ub.blocked_id = ${viewerId})
+        )`
+      : sql`true`;
+
+  const [countRow] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(wholesaleProductCommentsTable)
+    .where(and(eq(wholesaleProductCommentsTable.productId, productId), blockFilter));
+  const count = Number(countRow?.count ?? 0);
+
+  const rows = await db
+    .select({
+      id: wholesaleProductCommentsTable.id,
+      body: wholesaleProductCommentsTable.body,
+      createdAt: wholesaleProductCommentsTable.createdAt,
+      updatedAt: wholesaleProductCommentsTable.updatedAt,
+      userId: wholesaleProductCommentsTable.userId,
+      userName: usersTable.name,
+      userAvatar: usersTable.avatar,
+    })
+    .from(wholesaleProductCommentsTable)
+    .leftJoin(usersTable, eq(wholesaleProductCommentsTable.userId, usersTable.id))
+    .where(and(eq(wholesaleProductCommentsTable.productId, productId), blockFilter))
+    .orderBy(desc(wholesaleProductCommentsTable.createdAt), desc(wholesaleProductCommentsTable.id))
+    .limit(limit)
+    .offset(offset);
+
+  const isStaff = false;
+  const comments = rows.map((r) => ({
+    id: r.id,
+    body: r.body,
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
+    user: {
+      id: r.userId,
+      name: publicDisplayName(r.userName, "User"),
+      avatar: r.userAvatar ?? null,
+    },
+    canDelete: viewerId === r.userId || isStaff,
+  }));
+
+  const nextOffset = offset + rows.length;
+  return {
+    likes,
+    liked,
+    count,
+    comments,
+    next: nextOffset < count ? nextOffset : null,
+  };
+}
+
+router.get("/wholesale/products/:id/social", requireWholesaleAccess, async (req, res): Promise<void> => {
+  const productId = Number(req.params.id);
+  if (!Number.isFinite(productId) || productId <= 0) {
+    res.status(400).json({ error: "Invalid product id" });
+    return;
+  }
+  const access = await assertWholesaleProductSocialAccess(req, productId);
+  if (!access.ok) {
+    res.status(access.status).json({
+      error: access.error,
+      ...(access.code ? { code: access.code } : {}),
+      ...(access.countryFilter !== undefined ? { countryFilter: access.countryFilter } : {}),
+    });
+    return;
+  }
+
+  const { limit, offset } = parsePagination({
+    ...req.query,
+    limit: req.query.limit ?? WHOLESALE_COMMENT_PAGE_SIZE,
+  });
+  const pageLimit = Math.min(WHOLESALE_COMMENT_PAGE_SIZE, Math.max(1, limit));
+  const pageOffset = Math.max(0, offset);
+
+  try {
+    const payload = await loadWholesaleSocialPayload(productId, req.userId ?? null, pageOffset, pageLimit);
+    // Recompute canDelete with admin privilege
+    const isAdmin = !!req.user?.isSuperAdmin || !!req.user?.isAdmin;
+    if (isAdmin) {
+      payload.comments = payload.comments.map((c) => ({ ...c, canDelete: true }));
+    } else if (req.userId) {
+      payload.comments = payload.comments.map((c) => ({
+        ...c,
+        canDelete: c.user.id === req.userId,
+      }));
+    }
+    res.json(payload);
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Could not load social data" });
+  }
+});
+
+router.post(
+  "/wholesale/products/:id/social",
+  requireWholesaleAuthAccess,
+  requireNotRestricted,
+  wholesaleSocialWriteLimiter,
+  async (req, res): Promise<void> => {
+    const productId = Number(req.params.id);
+    if (!Number.isFinite(productId) || productId <= 0) {
+      res.status(400).json({ error: "Invalid product id" });
+      return;
+    }
+    const action = parseWholesaleSocialAction(req.body?.action);
+    if (!action) {
+      res.status(400).json({ error: "Invalid action" });
+      return;
+    }
+
+    const access = await assertWholesaleProductSocialAccess(req, productId);
+    if (!access.ok) {
+      res.status(access.status).json({
+        error: access.error,
+        ...(access.code ? { code: access.code } : {}),
+      });
+      return;
+    }
+
+    const userId = req.userId!;
+    const isAdmin = !!req.user?.isSuperAdmin || !!req.user?.isAdmin;
+
+    try {
+      if (action === "like") {
+        await db
+          .insert(wholesaleProductLikesTable)
+          .values({ productId, userId })
+          .onConflictDoNothing();
+      } else if (action === "unlike") {
+        await db
+          .delete(wholesaleProductLikesTable)
+          .where(
+            and(
+              eq(wholesaleProductLikesTable.productId, productId),
+              eq(wholesaleProductLikesTable.userId, userId),
+            ),
+          );
+      } else if (action === "comment") {
+        const body = normalizeWholesaleCommentBody(req.body?.body);
+        if (!body) {
+          res.status(400).json({
+            error: `Comment required (max ${WHOLESALE_COMMENT_MAX_LEN} characters)`,
+          });
+          return;
+        }
+        if (isWholesaleCommentSpam(body)) {
+          res.status(400).json({ error: "Comment rejected" });
+          return;
+        }
+        await db.insert(wholesaleProductCommentsTable).values({
+          productId,
+          userId,
+          body,
+        });
+      } else if (action === "delete") {
+        const commentId = Number(req.body?.commentId);
+        if (!Number.isFinite(commentId) || commentId <= 0) {
+          res.status(400).json({ error: "Invalid comment id" });
+          return;
+        }
+        const [row] = await db
+          .select()
+          .from(wholesaleProductCommentsTable)
+          .where(
+            and(
+              eq(wholesaleProductCommentsTable.id, commentId),
+              eq(wholesaleProductCommentsTable.productId, productId),
+            ),
+          )
+          .limit(1);
+        if (!row) {
+          res.status(404).json({ error: "Comment not found" });
+          return;
+        }
+        if (row.userId !== userId && !isAdmin) {
+          res.status(403).json({ error: "Not allowed to delete this comment" });
+          return;
+        }
+        await db
+          .delete(wholesaleProductCommentsTable)
+          .where(eq(wholesaleProductCommentsTable.id, commentId));
+      }
+
+      const payload = await loadWholesaleSocialPayload(productId, userId, 0, WHOLESALE_COMMENT_PAGE_SIZE);
+      payload.comments = payload.comments.map((c) => ({
+        ...c,
+        canDelete: isAdmin || c.user.id === userId,
+      }));
+      res.json(payload);
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || "Could not update social data" });
+    }
+  },
+);
 
 /* ─── Inquiries / quotes ─────────────────────────────────────────────────── */
 

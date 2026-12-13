@@ -9,14 +9,19 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ProductSocial } from "@/components/wholesale/ProductSocial";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { blockUser, reportContent } from "@/lib/engagementApi";
 import {
@@ -33,14 +38,18 @@ import {
   type WholesaleProduct,
 } from "@/lib/wholesaleApi";
 import { pushRecentProduct } from "@/lib/wholesaleDraft";
-import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { formatWholesaleMoney, wholesaleUnitLabel } from "@/lib/wholesaleHomeLayout";
+import { WHOLESALE_COLORS as C, wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function WholesaleProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const productId = Number(id);
   const { token, user } = useAuth();
+  const { t } = useLanguage();
   const { country } = useMarketplace();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { width: winW } = useWindowDimensions();
   const [product, setProduct] = useState<WholesaleProduct | null>(null);
   const [loading, setLoading] = useState(true);
   const [qty, setQty] = useState(1);
@@ -57,6 +66,8 @@ export default function WholesaleProductScreen() {
   const galleryRef = React.useRef<ScrollView>(null);
   const previewRef = React.useRef<ScrollView>(null);
 
+  const buyerCountry = user?.country || country || undefined;
+
   useEffect(() => {
     if (!Number.isFinite(productId)) {
       setLoading(false);
@@ -64,7 +75,7 @@ export default function WholesaleProductScreen() {
     }
     let alive = true;
     setLoading(true);
-    fetchWholesaleProduct(productId, { token, country: user?.country || country || undefined })
+    fetchWholesaleProduct(productId, { token, country: buyerCountry })
       .then((p) => {
         if (!alive) return;
         setProduct(p);
@@ -88,21 +99,33 @@ export default function WholesaleProductScreen() {
     return () => {
       alive = false;
     };
-  }, [token, productId, user?.country, country]);
+  }, [token, productId, buyerCountry]);
 
   const moq = Math.max(2, product?.minOrderQty || 2);
   const inc = Math.max(1, product?.quantityIncrement || 1);
   const itemsPer = Math.max(1, product?.itemsPerPackage || 1);
-  const pack = product?.wholesaleUnitType || "package";
+  const packLabel =
+    (product
+      ? wholesaleUnitLabel(product.wholesaleUnitType, t, 1) || product.wholesaleUnitType
+      : "") || "package";
+  const moqLabel =
+    (product
+      ? wholesaleUnitLabel(product.wholesaleUnitType, t, moq) || product.wholesaleUnitType
+      : "") || packLabel;
 
   const unit = useMemo(() => (product ? priceForQty(product, qty) : 0), [product, qty]);
   const total = unit * qty;
   const totalItems = totalItemsForQty(qty, itemsPer);
   const atMin = qty <= moq;
   const atMax =
-    product?.stockQuantity != null &&
-    Number.isFinite(product.stockQuantity) &&
-    qty + inc > product.stockQuantity;
+    product?.stockQuantity != null
+    && Number.isFinite(product.stockQuantity)
+    && qty + inc > product.stockQuantity;
+  const showItemsPer = itemsPer > 1;
+  const showStock =
+    product?.stockVisible !== false
+    && product?.stockQuantity != null
+    && Number.isFinite(product.stockQuantity);
 
   const bump = (delta: number) => {
     if (!product) return;
@@ -225,17 +248,31 @@ export default function WholesaleProductScreen() {
   };
 
   const onToggleFavorite = async () => {
-    if (!token || !product) return;
+    if (!requireAuth() || !product) return;
     try {
       if (favorited) {
-        await removeFavorite(product.id, { token });
+        await removeFavorite(product.id, { token: token! });
         setFavorited(false);
       } else {
-        await addFavorite(product.id, { token, country: user?.country || product.country || undefined });
+        await addFavorite(product.id, {
+          token: token!,
+          country: user?.country || product.country || undefined,
+        });
         setFavorited(true);
       }
     } catch (e: any) {
       Alert.alert("Favorites", e?.message || "Could not update favorite");
+    }
+  };
+
+  const onShare = async () => {
+    if (!product) return;
+    try {
+      await Share.share({
+        message: `${product.title}\nhttps://flexamarket.com/wholesale/products/${product.id}`,
+      });
+    } catch {
+      /* ignore */
     }
   };
 
@@ -245,6 +282,8 @@ export default function WholesaleProductScreen() {
     ...videos.map((uri) => ({ kind: "video" as const, uri })),
     ...photos.map((uri) => ({ kind: "image" as const, uri })),
   ];
+  const galleryH = Math.min(360, Math.max(240, Math.round((galleryWidth || winW) * 0.92)));
+
   const showPhoto = (index: number, width = galleryWidth) => {
     const next = Math.max(0, Math.min(Math.max(slides.length - 1, 0), index));
     setPhotoIndex(next);
@@ -261,20 +300,52 @@ export default function WholesaleProductScreen() {
     }
   };
 
+  const priceBlock = () => {
+    if (!product) return "";
+    const prices = [
+      product.unitPrice,
+      ...(product.tiers || []).map((tier) => tier.unitPrice),
+    ].filter((n) => Number.isFinite(n) && n > 0);
+    const lo = Math.min(...prices);
+    const hi = Math.max(...prices);
+    const money = formatWholesaleMoney;
+    return lo === hi
+      ? `${money(lo, product.currency)} / ${packLabel}`
+      : `${money(lo, product.currency)} – ${money(hi, product.currency)} / ${packLabel}`;
+  };
+
   return (
     <WholesaleGate>
       <WholesaleShell
-        title={product?.title}
+        title={undefined}
+        subtitle={undefined}
+        showHeaderSell={false}
+        scroll
         headerRight={
           product ? (
-            <Pressable onPress={() => void onToggleFavorite()} testID="wholesale-favorite-toggle">
-              <Feather name="heart" size={20} color={favorited ? T.danger : T.white} />
-            </Pressable>
+            <View style={styles.headerActions}>
+              <Pressable
+                style={styles.headerIcon}
+                onPress={() => void onToggleFavorite()}
+                testID="wholesale-favorite-toggle"
+                accessibilityLabel="Favorite"
+              >
+                <Feather name="heart" size={18} color={favorited ? C.likeActive : "#fff"} />
+              </Pressable>
+              <Pressable
+                style={styles.headerIcon}
+                onPress={() => void onShare()}
+                testID="wholesale-pdp-share"
+                accessibilityLabel={t("wholesale_socialShare") || "Share"}
+              >
+                <Feather name="share-2" size={18} color="#fff" />
+              </Pressable>
+            </View>
           ) : undefined
         }
       >
         {loading || !product ? (
-          <ActivityIndicator color={T.accent} />
+          <ActivityIndicator color={C.primary} style={{ marginTop: 24 }} />
         ) : (
           <View style={styles.wrap} testID="wholesale-product-detail">
             <View
@@ -294,12 +365,12 @@ export default function WholesaleProductScreen() {
                     setPhotoIndex(Math.max(0, Math.min(slides.length - 1, next)));
                   }}
                 >
-                  {slides.map((slide, i) => (
+                  {slides.map((slide, i) =>
                     slide.kind === "video" ? (
                       <Video
                         key={`video-${slide.uri}-${i}`}
                         source={{ uri: slide.uri }}
-                        style={[styles.hero, { width: galleryWidth }]}
+                        style={[styles.hero, { width: galleryWidth, height: galleryH }]}
                         resizeMode={ResizeMode.CONTAIN}
                         useNativeControls
                         testID="wholesale-product-video"
@@ -308,30 +379,39 @@ export default function WholesaleProductScreen() {
                       <Pressable key={`${slide.uri}-${i}`} onPress={() => setPreviewOpen(true)}>
                         <Image
                           source={{ uri: slide.uri }}
-                          style={[styles.hero, { width: galleryWidth }]}
-                          contentFit="cover"
+                          style={[styles.hero, { width: galleryWidth, height: galleryH }]}
+                          contentFit="contain"
                         />
                       </Pressable>
-                    )
-                  ))}
+                    ),
+                  )}
                 </ScrollView>
               ) : photos.length ? (
-                <Image source={{ uri: photos[0] }} style={styles.hero} contentFit="cover" />
+                <Image
+                  source={{ uri: photos[0] }}
+                  style={[styles.hero, { height: galleryH }]}
+                  contentFit="contain"
+                />
               ) : (
-                <View style={[styles.hero, styles.heroEmpty]}>
-                  <Feather name="package" size={40} color={T.accent} />
+                <View style={[styles.hero, styles.heroEmpty, { height: galleryH }]}>
+                  <Feather name="package" size={40} color={C.primary} />
                 </View>
               )}
               {slides.length ? (
                 <View style={styles.photoBadge} pointerEvents="none">
                   <Text style={styles.photoBadgeText}>
-                    {slides[photoIndex]?.kind === "video" ? "Video" : "Photos"} {Math.min(photoIndex + 1, slides.length)}/{slides.length}
+                    {Math.min(photoIndex + 1, slides.length)}/{slides.length}
                   </Text>
                 </View>
               ) : null}
             </View>
+
             {slides.length > 1 ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.thumbRow}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.thumbRow}
+              >
                 {slides.map((slide, i) => (
                   <Pressable
                     key={`${slide.uri}-${i}`}
@@ -346,16 +426,17 @@ export default function WholesaleProductScreen() {
                       <Image
                         source={{ uri: slide.uri }}
                         style={[styles.thumb, i === photoIndex && styles.thumbOn]}
-                        contentFit="cover"
+                        contentFit="contain"
                       />
                     )}
                   </Pressable>
                 ))}
               </ScrollView>
             ) : null}
+
             <Modal visible={previewOpen} animationType="fade" onRequestClose={() => setPreviewOpen(false)}>
               <View style={styles.preview}>
-                <Pressable style={styles.previewClose} onPress={() => setPreviewOpen(false)}>
+                <Pressable style={[styles.previewClose, { top: insets.top + 12 }]} onPress={() => setPreviewOpen(false)}>
                   <Feather name="x" size={22} color="#fff" />
                 </Pressable>
                 <ScrollView
@@ -370,12 +451,12 @@ export default function WholesaleProductScreen() {
                     setPhotoIndex(Math.max(0, Math.min(slides.length - 1, next)));
                   }}
                 >
-                  {slides.map((slide, i) => (
+                  {slides.map((slide, i) =>
                     slide.kind === "video" ? (
                       <Video
                         key={`preview-video-${slide.uri}-${i}`}
                         source={{ uri: slide.uri }}
-                        style={{ width: galleryWidth || 320, height: 320 }}
+                        style={{ width: galleryWidth || winW, height: 320 }}
                         resizeMode={ResizeMode.CONTAIN}
                         useNativeControls
                       />
@@ -383,239 +464,268 @@ export default function WholesaleProductScreen() {
                       <Image
                         key={`preview-${slide.uri}-${i}`}
                         source={{ uri: slide.uri }}
-                        style={{ width: galleryWidth || 320, height: "100%" }}
+                        style={{ width: galleryWidth || winW, height: "100%" }}
                         contentFit="contain"
                       />
-                    )
-                  ))}
+                    ),
+                  )}
                 </ScrollView>
                 <Text style={styles.previewCount}>
                   {Math.min(photoIndex + 1, slides.length)}/{slides.length}
                 </Text>
               </View>
             </Modal>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>WHOLESALE</Text>
-            </View>
-            <Text style={styles.title}>{product.title}</Text>
-            {product.reviewStatus === "under_review" ? (
-              <Text style={styles.price}>
-                En vérification. Le produit reste visible pour vous et apparaît aux acheteurs après l’approbation.
-              </Text>
-            ) : null}
-            <Text style={styles.price}>
-              {(() => {
-                const prices = [
-                  product.unitPrice,
-                  ...(product.tiers || []).map((tier) => tier.unitPrice),
-                ].filter((n) => Number.isFinite(n) && n > 0);
-                const lo = Math.min(...prices);
-                const hi = Math.max(...prices);
-                return lo === hi
-                  ? `${formatMoney(lo, product.currency)} / ${pack}`
-                  : `${formatMoney(lo, product.currency)} – ${formatMoney(hi, product.currency)} / ${pack}`;
-              })()}
-            </Text>
-            <View style={styles.metaLine}>
-              <Text style={styles.meta}>Min. order {moq} {pack}{moq === 1 ? "" : "s"}</Text>
-              {product.stockVisible !== false && product.stockQuantity != null ? (
-                <Text style={styles.stockOk}>{product.stockQuantity} in stock</Text>
-              ) : null}
-            </View>
-            <Pressable
-              style={styles.sellerRow}
-              onPress={() => router.push(`/wholesale/stores/${product.sellerId}`)}
-              testID="wholesale-seller-row"
-            >
-              {product.sellerAvatar ? (
-                <Image source={{ uri: product.sellerAvatar }} style={styles.sellerAvatar} contentFit="cover" />
-              ) : (
-                <View style={[styles.sellerAvatar, styles.heroEmpty]}>
-                  <Feather name="user" size={16} color={T.accent} />
-                </View>
-              )}
-              <View style={{ flex: 1 }}>
-                <Text style={styles.sellerName}>{product.sellerName || "Seller"}</Text>
-                <Text style={styles.meta}>
-                  {[product.city, product.country].filter(Boolean).join(", ") || "Wholesale supplier"}
+
+            <View style={styles.info}>
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>
+                  {t("wholesale_bulkBadge") || "WHOLESALE"}
                 </Text>
               </View>
-              <Feather name="chevron-right" size={18} color={T.muted} />
-            </Pressable>
-            <Text style={styles.meta}>{itemsPer} items per {pack}</Text>
 
-            <Text style={styles.label}>PACKAGE QUANTITY</Text>
-            <View style={styles.qtyRow}>
-              <Pressable
-                testID="wholesale-qty-minus"
-                style={[styles.qtyBtn, atMin && styles.qtyBtnDisabled]}
-                onPress={() => bump(-1)}
-                disabled={atMin}
-                accessibilityState={{ disabled: atMin }}
-              >
-                <Feather name="minus" size={16} color={T.ink} />
-              </Pressable>
-              <Text style={styles.qty} testID="wholesale-qty-value">
-                {qty}
+              <Text style={styles.title} testID="wholesale-pdp-title">
+                {product.title}
               </Text>
-              <Pressable
-                testID="wholesale-qty-plus"
-                style={[styles.qtyBtn, atMax && styles.qtyBtnDisabled]}
-                onPress={() => bump(1)}
-                disabled={!!atMax}
-              >
-                <Feather name="plus" size={16} color={T.ink} />
-              </Pressable>
-            </View>
-            <Text style={styles.meta}>
-              Selected: {qty} {pack}
-              {qty === 1 ? "" : "s"} · Total items: {totalItems}
-              {inc > 1 ? ` · Step ${inc}` : ""}
-            </Text>
-            <Text style={styles.total} testID="wholesale-quote-total">
-              Estimated quote: {formatMoney(total, product.currency)}
-            </Text>
-            <Text style={styles.hint}>
-              Chat with seller · No online checkout. Request a formal quotation or message the supplier.
-              Native apps use Stripe card only after acceptance — no Wallet or FM Card.
-            </Text>
 
-            {showQuoteForm ? (
-              <View style={{ gap: 8, marginBottom: 8 }}>
-                <TextInput
-                  placeholder="Delivery location"
-                  value={deliveryLocation}
-                  onChangeText={setDeliveryLocation}
-                  style={styles.input}
-                  testID="wholesale-quote-location"
-                />
-                <TextInput
-                  placeholder="Preferred delivery date (YYYY-MM-DD)"
-                  value={preferredDeliveryDate}
-                  onChangeText={setPreferredDeliveryDate}
-                  style={styles.input}
-                  testID="wholesale-quote-date"
-                />
-                <TextInput
-                  placeholder="Additional requirements"
-                  value={additionalRequirements}
-                  onChangeText={setAdditionalRequirements}
-                  style={[styles.input, { minHeight: 72, textAlignVertical: "top" }]}
-                  multiline
-                  testID="wholesale-quote-requirements"
-                />
-                <Pressable
-                  style={[styles.cta, quoting && { opacity: 0.7 }]}
-                  onPress={() => void onRequestQuote()}
-                  disabled={quoting}
-                  testID="wholesale-submit-quote-request"
-                >
-                  {quoting ? (
-                    <ActivityIndicator color={T.white} />
-                  ) : (
-                    <Text style={styles.ctaText}>Send quotation request</Text>
-                  )}
-                </Pressable>
+              {product.reviewStatus === "under_review" ? (
+                <Text style={styles.reviewNote}>
+                  {t("wholesale_underReview")
+                    || "Under review. Visible to you; buyers see it after approval."}
+                </Text>
+              ) : null}
+
+              <Text style={styles.price}>{priceBlock()}</Text>
+
+              <View style={styles.metaLine}>
+                <Text style={styles.metaStrong}>
+                  {t("wholesale_socialMinOrder") || t("wholesale_minimumOrder") || "Minimum"} :{" "}
+                  {moq} {moqLabel}
+                </Text>
+                {showStock ? (
+                  <Text style={styles.stockOk}>
+                    {product.stockQuantity} {t("wholesale_socialInStock") || t("wholesale_inStock") || "In stock"}
+                  </Text>
+                ) : null}
               </View>
-            ) : null}
 
-            <Pressable
-              style={styles.cta}
-              onPress={() => setShowQuoteForm((v) => !v)}
-              testID="wholesale-request-quote"
-            >
-              <Text style={styles.ctaText}>Request Quote</Text>
-            </Pressable>
+              <ProductSocial
+                productId={product.id}
+                productTitle={product.title}
+                country={buyerCountry}
+              />
 
-            <Pressable
-              style={[styles.messageCta, chatting && { opacity: 0.7 }]}
-              onPress={() => void onChat()}
-              disabled={chatting}
-              testID="wholesale-chat-seller"
-            >
-              {chatting ? (
-                <ActivityIndicator color={T.white} />
-              ) : (
-                <>
-                  <Feather name="message-circle" size={18} color={T.white} />
-                  <Text style={styles.messageCtaText}>Message Supplier</Text>
-                </>
-              )}
-            </Pressable>
-
-            <View style={styles.secondaryRow}>
-              <Pressable testID="auto-id-13f05f9a" style={styles.secondaryBtn} onPress={() => void onCompare()}>
-                <Text style={styles.secondaryText}>Compare</Text>
-              </Pressable>
               <Pressable
-                testID="auto-id-584ef838"
-                style={styles.secondaryBtn}
+                style={styles.sellerRow}
                 onPress={() => router.push(`/wholesale/stores/${product.sellerId}`)}
+                testID="wholesale-seller-row"
               >
-                <Text style={styles.secondaryText}>Wholesale store</Text>
+                {product.sellerAvatar ? (
+                  <Image source={{ uri: product.sellerAvatar }} style={styles.sellerAvatar} contentFit="cover" />
+                ) : (
+                  <View style={[styles.sellerAvatar, styles.heroEmpty]}>
+                    <Feather name="user" size={16} color={C.primary} />
+                  </View>
+                )}
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.sellerName}>{product.sellerName || "Seller"}</Text>
+                  <Text style={styles.meta}>
+                    {[product.city, product.country].filter(Boolean).join(", ")
+                      || (t("wholesale_supplier") || "Wholesale supplier")}
+                  </Text>
+                </View>
+                <Feather name="chevron-right" size={18} color={T.muted} />
               </Pressable>
-            </View>
 
-            {user?.id !== product.sellerId ? (
-              <View style={styles.secondaryRow}>
-                <Pressable
-                  testID="wholesale-report-seller"
-                  style={styles.secondaryBtn}
-                  onPress={onReportSeller}
-                >
-                  <Text style={styles.secondaryText}>Report</Text>
-                </Pressable>
-                <Pressable
-                  testID="wholesale-block-seller"
-                  style={styles.secondaryBtn}
-                  onPress={onBlockSeller}
-                >
-                  <Text style={styles.secondaryText}>Block</Text>
-                </Pressable>
-              </View>
-            ) : null}
-
-            {(product.warehouseName || product.warehouse) ? (
-              <Text style={styles.depot}>
-                Depot: {product.warehouse?.name || product.warehouseName}
-                {product.warehouse?.city || product.warehouseCity
-                  ? ` · ${product.warehouse?.city || product.warehouseCity}`
-                  : ""}
-                {product.warehouse?.country || product.country
-                  ? ` · ${product.warehouse?.country || product.country}`
-                  : ""}
+              <Text style={styles.label}>
+                {t("wholesale_packageQty") || "PACKAGE QUANTITY"}
               </Text>
-            ) : null}
-            {product.tiers?.length ? (
-              <View style={styles.tierBox}>
-                <Text style={styles.descLabel}>Volume pricing</Text>
-                {product.tiers.map((tier) => {
-                  const active =
-                    qty >= tier.minQuantity
-                    && (tier.maxQuantity == null || qty <= tier.maxQuantity);
-                  return (
-                    <View
-                      key={tier.id ?? `${tier.minQuantity}-${tier.unitPrice}`}
-                      style={[styles.tierRow, active && styles.tierRowActive]}
-                    >
-                      <Text style={[styles.tierQty, active && styles.tierTextActive]}>
-                        {tier.minQuantity}
-                        {tier.maxQuantity != null ? `–${tier.maxQuantity}` : "+"}
-                      </Text>
-                      <Text style={[styles.tierPrice, active && styles.tierTextActive]}>
-                        {formatMoney(tier.unitPrice, product.currency)} / {pack}
-                      </Text>
-                    </View>
-                  );
-                })}
+              <View style={styles.qtyRow}>
+                <Pressable
+                  testID="wholesale-qty-minus"
+                  style={[styles.qtyBtn, atMin && styles.qtyBtnDisabled]}
+                  onPress={() => bump(-1)}
+                  disabled={atMin}
+                  accessibilityState={{ disabled: atMin }}
+                >
+                  <Feather name="minus" size={16} color={C.text} />
+                </Pressable>
+                <Text style={styles.qty} testID="wholesale-qty-value">
+                  {qty}
+                </Text>
+                <Pressable
+                  testID="wholesale-qty-plus"
+                  style={[styles.qtyBtn, atMax && styles.qtyBtnDisabled]}
+                  onPress={() => bump(1)}
+                  disabled={!!atMax}
+                >
+                  <Feather name="plus" size={16} color={C.text} />
+                </Pressable>
               </View>
-            ) : null}
-            {product.description ? (
-              <>
-                <Text style={styles.descLabel}>Description</Text>
-                <Text style={styles.desc}>{product.description}</Text>
-              </>
-            ) : null}
+              <Text style={styles.meta}>
+                {qty} {wholesaleUnitLabel(product.wholesaleUnitType, t, qty) || packLabel}
+                {showItemsPer ? ` · ${totalItems}` : ""}
+                {inc > 1 ? ` · +${inc}` : ""}
+              </Text>
+              <Text style={styles.total} testID="wholesale-quote-total">
+                {formatMoney(total, product.currency)}
+              </Text>
+
+              {product.tiers?.length ? (
+                <View style={styles.tierBox}>
+                  <Text style={styles.descLabel}>
+                    {t("wholesale_volumePricing") || "Volume pricing"}
+                  </Text>
+                  {product.tiers.map((tier) => {
+                    const active =
+                      qty >= tier.minQuantity
+                      && (tier.maxQuantity == null || qty <= tier.maxQuantity);
+                    return (
+                      <View
+                        key={tier.id ?? `${tier.minQuantity}-${tier.unitPrice}`}
+                        style={[styles.tierRow, active && styles.tierRowActive]}
+                      >
+                        <Text style={[styles.tierQty, active && styles.tierTextActive]}>
+                          {tier.minQuantity}
+                          {tier.maxQuantity != null ? `–${tier.maxQuantity}` : "+"}
+                        </Text>
+                        <Text style={[styles.tierPrice, active && styles.tierTextActive]}>
+                          {formatWholesaleMoney(tier.unitPrice, product.currency)} / {packLabel}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
+
+              {product.description ? (
+                <>
+                  <Text style={styles.descLabel}>
+                    {t("wholesale_description") || "Description"}
+                  </Text>
+                  <Text style={styles.desc}>{product.description}</Text>
+                </>
+              ) : null}
+
+              {(product.warehouseName || product.warehouse) ? (
+                <View style={styles.depotBox}>
+                  <Text style={styles.descLabel}>
+                    {t("wholesale_depot") || "Depot"}
+                  </Text>
+                  <Text style={styles.depot}>
+                    {product.warehouse?.name || product.warehouseName}
+                    {product.warehouse?.city || product.warehouseCity
+                      ? ` · ${product.warehouse?.city || product.warehouseCity}`
+                      : ""}
+                    {product.warehouse?.country || product.country
+                      ? ` · ${product.warehouse?.country || product.country}`
+                      : ""}
+                  </Text>
+                </View>
+              ) : null}
+
+              {showQuoteForm ? (
+                <View style={{ gap: 8, marginBottom: 8 }}>
+                  <TextInput
+                    placeholder={t("wholesale_deliveryLocation") || "Delivery location"}
+                    value={deliveryLocation}
+                    onChangeText={setDeliveryLocation}
+                    style={styles.input}
+                    testID="wholesale-quote-location"
+                  />
+                  <TextInput
+                    placeholder={t("wholesale_preferredDate") || "Preferred delivery date (YYYY-MM-DD)"}
+                    value={preferredDeliveryDate}
+                    onChangeText={setPreferredDeliveryDate}
+                    style={styles.input}
+                    testID="wholesale-quote-date"
+                  />
+                  <TextInput
+                    placeholder={t("wholesale_additionalRequirements") || "Additional requirements"}
+                    value={additionalRequirements}
+                    onChangeText={setAdditionalRequirements}
+                    style={[styles.input, { minHeight: 72, textAlignVertical: "top" }]}
+                    multiline
+                    testID="wholesale-quote-requirements"
+                  />
+                  <Pressable
+                    style={[styles.cta, quoting && { opacity: 0.7 }]}
+                    onPress={() => void onRequestQuote()}
+                    disabled={quoting}
+                    testID="wholesale-submit-quote-request"
+                  >
+                    {quoting ? (
+                      <ActivityIndicator color={C.white} />
+                    ) : (
+                      <Text style={styles.ctaText}>
+                        {t("wholesale_sendQuoteRequest") || "Send quotation request"}
+                      </Text>
+                    )}
+                  </Pressable>
+                </View>
+              ) : null}
+
+              <Pressable
+                style={styles.cta}
+                onPress={() => setShowQuoteForm((v) => !v)}
+                testID="wholesale-request-quote"
+              >
+                <Text style={styles.ctaText}>
+                  {t("wholesale_requestQuote") || "Request Quote"}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={[styles.messageCta, chatting && { opacity: 0.7 }]}
+                onPress={() => void onChat()}
+                disabled={chatting}
+                testID="wholesale-chat-seller"
+              >
+                {chatting ? (
+                  <ActivityIndicator color={C.white} />
+                ) : (
+                  <>
+                    <Feather name="message-circle" size={18} color={C.white} />
+                    <Text style={styles.messageCtaText}>
+                      {t("wholesale_contactSupplier") || "Message Supplier"}
+                    </Text>
+                  </>
+                )}
+              </Pressable>
+
+              <View style={styles.secondaryRow}>
+                <Pressable testID="auto-id-13f05f9a" style={styles.secondaryBtn} onPress={() => void onCompare()}>
+                  <Text style={styles.secondaryText}>{t("wholesale_compare") || "Compare"}</Text>
+                </Pressable>
+                <Pressable
+                  testID="auto-id-584ef838"
+                  style={styles.secondaryBtn}
+                  onPress={() => router.push(`/wholesale/stores/${product.sellerId}`)}
+                >
+                  <Text style={styles.secondaryText}>
+                    {t("wholesale_store") || "Wholesale store"}
+                  </Text>
+                </Pressable>
+              </View>
+
+              {user?.id !== product.sellerId ? (
+                <View style={styles.secondaryRow}>
+                  <Pressable
+                    testID="wholesale-report-seller"
+                    style={styles.secondaryBtn}
+                    onPress={onReportSeller}
+                  >
+                    <Text style={styles.secondaryText}>{t("wholesale_report") || "Report"}</Text>
+                  </Pressable>
+                  <Pressable
+                    testID="wholesale-block-seller"
+                    style={styles.secondaryBtn}
+                    onPress={onBlockSeller}
+                  >
+                    <Text style={styles.secondaryText}>{t("wholesale_block") || "Block"}</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
           </View>
         )}
       </WholesaleShell>
@@ -624,133 +734,168 @@ export default function WholesaleProductScreen() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 6 },
-  gallery: { width: "100%", backgroundColor: "#111", overflow: "hidden" },
-  hero: { width: "100%", height: 320, backgroundColor: "#111" },
-  heroEmpty: { alignItems: "center", justifyContent: "center" },
+  wrap: { gap: 0, backgroundColor: C.softBackground, paddingBottom: 24 },
+  headerActions: { flexDirection: "row", alignItems: "center" },
+  headerIcon: {
+    width: 40,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  gallery: {
+    width: "100%",
+    backgroundColor: C.white,
+    borderRadius: 18,
+    overflow: "hidden",
+    marginHorizontal: 0,
+  },
+  hero: { width: "100%", backgroundColor: C.white },
+  heroEmpty: { alignItems: "center", justifyContent: "center", backgroundColor: C.mint },
   photoBadge: {
     position: "absolute",
-    left: 12,
+    right: 12,
     bottom: 12,
-    backgroundColor: "rgba(0,0,0,0.55)",
+    backgroundColor: "rgba(16,24,40,0.72)",
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
   photoBadgeText: { color: "#fff", fontSize: 12, fontWeight: "700" },
-  thumbRow: { flexDirection: "row", gap: 8, marginTop: 8, paddingHorizontal: 2 },
-  thumb: { width: 56, height: 56, borderRadius: 8, backgroundColor: T.mint, borderWidth: 2, borderColor: "transparent" },
-  thumbOn: { borderColor: T.accent },
+  thumbRow: { flexDirection: "row", gap: 8, marginTop: 10, paddingHorizontal: 12 },
+  thumb: {
+    width: 56,
+    height: 56,
+    borderRadius: 10,
+    backgroundColor: C.white,
+    borderWidth: 2,
+    borderColor: "transparent",
+  },
+  thumbOn: { borderColor: C.primary },
   videoThumb: { backgroundColor: "#111", alignItems: "center", justifyContent: "center" },
   preview: { flex: 1, backgroundColor: "#000", justifyContent: "center" },
-  previewClose: { position: "absolute", top: 52, right: 16, zIndex: 2, padding: 8 },
-  previewCount: { position: "absolute", bottom: 36, alignSelf: "center", color: "#fff", fontWeight: "700" },
+  previewClose: { position: "absolute", right: 16, zIndex: 2, padding: 8 },
+  previewCount: {
+    position: "absolute",
+    bottom: 36,
+    alignSelf: "center",
+    color: "#fff",
+    fontWeight: "700",
+  },
+  info: { paddingHorizontal: 16, paddingTop: 14, gap: 4 },
   badge: {
     alignSelf: "flex-start",
-    marginTop: 12,
-    backgroundColor: T.mint,
+    backgroundColor: C.mint,
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
-  badgeText: { fontSize: 10, fontWeight: "800", color: T.forest, letterSpacing: 0.4 },
-  title: { marginTop: 8, fontSize: 22, fontWeight: "800", color: T.ink },
-  price: { marginTop: 6, fontSize: 20, fontWeight: "800", color: T.forest },
-  metaLine: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4 },
-  stockOk: { fontSize: 12, fontWeight: "700", color: T.forest },
+  badgeText: { fontSize: 10, fontWeight: "800", color: C.primary, letterSpacing: 0.4 },
+  title: { marginTop: 8, fontSize: 22, fontWeight: "800", color: C.text },
+  reviewNote: { marginTop: 6, fontSize: 13, color: C.secondaryText, lineHeight: 18 },
+  price: { marginTop: 8, fontSize: 22, fontWeight: "800", color: C.primaryDark },
+  metaLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 6,
+    gap: 8,
+    flexWrap: "wrap",
+  },
+  metaStrong: { fontSize: 14, fontWeight: "600", color: C.text },
+  stockOk: { fontSize: 13, fontWeight: "700", color: C.primary },
   sellerRow: {
     marginTop: 12,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: T.white,
-    borderRadius: 12,
+    backgroundColor: C.white,
+    borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-    padding: 10,
+    borderColor: C.border,
+    padding: 12,
   },
-  sellerAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: T.mint },
-  sellerName: { fontSize: 14, fontWeight: "800", color: T.ink },
+  sellerAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.mint },
+  sellerName: { fontSize: 14, fontWeight: "800", color: C.text },
   label: {
-    marginTop: 14,
+    marginTop: 16,
     fontSize: 11,
     fontWeight: "800",
-    color: T.muted,
+    color: C.secondaryText,
     letterSpacing: 0.5,
   },
   secondaryRow: { flexDirection: "row", gap: 8, marginTop: 10 },
   secondaryBtn: {
     flex: 1,
-    backgroundColor: T.white,
+    backgroundColor: C.white,
     borderRadius: 10,
-    height: 40,
+    minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderColor: C.border,
   },
-  secondaryText: { color: T.accent, fontWeight: "800", fontSize: 13 },
+  secondaryText: { color: C.primary, fontWeight: "800", fontSize: 13 },
   qtyRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
   qtyBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: 10,
-    backgroundColor: T.white,
+    backgroundColor: C.white,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderColor: C.border,
     alignItems: "center",
     justifyContent: "center",
   },
   qtyBtnDisabled: { opacity: 0.35 },
-  qty: { fontSize: 18, fontWeight: "800", color: T.ink, minWidth: 28, textAlign: "center" },
-  meta: { fontSize: 12, color: T.muted, marginTop: 4 },
-  total: { marginTop: 10, fontSize: 16, fontWeight: "800", color: T.ink },
-  hint: { marginTop: 4, fontSize: 12, color: T.muted },
+  qty: { fontSize: 18, fontWeight: "800", color: C.text, minWidth: 28, textAlign: "center" },
+  meta: { fontSize: 12, color: C.secondaryText, marginTop: 4 },
+  total: { marginTop: 10, fontSize: 16, fontWeight: "800", color: C.text },
   cta: {
     marginTop: 16,
     alignSelf: "stretch",
-    backgroundColor: T.accent,
+    backgroundColor: C.primary,
     borderRadius: 12,
-    height: 48,
+    minHeight: 48,
     paddingHorizontal: 18,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
   },
-  ctaText: { color: T.white, fontSize: 14, fontWeight: "800" },
+  ctaText: { color: C.white, fontSize: 14, fontWeight: "800" },
   messageCta: {
     marginTop: 10,
     alignSelf: "stretch",
-    backgroundColor: T.forest,
+    backgroundColor: C.primaryDark,
     borderRadius: 12,
-    height: 48,
+    minHeight: 48,
     paddingHorizontal: 18,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
   },
-  messageCtaText: { color: T.white, fontSize: 14, fontWeight: "800" },
+  messageCtaText: { color: C.white, fontSize: 14, fontWeight: "800" },
   input: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderColor: C.border,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    backgroundColor: T.white,
-    color: T.ink,
+    backgroundColor: C.white,
+    color: C.text,
     fontSize: 14,
   },
-  depot: { marginTop: 12, fontSize: 13, color: T.muted },
-  descLabel: { marginTop: 18, fontSize: 14, fontWeight: "800", color: T.ink },
-  desc: { marginTop: 6, fontSize: 14, color: T.muted, lineHeight: 20 },
+  depotBox: { marginTop: 8 },
+  depot: { marginTop: 4, fontSize: 13, color: C.secondaryText, lineHeight: 18 },
+  descLabel: { marginTop: 16, fontSize: 14, fontWeight: "800", color: C.text },
+  desc: { marginTop: 6, fontSize: 14, color: C.secondaryText, lineHeight: 20 },
   tierBox: {
-    marginTop: 10,
-    backgroundColor: T.white,
+    marginTop: 12,
+    backgroundColor: C.white,
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    borderColor: C.border,
     overflow: "hidden",
   },
   tierRow: {
@@ -759,10 +904,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: T.line,
+    borderTopColor: C.border,
   },
-  tierRowActive: { backgroundColor: T.mint },
-  tierQty: { fontSize: 13, fontWeight: "700", color: T.ink },
-  tierPrice: { fontSize: 13, fontWeight: "800", color: T.forest },
-  tierTextActive: { color: T.forest },
+  tierRowActive: { backgroundColor: C.mint },
+  tierQty: { fontSize: 13, fontWeight: "700", color: C.text },
+  tierPrice: { fontSize: 13, fontWeight: "800", color: C.primaryDark },
+  tierTextActive: { color: C.primary },
 });

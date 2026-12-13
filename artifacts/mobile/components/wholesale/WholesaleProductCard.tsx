@@ -19,6 +19,7 @@ import {
   wholesaleUnitLabel,
 } from "@/lib/wholesaleHomeLayout";
 import { WHOLESALE_COLORS, wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { ProductSocial } from "./ProductSocial";
 
 function reachableTierPrices(product: WholesaleProduct): number[] {
   const moq = Math.max(1, Number(product.minOrderQty) || 1);
@@ -29,7 +30,6 @@ function reachableTierPrices(product: WholesaleProduct): number[] {
     const minQ = Number(tier.minQuantity);
     const maxQ = tier.maxQuantity == null ? null : Number(tier.maxQuantity);
     if (!Number.isFinite(minQ) || minQ < 1) continue;
-    // Skip tiers that can never be purchased under MOQ / increment / stock.
     const start = Math.max(moq, minQ);
     const aligned = start + ((step - ((start - moq) % step)) % step);
     if (aligned > stock) continue;
@@ -45,12 +45,14 @@ export function WholesaleProductCard({
   compact = false,
   layout,
   favoritedInitially = false,
+  isStoreOwner = false,
 }: {
   product: WholesaleProduct;
   width: number;
   compact?: boolean;
-  layout?: "home";
+  layout?: "home" | "store";
   favoritedInitially?: boolean;
+  isStoreOwner?: boolean;
 }) {
   const { t } = useLanguage();
   const { token, user } = useAuth();
@@ -59,6 +61,7 @@ export function WholesaleProductCard({
   const [busy, setBusy] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const home = layout === "home";
+  const store = layout === "store";
   useEffect(() => {
     setFavorited(favoritedInitially);
   }, [favoritedInitially, product.id]);
@@ -69,15 +72,15 @@ export function WholesaleProductCard({
   const verified =
     product.warehouse?.verificationStatus === "verified"
     || Boolean((product as { sellerVerified?: boolean }).sellerVerified);
+  const isOwn = user?.id === product.sellerId || isStoreOwner;
 
   const moq = Number(product.minOrderQty);
   const moqUnit = wholesaleUnitLabel(product.wholesaleUnitType, t, product.minOrderQty) || product.wholesaleUnitType;
   const unit = wholesaleUnitLabel(product.wholesaleUnitType, t, 1) || product.wholesaleUnitType;
-  const money = home ? formatWholesaleMoney : formatMoney;
+  const money = home || store ? formatWholesaleMoney : formatMoney;
   const tierPrices = useMemo(() => reachableTierPrices(product), [product]);
   const minTier = Math.min(...tierPrices, product.unitPrice);
   const maxTier = Math.max(...tierPrices, product.unitPrice);
-  // Single-price labels use priceForQty at MOQ so the displayed unit matches checkout.
   const effectiveUnitPrice = priceForQty(
     product,
     Number.isFinite(moq) && moq > 0 ? moq : 1,
@@ -87,6 +90,25 @@ export function WholesaleProductCard({
       ? `${money(minTier, product.currency)} – ${money(maxTier, product.currency)}`
       : money(effectiveUnitPrice, product.currency);
   const hasMoq = Number.isFinite(product.minOrderQty) && product.minOrderQty > 0;
+  const showStock =
+    product.stockVisible !== false
+    && product.stockQuantity != null
+    && Number.isFinite(product.stockQuantity);
+
+  const titleSize = store
+    ? width >= 280
+      ? 17
+      : width >= 180
+        ? 15
+        : 14
+    : WHOLESALE_UI.titleFontSize;
+  const priceSize = store
+    ? width >= 280
+      ? 22
+      : width >= 180
+        ? 18
+        : 17
+    : 17;
 
   const onFavorite = async () => {
     if (!token) {
@@ -134,13 +156,21 @@ export function WholesaleProductCard({
     }
   };
 
+  const goDetails = () => router.push(`/wholesale/products/${product.id}`);
+  const goEdit = () =>
+    router.push(`/wholesale/seller/products/${product.id}/edit` as any);
+
   return (
     <Pressable
-      style={[styles.card, { width }]}
-      onPress={() => router.push(`/wholesale/products/${product.id}`)}
+      style={[
+        styles.card,
+        store && styles.storeCard,
+        { width },
+      ]}
+      onPress={goDetails}
       testID={`wholesale-product-${product.id}`}
     >
-      <View style={styles.thumbWrap}>
+      <View style={[styles.thumbWrap, store && styles.storeThumb]}>
         {img ? (
           <Image
             source={{ uri: img }}
@@ -161,7 +191,10 @@ export function WholesaleProductCard({
         ) : null}
         <Pressable
           style={styles.favoriteButton}
-          onPress={() => void onFavorite()}
+          onPress={(e) => {
+            e?.stopPropagation?.();
+            void onFavorite();
+          }}
           hitSlop={10}
           accessibilityLabel="Favorite"
           testID={`wholesale-fav-${product.id}`}
@@ -170,27 +203,88 @@ export function WholesaleProductCard({
         </Pressable>
       </View>
 
-      <View style={styles.cardBody}>
-        <Text style={styles.productTitle} numberOfLines={2}>
+      <View style={[styles.cardBody, store && styles.storeBody]}>
+        <Text
+          style={[styles.productTitle, { fontSize: titleSize, lineHeight: titleSize + 5 }]}
+          numberOfLines={store ? 3 : 2}
+        >
           {product.title}
         </Text>
         {product.reviewStatus === "under_review" ? (
           <Text style={styles.meta}>{t("wholesale_underReview") || "Under review"}</Text>
         ) : null}
-        <Text style={styles.productPrice}>
+        <Text style={[styles.productPrice, { fontSize: priceSize, lineHeight: priceSize + 5 }]}>
           {priceLabel}
-          {!home ? <Text style={styles.unit}> / {unit}</Text> : null}
+          <Text style={styles.unit}> / {unit}</Text>
         </Text>
         {hasMoq ? (
-          <Text style={styles.minimumOrder} numberOfLines={1}>
-            {t("wholesale.home.minimumOrder") || t("wholesale_minOrder") || "Min."} {product.minOrderQty} {moqUnit}
+          <Text style={styles.minimumOrder} numberOfLines={2}>
+            {t("wholesale_socialMinOrder") || t("wholesale_minOrder") || "Min."}{" "}
+            {product.minOrderQty} {moqUnit}
           </Text>
         ) : null}
-        {home ? (
+        {store && showStock ? (
+          <Text style={styles.stockLine} numberOfLines={1}>
+            {product.stockQuantity} {t("wholesale_socialInStock") || t("wholesale_inStock") || "In stock"}
+          </Text>
+        ) : null}
+
+        {store ? (
+          <>
+            <ProductSocial
+              productId={product.id}
+              productTitle={product.title}
+              compact
+            />
+            <View style={styles.storeActions}>
+              <Pressable
+                style={styles.detailsBtn}
+                onPress={(e) => {
+                  e?.stopPropagation?.();
+                  goDetails();
+                }}
+                testID={`wholesale-store-details-${product.id}`}
+              >
+                <Text style={styles.detailsText} numberOfLines={1}>
+                  {t("wholesale_socialViewDetails") || "View details"} →
+                </Text>
+              </Pressable>
+              {isOwn ? (
+                <Pressable
+                  style={styles.iconAction}
+                  onPress={(e) => {
+                    e?.stopPropagation?.();
+                    goEdit();
+                  }}
+                  testID={`wholesale-store-edit-${product.id}`}
+                  accessibilityLabel={t("wholesale_editProduct") || "Edit"}
+                >
+                  <Feather name="edit-2" size={18} color={WHOLESALE_COLORS.primary} />
+                </Pressable>
+              ) : (
+                <Pressable
+                  style={styles.iconAction}
+                  onPress={(e) => {
+                    e?.stopPropagation?.();
+                    void onContact();
+                  }}
+                  disabled={busy}
+                  testID={`wholesale-contact-${product.id}`}
+                  accessibilityLabel={t("wholesale_socialContact") || "Contact"}
+                >
+                  <Feather name="message-circle" size={18} color={WHOLESALE_COLORS.primary} />
+                </Pressable>
+              )}
+            </View>
+          </>
+        ) : home ? (
           <>
             {supplier ? (
               <Pressable
-                onPress={() => router.push(`/wholesale/stores/${product.sellerId}` as any)}
+                onPress={(e) => {
+                  e?.stopPropagation?.();
+                  router.push(`/wholesale/stores/${product.sellerId}` as any);
+                }}
                 hitSlop={4}
               >
                 <Text style={styles.supplierName} numberOfLines={1}>
@@ -224,17 +318,22 @@ export function WholesaleProductCard({
                 </Text>
               </View>
             ) : null}
-            <Pressable
-              style={styles.contact}
-              onPress={() => void onContact()}
-              disabled={busy}
-              testID={`wholesale-contact-${product.id}`}
-            >
-              <Feather name="message-circle" size={13} color={WHOLESALE_COLORS.primary} />
-              <Text style={styles.contactText} numberOfLines={1}>
-                {t("wholesale_contactSupplier") || "Contact Supplier"}
-              </Text>
-            </Pressable>
+            {!isOwn ? (
+              <Pressable
+                style={styles.contact}
+                onPress={(e) => {
+                  e?.stopPropagation?.();
+                  void onContact();
+                }}
+                disabled={busy}
+                testID={`wholesale-contact-${product.id}`}
+              >
+                <Feather name="message-circle" size={13} color={WHOLESALE_COLORS.primary} />
+                <Text style={styles.contactText} numberOfLines={1}>
+                  {t("wholesale_contactSupplier") || "Contact Supplier"}
+                </Text>
+              </Pressable>
+            ) : null}
           </>
         )}
       </View>
@@ -253,13 +352,26 @@ const styles = StyleSheet.create({
     borderColor: WHOLESALE_COLORS.border,
     flexShrink: 0,
   },
+  storeCard: {
+    borderRadius: 18,
+    shadowColor: "#101828",
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
+  },
   thumbWrap: { position: "relative" },
+  storeThumb: { backgroundColor: WHOLESALE_COLORS.white },
   productImage: {
     width: "100%",
     aspectRatio: WHOLESALE_UI.imageAspectRatio,
+    backgroundColor: WHOLESALE_COLORS.white,
+  },
+  thumbEmpty: {
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: WHOLESALE_COLORS.softBackground,
   },
-  thumbEmpty: { alignItems: "center", justifyContent: "center" },
   videoBadge: {
     position: "absolute",
     left: 6,
@@ -288,6 +400,12 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     gap: 5,
   },
+  storeBody: {
+    paddingHorizontal: 13,
+    paddingTop: 12,
+    paddingBottom: 14,
+    gap: 6,
+  },
   productTitle: {
     fontSize: WHOLESALE_UI.titleFontSize,
     lineHeight: 19,
@@ -298,14 +416,51 @@ const styles = StyleSheet.create({
     fontSize: 17,
     lineHeight: 22,
     fontWeight: "800",
-    color: WHOLESALE_COLORS.primary,
+    color: WHOLESALE_COLORS.primaryDark,
   },
-  unit: { fontSize: 11, fontWeight: "600", color: WHOLESALE_COLORS.secondaryText },
+  unit: { fontSize: 12, fontWeight: "600", color: WHOLESALE_COLORS.secondaryText },
   minimumOrder: {
     fontSize: WHOLESALE_UI.metadataFontSize,
     lineHeight: 18,
     fontWeight: "500",
     color: "#475467",
+  },
+  stockLine: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: WHOLESALE_COLORS.primary,
+  },
+  storeActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 4,
+  },
+  detailsBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 12,
+    backgroundColor: WHOLESALE_COLORS.mint,
+    borderWidth: 1,
+    borderColor: WHOLESALE_COLORS.border,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10,
+  },
+  detailsText: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: WHOLESALE_COLORS.primary,
+  },
+  iconAction: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: WHOLESALE_COLORS.border,
+    backgroundColor: WHOLESALE_COLORS.white,
+    alignItems: "center",
+    justifyContent: "center",
   },
   supplierName: {
     fontSize: 12,
@@ -333,7 +488,7 @@ const styles = StyleSheet.create({
   },
   contact: {
     marginTop: 8,
-    height: 36,
+    minHeight: 44,
     borderRadius: 10,
     backgroundColor: WHOLESALE_COLORS.mint,
     borderWidth: 1,
@@ -342,6 +497,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
+    paddingHorizontal: 8,
   },
   contactText: { fontSize: 11, fontWeight: "800", color: WHOLESALE_COLORS.primary },
 });

@@ -1,14 +1,14 @@
 /** Flexa Wholesale native theme — Flexa green B2B marketplace. */
 
 export const WHOLESALE_COLORS = {
-  primary: "#00583B",
-  primaryDark: "#00452E",
+  primary: "#005C40",
+  primaryDark: "#004731",
   secondary: "#00875A",
-  mint: "#E8F5EF",
+  mint: "#E1F5EB",
 
   background: "#FFFFFF",
   surface: "#FFFFFF",
-  softBackground: "#F6F8F7",
+  softBackground: "#F5F7F8",
 
   text: "#101828",
   secondaryText: "#667085",
@@ -18,6 +18,7 @@ export const WHOLESALE_COLORS = {
   success: "#039855",
   warning: "#F79009",
   danger: "#D92D20",
+  likeActive: "#E5484D",
 
   white: "#FFFFFF",
 } as const;

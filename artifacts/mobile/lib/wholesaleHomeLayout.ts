@@ -37,6 +37,33 @@ export function wholesaleHomeColumns(width: number): number {
   return 2;
 }
 
+/** Storefront grid: cap by product count and available width (fontScale-aware). */
+export function wholesaleStoreColumns(
+  availableWidth: number,
+  productCount: number,
+  fontScale = 1,
+): number {
+  const gap = 12;
+  const minCard = 164 * Math.max(1, fontScale);
+  const byWidth = Math.max(
+    1,
+    Math.floor((availableWidth + gap) / (minCard + gap)),
+  );
+  return Math.min(Math.max(1, productCount), 4, byWidth);
+}
+
+export function wholesaleStoreCardWidth(
+  availableWidth: number,
+  columns: number,
+  gap = 12,
+): number {
+  const safeColumns = Math.max(1, columns);
+  return Math.max(
+    1,
+    Math.floor((availableWidth - gap * (safeColumns - 1)) / safeColumns),
+  );
+}
+
 export function getWholesaleCardWidth(
   screenWidth: number,
   columns = 2,

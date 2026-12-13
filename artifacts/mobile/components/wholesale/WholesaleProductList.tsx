@@ -1,10 +1,23 @@
-import React, { useMemo } from "react";
-import { ActivityIndicator, Dimensions, Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import type { WholesaleProduct } from "@/lib/wholesaleApi";
-import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import {
+  wholesaleStoreCardWidth,
+  wholesaleStoreColumns,
+} from "@/lib/wholesaleHomeLayout";
+import { wholesaleTheme as T, WHOLESALE_COLORS } from "@/lib/wholesaleTheme";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleProductCard } from "./WholesaleProductCard";
 
-const GAP = 6;
+const GAP = 12;
+const H_PAD = 16;
 
 export function WholesaleProductList({
   products,
@@ -14,6 +27,8 @@ export function WholesaleProductList({
   hasMore,
   loadingMore,
   onLoadMore,
+  layout = "home",
+  isStoreOwner = false,
 }: {
   products: WholesaleProduct[];
   loading?: boolean;
@@ -22,22 +37,56 @@ export function WholesaleProductList({
   hasMore?: boolean;
   loadingMore?: boolean;
   onLoadMore?: () => void;
+  layout?: "home" | "store";
+  isStoreOwner?: boolean;
 }) {
-  const cardWidth = useMemo(() => {
-    const w = Dimensions.get("window").width;
-    const columns = w >= 900 ? 4 : 3;
-    return Math.floor((w - 16 - GAP * (columns - 1)) / columns);
-  }, []);
+  const { t } = useLanguage();
+  const { fontScale } = useWindowDimensions();
+  const [containerWidth, setContainerWidth] = useState(0);
+
+  const { columns, cardWidth } = useMemo(() => {
+    const available =
+      containerWidth > 0
+        ? containerWidth
+        : Math.max(280, 360 - H_PAD * 2);
+    if (layout === "store") {
+      const cols = wholesaleStoreColumns(available, products.length || 1, fontScale);
+      return {
+        columns: cols,
+        cardWidth: wholesaleStoreCardWidth(available, cols, GAP),
+      };
+    }
+    const cols = available >= 900 ? 4 : available >= 600 ? 3 : 2;
+    return {
+      columns: cols,
+      cardWidth: wholesaleStoreCardWidth(available, cols, GAP),
+    };
+  }, [containerWidth, products.length, layout, fontScale]);
 
   if (loading) return <ActivityIndicator color={T.accent} style={{ marginTop: 16 }} />;
   if (error) return <Text style={styles.error}>{error}</Text>;
-  if (products.length === 0) return <Text style={styles.empty}>{empty || "No products found."}</Text>;
+  if (products.length === 0) {
+    return <Text style={styles.empty}>{empty || "No products found."}</Text>;
+  }
 
   return (
-    <View style={styles.wrap}>
-      <View style={styles.grid}>
+    <View
+      style={[styles.wrap, layout === "store" && styles.storeWrap]}
+      onLayout={(e) => {
+        const w = Math.floor(e.nativeEvent.layout.width);
+        if (w > 0 && w !== containerWidth) setContainerWidth(w);
+      }}
+      testID="wholesale-product-list"
+    >
+      <View style={[styles.grid, { gap: GAP }]} testID={`wholesale-grid-cols-${columns}`}>
         {products.map((p) => (
-          <WholesaleProductCard key={p.id} product={p} width={cardWidth} />
+          <WholesaleProductCard
+            key={p.id}
+            product={p}
+            width={cardWidth}
+            layout={layout === "store" ? "store" : undefined}
+            isStoreOwner={isStoreOwner}
+          />
         ))}
       </View>
       {hasMore && onLoadMore ? (
@@ -50,7 +99,7 @@ export function WholesaleProductList({
           {loadingMore ? (
             <ActivityIndicator color={T.forest} />
           ) : (
-            <Text style={styles.moreText}>Load more</Text>
+            <Text style={styles.moreText}>{t("wholesale_loadMore") || "Load more"}</Text>
           )}
         </Pressable>
       ) : null}
@@ -59,18 +108,19 @@ export function WholesaleProductList({
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 12 },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
+  wrap: { gap: 12, paddingHorizontal: 0 },
+  storeWrap: { paddingHorizontal: H_PAD },
+  grid: { flexDirection: "row", flexWrap: "wrap" },
   empty: { color: T.muted, fontSize: 14, textAlign: "center", marginTop: 12 },
   error: { color: T.danger, fontWeight: "700", marginTop: 12 },
   moreBtn: {
     alignSelf: "center",
-    height: 40,
+    minHeight: 44,
     paddingHorizontal: 18,
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
-    backgroundColor: T.white,
+    backgroundColor: WHOLESALE_COLORS.white,
     alignItems: "center",
     justifyContent: "center",
   },

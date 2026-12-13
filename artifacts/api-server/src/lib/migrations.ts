@@ -7630,6 +7630,44 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: digital portfolio projects failed (non-fatal)");
   }
 
+  // Wholesale product likes + comments (public engagement; independent of favorites).
+  try {
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS wholesale_product_likes (
+        product_id INTEGER NOT NULL REFERENCES wholesale_products(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (product_id, user_id)
+      );
+      CREATE INDEX IF NOT EXISTS wholesale_product_likes_product_idx
+        ON wholesale_product_likes(product_id);
+      CREATE INDEX IF NOT EXISTS wholesale_product_likes_user_idx
+        ON wholesale_product_likes(user_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS wholesale_product_likes_product_user_uidx
+        ON wholesale_product_likes(product_id, user_id);
+
+      CREATE TABLE IF NOT EXISTS wholesale_product_comments (
+        id SERIAL PRIMARY KEY,
+        product_id INTEGER NOT NULL REFERENCES wholesale_products(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        body TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS wholesale_product_comments_product_idx
+        ON wholesale_product_comments(product_id);
+      CREATE INDEX IF NOT EXISTS wholesale_product_comments_user_idx
+        ON wholesale_product_comments(user_id);
+      CREATE INDEX IF NOT EXISTS wholesale_product_comments_product_created_idx
+        ON wholesale_product_comments(product_id, created_at DESC);
+    `));
+    applied += 1;
+    logger.info("Migration: wholesale product likes + comments");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: wholesale product social failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

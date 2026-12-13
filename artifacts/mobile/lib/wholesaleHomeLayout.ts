@@ -37,19 +37,13 @@ export function wholesaleHomeColumns(width: number): number {
   return 2;
 }
 
-/** Storefront grid: cap by product count and available width (fontScale-aware). */
+/** Keep a single listing the same size as either card of a pair. */
 export function wholesaleStoreColumns(
-  availableWidth: number,
-  productCount: number,
-  fontScale = 1,
+  _availableWidth: number,
+  _productCount: number,
+  _fontScale = 1,
 ): number {
-  const gap = 12;
-  const minCard = 164 * Math.max(1, fontScale);
-  const byWidth = Math.max(
-    1,
-    Math.floor((availableWidth + gap) / (minCard + gap)),
-  );
-  return Math.min(Math.max(1, productCount), 4, byWidth);
+  return 2;
 }
 
 export function wholesaleStoreCardWidth(

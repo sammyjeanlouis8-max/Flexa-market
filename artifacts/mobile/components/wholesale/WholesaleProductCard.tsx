@@ -239,15 +239,20 @@ export function WholesaleProductCard({
             <View style={styles.storeActions}>
               <Pressable
                 style={styles.detailsBtn}
+                accessibilityLabel={t("wholesale_socialViewDetails") || "View details"}
                 onPress={(e) => {
                   e?.stopPropagation?.();
                   goDetails();
                 }}
                 testID={`wholesale-store-details-${product.id}`}
               >
-                <Text style={styles.detailsText} numberOfLines={1}>
-                  {t("wholesale_socialViewDetails") || "View details"} →
-                </Text>
+                {width < 220 ? (
+                  <Feather name="arrow-right" size={19} color={WHOLESALE_COLORS.primary} />
+                ) : (
+                  <Text style={styles.detailsText}>
+                    {t("wholesale_socialViewDetails") || "View details"} →
+                  </Text>
+                )}
               </Pressable>
               {isOwn ? (
                 <Pressable
@@ -401,7 +406,7 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   storeBody: {
-    paddingHorizontal: 13,
+    paddingHorizontal: 9,
     paddingTop: 12,
     paddingBottom: 14,
     gap: 6,

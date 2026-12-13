@@ -38,7 +38,9 @@ test("home tab wires planBoosts carousel + AppState rotation", () => {
   assert.match(src, /placement: "home"/);
   assert.match(src, /homePromoVideos/);
   assert.match(src, /homePromoFillers/);
-  assert.match(src, /homePromoVideos\.length \+ homePromoFillers\.length > 0/);
+  assert.match(src, /promoCount/);
+  assert.match(src, /preparingHome \|\| promoCount > 0/);
+  assert.match(src, /Math\.max\(0, 3 - promoCount\)/);
   assert.match(src, /remainingSlots/);
   assert.doesNotMatch(src, /homePromoVideos\.map\(\(v\) => String\(v\.id\)\)/);
   assert.match(src, /resolvePromoVideoPoster/);

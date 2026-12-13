@@ -41,14 +41,14 @@ export function WholesaleProductList({
   isStoreOwner?: boolean;
 }) {
   const { t } = useLanguage();
-  const { fontScale } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const [containerWidth, setContainerWidth] = useState(0);
 
   const { columns, cardWidth } = useMemo(() => {
     const available =
       containerWidth > 0
         ? containerWidth
-        : Math.max(280, 360 - H_PAD * 2);
+        : Math.max(1, width - H_PAD * 2);
     if (layout === "store") {
       const cols = wholesaleStoreColumns(available, products.length || 1, fontScale);
       return {
@@ -61,7 +61,7 @@ export function WholesaleProductList({
       columns: cols,
       cardWidth: wholesaleStoreCardWidth(available, cols, GAP),
     };
-  }, [containerWidth, products.length, layout, fontScale]);
+  }, [containerWidth, products.length, layout, fontScale, width]);
 
   if (loading) return <ActivityIndicator color={T.accent} style={{ marginTop: 16 }} />;
   if (error) return <Text style={styles.error}>{error}</Text>;
@@ -109,7 +109,7 @@ export function WholesaleProductList({
 
 const styles = StyleSheet.create({
   wrap: { gap: 12, paddingHorizontal: 0 },
-  storeWrap: { paddingHorizontal: H_PAD },
+  storeWrap: { marginHorizontal: H_PAD },
   grid: { flexDirection: "row", flexWrap: "wrap" },
   empty: { color: T.muted, fontSize: 14, textAlign: "center", marginTop: 12 },
   error: { color: T.danger, fontWeight: "700", marginTop: 12 },

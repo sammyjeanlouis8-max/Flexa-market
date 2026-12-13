@@ -14,6 +14,8 @@ export type HomeProductProps = {
   sponsored?: boolean;
   /** Hide price row — keep image-only 3:4 for promo strip parity with video cells. */
   imageOnly?: boolean;
+  /** Optional three-dot recommendation menu (favorites / not interested / why…). */
+  onMenuPress?: () => void;
   testID?: string;
 };
 
@@ -28,6 +30,7 @@ export function HomeProductCard({
   onOpen,
   sponsored = false,
   imageOnly = false,
+  onMenuPress,
   testID,
 }: HomeProductProps) {
   const { t } = useLanguage();
@@ -60,6 +63,21 @@ export function HomeProductCard({
             <Feather name="zap" size={10} color="#FFFFFF" />
             <Text style={styles.boostText}>{t("sponsored")}</Text>
           </View>
+        ) : null}
+        {onMenuPress ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("market_whyThisProduct") || "More"}
+            hitSlop={8}
+            onPress={(e) => {
+              e?.stopPropagation?.();
+              onMenuPress();
+            }}
+            style={styles.menuBtn}
+            testID={testID ? `${testID}-menu` : undefined}
+          >
+            <Feather name="more-vertical" size={16} color="#FFFFFF" />
+          </Pressable>
         ) : null}
       </View>
       {imageOnly ? null : (
@@ -124,6 +142,17 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 9,
     fontWeight: "700",
+  },
+  menuBtn: {
+    position: "absolute",
+    top: 4,
+    right: 4,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    alignItems: "center",
+    justifyContent: "center",
   },
 });
 

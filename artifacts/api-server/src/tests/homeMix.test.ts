@@ -40,7 +40,8 @@ describe("mixHomePicks", () => {
       ["Phone", "Shoes"].map((title) =>
         scoreSearchRelevance(title, "", [{ query: q, weight: 3 }]),
       );
-    expect(rank("phone")).toEqual([30, 0]);
-    expect(rank("shoes")).toEqual([0, 30]);
+    // Exact normalized title match weights 14× (was 10× substring-only).
+    expect(rank("phone")).toEqual([42, 0]);
+    expect(rank("shoes")).toEqual([0, 42]);
   });
 });

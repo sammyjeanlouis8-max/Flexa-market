@@ -11,11 +11,14 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   AppState,
   Dimensions,
   FlatList,
   Pressable,
   RefreshControl,
+  ScrollView,
+  Share,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -31,14 +34,16 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import {
   fetchCategories,
-  fetchHomePicks,
   fetchHomeStats,
   fetchListings,
+  fetchPersonalizedFeed,
+  postRecommendationFeedback,
   recordBoostAnalyticsEvent,
   recordHomeSearch,
   recordListingBoostImpression,
   type Listing,
 } from "@/lib/api";
+import { FEED_TABS, WHY_REASON_LABELS, type FeedMode } from "@/lib/feedModes";
 import { getOrCreateBoostGuestId } from "@/lib/boostGuestId";
 import { COUNTRY_FLAGS } from "@/lib/countries";
 import { useTabContentPaddingBottom } from "@/hooks/useTabContentInsets";
@@ -61,6 +66,7 @@ type Category = {
 
 const FOREST = "#146C43";
 const MINT = "#ECFDF5";
+const FEED_ACCENT = "#00583B";
 
 /** Homepage promo cell: fire impression only after ≥50% visible for ≥1s. */
 function HomePromoVideoCell({
@@ -191,7 +197,7 @@ function formatPrice(listing: Listing) {
 export default function HomeTab() {
   const router = useRouter();
   const { token, user } = useAuth();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { country, isAllCountries, isReady } = useMarketplace();
   const { width: windowWidth } = useWindowDimensions();
   const gridMetrics = useMemo(() => getGridMetrics(windowWidth), [windowWidth]);
@@ -212,59 +218,42 @@ export default function HomeTab() {
   const requestVersion = useRef(0);
   const loadingMoreRef = useRef(false);
 
-  const [picks, setPicks] = useState<{ key: string; rows: Listing[] } | null>(null);
+  const [feedMode, setFeedMode] = useState<FeedMode>("for_you");
+  const [feedProducts, setFeedProducts] = useState<Listing[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMoreFeed, setHasMoreFeed] = useState(true);
+  const [feedLoading, setFeedLoading] = useState(false);
+  const [feedError, setFeedError] = useState<string | null>(null);
+  const feedRequestVersion = useRef(0);
+  const feedActiveRequest = useRef<AbortController | null>(null);
+  const feedSessionId = useRef(`s-${user?.id ?? "anon"}-${Date.now()}`);
+
   const [slide, setSlide] = useState(0);
   const [homePromoVideos, setHomePromoVideos] = useState<PromoVideo[]>([]);
   const impressedBoostIds = useRef<Set<number>>(new Set());
   const impressedPromoIds = useRef<Set<number>>(new Set());
   const promoVisibleMs = useRef<Map<number, number>>(new Map());
-  const feedKey =
-    token && user && isReady && !submittedQuery.trim() && !activeCategory
-      ? JSON.stringify([user.id, country])
-      : "";
-  useFocusEffect(
-    useCallback(() => {
-      if (!feedKey || !token || refreshing) {
-        setPicks(null);
-        return;
-      }
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
-      let live = true;
-      void fetchHomePicks(token, controller.signal)
-        .then((rows) => {
-          if (live) {
-            setPicks({
-              key: feedKey,
-              rows: (isAllCountries
-                ? rows
-                : rows.filter((r) => r.country === country)
-              ).slice(0, 10),
-            });
-          }
-        })
-        .catch(() => {
-          if (live) setPicks(null);
-        })
-        .finally(() => clearTimeout(timer));
-      return () => {
-        live = false;
-        clearTimeout(timer);
-        controller.abort();
-      };
-    }, [feedKey, token, refreshing, country, isAllCountries]),
+
+  const filtered = Boolean(submittedQuery.trim() || activeCategory);
+  const usePersonalizedFeed = Boolean(
+    token && user && isReady && !filtered && !isAllCountries,
   );
-  const visiblePicks = picks?.key === feedKey ? picks.rows : [];
+
   const baseRows = useMemo(() => {
+    // Prefer continuous personalized pages; fall back to discovery listings only
+    // when personalization failed with an empty page (never flash a truncated .slice).
+    const source = usePersonalizedFeed
+      ? feedProducts.length > 0 || !feedError
+        ? feedProducts
+        : listings
+      : listings;
     const seen = new Set<number>();
-    return [...visiblePicks, ...listings].filter((row) => {
+    return source.filter((row) => {
       if (seen.has(row.id)) return false;
       seen.add(row.id);
       return true;
     });
-  }, [visiblePicks, listings]);
-
-  const filtered = Boolean(submittedQuery.trim() || activeCategory);
+  }, [usePersonalizedFeed, feedProducts, feedError, listings]);
 
   const buildListingParams = useCallback(
     (pageNumber: number) => ({
@@ -278,6 +267,108 @@ export default function HomeTab() {
     [country, isAllCountries, submittedQuery, activeCategory],
   );
 
+  const resetFeedSession = useCallback(() => {
+    feedSessionId.current = `s-${user?.id ?? "anon"}-${Date.now()}`;
+    setFeedProducts([]);
+    setNextCursor(null);
+    setHasMoreFeed(true);
+    setFeedError(null);
+  }, [user?.id]);
+
+  const loadPersonalizedPage = useCallback(
+    async (cursor: string | null = null) => {
+      if (!token || !usePersonalizedFeed) return;
+      if (cursor && feedActiveRequest.current) return;
+
+      feedActiveRequest.current?.abort();
+      const controller = new AbortController();
+      feedActiveRequest.current = controller;
+      const version = ++feedRequestVersion.current;
+      const append = cursor !== null;
+
+      if (append) setLoadingMore(true);
+      else setFeedLoading(true);
+      setFeedError(null);
+      setPaginationError(null);
+
+      try {
+        const result = await fetchPersonalizedFeed(
+          {
+            cursor: cursor ?? undefined,
+            limit: 20,
+            mode: feedMode,
+            sessionId: feedSessionId.current,
+          },
+          token,
+          controller.signal,
+        );
+
+        if (controller.signal.aborted || version !== feedRequestVersion.current) return;
+
+        if (result.degraded && result.listings.length === 0) {
+          throw new Error("PERSONALIZATION_DEGRADED");
+        }
+
+        const scoped = isAllCountries
+          ? result.listings
+          : result.listings.filter((row) => !row.country || row.country === country);
+
+        setFeedProducts((previous) => {
+          const combined = append ? [...previous, ...scoped] : scoped;
+          return Array.from(new Map(combined.map((product) => [product.id, product])).values());
+        });
+
+        const next = result.pagination.nextCursor ?? null;
+        setNextCursor(next);
+        setHasMoreFeed(
+          result.pagination.hasMore
+            && Boolean(next)
+            && next !== cursor
+            && scoped.length > 0,
+        );
+      } catch (err) {
+        if (!controller.signal.aborted && version === feedRequestVersion.current) {
+          setFeedError("Impossible de charger les recommandations.");
+          if (!append) {
+            // Fall back to the ordinary discovery listings already loaded.
+            setFeedProducts([]);
+            setHasMoreFeed(false);
+            setNextCursor(null);
+          }
+        }
+      } finally {
+        if (version === feedRequestVersion.current) {
+          feedActiveRequest.current = null;
+          setFeedLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [token, usePersonalizedFeed, feedMode, country, isAllCountries],
+  );
+
+  useEffect(() => {
+    if (!usePersonalizedFeed) {
+      feedActiveRequest.current?.abort();
+      setFeedProducts([]);
+      setNextCursor(null);
+      setHasMoreFeed(false);
+      setFeedError(null);
+      return;
+    }
+    feedSessionId.current = `s-${user?.id ?? "anon"}-${Date.now()}`;
+    setFeedProducts([]);
+    setNextCursor(null);
+    setHasMoreFeed(true);
+    setFeedError(null);
+    void loadPersonalizedPage(null);
+    return () => {
+      feedActiveRequest.current?.abort();
+    };
+    // Reload when account, marketplace country, or feed mode changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadPersonalizedPage closes over feedMode/token
+  }, [usePersonalizedFeed, feedMode, country, user?.id]);
+
   const { slides, rows } = useMemo(
     () =>
       planBoosts(
@@ -290,6 +381,92 @@ export default function HomeTab() {
   );
 
   const homeRows = filtered ? baseRows : rows;
+
+  const explainWhy = useCallback(
+    (item: Listing) => {
+      const codes = item.recommendationReasons ?? [];
+      const locale = (lang === "fr" || lang === "es" || lang === "ht" ? lang : "en") as
+        | "fr"
+        | "en"
+        | "es"
+        | "ht";
+      const lines = codes
+        .map((code) => WHY_REASON_LABELS[code]?.[locale])
+        .filter(Boolean) as string[];
+      Alert.alert(
+        t("market_whyThisProduct"),
+        lines.length
+          ? lines.join("\n")
+          : locale === "fr"
+            ? "Recommandation basée sur les produits disponibles dans votre marché."
+            : "Recommendation based on eligible products in your market.",
+      );
+    },
+    [lang, t],
+  );
+
+  const openProductMenu = useCallback(
+    (item: Listing) => {
+      if (!token) {
+        router.push("/auth/login");
+        return;
+      }
+      Alert.alert(item.title, undefined, [
+        {
+          text: t("market_addToFavorites"),
+          onPress: () =>
+            router.push({ pathname: "/listing/[id]", params: { id: String(item.id) } }),
+        },
+        {
+          text: t("market_shareProduct"),
+          onPress: () => {
+            void Share.share({
+              message: `${item.title} — https://flexamarket.com/listing/${item.id}`,
+            }).catch(() => {});
+          },
+        },
+        {
+          text: t("market_notInterested"),
+          onPress: () => {
+            setFeedProducts((prev) => prev.filter((row) => row.id !== item.id));
+            setListings((prev) => prev.filter((row) => row.id !== item.id));
+            void postRecommendationFeedback(token, {
+              listingId: item.id,
+              action: "not_interested",
+            }).catch(() => {});
+          },
+        },
+        {
+          text: t("market_hideSeller"),
+          style: "destructive",
+          onPress: () => {
+            const sellerId = item.sellerId;
+            setFeedProducts((prev) =>
+              prev.filter((row) => (sellerId ? row.sellerId !== sellerId : row.id !== item.id)),
+            );
+            setListings((prev) =>
+              prev.filter((row) => (sellerId ? row.sellerId !== sellerId : row.id !== item.id)),
+            );
+            void postRecommendationFeedback(token, {
+              listingId: item.id,
+              action: "hide_seller",
+            }).catch(() => {});
+          },
+        },
+        {
+          text: t("market_reportProduct"),
+          onPress: () =>
+            router.push({ pathname: "/listing/[id]", params: { id: String(item.id) } }),
+        },
+        {
+          text: t("market_whyThisProduct"),
+          onPress: () => explainWhy(item),
+        },
+        { text: t("cancel") || "Cancel", style: "cancel" },
+      ]);
+    },
+    [token, t, router, explainWhy],
+  );
 
   const loadHomePromos = useCallback(
     async (signal?: AbortSignal) => {
@@ -471,6 +648,20 @@ export default function HomeTab() {
   }, [activeCategory, country, isAllCountries, query, token]);
 
   const loadMore = useCallback(async () => {
+    if (usePersonalizedFeed) {
+      if (
+        !hasMoreFeed
+        || !nextCursor
+        || feedLoading
+        || loadingMore
+        || feedError
+      ) {
+        return;
+      }
+      void loadPersonalizedPage(nextCursor);
+      return;
+    }
+
     if (
       loading
       || loadingMore
@@ -501,7 +692,20 @@ export default function HomeTab() {
       loadingMoreRef.current = false;
       if (version === requestVersion.current) setLoadingMore(false);
     }
-  }, [loading, loadingMore, page, totalPages, token, buildListingParams]);
+  }, [
+    usePersonalizedFeed,
+    hasMoreFeed,
+    nextCursor,
+    feedLoading,
+    loadingMore,
+    feedError,
+    loadPersonalizedPage,
+    loading,
+    page,
+    totalPages,
+    token,
+    buildListingParams,
+  ]);
 
   useFocusEffect(
     useCallback(() => {
@@ -736,20 +940,66 @@ export default function HomeTab() {
         </View>
       ) : null}
 
-      <View style={styles.sectionHead}>
-        <Text style={styles.sectionTitle}>
-          {visiblePicks.length ? t("market_forYou") : t("market_todaysPicks")}
-        </Text>
-        <Pressable testID="auto-index-77a068ac"
-          onPress={() =>
-            router.push({ pathname: "/search", params: { boosted: "true" } } as any)
-          }
-          style={styles.seeAll}
+      {!filtered ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.feedTabs}
+          testID="home-feed-tabs"
         >
-          <Text style={styles.seeAllText}>Boosted</Text>
-          <Feather name="chevron-right" size={14} color={colors.flexaGreen} />
-        </Pressable>
-      </View>
+          {FEED_TABS.map((tab) => {
+            const selected = feedMode === tab.key;
+            const disabled = !token && tab.key !== "for_you";
+            return (
+              <Pressable
+                key={tab.key}
+                onPress={() => {
+                  if (!token) {
+                    router.push("/auth/login");
+                    return;
+                  }
+                  if (disabled) return;
+                  setFeedMode(tab.key);
+                }}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                style={styles.feedTab}
+                testID={`home-feed-tab-${tab.key}`}
+              >
+                <Text
+                  style={[
+                    styles.feedTabText,
+                    selected && styles.feedTabTextActive,
+                  ]}
+                >
+                  {t(tab.labelKey)}
+                </Text>
+                {selected ? <View style={styles.feedUnderline} /> : null}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : (
+        <View style={styles.sectionHead}>
+          <Text style={styles.sectionTitle}>{t("market_todaysPicks")}</Text>
+        </View>
+      )}
+
+      {feedError && usePersonalizedFeed ? (
+        <View style={{ gap: 8, paddingBottom: 4 }}>
+          <Text style={styles.error}>{feedError}</Text>
+          <Pressable
+            onPress={() => {
+              resetFeedSession();
+              void loadPersonalizedPage(null);
+            }}
+            style={styles.emptyCta}
+            testID="home-feed-retry"
+          >
+            <Text style={styles.emptyCtaText}>Réessayer</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
@@ -768,7 +1018,8 @@ export default function HomeTab() {
           />
         </View>
       </View>
-      {loading && listings.length === 0 ? (
+      {(loading || (feedLoading && usePersonalizedFeed && feedProducts.length === 0))
+        && homeRows.length === 0 ? (
         <View style={styles.skeletons}>
           {header}
           <View style={styles.grid}>
@@ -799,6 +1050,9 @@ export default function HomeTab() {
             { paddingBottom: listPadBottom, backgroundColor: "#EEEEEE" },
           ]}
           ListHeaderComponent={header}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={7}
           renderItem={({ item }) => (
             <HomeProductCard
               imageUrl={resolveMediaUrl(item.images?.[0]) || ""}
@@ -806,6 +1060,11 @@ export default function HomeTab() {
               title={item.title}
               width={gridMetrics.cardWidth}
               sponsored={item.isBoosted === true}
+              onMenuPress={
+                token
+                  ? () => openProductMenu(item)
+                  : undefined
+              }
               onOpen={() => {
                 const id = String(item.id);
                 if (!id || id === "undefined" || id === "null") return;
@@ -820,14 +1079,31 @@ export default function HomeTab() {
               onRefresh={() => {
                 void loadHome("refresh");
                 void loadHomePromos();
+                if (usePersonalizedFeed) {
+                  resetFeedSession();
+                  void loadPersonalizedPage(null);
+                }
               }}
               tintColor={colors.flexaGreen}
             />
           }
-          onEndReached={() => void loadMore()}
-          onEndReachedThreshold={0.4}
+          onEndReached={() => {
+            if (
+              usePersonalizedFeed
+              && hasMoreFeed
+              && nextCursor
+              && !feedLoading
+              && !loadingMore
+              && !feedError
+            ) {
+              void loadPersonalizedPage(nextCursor);
+              return;
+            }
+            if (!usePersonalizedFeed) void loadMore();
+          }}
+          onEndReachedThreshold={0.5}
           ListFooterComponent={
-            loadingMore ? (
+            loadingMore || (feedLoading && feedProducts.length > 0) ? (
               <ActivityIndicator style={{ marginVertical: 16 }} color={colors.flexaGreen} />
             ) : paginationError ? (
               <View style={{ paddingVertical: 16, alignItems: "center", gap: 8 }}>
@@ -1036,6 +1312,37 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 14, fontWeight: "800", color: "#0F172A" },
   seeAll: { flexDirection: "row", alignItems: "center", gap: 2 },
   seeAllText: { color: colors.flexaGreen, fontSize: 11, fontWeight: "700" },
+  feedTabs: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 2,
+    gap: 22,
+    backgroundColor: "#FFFFFF",
+    paddingBottom: 2,
+  },
+  feedTab: {
+    minHeight: 46,
+    alignItems: "center",
+    justifyContent: "center",
+    position: "relative",
+  },
+  feedTabText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#667085",
+  },
+  feedTabTextActive: {
+    color: FEED_ACCENT,
+    fontWeight: "800",
+  },
+  feedUnderline: {
+    position: "absolute",
+    bottom: 0,
+    height: 3,
+    width: "100%",
+    borderRadius: 3,
+    backgroundColor: FEED_ACCENT,
+  },
   // Classic compact 4-col: small icon chip + label (no bulky mint tiles).
   catGrid: {
     flexDirection: "row",

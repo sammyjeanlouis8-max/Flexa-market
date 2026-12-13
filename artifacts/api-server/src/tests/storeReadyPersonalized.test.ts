@@ -19,7 +19,9 @@ describe("store-ready personalized + session hydrate", () => {
   it("personalized feed fail-opens when signals fail", () => {
     const src = read("routes/listings.ts");
     expect(src).toContain("personalized: search_history unavailable");
-    expect(src).toContain('res.json({ listings: [], searches: [], degraded: true })');
+    // V2 fail-open still returns listings[] + degraded, with pagination metadata.
+    expect(src).toContain("degraded: true");
+    expect(src).toContain("GET personalized ERROR — returning empty feed");
     expect(src).toContain("GET search-history ERROR — returning empty");
     expect(src).toContain("POST search-history ERROR — ignored");
   });

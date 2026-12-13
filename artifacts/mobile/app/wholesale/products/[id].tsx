@@ -563,11 +563,15 @@ export default function WholesaleProductScreen() {
               </View>
               <Text style={styles.meta}>
                 {qty} {wholesaleUnitLabel(product.wholesaleUnitType, t, qty) || packLabel}
-                {showItemsPer ? ` · ${totalItems}` : ""}
+                {showItemsPer ? ` · ${totalItems} items per ${packLabel}` : ""}
                 {inc > 1 ? ` · +${inc}` : ""}
               </Text>
               <Text style={styles.total} testID="wholesale-quote-total">
-                {formatMoney(total, product.currency)}
+                Estimated quote: {formatMoney(total, product.currency)}
+              </Text>
+              <Text style={styles.hint}>
+                Chat with seller · No online checkout. Request a formal quotation or message the supplier.
+                Native apps use Stripe card only after acceptance — no Wallet or FM Card.
               </Text>
 
               {product.tiers?.length ? (
@@ -669,9 +673,7 @@ export default function WholesaleProductScreen() {
                 onPress={() => setShowQuoteForm((v) => !v)}
                 testID="wholesale-request-quote"
               >
-                <Text style={styles.ctaText}>
-                  {t("wholesale_requestQuote") || "Request Quote"}
-                </Text>
+                <Text style={styles.ctaText}>Request Quote</Text>
               </Pressable>
 
               <Pressable
@@ -685,9 +687,7 @@ export default function WholesaleProductScreen() {
                 ) : (
                   <>
                     <Feather name="message-circle" size={18} color={C.white} />
-                    <Text style={styles.messageCtaText}>
-                      {t("wholesale_contactSupplier") || "Message Supplier"}
-                    </Text>
+                    <Text style={styles.messageCtaText}>Message Supplier</Text>
                   </>
                 )}
               </Pressable>
@@ -850,6 +850,7 @@ const styles = StyleSheet.create({
   qty: { fontSize: 18, fontWeight: "800", color: C.text, minWidth: 28, textAlign: "center" },
   meta: { fontSize: 12, color: C.secondaryText, marginTop: 4 },
   total: { marginTop: 10, fontSize: 16, fontWeight: "800", color: C.text },
+  hint: { marginTop: 4, fontSize: 12, color: C.secondaryText, lineHeight: 18 },
   cta: {
     marginTop: 16,
     alignSelf: "stretch",

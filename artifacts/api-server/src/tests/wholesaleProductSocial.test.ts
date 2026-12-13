@@ -120,7 +120,9 @@ describe("wholesale PDP / store UI social wiring", () => {
     expect(pdp).toContain('contentFit="contain"');
     expect(pdp).toContain("wholesale-favorite-toggle");
     expect(pdp).toContain("wholesale-pdp-share");
-    expect(pdp).not.toContain("items per");
+    expect(pdp).toContain("Estimated quote");
+    expect(pdp).toContain("Stripe card only");
+    expect(pdp).toContain("showItemsPer");
 
     const list = readFileSync(
       join(mobileRoot, "components/wholesale/WholesaleProductList.tsx"),

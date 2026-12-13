@@ -59,10 +59,19 @@ import {
   matchesPromaxAudience,
 } from "../lib/promaxBoostGating";
 import {
+  calculateInterestDecay,
+  calculateRecommendationScore,
+  clampFeedLimit,
+  decodeFeedCursor,
+  diversifyProducts,
+  encodeFeedCursor,
   escapeIlikePattern,
   mixHomePicks,
+  parseFeedMode,
+  RECOMMENDATION_WEIGHTS,
   scoreSearchRelevance,
   sortPersonalizedRank,
+  whyThisProductReasons,
 } from "../lib/personalizedFeed";
 import { logger } from "../lib/logger";
 import {
@@ -1652,59 +1661,94 @@ router.get("/listings/search-history", requireAuth, async (req, res): Promise<vo
 });
 
 /**
- * GET /listings/personalized  ("For You" / Pou ou)
- * Mixes interest matches (search + engagement), popular, and recent listings
- * for THIS user's market. Empty when the account has no country.
+ * GET /listings/personalized  ("Pour toi" / For You)
+ * Continuous personalized pagination — every page stays personalized while
+ * candidates remain. Backward-compatible: clients that ignore pagination still
+ * receive listings[] + searches[].
  */
 router.get("/listings/personalized", requireAuth, async (req, res): Promise<void> => {
   try {
     res.set("Cache-Control", "private, no-store");
     const uid = req.userId!;
     const market = req.user?.country?.trim();
+    const limit = clampFeedLimit(req.query.limit, 20);
+    const mode = parseFeedMode(req.query.mode);
+    const sessionId = String(req.query.sessionId || `s-${uid}`).slice(0, 64);
+    const categoryFilter = String(req.query.category || "").trim() || null;
+
+    const emptyPage = (extra: Record<string, unknown> = {}) => {
+      res.json({
+        listings: [],
+        searches: [],
+        personalized: mode === "for_you",
+        degraded: false,
+        feedMode: mode,
+        pagination: { limit, nextCursor: null, hasMore: false },
+        ...extra,
+      });
+    };
+
     if (!market) {
-      res.json({ listings: [], searches: [] });
+      emptyPage();
       return;
     }
 
+    const cursorState = decodeFeedCursor(String(req.query.cursor || ""), {
+      userId: uid,
+      mode,
+      country: market,
+      sessionId,
+    });
+    if (!cursorState) {
+      res.status(400).json({ error: "Invalid cursor" });
+      return;
+    }
+    const offset = cursorState.offset;
+    const rankingNow = new Date();
     const since = new Date(Date.now() - 90 * 86400000);
-    // Each signal source is independent — missing search_history (pre-migration)
-    // must not 500 the whole For You feed.
-    const emptyIds = [] as Array<{ id: number | null }>;
-    const [historyRows, views, favorites, orders] = await Promise.all([
+    const emptyIds = [] as Array<{ id: number | null; at?: Date | null }>;
+
+    const [historyRows, views, favorites, orders, feedbackRows] = await Promise.all([
       Promise.resolve(
         db
           .select({
             query: searchHistoryTable.query,
             searchCount: searchHistoryTable.searchCount,
             category: searchHistoryTable.category,
+            lastSearchedAt: searchHistoryTable.lastSearchedAt,
           })
           .from(searchHistoryTable)
           .where(and(eq(searchHistoryTable.userId, uid), gte(searchHistoryTable.lastSearchedAt, since)))
           .orderBy(desc(searchHistoryTable.searchCount), desc(searchHistoryTable.lastSearchedAt))
-          .limit(8),
+          .limit(12),
       ).catch((err) => {
         req.log?.warn?.({ err }, "personalized: search_history unavailable — continuing");
-        return [] as Array<{ query: string; searchCount: number; category: string | null }>;
+        return [] as Array<{
+          query: string;
+          searchCount: number;
+          category: string | null;
+          lastSearchedAt: Date;
+        }>;
       }),
       Promise.resolve(
         db
-          .select({ id: listingViewsTable.listingId })
+          .select({ id: listingViewsTable.listingId, at: listingViewsTable.viewedAt })
           .from(listingViewsTable)
           .where(and(eq(listingViewsTable.userId, uid), gte(listingViewsTable.viewedAt, since)))
           .orderBy(desc(listingViewsTable.viewedAt))
+          .limit(60),
+      ).catch(() => emptyIds),
+      Promise.resolve(
+        db
+          .select({ id: favoritesTable.listingId, at: favoritesTable.createdAt })
+          .from(favoritesTable)
+          .where(eq(favoritesTable.userId, uid))
+          .orderBy(desc(favoritesTable.createdAt))
           .limit(40),
       ).catch(() => emptyIds),
       Promise.resolve(
         db
-          .select({ id: favoritesTable.listingId })
-          .from(favoritesTable)
-          .where(eq(favoritesTable.userId, uid))
-          .orderBy(desc(favoritesTable.createdAt))
-          .limit(30),
-      ).catch(() => emptyIds),
-      Promise.resolve(
-        db
-          .select({ id: transactionsTable.listingId })
+          .select({ id: transactionsTable.listingId, at: transactionsTable.createdAt })
           .from(transactionsTable)
           .where(
             and(
@@ -1715,29 +1759,74 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
             ),
           )
           .orderBy(desc(transactionsTable.createdAt))
-          .limit(20),
+          .limit(25),
       ).catch(() => emptyIds),
+      Promise.resolve(
+        db.execute(sql`
+          SELECT listing_id, seller_id, action
+          FROM recommendation_feedback
+          WHERE user_id = ${uid}
+            AND created_at >= ${since}
+          LIMIT 200
+        `).then((r: any) => (r?.rows ?? r ?? []) as Array<{
+          listing_id?: number;
+          seller_id?: number | null;
+          action?: string;
+        }>),
+      ).catch(() => [] as Array<{ listing_id?: number; seller_id?: number | null; action?: string }>),
     ]);
 
-    const signals = new Map<number, number>();
-    for (const [rows, weight] of [
-      [views, 1],
-      [favorites, 4],
-      [orders, 6],
-    ] as const) {
-      for (const { id } of rows) {
-        if (id != null) signals.set(id, (signals.get(id) ?? 0) + weight);
+    const hiddenListingIds = new Set<number>();
+    const hiddenSellerIds = new Set<number>();
+    for (const row of feedbackRows) {
+      const action = String(row.action || "");
+      if ((action === "not_interested" || action === "hide_listing") && row.listing_id) {
+        hiddenListingIds.add(Number(row.listing_id));
+      }
+      if (action === "hide_seller" && row.seller_id) {
+        hiddenSellerIds.add(Number(row.seller_id));
       }
     }
 
+    const signalWeights = new Map<number, number>();
+    const viewCounts = new Map<number, number>();
+    for (const row of views) {
+      if (row.id == null) continue;
+      viewCounts.set(row.id, (viewCounts.get(row.id) ?? 0) + 1);
+      const decay = row.at ? calculateInterestDecay(new Date(row.at), rankingNow) : 1;
+      const occ = viewCounts.get(row.id) ?? 1;
+      const w = occ >= 3
+        ? RECOMMENDATION_WEIGHTS.repeatView
+        : occ >= 2
+          ? RECOMMENDATION_WEIGHTS.meaningfulView
+          : RECOMMENDATION_WEIGHTS.productView;
+      signalWeights.set(row.id, (signalWeights.get(row.id) ?? 0) + w * decay);
+    }
+    for (const row of favorites) {
+      if (row.id == null) continue;
+      const decay = row.at ? calculateInterestDecay(new Date(row.at), rankingNow) : 1;
+      signalWeights.set(
+        row.id,
+        (signalWeights.get(row.id) ?? 0) + RECOMMENDATION_WEIGHTS.favorite * decay,
+      );
+    }
+    for (const row of orders) {
+      if (row.id == null) continue;
+      const decay = row.at ? calculateInterestDecay(new Date(row.at), rankingNow) : 1;
+      signalWeights.set(
+        row.id,
+        (signalWeights.get(row.id) ?? 0) + RECOMMENDATION_WEIGHTS.completedPurchase * decay,
+      );
+    }
+
     const interests = new Map<number, number>();
-    if (signals.size) {
+    if (signalWeights.size) {
       const sources = await db
         .select({ id: listingsTable.id, category: listingsTable.categoryId })
         .from(listingsTable)
         .where(
           and(
-            inArray(listingsTable.id, [...signals.keys()]),
+            inArray(listingsTable.id, [...signalWeights.keys()]),
             eq(listingsTable.country, market),
             ne(listingsTable.sellerId, uid),
           ),
@@ -1746,7 +1835,7 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
         if (item.category == null) continue;
         interests.set(
           item.category,
-          Math.min(18, (interests.get(item.category) ?? 0) + (signals.get(item.id) ?? 0)),
+          Math.min(18, (interests.get(item.category) ?? 0) + (signalWeights.get(item.id) ?? 0)),
         );
       }
     }
@@ -1758,13 +1847,24 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
         .from(categoriesTable)
         .where(inArray(categoriesTable.slug, slugs));
       for (const cat of cats) {
-        interests.set(cat.id, (interests.get(cat.id) ?? 0) + 5);
+        interests.set(
+          cat.id,
+          (interests.get(cat.id) ?? 0) + RECOMMENDATION_WEIGHTS.categorySearch,
+        );
       }
     }
 
     const weightedTerms = historyRows.map((r) => ({
       query: r.query,
-      weight: Math.min(10, Math.max(1, Number(r.searchCount) || 1)),
+      weight: Math.min(
+        10,
+        Math.max(
+          1,
+          Number(r.searchCount) || 1,
+        ) * (r.lastSearchedAt
+          ? calculateInterestDecay(new Date(r.lastSearchedAt), rankingNow)
+          : 1),
+      ),
     }));
     const topTerms = weightedTerms.map((r) => r.query);
 
@@ -1783,8 +1883,23 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
       or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0))!,
       eq(listingsTable.country, market),
       ne(listingsTable.sellerId, uid),
+      sql`${listingsTable.lifecycleStatus} NOT IN ('deleted','suspended','archived','rejected','sold')`,
     ];
+    if (categoryFilter) {
+      baseConditions.push(
+        or(
+          eq(categoriesTable.slug, categoryFilter),
+          eq(listingsTable.categoryId, Number(categoryFilter) || -1),
+        )!,
+      );
+    }
     excludeBlockedSellers(baseConditions, req.userId);
+    if (hiddenListingIds.size) {
+      baseConditions.push(sql`${listingsTable.id} NOT IN (${sql.join([...hiddenListingIds].map((id) => sql`${id}`), sql`,`)})`);
+    }
+    if (hiddenSellerIds.size) {
+      baseConditions.push(sql`${listingsTable.sellerId} NOT IN (${sql.join([...hiddenSellerIds].map((id) => sql`${id}`), sql`,`)})`);
+    }
 
     const geoUserP: GeoUser | null = req.user
       ? {
@@ -1826,9 +1941,26 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
 
     type CandidateRow = Awaited<ReturnType<typeof selectPersonalized>>[number];
 
-    const candidates = async (kind: "match" | "popular" | "new"): Promise<CandidateRow[]> => {
+    const candidates = async (
+      kind: "match" | "popular" | "new" | "nearby" | "promotions",
+      take: number,
+    ): Promise<CandidateRow[]> => {
       const whereParts = [...baseConditions];
       if (kind === "match" && matchFilter) whereParts.push(matchFilter);
+      if (kind === "promotions") {
+        whereParts.push(
+          or(
+            eq(listingsTable.isFeatured, true),
+            ilike(listingsTable.title, "%promo%"),
+            ilike(listingsTable.title, "%sale%"),
+            ilike(listingsTable.title, "%soldes%"),
+            ilike(listingsTable.title, "%rabais%"),
+          )!,
+        );
+      }
+      if (kind === "nearby" && geoUserP?.latitude == null) {
+        // No coords — fall back to city/state proximity score only (no invented GPS).
+      }
 
       let query = selectPersonalized().where(and(...whereParts)).$dynamic();
 
@@ -1836,6 +1968,13 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
         query = query.orderBy(
           desc(listingsTable.viewCount),
           desc(listingsTable.favoriteCount),
+          desc(listingsTable.createdAt),
+          desc(listingsTable.id),
+        );
+      } else if (kind === "nearby") {
+        query = query.orderBy(
+          desc(proximitySqlP),
+          sql`${distanceSqlP} ASC NULLS LAST`,
           desc(listingsTable.createdAt),
           desc(listingsTable.id),
         );
@@ -1849,53 +1988,244 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
         query = query.orderBy(desc(listingsTable.createdAt), desc(listingsTable.id));
       }
 
-      return query.limit(kind === "match" ? 60 : 20);
+      return query.limit(take);
     };
 
-    const [rows, popular, recent] = await Promise.all([
-      matchFilter ? candidates("match") : Promise.resolve([] as CandidateRow[]),
-      candidates("popular"),
-      candidates("new"),
-    ]);
+    // Bound candidate selection — grow with cursor so pages 2+ stay personalized
+    // without downloading the entire catalog into memory.
+    const poolSize = Math.min(500, Math.max(80, offset + limit * 5));
 
-    const matches = sortPersonalizedRank(
-      rows.map((r) => ({
-        row: r,
+    let ranked: Array<{ id: number; row: CandidateRow; sellerId: number; categoryId: number | null }> = [];
+
+    if (mode === "newest") {
+      const rows = await candidates("new", offset + limit + 5);
+      ranked = rows.map((r) => ({
         id: r.listings.id,
-        relevance:
-          (interests.get(r.listings.categoryId) ?? 0) +
-          scoreSearchRelevance(r.listings.title, r.listings.description, weightedTerms),
-        isBoosted: Boolean(r.listings.isBoosted),
-        distanceKm: r.distanceKm == null ? null : Number(r.distanceKm),
-        proximity: Number(r.proximity ?? 0),
-        createdAt: r.listings.createdAt,
-      })),
-    );
+        row: r,
+        sellerId: r.listings.sellerId,
+        categoryId: r.listings.categoryId,
+      }));
+    } else if (mode === "nearby") {
+      const rows = await candidates("nearby", offset + limit + 5);
+      ranked = rows.map((r) => ({
+        id: r.listings.id,
+        row: r,
+        sellerId: r.listings.sellerId,
+        categoryId: r.listings.categoryId,
+      }));
+    } else if (mode === "popular") {
+      const rows = await candidates("popular", offset + limit + 5);
+      ranked = rows.map((r) => ({
+        id: r.listings.id,
+        row: r,
+        sellerId: r.listings.sellerId,
+        categoryId: r.listings.categoryId,
+      }));
+    } else if (mode === "promotions") {
+      const [promo, popular] = await Promise.all([
+        candidates("promotions", poolSize),
+        candidates("popular", 40),
+      ]);
+      const wrap = (row: CandidateRow) => ({
+        id: row.listings.id,
+        row,
+        sellerId: row.listings.sellerId,
+        categoryId: row.listings.categoryId,
+      });
+      ranked = mixHomePicks(promo.map(wrap), popular.map(wrap), [], offset + limit + 10);
+    } else {
+      // for_you — continuous personalized mix
+      const [rows, popular, recent] = await Promise.all([
+        matchFilter ? candidates("match", poolSize) : Promise.resolve([] as CandidateRow[]),
+        candidates("popular", Math.min(60, poolSize)),
+        candidates("new", Math.min(40, poolSize)),
+      ]);
 
-    const wrap = (row: CandidateRow) => ({ id: row.listings.id, row });
-    const ranked = mixHomePicks(
-      matches.map((m) => wrap(m.row)),
-      popular.map(wrap),
-      recent.map(wrap),
+      const maxInterest = Math.max(1, ...[...interests.values(), 1]);
+      const maxSignal = Math.max(1, ...[...signalWeights.values(), 1]);
+
+      const matches = sortPersonalizedRank(
+        rows.map((r) => {
+          const searchRaw = scoreSearchRelevance(
+            r.listings.title,
+            r.listings.description,
+            weightedTerms,
+            null,
+            r.categories?.name ?? null,
+          );
+          const catInterest = interests.get(r.listings.categoryId) ?? 0;
+          const fav = favorites.some((f) => f.id === r.listings.id) ? 1 : 0;
+          const purchased = orders.some((o) => o.id === r.listings.id) ? 1 : 0;
+          const viewW = signalWeights.get(r.listings.id) ?? 0;
+          const dist = r.distanceKm == null ? null : Number(r.distanceKm);
+          const ageDays = r.listings.createdAt
+            ? (rankingNow.getTime() - new Date(r.listings.createdAt).getTime()) / 86_400_000
+            : 365;
+          const freshness = Math.max(0, 1 - Math.min(1, ageDays / 60));
+          const pop = Math.min(1, Number(r.listings.viewCount || 0) / 500);
+          const score = calculateRecommendationScore({
+            searchRelevance: Math.min(1, searchRaw / 50),
+            categoryInterest: catInterest / maxInterest,
+            brandInterest: 0,
+            cartInterest: Math.min(1, viewW / maxSignal) * 0.4,
+            favoriteInterest: fav,
+            purchaseInterest: purchased,
+            proximityScore: Math.min(1, Number(r.proximity ?? 0) / 3),
+            freshnessScore: freshness,
+            popularityScore: pop,
+            repetitionPenalty: 0,
+            negativeFeedbackPenalty: hiddenListingIds.has(r.listings.id) ? 1 : 0,
+          });
+          return {
+            row: r,
+            id: r.listings.id,
+            relevance: score + catInterest + searchRaw,
+            isBoosted: Boolean(r.listings.isBoosted),
+            distanceKm: dist,
+            proximity: Number(r.proximity ?? 0),
+            createdAt: r.listings.createdAt,
+          };
+        }),
+      );
+
+      const wrap = (row: CandidateRow) => ({
+        id: row.listings.id,
+        row,
+        sellerId: row.listings.sellerId,
+        categoryId: row.listings.categoryId,
+      });
+
+      // Build a long mixed stream then slice by cursor offset.
+      ranked = mixHomePicks(
+        matches.map((m) => wrap(m.row)),
+        popular.map(wrap),
+        recent.map(wrap),
+        offset + limit + 20,
+      );
+    }
+
+    const pageSlice = diversifyProducts(
+      ranked.slice(offset),
+      limit,
+      ranked.slice(Math.max(0, offset - 5), offset),
+    );
+    const nextOffset = offset + pageSlice.length;
+    const hasMore = nextOffset < ranked.length && pageSlice.length > 0;
+    const nextCursor = hasMore
+      ? encodeFeedCursor({
+          userId: uid,
+          mode,
+          country: market,
+          offset: nextOffset,
+          sessionId: cursorState.sessionId,
+        })
+      : null;
+
+    const listings = keepPublicListingsWithPhotos(
+      await Promise.all(
+        pageSlice.map(({ row: r }) => {
+          const searchHit = scoreSearchRelevance(
+            r.listings.title,
+            r.listings.description,
+            weightedTerms,
+          ) > 0;
+          const reasons = whyThisProductReasons({
+            searchHit,
+            favoriteRelated: favorites.some((f) => f.id === r.listings.id)
+              || (r.listings.categoryId != null && interests.has(r.listings.categoryId)),
+            categoryRelated: r.listings.categoryId != null && interests.has(r.listings.categoryId),
+            nearby: Number(r.proximity ?? 0) >= 2,
+            isNew: r.listings.createdAt
+              ? rankingNow.getTime() - new Date(r.listings.createdAt).getTime() < 7 * 86_400_000
+              : false,
+            isSponsored: Boolean(r.listings.isBoosted),
+          });
+          return formatListing(r.listings, r.users, r.categories, r.subcategories, geoUserP, {
+            distanceKm: r.distanceKm,
+            proximityLevel: scoreToLevel(Number(r.proximity ?? 0)),
+          }).then((formatted) => ({
+            ...formatted,
+            recommendationReasons: reasons,
+          }));
+        }),
+      ),
     );
 
     res.json({
-      listings: keepPublicListingsWithPhotos(
-        await Promise.all(
-          ranked.map(({ row: r }) =>
-            formatListing(r.listings, r.users, r.categories, r.subcategories, geoUserP, {
-              distanceKm: r.distanceKm,
-              proximityLevel: scoreToLevel(Number(r.proximity ?? 0)),
-            }),
-          ),
-        ),
-      ),
+      listings,
       searches: topTerms,
+      personalized: mode === "for_you",
+      degraded: false,
+      feedMode: mode,
+      pagination: {
+        limit,
+        nextCursor,
+        hasMore: Boolean(nextCursor),
+      },
     });
   } catch (err: any) {
-    // Fail-open: Home "For You" must never blank the SPA with a hard 500.
     req.log?.error?.({ err }, "GET personalized ERROR — returning empty feed");
-    if (!res.headersSent) res.json({ listings: [], searches: [], degraded: true });
+    if (!res.headersSent) {
+      res.json({
+        listings: [],
+        searches: [],
+        personalized: false,
+        degraded: true,
+        feedMode: parseFeedMode(req.query.mode),
+        pagination: { limit: clampFeedLimit(req.query.limit, 20), nextCursor: null, hasMore: false },
+      });
+    }
+  }
+});
+
+/** Persist recommendation feedback (not interested / hide listing / hide seller). */
+router.post("/recommendations/feedback", requireAuth, async (req, res): Promise<void> => {
+  const uid = req.userId!;
+  const listingId = Number(req.body?.listingId);
+  const action = String(req.body?.action || "").trim();
+  const allowed = new Set(["not_interested", "hide_listing", "hide_seller", "undo"]);
+  if (!Number.isSafeInteger(listingId) || listingId <= 0 || !allowed.has(action)) {
+    res.status(400).json({ error: "listingId and action are required" });
+    return;
+  }
+
+  try {
+    if (action === "undo") {
+      await db.execute(sql`
+        DELETE FROM recommendation_feedback
+        WHERE user_id = ${uid} AND listing_id = ${listingId}
+      `);
+      res.json({ ok: true, undone: true });
+      return;
+    }
+
+    let sellerId: number | null = null;
+    if (action === "hide_seller") {
+      const [row] = await db
+        .select({ sellerId: listingsTable.sellerId })
+        .from(listingsTable)
+        .where(eq(listingsTable.id, listingId))
+        .limit(1);
+      sellerId = row?.sellerId ?? null;
+      if (sellerId == null) {
+        res.status(404).json({ error: "Listing not found" });
+        return;
+      }
+      await db.execute(sql`
+        INSERT INTO user_blocks (blocker_id, blocked_id)
+        VALUES (${uid}, ${sellerId})
+        ON CONFLICT DO NOTHING
+      `);
+    }
+
+    await db.execute(sql`
+      INSERT INTO recommendation_feedback (user_id, listing_id, seller_id, action)
+      VALUES (${uid}, ${listingId}, ${sellerId}, ${action})
+    `);
+    res.json({ ok: true, action, listingId, sellerId });
+  } catch (err: any) {
+    req.log?.error?.({ err }, "POST recommendations/feedback failed");
+    res.status(500).json({ error: "Could not save feedback" });
   }
 });
 

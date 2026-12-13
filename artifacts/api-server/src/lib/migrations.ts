@@ -7334,6 +7334,29 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
     logger.warn({ err: err?.message }, "Migration: search_history failed (non-fatal)");
   }
 
+  // Personalized feed V2 — customer recommendation feedback (not interested / hide).
+  try {
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS recommendation_feedback (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        listing_id INTEGER NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+        seller_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        action TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS recommendation_feedback_user_idx
+        ON recommendation_feedback(user_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS recommendation_feedback_listing_idx
+        ON recommendation_feedback(listing_id);
+    `));
+    applied += 1;
+    logger.info("Migration: recommendation_feedback for personalized feed V2");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: recommendation_feedback failed (non-fatal)");
+  }
+
   // Séduire Beauty Pro Max — models gallery, barbershop categories, payment snapshots.
   try {
     await db.execute(sql.raw(`

@@ -46,6 +46,8 @@ export type Listing = {
   stockQuantity?: number | null;
   listingVideoUrl?: string | null;
   boostVideoUrl?: string | null;
+  /** Truthful "why this product" reason codes from personalized feed. */
+  recommendationReasons?: string[];
 };
 
 export type HomeStats = {
@@ -168,10 +170,80 @@ export async function fetchCategories(opts: FetchOpts = {}) {
 }
 
 export async function fetchHomePicks(token: string, signal: AbortSignal): Promise<Listing[]> {
-  const res = await apiFetch("/listings/personalized", { token, signal });
-  if (!res.ok) throw new Error("Home picks unavailable");
+  const page = await fetchPersonalizedFeed({ limit: 20, mode: "for_you" }, token, signal);
+  return page.listings;
+}
+
+export type PersonalizedFeedPage = {
+  listings: Listing[];
+  searches?: string[];
+  pagination: {
+    nextCursor: string | null;
+    hasMore: boolean;
+    limit: number;
+  };
+  personalized: boolean;
+  degraded?: boolean;
+  feedMode?: string;
+};
+
+export async function fetchPersonalizedFeed(
+  params: {
+    cursor?: string;
+    limit?: number;
+    mode?: string;
+    sessionId?: string;
+    category?: string;
+  },
+  token: string,
+  signal?: AbortSignal,
+): Promise<PersonalizedFeedPage> {
+  const qs = new URLSearchParams();
+  qs.set("limit", String(params.limit ?? 20));
+  qs.set("mode", params.mode ?? "for_you");
+  if (params.cursor) qs.set("cursor", params.cursor);
+  if (params.sessionId) qs.set("sessionId", params.sessionId);
+  if (params.category) qs.set("category", params.category);
+
+  const res = await apiFetch(`/listings/personalized?${qs.toString()}`, {
+    token,
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error("PERSONALIZED_FEED_UNAVAILABLE");
+  }
   const data = await res.json();
-  return Array.isArray(data.listings) ? data.listings : [];
+  return {
+    listings: Array.isArray(data.listings) ? data.listings : [],
+    searches: Array.isArray(data.searches) ? data.searches : [],
+    pagination: {
+      nextCursor: data.pagination?.nextCursor ?? null,
+      hasMore: data.pagination?.hasMore === true,
+      limit: data.pagination?.limit ?? 20,
+    },
+    personalized: data.personalized === true,
+    degraded: data.degraded === true,
+    feedMode: data.feedMode,
+  };
+}
+
+export async function postRecommendationFeedback(
+  token: string,
+  body: { listingId: number; action: "not_interested" | "hide_listing" | "hide_seller" | "undo" },
+  signal?: AbortSignal,
+): Promise<void> {
+  const headers = withNativeStoreHeaders({
+    Accept: "application/json",
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${token}`,
+  });
+  const res = await fetch(`${getApiBase()}/recommendations/feedback`, {
+    method: "POST",
+    headers,
+    signal,
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error("FEEDBACK_FAILED");
 }
 
 export async function recordHomeSearch(

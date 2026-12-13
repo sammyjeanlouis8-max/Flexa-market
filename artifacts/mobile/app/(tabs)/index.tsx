@@ -124,28 +124,6 @@ function HomePromoVideoCell({
     return () => clearInterval(interval);
   }, [video.id, onImpressed, visibleMsRef, impressionsEnabled]);
 
-  // Peek frame 0 so Wasabi/mp4 tiles show a real thumbnail instead of black.
-  useEffect(() => {
-    if (!useVideoFrame || !video.videoUrl) return;
-    let cancelled = false;
-    const run = async () => {
-      try {
-        const player = videoRef.current;
-        if (!player || cancelled) return;
-        await player.setPositionAsync(0);
-        await player.playAsync();
-        await new Promise((r) => setTimeout(r, 120));
-        if (!cancelled) await player.pauseAsync();
-      } catch {
-        // Keep tile + play badge even if frame peek fails.
-      }
-    };
-    void run();
-    return () => {
-      cancelled = true;
-    };
-  }, [useVideoFrame, video.videoUrl, video.id]);
-
   return (
     <View ref={cellRef} style={promoStyles.cell} collapsable={false}>
       <Pressable
@@ -161,6 +139,10 @@ function HomePromoVideoCell({
             style={promoStyles.poster}
             resizeMode={ResizeMode.COVER}
             shouldPlay={false}
+            onLoad={() => {
+              // Seek only after the source loads. Never play during feed startup.
+              void videoRef.current?.setPositionAsync(0).catch(() => {});
+            }}
             isMuted
             isLooping={false}
             useNativeControls={false}
@@ -758,6 +740,10 @@ export default function HomeTab() {
   // Essential top sections MUST stay above the product feed (website parity).
   // CORE-003: compact country chip → Settings country sheet (preserve filtering rules).
   // Admin View lives in the drawer / Account admin menu (RBAC unchanged).
+  // Promo and catalog requests finish independently. Preserve three equal
+  // cells even with a slow catalog, sparse results or a failed request.
+  const preparingHome = loading && !filtered && categories.length === 0 && !hero;
+  const promoCount = homePromoVideos.length + homePromoFillers.length;
   const header = (
     <View style={styles.homeBody}>
       <View style={styles.toolbarRow}>
@@ -803,7 +789,9 @@ export default function HomeTab() {
         </Pressable>
       ) : null}
 
-      {hero ? (
+      {preparingHome ? (
+        <View style={[styles.hero, promoStyles.placeholder]} />
+      ) : hero ? (
         <Pressable
           accessibilityRole="button"
           testID="home-promo-banner"
@@ -869,7 +857,19 @@ export default function HomeTab() {
         </Pressable>
       ) : null}
 
-      {categories.length > 0 ? (
+      {preparingHome ? (
+        <View style={styles.section}>
+          <View style={[promoStyles.placeholder, { width: "46%", height: 18 }]} />
+          <View style={styles.catGrid}>
+            {Array.from({ length: 8 }, (_, i) => (
+              <View key={i} style={styles.catTile}>
+                <View style={[styles.catTileIconWrap, promoStyles.placeholder]} />
+                <View style={[promoStyles.placeholder, { width: "70%", height: 11 }]} />
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : categories.length > 0 ? (
         <View style={styles.section}>
           <View style={styles.sectionHead}>
             <Text style={styles.sectionTitle}>{t("market_shopByCategory")}</Text>
@@ -900,9 +900,9 @@ export default function HomeTab() {
         </View>
       ) : null}
 
-      {homePromoVideos.length + homePromoFillers.length > 0 ? (
+      {preparingHome || promoCount > 0 ? (
         <View style={promoStyles.row} testID="home-promo-videos">
-          {homePromoVideos.map((video) => (
+          {!preparingHome && homePromoVideos.map((video) => (
             <HomePromoVideoCell
               key={`promo-${video.id}`}
               video={video}
@@ -919,7 +919,7 @@ export default function HomeTab() {
               }
             />
           ))}
-          {homePromoFillers.map((item) => (
+          {!preparingHome && homePromoFillers.map((item) => (
             <View key={`promo-fill-${item.id}`} style={promoStyles.cell}>
               <HomeProductCard
                 imageUrl={resolveMediaUrl(item.images?.[0]) || ""}
@@ -935,6 +935,11 @@ export default function HomeTab() {
                 }
                 testID={`promo-fill-${item.id}`}
               />
+            </View>
+          ))}
+          {Array.from({ length: preparingHome ? 3 : Math.max(0, 3 - promoCount) }, (_, i) => (
+            <View key={`promo-space-${i}`} style={promoStyles.cell} pointerEvents="none">
+              {preparingHome ? <View style={[promoStyles.poster, promoStyles.placeholder]} /> : null}
             </View>
           ))}
         </View>
@@ -1446,6 +1451,7 @@ const styles = StyleSheet.create({
 });
 
 const promoStyles = StyleSheet.create({
+  placeholder: { backgroundColor: "#E8EEF4", borderRadius: 10 },
   row: {
     flexDirection: "row",
     flexWrap: "nowrap",

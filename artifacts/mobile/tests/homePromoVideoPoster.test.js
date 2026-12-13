@@ -41,3 +41,13 @@ test("boost interstitial does not fire on module→Market pathname changes", () 
   assert.match(src, /\}, \[\]\);/);
   assert.doesNotMatch(src, /\[pathname, token, country, router\]/);
 });
+
+test("startup never starts a player or mounts a promo before the catalog", () => {
+  const src = read("app/(tabs)/index.tsx");
+  assert.doesNotMatch(src, /\.playAsync\(/);
+  assert.match(src, /shouldPlay=\{false\}/);
+  assert.match(src, /!preparingHome && homePromoVideos\.map/);
+  assert.match(src, /!preparingHome && homePromoFillers\.map/);
+  assert.match(src, /preparingHome \? 3 : Math.max\(0, 3 - promoCount\)/);
+  assert.match(src, /key=\{`promo-space-.*style=\{promoStyles.cell\}/);
+});

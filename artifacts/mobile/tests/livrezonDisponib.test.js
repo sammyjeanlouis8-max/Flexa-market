@@ -73,7 +73,10 @@ test("deliveryCopy covers HT EN FR ES Pro Max keys without country in title", ()
   assert.match(copy, /title:\s*"Entregas disponibles"/);
   assert.match(copy, /offersCount:\s*"\{\{n\}\} òf"/);
   assert.match(copy, /filter:\s*"Filtre"/);
-  assert.match(copy, /swipeAccept:\s*"Glise pou pran livrezon an"/);
+  assert.match(copy, /swipeAccept:\s*"Glise pou aksepte"/);
+  assert.match(copy, /seeDetails:\s*"Gade detay yo"/);
+  assert.match(copy, /badgeNew:\s*"Nouvo"/);
+  assert.match(copy, /mapNote:\s*"Wout indikatif"/);
   assert.match(copy, /"Livrezon mwen"/);
   assert.match(copy, /"Istorik"/);
   assert.match(copy, /dropoff:\s*"Depoze"/);

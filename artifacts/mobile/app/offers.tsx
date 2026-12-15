@@ -56,7 +56,7 @@ function statusChip(status: string): { label: string; bg: string; color: string 
 export default function OffersScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { token, isLoading: authLoading } = useAuth();
+  const { token, user, isLoading: authLoading } = useAuth();
   const [tab, setTab] = useState<Tab>("received");
   const [sent, setSent] = useState<Offer[]>([]);
   const [received, setReceived] = useState<Offer[]>([]);
@@ -150,10 +150,13 @@ export default function OffersScreen() {
             </View>
             <Feather name="chevron-right" size={16} color="#94A3B8" />
           </Pressable>
+          {item.listingPrice != null && (
+            <Text style={styles.amountLabel}>Public listing price · {formatMoney(item.listingPrice, item.listingCurrency)}</Text>
+          )}
           <View style={styles.amountRow}>
             <View>
               <Text style={styles.amountLabel}>Offer</Text>
-              <Text style={styles.amount}>{formatMoney(item.amount)}</Text>
+              <Text style={styles.amount}>{formatMoney(item.amount, item.listingCurrency)}</Text>
             </View>
             <View style={[styles.statusChip, { backgroundColor: chip.bg }]}>
               <Text style={[styles.statusChipText, { color: chip.color }]}>{chip.label}</Text>
@@ -163,13 +166,28 @@ export default function OffersScreen() {
             <View style={styles.counterRow}>
               <Feather name="repeat" size={14} color="#1D4ED8" />
               <Text style={styles.counterText}>
-                Counter {formatMoney(item.counterAmount)}
+                Counter {formatMoney(item.counterAmount, item.listingCurrency)}
               </Text>
             </View>
           ) : null}
           {item.message ? <Text style={styles.msg}>{item.message}</Text> : null}
         </View>
 
+        {!isReceived && item.buyerId === user?.id && item.status === "accepted" && (
+          <View style={styles.actions}>
+            <Pressable
+              testID={`offer-checkout-${item.id}`}
+              accessibilityRole="button"
+              style={[styles.btn, styles.btnOk]}
+              onPress={() => router.push({
+                pathname: "/stripe-checkout",
+                params: { listingId: String(item.listingId), offerId: String(item.id), quantity: "1" },
+              })}
+            >
+              <Text style={styles.btnText}>Checkout · {formatMoney(item.amount, item.listingCurrency)}</Text>
+            </Pressable>
+          </View>
+        )}
         {isReceived && item.status === "pending" ? (
           <View style={styles.actions}>
             <Pressable

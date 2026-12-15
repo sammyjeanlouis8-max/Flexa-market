@@ -48,8 +48,8 @@ test("supplier store profile has cover, avatar, tabs, and visitor/owner actions"
   const store = read("app/wholesale/stores/[id].tsx");
   assert.match(store, /wholesale-store-cover/);
   assert.match(store, /wholesale-store-avatar/);
-  assert.match(store, /aspectRatio:\s*2\.6/);
-  assert.match(store, /width:\s*90/);
+  assert.match(store, /aspectRatio:\s*2\.4/);
+  assert.match(store, /width:\s*92/);
   assert.match(store, /wholesale-store-tabs/);
   assert.match(store, /wholesale-store-tab-products/);
   assert.match(store, /wholesale-store-tab-about/);

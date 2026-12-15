@@ -14,5 +14,5 @@ test("wholesale depot and catalog grids use three columns on phones", () => {
   assert.match(storefront, /width >= 900 \? 4 : 3/);
   assert.match(home, /wholesaleHomeColumns/);
   assert.match(home, /getWholesaleCardWidth/);
-  assert.match(list, /w >= 900 \? 4 : 3/);
+  assert.match(list, /available >= 900 \? 4 : available >= 320 && fontScale <= 1.3 \? 3 : 2/);
 });

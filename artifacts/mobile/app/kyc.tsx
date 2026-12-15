@@ -116,16 +116,20 @@ export default function KycScreen() {
   );
 
   const pick = async (kind: "document" | "selfie") => {
-    const { pickImagesWithSource } = await import("@/lib/mediaPicker");
-    const assets = await pickImagesWithSource({
-      title: kind === "selfie" ? "Selfie" : "ID document",
-      allowsMultipleSelection: false,
-      quality: 0.85,
-      allowsEditing: true,
-    });
-    if (!assets[0]) return;
-    if (kind === "document") setDocumentUri(assets[0].uri);
-    else setSelfieUri(assets[0].uri);
+    try {
+      const { presentPhotoSourceMenu } = await import("@/lib/nativePhotoPicker");
+      const [photo] = await presentPhotoSourceMenu({
+        cameraOnly: kind === "selfie",
+        frontCamera: kind === "selfie",
+        multiple: false,
+        quality: 0.85,
+      });
+      if (!photo) return;
+      if (kind === "document") setDocumentUri(photo.localUri);
+      else setSelfieUri(photo.localUri);
+    } catch (error) {
+      Alert.alert("Photo unavailable", error instanceof Error ? error.message : "Try again.");
+    }
   };
 
   const onSubmit = async () => {

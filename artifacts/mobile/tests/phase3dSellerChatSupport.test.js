@@ -57,7 +57,8 @@ test("chat supports voice/video/reply and support forbids voice", () => {
   assert.match(chat, /Audio\.Recording|toggleRecording|messageType:\s*"audio"/);
   assert.match(chat, /messageType === "video"|isVideo \? "video"/);
   assert.match(chat, /long-press opens an action sheet|voiceOutbox|Voice message/);
-  assert.match(support, /mic-off|no voice/i);
+  assert.match(support, /body: \{ content: draft.trim\(\) \}/);
+  assert.doesNotMatch(support, /Audio\.Recording|toggleRecording|startRecording|messageType:\s*"audio"/);
   assert.match(supportApi, /Voice messages are not supported/);
 });
 

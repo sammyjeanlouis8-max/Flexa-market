@@ -28,9 +28,13 @@ test("driver-job screen advances status and verifies PIN without WebView", () =>
 
 test("driver dashboard loads my active jobs and opens driver-job", () => {
   const dash = read("app/driver-dashboard.tsx");
-  assert.match(dash, /fetchMyDeliveries|isActiveDriverJobStatus/);
-  assert.match(dash, /pathname:\s*["']\/driver-job["']/);
-  assert.match(dash, /driver_dash_activeJobs/);
+  assert.match(dash, /"\/delivery\/my"/);
+  assert.match(dash, /setMine\(Array.isArray\(my\)/);
+  assert.match(dash, /router.push\(`\/delivery\/job\/\$\{item.id\}`\)/);
+  const job = read("app/delivery/job/[id].tsx");
+  assert.match(job, /driver-view/);
+  assert.match(job, /driver-job-advance/);
+  assert.match(job, /verify-code/);
 });
 
 test("admin API exposes reports + moderation actions", () => {
@@ -47,13 +51,15 @@ test("admin reports/moderation screens are native", () => {
     assert.equal(/react-native-webview|<\s*WebView\b/.test(source), false, rel);
     assert.match(source, /useLanguage/);
   }
-  const hub = read("app/admin.tsx");
-  assert.match(hub, /admin-moderation|admin-reports|canAccessAdminHub/);
+  assert.match(read("app/admin/index.tsx"), /<CommandCenterDashboard/);
+  assert.match(read("components/admin/CommandCenterDashboard.tsx"), /router.push\("\/admin\/moderation"/);
+  assert.match(read("components/admin/AdminActionList.tsx"), /\/admin\/reports/);
 });
 
 test("boost analytics API + screen", () => {
   const api = read("lib/boostApi.ts");
-  assert.match(api, /\/boost-analytics\/\$\{boostId\}|\/boost-analytics\//);
+  assert.match(api, /authed\(`\/boost-analytics\$\{qs/);
+  assert.match(read("../api-server/src/routes/boostAnalytics.ts"), /router.get\("\/boost-analytics", requireAuth/);
   const screen = read("app/boost-analytics.tsx");
   assert.match(screen, /fetchBoostAnalytics|boost_analytics_title|useLanguage/);
   assert.equal(/react-native-webview|<\s*WebView\b/.test(screen), false);

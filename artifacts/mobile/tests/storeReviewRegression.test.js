@@ -108,3 +108,48 @@ test("support and offer notifications open the correct native screens", () => {
   assert.equal(bell.notificationNativeHref({ type: "offer_counter", listingId: 7 }), "/offers");
   assert.equal(bell.notificationNativeHref({ type: "like", listingId: 7 }), "/listing/7");
 });
+
+test("offer checkout sends the same offer to quote, PaymentSheet and hosted checkout", async () => {
+  const calls = [];
+  const api = adapter("lib/stripeCheckoutApi.ts", { "./api": { getApiBase: () => "https://example.invalid" } },
+    async (url, options) => {
+      const request = JSON.parse(options.body);
+      calls.push([new URL(url).pathname, request.listingId, request.offerId, request.quantity]);
+      return Response.json({ listingId: 5, quantity: 1, offerId: 17, originalUnitPrice: 23,
+        sessionId: "session", clientSecret: "pi_test", total: 23 });
+    });
+  const opts = { token: "test" };
+  const body = { listingId: 5, offerId: 17, quantity: 1 };
+  assert.equal((await api.fetchMarketCheckoutQuote(body, opts)).originalUnitPrice, 23);
+  await api.createMarketPaymentIntent(body, opts);
+  await api.createStripeCheckoutSession(body, opts);
+  assert.deepEqual(calls, ["/stripe/checkout/quote", "/stripe/payment-intent", "/stripe/checkout"]
+    .map(path => [path, 5, 17, 1]));
+  await assert.rejects(api.fetchMarketCheckoutQuote({ ...body, offerId: 99 }, opts), /could not be confirmed/);
+});
+
+test("video feed excludes expired, malformed and future campaigns without hiding ordinary clips", async () => {
+  const api = adapter("lib/videosApi.ts", {
+    "./api": { getApiBase: () => "https://example.invalid" },
+    "./mediaUrl": { resolveMediaUrl: uri => uri },
+  }, async () => Response.json({ videos: [
+    { id: 1, boostEndAt: "2001-02-01T00:00:00Z" },
+    { id: 2, boostStartAt: "2099-01-01T00:00:00Z" },
+    { id: 3, boostEndAt: "invalid" },
+    { id: 4, boostStartAt: "2001-02-01T00:00:00Z", boostEndAt: "2099-01-01T00:00:00Z" },
+    { id: 5 },
+  ] }));
+  const result = await api.fetchVideosFeed();
+  assert.deepEqual(result.videos.map(v => v.id), [4, 5]);
+});
+
+test("local Services isolate shoppers by country and reserve worldwide browse for staff", () => {
+  const { resolveStaffBrowseCountry: browse } = adapter("lib/staffBrowseCountry.ts", {
+    "@/context/MarketplaceContext": { MARKETPLACE_ALL_COUNTRIES: "__ALL__", isMarketplaceAllCountries: c => c === "__ALL__" },
+    "@/lib/adminAccess": { hasMinRole: u => u?.role === "moderator" },
+  });
+  assert.equal(browse({ user: { country: "Haiti" }, marketCountry: "USA" }).country, "Haiti");
+  assert.equal(browse({ user: null, marketCountry: "USA" }).country, "USA");
+  assert.equal(browse({ user: null, marketCountry: "__ALL__" }).allCountries, false);
+  assert.equal(browse({ user: { role: "moderator" }, marketCountry: "__ALL__" }).allCountries, true);
+});

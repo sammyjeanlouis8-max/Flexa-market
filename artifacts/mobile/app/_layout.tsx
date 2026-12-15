@@ -107,6 +107,9 @@ export default function RootLayout() {
                     <Stack.Screen name="subscription" />
                     <Stack.Screen name="driver-apply" />
                     <Stack.Screen name="driver-dashboard" />
+                    <Stack.Screen name="driver-job" />
+                    <Stack.Screen name="admin-reports" />
+                    <Stack.Screen name="admin-moderation" />
                     <Stack.Screen name="delivery/job/[id]" />
                     <Stack.Screen name="calculator" />
                     <Stack.Screen name="help-center" />

@@ -56,7 +56,7 @@ export function WholesaleProductList({
         cardWidth: wholesaleStoreCardWidth(available, cols, GAP),
       };
     }
-    const cols = available >= 900 ? 4 : available >= 600 ? 3 : 2;
+    const cols = available >= 900 ? 4 : available >= 320 && fontScale <= 1.3 ? 3 : 2;
     return {
       columns: cols,
       cardWidth: wholesaleStoreCardWidth(available, cols, GAP),

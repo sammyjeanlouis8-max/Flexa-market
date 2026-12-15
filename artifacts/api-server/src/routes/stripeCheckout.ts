@@ -49,6 +49,20 @@ const FM_DELIVERY_COUNTRIES = new Set(["Haiti", "Dominican Republic"]);
 
 const router = Router();
 
+// Quote, hosted checkout and PaymentSheet must resolve the same buyer-specific price.
+async function checkoutUnitPrice(listing: { id: number; price: number; sellerId: number }, buyerId: number, offerId: unknown) {
+  if (offerId == null) return listing.price;
+  if (typeof offerId !== "number" || !Number.isSafeInteger(offerId) || offerId < 1) return null;
+  const [offer] = await db.select().from(offersTable).where(and(
+    eq(offersTable.id, offerId),
+    eq(offersTable.listingId, listing.id),
+    eq(offersTable.sellerId, listing.sellerId),
+    eq(offersTable.buyerId, buyerId),
+    eq(offersTable.status, "accepted"),
+  ));
+  return offer ? offer.counterAmount ?? offer.amount : null;
+}
+
 /**
  * GET /api/stripe/config
  * Publishable key + country-aware wallet capabilities (never returns secrets).
@@ -120,7 +134,8 @@ router.post("/stripe/checkout/quote", requireAuth, async (req: any, res) => {
 
     const listingCurrency = listing.currency ?? "USD";
     const exchangeRates = await getAllRates();
-    const unitPrice = listing.price;
+    const unitPrice = await checkoutUnitPrice(listing, req.userId, req.body?.offerId);
+    if (unitPrice == null) return res.status(400).json({ error: "Offer not found or not accepted for this listing" });
     const unitPriceUsd = convertToUsd(
       unitPrice,
       listingCurrency,
@@ -182,6 +197,7 @@ router.post("/stripe/checkout/quote", requireAuth, async (req: any, res) => {
       listingId: listing.id,
       quantity,
       originalCurrency: listingCurrency,
+      offerId: req.body?.offerId ?? null,
       originalUnitPrice: unitPrice,
       originalSubtotal: unitPrice * quantity,
       paymentCurrency: "USD",
@@ -389,20 +405,8 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
     }
 
     // Offer price override — buyer may have negotiated a custom unit price.
-    const offerIdRaw = typeof req.body?.offerId === "number" ? req.body.offerId : null;
-    let unitPrice = listing.price;
-    if (offerIdRaw !== null) {
-      const [offerRow] = await db.select()
-        .from(offersTable)
-        .where(and(
-          eq(offersTable.id, offerIdRaw),
-          eq(offersTable.listingId, Number(listingId)),
-          eq(offersTable.buyerId, req.userId),
-          eq(offersTable.status, "accepted"),
-        ));
-      if (!offerRow) return res.status(400).json({ error: "Offer not found or not accepted for this listing" });
-      unitPrice = offerRow.counterAmount ?? offerRow.amount;
-    }
+    const unitPrice = await checkoutUnitPrice(listing, req.userId, req.body?.offerId);
+    if (unitPrice == null) return res.status(400).json({ error: "Offer not found or not accepted for this listing" });
 
     const listingCurrency = listing.currency ?? "USD";
     const exchangeRates = await getAllRates();
@@ -698,20 +702,8 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
       });
     }
 
-    const offerIdRaw = typeof req.body?.offerId === "number" ? req.body.offerId : null;
-    let unitPrice = listing.price;
-    if (offerIdRaw !== null) {
-      const [offerRow] = await db.select()
-        .from(offersTable)
-        .where(and(
-          eq(offersTable.id, offerIdRaw),
-          eq(offersTable.listingId, Number(listingId)),
-          eq(offersTable.buyerId, req.userId),
-          eq(offersTable.status, "accepted"),
-        ));
-      if (!offerRow) return res.status(400).json({ error: "Offer not found or not accepted for this listing" });
-      unitPrice = offerRow.counterAmount ?? offerRow.amount;
-    }
+    const unitPrice = await checkoutUnitPrice(listing, req.userId, req.body?.offerId);
+    if (unitPrice == null) return res.status(400).json({ error: "Offer not found or not accepted for this listing" });
 
     const listingCurrency = listing.currency ?? "USD";
     const exchangeRates = await getAllRates();

@@ -57,6 +57,7 @@ type Props = {
   galleryOnly?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
+  onUploadBlockedChange?: (blocked: boolean) => void;
 };
 
 function uid() {
@@ -82,6 +83,7 @@ export function NativePhotoField({
   galleryOnly = false,
   style,
   testID,
+  onUploadBlockedChange,
 }: Props) {
   const thumbStyle =
     variant === "circle"
@@ -297,6 +299,8 @@ export function NativePhotoField({
 
   const invalid = required && showError && doneUrls.length < 1;
   const busy = items.some((i) => i.status === "uploading" || i.status === "pending");
+  const blocked = busy || items.some((item) => item.status === "error");
+  useEffect(() => { onUploadBlockedChange?.(blocked); }, [blocked, onUploadBlockedChange]);
 
   return (
     <View style={[styles.wrap, invalid && styles.wrapError, style]} testID={testID}>

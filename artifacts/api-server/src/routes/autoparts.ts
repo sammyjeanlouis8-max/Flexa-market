@@ -1968,6 +1968,11 @@ router.post("/autoparts/part-requests", requireAutopartsAuthAccess, requireNotRe
     res.status(400).json({ error: "title is required" });
     return;
   }
+  const photos = sanitizeAutopartsMediaList(body.photos, 10);
+  if (body.photos != null && (!Array.isArray(body.photos) || (body.photos.length && !photos.length))) {
+    res.status(400).json({ error: "Invalid part request photos" });
+    return;
+  }
   const [row] = await db
     .insert(autopartsPartRequestsTable)
     .values({
@@ -1987,7 +1992,7 @@ router.post("/autoparts/part-requests", requireAutopartsAuthAccess, requireNotRe
         : null,
       country: normalizeCountry(body.country || req.user?.country) || null,
       city: body.city ? String(body.city).slice(0, 80) : null,
-      photos: Array.isArray(body.photos) ? body.photos.map(String).slice(0, 10) : [],
+      photos,
       status: "open",
     })
     .returning();

@@ -27,33 +27,42 @@ test("NativePhotoField supports cover/logo labels and change action", () => {
   assert.match(field, /cameraOnly/);
 });
 
-test("Wholesale product/new/edit/warehouse/settings use NativePhotoField", () => {
+test("Wholesale product forms and warehouse uploads use native pickers", () => {
   const neu = read("app/wholesale/seller/new.tsx");
   const edit = read("app/wholesale/seller/products/[id]/edit.tsx");
   const warehouse = read("app/wholesale/seller/warehouse.tsx");
   const settings = read("app/wholesale/seller/settings.tsx");
-  for (const src of [neu, edit, warehouse, settings]) {
+  for (const src of [neu, edit, settings]) {
     assert.match(src, /NativePhotoField/);
     assert.equal(/from\s+["']expo-image-picker["']/.test(src), false);
     assert.equal(/input\s+type=["']file["']|<input\b/.test(src), false);
   }
   assert.match(neu, /wholesale-product-photos/);
-  assert.match(warehouse, /wholesale-warehouse-photos/);
+  assert.match(warehouse, /uploadWarehouseMedia\(token, type\)/);
+  const picker = read("lib/warehouseImagePicker.ts");
+  assert.match(picker, /launchImageLibraryAsync/);
+  assert.match(picker, /uploadPickedPhoto\(/);
+  assert.doesNotMatch(picker, /requestMediaLibraryPermissionsAsync/);
   assert.match(settings, /wholesale-settings-cover|wholesale-settings-logo/);
   assert.match(edit, /wholesale-edit-photos/);
 });
 
-test("Autoparts add-product + request + register use NativePhotoField; smart-scan uses shared helpers", () => {
+test("Auto Parts forms use shared upload and scan pickers", () => {
   const add = read("app/autoparts/add-product.tsx");
   const request = read("app/autoparts/request.tsx");
   const register = read("app/autoparts/register.tsx");
   const scan = read("app/smart-scan.tsx");
-  for (const src of [add, request, register]) {
+  for (const src of [request, register]) {
     assert.match(src, /NativePhotoField/);
     assert.equal(/from\s+["']expo-image-picker["']/.test(src), false);
   }
-  assert.match(scan, /pickFromGallery|captureFromCamera/);
-  assert.equal(/from\s+["']expo-image-picker["']/.test(scan), false);
+  for (const src of [add, scan]) {
+    assert.match(src, /pickAutoPartsPhotos\(/);
+    assert.match(src, /captureAutoPartsPhoto\(/);
+    assert.doesNotMatch(src, /ImagePicker\.launch/);
+  }
+  assert.match(request, /createAutopartsRequest\([\s\S]*?photos,/);
+  assert.match(request, /disabled=\{busy \|\| photosBlocked\}/);
 });
 
 test("Restaurant + Beauty + Services owner media still use NativePhotoField", () => {
@@ -80,7 +89,10 @@ test("KYC selfie is camera-only; restaurant identity uses multipart + camera sel
   const identity = read("app/restaurant/owner/identity.tsx");
   assert.match(kyc, /cameraOnly:\s*kind === ["']selfie["']/);
   assert.match(kyc, /presentPhotoSourceMenu/);
-  assert.match(identity, /captureFromCamera/);
+  const form = read("components/restaurant/RestaurantIdentityForm.tsx");
+  assert.match(identity, /<RestaurantIdentityForm/);
+  assert.match(form, /pickPhoto\(setSelfie, \{ cameraOnly: true, frontCamera: true/);
+  assert.match(read("lib/nativePhotoPicker.ts"), /if \(options.cameraOnly\) \{\s*return captureFromCamera/);
   assert.match(identity, /FormData/);
   assert.match(identity, /documentFront/);
   assert.match(identity, /selfie/);

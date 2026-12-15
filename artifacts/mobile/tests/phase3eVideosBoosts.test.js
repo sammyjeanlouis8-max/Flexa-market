@@ -32,11 +32,13 @@ test("videos discover fetches feed with sort/seed and filters live boosts", () =
   const api = read("lib/videosApi.ts");
   const screen = read("app/videos.tsx");
   assert.match(api, /\/videos\/feed/);
-  assert.match(api, /page|sort|seed|q|country/);
-  assert.match(api, /isLiveBoost|boostEndAt/);
-  assert.match(screen, /fetchVideoFeed/);
-  assert.match(screen, /videos_all|videos_trending|videos_new|videos_mine|useLanguage/);
-  assert.match(screen, /numColumns=\{2\}|numColumns:\s*2/);
+  assert.match(api, /q.set\("seed"/);
+  assert.match(api, /q.set\("sort"/);
+  assert.match(api, /now < Date.parse\(video.boostEndAt\)/);
+  assert.match(screen, /await fetchVideosFeed\(/);
+  assert.match(screen, /sort: tabToSort\(tab\)/);
+  assert.match(screen, /pagingEnabled/);
+  assert.match(screen, /snapToInterval=\{feedHeight\}/);
 });
 
 test("videos watch uses expo-av Video", () => {
@@ -52,7 +54,7 @@ test("my-boosts loads active campaigns and can cancel", () => {
   assert.match(api, /\/boost\/my-active/);
   assert.match(api, /\/boost\/\$\{boostId\}\/cancel|\/boost\/.*\/cancel/);
   assert.match(screen, /fetchMyActiveBoosts|cancelBoost/);
-  assert.match(screen, /expo-linear-gradient|LinearGradient/);
+  assert.match(screen, /await cancelBoost\(item.boostId, \{ token \}\)/);
   assert.match(screen, /boosts_impressions|impressions/);
   assert.match(screen, /my-listings|boosts_createHint|boost_payBlockedTitle|boost_payBlockedBody|useLanguage/);
   assert.equal(/\/boost\/initiate|boost\/video-only/.test(screen), false);

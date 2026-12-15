@@ -2,6 +2,8 @@ import { getApiBase } from "./api";
 import { resolveMediaUrl } from "./mediaUrl";
 
 export type PromoVideo = {
+  boostStartAt?: string | null;
+  boostEndAt?: string | null;
   id: number;
   listingId?: number;
   title?: string | null;
@@ -159,6 +161,8 @@ function normalizeVideo(raw: any): PromoVideo {
     ?? null;
   return {
     id,
+    boostStartAt: raw.boostStartAt ?? null,
+    boostEndAt: raw.boostEndAt ?? null,
     listingId: raw.listingId != null ? Number(raw.listingId) : id,
     title: raw.title ?? null,
     description: raw.description ?? null,
@@ -230,7 +234,13 @@ export async function fetchVideosFeed(
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || `Videos feed failed (${res.status})`);
-  const videos = (Array.isArray(data.videos) ? data.videos : []).map(normalizeVideo);
+  // Keep undated organic clips. Paid campaigns use a half-open time window.
+  const now = Date.now();
+  const videos = (Array.isArray(data.videos) ? data.videos : []).map(normalizeVideo)
+    .filter((video: PromoVideo) =>
+      (video.boostStartAt == null || Date.parse(video.boostStartAt) <= now) &&
+      (video.boostEndAt == null || now < Date.parse(video.boostEndAt))
+    );
   return {
     videos,
     hasMore: !!data.hasMore,

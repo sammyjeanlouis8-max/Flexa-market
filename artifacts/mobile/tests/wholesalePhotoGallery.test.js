@@ -13,6 +13,8 @@ test("wholesale product gallery swipes and selects every photo", () => {
   assert.match(src, /pagingEnabled/);
   assert.match(src, /wholesale-product-gallery/);
   assert.match(src, /showPhoto\(i\)/);
-  assert.match(src, /Photos/);
+  assert.match(src, /photos.map\(\(uri\)/);
+  assert.match(src, /galleryRef.current\?\.scrollTo/);
+  assert.match(src, /Math.min\(photoIndex \+ 1, slides.length\)/);
   assert.doesNotMatch(src, /product\.images\[0\]/);
 });

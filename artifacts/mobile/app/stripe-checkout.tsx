@@ -43,17 +43,21 @@ export default function StripeCheckoutScreen() {
   const router = useRouter();
   const {
     listingId: listingIdParam,
+    offerId: offerParam,
     quantity: quantityParam,
     canceled,
   } = useLocalSearchParams<{
     listingId?: string;
+    offerId?: string;
     quantity?: string;
     canceled?: string;
   }>();
   const listingId = Number(listingIdParam);
+  const offerId = offerParam === undefined ? undefined : Number(offerParam);
   const quantityRaw = quantityParam === undefined ? 1 : Number(quantityParam);
   const validQuantity =
-    Number.isSafeInteger(quantityRaw) && quantityRaw >= 1 && quantityRaw <= 30;
+    Number.isSafeInteger(quantityRaw) && quantityRaw >= 1 && quantityRaw <= 30 &&
+    (offerId === undefined || (Number.isSafeInteger(offerId) && offerId > 0 && quantityRaw === 1));
   const quantity = validQuantity ? quantityRaw : 0;
 
   const { token, user, isLoading: authLoading } = useAuth();
@@ -194,6 +198,7 @@ export default function StripeCheckoutScreen() {
       const quote = await fetchMarketCheckoutQuote(
         {
           listingId: listing.id,
+          offerId,
           quantity,
           deliveryMethod,
           shippingCity: debouncedCity.trim() || undefined,
@@ -230,6 +235,7 @@ export default function StripeCheckoutScreen() {
   }, [
     token,
     listing,
+    offerId,
     quantity,
     validQuantity,
     debouncedCity,
@@ -245,6 +251,7 @@ export default function StripeCheckoutScreen() {
   const quoteMatchesSelection = Boolean(
     confirmedQuote
     && listing
+    && confirmedQuote.offerId === offerId
     && confirmedQuote.listingId === listing.id
     && confirmedQuote.quantity === quantity
     && deliveryFee !== null
@@ -266,6 +273,7 @@ export default function StripeCheckoutScreen() {
 
   const shippingBody = () => ({
     listingId: listing!.id,
+    offerId,
     quantity,
     shippingName: name.trim(),
     shippingPhone: phone.trim(),
@@ -302,6 +310,7 @@ export default function StripeCheckoutScreen() {
       const latest = await fetchMarketCheckoutQuote(
         {
           listingId: listing.id,
+          offerId,
           quantity,
           deliveryMethod,
           shippingCity: city.trim() || undefined,
@@ -403,7 +412,9 @@ export default function StripeCheckoutScreen() {
   };
 
   const dominican = isDominicanListingCountry(listing?.country);
-  const unitPrice = Number(listing?.price ?? 0) || 0;
+  const unitPrice = offerId !== undefined
+    ? (confirmedQuote?.offerId === offerId ? confirmedQuote.originalUnitPrice : null)
+    : Number(listing?.price ?? 0) || 0;
   const listingCurrency = listing?.currency || "USD";
   const displayTotal = confirmedQuote
     ? formatCompactAmount(confirmedQuote.total, confirmedQuote.paymentCurrency)
@@ -444,12 +455,12 @@ export default function StripeCheckoutScreen() {
               {listing.title}
             </Text>
             <Text style={styles.summaryBreakdown} testID="stripe-checkout-qty">
-              {t("market_unitPrice") || "Unit"}: {formatCompactAmount(unitPrice, listingCurrency)}
+              {t("market_unitPrice") || "Unit"}: {unitPrice == null ? "…" : formatCompactAmount(unitPrice, listingCurrency)}
               {"\n"}
               {t("market_qty") || "Qty"}: {quantity}
               {"\n"}
               {t("market_subtotal") || "Subtotal"}:{" "}
-              {formatCompactAmount(unitPrice * quantity, listingCurrency)}
+              {unitPrice == null ? "…" : formatCompactAmount(unitPrice * quantity, listingCurrency)}
               {confirmedQuote
                 ? `\n${t("market_delivery") || "Delivery"}: ${formatCompactAmount(confirmedQuote.deliveryFee, confirmedQuote.paymentCurrency)}`
                 : deliveryStatus === "loading"

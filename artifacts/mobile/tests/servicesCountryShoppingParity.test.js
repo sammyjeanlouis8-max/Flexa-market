@@ -12,10 +12,10 @@ test("native Services hub inherits Marketplace shopping country", () => {
   const hub = read("app/services/index.tsx");
   assert.match(hub, /useMarketplace/);
   assert.match(hub, /shoppingCountry/);
-  assert.match(hub, /user\?\.country\?\.trim\(\)\s*\|\|\s*shoppingCountry/);
-  assert.equal(hub.includes('|| "HT"'), false);
-  assert.match(hub, /if\s*\(!country\)/);
-  assert.match(hub, /setRows\(\[\]\)/);
+  assert.match(hub, /resolveStaffBrowseCountry\(\{ user, marketCountry: shoppingCountry \}\)/);
+  assert.match(hub, /const country = browse.country/);
+  assert.doesNotMatch(hub, /\|\| "HT"/);
+  assert.match(hub, /mode === "local" && !country && !browse.allCountries[\s\S]*?setItems\(\[\]\)/);
 });
 
 test("native Services discover inherits Marketplace shopping country", () => {

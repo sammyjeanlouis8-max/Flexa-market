@@ -24,16 +24,17 @@ test("Details panel uses Pro Max compact gap/padding", () => {
   assert.match(pdp, /paddingTop:\s*6/);
 });
 
-test("horizontal spec carousel + service pills (no filler checkout card)", () => {
-  assert.match(pdp, /pdp-spec-carousel/);
-  assert.match(pdp, /pdp-service-advantages/);
-  assert.match(pdp, /servicePill/);
+test("compact detail rows and shipping and returns accordions", () => {
+  assert.match(pdp, /pdp-info-rows/);
+  assert.match(pdp, /setOpenShip.*pdp-shipping-accordion/);
+  assert.match(pdp, /setOpenReturns.*pdp-returns-accordion/);
   assert.doesNotMatch(pdp, /Details confirmed at checkout/);
   assert.doesNotMatch(pdp, /free shipping|customs duties|before christmas/i);
 });
 
 test("dense seller strip + unchanged purchase bar CTAs", () => {
-  assert.match(pdp, /sellerStrip/);
+  assert.match(pdp, /pdp-view-seller/);
+  assert.match(pdp, /pdp-seller-message/);
   assert.match(pdp, /pdp-seller-card/);
   assert.match(pdp, /pdp-purchase-bar/);
   assert.match(pdp, /pdp-add-to-cart/);

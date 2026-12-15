@@ -56,7 +56,10 @@ test("plugin is registered last and iOS orientation is unchanged", () => {
 test("release optimization uses supported Android-only Expo configuration", () => {
   const plugin = app.plugins.find((entry) => Array.isArray(entry) && entry[0] === "expo-build-properties");
   assert.ok(plugin);
-  assert.deepEqual(plugin[1], {
+  const { extraProguardRules, ...android } = plugin[1].android;
+  assert.match(extraProguardRules, /-keep class com\.stripe\.android\.pushProvisioning/);
+  assert.match(extraProguardRules, /-keep class com\.reactnativestripesdk\.pushprovisioning/);
+  assert.deepEqual({ ...plugin[1], android }, {
     android: {
       compileSdkVersion: 36,
       targetSdkVersion: 36,

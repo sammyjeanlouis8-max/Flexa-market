@@ -9,6 +9,7 @@ import { getApiBase } from "./api";
 
 export type StripeCheckoutBody = {
   listingId: number;
+  offerId?: number;
   quantity?: number;
   shippingName: string;
   shippingPhone: string;
@@ -28,6 +29,7 @@ export type StripeCheckoutBody = {
 
 export type MarketCheckoutQuote = {
   listingId: number;
+  offerId?: number;
   quantity: number;
   originalCurrency: string;
   originalUnitPrice: number;
@@ -74,6 +76,7 @@ export async function createStripeCheckoutSession(
     },
     body: JSON.stringify({
       listingId: body.listingId,
+      offerId: body.offerId,
       quantity: body.quantity ?? 1,
       shippingName: body.shippingName,
       shippingPhone: body.shippingPhone,
@@ -132,6 +135,7 @@ export async function createMarketPaymentIntent(
     },
     body: JSON.stringify({
       listingId: body.listingId,
+      offerId: body.offerId,
       quantity: body.quantity ?? 1,
       shippingName: body.shippingName,
       shippingPhone: body.shippingPhone,
@@ -174,6 +178,7 @@ export async function createMarketPaymentIntent(
 export async function fetchMarketCheckoutQuote(
   body: {
     listingId: number;
+    offerId?: number;
     quantity?: number;
     deliveryMethod?: string;
     shippingCity?: string;
@@ -192,6 +197,7 @@ export async function fetchMarketCheckoutQuote(
     },
     body: JSON.stringify({
       listingId: body.listingId,
+      offerId: body.offerId,
       quantity: body.quantity ?? 1,
       deliveryMethod: body.deliveryMethod,
       shippingCity: body.shippingCity,
@@ -208,8 +214,12 @@ export async function fetchMarketCheckoutQuote(
     err.code = data.code || data.error;
     throw err;
   }
+  if (body.offerId !== undefined && data.offerId !== body.offerId) {
+    throw new Error("This offer could not be confirmed. Please return to Offers.");
+  }
   return {
     listingId: Number(data.listingId),
+    offerId: data.offerId ?? undefined,
     quantity: Number(data.quantity),
     originalCurrency: String(data.originalCurrency || "USD"),
     originalUnitPrice: Number(data.originalUnitPrice) || 0,

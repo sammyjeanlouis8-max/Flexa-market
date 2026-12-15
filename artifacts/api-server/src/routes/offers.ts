@@ -40,6 +40,7 @@ async function formatOffer(offer: typeof offersTable.$inferSelect) {
     listingTitle: listing?.title ?? "",
     listingImage: listing?.images?.[0] ?? null,
     listingPrice: listing?.price ?? null,
+    listingCurrency: listing?.currency ?? "USD",
     buyerId: offer.buyerId,
     buyerName: buyer?.name ?? "",
     buyerAvatar: buyer?.avatar ?? null,

@@ -1,0 +1,43 @@
+import React from "react";
+import { useRouter } from "expo-router";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useLanguage } from "@/context/LanguageContext";
+
+const documents = [
+  ["/legal/terms", "sub_terms"],
+  ["/legal/privacy", "sub_privacy"],
+  ["/legal/eula", "sub_license"],
+] as const;
+
+export function SubscriptionDisclosure({ onNavigate }: { onNavigate?: () => void }) {
+  const { t } = useLanguage();
+  const router = useRouter();
+  return (
+    <View style={styles.section}>
+      <Text style={styles.note}>{t("sub_renewal")}</Text>
+      <View style={styles.links}>
+        {documents.map(([href, label]) => (
+          <Pressable
+            key={href}
+            accessibilityRole="link"
+            style={styles.link}
+            onPress={() => {
+              onNavigate?.();
+              router.push(href);
+            }}
+          >
+            <Text style={styles.text}>{t(label)}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  section: { marginTop: 12 },
+  note: { color: "#334155", fontSize: 14, lineHeight: 20 },
+  links: { flexDirection: "row", flexWrap: "wrap", columnGap: 16 },
+  link: { minHeight: 44, justifyContent: "center" },
+  text: { color: "#146C43", fontWeight: "600", textDecorationLine: "underline" },
+});

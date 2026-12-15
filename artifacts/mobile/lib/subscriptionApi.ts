@@ -114,7 +114,7 @@ export async function pollNativePurchaseStatus(
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || `Purchase status failed (${res.status})`);
   return {
-    active: !!data.active,
+    active: data.active === true,
     plan: data.plan ?? null,
     pending: !!data.pending,
   };
@@ -126,18 +126,31 @@ export async function waitForNativePurchaseSync(
 ): Promise<"synced" | "timeout"> {
   const attempts = opts.attempts ?? 30;
   const intervalMs = opts.intervalMs ?? 2000;
-  for (let i = 0; i < attempts; i++) {
-    try {
-      const s = await pollNativePurchaseStatus({
-        token: opts.token,
-        plan: opts.plan,
-        signal: opts.signal,
-      });
-      if (s.active) return "synced";
-    } catch {
-      /* keep pending — network failure is not a failed payment */
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (opts.signal?.aborted) return "timeout";
+  opts.signal?.addEventListener("abort", cancel);
+  // Bound the whole confirmation window even if a status request stalls.
+  const deadline = setTimeout(cancel, 60_000);
+  try {
+    for (let i = 0; i < attempts && !controller.signal.aborted; i++) {
+      try {
+        const s = await pollNativePurchaseStatus({
+          token: opts.token,
+          plan: opts.plan,
+          signal: controller.signal,
+        });
+        if (s.active && (!opts.plan || s.plan === opts.plan)) return "synced";
+      } catch {
+        // A network error does not mean the store payment failed.
+      }
+      if (i + 1 < attempts && !controller.signal.aborted) {
+        await new Promise((resolve) => setTimeout(resolve, intervalMs));
+      }
     }
-    await new Promise((r) => setTimeout(r, intervalMs));
+    return "timeout";
+  } finally {
+    clearTimeout(deadline);
+    opts.signal?.removeEventListener("abort", cancel);
   }
-  return "timeout";
 }

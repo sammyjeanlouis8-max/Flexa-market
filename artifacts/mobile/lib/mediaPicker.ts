@@ -2,7 +2,7 @@
  * Native photo/video pick helpers — library + optional camera.
  * Prefer system pickers; request only the permission needed for the chosen path.
  */
-import { Alert } from "react-native";
+import { Alert, Platform } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 
 export type PickedAsset = ImagePicker.ImagePickerAsset;
@@ -14,10 +14,12 @@ async function fromLibrary(opts: {
   quality?: number;
   allowsEditing?: boolean;
 }): Promise<PickedAsset[]> {
-  const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!perm.granted) {
-    Alert.alert("Permission needed", "Allow photo library access to continue.");
-    return [];
+  if (Platform.OS === "ios" && opts.mediaTypes?.includes("videos")) {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert("Permission needed", "Allow photo library access to continue.");
+      return [];
+    }
   }
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: opts.mediaTypes ?? ["images"],

@@ -36,7 +36,7 @@
         "NSSupportsLiveActivitiesFrequentUpdates": true,
         "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "Flexa Market uses your camera to take photos and videos of marketplace listings, Restaurant menus, Beauty portfolios, Auto Parts, and Services so buyers can see your products clearly before purchasing.",
-        "NSPhotoLibraryUsageDescription": "Flexa Market uses your photo library so you can choose existing photos for marketplace listings, Restaurant menus, Beauty portfolios, Auto Parts, and Services.",
+        "NSPhotoLibraryUsageDescription": "Choose photos and videos with the system photo picker for listings, Restaurant menus, Beauty portfolios, your profile, chat, or verification. Flexa Market may need library access to import a selected original video.",
         "NSPhotoLibraryAddUsageDescription": "Flexa Market saves photos to your library after you take them for listings, Restaurant, Beauty, and Services.",
         "NSLocationWhenInUseUsageDescription": "Flexa Market uses your location to show you nearby listings and to automatically set the location for items you are selling, helping local buyers find your products.",
         "NSMicrophoneUsageDescription": "Flexa Market uses your microphone to record voice messages in chat and short video clips of items you want to sell.",
@@ -72,6 +72,7 @@
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
       ],
       "blockedPermissions": [
+        "android.permission.MANAGE_EXTERNAL_STORAGE",
         "android.permission.READ_MEDIA_IMAGES",
         "android.permission.READ_MEDIA_VIDEO",
         "android.permission.READ_EXTERNAL_STORAGE",

@@ -1,0 +1,95 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const ts = require("typescript");
+const read = (file) => fs.readFileSync(path.resolve(__dirname, "..", file), "utf8");
+
+// Run the real TypeScript adapters with isolated device and store dependencies.
+function adapter(file, deps = {}, fetch = () => assert.fail("Unexpected request")) {
+  const exports = {};
+  const { outputText } = ts.transpileModule(read(file), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  const load = (id) => {
+    assert.ok(Object.hasOwn(deps, id), id);
+    return deps[id];
+  };
+  const env = { EXPO_PUBLIC_REVENUECAT_API_KEY: "test" };
+  new Function("exports", "require", "fetch", "process", outputText)(exports, load, fetch, { env });
+  return exports;
+}
+
+test("store products accept only known plan IDs and nonempty localized prices", async () => {
+  const plans = adapter("lib/sellerPlanIds.ts");
+  let identifiers;
+  const sdk = {
+    configure() {},
+    async getOfferings() {
+      const availablePackages = identifiers.map(([identifier, priceString]) => ({
+        product: { identifier, priceString },
+      }));
+      return { current: { availablePackages } };
+    },
+  };
+  const rc = adapter("lib/revenueCat.ts", {
+    "./sellerPlanIds": plans,
+    "react-native": { Platform: { OS: "android" } },
+    "react-native-purchases": sdk,
+  });
+  for (const [plan, ids] of Object.entries(plans.NATIVE_PLAN_STORE_PRODUCTS)) {
+    for (const id of [ids.ios, ids.androidProductId, ids.androidProductId + ":monthly"]) {
+      identifiers = [[id, "7,99 €"]];
+      const result = await rc.loadStoreProducts(42);
+      assert.equal(result.products[plan].priceString, "7,99 €");
+      assert.equal(result.packages[plan].product.identifier, id);
+    }
+    identifiers = [[ids.androidProductId + ":yearly", "$99"], [ids.ios, " "], ["constructor", "$1"]];
+    assert.deepEqual(await rc.loadStoreProducts(42), { products: {}, packages: {} });
+  }
+});
+
+test("confirmation requires the requested active plan and handles failed polls", async () => {
+  const responses = [null, { active: true, plan: "native_business" },
+    { active: "false", plan: "native_basic" }, { active: true, plan: "native_basic" }];
+  const api = adapter("lib/subscriptionApi.ts", { "./api": { getApiBase: () => "https://example.invalid" } },
+    async () => {
+      const data = responses.shift();
+      if (!data) throw new Error("offline");
+      return Response.json(data);
+    });
+  const opts = { token: "test", plan: "native_basic", intervalMs: 1 };
+  assert.equal(await api.waitForNativePurchaseSync({ ...opts, attempts: 3 }), "timeout");
+  assert.equal(await api.waitForNativePurchaseSync({ ...opts, attempts: 1 }), "synced");
+  assert.match(read("app/sell.tsx"), /if \(sync === "timeout"\)[\s\S]*?return;\s*}\s*setPaywall\(false\)/);
+});
+
+test("Android picker and iOS image selection work without broad library permission", async () => {
+  for (const OS of ["android", "ios"]) {
+    let requests = 0;
+    const picker = adapter("lib/mediaPicker.ts", {
+      "react-native": { Platform: { OS } },
+      "expo-image-picker": {
+        requestMediaLibraryPermissionsAsync: async () => { requests++; return { granted: true }; },
+        launchImageLibraryAsync: async () => ({ assets: [{ uri: "file:///selected" }] }),
+      },
+    });
+    assert.equal((await picker.pickFromLibrary({ mediaTypes: ["images"] })).length, 1);
+    assert.equal(requests, 0);
+    await picker.pickVideosFromLibrary();
+    assert.equal(requests, OS === "ios" ? 1 : 0);
+  }
+});
+
+test("both subscription surfaces show terms and only store-supplied prices", () => {
+  for (const file of ["app/subscription.tsx", "components/seller/SellerPaywall.tsx"]) {
+    assert.match(read(file), /<SubscriptionDisclosure/);
+    assert.doesNotMatch(read(file), /\$\{(?:plan|meta)\.targetUsd\}/);
+  }
+  const strings = adapter("i18n/nativeScreens.ts").NATIVE_SCREEN_I18N;
+  for (const locale of ["ht", "en", "es", "fr"]) {
+    for (const key of ["sub_renewal", "sub_privacy", "sub_terms", "sub_license"]) {
+      assert.ok(strings[locale][key]?.trim());
+    }
+  }
+});

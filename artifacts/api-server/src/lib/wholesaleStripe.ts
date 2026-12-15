@@ -76,7 +76,7 @@ export async function createWholesalePaymentIntent(input: {
 
   try {
     const stripe = await getStripeClient();
-    const piParams: Record<string, unknown> = {
+    const piParams: Parameters<typeof stripe.paymentIntents.create>[0] = {
       amount: input.amountMinor,
       currency: input.currency.toLowerCase(),
       metadata: {
@@ -98,7 +98,7 @@ export async function createWholesalePaymentIntent(input: {
     }
 
     const pi = await stripe.paymentIntents.create(
-      piParams as Parameters<typeof stripe.paymentIntents.create>[0],
+      piParams,
       input.idempotencyKey
         ? { idempotencyKey: `wholesale-pay-${input.idempotencyKey}` }
         : undefined,

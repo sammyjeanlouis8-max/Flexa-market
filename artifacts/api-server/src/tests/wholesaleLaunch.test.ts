@@ -55,6 +55,16 @@ describe("GET /api/wholesale/launch", () => {
     });
   });
 
+  it("keeps a private bridge URL out of launch metadata", async () => {
+    delete process.env.FLEXA_WHOLESALE_PUBLIC_URL;
+    process.env.FLEXA_WHOLESALE_BASE_URL = "https://bridge.example.org";
+    await withServer(async (baseUrl) => {
+      const res = await fetch(`${baseUrl}/api/wholesale/launch?lang=ht`);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ configured: false, url: null, native: true, lang: "ht" });
+    });
+  });
+
   it("prefers FLEXA_WHOLESALE_PUBLIC_URL and strips trailing slash", async () => {
     process.env.FLEXA_WHOLESALE_PUBLIC_URL = "https://wholesale.example.com/";
     process.env.FLEXA_WHOLESALE_BASE_URL = "https://ignored.example.com";

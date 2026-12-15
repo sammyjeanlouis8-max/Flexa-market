@@ -78,6 +78,21 @@ jobs:
           fi
           exit "$missing"
 
+      - name: Check Market deployment target before dry run or deployment
+        env:
+          DO_API_TOKEN: ${{ secrets.DO_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$DO_APP_ID" =~ ^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$ ]] || exit 1
+          curl -fsS --max-time 30 "https://api.digitalocean.com/v2/apps/$DO_APP_ID" \
+            -H "Authorization: Bearer $DO_API_TOKEN" | jq -e --arg id "$DO_APP_ID" --arg repo "$GITHUB_REPOSITORY" '
+              .app as $a |
+              [$a.spec | (.services[], .static_sites[]?, .workers[]?, .jobs[]?, .functions[]?)] as $parts |
+              ($a.id == $id) and
+              (any($a.spec.services[]; ((.github.repo // "") | ascii_downcase) == ($repo | ascii_downcase) and .github.branch == "main")) and
+              (all($parts[]; (([.name, .github.repo, .source_dir, .dockerfile_path] | join(" ")) | test("wholesale"; "i") | not)))
+            ' >/dev/null || { echo "::error::Unverified Market target or separate Wholesale component. Review App Spec."; exit 1; }
+
       - name: Dry-run — validate DO token against existing app (no deploy)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
         env:

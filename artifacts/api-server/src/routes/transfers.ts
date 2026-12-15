@@ -3,6 +3,7 @@ import { db, walletTransfersTable, transferMonthlyUsageTable, agentApplicationsT
 import { eq, and, desc, like, or, sql } from "drizzle-orm";
 import { requireAuth, requireAdmin, requireCardNotBlocked } from "../middlewares/auth";
 import { logger } from "../lib/logger";
+import { wholesaleBridgeReady } from "../lib/wholesaleBridgeReady";
 import { signedBridgePost } from "../lib/bridge";
 import { centsToUsd, transferFeeCents, usdToCents } from "../lib/money";
 
@@ -229,6 +230,10 @@ router.post("/wallet/p2p", requireAuth, requireCardNotBlocked, async (req, res):
 // ── Flexa Market → Flexa Wholesale transfers ─────────────────────────────────
 
 router.post("/wallet/cross-app/search", requireAuth, async (req, res): Promise<void> => {
+  if (!wholesaleBridgeReady(process.env)) {
+    res.status(503).json({ code: "WHOLESALE_BRIDGE_UNAVAILABLE", error: "Wholesale transfers are unavailable" });
+    return;
+  }
   const query = String(req.body?.query ?? "").trim();
   if (query.length < 2 || query.length > 100) {
     res.status(400).json({ error: "Query must contain 2 to 100 characters" });
@@ -248,6 +253,10 @@ router.post("/wallet/cross-app/search", requireAuth, async (req, res): Promise<v
 });
 
 router.post("/wallet/cross-app/preview", requireAuth, async (req, res): Promise<void> => {
+  if (!wholesaleBridgeReady(process.env)) {
+    res.status(503).json({ code: "WHOLESALE_BRIDGE_UNAVAILABLE", error: "Wholesale transfers are unavailable" });
+    return;
+  }
   const userId = req.userId!;
   const amountCents = usdToCents(req.body?.amountUsd);
   if (!req.body?.destinationUserId || !amountCents) {
@@ -290,6 +299,10 @@ router.post("/wallet/cross-app/preview", requireAuth, async (req, res): Promise<
 });
 
 router.post("/wallet/cross-app", requireAuth, requireCardNotBlocked, async (req, res): Promise<void> => {
+  if (!wholesaleBridgeReady(process.env)) {
+    res.status(503).json({ code: "WHOLESALE_BRIDGE_UNAVAILABLE", error: "Wholesale transfers are unavailable" });
+    return;
+  }
   const userId = req.userId!;
   const idempotencyKey = String(req.body?.idempotencyKey ?? "");
   const destinationUserId = String(req.body?.destinationUserId ?? "");

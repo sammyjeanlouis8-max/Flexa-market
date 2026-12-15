@@ -372,7 +372,7 @@ async function loadShowStockBySellerIds(sellerIds: number[]): Promise<Map<number
 
 /** Keep public launch metadata for menu / hub. */
 router.get("/wholesale/launch", (req, res): void => {
-  const raw = process.env.FLEXA_WHOLESALE_PUBLIC_URL || process.env.FLEXA_WHOLESALE_BASE_URL || "";
+  const raw = process.env.FLEXA_WHOLESALE_PUBLIC_URL || "";
   const base = raw.trim().replace(/\/$/, "") || null;
   const langRaw = String(req.query.lang ?? "").trim().toLowerCase();
   const lang = /^[a-z]{2}(-[a-z0-9]+)?$/.test(langRaw) ? langRaw.split("-")[0] : null;

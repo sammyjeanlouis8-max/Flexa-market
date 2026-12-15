@@ -24,6 +24,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchCategories } from "@/lib/api";
 import { citiesForCountry } from "@/lib/countries";
+import { useLanguage } from "@/context/LanguageContext";
 import { SellerPaywall } from "@/components/seller/SellerPaywall";
 import { createListing, SellerApiError, type CreateListingInput } from "@/lib/sellerListingsApi";
 import {
@@ -46,6 +47,7 @@ type DraftBlob = ListingEditorValues & { savedAt?: string };
 
 export default function SellScreen() {
   const router = useRouter();
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const { categorySlug } = useLocalSearchParams<{ categorySlug?: string }>();
   const { token, user, isLoading: authLoading } = useAuth();
@@ -243,6 +245,10 @@ export default function SellScreen() {
         // Keep draft — do not clear on paywall.
         void persistDraft();
         setPaywallLimit(e.listingLimit ?? 3);
+        setCanPurchase(false);
+        setBlockingProvider(null);
+        setProducts({});
+        setPackages({});
         setPaywall(true);
         if (token && user?.id) {
           void (async () => {
@@ -257,7 +263,7 @@ export default function SellScreen() {
                 setPackages(store.packages);
               }
             } catch {
-              /* paywall still usable with target prices */
+              // Leave purchases disabled until the store returns a current offer.
             }
           })();
         }
@@ -348,7 +354,13 @@ export default function SellScreen() {
               const result = await purchaseNativePlan(user.id, planId, packages);
               if (result === "cancelled") return;
               setPayPending(true);
-              await waitForNativePurchaseSync({ token, plan: planId });
+              const sync = await waitForNativePurchaseSync({ token, plan: planId });
+              if (sync === "timeout") {
+                setCanPurchase(false);
+                setPaywall(false);
+                Alert.alert(t("sellerPaywall_pendingTitle"), t("sellerPaywall_pendingTimeout"));
+                return;
+              }
               setPaywall(false);
               Alert.alert("Plan updated", "Your draft is still here. Tap Publish again.");
             } catch (err) {

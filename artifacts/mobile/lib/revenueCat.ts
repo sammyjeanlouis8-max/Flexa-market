@@ -120,8 +120,11 @@ const PRODUCT_TO_PLAN: Record<string, StoreProductInfo["planId"]> = {
   [NATIVE_PLAN_STORE_PRODUCTS.native_business.ios]: "native_business",
   [NATIVE_PLAN_STORE_PRODUCTS.native_professional.ios]: "native_professional",
   [NATIVE_PLAN_STORE_PRODUCTS.native_basic.androidProductId]: "native_basic",
+  [`${NATIVE_PLAN_STORE_PRODUCTS.native_basic.androidProductId}:${NATIVE_PLAN_STORE_PRODUCTS.native_basic.androidBasePlanId}`]: "native_basic",
   [NATIVE_PLAN_STORE_PRODUCTS.native_business.androidProductId]: "native_business",
+  [`${NATIVE_PLAN_STORE_PRODUCTS.native_business.androidProductId}:${NATIVE_PLAN_STORE_PRODUCTS.native_business.androidBasePlanId}`]: "native_business",
   [NATIVE_PLAN_STORE_PRODUCTS.native_professional.androidProductId]: "native_professional",
+  [`${NATIVE_PLAN_STORE_PRODUCTS.native_professional.androidProductId}:${NATIVE_PLAN_STORE_PRODUCTS.native_professional.androidBasePlanId}`]: "native_professional",
   // Also accept non-mobile bundle variants
   "com.flexamarket.subscription.basic.monthly": "native_basic",
   "com.flexamarket.subscription.business.monthly": "native_business",
@@ -139,7 +142,7 @@ export async function loadStoreProducts(userId: number): Promise<{
   for (const pkg of offerings.current?.availablePackages ?? []) {
     const id = pkg.product.identifier;
     const planId = PRODUCT_TO_PLAN[id];
-    if (!planId) continue;
+    if (!Object.hasOwn(PRODUCT_TO_PLAN, id) || !planId || !pkg.product.priceString?.trim()) continue;
     packages[planId] = pkg;
     products[planId] = {
       planId,

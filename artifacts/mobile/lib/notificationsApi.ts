@@ -153,12 +153,17 @@ export function notificationNativeHref(n: AppNotification): string {
       return n.referenceId ? `/chat/${n.referenceId}` : "/inbox";
     case "follow":
       return n.actorId ? `/shop/${n.actorId}` : "/notifications";
-    case "like":
-    case "comment":
-    case "comment_like":
+    case "support_ticket":
+    case "support_reply":
+      return n.referenceId && n.referenceId > 0 ? `/support/${n.referenceId}` : "/support";
     case "offer_received":
     case "offer_accepted":
     case "offer_rejected":
+    case "offer_counter":
+      return "/offers";
+    case "like":
+    case "comment":
+    case "comment_like":
     case "listing_approved":
     case "listing_rejected":
     case "moderation_approved":

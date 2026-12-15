@@ -4,7 +4,8 @@
  */
 import { Feather } from "@expo/vector-icons";
 import React, { useMemo } from "react";
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { SubscriptionDisclosure } from "./SubscriptionDisclosure";
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -54,7 +55,7 @@ export function SellerPaywall({
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.backdrop}>
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+        <ScrollView style={styles.sheet} contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}>
           <View style={styles.handle} />
           <Text style={styles.title}>
             {reason === "seller_module"
@@ -90,6 +91,7 @@ export function SellerPaywall({
             </View>
           ) : null}
 
+          <SubscriptionDisclosure onNavigate={onClose} />
           {eligible.map((id) => {
             const meta = NATIVE_CATALOG.find((p) => p.id === id)!;
             const store = products[id];
@@ -103,7 +105,8 @@ export function SellerPaywall({
                 onPress={() => onSelect(id)}
               >
                 <Text style={styles.ctaTitle}>
-                  {t(meta.nameKey) || meta.id} · {store?.priceString || `$${meta.targetUsd}/mo`}
+                  {t(meta.nameKey) || meta.id}
+                  {store ? ` · ${store.priceString}/${t("sub_mo")}` : ""}
                 </Text>
                 <Text style={styles.ctaSub}>
                   {meta.modules
@@ -131,7 +134,7 @@ export function SellerPaywall({
               <Text style={styles.linkText}>{t("sellerPaywall_seeAll") || "See all plans"}</Text>
             </Pressable>
           ) : null}
-        </View>
+        </ScrollView>
       </View>
     </Modal>
   );
@@ -140,6 +143,8 @@ export function SellerPaywall({
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.45)", justifyContent: "flex-end" },
   sheet: {
+    maxHeight: "90%",
+    flexGrow: 0,
     backgroundColor: "#fff",
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,

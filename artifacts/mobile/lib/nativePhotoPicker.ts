@@ -29,7 +29,7 @@ export type NativePhotoPickerCopy = {
 
 const DEFAULT_COPY: NativePhotoPickerCopy = {
   title: "Add photo",
-  gallery: "Choose Photo",
+  gallery: "Choose from Photos",
   camera: "Take Photo",
   cancel: "Cancel",
   permPhotos: "Allow photo access to continue. You can also take a photo with the camera.",

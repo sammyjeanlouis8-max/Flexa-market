@@ -18,6 +18,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SubscriptionDisclosure } from "@/components/seller/SubscriptionDisclosure";
 import { AppHeader } from "@/components/shell/AppHeader";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -77,6 +78,8 @@ export default function SubscriptionScreen() {
         }
         setError(null);
       } catch (e) {
+        setProducts({});
+        setPackages({});
         setError(e instanceof Error ? e.message : t("sub_loadError") || "Could not load plans");
       } finally {
         setLoading(false);
@@ -130,7 +133,7 @@ export default function SubscriptionScreen() {
         Alert.alert(
           t("sellerPaywall_pendingTitle") || "Confirming",
           t("sellerPaywall_pendingTimeout") ||
-            "The store confirmed your purchase. Flexa is still syncing — you will not be charged again. Pull to refresh shortly.",
+            "The store confirmed your purchase. Activation is pending. Check your plan before trying again.",
         );
       }
       await load("refresh");
@@ -240,6 +243,7 @@ export default function SubscriptionScreen() {
               </View>
             )}
 
+            <SubscriptionDisclosure />
             {NATIVE_CATALOG.map((plan) => {
               const active = currentId === plan.id || (plan.id === "free" && currentId === "free");
               const paidId = plan.id === "free" ? null : (plan.id as NativePaidPlanId);
@@ -249,7 +253,7 @@ export default function SubscriptionScreen() {
                   ? t("sub_free") || "Free"
                   : store?.priceString
                     ? `${store.priceString}/${t("sub_mo") || "mo"}`
-                    : `~$${plan.targetUsd}/${t("sub_mo") || "mo"}`;
+                    : t("sellerPaywall_unavailableTitle");
               return (
                 <View
                   key={plan.id}

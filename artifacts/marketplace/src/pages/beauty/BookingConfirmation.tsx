@@ -103,7 +103,7 @@ function Body({ id }: { id: number }) {
     setPaying(true);
     setPayError(null);
     try {
-      const paid = await payBeautyAppointment(appt.id, { mode: "full" });
+      const paid = await payBeautyAppointment(appt.id, { mode: appt.paymentMode === "deposit" ? "deposit" : "full" });
       const secret = (paid.payment as { clientSecret?: string | null } | undefined)?.clientSecret ?? null;
       if (!secret) {
         setPayError(t("beauty.paymentUnavailable", { defaultValue: "Payment unavailable right now." }));

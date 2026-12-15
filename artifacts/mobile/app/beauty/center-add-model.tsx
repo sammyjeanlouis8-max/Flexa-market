@@ -32,7 +32,6 @@ import {
 import {
   createBeautyService,
   fetchMyBeautyBusiness,
-  updateBeautyService,
   type BeautyService,
 } from "@/lib/beautyApi";
 import { CurrencyPriceField } from "@/components/CurrencySelector";
@@ -198,14 +197,17 @@ export default function BeautyCenterAddModelScreen() {
             durationMinutes: v.durationMinutes || effectiveDuration,
           })),
       };
-      if (baseServiceId) {
-        await updateBeautyService(businessId, baseServiceId, payload, { token });
-      } else {
-        await createBeautyService(businessId, payload, { token });
-      }
+      const saved = await createBeautyService(businessId, payload, { token });
+      const state = saved.status !== "active" ? 0 : saved.reviewStatus === "approved" ? 1 : 2;
+      const labels: Record<string, string[]> = {
+        ht: ["Modèl la anrejistre men li pa aktif", "Modèl la apwouve", "Modèl la an revizyon"],
+        fr: ["Modèle enregistré mais inactif", "Modèle approuvé", "Modèle en cours de vérification"],
+        es: ["Modelo guardado pero inactivo", "Modelo aprobado", "Modelo en revisión"],
+        en: ["Model saved but inactive", "Model approved", "Model under review"],
+      };
       Alert.alert(
-        t("beauty_modelPublished") || "Model published",
-        t("beauty_modelPublishedBody") || "Your model is now on your service menu.",
+        (labels[lang] ?? labels.en)[state],
+        saved.name,
         [
           {
             text: "OK",
@@ -270,7 +272,8 @@ export default function BeautyCenterAddModelScreen() {
             {existingServices.length > 0 ? (
               <>
                 <Text style={styles.label}>
-                  {t("beauty_linkExistingService") || "Link existing service (optional)"}
+                  {({ ht: "Kopye detay yon sèvis san modifye l", fr: "Copier les détails sans modifier le service",
+                    es: "Copiar sin modificar el servicio", en: "Copy details without changing the service" } as Record<string,string>)[lang] ?? "Copy service details"}
                 </Text>
                 <View style={styles.chipWrap}>
                   <Pressable

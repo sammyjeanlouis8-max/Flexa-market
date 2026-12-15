@@ -22,7 +22,8 @@ export async function createBeautyPaymentIntent(input: {
     .where(eq(beautyAppointmentsTable.id, input.appointmentId))
     .limit(1);
 
-  if (existingAppt?.paymentStatus === "paid" || existingAppt?.paymentStatus === "deposit_paid") {
+  if (!existingAppt) return { clientSecret: null, paymentIntentId: null };
+  if (!["unpaid", "failed"].includes(existingAppt.paymentStatus)) {
     return {
       clientSecret: null,
       paymentIntentId: existingAppt.stripePaymentIntentId,
@@ -44,16 +45,12 @@ export async function createBeautyPaymentIntent(input: {
         ) {
           return { clientSecret: existing.client_secret, paymentIntentId: existing.id };
         }
+        // Never replace an intent whose outcome is still unknown.
+        return { clientSecret: null, paymentIntentId: existing.id };
       } catch (retrieveErr) {
-        logger.warn({ err: retrieveErr, appointmentId: input.appointmentId }, "Beauty PI retrieve failed; creating new");
+        logger.warn({ err: retrieveErr, appointmentId: input.appointmentId }, "Beauty PI status unavailable");
+        return { clientSecret: null, paymentIntentId: existingAppt.stripePaymentIntentId };
       }
-    }
-
-    if (!existingAppt || !["paid", "deposit_paid", "pay_at_location"].includes(String(existingAppt.paymentStatus))) {
-      await db.update(beautyAppointmentsTable).set({
-        paymentStatus: "unpaid",
-        updatedAt: new Date(),
-      }).where(eq(beautyAppointmentsTable.id, input.appointmentId));
     }
 
     const pi = await stripe.paymentIntents.create(
@@ -69,9 +66,7 @@ export async function createBeautyPaymentIntent(input: {
         },
         automatic_payment_methods: { enabled: true },
       },
-      input.idempotencyKey
-        ? { idempotencyKey: `beauty-appt-${input.idempotencyKey}-${input.mode}` }
-        : undefined,
+      { idempotencyKey: `beauty-appt-${input.appointmentId}-${input.mode}-${input.amountMinor}` },
     );
     await db.update(beautyAppointmentsTable).set({
       stripePaymentIntentId: pi.id,
@@ -92,7 +87,7 @@ export async function retrieveBeautyPaymentClientSecret(
   try {
     const stripe = await getStripeClient();
     const pi = await stripe.paymentIntents.retrieve(paymentIntentId);
-    if (["succeeded", "canceled"].includes(pi.status)) return null;
+    if (!["requires_payment_method", "requires_confirmation", "requires_action"].includes(pi.status)) return null;
     return pi.client_secret;
   } catch (err) {
     logger.warn({ err, paymentIntentId }, "Beauty PI client_secret retrieve failed");
@@ -117,6 +112,10 @@ export async function markBeautyAppointmentPaidFromStripe(
       .limit(1);
     if (!appt) return;
     if (["paid", "deposit_paid", "refunded", "partial_refund"].includes(appt.paymentStatus)) return;
+    if (appt.currency.toLowerCase() !== _currency.toLowerCase()) {
+      logger.error({ appointmentId: appt.id }, "Beauty Stripe currency mismatch");
+      return;
+    }
 
     const expectedDeposit = appt.depositMinorSnapshot || 0;
     const expectedFull = appt.totalMinor;
@@ -183,7 +182,8 @@ export async function markBeautyAppointmentPaymentFailed(piId: string): Promise<
   await db.update(beautyAppointmentsTable).set({
     paymentStatus: "failed",
     updatedAt: new Date(),
-  }).where(eq(beautyAppointmentsTable.id, appt.id));
+  }).where(and(eq(beautyAppointmentsTable.id, appt.id),
+      inArray(beautyAppointmentsTable.paymentStatus, ["unpaid", "processing", "failed"])));
 }
 
 /**
@@ -238,12 +238,14 @@ export async function reconcileBeautyAppointmentPayment(
     await db.update(beautyAppointmentsTable).set({
       paymentStatus: "canceled",
       updatedAt: new Date(),
-    }).where(eq(beautyAppointmentsTable.id, appt.id));
+    }).where(and(eq(beautyAppointmentsTable.id, appt.id),
+      inArray(beautyAppointmentsTable.paymentStatus, ["unpaid", "processing", "failed"])));
   } else if (pi.status === "processing") {
     await db.update(beautyAppointmentsTable).set({
       paymentStatus: "processing",
       updatedAt: new Date(),
-    }).where(eq(beautyAppointmentsTable.id, appt.id));
+    }).where(and(eq(beautyAppointmentsTable.id, appt.id),
+      inArray(beautyAppointmentsTable.paymentStatus, ["unpaid", "processing", "failed"])));
   }
 
   const [fresh] = await db.select().from(beautyAppointmentsTable)

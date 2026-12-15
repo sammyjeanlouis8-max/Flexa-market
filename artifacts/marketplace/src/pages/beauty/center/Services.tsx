@@ -31,7 +31,7 @@ export default function BeautyCenterServices() {
 }
 
 function Body({ id }: { id: number }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const formRef = useRef<HTMLDivElement | null>(null);
   const [services, setServices] = useState<BeautyService[]>([]);
   const [currency, setCurrency] = useState("USD");
@@ -266,10 +266,10 @@ function Body({ id }: { id: number }) {
       categorySlug: categoryId || undefined,
       subcategorySlug: subcategoryId || undefined,
       serviceLocation,
-      acceptedPaymentModes: ["full", "deposit", "pay_at_location"] as string[],
-      depositRequired: true,
-      depositType: "percent",
-      depositMinor: 20,
+      ...(editingId == null ? {
+        acceptedPaymentModes: ["full", "deposit", "pay_at_location"],
+        depositRequired: true, depositType: "percent", depositMinor: 20,
+      } : {}),
       status: "active" as const,
     };
     if (imageUrl) {
@@ -283,37 +283,17 @@ function Body({ id }: { id: number }) {
           t("beauty.serviceUpdated", { defaultValue: "Service updated." }),
         );
         clearForm();
-      } else if (baseServiceId != null && mode === "model") {
-        await updateBeautyService(id, baseServiceId, payload);
-        setOkMsg(
-          t("beauty.modelLinked", {
-            defaultValue: "Model published on existing service.",
-          }),
-        );
-        clearForm();
       } else {
         const created = await createBeautyService(id, payload);
-        const wasFirstService = linkableServices.length === 0;
-        if (mode === "service" && wasFirstService) {
-          // First service created — return to model form with draft fields + new link.
-          setOkMsg(
-            t("beauty.firstServiceCreatedReturn", {
-              defaultValue:
-                "First service created. Continue as a model — name, photo, price and duration kept.",
-            }),
-          );
-          setMode("model");
-          setEditingId(null);
-          setBaseServiceId(created.id);
-          if (created.imageUrl && photos.length === 0) {
-            setPhotos([created.imageUrl]);
-          }
-        } else {
-          setOkMsg(
-            t("beauty.serviceCreated", { defaultValue: "Published successfully." }),
-          );
-          clearForm();
-        }
+        const locale = (i18n.resolvedLanguage || i18n.language || "en").split("-")[0];
+        const pending: Record<string, string> = {
+          ht: "Sèvis la an revizyon.", fr: "Service en cours de vérification.",
+          es: "Servicio en revisión.", en: "Service under review.",
+        };
+        setOkMsg(created.reviewStatus === "approved"
+          ? t("beauty.serviceCreated", { defaultValue: "Published successfully." })
+          : pending[locale] ?? pending.en);
+        clearForm();
       }
       load();
     } catch (err) {
@@ -461,10 +441,7 @@ function Body({ id }: { id: number }) {
         </p>
         <p className="text-xs text-muted-foreground">
           {mode === "model"
-            ? t("beauty.addModelHint", {
-                defaultValue:
-                  "Publish a style with photo, price and duration. Link an existing service or create the first one.",
-              })
+              ? t("beauty.modelCopyHint", { defaultValue: "Each new model is a separate service with its own price, photo and duration." })
             : t("beauty.addServiceHint", {
                 defaultValue: "Add a bookable service with photo, price and duration.",
               })}
@@ -472,9 +449,8 @@ function Body({ id }: { id: number }) {
 
         {mode === "model" && editingId == null && linkableServices.length > 0 ? (
           <label className="block text-xs font-bold text-muted-foreground">
-            {t("beauty.linkExistingService", {
-              defaultValue: "Use existing service (no duplicate)",
-            })}
+              {({ ht: "Kopye detay yon sèvis", fr: "Copier les détails du service", es: "Copiar datos del servicio",
+                en: "Copy service details" } as Record<string, string>)[i18n.language.split("-")[0]] ?? "Copy service details"}
             <select
               value={baseServiceId ?? ""}
               onChange={(e) => {

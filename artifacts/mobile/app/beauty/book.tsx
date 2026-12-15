@@ -31,7 +31,7 @@ import {
 } from "@/lib/beautyApi";
 import { saveBeautyNavContext } from "@/lib/beautyNavContext";
 import { presentBeautyPayment } from "@/lib/beautyStripePay";
-import { estimateBeautyPayment } from "@/lib/beautyPaymentPolicy";
+import { bookingAmounts, bookingOptions, offeredPayments } from "@/lib/beautyBooking";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 
 const FOREST = "#146C43";
@@ -94,7 +94,7 @@ export default function BeautyBookScreen() {
   const [slots, setSlots] = useState<string[]>([]);
   const [slot, setSlot] = useState<string | null>(null);
   const [serviceLocation, setServiceLocation] = useState("at_business");
-  const [paymentMode, setPaymentMode] = useState<"full" | "deposit" | "pay_at_location">("pay_at_location");
+  const [preferredPayment, setPaymentMode] = useState<"full" | "deposit" | "pay_at_location">("pay_at_location");
   const [notes, setNotes] = useState("");
   const [address, setAddress] = useState("");
   const [phone, setPhone] = useState(user?.phone || "");
@@ -111,10 +111,21 @@ export default function BeautyBookScreen() {
   >("idle");
 
   const services = biz?.services || [];
-  const selectedService: BeautyService | undefined = useMemo(
+  const baseService: BeautyService | undefined = useMemo(
     () => services.find((s) => s.id === serviceId) || services[0],
     [services, serviceId],
   );
+  const [variationId, setVariationId] = useState<string | null>(null);
+  const options = useMemo(() => bookingOptions(baseService), [baseService]);
+  const selectedService = options.find(item => item.variationId === variationId) ?? options[0];
+  const offered = offeredPayments(selectedService);
+  const paymentMode = offered.includes(preferredPayment) ? preferredPayment : offered[0] ?? "full";
+  const travelMinor = serviceLocation === "at_customer"
+    ? selectedService?.travelFeeMinor || biz?.travelFeeMinor || 0 : 0;
+  useEffect(() => {
+    if (baseService?.serviceLocation === "at_customer") setServiceLocation("at_customer");
+    if (baseService?.serviceLocation === "at_business") setServiceLocation("at_business");
+  }, [baseService?.id, baseService?.serviceLocation]);
   const isOwner = !!user?.id && !!biz?.ownerId && Number(user.id) === Number(biz.ownerId);
 
   const maxDate = addDaysYmd(todayYmd(), BOOKING_HORIZON_DAYS);
@@ -126,9 +137,6 @@ export default function BeautyBookScreen() {
     const row = await fetchBeautyBusiness(businessId, { token });
     setBiz(row);
     if (!serviceId && row.services?.[0]) setServiceId(row.services[0].id);
-    if (row.homeServiceAvailable && row.serviceLocationMode === "at_customer") {
-      setServiceLocation("at_customer");
-    }
   }, [businessId, token, serviceId]);
 
   useEffect(() => {
@@ -206,6 +214,7 @@ export default function BeautyBookScreen() {
         {
           businessId,
           serviceId: selectedService.id,
+          variationId: selectedService.variationId,
           date,
           professionalId,
           serviceLocation,
@@ -324,7 +333,7 @@ export default function BeautyBookScreen() {
   }
 
   async function submit() {
-    if (!selectedService || !slot || !token) return;
+    if (!selectedService || !offered.length || !slot || !token) return;
     if (slotsLoading || staffStatus === "loading") return;
     if (!slots.includes(slot)) {
       setError(
@@ -357,6 +366,8 @@ export default function BeautyBookScreen() {
         {
           businessId,
           serviceId: selectedService.id,
+          variationId: selectedService.variationId,
+          expectedQuote: bookingAmounts(selectedService, paymentMode, travelMinor).expectedQuote,
           startsAt: slot,
           professionalId,
           serviceLocation,
@@ -523,7 +534,7 @@ export default function BeautyBookScreen() {
                   <Pressable testID="auto-book-a74639ba"
                     key={svc.id}
                     style={[styles.chip, active && styles.chipActive]}
-                    onPress={() => setServiceId(svc.id)}
+                    onPress={() => { setVariationId(null); setSlot(null); setServiceId(svc.id); }}
                   >
                     <Text style={[styles.chipText, active && styles.chipTextActive]}>
                       {svc.name} · {formatBeautyMoney(svc.price, svc.currency)}
@@ -532,6 +543,23 @@ export default function BeautyBookScreen() {
                 );
               })}
             </View>
+              {options.length > 1 && (
+                <View style={styles.wrap}>
+                  {options.map(option => {
+                    const active = selectedService.variationId === option.variationId;
+                    return (
+                      <Pressable key={option.variationId ?? ""} accessibilityRole="radio"
+                        accessibilityState={{ checked: active }} disabled={submitting || !!pendingPayApptId}
+                        style={[styles.chip, active && styles.chipActive]}
+                        onPress={() => { setSlot(null); setVariationId(option.variationId); }}>
+                        <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                          {option.name} · {option.durationMinutes} min · {formatBeautyMoney(option.price, option.currency)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
             </View>
 
             <View style={styles.section}>
@@ -585,6 +613,7 @@ export default function BeautyBookScreen() {
                 </View>
                 <View style={styles.wrap}>
                   {(["at_business", "at_customer"] as const).map((loc) => {
+                  if (selectedService.serviceLocation !== "both" && selectedService.serviceLocation !== loc) return null;
                     const active = serviceLocation === loc;
                     return (
                       <Pressable testID="auto-book-d572f7b4"
@@ -704,11 +733,6 @@ export default function BeautyBookScreen() {
               </View>
             {(() => {
               type PayMode = "full" | "deposit" | "pay_at_location";
-              const offered: PayMode[] = (selectedService.acceptedPaymentModes?.length
-                ? selectedService.acceptedPaymentModes.filter((m): m is PayMode =>
-                    m === "full" || m === "deposit" || m === "pay_at_location",
-                  )
-                : (["pay_at_location", "full", "deposit"] as PayMode[]));
               const allModes: Array<{ mode: PayMode; key: string }> = [
                 { mode: "pay_at_location", key: "beauty_payAtLocation" },
                 { mode: "full", key: "beauty_payFull" },
@@ -717,12 +741,7 @@ export default function BeautyBookScreen() {
               const modes = allModes.filter((m) => offered.includes(m.mode));
               return modes.map(({ mode, key }) => {
                 const active = paymentMode === mode;
-                let quote = null as ReturnType<typeof estimateBeautyPayment> | null;
-                try {
-                  quote = estimateBeautyPayment(selectedService.priceMinor, mode);
-                } catch {
-                  quote = null;
-                }
+                const quote = bookingAmounts(selectedService, mode, travelMinor);
                 return (
                   <Pressable
                     testID="auto-book-1dbe7da6"
@@ -820,26 +839,8 @@ export default function BeautyBookScreen() {
                   </Text>
                 </Text>
                 {(() => {
-                  const travelMinor = serviceLocation === "at_customer"
-                    ? (selectedService.travelFeeMinor || 0)
-                    : 0;
-                  const totalMinor = selectedService.priceMinor + travelMinor;
-                  let quote: ReturnType<typeof estimateBeautyPayment> | null = null;
-                  try {
-                    quote = estimateBeautyPayment(selectedService.priceMinor, paymentMode);
-                  } catch {
-                    quote = null;
-                  }
-                  const depositMinor = paymentMode === "deposit"
-                    ? (selectedService.depositMinor && selectedService.depositMinor > 0
-                      ? selectedService.depositMinor
-                      : (quote?.onlinePaymentMinor ?? 0))
-                    : 0;
-                  const remaining = paymentMode === "deposit"
-                    ? Math.max(0, totalMinor - depositMinor)
-                    : paymentMode === "pay_at_location"
-                      ? totalMinor
-                      : 0;
+                  const { onlinePaymentMinor: depositMinor, balanceAtLocationMinor: remaining } =
+                    bookingAmounts(selectedService, paymentMode, travelMinor);
                   return (
                     <>
                       {travelMinor > 0 ? (
@@ -938,12 +939,12 @@ export default function BeautyBookScreen() {
               </Pressable>
             ) : (
               <Pressable testID="auto-book-32b51f8e"
-                disabled={!slot || submitting || slotsLoading || staffStatus === "loading" || staffStatus === "error"}
+                disabled={!offered.length || !slot || submitting || slotsLoading || staffStatus === "loading" || staffStatus === "error"}
                 onPress={() => void submit()}
               >
                 <LinearGradient
                   colors={
-                    !slot || submitting || slotsLoading || staffStatus === "loading"
+                    !offered.length || !slot || submitting || slotsLoading || staffStatus === "loading"
                       ? ["#94A3B8", "#64748B"]
                       : [FOREST, FOREST_DARK]
                   }

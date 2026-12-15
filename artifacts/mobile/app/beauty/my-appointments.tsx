@@ -162,7 +162,7 @@ export default function BeautyMyAppointmentsScreen() {
     setError(null);
     try {
       const paid = await payBeautyAppointment(a.id, { token }, {
-        mode: a.paymentStatus === "deposit_paid" ? "full" : "full",
+        mode: a.paymentMode === "deposit" ? "deposit" : "full",
         idempotencyKey: `my-appt-retry-${a.id}-${Date.now()}`,
       });
       const clientSecret = paid.payment?.clientSecret;

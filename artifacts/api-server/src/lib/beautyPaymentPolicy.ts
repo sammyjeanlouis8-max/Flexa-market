@@ -51,6 +51,7 @@ export function calculateBeautyPayment(
   servicePriceMinor: number,
   mode: BeautyPaymentMode,
   policy: BeautyPaymentPolicy = BEAUTY_PAYMENT_POLICY,
+  configuredDepositMinor?: number,
 ): BeautyPaymentQuote {
   if (!Number.isSafeInteger(servicePriceMinor) || servicePriceMinor <= 0) {
     throw Object.assign(new Error("INVALID_SERVICE_PRICE"), { http: 400 });
@@ -75,10 +76,13 @@ export function calculateBeautyPayment(
   }
 
   if (mode === "deposit") {
-    const depositMinor = percentageMinor(
+    const depositMinor = configuredDepositMinor ?? percentageMinor(
       servicePriceMinor,
       policy.depositBasisPoints,
     );
+    if (!Number.isSafeInteger(depositMinor) || depositMinor < 0 || depositMinor > servicePriceMinor) {
+      throw Object.assign(new Error("INVALID_PAYMENT_AMOUNT"), { http: 400 });
+    }
     const flexaFeeMinor = percentageMinor(
       depositMinor,
       policy.depositCommissionBasisPoints,

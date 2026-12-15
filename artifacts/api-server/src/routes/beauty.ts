@@ -425,7 +425,11 @@ function shapePublicService(row: typeof beautyServicesTable.$inferSelect) {
     description: row.description,
     imageUrl: cover,
     imageUrls: gallery,
-    variations: Array.isArray((row as any).variations) ? (row as any).variations : [],
+    depositDueMinor: computeDepositMinor(row),
+    variations: (Array.isArray(row.variations) ? row.variations : []).flatMap(v => {
+      const option = v?.id ? resolveBeautyOption(row, v.id) : null;
+      return option ? [{ ...v, depositDueMinor: computeDepositMinor(option) }] : [];
+    }),
     acceptedPaymentModes: Array.isArray((row as any).acceptedPaymentModes)
       ? (row as any).acceptedPaymentModes
       : ["full", "deposit", "pay_at_location"],
@@ -550,28 +554,28 @@ async function canAccessBeautyCenter(
   return { ok: false, business, asStaff: false };
 }
 
-function computeDepositMinor(service: typeof beautyServicesTable.$inferSelect): number {
-  if (!service.depositRequired) {
-    // Default policy deposit (20%) when deposit mode is accepted but not explicitly configured.
-    const modes = Array.isArray((service as any).acceptedPaymentModes)
-      ? ((service as any).acceptedPaymentModes as string[])
-      : [];
-    if (modes.includes("deposit")) {
-      return calculateBeautyPayment(service.priceMinor, "deposit").onlinePaymentMinor;
-    }
-    return 0;
-  }
-  if (service.depositType === "percent") {
-    const pct = Math.min(100, Math.max(0, service.depositMinor));
-    if (pct === 0) {
-      return calculateBeautyPayment(service.priceMinor, "deposit").onlinePaymentMinor;
-    }
-    return Math.round((service.priceMinor * pct) / 100);
-  }
-  if (service.depositMinor <= 0) {
+type BookableService = typeof beautyServicesTable.$inferSelect;
+
+function resolveBeautyOption(service: BookableService, id: unknown): BookableService | null {
+  if (id == null || id === "") return service;
+  if (typeof id !== "string" || !Array.isArray(service.variations)) return null;
+  const matches = service.variations.filter(v => v && v.id === id);
+  const v = matches[0];
+  if (!v || matches.length !== 1 || !v.name || !Number.isSafeInteger(v.priceMinor)
+      || v.priceMinor <= 0 || !Number.isSafeInteger(v.durationMinutes) || v.durationMinutes < 5) return null;
+  return { ...service, name: service.name + " · " + v.name,
+    priceMinor: v.priceMinor, durationMinutes: v.durationMinutes };
+}
+
+function computeDepositMinor(service: BookableService): number {
+  if (service.priceMinor <= 0) return 0;
+  if (!service.depositRequired || service.depositMinor <= 0) {
     return calculateBeautyPayment(service.priceMinor, "deposit").onlinePaymentMinor;
   }
-  return Math.min(service.priceMinor, Math.max(0, service.depositMinor));
+  if (service.depositType === "percent") {
+    return Math.round(service.priceMinor * Math.min(100, service.depositMinor) / 100);
+  }
+  return Math.min(service.priceMinor, service.depositMinor);
 }
 
 async function loadHoursForSlot(
@@ -923,13 +927,14 @@ router.get("/beauty/services/:id/payment-quotes", requireBeautyAccess, async (re
   if (!Number.isFinite(id)) {
     res.status(400).json({ error: "Invalid service id" }); return;
   }
-  const [svc] = await db.select().from(beautyServicesTable)
+  const [baseService] = await db.select().from(beautyServicesTable)
     .where(and(
       eq(beautyServicesTable.id, id),
       eq(beautyServicesTable.status, "active"),
       eq(beautyServicesTable.reviewStatus, "approved"),
     ))
     .limit(1);
+  const svc = baseService && resolveBeautyOption(baseService, req.query.variationId);
   if (!svc) {
     res.status(404).json({ error: "Service not found" }); return;
   }
@@ -942,33 +947,9 @@ router.get("/beauty/services/:id/payment-quotes", requireBeautyAccess, async (re
     const quote = calculateBeautyPayment(
       svc.priceMinor,
       mode as "full" | "deposit" | "pay_at_location",
+      undefined,
+      mode === "deposit" ? computeDepositMinor(svc) : undefined,
     );
-    // Prefer configured deposit when present.
-    if (mode === "deposit") {
-      const configured = computeDepositMinor(svc);
-      if (configured > 0) {
-        const fee = calculateBeautyPayment(svc.priceMinor, "deposit").flexaFeeMinor;
-        // Recalculate fee against configured deposit amount proportionally via policy.
-        const policyFee = calculateBeautyPayment(
-          Math.round((configured * 10000) / Math.max(1, quote.policySnapshot.depositBasisPoints)),
-          "deposit",
-        );
-        void policyFee;
-        const flexaOnConfigured = Math.round(
-          (configured * quote.policySnapshot.depositCommissionBasisPoints + 5000) / 10000,
-        );
-        return {
-          quoteId: `${svc.id}-${mode}`,
-          mode,
-          currency: svc.currency,
-          servicePriceMinor: svc.priceMinor,
-          onlinePaymentMinor: configured,
-          flexaFeeMinor: flexaOnConfigured || fee,
-          providerOnlineAmountMinor: configured - (flexaOnConfigured || fee),
-          balanceAtLocationMinor: Math.max(0, svc.priceMinor - configured),
-        };
-      }
-    }
     return {
       quoteId: `${svc.id}-${mode}`,
       mode,
@@ -1429,13 +1410,15 @@ router.get("/beauty/availability", requireBeautyAccess, async (req, res): Promis
     return;
   }
 
-  const [service] = await db.select().from(beautyServicesTable).where(and(
+  const [baseService] = await db.select().from(beautyServicesTable).where(and(
     eq(beautyServicesTable.id, serviceId),
     eq(beautyServicesTable.businessId, businessId),
     eq(beautyServicesTable.status, "active"),
     eq(beautyServicesTable.reviewStatus, "approved"),
   )).limit(1);
-  if (!service) { res.status(404).json({ error: "Service not found" }); return; }
+  if (!baseService) { res.status(404).json({ error: "Service not found" }); return; }
+  const service = resolveBeautyOption(baseService, req.query.variationId);
+  if (!service) { res.status(400).json({ error: "INVALID_VARIATION" }); return; }
 
   if (serviceLocation) {
     const mode = service.serviceLocation;
@@ -2414,6 +2397,8 @@ async function createAppointmentCore(input: {
   customerId: number;
   businessId: number;
   serviceId: number;
+  variationId?: string | null;
+  expectedQuote?: { totalMinor: number; onlineMinor: number; currency: string; durationMinutes: number } | null;
   professionalId: number | null;
   serviceLocation: string;
   startsAt: Date;
@@ -2444,14 +2429,23 @@ async function createAppointmentCore(input: {
       const sameService = Number(existing.serviceId) === Number(input.serviceId);
       const sameStart = existing.startsAt.getTime() === input.startsAt.getTime();
       const sameMode = String(existing.paymentMode || "") === String(input.paymentMode);
-      if (!sameCustomer || !sameBiz || !sameService || !sameStart || !sameMode) {
+      const sameOption = (existing.commissionPolicySnapshot?.["variationId"] ?? null) === (input.variationId ?? null);
+      const expected = input.expectedQuote;
+      const sameQuote = expected == null || (expected.currency === existing.currency
+        && expected.totalMinor === existing.totalMinor
+        && expected.durationMinutes === existing.durationMinutesSnapshot
+        && expected.onlineMinor === (existing.paymentMode === "deposit" ? existing.depositMinorSnapshot
+          : existing.paymentMode === "full" ? existing.totalMinor : 0));
+      if (!sameQuote || existing.serviceLocation !== input.serviceLocation
+          || !sameOption || !sameCustomer || !sameBiz || !sameService || !sameStart || !sameMode) {
         throw Object.assign(new Error("IDEMPOTENCY_CONFLICT"), { http: 409 });
       }
       let clientSecret: string | null = null;
       if (
         (input.paymentMode === "full" || input.paymentMode === "deposit")
-        && existing.paymentStatus !== "paid"
-        && existing.paymentStatus !== "deposit_paid"
+        && ["unpaid", "failed"].includes(existing.paymentStatus)
+        && ["pending_confirmation", "confirmed", "rescheduled"].includes(existing.status)
+        && (!existing.reservationExpiresAt || existing.reservationExpiresAt.getTime() > Date.now())
       ) {
         clientSecret = await retrieveBeautyPaymentClientSecret(existing.stripePaymentIntentId);
         if (!clientSecret && existing.stripePaymentIntentId == null) {
@@ -2499,13 +2493,15 @@ async function createAppointmentCore(input: {
     throw Object.assign(new Error("OWN_BUSINESS"), { http: 400 });
   }
 
-  const [service] = await db.select().from(beautyServicesTable).where(and(
+  const [baseService] = await db.select().from(beautyServicesTable).where(and(
     eq(beautyServicesTable.id, input.serviceId),
     eq(beautyServicesTable.businessId, input.businessId),
     eq(beautyServicesTable.status, "active"),
     eq(beautyServicesTable.reviewStatus, "approved"),
   )).limit(1);
-  if (!service) throw Object.assign(new Error("SERVICE_NOT_FOUND"), { http: 404 });
+  if (!baseService) throw Object.assign(new Error("SERVICE_NOT_FOUND"), { http: 404 });
+  const service = resolveBeautyOption(baseService, input.variationId);
+  if (!service) throw Object.assign(new Error("INVALID_VARIATION"), { http: 400 });
 
   const loc = input.serviceLocation === "at_customer" ? "at_customer" : "at_business";
   if (service.serviceLocation !== "both" && service.serviceLocation !== loc) {
@@ -2621,34 +2617,26 @@ async function createAppointmentCore(input: {
   const acceptedModes = Array.isArray((service as any).acceptedPaymentModes)
     ? ((service as any).acceptedPaymentModes as string[])
     : ["full", "deposit", "pay_at_location"];
-  if (acceptedModes.length && !acceptedModes.includes(input.paymentMode)) {
+  if (!acceptedModes.includes(input.paymentMode)) {
     throw Object.assign(new Error("PAYMENT_MODE_NOT_OFFERED"), { http: 400 });
   }
 
-  const paymentQuote = calculateBeautyPayment(
-    service.priceMinor + travelFeeMinor > 0
-      ? service.priceMinor + (input.paymentMode === "pay_at_location" ? travelFeeMinor : 0)
-      : service.priceMinor,
-    input.paymentMode === "full" ? "full"
-      : input.paymentMode === "deposit" ? "deposit"
-        : "pay_at_location",
-  );
-  // Prefer service-configured deposit when explicitly set; else policy quote.
-  const depositMinor = input.paymentMode === "deposit"
-    ? (computeDepositMinor(service) || paymentQuote.onlinePaymentMinor)
-    : computeDepositMinor(service);
   const totalMinor = service.priceMinor + travelFeeMinor;
   const currency = service.currency || biz.currency || "USD";
-  const flexaFeeMinor = input.paymentMode === "full"
-    ? calculateBeautyPayment(totalMinor, "full").flexaFeeMinor
-    : input.paymentMode === "deposit"
-      ? calculateBeautyPayment(service.priceMinor, "deposit").flexaFeeMinor
-      : 0;
-  const balanceAtLocationMinor = input.paymentMode === "deposit"
-    ? Math.max(0, totalMinor - depositMinor)
-    : input.paymentMode === "pay_at_location"
-      ? totalMinor
-      : 0;
+  const paymentQuote = calculateBeautyPayment(
+    input.paymentMode === "deposit" ? service.priceMinor : totalMinor,
+    input.paymentMode, undefined,
+    input.paymentMode === "deposit" ? computeDepositMinor(service) : undefined,
+  );
+  const depositMinor = input.paymentMode === "deposit" ? paymentQuote.onlinePaymentMinor : 0;
+  const flexaFeeMinor = paymentQuote.flexaFeeMinor;
+  const balanceAtLocationMinor = totalMinor - paymentQuote.onlinePaymentMinor;
+  const expected = input.expectedQuote;
+  if (expected != null && (expected.totalMinor !== totalMinor
+      || expected.onlineMinor !== paymentQuote.onlinePaymentMinor
+      || expected.durationMinutes !== service.durationMinutes || expected.currency !== currency)) {
+    throw Object.assign(new Error("QUOTE_CHANGED"), { http: 409 });
+  }
 
   if (input.paymentMode === "deposit" && depositMinor <= 0) {
     throw Object.assign(new Error("DEPOSIT_NOT_OFFERED"), { http: 400 });
@@ -2723,7 +2711,7 @@ async function createAppointmentCore(input: {
       depositMinorSnapshot: depositMinor,
       flexaFeeMinorSnapshot: flexaFeeMinor,
       balanceAtLocationMinorSnapshot: balanceAtLocationMinor,
-      commissionPolicySnapshot: paymentQuote.policySnapshot as unknown as Record<string, unknown>,
+      commissionPolicySnapshot: { ...paymentQuote.policySnapshot, variationId: input.variationId ?? null },
       paymentMode: input.paymentMode,
       currency,
       totalMinor,
@@ -2857,6 +2845,8 @@ router.post("/beauty/appointments", requireBeautyAuthAccess, requireNotRestricte
       customerId: req.userId!,
       businessId,
       serviceId,
+      variationId: body.variationId ?? null,
+      expectedQuote: body.expectedQuote ?? null,
       professionalId: body.professionalId != null ? Number(body.professionalId) : null,
       serviceLocation: requestedLocation,
       startsAt,
@@ -2884,6 +2874,8 @@ router.post("/beauty/appointments", requireBeautyAuthAccess, requireNotRestricte
   } catch (err: any) {
     const code = String(err?.message || err);
     const map: Record<string, [number, string]> = {
+      INVALID_VARIATION: [400, "This option is unavailable. Select a different option."],
+      QUOTE_CHANGED: [409, "Price or duration changed. Reload the service before booking."],
       BUSINESS_NOT_FOUND: [404, "Business not found"],
       BUSINESS_CLOSED: [409, "Business is not accepting appointments right now"],
       OWN_BUSINESS: [400, "Owners cannot book their own business"],
@@ -3258,19 +3250,20 @@ router.post("/beauty/appointments/:id/pay", requireBeautyAuthAccess, async (req,
   if (appt.customerId !== req.userId && !isStaff(req.user)) {
     res.status(403).json({ error: "Forbidden" }); return;
   }
-  if (["paid", "refunded"].includes(appt.paymentStatus)) {
-    res.status(400).json({ error: "Appointment is already paid" }); return;
-  }
-
-  let amountMinor = appt.totalMinor;
-  let mode: "full" | "deposit" = "full";
+  // Deposits settle the online portion. The remaining balance is collected in person.
   if (appt.paymentStatus === "deposit_paid") {
-    amountMinor = Math.max(0, appt.totalMinor - appt.depositMinorSnapshot);
-    mode = "full";
-  } else if (String(req.body?.mode || "") === "deposit" && appt.depositMinorSnapshot > 0) {
-    amountMinor = appt.depositMinorSnapshot;
-    mode = "deposit";
+    res.status(409).json({ code: "BALANCE_DUE_ON_SITE", error: "Deposit received. Pay the balance at the appointment.",
+      balanceMinor: Math.max(0, appt.totalMinor - appt.depositMinorSnapshot) });
+    return;
   }
+  if (!["unpaid", "failed"].includes(appt.paymentStatus)
+      || !["pending_confirmation", "confirmed", "rescheduled"].includes(appt.status)
+      || appt.paymentMode === "pay_at_location"
+      || (appt.reservationExpiresAt && appt.reservationExpiresAt.getTime() <= Date.now())) {
+    res.status(409).json({ error: "Appointment is not payable" }); return;
+  }
+  const mode = appt.paymentMode === "deposit" ? "deposit" : "full";
+  const amountMinor = mode === "deposit" ? appt.depositMinorSnapshot : appt.totalMinor;
 
   if (amountMinor <= 0) {
     res.status(400).json({ error: "Nothing left to pay" }); return;
@@ -3283,9 +3276,7 @@ router.post("/beauty/appointments/:id/pay", requireBeautyAuthAccess, async (req,
     customerId: appt.customerId,
     businessId: appt.businessId,
     mode,
-    idempotencyKey: req.body?.idempotencyKey
-      ? String(req.body.idempotencyKey).slice(0, 80)
-      : `pay-${appt.id}-${mode}-${amountMinor}`,
+    idempotencyKey: `pay-${appt.id}-${mode}-${amountMinor}`,
   });
 
   res.json({ payment: { ...payment, mode, amountMinor } });

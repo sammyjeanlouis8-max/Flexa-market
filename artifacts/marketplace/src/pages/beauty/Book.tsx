@@ -17,7 +17,7 @@ import {
   type BeautySlot,
 } from "@/lib/beautyApi";
 import { BeautyStripePay } from "@/components/beauty/BeautyStripePay";
-import { estimateBeautyPayment } from "@/lib/beautyPaymentPolicy";
+import { bookingAmounts, bookingOptions, offeredPayments } from "@/lib/beautyBooking";
 import { fetchStripeConfig } from "@/lib/stripeBrowser";
 import { cn } from "@/lib/utils";
 
@@ -77,7 +77,7 @@ function BookBody({ businessId }: { businessId: number }) {
   const [customerPhone, setCustomerPhone] = useState((user as { phone?: string } | null)?.phone || "");
   const [customerNotes, setCustomerNotes] = useState("");
   const [customerAddress, setCustomerAddress] = useState("");
-  const [paymentMode, setPaymentMode] = useState<"full" | "deposit" | "pay_at_location">("pay_at_location");
+  const [preferredPayment, setPaymentMode] = useState<"full" | "deposit" | "pay_at_location">("pay_at_location");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [doneId, setDoneId] = useState<number | null>(null);
@@ -111,7 +111,18 @@ function BookBody({ businessId }: { businessId: number }) {
   }, [businessId, serviceId]);
 
   const services: BeautyService[] = biz?.services ?? [];
-  const selectedService = services.find((s) => s.id === serviceId) || null;
+  const baseService = services.find((s) => s.id === serviceId);
+  const [variationId, setVariationId] = useState<string | null>(null);
+  const options = useMemo(() => bookingOptions(baseService), [baseService]);
+  const selectedService = options.find(item => item.variationId === variationId) ?? options[0];
+  const offered = offeredPayments(selectedService);
+  const paymentMode = offered.includes(preferredPayment) ? preferredPayment : offered[0] ?? "full";
+  const travelMinor = serviceLocation === "at_customer"
+    ? selectedService?.travelFeeMinor || biz?.travelFeeMinor || 0 : 0;
+  useEffect(() => {
+    if (baseService?.serviceLocation === "at_customer") setServiceLocation("at_customer");
+    if (baseService?.serviceLocation === "at_business") setServiceLocation("at_business");
+  }, [baseService?.id, baseService?.serviceLocation]);
   const professionals: BeautyProfessional[] =
     servicePros != null && servicePros.length > 0
       ? servicePros
@@ -150,7 +161,7 @@ function BookBody({ businessId }: { businessId: number }) {
 
   useEffect(() => {
     // Prefill from deep link: skip service step when serviceId already set.
-    if (serviceId != null && step === "service") {
+    if (serviceId != null && selectedService && step === "service") {
       setStep("professional");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -164,6 +175,7 @@ function BookBody({ businessId }: { businessId: number }) {
     fetchBeautyAvailability({
       businessId: biz.id,
       serviceId: selectedService.id,
+        variationId: selectedService.variationId,
       date,
       professionalId,
       serviceLocation,
@@ -192,7 +204,7 @@ function BookBody({ businessId }: { businessId: number }) {
   }
 
   async function submitBooking() {
-    if (!biz || !selectedService || !slot) return;
+    if (!biz || !selectedService || !offered.length || !slot) return;
     setSubmitting(true);
     setError(null);
     setClientSecret(null);
@@ -202,6 +214,8 @@ function BookBody({ businessId }: { businessId: number }) {
       const result = await createBeautyAppointment({
         businessId: biz.id,
         serviceId: selectedService.id,
+        variationId: selectedService.variationId,
+        expectedQuote: bookingAmounts(selectedService, paymentMode, travelMinor).expectedQuote,
         professionalId,
         serviceLocation,
         startsAt: slot.startsAt,
@@ -330,7 +344,7 @@ function BookBody({ businessId }: { businessId: number }) {
               <button
                 key={s.id}
                 type="button"
-                onClick={() => setServiceId(s.id)}
+                onClick={() => { setSlot(null); setVariationId(null); setServiceId(s.id); }}
                 className={cn(
                   "flex w-full items-center justify-between rounded-xl border px-3 py-3 text-left",
                   serviceId === s.id
@@ -348,6 +362,18 @@ function BookBody({ businessId }: { businessId: number }) {
               </button>
             ))
           )}
+        </div>
+      )}
+      {step === "professional" && options.length > 1 && (
+        <div className="mb-4 grid gap-2">
+          {options.map(option => (
+            <button key={option.variationId ?? ""} type="button"
+              aria-pressed={selectedService?.variationId === option.variationId}
+              className={cn("rounded-xl border p-3 text-left", selectedService?.variationId === option.variationId && "border-rose-600 bg-rose-50")}
+              onClick={() => { setSlot(null); setVariationId(option.variationId); }}>
+              {option.name} · {option.durationMinutes} min · {formatBeautyPrice(option.price, option.currency)}
+            </button>
+          ))}
         </div>
       )}
 
@@ -392,12 +418,7 @@ function BookBody({ businessId }: { businessId: number }) {
       {step === "location" && (
         <div className="space-y-2">
           {(["at_business", "at_customer"] as const).map((loc) => {
-            const allowed =
-              !selectedService
-              || selectedService.serviceLocation === "both"
-              || selectedService.serviceLocation === loc
-              || (loc === "at_customer" && biz.homeServiceAvailable);
-            if (!allowed && loc === "at_customer") return null;
+                  if (selectedService && selectedService.serviceLocation !== "both" && selectedService.serviceLocation !== loc) return null;
             return (
               <button
                 key={loc}
@@ -507,12 +528,7 @@ function BookBody({ businessId }: { businessId: number }) {
       )}
 
       {step === "review" && selectedService && slot && (() => {
-        let quote = null as ReturnType<typeof estimateBeautyPayment> | null;
-        try {
-          quote = estimateBeautyPayment(selectedService.priceMinor || Math.round(selectedService.price * 100), paymentMode);
-        } catch {
-          quote = null;
-        }
+        const quote = bookingAmounts(selectedService, paymentMode, travelMinor);
         return (
           <div className="space-y-3 rounded-2xl border border-[hsl(350,20%,88%)] bg-white p-4 text-sm">
             <div className="flex gap-3">
@@ -555,7 +571,7 @@ function BookBody({ businessId }: { businessId: number }) {
             <div className="rounded-xl bg-[hsl(350,35%,97%)] px-3 py-2 space-y-1">
               <p className="flex justify-between font-bold">
                 <span>{t("beauty.total", { defaultValue: "Total" })}</span>
-                <span>{formatBeautyPrice(selectedService.price, selectedService.currency)}</span>
+                <span>{formatBeautyPrice(quote.expectedQuote.totalMinor / 100, selectedService.currency)}</span>
               </p>
               {quote ? (
                 <>
@@ -581,19 +597,13 @@ function BookBody({ businessId }: { businessId: number }) {
 
       {step === "pay" && (
         <div className="space-y-2">
-          {(["pay_at_location", "deposit", "full"] as const).map((mode) => {
-            let preview = "";
-            if (selectedService) {
-              try {
-                const q = estimateBeautyPayment(
-                  selectedService.priceMinor || Math.round(selectedService.price * 100),
-                  mode,
-                );
-                preview = ` · ${formatBeautyPrice(q.onlinePaymentMinor / 100, selectedService.currency)} now`;
-              } catch {
-                preview = "";
-              }
-            }
+                {offered.map((mode) => {
+                  if (!selectedService) return null;
+                  const q = bookingAmounts(selectedService, mode, travelMinor);
+                  const preview = " · " + t("beauty.payNow", { defaultValue: "Pay now" }) + " " +
+                    formatBeautyPrice(q.onlinePaymentMinor / 100, selectedService.currency) + " · " +
+                    t("beauty.balanceLater", { defaultValue: "Balance at location" }) + " " +
+                    formatBeautyPrice(q.balanceAtLocationMinor / 100, selectedService.currency);
             return (
               <button
                 key={mode}
@@ -633,7 +643,7 @@ function BookBody({ businessId }: { businessId: number }) {
             type="button"
             onClick={next}
             disabled={
-              (step === "service" && !serviceId)
+              (step === "service" && !selectedService)
               || (step === "date" && !date)
               || (step === "time" && !slot)
               || (step === "info" && serviceLocation === "at_customer" && !customerAddress.trim())
@@ -646,7 +656,7 @@ function BookBody({ businessId }: { businessId: number }) {
           <button
             type="button"
             onClick={() => void submitBooking()}
-            disabled={submitting}
+            disabled={submitting || !slot || slotsLoading || !offered.length}
             className="flex-1 rounded-xl bg-[hsl(350,45%,38%)] px-4 py-3 text-sm font-extrabold text-white disabled:opacity-50"
           >
             {submitting ? t("beauty.loading") : t("beauty.confirmBooking")}

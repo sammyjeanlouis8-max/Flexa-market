@@ -41,6 +41,7 @@ export type BeautyService = {
     name: string;
     priceMinor: number;
     durationMinutes: number;
+    depositDueMinor?: number;
   }>;
   acceptedPaymentModes?: string[];
   sourceLanguage?: string;
@@ -56,10 +57,12 @@ export type BeautyService = {
   travelFee?: number;
   depositRequired?: boolean;
   depositMinor?: number;
+  depositDueMinor?: number;
   depositType?: string;
   preparationInstructions?: string;
   cancellationPolicy?: string;
   status: string;
+  reviewStatus?: string;
   sortOrder?: number;
 };
 
@@ -104,6 +107,7 @@ export type BeautyBusiness = {
   homeServiceAvailable?: boolean;
   serviceRadiusKm?: number;
   travelFee?: number;
+  travelFeeMinor?: number;
   currency: string;
   status: string;
   reviewStatus?: string;
@@ -146,6 +150,7 @@ export type BeautyAppointment = {
   serviceId: number;
   status: string;
   paymentStatus?: string;
+  paymentMode?: string | null;
   serviceLocation?: string;
   startsAt: string;
   endsAt: string;
@@ -362,6 +367,7 @@ export async function fetchBeautyAvailability(
   params: {
     businessId: number;
     serviceId: number;
+    variationId?: string | null;
     date: string;
     professionalId?: number | null;
     serviceLocation?: string;
@@ -372,6 +378,7 @@ export async function fetchBeautyAvailability(
   const qs = new URLSearchParams();
   qs.set("businessId", String(params.businessId));
   qs.set("serviceId", String(params.serviceId));
+  if (params.variationId) qs.set("variationId", params.variationId);
   qs.set("date", params.date);
   if (params.professionalId != null) qs.set("professionalId", String(params.professionalId));
   if (params.serviceLocation) qs.set("serviceLocation", params.serviceLocation);
@@ -532,6 +539,8 @@ export async function createBeautyAppointment(
   body: {
     businessId: number;
     serviceId: number;
+    variationId?: string | null;
+    expectedQuote?: { totalMinor: number; onlineMinor: number; currency: string; durationMinutes: number };
     startsAt: string;
     professionalId?: number | null;
     serviceLocation?: string;

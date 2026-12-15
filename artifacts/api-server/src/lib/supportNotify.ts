@@ -185,6 +185,7 @@ export async function notifySupportTicketCreated(ctx: TicketNotifyContext): Prom
       .values({
         userId: ctx.customerId,
         type: "support_ticket",
+        referenceId: ctx.threadId,
         message: `Support ticket #${ref} received — ${ctx.estimatedLabel}`,
         isRead: false,
       } as any)
@@ -297,6 +298,7 @@ export async function notifySupportAgentReply(ctx: AgentReplyNotifyContext): Pro
       .values({
         userId: ctx.customerId,
         type: "support_reply",
+        referenceId: ctx.threadId,
         message: `Agent ${ctx.agentName} replied to ticket #${ref}`,
         isRead: false,
       } as any)

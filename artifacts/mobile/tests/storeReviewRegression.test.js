@@ -93,3 +93,18 @@ test("both subscription surfaces show terms and only store-supplied prices", () 
     }
   }
 });
+
+test("support and offer notifications open the correct native screens", () => {
+  const bell = adapter("lib/notificationsApi.ts", { "./api": {} });
+  const push = adapter("lib/notificationDeepLink.ts", { "./nativePath": adapter("lib/nativePath.ts") });
+  const route = push.pathFromNotificationData;
+  assert.equal(route({ screen: "support", params: { threadId: 27 } }), "/support/27");
+  assert.equal(route({ screen: "support", url: "/support/29" }), "/support/29");
+  assert.equal(route({ screen: "support", threadId: "../orders" }), "/support");
+  assert.equal(route({ screen: "offers" }), "/offers");
+  assert.equal(route({ screen: "sales" }), "/sales");
+  assert.equal(bell.notificationNativeHref({ type: "support_reply", referenceId: 31 }), "/support/31");
+  assert.equal(bell.notificationNativeHref({ type: "support_ticket" }), "/support");
+  assert.equal(bell.notificationNativeHref({ type: "offer_counter", listingId: 7 }), "/offers");
+  assert.equal(bell.notificationNativeHref({ type: "like", listingId: 7 }), "/listing/7");
+});

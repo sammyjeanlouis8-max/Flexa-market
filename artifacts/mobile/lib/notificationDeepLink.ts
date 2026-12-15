@@ -12,6 +12,16 @@ export function pathFromNotificationData(data: Record<string, unknown> | undefin
     ? (data.params as Record<string, unknown>)
     : null) as Record<string, unknown> | null;
 
+  if (screen === "support" || screen === "support_ticket" || screen === "support_reply") {
+    const id = params?.threadId ?? params?.ticketId ?? params?.id ?? data.threadId ?? data.ticketId ?? data.referenceId;
+    if ((typeof id === "number" || typeof id === "string") && /^[1-9][0-9]*$/.test(String(id))) {
+      return `/support/${id}`;
+    }
+    const path = mapWebPathToNative(typeof data.url === "string" ? data.url : String(data.path ?? ""));
+    return path && /^\/support\/[1-9][0-9]*$/.test(path) ? path : "/support";
+  }
+  if (screen === "offers" || screen === "offer") return "/offers";
+  if (screen === "sales") return "/sales";
   if (screen === "messages" || screen === "chat" || screen === "inbox") {
     const convId =
       params?.conversationId ??

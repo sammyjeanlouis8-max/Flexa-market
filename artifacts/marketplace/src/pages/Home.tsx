@@ -3,7 +3,7 @@ import { DeliveryMenuCountryContext } from "@/contexts/delivery-navigation";
 import { useSEO } from "@/hooks/useSEO";
 import { Link, useLocation } from "wouter";
 
-import { Search, ChevronRight, Package, MapPin, Navigation, ShieldCheck, X, RefreshCw, ChevronDown, Pencil, CheckCircle2, Loader2, Play, Video, Plus } from "lucide-react";
+import { Search, ChevronRight, Package, MapPin, Navigation, ShieldCheck, X, RefreshCw, ChevronDown, Pencil, CheckCircle2, Loader2, Play, Pause, Volume2, VolumeX, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useGetCategories, type Category } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/auth";
@@ -148,6 +148,11 @@ type NormalListing = {
 // they never reserve a separate row or leave product-sized holes beside them.
 
 interface PromoVideoItem {
+  price?: number | string | null;
+  currency?: string | null;
+  country?: string | null;
+  isVideoOnly?: boolean;
+  sellerAvatar?: string | null;
   id: number;
   videoUrl: string | null;
   thumbnailUrl: string | null;
@@ -175,6 +180,132 @@ type VideoPromoSectionProps = {
   impressionsEnabled?: boolean;
 };
 
+function ShopPreview({ v, loop, selected, select, next, playbackFailed, onPlaybackError }: {
+  v: PromoVideoItem;
+  loop: boolean;
+  selected: boolean;
+  playbackFailed: boolean;
+  onPlaybackError: () => void;
+  select: () => void;
+  next: () => void;
+}) {
+  const { i18n } = useTranslation();
+  const { token } = useAuth();
+  const labels = ({
+    ht: ["Patwone", "Jwe", "Poz", "Mete son", "Koupe son", "Wè pwodwi"],
+    es: ["Patrocinado", "Reproducir", "Pausa", "Activar sonido", "Silenciar", "Ver producto"],
+    fr: ["Sponsorisé", "Lire", "Pause", "Activer le son", "Couper le son", "Voir le produit"],
+  } as Record<string, string[]>)[i18n.language?.split("-")[0]] ??
+    ["Sponsored", "Play", "Pause", "Unmute", "Mute", "View product"];
+  const box = useRef<HTMLDivElement>(null);
+  const player = useRef<HTMLVideoElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(true);
+  const failed = !v.videoUrl || playbackFailed;
+  const [seconds, setSeconds] = useState(0);
+  const active = selected && visible && !!v.videoUrl && !failed;
+  const price = Number(v.price);
+  const product = v.isVideoOnly === false && Number.isFinite(price) && price > 0;
+
+  useEffect(() => {
+    if (!selected || !box.current) return;
+    if (typeof IntersectionObserver === "undefined") return;
+    let inView = false;
+    const update = () => setVisible(inView && !document.hidden);
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting && entry.intersectionRatio >= 0.6;
+      update();
+    }, { threshold: [0.6] });
+    observer.observe(box.current);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", update);
+      setVisible(false);
+    };
+  }, [selected]);
+
+  useEffect(() => {
+    const el = player.current;
+    if (!active || !el) {
+      setMuted(true);
+      setPaused(false);
+      return;
+    }
+    let live = true;
+    if (paused) el.pause();
+    else void el.play().catch(() => { if (live) setPaused(true); });
+    return () => {
+      live = false;
+      el.pause();
+    };
+  }, [active, paused, v.videoUrl]);
+
+  const trackClick = () => {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    void fetch(`/api/videos/${v.id}/buy-click`, {
+      method: "POST", headers, body: "{}", keepalive: true,
+    }).catch(() => {});
+  };
+
+  return (
+    <div className="min-w-0 overflow-hidden">
+      <div ref={box} className="relative">
+        <Link href={`/videos?video=${v.id}`}
+          className="fm-desktop-uniform-media group relative block aspect-[3/4] md:aspect-square w-full overflow-hidden bg-black"
+          aria-label={v.title || v.sellerName}
+          data-testid={`button-promo-video-${v.id}`}
+          data-home-promo-video-card="true"
+          data-promo-video-id={v.id}
+          data-home-promo-video-compact="true"
+          data-promax-group="video_promo">
+          {active ? (
+            <video ref={player} src={v.videoUrl || undefined} poster={v.thumbnailUrl || undefined}
+              className="absolute inset-0 h-full w-full object-cover" playsInline muted={muted}
+              onLoadedMetadata={({ currentTarget }) => {
+                if (Number.isFinite(currentTarget.duration)) setSeconds(Math.ceil(currentTarget.duration));
+              }}
+              onError={onPlaybackError}
+              loop={loop} onEnded={next} />
+          ) : <PromoVideoPoster videoUrl={v.videoUrl} thumbnailUrl={v.thumbnailUrl} title={v.title} />}
+          <span className="absolute top-1 left-1 rounded bg-primary px-1 text-[10px] font-bold text-white">{labels[0]}</span>
+          <div className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-black/60 p-1 text-[10px] text-white">
+            {v.sellerAvatar && <img className="h-5 w-5 rounded-full object-cover" src={v.sellerAvatar} alt="" />}
+            <span className="truncate">{v.sellerName || v.title}</span>
+          </div>
+        </Link>
+        {!failed && <div className="pointer-events-none absolute inset-x-1 top-6 flex justify-between">
+          <button type="button" className="pointer-events-auto flex h-8 items-center gap-1 rounded-full bg-black/60 px-2 text-[10px] text-white"
+            aria-label={labels[active && !paused ? 2 : 1]}
+            onClick={() => {
+              if (typeof IntersectionObserver === "undefined" || (selected && !visible)) {
+                box.current?.querySelector("a")?.click();
+              } else if (selected) setPaused(value => !value);
+              else select();
+            }}>
+            {active && !paused ? <Pause size={15} /> : <Play size={15} />}
+            {seconds > 0 && `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`}
+          </button>
+          {active && <button type="button" className="pointer-events-auto rounded-full bg-black/60 p-2 text-white"
+            aria-label={labels[muted ? 3 : 4]} onClick={() => setMuted(value => !value)}>
+            {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+          </button>}
+        </div>}
+      </div>
+      {product ? <Link href={`/listings/${v.id}`} onClick={trackClick}
+        className="block bg-white p-1.5 text-xs text-black">
+        <span className="block truncate">{v.title}</span>
+        <strong className="block truncate text-primary">{formatPriceHome({ ...v, price })}</strong>
+        <span className="block truncate text-[11px] text-primary">{labels[5]} ›</span>
+      </Link> : <Link href={`/videos?video=${v.id}`} className="line-clamp-2 p-1.5 text-xs">
+        {v.title}
+      </Link>}
+    </div>
+  );
+}
+
 function VideoPromoSection({
   countryFilter,
   products,
@@ -183,6 +314,15 @@ function VideoPromoSection({
 }: VideoPromoSectionProps) {
   const { t } = useTranslation();
   const { token, user } = useAuth();
+  const [previewIndex, setPreviewIndex] = useState(0);
+  const [failedPreviews, setFailedPreviews] = useState<Set<string>>(() => new Set());
+  const [pageVisible, setPageVisible] = useState(true);
+  useEffect(() => {
+    const update = () => setPageVisible(!document.hidden);
+    update();
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
   const [videos, setVideos] = useState<PromoVideoItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [cardLimit, setCardLimit] = useState(() => homePromoCardLimit(typeof window === "undefined" ? 0 : window.innerWidth));
@@ -201,6 +341,8 @@ function VideoPromoSection({
     let active = true;
     setLoading(true);
     setVideos([]);
+    setFailedPreviews(new Set());
+    setPreviewIndex(0);
     onFillersChange?.([]);
 
     async function load() {
@@ -232,7 +374,7 @@ function VideoPromoSection({
         );
       } catch (err) {
         if ((err as Error)?.name === "AbortError") return;
-        if (active) setVideos([]);
+        // Keep the last successful row on transient polling errors.
       } finally {
         if (active) setLoading(false);
       }
@@ -286,7 +428,7 @@ function VideoPromoSection({
 
   useEffect(() => {
     if (
-      !impressionsEnabled ||
+      !pageVisible || loading || !impressionsEnabled ||
       typeof IntersectionObserver === "undefined" ||
       cards.length === 0
     ) {
@@ -308,7 +450,7 @@ function VideoPromoSection({
             if (existing || impressedRef.current.has(videoId)) continue;
             const timer = setTimeout(() => {
               timersRef.current.delete(videoId);
-              recordHomeImpression(videoId);
+              if (!document.hidden) recordHomeImpression(videoId);
             }, 1000);
             timersRef.current.set(videoId, timer);
           } else if (existing) {
@@ -325,8 +467,11 @@ function VideoPromoSection({
       timersRef.current.forEach((timer) => clearTimeout(timer));
       timersRef.current.clear();
     };
-  }, [cards, recordHomeImpression, impressionsEnabled]);
+  }, [cards, recordHomeImpression, impressionsEnabled, pageVisible, loading]);
 
+  // Keep failed cards available for navigation without stalling the other previews.
+  const playable = cards.filter(item => item.videoUrl && !failedPreviews.has(item.videoUrl));
+  const currentPreview = playable.length ? playable[previewIndex % playable.length] : undefined;
   if (loading) return null;
 
   if (cards.length + fillers.length === 0) {
@@ -343,46 +488,17 @@ function VideoPromoSection({
     >
       <div className="fm-promo-single-row fm-home-unified-promo-grid">
         {cards.map((v) => (
-          <div
-            key={`promo-video-${v.id}`}
-            className="min-w-0 overflow-hidden"
-          >
-            <Link
-              href={`/videos?video=${v.id}`}
-              className="fm-desktop-uniform-media group relative block aspect-[3/4] md:aspect-square w-full overflow-hidden bg-black"
-              style={{ textDecoration: "none" }}
-              data-testid={`button-promo-video-${v.id}`}
-              data-home-promo-video-card="true"
-              data-promo-video-id={v.id}
-              data-home-promo-video-compact="true"
-              data-promax-group="video_promo"
-            >
-              <PromoVideoPoster
-                videoUrl={v.videoUrl}
-                thumbnailUrl={v.thumbnailUrl}
-                title={v.title}
-                className="transition-transform duration-700 group-hover:scale-105"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-black/20 transition-colors group-hover:via-black/25" />
-              <div className="absolute inset-0 flex items-center justify-center">
-                <div className="flex h-8 w-8 items-center justify-center rounded-full border border-white/50 bg-black/20 backdrop-blur-[2px] transition-transform group-hover:scale-110">
-                  <Play className="h-3.5 w-3.5 text-white/95 fill-white/95 ml-0.5" />
-                </div>
-              </div>
-              <div className="absolute left-1 top-1 flex flex-wrap gap-0.5">
-                <span className="inline-flex items-center gap-0.5 rounded-full border border-white/25 bg-primary/80 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-white backdrop-blur-md">
-                  <Video className="h-2.5 w-2.5" />
-                  {t("home.videoPromo", { defaultValue: "Video Promo" })}
-                </span>
-              </div>
-              <div className="absolute bottom-0 inset-x-0 px-1.5 pb-1.5">
-                {v.sellerName && (
-                  <p className="mb-0.5 truncate text-[8px] font-semibold text-white/70">@{v.sellerName}</p>
-                )}
-                <p className="line-clamp-2 text-[10px] font-bold leading-tight text-white">{v.title}</p>
-              </div>
-            </Link>
-          </div>
+          <ShopPreview key={`promo-video-${v.id}-${v.videoUrl}`} v={v}
+            loop={playable.length === 1}
+            playbackFailed={!!v.videoUrl && failedPreviews.has(v.videoUrl)}
+            onPlaybackError={() => {
+              const url = v.videoUrl;
+              if (url) setFailedPreviews(previous => new Set(previous).add(url));
+            }}
+            selected={impressionsEnabled && pageVisible && v === currentPreview}
+            select={() => setPreviewIndex(playable.indexOf(v))}
+            next={() => setPreviewIndex(value => value + 1)}
+          />
         ))}
         {fillers.map((product) => (
           <div

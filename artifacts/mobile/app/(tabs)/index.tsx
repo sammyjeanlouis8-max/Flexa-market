@@ -53,6 +53,7 @@ import { planBoosts } from "@/lib/planBoosts";
 import {
   fetchVideosFeed,
   resolvePromoVideoPoster,
+  trackBuyClick,
   trackVideoImpression,
   type PromoVideo,
 } from "@/lib/videosApi";
@@ -71,7 +72,7 @@ const FEED_ACCENT = "#00583B";
 /** Homepage promo cell: fire impression only after ≥50% visible for ≥1s. */
 function HomePromoVideoCell({
   video,
-  badgeLabel,
+  badgeLabel, selected, loop, onSelect, onNext, onProduct, playbackFailed, onPlaybackError,
   alreadyImpressed,
   impressionsEnabled = true,
   visibleMsRef,
@@ -80,6 +81,13 @@ function HomePromoVideoCell({
 }: {
   video: PromoVideo;
   badgeLabel: string;
+  selected: boolean;
+  playbackFailed: boolean;
+  onPlaybackError: () => void;
+  loop: boolean;
+  onSelect: () => void;
+  onNext: () => void;
+  onProduct: () => void;
   alreadyImpressed: boolean;
   impressionsEnabled?: boolean;
   visibleMsRef: React.MutableRefObject<Map<number, number>>;
@@ -92,87 +100,138 @@ function HomePromoVideoCell({
   const [posterFailed, setPosterFailed] = useState(false);
   const posterUri = resolvePromoVideoPoster(video);
   // Always keep the Video Promo tile — still poster when present, else first frame.
-  const useVideoFrame = !posterUri || posterFailed;
+  const { t, lang } = useLanguage();
+  const [visible, setVisible] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(true);
+  const failed = !video.videoUrl || playbackFailed;
+  const [duration, setDuration] = useState(0);
+  const active = selected && visible && !failed && impressionsEnabled;
+  const useVideoFrame = !failed && (active || !posterUri || posterFailed);
+  const product = video.isVideoOnly === false && Number.isFinite(Number(video.price)) && Number(video.price) > 0;
+  const labels = ({
+    ht: ["Jwe", "Poz", "Mete son", "Koupe son"],
+    fr: ["Lire", "Pause", "Activer le son", "Couper le son"],
+    es: ["Reproducir", "Pausa", "Activar sonido", "Silenciar"],
+  } as Record<string, string[]>)[lang] ?? ["Play", "Pause", "Unmute", "Mute"];
 
   useEffect(() => {
-    if (!impressionsEnabled || firedRef.current) return;
-    const tickMs = 250;
-    const interval = setInterval(() => {
-      if (firedRef.current) {
-        clearInterval(interval);
-        return;
-      }
+    if (!active) {
+      setMuted(true);
+      setPaused(false);
+    }
+  }, [active]);
+
+  useEffect(() => {
+    if (!impressionsEnabled || (!selected && firedRef.current)) {
+      setVisible(false);
+      return;
+    }
+    let live = true;
+    const times = visibleMsRef.current;
+    function measure() {
       cellRef.current?.measureInWindow((_x, y, width, height) => {
-        if (!width || !height || firedRef.current) return;
-        const screenH = Dimensions.get("window").height;
-        const visible = Math.max(0, Math.min(y + height, screenH) - Math.max(y, 0));
-        const ratio = visible / height;
-        if (ratio >= 0.5) {
-          const next = (visibleMsRef.current.get(video.id) || 0) + tickMs;
-          visibleMsRef.current.set(video.id, next);
-          if (next >= 1000) {
-            firedRef.current = true;
-            visibleMsRef.current.delete(video.id);
-            clearInterval(interval);
-            onImpressed(video.id);
-          }
-        } else {
-          visibleMsRef.current.set(video.id, 0);
+        if (!live) return;
+        const bottom = Dimensions.get("window").height;
+        const shown = Math.max(0, Math.min(bottom, y + height) - Math.max(0, y));
+        const ratio = width > 0 && height > 0 && Number.isFinite(y) ? shown / height : 0;
+        setVisible(ratio >= 0.6);
+        if (firedRef.current) return;
+        if (ratio < 0.5 || AppState.currentState !== "active") {
+          times.delete(video.id);
+          return;
+        }
+        const now = Date.now();
+        const since = times.get(video.id) ?? now;
+        times.set(video.id, since);
+        if (now - since >= 1000) {
+          firedRef.current = true;
+          times.delete(video.id);
+          onImpressed(video.id);
+          if (!selected) clearInterval(interval);
         }
       });
-    }, tickMs);
-    return () => clearInterval(interval);
-  }, [video.id, onImpressed, visibleMsRef, impressionsEnabled]);
+    }
+    const interval = setInterval(measure, 250);
+    measure();
+    return () => {
+      live = false;
+      clearInterval(interval);
+      times.delete(video.id);
+      setVisible(false);
+    };
+  }, [video.id, selected, onImpressed, visibleMsRef, impressionsEnabled]);
 
   return (
-    <View ref={cellRef} style={promoStyles.cell} collapsable={false}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={video.title || badgeLabel}
-        onPress={onOpen}
-        testID={`home-promo-video-${video.id}`}
-      >
-        {useVideoFrame && video.videoUrl ? (
-          <Video
-            ref={videoRef}
-            source={{ uri: video.videoUrl }}
-            style={promoStyles.poster}
-            resizeMode={ResizeMode.COVER}
-            shouldPlay={false}
-            onLoad={() => {
-              // Seek only after the source loads. Never play during feed startup.
-              void videoRef.current?.setPositionAsync(0).catch(() => {});
-            }}
-            isMuted
-            isLooping={false}
-            useNativeControls={false}
-            pointerEvents="none"
-          />
-        ) : posterUri ? (
-          <Image
-            source={{ uri: posterUri }}
-            style={promoStyles.poster}
-            contentFit="cover"
-            cachePolicy="memory-disk"
-            onError={() => setPosterFailed(true)}
-          />
-        ) : (
-          <View style={[promoStyles.poster, { backgroundColor: "#1A1A1A" }]} />
-        )}
-        <View style={promoStyles.play} pointerEvents="none">
-          <Feather name="play" size={22} color="#FFFFFF" />
+    <View style={promoStyles.cell}>
+      <View ref={cellRef} collapsable={false}>
+        <Pressable accessibilityRole="button" accessibilityLabel={video.title || badgeLabel}
+          onPress={onOpen} testID={`home-promo-video-${video.id}`}>
+          {useVideoFrame && video.videoUrl ? (
+            <Video ref={videoRef} source={{ uri: video.videoUrl }} style={promoStyles.poster}
+              resizeMode={ResizeMode.COVER} shouldPlay={active && !paused}
+              isMuted={!active || muted} isLooping={active && loop} useNativeControls={false}
+              pointerEvents="none"
+              onLoad={(status) => {
+                if (status.isLoaded) setDuration(Math.ceil((status.durationMillis || 0) / 1000));
+                if (!active) void videoRef.current?.setPositionAsync(0).catch(() => {});
+              }}
+              onPlaybackStatusUpdate={(status) => {
+                if (active && !loop && status.isLoaded && status.didJustFinish) {
+                  setMuted(true);
+                  void videoRef.current?.setPositionAsync(0).catch(() => {});
+                  onNext();
+                }
+              }}
+              onError={onPlaybackError}
+            />
+          ) : posterUri && !posterFailed ? (
+            <Image source={{ uri: posterUri }} style={promoStyles.poster} contentFit="cover"
+              cachePolicy="memory-disk" onError={() => setPosterFailed(true)} />
+          ) : <View style={promoStyles.poster} />}
+          <Text style={promoStyles.badge}>{t("sponsored") || badgeLabel}</Text>
+          <View style={promoStyles.seller}>
+            {!!video.sellerAvatar && <Image source={{ uri: video.sellerAvatar }} style={promoStyles.avatar} />}
+            <Text numberOfLines={1} style={promoStyles.name}>{video.sellerName || video.title}</Text>
+          </View>
+        </Pressable>
+        <View pointerEvents="box-none" style={promoStyles.controls}>
+          <Pressable accessibilityRole="button" accessibilityLabel={labels[active && !paused ? 1 : 0]}
+            style={promoStyles.control} onPress={() => {
+              if (failed || (selected && !visible)) return onOpen();
+              if (!selected) onSelect();
+              else setPaused(value => !value);
+            }}>
+            <Feather name={active && !paused ? "pause" : "play"} size={15} color="white" />
+            {duration > 0 && <Text style={promoStyles.name}>{Math.floor(duration / 60)}:{String(duration % 60).padStart(2, "0")}</Text>}
+          </Pressable>
+          {active && <Pressable accessibilityRole="button" accessibilityLabel={labels[muted ? 2 : 3]}
+            style={promoStyles.control} onPress={() => setMuted(value => !value)}>
+            <Feather name={muted ? "volume-x" : "volume-2"} size={16} color="white" />
+          </Pressable>}
         </View>
-        <Text style={promoStyles.badge} pointerEvents="none">
-          {badgeLabel}
-        </Text>
-      </Pressable>
+      </View>
+      {product ? (
+        <Pressable accessibilityRole="button" onPress={onProduct} style={promoStyles.product}>
+          <Text numberOfLines={1} style={{ fontSize: 12 }}>{video.title}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: FOREST, fontWeight: "800" }}>
+            {formatPrice(video)}
+          </Text>
+          <Text numberOfLines={1} style={{ fontSize: 11, color: FOREST }}>{t("pvViewProduct")} ›</Text>
+        </Pressable>
+      ) : (
+        <Pressable accessibilityRole="button" onPress={onOpen} style={promoStyles.product}>
+          <Text numberOfLines={2} style={{ fontSize: 12 }}>{video.title || badgeLabel}</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
 
-function formatPrice(listing: Listing) {
+function formatPrice(listing: { price?: number | string | null; currency?: string | null }) {
   const n = Number(listing.price || 0);
-  const cur = listing.currency === "HTG" ? "G" : listing.currency === "DOP" ? "RD$" : "$";
+  const currency = listing.currency?.toUpperCase() || "USD";
+  const cur = currency === "HTG" ? "G" : currency === "DOP" ? "RD$" : currency === "USD" ? "$" : currency + " ";
   return `${cur}${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 }
 
@@ -211,8 +270,26 @@ export default function HomeTab() {
   const feedSessionId = useRef(`s-${user?.id ?? "anon"}-${Date.now()}`);
 
   const [slide, setSlide] = useState(0);
+  const [foreground, setForeground] = useState(false);
+  const [previewIndex, setPreviewIndex] = useState(0);
+  const [failedPreviews, setFailedPreviews] = useState<Set<string>>(() => new Set());
+  useFocusEffect(useCallback(() => {
+    setForeground(AppState.currentState === "active");
+    const subscription = AppState.addEventListener("change", state => setForeground(state === "active"));
+    return () => {
+      subscription.remove();
+      setForeground(false);
+    };
+  }, []));
   const [homePromoVideos, setHomePromoVideos] = useState<PromoVideo[]>([]);
   const impressedBoostIds = useRef<Set<number>>(new Set());
+  const requestId = useRef(0);
+  useEffect(() => {
+    requestId.current++;
+    setHomePromoVideos([]);
+    setFailedPreviews(new Set());
+    setPreviewIndex(0);
+  }, [country, isAllCountries, token]);
   const impressedPromoIds = useRef<Set<number>>(new Set());
   const promoVisibleMs = useRef<Map<number, number>>(new Map());
 
@@ -453,6 +530,7 @@ export default function HomeTab() {
   const loadHomePromos = useCallback(
     async (signal?: AbortSignal) => {
       if (!isReady) return;
+      const request = ++requestId.current;
       // Keep prior Video Promo tiles while reloading — clearing first fills the
       // strip with product fillers and looks like the video disappeared.
       impressedPromoIds.current.clear();
@@ -469,7 +547,7 @@ export default function HomeTab() {
           },
           { token, signal },
         );
-        if (signal?.aborted) return;
+        if (signal?.aborted || request !== requestId.current) return;
         const seen = new Set<number>();
         setHomePromoVideos(
           response.videos
@@ -743,6 +821,9 @@ export default function HomeTab() {
   // Promo and catalog requests finish independently. Preserve three equal
   // cells even with a slow catalog, sparse results or a failed request.
   const preparingHome = loading && !filtered && categories.length === 0 && !hero;
+  // Keep failed cards available for navigation without stalling the other previews.
+  const playable = homePromoVideos.filter(item => item.videoUrl && !failedPreviews.has(item.videoUrl));
+  const currentPreview = playable.length ? playable[previewIndex % playable.length] : undefined;
   const promoCount = homePromoVideos.length + homePromoFillers.length;
   const header = (
     <View style={styles.homeBody}>
@@ -904,11 +985,25 @@ export default function HomeTab() {
         <View style={promoStyles.row} testID="home-promo-videos">
           {!preparingHome && homePromoVideos.map((video) => (
             <HomePromoVideoCell
-              key={`promo-${video.id}`}
+              key={`promo-${video.id}-${video.videoUrl}`}
               video={video}
+              loop={playable.length === 1}
+              playbackFailed={!!video.videoUrl && failedPreviews.has(video.videoUrl)}
+              onPlaybackError={() => {
+                const url = video.videoUrl;
+                if (url) setFailedPreviews(previous => new Set(previous).add(url));
+              }}
+              selected={video === currentPreview}
+              onSelect={() => setPreviewIndex(playable.indexOf(video))}
+              onNext={() => setPreviewIndex(value => value + 1)}
+              onProduct={() => {
+                const id = video.listingId || video.id;
+                void trackBuyClick(id, { token });
+                router.push({ pathname: "/listing/[id]", params: { id: String(id) } });
+              }}
               badgeLabel={t("videoPromo") || "Video Promo"}
               alreadyImpressed={impressedPromoIds.current.has(video.id)}
-              impressionsEnabled={isReady && (!!token || !!country || isAllCountries)}
+              impressionsEnabled={foreground && isReady && (!!token || !!country || isAllCountries)}
               visibleMsRef={promoVisibleMs}
               onImpressed={recordHomePromoImpression}
               onOpen={() =>
@@ -925,7 +1020,7 @@ export default function HomeTab() {
                 imageUrl={resolveMediaUrl(item.images?.[0]) || ""}
                 formattedPrice={formatPrice(item)}
                 title={item.title}
-                imageOnly
+                imageOnly={false}
                 sponsored={item.isBoosted === true}
                 onOpen={() =>
                   router.push({
@@ -1474,19 +1569,12 @@ const promoStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  play: {
-    position: "absolute",
-    top: "40%",
-    alignSelf: "center",
-    left: "50%",
-    marginLeft: -18,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(0,0,0,0.35)",
-    justifyContent: "center",
-    alignItems: "center",
-  },
+  controls: { position: "absolute", top: 25, left: 3, right: 3, flexDirection: "row", justifyContent: "space-between" },
+  control: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 2, minWidth: 32, height: 32, paddingHorizontal: 5, borderRadius: 16, backgroundColor: "#0009" },
+  seller: { position: "absolute", bottom: 0, left: 0, right: 0, flexDirection: "row", padding: 5, alignItems: "center", gap: 4, backgroundColor: "#0008" },
+  avatar: { width: 18, height: 18, borderRadius: 9 },
+  name: { flexShrink: 1, fontSize: 10, color: "white", fontWeight: "600" },
+  product: { padding: 6, gap: 2, backgroundColor: "white" },
   badge: {
     position: "absolute",
     top: 5,

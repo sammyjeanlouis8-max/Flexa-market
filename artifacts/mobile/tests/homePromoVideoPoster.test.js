@@ -42,10 +42,20 @@ test("boost interstitial does not fire on module→Market pathname changes", () 
   assert.doesNotMatch(src, /\[pathname, token, country, router\]/);
 });
 
-test("startup never starts a player or mounts a promo before the catalog", () => {
+test("home waits for the catalog and starts only a visible, muted preview", () => {
   const src = read("app/(tabs)/index.tsx");
   assert.doesNotMatch(src, /\.playAsync\(/);
-  assert.match(src, /shouldPlay=\{false\}/);
+  assert.match(src, /shouldPlay=\{active && !paused\}/);
+  assert.match(src, /const active = selected && visible && !failed/);
+  assert.match(src, /isMuted=\{!active \|\| muted\}/);
+  assert.match(src, /setVisible\(ratio >= 0\.6\)/);
+  assert.match(src, /impressionsEnabled=\{foreground && isReady/);
+  assert.match(src, /selected=\{video === currentPreview\}/);
+  assert.match(src, /playable\[previewIndex % playable.length\]/);
+  assert.match(src, /!failedPreviews\.has\(item.videoUrl\)/);
+  assert.match(src, /const \[muted, setMuted\] = useState\(true\)/);
+  assert.match(src, /request !== requestId.current/);
+  assert.match(src, /now - since >= 1000/);
   assert.match(src, /!preparingHome && homePromoVideos\.map/);
   assert.match(src, /!preparingHome && homePromoFillers\.map/);
   assert.match(src, /preparingHome \? 3 : Math.max\(0, 3 - promoCount\)/);

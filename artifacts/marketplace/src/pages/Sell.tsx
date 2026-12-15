@@ -438,7 +438,7 @@ export default function Sell() {
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draftRestoreAttemptedRef = useRef(false);
   const draftDataRef = useRef({
-    currency: "USD" as "USD" | "HTG" | "DOP", uploadedImages: [] as UploadedImage[], listingVideoUrl: null as string | null,
+    currency, uploadedImages: [] as UploadedImage[], listingVideoUrl: null as string | null,
     dominicanDeliveryChoice, sellerDeliveryMethod, intlShippingCost, intlCarriers,
     weightLbs, pkgLength, pkgWidth, pkgHeight,
   });

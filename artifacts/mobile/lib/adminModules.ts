@@ -1,3 +1,4 @@
+import { hasMinRole, type StaffRole } from "./adminAccess";
 /**
  * Flexa Control module catalog — mirrors web Command Center + adminNav.
  * Routes are native `/admin/...` paths; permission keys match GET /admin/me.
@@ -80,6 +81,7 @@ export const COMMAND_MODULES: AdminModuleDef[] = [
   {
     slug: "stripe-payments",
     title: "Stripe Payments",
+    superAdminOnly: true,
     desc: "Charges & payouts",
     href: "/admin/stripe-transactions",
     icon: "credit-card",
@@ -91,8 +93,8 @@ export const COMMAND_MODULES: AdminModuleDef[] = [
   },
   {
     slug: "refunds",
-    title: "Refunds & Disputes",
-    desc: "Payment recovery",
+    title: "Recorded refunds",
+    desc: "Refund history by transaction",
     href: "/admin/refunds",
     icon: "rotate-ccw",
     color: "#7C3AED",
@@ -138,7 +140,7 @@ export const COMMAND_MODULES: AdminModuleDef[] = [
     icon: "users",
     color: "#0D9488",
     perm: "users",
-    minRole: "moderator",
+    minRole: "admin",
     hideFromSupport: true,
   },
   {
@@ -214,7 +216,7 @@ export const COMMAND_MODULES: AdminModuleDef[] = [
     icon: "shopping-bag",
     color: "#B45309",
     perm: "listings",
-    minRole: "moderator",
+    superAdminOnly: true,
     hideFromSupport: true,
   },
   {
@@ -303,7 +305,7 @@ export const COMMAND_MODULES: AdminModuleDef[] = [
     href: "/admin/audit-logs",
     icon: "file-text",
     color: "#334155",
-    minRole: "moderator",
+    minRole: "admin",
   },
 ];
 
@@ -561,3 +563,28 @@ export const BOTTOM_TABS = [
   { id: "analytics", label: "Analytics", icon: "bar-chart-2" as FeatherName, href: "/admin/analytics" },
   { id: "more", label: "More", icon: "grid" as FeatherName, href: "/admin/more" },
 ] as const;
+
+export function moduleVisible(
+  mod: AdminModuleDef,
+  role: StaffRole,
+  can: (p: string) => boolean,
+  isSuper: boolean,
+): boolean {
+  if (mod.hideInStoreBinary) return false;
+  if (mod.superAdminOnly && !isSuper) return false;
+  if (mod.hideFromModerator && role === "moderator") return false;
+  if (mod.hideFromSupport && role === "support") return false;
+  if (mod.minRole && !hasMinRole({ role }, mod.minRole)) return false;
+  if (mod.perm && !can(mod.perm) && !isSuper) return false;
+  return true;
+}
+
+
+export function adminPathAllowed(path: string, role: StaffRole, can: (permission: string) => boolean) {
+  if (role === "user") return false;
+  if (path === "/admin" || path === "/admin/more") return true;
+  if (path === "/admin/payments") return role === "superadmin" || (role === "admin" && can("payments"));
+  if (path === "/admin/orders" || path === "/admin/analytics") return hasMinRole({role}, "admin");
+  const entry = MORE_MODULES.find(m => m.href === path);
+  return !!entry && moduleVisible(entry, role, can, role === "superadmin");
+}

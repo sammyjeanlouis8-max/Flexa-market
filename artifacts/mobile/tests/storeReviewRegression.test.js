@@ -153,3 +153,28 @@ test("Music shutdown unloads the sound, clears remote controls and prevents rest
   assert.equal(events.filter(e => e === "create").length, 1);
   assert.ok(!events.includes("play"));
 });
+
+test("admin catalog and deep links use the same role, permission and store restrictions", () => {
+  const access = adapter("lib/adminAccess.ts");
+  const { adminPathAllowed, MORE_MODULES, moduleVisible } = adapter("lib/adminModules.ts", {
+    "./adminAccess": access,
+    "@/lib/flexaTvLaunch": { isFlexaTvEnabled: () => false },
+  });
+  for (const role of ["support", "moderator", "admin", "superadmin"]) {
+    const allowed = path => adminPathAllowed("/admin/" + path, role, () => true);
+    for (const mod of MORE_MODULES) {
+      assert.equal(adminPathAllowed(mod.href,role,()=>true),
+        moduleVisible(mod,role,()=>true,role === "superadmin"), mod.href);
+    }
+    for (const key of ["transactions","loans","moncash-transactions","flex-card","agent-applications"]) {
+      assert.equal(allowed(key), false, key);
+    }
+    for (const key of ["refunds","stripe-transactions","ai","team","restaurants"]) {
+      assert.equal(allowed(key), role === "superadmin", key);
+    }
+    assert.equal(allowed("orders"), ["admin","superadmin"].includes(role));
+    assert.equal(allowed("payments"), ["admin","superadmin"].includes(role));
+    assert.equal(allowed("unknown"), false);
+  }
+  assert.equal(adminPathAllowed("/admin/payments","admin",()=>false), false);
+});

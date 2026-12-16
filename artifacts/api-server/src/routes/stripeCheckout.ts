@@ -106,6 +106,8 @@ router.post("/stripe/checkout/quote", requireAuth, async (req: any, res) => {
       if (quantity !== 1) {
         return res.status(400).json({ error: "SINGLE_QUANTITY_ONLY", code: "SINGLE_QUANTITY_ONLY" });
       }
+    } else if (listing.stockQuantity <= 0) {
+      return res.status(409).json({ error: "OUT_OF_STOCK", code: "OUT_OF_STOCK" });
     } else if (listing.stockQuantity < quantity) {
       return res.status(409).json({ error: "INSUFFICIENT_STOCK", code: "INSUFFICIENT_STOCK" });
     }
@@ -370,6 +372,8 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       if (quantity !== 1) {
         return res.status(400).json({ error: "SINGLE_QUANTITY_ONLY", code: "SINGLE_QUANTITY_ONLY" });
       }
+    } else if (listing.stockQuantity <= 0) {
+      return res.status(409).json({ error: "OUT_OF_STOCK", code: "OUT_OF_STOCK" });
     } else if (listing.stockQuantity < quantity) {
       return res.status(409).json({ error: "INSUFFICIENT_STOCK", code: "INSUFFICIENT_STOCK" });
     }
@@ -680,6 +684,8 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
       if (quantity !== 1) {
         return res.status(400).json({ error: "SINGLE_QUANTITY_ONLY", code: "SINGLE_QUANTITY_ONLY" });
       }
+    } else if (listing.stockQuantity <= 0) {
+      return res.status(409).json({ error: "OUT_OF_STOCK", code: "OUT_OF_STOCK" });
     } else if (listing.stockQuantity < quantity) {
       return res.status(409).json({ error: "INSUFFICIENT_STOCK", code: "INSUFFICIENT_STOCK" });
     }

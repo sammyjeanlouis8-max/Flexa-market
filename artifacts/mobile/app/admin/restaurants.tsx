@@ -1,9 +1,10 @@
+import { useAdminControl } from "@/context/AdminControlContext";
 /**
  * Super Admin — Flexa Restaurant Management (native, no WebView).
  */
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -30,7 +31,7 @@ type Dash = Record<string, number>;
 
 export default function AdminRestaurantsScreen() {
   const { t } = useLanguage();
-  const { token, user } = useAuth();
+  const { token } = useAuth();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [dash, setDash] = useState<Dash>({});
@@ -45,16 +46,10 @@ export default function AdminRestaurantsScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
-  const isStaff = useMemo(
-    () =>
-      ["admin", "super_admin", "superadmin", "moderator"].includes(
-        String(user?.role || "").toLowerCase(),
-      ) || !!(user as any)?.isAdmin || !!(user as any)?.isSuperAdmin,
-    [user],
-  );
+  const { isSuperAdmin: isStaff } = useAdminControl();
 
   const load = useCallback(async () => {
-    if (!token) return;
+    if (!token || !isStaff) return;
     setErr(null);
     try {
       const identityFilter = filter === "pending_identity" ? "pending_review" : undefined;
@@ -82,7 +77,7 @@ export default function AdminRestaurantsScreen() {
     } catch (e: any) {
       setErr(e?.message || "Failed to load");
     }
-  }, [token, q, filter, countryFilter, categoryFilter]);
+  }, [token, isStaff, q, filter, countryFilter, categoryFilter]);
 
   useFocusEffect(
     useCallback(() => {
@@ -107,7 +102,7 @@ export default function AdminRestaurantsScreen() {
     return (
       <FlexaControlShell activeTab="more">
         <View style={styles.pad}>
-          <Text style={styles.title}>Staff only</Text>
+          <Text style={styles.title}>Super Admin only</Text>
         </View>
       </FlexaControlShell>
     );

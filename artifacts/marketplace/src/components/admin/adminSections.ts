@@ -51,3 +51,16 @@ export function adminSectionTitleKey(tab: string): string {
   if (hit) return hit.titleKey;
   return `admin.tab${tab.charAt(0).toUpperCase()}${tab.slice(1)}`;
 }
+
+/** Resolve launcher URLs using only sections backed by a mounted panel. */
+export function dashboardSection(
+  requested: string | null,
+  rights: { superAdmin: boolean; admin: boolean; payments: boolean },
+): string {
+  if (!requested || !(rights.admin || rights.superAdmin)) return "dashboard";
+  if (["views", "revenue", "fees"].includes(requested))
+    return rights.superAdmin ? requested : "dashboard";
+  if (["payments", "wallet"].includes(requested))
+    return rights.superAdmin || rights.payments ? requested : "dashboard";
+  return ["orders", "boosts", "employer-apps"].includes(requested) ? requested : "dashboard";
+}

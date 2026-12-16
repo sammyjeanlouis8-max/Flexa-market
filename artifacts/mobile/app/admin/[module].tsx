@@ -1,9 +1,11 @@
+import { useAdminControl } from "@/context/AdminControlContext";
+import { Redirect } from "expo-router";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { FlexaControlShell } from "@/components/admin/FlexaControlShell";
 import { AdminActionList, type ModuleKind } from "@/components/admin/AdminActionList";
-import { MORE_MODULES } from "@/lib/adminModules";
+import { MORE_MODULES, adminPathAllowed } from "@/lib/adminModules";
 
 const KIND_BY_SLUG: Record<string, ModuleKind> = {
   users: "users",
@@ -11,7 +13,7 @@ const KIND_BY_SLUG: Record<string, ModuleKind> = {
   moderation: "moderation",
   signalements: "reports",
   payments: "payments",
-  "stripe-transactions": "payments",
+  "stripe-transactions": "stripe",
   refunds: "refunds",
   boosts: "boosts",
   support: "support",
@@ -31,8 +33,8 @@ const KIND_BY_SLUG: Record<string, ModuleKind> = {
   "flex-card": "flex-card",
   transactions: "transactions",
   "moncash-transactions": "payments",
-  actions: "security",
-  activity: "security",
+  actions: "audit-logs",
+  activity: "activity",
   "broadcast-email": "broadcast-email",
   "broadcast-sms": "broadcast-sms",
   appeals: "appeals",
@@ -44,7 +46,7 @@ const KIND_BY_SLUG: Record<string, ModuleKind> = {
   services: "services",
   restaurants: "restaurants",
   autoparts: "autoparts",
-  ai: "generic",
+  ai: "ai",
   subscriptions: "vip",
   sellers: "users",
   search: "global-search",
@@ -66,6 +68,7 @@ const STORE_BLOCKED_KINDS = new Set<ModuleKind>([
 
 export default function AdminModuleRoute() {
   const router = useRouter();
+  const {role, can, phase} = useAdminControl();
   const { module: slug } = useLocalSearchParams<{ module: string }>();
   const key = String(slug || "");
   const def = MORE_MODULES.find((m) => m.slug === key || m.href.endsWith(`/${key}`));
@@ -93,6 +96,9 @@ export default function AdminModuleRoute() {
     );
   }
 
+  if (phase === "allowed" && (!def || !adminPathAllowed(def.href, role, can))) {
+    return <Redirect href="/admin" />;
+  }
   return (
     <FlexaControlShell activeTab="more">
       <AdminActionList kind={kind} title={title} emptyHint={def?.desc} />

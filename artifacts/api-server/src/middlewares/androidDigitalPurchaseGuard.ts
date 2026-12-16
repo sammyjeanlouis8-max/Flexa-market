@@ -121,10 +121,12 @@ function normalizedApiPath(req: Request): string {
   return (rawPath.replace(/^\/api(?=\/|$)/i, "") || "/").toLowerCase();
 }
 
-export function isDigitalPurchaseInitiation(method: string, path: string): boolean {
+export function isDigitalPurchaseInitiation(method: string, path: string, mode?: unknown): boolean {
   const normalizedPath =
     ((path.split("?")[0] || "/").replace(/^\/api(?=\/|$)/i, "") || "/").toLowerCase();
   const normalizedMethod = method.toUpperCase();
+  // Only an explicit draft exits before the launch/debit path in boosterPro.
+  if (mode === "draft" && /^\/booster\/campaigns\/?$/.test(normalizedPath)) return false;
   return PROTECTED_ROUTES.some(
     (route) => route.method === normalizedMethod && route.path.test(normalizedPath),
   );
@@ -138,7 +140,7 @@ export function androidDigitalPurchaseGuard(
   const ua = req.get("user-agent");
   if (
     isStoreNativeApp(ua) &&
-    isDigitalPurchaseInitiation(req.method, normalizedApiPath(req))
+    isDigitalPurchaseInitiation(req.method, normalizedApiPath(req), req.body?.mode)
   ) {
     const platform = isIosNativeApp(ua) ? "iOS" : "Android";
     res.status(403).json({

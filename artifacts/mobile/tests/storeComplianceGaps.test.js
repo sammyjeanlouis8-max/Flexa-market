@@ -134,9 +134,10 @@ test("admin wallet/MonCash/FM Card tiles are hidden from store binary", () => {
   assert.match(src, /slug: "moncash"/);
   assert.match(src, /slug: "flex-card"/);
   const dash = read("components/admin/CommandCenterDashboard.tsx");
-  assert.match(dash, /hideInStoreBinary/);
+  assert.match(src, /if \(mod\.hideInStoreBinary\) return false/);
+  assert.match(dash, /COMMAND_MODULES\.filter.*moduleVisible/);
   const more = read("app/admin/more.tsx");
-  assert.match(more, /hideInStoreBinary/);
+  assert.match(more, /MORE_MODULES\.filter.*moduleVisible/);
 });
 
 test("wholesale / beauty / restaurant / services expose Report and Block", () => {

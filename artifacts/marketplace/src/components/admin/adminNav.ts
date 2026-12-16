@@ -70,8 +70,8 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
   {
     labelKey: "adminNav.groupPeople",
     items: [
-      { titleKey: "adminNav.users", href: "/admin/users", icon: Users },
-      { titleKey: "adminNav.admins", href: "/admin/team", icon: Crown, hideFromModerator: true },
+      { titleKey: "adminNav.users", href: "/admin/users", icon: Users, hideFromModerator: true },
+      { titleKey: "adminNav.admins", href: "/admin/team", icon: Crown, superAdminOnly: true },
       { titleKey: "adminNav.flagged", href: "/admin/flagged", icon: AlertTriangle },
       { titleKey: "adminNav.support", href: "/admin/support", icon: MessageSquare },
       { titleKey: "adminNav.liveSupport", href: "/admin/live-support", icon: Headphones },
@@ -118,11 +118,11 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       { titleKey: "adminNav.wallet", href: "/admin?tab=wallet", icon: Wallet, hideFromModerator: true },
       { titleKey: "adminNav.finance", href: "/admin/finance", icon: FileSpreadsheet, hideFromModerator: true },
       { titleKey: "adminNav.transactions", href: "/admin/transactions", icon: Banknote, hideFromModerator: true },
-      { titleKey: "adminNav.stripe", href: "/admin/stripe-transactions", icon: CreditCard, hideFromModerator: true },
+      { titleKey: "adminNav.stripe", href: "/admin/stripe-transactions", icon: CreditCard, superAdminOnly: true },
       { titleKey: "adminNav.moncash", href: "/admin/moncash-transactions", icon: Landmark, hideFromModerator: true },
       { titleKey: "adminNav.loans", href: "/admin/loans", icon: Landmark, hideFromModerator: true },
       { titleKey: "adminNav.flexCard", href: "/admin/flex-card", icon: CreditCard, hideFromModerator: true },
-      { titleKey: "adminNav.revenue", href: "/admin?tab=revenue", icon: BarChart3, hideFromModerator: true },
+      { titleKey: "adminNav.revenue", href: "/admin?tab=revenue", icon: BarChart3, superAdminOnly: true },
     ],
   },
   {
@@ -146,7 +146,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       { titleKey: "adminNav.fraud", href: "/admin/fraud", icon: Shield, hideFromModerator: true },
       { titleKey: "adminNav.logs", href: "/admin/security", icon: Activity },
       { titleKey: "adminNav.auditExport", href: "/admin/audit", icon: FileSpreadsheet },
-      { titleKey: "adminNav.settings", href: "/admin?tab=fees", icon: Settings, hideFromModerator: true },
+      { titleKey: "adminNav.settings", href: "/admin?tab=fees", icon: Settings, superAdminOnly: true },
     ],
   },
 ];

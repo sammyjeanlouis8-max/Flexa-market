@@ -1,3 +1,4 @@
+import { Shield, MessageSquare } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -41,13 +42,17 @@ import { ADMIN_NAV_GROUPS, adminNavIsActive } from "./adminNav";
 
 function useAdminRoleFlags() {
   const { user } = useAuth();
-  const role = user?.role ?? (user?.isSuperAdmin ? "superadmin" : user?.isAdmin ? "admin" : "user");
+  const explicit = String(user?.role ?? "").toLowerCase().replace(/[\s_-]/g, "");
+  const role = ["moderator", "support"].includes(explicit) ? explicit :
+    user?.isSuperAdmin || explicit === "superadmin" ? "superadmin" :
+    user?.isAdmin || explicit === "admin" ? "admin" : "user";
   return {
-    isSuperAdmin: !!(user?.isSuperAdmin || role === "superadmin"),
+    isSuperAdmin: role === "superadmin",
     isModerator: role === "moderator",
-    isAdmin: !!(user?.isAdmin || user?.isSuperAdmin || role === "admin" || role === "superadmin"),
+    isSupport: role === "support",
+    isAdmin: role === "admin" || role === "superadmin",
     displayName: user?.name || user?.email || "Admin",
-    roleLabel: user?.isSuperAdmin || role === "superadmin"
+    roleLabel: role === "superadmin"
       ? "Super Admin"
       : role === "moderator"
         ? "Moderator"
@@ -59,18 +64,19 @@ function AdminSidebarNav() {
   const { t } = useTranslation();
   const [location] = useLocation();
   const search = useSearch();
-  const { isSuperAdmin, isModerator } = useAdminRoleFlags();
+  const { isSuperAdmin, isModerator, isSupport } = useAdminRoleFlags();
 
   const groups = useMemo(() => {
     return ADMIN_NAV_GROUPS.map((g) => ({
       ...g,
       items: g.items.filter((item) => {
+        if (isSupport && !["/admin/live-support", "/admin/support"].includes(item.href)) return false;
         if (item.superAdminOnly && !isSuperAdmin) return false;
         if (item.hideFromModerator && isModerator) return false;
         return true;
       }),
     })).filter((g) => g.items.length > 0);
-  }, [isSuperAdmin, isModerator]);
+  }, [isSuperAdmin, isModerator, isSupport]);
 
   return (
     <>
@@ -306,6 +312,7 @@ function AdminTopBar() {
  * Wraps all /admin* pages; marketplace chrome should be hidden by Layout.
  */
 function EmergencyOpsBanner() {
+  const { isAdmin } = useAdminRoleFlags();
   const { token } = useAuth();
   const [flags, setFlags] = useState<{
     freezeBoosts?: boolean;
@@ -316,7 +323,7 @@ function EmergencyOpsBanner() {
   } | null>(null);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || !isAdmin) return;
     let cancelled = false;
     const load = async () => {
       try {
@@ -338,9 +345,9 @@ function EmergencyOpsBanner() {
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [token]);
+  }, [token, isAdmin]);
 
-  if (!flags) return null;
+  if (!isAdmin || !flags) return null;
   const active = [
     flags.freezeBoosts && "Boosts",
     flags.freezePayouts && "Payouts",
@@ -430,6 +437,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
 }
 
 function AdminMobileBottomNav() {
+  const { isSuperAdmin, isAdmin, isSupport } = useAdminRoleFlags();
   const { t } = useTranslation();
   const [location] = useLocation();
   const search = useSearch();
@@ -465,6 +473,13 @@ function AdminMobileBottomNav() {
       icon: BarChart3,
       active: search.includes("tab=views") || search.includes("tab=revenue"),
     },
+    ...(isAdmin && !isSuperAdmin ? [
+      { id: "payments", href: "/admin?tab=payments", label: t("adminNav.payments", {defaultValue:"Payments"}), icon: CreditCard, active: search.includes("tab=payments") },
+    ] : []),
+    ...(!isSuperAdmin && !isAdmin ? [
+      { id: "reports", href: "/admin/reports", label: t("adminNav.reports", {defaultValue:"Reports"}), icon: Shield, active: path === "/admin/reports" },
+      { id: "support", href: isSupport ? "/admin/live-support" : "/admin/support", label: t("adminNav.support", {defaultValue:"Support"}), icon: MessageSquare, active: path === "/admin/support" },
+    ] : []),
     {
       id: "more",
       href: "/admin/more",
@@ -489,7 +504,7 @@ function AdminMobileBottomNav() {
       aria-label="Admin primary"
     >
       <div className="mx-auto flex h-[3.75rem] max-w-lg items-stretch justify-between px-1">
-        {items.map((item) => {
+        {items.filter(item => isSupport ? item.id === "support" : isSuperAdmin || (isAdmin && item.id === "orders") || item.href === "/admin?tab=payments" || ["dashboard", "more", "reports", "support"].includes(item.id)).map((item) => {
           const Icon = item.icon;
           return (
             <Link

@@ -3,6 +3,7 @@ import AdminOperationsQueue from "@/components/admin/AdminOperationsQueue";
 import AdminAppealsPanel from "@/components/admin/AdminAppealsPanel";
 import SupportAdminPanel from "@/components/SupportAdminPanel";
 import AdminDeliveryPanel from "@/components/AdminDeliveryPanel";
+import { useAdminCountry } from "@/contexts/admin-country";
 import AdminOrdersPanel from "@/components/AdminOrdersPanel";
 import AdminAuditPanel from "@/pages/AdminAuditPanel";
 import AdminReferralPanel from "@/pages/AdminReferralPanel";
@@ -20,6 +21,7 @@ import AdminModerationCenter from "@/components/admin/AdminModerationCenter";
 import AdminListingPhotoGallery from "@/components/admin/AdminListingPhotoGallery";
 import AdminPromoVideoWatch from "@/components/admin/AdminPromoVideoWatch";
 import {
+  dashboardSection,
   adminPathToTab,
   adminTabToPath,
   ADMIN_PRIMARY_SECTIONS,
@@ -371,6 +373,7 @@ const MODERATOR_TABS = new Set(["operations", "appeals", "users", "flagged", "re
 
 export default function Admin() {
   const { user, isLoading } = useAuth();
+  const { effectiveCountry: financeCountry } = useAdminCountry();
   const { t } = useTranslation();
   const [location, setLocation] = useLocation();
   const search = useSearch();
@@ -548,18 +551,18 @@ export default function Admin() {
   // /admin?tab=… deep links still work and redirect to the path when mapped.
   const initialQuery = new URLSearchParams(search);
   const pathTab = adminPathToTab(location);
-  const initialTab =
-    (pathTab && pathTab !== "dashboard" ? pathTab : null) ||
-    initialQuery.get("tab") ||
-    (pathTab === "dashboard" ? "dashboard" : "operations");
+  const dashboardTab = dashboardSection(initialQuery.get("tab"), {
+    superAdmin: isSuperAdmin, admin: isAdminOrSuperAdmin, payments: can("payments"),
+  });
+  const initialTab = pathTab === "dashboard" ? dashboardTab : pathTab || "operations";
   const initialDeepThread = initialQuery.get("thread");
   const [adminTab, setAdminTabState] = useState<string>(initialTab);
   const [tabExplicitlySet, setTabExplicitlySet] = useState<boolean>(
     initialQuery.has("tab") || (!!pathTab && pathTab !== "dashboard"),
   );
-  const isDashboardView = pathTab === "dashboard";
+  const isDashboardView = pathTab === "dashboard" && dashboardTab === "dashboard";
   const isSecurityView = pathTab === "security";
-  const isDedicatedSection = !!pathTab && pathTab !== "dashboard";
+  const isDedicatedSection = !!pathTab && !isDashboardView;
 
   const setAdminTab = (next: string) => {
     setAdminTabState(next);
@@ -591,7 +594,8 @@ export default function Admin() {
     const fromPath = adminPathToTab(location);
     if (!fromPath) return;
     if (fromPath === "dashboard") {
-      setAdminTabState("dashboard");
+      setAdminTabState(dashboardTab);
+      setTabExplicitlySet(dashboardTab !== "dashboard");
       return;
     }
     if (fromPath === "security") {
@@ -602,7 +606,7 @@ export default function Admin() {
     }
     setAdminTabState(fromPath);
     setTabExplicitlySet(true);
-  }, [location]);
+  }, [location, dashboardTab]);
 
   // Redirect legacy /admin?tab=operations → /admin/operations (etc.)
   useEffect(() => {
@@ -2529,9 +2533,28 @@ export default function Admin() {
     }
   };
 
-  const loadPayments = async () => {
-    try { const data = await adminFetch("/api/admin/payments", "GET"); setPayments(data); }
-    catch (e: any) { toast({ title: "Failed to load payments", description: e?.message ?? "", variant: "destructive" }); }
+  const [paymentPage, setPaymentPage] = useState(0);
+  const [paymentsBusy, setPaymentsBusy] = useState(false);
+  const paymentRequest = useRef(0);
+  const loadPayments = async (page = paymentPage) => {
+    const version = ++paymentRequest.current;
+    setPaymentsBusy(true);
+    try {
+      const params = new URLSearchParams({limit: "50", offset: String(page * 50)});
+      if (financeCountry) params.set("country", financeCountry);
+      if (paymentsFilter !== "all" && paymentsFilter !== "suspicious") params.set("status", paymentsFilter);
+      const data = await adminFetch("/api/admin/payments?" + params, "GET");
+      if (version !== paymentRequest.current) return;
+      if (!Array.isArray(data)) throw new Error("Invalid payment response");
+      setPayments(data);
+      setPaymentPage(page);
+    } catch (e: any) {
+      if (version !== paymentRequest.current) return;
+      setPayments([]);
+      toast({ title: "Failed to load payments", description: e?.message ?? "", variant: "destructive" });
+    } finally {
+      if (version === paymentRequest.current) setPaymentsBusy(false);
+    }
   };
 
   const loadStripeData = async () => {
@@ -2573,7 +2596,7 @@ export default function Admin() {
     try {
       const payment = payments.find((p: any) => p.id === id);
       const method = String(payment?.paymentMethod ?? "").toLowerCase();
-      const looksStripe = method.includes("stripe") || method.includes("card") || !!payment?.stripePaymentIntentId;
+      const looksStripe = payment?.stripeManaged || method.includes("stripe") || method.includes("card") || !!payment?.stripePaymentIntentId;
       const body: Record<string, string> = {};
       if (!looksStripe) {
         const evidenceReason = prompt("Offline verification reason (required):") ?? "";
@@ -2585,6 +2608,9 @@ export default function Admin() {
         body.evidenceReason = evidenceReason.trim();
         body.evidenceRef = evidenceRef.trim();
       }
+      const mfaCode = prompt("MFA code if enrolled (leave blank otherwise)");
+      if (mfaCode === null) return;
+      if (mfaCode.trim()) body.mfaCode = mfaCode.trim();
       await adminFetch(`/api/admin/payments/${id}/mark-verified`, "POST", body);
       toast({ title: looksStripe ? "Payment reconciled with Stripe" : "Offline payment verified with evidence" });
       await loadPayments();
@@ -2594,14 +2620,29 @@ export default function Admin() {
     }
   });
 
+  useEffect(() => {
+    if (pathTab !== "dashboard" || !hasAdminPanelAccess) return;
+    switch (dashboardTab) {
+      case "views": void loadViewAnalytics(); break;
+      case "payments": setPayments([]); void loadPayments(0); break;
+      case "boosts": void loadBoostRecords(); break;
+      case "employer-apps": void loadEmployerApps(); break;
+      case "wallet": void loadWalletAdmin(); break;
+      case "fees": void loadPlatformFees(); break;
+      case "revenue": void loadPlatformRevenue(); break;
+    }
+  }, [dashboardTab, pathTab, hasAdminPanelAccess, paymentsFilter, financeCountry]);
+
+  const [refundMfa, setRefundMfa] = useState("");
   const handleRefund = async () => {
-    if (!refundTarget) return;
+    if (!isSuperAdmin || !refundTarget || !refundReason.trim() || actioning) return;
     const id = refundTarget.id;
     const reason = refundReason;
-    setRefundTarget(null); setRefundReason("");
+    setRefundMfa("");
     await act(`refund-${id}`, async () => {
-      await adminFetch(`/api/admin/payments/${id}/refund`, "POST", { reason });
-      toast({ title: "Refund issued" });
+      await adminFetch(`/api/admin/payments/${id}/refund`, "POST", { reason, mfaCode: refundMfa.trim() || undefined });
+      setRefundTarget(null); setRefundReason("");
+      toast({ title: "Offline refund recorded" });
       await loadPayments();
     });
   };
@@ -2750,7 +2791,8 @@ export default function Admin() {
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {ADMIN_PRIMARY_SECTIONS.filter((s) => s.tab !== "dashboard").filter((s) => {
               if (s.tab === "admins" && !isSuperAdmin) return false;
-              if (s.tab === "security" && isModerator) return false;
+              if (s.tab === "admins" && !isSuperAdmin) return false;
+              if (["users","security"].includes(s.tab) && isModerator) return false;
               return true;
             }).map((s) => (
               <Link
@@ -3511,7 +3553,7 @@ export default function Admin() {
             </TabsTrigger>
             <TabsTrigger value="boosts" className="text-xs" onClick={loadBoostRecords}><Zap className="h-3 w-3 mr-1" />{t("admin.tabBoosts")}</TabsTrigger>
             {can("payments") && (
-              <TabsTrigger value="payments" className="text-xs" onClick={loadPayments} data-testid="tab-payments"><CreditCard className="h-3 w-3 mr-1" />{t("admin.tabPayments")}</TabsTrigger>
+              <TabsTrigger value="payments" className="text-xs" onClick={() => void loadPayments(0)} data-testid="tab-payments"><CreditCard className="h-3 w-3 mr-1" />{t("admin.tabPayments")}</TabsTrigger>
             )}
             {can("payments") && (
               <TabsTrigger value="stripe" className="text-xs" onClick={loadStripeData} data-testid="tab-stripe"><CreditCard className="h-3 w-3 mr-1" />{t("admin.tabStripe")}</TabsTrigger>
@@ -4472,12 +4514,18 @@ export default function Admin() {
         {/* ── Reports ── */}
         {/* ── Payments ── */}
         <TabsContent value="payments">
+          <div className="flex flex-wrap gap-2 items-center mb-3">
+            <Button disabled={paymentsBusy || !paymentPage} onClick={() => void loadPayments(paymentPage-1)}>Anvan</Button>
+            <span>{paymentPage+1}</span>
+            <Button disabled={paymentsBusy || payments.length < 50} onClick={() => void loadPayments(paymentPage+1)}>Apre</Button>
+            <Button variant="outline" disabled={paymentsBusy} onClick={() => void loadPayments()}>Rechaje</Button>
+          </div>
           <div className="flex items-center gap-2 mb-3 flex-wrap">
             <CreditCard className="h-4 w-4 text-muted-foreground" />
             <div className="relative">
               <select className="h-8 rounded-md border border-input bg-background pl-2.5 pr-7 appearance-none cursor-pointer text-xs focus:outline-none focus:ring-2 focus:ring-ring" style={{ fontSize: "16px", minWidth: "11rem" }} value={paymentsFilter} onChange={e => setPaymentsFilter(e.target.value as any)}>
                 <option value="all">All payments</option>
-                <option value="suspicious">⚠ Suspicious only</option>
+                <option value="suspicious">⚠ Suspicious on this page</option>
                 <option value="pending">Pending</option>
                 <option value="failed">Failed</option>
                 <option value="refunded">Refunded</option>
@@ -4541,8 +4589,9 @@ export default function Admin() {
                           {p.status === "pending" && (
                             <Button variant="outline" size="sm" className="h-7 text-xs text-emerald-600 border-emerald-300" onClick={() => handleMarkVerified(p.id)} disabled={actioning === `mverify-${p.id}`} data-testid={`button-mark-verified-${p.id}`}><CheckCircle2 className="h-3 w-3 mr-1" />Verify</Button>
                           )}
-                          {can("refunds") && p.status === "completed" && (
-                            <Button variant="outline" size="sm" className="h-7 text-xs text-blue-600 border-blue-300" onClick={() => { setRefundTarget(p); setRefundReason(""); }} disabled={actioning === `refund-${p.id}`} data-testid={`button-refund-${p.id}`}><RotateCcw className="h-3 w-3 mr-1" />Refund</Button>
+                          {isSuperAdmin && p.status === "completed" && (p.stripeManaged ?
+                            <Button size="sm" variant="outline" onClick={() => setLocation("/admin/stripe-transactions")}>Stripe</Button> :
+                            <Button variant="outline" size="sm" className="h-7 text-xs text-blue-600 border-blue-300" onClick={() => { setRefundTarget(p); setRefundReason(""); setRefundMfa(""); }} disabled={actioning === `refund-${p.id}`} data-testid={`button-refund-${p.id}`}><RotateCcw className="h-3 w-3 mr-1" />Refund</Button>
                           )}
                         </div>
                       </td>
@@ -9079,10 +9128,10 @@ export default function Admin() {
           </TabsContent>
         )}
 
-        {/* ══ Orders Overview Tab (Super Admin) ══ */}
-        {isSuperAdmin && (
+        {/* Orders are read-only for regional admins. */}
+        {isAdminOrSuperAdmin && (
           <TabsContent value="orders">
-            <AdminOrdersPanel />
+            <AdminOrdersPanel key={financeCountry} country={financeCountry} allowCancel={isSuperAdmin} />
           </TabsContent>
         )}
 
@@ -9363,15 +9412,16 @@ export default function Admin() {
       {/* ── Refund Confirmation ── */}
       <Dialog open={!!refundTarget} onOpenChange={v => !v && setRefundTarget(null)}>
         <DialogContent className="max-w-sm">
-          <DialogHeader><DialogTitle className="flex items-center gap-2"><RotateCcw className="h-5 w-5 text-blue-600" />Issue Refund</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle className="flex items-center gap-2"><RotateCcw className="h-5 w-5 text-blue-600" />Record offline refund</DialogTitle></DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Refund <strong className="text-foreground">{refundTarget?.currency} {refundTarget && Number(refundTarget.amount).toFixed(2)}</strong> to <strong className="text-foreground">{refundTarget?.user?.name ?? "user"}</strong>?
-            {refundTarget?.type === "boost" && refundTarget?.listingId && <span className="block mt-1 text-xs">The associated boost will be deactivated.</span>}
+            Confirm you already returned <strong className="text-foreground">{refundTarget?.currency} {refundTarget && Number(refundTarget.amount).toFixed(2)}</strong> to <strong className="text-foreground">{refundTarget?.user?.name ?? "user"}</strong>. This records the refund only.
+            {refundTarget?.type === "boost" && refundTarget?.listingId && <span className="block mt-1 text-xs">Other active boosts will be preserved.</span>}
           </p>
-          <Textarea placeholder="Reason (optional, included in audit log)" value={refundReason} onChange={e => setRefundReason(e.target.value)} className="text-sm mt-2" rows={3} data-testid="input-refund-reason" />
+          <Input value={refundMfa} onChange={e => setRefundMfa(e.target.value)} placeholder="MFA code if enrolled" autoComplete="one-time-code" inputMode="numeric" />
+          <Textarea maxLength={500} placeholder="Required reason and payment reference" value={refundReason} onChange={e => setRefundReason(e.target.value)} className="text-sm mt-2" rows={3} data-testid="input-refund-reason" />
           <DialogFooter className="gap-2 mt-2">
             <Button variant="outline" onClick={() => setRefundTarget(null)}>Cancel</Button>
-            <Button onClick={handleRefund} disabled={!!actioning} data-testid="button-confirm-refund"><RotateCcw className="h-4 w-4 mr-1" />Refund</Button>
+            <Button onClick={handleRefund} disabled={!!actioning || !refundReason.trim()} data-testid="button-confirm-refund"><RotateCcw className="h-4 w-4 mr-1" />Record refund</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

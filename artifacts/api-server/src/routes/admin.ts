@@ -306,7 +306,11 @@ function assertListingInScope(admin: AdminUser, listing: typeof listingsTable.$i
 /** Exclude soft-deleted / anonymized tombstone accounts from registered-user totals. */
 const LIVE_USER_EMAIL = sql`${usersTable.email} NOT LIKE '%@anonymized.flexamarket.invalid'`;
 
-router.get("/admin/stats/online", requireRole("moderator"), async (_req, res): Promise<void> => {
+router.get("/admin/stats/online", requireRole("moderator"), async (req, res): Promise<void> => {
+  if (req.query.country || (getRole(req.user) !== "superadmin" && (getRole(req.user) !== "admin" || getAdminCountryList(req.user!).length))) {
+    res.json({ onlineUsers: null, trafficRestricted: true });
+    return;
+  }
   // Lightweight presence-only endpoint for 30s dashboard refresh — no heavy aggregates.
   res.json({
     onlineUsers: getOnlineUserCount(),
@@ -570,7 +574,7 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
   const userStatsBlock = {
     globalTotalRegisteredUsers: globalRegistered,
     totalUsers: scopedRegistered,
-    onlineUsers: getOnlineUserCount(),
+    onlineUsers: canSeeGlobalTraffic && !countryFilter ? getOnlineUserCount() : null,
     activeUsers: Number(activeUsers.count),
     newRegistrations: Number(newRegistrations.count),
     newRegistrationsToday: Number(newRegistrationsToday.count),
@@ -619,7 +623,7 @@ router.get("/admin/stats", requireRole("moderator"), async (req, res): Promise<v
     cancelledOrders: Number(cancelledOrders.count),
   };
 
-  if (canSeeGlobalTraffic) {
+  if (canSeeGlobalTraffic && !countryFilter) {
     Object.assign(payload, visitStats);
   } else {
     // Scoped admins must not receive unscoped global traffic aggregates.
@@ -689,6 +693,12 @@ function utcMonthPrefix(monthsAgo: number): string {
  * Page refresh does not mint a new unique visitor (deduped per visitorKey + UTC day).
  */
 router.get("/admin/analytics/traffic", requireAdmin, async (req, res): Promise<void> => {
+  // Daily visit totals have no country dimension. Never substitute global counts.
+  const admin = req.user!;
+  if (req.query.country || (!admin.isSuperAdmin && (admin.adminScopeCountry || parseAdminCountries(admin).length))) {
+    res.json({ trafficRestricted: true, series: [] });
+    return;
+  }
   const period = String(req.query.period ?? "").trim().toLowerCase();
   const daysRaw = parseInt(String(req.query.days ?? "30"), 10);
   let days = Number.isFinite(daysRaw) ? Math.min(Math.max(daysRaw, 1), 366) : 30;
@@ -3724,6 +3734,9 @@ router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<vo
   const conditions: any[] = [];
   if (status) conditions.push(eq(transactionsTable.paymentStatus, status));
   if (method) conditions.push(eq(transactionsTable.paymentMethod, method));
+  if (typeof req.query.country === "string" && req.query.country.trim()) {
+    conditions.push(eq(usersTable.country, req.query.country.trim()));
+  }
   // Enforce country scope: scoped admins only see transactions for users in their country(ies)
   const adminTxCountries = getAdminCountryList(admin);
   if (!admin.isSuperAdmin && adminTxCountries.length > 0) {
@@ -3743,6 +3756,8 @@ router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<vo
       paymentMethod: transactionsTable.paymentMethod,
       paymentStatus: transactionsTable.paymentStatus,
       paymentRef: transactionsTable.paymentRef,
+      stripePaymentIntentId: transactionsTable.stripePaymentIntentId,
+      stripeCheckoutSessionId: transactionsTable.stripeCheckoutSessionId,
       description: transactionsTable.description,
       createdAt: transactionsTable.createdAt,
       listingTitle: listingsTable.title,
@@ -3755,8 +3770,9 @@ router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<vo
     .leftJoin(listingsTable, eq(transactionsTable.listingId, listingsTable.id))
     .leftJoin(usersTable, eq(transactionsTable.userId, usersTable.id))
     .where(conditions.length ? and(...conditions) : undefined)
-    .orderBy(desc(transactionsTable.createdAt))
-    .limit(500);
+    .orderBy(desc(transactionsTable.createdAt), desc(transactionsTable.id))
+    .limit(Math.max(1, Math.min(500, parseInt(String(req.query.limit), 10) || 500)))
+    .offset(Math.max(0, parseInt(String(req.query.offset), 10) || 0));
 
   // Suspicion heuristics: high-value pending/failed payments, banned/flagged user, or
   // 3+ failed payments by the same user in the last 24h.
@@ -3781,6 +3797,9 @@ router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<vo
     // Normalized contract for frontend: nested user{} + status/isSuspicious aliases.
     return {
       ...t,
+      stripeManaged: transactionLooksLikeStripe(t),
+      stripePaymentIntentId: undefined,
+      stripeCheckoutSessionId: undefined,
       status: t.paymentStatus,
       isSuspicious: reasons.length > 0,
       suspicionReasons: reasons,
@@ -3812,12 +3831,13 @@ router.post("/admin/payments/:id/mark-verified", requireFinanceAdmin, async (req
   const mfaErr = await requireAdminMfaIfEnrolled(
     req.userId!,
     body.mfaCode ?? (req.headers["x-admin-mfa-code"] as string | undefined),
+    { failClosed: true },
   );
   if (mfaErr) { res.status(403).json({ error: mfaErr, code: "mfa_required" }); return; }
 
   const [tx] = await db.select().from(transactionsTable).where(eq(transactionsTable.id, id));
   if (!tx) { res.status(404).json({ error: "Transaction not found" }); return; }
-  if (tx.paymentStatus === "refunded") { res.status(400).json({ error: "Cannot verify a refunded payment" }); return; }
+  if (tx.paymentStatus === "refunded" || tx.paymentStatus === "partially_refunded") { res.status(400).json({ error: "Cannot verify a refunded payment" }); return; }
   if (tx.paymentStatus === "completed" || tx.paymentStatus === "paid" || tx.paymentStatus === "released") {
     res.status(409).json({
       error: "Payment already completed — duplicate verification blocked",
@@ -3829,12 +3849,13 @@ router.post("/admin/payments/:id/mark-verified", requireFinanceAdmin, async (req
   }
 
   // Scope guard: scoped admins can only verify transactions for users in their country(ies)
-  if (!admin.isSuperAdmin && tx.userId) {
+  if (!admin.isSuperAdmin) {
     const adminTxVerifyCountries = getAdminCountryList(admin);
     if (adminTxVerifyCountries.length > 0) {
+      if (!tx.userId) { res.status(403).json({error:"Missing payment country"}); return; }
       const [txUser] = await db.select({ country: usersTable.country }).from(usersTable).where(eq(usersTable.id, tx.userId));
-      if (txUser && !adminTxVerifyCountries.includes(txUser.country ?? "")) {
-        res.status(403).json({ error: `Access denied: this transaction belongs to a user in "${txUser.country ?? "unknown"}" — outside your scope (${adminTxVerifyCountries.join(", ")})` });
+      if (!txUser || !adminTxVerifyCountries.includes(txUser.country ?? "")) {
+        res.status(403).json({ error: "Payment outside authorized countries" });
         return;
       }
     }
@@ -3867,7 +3888,7 @@ router.post("/admin/payments/:id/mark-verified", requireFinanceAdmin, async (req
       return;
     }
 
-    await db.update(transactionsTable).set({
+    const [updated] = await db.update(transactionsTable).set({
       paymentStatus: "completed",
       stripePaymentIntentId: verified.paymentIntentId,
       stripeCheckoutSessionId: verified.checkoutSessionId ?? tx.stripeCheckoutSessionId,
@@ -3875,7 +3896,12 @@ router.post("/admin/payments/:id/mark-verified", requireFinanceAdmin, async (req
       stripeVerifiedStatus: verified.status,
       stripeVerifiedCurrency: verified.currency,
       stripeVerifiedAt: new Date(),
-    }).where(eq(transactionsTable.id, id));
+    }).where(and(eq(transactionsTable.id, id), eq(transactionsTable.paymentStatus, tx.paymentStatus)))
+      .returning({ id: transactionsTable.id });
+    if (!updated) {
+      res.status(409).json({ error: "Payment status changed. Refresh before continuing." });
+      return;
+    }
 
     await log(req.userId!, "verify_payment", "transaction", id,
       `Stripe-reconciled tx #${id} as completed (PI ${verified.paymentIntentId})`);
@@ -3922,12 +3948,17 @@ router.post("/admin/payments/:id/mark-verified", requireFinanceAdmin, async (req
     return;
   }
 
-  await db.update(transactionsTable).set({
+  const [updated] = await db.update(transactionsTable).set({
     paymentStatus: "completed",
     description: `${tx.description ?? ""} | MANUAL_VERIFY: ${evidenceReason} | REF: ${evidenceRef}`.trim().slice(0, 2000),
     stripeVerifiedStatus: "manual_offline_evidence",
     stripeVerifiedAt: new Date(),
-  }).where(eq(transactionsTable.id, id));
+  }).where(and(eq(transactionsTable.id, id), eq(transactionsTable.paymentStatus, tx.paymentStatus)))
+    .returning({ id: transactionsTable.id });
+  if (!updated) {
+    res.status(409).json({ error: "Payment status changed. Refresh before continuing." });
+    return;
+  }
 
   await log(req.userId!, "verify_payment_offline", "transaction", id,
     `Offline-verified tx #${id} with evidence ref ${evidenceRef}`);
@@ -3950,44 +3981,63 @@ router.post("/admin/payments/:id/mark-verified", requireFinanceAdmin, async (req
 });
 
 router.post("/admin/payments/:id/refund", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(routeParam(req.params.id), 10);
-  const { reason } = (req.body ?? {}) as { reason?: string };
-  const [tx] = await db.select().from(transactionsTable).where(eq(transactionsTable.id, id));
-  if (!tx) { res.status(404).json({ error: "Transaction not found" }); return; }
-  if (tx.paymentStatus === "refunded") { res.status(400).json({ error: "Already refunded" }); return; }
-
-  await db.update(transactionsTable).set({
-    paymentStatus: "refunded",
-    description: `${tx.description ?? ""} | REFUND: ${reason ?? "no reason provided"}`.trim(),
-  }).where(eq(transactionsTable.id, id));
-
-  // If this transaction was for a boost, only deactivate the listing's boost flag if
-  // there is no other active (paid + unexpired) boost on the same listing.
-  if (tx.type === "boost" && tx.listingId) {
-    const otherActive = await db
-      .select({ id: boostsTable.id })
-      .from(boostsTable)
-      .where(and(
-        eq(boostsTable.listingId, tx.listingId),
-        eq(boostsTable.paymentStatus, "completed"),
-        sql`${boostsTable.expiresAt} > NOW()`,
-      ))
-      .limit(1);
-    if (otherActive.length === 0) {
-      await db.update(listingsTable).set({ isBoosted: false, boostExpiresAt: null }).where(eq(listingsTable.id, tx.listingId));
-    }
+  const id = Number(routeParam(req.params.id));
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+  if (!Number.isSafeInteger(id) || id < 1 || !reason || reason.length > 500) {
+    res.status(400).json({error: "Provide a valid payment ID and refund reference (1–500 characters)"});
+    return;
   }
+  const mfaErr = await requireAdminMfaIfEnrolled(req.userId!, req.body?.mfaCode ?? req.get("x-admin-mfa-code"), { failClosed: true });
+  if (mfaErr) { res.status(403).json({error: mfaErr, code: "mfa_required"}); return; }
 
-  await db.insert(notificationsTable).values({
-    userId: tx.userId, actorId: req.userId!, type: "payment_refunded",
-    listingId: tx.listingId ?? null,
+  // Record a completed external refund only. Lock before checking provider
+  // and status so a concurrent request cannot repeat the side effects.
+  const result = await db.transaction(async store => {
+    const [tx] = await store.select().from(transactionsTable)
+      .where(eq(transactionsTable.id, id)).for("update");
+    if (!tx) return {error: "Transaction not found", status: 404} as const;
+    if (transactionLooksLikeStripe(tx)) return {error: "Use Stripe transaction refunds", status: 409} as const;
+    if (tx.paymentStatus !== "completed" || !(Number(tx.amount) > 0)) {
+      return {error: "Only completed positive payments can be refunded", status: 409} as const;
+    }
+    await store.update(transactionsTable).set({
+      paymentStatus: "refunded",
+      description: `${tx.description ?? ""} | OFFLINE REFUND: ${reason}`.trim(),
+    }).where(eq(transactionsTable.id, id));
+
+    // If this transaction was for a boost, only deactivate the listing's boost flag if
+    // there is no other active (paid + unexpired) boost on the same listing.
+    if (tx.type === "boost" && tx.listingId) {
+      const otherActive = await store
+        .select({ id: boostsTable.id })
+        .from(boostsTable)
+        .where(and(
+          eq(boostsTable.listingId, tx.listingId),
+          eq(boostsTable.paymentStatus, "completed"),
+          sql`${boostsTable.expiresAt} > NOW()`,
+        ))
+        .limit(1);
+      if (otherActive.length === 0) {
+        await store.update(listingsTable).set({ isBoosted: false, boostExpiresAt: null }).where(eq(listingsTable.id, tx.listingId));
+      }
+    }
+
+    await store.insert(notificationsTable).values({
+      userId: tx.userId, actorId: req.userId!, type: "payment_refunded",
+      listingId: tx.listingId ?? null,
+    });
+    await store.insert(adminLogsTable).values({
+      adminId: req.userId!, action: "refund_payment", targetType: "transaction", targetId: id,
+      details: `Recorded offline refund #${id} (${tx.currency} ${tx.amount}) — ${reason}`,
+    });
+    return {ok: true} as const;
   });
+  if ("error" in result) { res.status(result.status!).json({error: result.error}); return; }
   void import("../lib/referralCommissions")
     .then(({ reverseReferralCommissionForTransaction }) =>
       reverseReferralCommissionForTransaction(id),
     )
     .catch((err) => req.log?.error?.({ err }, "referral reverse on admin refund failed"));
-  await log(req.userId!, "refund_payment", "transaction", id, `Refunded tx #${id} (${tx.currency} ${tx.amount})${reason ? ` — ${reason}` : ""}`);
   res.json({ ok: true });
 });
 
@@ -4236,12 +4286,14 @@ router.post("/admin/chargebacks/:id/resolve", requireSuperAdmin, async (req, res
 // ══ Orders Overview (all admins, scoped by country) ══════════════════════
 router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<void> => {
   const { status, search, limit: limitStr = "100", offset: offsetStr = "0" } = req.query as Record<string, string>;
-  const lim = Math.min(parseInt(limitStr) || 100, 200);
-  const off = parseInt(offsetStr) || 0;
+  const lim = Math.max(1, Math.min(parseInt(limitStr) || 100, 200));
+  const off = Math.max(0, parseInt(offsetStr) || 0);
   const admin = req.user!;
 
   let whereClause = sql`t.type = 'purchase'`;
 
+  const selectedCountry = typeof req.query.country === "string" ? req.query.country.trim() : "";
+  if (selectedCountry) whereClause = sql`${whereClause} AND t.listing_country = ${selectedCountry}`;
   // Enforce country scope for non-super-admins
   const adminOrderCountries = getAdminCountryList(admin);
   if (!admin.isSuperAdmin && adminOrderCountries.length > 0) {
@@ -4311,7 +4363,7 @@ router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<voi
     delivery: r.delivery_id ? {
       id:               r.delivery_id,
       status:           r.delivery_status,
-      verificationCode: r.verification_code,
+      verificationCode: admin.isSuperAdmin ? r.verification_code : undefined,
       driverUserName:   r.driver_user_name,
       driverUserPhone:  r.driver_user_phone,
     } : null,
@@ -4320,32 +4372,38 @@ router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<voi
 
 // ── Super Admin: Cancel any order ─────────────────────────────────────────
 router.post("/admin/orders/:id/cancel", requireSuperAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(routeParam(req.params.id), 10);
-  const order = await db.select().from(transactionsTable).where(eq(transactionsTable.id, id)).then(r => r[0]);
-  if (!order) { res.status(404).json({ error: "Oder pa jwenn" }); return; }
-  if (["cancelled", "completed", "return_refunded"].includes(order.orderStatus ?? "")) {
-    res.status(400).json({ error: "Oder sa a deja fini" }); return;
+  const id = Number(routeParam(req.params.id));
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    res.status(400).json({error: "Invalid order"}); return;
   }
-
-  await db.update(transactionsTable)
-    .set({ orderStatus: "cancelled" })
-    .where(eq(transactionsTable.id, id));
-
-  await db.execute(sql`
-    UPDATE deliveries SET status = 'cancelled', updated_at = NOW()
-    WHERE transaction_id = ${id}
-  `);
-
-  if (order.userId) {
-    await db.insert(notificationsTable).values({
-      userId: order.userId,
-      type: "order_update",
-      isRead: false,
-      message: `Kòmand ou a BZH-${String(id).padStart(6, "0")} te anile pa admin. Kontakte sipò si ou gen kesyon.`,
-    } as any).catch(() => {});
+  const outcome = await db.transaction(async store => {
+    const [order] = await store.select().from(transactionsTable)
+      .where(and(eq(transactionsTable.id, id), eq(transactionsTable.type, "purchase"))).for("update");
+    if (!order) return 404;
+    if (["cancelled", "completed", "return_refunded", "delivered"].includes(order.orderStatus)) return 409;
+    const deliveries = await store.execute(sql`SELECT status FROM deliveries WHERE transaction_id = ${id} FOR UPDATE`);
+    if (deliveries.rows.some(row => ["completed", "delivered"].includes(String(row.status)))) return 409;
+    await store.update(transactionsTable).set({orderStatus: "cancelled"}).where(eq(transactionsTable.id, id));
+    await store.execute(sql`
+      UPDATE deliveries SET status = 'cancelled', updated_at = NOW()
+      WHERE transaction_id = ${id} AND status NOT IN ('completed', 'delivered', 'cancelled')
+    `);
+    if (order.userId) {
+      await store.insert(notificationsTable).values({
+        userId: order.userId, actorId: req.userId!, type: "order_update", isRead: false,
+        message: `Kòmand ou a BZH-${String(id).padStart(6, "0")} te anile pa admin. Kontakte sipò si ou gen kesyon.`,
+      });
+    }
+    await store.insert(adminLogsTable).values({
+      adminId: req.userId!, action: "cancel_order", targetType: "transaction", targetId: id,
+      details: `Super admin anile kòmand #${id}`,
+    });
+    return 200;
+  });
+  if (outcome !== 200) {
+    res.status(outcome).json({error: outcome === 404 ? "Kòmand lan pa jwenn" : "Kòmand lan deja fini"});
+    return;
   }
-
-  await log(req.userId!, "cancel_order", "transaction", id, `Super admin anile kòmand #${id}`);
   res.json({ ok: true });
 });
 

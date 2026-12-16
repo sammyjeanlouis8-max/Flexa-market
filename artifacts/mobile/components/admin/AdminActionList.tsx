@@ -4,7 +4,7 @@ import { useMusicEnabled } from "@/lib/musicFeature";
  */
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -95,6 +95,7 @@ export type ModuleKind =
   | "finance"
   | "delivery-live"
   | "audit-logs"
+  | "stripe" | "activity" | "ai"
   | "generic";
 
 export function AdminActionList({
@@ -110,7 +111,7 @@ export function AdminActionList({
   const router = useRouter();
   const { token } = useAuth();
   const { t } = useLanguage();
-  const { isAdmin, isSuperAdmin, effectiveCountry, me } = useAdminControl();
+  const { isAdmin, isSuperAdmin, effectiveCountry, me, period, setPeriod } = useAdminControl();
   const [items, setItems] = useState<any[]>([]);
   const [extra, setExtra] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -138,8 +139,13 @@ export function AdminActionList({
     ? `country=${encodeURIComponent(effectiveCountry)}`
     : "";
 
+  const [partialErrors, setPartialErrors] = useState<string[]>([]);
+  const revision = useRef(0);
+  const [activityId, setActivityId] = useState<number | null>(null);
+  const [page, setPage] = useState(1);
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
+      const version = ++revision.current;
       if (!token) return;
       // Never fetch wallet/fintech admin APIs from the store binary.
       if (
@@ -159,6 +165,11 @@ export function AdminActionList({
       else setLoading(true);
       setNote(null);
       try {
+        const failed: string[] = [];
+        function missing(section: string) {
+          failed.push(section);
+          return null;
+        }
         let next: any[] = [];
         let extraData: any = null;
         const join = (path: string) => {
@@ -167,6 +178,22 @@ export function AdminActionList({
         };
 
         switch (kind) {
+          case "ai": {
+            const res = await apiRequest<any>("/admin/ai/control", { token });
+            extraData = res.providerStatus;
+            break;
+          }
+          case "activity": {
+            if (activityId != null) {
+              const res = await apiRequest<any>(`/admin/users/${activityId}/activity`, { token });
+              next = (res.loginLogs ?? []).map((row: any) => ({ ...row, login: true }));
+              extraData = { listings: res.listings?.length, purchases: res.purchases?.length, sales: res.sales?.length };
+            } else {
+              const res = await apiRequest<any>(join("/admin/users?limit=50"), { token });
+              next = Array.isArray(res) ? res : res.users ?? res.items ?? [];
+            }
+            break;
+          }
           case "users": {
             const res = await apiRequest<any>(join("/admin/users?limit=50"), { token });
             next = Array.isArray(res) ? res : res.users ?? res.items ?? [];
@@ -182,10 +209,19 @@ export function AdminActionList({
             next = Array.isArray(res) ? res : res.items ?? res.reports ?? [];
             break;
           }
+          case "stripe": {
+            const res = await apiRequest<any>(`/admin/stripe-transactions?page=${page}&limit=50`, { token });
+            if (!Array.isArray(res.items)) throw new Error("Invalid Stripe response");
+            next = res.items;
+            extraData = res.pagination;
+            break;
+          }
           case "payments":
           case "refunds": {
-            const res = await apiRequest<any>(join("/admin/payments?limit=50"), { token });
-            next = Array.isArray(res) ? res : res.payments ?? res.items ?? [];
+            const path = `/admin/payments?limit=50&offset=${(page-1)*50}${kind === "refunds" ? "&status=refunded" : ""}`;
+            const res = await apiRequest<any>(join(path), { token });
+            if (!Array.isArray(res)) throw new Error("Invalid payment response");
+            next = res;
             break;
           }
           case "boosts": {
@@ -231,21 +267,18 @@ export function AdminActionList({
             break;
           }
           case "orders": {
-            const res = await apiRequest<any>(join("/admin/orders?limit=50"), { token }).catch(
-              () => apiRequest<any>(join("/admin/payments?limit=50"), { token }),
-            );
-            next = Array.isArray(res) ? res : res.orders ?? res.payments ?? res.items ?? [];
-            if (!Array.isArray(res?.orders) && !res?.orders) {
-              setNote("Showing payment records (dedicated orders list unavailable).");
-            }
+            const rows = await apiRequest<any>(join(`/admin/orders-overview?limit=50&offset=${(page-1)*50}`), {token});
+            if (!Array.isArray(rows) || rows.some(row => !row.orderRef)) throw new Error("Invalid order response");
+            next = rows;
             break;
           }
           case "analytics": {
             const res = await apiRequest<any>(
-              `/admin/analytics/traffic?period=7d&days=7`,
+              join(`/admin/analytics/traffic?period=${period}`),
               { token },
             );
             extraData = res;
+            if (res?.trafficRestricted) setNote("Estatistik trafik yo pa disponib pou zòn sa a.");
             next = res?.series ?? [];
             break;
           }
@@ -332,7 +365,7 @@ export function AdminActionList({
             break;
           }
           case "audit-logs": {
-            const res = await apiRequest<any>("/admin/logs", { token });
+            const res = await apiRequest<any>("/admin/audit-logs?limit=50", { token });
             next = Array.isArray(res) ? res : res.logs ?? res.items ?? [];
             break;
           }
@@ -417,12 +450,12 @@ export function AdminActionList({
             // Web parity: overview hub + sellers list + pending depot verification queue.
             // Seller API shape uses sellerId/sellerName (not id/name) — map explicitly.
             const [overview, sellersRes, warehousesRes, reportsRes] = await Promise.all([
-              apiRequest<any>("/wholesale/admin/overview", { token }).catch(() => null),
-              apiRequest<any>("/wholesale/admin/sellers", { token }).catch(() => null),
+              apiRequest<any>("/wholesale/admin/overview", { token }).catch(() => missing("overview")),
+              apiRequest<any>("/wholesale/admin/sellers", { token }).catch(() => missing("sellers")),
               apiRequest<any>("/wholesale/warehouses?admin=1&verified=0&status=pending", {
                 token,
-              }).catch(() => null),
-              apiRequest<any>("/wholesale/admin/reports", { token }).catch(() => null),
+              }).catch(() => missing("warehouses")),
+              apiRequest<any>("/wholesale/admin/reports", { token }).catch(() => missing("reports")),
             ]);
             const sellersRaw = Array.isArray(sellersRes)
               ? sellersRes
@@ -493,12 +526,12 @@ export function AdminActionList({
           }
           case "beauty": {
             const [bizRes, overview, reports, categories, countries, identity] = await Promise.all([
-              apiRequest<any>("/beauty/admin/businesses?limit=50", { token }).catch(() => null),
-              apiRequest<any>("/beauty/admin/overview", { token }).catch(() => null),
-              apiRequest<any>("/beauty/admin/reports?limit=20", { token }).catch(() => null),
-              apiRequest<any>("/beauty/admin/categories", { token }).catch(() => null),
-              apiRequest<any>("/beauty/admin/countries", { token }).catch(() => null),
-              apiRequest<any>("/beauty/admin/identity/pending", { token }).catch(() => null),
+              apiRequest<any>("/beauty/admin/businesses?limit=50", { token }).catch(() => missing("businesses")),
+              apiRequest<any>("/beauty/admin/overview", { token }).catch(() => missing("overview")),
+              apiRequest<any>("/beauty/admin/reports?limit=20", { token }).catch(() => missing("reports")),
+              apiRequest<any>("/beauty/admin/categories", { token }).catch(() => missing("categories")),
+              apiRequest<any>("/beauty/admin/countries", { token }).catch(() => missing("countries")),
+              apiRequest<any>("/beauty/admin/identity/pending", { token }).catch(() => missing("pending")),
             ]);
             const businesses = Array.isArray(bizRes)
               ? bizRes
@@ -535,12 +568,12 @@ export function AdminActionList({
           }
           case "services": {
             const [bizRes, overview, live, reports, categories, countries] = await Promise.all([
-              apiRequest<any>("/services/admin/businesses?limit=50", { token }).catch(() => null),
-              apiRequest<any>("/services/admin/overview", { token }).catch(() => null),
-              apiRequest<any>("/services/admin/live-monitoring", { token }).catch(() => null),
-              apiRequest<any>("/services/admin/reports?limit=20", { token }).catch(() => null),
-              apiRequest<any>("/services/admin/categories", { token }).catch(() => null),
-              apiRequest<any>("/services/admin/countries", { token }).catch(() => null),
+              apiRequest<any>("/services/admin/businesses?limit=50", { token }).catch(() => missing("businesses")),
+              apiRequest<any>("/services/admin/overview", { token }).catch(() => missing("overview")),
+              apiRequest<any>("/services/admin/live-monitoring", { token }).catch(() => missing("live-monitoring")),
+              apiRequest<any>("/services/admin/reports?limit=20", { token }).catch(() => missing("reports")),
+              apiRequest<any>("/services/admin/categories", { token }).catch(() => missing("categories")),
+              apiRequest<any>("/services/admin/countries", { token }).catch(() => missing("countries")),
             ]);
             const businesses = Array.isArray(bizRes)
               ? bizRes
@@ -584,10 +617,8 @@ export function AdminActionList({
           }
           case "restaurants": {
             const [res, pending] = await Promise.all([
-              apiRequest<any>("/admin/restaurants", { token }).catch(() => ({ restaurants: [] })),
-              apiRequest<any>("/admin/restaurants/identity/pending", { token }).catch(() => ({
-                submissions: [],
-              })),
+              apiRequest<any>("/admin/restaurants", { token }).catch(() => missing("restaurants")),
+              apiRequest<any>("/admin/restaurants/identity/pending", { token }).catch(() => missing("identity")),
             ]);
             const restaurants = Array.isArray(res)
               ? res
@@ -612,10 +643,10 @@ export function AdminActionList({
           case "autoparts": {
             const [res, reports, audit] = await Promise.all([
               apiRequest<any>("/autoparts/admin/stores?limit=50", { token }).catch(
-                () => apiRequest<any>("/autoparts/admin/metrics", { token }),
+                () => { missing("stores"); return apiRequest<any>("/autoparts/admin/metrics", { token }); },
               ),
-              apiRequest<any>("/autoparts/admin/reports", { token }).catch(() => ({ reports: [] })),
-              apiRequest<any>("/autoparts/admin/audit", { token }).catch(() => ({ logs: [] })),
+              apiRequest<any>("/autoparts/admin/reports", { token }).catch(() => missing("reports")),
+              apiRequest<any>("/autoparts/admin/audit", { token }).catch(() => missing("audit")),
             ]);
             if (Array.isArray(res)) next = res;
             else if (Array.isArray(res?.stores)) next = res.stores;
@@ -689,22 +720,30 @@ export function AdminActionList({
             next = [];
             setNote("This module is registered. Backend wiring uses existing admin APIs when available.");
         }
+        if (version !== revision.current) return;
+        setPartialErrors(failed);
+        if (failed.length) setNote(null);
         setItems(next);
         setExtra(extraData);
         setError(null);
       } catch (e) {
+        if (version !== revision.current) return;
+        setExtra(null);
+        setPartialErrors([]);
         setError(e instanceof Error ? e.message : "Failed to load");
         setItems([]);
       } finally {
+        if (version !== revision.current) return;
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [token, kind, countryQs, effectiveCountry, isSuperAdmin],
+    [token, kind, countryQs, effectiveCountry, isSuperAdmin, period, page, activityId],
   );
 
   useEffect(() => {
     void load();
+    return () => { revision.current++; };
   }, [load]);
 
   useEffect(() => {
@@ -714,6 +753,17 @@ export function AdminActionList({
     setPlaylistTitle("");
   }, [kind]);
 
+  const [review, setReview] = useState<{id:number; refund:boolean} | null>(null);
+  const [reference, setReference] = useState("");
+  const [reason, setReason] = useState("");
+  const [code, setCode] = useState("");
+  function reviewPayment(id:number, refund:boolean) {
+    setReference("");
+    setReason("");
+    setCode("");
+    setReview({id,refund});
+  }
+  const actionPending = useRef(false);
   const runAction = useCallback(
     async (
       key: string,
@@ -722,6 +772,8 @@ export function AdminActionList({
     ) => {
       if (!token) return;
       const go = async () => {
+        if (actionPending.current) return;
+        actionPending.current = true;
         setBusyId(key);
         try {
           await apiRequest(path, {
@@ -729,11 +781,16 @@ export function AdminActionList({
             method: opts.method || "POST",
             body: opts.body,
           });
+          if (key.startsWith("payment-")) {
+            setReview(null);
+            setCode("");
+          }
           await load("refresh");
-          Alert.alert("Saved", "Action completed. Backend state refreshed.");
+          Alert.alert("Saved", "Action completed.");
         } catch (e) {
           Alert.alert("Action failed", e instanceof Error ? e.message : "Try again");
         } finally {
+          actionPending.current = false;
           setBusyId(null);
         }
       };
@@ -850,7 +907,7 @@ export function AdminActionList({
     <View style={styles.root}>
       <View style={styles.head}>
         <Text style={styles.title}>{title}</Text>
-        {effectiveCountry ? (
+        {["ai","stripe"].includes(kind) ? <Text style={styles.scope}>Global</Text> : effectiveCountry ? (
           <Text style={styles.scope}>Scope: {effectiveCountry}</Text>
         ) : me ? (
           <Text style={styles.scope}>
@@ -882,12 +939,19 @@ export function AdminActionList({
               </Pressable>
             </View>
           ) : null}
+          {partialErrors.length > 0 && <View style={styles.banner}>
+            <Text style={styles.bannerText}>Unavailable · {partialErrors.join(", ")}</Text>
+            <ActionChip label="Retry" onPress={() => void load()} />
+          </View>}
           {note ? <Text style={styles.note}>{note}</Text> : null}
 
+          {kind === "analytics" && <View style={styles.actions}>
+            {(["today","7d","30d","year"] as const).map(value =>
+              <ActionChip key={value} label={value} tone={period === value ? "ok" : "neutral"} onPress={() => setPeriod(value)} />)}
+          </View>}
           {kind === "analytics" && extra?.summary ? (
             <View style={styles.grid}>
               {Object.entries(extra.summary)
-                .slice(0, 8)
                 .map(([k, v]) => (
                   <View key={k} style={styles.stat}>
                     <Text style={styles.statLabel}>{k}</Text>
@@ -1347,41 +1411,61 @@ export function AdminActionList({
             </>
           ) : null}
 
-          {(kind === "payments" || kind === "refunds" || kind === "orders")
-            ? items.map((p, i) => (
-                <View key={p.id ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>{p.type || p.provider || p.status || "Record"}</Text>
-                  <Text style={styles.meta}>
-                    #{p.id} · {p.country || "—"} · {formatWhen(p.createdAt)} ·{" "}
-                    {money(p.amountUsd ?? p.amount ?? 0)}
-                  </Text>
-                  <View style={styles.actions}>
-                    {kind !== "orders" ? (
-                      <ActionChip
-                        label="Mark verified"
-                        tone="ok"
-                        disabled={!isAdmin || !p.id || busyId === `p-${p.id}`}
-                        onPress={() =>
-                          void runAction(`p-${p.id}`, `/admin/payments/${p.id}/mark-verified`)
-                        }
-                      />
-                    ) : null}
-                    {(kind === "refunds" || isSuperAdmin) && p.id ? (
-                      <ActionChip
-                        label="Refund"
-                        tone="danger"
-                        disabled={!isSuperAdmin || busyId === `p-${p.id}`}
-                        onPress={() =>
-                          void runAction(`p-${p.id}`, `/admin/payments/${p.id}/refund`, {
-                            confirm: `Refund payment #${p.id}?`,
-                          })
-                        }
-                      />
-                    ) : null}
-                  </View>
+          {kind === "orders" && items.map(order => (
+            <View key={order.id} style={styles.card}>
+              <Text style={styles.rowTitle}>{order.orderRef} · {order.orderStatus}</Text>
+              <Text style={styles.meta}>{order.listingTitle} · {order.listingCountry}</Text>
+              <Text style={styles.meta}>{order.paymentMethod} · {formatWhen(order.createdAt)}</Text>
+            </View>
+          ))}
+          {["payments","refunds","stripe"].includes(kind) && items.map(p => (
+            <View key={p.id} style={styles.card}>
+              <Text style={styles.rowTitle}>#{p.id} · {p.type} · {p.status}</Text>
+              <Text style={styles.meta}>{p.currency} {Number(kind === "stripe" ? p.amountCents / 100 : p.amount).toFixed(2)} · {formatWhen(p.createdAt)}</Text>
+              {kind === "payments" && isAdmin && p.status === "pending" &&
+                <ActionChip label={p.stripeManaged ? "Check with Stripe" : "Review receipt"} onPress={() => reviewPayment(p.id,false)} />}
+              {kind === "payments" && isSuperAdmin && p.status === "completed" && p.stripeManaged === false && Number(p.amount) > 0 &&
+                <ActionChip label="Record offline refund" tone="danger" onPress={() => reviewPayment(p.id,true)} />}
+              {kind === "payments" && review?.id === p.id && <View style={styles.card}>
+                {review?.refund && <Text style={styles.meta}>Only record funds already returned. This action does not transfer money.</Text>}
+                {!p.stripeManaged && <>
+                  <TextInput style={styles.input} placeholder="Receipt reference" value={reference} onChangeText={setReference} maxLength={100} />
+                  <TextInput style={styles.input} placeholder="Reason (at least 10 characters)" value={reason} onChangeText={setReason} maxLength={350} multiline />
+                </>}
+                <TextInput style={styles.input} placeholder="MFA code if enrolled" value={code} onChangeText={setCode} secureTextEntry />
+                <View style={styles.actions}>
+                  <ActionChip label="Cancel" onPress={() => { setReview(null); setCode(""); }} />
+                  <ActionChip label="Confirm" disabled={!!busyId || (!p.stripeManaged && (!reference.trim() || reason.trim().length < 10))}
+                    onPress={() => void runAction(`payment-${p.id}`, `/admin/payments/${p.id}/${review?.refund ? "refund" : "mark-verified"}`, {
+                      confirm: `${review?.refund ? "Record offline refund" : "Verify payment"} #${p.id} · ${p.currency} ${p.amount}?`,
+                      body: {mfaCode:code.trim() || undefined, ...(review?.refund
+                        ? {reason: reason.trim() + " · " + reference.trim()}
+                        : {evidenceReason:reason.trim(), evidenceRef:reference.trim()})},
+                    })} />
                 </View>
-              ))
-            : null}
+              </View>}
+              {kind === "payments" && isSuperAdmin && p.stripeManaged &&
+                <ActionChip label="Stripe transactions" onPress={() => router.push("/admin/stripe-transactions" as any)} />}
+            </View>
+          ))}
+          {["orders","stripe","payments","refunds"].includes(kind) && <View style={styles.actions}>
+            <ActionChip label="Previous" disabled={page === 1} onPress={() => setPage(page - 1)} />
+            <Text style={styles.meta}>{page}</Text>
+            <ActionChip label="Next" disabled={kind === "stripe" ? !(page < extra?.totalPages) : items.length < 50} onPress={() => setPage(page + 1)} />
+          </View>}
+          {kind === "ai" && extra && <View style={styles.card}>
+            <Text style={styles.rowTitle}>{extra.primaryProvider} · {extra.activeModel}</Text>
+            <Text style={styles.meta}>AI {extra.masterEnabled ? "enabled" : "disabled"}</Text>
+            <Text style={styles.meta}>Gemini · {extra.geminiConfigured ? "configured" : "unavailable"}</Text>
+          </View>}
+          {kind === "activity" && <>
+            {activityId != null && <ActionChip label="All users" onPress={() => setActivityId(null)} />}
+            {extra && <Text style={styles.meta}>Recent listings {extra.listings} · Purchases {extra.purchases} · Sales {extra.sales}</Text>}
+            {items.map((row,i) => <View key={row.id ?? i} style={styles.card}>
+              {activityId == null ? <ActionChip label={row.name || `User #${row.id}`} onPress={() => setActivityId(row.id)} /> :
+                <Text style={styles.meta}>{formatWhen(row.createdAt)} · {row.browser || row.device || "Sign-in"}</Text>}
+            </View>)}
+          </>}
 
           {kind === "boosts"
             ? items.map((b) => (
@@ -2394,7 +2478,7 @@ export function AdminActionList({
                 <View key={l.id ?? i} style={styles.card}>
                   <Text style={styles.rowTitle}>{l.action || "Action"}</Text>
                   <Text style={styles.meta}>
-                    {l.adminName || `admin #${l.adminId}`} · {l.targetType || "—"}{" "}
+                    {l.actorName || l.adminName || `admin #${l.actorId ?? l.adminId ?? "—"}`} · {l.targetType || "—"}{" "}
                     {l.targetId != null ? `#${l.targetId}` : ""} · {formatWhen(l.createdAt)}
                   </Text>
                   {l.details ? <Text style={styles.meta}>{String(l.details).slice(0, 160)}</Text> : null}
@@ -2896,9 +2980,9 @@ export function AdminActionList({
             </Text>
           ) : null}
 
-          {!error &&
+          {!error && !partialErrors.length &&
           items.length === 0 &&
-          kind !== "analytics" &&
+          kind !== "ai" && kind !== "analytics" &&
           kind !== "broadcast-email" &&
           kind !== "broadcast-sms" &&
           kind !== "rates" &&

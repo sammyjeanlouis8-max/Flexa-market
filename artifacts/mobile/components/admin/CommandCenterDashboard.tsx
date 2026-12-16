@@ -12,14 +12,15 @@ import {
 } from "react-native";
 import { useAuth } from "@/context/AuthContext";
 import { useAdminControl, type PeriodKey } from "@/context/AdminControlContext";
-import { COMMAND_MODULES, type AdminModuleDef } from "@/lib/adminModules";
+import { COMMAND_MODULES, moduleVisible, adminPathAllowed } from "@/lib/adminModules";
 import { COUNTRY_FLAGS } from "@/lib/countries";
-import { getCanonicalRole, hasMinRole } from "@/lib/adminAccess";
+
 import { fetchAdminOnlineCount } from "@/lib/adminApi";
 import { apiRequest } from "@/lib/request";
 import colors from "@/constants/colors";
 
 type TrafficResponse = {
+  trafficRestricted?: boolean;
   summary: {
     visitsToday?: number;
     visitsYesterday?: number;
@@ -62,20 +63,6 @@ function pctDelta(current: number, previous: number): number | null {
   return Math.round(((current - previous) / previous) * 1000) / 10;
 }
 
-function moduleVisible(
-  mod: AdminModuleDef,
-  role: ReturnType<typeof getCanonicalRole>,
-  can: (p: string) => boolean,
-  isSuper: boolean,
-): boolean {
-  if (mod.hideInStoreBinary) return false;
-  if (mod.superAdminOnly && !isSuper) return false;
-  if (mod.hideFromModerator && role === "moderator") return false;
-  if (mod.hideFromSupport && role === "support") return false;
-  if (mod.minRole && !hasMinRole({ role }, mod.minRole)) return false;
-  if (mod.perm && !can(mod.perm) && !isSuper) return false;
-  return true;
-}
 
 function KpiTile({
   label,
@@ -192,13 +179,13 @@ export function CommandCenterDashboard() {
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
-      if (!token) return;
+      if (!token || role === "support") return;
       if (mode === "refresh") setRefreshing(true);
       else setLoading(true);
       try {
         const tasks: Promise<void>[] = [];
         tasks.push(
-          apiRequest(`/admin/stats`, { token })
+          apiRequest(effectiveCountry ? `/admin/stats?country=${encodeURIComponent(effectiveCountry)}` : "/admin/stats", { token })
             .then((s) => {
               setStats(s);
               setStatsFailed(false);
@@ -209,7 +196,7 @@ export function CommandCenterDashboard() {
               setStatsFailed(true);
             }),
         );
-        if (!isModerator) {
+        if (!isModerator && !effectiveCountry) {
           tasks.push(
             apiRequest<TrafficResponse>(
               `/admin/analytics/traffic?period=${period}&days=${periodDays}`,
@@ -220,8 +207,7 @@ export function CommandCenterDashboard() {
           );
         }
         if (isSuperAdmin) {
-          const revPeriod =
-            period === "today" ? "today" : period === "7d" ? "week" : period === "year" ? "all" : "month";
+          const revPeriod = period;
           tasks.push(
             apiRequest<PlatformRevenue>(`/admin/platform-revenue?period=${revPeriod}`, { token })
               .then((r) => setRevenue(r))
@@ -239,7 +225,7 @@ export function CommandCenterDashboard() {
         setRefreshing(false);
       }
     },
-    [token, period, periodDays, isModerator, isSuperAdmin],
+    [token, period, periodDays, isModerator, isSuperAdmin, effectiveCountry, role],
   );
 
   useEffect(() => {
@@ -257,7 +243,9 @@ export function CommandCenterDashboard() {
 
   // Lightweight online presence — poll every 30s without full stats reload.
   useEffect(() => {
-    if (!token) return;
+    if (!token || role === "support") return;
+    setOnlineUsers(null);
+    if (effectiveCountry || isModerator) return;
     let cancelled = false;
     const refreshOnline = async () => {
       try {
@@ -275,23 +263,12 @@ export function CommandCenterDashboard() {
       cancelled = true;
       clearInterval(id);
     };
-  }, [token]);
+  }, [token, role, effectiveCountry, isModerator]);
 
-  const summary = traffic?.summary;
-  const visitors =
-    period === "today"
-      ? summary?.visitsToday ?? 0
-      : period === "7d"
-        ? summary?.visitsThisWeek ?? summary?.rangeUniqueVisitors ?? 0
-        : period === "30d"
-          ? summary?.visitsThisMonth ?? summary?.rangeUniqueVisitors ?? 0
-          : summary?.visitsAllTime ?? summary?.rangeUniqueVisitors ?? 0;
-  const visitorsPrev =
-    period === "today"
-      ? summary?.visitsYesterday ?? 0
-      : period === "7d"
-        ? summary?.visitsLastWeek ?? 0
-        : summary?.visitsLastMonth ?? 0;
+  const trafficRestricted = !!effectiveCountry || !!traffic?.trafficRestricted;
+  const summary = trafficRestricted ? undefined : traffic?.summary;
+  const visitors = summary?.rangeUniqueVisitors ?? 0;
+  const visitorsPrev = summary?.visitsYesterday ?? 0;
 
   const guests = summary?.guestVisitors ?? 0;
   const registered = summary?.registeredVisitors ?? 0;
@@ -325,6 +302,14 @@ export function CommandCenterDashboard() {
       : "All Countries"
     : effectiveCountry || me?.scopeLevel || "Assigned scope";
 
+  if (role === "support") return (
+    <View style={styles.pad}>
+      <Text style={styles.pageTitle}>Support</Text>
+      {modules.map(m => <Pressable key={m.slug} style={styles.pushCta} onPress={() => router.push(m.href as any)}>
+        <Text style={styles.pushTitle}>{m.title}</Text>
+      </Pressable>)}
+    </View>
+  );
   return (
     <ScrollView
       contentContainerStyle={styles.pad}
@@ -336,7 +321,7 @@ export function CommandCenterDashboard() {
         />
       }
     >
-      <Text style={styles.pageTitle}>Marketplace command overview</Text>
+      <Text style={styles.pageTitle}>{isSuperAdmin ? "Global overview" : isModerator ? "Moderation" : "Operations"}</Text>
       <Text style={styles.pageSub}>
         {roleLabel} — {isSuperAdmin ? "full access" : scopeCaption}
       </Text>
@@ -434,6 +419,7 @@ export function CommandCenterDashboard() {
         <>
           <Pressable
             onPress={() => router.push("/admin/users" as any)}
+            disabled={!adminPathAllowed("/admin/users", role, can)}
             style={styles.heroCard}
             accessibilityRole="button"
             testID="admin-global-registered-users-card"
@@ -463,15 +449,15 @@ export function CommandCenterDashboard() {
           </Pressable>
 
           <View style={styles.kpiGrid}>
-            <KpiTile
+            {adminPathAllowed("/admin/users", role, can) && (<KpiTile
               label="USERS"
               value={fmtInt(stats?.globalTotalRegisteredUsers ?? stats?.totalUsers)}
               unavailable={statsUnavailable}
               tone="green"
               icon="users"
               onPress={() => router.push("/admin/users" as any)}
-            />
-            <KpiTile
+            />)}
+            {adminPathAllowed("/admin/activity", role, can) && (<KpiTile
               label="ONLINE NOW"
               value={fmtInt(
                 onlineUsers ??
@@ -480,157 +466,158 @@ export function CommandCenterDashboard() {
                   summary?.onlineUsers ??
                   stats?.onlineUsers,
               )}
-              unavailable={statsUnavailable && summary == null && onlineUsers == null}
+              unavailable={trafficRestricted || (statsUnavailable && summary == null && onlineUsers == null)}
               tone="blue"
               icon="wifi"
               onPress={() => router.push("/admin/activity" as any)}
-            />
-            <KpiTile
+            />)}
+            {adminPathAllowed("/admin/users", role, can) && (<KpiTile
               label="DAU"
               value={fmtInt(stats?.dailyActiveUsers)}
               unavailable={statsUnavailable}
               tone="green"
               icon="activity"
               onPress={() => router.push("/admin/users" as any)}
-            />
-            <KpiTile
+            />)}
+            {adminPathAllowed("/admin/users", role, can) && (<KpiTile
               label="WAU"
               value={fmtInt(stats?.weeklyActiveUsers)}
               unavailable={statsUnavailable}
               tone="blue"
               icon="trending-up"
               onPress={() => router.push("/admin/users" as any)}
-            />
-            <KpiTile
+            />)}
+            {adminPathAllowed("/admin/users", role, can) && (<KpiTile
               label="MAU"
               value={fmtInt(stats?.monthlyActiveUsers)}
               unavailable={statsUnavailable}
               tone="purple"
               icon="bar-chart-2"
               onPress={() => router.push("/admin/users" as any)}
-            />
-            <KpiTile
+            />)}
+            {adminPathAllowed("/admin/users", role, can) && (<KpiTile
               label="NEW TODAY"
               value={fmtInt(stats?.newUsersToday)}
               unavailable={statsUnavailable}
               tone="orange"
               icon="user"
               onPress={() => router.push("/admin/users" as any)}
-            />
-            <KpiTile
+            />)}
+            {adminPathAllowed("/admin/users", role, can) && (<KpiTile
               label="SELLERS"
               value={fmtInt(stats?.sellers)}
               unavailable={statsUnavailable}
               tone="green"
               icon="shopping-bag"
               onPress={() => router.push("/admin/users" as any)}
-            />
-            <KpiTile
+            />)}
+            {adminPathAllowed("/admin/listings", role, can) && (<KpiTile
               label="LISTINGS"
               value={fmtInt(stats?.activeListings ?? stats?.totalListings)}
               unavailable={statsUnavailable}
               tone="blue"
               icon="package"
               onPress={() => router.push("/admin/listings" as any)}
-            />
-            <KpiTile
+            />)}
+            {adminPathAllowed("/admin/signalements", role, can) && (<KpiTile
               label="PENDING LISTINGS"
               value={fmtInt(stats?.pendingListings)}
               unavailable={statsUnavailable}
               tone="orange"
               icon="flag"
               onPress={() => router.push("/admin/signalements" as any)}
-            />
-            <KpiTile
+            />)}
+            {adminPathAllowed("/admin/orders", role, can) && (<KpiTile
               label="ACTIVE ORDERS"
               value={fmtInt(revenue?.summary?.orderCount ?? stats?.activeOrders)}
               unavailable={statsUnavailable && !revenue}
               tone="orange"
               icon="box"
               onPress={() => router.push("/admin/orders" as any)}
-            />
-            <KpiTile
+            />)}
+            {adminPathAllowed("/admin/deliveries", role, can) && (<KpiTile
               label="DELIVERIES"
               value={fmtInt(stats?.activeDeliveries)}
               unavailable={statsUnavailable}
               tone="blue"
               icon="truck"
               onPress={() => router.push("/admin/deliveries" as any)}
-            />
-            <KpiTile
+            />)}
+            {adminPathAllowed("/admin/boosts", role, can) && (<KpiTile
               label="BOOSTS"
               value={fmtInt(stats?.activeAdvertisements ?? stats?.boostedListings)}
               unavailable={statsUnavailable}
               tone="purple"
               icon="zap"
               onPress={() => router.push("/admin/boosts" as any)}
-            />
-            <KpiTile
+            />)}
+            {adminPathAllowed("/admin/promo-videos", role, can) && (<KpiTile
               label="PROMO VIDEOS"
               value={fmtInt(stats?.activePromotionalVideos)}
               unavailable={statsUnavailable}
               tone="purple"
               icon="film"
               onPress={() => router.push("/admin/promo-videos" as any)}
-            />
-            <KpiTile
+            />)}
+            {adminPathAllowed("/admin/vip-subscriptions", role, can) && (<KpiTile
               label="SUBSCRIPTIONS"
               value={fmtInt(stats?.activeSubscriptions)}
               unavailable={statsUnavailable}
               tone="green"
               icon="star"
               onPress={() => router.push("/admin/vip-subscriptions" as any)}
-            />
-            <KpiTile
+            />)}
+            {adminPathAllowed("/admin/support", role, can) && (<KpiTile
               label="SUPPORT"
               value={fmtInt(stats?.openSupportTickets)}
               unavailable={statsUnavailable}
               tone="blue"
               icon="headphones"
               onPress={() => router.push("/admin/support" as any)}
-            />
-            <KpiTile
+            />)}
+            {adminPathAllowed("/admin/appeals", role, can) && (<KpiTile
               label="APPEALS"
               value={fmtInt(stats?.pendingAppeals)}
               unavailable={statsUnavailable}
               tone="orange"
               icon="alert-circle"
               onPress={() => router.push("/admin/appeals" as any)}
-            />
-            <KpiTile
+            />)}
+            {adminPathAllowed("/admin/flagged", role, can) && (<KpiTile
               label="SECURITY"
               value={fmtInt(stats?.criticalSecurityAlerts ?? stats?.flaggedUsers)}
               unavailable={statsUnavailable}
               tone="orange"
               icon="shield"
               onPress={() => router.push("/admin/flagged" as any)}
-            />
-            <KpiTile
+            />)}
+            {adminPathAllowed("/admin/analytics", role, can) && (<KpiTile
               label="VISITORS"
               value={fmtInt(visitors)}
-              delta={pctDelta(Number(visitors), Number(visitorsPrev))}
-              unavailable={!traffic && !isModerator}
+              delta={period === "today" ? pctDelta(Number(visitors), Number(visitorsPrev)) : null}
+              unavailable={trafficRestricted || (!traffic && !isModerator)}
               tone="green"
               icon="globe"
               onPress={() => router.push("/admin/analytics" as any)}
-            />
-            <KpiTile
+            />)}
+            {isSuperAdmin && (<KpiTile
               label="REVENUE"
               value={isSuperAdmin ? fmtMoney(revenue?.summary?.totalRevenue ?? stats?.totalRevenue) : "—"}
               unavailable={isSuperAdmin && !revenue && stats?.totalRevenue == null}
               tone="purple"
               icon="dollar-sign"
               onPress={() => router.push("/admin/payments" as any)}
-            />
+            />)}
           </View>
 
+          {!isModerator && trafficRestricted && <Text style={styles.muted}>Estatistik trafik yo pa disponib pou zòn sa a.</Text>}
           {syncedAt ? (
             <Text style={styles.muted}>
               Last sync · {new Date(syncedAt).toLocaleString()} · pull to refresh
             </Text>
           ) : null}
 
-          {!isModerator ? (
+          {!isModerator && !trafficRestricted ? (
             <View style={styles.card}>
               <View style={styles.cardHead}>
                 <View style={{ flex: 1 }}>
@@ -662,7 +649,7 @@ export function CommandCenterDashboard() {
             </View>
           ) : null}
 
-          {!isModerator ? (
+          {!isModerator && !trafficRestricted ? (
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Traffic Breakdown</Text>
               {[
@@ -693,7 +680,7 @@ export function CommandCenterDashboard() {
             </View>
           ) : null}
 
-          {!isModerator ? (
+          {!isModerator && !trafficRestricted ? (
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Top Countries (Visitors)</Text>
               {countries.length === 0 ? (
@@ -723,7 +710,7 @@ export function CommandCenterDashboard() {
             </View>
           ) : null}
 
-          <Pressable
+          {adminPathAllowed("/admin/push-notifications", role, can) && (<Pressable
             style={styles.pushCta}
             onPress={() => router.push("/admin/push-notifications")}
           >
@@ -735,7 +722,7 @@ export function CommandCenterDashboard() {
               <Text style={styles.muted}>Target by country, region or all users.</Text>
             </View>
             <Feather name="chevron-right" size={18} color={colors.flexaGreen} />
-          </Pressable>
+          </Pressable>)}
 
           <Text style={[styles.cardTitle, { marginTop: 8 }]}>Modules</Text>
           {modules.map((m) => (

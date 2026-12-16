@@ -11,7 +11,7 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 const SCREENS = [
   "app/driver-apply.tsx",
   "app/driver-dashboard.tsx",
-  "app/admin.tsx",
+  "app/admin/index.tsx",
   "app/website.tsx",
 ];
 
@@ -37,19 +37,22 @@ test("driver APIs hit delivery endpoints", () => {
   assert.match(api, /\/delivery\/\$\{deliveryId\}\/accept|\/delivery\/.*\/accept/);
   assert.match(api, /\/delivery\/my/);
   const apply = read("app/driver-apply.tsx");
-  assert.match(apply, /submitDriverApplication|saveDriverDraft/);
-  assert.match(apply, /driver_apply_welcomeTitle|driver_apply_cta|useLanguage/);
+  assert.ok(apply.includes('"/delivery/application/draft"'));
+  assert.ok(apply.includes('"/delivery/apply"'));
+  assert.match(apply, /onPress=\{\(\) => void submit\(\)/);
   const dash = read("app/driver-dashboard.tsx");
-  assert.match(dash, /fetchDriverStats|patchDriverLocation|fetchBrowseDeliveries|acceptDeliveryJob|fetchMyDeliveries/);
-  assert.match(dash, /driver_dash_chooseZone|driver_dash_deliveriesToday|driver_dash_availableJobs|useLanguage/);
+  for (const path of ["/delivery/driver/stats", "/delivery/available", "/delivery/my", "/delivery/deliveries"]) {
+    assert.ok(dash.includes(path), path);
+  }
 });
 
 test("admin hub loads /admin/stats without WebView", () => {
   const api = read("lib/adminApi.ts");
-  const screen = read("app/admin.tsx");
+  const screen = read("app/admin/index.tsx");
   assert.match(api, /\/admin\/stats/);
-  assert.match(screen, /fetchAdminStats|admin_title|useLanguage/);
-  assert.match(screen, /LinearGradient|expo-linear-gradient/);
+  assert.match(screen, /<CommandCenterDashboard/);
+  assert.match(screen, /FlexaControlShell activeTab="dashboard"/);
+  assert.match(read("components/admin/CommandCenterDashboard.tsx"), /\/admin\/stats/);
   assert.equal(screen.includes("SafeWebView"), false);
 });
 

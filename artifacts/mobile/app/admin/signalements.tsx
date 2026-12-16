@@ -1,10 +1,11 @@
+import { useAdminControl } from "@/context/AdminControlContext";
 /**
  * Moderator Signalements — mockup parity (Annonces / Vidéos / Avis).
  * Approuver · Refuser · Transférer. No wallet / payment tooling.
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -56,7 +57,9 @@ export default function AdminSignalementsScreen() {
   const { token } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [tab, setTab] = useState<TabKey>("annonces");
+  const {isAdmin, isModerator, phase} = useAdminControl();
+  const { section } = useLocalSearchParams<{section?: string}>();
+  const tab: TabKey = section === "videos" || section === "avis" ? section : "annonces";
   const [items, setItems] = useState<SignalItem[]>([]);
   const [selected, setSelected] = useState<SignalItem | null>(null);
   const [loading, setLoading] = useState(true);
@@ -66,15 +69,15 @@ export default function AdminSignalementsScreen() {
   const [refuseNote, setRefuseNote] = useState("");
 
   const load = useCallback(async () => {
-    if (!token) return;
+    if (!token || phase !== "allowed" || (!isAdmin && !isModerator)) return;
     setError(null);
     try {
       const [modRes, reportsRes, boostsRes] = await Promise.all([
         apiRequest<any>("/admin/moderation?status=pending&limit=40", { token }).catch(() =>
           apiRequest<any>("/admin/moderation", { token }),
         ),
-        apiRequest<any>("/admin/reports", { token }).catch(() => []),
-        apiRequest<any>("/admin/boosts?status=pending&limit=40", { token }).catch(() => null),
+        apiRequest<any>("/admin/reports", { token }),
+        isAdmin ? apiRequest<any>("/admin/boosts?status=pending&limit=40", { token }) : null,
       ]);
 
       const listingsRaw = Array.isArray(modRes) ? modRes : modRes?.items ?? [];
@@ -140,7 +143,7 @@ export default function AdminSignalementsScreen() {
       setItems([]);
       setSelected(null);
     }
-  }, [token, t]);
+  }, [token, t, isAdmin, isModerator, phase]);
 
   useFocusEffect(
     useCallback(() => {
@@ -371,7 +374,8 @@ export default function AdminSignalementsScreen() {
                 key={tabDef.id}
                 testID={`admin-signal-tab-${tabDef.id}`}
                 onPress={() => {
-                  setTab(tabDef.id);
+                  router.setParams({section: tabDef.id});
+                  setSelected(null);
                   setRefuseNote("");
                 }}
                 style={[styles.tab, on && styles.tabOn]}

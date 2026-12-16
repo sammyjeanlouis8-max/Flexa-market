@@ -4,24 +4,10 @@ import React, { useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { FlexaControlShell } from "@/components/admin/FlexaControlShell";
 import { useAdminControl } from "@/context/AdminControlContext";
-import { MORE_MODULES, type AdminModuleDef } from "@/lib/adminModules";
-import { getCanonicalRole, hasMinRole } from "@/lib/adminAccess";
+import { MORE_MODULES, moduleVisible } from "@/lib/adminModules";
+
 import colors from "@/constants/colors";
 
-function moduleVisible(
-  mod: AdminModuleDef,
-  role: ReturnType<typeof getCanonicalRole>,
-  can: (p: string) => boolean,
-  isSuper: boolean,
-): boolean {
-  if (mod.hideInStoreBinary) return false;
-  if (mod.superAdminOnly && !isSuper) return false;
-  if (mod.hideFromModerator && role === "moderator") return false;
-  if (mod.hideFromSupport && role === "support") return false;
-  if (mod.minRole && !hasMinRole({ role }, mod.minRole)) return false;
-  if (mod.perm && !can(mod.perm) && !isSuper) return false;
-  return true;
-}
 
 export default function AdminMore() {
   const router = useRouter();

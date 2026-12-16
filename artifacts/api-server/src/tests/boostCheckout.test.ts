@@ -16,7 +16,10 @@ vi.mock("../middlewares/auth", async (original) => ({
 
 it("classifies the real renewal endpoint as digital, leaving draft creation available", () => {
   expect(isDigitalPurchaseInitiation("POST", "/booster/campaigns/21/renew")).toBe(true);
-  expect(isDigitalPurchaseInitiation("POST", "/booster/campaigns")).toBe(false);
+  expect(isDigitalPurchaseInitiation("POST", "/booster/campaigns", "draft")).toBe(false);
+  expect(isDigitalPurchaseInitiation("POST", "/booster/campaigns")).toBe(true);
+  expect(isDigitalPurchaseInitiation("POST", "/api/booster/campaigns/", "launch")).toBe(true);
+  expect(isDigitalPurchaseInitiation("POST", "/booster/campaigns/21/renew", "draft")).toBe(true);
 });
 
 describe.skipIf(process.env.BOOST_TEST_DATABASE !== "local")("local Boost Wallet integration", () => {

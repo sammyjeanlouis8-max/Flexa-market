@@ -2090,6 +2090,9 @@ router.get("/admin/platform-revenue", requireSuperAdmin, async (req, res): Promi
   const now = new Date();
   if (period === "today") {
     since = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  } else if (["7d", "30d", "year"].includes(period)) {
+    const days = period === "year" ? 365 : period === "30d" ? 30 : 7;
+    since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - days + 1));
   } else if (period === "week") {
     since = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
   } else if (period === "month") {

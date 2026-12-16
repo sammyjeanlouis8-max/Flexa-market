@@ -116,6 +116,7 @@ export async function getAdminMfaStatus(userId: number): Promise<{
 export async function requireAdminMfaIfEnrolled(
   userId: number,
   code: string | undefined | null,
+  options: { failClosed?: boolean } = {},
 ): Promise<string | null> {
   try {
     const result = await db.execute(sql`
@@ -144,7 +145,7 @@ export async function requireAdminMfaIfEnrolled(
     }
     return null;
   } catch {
-    return null; // fail open during migration / missing table
+    return options.failClosed ? "MFA verification unavailable. Try again later." : null;
   }
 }
 

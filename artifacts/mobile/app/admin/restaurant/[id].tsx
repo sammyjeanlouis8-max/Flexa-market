@@ -1,3 +1,5 @@
+import { useAdminControl } from "@/context/AdminControlContext";
+import { Redirect } from "expo-router";
 /**
  * Super Admin restaurant detail — identity docs, menu, reports, moderation.
  * Private docs load via authenticated API proxy (signed Wasabi URLs).
@@ -33,6 +35,7 @@ export default function AdminRestaurantDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const restaurantId = Number(id) || 0;
   const { token } = useAuth();
+  const { phase, isSuperAdmin } = useAdminControl();
   const { t } = useLanguage();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -41,7 +44,7 @@ export default function AdminRestaurantDetailScreen() {
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!token || !restaurantId) return;
+    if (!token || !isSuperAdmin || phase !== "allowed" || !restaurantId) return;
     setErr(null);
     try {
       const d = await fetchAdminRestaurantDetail(restaurantId, { token });
@@ -49,7 +52,7 @@ export default function AdminRestaurantDetailScreen() {
     } catch (e: any) {
       setErr(e?.message || "Failed to load");
     }
-  }, [token, restaurantId]);
+  }, [token, restaurantId, isSuperAdmin, phase]);
 
   useEffect(() => {
     setLoading(true);
@@ -92,6 +95,7 @@ export default function AdminRestaurantDetailScreen() {
     }
   }
 
+  if (phase === "allowed" && !isSuperAdmin) return <Redirect href="/admin" />;
   if (loading) {
     return (
       <FlexaControlShell activeTab="more">

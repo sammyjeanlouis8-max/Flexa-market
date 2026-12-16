@@ -68,6 +68,7 @@ type AdminStatsPayload = {
 };
 
 type TrafficResponse = {
+  trafficRestricted?: boolean;
   summary: {
     visitsToday: number;
     visitsYesterday: number;
@@ -221,7 +222,7 @@ export default function AdminControlCenterDashboard() {
     effectiveCountry,
   } = useAdminCountry();
   const role = user?.role ?? (user?.isSuperAdmin ? "superadmin" : user?.isAdmin ? "admin" : "user");
-  const isSuperAdmin = !!(user?.isSuperAdmin || role === "superadmin" || countryIsSA);
+  const isSuperAdmin = role !== "moderator" && role !== "support" && !!(user?.isSuperAdmin || role === "superadmin" || countryIsSA);
   const isModerator = role === "moderator";
   const [period, setPeriod] = useState<PeriodKey>("today");
 
@@ -229,7 +230,7 @@ export default function AdminControlCenterDashboard() {
   const statsCountry = selectedCountry && selectedCountry !== "all" ? selectedCountry : null;
 
   const statsQ = useQuery({
-    queryKey: ["admin-control-stats", statsCountry],
+    queryKey: ["admin-control-stats", user?.id, statsCountry],
     queryFn: () => adminGet<AdminStatsPayload>(
       statsCountry ? `/api/admin/stats?country=${encodeURIComponent(statsCountry)}` : "/api/admin/stats",
     ),
@@ -241,8 +242,8 @@ export default function AdminControlCenterDashboard() {
 
   // Online presence only — 30s poll without reloading full dashboard aggregates.
   const onlineQ = useQuery({
-    queryKey: ["admin-control-online"],
-    queryFn: () => adminGet<{ onlineUsers: number }>("/api/admin/stats/online"),
+    queryKey: ["admin-control-online", user?.id, statsCountry],
+    queryFn: () => adminGet<{ onlineUsers: number | null }>(statsCountry ? "/api/admin/stats/online?country=" + encodeURIComponent(statsCountry) : "/api/admin/stats/online"),
     staleTime: 15_000,
     refetchInterval: 30_000,
     enabled: !isModerator,
@@ -250,8 +251,8 @@ export default function AdminControlCenterDashboard() {
   const onlineUsersLive = onlineQ.data?.onlineUsers ?? s?.onlineUsers;
 
   const trafficQ = useQuery({
-    queryKey: ["admin-control-traffic", period],
-    queryFn: () => adminGet<TrafficResponse>(`/api/admin/analytics/traffic?period=${period}&days=${periodDays}`),
+    queryKey: ["admin-control-traffic", user?.id, statsCountry, period],
+    queryFn: () => adminGet<TrafficResponse>(`/api/admin/analytics/traffic?period=${period}&days=${periodDays}${statsCountry ? "&country=" + encodeURIComponent(statsCountry) : ""}`),
     staleTime: 30_000,
     refetchInterval: 60_000,
     enabled: !isModerator,
@@ -260,26 +261,15 @@ export default function AdminControlCenterDashboard() {
   const revenueQ = useQuery({
     queryKey: ["admin-control-revenue", period],
     queryFn: () => adminGet<PlatformRevenue>(
-      `/api/admin/platform-revenue?period=${period === "today" ? "today" : period === "7d" ? "week" : period === "year" ? "all" : "month"}`,
+      `/api/admin/platform-revenue?period=${period}`,
     ),
     staleTime: 60_000,
     enabled: isSuperAdmin,
   });
 
   const traffic = trafficQ.data?.summary;
-  const visitors = period === "today"
-    ? traffic?.visitsToday ?? 0
-    : period === "7d"
-      ? traffic?.visitsThisWeek ?? traffic?.rangeUniqueVisitors ?? 0
-      : period === "30d"
-        ? traffic?.visitsThisMonth ?? traffic?.rangeUniqueVisitors ?? 0
-        : traffic?.visitsAllTime ?? traffic?.rangeUniqueVisitors ?? 0;
-
-  const visitorsPrev = period === "today"
-    ? traffic?.visitsYesterday ?? 0
-    : period === "7d"
-      ? traffic?.visitsLastWeek ?? 0
-      : traffic?.visitsLastMonth ?? 0;
+  const visitors = traffic?.rangeUniqueVisitors ?? 0;
+  const visitorsPrev = traffic?.visitsYesterday ?? 0;
 
   const guests = traffic?.guestVisitors ?? 0;
   const registered = traffic?.registeredVisitors ?? 0;
@@ -499,8 +489,8 @@ export default function AdminControlCenterDashboard() {
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <KpiTile
           label={t("adminControl.visitors", { defaultValue: "Visitors (traffic)" })}
-          value={fmtInt(visitors)}
-          delta={pctDelta(Number(visitors), Number(visitorsPrev))}
+          value={trafficQ.data?.trafficRestricted ? "—" : fmtInt(visitors)}
+          delta={period === "today" ? pctDelta(Number(visitors), Number(visitorsPrev)) : null}
           tone="green"
           icon={Users}
         />
@@ -542,7 +532,9 @@ export default function AdminControlCenterDashboard() {
           <Badge variant="outline" className="text-[10px]">{period === "today" ? "Today" : period}</Badge>
         </div>
         <div className="h-44 w-full min-w-0">
-          {trafficQ.isLoading ? (
+          {trafficQ.data?.trafficRestricted ? (
+            <p role="status">Estatistik trafik yo pa disponib pou zòn sa a.</p>
+          ) : trafficQ.isLoading ? (
             <div className="flex h-full items-center justify-center text-xs text-muted-foreground">Loading…</div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
@@ -657,13 +649,13 @@ export default function AdminControlCenterDashboard() {
           <ModuleCard href="/admin/autoparts" title="Flexa Autoparts" desc="Store applications & catalog" icon={Car} color="bg-[hsl(152,55%,22%)]" />
           <ModuleCard href="/admin/wholesale" title="Flexa Wholesale" desc="Depots, quotes, paid orders & disputes" icon={Package} color="bg-[hsl(152,40%,28%)]" />
           <ModuleCard href="/admin/push-notifications" title="Push Notifications" desc="Campaigns & alerts" icon={BellRing} color="bg-emerald-600" />
-          <ModuleCard href="/admin/stripe-transactions" title="Stripe Payments" desc="Charges & payouts" icon={CreditCard} color="bg-slate-800" />
-          <ModuleCard href="/admin?tab=payments" title="Refunds & Disputes" desc="Payment recovery" icon={RotateCcw} color="bg-violet-600" />
+          {isSuperAdmin && <ModuleCard href="/admin/stripe-transactions" title="Stripe Payments" desc="Charges & payouts" icon={CreditCard} color="bg-slate-800" />}
+          {isSuperAdmin && <ModuleCard href="/admin?tab=payments" title="Refunds & Disputes" desc="Payment recovery" icon={RotateCcw} color="bg-violet-600" />}
           <ModuleCard href="/admin?tab=boosts" title="Promotional Videos" desc="Discover & analytics" icon={Film} color="bg-pink-600" />
           <ModuleCard href="/admin/deliveries" title="Deliveries" desc="Drivers & tracking" icon={Truck} color="bg-orange-500" />
           <ModuleCard href="/admin/support" title="Support & Tickets" desc="Live help desk" icon={Headphones} color="bg-sky-500" />
           <ModuleCard href="/admin/users" title="Users" desc="Accounts & roles" icon={Users} color="bg-teal-600" />
-          <ModuleCard href="/admin/team" title="Admin Team" desc="Staff & scopes" icon={Shield} color="bg-indigo-500" />
+          {isSuperAdmin && <ModuleCard href="/admin/team" title="Admin Team" desc="Staff & scopes" icon={Shield} color="bg-indigo-500" />}
           <ModuleCard href="/admin/listings" title="Listings" desc="Catalog moderation" icon={Package} color="bg-[hsl(152,65%,28%)]" />
           <ModuleCard href="/admin/operations" title="Operations" desc="Queue & appeals" icon={ShoppingBag} color="bg-amber-600" />
         </div>

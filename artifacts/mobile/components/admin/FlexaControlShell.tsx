@@ -1,5 +1,5 @@
 import { Feather } from "@expo/vector-icons";
-import { usePathname, useRouter } from "expo-router";
+import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
 import React, { type ReactNode } from "react";
 import {
   ActivityIndicator,
@@ -11,7 +11,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAdminControl } from "@/context/AdminControlContext";
 import { useTheme } from "@/context/ThemeContext";
-import { BOTTOM_TABS } from "@/lib/adminModules";
+import { BOTTOM_TABS, adminPathAllowed } from "@/lib/adminModules";
 import colors from "@/constants/colors";
 
 function GateState({
@@ -50,12 +50,14 @@ export function FlexaControlShell({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const { section } = useLocalSearchParams<{section?: string}>();
+  const currentReport = section === "videos" || section === "avis" ? section : "annonces";
   const insets = useSafeAreaInsets();
   const { toggleDark, isDark } = useTheme();
   const {
     phase,
     errorMessage,
-    roleLabel,
+    roleLabel, role, can,
     refreshAccess,
   } = useAdminControl();
 
@@ -188,22 +190,38 @@ export function FlexaControlShell({
         </Pressable>
       </View>
 
-      <View style={styles.body}>{children}</View>
+      <View style={styles.body}>
+        {activeTab && ["orders","analytics","payments"].includes(activeTab) && !adminPathAllowed("/admin/" + activeTab,role,can)
+          ? <GateState icon="lock" title="Access denied" subtitle="This section is restricted." actionLabel="Dashboard" onAction={() => router.replace("/admin")} />
+          : children}
+      </View>
 
       <View style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-        {BOTTOM_TABS.map((t) => {
-          const on = tab === t.id;
+        {[...BOTTOM_TABS.slice(0,-1),
+          ...(role === "moderator" ? [
+            {id:"more", label:"Rapports", icon:"flag", href:"/admin/signalements?section=annonces"},
+            {id:"more", label:"Vidéos", icon:"video", href:"/admin/signalements?section=videos"},
+            {id:"more", label:"Commentaires", icon:"message-circle", href:"/admin/signalements?section=avis"},
+          ] as const : []),
+          ...(role === "support" ? [{id:"more", label:"Support", icon:"headphones", href:"/admin/support"}] as const : []),
+          BOTTOM_TABS[4],
+        ].filter(t => adminPathAllowed(t.href.split("?")[0], role, can)).map((t) => {
+          const on = t.href.startsWith("/admin/signalements?")
+            ? pathname === "/admin/signalements" && t.href.endsWith("=" + currentReport)
+            : t.id === "more" ? (pathname === t.href || (t.href === "/admin/more" && tab === "more" && !["/admin/support", "/admin/signalements"].includes(pathname))) : tab === t.id;
           return (
             <Pressable
-              key={t.id}
+              key={t.href}
               style={styles.tabItem}
               onPress={() => {
                 if (t.href === "/admin") router.replace("/admin");
+                else if (pathname === "/admin/signalements" && t.href.startsWith("/admin/signalements?"))
+                  router.setParams({section: t.href.split("=")[1]});
                 else router.push(t.href as any);
               }}
             >
               <Feather name={t.icon} size={20} color={on ? colors.flexaGreen : "#94A3B8"} />
-              <Text style={[styles.tabLabel, on && styles.tabLabelOn]}>{t.label}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.tabLabel, on && styles.tabLabelOn]}>{t.label}</Text>
             </Pressable>
           );
         })}

@@ -16,14 +16,16 @@ describe("admin driver/promo 500 hardening", () => {
     const src = readFileSync(resolve(root, "routes/ratings.ts"), "utf8");
     expect(src).toContain('router.get("/admin/driver-reviews"');
     expect(src).toContain("schemaPending");
-    expect(src).toMatch(/driver_reviews[\s\S]*does not exist/);
+    const handler = src.slice(src.indexOf('router.get("/admin/driver-reviews"'));
+    expect(handler).toMatch(/catch[\s\S]*res\.json\(\{[\s\S]*totalReviews: 0,[\s\S]*recent: \[\],[\s\S]*schemaPending: true/);
   });
 
   it("wraps admin driver-tips in schema-safe fallback", () => {
     const src = readFileSync(resolve(root, "routes/tips.ts"), "utf8");
     expect(src).toContain('router.get("/admin/driver-tips"');
     expect(src).toContain("schemaPending");
-    expect(src).toMatch(/driver_tips[\s\S]*does not exist/);
+    const handler = src.slice(src.indexOf('router.get("/admin/driver-tips"'));
+    expect(handler).toMatch(/catch[\s\S]*res\.json\(\{[\s\S]*totalTipCount: 0,[\s\S]*recent: \[\],[\s\S]*schemaPending: true/);
   });
 
   it("wraps admin promo codes list in schema-safe fallback", () => {

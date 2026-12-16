@@ -539,7 +539,7 @@ export function CommandCenterDashboard() {
               unavailable={statsUnavailable}
               tone="orange"
               icon="flag"
-              onPress={() => router.push("/admin/moderation" as any)}
+              onPress={() => router.push("/admin/signalements" as any)}
             />
             <KpiTile
               label="ACTIVE ORDERS"

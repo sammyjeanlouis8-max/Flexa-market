@@ -430,6 +430,7 @@ export default function AdminModerationCenter() {
         await adminFetch(`/api/admin/reports/${rejectTarget.id}/decision`, "POST", {
           decision: "dismiss",
           reason,
+          resolution: reason,
         });
       } else {
         await adminFetch(`/api/admin/moderation/${rejectTarget.id}/reject`, "POST", { reason });
@@ -447,28 +448,34 @@ export default function AdminModerationCenter() {
   };
 
   const runEscalate = async (item: ModerationItem) => {
-    if (item.kind && item.kind !== "listing") {
+    const reason = window.prompt(
+      t("modCenter.transferPrompt", {
+        defaultValue: "Pourquoi transférer ce dossier à un admin senior ?",
+      }),
+      "",
+    );
+    if (reason === null || !reason.trim()) return;
+    if (item.kind === "boost") {
       toast({
-        title: t("modCenter.escalateListingsOnly", {
-          defaultValue: "Escalation is available for listing reviews",
+        title: t("modCenter.transferBoostWeb", {
+          defaultValue: "Les boosts se transfèrent via le panneau Boosts.",
         }),
       });
       return;
     }
-    const reason = window.prompt(
-      t("modCenter.escalatePrompt", { defaultValue: "Why should a senior admin review this?" }),
-      "",
-    );
-    if (reason === null || !reason.trim()) return;
     setActionId(item.id);
     try {
+      const targetType = item.kind === "report" ? "report" : "listing";
+      const targetId = item.id;
       await adminFetch("/api/admin/appeals", "POST", {
-        targetType: "listing",
-        targetId: item.id,
+        targetType,
+        targetId,
         reason: reason.trim(),
       });
       toast({
-        title: t("modCenter.escalated", { defaultValue: "Escalated to senior administrators" }),
+        title: t("modCenter.transferred", {
+          defaultValue: "Transféré aux administrateurs seniors",
+        }),
       });
       await invalidateAll();
     } catch (e: any) {
@@ -515,8 +522,9 @@ export default function AdminModerationCenter() {
       await adminFetch(`/api/admin/reports/${item.id}/decision`, "POST", {
         decision: "resolve",
         reason: reason.trim(),
+        resolution: reason.trim(),
       });
-      toast({ title: t("modCenter.resolved", { defaultValue: "Report resolved" }) });
+      toast({ title: t("modCenter.resolved", { defaultValue: "Signalement approuvé" }) });
       setDetailItem(null);
       await invalidateAll();
     } catch (e: any) {
@@ -930,7 +938,7 @@ export default function AdminModerationCenter() {
                             onClick={() => runApprove(item)}
                           >
                             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-                            {t("modCenter.approve", { defaultValue: "Approve" })}
+                            {t("modCenter.approve", { defaultValue: "Approuver" })}
                           </Button>
                         )}
                         {item.kind === "report" && (
@@ -941,7 +949,7 @@ export default function AdminModerationCenter() {
                             onClick={() => runResolveReport(item)}
                           >
                             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-                            {t("modCenter.resolve", { defaultValue: "Resolve" })}
+                            {t("modCenter.approve", { defaultValue: "Approuver" })}
                           </Button>
                         )}
                         <Button
@@ -955,7 +963,17 @@ export default function AdminModerationCenter() {
                           }}
                         >
                           <X className="h-3.5 w-3.5" />
-                          {t("modCenter.reject", { defaultValue: "Reject" })}
+                          {t("modCenter.reject", { defaultValue: "Refuser" })}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 px-2 text-xs border-[hsl(152,65%,28%)] text-[hsl(152,65%,22%)]"
+                          disabled={busy}
+                          onClick={() => runEscalate(item)}
+                          data-testid={`mod-transfer-${item.id}`}
+                        >
+                          {t("modCenter.transfer", { defaultValue: "Transférer" })}
                         </Button>
                         <Button
                           size="sm"
@@ -966,27 +984,16 @@ export default function AdminModerationCenter() {
                           {t("modCenter.details", { defaultValue: "Details" })}
                         </Button>
                         {(!item.kind || item.kind === "listing") && (
-                          <>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-8 gap-1 px-2 text-xs text-amber-700 border-amber-300"
-                              disabled={busy}
-                              onClick={() => runSuspend(item)}
-                            >
-                              <Ban className="h-3.5 w-3.5" />
-                              {t("modCenter.suspend", { defaultValue: "Suspend" })}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-8 px-2 text-xs text-slate-600"
-                              disabled={busy}
-                              onClick={() => runEscalate(item)}
-                            >
-                              {t("modCenter.escalate", { defaultValue: "Escalate" })}
-                            </Button>
-                          </>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 gap-1 px-2 text-xs text-amber-700 border-amber-300"
+                            disabled={busy}
+                            onClick={() => runSuspend(item)}
+                          >
+                            <Ban className="h-3.5 w-3.5" />
+                            {t("modCenter.suspend", { defaultValue: "Suspend" })}
+                          </Button>
                         )}
                       </div>
                     </div>

@@ -1,0 +1,642 @@
+/**
+ * Moderator Signalements — mockup parity (Annonces / Vidéos / Avis).
+ * Approuver · Refuser · Transférer. No wallet / payment tooling.
+ */
+import { Feather } from "@expo/vector-icons";
+import { Image } from "expo-image";
+import { useRouter } from "expo-router";
+import React, { useCallback, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { useFocusEffect } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { FlexaControlShell } from "@/components/admin/FlexaControlShell";
+import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
+import { apiRequest } from "@/lib/request";
+
+type TabKey = "annonces" | "videos" | "avis";
+
+type SignalItem = {
+  id: number;
+  kind: "listing" | "report" | "boost";
+  title: string;
+  reason?: string;
+  status?: string;
+  thumbnail?: string | null;
+  images?: string[];
+  targetType?: string;
+  targetId?: number;
+  hasVideo?: boolean;
+  createdAt?: string;
+  country?: string | null;
+};
+
+const GREEN = "#004d30";
+const GREEN_SOFT = "#E8F5EE";
+const AMBER = "#D97706";
+const DANGER = "#E11D48";
+
+function tx(t: (k: string) => string, key: string, fallback: string) {
+  const v = t(key);
+  return !v || v === key ? fallback : v;
+}
+
+export default function AdminSignalementsScreen() {
+  const { t } = useLanguage();
+  const { token } = useAuth();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const [tab, setTab] = useState<TabKey>("annonces");
+  const [items, setItems] = useState<SignalItem[]>([]);
+  const [selected, setSelected] = useState<SignalItem | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [refuseNote, setRefuseNote] = useState("");
+
+  const load = useCallback(async () => {
+    if (!token) return;
+    setError(null);
+    try {
+      const [modRes, reportsRes, boostsRes] = await Promise.all([
+        apiRequest<any>("/admin/moderation?status=pending&limit=40", { token }).catch(() =>
+          apiRequest<any>("/admin/moderation", { token }),
+        ),
+        apiRequest<any>("/admin/reports", { token }).catch(() => []),
+        apiRequest<any>("/admin/boosts?status=pending&limit=40", { token }).catch(() => null),
+      ]);
+
+      const listingsRaw = Array.isArray(modRes) ? modRes : modRes?.items ?? [];
+      const listings: SignalItem[] = listingsRaw.map((row: any) => ({
+        id: Number(row.id),
+        kind: "listing" as const,
+        title: String(row.title || `Listing #${row.id}`),
+        reason:
+          Array.isArray(row.moderationFlags) && row.moderationFlags.length
+            ? String(row.moderationFlags[0])
+            : String(row.moderationReason || row.aiReason || ""),
+        status: String(row.moderationStatus || "pending"),
+        thumbnail: row.thumbnail || row.images?.[0] || null,
+        images: Array.isArray(row.images) ? row.images : [],
+        hasVideo: !!row.hasVideo,
+        createdAt: row.createdAt,
+        country: row.country ?? null,
+      }));
+
+      const reportsRaw = Array.isArray(reportsRes) ? reportsRes : reportsRes?.reports ?? [];
+      const openReports = reportsRaw.filter((r: any) => {
+        const s = String(r.status || "pending").toLowerCase();
+        return s === "pending" || s === "open" || s === "reviewing";
+      });
+      const reports: SignalItem[] = openReports.map((r: any) => ({
+        id: Number(r.id),
+        kind: "report" as const,
+        title:
+          r.targetType === "listing"
+            ? `Report · listing #${r.targetId}`
+            : r.targetType === "user"
+              ? `Report · user #${r.targetId}`
+              : `Report · ${r.targetType || "item"} #${r.targetId}`,
+        reason: String(r.reason || ""),
+        status: String(r.status || "pending"),
+        targetType: String(r.targetType || ""),
+        targetId: Number(r.targetId || 0),
+        createdAt: r.createdAt,
+      }));
+
+      const boostRows = Array.isArray(boostsRes)
+        ? boostsRes
+        : boostsRes?.boosts ?? boostsRes?.items ?? [];
+      const boosts: SignalItem[] = (boostRows as any[]).map((b) => ({
+        id: Number(b.id),
+        kind: "boost" as const,
+        title: String(b.title || b.listingTitle || `Boost #${b.id}`),
+        reason: String(b.rejectionReason || b.plan || "Boost pending review"),
+        status: String(b.status || b.paymentStatus || "pending"),
+        thumbnail: b.posterUrl || b.thumbnail || null,
+        hasVideo: !!(b.hasVideo || b.boostVideoUrl || b.videoUrl),
+        createdAt: b.createdAt,
+      }));
+
+      const merged = [...listings, ...reports, ...boosts];
+      setItems(merged);
+      setSelected((prev) => {
+        if (!prev) return merged[0] ?? null;
+        return merged.find((m) => m.kind === prev.kind && m.id === prev.id) ?? merged[0] ?? null;
+      });
+    } catch (e: any) {
+      setError(e?.message || tx(t, "admin_mod_loadError", "Could not load moderation queue"));
+      setItems([]);
+      setSelected(null);
+    }
+  }, [token, t]);
+
+  useFocusEffect(
+    useCallback(() => {
+      setLoading(true);
+      void load().finally(() => setLoading(false));
+    }, [load]),
+  );
+
+  const filtered = useMemo(() => {
+    if (tab === "annonces") {
+      return items.filter(
+        (i) =>
+          (i.kind === "listing" && !i.hasVideo) ||
+          (i.kind === "report" && (i.targetType === "listing" || i.targetType === "user")),
+      );
+    }
+    if (tab === "videos") {
+      return items.filter(
+        (i) =>
+          (i.kind === "listing" && i.hasVideo) ||
+          i.kind === "boost" ||
+          (i.kind === "report" && i.targetType === "music_track"),
+      );
+    }
+    // avis = comments / reviews
+    return items.filter(
+      (i) =>
+        i.kind === "report" &&
+        ["comment", "music_comment", "listing_comment"].includes(String(i.targetType || "")),
+    );
+  }, [items, tab]);
+
+  const active = useMemo(() => {
+    if (selected && filtered.some((f) => f.kind === selected.kind && f.id === selected.id)) {
+      return selected;
+    }
+    return filtered[0] ?? null;
+  }, [filtered, selected]);
+
+  async function runApprove() {
+    if (!token || !active) return;
+    setBusy(true);
+    try {
+      if (active.kind === "listing") {
+        await apiRequest(`/admin/moderation/${active.id}/approve`, { token, method: "POST" });
+      } else if (active.kind === "boost") {
+        await apiRequest(`/admin/boosts/${active.id}/approve`, { token, method: "POST" }).catch(() =>
+          apiRequest(`/admin/boosts/${active.id}`, {
+            token,
+            method: "PATCH",
+            body: { status: "active" },
+          }),
+        );
+      } else {
+        await apiRequest(`/admin/reports/${active.id}/decision`, {
+          token,
+          method: "POST",
+          body: {
+            decision: "resolve",
+            resolution: tx(t, "admin_signal_resolveNote", "Reviewed and approved by moderator"),
+            reason: tx(t, "admin_signal_resolveNote", "Reviewed and approved by moderator"),
+          },
+        });
+      }
+      await load();
+    } catch (e: any) {
+      Alert.alert(tx(t, "common_error", "Error"), e?.message || "Failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runRefuse() {
+    if (!token || !active) return;
+    const note =
+      refuseNote.trim() ||
+      tx(t, "admin_signal_refuseDefault", "Refused by moderator after review");
+    setBusy(true);
+    try {
+      if (active.kind === "listing") {
+        await apiRequest(`/admin/moderation/${active.id}/reject`, {
+          token,
+          method: "POST",
+          body: { reason: note },
+        });
+      } else if (active.kind === "boost") {
+        await apiRequest(`/admin/boosts/${active.id}/reject`, {
+          token,
+          method: "POST",
+          body: { reason: note },
+        });
+      } else {
+        await apiRequest(`/admin/reports/${active.id}/decision`, {
+          token,
+          method: "POST",
+          body: { decision: "dismiss", resolution: note, reason: note },
+        });
+      }
+      setRefuseNote("");
+      await load();
+    } catch (e: any) {
+      Alert.alert(tx(t, "common_error", "Error"), e?.message || "Failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runTransfer() {
+    if (!token || !active) return;
+    Alert.alert(
+      tx(t, "admin_signal_transferTitle", "Transfer"),
+      tx(
+        t,
+        "admin_signal_transferBody",
+        "Send this case to a senior admin for review?",
+      ),
+      [
+        { text: tx(t, "common_cancel", "Cancel"), style: "cancel" },
+        {
+          text: tx(t, "admin_signal_transfer", "Transfer"),
+          onPress: () => {
+            void (async () => {
+              setBusy(true);
+              try {
+                if (active.kind === "boost") {
+                  Alert.alert(
+                    tx(t, "common_error", "Error"),
+                    tx(
+                      t,
+                      "admin_signal_transferBoostOnly",
+                      "Transfer boost cases from the web Control Center.",
+                    ),
+                  );
+                  return;
+                }
+                const targetType = active.kind === "report" ? "report" : "listing";
+                const targetId = active.id;
+                await apiRequest("/admin/appeals", {
+                  token,
+                  method: "POST",
+                  body: {
+                    targetType,
+                    targetId,
+                    reason: tx(
+                      t,
+                      "admin_signal_transferReason",
+                      "Transferred from Signalements for senior review",
+                    ),
+                  },
+                });
+                Alert.alert(
+                  tx(t, "admin_signal_transferred", "Transferred"),
+                  tx(
+                    t,
+                    "admin_signal_transferredBody",
+                    "A senior admin will review this case.",
+                  ),
+                );
+                await load();
+              } catch (e: any) {
+                Alert.alert(tx(t, "common_error", "Error"), e?.message || "Failed");
+              } finally {
+                setBusy(false);
+              }
+            })();
+          },
+        },
+      ],
+    );
+  }
+
+  const tabs: { id: TabKey; label: string }[] = [
+    { id: "annonces", label: tx(t, "admin_signal_tabListings", "Annonces") },
+    { id: "videos", label: tx(t, "admin_signal_tabVideos", "Vidéos") },
+    { id: "avis", label: tx(t, "admin_signal_tabReviews", "Avis") },
+  ];
+
+  const heroUri = active?.thumbnail || active?.images?.[0] || null;
+  const warning =
+    active?.reason?.trim() ||
+    tx(t, "admin_signal_defaultWarning", "Signalement en attente de revue");
+
+  return (
+    <FlexaControlShell activeTab="more">
+      <View style={[styles.root, { paddingBottom: Math.max(insets.bottom, 8) }]} testID="admin-signalements">
+        <View style={styles.headerRow}>
+          <Pressable
+            hitSlop={12}
+            onPress={() => router.back()}
+            testID="admin-signalements-back"
+            style={styles.backBtn}
+          >
+            <Feather name="arrow-left" size={20} color={GREEN} />
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.title}>{tx(t, "admin_reports_title", "Signalements")}</Text>
+            <Text style={styles.subtitle}>
+              {tx(t, "admin_reports_subtitle", "File de modération communautaire")}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.tabs}>
+          {tabs.map((tabDef) => {
+            const on = tab === tabDef.id;
+            const count = items.filter((i) => {
+              if (tabDef.id === "annonces")
+                return (
+                  (i.kind === "listing" && !i.hasVideo) ||
+                  (i.kind === "report" &&
+                    (i.targetType === "listing" || i.targetType === "user"))
+                );
+              if (tabDef.id === "videos")
+                return (
+                  (i.kind === "listing" && i.hasVideo) ||
+                  i.kind === "boost" ||
+                  (i.kind === "report" && i.targetType === "music_track")
+                );
+              return (
+                i.kind === "report" &&
+                ["comment", "music_comment", "listing_comment"].includes(
+                  String(i.targetType || ""),
+                )
+              );
+            }).length;
+            return (
+              <Pressable
+                key={tabDef.id}
+                testID={`admin-signal-tab-${tabDef.id}`}
+                onPress={() => {
+                  setTab(tabDef.id);
+                  setRefuseNote("");
+                }}
+                style={[styles.tab, on && styles.tabOn]}
+              >
+                <Text style={[styles.tabText, on && styles.tabTextOn]}>
+                  {tabDef.label}
+                  {count ? ` (${count})` : ""}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {loading ? (
+          <View style={styles.center}>
+            <ActivityIndicator color={GREEN} />
+          </View>
+        ) : (
+          <ScrollView
+            contentContainerStyle={styles.scroll}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => {
+                  setRefreshing(true);
+                  void load().finally(() => setRefreshing(false));
+                }}
+                tintColor={GREEN}
+              />
+            }
+          >
+            {filtered.length === 0 ? (
+              <Text style={styles.empty}>
+                {tx(t, "admin_signal_empty", "Aucun signalement dans cet onglet.")}
+              </Text>
+            ) : (
+              <>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.listRow}
+                >
+                  {filtered.map((item) => {
+                    const on =
+                      active?.kind === item.kind && active?.id === item.id;
+                    return (
+                      <Pressable
+                        key={`${item.kind}-${item.id}`}
+                        testID={`admin-signal-item-${item.kind}-${item.id}`}
+                        onPress={() => {
+                          setSelected(item);
+                          setRefuseNote("");
+                        }}
+                        style={[styles.chip, on && styles.chipOn]}
+                      >
+                        <Feather
+                          name="flag"
+                          size={12}
+                          color={on ? "#fff" : AMBER}
+                        />
+                        <Text
+                          numberOfLines={1}
+                          style={[styles.chipText, on && styles.chipTextOn]}
+                        >
+                          {item.title}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+
+                {active ? (
+                  <View style={styles.card} testID="admin-signal-detail">
+                    {heroUri ? (
+                      <Image
+                        source={{ uri: heroUri }}
+                        style={styles.hero}
+                        contentFit="cover"
+                      />
+                    ) : (
+                      <View style={[styles.hero, styles.heroEmpty]}>
+                        <Feather name="image" size={36} color="#94A3B8" />
+                      </View>
+                    )}
+                    <Text style={styles.cardTitle}>{active.title}</Text>
+                    <View style={styles.warnRow}>
+                      <Feather name="alert-triangle" size={16} color={AMBER} />
+                      <Text style={styles.warnText}>{warning}</Text>
+                    </View>
+                    {active.country ? (
+                      <Text style={styles.meta}>{active.country}</Text>
+                    ) : null}
+
+                    <TextInput
+                      value={refuseNote}
+                      onChangeText={setRefuseNote}
+                      placeholder={tx(
+                        t,
+                        "admin_signal_refusePlaceholder",
+                        "Note de refus (optionnel)",
+                      )}
+                      placeholderTextColor="#94A3B8"
+                      style={styles.note}
+                      multiline
+                      testID="admin-signal-refuse-note"
+                    />
+
+                    <View style={styles.actionsRow}>
+                      <Pressable
+                        testID="admin-signal-approve"
+                        style={[styles.btn, styles.btnApprove, busy && { opacity: 0.6 }]}
+                        disabled={busy}
+                        onPress={() => void runApprove()}
+                      >
+                        {busy ? (
+                          <ActivityIndicator color="#fff" />
+                        ) : (
+                          <Text style={styles.btnText}>
+                            {tx(t, "admin_signal_approve", "Approuver")}
+                          </Text>
+                        )}
+                      </Pressable>
+                      <Pressable
+                        testID="admin-signal-refuse"
+                        style={[styles.btn, styles.btnRefuse, busy && { opacity: 0.6 }]}
+                        disabled={busy}
+                        onPress={() => void runRefuse()}
+                      >
+                        <Text style={styles.btnText}>
+                          {tx(t, "admin_signal_refuse", "Refuser")}
+                        </Text>
+                      </Pressable>
+                    </View>
+                    <Pressable
+                      testID="admin-signal-transfer"
+                      style={[styles.btnTransfer, busy && { opacity: 0.6 }]}
+                      disabled={busy}
+                      onPress={() => void runTransfer()}
+                    >
+                      <Text style={styles.btnTransferText}>
+                        {tx(t, "admin_signal_transfer", "Transférer")}
+                      </Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </>
+            )}
+            {error ? <Text style={styles.err}>{error}</Text> : null}
+          </ScrollView>
+        )}
+      </View>
+    </FlexaControlShell>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: "#F8FAFC" },
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 6,
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: GREEN_SOFT,
+  },
+  title: { fontSize: 20, fontWeight: "900", color: "#0F172A" },
+  subtitle: { fontSize: 12, color: "#64748B", marginTop: 2, fontWeight: "600" },
+  tabs: {
+    flexDirection: "row",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  tab: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: "#fff",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
+  },
+  tabOn: { backgroundColor: GREEN, borderColor: GREEN },
+  tabText: { fontSize: 12, fontWeight: "800", color: "#475569" },
+  tabTextOn: { color: "#fff" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  scroll: { padding: 16, paddingBottom: 40, gap: 12 },
+  empty: { textAlign: "center", color: "#64748B", marginTop: 40, fontWeight: "600" },
+  listRow: { gap: 8, paddingBottom: 4 },
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    maxWidth: 200,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: "#FFF7ED",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#FDBA74",
+  },
+  chipOn: { backgroundColor: GREEN, borderColor: GREEN },
+  chipText: { fontSize: 12, fontWeight: "700", color: "#9A3412", maxWidth: 160 },
+  chipTextOn: { color: "#fff" },
+  card: {
+    backgroundColor: "#fff",
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
+    gap: 10,
+  },
+  hero: {
+    width: "100%",
+    height: 220,
+    borderRadius: 14,
+    backgroundColor: "#E2E8F0",
+  },
+  heroEmpty: { alignItems: "center", justifyContent: "center" },
+  cardTitle: { fontSize: 18, fontWeight: "900", color: "#0F172A" },
+  warnRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#FFFBEB",
+    borderRadius: 10,
+    padding: 10,
+  },
+  warnText: { flex: 1, fontSize: 13, fontWeight: "700", color: "#92400E" },
+  meta: { fontSize: 12, color: "#64748B", fontWeight: "600" },
+  note: {
+    minHeight: 64,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#E2E8F0",
+    backgroundColor: "#F8FAFC",
+    padding: 12,
+    color: "#0F172A",
+    textAlignVertical: "top",
+  },
+  actionsRow: { flexDirection: "row", gap: 10 },
+  btn: {
+    flex: 1,
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: "center",
+  },
+  btnApprove: { backgroundColor: GREEN },
+  btnRefuse: { backgroundColor: DANGER },
+  btnText: { color: "#fff", fontWeight: "900", fontSize: 14 },
+  btnTransfer: {
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: "center",
+    borderWidth: 1.5,
+    borderColor: GREEN,
+    backgroundColor: "#fff",
+  },
+  btnTransferText: { color: GREEN, fontWeight: "900", fontSize: 14 },
+  err: { color: DANGER, fontWeight: "700", marginTop: 8 },
+});

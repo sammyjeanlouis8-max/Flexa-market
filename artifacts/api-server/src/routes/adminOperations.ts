@@ -185,7 +185,8 @@ router.post("/admin/reports/:id/assign", requireRole("moderator"), async (req, r
   res.json({ ok: true });
 });
 router.post("/admin/reports/:id/decision", requireRole("moderator"), async (req, res): Promise<void> => {
-  const decision = req.body?.decision, reason = typeof req.body?.resolution === "string" ? req.body.resolution.trim() : "";
+  const decision = req.body?.decision;
+  const reason = String(req.body?.resolution ?? req.body?.reason ?? "").trim();
   if ((decision !== "resolve" && decision !== "dismiss") || !reason || reason.length > 2000) { res.status(400).json({ error: "Decision and nonblank resolution (max 2000) are required" }); return; }
   const [report] = await db.select().from(reportsTable).where(eq(reportsTable.id, Number(req.params.id)));
   if (!report || !await reportTargetInScope(req.user!, report)) { res.status(404).json({ error: "Not found" }); return; }

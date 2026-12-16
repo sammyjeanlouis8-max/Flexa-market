@@ -363,8 +363,8 @@ export function AppDrawer() {
               ? ([
                   {
                     icon: "flag",
-                    label: "Moderator Panel",
-                    href: "/admin/moderation",
+                    label: "Signalements",
+                    href: "/admin/signalements",
                     testID: "drawer-moderator",
                   },
                 ] as DrawerItem[])

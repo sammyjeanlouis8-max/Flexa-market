@@ -9,6 +9,7 @@ const KIND_BY_SLUG: Record<string, ModuleKind> = {
   users: "users",
   listings: "listings",
   moderation: "moderation",
+  signalements: "reports",
   payments: "payments",
   "stripe-transactions": "payments",
   refunds: "refunds",

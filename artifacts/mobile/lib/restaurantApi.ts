@@ -378,6 +378,34 @@ export async function addDailyMenuItem(
   return parseJson(res, "Could not add menu item");
 }
 
+export async function patchDailyMenuItem(
+  restaurantId: number,
+  itemId: number,
+  body: Record<string, unknown>,
+  opts: AuthOpts,
+): Promise<DailyMenuItem> {
+  const res = await fetch(
+    `${getApiBase()}/restaurants/${restaurantId}/daily-menu/items/${itemId}`,
+    {
+      method: "PATCH",
+      headers: headers(opts.token),
+      body: JSON.stringify(body),
+      signal: opts.signal,
+    },
+  );
+  const data = await parseJson<{ item?: DailyMenuItem; ok?: boolean; deleted?: boolean }>(
+    res,
+    "Could not update menu item",
+  );
+  if (data.deleted) {
+    return { id: itemId } as DailyMenuItem;
+  }
+  if (!data.item) {
+    throw new Error("Could not update menu item");
+  }
+  return data.item;
+}
+
 export async function fetchMyReservations(opts: AuthOpts) {
   const res = await fetch(`${getApiBase()}/restaurants/me/reservations`, {
     headers: headers(opts.token),

@@ -1,7 +1,8 @@
 import { useLocalSearchParams } from "expo-router";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -25,10 +26,17 @@ import {
   fetchDishModels,
   fetchRestaurant,
   formatMoney,
+  patchDailyMenuItem,
   type DailyMenuItem,
   type DishModel,
 } from "@/lib/restaurantApi";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
+
+function parsePrice(raw: string): number | null {
+  const amount = Number(String(raw || "").trim().replace(",", "."));
+  if (!Number.isFinite(amount) || amount < 0) return null;
+  return amount;
+}
 
 export default function OwnerMenuScreen() {
   const { t } = useLanguage();
@@ -45,11 +53,14 @@ export default function OwnerMenuScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selectedDish, setSelectedDish] = useState<number | null>(null);
-  const [price, setPrice] = useState("");
   const [availableFrom, setAvailableFrom] = useState("08:00");
   const [availableUntil, setAvailableUntil] = useState("20:00");
   const [savingId, setSavingId] = useState<number | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editPrice, setEditPrice] = useState("");
+  const [editFrom, setEditFrom] = useState("08:00");
+  const [editUntil, setEditUntil] = useState("20:00");
+  const [patchingId, setPatchingId] = useState<number | null>(null);
 
   // New dish form (name, price, photo…)
   const [formName, setFormName] = useState("");
@@ -92,7 +103,32 @@ export default function OwnerMenuScreen() {
     }, [load]),
   );
 
-  async function publishDish(dish: DishModel, overridePrice?: string) {
+  const validFormPhotos = useMemo(
+    () => formPhotos.filter(isHttpsImageUrl),
+    [formPhotos],
+  );
+  const formPriceAmount = parsePrice(formPrice);
+  const canPublishNew =
+    formName.trim().length > 0 &&
+    formPriceAmount != null &&
+    validFormPhotos.length >= 1 &&
+    /^\d{2}:\d{2}$/.test(availableFrom.trim()) &&
+    /^\d{2}:\d{2}$/.test(availableUntil.trim());
+
+  const dishesNotOnMenu = useMemo(() => {
+    return dishes.filter((d) => {
+      const onMenu = items.some(
+        (it) =>
+          Number((it as { dishModelId?: number | null }).dishModelId || 0) ===
+            Number(d.id) ||
+          String(it.name || "").trim().toLowerCase() ===
+            String(d.name || "").trim().toLowerCase(),
+      );
+      return !onMenu;
+    });
+  }, [dishes, items]);
+
+  async function publishDish(dish: DishModel) {
     if (!token) return;
     if (!dish.photos?.length) {
       setError(
@@ -101,6 +137,11 @@ export default function OwnerMenuScreen() {
           "Food image required before publishing to daily menu.",
         ),
       );
+      return;
+    }
+    const amount = parsePrice(String(dish.price));
+    if (amount == null) {
+      setError(tx("restaurant_priceRequired", "Enter a valid price."));
       return;
     }
     const from = availableFrom.trim() || "08:00";
@@ -124,7 +165,7 @@ export default function OwnerMenuScreen() {
           name: dish.name,
           description: dish.description,
           photos: dish.photos,
-          price: Number(overridePrice ?? price) || dish.price,
+          price: amount,
           currency: dish.currency || formCurrency || "USD",
           allergens: dish.allergens,
           availableFrom: from,
@@ -132,8 +173,6 @@ export default function OwnerMenuScreen() {
         },
         { token },
       );
-      setSelectedDish(null);
-      setPrice("");
       await load();
     } catch (e: any) {
       setError(e?.message || "Could not add item");
@@ -144,12 +183,11 @@ export default function OwnerMenuScreen() {
 
   async function createAndPublish() {
     if (!token) return;
-    const validPhotos = formPhotos.filter(isHttpsImageUrl);
     if (!formName.trim()) {
       setError(tx("restaurant_dishNameRequired", "Dish name is required."));
       return;
     }
-    if (validPhotos.length < 1) {
+    if (validFormPhotos.length < 1) {
       setFormPhotoError(true);
       setError(
         tx(
@@ -157,6 +195,10 @@ export default function OwnerMenuScreen() {
           "A food image is required before publishing.",
         ),
       );
+      return;
+    }
+    if (formPriceAmount == null) {
+      setError(tx("restaurant_priceRequired", "Enter a valid price."));
       return;
     }
     const from = availableFrom.trim() || "08:00";
@@ -170,11 +212,6 @@ export default function OwnerMenuScreen() {
       );
       return;
     }
-    const amount = Number(formPrice);
-    if (!Number.isFinite(amount) || amount < 0) {
-      setError(tx("restaurant_priceRequired", "Enter a valid price."));
-      return;
-    }
 
     setCreating(true);
     setError(null);
@@ -185,9 +222,9 @@ export default function OwnerMenuScreen() {
         {
           name: formName.trim(),
           description: formDescription.trim(),
-          price: amount,
+          price: formPriceAmount,
           currency: formCurrency,
-          photos: validPhotos.slice(0, 8),
+          photos: validFormPhotos.slice(0, 8),
           allergens: formAllergens.trim(),
           defaultAvailable: true,
         },
@@ -218,6 +255,102 @@ export default function OwnerMenuScreen() {
       setError(e?.message || tx("restaurant_createMenuFailed", "Could not create menu item."));
     } finally {
       setCreating(false);
+    }
+  }
+
+  function startEdit(item: DailyMenuItem) {
+    setEditingId(item.id);
+    setEditPrice(String(item.price ?? ""));
+    setEditFrom(item.availableFrom || availableFrom || "08:00");
+    setEditUntil(item.availableUntil || availableUntil || "20:00");
+    setError(null);
+  }
+
+  async function saveEdit(item: DailyMenuItem) {
+    if (!token) return;
+    const amount = parsePrice(editPrice);
+    if (amount == null) {
+      setError(tx("restaurant_priceRequired", "Enter a valid price."));
+      return;
+    }
+    const from = editFrom.trim();
+    const until = editUntil.trim();
+    if (!/^\d{2}:\d{2}$/.test(from) || !/^\d{2}:\d{2}$/.test(until)) {
+      setError(
+        tx(
+          "restaurant_availabilityWindowRequired",
+          "Availability window required as HH:mm (e.g. 08:00 – 20:00).",
+        ),
+      );
+      return;
+    }
+    setPatchingId(item.id);
+    setError(null);
+    try {
+      const updated = await patchDailyMenuItem(
+        restaurantId,
+        item.id,
+        { price: amount, availableFrom: from, availableUntil: until },
+        { token },
+      );
+      setItems((prev) => prev.map((row) => (row.id === item.id ? { ...row, ...updated } : row)));
+      setEditingId(null);
+    } catch (e: any) {
+      setError(e?.message || tx("restaurant_updateMenuFailed", "Could not update menu item."));
+    } finally {
+      setPatchingId(null);
+    }
+  }
+
+  async function toggleSoldOut(item: DailyMenuItem) {
+    if (!token) return;
+    setPatchingId(item.id);
+    setError(null);
+    try {
+      const updated = await patchDailyMenuItem(
+        restaurantId,
+        item.id,
+        { soldOut: !item.soldOut },
+        { token },
+      );
+      setItems((prev) => prev.map((row) => (row.id === item.id ? { ...row, ...updated } : row)));
+    } catch (e: any) {
+      setError(e?.message || tx("restaurant_updateMenuFailed", "Could not update menu item."));
+    } finally {
+      setPatchingId(null);
+    }
+  }
+
+  function confirmRemove(item: DailyMenuItem) {
+    Alert.alert(
+      tx("restaurant_removeFromDailyMenu", "Remove from today's menu"),
+      tx(
+        "restaurant_removeFromDailyMenuConfirm",
+        "This dish will no longer appear on today's menu.",
+      ),
+      [
+        { text: tx("common_cancel", "Cancel"), style: "cancel" },
+        {
+          text: tx("common_delete", "Delete"),
+          style: "destructive",
+          onPress: () => void removeItem(item),
+        },
+      ],
+    );
+  }
+
+  async function removeItem(item: DailyMenuItem) {
+    if (!token) return;
+    setPatchingId(item.id);
+    setError(null);
+    try {
+      await patchDailyMenuItem(restaurantId, item.id, { delete: true }, { token });
+      setItems((prev) => prev.filter((row) => row.id !== item.id));
+      if (editingId === item.id) setEditingId(null);
+    } catch (e: any) {
+      setError(e?.message || tx("restaurant_removeMenuFailed", "Could not remove menu item."));
+    } finally {
+      setPatchingId(null);
     }
   }
 
@@ -356,8 +489,11 @@ export default function OwnerMenuScreen() {
 
           <Pressable
             testID="restaurant-menu-form-submit"
-            style={[styles.btn, creating && { opacity: 0.6 }]}
-            disabled={creating}
+            style={[
+              styles.btn,
+              (!canPublishNew || creating) && styles.btnDisabled,
+            ]}
+            disabled={!canPublishNew || creating}
             onPress={() => void createAndPublish()}
           >
             {creating ? (
@@ -368,13 +504,21 @@ export default function OwnerMenuScreen() {
               </Text>
             )}
           </Pressable>
+          {!canPublishNew ? (
+            <Text style={styles.hint} testID="restaurant-menu-publish-blocked-hint">
+              {tx(
+                "restaurant_publishNeedsNamePricePhoto",
+                "Name, price, and at least one photo are required before publishing.",
+              )}
+            </Text>
+          ) : null}
         </View>
 
         {loading ? (
           <ActivityIndicator color={T.accent} style={{ marginVertical: 16 }} />
         ) : (
           <>
-            {dishes.length > 0 ? (
+            {dishesNotOnMenu.length > 0 ? (
               <>
                 <Text style={styles.section}>
                   {tx("restaurant_addToMenu", "Add from dish models")}
@@ -382,52 +526,31 @@ export default function OwnerMenuScreen() {
                 <Text style={styles.hint}>
                   {tx(
                     "restaurant_tapToPublish",
-                    "Tap Add to publish on today's menu",
+                    "Tap Add once to publish on today's menu",
                   )}
                 </Text>
-                {dishes.map((d) => {
+                {dishesNotOnMenu.map((d) => {
                   const busy = savingId === d.id;
-                  const alreadyOnMenu = items.some(
-                    (it) =>
-                      String(
-                        (it as { dishModelId?: number }).dishModelId || "",
-                      ) === String(d.id) || it.name === d.name,
-                  );
+                  const canAdd =
+                    !!d.photos?.length && parsePrice(String(d.price)) != null;
                   return (
-                    <View
-                      key={d.id}
-                      style={[
-                        styles.card,
-                        selectedDish === d.id && styles.cardOn,
-                      ]}
-                    >
-                      <Pressable
-                        testID={`restaurant-menu-select-${d.id}`}
-                        onPress={() => {
-                          setSelectedDish(d.id);
-                          setPrice(String(d.price));
-                        }}
-                      >
-                        <Text style={styles.title}>{d.name}</Text>
-                        <Text style={styles.muted}>
-                          {formatMoney(d.price, d.currency)}
-                          {!d.photos?.length
-                            ? ` · ${tx("restaurant_missingImage", "missing image")}`
-                            : ""}
-                          {alreadyOnMenu
-                            ? ` · ${tx("restaurant_onMenuToday", "on menu")}`
-                            : ""}
-                        </Text>
-                      </Pressable>
+                    <View key={d.id} style={styles.card}>
+                      <Text style={styles.title}>{d.name}</Text>
+                      <Text style={styles.muted}>
+                        {formatMoney(d.price, d.currency)}
+                        {!d.photos?.length
+                          ? ` · ${tx("restaurant_missingImage", "missing image")}`
+                          : ""}
+                      </Text>
                       <Pressable
                         testID={`restaurant-menu-add-${d.id}`}
                         style={[
                           styles.btn,
-                          busy && { opacity: 0.6 },
+                          (busy || !canAdd) && styles.btnDisabled,
                           { marginTop: 10 },
                         ]}
-                        disabled={busy || !d.photos?.length}
-                        onPress={() => void publishDish(d, String(d.price))}
+                        disabled={busy || !canAdd}
+                        onPress={() => void publishDish(d)}
                       >
                         {busy ? (
                           <ActivityIndicator color={T.white} />
@@ -443,64 +566,14 @@ export default function OwnerMenuScreen() {
                     </View>
                   );
                 })}
-
-                {selectedDish ? (
-                  <View style={styles.card}>
-                    <Text style={styles.windowLabel}>
-                      {tx("restaurant_price", "Price")} /{" "}
-                      {tx(
-                        "restaurant_availabilityWindow",
-                        "Available today (HH:mm)",
-                      )}
-                    </Text>
-                    <TextInput
-                      value={price}
-                      onChangeText={setPrice}
-                      placeholder={tx("restaurant_price", "Price")}
-                      placeholderTextColor={T.muted}
-                      keyboardType="decimal-pad"
-                      style={styles.input}
-                    />
-                    <View style={styles.windowRow}>
-                      <TextInput
-                        value={availableFrom}
-                        onChangeText={setAvailableFrom}
-                        placeholder="08:00"
-                        placeholderTextColor={T.muted}
-                        autoCapitalize="none"
-                        keyboardType="numbers-and-punctuation"
-                        style={[styles.input, styles.windowInput]}
-                      />
-                      <Text style={styles.windowSep}>–</Text>
-                      <TextInput
-                        value={availableUntil}
-                        onChangeText={setAvailableUntil}
-                        placeholder="20:00"
-                        placeholderTextColor={T.muted}
-                        autoCapitalize="none"
-                        keyboardType="numbers-and-punctuation"
-                        style={[styles.input, styles.windowInput]}
-                      />
-                    </View>
-                    <Pressable
-                      testID="auto-menu-568b8361"
-                      style={[styles.btn, savingId != null && { opacity: 0.6 }]}
-                      disabled={savingId != null}
-                      onPress={() => {
-                        const dish = dishes.find((d) => d.id === selectedDish);
-                        if (dish) void publishDish(dish);
-                      }}
-                    >
-                      <Text style={styles.btnText}>
-                        {tx(
-                          "restaurant_addToDailyMenu",
-                          "Add to today's menu",
-                        )}
-                      </Text>
-                    </Pressable>
-                  </View>
-                ) : null}
               </>
+            ) : dishes.length > 0 ? (
+              <Text style={styles.hint}>
+                {tx(
+                  "restaurant_allModelsOnMenu",
+                  "All dish models are already on today's menu. Edit them below.",
+                )}
+              </Text>
             ) : null}
 
             <Text style={styles.section}>
@@ -511,18 +584,135 @@ export default function OwnerMenuScreen() {
                 {tx("restaurant_emptyMenu", "No items on today's menu.")}
               </Text>
             ) : (
-              items.map((it) => (
-                <View key={it.id} style={styles.card}>
-                  <Text style={styles.title}>{it.name}</Text>
-                  <Text style={styles.muted}>
-                    {formatMoney(it.price, it.currency)}
-                    {it.soldOut ? " · sold out" : ""}
-                    {it.availableFrom && it.availableUntil
-                      ? ` · ${it.availableFrom}–${it.availableUntil}`
-                      : ""}
-                  </Text>
-                </View>
-              ))
+              items.map((it) => {
+                const editing = editingId === it.id;
+                const busy = patchingId === it.id;
+                return (
+                  <View
+                    key={it.id}
+                    style={styles.card}
+                    testID={`restaurant-menu-today-${it.id}`}
+                  >
+                    <Text style={styles.title}>{it.name}</Text>
+                    <Text style={styles.muted}>
+                      {formatMoney(it.price, it.currency)}
+                      {it.soldOut
+                        ? ` · ${tx("restaurant_soldOut", "sold out")}`
+                        : ""}
+                      {it.availableFrom && it.availableUntil
+                        ? ` · ${it.availableFrom}–${it.availableUntil}`
+                        : ""}
+                    </Text>
+
+                    {editing ? (
+                      <View style={{ marginTop: 10 }}>
+                        <Text style={styles.label}>
+                          {tx("restaurant_price", "Price")}
+                        </Text>
+                        <TextInput
+                          value={editPrice}
+                          onChangeText={setEditPrice}
+                          placeholder={tx("restaurant_price", "Price")}
+                          placeholderTextColor={T.muted}
+                          keyboardType="decimal-pad"
+                          style={styles.input}
+                          testID={`restaurant-menu-edit-price-${it.id}`}
+                        />
+                        <Text style={styles.label}>
+                          {tx(
+                            "restaurant_availabilityWindow",
+                            "Available today (HH:mm)",
+                          )}
+                        </Text>
+                        <View style={styles.windowRow}>
+                          <TextInput
+                            value={editFrom}
+                            onChangeText={setEditFrom}
+                            placeholder="08:00"
+                            placeholderTextColor={T.muted}
+                            autoCapitalize="none"
+                            keyboardType="numbers-and-punctuation"
+                            style={[styles.input, styles.windowInput]}
+                            testID={`restaurant-menu-edit-from-${it.id}`}
+                          />
+                          <Text style={styles.windowSep}>–</Text>
+                          <TextInput
+                            value={editUntil}
+                            onChangeText={setEditUntil}
+                            placeholder="20:00"
+                            placeholderTextColor={T.muted}
+                            autoCapitalize="none"
+                            keyboardType="numbers-and-punctuation"
+                            style={[styles.input, styles.windowInput]}
+                            testID={`restaurant-menu-edit-until-${it.id}`}
+                          />
+                        </View>
+                        <View style={styles.rowActions}>
+                          <Pressable
+                            testID={`restaurant-menu-save-${it.id}`}
+                            style={[styles.btn, styles.btnFlex, busy && styles.btnDisabled]}
+                            disabled={busy}
+                            onPress={() => void saveEdit(it)}
+                          >
+                            {busy ? (
+                              <ActivityIndicator color={T.white} />
+                            ) : (
+                              <Text style={styles.btnText}>
+                                {tx("common_save", "Save")}
+                              </Text>
+                            )}
+                          </Pressable>
+                          <Pressable
+                            testID={`restaurant-menu-cancel-edit-${it.id}`}
+                            style={[styles.btnSecondary, styles.btnFlex]}
+                            disabled={busy}
+                            onPress={() => setEditingId(null)}
+                          >
+                            <Text style={styles.btnSecondaryText}>
+                              {tx("common_cancel", "Cancel")}
+                            </Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    ) : (
+                      <View style={styles.rowActions}>
+                        <Pressable
+                          testID={`restaurant-menu-edit-${it.id}`}
+                          style={[styles.btnSecondary, styles.btnFlex]}
+                          disabled={busy}
+                          onPress={() => startEdit(it)}
+                        >
+                          <Text style={styles.btnSecondaryText}>
+                            {tx("common_edit", "Modify")}
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          testID={`restaurant-menu-soldout-${it.id}`}
+                          style={[styles.btnSecondary, styles.btnFlex]}
+                          disabled={busy}
+                          onPress={() => void toggleSoldOut(it)}
+                        >
+                          <Text style={styles.btnSecondaryText}>
+                            {it.soldOut
+                              ? tx("restaurant_markAvailable", "Mark available")
+                              : tx("restaurant_markSoldOut", "Sold out")}
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          testID={`restaurant-menu-remove-${it.id}`}
+                          style={[styles.btnDanger, styles.btnFlex]}
+                          disabled={busy}
+                          onPress={() => confirmRemove(it)}
+                        >
+                          <Text style={styles.btnText}>
+                            {tx("common_delete", "Remove")}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    )}
+                  </View>
+                );
+              })
             )}
           </>
         )}
@@ -555,7 +745,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
   },
-  cardOn: { borderColor: T.accent, backgroundColor: "rgba(26,107,71,0.06)" },
   title: { fontWeight: "800", color: T.ink },
   muted: { marginTop: 4, fontSize: 12, color: T.muted },
   input: {
@@ -575,12 +764,31 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginTop: 4,
   },
+  btnDisabled: { opacity: 0.45 },
+  btnFlex: { flex: 1 },
+  btnSecondary: {
+    backgroundColor: T.white,
+    borderRadius: 14,
+    paddingVertical: 12,
+    alignItems: "center",
+    marginTop: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+  },
+  btnDanger: {
+    backgroundColor: "#b91c1c",
+    borderRadius: 14,
+    paddingVertical: 12,
+    alignItems: "center",
+    marginTop: 4,
+  },
   btnText: { color: T.white, fontWeight: "900" },
-  windowLabel: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: T.muted,
-    marginBottom: 6,
+  btnSecondaryText: { color: T.ink, fontWeight: "800" },
+  rowActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 10,
   },
   windowRow: {
     flexDirection: "row",

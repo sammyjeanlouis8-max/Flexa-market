@@ -850,10 +850,21 @@ export default function RestaurantDetailScreen() {
             const available = !!item.orderableNow && !item.soldOut && isOpen && published;
             return (
               <View style={styles.menuCard}>
-                <Pressable onPress={() => void openCustomize(item)}>
+                <Pressable
+                  onPress={() => {
+                    if (available) void openCustomize(item);
+                  }}
+                  disabled={!available}
+                >
                   <FoodImage uri={item.photos?.[0]} style={styles.menuThumb} />
                 </Pressable>
-                <Pressable style={{ flex: 1, minWidth: 0, gap: 4 }} onPress={() => void openCustomize(item)}>
+                <Pressable
+                  style={{ flex: 1, minWidth: 0, gap: 4 }}
+                  onPress={() => {
+                    if (available) void openCustomize(item);
+                  }}
+                  disabled={!available}
+                >
                   <Text style={styles.menuTitle} numberOfLines={2}>
                     {item.name}
                   </Text>
@@ -880,13 +891,18 @@ export default function RestaurantDetailScreen() {
                 </Pressable>
                 {pending === item.id ? (
                   <ActivityIndicator color={C.primary} />
-                ) : (
+                ) : available ? (
                   <IconButton
                     icon="add"
                     filled
                     label={t("restaurant_addToCart") || "Add"}
-                    disabled={!available}
                     onPress={() => void openCustomize(item)}
+                  />
+                ) : (
+                  <View
+                    style={{ width: 40, height: 40 }}
+                    accessibilityLabel={t("common_unavailable") || "Unavailable"}
+                    testID={`restaurant-menu-unavailable-${item.id}`}
                   />
                 )}
               </View>

@@ -177,39 +177,59 @@ export default function BoostAnalyticsScreen() {
           renderItem={({ item }) => {
             const thumb = resolveMediaUrl(item.thumbnail) || item.thumbnail;
             const chip = statusStyle(item.status);
+            const canRenew = Boolean(item.canRenew);
             return (
-              <Pressable
-                testID="auto-boost-analytics-0dbc97d6"
-                style={styles.card}
-                onPress={() => router.push(`/listing/${item.listingId}`)}
-              >
-                {thumb ? (
-                  <Image source={{ uri: thumb }} style={styles.thumb} contentFit="cover" />
-                ) : (
-                  <View style={[styles.thumb, styles.thumbEmpty]}>
-                    <Feather name="image" size={18} color={FOREST} />
-                  </View>
-                )}
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.title} numberOfLines={2}>
-                    {item.title}
-                  </Text>
-                  <View style={[styles.statusPill, { backgroundColor: chip.bg }]}>
-                    <Text style={[styles.statusPillText, { color: chip.fg }]}>
-                      {item.status} · CTR {item.ctr}%
+              <View style={styles.card} testID="auto-boost-analytics-0dbc97d6">
+                <Pressable
+                  style={styles.cardMain}
+                  onPress={() => router.push(`/listing/${item.listingId}`)}
+                >
+                  {thumb ? (
+                    <Image source={{ uri: thumb }} style={styles.thumb} contentFit="cover" />
+                  ) : (
+                    <View style={[styles.thumb, styles.thumbEmpty]}>
+                      <Feather name="image" size={18} color={FOREST} />
+                    </View>
+                  )}
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.title} numberOfLines={2}>
+                      {item.title}
+                    </Text>
+                    <View style={[styles.statusPill, { backgroundColor: chip.bg }]}>
+                      <Text style={[styles.statusPillText, { color: chip.fg }]}>
+                        {item.status} · CTR {item.ctr}%
+                      </Text>
+                    </View>
+                    <Text style={styles.stats}>
+                      {item.impressions} imps · {item.clicks} clicks
+                    </Text>
+                    <Text style={styles.spendLine}>
+                      {t("promoEstimated")} {formatMoney(item.spend)} / {formatMoney(item.budget)}
                     </Text>
                   </View>
-                  <Text style={styles.stats}>
-                    {item.impressions} imps · {item.clicks} clicks
-                  </Text>
-                  <Text style={styles.spendLine}>
-                    {t("promoEstimated")} {formatMoney(item.spend)} / {formatMoney(item.budget)}
-                  </Text>
-                </View>
-                <View style={styles.chevronTile}>
-                  <Feather name="chevron-right" size={18} color={FOREST} />
-                </View>
-              </Pressable>
+                  <View style={styles.chevronTile}>
+                    <Feather name="chevron-right" size={18} color={FOREST} />
+                  </View>
+                </Pressable>
+                {canRenew ? (
+                  <Pressable
+                    style={styles.renewBtn}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/boost-renew",
+                        params: {
+                          boostId: String(item.boostId),
+                          listingId: String(item.listingId),
+                        },
+                      } as any)
+                    }
+                    testID={`analytics-renew-${item.boostId}`}
+                  >
+                    <Feather name="refresh-cw" size={14} color="#fff" />
+                    <Text style={styles.renewBtnText}>{t("pvRenewBoost") || "Renew Boost"}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
             );
           }}
         />
@@ -311,9 +331,6 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { fontSize: 16, fontWeight: "800", color: "#0F172A" },
   card: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
     backgroundColor: "#fff",
     borderRadius: 16,
     borderWidth: 1,
@@ -325,6 +342,12 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.06,
     shadowRadius: 8,
     elevation: 2,
+    gap: 10,
+  },
+  cardMain: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
   },
   thumb: { width: 64, height: 64, borderRadius: 12, backgroundColor: MINT },
   thumbEmpty: { alignItems: "center", justifyContent: "center" },
@@ -347,6 +370,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  renewBtn: {
+    backgroundColor: "#F97316",
+    borderRadius: 12,
+    minHeight: 42,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  renewBtnText: { color: "#fff", fontSize: 13, fontWeight: "800" },
   emptyCard: {
     marginTop: 8,
     backgroundColor: "#fff",

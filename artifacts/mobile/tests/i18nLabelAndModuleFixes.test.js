@@ -87,7 +87,39 @@ test("Critical beauty/restaurant/wholesale keys exist in extraEn", () => {
     "restaurant_addCta",
     "wholesale_addProductCta",
     "autoparts_tabCenter",
+    "autoparts_listingHiddenBody",
   ]) {
     assert.match(src, new RegExp(`${key}:`));
   }
+});
+
+test("Autoparts delete treats 409 soft-hide as success", () => {
+  const api = read("lib/autopartsApi.ts");
+  assert.match(api, /res\.status === 409/);
+  assert.match(api, /hidden:\s*true/);
+  const inv = read("app/autoparts/inventory.tsx");
+  assert.doesNotMatch(inv, /key:\s*published \? "deactivate"/);
+  assert.match(inv, /result\?\.hidden/);
+});
+
+test("Wholesale edit uses taxonomy category chips", () => {
+  const src = read("app/wholesale/seller/products/[id]/edit.tsx");
+  assert.match(src, /WHOLESALE_CATEGORIES/);
+  assert.match(src, /wholesale-edit-category-/);
+  assert.doesNotMatch(src, /Field label="Category"/);
+});
+
+test("Wholesale seller Mes produits header is not duplicated", () => {
+  const src = read("app/wholesale/seller/index.tsx");
+  const hits = src.match(/wholesale_myProducts/g) || [];
+  assert.ok(hits.length <= 2, `expected at most 2 wholesale_myProducts refs, got ${hits.length}`);
+  assert.doesNotMatch(src, /wholesale-seller-quick-product/);
+});
+
+test("Mes services OwnerManageBar has no duplicate edit/publish actions", () => {
+  const src = read("app/services/center-services.tsx");
+  assert.doesNotMatch(src, /key:\s*"photos",\s*onPress:\s*\(\)\s*=>\s*startEdit\(svc\)/);
+  assert.doesNotMatch(src, /publishServicesOffering/);
+  assert.doesNotMatch(src, /unpublishServicesOffering/);
+  assert.match(src, /key:\s*svc\.status === "active" \? "deactivate" : "activate"/);
 });

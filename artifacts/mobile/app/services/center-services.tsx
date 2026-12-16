@@ -30,8 +30,6 @@ import {
   fetchMyServicesBusiness,
   fetchServicesCategories,
   formatServicesMoney,
-  publishServicesOffering,
-  unpublishServicesOffering,
   updateServicesOffering,
   type ServicesOffering,
 } from "@/lib/servicesApi";
@@ -992,30 +990,9 @@ export default function ServicesCenterServicesScreen() {
                   accent={T.accent}
                   actions={[
                     { key: "edit", onPress: () => startEdit(svc) },
-                    { key: "photos", onPress: () => startEdit(svc) },
                     {
                       key: svc.status === "active" ? "deactivate" : "activate",
                       onPress: () => void toggleActive(svc),
-                    },
-                    {
-                      key: svc.status === "active" ? "unpublish" : "publish",
-                      onPress: () => {
-                        void (async () => {
-                          if (!token) return;
-                          setBusyId(svc.id);
-                          try {
-                            const updated =
-                              svc.status === "active"
-                                ? await unpublishServicesOffering(businessId, svc.id, { token })
-                                : await publishServicesOffering(businessId, svc.id, { token });
-                            setServices((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
-                          } catch (e: any) {
-                            setError(e?.message || t("services_saveFailed"));
-                          } finally {
-                            setBusyId(null);
-                          }
-                        })();
-                      },
                     },
                     { key: "delete", onPress: () => confirmDelete(svc) },
                   ]}

@@ -514,6 +514,19 @@ export async function deleteAutopartsListing(id: number | string, opts: AuthOpts
     },
   });
   const data = await res.json().catch(() => ({}));
+  // Backend soft-hides listings that already have orders and returns 409.
+  // Treat that as success so sellers do not think the product is still public.
+  if (res.status === 409) {
+    return {
+      ok: true,
+      hidden: true,
+      deletedId: null,
+      message:
+        (typeof data?.error === "string" && data.error) ||
+        "Listing has orders and was hidden instead of deleted",
+      ...data,
+    };
+  }
   if (!res.ok) throw new Error(data.error || "Could not delete listing");
   return data;
 }

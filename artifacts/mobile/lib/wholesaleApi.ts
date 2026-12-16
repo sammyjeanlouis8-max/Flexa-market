@@ -299,7 +299,15 @@ export async function patchWholesaleProduct(
     signal: opts.signal,
   });
   const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || "Could not update product");
+  if (!res.ok) {
+    const err = new Error(data.error || "Could not update product") as Error & {
+      status?: number;
+      body?: unknown;
+    };
+    err.status = res.status;
+    err.body = data;
+    throw err;
+  }
   return data.product;
 }
 

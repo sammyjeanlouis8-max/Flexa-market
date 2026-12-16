@@ -1540,6 +1540,12 @@ export const EXTRA_EN: Record<string, string> = {
 
   autoparts_tabCenter: "Center",
   autoparts_addProductCta: "Add product",
+  autoparts_listingHiddenTitle: "Product hidden",
+  autoparts_listingHiddenBody:
+    "This product has orders, so it was hidden from the store instead of deleted.",
+  autoparts_deleteTitle: "Delete product?",
+  autoparts_deleteBody:
+    "Removes the product when it has no orders. Products with orders are hidden instead.",
   services_addCta: "Add service",
   services_createBusinessCta: "Register as a pro",
 };

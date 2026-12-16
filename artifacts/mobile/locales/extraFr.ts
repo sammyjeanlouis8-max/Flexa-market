@@ -1534,6 +1534,12 @@ export const EXTRA_FR: Record<string, string> = {
 
   autoparts_tabCenter: "Centre",
   autoparts_addProductCta: "Ajouter un produit",
+  autoparts_listingHiddenTitle: "Produit masqué",
+  autoparts_listingHiddenBody:
+    "Ce produit a des commandes : il a été masqué de la boutique au lieu d'être supprimé.",
+  autoparts_deleteTitle: "Supprimer le produit ?",
+  autoparts_deleteBody:
+    "Supprime le produit s'il n'a aucune commande. Sinon, il est masqué.",
   services_addCta: "Ajouter un service",
   services_createBusinessCta: "S'inscrire en pro",
 };

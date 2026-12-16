@@ -1534,6 +1534,12 @@ export const EXTRA_HT: Record<string, string> = {
 
   autoparts_tabCenter: "Sant",
   autoparts_addProductCta: "Ajoute pwodui",
+  autoparts_listingHiddenTitle: "Pwodui kache",
+  autoparts_listingHiddenBody:
+    "Pwodui sa a gen lòd, kidonk li te kache nan boutik la olye pou yo efase li.",
+  autoparts_deleteTitle: "Efase pwodui?",
+  autoparts_deleteBody:
+    "Efase pwodui a lè li pa gen lòd. Pwodui ki gen lòd yo kache olye.",
   services_addCta: "Ajoute sèvis",
   services_createBusinessCta: "Enskri kòm pwo",
 };

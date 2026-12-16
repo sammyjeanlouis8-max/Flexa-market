@@ -127,36 +127,17 @@ export default function SellerHomeScreen() {
         }
       >
         <View style={styles.productsHeader} testID="wholesale-seller-products-header">
-          <Text style={styles.productsHeading}>{t("wholesale_myProducts") || "Mes produits"}</Text>
+          <Text style={styles.productsHeading}>{tx("wholesale_myProducts", "Mes produits")}</Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Ajouter un produit"
+            accessibilityLabel={tx("wholesale_addProduct", "Add Product")}
             hitSlop={6}
             onPress={() => router.push("/wholesale/seller/new")}
             style={styles.addProductButton}
             testID="wholesale-seller-add-product-inline"
           >
             <Feather name="plus" size={16} color="#FFFFFF" />
-            <Text style={styles.addProductLabel}>{t("wholesale.home.add") || "Ajouter"}</Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.quickRow}>
-          <Pressable
-            style={styles.quickPrimary}
-            onPress={() => router.push("/wholesale/seller/new")}
-            testID="wholesale-seller-quick-product"
-          >
-            <Feather name="package" size={16} color={T.ink} />
-            <Text style={styles.quickPrimaryText}>{t("wholesale_addProduct") || "Add Product"}</Text>
-          </Pressable>
-          <Pressable
-            style={styles.quickOutline}
-            onPress={() => router.push("/wholesale/seller/warehouse" as any)}
-            testID="wholesale-seller-quick-warehouse"
-          >
-            <Feather name="home" size={16} color={T.forest} />
-            <Text style={styles.quickOutlineText}>{t("wholesale_addWarehouse") || "Add Warehouse"}</Text>
+            <Text style={styles.addProductLabel}>{tx("wholesale_addProductCta", "Ajouter")}</Text>
           </Pressable>
         </View>
 
@@ -172,9 +153,6 @@ export default function SellerHomeScreen() {
         ) : null}
 
         <View style={styles.mineBlock} testID="wholesale-seller-my-products">
-          <Text style={styles.sectionLabel}>
-            {t("wholesale_myProducts") || "Mes produits"}
-          </Text>
           {mineLoading ? (
             <ActivityIndicator color={T.accent} style={{ marginVertical: 8 }} />
           ) : mine.length === 0 ? (
@@ -293,7 +271,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   productsHeading: {
-    fontSize: 20,
+    fontSize: 16,
     color: T.ink,
     fontWeight: "800",
   },

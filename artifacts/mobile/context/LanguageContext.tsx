@@ -20,6 +20,10 @@ import { WHOLESALE_EN } from "@/locales/wholesaleEn";
 import { WHOLESALE_ES } from "@/locales/wholesaleEs";
 import { WHOLESALE_FR } from "@/locales/wholesaleFr";
 import { WHOLESALE_HT } from "@/locales/wholesaleHt";
+import { BOOST_EN } from "@/locales/boostEn";
+import { BOOST_ES } from "@/locales/boostEs";
+import { BOOST_FR } from "@/locales/boostFr";
+import { BOOST_HT } from "@/locales/boostHt";
 import { NATIVE_SCREEN_I18N } from "@/i18n/nativeScreens";
 
 export type Lang = "en" | "ht" | "fr" | "es" | "pt" | "de" | "hi" | "fil" | "ha" | "zu" | "af";
@@ -1035,6 +1039,10 @@ Object.assign(T.en, NATIVE_SCREEN_I18N.en);
 Object.assign(T.ht, NATIVE_SCREEN_I18N.ht);
 Object.assign(T.fr, NATIVE_SCREEN_I18N.fr);
 Object.assign(T.es, NATIVE_SCREEN_I18N.es);
+Object.assign(T.en, BOOST_EN);
+Object.assign(T.ht, BOOST_HT);
+Object.assign(T.fr, BOOST_FR);
+Object.assign(T.es, BOOST_ES);
 
 const ALL_LANGS = new Set<string>(["en","ht","fr","es","pt","de","hi","fil","ha","zu","af"]);
 

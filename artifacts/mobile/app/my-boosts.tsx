@@ -73,6 +73,10 @@ export default function MyBoostsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
+  const tx = (key: string, fallback: string) => {
+    const value = t(key);
+    return !value || value === key ? fallback : value;
+  };
   const { token, isLoading: authLoading } = useAuth();
   const [rows, setRows] = useState<ActiveBoost[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -159,12 +163,12 @@ export default function MyBoostsScreen() {
 
   const onCancel = (item: ActiveBoost) => {
     Alert.alert(
-      t("boost_cancelTitle") || "Annuler la campagne ?",
+      tx("boost_cancelTitle", "Annuler la campagne ?"),
       item.title,
       [
-        { text: t("common_keep") || "Garder", style: "cancel" },
+        { text: tx("common_keep", "Garder"), style: "cancel" },
         {
-          text: t("boost_cancelConfirm") || "Annuler",
+          text: tx("boost_cancelConfirm", "Annuler"),
           style: "destructive",
           onPress: async () => {
             if (!token) return;
@@ -173,7 +177,7 @@ export default function MyBoostsScreen() {
               void load("refresh");
             } catch (e) {
               Alert.alert(
-                t("boost_cancelFailed") || "Impossible d’annuler",
+                tx("boost_cancelFailed", "Impossible d’annuler"),
                 e instanceof Error ? e.message : "Try again",
               );
             }
@@ -195,7 +199,7 @@ export default function MyBoostsScreen() {
         >
           <Feather name="arrow-left" size={20} color={INK} />
         </Pressable>
-        <Text style={styles.topTitle}>{t("boost_flexaBoost") || "Flexa Boost"}</Text>
+        <Text style={styles.topTitle}>{tx("boost_flexaBoost", "Flexa Boost")}</Text>
         <Pressable
           onPress={() => router.push("/settings" as any)}
           hitSlop={10}
@@ -209,23 +213,23 @@ export default function MyBoostsScreen() {
 
       <View style={styles.budgetCard}>
         <Text style={styles.budgetLabel}>
-          {t("boost_availableBudget") || "Budget disponible"}
+          {tx("boost_availableBudget", "Budget disponible")}
         </Text>
         <View style={styles.budgetRow}>
           <Text style={styles.budgetValue}>{formatMoney(availableBudget)}</Text>
           <Pressable style={styles.analyticsBtn} accessibilityRole="button"
             onPress={() => router.push("/boost-analytics" as any)} testID="boost-budget-analytics">
             <Feather name="bar-chart-2" size={14} color={FOREST_DARK} />
-            <Text style={styles.analyticsText}>{t("boost_statistics")}</Text>
+            <Text style={styles.analyticsText}>{tx("boost_statistics", "Statistiques")}</Text>
           </Pressable>
         </View>
       </View>
 
       <View style={styles.tabs}>
         {([
-          ["all", t("boost_tabAll") || "Toutes"],
-          ["active", t("boost_tabActive") || "Actives"],
-          ["finished", t("boost_tabFinished") || "Finies"],
+          ["all", tx("boost_tabAll", "Toutes")],
+          ["active", tx("boost_tabActive", "Actives")],
+          ["finished", tx("boost_tabFinished", "Finies")],
         ] as const).map(([key, label]) => {
           const active = tab === key;
           return (
@@ -241,10 +245,10 @@ export default function MyBoostsScreen() {
         })}
       </View>
 
-      <Text style={styles.sectionTitle}>{t("boost_performances") || "Performances"}</Text>
+      <Text style={styles.sectionTitle}>{tx("boost_performances", "Performances")}</Text>
       <View style={styles.perfGrid}>
         <View style={styles.perfCell}>
-          <Text style={styles.perfLabel}>{t("boost_impressions") || "Impressions"}</Text>
+          <Text style={styles.perfLabel}>{tx("boost_impressions", "Impressions")}</Text>
           <Text style={styles.perfValue}>{formatCount(performances.impressions)}</Text>
         </View>
         <View style={styles.perfCell}>
@@ -252,24 +256,24 @@ export default function MyBoostsScreen() {
           <Text style={styles.perfValue}>{performances.ctr}</Text>
         </View>
         <View style={styles.perfCell}>
-          <Text style={styles.perfLabel}>{t("boost_clicks") || "Clics"}</Text>
+          <Text style={styles.perfLabel}>{tx("boost_clicks", "Clics")}</Text>
           <Text style={styles.perfValue}>{formatCount(performances.clicks)}</Text>
         </View>
         <View style={styles.perfCell}>
-          <Text style={styles.perfLabel}>{t("promoVideoViews")}</Text>
+          <Text style={styles.perfLabel}>{tx("promoVideoViews", "Vues vidéo")}</Text>
           <Text style={styles.perfValue}>{formatCount(performances.videoViews)}</Text>
         </View>
       </View>
 
       <View style={styles.campaignHead}>
-        <Text style={styles.sectionTitle}>{t("boost_myCampaigns") || "Mes campagnes"}</Text>
+        <Text style={styles.sectionTitle}>{tx("boost_myCampaigns", "Mes campagnes")}</Text>
         <Pressable
           style={styles.createBtn}
           onPress={() => router.push("/boost-video" as any)}
           testID="flexa-boost-create"
         >
           <Feather name="plus" size={14} color="#fff" />
-          <Text style={styles.createBtnText}>{t("boost_create") || "Créer"}</Text>
+          <Text style={styles.createBtnText}>{tx("boost_create", "Créer")}</Text>
         </Pressable>
       </View>
     </View>
@@ -295,8 +299,8 @@ export default function MyBoostsScreen() {
               <View style={[styles.dot, { backgroundColor: item.isExpired ? MUTED : "#22C55E" }]} />
               <Text style={[styles.statusText, item.isExpired && { color: MUTED }]}>
                 {item.isExpired
-                  ? (t("boost_statusFinished") || "Terminée")
-                  : (t("boost_statusActive") || "Active")}
+                  ? (tx("boost_statusFinished", "Terminée"))
+                  : (tx("boost_statusActive", "Active"))}
               </Text>
             </View>
           </View>
@@ -304,15 +308,15 @@ export default function MyBoostsScreen() {
 
         <View style={styles.moneyGrid}>
           <View style={styles.moneyRow}>
-            <Text style={styles.moneyLabel}>{t("boost_budget") || "Budget"}</Text>
+            <Text style={styles.moneyLabel}>{tx("boost_budget", "Budget")}</Text>
             <Text style={styles.moneyValue}>{formatMoney(item.budget)}</Text>
           </View>
           <View style={styles.moneyRow}>
-            <Text style={styles.moneyLabel}>{t("boost_spent") || "Dépensé"}</Text>
+            <Text style={styles.moneyLabel}>{tx("boost_spent", "Dépensé")}</Text>
             <Text style={styles.moneyValue}>{formatMoney(spent)}</Text>
           </View>
           <View style={styles.moneyRow}>
-            <Text style={styles.moneyLabel}>{t("boost_remaining") || "Restant"}</Text>
+            <Text style={styles.moneyLabel}>{tx("boost_remaining", "Restant")}</Text>
             <Text style={[styles.moneyValue, { color: FOREST }]}>{formatMoney(remaining)}</Text>
           </View>
         </View>
@@ -329,7 +333,7 @@ export default function MyBoostsScreen() {
             testID={`flexa-boost-stats-${item.boostId}`}
           >
             <Feather name="bar-chart-2" size={15} color={FOREST} />
-            <Text style={styles.cardActionText}>{t("boost_statistics") || "Statistiques"}</Text>
+            <Text style={styles.cardActionText}>{tx("boost_statistics", "Statistiques")}</Text>
           </Pressable>
           <Pressable
             style={styles.cardAction}
@@ -339,16 +343,16 @@ export default function MyBoostsScreen() {
                 return;
               }
               Alert.alert(
-                t("boost_manage") || "Gérer",
+                tx("boost_manage", "Gérer"),
                 item.title,
                 [
                   { text: t("common_cancel") || "Fermer", style: "cancel" },
                   {
-                    text: t("boost_viewListing") || "Voir l’annonce",
+                    text: tx("boost_viewListing", "Voir l’annonce"),
                     onPress: () => router.push(`/listing/${item.listingId}` as any),
                   },
                   {
-                    text: t("boost_cancelConfirm") || "Annuler la campagne",
+                    text: tx("boost_cancelConfirm", "Annuler la campagne"),
                     style: "destructive",
                     onPress: () => onCancel(item),
                   },
@@ -359,7 +363,7 @@ export default function MyBoostsScreen() {
           >
             <Feather name="sliders" size={15} color={INK} />
             <Text style={[styles.cardActionText, { color: INK }]}>
-              {t("boost_manage") || "Gérer"}
+              {tx("boost_manage", "Gérer")}
             </Text>
           </Pressable>
         </View>
@@ -392,11 +396,11 @@ export default function MyBoostsScreen() {
               <Feather name="zap" size={28} color={ORANGE} />
               <Text style={styles.emptyTitle}>
                 {error
-                  ? (t("boost_loadError") || "Impossible de charger")
-                  : (t("boost_emptyCampaigns") || "Aucune campagne")}
+                  ? (tx("boost_loadError", "Impossible de charger"))
+                  : (tx("boost_emptyCampaigns", "Aucune campagne"))}
               </Text>
               <Text style={styles.emptySub}>
-                {error || (t("boost_emptyHint") || "Créez une campagne pour booster vos annonces.")}
+                {error || (tx("boost_emptyHint", "Créez une campagne pour booster vos annonces."))}
               </Text>
               <Pressable
                 style={styles.ctaPrimary}
@@ -404,7 +408,7 @@ export default function MyBoostsScreen() {
                 testID="flexa-boost-empty-cta"
               >
                 <Feather name={error ? "refresh-cw" : "plus"} size={16} color="#fff" />
-                <Text style={styles.ctaPrimaryText}>{error ? t("pvRetry") : t("boost_create")}</Text>
+                <Text style={styles.ctaPrimaryText}>{error ? tx("pvRetry", "Retry") : tx("boost_create", "Créer")}</Text>
               </Pressable>
             </View>
           }

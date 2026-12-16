@@ -447,7 +447,25 @@ export default function RestaurantDetailScreen() {
           rating={row.avgRating != null && row.avgRating > 0 ? row.avgRating : null}
           reviewCount={row.ratingCount || 0}
           actions={
-            !isOwner ? (
+            isOwner ? (
+              <View style={{ gap: 7 }} testID="restaurant-owner-manage">
+                <IconButton
+                  icon="restaurant-outline"
+                  label={t("restaurant_addToDailyMenu") || "Add menu"}
+                  onPress={() =>
+                    router.push(`/restaurant/owner/menu?rid=${row.id}` as any)
+                  }
+                  filled
+                />
+                <IconButton
+                  icon="create-outline"
+                  label={t("restaurant_dishModels") || "Dishes"}
+                  onPress={() =>
+                    router.push(`/restaurant/owner/dishes?rid=${row.id}` as any)
+                  }
+                />
+              </View>
+            ) : (
               <View style={{ gap: 7 }}>
                 <IconButton
                   icon="call-outline"
@@ -461,7 +479,7 @@ export default function RestaurantDetailScreen() {
                   onPress={onMessage}
                 />
               </View>
-            ) : null
+            )
           }
         />
       ) : null}
@@ -541,7 +559,12 @@ export default function RestaurantDetailScreen() {
                 size={20}
                 color={category === "all" ? C.primary : C.text}
               />
-              <Text style={styles.categoryText}>{t("common_all") || "All"}</Text>
+              <Text style={styles.categoryText}>
+                {(() => {
+                  const label = t("common_all");
+                  return !label || label === "common_all" ? "All" : label;
+                })()}
+              </Text>
             </Pressable>
             {categories.map((c) => (
               <Pressable
@@ -702,7 +725,38 @@ export default function RestaurantDetailScreen() {
           ListEmptyComponent={
             <View style={styles.emptyMenu}>
               <Ionicons name="cafe-outline" size={28} color={C.primary} />
-              <Text style={styles.infoMuted}>{t("restaurant_emptyMenu") || "No meals yet."}</Text>
+              <Text style={styles.infoMuted}>
+                {isOwner
+                  ? (t("restaurant_emptyMenuOwner")
+                    || "No items on today's menu. Add a dish, then publish it to today's menu.")
+                  : (t("restaurant_emptyMenu") || "No meals yet.")}
+              </Text>
+              {isOwner && row ? (
+                <View style={{ gap: 8, marginTop: 12, width: "100%", paddingHorizontal: 24 }}>
+                  <Pressable
+                    style={styles.ownerEmptyCta}
+                    onPress={() =>
+                      router.push(`/restaurant/owner/menu?rid=${row.id}` as any)
+                    }
+                    testID="restaurant-empty-add-menu"
+                  >
+                    <Text style={styles.ownerEmptyCtaText}>
+                      {t("restaurant_addToDailyMenu") || "Add to today's menu"}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.ownerEmptySecondary}
+                    onPress={() =>
+                      router.push(`/restaurant/owner/dishes?rid=${row.id}` as any)
+                    }
+                    testID="restaurant-empty-add-dish"
+                  >
+                    <Text style={styles.ownerEmptySecondaryText}>
+                      {t("restaurant_addDish") || "Create dish first"}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
             </View>
           }
           renderItem={({ item }) => {
@@ -930,6 +984,22 @@ const styles = StyleSheet.create({
   addDisabled: { opacity: 0.4 },
   addText: { color: C.white, fontWeight: "800", fontSize: 12 },
   emptyMenu: { alignItems: "center", paddingVertical: 28, gap: 8 },
+  ownerEmptyCta: {
+    backgroundColor: C.primary,
+    borderRadius: 14,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  ownerEmptyCtaText: { color: "#fff", fontWeight: "800", fontSize: 14 },
+  ownerEmptySecondary: {
+    borderRadius: 14,
+    paddingVertical: 12,
+    alignItems: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: C.primary,
+    backgroundColor: "#fff",
+  },
+  ownerEmptySecondaryText: { color: C.primary, fontWeight: "800", fontSize: 14 },
   infoCard: {
     backgroundColor: C.white,
     borderRadius: 16,

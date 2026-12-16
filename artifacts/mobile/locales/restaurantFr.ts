@@ -105,6 +105,17 @@ export const RESTAURANT_FR: Record<string, string> = {
   restaurant_dashboard: "Tableau de bord",
   restaurant_title: "Restaurant",
   common_filters: "Filtres",
+  common_all: "Tout",
+  common_later: "Plus tard",
+  restaurant_availabilityWindow: "Disponible aujourd’hui (HH:mm)",
+  restaurant_availabilityWindowRequired:
+    "Plage horaire requise au format HH:mm (ex. 08:00 – 20:00).",
+  restaurant_emptyMenuOwner:
+    "Aucun article au menu du jour. Créez un plat, puis publiez-le au menu du jour.",
+  restaurant_dishSaved: "Plat enregistré",
+  restaurant_publishToDailyMenuPrompt:
+    "Publiez-le au menu du jour pour que les clients le voient sur votre page.",
+  restaurant_addDish: "Créer un plat d’abord",
   common_available: "Disponible",
   common_unavailable: "Indisponible",
   restaurant_addRestaurantTitle: "Ajoutez votre restaurant",

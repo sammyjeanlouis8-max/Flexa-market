@@ -37,6 +37,8 @@ export default function OwnerMenuScreen() {
   const [error, setError] = useState<string | null>(null);
   const [selectedDish, setSelectedDish] = useState<number | null>(null);
   const [price, setPrice] = useState("");
+  const [availableFrom, setAvailableFrom] = useState("08:00");
+  const [availableUntil, setAvailableUntil] = useState("20:00");
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -70,6 +72,15 @@ export default function OwnerMenuScreen() {
       setError(t("restaurant_foodImageRequired") || "Food image required before publishing to daily menu.");
       return;
     }
+    const from = availableFrom.trim() || "08:00";
+    const until = availableUntil.trim() || "20:00";
+    if (!/^\d{2}:\d{2}$/.test(from) || !/^\d{2}:\d{2}$/.test(until)) {
+      setError(
+        t("restaurant_availabilityWindowRequired")
+          || "Availability window required as HH:mm (e.g. 08:00 – 20:00).",
+      );
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -83,6 +94,9 @@ export default function OwnerMenuScreen() {
           price: Number(price) || dish.price,
           currency: dish.currency || "USD",
           allergens: dish.allergens,
+          // API requires HH:mm window — native previously omitted these → 400.
+          availableFrom: from,
+          availableUntil: until,
         },
         { token },
       );
@@ -141,8 +155,41 @@ export default function OwnerMenuScreen() {
                   keyboardType="decimal-pad"
                   style={styles.input}
                 />
-                <Pressable testID="auto-menu-568b8361" style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void addItem()}>
-                  <Text style={styles.btnText}>{t("restaurant_addToDailyMenu") || "Add to today's menu"}</Text>
+                <Text style={styles.windowLabel}>
+                  {t("restaurant_availabilityWindow") || "Available today (HH:mm)"}
+                </Text>
+                <View style={styles.windowRow}>
+                  <TextInput
+                    value={availableFrom}
+                    onChangeText={setAvailableFrom}
+                    placeholder="08:00"
+                    placeholderTextColor={T.muted}
+                    autoCapitalize="none"
+                    keyboardType="numbers-and-punctuation"
+                    style={[styles.input, styles.windowInput]}
+                    testID="restaurant-menu-available-from"
+                  />
+                  <Text style={styles.windowSep}>–</Text>
+                  <TextInput
+                    value={availableUntil}
+                    onChangeText={setAvailableUntil}
+                    placeholder="20:00"
+                    placeholderTextColor={T.muted}
+                    autoCapitalize="none"
+                    keyboardType="numbers-and-punctuation"
+                    style={[styles.input, styles.windowInput]}
+                    testID="restaurant-menu-available-until"
+                  />
+                </View>
+                <Pressable
+                  testID="auto-menu-568b8361"
+                  style={[styles.btn, saving && { opacity: 0.6 }]}
+                  disabled={saving}
+                  onPress={() => void addItem()}
+                >
+                  <Text style={styles.btnText}>
+                    {t("restaurant_addToDailyMenu") || "Add to today's menu"}
+                  </Text>
                 </Pressable>
               </View>
             ) : null}
@@ -200,5 +247,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   btnText: { color: T.white, fontWeight: "900" },
+  windowLabel: { fontSize: 12, fontWeight: "700", color: T.muted, marginBottom: 6 },
+  windowRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 },
+  windowInput: { flex: 1, marginBottom: 0, textAlign: "center" },
+  windowSep: { fontSize: 14, fontWeight: "800", color: T.muted },
   err: { color: "#b91c1c", marginTop: 8 },
 });

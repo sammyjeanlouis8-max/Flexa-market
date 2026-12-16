@@ -77,6 +77,7 @@ export function RestaurantShell({
   subtitle,
   scroll = true,
   showHeaderAdd = false,
+  headerAction,
 }: {
   children: ReactNode;
   title?: string;
@@ -84,6 +85,8 @@ export function RestaurantShell({
   scroll?: boolean;
   /** Customer homepage must not promote restaurant creation. Owner profile owns that CTA. */
   showHeaderAdd?: boolean;
+  /** Optional trailing control in the page title row (e.g. create "+"). */
+  headerAction?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -105,6 +108,19 @@ export function RestaurantShell({
     }, []),
   );
 
+  const pageHead =
+    (title || subtitle || headerAction) && !atHome ? (
+      <View style={[styles.pageHead, !scroll ? { paddingHorizontal: 16 } : null]}>
+        <View style={styles.pageHeadRow}>
+          <View style={styles.pageHeadText}>
+            {title ? <Text style={styles.pageTitle}>{title}</Text> : null}
+            {subtitle ? <Text style={styles.pageSub}>{subtitle}</Text> : null}
+          </View>
+          {headerAction ? <View style={styles.pageHeadAction}>{headerAction}</View> : null}
+        </View>
+      </View>
+    ) : null;
+
   const body = scroll ? (
     <ScrollView
       style={styles.body}
@@ -112,22 +128,12 @@ export function RestaurantShell({
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
-      {(title || subtitle) && !atHome ? (
-        <View style={styles.pageHead}>
-          {title ? <Text style={styles.pageTitle}>{title}</Text> : null}
-          {subtitle ? <Text style={styles.pageSub}>{subtitle}</Text> : null}
-        </View>
-      ) : null}
+      {pageHead}
       {children}
     </ScrollView>
   ) : (
     <View style={styles.body}>
-      {(title || subtitle) && !atHome ? (
-        <View style={[styles.pageHead, { paddingHorizontal: 16 }]}>
-          {title ? <Text style={styles.pageTitle}>{title}</Text> : null}
-          {subtitle ? <Text style={styles.pageSub}>{subtitle}</Text> : null}
-        </View>
-      ) : null}
+      {pageHead}
       {children}
     </View>
   );
@@ -283,6 +289,13 @@ const styles = StyleSheet.create({
   body: { flex: 1 },
   bodyContent: { padding: 16, paddingBottom: 28 },
   pageHead: { marginBottom: 10 },
+  pageHeadRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  pageHeadText: { flex: 1, minWidth: 0 },
+  pageHeadAction: { flexShrink: 0 },
   pageTitle: { fontSize: 20, fontWeight: "900", color: T.ink },
   pageSub: { marginTop: 2, fontSize: 13, color: T.muted, fontWeight: "600" },
   bottomNav: {

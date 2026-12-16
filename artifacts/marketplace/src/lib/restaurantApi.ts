@@ -187,8 +187,12 @@ async function parseJson<T>(res: Response, fallbackMsg: string): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const body = data as { error?: string; code?: string; message?: string };
-    const err = new Error(body.error || body.message || fallbackMsg) as Error & { code?: string; status?: number };
-    err.code = body.code;
+    const code =
+      body.code ||
+      (typeof body.error === "string" && /^[A-Z0-9_]+$/.test(body.error) ? body.error : undefined);
+    const message = body.message || body.error || fallbackMsg;
+    const err = new Error(message) as Error & { code?: string; status?: number };
+    err.code = code;
     err.status = res.status;
     throw err;
   }
@@ -392,6 +396,16 @@ export async function updateDishModel(
   return data.dish;
 }
 
+/** Soft-delete dish template (isDeleted). Historical orders remain intact. */
+export async function deleteDishModel(restaurantId: number, dishId: number): Promise<void> {
+  const res = await fetch(`/api/restaurants/${restaurantId}/dish-models/${dishId}`, {
+    method: "PATCH",
+    headers: authHeaders(),
+    body: JSON.stringify({ delete: true }),
+  });
+  await parseJson(res, "Could not delete dish");
+}
+
 export async function fetchDailyMenu(restaurantId: number, menuDate?: string): Promise<{
   menuDate: string;
   items: DailyMenuItem[];
@@ -432,7 +446,16 @@ export async function patchDailyMenuItem(
     headers: authHeaders(),
     body: JSON.stringify(body),
   });
-  const data = await parseJson<{ item: DailyMenuItem }>(res, "Could not update menu item");
+  const data = await parseJson<{ item?: DailyMenuItem; deleted?: boolean; ok?: boolean }>(
+    res,
+    "Could not update menu item",
+  );
+  if (data.deleted || body.delete === true) {
+    return { id: itemId } as DailyMenuItem;
+  }
+  if (!data.item) {
+    throw new Error("Could not update menu item");
+  }
   return data.item;
 }
 

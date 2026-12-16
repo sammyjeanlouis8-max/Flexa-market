@@ -275,4 +275,8 @@ export const WHOLESALE_EN: Record<string, string> = {
   wholesale_block: "Block",
   wholesale_supplier: "Wholesale supplier",
   wholesale_editProduct: "Edit",
+  wholesale_myStore: "My store",
+  wholesale_previewQuote: "Preview quote",
+  wholesale_ownerPdpHint:
+    "This is your listing. Edit packaging, price, or stock — buyers request quotes in chat.",
 };

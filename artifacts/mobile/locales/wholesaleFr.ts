@@ -275,4 +275,8 @@ export const WHOLESALE_FR: Record<string, string> = {
   wholesale_block: "Bloquer",
   wholesale_supplier: "Fournisseur wholesale",
   wholesale_editProduct: "Modifier",
+  wholesale_myStore: "Ma boutique",
+  wholesale_previewQuote: "Aperçu du devis",
+  wholesale_ownerPdpHint:
+    "C’est votre annonce. Modifiez emballage, prix ou stock — les acheteurs demandent un devis en chat.",
 };

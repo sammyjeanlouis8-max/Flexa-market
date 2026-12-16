@@ -95,6 +95,7 @@ export type BoostAnalyticsSummary = {
     ctr: number;
     startsAt: string | null;
     endsAt: string | null;
+    canRenew?: boolean;
   }>;
   totals?: {
     impressions?: number;
@@ -379,5 +380,20 @@ export async function fetchBoostAnalytics(
     totals.clicks = sum("clicks");
     totals.videoViews = sum("videoViews");
   }
-  return { campaigns, totals };
+  const mapped = campaigns.map((c: any) => {
+    const status = String(c.status || "pending");
+    const endsAt = c.endsAt ?? null;
+    const expired =
+      status === "expired" ||
+      status === "completed" ||
+      status === "cancelled" ||
+      (endsAt ? new Date(endsAt).getTime() <= Date.now() : false);
+    return {
+      ...c,
+      status,
+      endsAt,
+      canRenew: Boolean(c.canRenew) || expired,
+    };
+  });
+  return { campaigns: mapped, totals };
 }

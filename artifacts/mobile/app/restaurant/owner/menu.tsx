@@ -710,12 +710,16 @@ export default function OwnerMenuScreen() {
                     onChange={setEditFrom}
                     label={tx("restaurant_availableFrom", "From")}
                     testID="restaurant-menu-edit-from"
+                    cancelLabel={tx("common_cancel", "Cancel")}
+                    confirmLabel={tx("common_save", "Save")}
                   />
                   <NativeTimeField
                     value={editUntil}
                     onChange={setEditUntil}
                     label={tx("restaurant_availableUntil", "Until")}
                     testID="restaurant-menu-edit-until"
+                    cancelLabel={tx("common_cancel", "Cancel")}
+                    confirmLabel={tx("common_save", "Save")}
                   />
                 </View>
               </>
@@ -787,12 +791,16 @@ export default function OwnerMenuScreen() {
                 onChange={setConfirmFrom}
                 label={tx("restaurant_availableFrom", "From")}
                 testID="restaurant-menu-confirm-from"
+                cancelLabel={tx("common_cancel", "Cancel")}
+                confirmLabel={tx("common_save", "Save")}
               />
               <NativeTimeField
                 value={confirmUntil}
                 onChange={setConfirmUntil}
                 label={tx("restaurant_availableUntil", "Until")}
                 testID="restaurant-menu-confirm-until"
+                cancelLabel={tx("common_cancel", "Cancel")}
+                confirmLabel={tx("common_save", "Save")}
               />
             </View>
             <View style={styles.rowActions}>

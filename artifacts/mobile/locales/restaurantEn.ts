@@ -290,7 +290,7 @@ export const RESTAURANT_EN: Record<string, string> = {
   restaurant_tapToPublish: "Tap Add to publish on today's menu",
   restaurant_price: "Price",
   restaurant_missingImage: "missing image",
-  restaurant_onMenuToday: "on menu",
+  restaurant_onMenuToday: "On menu",
   restaurant_dishName: "Name",
   restaurant_dishNamePlaceholder: "e.g. Griot with rice",
   restaurant_description: "Description",

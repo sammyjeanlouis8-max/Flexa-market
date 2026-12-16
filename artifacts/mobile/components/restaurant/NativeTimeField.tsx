@@ -1,6 +1,6 @@
 /**
  * Compact HH:mm time field — Pressable opens a Modal with hour/minute lists.
- * No extra native modules (avoids @react-native-community/datetimepicker).
+ * Uses only React Native core APIs (no extra native date/time modules).
  */
 import { Feather } from "@expo/vector-icons";
 import React, { useMemo, useState } from "react";
@@ -35,6 +35,8 @@ type Props = {
   placeholder?: string;
   testID?: string;
   disabled?: boolean;
+  cancelLabel?: string;
+  confirmLabel?: string;
 };
 
 export function NativeTimeField({
@@ -44,6 +46,8 @@ export function NativeTimeField({
   placeholder = "08:00",
   testID,
   disabled,
+  cancelLabel = "Cancel",
+  confirmLabel = "OK",
 }: Props) {
   const [open, setOpen] = useState(false);
   const initial = useMemo(() => parseHm(value || placeholder), [value, placeholder]);
@@ -137,14 +141,14 @@ export function NativeTimeField({
                 onPress={() => setOpen(false)}
                 testID={testID ? `${testID}-cancel` : undefined}
               >
-                <Text style={styles.btnSecondaryText}>Cancel</Text>
+                <Text style={styles.btnSecondaryText}>{cancelLabel}</Text>
               </Pressable>
               <Pressable
                 style={styles.btn}
                 onPress={confirm}
                 testID={testID ? `${testID}-confirm` : undefined}
               >
-                <Text style={styles.btnText}>OK</Text>
+                <Text style={styles.btnText}>{confirmLabel}</Text>
               </Pressable>
             </View>
           </Pressable>

@@ -218,7 +218,6 @@ export const restaurantEn: RestaurantLocale = {
   markSoldOut: "Mark sold out",
   markAvailable: "Mark available",
   soldOut: "Sold out",
-  // markUnavailable / restoreAvailability defined above with daily-menu compact UX keys
   businessPhotos: "Business photos",
   businessPhotosHint: "Add extra photos of your kitchen, dining area, or food.",
   selectCountry: "Select country…",

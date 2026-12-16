@@ -305,6 +305,8 @@ export default function OwnerMenuCreateScreen() {
             label={tx("restaurant_availableFrom", "From")}
             placeholder="08:00"
             testID="restaurant-menu-available-from"
+            cancelLabel={tx("common_cancel", "Cancel")}
+            confirmLabel={tx("common_save", "Save")}
           />
           <NativeTimeField
             value={availableUntil}
@@ -312,6 +314,8 @@ export default function OwnerMenuCreateScreen() {
             label={tx("restaurant_availableUntil", "Until")}
             placeholder="20:00"
             testID="restaurant-menu-available-until"
+            cancelLabel={tx("common_cancel", "Cancel")}
+            confirmLabel={tx("common_save", "Save")}
           />
         </View>
 

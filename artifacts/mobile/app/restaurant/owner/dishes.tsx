@@ -294,10 +294,28 @@ export default function OwnerDishesScreen() {
           />
         }
       >
-        <View style={styles.card}>
+        <View style={styles.card} testID="restaurant-dishes-create-form">
           <Text style={styles.section}>{t("restaurant_addFood") || "Add food"}</Text>
-          <TextInput value={name} onChangeText={setName} placeholder="Name" placeholderTextColor={T.muted} style={styles.input} />
-          <TextInput value={description} onChangeText={setDescription} placeholder="Description" placeholderTextColor={T.muted} style={styles.input} multiline />
+          <Text style={styles.fieldLabel}>{t("restaurant_dishName") || "Name"}</Text>
+          <TextInput
+            value={name}
+            onChangeText={setName}
+            placeholder={t("restaurant_dishNamePlaceholder") || "e.g. Griot with rice"}
+            placeholderTextColor={T.muted}
+            style={styles.input}
+            testID="restaurant-dish-name"
+          />
+          <Text style={styles.fieldLabel}>{t("restaurant_description") || "Description"}</Text>
+          <TextInput
+            value={description}
+            onChangeText={setDescription}
+            placeholder={t("restaurant_descriptionPlaceholder") || "Short description of the dish"}
+            placeholderTextColor={T.muted}
+            style={[styles.input, { minHeight: 72, textAlignVertical: "top" }]}
+            multiline
+            testID="restaurant-dish-description"
+          />
+          <Text style={styles.fieldLabel}>{t("restaurant_price") || "Price"}</Text>
           <CurrencyPriceField
             country={publicationCountry}
             currency={currency}
@@ -323,7 +341,15 @@ export default function OwnerDishesScreen() {
             helpText={t("restaurant_foodPhotosHelp") || "Gallery or camera. At least one photo required."}
             testID="restaurant-dish-photos"
           />
-          <TextInput value={allergens} onChangeText={setAllergens} placeholder="Allergens" placeholderTextColor={T.muted} style={styles.input} />
+          <Text style={styles.fieldLabel}>{t("restaurant_allergens") || "Allergens"}</Text>
+          <TextInput
+            value={allergens}
+            onChangeText={setAllergens}
+            placeholder={t("restaurant_allergensPlaceholder") || "e.g. peanuts, gluten (optional)"}
+            placeholderTextColor={T.muted}
+            style={styles.input}
+            testID="restaurant-dish-allergens"
+          />
           <Pressable testID="auto-dishes-402ed278" style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void create()}>
             <Text style={styles.btnText}>{t("restaurant_saveDish") || "Save dish"}</Text>
           </Pressable>
@@ -487,6 +513,7 @@ const styles = StyleSheet.create({
     borderColor: T.line,
   },
   section: { fontSize: 14, fontWeight: "800", color: T.ink, marginBottom: 8 },
+  fieldLabel: { fontSize: 12, fontWeight: "700", color: T.ink, marginBottom: 4 },
   title: { fontWeight: "800", color: T.ink },
   muted: { marginTop: 4, fontSize: 12, color: T.muted },
   dishHead: { flexDirection: "row", gap: 10, alignItems: "center" },

@@ -647,23 +647,42 @@ export default function WholesaleSeller() {
           }
         />
       ) : (
-        <div className="space-y-2">
-          {mine.map((p) => (
-            <Link
-              key={p.id}
-              href={`/wholesale/products/${p.id}`}
-              className="flex items-center justify-between rounded-xl border border-border/70 bg-white px-3 py-3 dark:bg-[hsl(152,16%,12%)]"
-            >
-              <div>
-                <p className="text-sm font-bold">{p.title}</p>
-                <p className="text-xs text-muted-foreground">
-                  {formatMoney(p.unitPrice, p.currency)} · min {p.minOrderQty} · stock {p.stockQuantity}
-                  {p.warehouseName ? ` · ${p.warehouseName}` : ""}
-                </p>
+        <div className="space-y-2" data-testid="wholesale-seller-my-products">
+          {mine.map((p) => {
+            const review = String((p as { reviewStatus?: string }).reviewStatus || "");
+            const badge =
+              review === "under_review"
+                ? t("wholesale.underReview", { defaultValue: "Under review" })
+                : p.status;
+            return (
+              <div
+                key={p.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-white px-3 py-3 dark:bg-[hsl(152,16%,12%)]"
+              >
+                <Link href={`/wholesale/products/${p.id}`} className="min-w-0 flex-1">
+                  <p className="text-sm font-bold">{p.title}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatMoney(p.unitPrice, p.currency)} · min {p.minOrderQty} · stock{" "}
+                    {p.stockQuantity}
+                    {p.warehouseName ? ` · ${p.warehouseName}` : ""}
+                    {p.country ? ` · ${p.country}` : ""}
+                  </p>
+                </Link>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-semibold uppercase text-[hsl(152,45%,32%)]">
+                    {badge}
+                  </span>
+                  <Link
+                    href={`/wholesale/seller/products/${p.id}/edit`}
+                    className="inline-flex items-center gap-1 rounded-full border border-[hsl(152,30%,78%)] bg-[hsl(152,35%,96%)] px-3 py-1.5 text-xs font-bold text-[hsl(152,45%,28%)]"
+                    data-testid={`wholesale-seller-edit-${p.id}`}
+                  >
+                    {t("common.edit", { defaultValue: "Edit" })}
+                  </Link>
+                </div>
               </div>
-              <span className="text-[11px] font-semibold uppercase text-[hsl(152,45%,32%)]">{p.status}</span>
-            </Link>
-          ))}
+            );
+          })}
         </div>
       )}
     </WholesaleShell>

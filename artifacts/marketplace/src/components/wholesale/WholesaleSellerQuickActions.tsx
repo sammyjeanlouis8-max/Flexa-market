@@ -1,7 +1,8 @@
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
-import { Boxes, PackagePlus, Plus, Warehouse } from "lucide-react";
+import { Archive, Boxes, PackagePlus, Plus, Store, Warehouse } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/contexts/auth";
 import {
   wholesaleBtnAccent,
   wholesaleBtnGhost,
@@ -14,6 +15,7 @@ const SECONDARY: Array<{
   fallback: string;
   icon: typeof Plus;
   testId: string;
+  storeHref?: boolean;
 }> = [
   {
     href: "/wholesale/seller/warehouse",
@@ -30,11 +32,26 @@ const SECONDARY: Array<{
     testId: "wholesale-quick-my-products",
   },
   {
+    href: "/wholesale/stores",
+    labelKey: "wholesale.myStore",
+    fallback: "My store",
+    icon: Store,
+    testId: "wholesale-quick-my-store",
+    storeHref: true,
+  },
+  {
     href: "/wholesale/seller/inventory",
     labelKey: "wholesale.inventory",
     fallback: "Inventory",
     icon: Boxes,
     testId: "wholesale-quick-inventory",
+  },
+  {
+    href: "/wholesale/seller/archived",
+    labelKey: "wholesale.archivedTitle",
+    fallback: "Archived",
+    icon: Archive,
+    testId: "wholesale-quick-archived",
   },
 ];
 
@@ -47,7 +64,12 @@ export function WholesaleSellerQuickActions({
   className?: string;
 }) {
   const { t } = useTranslation();
+  const { user } = useAuth();
   const firstWarehouse = warehouseCount <= 0;
+  const storeHref =
+    user?.id != null && Number(user.id) > 0
+      ? `/wholesale/stores/${Number(user.id)}`
+      : "/wholesale/seller";
 
   return (
     <div
@@ -83,8 +105,9 @@ export function WholesaleSellerQuickActions({
       <div className="flex flex-wrap items-center gap-2">
         {SECONDARY.map((a) => {
           const Icon = a.icon;
+          const href = a.storeHref ? storeHref : a.href;
           return (
-            <Link key={a.testId} href={a.href} className={wholesaleBtnGhost} data-testid={a.testId}>
+            <Link key={a.testId} href={href} className={wholesaleBtnGhost} data-testid={a.testId}>
               <Icon className="h-3.5 w-3.5 shrink-0" />
               <span>{t(a.labelKey, { defaultValue: a.fallback })}</span>
             </Link>

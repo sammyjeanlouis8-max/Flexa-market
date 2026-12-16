@@ -229,12 +229,12 @@ export default function WholesaleProductPage() {
             {user?.id === product.sellerId ? (
               <div className="mt-2">
                 <Link
-                  href={`/wholesale/seller`}
+                  href={`/wholesale/seller/products/${product.id}/edit`}
                   className="font-semibold underline"
                   data-testid="wholesale-pdp-fix-packaging"
                 >
                   {t("wholesale.completePackaging", {
-                    defaultValue: "Complete packaging in Seller Center",
+                    defaultValue: "Complete packaging — Edit listing",
                   })}
                 </Link>
               </div>
@@ -394,7 +394,7 @@ export default function WholesaleProductPage() {
               </p>
             </div>
 
-            {showQuoteForm && (
+            {showQuoteForm && user?.id !== product.sellerId && (
               <div className="space-y-2 rounded-2xl border border-border/70 bg-white p-4 dark:bg-[hsl(152,16%,12%)]">
                 <label className="block text-xs font-semibold uppercase text-muted-foreground">
                   Delivery location
@@ -436,48 +436,74 @@ export default function WholesaleProductPage() {
             )}
 
             <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => setShowQuoteForm((v) => !v)}
-                disabled={!packagingReady}
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#005C40] px-4 text-sm font-bold text-white hover:bg-[#004832] disabled:opacity-50 sm:w-fit"
-                data-testid="wholesale-request-quote"
-              >
-                Request Quote
-              </button>
-              <button
-                type="button"
-                data-testid="wholesale-add-compare"
-                onClick={() => {
-                  const key = "flexa_wholesale_compare_v1";
-                  const current = (() => {
-                    try {
-                      const parsed = JSON.parse(localStorage.getItem(key) || "[]");
-                      return Array.isArray(parsed) ? parsed.map(Number).filter((n) => n > 0) : [];
-                    } catch {
-                      return [];
-                    }
-                  })();
-                  if (!current.includes(product.id) && current.length < 4) current.push(product.id);
-                  localStorage.setItem(key, JSON.stringify(current));
-                  setLocation("/wholesale/compare");
-                }}
-                className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-border px-4 text-sm font-bold sm:w-fit"
-              >
-                Add to compare
-              </button>
-              <button
-                type="button"
-                onClick={() => void onChatSeller()}
-                disabled={chatting || !packagingReady}
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#005C40]/40 px-4 text-sm font-bold text-[#005C40] disabled:opacity-50 hover:bg-[#E6F7EF] sm:w-fit"
-                data-testid="wholesale-chat-seller"
-              >
-                <MessageCircle className="h-4 w-4" />
-                {chatting
-                  ? t("common.loading", { defaultValue: "Loading…" })
-                  : "Message Supplier"}
-              </button>
+              {user?.id === product.sellerId ? (
+                <>
+                  <Link
+                    href={`/wholesale/seller/products/${product.id}/edit`}
+                    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#005C40] px-4 text-sm font-bold text-white hover:bg-[#004832] sm:w-fit"
+                    data-testid="wholesale-pdp-edit"
+                  >
+                    {t("common.edit", { defaultValue: "Edit" })}{" "}
+                    {t("wholesale.listing", { defaultValue: "listing" })}
+                  </Link>
+                  <Link
+                    href={`/wholesale/stores/${product.sellerId}`}
+                    className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-border px-4 text-sm font-bold sm:w-fit"
+                    data-testid="wholesale-pdp-my-store"
+                  >
+                    {t("wholesale.myStore", { defaultValue: "My store" })}
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowQuoteForm((v) => !v)}
+                    disabled={!packagingReady}
+                    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#005C40] px-4 text-sm font-bold text-white hover:bg-[#004832] disabled:opacity-50 sm:w-fit"
+                    data-testid="wholesale-request-quote"
+                  >
+                    Request Quote
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="wholesale-add-compare"
+                    onClick={() => {
+                      const key = "flexa_wholesale_compare_v1";
+                      const current = (() => {
+                        try {
+                          const parsed = JSON.parse(localStorage.getItem(key) || "[]");
+                          return Array.isArray(parsed)
+                            ? parsed.map(Number).filter((n) => n > 0)
+                            : [];
+                        } catch {
+                          return [];
+                        }
+                      })();
+                      if (!current.includes(product.id) && current.length < 4) {
+                        current.push(product.id);
+                      }
+                      localStorage.setItem(key, JSON.stringify(current));
+                      setLocation("/wholesale/compare");
+                    }}
+                    className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-border px-4 text-sm font-bold sm:w-fit"
+                  >
+                    Add to compare
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onChatSeller()}
+                    disabled={chatting || !packagingReady}
+                    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#005C40]/40 px-4 text-sm font-bold text-[#005C40] disabled:opacity-50 hover:bg-[#E6F7EF] sm:w-fit"
+                    data-testid="wholesale-chat-seller"
+                  >
+                    <MessageCircle className="h-4 w-4" />
+                    {chatting
+                      ? t("common.loading", { defaultValue: "Loading…" })
+                      : "Message Supplier"}
+                  </button>
+                </>
+              )}
               {(depot || place) && (
                 <div className="space-y-1 rounded-xl border border-[hsl(152,30%,80%)] bg-[hsl(152,35%,96%)] px-3 py-2.5 text-xs text-[hsl(152,40%,28%)] dark:border-[hsl(152,20%,28%)] dark:bg-[hsl(152,18%,14%)] dark:text-[hsl(152,30%,78%)]">
                   {depot && (

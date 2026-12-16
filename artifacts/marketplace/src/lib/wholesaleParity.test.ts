@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  fetchWholesaleProducts,
   fetchWholesaleStore,
   wholesaleDiscussion,
   wholesaleFavoriteIds,
@@ -31,6 +32,28 @@ describe("Wholesale browser API parity", () => {
     const url = new URL(request.mock.calls[0][0], "https://example.org");
     expect(url.searchParams.get("country")).toBe("Haiti");
     expect(url.searchParams.get("offset")).toBe("20");
+  });
+
+  it("skips country for owner store and mine product lists", async () => {
+    request.mockResolvedValueOnce(
+      Response.json({
+        seller: { id: 7 },
+        profile: {},
+        pagination: { limit: 20, offset: 0, total: 0, hasMore: false },
+        warehouses: [],
+        products: [],
+      }),
+    );
+    await fetchWholesaleStore(7, 0, "");
+    expect(new URL(request.mock.calls[0][0], "https://example.org").searchParams.has("country")).toBe(
+      false,
+    );
+
+    request.mockResolvedValueOnce(Response.json({ products: [] }));
+    await fetchWholesaleProducts({ mine: true });
+    const mineUrl = new URL(request.mock.calls[1][0], "https://example.org");
+    expect(mineUrl.searchParams.get("mine")).toBe("1");
+    expect(mineUrl.searchParams.has("country")).toBe(false);
   });
 
   it("sends comment, like, unlike and delete to social, never favorites", async () => {

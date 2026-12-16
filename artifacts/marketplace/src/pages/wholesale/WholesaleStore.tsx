@@ -27,9 +27,11 @@ export default function WholesaleStore() {
   const [chatError, setError] = useState<string | null>(null);
   const [chatting, setChatting] = useState(false);
   const valid = Number.isSafeInteger(sellerId) && sellerId > 0;
-  const country = user?.country || guestShoppingCountry();
+  const ownerPreview = !!user?.id && Number(user.id) === sellerId;
+  // Owner store: no shopping-country filter so multi-country listings stay visible.
+  const country = ownerPreview ? "" : (user?.country || guestShoppingCountry());
   const store = useInfiniteQuery({
-    queryKey: ["wholesale-store", sellerId, user?.id, country],
+    queryKey: ["wholesale-store", sellerId, user?.id, country || "owner"],
     enabled: valid,
     staleTime: 0,
     queryFn: ({ pageParam }) => fetchWholesaleStore(sellerId, pageParam, country),
@@ -47,7 +49,7 @@ export default function WholesaleStore() {
   const cover = first?.profile?.settings?.coverUrl || warehouses.find(w => w.coverImageUrl)?.coverImageUrl;
   const verified = warehouses.some(w => w.verificationStatus === "verified");
   const primaryWh = warehouses[0];
-  const owner = user?.id === sellerId;
+  const owner = ownerPreview;
   const tabs = [
     ["products", t("wholesale.products")],
     ["about", t("wholesale.storeAbout")],
@@ -206,13 +208,37 @@ export default function WholesaleStore() {
               </div>
               {products.length === 0 ? (
                 <WholesaleEmpty
-                  title={t("wholesale.noStoreProducts", {
-                    defaultValue: "No products in your country",
-                  })}
-                  body={t("wholesale.noStoreProductsBody", {
-                    defaultValue:
-                      "This seller has no active verified-depot stock for your marketplace country.",
-                  })}
+                  title={
+                    owner
+                      ? t("wholesale.emptySellerTitle", {
+                          defaultValue: "No wholesale listings yet",
+                        })
+                      : t("wholesale.noStoreProducts", {
+                          defaultValue: "No products in your country",
+                        })
+                  }
+                  body={
+                    owner
+                      ? t("wholesale.emptySellerBody", {
+                          defaultValue:
+                            "Publish depot stock with volume pricing. Edit and manage listings from your store.",
+                        })
+                      : t("wholesale.noStoreProductsBody", {
+                          defaultValue:
+                            "This seller has no active verified-depot stock for your marketplace country.",
+                        })
+                  }
+                  action={
+                    owner ? (
+                      <Link
+                        href="/wholesale/seller"
+                        className="inline-flex rounded-full bg-[#005C40] px-4 py-2 text-sm font-bold text-white"
+                        data-testid="wholesale-store-empty-add"
+                      >
+                        + {t("wholesale.addProduct")}
+                      </Link>
+                    ) : undefined
+                  }
                 />
               ) : (
                 <div
@@ -222,13 +248,20 @@ export default function WholesaleStore() {
                   {products.map((p) => (
                     <div key={p.id} className="relative min-w-0">
                       <WholesaleProductCard product={p} compact store className="h-full w-full" />
-                      <div className="absolute right-2 top-2"><FavoriteButton product={p} compact /></div>
-                      {user?.id === p.sellerId && (
-                        <Link href={`/wholesale/seller/products/${p.id}/edit`}
+                      {user?.id === p.sellerId ? (
+                        <Link
+                          href={`/wholesale/seller/products/${p.id}/edit`}
                           aria-label={t("wholesale.wholesale_editProduct")}
-                          className="absolute left-2 top-2 grid h-10 w-10 place-items-center rounded-full bg-white text-emerald-800 shadow-sm">
-                          <Pencil size={17} />
+                          className="absolute left-2 top-2 z-10 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1.5 text-xs font-bold text-emerald-800 shadow-sm"
+                          data-testid={`wholesale-store-edit-${p.id}`}
+                        >
+                          <Pencil size={14} />
+                          {t("common.edit", { defaultValue: "Edit" })}
                         </Link>
+                      ) : (
+                        <div className="absolute right-2 top-2">
+                          <FavoriteButton product={p} compact />
+                        </div>
                       )}
                     </div>
                   ))}

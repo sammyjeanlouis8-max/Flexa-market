@@ -157,6 +157,12 @@ export default function VideoWatchScreen() {
     return () => sub.remove();
   }, []);
 
+  useEffect(() => {
+    return () => {
+      void videoRef.current?.unloadAsync().catch(() => {});
+    };
+  }, []);
+
   const togglePlay = () => {
     setPlaying((current) => {
       const next = !current;
@@ -170,7 +176,8 @@ export default function VideoWatchScreen() {
     if (skipHandled.current) return;
     skipHandled.current = true;
     try {
-      await videoRef.current?.stopAsync();
+      await videoRef.current?.pauseAsync();
+      await videoRef.current?.unloadAsync();
     } catch {
       /* ignore */
     }

@@ -1049,16 +1049,18 @@ export default function PremiumListingDetail() {
                         ) : (
                           <View style={[StyleSheet.absoluteFillObject, { backgroundColor: "#0F172A" }]} />
                         )}
-                        <Video
-                          source={{ uri: item.uri }}
-                          style={StyleSheet.absoluteFillObject}
-                          posterSource={item.poster ? { uri: item.poster } : undefined}
-                          usePoster={Boolean(item.poster)}
-                          useNativeControls
-                          resizeMode={ResizeMode.COVER}
-                          shouldPlay={false}
-                          isLooping={false}
-                        />
+                        {idx === imageIndex ? (
+                          <Video
+                            source={{ uri: item.uri }}
+                            style={StyleSheet.absoluteFillObject}
+                            posterSource={item.poster ? { uri: item.poster } : undefined}
+                            usePoster={Boolean(item.poster)}
+                            useNativeControls
+                            resizeMode={ResizeMode.COVER}
+                            shouldPlay={false}
+                            isLooping={false}
+                          />
+                        ) : null}
                         <View style={styles.videoPlayOverlay} pointerEvents="none">
                           <Feather name="play" size={20} color="#FFFFFF" />
                         </View>
@@ -1362,7 +1364,9 @@ export default function PremiumListingDetail() {
                   </View>
                 )}
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  {sellerVerified ? <Text style={styles.sellerStoreLabel}>OFFICIAL STORE</Text> : null}
+                  {sellerVerified ? (
+                    <Text style={styles.sellerStoreLabel}>VERIFIED SELLER</Text>
+                  ) : null}
                   <View style={styles.sellerNameRow}>
                     <Text style={styles.sellerName} numberOfLines={1}>
                       {seller?.name ?? "Seller"}

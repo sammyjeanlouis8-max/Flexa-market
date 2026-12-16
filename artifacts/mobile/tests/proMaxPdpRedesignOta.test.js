@@ -53,7 +53,8 @@ test("Pro Max 2027: dense title/proof, protection banner, info rows, seller card
   assert.match(pdp, /DescriptionBlock/);
   assert.match(pdp, /pdp-description-toggle/);
   assert.match(pdp, /See more/);
-  assert.match(pdp, /OFFICIAL STORE/);
+  assert.match(pdp, /VERIFIED SELLER/);
+  assert.doesNotMatch(pdp, /OFFICIAL STORE/);
   assert.match(pdp, /ProductEngagementBar/);
   assert.match(pdp, /pdp-purchase-bar/);
   // Engagement comments sheet is owned by ProductEngagementBar (CoreCommentsSheet).

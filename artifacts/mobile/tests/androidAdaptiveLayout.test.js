@@ -56,20 +56,22 @@ test("plugin is registered last and iOS orientation is unchanged", () => {
 test("release optimization retains Android SDK settings, Stripe rules and iOS deployment target", () => {
   const plugin = app.plugins.find((entry) => Array.isArray(entry) && entry[0] === "expo-build-properties");
   assert.ok(plugin);
-  assert.deepEqual(plugin[1], {
-    android: {
-      compileSdkVersion: 36,
-      targetSdkVersion: 36,
-      minSdkVersion: 24,
-      extraProguardRules: [
-        "-dontwarn com.stripe.android.pushProvisioning.**",
-        "-keep class com.stripe.android.pushProvisioning.** { *; }",
-        "-dontwarn com.reactnativestripesdk.pushprovisioning.**",
-        "-keep class com.reactnativestripesdk.pushprovisioning.** { *; }",
-      ].join("\n"),
-      enableMinifyInReleaseBuilds: true,
-      enableShrinkResourcesInReleaseBuilds: true,
-    },
-    ios: { deploymentTarget: "15.1" },
-  });
+  const android = plugin[1].android;
+  assert.equal(android.compileSdkVersion, 36);
+  assert.equal(android.targetSdkVersion, 36);
+  assert.equal(android.minSdkVersion, 24);
+  assert.equal(android.enableMinifyInReleaseBuilds, true);
+  assert.equal(android.enableShrinkResourcesInReleaseBuilds, true);
+  assert.match(android.extraProguardRules, /com\.stripe\.android\.pushProvisioning/);
+  assert.match(android.extraProguardRules, /com\.revenuecat\.purchases/);
+  assert.match(android.extraProguardRules, /expo\.modules\.av/);
+  assert.match(android.extraProguardRules, /androidx\.media3/);
+  assert.match(android.extraProguardRules, /SourceFile,LineNumberTable/);
+  assert.deepEqual(plugin[1].ios, { deploymentTarget: "15.1" });
+});
+
+test("music native plugin is conditional and media playback permission is not static", () => {
+  assert.ok(app.plugins.includes("./plugins/withConditionalMusicNative.js"));
+  assert.ok(!app.plugins.includes("./modules/flexa-music-now-playing/app.plugin.js"));
+  assert.ok(!app.android.permissions.includes("android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"));
 });

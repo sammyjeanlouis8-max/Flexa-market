@@ -405,9 +405,16 @@ export default function ChatThreadScreen() {
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") return;
-      if (!recording || recordLocked) return;
+      if (!recording) return;
+      // Always release the mic when backgrounding — locked or not — to avoid
+      // long-lived recording sessions that inflate Anonymous RSS on Android.
       void (async () => {
         try {
+          if (recordLocked) {
+            clearRecordingUi();
+            await cancelVoiceRecording();
+            return;
+          }
           const result = await stopVoiceRecording();
           clearRecordingUi();
           if (result && result.durationMs >= 400) {

@@ -1,6 +1,7 @@
 import { Feather } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import React from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useGigFavorites } from "@/components/services/GigFavorites";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -91,7 +92,13 @@ export function GigCard({
     <Pressable style={styles.card} onPress={onOpen} testID={`my-gig-card-${gig.id}`}>
       <View style={styles.thumbWrap}>
         {gig.coverImage ? (
-          <Image source={{ uri: gig.coverImage }} style={styles.thumb} />
+          <Image
+            recyclingKey={`gig-${gig.id}`}
+            source={{ uri: gig.coverImage }}
+            style={styles.thumb}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+          />
         ) : (
           <View style={[styles.thumb, styles.thumbFallback]}>
             <Feather name="image" size={28} color={T.muted} />

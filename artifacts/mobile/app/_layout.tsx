@@ -12,10 +12,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { PushBootstrap } from "@/components/PushBootstrap";
 import { OtaUpdateBootstrap } from "@/components/OtaUpdateBootstrap";
 import { BoostAdOverlayHost } from "@/components/BoostAdOverlay";
-import { FullMusicPlayer } from "@/components/music/FullMusicPlayer";
-import { GlobalMiniPlayer } from "@/components/music/GlobalMiniPlayer";
-import { MusicMiniPlayer } from "@/components/music/MusicMiniPlayer";
-import { MusicAdBreakHost } from "@/components/music/MusicSponsoredBreak";
+import { MusicChrome } from "@/components/music/MusicChrome";
 import { AppDrawer } from "@/components/shell/AppDrawer";
 import { AuthProvider } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
@@ -25,7 +22,7 @@ import { MusicPlayerProvider } from "@/context/MusicPlayerContext";
 import { NavigationProvider } from "@/context/NavigationContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { StripeProviderGate } from "@/components/StripeProviderGate";
-import { hydrateMusicPlayer, shutdownMusic } from "@/lib/musicPlayer";
+import { startMemoryHygiene } from "@/lib/memoryHygiene";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -34,13 +31,18 @@ export default function RootLayout() {
   const status = useMusicStatus();
   const PlayerBoundary = enabled ? MusicPlayerProvider : Fragment;
   useEffect(() => {
-    if (enabled) void hydrateMusicPlayer({ autoplay: false });
-    else if (status === false) void shutdownMusic();
+    if (enabled) {
+      void import("@/lib/musicPlayer").then((m) => m.hydrateMusicPlayer({ autoplay: false }));
+    } else if (status === false) {
+      void import("@/lib/musicPlayer").then((m) => m.shutdownMusic());
+    }
   }, [enabled, status]);
 
   useEffect(() => {
     SplashScreen.hideAsync().catch(() => {});
   }, []);
+
+  useEffect(() => startMemoryHygiene(), []);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -154,14 +156,7 @@ export default function RootLayout() {
                     <Stack.Screen name="+not-found" />
                   </Stack>
                   <AppDrawer />
-                  {/* GlobalMiniPlayer is the market chrome; MusicMiniPlayer adds floating/edge modes. */}
-                  {enabled && <>
-                  <GlobalMiniPlayer />
-                  <MusicMiniPlayer />
-                  <FullMusicPlayer />
-                  {/* MUSIC-P0-005: foreground sponsored break host */}
-                  <MusicAdBreakHost />
-                  </>}
+                  {enabled ? <MusicChrome /> : null}
                 </NavigationProvider>
                 </PlayerBoundary>
               </CartProvider>

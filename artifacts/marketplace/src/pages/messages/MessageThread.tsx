@@ -46,7 +46,7 @@ import { publicDisplayName } from "@/lib/publicDisplayName";
 import {
   musicPauseForInterruption,
   musicResumeAfterInterruption,
-} from "@/lib/musicStore";
+} from "@/lib/musicFocus";
 import { type ChatTheme, type ChatMessage, type Conversation, type MsgType, T, FLEXA } from "./chatTheme";
 import {
   clearPromoChatDraft,

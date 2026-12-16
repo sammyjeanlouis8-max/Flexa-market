@@ -1,3 +1,6 @@
+import { getRole } from "../middlewares/auth";
+const musicReport = (type: string) => /^(music(_track|_comment)?|track)$/i.test(type);
+import { musicEnabled, musicUnavailable } from "../lib/musicFeature";
 import { Router } from "express";
 import { db, listingsTable, notificationsTable, reportsTable, usersTable } from "@workspace/db";
 import { and, eq, desc, inArray, sql } from "drizzle-orm";
@@ -25,6 +28,7 @@ router.post("/reports", requireAuth, async (req, res): Promise<void> => {
   const rawType = String(body?.targetType || "");
   // Allow comment/music_comment/music_track reports even if zod enum lags — still validate shape.
   const isCommentReport = COMMENT_REPORT_TYPES.has(rawType);
+  if (!musicEnabled() && musicReport(rawType)) return musicUnavailable(res);
   const isMusicTrackReport = MUSIC_TRACK_REPORT_TYPES.has(rawType);
   const isJobReport = rawType === "job" || rawType === "jobs";
   const parsed = isCommentReport || isMusicTrackReport || isJobReport
@@ -131,6 +135,7 @@ router.get("/admin/reports", requireRole("moderator"), async (req, res): Promise
     .orderBy(desc(reportsTable.createdAt));
   const reports: any[] = [];
   for (const r of rows) {
+    if (musicReport(r.reports.targetType) && !["admin", "superadmin"].includes(getRole(req.user))) continue;
     let visible = false;
     if (r.reports.targetType === "user") {
       const [target] = await db.select().from(usersTable).where(eq(usersTable.id, r.reports.targetId));
@@ -173,6 +178,13 @@ router.patch("/admin/reports/:id", requireRole("moderator"), async (req, res): P
   if (!existing) {
     res.status(404).json({ error: "Report not found" });
     return;
+  }
+  if (musicReport(existing.targetType)) {
+    if (!["admin", "superadmin"].includes(getRole(req.user))) {
+      res.sendStatus(403);
+      return;
+    }
+    if (!musicEnabled()) return musicUnavailable(res);
   }
   const [updated] = await db
     .update(reportsTable)

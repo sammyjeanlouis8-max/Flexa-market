@@ -1,3 +1,4 @@
+import { musicEnabled } from "./musicFeature";
 /**
  * Singleton Expo AV queue player for Flexa Music.
  * One Audio.Sound only — shared by Mini Player, Full Player, and Music tab.
@@ -274,9 +275,10 @@ function emit() {
 }
 
 function wireRemoteCommands() {
+  if (!musicEnabled()) return;
   if (remoteCommandsWired) return;
   remoteCommandsWired = true;
-  subscribeRemoteCommands((cmd) => {
+  removeRemote = subscribeRemoteCommands((cmd) => {
     void (async () => {
       try {
         // Bluetooth / car AVRCP often arrives while JS was backgrounded — reclaim
@@ -314,10 +316,31 @@ function wireRemoteCommands() {
   });
 }
 
-/** Eagerly subscribe so Bluetooth keys work even before the first emit(). */
-wireRemoteCommands();
+/** Retain disposers only while Music has an active grant. */
+let removeRemote: (() => void) | undefined;
+let appSubscription: ReturnType<typeof AppState.addEventListener> | undefined;
+
+export async function shutdownMusic() {
+  loadSeq++;
+  playbackIntent = false;
+  removeRemote?.();
+  removeRemote = undefined;
+  remoteCommandsWired = false;
+  appSubscription?.remove();
+  appSubscription = undefined;
+  appStateWired = audioModeReady = false;
+  hydratePromise = null;
+  if (persistTimer) clearTimeout(persistTimer);
+  loading = false;
+  adBreakHandler = null;
+  setAdBreakActive(false);
+  setMusicSleepTimer(null);
+  await Promise.all([stopPlayer(), clearNowPlaying()]);
+}
+
 
 function syncNowPlaying(s: PlayerState) {
+  if (!musicEnabled()) return;
   wireRemoteCommands();
   const track = s.track;
   if (!track) {
@@ -346,6 +369,7 @@ function syncNowPlaying(s: PlayerState) {
 }
 
 function schedulePersist() {
+  if (!musicEnabled()) return;
   if (persistTimer) clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
     void persistNow();
@@ -353,6 +377,7 @@ function schedulePersist() {
 }
 
 async function persistNow() {
+  if (!musicEnabled()) return;
   try {
     const payload = {
       queue,
@@ -400,9 +425,10 @@ export function setMusicAdBreakHandler(handler: AdBreakHandler | null) {
 }
 
 function wireAppState() {
+  if (!musicEnabled()) return;
   if (appStateWired) return;
   appStateWired = true;
-  AppState.addEventListener("change", (next: AppStateStatus) => {
+  appSubscription = AppState.addEventListener("change", (next: AppStateStatus) => {
     if (next === "background" || next === "inactive") {
       // Minimize / lock must keep background playback (UIBackgroundModes audio /
       // Android staysActiveInBackground). Only persist — do not treat as a soft interrupt.
@@ -439,8 +465,10 @@ const MUSIC_AUDIO_MODE = {
  * or other features change Audio.setAudioModeAsync. Safe to call repeatedly.
  */
 export async function applyMusicAudioSession() {
+  if (!musicEnabled()) return;
   try {
     await Audio.setAudioModeAsync({ ...MUSIC_AUDIO_MODE });
+    if (!musicEnabled()) return;
     audioModeReady = true;
     wireAppState();
   } catch {
@@ -467,6 +495,7 @@ export async function yieldToExternalAudio(reason?: string) {
  * Same track + position; never advances the queue.
  */
 export async function pauseForInterruption(reason?: string) {
+  if (!musicEnabled()) return;
   const tag = reason || "interrupt";
   const shouldResumeLater = playbackIntent || isPlaying;
   if (shouldResumeLater) {
@@ -499,6 +528,7 @@ export async function pauseForInterruption(reason?: string) {
  * pause/close during the interruption. Seeks to the saved position if needed.
  */
 export async function resumeAfterInterruption(reason?: string) {
+  if (!musicEnabled()) return;
   void reason;
   if (!resumeEligible || !playbackIntent || adBreakActive) {
     clearInterruptResume();
@@ -781,6 +811,7 @@ async function applyLooping() {
 }
 
 async function loadIndex(nextIndex: number, autoplay = true, resumeAt?: number) {
+  if (!musicEnabled()) return;
   if (!queue.length) return;
   const i = Math.max(0, Math.min(nextIndex, queue.length - 1));
   index = i;
@@ -816,14 +847,14 @@ async function loadIndex(nextIndex: number, autoplay = true, resumeAt?: number) 
     const { sound: s } = await Audio.Sound.createAsync(
       source,
       {
-        shouldPlay: autoplay && playbackIntent,
+        shouldPlay: musicEnabled() && autoplay && playbackIntent,
         progressUpdateIntervalMillis: 500,
         isLooping: repeat === "one",
         positionMillis: resumeAt && resumeAt > 0 ? resumeAt : 0,
       },
     );
     // Newer next/prev/play won the race — kill this orphan immediately.
-    if (seq !== loadSeq) {
+    if (!musicEnabled() || seq !== loadSeq) {
       await disposeSoundInstance(s);
       return;
     }
@@ -871,6 +902,7 @@ async function loadIndex(nextIndex: number, autoplay = true, resumeAt?: number) 
 }
 
 export async function setQueue(tracks: MusicTrack[], startAt = 0) {
+  if (!musicEnabled()) return;
   return enqueueOp(async () => {
     queue = tracks;
     if (!tracks.length) {
@@ -890,6 +922,7 @@ export async function setQueue(tracks: MusicTrack[], startAt = 0) {
 }
 
 export async function playTrack(track: MusicTrack, more?: MusicTrack[]) {
+  if (!musicEnabled()) return;
   const list = more?.length ? more : [track];
   const idx = list.findIndex((t) => t.id === track.id);
   await setQueue(list, idx >= 0 ? idx : 0);
@@ -901,6 +934,7 @@ export async function playTrack(track: MusicTrack, more?: MusicTrack[]) {
 }
 
 export async function togglePlayPause() {
+  if (!musicEnabled()) return;
   return enqueueOp(async () => {
     if (adBreakActive) return;
     // Pause while a skip/load is in flight — cancel autoplay intent.
@@ -955,6 +989,7 @@ export async function togglePlayPause() {
 }
 
 export async function play() {
+  if (!musicEnabled()) return;
   return enqueueOp(async () => {
     if (adBreakActive) return;
     playbackIntent = true;
@@ -1043,6 +1078,7 @@ async function nextInternal(autoplay = true, opts?: { wrap?: boolean }) {
 
 /** User / remote Next — always circular when the queue has multiple tracks. */
 export async function next() {
+  if (!musicEnabled()) return;
   return enqueueOp(async () => {
     await nextInternal(true, { wrap: true });
   });
@@ -1050,6 +1086,7 @@ export async function next() {
 
 /** User / remote Previous — circular at the first track (after the >3s restart rule). */
 export async function previous() {
+  if (!musicEnabled()) return;
   return enqueueOp(async () => {
     if (adBreakActive) return;
     if (positionMillis > 3000 && sound && !loading) {
@@ -1162,13 +1199,14 @@ export function getMusicUiMode(): MusicUiMode {
 
 /** Restore queue + position after cold start (does not autoplay by default). */
 export async function hydrateMusicPlayer(opts?: { autoplay?: boolean }): Promise<void> {
+  if (!musicEnabled()) return;
   if (hydratePromise) return hydratePromise;
   hydratePromise = (async () => {
     wireRemoteCommands();
     await ensureAudioMode();
     try {
       const raw = await AsyncStorage.getItem(PERSIST_KEY);
-      if (!raw) return;
+      if (!musicEnabled() || !raw) return;
       const data = JSON.parse(raw) as {
         queue?: MusicTrack[];
         index?: number;

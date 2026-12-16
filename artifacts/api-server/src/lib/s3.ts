@@ -201,6 +201,8 @@ export async function getWasabiPresignedUrl(
   key: string,
   expiresIn = 3600,
 ): Promise<string> {
+  const { restrictedMusicObject } = await import("./musicMedia");
+  if (await restrictedMusicObject(key)) throw new Error("MUSIC_TEMPORARILY_DISABLED");
   const client = getWasabiClient();
   const command = new GetObjectCommand({
     Bucket: WASABI_BUCKET,

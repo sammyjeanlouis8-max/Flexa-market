@@ -1,3 +1,4 @@
+import { musicEnabled } from "./musicFeature";
 /**
  * Flexa Market intelligent hero banner selection (client helpers + types).
  * Server revalidates eligibility; this mirrors the distributed selection rules.
@@ -182,6 +183,7 @@ export function buildHomepageBanners(
     .filter(
       (banner) =>
         banner.source === "official"
+        && (musicEnabled() || !/\/music\b|Flexa Music/i.test([banner.targetUrl, banner.title].join(" ")))
         && banner.enabled
         && String(banner.countryCode || "").trim().toLowerCase()
           === country.toLowerCase()
@@ -340,8 +342,8 @@ export function getOfficialFallbackBanners(
         "https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1600&h=900&q=80",
       title: t("home.heroModulesTitle", { defaultValue: "More on Flexa" }),
       subtitle: t("home.heroModulesSubtitle", { defaultValue: "Modules" }),
-      description: t("home.heroModulesBody", {
-        defaultValue: "Restaurant, Wholesale, Beauty, Services, Auto Parts and Music.",
+      description: !musicEnabled() ? "Restaurant, Wholesale, Beauty, Services, Auto Parts." : t("home.heroModulesBody", {
+        defaultValue: "Restaurant, Wholesale, Beauty, Services, Auto Parts.",
       }),
       targetUrl: "/restaurant",
       sortOrder: 6,
@@ -400,7 +402,7 @@ export function getOfficialFallbackBanners(
     },
   ];
 
-  return base.map((b) => ({
+  return base.filter(b => musicEnabled() || b.id !== "official-music").map((b) => ({
     ...b,
     countryCode: country,
     enabled: true,

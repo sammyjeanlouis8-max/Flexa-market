@@ -1,10 +1,13 @@
+import { musicEnabled } from "../lib/musicFeature";
 import { Router } from "express";
 import { db, notificationsTable, usersTable, listingsTable } from "@workspace/db";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, sql } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth";
 import { publicDisplayName } from "../lib/publicDisplayName";
 
 const router = Router();
+const visibleNotifications = () => musicEnabled() ? undefined :
+  sql`(${notificationsTable.type}::text !~* '^music' AND coalesce(${notificationsTable.message}, '') !~* 'Flexa Music|/music/|^🎵 (Plan Artis|Yon moun achte chante)')`;
 
 // GET /api/notifications — auth user's notifications
 router.get("/notifications", requireAuth, async (req, res): Promise<void> => {
@@ -27,7 +30,7 @@ router.get("/notifications", requireAuth, async (req, res): Promise<void> => {
     .from(notificationsTable)
     .leftJoin(usersTable, eq(notificationsTable.actorId, usersTable.id))
     .leftJoin(listingsTable, eq(notificationsTable.listingId, listingsTable.id))
-    .where(eq(notificationsTable.userId, req.userId!))
+    .where(and(visibleNotifications(), eq(notificationsTable.userId, req.userId!)))
     .orderBy(desc(notificationsTable.createdAt))
     .limit(50);
 
@@ -51,7 +54,7 @@ router.get("/notifications", requireAuth, async (req, res): Promise<void> => {
 // GET /api/notifications/unread-count
 router.get("/notifications/unread-count", requireAuth, async (req, res): Promise<void> => {
   const rows = await db.select().from(notificationsTable)
-    .where(and(eq(notificationsTable.userId, req.userId!), eq(notificationsTable.isRead, false)));
+    .where(and(visibleNotifications(), eq(notificationsTable.userId, req.userId!), eq(notificationsTable.isRead, false)));
   res.json({ count: rows.length });
 });
 

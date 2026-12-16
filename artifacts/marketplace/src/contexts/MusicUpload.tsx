@@ -191,7 +191,7 @@ export function MusicUploadProvider({ children }: { children: ReactNode }) {
 
       setState(prev => ({ ...prev, progress: 95 }));
 
-      const regBody: Record<string, string | number> = {
+      const regBody: Record<string, string | number | boolean> = {
         title: meta.title, artist: meta.artist, storageKey,
         rightsAttested: true,
         rightsAttestationText:

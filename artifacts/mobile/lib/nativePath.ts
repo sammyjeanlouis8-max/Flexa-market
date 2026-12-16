@@ -1,3 +1,6 @@
+// Keep the URL mapper independent of Expo and default to no grant.
+let musicEnabled = () => false;
+export function bindMusicAccess(read: () => boolean) { musicEnabled = read; }
 /**
  * Map website / push / FlexaBot deep-link paths onto Expo Router native routes.
  * Prefer native destinations; never invent WebView shells for missing features.
@@ -108,6 +111,7 @@ export function mapWebPathToNative(raw: string | null | undefined): string | nul
   const { pathname, search } = stripQueryAndHash(input);
   const normalized = pathname.replace(/\/+$/, "") || "/";
 
+  if (!musicEnabled() && /^\/music(?:\/|$)/i.test(normalized)) return "/";
   if (EXACT[normalized]) {
     return `${EXACT[normalized]}${search}`;
   }

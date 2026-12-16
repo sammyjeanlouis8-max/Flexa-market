@@ -1,3 +1,4 @@
+import { useMusicEnabled } from "@/lib/musicFeature";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -215,6 +216,7 @@ export type PremiumSideMenuProps = {
  * Preserves existing routes, RBAC, country gates, and handlers.
  */
 export default function PremiumSideMenu({ open, onClose, onNavigate, showDelivery }: PremiumSideMenuProps) {
+  const showMusic = useMusicEnabled();
   const { user, logout, token } = useAuth();
   const queryClient = useQueryClient();
   const { t, i18n } = useTranslation();
@@ -395,7 +397,7 @@ export default function PremiumSideMenu({ open, onClose, onNavigate, showDeliver
         ...(isFlexaTvEnabled()
           ? [{ icon: Tv, label: "Flexa TV", href: "/tv", testId: "drawer-flexa-tv" } as NavItem]
           : []),
-        { icon: Music2, label: "Flexa Music", href: "/music", testId: "drawer-flexa-music" },
+        ...(showMusic ? [{ icon: Music2, label: "Flexa Music", href: "/music", testId: "drawer-flexa-music" } as const] : []),
         ...(user ? [
           { icon: Zap, label: t("nav.myBoosts"), href: "/booster", testId: "drawer-my-boosts" } as NavItem,
           { icon: Coins, label: t("nav.commissionPromo"), href: "/referral", testId: "drawer-commission-promo" } as NavItem,

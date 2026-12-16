@@ -108,3 +108,48 @@ test("support and offer notifications open the correct native screens", () => {
   assert.equal(bell.notificationNativeHref({ type: "offer_counter", listingId: 7 }), "/offers");
   assert.equal(bell.notificationNativeHref({ type: "like", listingId: 7 }), "/listing/7");
 });
+
+test("Music shutdown unloads the sound, clears remote controls and prevents restart", async () => {
+  let enabled = false;
+  const events = [];
+  const record = name => () => { events.push(name); };
+  const instance = {
+    setOnPlaybackStatusUpdate() {}, stopAsync: record("stop"), unloadAsync: record("unload"),
+    setIsLoopingAsync() {}, playAsync: record("play"),
+  };
+  const player = adapter("lib/musicPlayer.ts", {
+    "./musicFeature": { musicEnabled: () => enabled },
+    "./musicApi": { absoluteMusicUrl: value => value, fetchMusicStreamUrl: async () => "/api/music/stream/test" },
+    "./musicAdBreak": { resetAdCounter() {} },
+    "@react-native-async-storage/async-storage": { default: { removeItem: record("clear"), setItem() {} } },
+    "react-native": { AppState: { addEventListener: () => ({ remove: record("unsubscribe") }) } },
+    "expo-av": {
+      Audio: { setAudioModeAsync: record("focus"), Sound: { createAsync: async () => {
+        events.push("create");
+        return { sound: instance };
+      } } },
+      InterruptionModeIOS: {}, InterruptionModeAndroid: {},
+    },
+    "flexa-music-now-playing": {
+      clearNowPlaying: record("clearRemote"), subscribeRemoteCommands: () => record("detach"),
+      updateNowPlaying() {}, updatePlaybackState() {},
+    },
+  });
+  const tracks = [{ id: 1, title: "Test", audio_url: "/api/music/stream/test" }];
+  await player.setQueue(tracks);
+  assert.deepEqual(events, []);
+  enabled = true;
+  await player.setQueue(tracks);
+  assert.equal(player.getPlayerState().isPlaying, true);
+  enabled = false;
+  await player.shutdownMusic();
+  await player.play();
+  await player.resumeAfterInterruption("voice");
+  assert.deepEqual(player.getPlayerState().queue, []);
+  assert.equal(player.getPlayerState().isPlaying, false);
+  for (const event of ["stop", "unload", "detach", "clearRemote", "unsubscribe", "clear"]) {
+    assert.ok(events.includes(event), event);
+  }
+  assert.equal(events.filter(e => e === "create").length, 1);
+  assert.ok(!events.includes("play"));
+});

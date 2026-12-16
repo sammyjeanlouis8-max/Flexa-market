@@ -1,3 +1,4 @@
+import { useMusicEnabled } from "@/lib/musicFeature";
 import { ReactNode, Suspense, lazy, useState, useEffect, useRef, useCallback, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
 import { useBroadcast } from "@/contexts/broadcast";
@@ -587,6 +588,7 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
   }, [location, bs.state, bs.filmPlayer, navigate]);
   const pageTitle = getPageTitle(location, t);
 
+  const showMusic = useMusicEnabled();
   const profileHref = user ? "/settings" : "/auth/login";
 
   // 5 fixed bottom tabs — Menu opens from top-left hamburger only (not bottom).
@@ -595,7 +597,7 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
     { href: "/",         icon: Home,           label: t("nav.home"),       key: "home" },
     { href: "/search",   icon: LayoutGrid,     label: t("nav.categories", { defaultValue: "Categories" }), key: "categories" },
     { href: "/messages", icon: MessageCircle,  label: t("nav.messages"),   key: "messages", badge: unread },
-    { href: "/music",    icon: Music2,         label: t("nav.music", { defaultValue: "Music" }), key: "music" },
+    ...(showMusic ? [{ href: "/music",    icon: Music2,         label: t("nav.music", { defaultValue: "Music" }), key: "music" } as const] : []),
     { href: profileHref, icon: User,           label: t("nav.account", { defaultValue: "Account" }), key: "account" },
   ] as const;
 
@@ -724,7 +726,7 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
       heading: t("nav.flexaServicesSection", { defaultValue: "Flexa Services" }),
       items: [
         ...(isFlexaTvEnabled() ? [{ href: "/tv", icon: Tv, label: "Flexa TV", key: "flexa-tv" }] : []),
-        { href: "/music", icon: Music2, label: "Flexa Music", key: "flexa-music" },
+        ...(showMusic ? [{ href: "/music", icon: Music2, label: "Flexa Music", key: "flexa-music" } as const] : []),
         ...(user ? [
           { href: "/booster", icon: Zap, label: t("nav.myBoosts"), key: "my-boosts" },
           { href: "/referral", icon: Coins, label: t("nav.commissionPromo"), key: "commission-promo" },
@@ -1258,7 +1260,7 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
       >
         {/* Content row is a fixed ~56px strip. Safe-area padding is applied
             once on .mobile-bottom-nav (CSS) — never also in height here. */}
-        <div className="mobile-bottom-nav-row w-full grid grid-cols-5">
+        <div className={`mobile-bottom-nav-row w-full grid ${showMusic ? "grid-cols-5" : "grid-cols-4"}`}>
           {tabs.map((tab) => {
             if ("isMore" in tab && tab.isMore) {
               return (

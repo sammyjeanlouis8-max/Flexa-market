@@ -1,3 +1,4 @@
+import { musicEnabled } from "./musicFeature";
 /**
  * Open Flexa Market native app from mobile web (music share landings, etc.).
  * Custom scheme is already registered in Expo (`scheme: flexamarket`).
@@ -60,7 +61,7 @@ export function openMusicInNativeApp(
   trackId: string | number,
   opts: OpenMusicNativeOptions = {},
 ): () => void {
-  if (typeof window === "undefined") return () => {};
+  if (!musicEnabled() || typeof window === "undefined") return () => {};
 
   const platform = detectMobilePlatform();
   const storeFallback = opts.storeFallback !== false;

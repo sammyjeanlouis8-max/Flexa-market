@@ -1,3 +1,4 @@
+import { useMusicEnabled } from "@/lib/musicFeature";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { usePathname, useRouter } from "expo-router";
@@ -113,6 +114,7 @@ function goPath(router: ReturnType<typeof useRouter>, href: string) {
 }
 
 export function AppDrawer() {
+  const showMusic = useMusicEnabled();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const pathname = usePathname();
@@ -310,7 +312,7 @@ export function AppDrawer() {
         ...(isFlexaTvEnabled()
           ? ([{ icon: "tv", label: "Flexa TV", href: "/tv", testID: "drawer-flexa-tv" }] as DrawerItem[])
           : []),
-        { icon: "music", label: "Flexa Music", href: "/music", testID: "drawer-flexa-music" },
+        ...(showMusic ? [{ icon: "music", label: "Flexa Music", href: "/music", testID: "drawer-flexa-music" } as const] : []),
         ...(user
           ? ([
               { icon: "zap", label: "My Active Boosts", href: "/my-boosts", testID: "drawer-my-boosts" },
@@ -375,7 +377,7 @@ export function AppDrawer() {
     }
 
     return out;
-  }, [user, country, lang, deliveryCountry, driverStatus]);
+  }, [showMusic, user, country, lang, deliveryCountry, driverStatus]);
 
   const normalizedRole = String(user?.role ?? "")
     .trim()

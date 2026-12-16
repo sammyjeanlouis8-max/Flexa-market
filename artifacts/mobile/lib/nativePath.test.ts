@@ -24,3 +24,7 @@ assert.equal(mapWebPathToNative("https://example.com/x"), null);
 assert.equal(mapWebPathToNative("/search?category=auto-parts"), "/search?category=auto-parts");
 
 console.log("nativePath.test.ts OK");
+
+for (const path of ["/music", "/music/upload", "/music/play/1", "https://flexamarket.com/music/earnings"]) {
+  assert.equal(mapWebPathToNative(path), "/");
+}

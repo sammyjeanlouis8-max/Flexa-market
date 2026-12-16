@@ -1,3 +1,6 @@
+import { musicEnabled } from "@/lib/musicFeature";
+import * as engine from "@/lib/musicStore";
+import { registerMusicFocus } from "@/lib/musicFocus";
 /**
  * Global Flexa Music chrome — MINI / FLOATING / EDGE_HIDDEN / opens FULL on /music.
  * Single musicStore engine — never a second <audio>.
@@ -77,6 +80,13 @@ function saveEdge(x: number, y: number, side: "left" | "right") {
 }
 
 export default function GlobalMusicPlayer() {
+  useEffect(() => {
+    registerMusicFocus(engine);
+    return () => {
+      registerMusicFocus(undefined);
+      if (!musicEnabled()) engine.shutdownMusic();
+    };
+  }, []);
   const [location, navigate] = useLocation();
   const { t } = useTranslation();
   const [, tick] = useState(0);

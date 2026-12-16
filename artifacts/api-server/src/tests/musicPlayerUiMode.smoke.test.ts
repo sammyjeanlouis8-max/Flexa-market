@@ -38,15 +38,15 @@ describe("Flexa Music 4-state player contracts", () => {
     expect(vinyl).toMatch(/useNativeDriver:\s*true/);
   });
 
-  it("full player matches emerald reference controls and minimize without stopping", () => {
+  it("full player matches charcoal and orange controls and minimize without stopping", () => {
     const full = readFileSync(join(root, "mobile/app/music/now-playing.tsx"), "utf8");
-    expect(full).toMatch(/#0A1F16|#0B3022/);
-    expect(full).toMatch(/musicTheme\.emerald/);
+    expect(full).toMatch(/#0B0B0F/);
+    expect(full).toMatch(/musicTheme\.orange/);
     expect(full).toMatch(/music_lyrics|Lyrics/);
     expect(full).toMatch(/music_queue|music_upNext|Queue|Up next/);
     expect(full).toMatch(/setMusicUiMode\("mini"\)/);
-    expect(full).toMatch(/Flexa Music/);
-    expect(full).toMatch(/VinylDisc|music-full-vinyl/);
+    expect(full).toMatch(/Flexa .*Music/);
+    expect(full).toMatch(/source=\{\{ uri: cover \}\}/);
   });
 
   it("web store + GlobalMusicPlayer share four UI modes on one gAudio engine", () => {
@@ -63,8 +63,8 @@ describe("Flexa Music 4-state player contracts", () => {
     expect(gmp).toMatch(/edge_hidden/);
     expect(gmp).not.toMatch(/new Audio\(/);
     expect(flexa).toMatch(/data-testid="music-full-player"/);
-    expect(flexa).toMatch(/#0B3022/);
-    expect(flexa).toMatch(/#159A68/);
+    expect(flexa).toMatch(/#0B0B0F/);
+    expect(flexa).toMatch(/#FF7900/);
   });
 
   it("enables iOS UIBackgroundModes audio (MediaSession FGS is a native rebuild)", () => {

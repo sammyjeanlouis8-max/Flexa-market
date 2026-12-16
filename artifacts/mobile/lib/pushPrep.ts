@@ -1,3 +1,4 @@
+import { musicEnabled } from "./musicFeature";
 /**
  * Firebase / Expo push preparation for native Expo Router (Phase 3A).
  *
@@ -83,12 +84,13 @@ export async function registerExpoPushToken(
 
   try {
     Notifications.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowBanner: true,
-        shouldShowList: true,
-        shouldPlaySound: true,
-        shouldSetBadge: true,
-      }),
+      handleNotification: async ({ request: { content } }) => {
+        const data = content.data;
+        const show = musicEnabled() || !/Flexa Music|\/music\b|^music/im.test(
+          [data?.type, data?.screen, data?.url, data?.route, data?.deepLink, content.title, content.body].join("\n"),
+        );
+        return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: show };
+      },
     });
     await ensureAndroidChannels();
 

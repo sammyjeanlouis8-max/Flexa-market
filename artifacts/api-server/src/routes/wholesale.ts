@@ -1108,8 +1108,11 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
     if (statusFilter && ["active", "draft", "archived"].includes(statusFilter)) {
       conds.push(eq(wholesaleProductsTable.status, statusFilter));
     }
-    if (country) {
-      conds.push(sql`lower(${wholesaleProductsTable.country}) = lower(${country})`);
+    // Owner inventory is multi-country by default. Only apply country when the
+    // client explicitly asked via ?country= (not the resolved shopping default alone).
+    const explicitCountry = String(req.query.country ?? "").trim();
+    if (explicitCountry) {
+      conds.push(sql`lower(${wholesaleProductsTable.country}) = lower(${explicitCountry})`);
     }
   } else {
     const approvedPublic = and(
@@ -1305,9 +1308,12 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
   const visibleRows = mine
     ? rows
     : rows.filter((r) => {
-        if (!adminCatalog && !isWholesaleConfigComplete(r.product)) return false;
+        const rowOwner = userId != null && Number(r.product.sellerId) === Number(userId);
+        // Owners always see their own incomplete / under-review rows in public catalog.
+        if (!adminCatalog && !rowOwner && !isWholesaleConfigComplete(r.product)) return false;
         if (
           !adminCatalog &&
+          !rowOwner &&
           isWholesaleQaListing({
             title: r.product.title,
             description: r.product.description,
@@ -3087,11 +3093,12 @@ router.get("/wholesale/stores/:sellerId", requireWholesaleAccess, async (req, re
     eq(wholesaleProductsTable.sellerId, sellerId),
     eq(wholesaleProductsTable.status, "active"),
   ];
-  const buyerJoinRequired = !isAdmin;
+  // Owner/admin: no buyer warehouse/country gate — show all active listings across countries.
+  const buyerJoinRequired = !isAdmin && !isStoreOwner;
   if (!isAdmin && !isStoreOwner) {
     productConds.push(eq((wholesaleProductsTable as any).reviewStatus, "approved"));
   }
-  if (!isAdmin) {
+  if (!isAdmin && !isStoreOwner) {
     if (!buyerCountry) {
       res.status(400).json({ error: "Your account country is required" });
       return;
@@ -3161,12 +3168,12 @@ router.get("/wholesale/stores/:sellerId", requireWholesaleAccess, async (req, re
     eq(wholesaleWarehousesTable.isActive, true),
   ];
   if (isStoreOwner || isAdmin) {
-    // Owner/admin may see pending depots on their own store.
+    // Owner/admin may see pending depots on their own store (all countries).
   } else {
     warehouseConds.push(eq(wholesaleWarehousesTable.verificationStatus, "verified"));
-  }
-  if (!isAdmin && buyerCountry) {
-    warehouseConds.push(sql`lower(${wholesaleWarehousesTable.country}) = lower(${buyerCountry})`);
+    if (buyerCountry) {
+      warehouseConds.push(sql`lower(${wholesaleWarehousesTable.country}) = lower(${buyerCountry})`);
+    }
   }
 
   const warehouseRows = await db

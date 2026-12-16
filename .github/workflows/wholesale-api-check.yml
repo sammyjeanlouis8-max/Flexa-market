@@ -41,7 +41,7 @@ jobs:
           node --test \
             artifacts/api-server/src/lib/wholesaleB2bQuotationPayment.test.cjs \
             artifacts/api-server/src/lib/wholesalePaymentRules.runtime.test.cjs \
-            artifacts/marketplace/src/lib/wholesaleB2bQuantities.test.js
+            artifacts/marketplace/src/lib/wholesaleOwnerEdit100.test.js
       - name: Wholesale TypeScript (api-server lib/routes only)
         run: |
           set +e
@@ -66,4 +66,5 @@ jobs:
             src/tests/wholesaleChatCard.test.ts \
             src/tests/wholesaleMenuSuperAdmin.test.ts \
             src/tests/wholesalePaginationCountry.test.ts \
+            src/tests/wholesaleWebOwnerEdit100.test.ts \
             --passWithNoTests

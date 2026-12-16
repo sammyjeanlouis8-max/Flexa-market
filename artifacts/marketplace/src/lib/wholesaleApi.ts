@@ -107,7 +107,8 @@ export async function fetchWholesaleProducts(params?: {
 }): Promise<WholesaleProduct[]> {
   const qs = new URLSearchParams();
   if (params?.q) qs.set("q", params.q);
-  const country = params?.country || guestShoppingCountry();
+  // Owner "mine" lists are multi-country — never force shopping-country (same as warehouses).
+  const country = params?.country || (params?.mine ? "" : guestShoppingCountry());
   if (country) qs.set("country", country);
   if (params?.category) qs.set("category", params.category);
   if (params?.warehouseId != null) qs.set("warehouseId", String(params.warehouseId));
@@ -233,7 +234,11 @@ export async function patchWholesaleInquiry(
   return data.inquiry;
 }
 
-export async function fetchWholesaleStore(sellerId: number, offset = 0, country = guestShoppingCountry()): Promise<{
+export async function fetchWholesaleStore(
+  sellerId: number,
+  offset = 0,
+  country?: string | null,
+): Promise<{
   seller: { id: number; name: string; avatar: string | null; country: string | null };
   profile: { businessName?: string | null; bio?: string | null; settings?: {
     logoUrl?: string | null; coverUrl?: string | null;
@@ -243,7 +248,14 @@ export async function fetchWholesaleStore(sellerId: number, offset = 0, country 
   products: WholesaleProduct[];
 }> {
   const query = new URLSearchParams({ offset: String(offset), limit: "20" });
-  if (country) query.set("country", country);
+  // Pass null/"" to skip country (owner store). Undefined → guest shopping country for buyers.
+  const resolvedCountry =
+    country === null || country === ""
+      ? ""
+      : country != null
+        ? country
+        : guestShoppingCountry();
+  if (resolvedCountry) query.set("country", resolvedCountry);
   const res = await fetch(`/api/wholesale/stores/${sellerId}?${query}`, { headers: authHeaders() });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "Store not found");

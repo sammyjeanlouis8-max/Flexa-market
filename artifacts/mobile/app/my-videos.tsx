@@ -142,7 +142,18 @@ export default function MyVideosScreen() {
     ];
     if (tab === "expired" || item.canRenew) {
       actions.unshift({
-        label: t("promoCampaign"),
+        label: t("pvRenewBoost") || "Renew Boost",
+        onPress: () =>
+          router.push({
+            pathname: "/boost-renew",
+            params: {
+              boostId: String(item.boostId),
+              listingId: String(item.listingId),
+            },
+          } as any),
+      });
+      actions.splice(1, 0, {
+        label: t("promoCampaign") || "View campaign",
         onPress: () =>
           router.push({
             pathname: "/boost-analytics",
@@ -334,6 +345,22 @@ export default function MyVideosScreen() {
             </View>
             {showRenew ? (
               <View style={styles.actionRow}>
+                <Pressable
+                  style={styles.renewBtn}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/boost-renew",
+                      params: {
+                        boostId: String(item.boostId),
+                        listingId: String(item.listingId),
+                      },
+                    } as any)
+                  }
+                  testID={`renew-boost-campaign-${item.boostId}`}
+                >
+                  <Feather name="refresh-cw" size={14} color="#fff" />
+                  <Text style={styles.renewText}>{t("pvRenewBoost") || "Renew Boost"}</Text>
+                </Pressable>
                 <Pressable
                   style={styles.viewBtn}
                   onPress={() =>

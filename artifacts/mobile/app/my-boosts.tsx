@@ -335,37 +335,54 @@ export default function MyBoostsScreen() {
             <Feather name="bar-chart-2" size={15} color={FOREST} />
             <Text style={styles.cardActionText}>{tx("boost_statistics", "Statistiques")}</Text>
           </Pressable>
-          <Pressable
-            style={styles.cardAction}
-            onPress={() => {
-              if (item.isExpired) {
-                router.push({ pathname: "/boost-analytics", params: { boostId: String(item.boostId), listingId: String(item.listingId) } } as any);
-                return;
+          {item.isExpired ? (
+            <Pressable
+              style={[styles.cardAction, styles.renewAction]}
+              onPress={() =>
+                router.push({
+                  pathname: "/boost-renew",
+                  params: {
+                    boostId: String(item.boostId),
+                    listingId: String(item.listingId),
+                  },
+                } as any)
               }
-              Alert.alert(
-                tx("boost_manage", "Gérer"),
-                item.title,
-                [
-                  { text: t("common_cancel") || "Fermer", style: "cancel" },
-                  {
-                    text: tx("boost_viewListing", "Voir l’annonce"),
-                    onPress: () => router.push(`/listing/${item.listingId}` as any),
-                  },
-                  {
-                    text: tx("boost_cancelConfirm", "Annuler la campagne"),
-                    style: "destructive",
-                    onPress: () => onCancel(item),
-                  },
-                ],
-              );
-            }}
-            testID={`flexa-boost-manage-${item.boostId}`}
-          >
-            <Feather name="sliders" size={15} color={INK} />
-            <Text style={[styles.cardActionText, { color: INK }]}>
-              {tx("boost_manage", "Gérer")}
-            </Text>
-          </Pressable>
+              testID={`flexa-boost-renew-${item.boostId}`}
+            >
+              <Feather name="refresh-cw" size={15} color="#fff" />
+              <Text style={[styles.cardActionText, { color: "#fff" }]}>
+                {tx("pvRenewBoost", "Renouveler")}
+              </Text>
+            </Pressable>
+          ) : (
+            <Pressable
+              style={styles.cardAction}
+              onPress={() => {
+                Alert.alert(
+                  tx("boost_manage", "Gérer"),
+                  item.title,
+                  [
+                    { text: t("common_cancel") || "Fermer", style: "cancel" },
+                    {
+                      text: tx("boost_viewListing", "Voir l’annonce"),
+                      onPress: () => router.push(`/listing/${item.listingId}` as any),
+                    },
+                    {
+                      text: tx("boost_cancelConfirm", "Annuler la campagne"),
+                      style: "destructive",
+                      onPress: () => onCancel(item),
+                    },
+                  ],
+                );
+              }}
+              testID={`flexa-boost-manage-${item.boostId}`}
+            >
+              <Feather name="sliders" size={15} color={INK} />
+              <Text style={[styles.cardActionText, { color: INK }]}>
+                {tx("boost_manage", "Gérer")}
+              </Text>
+            </Pressable>
+          )}
         </View>
       </View>
     );
@@ -555,6 +572,11 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 12,
     minHeight: 44,
+  },
+  renewAction: {
+    backgroundColor: ORANGE,
+    borderRadius: 12,
+    marginVertical: 4,
   },
   cardActionText: { fontWeight: "800", color: FOREST, fontSize: 13 },
   emptyCard: {

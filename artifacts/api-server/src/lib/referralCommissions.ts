@@ -193,7 +193,7 @@ export function effectiveCommissionStatus(
   const s = String(row.status || "pending");
   if (s === "withdrawn") return "paid";
   if (s === "reversed" || s === "paid" || s === "processing" || s === "failed" || s === "available") {
-    return s === "withdrawn" ? "paid" : s;
+    return s;
   }
   if (s === "pending") {
     if (row.availableAt) {

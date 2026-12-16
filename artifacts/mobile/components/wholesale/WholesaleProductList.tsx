@@ -83,6 +83,7 @@ export function WholesaleProductList({
           <WholesaleProductCard
             key={p.id}
             product={p}
+            favoritedInitially={p.favorited}
             width={cardWidth}
             layout={layout === "store" ? "store" : undefined}
             isStoreOwner={isStoreOwner}

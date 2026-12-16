@@ -9,7 +9,9 @@ import { join } from "node:path";
 process.env.DATABASE_URL ??= "postgres://localhost:5432/flexa_test";
 process.env.SESSION_SECRET ??= "test-only-session-secret-for-wholesale-seller";
 
-vi.mock("../middlewares/auth", () => ({
+vi.mock("../middlewares/auth", async (original) => ({
+  ...await original<typeof import("../middlewares/auth")>(),
+  optionalAuth: (req: Request, _res: Response, next: NextFunction) => { req.userId = Number(req.headers["x-test-user"]); next(); },
   getRole: (user: { role?: string | null } | null | undefined) => user?.role ?? "user",
   requireAuth: (req: Request, _res: Response, next: NextFunction) => {
     const id = Number(req.headers["x-test-user"] ?? 0);
@@ -189,7 +191,7 @@ describe("wholesale seller settings isolation", () => {
       });
       expect(putA.status).toBe(200);
       expect(await putA.json()).toEqual({
-        settings: { company: "Caribbean Bulk Co", chatAuto: true, showStock: false },
+        settings: { logoUrl: null, coverUrl: null, company: "Caribbean Bulk Co", chatAuto: true, showStock: false },
       });
 
       const putB = await fetch(`${baseUrl}/api/wholesale/seller/settings`, {
@@ -209,10 +211,10 @@ describe("wholesale seller settings isolation", () => {
         headers: { "x-test-user": String(sellerB) },
       });
       expect(await getA.json()).toEqual({
-        settings: { company: "Caribbean Bulk Co", chatAuto: true, showStock: false, sellerId: sellerA },
+        settings: { logoUrl: null, coverUrl: null, company: "Caribbean Bulk Co", chatAuto: true, showStock: false, sellerId: sellerA },
       });
       expect(await getB.json()).toEqual({
-        settings: { company: "Nord Supply", chatAuto: false, showStock: true, sellerId: sellerB },
+        settings: { logoUrl: null, coverUrl: null, company: "Nord Supply", chatAuto: false, showStock: true, sellerId: sellerB },
       });
     });
   });
@@ -230,9 +232,9 @@ describe("wholesale free plans + search empty UX (source)", () => {
 
     expect(locales).toMatch(/Flexa Wholesale is currently free/);
     expect(locales).toMatch(/Flexa Wholesale gratis pou kounye a/);
-    expect(plansWeb).toMatch(/wholesale\.plansSubtitle/);
+    expect(plansWeb).toMatch(/wholesale\.plansFreeLaunch/);
     expect(plansWeb).not.toMatch(/WHOLESALE_PLANS|\$29|Choose/);
-    expect(plansMobile).toMatch(/wholesale_plansSubtitle/);
+    expect(plansMobile).toMatch(/id: "free".*selectable: true/);
     expect(onboarding).not.toMatch(/wholesale\/seller\/plans|stepPlan/);
     expect(demo).not.toMatch(/WHOLESALE_PLANS/);
   });

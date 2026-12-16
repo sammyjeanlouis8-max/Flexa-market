@@ -2853,7 +2853,7 @@ router.post("/autoparts/orders", requireAutopartsAuthAccess, requireNotRestricte
 router.post("/autoparts/orders/:id/pay", requireAutopartsAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const loaded = await loadAutopartsOrderForActor(id, req.userId!, req.user);
-  if ("error" in loaded) {
+  if (loaded.status !== undefined && "error" in loaded) {
     res.status(loaded.status).json({ error: loaded.error });
     return;
   }
@@ -2898,7 +2898,7 @@ router.post("/autoparts/orders/:id/pay", requireAutopartsAuthAccess, requireNotR
 router.post("/autoparts/orders/:id/verify-payment", requireAutopartsAuthAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const loaded = await loadAutopartsOrderForActor(id, req.userId!, req.user);
-  if ("error" in loaded) {
+  if (loaded.status !== undefined && "error" in loaded) {
     res.status(loaded.status).json({ error: loaded.error });
     return;
   }
@@ -2941,7 +2941,7 @@ router.get("/autoparts/orders/store", requireAutopartsAuthAccess, async (req, re
 router.get("/autoparts/orders/:id", requireAutopartsAuthAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const loaded = await loadAutopartsOrderForActor(id, req.userId!, req.user);
-  if ("error" in loaded) {
+  if (loaded.status !== undefined && "error" in loaded) {
     res.status(loaded.status).json({ error: loaded.error });
     return;
   }

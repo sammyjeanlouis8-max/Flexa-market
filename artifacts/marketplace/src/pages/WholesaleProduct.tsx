@@ -390,7 +390,7 @@ export default function WholesaleProductPage() {
                 {t("wholesale.quoteTotal", { defaultValue: "Estimated total" })}: {formatMoney(total, product.currency)}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Request a formal quotation or message the supplier. Checkout starts only after quote acceptance.
+                {t("wholesale.quoteHelp")}
               </p>
             </div>
 
@@ -463,7 +463,7 @@ export default function WholesaleProductPage() {
                     className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#005C40] px-4 text-sm font-bold text-white hover:bg-[#004832] disabled:opacity-50 sm:w-fit"
                     data-testid="wholesale-request-quote"
                   >
-                    Request Quote
+                    {t("wholesale.askForQuote")}
                   </button>
                   <button
                     type="button"
@@ -488,7 +488,7 @@ export default function WholesaleProductPage() {
                     }}
                     className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-border px-4 text-sm font-bold sm:w-fit"
                   >
-                    Add to compare
+                    {t("wholesale.wholesale_compare")}
                   </button>
                   <button
                     type="button"
@@ -500,7 +500,7 @@ export default function WholesaleProductPage() {
                     <MessageCircle className="h-4 w-4" />
                     {chatting
                       ? t("common.loading", { defaultValue: "Loading…" })
-                      : "Message Supplier"}
+                      : t("wholesale.messageSupplier")}
                   </button>
                 </>
               )}

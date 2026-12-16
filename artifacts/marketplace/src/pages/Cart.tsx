@@ -605,7 +605,7 @@ export default function Cart() {
   };
   const handleClearAll = () => { clearCart(); setSelected(new Set()); setShowClearConfirm(false); };
 
-  const currencyTotals = useMemo(() => cartTotalsByCurrency(selectedItems), [selectedItems]);
+  const currencyTotals = useMemo(() => cartTotalsByCurrency(selectedItems.map(item => ({ ...item, quantity: item.quantity ?? 1 }))), [selectedItems]);
   const subtotal = useMemo(() => selectedItems.reduce((s, i) => s + i.price * (i.quantity ?? 1), 0), [selectedItems]);
   const total = subtotal;
   const deliveryTotal = deliveryFees.filter(d => !d.loading).reduce((s, d) => s + d.feeUsd, 0);

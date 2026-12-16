@@ -240,6 +240,7 @@ export async function fetchWholesaleStore(
   country?: string | null,
 ): Promise<{
   seller: { id: number; name: string; avatar: string | null; country: string | null };
+  ratings?: { stars: number; count: number }[];
   profile: { businessName?: string | null; bio?: string | null; settings?: {
     logoUrl?: string | null; coverUrl?: string | null;
   } } | null;
@@ -261,6 +262,7 @@ export async function fetchWholesaleStore(
   if (!res.ok) throw new Error(data.error || "Store not found");
   return {
     seller: data.seller,
+    ratings: data.ratings,
     pagination: data.pagination,
     profile: data.profile ?? null,
     warehouses: data.warehouses ?? [],
@@ -765,7 +767,12 @@ export type WholesaleDiscussion = {
 export type DiscussionAction =
   | { action: "like" | "unlike" }
   | { action: "comment"; body: string }
-  | { action: "delete"; commentId: number };
+  | { action: "delete" | "report"; commentId: number };
+
+export async function blockWholesaleAuthor(id: number) {
+  const response = await fetch(`/api/users/${id}/block`, { method: "POST", headers: authHeaders() });
+  if (!response.ok) throw new Error(String(response.status));
+}
 
 export async function wholesaleDiscussion(
   id: number, country: string, offset = 0, action?: DiscussionAction,

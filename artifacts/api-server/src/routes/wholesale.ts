@@ -19,6 +19,7 @@ import {
   wholesaleQuotationsTable,
   wholesaleOrdersTable,
   wholesaleDisputesTable,
+  wholesaleReviewsTable,
   wholesaleReportsTable,
 } from "@workspace/db";
 import { getRole, requireAuth, optionalAuth, requireNotRestricted } from "../middlewares/auth";
@@ -1351,6 +1352,14 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
   });
 });
 
+async function favoriteIdsForViewer(viewer: number | undefined, ids: number[]) {
+  if (!viewer || !ids.length) return new Set<number>();
+  const favorites = await db.select({ id: wholesaleFavoritesTable.productId })
+    .from(wholesaleFavoritesTable)
+    .where(and(eq(wholesaleFavoritesTable.userId, viewer), inArray(wholesaleFavoritesTable.productId, ids)));
+  return new Set(favorites.map(row => row.id));
+}
+
 router.get("/wholesale/products/:id", requireWholesaleAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   if (!Number.isFinite(id) || id <= 0) {
@@ -1441,14 +1450,15 @@ router.get("/wholesale/products/:id", requireWholesaleAccess, async (req, res): 
   const hideStock =
     !isOwner && !isAdmin && showStockBySeller.get(row.product.sellerId) === false;
 
+  const favorites = await favoriteIdsForViewer(req.userId, [id]);
   res.json({
-    product: shapeProduct(
+    product: { favorited: favorites.has(id), ...shapeProduct(
       row.product,
       row.sellerId ? { id: row.sellerId, name: row.sellerName ?? "", avatar: row.sellerAvatar } : null,
       tiers,
       row.warehouse,
       { hideStock },
-    ),
+    ) },
   });
 });
 
@@ -2392,7 +2402,7 @@ router.post(
           userId,
           body,
         });
-      } else if (action === "delete") {
+      } else if (action === "delete" || action === "report") {
         const commentId = Number(req.body?.commentId);
         if (!Number.isFinite(commentId) || commentId <= 0) {
           res.status(400).json({ error: "Invalid comment id" });
@@ -2412,11 +2422,28 @@ router.post(
           res.status(404).json({ error: "Comment not found" });
           return;
         }
-        if (row.userId !== userId && !isAdmin) {
+        if (action === "report") {
+          if (row.userId === userId) {
+            res.status(400).json({ error: "Cannot report your own comment" });
+            return;
+          }
+          const reason = `comment:${row.id}`;
+          const [existing] = await db.select({ id: wholesaleReportsTable.id })
+            .from(wholesaleReportsTable)
+            .where(and(eq(wholesaleReportsTable.reporterId, userId),
+              eq(wholesaleReportsTable.productId, productId),
+              eq(wholesaleReportsTable.reason, reason))).limit(1);
+          if (!existing) {
+            await db.insert(wholesaleReportsTable).values({
+              reporterId: userId, productId, reason,
+              details: `Comment #${row.id} by user #${row.userId}: ${row.body}`,
+            });
+          }
+        } else if (row.userId !== userId && !isAdmin) {
           res.status(403).json({ error: "Not allowed to delete this comment" });
           return;
         }
-        await db
+        if (action === "delete") await db
           .delete(wholesaleProductCommentsTable)
           .where(eq(wholesaleProductCommentsTable.id, commentId));
       }
@@ -3192,12 +3219,25 @@ router.get("/wholesale/stores/:sellerId", requireWholesaleAccess, async (req, re
     country: seller.country,
   };
 
+  // Share published ratings only. Buyer identity, order data and private replies stay out of the store.
+  const ratings = offset === 0 ? await db
+    .select({ stars: wholesaleReviewsTable.overallRating, count: sql<number>`count(*)::int` })
+    .from(wholesaleReviewsTable)
+    .where(and(eq(wholesaleReviewsTable.sellerId, sellerId),
+      eq(wholesaleReviewsTable.status, "published"),
+      sql`${wholesaleReviewsTable.overallRating} between 1 and 5`))
+    .groupBy(wholesaleReviewsTable.overallRating)
+    .orderBy(desc(wholesaleReviewsTable.overallRating)) : undefined;
+
+  const favorites = await favoriteIdsForViewer(req.userId, productIds);
   res.json({
+    ratings,
     seller: sellerCard,
     profile: profileRow,
     warehouses: warehouseRows.map((w) => shapeWarehouse(w, sellerCard.name)),
-    products: productRows.map((r) =>
-      shapeProduct(
+    products: productRows.map((r) => ({
+      favorited: favorites.has(r.product.id),
+      ...shapeProduct(
         r.product,
         r.sellerUserId
           ? { id: r.sellerUserId, name: r.sellerName ?? "", avatar: r.sellerAvatar }
@@ -3206,7 +3246,7 @@ router.get("/wholesale/stores/:sellerId", requireWholesaleAccess, async (req, re
         r.warehouse,
         { hideStock: hideStockDefault },
       ),
-    ),
+    })),
     pagination: { limit, offset, total, hasMore: offset + productRows.length < total },
   });
 });

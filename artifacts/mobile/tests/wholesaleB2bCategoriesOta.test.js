@@ -45,9 +45,9 @@ test("packaging includes bulk + classic wholesale units", () => {
   assert.match(pack, /WHOLESALE_PACKAGING_TYPES = \[[\s\S]*"bulk"/);
 });
 
-test("PDP stays chat-only", () => {
+test("PDP offers chat and quotes without direct checkout", () => {
   const pdp = read("app/wholesale/products/[id].tsx");
-  assert.match(pdp, /Chat with seller/);
-  assert.match(pdp, /No online checkout/);
+  assert.match(pdp, /wholesale-chat-seller/);
+  assert.match(pdp, /Stripe card only after acceptance/);
   assert.doesNotMatch(pdp, /Buy now|Add to cart|pdp-buy-now|pdp-add-to-cart/);
 });

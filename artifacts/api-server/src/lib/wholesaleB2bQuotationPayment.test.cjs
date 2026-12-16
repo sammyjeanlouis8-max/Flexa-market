@@ -132,15 +132,15 @@ test("web + native PDP expose Request Quote and Message Supplier", () => {
     path.join(root, "../marketplace/src/pages/WholesaleProduct.tsx"),
     "utf8",
   );
-  assert.match(web, /Request Quote/);
-  assert.match(web, /Message Supplier/);
+  assert.match(web, /wholesale\.askForQuote/);
+  assert.match(web, /wholesale\.messageSupplier/);
   assert.match(web, /requestWholesaleQuote/);
   const native = fs.readFileSync(
     path.join(root, "../mobile/app/wholesale/products/[id].tsx"),
     "utf8",
   );
-  assert.match(native, /Request Quote/);
-  assert.match(native, /Message Supplier/);
+  assert.match(native, /wholesale_requestQuote/);
+  assert.match(native, /wholesale_messageSupplier/);
   assert.match(native, /Stripe card only/);
 });
 

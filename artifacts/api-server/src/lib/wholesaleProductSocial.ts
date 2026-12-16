@@ -21,11 +21,11 @@ export function isWholesaleCommentSpam(body: string): boolean {
   return SPAM_PATTERNS.some((re) => re.test(body));
 }
 
-export type WholesaleSocialAction = "like" | "unlike" | "comment" | "delete";
+export type WholesaleSocialAction = "like" | "unlike" | "comment" | "delete" | "report";
 
 export function parseWholesaleSocialAction(raw: unknown): WholesaleSocialAction | null {
   const action = String(raw ?? "").trim().toLowerCase();
-  if (action === "like" || action === "unlike" || action === "comment" || action === "delete") {
+  if (action === "like" || action === "unlike" || action === "comment" || action === "delete" || action === "report") {
     return action;
   }
   return null;

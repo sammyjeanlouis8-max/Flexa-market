@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useLocation, useRoute } from "wouter";
 import { useTranslation } from "react-i18next";
 import { FavoriteButton } from "@/components/wholesale/WholesaleProductActions";
@@ -50,6 +50,29 @@ export default function WholesaleStore() {
   const verified = warehouses.some(w => w.verificationStatus === "verified");
   const primaryWh = warehouses[0];
   const owner = ownerPreview;
+  const picker = useRef<HTMLDialogElement>(null);
+  async function contact(product: typeof products[number]) {
+    if (!product || chatting) return;
+    picker.current?.close();
+    setChatting(true);
+    setError(null);
+    try {
+      const conv = await startWholesaleChat({
+        sellerId,
+        productId: product.id,
+        productTitle: product.title,
+      });
+      setLocation(`/messages/${conv.id}`);
+    } catch (err: any) {
+      setError(
+        err?.message
+          || t("wholesale.chatFailed", { defaultValue: "Could not start chat" }),
+      );
+    } finally {
+      setChatting(false);
+    }
+  }
+
   const tabs = [
     ["products", t("wholesale.products")],
     ["about", t("wholesale.storeAbout")],
@@ -69,27 +92,7 @@ export default function WholesaleStore() {
             <button
               type="button"
               disabled={chatting}
-              onClick={async () => {
-                const product = products[0];
-                if (!product || chatting) return;
-                setChatting(true);
-                setError(null);
-                try {
-                  const conv = await startWholesaleChat({
-                    sellerId,
-                    productId: product.id,
-                    productTitle: product.title,
-                  });
-                  setLocation(`/messages/${conv.id}`);
-                } catch (err: any) {
-                  setError(
-                    err?.message
-                      || t("wholesale.chatFailed", { defaultValue: "Could not start chat" }),
-                  );
-                } finally {
-                  setChatting(false);
-                }
-              }}
+              onClick={() => user ? picker.current?.showModal() : setLocation("/auth/login")}
               className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[12px] font-bold text-white disabled:opacity-60"
               style={{ background: ALIBABA.orange }}
               data-testid="wholesale-store-chat"
@@ -100,6 +103,15 @@ export default function WholesaleStore() {
           ) : undefined
         }
       >
+        <dialog ref={picker} className="m-auto max-h-[80dvh] w-[min(90vw,420px)] rounded-2xl p-5 backdrop:bg-black/40" aria-labelledby="store-picker-title">
+          <h2 id="store-picker-title" className="mb-2 text-lg font-bold">{t("wholesale.chooseItem")}</h2>
+          {products.map(product => (
+            <button key={product.id} className="block w-full border-b py-3 text-left hover:bg-emerald-50"
+              onClick={() => void contact(product)}>{product.title} · {product.minOrderQty} {product.wholesaleUnitType}</button>
+          ))}
+          {store.hasNextPage && <button className="p-3" disabled={store.isFetching} onClick={() => void store.fetchNextPage()}>{t("wholesale.moreProducts")}</button>}
+          <button className="mt-3 block w-full rounded-full bg-[#005C40] p-3 text-white" onClick={() => picker.current?.close()}>{t("wholesale.closePicker")}</button>
+        </dialog>
         {error && !loading ? (
           <div className="mx-3 mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 lg:mx-0">
             {error}
@@ -177,8 +189,10 @@ export default function WholesaleStore() {
               )}
               {tab === "reviews" && (
                 <div className="mt-4 text-sm">
-                  {owner ? <Link className="font-semibold text-[#005C40] underline" href="/wholesale/seller/reviews">{t("wholesale.reviewsTitle")} →</Link>
-                    : t("wholesale.publicReviewsUnavailable")}
+                  {first.ratings?.length ? first.ratings.map(({ stars, count }) => (
+                    <p key={stars} className="py-1 font-semibold">{stars} / 5 ★ · {count}</p>
+                  )) : <p>{t(first.ratings ? "wholesale.noReviewsYet" : "wholesale.publicReviewsUnavailable")}</p>}
+                  {owner && <Link className="font-semibold text-[#005C40] underline" href="/wholesale/seller/reviews">{t("wholesale.reviewsTitle")} →</Link>}
                 </div>
               )}
               {tab === "warehouses" && !warehouses.length && <p className="mt-4">{t("wholesale.noDepots")}</p>}

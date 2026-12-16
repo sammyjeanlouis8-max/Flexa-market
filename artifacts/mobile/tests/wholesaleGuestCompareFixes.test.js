@@ -20,7 +20,7 @@ test("guest wholesale product, store, and warehouse requests carry a browse coun
 
   assert.match(product, /user\?\.country \|\| country/);
   assert.doesNotMatch(product, /if \(!token \|\| !Number\.isFinite\(productId\)\) return;/);
-  assert.match(store, /country: user\?\.country \|\| country/);
+  assert.match(store, /country: isOwner \? undefined : \(user\?\.country \|\| country/);
   assert.match(warehouse, /country: browseCountry/);
   assert.match(api, /wholesale\/warehouses\/\$\{id\}\$\{suffix\}/);
   assert.match(routes, /resolveBuyerCountry\(\{/);

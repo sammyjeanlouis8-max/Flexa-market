@@ -1061,52 +1061,73 @@ router.post("/wholesale/quotations/:id/payment-request", requireAuth, async (req
     listingCountry,
   });
 
-  const [order] = await db
-    .insert(wholesaleOrdersTable)
-    .values({
-      publicRef: "tmp",
-      quotationId: quote.id,
-      buyerId: quote.buyerId,
-      sellerId: quote.sellerId,
-      conversationId: quote.conversationId,
-      status: "awaiting_payment",
-      totalMinor: quote.totalMinor,
-      currency: quote.currency,
-    })
-    .returning();
-  const orderRef = makeWholesalePublicRef("WO", order.id);
-  await db.update(wholesaleOrdersTable).set({ publicRef: orderRef }).where(eq(wholesaleOrdersTable.id, order.id));
-  await db.insert(wholesaleOrderEventsTable).values({
-    orderId: order.id,
-    actorId: userId,
-    fromStatus: null,
-    toStatus: "awaiting_payment",
-    note: "Payment request created",
-  });
-
-  const idempotencyKey = `wpr-q${quote.id}-v${quote.version}`;
-  const [pr] = await db
-    .insert(wholesalePaymentRequestsTable)
-    .values({
-      publicRef: "tmp",
-      quotationId: quote.id,
+  // Serialize competing taps from desktop and mobile on the same accepted quotation.
+  const created = await db.transaction(async tx => {
+    const [locked] = await tx.select().from(wholesaleQuotationsTable)
+      .where(eq(wholesaleQuotationsTable.id, quote.id)).for("update").limit(1);
+    if (!locked || locked.status !== "accepted" || locked.version !== quote.version ||
+        locked.totalMinor !== quote.totalMinor || locked.currency !== quote.currency) return null;
+    const idempotencyKey = `wpr-q${quote.id}-v${quote.version}`;
+    const [existing] = await tx.select().from(wholesalePaymentRequestsTable)
+      .where(eq(wholesalePaymentRequestsTable.idempotencyKey, idempotencyKey)).limit(1);
+    if (existing) return { reused: true as const, pr: existing };
+    const [order] = await tx
+      .insert(wholesaleOrdersTable)
+      .values({
+        publicRef: `pending-order-${quote.id}`,
+        quotationId: quote.id,
+        buyerId: quote.buyerId,
+        sellerId: quote.sellerId,
+        conversationId: quote.conversationId,
+        status: "awaiting_payment",
+        totalMinor: quote.totalMinor,
+        currency: quote.currency,
+      })
+      .returning();
+    const orderRef = makeWholesalePublicRef("WO", order.id);
+    await tx.update(wholesaleOrdersTable).set({ publicRef: orderRef }).where(eq(wholesaleOrdersTable.id, order.id));
+    await tx.insert(wholesaleOrderEventsTable).values({
       orderId: order.id,
-      buyerId: quote.buyerId,
-      sellerId: quote.sellerId,
-      conversationId: quote.conversationId,
-      amountMinor: quote.totalMinor,
-      currency: quote.currency,
-      status: "pending",
-      allowedMethods: allowed.methods.join(","),
-      idempotencyKey,
-    })
-    .returning();
-  const publicRef = makeWholesalePublicRef("WPR", pr.id);
-  await db.update(wholesalePaymentRequestsTable).set({ publicRef }).where(eq(wholesalePaymentRequestsTable.id, pr.id));
-  await db
-    .update(wholesaleOrdersTable)
-    .set({ paymentRequestId: pr.id })
-    .where(eq(wholesaleOrdersTable.id, order.id));
+      actorId: userId,
+      fromStatus: null,
+      toStatus: "awaiting_payment",
+      note: "Payment request created",
+    });
+
+    const [pr] = await tx
+      .insert(wholesalePaymentRequestsTable)
+      .values({
+        publicRef: `pending-payment-${quote.id}`,
+        quotationId: quote.id,
+        orderId: order.id,
+        buyerId: quote.buyerId,
+        sellerId: quote.sellerId,
+        conversationId: quote.conversationId,
+        amountMinor: quote.totalMinor,
+        currency: quote.currency,
+        status: "pending",
+        allowedMethods: allowed.methods.join(","),
+        idempotencyKey,
+      })
+      .returning();
+    const publicRef = makeWholesalePublicRef("WPR", pr.id);
+    await tx.update(wholesalePaymentRequestsTable).set({ publicRef }).where(eq(wholesalePaymentRequestsTable.id, pr.id));
+    await tx
+      .update(wholesaleOrdersTable)
+      .set({ paymentRequestId: pr.id })
+      .where(eq(wholesaleOrdersTable.id, order.id));
+
+    return { reused: false as const, pr, order, orderRef, publicRef };
+  });
+  if (!created || (created.reused && created.pr.status !== "pending")) {
+    res.status(409).json({ error: "Quotation or payment status changed. Refresh before continuing." });
+    return;
+  }
+  if (created.reused) {
+    res.json({ paymentRequest: created.pr, reused: true });
+    return;
+  }
+  const { pr, order, orderRef, publicRef } = created;
 
   if (quote.conversationId) {
     const payload: WholesalePaymentCardPayload = {
@@ -1549,8 +1570,8 @@ router.post("/wholesale/orders/:id/review", requireAuth, async (req, res): Promi
   }
 
   const body = req.body ?? {};
-  const overallRating = Math.min(5, Math.max(1, Math.floor(Number(body.overallRating) || 0)));
-  if (!overallRating) {
+  const overallRating = body.overallRating;
+  if (!Number.isInteger(overallRating) || overallRating < 1 || overallRating > 5) {
     res.status(400).json({ error: "overallRating (1-5) is required" });
     return;
   }
@@ -1569,8 +1590,11 @@ router.post("/wholesale/orders/:id/review", requireAuth, async (req, res): Promi
     overallRating,
     comment: String(body.comment || "").slice(0, 4000),
     status: "published",
-  }).returning();
-
+  }).onConflictDoNothing({ target: wholesaleReviewsTable.orderId }).returning();
+  if (!created) {
+    res.status(409).json({ error: "This order already has a review" });
+    return;
+  }
   res.status(201).json({ review: created });
 });
 

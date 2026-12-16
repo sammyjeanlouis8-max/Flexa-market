@@ -13,6 +13,7 @@ import {
   addWholesaleFavorite,
   removeWholesaleFavorite,
   wholesaleFavoriteIds,
+  blockWholesaleAuthor,
   wholesaleDiscussion,
   type DiscussionAction,
   type WholesaleProduct,
@@ -109,10 +110,19 @@ export function WholesaleProductActions({
     onSuccess: async (page, action) => {
       await client.cancelQueries({ queryKey: key });
       client.setQueryData(key, { pages: [page], pageParams: [0] });
+      if (action.action === "report") setNotice(t("wholesale.reportSent"));
       if (action.action === "comment") setDraft("");
     },
   });
-  const busy = change.isPending || feed.isFetching;
+  const block = useMutation({
+    mutationFn: blockWholesaleAuthor,
+    onSuccess: async () => {
+      setNotice(t("wholesale.authorBlocked"));
+      await client.invalidateQueries({ queryKey: ["wholesale-social"] });
+    },
+    onError: () => setNotice(t("wholesale.wholesale_socialError")),
+  });
+  const busy = change.isPending || feed.isFetching || block.isPending;
   async function share() {
     setNotice("");
     try {
@@ -225,6 +235,17 @@ export function WholesaleProductActions({
               >
                 <strong>{comment.user.name}</strong>
                 <p className="whitespace-pre-wrap">{comment.body}</p>
+                {user && user.id !== comment.user.id && (
+                  <div className="flex flex-wrap gap-x-4 text-xs font-semibold text-red-700">
+                    <button disabled={busy} className="min-h-10" onClick={() => {
+                      if (window.confirm(t("wholesale.reportComment") + " ?"))
+                        change.mutate({ action: "report", commentId: comment.id });
+                    }}>{t("wholesale.reportComment")}</button>
+                    <button disabled={busy} className="min-h-10" onClick={() => {
+                      if (window.confirm(t("wholesale.blockAuthor") + " ?")) block.mutate(comment.user.id);
+                    }}>{t("wholesale.blockAuthor")}</button>
+                  </div>
+                )}
                 {user && comment.canDelete && (
                   <button
                     className="text-red-600"

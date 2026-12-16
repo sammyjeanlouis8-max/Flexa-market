@@ -2,6 +2,7 @@
  * Wholesale product likes + comments sheet.
  * Likes are public reactions — independent from private favorites.
  */
+import { blockUser } from "@/lib/engagementApi";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -180,6 +181,52 @@ export function ProductSocial({
     }
   };
 
+  const moderationLabels: Record<string, string[]> = {
+  "en": [
+    "Report comment",
+    "Block author",
+    "Report sent",
+    "Author blocked"
+  ],
+  "ht": [
+    "Rapòte kòmantè",
+    "Bloke otè a",
+    "Rapò a ale",
+    "Otè a bloke"
+  ],
+  "fr": [
+    "Signaler le commentaire",
+    "Bloquer l’auteur",
+    "Signalement envoyé",
+    "Auteur bloqué"
+  ],
+  "es": [
+    "Denunciar comentario",
+    "Bloquear al autor",
+    "Denuncia enviada",
+    "Autor bloqueado"
+  ]
+};
+  const [reportLabel, blockLabel, sentLabel, blockedLabel] = moderationLabels[lang] ?? moderationLabels.en;
+  const moderate = (comment: WholesaleSocialComment, block: boolean) => {
+    if (!token || busyComment) return;
+    const label = block ? blockLabel : reportLabel;
+    Alert.alert(label + " ?", comment.user.name, [
+      { text: t("common_cancel") || "Cancel", style: "cancel" },
+      { text: label, style: "destructive", onPress: async () => {
+        setBusyComment(true);
+        try {
+          if (block) await blockUser(comment.user.id, token);
+          else await postWholesaleProductSocial(productId, { action: "report", commentId: comment.id }, { token, country });
+          if (block) await load();
+          Alert.alert(block ? blockedLabel : sentLabel);
+        } catch {
+          Alert.alert(t("wholesale_socialError") || "Could not update");
+        } finally { setBusyComment(false); }
+      } },
+    ]);
+  };
+
   const onDeleteComment = (comment: WholesaleSocialComment) => {
     if (!requireAuth() || !comment.canDelete) return;
     Alert.alert(
@@ -344,6 +391,16 @@ export function ProductSocial({
                         <Text style={styles.time}>{relativeTime(c.createdAt, t)}</Text>
                       </View>
                       <Text style={styles.commentBody}>{c.body}</Text>
+                      {user && user.id !== c.user.id && (
+                        <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 14 }}>
+                          {[reportLabel, blockLabel].map((label, index) => (
+                            <Pressable key={label} disabled={busyComment} accessibilityRole="button"
+                              style={{ minHeight: 44, justifyContent: "center" }} onPress={() => moderate(c, index === 1)}>
+                              <Text style={styles.deleteText}>{label}</Text>
+                            </Pressable>
+                          ))}
+                        </View>
+                      )}
                       {c.canDelete ? (
                         <Pressable
                           onPress={() => onDeleteComment(c)}

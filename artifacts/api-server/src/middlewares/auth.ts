@@ -162,7 +162,8 @@ export async function requireSuperAdmin(req: Request, res: Response, next: NextF
 
 export type Role = "user" | "support" | "moderator" | "admin" | "superadmin";
 
-export function getRole(user: typeof usersTable.$inferSelect | undefined | null): Role {
+type RoleFlags = { role?: string | null; isSuperAdmin?: boolean; isAdmin?: boolean };
+export function getRole(user: RoleFlags | undefined | null): Role {
   if (!user) return "user";
   const r = (user.role || "user") as Role;
   // Moderator/support stay pinned — never elevate via legacy flags.
@@ -176,7 +177,7 @@ export function getRole(user: typeof usersTable.$inferSelect | undefined | null)
 
 const ROLE_RANK: Record<Role, number> = { user: 0, support: 1, moderator: 2, admin: 3, superadmin: 4 };
 
-export function hasRole(user: typeof usersTable.$inferSelect | undefined | null, min: Role): boolean {
+export function hasRole(user: RoleFlags | undefined | null, min: Role): boolean {
   return ROLE_RANK[getRole(user)] >= ROLE_RANK[min];
 }
 

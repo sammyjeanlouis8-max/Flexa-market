@@ -23,7 +23,7 @@ test("wholesale home redesign keeps compact header, search, and virtualized grid
   assert.match(layout, /headerHeight: 56/);
   assert.match(layout, /imageAspectRatio: 1/);
   assert.match(layout, /cardGap: 12/);
-  assert.match(theme, /primary: "#00583B"/);
+  assert.match(theme, /primary: "#005C40"/);
   assert.match(home, /FlatList/);
   assert.match(home, /numColumns=\{columns\}/);
   assert.match(home, /onEndReached/);

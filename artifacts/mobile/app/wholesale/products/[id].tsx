@@ -84,6 +84,7 @@ export default function WholesaleProductScreen() {
       .then((p) => {
         if (!alive) return;
         setProduct(p);
+        setFavorited(!!p.favorited);
         const moq = Math.max(2, p.minOrderQty || 2);
         const inc = Math.max(1, p.quantityIncrement || 1);
         setQty(

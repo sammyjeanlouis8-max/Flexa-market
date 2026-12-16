@@ -50,6 +50,7 @@ export type WholesaleWarehouse = {
 };
 
 export type WholesaleProduct = {
+  favorited?: boolean;
   id: number;
   title: string;
   description: string;
@@ -574,7 +575,7 @@ export async function postWholesaleProductSocial(
     | { action: "like" }
     | { action: "unlike" }
     | { action: "comment"; body: string }
-    | { action: "delete"; commentId: number },
+    | { action: "delete" | "report"; commentId: number },
   opts: AuthOpts & { country?: string },
 ): Promise<WholesaleProductSocial> {
   const res = await fetch(`${getApiBase()}/wholesale/products/${productId}/social`, {
@@ -1332,6 +1333,7 @@ export async function fetchStore(
   opts: AuthOpts & { limit?: number; offset?: number; country?: string },
 ): Promise<{
   seller: { id: number; name: string; avatar: string | null; country: string | null };
+  ratings?: { stars: number; count: number }[];
   profile: WholesaleSellerProfile | null;
   warehouses: WholesaleWarehouse[];
   products: WholesaleProduct[];
@@ -1349,6 +1351,7 @@ export async function fetchStore(
   if (!res.ok) throw new Error(data.error || "Store not found");
   return {
     seller: data.seller,
+    ratings: data.ratings,
     profile: data.profile,
     warehouses: data.warehouses ?? [],
     products: data.products ?? [],

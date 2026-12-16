@@ -76,7 +76,7 @@ export async function createWholesalePaymentIntent(input: {
 
   try {
     const stripe = await getStripeClient();
-    const piParams: Record<string, unknown> = {
+    const piParams: Parameters<typeof stripe.paymentIntents.create>[0] = {
       amount: input.amountMinor,
       currency: input.currency.toLowerCase(),
       metadata: {
@@ -98,7 +98,7 @@ export async function createWholesalePaymentIntent(input: {
     }
 
     const pi = await stripe.paymentIntents.create(
-      piParams as Parameters<typeof stripe.paymentIntents.create>[0],
+      piParams,
       input.idempotencyKey
         ? { idempotencyKey: `wholesale-pay-${input.idempotencyKey}` }
         : undefined,
@@ -166,10 +166,14 @@ async function reserveInventoryForQuotation(
   const items = await tx
     .select()
     .from(wholesaleQuotationItemsTable)
-    .where(eq(wholesaleQuotationItemsTable.quotationId, quotationId));
+    .where(eq(wholesaleQuotationItemsTable.quotationId, quotationId))
+    .orderBy(wholesaleQuotationItemsTable.productId, wholesaleQuotationItemsTable.id);
 
   for (const item of items) {
     if (!item.productId) continue;
+    if (!Number.isSafeInteger(item.quantity) || item.quantity <= 0) {
+      return { ok: false, error: "Invalid quotation quantity" };
+    }
 
     const [product] = await tx
       .select()
@@ -297,6 +301,21 @@ function moneyFromMinor(minor: number): number {
   return Math.round(Number(minor) || 0) / 100;
 }
 
+class ReservationFailed extends Error {}
+
+async function withInventorySavepoint(tx: DbTx, quotationId: number) {
+  try {
+    return await tx.transaction(async (reservation) => {
+      const result = await reserveInventoryForQuotation(reservation, quotationId);
+      if (!result.ok) throw new ReservationFailed(result.error);
+      return result;
+    });
+  } catch (error) {
+    if (!(error instanceof ReservationFailed)) throw error;
+    return { ok: false as const, error: error.message };
+  }
+}
+
 async function completeWholesalePaymentInTx(
   tx: DbTx,
   input: {
@@ -314,6 +333,9 @@ async function completeWholesalePaymentInTx(
   if (pr.status !== "pending") {
     return { ok: false, error: `Payment request status is ${pr.status}` };
   }
+  if (pr.currency.toUpperCase() !== input.currency.toUpperCase()) {
+    return { ok: false, error: "Payment currency mismatch" };
+  }
   if (pr.amountMinor !== input.amountMinor) {
     logger.error(
       { expected: pr.amountMinor, got: input.amountMinor, id: pr.id },
@@ -326,7 +348,8 @@ async function completeWholesalePaymentInTx(
     return { ok: false, error: "Payment amount mismatch" };
   }
 
-  const inventory = await reserveInventoryForQuotation(tx, pr.quotationId);
+  // A business failure must roll back every stock write before recording the failed payment.
+  const inventory = await withInventorySavepoint(tx, pr.quotationId);
   if (!inventory.ok) {
     await tx
       .update(wholesalePaymentRequestsTable)
@@ -499,6 +522,12 @@ export async function markWholesalePaymentPaid(input: {
 
     if (!pr) return { ok: false as const, error: "Payment request not found" };
 
+    if (input.stripePaymentIntentId && pr.stripePaymentIntentId !== input.stripePaymentIntentId) {
+      return { ok: false as const, error: "Payment intent mismatch" };
+    }
+    if (pr.status === "paid" && pr.orderId) {
+      return { ok: true as const, orderId: pr.orderId, replay: true as const };
+    }
     const completed = await completeWholesalePaymentInTx(tx, {
       pr,
       amountMinor: input.amountMinor,
@@ -518,6 +547,7 @@ export async function markWholesalePaymentPaid(input: {
   });
 
   if (!result.ok) return result;
+  if ("replay" in result) return { ok: true, orderId: result.orderId };
   await postPaymentChatSync(
     result.paymentRequestId,
     result.orderId,

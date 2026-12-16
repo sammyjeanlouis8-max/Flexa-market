@@ -16,7 +16,7 @@ test("derived seller analytics/customers/earnings exist", () => {
   assert.match(routes, /router\.get\("\/wholesale\/seller\/analytics"/);
   assert.match(routes, /router\.get\("\/wholesale\/seller\/customers"/);
   assert.match(routes, /router\.get\("\/wholesale\/seller\/earnings"/);
-  assert.match(routes, /Chat-only model: no payment ledger/);
+  assert.match(routes, /wholesaleOrdersTable\.paidAt.*IS NOT NULL/);
 });
 
 test("admin list routes exist without mock product inventories", () => {

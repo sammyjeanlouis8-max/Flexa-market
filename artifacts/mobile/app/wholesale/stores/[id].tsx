@@ -3,6 +3,7 @@ import { Image } from "expo-image";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
+  Modal,
   ActivityIndicator,
   Alert,
   Pressable,
@@ -20,7 +21,6 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { blockUser, reportContent } from "@/lib/engagementApi";
 import {
-  addFavorite,
   fetchStore,
   requestWholesaleQuote,
   startWholesaleChat,
@@ -43,6 +43,7 @@ export default function WholesaleStoreScreen() {
   const [sellerName, setSellerName] = useState("");
   const [sellerAvatar, setSellerAvatar] = useState<string | null>(null);
   const [sellerCountry, setSellerCountry] = useState<string | null>(null);
+  const [ratings, setRatings] = useState<{ stars: number; count: number }[]>([]);
   const [profile, setProfile] = useState<WholesaleSellerProfile | null>(null);
   const [warehouses, setWarehouses] = useState<WholesaleWarehouse[]>([]);
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
@@ -90,6 +91,7 @@ export default function WholesaleStoreScreen() {
       setSellerName(data.seller.name);
       setSellerAvatar(data.seller.avatar);
       setSellerCountry(data.seller.country);
+      if (!append) setRatings(data.ratings ?? []);
       setProfile(data.profile);
       setWarehouses(data.warehouses);
       setProducts((prev) => (append ? [...prev, ...data.products] : data.products));
@@ -114,21 +116,22 @@ export default function WholesaleStoreScreen() {
     return true;
   };
 
-  const firstProduct = products[0];
-
-  const onContact = async () => {
-    if (!requireAuth() || !firstProduct) {
-      if (!firstProduct) Alert.alert("", t("wholesale_emptyTitle") || "No products yet");
-      return;
-    }
+  const [picker, setPicker] = useState<"chat" | "quote" | null>(null);
+  const choose = (action: "chat" | "quote") => {
+    if (!requireAuth()) return;
+    if (!products.length) return Alert.alert("", t("wholesale_emptyTitle"));
+    setPicker(action);
+  };
+  const onContact = async (product: WholesaleProduct) => {
+    if (!requireAuth() || busy) return;
     setBusy(true);
     try {
       const conv = await startWholesaleChat(
         {
           sellerId,
-          productId: firstProduct.id,
-          productTitle: firstProduct.title,
-          qty: Math.max(1, firstProduct.minOrderQty || 1),
+          productId: product.id,
+          productTitle: product.title,
+          qty: Math.max(1, product.minOrderQty || 1),
         },
         { token },
       );
@@ -140,18 +143,15 @@ export default function WholesaleStoreScreen() {
     }
   };
 
-  const onQuote = async () => {
-    if (!requireAuth() || !firstProduct) {
-      if (!firstProduct) Alert.alert("", t("wholesale_emptyTitle") || "No products yet");
-      return;
-    }
+  const onQuote = async (product: WholesaleProduct) => {
+    if (!requireAuth() || busy) return;
     setBusy(true);
     try {
       const result = await requestWholesaleQuote(
         {
           sellerId,
-          productId: firstProduct.id,
-          qty: Math.max(2, firstProduct.minOrderQty || 2),
+          productId: product.id,
+          qty: Math.max(2, product.minOrderQty || 2),
         },
         { token },
       );
@@ -160,19 +160,6 @@ export default function WholesaleStoreScreen() {
       Alert.alert("Error", e?.message || "Could not request quote");
     } finally {
       setBusy(false);
-    }
-  };
-
-  const onFavorite = async () => {
-    if (!requireAuth() || !firstProduct) {
-      if (!firstProduct) Alert.alert("", t("wholesale_emptyTitle") || "No products yet");
-      return;
-    }
-    try {
-      await addFavorite(firstProduct.id, { token });
-      Alert.alert("", t("wholesale_addedFavorite") || "Added to favorites");
-    } catch (e: any) {
-      Alert.alert("Error", e?.message || "Could not favorite");
     }
   };
 
@@ -278,7 +265,7 @@ export default function WholesaleStoreScreen() {
                   <Pressable
                     style={[styles.primaryBtn, busy && styles.disabled]}
                     disabled={busy}
-                    onPress={() => void onContact()}
+                    onPress={() => choose("chat")}
                     testID="wholesale-store-contact"
                   >
                     <Feather name="message-circle" size={14} color="#fff" />
@@ -289,7 +276,7 @@ export default function WholesaleStoreScreen() {
                   <Pressable
                     style={[styles.primaryBtn, busy && styles.disabled]}
                     disabled={busy}
-                    onPress={() => void onQuote()}
+                    onPress={() => choose("quote")}
                     testID="wholesale-store-quote"
                   >
                     <Feather name="file-text" size={14} color="#fff" />
@@ -297,7 +284,7 @@ export default function WholesaleStoreScreen() {
                       {t("wholesale_requestQuote") || "Request a quote"}
                     </Text>
                   </Pressable>
-                  <Pressable style={styles.iconAction} onPress={() => void onFavorite()} testID="wholesale-store-favorite">
+                  <Pressable style={styles.iconAction} onPress={() => requireAuth() && router.push("/wholesale/favorites")} testID="wholesale-store-favorite">
                     <Feather name="heart" size={16} color={WHOLESALE_COLORS.primary} />
                   </Pressable>
                   <Pressable style={styles.iconAction} onPress={() => void onShare()} testID="wholesale-store-share">
@@ -469,9 +456,9 @@ export default function WholesaleStoreScreen() {
             {tab === "reviews" ? (
               <View style={styles.panel} testID="wholesale-store-reviews">
                 <Text style={styles.panelTitle}>{t("wholesale_reviewsTitle") || "Reviews"}</Text>
-                <Text style={styles.panelBody}>
-                  {t("wholesale_noReviewsYet") || t("wholesale_reviewsEmpty") || "No reviews yet."}
-                </Text>
+                {ratings.length ? ratings.map(({ stars, count }) => (
+                  <Text style={styles.panelBody} key={stars}>{stars} / 5 ★ · {count}</Text>
+                )) : <Text style={styles.panelBody}>{t("wholesale_noReviewsYet") || "No reviews yet."}</Text>}
               </View>
             ) : null}
 
@@ -523,6 +510,32 @@ export default function WholesaleStoreScreen() {
             ) : null}
           </ScrollView>
         )}
+        <Modal visible={!!picker} transparent animationType="slide" onRequestClose={() => setPicker(null)}>
+          <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "#0006" }}>
+            <View style={{ maxHeight: "80%", backgroundColor: "white", padding: 20, paddingBottom: 36, borderTopLeftRadius: 20, borderTopRightRadius: 20 }}>
+              <Text style={styles.panelTitle}>{t("wholesale_chooseItem")}</Text>
+              <Text style={styles.panelBody}>{picker === "chat" ? t("wholesale_contactSupplier") : t("wholesale_requestQuote")}</Text>
+              <ScrollView>
+                {products.map(product => (
+                  <Pressable accessibilityRole="button" key={product.id} style={{ paddingVertical: 16 }} onPress={() => {
+                    const action = picker;
+                    setPicker(null);
+                    if (action === "chat") void onContact(product);
+                    if (action === "quote") void onQuote(product);
+                  }}>
+                    <Text style={styles.panelBody}>{product.title} · {product.minOrderQty} {product.wholesaleUnitType}</Text>
+                  </Pressable>
+                ))}
+                {hasMore && <Pressable disabled={loadingMore} onPress={() => void load(offset, true)}>
+                  <Text style={styles.panelBody}>{t("wholesale_loadMore")}</Text>
+                </Pressable>}
+              </ScrollView>
+              <Pressable style={styles.primaryBtn} onPress={() => setPicker(null)}>
+                <Text style={styles.primaryBtnText}>{t("wholesale_closePicker")}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
       </WholesaleShell>
     </WholesaleGate>
   );

@@ -30,8 +30,8 @@ test("theme and UI tokens match Flexa green premium system", () => {
   const theme = read("lib/wholesaleTheme.ts");
   const layout = read("lib/wholesaleHomeLayout.ts");
   assert.match(theme, /WHOLESALE_COLORS/);
-  assert.match(theme, /"#00583B"/);
-  assert.match(theme, /"#F6F8F7"/);
+  assert.match(theme, /"#005C40"/);
+  assert.match(theme, /"#F5F7F8"/);
   assert.match(layout, /bottomNavigationHeight: 64/);
   assert.match(layout, /cardRadius: 14/);
   assert.match(layout, /width >= 1200\) return 5/);

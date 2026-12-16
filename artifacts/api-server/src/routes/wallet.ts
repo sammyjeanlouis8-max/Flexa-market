@@ -350,32 +350,38 @@ export async function deductWalletHybrid(
   note: string,
   txType: string = "boost_debit",
   assertSelf?: number,
+  activate?: (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) => Promise<void>,
 ): Promise<{ ok: true; promoUsed: number; realUsed: number } | { ok: false; error: string; promoBalance: number; realBalance: number }> {
   // Self-ownership guard: reject if caller is not the wallet owner (user-initiated actions only)
   if (assertSelf !== undefined && assertSelf !== userId) {
     logger.error({ assertSelf, userId, totalUsd, note }, "SECURITY: deductWalletHybrid called with mismatched userId — deduction BLOCKED");
     return { ok: false, error: "Aksyon sa refize — moun ki mande a pa pwopriyetè pòtfèy la", promoBalance: 0, realBalance: 0 };
   }
-  const wallet = await getOrCreateWallet(userId);
-  const minBal = effectiveMinBalance(wallet.firstRechargeDone);
-  const promoAvail = Math.max(0, wallet.promoBalance);
-  const realAvail = Math.max(0, wallet.balanceUsd - minBal);
-
-  const promoToUse = Math.min(promoAvail, totalUsd);
-  const realToUse = Math.min(realAvail, totalUsd - promoToUse);
-  const covered = promoToUse + realToUse;
-
-  if (covered < totalUsd - 0.001) {
-    return { ok: false, error: "Balans pa ase (promo + reyèl)", promoBalance: promoAvail, realBalance: realAvail };
+  if (!Number.isFinite(totalUsd) || totalUsd <= 0) {
+    return { ok: false, error: "Invalid debit amount", promoBalance: 0, realBalance: 0 };
   }
-
-  const promoUsed = parseFloat(promoToUse.toFixed(4));
-  const realUsed = parseFloat(realToUse.toFixed(4));
-
-  // Both deductions run inside a single DB transaction so that if the real-balance
-  // deduction fails after the promo deduction succeeds, the whole thing rolls back —
-  // preventing a partial charge where promo is spent but the purchase never completes.
+  await getOrCreateWallet(userId);
   const result = await db.transaction(async (dbtx) => {
+    // Calculate the split after taking the lock, including when a competing
+    // request has just consumed the available promotional balance.
+    const [wallet] = await dbtx.select().from(promoWalletTable)
+      .where(eq(promoWalletTable.userId, userId)).for("update");
+    if (!wallet) throw new Error("Wallet unavailable");
+    const minBal = effectiveMinBalance(wallet.firstRechargeDone);
+    const promoAvail = Math.max(0, wallet.promoBalance);
+    const realAvail = Math.max(0, wallet.balanceUsd - minBal);
+
+    const promoToUse = Math.min(promoAvail, totalUsd);
+    const realToUse = Math.min(realAvail, totalUsd - promoToUse);
+    const covered = promoToUse + realToUse;
+
+    if (covered < totalUsd - 0.001) {
+      return { ok: false as const, error: "Balans pa ase (promo + reyèl)", promoBalance: promoAvail, realBalance: realAvail };
+    }
+
+    const promoUsed = parseFloat(promoToUse.toFixed(4));
+    const realUsed = parseFloat(realToUse.toFixed(4));
+
     if (promoUsed > 0) {
       const updatedPromo = await dbtx.update(promoWalletTable)
         .set({ promoBalance: sql`${promoWalletTable.promoBalance} - ${promoUsed}`, updatedAt: new Date() })
@@ -404,13 +410,14 @@ export async function deductWalletHybrid(
         ))
         .returning({ id: promoWalletTable.id });
       if (updatedReal.length === 0) {
-        return { ok: false as const, error: "Balans reyèl pa ase (race condition)", promoBalance: promoAvail, realBalance: realAvail };
+        throw new Error("Wallet balance changed during debit");
       }
       await dbtx.insert(walletTransactionsTable).values({
         userId, type: txType, amountUsd: -realUsed, status: "completed", note: `[Real] ${note}`,
       });
     }
 
+    await activate?.(dbtx);
     return { ok: true as const, promoUsed, realUsed };
   });
 

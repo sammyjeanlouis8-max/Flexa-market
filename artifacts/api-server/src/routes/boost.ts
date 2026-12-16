@@ -1,3 +1,4 @@
+import { webBoostCheckout, CampaignConflict, lockBoostListing } from "../lib/boostCheckout";
 import { Router } from "express";
 import { db, listingsTable, boostsTable, transactionsTable, notificationsTable, usersTable, platformSettingsTable, promoWalletTable, walletTransactionsTable } from "@workspace/db";
 import { eq, and, desc, sql, isNotNull, isNull, ne, gt, lte, or } from "drizzle-orm";
@@ -154,6 +155,10 @@ router.post("/boost/estimate", requireAuth, async (req, res): Promise<void> => {
 });
 
 router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, requireCardNotBlocked, async (req, res): Promise<void> => {
+  if (!webBoostCheckout(req)) {
+    res.status(403).json({ code: "BOOST_UNAVAILABLE", error: "Paid boosts are unavailable in this app." });
+    return;
+  }
   const listingId = parseInt(String(req.params.id), 10);
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, listingId));
   if (!listing) { res.status(404).json({ error: "Listing not found" }); return; }
@@ -301,7 +306,7 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
       }
     }
   }
-  await db.update(listingsTable)
+  if (paymentMethod !== "wallet") await db.update(listingsTable)
     .set({ boostVideoUrl: videoUrl })
     .where(eq(listingsTable.id, listingId));
   await enqueueBoostVideo(req.userId!, listingId, videoUrl);
@@ -334,8 +339,8 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
     expiresAt,
   }).returning();
 
-  // Sync audience + daily spend cap to listing for feed targeting / pacing
-  await db.update(listingsTable).set({
+  // Paid wallet activation applies the audience inside the debit transaction.
+  if (paymentMethod !== "wallet") await db.update(listingsTable).set({
     boostAudienceCountry: audience.country,
     boostAudienceState: audience.state ?? null,
     boostAudienceCities: audience.cities ?? null,
@@ -366,7 +371,41 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
       return;
     }
 
-    const result = await deductWalletHybrid(req.userId!, budget, `Boost ${plan} pou lis #${listingId}`, "boost_debit", req.userId!);
+    const paymentRef = `WBOOST-${boost.id}-${Date.now()}`;
+    let result;
+    try {
+      result = await deductWalletHybrid(req.userId!, budget, `Boost ${plan} pou lis #${listingId}`, "boost_debit", req.userId!, async (tx) => {
+        await lockBoostListing(tx, listingId, req.userId!);
+        await tx.update(boostsTable).set({ paymentStatus: "paid", paymentRef }).where(eq(boostsTable.id, boost.id));
+        const activatedAudience = listingAudienceFieldsForActivation({
+          audienceType: audience.audienceType,
+          audienceCountry: audience.country,
+          audienceState: audience.state,
+          audienceCity: audience.city,
+          audienceCities: audience.cities,
+          audienceNeighborhood: audience.neighborhood,
+          audienceRadiusKm: audience.radiusKm,
+        });
+        await tx.update(listingsTable).set({
+          isBoosted: true,
+          boostVideoUrl: videoUrl,
+          boostStartAt: new Date(),
+          boostExpiresAt: expiresAt,
+          ...activatedAudience,
+          boostAudienceType: audience.audienceType ?? "advantage_plus",
+          boostAudienceInterests: audience.interests ?? null,
+          boostAudienceAgeMin: audience.ageMin ?? null,
+          boostAudienceAgeMax: audience.ageMax ?? null,
+          boostAudienceGender: audience.gender ?? "all",
+          boostAudienceObjective: audience.objective ?? "auto",
+          boostDailyBudget: dailyBudget,
+        }).where(eq(listingsTable.id, listingId));
+      });
+    } catch (err) {
+      await db.update(boostsTable).set({ paymentStatus: "pending" }).where(and(eq(boostsTable.id, boost.id), eq(boostsTable.paymentStatus, "processing")));
+      if (err instanceof CampaignConflict) { res.status(409).json({ error: err.message }); return; }
+      throw err;
+    }
 
     if (!result.ok) {
       // Deduction failed — roll back processing status so the seller can try again
@@ -383,30 +422,6 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
       });
       return;
     }
-
-    const paymentRef = `WBOOST-${boost.id}-${Date.now()}`;
-    await db.update(boostsTable).set({ paymentStatus: "paid", paymentRef }).where(eq(boostsTable.id, boost.id));
-    const activatedAudience = listingAudienceFieldsForActivation({
-      audienceType: audience.audienceType,
-      audienceCountry: audience.country,
-      audienceState: audience.state,
-      audienceCity: audience.city,
-      audienceCities: audience.cities,
-      audienceNeighborhood: audience.neighborhood,
-      audienceRadiusKm: audience.radiusKm,
-    });
-    await db.update(listingsTable).set({
-      isBoosted: true,
-      boostStartAt: new Date(),
-      boostExpiresAt: expiresAt,
-      ...activatedAudience,
-      boostAudienceInterests: audience.interests ?? null,
-      boostAudienceAgeMin: audience.ageMin ?? null,
-      boostAudienceAgeMax: audience.ageMax ?? null,
-      boostAudienceGender: audience.gender ?? "all",
-      boostAudienceObjective: audience.objective ?? "auto",
-      boostDailyBudget: dailyBudget,
-    }).where(eq(listingsTable.id, listingId));
 
     await db.insert(notificationsTable).values({
       userId: req.userId!, actorId: req.userId!, type: "boost_approved", listingId,
@@ -460,6 +475,10 @@ router.post("/listings/:id/boost/initiate", requireAuth, requireNotRestricted, r
 });
 
 router.post("/listings/:id/boost/confirm", requireAuth, async (req, res): Promise<void> => {
+  if (!webBoostCheckout(req)) {
+    res.status(403).json({ code: "BOOST_UNAVAILABLE", error: "Paid boosts are unavailable in this app." });
+    return;
+  }
   const listingId = parseInt(String(req.params.id), 10);
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, listingId));
   if (!listing) { res.status(404).json({ error: "Listing not found" }); return; }
@@ -629,12 +648,18 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
     const excluded = [...extraExclude];
     return [
       eq(listingsTable.isBoosted, true),
-      or(eq(listingsTable.status, "available"), eq(listingsTable.status, "hidden")),
       or(
-        and(eq(listingsTable.status, "available"), eq(listingsTable.moderationStatus, "approved")),
-        eq(listingsTable.status, "hidden"),
-      ) as any,
-      sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived', 'rejected')`,
+        and(eq(listingsTable.status, "available"), sql`(${listingsTable.stockQuantity} IS NULL OR ${listingsTable.stockQuantity} > 0)`),
+        and(eq(listingsTable.status, "hidden"), eq(listingsTable.price, 0)),
+      ),
+      sql`EXISTS (
+        SELECT 1 FROM boosts campaign WHERE campaign.listing_id = ${listingsTable.id}
+          AND campaign.payment_status = 'paid' AND campaign.expires_at > NOW()
+          AND (campaign.starts_at IS NULL OR campaign.starts_at <= NOW())
+          AND coalesce(campaign.campaign_status, 'pending') NOT IN ('paused', 'cancelled', 'completed', 'draft')
+      )`,
+      eq(listingsTable.moderationStatus, "approved"),
+      sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('draft', 'suspended', 'archived', 'rejected')`,
       ...(requireAudio
         ? [
             isNotNull(listingsTable.boostVideoUrl) as any,
@@ -649,7 +674,8 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
         : []),
       ...(req.userId ? [sql`NOT EXISTS (
         SELECT 1 FROM user_blocks ub
-        WHERE ub.blocker_id = ${req.userId} AND ub.blocked_id = ${listingsTable.sellerId}
+        WHERE (ub.blocker_id = ${req.userId} AND ub.blocked_id = ${listingsTable.sellerId})
+           OR (ub.blocked_id = ${req.userId} AND ub.blocker_id = ${listingsTable.sellerId})
       )`] : []),
       // Country gate — browsing country ∩ campaign target countries.
       // - Audience null/empty/ALL → listing.country must match (ALL is never cross-border).
@@ -893,6 +919,10 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
  * Returns 402 with INSUFFICIENT_WALLET code + listingId if funds are low.
  */
 router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardNotBlocked, async (req, res): Promise<void> => {
+  if (!webBoostCheckout(req)) {
+    res.status(403).json({ code: "BOOST_UNAVAILABLE", error: "Paid boosts are unavailable in this app." });
+    return;
+  }
   const isAdmin = !!req.user?.isSuperAdmin;
 
   // Regular users must have a country on their profile.
@@ -936,7 +966,8 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
   const planMeta = PLAN_META[plan];
   const rawBudget = req.body.budget;
   const budgetCheck = validateBudget(rawBudget ?? planMeta.basePrice, plan);
-  const budget = budgetCheck.ok ? budgetCheck.budget : planMeta.basePrice;
+  if (!budgetCheck.ok) { res.status(400).json({ error: "Invalid budget" }); return; }
+  const budget = budgetCheck.budget;
   const dailyBudget = dailyBudgetFromTotal(budget, plan);
   const expiresAt = new Date(Date.now() + planMeta.days * 24 * 60 * 60 * 1000);
   let reach = 0;
@@ -1003,7 +1034,33 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
   }).returning();
 
   // Attempt wallet deduction (promo-first, then real balance)
-  const result = await deductWalletHybrid(req.userId!, budget, `Video-only boost #${listing.id}`, "boost_debit", req.userId!);
+  const paymentRef = `WBOOST-${boost.id}-${Date.now()}`;
+  let result;
+  try {
+    result = await deductWalletHybrid(req.userId!, budget, `Video-only boost #${listing.id}`, "boost_debit", req.userId!, async (tx) => {
+      await lockBoostListing(tx, listing.id, req.userId!);
+      await tx.update(boostsTable).set({ paymentStatus: "paid", paymentRef }).where(eq(boostsTable.id, boost.id));
+      await tx.update(listingsTable).set({
+        isBoosted: true,
+        boostStartAt: new Date(),
+        boostExpiresAt: expiresAt,
+        boostAudienceCountry: country,
+        boostAudienceState: state,
+        boostAudienceCities: city ? [city] : null,
+        boostAudienceCity: city,
+        boostAudienceAgeMin: ageMin,
+        boostAudienceAgeMax: ageMax,
+        boostAudienceGender: gender,
+        boostAudienceObjective: "auto",
+        boostAudienceType: "advantage_plus",
+        boostDailyBudget: dailyBudget,
+      }).where(eq(listingsTable.id, listing.id));
+    });
+  } catch (err) {
+
+    if (err instanceof CampaignConflict) { res.status(409).json({ error: err.message }); return; }
+    throw err;
+  }
 
   if (!result.ok) {
     const total = result.promoBalance + result.realBalance;
@@ -1019,25 +1076,6 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
     });
     return;
   }
-
-  // Activate boost
-  const paymentRef = `WBOOST-${boost.id}-${Date.now()}`;
-  await db.update(boostsTable).set({ paymentStatus: "paid", paymentRef }).where(eq(boostsTable.id, boost.id));
-  await db.update(listingsTable).set({
-    isBoosted: true,
-    boostStartAt: new Date(),
-    boostExpiresAt: expiresAt,
-    boostAudienceCountry: country,
-    boostAudienceState: state,
-    boostAudienceCities: city ? [city] : null,
-    boostAudienceCity: city,
-    boostAudienceAgeMin: ageMin,
-    boostAudienceAgeMax: ageMax,
-    boostAudienceGender: gender,
-    boostAudienceObjective: "auto",
-    boostAudienceType: "advantage_plus",
-    boostDailyBudget: dailyBudget,
-  }).where(eq(listingsTable.id, listing.id));
 
   await db.insert(notificationsTable).values({
     userId: req.userId!, actorId: req.userId!, type: "boost_approved", listingId: listing.id,
@@ -1062,6 +1100,10 @@ router.post("/boost/video-only", requireAuth, requireNotRestricted, requireCardN
  * the checkout.session.completed webhook which auto-activates the boost.
  */
 router.post("/listings/:id/boost/stripe-checkout", requireAuth, requireCardNotBlocked, async (req, res): Promise<void> => {
+  if (!webBoostCheckout(req)) {
+    res.status(403).json({ code: "BOOST_UNAVAILABLE", error: "Paid boosts are unavailable in this app." });
+    return;
+  }
   const listingId = parseInt(String(req.params.id), 10);
   const boostId   = parseInt(String(req.body.boostId ?? "0"), 10);
   if (!boostId) { res.status(400).json({ error: "boostId required" }); return; }
@@ -1153,7 +1195,7 @@ router.get("/listings/:id/boosts", requireAuth, async (req, res): Promise<void> 
 
 /**
  * GET /api/boost/my-active
- * Returns the authenticated seller's current and expired boosts with promo video.
+ * Returns the authenticated seller's current and expired product and video boosts.
  * Expired videos are owner-only here; public feeds still require an active boost.
  */
 router.get("/boost/my-active", requireAuth, async (req, res): Promise<void> => {
@@ -1187,7 +1229,7 @@ router.get("/boost/my-active", requireAuth, async (req, res): Promise<void> => {
       and(
         eq(boostsTable.userId, userId),
         eq(boostsTable.paymentStatus, "paid"),
-        isNotNull(listingsTable.boostVideoUrl),
+        eq(listingsTable.sellerId, userId),
       ),
     )
     .orderBy(desc(boostsTable.createdAt));

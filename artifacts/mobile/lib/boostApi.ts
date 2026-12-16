@@ -332,26 +332,6 @@ export async function saveBoosterCampaign(
   };
 }
 
-export async function renewBoost(
-  boostId: number,
-  body: {
-    audienceMode: "keep" | "modify";
-    durationDays?: number;
-    audience?: Record<string, unknown>;
-    idempotencyKey?: string;
-  },
-  opts: AuthOpts,
-): Promise<{ boostId: number; listingId: number; expiresAt: string; status: string }> {
-  const res = await authed(`/booster/campaigns/${boostId}/renew`, { ...opts, method: "POST", body });
-  const data = await readJson(res);
-  if (!res.ok) throw new ApiError(data.error || `Renew failed (${res.status})`, res.status, data);
-  return {
-    boostId: Number(data.boostId),
-    listingId: Number(data.listingId),
-    expiresAt: String(data.expiresAt || ""),
-    status: String(data.status || "active"),
-  };
-}
 
 export async function cancelBoosterCampaign(boostId: number, opts: AuthOpts): Promise<void> {
   const res = await authed(`/boost/${boostId}/cancel`, { ...opts, method: "POST", body: {} });
@@ -361,9 +341,10 @@ export async function cancelBoosterCampaign(boostId: number, opts: AuthOpts): Pr
 
 export async function fetchBoostAnalytics(
   opts: AuthOpts,
-  params?: { range?: string; status?: string },
+  params?: { range?: string; status?: string; boostId?: number },
 ): Promise<BoostAnalyticsSummary> {
   const q = new URLSearchParams();
+  if (params?.boostId) q.set("boostId", String(params.boostId));
   if (params?.range) q.set("range", params.range);
   if (params?.status) q.set("status", params.status);
   const qs = q.toString();
@@ -389,5 +370,14 @@ export async function fetchBoostAnalytics(
       metricVal(summary.totalVideoViews) ||
       campaigns.reduce((s: number, c: any) => s + (c.videoViews || 0), 0),
   };
+  // Summary and campaign counters are lifetime values. Date filters apply to
+  // the delivery series, including periods where all counters are zero.
+  if (params?.range && params.range !== "all" && Array.isArray(data.series)) {
+    const sum = (key: string) => data.series.reduce((total: number, day: Record<string, number>) =>
+      total + Number(day[key] ?? 0), 0);
+    totals.impressions = sum("impressions");
+    totals.clicks = sum("clicks");
+    totals.videoViews = sum("videoViews");
+  }
   return { campaigns, totals };
 }

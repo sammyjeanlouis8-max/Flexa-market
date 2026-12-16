@@ -4,8 +4,8 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useState } from "react";
+import { useFocusEffect, useRouter, useLocalSearchParams } from "expo-router";
+import React, { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/shell/AppHeader";
+import { useLanguage } from "@/context/LanguageContext";
 import { useAuth } from "@/context/AuthContext";
 import { fetchBoostAnalytics, type BoostAnalyticsSummary } from "@/lib/boostApi";
 import { formatMoney } from "@/lib/orderUi";
@@ -44,6 +45,9 @@ function statusStyle(status: string): { bg: string; fg: string } {
 
 export default function BoostAnalyticsScreen() {
   const router = useRouter();
+  const { t } = useLanguage();
+  const { boostId } = useLocalSearchParams<{ boostId?: string }>();
+  const requestId = useRef(0);
   const insets = useSafeAreaInsets();
   const { token, isLoading: authLoading } = useAuth();
   const [range, setRange] = useState<(typeof RANGES)[number]>("7d");
@@ -53,20 +57,23 @@ export default function BoostAnalyticsScreen() {
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
+      const current = ++requestId.current;
       if (!token) return;
       if (mode === "refresh") setRefreshing(true);
       try {
-        const rows = await fetchBoostAnalytics({ token }, { range });
+        const rows = await fetchBoostAnalytics({ token }, { range, boostId: Number(boostId) || undefined });
+        if (current !== requestId.current) return;
         setData(rows);
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load analytics");
-        setData((p) => p ?? { campaigns: [], totals: {} });
+        if (current !== requestId.current) return;
+        setError(t("promoStatsError"));
+        setData({ campaigns: [], totals: {} });
       } finally {
-        setRefreshing(false);
+        if (current === requestId.current) setRefreshing(false);
       }
     },
-    [token, range],
+    [token, range, boostId, t],
   );
 
   useFocusEffect(
@@ -76,6 +83,7 @@ export default function BoostAnalyticsScreen() {
         return;
       }
       if (token) void load("initial");
+      return () => { requestId.current++; };
     }, [authLoading, token, router, load]),
   );
 
@@ -93,7 +101,7 @@ export default function BoostAnalyticsScreen() {
         <Text style={styles.heroEyebrow}>Boost performance</Text>
         <Text style={styles.heroTitle}>Boost analytics</Text>
         <Text style={styles.heroSub}>
-          Impressions, clicks, and spend from your active video campaigns.
+          {t("promoStatsHint")}
         </Text>
       </LinearGradient>
 
@@ -116,8 +124,8 @@ export default function BoostAnalyticsScreen() {
       <View style={styles.statsGrid}>
         <Stat icon="eye" label="Impressions" value={String(totals.impressions ?? 0)} />
         <Stat icon="mouse-pointer" label="Clicks" value={String(totals.clicks ?? 0)} />
-        <Stat icon="dollar-sign" label="Spend" value={formatMoney(Number(totals.spend ?? 0))} />
-        <Stat icon="play-circle" label="Video views" value={String(totals.videoViews ?? 0)} />
+        <Stat icon="percent" label="CTR" value={totals.impressions ? ((totals.clicks ?? 0) * 100 / totals.impressions).toFixed(1) + "%" : "—"} />
+        <Stat icon="play-circle" label={t("promoVideoViews")} value={String(totals.videoViews ?? 0)} />
       </View>
 
       <View style={styles.sectionHead}>
@@ -156,11 +164,14 @@ export default function BoostAnalyticsScreen() {
                 <Feather name="zap" size={26} color={FOREST} />
               </View>
               <Text style={styles.emptyTitle}>
-                {error ? "Could not load analytics" : "No boost campaigns yet"}
+                {error || t("promoNoCampaigns")}
               </Text>
-              <Text style={styles.emptySub}>
-                {error || "Run a boost from a listing to see metrics here."}
-              </Text>
+              {error && (
+                <Pressable accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center" }}
+                  onPress={() => void load("refresh")}>
+                  <Text style={styles.emptySub}>{t("pvRetry")}</Text>
+                </Pressable>
+              )}
             </View>
           }
           renderItem={({ item }) => {
@@ -192,7 +203,7 @@ export default function BoostAnalyticsScreen() {
                     {item.impressions} imps · {item.clicks} clicks
                   </Text>
                   <Text style={styles.spendLine}>
-                    Spend {formatMoney(item.spend)} / {formatMoney(item.budget)}
+                    {t("promoEstimated")} {formatMoney(item.spend)} / {formatMoney(item.budget)}
                   </Text>
                 </View>
                 <View style={styles.chevronTile}>

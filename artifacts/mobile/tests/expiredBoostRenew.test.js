@@ -8,7 +8,7 @@ const test = require("node:test");
 const root = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-test("expired boost videos show a poster thumbnail and a flexible renew action", () => {
+test("expired boost videos show a poster thumbnail and management without a mobile Wallet action", () => {
   const list = read("../api-server/src/routes/boosterPro.ts");
   const screen = read("app/my-videos.tsx");
   const renew = read("app/boost-renew.tsx");
@@ -19,11 +19,21 @@ test("expired boost videos show a poster thumbnail and a flexible renew action",
   assert.match(list, /audienceMode/);
   assert.match(list, /"keep"/);
   assert.match(list, /"modify"/);
-  assert.match(screen, /renew-boost-campaign-/);
+  assert.match(screen, /view-boost-campaign-/);
   assert.match(screen, /item\.posterUrl/);
-  assert.match(screen, /\/boost-renew/);
-  assert.match(renew, /Keep same audience/);
-  assert.match(renew, /Modify audience/);
-  assert.match(renew, /BoostAudienceTargeting/);
-  assert.match(api, /\/booster\/campaigns\/\$\{boostId\}\/renew/);
+  assert.doesNotMatch(screen, /\/boost-renew|renew-boost-campaign-/);
+  assert.match(renew, /Redirect href="\/my-boosts"/);
+  assert.doesNotMatch(api, /\/renew|renewBoost/);
+  assert.match(list, /webBoostCheckout/);
+  assert.match(list, /confirmedUsd !== budget/);
+});
+
+test("mobile campaign management has analytics and drafts without Wallet redirects", () => {
+  const screen = read("app/my-boosts.tsx");
+  assert.doesNotMatch(screen, /onRecharge|\/wallet|Linking\.openURL|impressions \* 0\.62/);
+  assert.match(screen, /promoVideoViews/);
+  assert.match(screen, /boost-budget-analytics/);
+  const draft = read("app/boost-video.tsx");
+  assert.match(draft, /mode: "draft"/);
+  assert.doesNotMatch(draft, /renew-confirm|renewBoostId|\/wallet/);
 });

@@ -212,6 +212,14 @@ export default function HomeTab() {
 
   const [slide, setSlide] = useState(0);
   const [homePromoVideos, setHomePromoVideos] = useState<PromoVideo[]>([]);
+  useEffect(() => {
+    const ends = homePromoVideos.map(video => Date.parse(video.boostEndAt ?? "")).filter(Number.isFinite);
+    if (!ends.length) return;
+    const timer = setTimeout(() => {
+      setHomePromoVideos(rows => rows.filter(video => !video.boostEndAt || Date.parse(video.boostEndAt) > Date.now()));
+    }, Math.max(0, Math.min(2147483647, Math.min(...ends) - Date.now() + 1)));
+    return () => clearTimeout(timer);
+  }, [homePromoVideos]);
   const impressedBoostIds = useRef<Set<number>>(new Set());
   const impressedPromoIds = useRef<Set<number>>(new Set());
   const promoVisibleMs = useRef<Map<number, number>>(new Map());

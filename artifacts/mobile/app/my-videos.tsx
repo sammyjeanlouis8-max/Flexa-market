@@ -19,6 +19,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useLanguage } from "@/context/LanguageContext";
 import { useAuth } from "@/context/AuthContext";
 import {
   campaignTab,
@@ -59,6 +60,7 @@ const TAB_STATUS_STYLE: Record<MyVideosTab, { bg: string; fg: string }> = {
 export default function MyVideosScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useLanguage();
   const { token, isLoading: authLoading } = useAuth();
   const [tab, setTab] = useState<MyVideosTab>("active");
   const [rows, setRows] = useState<BoosterCampaign[] | null>(null);
@@ -140,7 +142,7 @@ export default function MyVideosScreen() {
     ];
     if (tab === "expired" || item.canRenew) {
       actions.unshift({
-        label: "View campaign",
+        label: t("promoCampaign"),
         onPress: () =>
           router.push({
             pathname: "/boost-analytics",
@@ -230,7 +232,7 @@ export default function MyVideosScreen() {
         <Text style={styles.heroEyebrow}>Boost campaigns</Text>
         <Text style={styles.heroTitle}>Video storefront</Text>
         <Text style={styles.heroSub}>
-          Track delivery, review status, and renew expired promos.
+          {t("promoTrack")}
         </Text>
       </LinearGradient>
 
@@ -346,20 +348,7 @@ export default function MyVideosScreen() {
                   testID={`view-boost-campaign-${item.boostId}`}
                 >
                   <Feather name="bar-chart-2" size={14} color={FOREST_DARK} />
-                  <Text style={styles.viewText}>View campaign</Text>
-                </Pressable>
-                <Pressable
-                  style={styles.renewBtn}
-                  onPress={() =>
-                    router.push({
-                      pathname: "/boost-renew",
-                      params: { boostId: String(item.boostId) },
-                    } as any)
-                  }
-                  testID={`renew-boost-campaign-${item.boostId}`}
-                >
-                  <Feather name="refresh-cw" size={14} color="#fff" />
-                  <Text style={styles.renewText}>Renew</Text>
+                  <Text style={styles.viewText}>{t("promoCampaign")}</Text>
                 </Pressable>
               </View>
             ) : null}

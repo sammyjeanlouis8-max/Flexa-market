@@ -319,6 +319,11 @@ function buildVideoListingEligibility(alias: string, scope: VideoViewerScope): R
   // in Discover.
   return sql`(
     ${l("moderation_status")} = 'approved'
+    AND coalesce(${l("lifecycle_status")}, 'published') NOT IN ('draft', 'suspended', 'archived', 'rejected')
+    AND NOT EXISTS (
+      SELECT 1 FROM media_reviews mr
+      WHERE mr.asset_url = ${l("boost_video_url")} AND mr.status = 'rejected'
+    )
     AND (
       (
         ${l("status")} = 'available'
@@ -381,6 +386,8 @@ function buildActivePaidBoostEligibility(
     ${b("listing_id")} = ${l("id")}
     AND ${b("payment_status")} = 'paid'
     AND ${b("expires_at")} > NOW()
+    AND (${b("starts_at")} IS NULL OR ${b("starts_at")} <= NOW())
+    AND coalesce(${b("campaign_status")}, 'pending') NOT IN ('paused', 'cancelled', 'completed', 'draft')
     AND ${buildVideoListingEligibility(listingAlias, scope)}
   )`;
 }
@@ -640,6 +647,14 @@ router.get("/videos/feed", optionalAuth, async (req, res): Promise<void> => {
           WHERE ${buildActivePaidBoostEligibility("listings", "active_boost", viewerScope)}
         )` as ReturnType<typeof eq>,
       );
+    }
+
+    if (req.userId && (creatorId > 0 || sort !== "mine")) {
+      conditions.push(sql`NOT EXISTS (
+        SELECT 1 FROM user_blocks ub
+        WHERE (ub.blocker_id = ${req.userId} AND ub.blocked_id = ${listingsTable.sellerId})
+           OR (ub.blocked_id = ${req.userId} AND ub.blocker_id = ${listingsTable.sellerId})
+      )` as ReturnType<typeof eq>);
     }
 
     if (searchQ) {
@@ -963,7 +978,7 @@ router.post("/videos/:id/impression", optionalAuth, async (req, res): Promise<vo
   try {
     const requestedCountry = typeof req.query.country === "string"
       ? req.query.country.trim()
-      : "";
+      : String(req.body?.country ?? "").trim();
     const viewerScope = resolveViewerScope(req, requestedCountry);
     // Select eligible boost without incrementing yet — recordBoostEvent bumps counters + daily ledger.
     const selected = await db.execute(
@@ -983,7 +998,7 @@ router.post("/videos/:id/impression", optionalAuth, async (req, res): Promise<vo
     const viewerKey = typeof req.body?.viewerKey === "string" ? req.body.viewerKey : null;
     // Dedupe bucket per 30-minute window (aligned with min automatic impression interval).
     const slot = Math.floor(Date.now() / (30 * 60 * 1000));
-    const viewerToken = viewerKey || (req.userId ? `u:${req.userId}` : null);
+    const viewerToken = req.userId ? `u:${req.userId}` : viewerKey;
     const dedupeKey = viewerToken ? `imp:${boostId}:${viewerToken}:${slot}` : null;
 
     const { inserted, blocked, reason } = await recordBoostEvent({
@@ -998,6 +1013,15 @@ router.post("/videos/:id/impression", optionalAuth, async (req, res): Promise<vo
       dedupeKey,
       bumpCounters: true,
     });
+
+    if (inserted && req.body?.played === "true") {
+      await recordBoostEvent({
+        boostId, listingId, eventType: "video_view", source,
+        viewerKey, viewerUserId: req.userId ?? null,
+        dedupeKey: dedupeKey ? "play:" + dedupeKey : null,
+        bumpCounters: true,
+      });
+    }
 
     req.log?.info?.({ listingId, viewerId: req.userId ?? null, counted: inserted, blocked, reason }, "video:impression");
     res.json({ ok: true, counted: inserted, blocked: Boolean(blocked), reason: reason ?? null });

@@ -2,6 +2,7 @@
  * Promotional Videos — native TikTok-parity vertical feed (iOS + Android).
  * Edge-to-edge COVER video, compact engagement rail, shopping pill, green accents only.
  */
+import { getOrCreateBoostGuestId } from "@/lib/boostGuestId";
 import { Feather } from "@expo/vector-icons";
 import { Audio, ResizeMode, Video, AVPlaybackStatus } from "expo-av";
 import { Image } from "expo-image";
@@ -40,12 +41,12 @@ import { blockUser } from "@/lib/engagementApi";
 import {
   buildPromoShareUrl,
   fetchVideosFeed,
+  isLiveBoost,
   formatCompactCount,
   reportListing,
   savePromoVideo,
   sellerHandle,
   sharePromoVideo,
-  trackBoosterEvent,
   trackBuyClick,
   trackVideoImpression,
   unsavePromoVideo,
@@ -102,6 +103,7 @@ function FeedItem({
   const router = useRouter();
   const { token, user } = useAuth();
   const { t } = useLanguage();
+  const { country } = useMarketplace();
   const videoRef = useRef<Video>(null);
   const [paused, setPaused] = useState(false);
   const [position, setPosition] = useState(0);
@@ -136,12 +138,6 @@ function FeedItem({
     if (!active) {
       void hardStop();
       return;
-    }
-    if (!impressed.current && listingId) {
-      impressed.current = true;
-      void trackVideoImpression(listingId, { token });
-      void trackBoosterEvent(listingId, "view", { token });
-      void trackBoosterEvent(listingId, "video_view", { token });
     }
     if (!paused) {
       void videoRef.current?.playAsync().catch(() => {});
@@ -192,12 +188,16 @@ function FeedItem({
 
   const onStatus = (status: AVPlaybackStatus) => {
     if (!status.isLoaded) return;
+    if (active && status.isPlaying && status.positionMillis >= 1000 && !impressed.current && listingId) {
+      impressed.current = true;
+      void trackVideoImpression(listingId, { token, country: country || undefined, played: true });
+    }
     const posSec = (status.positionMillis || 0) / 1000;
     const durSec = (status.durationMillis || 0) / 1000;
     setPosition(posSec);
     setDuration(durSec);
     playbackPositions.current[listingId] = posSec;
-    if (status.didJustFinish) {
+    if (status.didJustFinish && active && !paused) {
       void videoRef.current?.setPositionAsync(0);
       void videoRef.current?.playAsync().catch(() => {});
     }
@@ -288,7 +288,6 @@ function FeedItem({
   const openProduct = () => {
     if (item.isVideoOnly) return;
     void trackBuyClick(listingId, { token });
-    void trackBoosterEvent(listingId, "click", { token });
     void videoRef.current?.pauseAsync();
     setPaused(true);
     router.push(`/listing/${listingId}` as any);
@@ -603,8 +602,12 @@ export default function VideosScreen() {
     setVideos((prev) => prev.map((v) => (v.id === id ? { ...v, ...patch } : v)));
   }, []);
 
+  const feedRequest = useRef<AbortController | null>(null);
   const load = useCallback(
     async (mode: "initial" | "refresh" | "more" = "initial") => {
+      if (mode === "more" && feedRequest.current) return;
+      feedRequest.current?.abort();
+      feedRequest.current = null;
       if (tab === "following" && !token) {
         setVideos([]);
         setError(null);
@@ -612,6 +615,9 @@ export default function VideosScreen() {
         setHasMore(false);
         return;
       }
+      const request = new AbortController();
+      feedRequest.current = request;
+      const timeout = setTimeout(() => request.abort(), 15000);
       if (mode === "more") setLoadingMore(true);
       else if (mode === "initial") setLoading(true);
       try {
@@ -620,40 +626,21 @@ export default function VideosScreen() {
           mode === "more"
             ? videosRef.current.map((v) => v.id).slice(-40)
             : undefined;
-        let data = await fetchVideosFeed(
+        const viewerKey = token ? undefined : await getOrCreateBoostGuestId();
+        const data = await fetchVideosFeed(
           {
             country,
             page: nextPage,
             limit: 8,
             sort: tabToSort(tab),
             seed: seedRef.current,
+            viewerKey,
             exclude,
             selected: params.selected ? Number(params.selected) : undefined,
           },
-          { token },
+          { token, signal: request.signal },
         );
-        if (
-          mode !== "more" &&
-          tab === "foryou" &&
-          (!data.videos || data.videos.length === 0) &&
-          country
-        ) {
-          data = await fetchVideosFeed(
-            { page: nextPage, limit: 8, sort: "all", seed: seedRef.current },
-            { token },
-          );
-        }
-        if (
-          mode !== "more" &&
-          tab === "foryou" &&
-          token &&
-          (!data.videos || data.videos.length === 0)
-        ) {
-          data = await fetchVideosFeed(
-            { country, page: nextPage, limit: 8, sort: "all", seed: seedRef.current },
-            { token: null },
-          );
-        }
+        if (feedRequest.current !== request) return;
         const incoming = data.videos;
         setVideos((prev) => {
           if (mode !== "more") return incoming;
@@ -665,11 +652,16 @@ export default function VideosScreen() {
         setError(null);
         if (mode !== "more") setActiveIndex(0);
       } catch (e) {
-        setError(e instanceof Error ? e.message : t("pvLoadError"));
+        if (feedRequest.current !== request) return;
+        setError(t("pvLoadError"));
         if (mode !== "more") setVideos([]);
       } finally {
-        setLoading(false);
-        setLoadingMore(false);
+        clearTimeout(timeout);
+        if (feedRequest.current === request) {
+          feedRequest.current = null;
+          setLoading(false);
+          setLoadingMore(false);
+        }
       }
     },
     [tab, token, country, page, params.selected, t],
@@ -690,6 +682,8 @@ export default function VideosScreen() {
       void load("initial");
       return () => {
         // Back / blur: stop feed audio immediately (screen often stays mounted).
+        feedRequest.current?.abort();
+        feedRequest.current = null;
         setScreenFocused(false);
         void Audio.setAudioModeAsync({
           playsInSilentModeIOS: false,
@@ -707,6 +701,24 @@ export default function VideosScreen() {
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [tab, country, token]),
   );
+
+  useEffect(() => {
+    if (!screenFocused || !videos.length) return;
+    const prune = () => {
+      const now = Date.now();
+      const remaining = videos.filter(video => isLiveBoost(video, now));
+      if (remaining.length === videos.length) return;
+      const same = remaining.findIndex(video => video.id === videos[activeIndex]?.id);
+      const next = same >= 0 ? same : Math.max(0, Math.min(activeIndex, remaining.length - 1));
+      setVideos(remaining);
+      setActiveIndex(next);
+      if (remaining.length) requestAnimationFrame(() =>
+        listRef.current?.scrollToOffset({ offset: next * feedHeight, animated: false }));
+    };
+    const timer = setInterval(prune, 5000);
+    const sub = AppState.addEventListener("change", state => { if (state === "active") prune(); });
+    return () => { clearInterval(timer); sub.remove(); };
+  }, [screenFocused, videos, activeIndex, feedHeight]);
 
   const onViewableItemsChanged = useRef(
     ({ viewableItems }: { viewableItems: ViewToken[] }) => {
@@ -875,6 +887,9 @@ export default function VideosScreen() {
             ref={listRef}
             data={videos}
             keyExtractor={(item) => String(item.id)}
+            initialNumToRender={1}
+            maxToRenderPerBatch={2}
+            windowSize={3}
             pagingEnabled
             showsVerticalScrollIndicator={false}
             snapToInterval={feedHeight}
@@ -889,11 +904,15 @@ export default function VideosScreen() {
             onViewableItemsChanged={onViewableItemsChanged}
             viewabilityConfig={viewabilityConfig}
             onEndReached={() => {
-              if (hasMore && !loadingMore) void load("more");
+              if (hasMore && !loadingMore && !error) void load("more");
             }}
             onEndReachedThreshold={0.6}
             ListFooterComponent={
-              loadingMore ? (
+              error ? (
+                <Pressable accessibilityRole="button" style={{ padding: 16 }} onPress={() => void load("more")}>
+                  <Text style={styles.retry}>{t("pvRetry")}</Text>
+                </Pressable>
+              ) : loadingMore ? (
                 <ActivityIndicator color={colors.flexaGreen} style={{ marginVertical: 16 }} />
               ) : null
             }

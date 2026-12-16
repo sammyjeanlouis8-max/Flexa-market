@@ -10,7 +10,6 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
-  Linking,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -27,7 +26,6 @@ import {
   type ActiveBoost,
 } from "@/lib/boostApi";
 import { formatMoney } from "@/lib/orderUi";
-import { getApiBase } from "@/lib/api";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -148,10 +146,8 @@ export default function MyBoostsScreen() {
     const clicks =
       analyticsTotals.clicks
       || list.reduce((s, r) => s + (r.clicks || 0), 0);
-    const reach = Math.round(impressions * 0.62);
-    // No dedicated messages KPI yet — approximate with video engagement when present.
-    const messages = analyticsTotals.videoViews || 0;
-    return { impressions, reach, clicks, messages };
+    return { impressions, clicks, videoViews: analyticsTotals.videoViews,
+      ctr: impressions > 0 ? (100 * clicks / impressions).toFixed(1) + "%" : "—" };
   }, [rows, analyticsTotals]);
 
   const filtered = useMemo(() => {
@@ -160,24 +156,6 @@ export default function MyBoostsScreen() {
     if (tab === "finished") return list.filter((r) => r.isExpired);
     return list;
   }, [rows, tab]);
-
-  const onRecharge = () => {
-    Alert.alert(
-      t("boost_rechargeTitle") || "Recharger",
-      t("boost_rechargeNativeHint")
-        || "Le solde portefeuille se recharge sur le site Flexa Market. Ouvrir la page portefeuille ?",
-      [
-        { text: t("common_cancel") || "Annuler", style: "cancel" },
-        {
-          text: t("common_open") || "Ouvrir",
-          onPress: () => {
-            const base = getApiBase().replace(/\/api\/?$/, "");
-            void Linking.openURL(`${base}/wallet`);
-          },
-        },
-      ],
-    );
-  };
 
   const onCancel = (item: ActiveBoost) => {
     Alert.alert(
@@ -235,13 +213,10 @@ export default function MyBoostsScreen() {
         </Text>
         <View style={styles.budgetRow}>
           <Text style={styles.budgetValue}>{formatMoney(availableBudget)}</Text>
-          <Pressable
-            style={styles.rechargeBtn}
-            onPress={onRecharge}
-            testID="flexa-boost-recharge"
-          >
-            <Feather name="plus" size={14} color={FOREST_DARK} />
-            <Text style={styles.rechargeText}>{t("boost_recharge") || "Recharger"}</Text>
+          <Pressable style={styles.analyticsBtn} accessibilityRole="button"
+            onPress={() => router.push("/boost-analytics" as any)} testID="boost-budget-analytics">
+            <Feather name="bar-chart-2" size={14} color={FOREST_DARK} />
+            <Text style={styles.analyticsText}>{t("boost_statistics")}</Text>
           </Pressable>
         </View>
       </View>
@@ -273,16 +248,16 @@ export default function MyBoostsScreen() {
           <Text style={styles.perfValue}>{formatCount(performances.impressions)}</Text>
         </View>
         <View style={styles.perfCell}>
-          <Text style={styles.perfLabel}>{t("boost_reach") || "Portée"}</Text>
-          <Text style={styles.perfValue}>{formatCount(performances.reach)}</Text>
+          <Text style={styles.perfLabel}>CTR</Text>
+          <Text style={styles.perfValue}>{performances.ctr}</Text>
         </View>
         <View style={styles.perfCell}>
           <Text style={styles.perfLabel}>{t("boost_clicks") || "Clics"}</Text>
           <Text style={styles.perfValue}>{formatCount(performances.clicks)}</Text>
         </View>
         <View style={styles.perfCell}>
-          <Text style={styles.perfLabel}>{t("boost_messages") || "Messages"}</Text>
-          <Text style={styles.perfValue}>{formatCount(performances.messages)}</Text>
+          <Text style={styles.perfLabel}>{t("promoVideoViews")}</Text>
+          <Text style={styles.perfValue}>{formatCount(performances.videoViews)}</Text>
         </View>
       </View>
 
@@ -290,7 +265,7 @@ export default function MyBoostsScreen() {
         <Text style={styles.sectionTitle}>{t("boost_myCampaigns") || "Mes campagnes"}</Text>
         <Pressable
           style={styles.createBtn}
-          onPress={() => router.push("/boost" as any)}
+          onPress={() => router.push("/boost-video" as any)}
           testID="flexa-boost-create"
         >
           <Feather name="plus" size={14} color="#fff" />
@@ -350,7 +325,7 @@ export default function MyBoostsScreen() {
         <View style={styles.cardActions}>
           <Pressable
             style={styles.cardAction}
-            onPress={() => router.push("/boost-analytics" as any)}
+            onPress={() => router.push({ pathname: "/boost-analytics", params: { boostId: String(item.boostId), listingId: String(item.listingId) } } as any)}
             testID={`flexa-boost-stats-${item.boostId}`}
           >
             <Feather name="bar-chart-2" size={15} color={FOREST} />
@@ -360,7 +335,7 @@ export default function MyBoostsScreen() {
             style={styles.cardAction}
             onPress={() => {
               if (item.isExpired) {
-                router.push({ pathname: "/boost", params: { listingId: String(item.listingId) } });
+                router.push({ pathname: "/boost-analytics", params: { boostId: String(item.boostId), listingId: String(item.listingId) } } as any);
                 return;
               }
               Alert.alert(
@@ -425,11 +400,11 @@ export default function MyBoostsScreen() {
               </Text>
               <Pressable
                 style={styles.ctaPrimary}
-                onPress={() => router.push("/boost" as any)}
+                onPress={() => error ? void load("refresh") : router.push("/boost-video" as any)}
                 testID="flexa-boost-empty-cta"
               >
-                <Feather name="plus" size={16} color="#fff" />
-                <Text style={styles.ctaPrimaryText}>{t("boost_create") || "Créer"}</Text>
+                <Feather name={error ? "refresh-cw" : "plus"} size={16} color="#fff" />
+                <Text style={styles.ctaPrimaryText}>{error ? t("pvRetry") : t("boost_create")}</Text>
               </Pressable>
             </View>
           }
@@ -471,7 +446,8 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   budgetValue: { fontSize: 28, fontWeight: "900", color: INK },
-  rechargeBtn: {
+  analyticsBtn: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
@@ -482,7 +458,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#A7F3D0",
   },
-  rechargeText: { fontSize: 13, fontWeight: "800", color: FOREST_DARK },
+  analyticsText: { fontSize: 13, fontWeight: "800", color: FOREST_DARK },
   tabs: { flexDirection: "row", gap: 8, marginBottom: 16 },
   tab: {
     paddingHorizontal: 14,

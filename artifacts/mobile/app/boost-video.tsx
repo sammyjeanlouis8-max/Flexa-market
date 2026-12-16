@@ -1,12 +1,12 @@
 /**
  * Boost Video — Existing Product / New Product / Video Only
- * + Renew Boost confirmation (idempotent POST /boost/:id/renew)
+ * Draft creation only. Legacy renewal links open campaign management.
  */
 import { Feather } from "@expo/vector-icons";
 import { Audio, ResizeMode, Video } from "expo-av";
 import * as ImagePicker from "expo-image-picker";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActionSheetIOS,
   ActivityIndicator,
@@ -21,6 +21,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import colors from "@/constants/colors";
+import { useLanguage } from "@/context/LanguageContext";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import {
@@ -47,19 +48,16 @@ type ListingOption = { id: number; title: string; thumbnail?: string | null; boo
 export default function BoostVideoScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useLanguage();
   const { token, user, isLoading: authLoading } = useAuth();
   const { country } = useMarketplace();
   const params = useLocalSearchParams<{
-    renewBoostId?: string;
     listingId?: string;
     videoUrl?: string;
     title?: string;
     plan?: string;
     budget?: string;
   }>();
-
-  const renewBoostId = params.renewBoostId ? Number(params.renewBoostId) : null;
-  const isRenew = !!renewBoostId;
 
   const [mode, setMode] = useState<Mode>(params.listingId ? "existing" : "video_only");
   const [listings, setListings] = useState<ListingOption[]>([]);
@@ -86,12 +84,6 @@ export default function BoostVideoScreen() {
   const [nationwide, setNationwide] = useState(true);
   const [busy, setBusy] = useState(false);
   const [uploadPct, setUploadPct] = useState<number | null>(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const renewLock = useRef(false);
-  const idempotencyKey = useRef(
-    `renew-${renewBoostId || "x"}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
-  );
-
   useFocusEffect(
     useCallback(() => {
       if (!authLoading && !token) router.replace("/auth/login");
@@ -323,7 +315,11 @@ export default function BoostVideoScreen() {
   }, [accountCountry, nationwide, places, radiusKm]);
 
   const onSaveDraft = async () => {
-    if (!token) return;
+    if (!token || busy) return;
+    if (mode === "existing" && !listingId) {
+      Alert.alert(t("promoDraftTitle"), t("promoChooseProduct"));
+      return;
+    }
     setBusy(true);
     try {
       const url = await uploadLocalVideo();
@@ -345,12 +341,12 @@ export default function BoostVideoScreen() {
         ctaType: mode === "video_only" ? "message" : "buy_now",
       };
       const saved = await saveBoosterCampaign(body, { token });
-      Alert.alert("Draft saved", `Campaign #${saved.boostId} · ${selectedPlan.label} · $${selectedPlan.amountUsd.toFixed(2)}`, [
-        { text: "Open drafts", onPress: () => router.push("/my-drafts" as any) },
+      Alert.alert(t("promoSaved"), `#${saved.boostId} · ${selectedPlan.label}`, [
+        { text: t("promoOpenDrafts"), onPress: () => router.push("/my-drafts" as any) },
         { text: "OK" },
       ]);
     } catch (e) {
-      Alert.alert("Save draft failed", e instanceof Error ? e.message : "Try again");
+      Alert.alert(t("promoFailed"), t("pvRetry"));
     } finally {
       setBusy(false);
       setUploadPct(null);
@@ -359,14 +355,10 @@ export default function BoostVideoScreen() {
 
   const onContinue = async () => {
     if (!token) return;
-    if (mode === "new") {
-      router.push("/sell" as any);
-      return;
-    }
     // Digital boost purchase is not available in store binaries. Draft only — no web pay steer.
     Alert.alert(
-      "Boost purchase unavailable",
-      "Paid video boosts cannot be purchased in the iOS or Android app (digital goods policy). You can save a draft and review campaigns in My Videos.",
+      t("promoPaymentInfo") || "Boost purchase unavailable",
+      t("promoDraftHint"),
       [
         { text: "OK" },
         {
@@ -374,14 +366,6 @@ export default function BoostVideoScreen() {
           onPress: () => router.push("/my-videos" as any),
         },
       ],
-    );
-  };
-
-  const onConfirmRenew = async () => {
-    setConfirmOpen(false);
-    Alert.alert(
-      "Boost renew unavailable",
-      "Paid boost renewals are not available in the store app until in-app billing is approved.",
     );
   };
 
@@ -401,11 +385,9 @@ export default function BoostVideoScreen() {
       </View>
 
       <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 40 }}>
-        <Text style={styles.title}>{isRenew ? "Renew Boost" : "Boost Video"}</Text>
+        <Text style={styles.title}>{t("promoDraftTitle")}</Text>
         <Text style={styles.sub}>
-          {isRenew
-            ? "Renew with the original video already selected. Adjust audience and duration, then confirm."
-            : "Turn your video into a sponsored video to reach more shoppers on Flexa Market."}
+          {t("promoDraftHint")}
         </Text>
 
         <View style={styles.preview}>
@@ -419,7 +401,6 @@ export default function BoostVideoScreen() {
                 isLooping
                 useNativeControls
               />
-              {!isRenew ? (
                 <View style={styles.previewActions}>
                   <Pressable
                     testID="boost-replace-video"
@@ -440,7 +421,6 @@ export default function BoostVideoScreen() {
                     <Text style={styles.previewActionText}>Remove</Text>
                   </Pressable>
                 </View>
-              ) : null}
             </>
           ) : (
             <View style={styles.previewEmpty}>
@@ -462,8 +442,7 @@ export default function BoostVideoScreen() {
           <Text style={styles.uploadPct}>Upload {uploadPct}%</Text>
         ) : null}
 
-        {!isRenew ? (
-          <>
+        <>
             <Text style={styles.section}>Boost Mode</Text>
             <View style={styles.modeRow}>
               {(
@@ -494,10 +473,9 @@ export default function BoostVideoScreen() {
                 );
               })}
             </View>
-          </>
-        ) : null}
+        </>
 
-        {mode === "existing" && !isRenew ? (
+        {mode === "existing" ? (
           <View style={styles.block}>
             <Text style={styles.section}>Select product</Text>
             {listings.slice(0, 8).map((l) => (
@@ -585,59 +563,17 @@ export default function BoostVideoScreen() {
           ) : null}
         </View>
 
-        {confirmOpen ? (
-          <View style={styles.confirmBox} testID="renew-confirm">
-            <Text style={styles.confirmTitle}>Confirm renewal</Text>
-            <Text style={styles.hint}>
-              Final cost: {formatMoney(selectedPlan.amountUsd, "USD")}
-            </Text>
-            <Text style={styles.hint}>Duration: {selectedPlan.days} day{selectedPlan.days === 1 ? "" : "s"}</Text>
-            <Pressable
-              style={[styles.primaryBtn, busy && styles.disabled]}
-              disabled={busy}
-              onPress={() => void onConfirmRenew()}
-              testID="renew-confirm-submit"
-            >
-              {busy ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.primaryText}>Unavailable in app</Text>
-              )}
-            </Pressable>
-            <Pressable testID="auto-boost-video-d9883d96" style={styles.secondaryBtn} onPress={() => setConfirmOpen(false)}>
-              <Text style={styles.secondaryText}>Cancel</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <>
-            <Pressable
-              style={[styles.primaryBtn, styles.disabled]}
-              disabled
-              onPress={() => void onContinue()}
-              testID="boost-continue"
-              accessibilityState={{ disabled: true }}
-            >
-              <Text style={styles.primaryText}>Purchase unavailable in app</Text>
-            </Pressable>
-            <Pressable
-              style={styles.secondaryBtn}
-              onPress={() => void onContinue()}
-              testID="boost-purchase-info"
-            >
-              <Text style={styles.secondaryText}>Why can’t I pay here?</Text>
-            </Pressable>
-            {!isRenew ? (
-              <Pressable
-                style={[styles.secondaryBtn, busy && styles.disabled]}
-                disabled={busy}
-                onPress={() => void onSaveDraft()}
-                testID="boost-save-draft"
-              >
-                <Text style={styles.secondaryText}>Save Draft</Text>
-              </Pressable>
-            ) : null}
-          </>
-        )}
+        <Pressable style={[styles.primaryBtn, busy && styles.disabled]} disabled={busy}
+          onPress={() => mode === "new" ? router.push("/sell" as any) : void onSaveDraft()}
+          accessibilityRole="button" testID="boost-save-draft">
+          {busy ? <ActivityIndicator color="#fff" /> : (
+            <Text style={styles.primaryText}>{mode === "new" ? t("promoCreateProduct") : t("promoSaveDraft")}</Text>
+          )}
+        </Pressable>
+        <Pressable style={styles.secondaryBtn} onPress={() => void onContinue()}
+          accessibilityRole="button" testID="boost-purchase-info">
+          <Text style={styles.secondaryText}>{t("promoPaymentInfo") || "Purchase unavailable in app"}</Text>
+        </Pressable>
       </ScrollView>
     </View>
   );

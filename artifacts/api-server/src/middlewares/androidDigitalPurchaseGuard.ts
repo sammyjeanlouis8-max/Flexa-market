@@ -102,6 +102,7 @@ const PROTECTED_ROUTES: readonly ProtectedRoute[] = [
   // Promo commission withdraw credits wallet — block on store natives.
   { method: "POST", path: /^\/promo-purchase-commissions\/withdraw\/?$/ },
 
+  { method: "POST", path: /^\/booster\/campaigns\/[^/]+\/renew\/?$/ },
   // Boost renew charges digital promotion — block until IAP.
   { method: "POST", path: /^\/boost\/[^/]+\/renew\/?$/ },
 ];

@@ -21,7 +21,7 @@ import {
   selectHomePromoVideos,
 } from "@/lib/boostAdControls";
 import { getOrCreateBoostGuestId } from "@/lib/boostAdRotation";
-import { getTodaysDealSlotCount, selectTodaysDealSlots } from "@/lib/todaysDeals";
+import { isActivelyBoosted, getTodaysDealSlotCount, selectTodaysDealSlots } from "@/lib/todaysDeals";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
@@ -184,6 +184,14 @@ function VideoPromoSection({
   const { t } = useTranslation();
   const { token, user } = useAuth();
   const [videos, setVideos] = useState<PromoVideoItem[]>([]);
+  useEffect(() => {
+    const ends = videos.map(v => Date.parse(v.boostEndAt ?? "")).filter(Number.isFinite);
+    if (!ends.length) return;
+    const timer = setTimeout(() => {
+      setVideos(rows => rows.filter(v => !v.boostEndAt || Date.parse(v.boostEndAt) > Date.now()));
+    }, Math.max(0, Math.min(2147483647, Math.min(...ends) - Date.now() + 1)));
+    return () => clearTimeout(timer);
+  }, [videos]);
   const [loading, setLoading] = useState(true);
   const [cardLimit, setCardLimit] = useState(() => homePromoCardLimit(typeof window === "undefined" ? 0 : window.innerWidth));
 
@@ -614,7 +622,7 @@ export default function Home() {
           title: listing.title,
           imageUrl: listing.images?.find((image) => image && image.trim()) || "",
           formattedPrice: formatPriceHome(listing),
-          sponsored: !!listing.isBoosted,
+          sponsored: isActivelyBoosted(listing),
           onOpen: () => setLocation(`/listings/${listing.id}`),
         })),
     [promaxGroups, personalizedIds, setLocation],
@@ -1337,7 +1345,7 @@ export default function Home() {
                       imageUrl={imageUrl}
                       formattedPrice={formatPriceHome(l)}
                       title={l.title}
-                      sponsored={!!l.isBoosted}
+                      sponsored={isActivelyBoosted(l)}
                       priority={index < 6}
                       onOpen={() => setLocation(`/listings/${l.id}`)}
                       testId={`card-listing-${l.id}`}
@@ -1378,7 +1386,7 @@ export default function Home() {
                       imageUrl={imageUrl}
                       formattedPrice={formatPriceHome(listing)}
                       title={listing.title}
-                      sponsored={!!listing.isBoosted}
+                      sponsored={isActivelyBoosted(listing)}
                       onOpen={() => setLocation(`/listings/${listing.id}`)}
                       testId={`card-listing-${listing.id}`}
                     />
@@ -1446,7 +1454,7 @@ export default function Home() {
                             imageUrl={imageUrl}
                             formattedPrice={formatPriceHome(listing)}
                             title={listing.title}
-                            sponsored={!!listing.isBoosted}
+                            sponsored={isActivelyBoosted(listing)}
                             priority={priority}
                             onOpen={() => setLocation(`/listings/${listing.id}`)}
                             testId={`card-listing-${listing.id}`}

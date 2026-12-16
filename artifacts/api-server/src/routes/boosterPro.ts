@@ -1,3 +1,5 @@
+import { enqueueMediaReview, isMediaPubliclyAllowed } from "../lib/mediaReviewService";
+import { webBoostCheckout, CampaignConflict, lockBoostListing } from "../lib/boostCheckout";
 /**
  * Booster Pro — saved audiences, analytics, drafts, image/video launch, events.
  */
@@ -154,7 +156,7 @@ router.get("/booster/campaigns", requireAuth, async (req, res): Promise<void> =>
       description: boostsTable.adDescription,
       price: listingsTable.price,
       images: listingsTable.images,
-      boostVideoUrl: listingsTable.boostVideoUrl,
+      boostVideoUrl: sql<string | null>`CASE WHEN ${boostsTable.paymentStatus} = 'draft' THEN ${boostsTable.videoUrl} ELSE ${listingsTable.boostVideoUrl} END`,
       boostImageUrl: listingsTable.boostImageUrl,
       audienceType: boostsTable.audienceType,
       audienceCountry: boostsTable.audienceCountry,
@@ -303,6 +305,10 @@ router.get("/booster/analytics", requireAuth, async (req, res): Promise<void> =>
  * Payment on launch uses wallet (same as video-only); card flows can follow existing initiate.
  */
 router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCardNotBlocked, async (req, res): Promise<void> => {
+  if (req.body?.mode !== "draft" && !webBoostCheckout(req)) {
+    res.status(403).json({ code: "BOOST_UNAVAILABLE", error: "Paid boosts are unavailable in this app." });
+    return;
+  }
   const userId = req.userId!;
   const mode = req.body?.mode === "draft" ? "draft" : "launch";
   const adFormat = req.body?.adFormat === "image" ? "image" : "video";
@@ -418,7 +424,7 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
         images: imageUrl ? [imageUrl] : [],
         status: "hidden",
         moderationStatus: "approved",
-        lifecycleStatus: "published",
+        lifecycleStatus: mode === "draft" ? "draft" : "published",
         sellerId: userId,
         boostVideoUrl: videoUrl,
         boostImageUrl: imageUrl,
@@ -476,28 +482,94 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
       })
       .returning();
 
-    await db
-      .update(listingsTable)
-      .set({
-        ...(listingIdIn ? {} : { title: adTitle, description: adDescription || adTitle }),
-        boostVideoUrl: videoUrl,
-        boostImageUrl: imageUrl,
-        boostAdFormat: adFormat,
-        boostCtaType: ctaType,
-        boostWhatsappNumber: whatsappNumber,
-        boostExternalLink: externalLink,
-        boostCtaText: ctaText,
-      })
-      .where(eq(listingsTable.id, listingId!));
-
+    // Draft creatives belong to the campaign. Never replace a live listing.
     res.status(201).json({ boostId: boost.id, listingId, status: "draft" });
     return;
   }
 
+  if (videoUrl) {
+    const review = await enqueueMediaReview({
+      ownerId: userId, entityId: listingId, scope: "boost_video", assetUrl: videoUrl, mediaType: "video",
+    });
+    if (review.status === "rejected") {
+      res.status(409).json({ error: "Video rejected" }); return;
+    }
+  }
   // Launch — wallet deduct
   const paymentRef = `booster-pro-${userId}-${Date.now()}`;
   try {
-    const result = await deductWalletHybrid(userId, budget, `Booster Pro: ${adTitle}`, "boost_debit", userId);
+    let activatedId = 0;
+    const result = await deductWalletHybrid(userId, budget, `Booster Pro: ${adTitle}`, "boost_debit", userId, async (tx) => {
+      await lockBoostListing(tx, listingId!, userId);
+      const [boost] = await tx
+        .insert(boostsTable)
+        .values({
+          listingId: listingId!,
+          userId,
+          plan,
+          price: budget,
+          budget,
+          estimatedReach: reach,
+          audienceType: audience.audienceType ?? "advantage_plus",
+          audienceName: audience.audienceName ?? null,
+          audienceCountry: audience.country,
+          audienceState: audience.state ?? null,
+          audienceCity: audience.city ?? null,
+          audienceCities: audience.cities ?? null,
+          audienceNeighborhood: audience.neighborhood ?? null,
+          audienceRadiusKm: audience.radiusKm ?? null,
+          audienceAgeMin: audience.ageMin ?? 18,
+          audienceAgeMax: audience.ageMax ?? 65,
+          audienceGender: audience.gender ?? "all",
+          objective: audience.objective ?? "auto",
+          dailyBudget,
+          durationDays: days,
+          paymentMethod: "wallet",
+          paymentStatus: "paid",
+          paymentRef,
+          campaignStatus: "active",
+          adFormat,
+          adTitle,
+          adDescription: adDescription || null,
+          videoUrl,
+          startsAt,
+          expiresAt,
+        })
+        .returning();
+
+      await tx
+        .update(listingsTable)
+        .set({
+          ...(listingIdIn ? {} : { title: adTitle, description: adDescription || adTitle }),
+          isBoosted: true,
+          boostStartAt: startsAt,
+          boostExpiresAt: expiresAt,
+          boostVideoUrl: videoUrl,
+          boostImageUrl: imageUrl,
+          boostAdFormat: adFormat,
+          boostCtaType: ctaType,
+          boostWhatsappNumber: whatsappNumber,
+          boostExternalLink: externalLink,
+          boostCtaText: ctaText,
+          boostAudienceCountry: audience.country,
+          boostAudienceState: audience.state ?? null,
+          boostAudienceCity: audience.city ?? null,
+          boostAudienceCities: audience.cities ?? null,
+          boostAudienceNeighborhood: audience.neighborhood ?? null,
+          boostAudienceRadiusKm: audience.radiusKm ?? null,
+          boostAudienceInterests: audience.interests ?? null,
+          boostAudienceAgeMin: audience.ageMin ?? 18,
+          boostAudienceAgeMax: audience.ageMax ?? 65,
+          boostAudienceGender: audience.gender ?? "all",
+          boostAudienceObjective: audience.objective ?? "auto",
+          boostAudienceType: audience.audienceType ?? "advantage_plus",
+          boostDailyBudget: dailyBudget,
+          boostDurationDays: days,
+        })
+        .where(eq(listingsTable.id, listingId!));
+
+      activatedId = boost.id;
+    });
     if (!result.ok) {
       res.status(402).json({
         error: "Insufficient wallet balance",
@@ -510,75 +582,8 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
       return;
     }
 
-    const [boost] = await db
-      .insert(boostsTable)
-      .values({
-        listingId: listingId!,
-        userId,
-        plan,
-        price: budget,
-        budget,
-        estimatedReach: reach,
-        audienceType: audience.audienceType ?? "advantage_plus",
-        audienceName: audience.audienceName ?? null,
-        audienceCountry: audience.country,
-        audienceState: audience.state ?? null,
-        audienceCity: audience.city ?? null,
-        audienceCities: audience.cities ?? null,
-        audienceNeighborhood: audience.neighborhood ?? null,
-        audienceRadiusKm: audience.radiusKm ?? null,
-        audienceAgeMin: audience.ageMin ?? 18,
-        audienceAgeMax: audience.ageMax ?? 65,
-        audienceGender: audience.gender ?? "all",
-        objective: audience.objective ?? "auto",
-        dailyBudget,
-        durationDays: days,
-        paymentMethod: "wallet",
-        paymentStatus: "paid",
-        paymentRef,
-        campaignStatus: "active",
-        adFormat,
-        adTitle,
-        adDescription: adDescription || null,
-        videoUrl,
-        startsAt,
-        expiresAt,
-      })
-      .returning();
-
-    await db
-      .update(listingsTable)
-      .set({
-        ...(listingIdIn ? {} : { title: adTitle, description: adDescription || adTitle }),
-        isBoosted: true,
-        boostStartAt: startsAt,
-        boostExpiresAt: expiresAt,
-        boostVideoUrl: videoUrl,
-        boostImageUrl: imageUrl,
-        boostAdFormat: adFormat,
-        boostCtaType: ctaType,
-        boostWhatsappNumber: whatsappNumber,
-        boostExternalLink: externalLink,
-        boostCtaText: ctaText,
-        boostAudienceCountry: audience.country,
-        boostAudienceState: audience.state ?? null,
-        boostAudienceCity: audience.city ?? null,
-        boostAudienceCities: audience.cities ?? null,
-        boostAudienceNeighborhood: audience.neighborhood ?? null,
-        boostAudienceRadiusKm: audience.radiusKm ?? null,
-        boostAudienceInterests: audience.interests ?? null,
-        boostAudienceAgeMin: audience.ageMin ?? 18,
-        boostAudienceAgeMax: audience.ageMax ?? 65,
-        boostAudienceGender: audience.gender ?? "all",
-        boostAudienceObjective: audience.objective ?? "auto",
-        boostAudienceType: audience.audienceType ?? "advantage_plus",
-        boostDailyBudget: dailyBudget,
-        boostDurationDays: days,
-      })
-      .where(eq(listingsTable.id, listingId!));
-
     res.status(201).json({
-      boostId: boost.id,
+      boostId: activatedId,
       listingId,
       status: "active",
       expiresAt: expiresAt.toISOString(),
@@ -587,6 +592,9 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
       realUsed: result.realUsed,
     });
   } catch (err) {
+    if (err instanceof CampaignConflict) {
+      res.status(409).json({ error: err.message }); return;
+    }
     logger.error({ err }, "booster/campaigns launch failed");
     res.status(500).json({ error: "Failed to launch campaign" });
   }
@@ -597,6 +605,10 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
  * audienceMode "keep" reuses the previous audience. "modify" applies the submitted audience.
  */
 router.post("/booster/campaigns/:id/renew", requireAuth, requireNotRestricted, requireCardNotBlocked, async (req, res): Promise<void> => {
+  if (!webBoostCheckout(req)) {
+    res.status(403).json({ code: "BOOST_UNAVAILABLE", error: "Paid boosts are unavailable in this app." });
+    return;
+  }
   const boostId = parseInt(String(req.params.id), 10);
   const userId = req.userId!;
   if (!boostId) { res.status(400).json({ error: "Invalid id" }); return; }
@@ -627,13 +639,18 @@ router.post("/booster/campaigns/:id/renew", requireAuth, requireNotRestricted, r
     return;
   }
 
-  const requestedDays = Number(req.body?.durationDays ?? boost.durationDays ?? 0);
-  const days = Number.isFinite(requestedDays) && requestedDays >= 1 && requestedDays <= 30
-    ? Math.round(requestedDays)
-    : (boost.durationDays && boost.durationDays > 0 ? boost.durationDays : 3);
-  const plan: Plan = days <= 1 ? "1day" : days <= 3 ? "3day" : "7day";
-  const previousBudget = Number(boost.budget ?? boost.price ?? 0);
-  const budget = previousBudget > 0 ? previousBudget : PLAN_META[plan].basePrice;
+  if (boost.expiresAt > now || !(await isMediaPubliclyAllowed(videoUrl))) {
+    res.status(409).json({ error: "This campaign is not eligible for renewal" }); return;
+  }
+  const days = Number(req.body?.durationDays);
+  if (![1, 3, 7].includes(days)) {
+    res.status(400).json({ error: "Choose 1, 3 or 7 days" }); return;
+  }
+  const plan = planFromDays(days);
+  const budget = PLAN_META[plan].basePrice;
+  if (req.body?.confirmedUsd !== budget) {
+    res.status(409).json({ error: "Confirm the current price", amountNeeded: budget }); return;
+  }
 
   const mode = req.body?.audienceMode === "modify" ? "modify" : "keep";
   let audienceType = boost.audienceType === "custom" ? "custom" : "advantage_plus";
@@ -675,7 +692,70 @@ router.post("/booster/campaigns/:id/renew", requireAuth, requireNotRestricted, r
   const paymentRef = `booster-renew-${userId}-${boostId}-${Date.now()}`;
 
   try {
-    const result = await deductWalletHybrid(userId, budget, `Renew boost #${boostId}`, "boost_debit", userId);
+    let activatedId = 0;
+    const result = await deductWalletHybrid(userId, budget, `Renew boost #${boostId}`, "boost_debit", userId, async (tx) => {
+      await lockBoostListing(tx, listing.id, userId);
+      const [created] = await tx.insert(boostsTable).values({
+        listingId: listing.id,
+        userId,
+        plan,
+        price: budget,
+        budget,
+        audienceType,
+        audienceCountry,
+        audienceState,
+        audienceCity,
+        audienceCities,
+        audienceNeighborhood,
+        audienceRadiusKm,
+        audienceAgeMin,
+        audienceAgeMax,
+        audienceGender,
+        audienceInterests,
+        objective,
+        dailyBudget: dailyBudgetFromTotal(budget, plan),
+        durationDays: days,
+        paymentMethod: "wallet",
+        paymentStatus: "paid",
+        paymentRef,
+        campaignStatus: "active",
+        adFormat: boost.adFormat ?? "video",
+        videoUrl,
+        adTitle: boost.adTitle ?? listing.title,
+        adDescription: boost.adDescription,
+        startsAt,
+        expiresAt,
+      }).returning();
+
+      const activatedAudience = listingAudienceFieldsForActivation({
+        audienceType,
+        audienceCountry,
+        audienceState,
+        audienceCity,
+        audienceCities,
+        audienceNeighborhood,
+        audienceRadiusKm,
+      });
+
+      await tx.update(listingsTable).set({
+        isBoosted: true,
+        boostStartAt: startsAt,
+        boostExpiresAt: expiresAt,
+        boostVideoUrl: videoUrl,
+        boostAudienceAgeMin: audienceAgeMin,
+        boostAudienceAgeMax: audienceAgeMax,
+        boostAudienceGender: audienceGender,
+        boostAudienceInterests: audienceInterests,
+        boostAudienceObjective: objective,
+        boostDailyBudget: dailyBudgetFromTotal(budget, plan),
+        boostDurationDays: days,
+        ...activatedAudience,
+      }).where(eq(listingsTable.id, listing.id));
+
+      await tx.update(boostsTable).set({ campaignStatus: "completed" }).where(eq(boostsTable.id, boostId));
+
+      activatedId = created.id;
+    });
     if (!result.ok) {
       res.status(402).json({
         error: "Insufficient wallet balance",
@@ -685,66 +765,8 @@ router.post("/booster/campaigns/:id/renew", requireAuth, requireNotRestricted, r
       return;
     }
 
-    const [created] = await db.insert(boostsTable).values({
-      listingId: listing.id,
-      userId,
-      plan,
-      price: budget,
-      budget,
-      audienceType,
-      audienceCountry,
-      audienceState,
-      audienceCity,
-      audienceCities,
-      audienceNeighborhood,
-      audienceRadiusKm,
-      audienceAgeMin,
-      audienceAgeMax,
-      audienceGender,
-      audienceInterests,
-      objective,
-      dailyBudget: dailyBudgetFromTotal(budget, plan),
-      durationDays: days,
-      paymentMethod: "wallet",
-      paymentStatus: "paid",
-      paymentRef,
-      campaignStatus: "active",
-      adFormat: boost.adFormat ?? "video",
-      adTitle: boost.adTitle ?? listing.title,
-      adDescription: boost.adDescription,
-      startsAt,
-      expiresAt,
-    }).returning();
-
-    const activatedAudience = listingAudienceFieldsForActivation({
-      audienceType,
-      audienceCountry,
-      audienceState,
-      audienceCity,
-      audienceCities,
-      audienceNeighborhood,
-      audienceRadiusKm,
-    });
-
-    await db.update(listingsTable).set({
-      isBoosted: true,
-      boostStartAt: startsAt,
-      boostExpiresAt: expiresAt,
-      boostVideoUrl: videoUrl,
-      boostAudienceAgeMin: audienceAgeMin,
-      boostAudienceAgeMax: audienceAgeMax,
-      boostAudienceGender: audienceGender,
-      boostAudienceInterests: audienceInterests,
-      boostAudienceObjective: objective,
-      boostDailyBudget: dailyBudgetFromTotal(budget, plan),
-      boostDurationDays: days,
-      ...activatedAudience,
-    }).where(eq(listingsTable.id, listing.id));
-
-    await db.update(boostsTable).set({ campaignStatus: "completed" }).where(eq(boostsTable.id, boostId));
-
     res.status(201).json({
-      boostId: created.id,
+      boostId: activatedId,
       listingId: listing.id,
       status: "active",
       audienceMode: mode,
@@ -754,6 +776,9 @@ router.post("/booster/campaigns/:id/renew", requireAuth, requireNotRestricted, r
       durationDays: days,
     });
   } catch (err) {
+    if (err instanceof CampaignConflict) {
+      res.status(409).json({ error: err.message }); return;
+    }
     logger.error({ err }, "booster campaign renew failed");
     res.status(500).json({ error: "Failed to renew campaign" });
   }

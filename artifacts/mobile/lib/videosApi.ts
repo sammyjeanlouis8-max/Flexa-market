@@ -1,6 +1,8 @@
 import { getApiBase } from "./api";
 import { resolveMediaUrl } from "./mediaUrl";
 
+import { getOrCreateBoostGuestId } from "./boostGuestId";
+
 export type PromoVideo = {
   id: number;
   listingId?: number;
@@ -29,6 +31,7 @@ export type PromoVideo = {
   isSaved?: boolean;
   isVideoOnly?: boolean;
   isBoosted?: boolean;
+  boostEndAt?: string | null;
   durationSec?: number | null;
   country?: string | null;
   stockQuantity?: number | null;
@@ -141,6 +144,10 @@ export function resolvePromoVideoPoster(video: {
   return cloudinaryVideoPoster(videoUrl) || "";
 }
 
+export function isLiveBoost(video: PromoVideo, now = Date.now()): boolean {
+  return video.isBoosted !== false && (!video.boostEndAt || Date.parse(video.boostEndAt) > now);
+}
+
 function normalizeVideo(raw: any): PromoVideo {
   const id = Number(raw.id);
   const videoUrl = resolveMediaUrl(raw.videoUrl || raw.boostVideoUrl) ?? raw.videoUrl ?? null;
@@ -185,6 +192,7 @@ function normalizeVideo(raw: any): PromoVideo {
     isSaved: !!raw.isSaved,
     isVideoOnly: !!raw.isVideoOnly || raw.status === "hidden",
     isBoosted: raw.isBoosted !== false,
+    boostEndAt: raw.boostEndAt ?? raw.boostExpiresAt ?? null,
     durationSec: raw.durationSec ?? raw.duration ?? null,
     country: raw.country ?? null,
     stockQuantity: raw.stockQuantity ?? null,
@@ -230,7 +238,8 @@ export async function fetchVideosFeed(
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || `Videos feed failed (${res.status})`);
-  const videos = (Array.isArray(data.videos) ? data.videos : []).map(normalizeVideo);
+  const videos = (Array.isArray(data.videos) ? data.videos : []).map(normalizeVideo)
+    .filter((video: PromoVideo) => params.sort === "mine" || isLiveBoost(video));
   return {
     videos,
     hasMore: !!data.hasMore,
@@ -294,12 +303,13 @@ export async function fetchRandomBoostAd(
 
 export async function trackVideoImpression(
   listingId: number,
-  opts: AuthOpts & { source?: string; viewerKey?: string; country?: string } = {},
+  opts: AuthOpts & { source?: string; viewerKey?: string; country?: string; played?: boolean } = {},
 ): Promise<void> {
   const body: Record<string, string> = {
     source: opts.source || "promo_feed",
   };
-  if (opts.viewerKey) body.viewerKey = opts.viewerKey;
+  if (opts.played) body.played = "true";
+  if (!opts.token) body.viewerKey = opts.viewerKey || await getOrCreateBoostGuestId();
   if (opts.country) body.country = opts.country;
   await fetch(`${getApiBase()}/videos/${listingId}/impression`, {
     method: "POST",

@@ -59,7 +59,7 @@ export function ProductSocial({
   country?: string;
   compact?: boolean;
 }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -219,13 +219,15 @@ export function ProductSocial({
     }
   };
 
-  const likeLabel = t("wholesale_socialLike") || "Like";
-  const commentsLabel = t("wholesale_socialComments") || "Comments";
+  const likeLabel = lang === "fr" ? "J’aime" : t("wholesale_socialLike") || "Like";
+  const commentsLabel = lang === "fr"
+    ? (social.count > 1 ? "commentaires" : "commentaire")
+    : t("wholesale_socialComments") || "Comments";
   const shareLabel = t("wholesale_socialShare") || "Share";
 
   return (
     <View style={[styles.wrap, compact && styles.wrapCompact]} testID="wholesale-product-social">
-      <View style={styles.row}>
+      <View style={[styles.row, compact && styles.compactRow]}>
         <Pressable
           style={styles.action}
           onPress={() => void onToggleLike()}
@@ -407,6 +409,7 @@ export function ProductSocial({
 const styles = StyleSheet.create({
   wrap: { marginTop: 12, marginBottom: 4 },
   wrapCompact: { marginTop: 6 },
+  compactRow: { rowGap: 0 },
   row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 14 },
   action: {
     flexDirection: "row",

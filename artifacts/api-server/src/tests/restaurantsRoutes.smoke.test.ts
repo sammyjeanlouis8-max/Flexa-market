@@ -80,6 +80,13 @@ describe("restaurants routes smoke", () => {
     expect(routes).toContain("Address kept private for your safety");
     expect(routes).toContain("isHomeKitchenType");
   });
+
+  it("blocks duplicate daily-menu items for the same dishModelId with 409", () => {
+    expect(routes).toContain('"/restaurants/:id/daily-menu/items"');
+    expect(routes).toContain("DUPLICATE_DAILY_MENU_ITEM");
+    expect(routes).toContain("This dish template is already on today's menu for this restaurant.");
+    expect(routes).toContain("eq(restaurantDailyMenuItemsTable.dishModelId, dishModelId)");
+  });
 });
 
 describe("restaurant startup migrations", () => {

@@ -321,7 +321,6 @@ export const RESTAURANT_EN: Record<string, string> = {
   common_save: "Save",
   common_edit: "Modify",
   common_more: "More",
-  common_available: "Available",
   common_loading: "Loading…",
   common_back: "Back",
   common_close: "Close",

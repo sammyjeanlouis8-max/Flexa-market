@@ -628,31 +628,72 @@ export default function WholesaleProductScreen() {
               ) : null}
 
               {showQuoteForm ? (
-                <View style={{ gap: 8, marginBottom: 8 }}>
+                <View style={styles.quoteForm} testID="wholesale-quote-form">
+                  <Text style={styles.quoteFormTitle}>
+                    {t("wholesale_quoteRequestTitle") || "Quote request"}
+                  </Text>
+                  <Text style={styles.quoteFormHint}>
+                    {t("wholesale_quoteRequestHint")
+                      || "Tell the supplier where, when, and how you need delivery."}
+                  </Text>
+
+                  <Text style={styles.quoteFieldLabel}>
+                    {t("wholesale_deliveryLocation") || "Delivery location"}
+                  </Text>
+                  <Text style={styles.quoteFieldHint}>
+                    {t("wholesale_deliveryLocationHint")
+                      || "Full address or area (city, street, landmark)."}
+                  </Text>
                   <TextInput
-                    placeholder={t("wholesale_deliveryLocation") || "Delivery location"}
+                    placeholder={
+                      t("wholesale_deliveryLocationExample") || "e.g. Delmas 33, Port-au-Prince"
+                    }
+                    placeholderTextColor={C.secondaryText}
                     value={deliveryLocation}
                     onChangeText={setDeliveryLocation}
                     style={styles.input}
                     testID="wholesale-quote-location"
                   />
+
+                  <Text style={styles.quoteFieldLabel}>
+                    {t("wholesale_preferredDate") || "Preferred delivery date"}
+                  </Text>
+                  <Text style={styles.quoteFieldHint}>
+                    {t("wholesale_preferredDateHint") || "Use year-month-day format."}
+                  </Text>
                   <TextInput
-                    placeholder={t("wholesale_preferredDate") || "Preferred delivery date (YYYY-MM-DD)"}
+                    placeholder={t("wholesale_preferredDateExample") || "e.g. 2026-12-20"}
+                    placeholderTextColor={C.secondaryText}
                     value={preferredDeliveryDate}
                     onChangeText={setPreferredDeliveryDate}
                     style={styles.input}
+                    autoCapitalize="none"
+                    keyboardType="numbers-and-punctuation"
                     testID="wholesale-quote-date"
                   />
+
+                  <Text style={styles.quoteFieldLabel}>
+                    {t("wholesale_additionalRequirements") || "Additional requirements"}
+                  </Text>
+                  <Text style={styles.quoteFieldHint}>
+                    {t("wholesale_additionalRequirementsHint")
+                      || "Optional notes for the supplier."}
+                  </Text>
                   <TextInput
-                    placeholder={t("wholesale_additionalRequirements") || "Additional requirements"}
+                    placeholder={
+                      t("wholesale_additionalRequirementsExample")
+                      || "e.g. morning delivery, truck access, contact name"
+                    }
+                    placeholderTextColor={C.secondaryText}
                     value={additionalRequirements}
                     onChangeText={setAdditionalRequirements}
-                    style={[styles.input, { minHeight: 72, textAlignVertical: "top" }]}
+                    style={[styles.input, styles.quoteMultiline]}
                     multiline
                     testID="wholesale-quote-requirements"
                   />
+
                   <Pressable
-                    style={[styles.cta, quoting && { opacity: 0.7 }]}
+                    style={[styles.cta, styles.quoteSubmit, quoting && { opacity: 0.7 }]}
                     onPress={() => void onRequestQuote()}
                     disabled={quoting}
                     testID="wholesale-submit-quote-request"
@@ -673,7 +714,11 @@ export default function WholesaleProductScreen() {
                 onPress={() => setShowQuoteForm((v) => !v)}
                 testID="wholesale-request-quote"
               >
-                <Text style={styles.ctaText}>Request Quote</Text>
+                <Text style={styles.ctaText}>
+                  {showQuoteForm
+                    ? (t("wholesale_hideQuoteForm") || "Hide quote form")
+                    : (t("wholesale_requestQuote") || "Request Quote")}
+                </Text>
               </Pressable>
 
               <Pressable
@@ -687,7 +732,9 @@ export default function WholesaleProductScreen() {
                 ) : (
                   <>
                     <Feather name="message-circle" size={18} color={C.white} />
-                    <Text style={styles.messageCtaText}>Message Supplier</Text>
+                    <Text style={styles.messageCtaText}>
+                      {t("wholesale_messageSupplier") || "Message Supplier"}
+                    </Text>
                   </>
                 )}
               </Pressable>
@@ -882,11 +929,37 @@ const styles = StyleSheet.create({
     borderColor: C.border,
     borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 12,
     backgroundColor: C.white,
     color: C.text,
     fontSize: 14,
   },
+  quoteForm: {
+    marginTop: 12,
+    marginBottom: 4,
+    gap: 6,
+    backgroundColor: C.white,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: C.border,
+    padding: 14,
+  },
+  quoteFormTitle: { fontSize: 16, fontWeight: "800", color: C.text },
+  quoteFormHint: { fontSize: 13, color: C.secondaryText, lineHeight: 18, marginBottom: 6 },
+  quoteFieldLabel: {
+    marginTop: 8,
+    fontSize: 13,
+    fontWeight: "800",
+    color: C.text,
+  },
+  quoteFieldHint: {
+    fontSize: 12,
+    color: C.secondaryText,
+    lineHeight: 16,
+    marginBottom: 4,
+  },
+  quoteMultiline: { minHeight: 84, textAlignVertical: "top" },
+  quoteSubmit: { marginTop: 12 },
   depotBox: { marginTop: 8 },
   depot: { marginTop: 4, fontSize: 13, color: C.secondaryText, lineHeight: 18 },
   descLabel: { marginTop: 16, fontSize: 14, fontWeight: "800", color: C.text },

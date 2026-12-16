@@ -75,7 +75,7 @@ export default function BeautyBusinessProfileScreen() {
 
   const [row, setRow] = useState<BeautyBusiness | null>(null);
   const [portfolio, setPortfolio] = useState<Array<{ id: number; mediaUrl?: string | null; title?: string | null }>>([]);
-  const [reviews, setReviews] = useState<Array<{ id: number; overallRating: number; comment?: string; ownerReply?: string | null }>>([]);
+  const [reviews, setReviews] = useState<Array<{ id: number; userId?: number | null; overallRating: number; comment?: string; ownerReply?: string | null }>>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);

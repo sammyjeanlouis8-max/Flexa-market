@@ -39,6 +39,7 @@ function planPerks(p: BoostPlan): string[] {
 export default function BoostScreen() {
   const { listingId: listingIdParam } = useLocalSearchParams<{ listingId?: string }>();
   const listingId = Number(listingIdParam);
+  const hasListing = Number.isFinite(listingId) && listingId > 0;
   const router = useRouter();
   const { t } = useLanguage();
   const { token, user, isLoading: authLoading } = useAuth();
@@ -68,7 +69,7 @@ export default function BoostScreen() {
         setPlans(methods.plans || []);
         const first = methods.plans?.[0];
         if (first) setPlan(first.id);
-        if (listingId) {
+        if (hasListing) {
           const listing = await fetchListing(listingId, {
             token,
             country: marketplaceCountry || user?.country || "Haiti",
@@ -79,6 +80,9 @@ export default function BoostScreen() {
               resolveMediaUrl(listing.images?.[0]) ?? listing.images?.[0] ?? null,
             );
           }
+        } else if (!cancelled) {
+          setListingTitle("");
+          setListingThumb(null);
         }
       } catch {
         if (!cancelled) setPlans([]);
@@ -89,7 +93,7 @@ export default function BoostScreen() {
     return () => {
       cancelled = true;
     };
-  }, [token, listingId, marketplaceCountry, user?.country]);
+  }, [token, listingId, hasListing, marketplaceCountry, user?.country]);
 
   useEffect(() => {
     if (!token || !plan) return;
@@ -135,8 +139,8 @@ export default function BoostScreen() {
             </Text>
           </View>
 
-          {listingId ? (
-            <View style={styles.listingCard}>
+          {hasListing ? (
+            <View style={styles.listingCard} testID="boost-selected-listing">
               {listingThumb ? (
                 <Image source={{ uri: listingThumb }} style={styles.thumb} contentFit="cover" />
               ) : (
@@ -228,19 +232,38 @@ export default function BoostScreen() {
             </Text>
           </View>
 
-          <Pressable
-            style={styles.primaryCta}
-            onPress={() => router.push("/my-boosts" as any)}
-            testID="boost-manage-in-app"
-          >
-            <Text style={styles.primaryCtaText}>
-              {t("boost_goListings") || "View my listings & boosts"}
-            </Text>
-          </Pressable>
+          {/* Only nudge to Mes annonces when no listing is selected yet. */}
+          {!hasListing ? (
+            <Pressable
+              style={styles.primaryCta}
+              onPress={() => router.push("/my-listings" as any)}
+              testID="boost-manage-in-app"
+            >
+              <Text style={styles.primaryCtaText}>
+                {t("boost_goListings") || "Go to My Listings"}
+              </Text>
+            </Pressable>
+          ) : (
+            <Pressable
+              style={styles.primaryCta}
+              onPress={() => router.push("/my-boosts" as any)}
+              testID="boost-manage-in-app"
+            >
+              <Text style={styles.primaryCtaText}>
+                {t("boost_myCampaigns") || "My campaigns"}
+              </Text>
+            </Pressable>
+          )}
 
-          <Pressable style={styles.secondary} onPress={() => router.push("/my-listings" as any)}>
+          <Pressable
+            style={styles.secondary}
+            onPress={() => router.push("/my-listings" as any)}
+            testID="boost-change-listing"
+          >
             <Text style={styles.secondaryText}>
-              {t("boost_chooseListing") || "Choose another listing"}
+              {hasListing
+                ? t("boost_changeListing") || t("boost_chooseListing") || "Change listing"
+                : t("boost_chooseListing") || "Choose a listing"}
             </Text>
           </Pressable>
         </ScrollView>

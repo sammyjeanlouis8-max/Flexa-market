@@ -15,7 +15,13 @@ test("native restaurant home: search-first, no onboarding creation promo, respon
   assert.doesNotMatch(hub, /RestaurantHeroBanner/);
   assert.match(hub, /RESTAURANT_HOME_CUISINES/);
   assert.match(hub, /RestaurantFeaturedCard/);
-  assert.match(hub, /restaurant-featured-grid/);
+  // Premium Accueil: nearby + daily menu rails (no duplicate featured/open grids)
+  assert.match(hub, /restaurant-nearby-rail/);
+  assert.match(hub, /restaurant-daily-menu-rail/);
+  assert.doesNotMatch(hub, /restaurant-featured-grid/);
+  assert.doesNotMatch(hub, /restaurant-open-rail/);
+  assert.match(hub, /fetchRestaurantHomeFeed/);
+  assert.match(hub, /restaurantCanonicalId|dishCanonicalId/);
   assert.match(hub, /useWindowDimensions/);
   assert.match(hub, /debouncedQuery/);
   assert.match(hub, /setTimeout/);
@@ -25,8 +31,6 @@ test("native restaurant home: search-first, no onboarding creation promo, respon
   assert.match(hub, /showHeaderAdd=\{false\}/);
   assert.match(hub, /restaurant-home-owner-link|restaurant\/owner/);
   assert.doesNotMatch(hub, /CATEGORY_CHIPS/);
-  // Open / featured should de-dupe when possible
-  assert.match(hub, /openIds/);
 });
 
 test("restaurant shell: brand header, Market exit, profile tab, cart badge, no default add CTA", () => {

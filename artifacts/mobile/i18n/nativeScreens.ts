@@ -250,6 +250,7 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
 
     boost_title: "Boost",
     boost_chooseListing: "Choose a listing",
+    boost_changeListing: "Change listing",
     boost_chooseListingHint: "Open My Listings and pick a product to boost.",
     boost_goListings: "Go to My Listings",
     boost_duration: "Duration",
@@ -1050,6 +1051,7 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
 
     boost_title: "Boost",
     boost_chooseListing: "Chwazi yon lisaj",
+    boost_changeListing: "Chanje lisaj",
     boost_chooseListingHint: "Louvri Lisaj mwen yo epi chwazi yon pwodui pou boost.",
     boost_goListings: "Ale nan Lisaj mwen yo",
     boost_duration: "Dire",
@@ -1834,6 +1836,7 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
 
     boost_title: "Boost",
     boost_chooseListing: "Choisir une annonce",
+    boost_changeListing: "Changer d’annonce",
     boost_chooseListingHint: "Ouvrez Mes annonces et choisissez un produit à booster.",
     boost_goListings: "Aller à Mes annonces",
     boost_duration: "Durée",
@@ -2618,6 +2621,7 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
 
     boost_title: "Boost",
     boost_chooseListing: "Elige un anuncio",
+    boost_changeListing: "Cambiar anuncio",
     boost_chooseListingHint: "Abre Mis anuncios y elige un producto para impulsar.",
     boost_goListings: "Ir a Mis anuncios",
     boost_duration: "Duración",

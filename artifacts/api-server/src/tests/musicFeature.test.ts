@@ -80,6 +80,7 @@ describe("Music suspension", () => {
         "/music",
         "/music/play/7",
         "/music/upload",
+        "/music/licensing-agreement",
         "/music/earnings",
         "/music/sponsored-ads",
       ]) {

@@ -139,6 +139,7 @@ export default function RootLayout() {
                     <Stack.Screen name="music/play/[id]" />
                     <Stack.Screen name="music/earnings" />
                     <Stack.Screen name="music/upload" />
+                    <Stack.Screen name="music/licensing-agreement" />
                     <Stack.Screen name="music/profile" />
                     <Stack.Screen name="music/sponsored-ads" />
                     </Stack.Protected>

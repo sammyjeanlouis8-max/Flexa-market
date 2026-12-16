@@ -54,7 +54,7 @@ export function WholesaleProductCard({
   favoritedInitially?: boolean;
   isStoreOwner?: boolean;
 }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
   const [favorited, setFavorited] = useState(favoritedInitially);
@@ -219,13 +219,13 @@ export function WholesaleProductCard({
         </Text>
         {hasMoq ? (
           <Text style={styles.minimumOrder} numberOfLines={2}>
-            {t("wholesale_socialMinOrder") || t("wholesale_minOrder") || "Min."}{" "}
+            {lang === "fr" ? "Minimum de commande :" : t("wholesale_socialMinOrder") || t("wholesale_minOrder") || "Min."}{" "}
             {product.minOrderQty} {moqUnit}
           </Text>
         ) : null}
         {store && showStock ? (
           <Text style={styles.stockLine} numberOfLines={1}>
-            {product.stockQuantity} {t("wholesale_socialInStock") || t("wholesale_inStock") || "In stock"}
+            {product.stockQuantity} {lang === "fr" ? "en stock" : t("wholesale_socialInStock") || t("wholesale_inStock") || "In stock"}
           </Text>
         ) : null}
 
@@ -290,11 +290,15 @@ export function WholesaleProductCard({
                   e?.stopPropagation?.();
                   router.push(`/wholesale/stores/${product.sellerId}` as any);
                 }}
-                hitSlop={4}
+                accessibilityRole="link"
+                style={{ minHeight: 44, justifyContent: "center" }}
               >
                 <Text style={styles.supplierName} numberOfLines={1}>
                   {supplier}
                   {verified ? " ✓" : ""}
+                </Text>
+                <Text style={styles.storeLink}>
+                  {lang === "fr" ? "Voir la boutique" : t("wholesale_store") || "Wholesale store"} →
                 </Text>
               </Pressable>
             ) : null}
@@ -467,6 +471,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  storeLink: { fontSize: 12, fontWeight: "700", color: WHOLESALE_COLORS.primary },
   supplierName: {
     fontSize: 12,
     fontWeight: "600",

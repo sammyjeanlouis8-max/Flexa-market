@@ -16,3 +16,11 @@ for (const file of ["wholesaleEn.ts", "wholesaleFr.ts", "wholesaleHt.ts", "whole
     }
   });
 }
+
+test("PDP never shows raw wholesale keys when t() returns the key", () => {
+  const pdp = fs.readFileSync(path.join(root, "app/wholesale/products/[id].tsx"), "utf8");
+  assert.match(pdp, /const tx = /);
+  assert.match(pdp, /tx\("wholesale_myStore"/);
+  assert.match(pdp, /tx\("wholesale_previewQuote"/);
+  assert.match(pdp, /tx\(\s*"wholesale_ownerPdpHint"/);
+});

@@ -805,7 +805,12 @@ export default function BeautyBookScreen() {
                 </Text>
                 <Text style={styles.summaryLine}>
                   {(selectedService.imageUrl
-                    ? t("beauty_models") || t("beauty_myModels") || "Model"
+                    ? (() => {
+                        const v = t("beauty_models");
+                        if (v && v !== "beauty_models") return v;
+                        const m = t("beauty_myModels");
+                        return m && m !== "beauty_myModels" ? m : "Model";
+                      })()
                     : t("beauty_services")) + ": "}
                   <Text style={styles.summaryStrong}>{selectedService.name}</Text>
                 </Text>

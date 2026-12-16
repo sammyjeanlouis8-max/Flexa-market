@@ -19,6 +19,10 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 export default function SellerHomeScreen() {
   const { token, user } = useAuth();
   const { t } = useLanguage();
+  const tx = (key: string, fallback: string) => {
+    const value = t(key);
+    return !value || value === key ? fallback : value;
+  };
   const router = useRouter();
   const [stats, setStats] = useState<WholesaleSellerStats | null>(null);
   const [mine, setMine] = useState<WholesaleProduct[]>([]);
@@ -211,7 +215,7 @@ export default function SellerHomeScreen() {
                     >
                       <Feather name="edit-2" size={14} color={T.forest} />
                       <Text style={styles.editBtnText}>
-                        {t("wholesale_editProduct") || "Edit"}
+                        {tx("wholesale_editProduct", "Edit")}
                       </Text>
                     </Pressable>
                   </View>
@@ -226,7 +230,7 @@ export default function SellerHomeScreen() {
               testID="wholesale-seller-open-store"
             >
               <Text style={styles.storeLinkText}>
-                {t("wholesale_myStore") || "My store"} →
+                {tx("wholesale_myStore", "My store")} →
               </Text>
             </Pressable>
           ) : null}

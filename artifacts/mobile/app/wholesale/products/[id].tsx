@@ -46,6 +46,11 @@ export default function WholesaleProductScreen() {
   const productId = Number(id);
   const { token, user } = useAuth();
   const { t } = useLanguage();
+  // t() returns the key when missing — never show raw wholesale_* underscores in UI.
+  const tx = (key: string, fallback: string) => {
+    const value = t(key);
+    return !value || value === key ? fallback : value;
+  };
   const { country } = useMarketplace();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -570,13 +575,15 @@ export default function WholesaleProductScreen() {
               </Text>
               <Text style={styles.total} testID="wholesale-quote-total">
                 {isOwner
-                  ? `${t("wholesale_previewQuote") || "Preview quote"}: ${formatMoney(total, product.currency)}`
+                  ? `${tx("wholesale_previewQuote", "Preview quote")}: ${formatMoney(total, product.currency)}`
                   : `Estimated quote: ${formatMoney(total, product.currency)}`}
               </Text>
               <Text style={styles.hint}>
                 {isOwner
-                  ? (t("wholesale_ownerPdpHint")
-                    || "This is your listing. Edit packaging, price, or stock — buyers request quotes in chat.")
+                  ? tx(
+                      "wholesale_ownerPdpHint",
+                      "This is your listing. Edit packaging, price, or stock — buyers request quotes in chat.",
+                    )
                   : "Chat with seller · No online checkout. Request a formal quotation or message the supplier. Native apps use Stripe card only after acceptance — no Wallet or FM Card."}
               </Text>
 
@@ -725,7 +732,7 @@ export default function WholesaleProductScreen() {
                     testID="wholesale-pdp-edit"
                   >
                     <Text style={styles.ctaText}>
-                      {t("wholesale_editProduct") || t("common_edit") || "Edit listing"}
+                      {tx("wholesale_editProduct", "Edit listing")}
                     </Text>
                   </Pressable>
                   <Pressable
@@ -735,7 +742,7 @@ export default function WholesaleProductScreen() {
                   >
                     <Feather name="home" size={18} color={C.white} />
                     <Text style={styles.messageCtaText}>
-                      {t("wholesale_myStore") || "My store"}
+                      {tx("wholesale_myStore", "My store")}
                     </Text>
                   </Pressable>
                   <View style={styles.secondaryRow}>

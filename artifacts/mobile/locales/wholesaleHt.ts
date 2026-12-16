@@ -275,4 +275,8 @@ export const WHOLESALE_HT: Record<string, string> = {
   wholesale_block: "Bloke",
   wholesale_supplier: "Founisè wholesale",
   wholesale_editProduct: "Modifye",
+  wholesale_myStore: "Boutik mwen",
+  wholesale_previewQuote: "Aperçu devis",
+  wholesale_ownerPdpHint:
+    "Sa se anons ou. Modifye anbalaj, pri oswa stock — achtè yo mande devis nan chat.",
 };

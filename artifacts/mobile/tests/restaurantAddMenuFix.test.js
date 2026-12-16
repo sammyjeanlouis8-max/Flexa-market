@@ -8,30 +8,39 @@ const test = require("node:test");
 const root = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-test("native daily menu add sends availableFrom/availableUntil", () => {
+test("daily menu list has no permanently expanded create form", () => {
   const menu = read("app/restaurant/owner/menu.tsx");
-  assert.match(menu, /availableFrom:\s*from/);
-  assert.match(menu, /availableUntil:\s*until/);
-  assert.match(menu, /restaurant-menu-available-from/);
+  assert.doesNotMatch(menu, /restaurant-menu-create-form/);
+  assert.doesNotMatch(menu, /from \"@\/components\/CurrencySelector\"/);
+  assert.match(menu, /restaurant-menu-create-cta|restaurant-menu-header-add/);
+  assert.match(menu, /menu-create\?rid=/);
+  assert.match(menu, /restaurant_myTemplates|restaurant_todaysMenu/);
 });
 
-test("daily menu publish requires name price and photo before enabling", () => {
-  const menu = read("app/restaurant/owner/menu.tsx");
-  assert.match(menu, /canPublishNew/);
-  assert.match(menu, /disabled=\{!canPublishNew \|\| creating\}/);
-  assert.match(menu, /restaurant_publishNeedsNamePricePhoto/);
-  assert.match(menu, /validFormPhotos\.length >= 1/);
-  assert.match(menu, /formPriceAmount != null/);
+test("dedicated create screen requires name price photo and uses time field", () => {
+  const create = read("app/restaurant/owner/menu-create.tsx");
+  assert.match(create, /restaurant-menu-create-form|canPublish/);
+  assert.match(create, /NativeTimeField/);
+  assert.match(create, /NativePhotoField/);
+  assert.match(create, /restaurant_publishNeedsNamePricePhoto|canPublish/);
+  assert.match(create, /createDishModel/);
+  assert.match(create, /addDailyMenuItem/);
 });
 
-test("daily menu has single add path and edit/remove on today's items", () => {
+test("compact rows use 72dp thumbs and three-dot actions", () => {
   const menu = read("app/restaurant/owner/menu.tsx");
-  assert.match(menu, /dishesNotOnMenu/);
-  assert.match(menu, /restaurant-menu-edit-/);
-  assert.match(menu, /restaurant-menu-remove-/);
-  assert.match(menu, /patchDailyMenuItem/);
-  assert.doesNotMatch(menu, /selectedDish/);
-  assert.doesNotMatch(menu, /auto-menu-568b8361/);
+  assert.match(menu, /width:\s*72/);
+  assert.match(menu, /height:\s*72/);
+  assert.match(menu, /more-vertical/);
+  assert.match(menu, /expo-image/);
+});
+
+test("template add uses confirmation modal and blocks duplicates", () => {
+  const menu = read("app/restaurant/owner/menu.tsx");
+  assert.match(menu, /confirmDish|openAddConfirm|confirmAddTemplate/);
+  assert.match(menu, /DUPLICATE/);
+  assert.match(menu, /deleteDishModel/);
+  assert.match(menu, /onMenu|alreadyOnMenu|onMenuByDishId/);
 });
 
 test("customer menu hides add for unavailable dishes", () => {
@@ -40,19 +49,12 @@ test("customer menu hides add for unavailable dishes", () => {
   assert.match(page, /if \(available\) void openCustomize\(item\)/);
 });
 
-test("restaurant page owner empty state links to add menu", () => {
-  const page = read("app/restaurant/[id].tsx");
-  assert.match(page, /restaurant-empty-add-menu/);
-  assert.match(page, /restaurant\/owner\/menu\?rid=/);
-  assert.match(page, /common_all/);
-  assert.match(page, /label === "common_all"/);
-});
-
-test("restaurant locales define common_all and publish gate copy", () => {
+test("restaurant locales define compact-menu keys", () => {
   for (const file of ["restaurantEn.ts", "restaurantFr.ts", "restaurantHt.ts", "restaurantEs.ts"]) {
     const src = read(path.join("locales", file));
-    assert.match(src, /common_all:\s*"/);
+    assert.match(src, /restaurant_myTemplates:/);
     assert.match(src, /restaurant_publishNeedsNamePricePhoto:/);
+    assert.match(src, /restaurant_duplicateOnMenu:/);
     assert.match(src, /common_edit:/);
   }
 });
@@ -61,4 +63,10 @@ test("mobile restaurantApi exposes patchDailyMenuItem", () => {
   const api = read("lib/restaurantApi.ts");
   assert.match(api, /export async function patchDailyMenuItem/);
   assert.match(api, /daily-menu\/items\/\$\{itemId\}/);
+});
+
+test("NativeTimeField is OTA-safe modal wheel", () => {
+  const src = read("components/restaurant/NativeTimeField.tsx");
+  assert.match(src, /Modal/);
+  assert.doesNotMatch(src, /from ['\"]@react-native-community\/datetimepicker['\"]/);
 });

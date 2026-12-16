@@ -2373,6 +2373,25 @@ router.post("/restaurants/:id/daily-menu/items", requireAuth, requireSellerModul
         allergens = allergens || model.allergens;
         category = category || model.category;
       }
+      // Prevent duplicate active daily entries for the same template on this service date.
+      // Existing historical duplicates are left untouched; we only block new inserts.
+      const [dup] = await db.select({ id: restaurantDailyMenuItemsTable.id })
+        .from(restaurantDailyMenuItemsTable)
+        .where(and(
+          eq(restaurantDailyMenuItemsTable.dailyMenuId, menu.id),
+          eq(restaurantDailyMenuItemsTable.dishModelId, dishModelId),
+        ))
+        .limit(1);
+      if (dup) {
+        res.status(409).json({
+          error: "DUPLICATE_DAILY_MENU_ITEM",
+          code: "DUPLICATE_DAILY_MENU_ITEM",
+          message: "This dish template is already on today's menu for this restaurant.",
+          itemId: dup.id,
+          menuDate,
+        });
+        return;
+      }
     }
     if (!name) {
       res.status(400).json({ error: "Menu item name is required", code: "INVALID_NAME" }); return;

@@ -147,6 +147,7 @@ export type DishModel = {
   price: number;
   currency: string;
   allergens: string;
+  category?: string | null;
   defaultAvailable: boolean;
 };
 
@@ -172,8 +173,12 @@ async function parseJson<T>(res: Response, fallback: string): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const body = data as { error?: string; code?: string; message?: string };
-    const err = new Error(body.error || body.message || fallback) as Error & { code?: string; status?: number };
-    err.code = body.code;
+    const code =
+      body.code ||
+      (typeof body.error === "string" && /^[A-Z0-9_]+$/.test(body.error) ? body.error : undefined);
+    const message = body.message || body.error || fallback;
+    const err = new Error(message) as Error & { code?: string; status?: number };
+    err.code = code;
     err.status = res.status;
     throw err;
   }

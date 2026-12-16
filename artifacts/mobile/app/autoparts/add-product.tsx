@@ -4,7 +4,7 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -36,6 +36,7 @@ import { captureAutoPartsPhoto, pickAutoPartsPhotos } from "@/lib/autopartsPhoto
 import { smartScanBarcode, smartScanQr } from "@/lib/smartScanApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 import { CurrencyPriceField } from "@/components/CurrencySelector";
+import { MarketplaceDynamicForm } from "@/components/marketplace/MarketplaceDynamicForm";
 
 const DRAFT_KEY = "flexa_autoparts_add_product_draft_v1";
 const MAX_PHOTOS = 8;
@@ -52,6 +53,7 @@ type DraftForm = {
   brand: string;
   stockQuantity: string;
   categoryId: string;
+  categoryAttributes: Record<string, unknown>;
   compatibilityNotes: string;
   vehicleMake: string;
   vehicleModel: string;
@@ -75,6 +77,7 @@ const emptyForm = (): DraftForm => ({
   brand: "",
   stockQuantity: "",
   categoryId: "",
+  categoryAttributes: {},
   compatibilityNotes: "",
   vehicleMake: "",
   vehicleModel: "",
@@ -97,6 +100,10 @@ export default function AutopartsAddProductScreen() {
   const [store, setStore] = useState<AutopartsStore | null>(null);
   const [categories, setCategories] = useState<AutopartsCategory[]>([]);
   const [form, setForm] = useState<DraftForm>(emptyForm);
+  const selectedCategorySlug = useMemo(() => {
+    const cat = categories.find((c) => String(c.id) === String(form.categoryId));
+    return cat?.slug ? String(cat.slug).toLowerCase() : "";
+  }, [categories, form.categoryId]);
   const [busy, setBusy] = useState(false);
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
@@ -351,6 +358,9 @@ export default function AutopartsAddProductScreen() {
         brand: form.brand.trim() || undefined,
         stockQuantity: Number(form.stockQuantity) || 0,
         categoryId: Number(form.categoryId),
+        categorySlug: selectedCategorySlug || undefined,
+        categoryAttributes: form.categoryAttributes || {},
+        requireCategoryForm: true,
         photos: form.photos,
         catalogProductId: form.catalogProductId ?? undefined,
       };
@@ -546,13 +556,23 @@ export default function AutopartsAddProductScreen() {
               <Pressable testID="auto-add-product-4c941a6a"
                 key={c.id}
                 style={[styles.chip, active && styles.chipActive]}
-                onPress={() => setForm((f) => ({ ...f, categoryId: String(c.id) }))}
+                onPress={() => setForm((f) => ({ ...f, categoryId: String(c.id), categoryAttributes: f.categoryId === String(c.id) ? f.categoryAttributes : {} }))}
               >
                 <Text style={[styles.chipText, active && styles.chipTextActive]}>{catLabel(c)}</Text>
               </Pressable>
             );
           })}
         </ScrollView>
+
+        {selectedCategorySlug ? (
+          <MarketplaceDynamicForm
+            module="autoparts"
+            categorySlug={selectedCategorySlug}
+            purpose="publish"
+            values={form.categoryAttributes || {}}
+            onChange={(categoryAttributes) => setForm((f) => ({ ...f, categoryAttributes }))}
+          />
+        ) : null}
 
         <Text style={styles.label}>{t("autoparts_price") || "Price"} *</Text>
         <CurrencyPriceField

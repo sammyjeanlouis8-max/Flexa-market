@@ -170,6 +170,11 @@ export const autopartsListingsTable = pgTable("autoparts_listings", {
   brand: text("brand"),
   oem: text("oem"),
   categoryId: integer("category_id").references(() => autopartsCategoriesTable.id, { onDelete: "set null" }),
+  /** Official autoparts category slug for dynamic form validation. */
+  categorySlug: text("category_slug"),
+  /** Category-specific publish attributes (schema-validated JSON). */
+  categoryAttributes: jsonb("category_attributes").$type<Record<string, unknown>>().notNull().default({}),
+  formSchemaVersion: text("form_schema_version").notNull().default("1.0"),
   priceMinor: integer("price_minor").notNull().default(0),
   currency: text("currency").notNull().default("USD"),
   quantity: integer("quantity").notNull().default(0),

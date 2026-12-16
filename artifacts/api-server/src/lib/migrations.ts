@@ -7790,6 +7790,38 @@ ALTER TABLE music_tracks
     logger.warn({ err: err?.message }, "Migration: services category form attributes failed (non-fatal)");
   }
 
+  // Global marketplace category form attributes (wholesale / restaurant / beauty / autoparts).
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE wholesale_products
+        ADD COLUMN IF NOT EXISTS category_slug TEXT,
+        ADD COLUMN IF NOT EXISTS category_attributes JSONB NOT NULL DEFAULT '{}'::jsonb,
+        ADD COLUMN IF NOT EXISTS form_schema_version TEXT NOT NULL DEFAULT '1.0';
+      CREATE INDEX IF NOT EXISTS wholesale_products_category_slug_idx
+        ON wholesale_products(category_slug);
+
+      ALTER TABLE restaurant_dish_models
+        ADD COLUMN IF NOT EXISTS category_attributes JSONB NOT NULL DEFAULT '{}'::jsonb,
+        ADD COLUMN IF NOT EXISTS form_schema_version TEXT NOT NULL DEFAULT '1.0';
+
+      ALTER TABLE beauty_services
+        ADD COLUMN IF NOT EXISTS category_attributes JSONB NOT NULL DEFAULT '{}'::jsonb,
+        ADD COLUMN IF NOT EXISTS form_schema_version TEXT NOT NULL DEFAULT '1.0';
+
+      ALTER TABLE autoparts_listings
+        ADD COLUMN IF NOT EXISTS category_slug TEXT,
+        ADD COLUMN IF NOT EXISTS category_attributes JSONB NOT NULL DEFAULT '{}'::jsonb,
+        ADD COLUMN IF NOT EXISTS form_schema_version TEXT NOT NULL DEFAULT '1.0';
+      CREATE INDEX IF NOT EXISTS autoparts_listings_category_slug_idx
+        ON autoparts_listings(category_slug);
+    `));
+    applied += 1;
+    logger.info("Migration: global marketplace category form attributes");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: global marketplace category form attributes failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

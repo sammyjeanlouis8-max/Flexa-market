@@ -3,6 +3,7 @@
  * Never invents stores/products for public lists; categories only are seeded.
  */
 import { Router } from "express";
+import { validateMarketplaceCategoryForm, isOfficialMarketplaceCategory } from "../lib/marketplaceFormSchemas";
 import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import {
   db,
@@ -1356,6 +1357,77 @@ router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRest
   }
   const oemRaw = body.oem ?? body.oemNumber ?? null;
   const photos = sanitizeAutopartsMediaList(body.photos, 20);
+
+  let categorySlug =
+    body.categorySlug != null && String(body.categorySlug).trim()
+      ? String(body.categorySlug).trim().toLowerCase().slice(0, 80)
+      : null;
+  let categoryId = body.categoryId != null ? Number(body.categoryId) : null;
+  if (!Number.isFinite(categoryId as number)) categoryId = null;
+  if (!categorySlug && categoryId != null) {
+    const [catRow] = await db
+      .select({ slug: autopartsCategoriesTable.slug })
+      .from(autopartsCategoriesTable)
+      .where(eq(autopartsCategoriesTable.id, categoryId))
+      .limit(1);
+    categorySlug = catRow?.slug ? String(catRow.slug).toLowerCase() : null;
+  }
+  if (categorySlug && !isOfficialMarketplaceCategory("autoparts", categorySlug)) {
+    res.status(400).json({ error: "Unknown autoparts category", code: "UNKNOWN_CATEGORY" });
+    return;
+  }
+  if (!categorySlug && body.requireCategoryForm === true) {
+    res.status(400).json({ error: "Select an official autoparts category", code: "CATEGORY_REQUIRED" });
+    return;
+  }
+  if (categorySlug && categoryId == null) {
+    const [catRow] = await db
+      .select({ id: autopartsCategoriesTable.id })
+      .from(autopartsCategoriesTable)
+      .where(sql`lower(${autopartsCategoriesTable.slug}) = ${categorySlug}`)
+      .limit(1);
+    if (catRow) categoryId = catRow.id;
+  }
+
+  const attrsRaw =
+    body.categoryAttributes && typeof body.categoryAttributes === "object" && !Array.isArray(body.categoryAttributes)
+      ? (body.categoryAttributes as Record<string, unknown>)
+      : {};
+  let categoryAttributes: Record<string, unknown> = {};
+  let formSchemaVersion = "1.0";
+  if (categorySlug && (Object.keys(attrsRaw).length > 0 || body.requireCategoryForm === true)) {
+    const validated = validateMarketplaceCategoryForm({
+      module: "autoparts",
+      categorySlug,
+      purpose: "publish",
+      attributes: {
+        title,
+        productName: title,
+        description: String(body.description || ""),
+        brand: body.brand ? String(body.brand) : undefined,
+        condition,
+        currency,
+        priceMinor,
+        quantity,
+        stock: quantity,
+        oemReference: oemRaw ? String(oemRaw) : undefined,
+        barcode: body.barcode || body.gtin || body.upc || body.ean || undefined,
+        ...attrsRaw,
+      },
+      allowedCurrencies: allowed,
+    });
+    if (!validated.ok) {
+      res.status(400).json({
+        error: "Invalid autoparts category form",
+        code: "CATEGORY_FORM_INVALID",
+        details: validated.errors,
+      });
+      return;
+    }
+    categoryAttributes = validated.attributes;
+    formSchemaVersion = validated.schemaVersion;
+  }
+
   if (Array.isArray(body.photos) && body.photos.length && photos.length === 0) {
     res.status(400).json({ error: "Product photos must be uploaded HTTPS image URLs" });
     return;
@@ -1370,7 +1442,10 @@ router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRest
       description: String(body.description || "").slice(0, 4000),
       brand: body.brand ? String(body.brand).slice(0, 120) : null,
       oem: oemRaw ? normalizeIdentifier(String(oemRaw)).slice(0, 80) : null,
-      categoryId: body.categoryId ? Number(body.categoryId) : null,
+      categoryId,
+      categorySlug,
+      categoryAttributes,
+      formSchemaVersion,
       priceMinor: Math.max(0, priceMinor),
       currency,
       quantity,

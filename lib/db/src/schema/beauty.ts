@@ -188,10 +188,13 @@ export const beautyServicesTable = pgTable("beauty_services", {
   imageUrl: text("image_url"),
   /** Additional gallery URLs (cover is imageUrl / first entry). */
   imageUrls: jsonb("image_urls").$type<string[]>().notNull().default([]),
-  /** Barbershop service category slug (haircuts, beard-shaving, …). */
+  /** Official beauty primary category slug for dynamic form validation. */
   categorySlug: text("category_slug"),
   /** Barbershop subcategory slug (mid-fade, beard-trim, …). */
   subcategorySlug: text("subcategory_slug"),
+  /** Category-specific publish attributes (schema-validated JSON). */
+  categoryAttributes: jsonb("category_attributes").$type<Record<string, unknown>>().notNull().default({}),
+  formSchemaVersion: text("form_schema_version").notNull().default("1.0"),
   /** Optional priced variations [{id,name,priceMinor,durationMinutes}]. */
   variations: jsonb("variations").$type<Array<{
     id: string;

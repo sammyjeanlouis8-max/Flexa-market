@@ -15,6 +15,7 @@ import {
   updateBeautyService,
   type BeautyService,
 } from "@/lib/beautyApi";
+import { MarketplaceDynamicForm } from "@/components/marketplace/MarketplaceDynamicForm";
 import { CenterNav } from "./CenterNav";
 
 const DRAFT_KEY = (id: number) => `flexa_beauty_service_draft_${id}_v3`;
@@ -46,6 +47,7 @@ function Body({ id }: { id: number }) {
   const [description, setDescription] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [subcategoryId, setSubcategoryId] = useState("");
+  const [categoryAttributes, setCategoryAttributes] = useState<Record<string, unknown>>({});
   const [serviceLocation, setServiceLocation] = useState<"at_business" | "at_customer" | "both">(
     "at_business",
   );
@@ -72,6 +74,7 @@ function Body({ id }: { id: number }) {
     setDescription("");
     setCategoryId("");
     setSubcategoryId("");
+    setCategoryAttributes({});
     setServiceLocation("at_business");
     setPhotos([]);
     localStorage.removeItem(DRAFT_KEY(id));
@@ -265,6 +268,9 @@ function Body({ id }: { id: number }) {
       description: description.trim(),
       categorySlug: categoryId || undefined,
       subcategorySlug: subcategoryId || undefined,
+      primaryCategorySlug: primarySlug || undefined,
+      categoryAttributes,
+      requireCategoryForm: true,
       serviceLocation,
       acceptedPaymentModes: ["full", "deposit", "pay_at_location"] as string[],
       depositRequired: true,
@@ -543,6 +549,7 @@ function Body({ id }: { id: number }) {
                 onChange={(e) => {
                   setCategoryId(e.target.value);
                   setSubcategoryId("");
+                  setCategoryAttributes({});
                 }}
                 className="mt-1 w-full rounded-lg border border-[hsl(350,20%,88%)] px-3 py-2 text-sm font-medium text-foreground"
                 data-testid="beauty-model-category"
@@ -573,6 +580,16 @@ function Body({ id }: { id: number }) {
               </select>
             </label>
           </div>
+        ) : null}
+        {primarySlug ? (
+          <MarketplaceDynamicForm
+            module="beauty"
+            categorySlug={primarySlug}
+            purpose="publish"
+            values={categoryAttributes}
+            onChange={setCategoryAttributes}
+            testId="beauty-category-form"
+          />
         ) : null}
         <label className="block text-xs font-bold text-muted-foreground">
           {t("beauty.location", { defaultValue: "Where it’s done" })}

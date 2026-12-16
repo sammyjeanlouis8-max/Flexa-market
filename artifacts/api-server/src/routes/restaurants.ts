@@ -112,7 +112,9 @@ import {
   defaultCurrencyForCountry,
   FlexaCurrencyError,
   resolveCurrencyUpdate,
-} from "../lib/restaurantMoney";
+} from "../lib/restaurantMoney"
+import { validateMarketplaceCategoryForm } from "../lib/marketplaceFormSchemas";
+import { isOfficialRestaurantMenuCategory } from "../lib/restaurantMenuCategoriesCatalog";;
 import {
   createRestaurantPaymentIntent,
   refundRestaurantOrder,
@@ -2190,6 +2192,48 @@ router.post("/restaurants/:id/dish-models", requireRestaurantAuthAccess, require
     throw e;
   }
   const availableForCustomers = defaultAvailable && photos.length > 0;
+  const menuCategorySlug = body.categorySlug
+    ? String(body.categorySlug).trim()
+    : body.category
+      ? String(body.category).trim().toLowerCase()
+      : "";
+  if (menuCategorySlug && !isOfficialRestaurantMenuCategory(menuCategorySlug)) {
+    res.status(400).json({ error: "Unknown menu category", code: "UNKNOWN_CATEGORY" }); return;
+  }
+  if (!menuCategorySlug && body.requireCategoryForm === true) {
+    res.status(400).json({ error: "Select an official menu category", code: "CATEGORY_REQUIRED" }); return;
+  }
+  const attrsRaw =
+    body.categoryAttributes && typeof body.categoryAttributes === "object" && !Array.isArray(body.categoryAttributes)
+      ? body.categoryAttributes as Record<string, unknown>
+      : {};
+  let categoryAttributes: Record<string, unknown> = {};
+  let formSchemaVersion = "1.0";
+  if (menuCategorySlug && (Object.keys(attrsRaw).length > 0 || body.requireCategoryForm === true)) {
+    const validated = validateMarketplaceCategoryForm({
+      module: "restaurant",
+      categorySlug: menuCategorySlug,
+      purpose: "menu_item",
+      attributes: {
+        name,
+        description: String(body.description || ""),
+        ingredients: String(body.ingredients || ""),
+        allergens: String(body.allergens || ""),
+        prepMinutes: Math.max(1, Number(body.prepMinutes) || 20),
+        currency,
+        priceMinor: body.priceMinor != null ? Math.max(0, Math.floor(Number(body.priceMinor))) : toMinorUnits(price, currency),
+        defaultAvailable: availableForCustomers,
+        ...attrsRaw,
+      },
+      allowedCurrencies: ["USD", "HTG", "DOP", "CAD", "EUR"],
+    });
+    if (!validated.ok) {
+      res.status(400).json({ error: "Invalid menu category form", code: "CATEGORY_FORM_INVALID", details: validated.errors });
+      return;
+    }
+    categoryAttributes = validated.attributes;
+    formSchemaVersion = validated.schemaVersion;
+  }
   const [dish] = await db.insert(restaurantDishModelsTable).values({
     restaurantId: id,
     name,
@@ -2198,13 +2242,15 @@ router.post("/restaurants/:id/dish-models", requireRestaurantAuthAccess, require
     price,
     priceMinor: body.priceMinor != null ? Math.max(0, Math.floor(Number(body.priceMinor))) : toMinorUnits(price, currency),
     currency,
-    category: body.category ? String(body.category) : null,
+    category: menuCategorySlug || (body.category ? String(body.category) : null),
     ingredients: String(body.ingredients || ""),
     allergens: String(body.allergens || ""),
     prepMinutes: Math.max(1, Number(body.prepMinutes) || 20),
     portionInfo: body.portionInfo ? String(body.portionInfo) : null,
     dietaryTags: Array.isArray(body.dietaryTags) ? body.dietaryTags.map(String) : [],
     defaultAvailable: availableForCustomers,
+    categoryAttributes,
+    formSchemaVersion,
     ...(availableForCustomers ? startRestaurantItemReviewClockFields() : {}),
   }).returning();
   res.status(201).json({ dish: shapeDishModel(dish) });

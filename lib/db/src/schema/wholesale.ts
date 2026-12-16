@@ -83,6 +83,11 @@ export const wholesaleProductsTable = pgTable("wholesale_products", {
   images: text("images").array().notNull().default([]),
   videos: text("videos").array().notNull().default([]),
   category: text("category"),
+  /** Official wholesale taxonomy slug for dynamic form validation. */
+  categorySlug: text("category_slug"),
+  /** Category-specific publish attributes (schema-validated JSON). */
+  categoryAttributes: jsonb("category_attributes").$type<Record<string, unknown>>().notNull().default({}),
+  formSchemaVersion: text("form_schema_version").notNull().default("1.0"),
   /** Marketplace country — copied from verified warehouse at publish. */
   country: text("country"),
   city: text("city"),

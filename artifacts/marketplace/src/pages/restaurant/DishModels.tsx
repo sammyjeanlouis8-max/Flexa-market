@@ -19,6 +19,8 @@ import {
 import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
 import { CurrencyPriceField } from "@/components/CurrencyPriceField";
 import { defaultCurrencyForCountry } from "@/lib/currency";
+import { MarketplaceDynamicForm } from "@/components/marketplace/MarketplaceDynamicForm";
+import { RESTAURANT_MENU_CATEGORIES } from "@/lib/restaurantMenuCategoriesCatalog";
 
 export default function DishModels() {
   const { t } = useTranslation();
@@ -32,6 +34,8 @@ export default function DishModels() {
   const [currency, setCurrency] = useState("HTG");
   const [description, setDescription] = useState("");
   const [allergens, setAllergens] = useState("");
+  const [menuCategorySlug, setMenuCategorySlug] = useState("");
+  const [categoryAttributes, setCategoryAttributes] = useState<Record<string, unknown>>({});
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -115,6 +119,14 @@ export default function DishModels() {
 
   async function onAdd() {
     if (!restaurantId || !name.trim()) return;
+    if (!menuCategorySlug) {
+      setError(
+        t("restaurant.categoryRequired", {
+          defaultValue: "Select an official menu category before creating a dish.",
+        }),
+      );
+      return;
+    }
     if (!photoUrl) {
       setError(t("restaurant.photoRequired", { defaultValue: "Add at least one food photo before creating an available dish." }));
       return;
@@ -135,12 +147,17 @@ export default function DishModels() {
         photos: [photoUrl],
         allergens: allergens.trim(),
         defaultAvailable: true,
+        categorySlug: menuCategorySlug,
+        categoryAttributes,
+        requireCategoryForm: true,
       } as any);
       setDishes((d) => [dish, ...d]);
       setName("");
       setPrice("");
       setDescription("");
       setAllergens("");
+      setMenuCategorySlug("");
+      setCategoryAttributes({});
       setPhotoUrl(null);
       setAiNotes([]);
     } catch (e) {
@@ -197,6 +214,53 @@ export default function DishModels() {
                   data-testid="restaurant-dish-price"
                 />
               </div>
+              <label className="block space-y-1 text-sm">
+                <span className="font-semibold">
+                  {t("restaurant.menuCategory", { defaultValue: "Menu category" })} *
+                </span>
+                <select
+                  value={menuCategorySlug}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    if (
+                      menuCategorySlug &&
+                      next !== menuCategorySlug &&
+                      Object.keys(categoryAttributes).length > 0 &&
+                      !window.confirm(
+                        t("form.categoryChangeWarn", {
+                          defaultValue:
+                            "Changing category clears incompatible category fields. Continue?",
+                        }),
+                      )
+                    ) {
+                      return;
+                    }
+                    setMenuCategorySlug(next);
+                    setCategoryAttributes({});
+                  }}
+                  className="w-full rounded-xl border px-3 py-2 text-sm"
+                  data-testid="restaurant-menu-category"
+                >
+                  <option value="">
+                    {t("restaurant.selectMenuCategory", { defaultValue: "Select menu category" })}
+                  </option>
+                  {RESTAURANT_MENU_CATEGORIES.map((c) => (
+                    <option key={c.slug} value={c.slug}>
+                      {c.nameEn}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {menuCategorySlug ? (
+                <MarketplaceDynamicForm
+                  module="restaurant"
+                  categorySlug={menuCategorySlug}
+                  purpose="menu_item"
+                  values={categoryAttributes}
+                  onChange={setCategoryAttributes}
+                  testId="restaurant-category-form"
+                />
+              ) : null}
               <textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}

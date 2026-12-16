@@ -168,6 +168,7 @@ const AdminHaitiTransactions         = lazy(() => import("@/pages/AdminHaitiTran
 const AdminVipSubscriptions          = lazy(() => import("@/pages/AdminVipSubscriptions"));
 const FlexaMusicEarnings             = lazy(() => import("@/pages/FlexaMusicEarnings"));
 const FlexaMusicUpload               = lazy(() => import("@/pages/FlexaMusicUpload"));
+const FlexaMusicLicensingAgreement   = lazy(() => import("@/pages/FlexaMusicLicensingAgreement"));
 const AdminTV                        = lazy(() => import("@/pages/AdminTV"));
 const AdminTVProgramForm             = lazy(() => import("@/pages/AdminTVProgramForm"));
 const AdminActivityPage              = lazy(() => import("@/pages/AdminActivityPage"));
@@ -625,6 +626,7 @@ function LayoutRoutes() {
           <Route path="/tv" component={isFlexaTvEnabled() ? FlexaTV : FlexaTvDisabled} />
           <Route path="/music" component={FlexaMusic} />
           <Route path="/music/upload" component={FlexaMusicUpload} />
+          <Route path="/music/licensing-agreement" component={FlexaMusicLicensingAgreement} />
           <Route path="/music/earnings" component={FlexaMusicEarnings} />
           <Route path="/admin/music" component={AdminMusic} />
           <Route path="/admin/transactions" component={AdminTransactions} />

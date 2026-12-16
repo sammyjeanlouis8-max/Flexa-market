@@ -1,27 +1,15 @@
 {
-  "generatedAt": "2026-12-16T11:31:42.023Z",
-  "commit": "bd6702d4d",
+  "generatedAt": "2026-12-16T11:36:04.431Z",
+  "commit": "c7ea7f0ea",
   "mode": "pr",
-  "finalStatus": "BLOCKED",
+  "finalStatus": "READY",
   "releaseStatus": "BLOCKED",
   "counts": {
-    "PASS": 33,
-    "FAIL": 1,
+    "PASS": 34,
+    "FAIL": 0,
     "MANUAL_REVIEW": 7
   },
-  "blockers": [
-    {
-      "id": "test.store_compliance_gaps",
-      "title": "Unit: native storeComplianceGaps suite",
-      "status": "FAIL",
-      "severity": "critical",
-      "evidence": "node --test artifacts/mobile/tests/storeComplianceGaps.test.js exited 1: TAP version 13\n# Subtest: boost-video does not teaser fake App Store / Play IAP checkout\nok 1 - boost-video does not teaser fake App Store / Play IAP checkout\n  ---\n  duration_ms: 1.188838\n  type: 'test'\n  ...\n# Subtest: boost keeps digital checkout blocked with in-app manage only\nok 2 - boost keeps digital checkout blocked with in-app manage only\n  ---\n  duration_ms: 0.284696\n  type: 'test'\n  ...",
-      "files": [
-        "artifacts/mobile/tests/storeComplianceGaps.test.js"
-      ],
-      "remediation": null
-    }
-  ],
+  "blockers": [],
   "manualReviewPending": [
     {
       "id": "store.asc_privacy_nutrition",
@@ -509,10 +497,10 @@
     {
       "id": "test.store_compliance_gaps",
       "title": "Unit: native storeComplianceGaps suite",
-      "status": "FAIL",
-      "severity": "critical",
+      "status": "PASS",
+      "severity": "info",
       "category": "tests",
-      "evidence": "node --test artifacts/mobile/tests/storeComplianceGaps.test.js exited 1: TAP version 13\n# Subtest: boost-video does not teaser fake App Store / Play IAP checkout\nok 1 - boost-video does not teaser fake App Store / Play IAP checkout\n  ---\n  duration_ms: 1.188838\n  type: 'test'\n  ...\n# Subtest: boost keeps digital checkout blocked with in-app manage only\nok 2 - boost keeps digital checkout blocked with in-app manage only\n  ---\n  duration_ms: 0.284696\n  type: 'test'\n  ...",
+      "evidence": "node --test artifacts/mobile/tests/storeComplianceGaps.test.js exited 0",
       "files": [
         "artifacts/mobile/tests/storeComplianceGaps.test.js"
       ]

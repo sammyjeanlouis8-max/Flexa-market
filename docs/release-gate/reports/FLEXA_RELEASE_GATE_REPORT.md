@@ -1,35 +1,16 @@
 # Flexa Release Gate Report
 
-**Generated:** 2026-12-16T11:31:42.023Z
-**Commit:** `bd6702d4d`
+**Generated:** 2026-12-16T11:36:04.431Z
+**Commit:** `c7ea7f0ea`
 **Mode:** `pr`
-**Final status:** **BLOCKED**
+**Final status:** **READY**
 **Note:** PR mode: FAIL blocks merge. Critical MANUAL_REVIEW items still listed; full READY required for store/OTA release (RELEASE_GATE_MODE=release).
 
 | Status | Count |
 |--------|------:|
-| PASS | 33 |
-| FAIL | 1 |
+| PASS | 34 |
+| FAIL | 0 |
 | MANUAL_REVIEW | 7 |
-
-## Blockers (1)
-
-### test.store_compliance_gaps — Unit: native storeComplianceGaps suite
-- **Status:** FAIL · **Severity:** critical
-- **Evidence:** node --test artifacts/mobile/tests/storeComplianceGaps.test.js exited 1: TAP version 13
-# Subtest: boost-video does not teaser fake App Store / Play IAP checkout
-ok 1 - boost-video does not teaser fake App Store / Play IAP checkout
-  ---
-  duration_ms: 1.188838
-  type: 'test'
-  ...
-# Subtest: boost keeps digital checkout blocked with in-app manage only
-ok 2 - boost keeps digital checkout blocked with in-app manage only
-  ---
-  duration_ms: 0.284696
-  type: 'test'
-  ...
-- **Files:** `artifacts/mobile/tests/storeComplianceGaps.test.js`
 
 ## All findings
 
@@ -73,7 +54,7 @@ ok 2 - boost keeps digital checkout blocked with in-app manage only
 - **[PASS]** `test.music_copyright_gate` (info) — Unit: musicCopyrightGate semantics
 - **[PASS]** `test.music_artist_agreement` (info) — Unit: music artist agreement template v1.0
 - **[PASS]** `test.release_gate_self` (info) — Unit: release gate helper tests
-- **[FAIL]** `test.store_compliance_gaps` (critical) — Unit: native storeComplianceGaps suite
+- **[PASS]** `test.store_compliance_gaps` (info) — Unit: native storeComplianceGaps suite
 
 ## Manual approvals
 

@@ -7,6 +7,7 @@ import { Video, ResizeMode } from "expo-av";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Pressable,
   StyleSheet,
   Text,
@@ -124,6 +125,17 @@ export function NativeVideoField({
 
   const previewUri = localUri || value;
   const missing = required && showError && !value;
+  const videoRef = useRef<Video>(null);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active") void videoRef.current?.pauseAsync().catch(() => {});
+    });
+    return () => {
+      sub.remove();
+      void videoRef.current?.unloadAsync().catch(() => {});
+    };
+  }, [previewUri]);
 
   return (
     <View style={[styles.root, style]} testID={testID}>
@@ -133,6 +145,7 @@ export function NativeVideoField({
       {previewUri ? (
         <View style={styles.previewWrap}>
           <Video
+            ref={videoRef}
             source={{ uri: previewUri }}
             style={styles.video}
             useNativeControls

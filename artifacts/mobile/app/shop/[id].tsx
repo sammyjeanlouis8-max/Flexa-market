@@ -30,6 +30,7 @@ import {
   unfollowShop,
   type PublicShop,
 } from "@/lib/shopApi";
+import { CATALOG_LIST_VIRTUALIZATION } from "@/lib/listVirtualization";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -265,6 +266,7 @@ export default function ShopScreen() {
         </View>
       ) : (
         <FlatList
+          {...CATALOG_LIST_VIRTUALIZATION}
           data={listings}
           keyExtractor={(item) => String(item.id)}
           ListHeaderComponent={header}

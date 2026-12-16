@@ -121,7 +121,10 @@ export default function TvScreen() {
       if (!isFlexaTvEnabled()) return;
       void load();
       return () => {
-        void videoRef.current?.stopAsync().catch(() => {});
+        void videoRef.current?.pauseAsync().catch(() => {});
+        void videoRef.current?.unloadAsync().catch(() => {});
+        setPlaying(null);
+        setPlayUri(null);
       };
     }, [load]),
   );
@@ -149,7 +152,8 @@ export default function TvScreen() {
   };
 
   const stopPlayback = () => {
-    void videoRef.current?.stopAsync().catch(() => {});
+    void videoRef.current?.pauseAsync().catch(() => {});
+    void videoRef.current?.unloadAsync().catch(() => {});
     setPlaying(null);
     setPlayUri(null);
   };

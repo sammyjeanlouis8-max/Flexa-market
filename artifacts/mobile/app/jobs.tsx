@@ -23,6 +23,7 @@ import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { blockUser, reportContent } from "@/lib/engagementApi";
 import { apiRequest, formatWhen, money } from "@/lib/request";
+import { CATALOG_LIST_VIRTUALIZATION } from "@/lib/listVirtualization";
 
 type Job = {
   id: number;
@@ -344,6 +345,7 @@ export default function JobsScreen() {
         </View>
       ) : tab === "applications" ? (
         <FlatList
+          {...CATALOG_LIST_VIRTUALIZATION}
           data={applications ?? []}
           keyExtractor={(a) => String(a.id)}
           refreshControl={
@@ -367,6 +369,7 @@ export default function JobsScreen() {
         />
       ) : (
         <FlatList
+          {...CATALOG_LIST_VIRTUALIZATION}
           data={listData}
           keyExtractor={(j) => String(j.id)}
           refreshControl={

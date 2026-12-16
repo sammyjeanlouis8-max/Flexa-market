@@ -47,6 +47,7 @@ export function HomeProductCard({
       <View style={styles.imageContainer}>
         {uri ? (
           <Image
+            recyclingKey={uri}
             source={{ uri }}
             style={styles.image}
             contentFit="cover"

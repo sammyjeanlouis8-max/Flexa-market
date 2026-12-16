@@ -173,9 +173,11 @@ export function WholesaleProductCard({
       <View style={[styles.thumbWrap, store && styles.storeThumb]}>
         {img ? (
           <Image
+            recyclingKey={`ws-${product.id}`}
             source={{ uri: img }}
             style={styles.productImage}
             contentFit="contain"
+            cachePolicy="memory-disk"
             transition={150}
             onError={() => setImageFailed(true)}
           />

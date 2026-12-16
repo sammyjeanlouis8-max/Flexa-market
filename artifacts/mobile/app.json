@@ -51,7 +51,7 @@
     "android": {
       "package": "com.flexamarket.app",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 82,
+      "versionCode": 83,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#0F172A"
@@ -68,8 +68,7 @@
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.WAKE_LOCK",
         "android.permission.FOREGROUND_SERVICE",
-        "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
-        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+        "android.permission.FOREGROUND_SERVICE_DATA_SYNC"
       ],
       "blockedPermissions": [
         "android.permission.MANAGE_EXTERNAL_STORAGE",
@@ -93,7 +92,7 @@
             "minSdkVersion": 24,
             "enableMinifyInReleaseBuilds": true,
             "enableShrinkResourcesInReleaseBuilds": true,
-            "extraProguardRules": "-dontwarn com.stripe.android.pushProvisioning.**\n-keep class com.stripe.android.pushProvisioning.** { *; }\n-dontwarn com.reactnativestripesdk.pushprovisioning.**\n-keep class com.reactnativestripesdk.pushprovisioning.** { *; }"
+            "extraProguardRules": "# Stripe\n-dontwarn com.stripe.android.pushProvisioning.**\n-keep class com.stripe.android.pushProvisioning.** { *; }\n-dontwarn com.reactnativestripesdk.pushprovisioning.**\n-keep class com.reactnativestripesdk.pushprovisioning.** { *; }\n-keep class com.stripe.android.** { *; }\n-dontwarn com.stripe.android.**\n-keep class com.reactnativestripesdk.** { *; }\n\n# RevenueCat\n-keep class com.revenuecat.purchases.** { *; }\n-dontwarn com.revenuecat.purchases.**\n\n# Expo AV / ExoPlayer / Media3 (promo video + voice)\n-keep class expo.modules.av.** { *; }\n-dontwarn expo.modules.av.**\n-keep class com.google.android.exoplayer2.** { *; }\n-dontwarn com.google.android.exoplayer2.**\n-keep class androidx.media3.** { *; }\n-dontwarn androidx.media3.**\n\n# Flexa native modules\n-keep class expo.modules.flexamusicnowplaying.** { *; }\n-keep class expo.modules.flexabackgroundupload.** { *; }\n\n# Crash mapping\n-keepattributes Signature\n-keepattributes *Annotation*\n-keepattributes SourceFile,LineNumberTable\n-renamesourcefileattribute SourceFile"
           },
           "ios": {
             "deploymentTarget": "15.1"
@@ -110,7 +109,7 @@
         }
       ],
       "./modules/flexa-background-upload/app.plugin.js",
-      "./modules/flexa-music-now-playing/app.plugin.js",
+      "./plugins/withConditionalMusicNative.js",
       "@bacons/apple-targets",
       "./plugins/withOptionalGoogleServices.js",
       "expo-asset",

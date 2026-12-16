@@ -33,6 +33,7 @@ import {
   type ServicesBusiness,
 } from "@/lib/servicesApi";
 import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
+import { CATALOG_LIST_VIRTUALIZATION } from "@/lib/listVirtualization";
 
 const PAGE_SIZE = 20;
 
@@ -335,6 +336,7 @@ export default function ServicesHubScreen() {
   return (
     <ServicesShell compactHeader scroll={false} hideTabs showBottomNav bottomNavActive="home">
       <FlatList
+          {...CATALOG_LIST_VIRTUALIZATION}
         key={`services-feed-${mode}-${columns}`}
         data={items}
         keyExtractor={(item) => `${item.kind}-${item.data.id}`}

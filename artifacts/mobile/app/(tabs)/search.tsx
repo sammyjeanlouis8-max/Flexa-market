@@ -38,6 +38,7 @@ import {
   peekSearchBrowseState,
   saveSearchBrowseState,
 } from "@/lib/searchBrowseState";
+import { CATALOG_LIST_VIRTUALIZATION } from "@/lib/listVirtualization";
 
 type Category = { id: number | string; name: string; slug: string; icon?: string };
 
@@ -289,6 +290,7 @@ export default function CategoriesTab() {
       <AppHeader title={t("market_categoriesTitle")} showBrand={false} />
       {usingGlobal && showResults ? (
         <FlatList
+          {...CATALOG_LIST_VIRTUALIZATION}
           ref={listRef}
           data={globalHits}
           keyExtractor={(item) => `${item.module}-${item.id}`}
@@ -322,6 +324,7 @@ export default function CategoriesTab() {
         />
       ) : (
         <FlatList
+          {...CATALOG_LIST_VIRTUALIZATION}
           ref={listRef}
           data={showResults ? listings : []}
           keyExtractor={(item) => String(item.id)}

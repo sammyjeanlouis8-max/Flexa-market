@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from "react";
+import { Image } from "expo-image";
 import {
   ActivityIndicator,
   FlatList,
-  Image,
   Linking,
   Pressable,
   StyleSheet,
@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { CATALOG_LIST_VIRTUALIZATION } from "@/lib/listVirtualization";
 
 type StorefrontWarehouse = {
   name: string;
@@ -91,6 +92,7 @@ export function WarehouseStorefront({
 
   return (
     <FlatList
+          {...CATALOG_LIST_VIRTUALIZATION}
       style={styles.screen}
       data={filtered}
       key={`cols-${columns}`}
@@ -106,12 +108,12 @@ export function WarehouseStorefront({
         <View>
           <View style={styles.card}>
             {warehouse.coverImageUrl ? (
-              <Image source={{ uri: warehouse.coverImageUrl }} style={styles.cover} />
+              <Image recyclingKey={warehouse.coverImageUrl || "cover"} source={{ uri: warehouse.coverImageUrl }} style={styles.cover} contentFit="cover" cachePolicy="memory-disk" />
             ) : (
               <View style={[styles.cover, styles.coverEmpty]} />
             )}
             {warehouse.logoUrl ? (
-              <Image source={{ uri: warehouse.logoUrl }} style={styles.logo} />
+              <Image recyclingKey={warehouse.logoUrl || "logo"} source={{ uri: warehouse.logoUrl }} style={styles.logo} contentFit="cover" cachePolicy="memory-disk" />
             ) : (
               <View style={[styles.logo, styles.logoEmpty]} />
             )}
@@ -198,8 +200,11 @@ export function WarehouseStorefront({
           testID={`wholesale-storefront-product-${item.id}`}
         >
           <Image
+            recyclingKey={`ws-sf-${item.id}`}
             source={{ uri: item.imageUrl || "https://via.placeholder.com/300?text=Flexa" }}
             style={styles.productImage}
+            contentFit="cover"
+            cachePolicy="memory-disk"
           />
           <View style={styles.productBody}>
             <Text numberOfLines={2} style={styles.productTitle}>

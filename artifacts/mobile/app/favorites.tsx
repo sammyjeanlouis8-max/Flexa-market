@@ -22,6 +22,7 @@ import type { Listing } from "@/lib/api";
 import { fetchFavorites, removeFavorite } from "@/lib/favoritesApi";
 import { formatMoney } from "@/lib/orderUi";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { CATALOG_LIST_VIRTUALIZATION } from "@/lib/listVirtualization";
 
 const FOREST = "#146C43";
 const MINT = "#ECFDF5";
@@ -185,6 +186,7 @@ export default function FavoritesScreen() {
         </View>
       ) : (
         <FlatList
+          {...CATALOG_LIST_VIRTUALIZATION}
           data={filtered}
           keyExtractor={(item) => String(item.id)}
           renderItem={renderItem}

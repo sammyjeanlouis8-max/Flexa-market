@@ -26,6 +26,7 @@ import {
   setListingVisibility,
   type SellerListing,
 } from "@/lib/sellerListingsApi";
+import { CATALOG_LIST_VIRTUALIZATION } from "@/lib/listVirtualization";
 
 const FOREST = colors.flexaGreen;
 const FOREST_DEEP = "#105D33";
@@ -287,6 +288,7 @@ export default function MyListingsScreen() {
         </View>
       ) : (
         <FlatList
+          {...CATALOG_LIST_VIRTUALIZATION}
           data={rows ?? []}
           keyExtractor={(item) => String(item.id)}
           renderItem={renderItem}

@@ -482,6 +482,7 @@ export default function WholesaleCatalogScreen() {
           initialNumToRender={8}
           maxToRenderPerBatch={8}
           windowSize={7}
+          removeClippedSubviews
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           onLayout={(e) => setListWidth(e.nativeEvent.layout.width)}

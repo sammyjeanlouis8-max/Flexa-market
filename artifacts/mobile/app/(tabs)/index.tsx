@@ -124,6 +124,12 @@ function HomePromoVideoCell({
     return () => clearInterval(interval);
   }, [video.id, onImpressed, visibleMsRef, impressionsEnabled]);
 
+  useEffect(() => {
+    return () => {
+      void videoRef.current?.unloadAsync().catch(() => {});
+    };
+  }, []);
+
   return (
     <View ref={cellRef} style={promoStyles.cell} collapsable={false}>
       <Pressable
@@ -1066,6 +1072,7 @@ export default function HomeTab() {
           initialNumToRender={8}
           maxToRenderPerBatch={8}
           windowSize={7}
+          removeClippedSubviews
           renderItem={({ item }) => (
             <HomeProductCard
               imageUrl={resolveMediaUrl(item.images?.[0]) || ""}

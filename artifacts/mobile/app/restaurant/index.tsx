@@ -29,6 +29,10 @@ const GAP = 12;
 
 export default function RestaurantHubScreen() {
   const { t } = useLanguage();
+  const tx = (key: string, fallback: string) => {
+    const value = t(key);
+    return !value || value === key ? fallback : value;
+  };
   const { token, user } = useAuth();
   const { country: marketCountry } = useMarketplace();
   const router = useRouter();
@@ -43,6 +47,17 @@ export default function RestaurantHubScreen() {
   const requestVersion = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const browse = resolveStaffBrowseCountry({ user, marketCountry });
+
+  const localizedDisclaimer = useMemo(() => {
+    if (!disclaimer) return "";
+    if (/managed directly by this business|delivery is managed/i.test(disclaimer)) {
+      return tx(
+        "restaurant_deliveryManagedByBusiness",
+        "Delivery is managed directly by this business.",
+      );
+    }
+    return disclaimer;
+  }, [disclaimer, t]);
 
   const countryBlocked =
     !browse.allCountries && browse.country
@@ -152,11 +167,11 @@ export default function RestaurantHubScreen() {
 
   const friendlyError =
     error === "auth"
-      ? t("restaurant_authRequired") || "Sign in to browse Flexa Restaurant."
+      ? tx("restaurant_authRequired", "Sign in to browse Flexa Restaurant.")
       : error === "restricted" || error === "country"
-        ? t("restaurant_countryDisabled") || "Flexa Restaurant is not available in your country."
+        ? tx("restaurant_countryDisabled", "Flexa Restaurant is not available in your country.")
         : error === "load"
-          ? t("restaurant_loadError") || "Unable to load restaurants. Please try again."
+          ? tx("restaurant_loadError", "Unable to load restaurants. Please try again.")
           : null;
 
   const onSearchSubmit = () => {
@@ -187,15 +202,19 @@ export default function RestaurantHubScreen() {
         testID="restaurant-home"
       >
         <Text style={styles.freeNote} testID="restaurant-free-launch-note">
-          {t("restaurant_freeLaunchNote")
-            || "Free launch · restaurants keep 100% of sales · no Flexa commission."}
+          {tx(
+            "restaurant_freeLaunchNote",
+            "Free launch · restaurants keep 100% of sales · no Flexa commission.",
+          )}
         </Text>
-        {disclaimer ? <Text style={styles.disclaimer}>{disclaimer}</Text> : null}
+        {localizedDisclaimer ? (
+          <Text style={styles.disclaimer}>{localizedDisclaimer}</Text>
+        ) : null}
 
         <View style={styles.locationRow} testID="restaurant-delivery-location">
           <Feather name="map-pin" size={14} color={RESTAURANT_COLORS.primary} />
           <Text style={styles.locationText} numberOfLines={1}>
-            {browse.country || t("restaurant_browseLocation") || "Your area"}
+            {browse.country || tx("restaurant_browseLocation", "Your area")}
           </Text>
         </View>
 
@@ -205,7 +224,10 @@ export default function RestaurantHubScreen() {
             <TextInput
               value={q}
               onChangeText={setQ}
-              placeholder={t("restaurant_searchPlaceholder") || "Search restaurants, cuisines or dishes…"}
+              placeholder={tx(
+                "restaurant_searchPlaceholder",
+                "Search restaurants, cuisines or dishes…",
+              )}
               placeholderTextColor={T.muted}
               style={styles.searchInput}
               returnKeyType="search"

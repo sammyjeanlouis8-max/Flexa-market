@@ -26,6 +26,10 @@ import { restaurantTheme as T } from "@/lib/restaurantTheme";
 
 export default function OwnerMenuScreen() {
   const { t } = useLanguage();
+  const tx = (key: string, fallback: string) => {
+    const value = t(key);
+    return !value || value === key ? fallback : value;
+  };
   const { token } = useAuth();
   const { rid } = useLocalSearchParams<{ rid?: string }>();
   const restaurantId = Number(rid) || 0;
@@ -39,7 +43,7 @@ export default function OwnerMenuScreen() {
   const [price, setPrice] = useState("");
   const [availableFrom, setAvailableFrom] = useState("08:00");
   const [availableUntil, setAvailableUntil] = useState("20:00");
-  const [saving, setSaving] = useState(false);
+  const [savingId, setSavingId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     if (!restaurantId) return;
@@ -53,7 +57,7 @@ export default function OwnerMenuScreen() {
       setMenuDate(menu.menuDate || "");
       setDishes(models);
     } catch (e: any) {
-      setError(e?.message || t("restaurant_loadError"));
+      setError(e?.message || tx("restaurant_loadError", "Could not load menu."));
     }
   }, [restaurantId, token, t]);
 
@@ -64,24 +68,29 @@ export default function OwnerMenuScreen() {
     }, [load]),
   );
 
-  async function addItem() {
-    if (!selectedDish || !token) return;
-    const dish = dishes.find((d) => d.id === selectedDish);
-    if (!dish) return;
+  async function publishDish(dish: DishModel, overridePrice?: string) {
+    if (!token) return;
     if (!dish.photos?.length) {
-      setError(t("restaurant_foodImageRequired") || "Food image required before publishing to daily menu.");
+      setError(
+        tx(
+          "restaurant_foodImageRequired",
+          "Food image required before publishing to daily menu.",
+        ),
+      );
       return;
     }
     const from = availableFrom.trim() || "08:00";
     const until = availableUntil.trim() || "20:00";
     if (!/^\d{2}:\d{2}$/.test(from) || !/^\d{2}:\d{2}$/.test(until)) {
       setError(
-        t("restaurant_availabilityWindowRequired")
-          || "Availability window required as HH:mm (e.g. 08:00 – 20:00).",
+        tx(
+          "restaurant_availabilityWindowRequired",
+          "Availability window required as HH:mm (e.g. 08:00 – 20:00).",
+        ),
       );
       return;
     }
-    setSaving(true);
+    setSavingId(dish.id);
     setError(null);
     try {
       await addDailyMenuItem(
@@ -91,10 +100,9 @@ export default function OwnerMenuScreen() {
           name: dish.name,
           description: dish.description,
           photos: dish.photos,
-          price: Number(price) || dish.price,
+          price: Number(overridePrice ?? price) || dish.price,
           currency: dish.currency || "USD",
           allergens: dish.allergens,
-          // API requires HH:mm window — native previously omitted these → 400.
           availableFrom: from,
           availableUntil: until,
         },
@@ -106,12 +114,16 @@ export default function OwnerMenuScreen() {
     } catch (e: any) {
       setError(e?.message || "Could not add item");
     } finally {
-      setSaving(false);
+      setSavingId(null);
     }
   }
 
   return (
-    <RestaurantShell title={t("restaurant_dailyMenu") || "Daily menu"} subtitle={t("restaurant_dailyMenuSubtitle") || menuDate} scroll={false}>
+    <RestaurantShell
+      title={tx("restaurant_dailyMenu", "Daily menu")}
+      subtitle={tx("restaurant_dailyMenuSubtitle", menuDate || "")}
+      scroll={false}
+    >
       <ScrollView
         refreshControl={
           <RefreshControl
@@ -128,36 +140,83 @@ export default function OwnerMenuScreen() {
           <ActivityIndicator color={T.accent} />
         ) : (
           <>
-            <Text style={styles.section}>{t("restaurant_addToMenu") || "Add from dish models"}</Text>
-            {dishes.map((d) => (
-              <Pressable testID="auto-menu-e3ae39a0"
-                key={d.id}
-                style={[styles.card, selectedDish === d.id && styles.cardOn]}
-                onPress={() => {
-                  setSelectedDish(d.id);
-                  setPrice(String(d.price));
-                }}
-              >
-                <Text style={styles.title}>{d.name}</Text>
-                <Text style={styles.muted}>
-                  {formatMoney(d.price, d.currency)}
-                  {!d.photos?.length ? " · missing image" : ""}
-                </Text>
-              </Pressable>
-            ))}
+            <Text style={styles.section}>
+              {tx("restaurant_addToMenu", "Add from dish models")}
+            </Text>
+            <Text style={styles.hint}>
+              {tx(
+                "restaurant_tapToPublish",
+                "Tap Add to publish on today's menu",
+              )}
+            </Text>
+            {dishes.length === 0 ? (
+              <Text style={styles.muted}>
+                {tx(
+                  "restaurant_addDish",
+                  "Create a dish first, then publish it here.",
+                )}
+              </Text>
+            ) : null}
+            {dishes.map((d) => {
+              const busy = savingId === d.id;
+              const alreadyOnMenu = items.some(
+                (it) =>
+                  String((it as { dishModelId?: number }).dishModelId || "") ===
+                    String(d.id) || it.name === d.name,
+              );
+              return (
+                <View
+                  key={d.id}
+                  style={[styles.card, selectedDish === d.id && styles.cardOn]}
+                >
+                  <Pressable
+                    testID={`restaurant-menu-select-${d.id}`}
+                    onPress={() => {
+                      setSelectedDish(d.id);
+                      setPrice(String(d.price));
+                    }}
+                  >
+                    <Text style={styles.title}>{d.name}</Text>
+                    <Text style={styles.muted}>
+                      {formatMoney(d.price, d.currency)}
+                      {!d.photos?.length
+                        ? ` · ${tx("restaurant_missingImage", "missing image")}`
+                        : ""}
+                      {alreadyOnMenu ? ` · ${tx("restaurant_onMenuToday", "on menu")}` : ""}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    testID={`restaurant-menu-add-${d.id}`}
+                    style={[styles.btn, busy && { opacity: 0.6 }, { marginTop: 10 }]}
+                    disabled={busy || !d.photos?.length}
+                    onPress={() => void publishDish(d, String(d.price))}
+                  >
+                    {busy ? (
+                      <ActivityIndicator color={T.white} />
+                    ) : (
+                      <Text style={styles.btnText}>
+                        {tx("restaurant_addToDailyMenu", "Add to today's menu")}
+                      </Text>
+                    )}
+                  </Pressable>
+                </View>
+              );
+            })}
+
             {selectedDish ? (
               <View style={styles.card}>
+                <Text style={styles.windowLabel}>
+                  {tx("restaurant_price", "Price")} /{" "}
+                  {tx("restaurant_availabilityWindow", "Available today (HH:mm)")}
+                </Text>
                 <TextInput
                   value={price}
                   onChangeText={setPrice}
-                  placeholder="Price"
+                  placeholder={tx("restaurant_price", "Price")}
                   placeholderTextColor={T.muted}
                   keyboardType="decimal-pad"
                   style={styles.input}
                 />
-                <Text style={styles.windowLabel}>
-                  {t("restaurant_availabilityWindow") || "Available today (HH:mm)"}
-                </Text>
                 <View style={styles.windowRow}>
                   <TextInput
                     value={availableFrom}
@@ -183,22 +242,27 @@ export default function OwnerMenuScreen() {
                 </View>
                 <Pressable
                   testID="auto-menu-568b8361"
-                  style={[styles.btn, saving && { opacity: 0.6 }]}
-                  disabled={saving}
-                  onPress={() => void addItem()}
+                  style={[styles.btn, savingId != null && { opacity: 0.6 }]}
+                  disabled={savingId != null}
+                  onPress={() => {
+                    const dish = dishes.find((d) => d.id === selectedDish);
+                    if (dish) void publishDish(dish);
+                  }}
                 >
                   <Text style={styles.btnText}>
-                    {t("restaurant_addToDailyMenu") || "Add to today's menu"}
+                    {tx("restaurant_addToDailyMenu", "Add to today's menu")}
                   </Text>
                 </Pressable>
               </View>
             ) : null}
 
             <Text style={styles.section}>
-              {t("restaurant_todaysMenu") || "Today's menu"} ({items.length})
+              {tx("restaurant_todaysMenu", "Today's menu")} ({items.length})
             </Text>
             {items.length === 0 ? (
-              <Text style={styles.muted}>{t("restaurant_emptyMenu") || "No items on today's menu."}</Text>
+              <Text style={styles.muted}>
+                {tx("restaurant_emptyMenu", "No items on today's menu.")}
+              </Text>
             ) : (
               items.map((it) => (
                 <View key={it.id} style={styles.card}>
@@ -206,6 +270,9 @@ export default function OwnerMenuScreen() {
                   <Text style={styles.muted}>
                     {formatMoney(it.price, it.currency)}
                     {it.soldOut ? " · sold out" : ""}
+                    {it.availableFrom && it.availableUntil
+                      ? ` · ${it.availableFrom}–${it.availableUntil}`
+                      : ""}
                   </Text>
                 </View>
               ))
@@ -220,6 +287,7 @@ export default function OwnerMenuScreen() {
 
 const styles = StyleSheet.create({
   section: { fontSize: 15, fontWeight: "800", color: T.ink, marginBottom: 8, marginTop: 4 },
+  hint: { fontSize: 12, color: T.muted, marginBottom: 10 },
   card: {
     backgroundColor: T.white,
     borderRadius: 14,

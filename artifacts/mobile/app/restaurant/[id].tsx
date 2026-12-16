@@ -82,6 +82,10 @@ function publicAddress(row: Restaurant): string {
 
 export default function RestaurantDetailScreen() {
   const { t } = useLanguage();
+  const tx = (key: string, fallback: string) => {
+    const value = t(key);
+    return !value || value === key ? fallback : value;
+  };
   const { token, user } = useAuth();
   const { country: marketCountry } = useMarketplace();
   const browseCountry = user?.country || marketCountry || "";
@@ -727,9 +731,11 @@ export default function RestaurantDetailScreen() {
               <Ionicons name="cafe-outline" size={28} color={C.primary} />
               <Text style={styles.infoMuted}>
                 {isOwner
-                  ? (t("restaurant_emptyMenuOwner")
-                    || "No items on today's menu. Add a dish, then publish it to today's menu.")
-                  : (t("restaurant_emptyMenu") || "No meals yet.")}
+                  ? tx(
+                      "restaurant_emptyMenuOwner",
+                      "No items on today's menu. Add a dish, then publish it to today's menu.",
+                    )
+                  : tx("restaurant_emptyMenu", "No meals yet.")}
               </Text>
               {isOwner && row ? (
                 <View style={{ gap: 8, marginTop: 12, width: "100%", paddingHorizontal: 24 }}>
@@ -741,7 +747,7 @@ export default function RestaurantDetailScreen() {
                     testID="restaurant-empty-add-menu"
                   >
                     <Text style={styles.ownerEmptyCtaText}>
-                      {t("restaurant_addToDailyMenu") || "Add to today's menu"}
+                      {tx("restaurant_addToDailyMenu", "Add to today's menu")}
                     </Text>
                   </Pressable>
                   <Pressable
@@ -752,7 +758,7 @@ export default function RestaurantDetailScreen() {
                     testID="restaurant-empty-add-dish"
                   >
                     <Text style={styles.ownerEmptySecondaryText}>
-                      {t("restaurant_addDish") || "Create dish first"}
+                      {tx("restaurant_addDish", "Create dish first")}
                     </Text>
                   </Pressable>
                 </View>

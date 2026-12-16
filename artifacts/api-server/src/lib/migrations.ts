@@ -6260,6 +6260,60 @@ CREATE INDEX IF NOT EXISTS music_copyright_disputes_track_idx
   ON music_copyright_disputes(track_id, status)`,
   });
 
+  // Flexa Music — Independent Artist Licensing Agreement v1.0
+  migrations.push({
+    name: "music_artist_agreements.v1",
+    sql: `CREATE TABLE IF NOT EXISTS music_artist_agreements (
+  id SERIAL PRIMARY KEY,
+  agreement_id TEXT NOT NULL UNIQUE,
+  verification_id TEXT NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  contract_version TEXT NOT NULL DEFAULT '1.0',
+  effective_date DATE NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  artist_legal_name TEXT NOT NULL,
+  artist_name TEXT NOT NULL,
+  artist_email TEXT NOT NULL,
+  artist_country TEXT NOT NULL,
+  artist_address TEXT,
+  artist_account_id INTEGER NOT NULL,
+  artist_signature TEXT NOT NULL,
+  signature_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  flexa_representative TEXT NOT NULL DEFAULT 'Flexa Technology LLC',
+  flexa_signature TEXT NOT NULL,
+  rendered_body TEXT NOT NULL,
+  integrity_hash TEXT NOT NULL,
+  consent_records JSONB NOT NULL DEFAULT '{}'::jsonb,
+  status TEXT NOT NULL DEFAULT 'active',
+  terminated_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS music_artist_agreements_user_idx
+  ON music_artist_agreements(user_id, status, expires_at DESC);
+CREATE TABLE IF NOT EXISTS music_agreement_recordings (
+  id SERIAL PRIMARY KEY,
+  agreement_row_id INTEGER NOT NULL REFERENCES music_artist_agreements(id) ON DELETE CASCADE,
+  track_id INTEGER REFERENCES music_tracks(id) ON DELETE SET NULL,
+  track_title TEXT NOT NULL,
+  artist_name TEXT NOT NULL,
+  composer_name TEXT,
+  producer_name TEXT,
+  recording_owner TEXT,
+  composition_owner TEXT,
+  isrc TEXT,
+  rights_document_ids TEXT,
+  licensed_territory TEXT NOT NULL DEFAULT 'United States',
+  audio_hash TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS music_agreement_recordings_agreement_idx
+  ON music_agreement_recordings(agreement_row_id);
+CREATE INDEX IF NOT EXISTS music_agreement_recordings_track_idx
+  ON music_agreement_recordings(track_id);
+ALTER TABLE music_tracks
+  ADD COLUMN IF NOT EXISTS artist_agreement_id INTEGER REFERENCES music_artist_agreements(id) ON DELETE SET NULL`,
+  });
+
   for (const m of migrations) {
     try {
       await db.execute(sql.raw(m.sql));

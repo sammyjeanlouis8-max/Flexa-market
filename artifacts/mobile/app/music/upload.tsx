@@ -18,6 +18,7 @@ import { MusicShell } from "@/components/music/MusicShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
+  fetchArtistPlan,
   proxyUploadUrl,
   registerMusicTrack,
   requestMusicUploadSignature,
@@ -108,9 +109,29 @@ export default function MusicUploadScreen() {
   const [done, setDone] = useState(false);
   /** Uploader must attest ownership/license before publish (Apple Music / UGC rights). */
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [agreementSigned, setAgreementSigned] = useState<boolean | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   /** Idempotency: block double-submit while in flight / after success. */
   const submitLock = useRef(false);
+
+  useEffect(() => {
+    if (!token) {
+      setAgreementSigned(null);
+      return;
+    }
+    let cancelled = false;
+    fetchArtistPlan({ token })
+      .then((plan) => {
+        if (cancelled) return;
+        setAgreementSigned(plan.licensingAgreement?.signed !== false);
+      })
+      .catch(() => {
+        if (!cancelled) setAgreementSigned(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   useEffect(() => {
     AsyncStorage.getItem(DRAFT_KEY).then((raw) => {
@@ -178,6 +199,14 @@ export default function MusicUploadScreen() {
       setError(
         t("music_rightsRequired") ||
           "Confirm you own or have license to distribute this audio before uploading.",
+      );
+      return;
+    }
+    if (agreementSigned === false) {
+      router.push("/music/licensing-agreement");
+      setError(
+        t("music_agreementRequired") ||
+          "Sign the Flexa Music artist licensing agreement before uploading.",
       );
       return;
     }
@@ -264,7 +293,11 @@ export default function MusicUploadScreen() {
       if (ac.signal.aborted || (e instanceof Error && e.name === "AbortError")) {
         setError(t("music_uploadCancelled") || "Upload cancelled");
       } else {
-        setError(e instanceof Error ? e.message : t("music_uploadFailed"));
+        const msg = e instanceof Error ? e.message : t("music_uploadFailed");
+        if (String(msg).includes("ARTIST_AGREEMENT_REQUIRED")) {
+          router.push("/music/licensing-agreement");
+        }
+        setError(msg);
         submitLock.current = false;
       }
     } finally {
@@ -342,6 +375,21 @@ export default function MusicUploadScreen() {
               placeholder={t("music_fieldGenre")}
             />
 
+            {agreementSigned === false ? (
+              <Pressable
+                testID="music-upload-sign-agreement"
+                style={styles.agreementBanner}
+                onPress={() => router.push("/music/licensing-agreement")}
+              >
+                <Feather name="file-text" size={18} color={musicTheme.orange} />
+                <Text style={styles.agreementText}>
+                  {t("music_agreementRequired") ||
+                    "Sign the artist licensing agreement (v1.0) before uploading."}
+                </Text>
+                <Feather name="chevron-right" size={18} color={musicTheme.muted} />
+              </Pressable>
+            ) : null}
+
             <Pressable
               testID="music-upload-rights"
               style={styles.rightsRow}
@@ -369,9 +417,12 @@ export default function MusicUploadScreen() {
             {error ? <Text style={styles.error}>{error}</Text> : null}
             <Pressable
               testID="auto-upload-a1f40d99"
-              style={[styles.btn, (!rightsConfirmed || busy) && { opacity: 0.55 }]}
+              style={[
+                styles.btn,
+                (!rightsConfirmed || busy || agreementSigned === false) && { opacity: 0.55 },
+              ]}
               onPress={() => void upload()}
-              disabled={busy || !rightsConfirmed}
+              disabled={busy || !rightsConfirmed || agreementSigned === false}
             >
               {busy ? (
                 <ActivityIndicator color={musicTheme.white} />
@@ -458,6 +509,24 @@ const styles = StyleSheet.create({
   },
   cancelText: { color: musicTheme.muted, fontWeight: "700", fontSize: 14 },
   error: { color: musicTheme.danger, marginTop: 8 },
+  agreementBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 10,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: musicTheme.orange,
+    backgroundColor: "rgba(255,107,0,0.08)",
+  },
+  agreementText: {
+    flex: 1,
+    color: musicTheme.text,
+    fontSize: 12,
+    fontWeight: "700",
+    lineHeight: 17,
+  },
   rightsRow: {
     flexDirection: "row",
     alignItems: "flex-start",

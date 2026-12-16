@@ -210,8 +210,76 @@ export async function requestMusicUploadSignature(
     body,
   });
   const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || `Upload signature failed (${res.status})`);
+  if (!res.ok) {
+    const code = data.error === "ARTIST_AGREEMENT_REQUIRED" ? "ARTIST_AGREEMENT_REQUIRED" : null;
+    throw new Error(code || data.error || `Upload signature failed (${res.status})`);
+  }
   return data as UploadSignatureResponse;
+}
+
+export async function fetchArtistPlan(opts: FetchOpts & { token: string }): Promise<{
+  canUpload: boolean;
+  songCount?: number;
+  freeSongLimit?: number;
+  licensingAgreement?: {
+    requiredVersion: string;
+    signed: boolean;
+    agreementId: string | null;
+    expiresAt: string | null;
+    verificationId: string | null;
+  };
+}> {
+  const res = await musicFetch("/music/artist/plan", opts);
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Artist plan failed (${res.status})`);
+  return data;
+}
+
+export async function fetchLicensingAgreementPreview(opts: FetchOpts & { token: string }): Promise<{
+  title: string;
+  contractVersion: string;
+  bodyTemplate: string;
+  defaults: {
+    artist_legal_name: string;
+    artist_name: string;
+    artist_email: string;
+    artist_country: string;
+    artist_address: string;
+    artist_account_id: number;
+  };
+  activeAgreement: {
+    agreementId: string;
+    verificationId: string;
+    contractVersion: string;
+    effectiveDate: string;
+    expiresAt: string;
+    integrityHash: string;
+    signedAt: string;
+  } | null;
+}> {
+  const res = await musicFetch("/music/artist/licensing-agreement", opts);
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Licensing agreement failed (${res.status})`);
+  return data;
+}
+
+export async function signLicensingAgreement(
+  body: Record<string, unknown>,
+  opts: FetchOpts & { token: string },
+): Promise<{ agreementId: string; verificationId: string; integrityHash?: string; expiresAt?: string }> {
+  const res = await musicFetch("/music/artist/licensing-agreement/sign", {
+    ...opts,
+    method: "POST",
+    body,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || `Sign agreement failed (${res.status})`);
+  return {
+    agreementId: data.agreement?.agreementId,
+    verificationId: data.agreement?.verificationId,
+    integrityHash: data.agreement?.integrityHash,
+    expiresAt: data.agreement?.expiresAt,
+  };
 }
 
 export async function registerMusicTrack(

@@ -53,6 +53,17 @@ import {
   scanTrackWithAudd,
   ensureMusicCopyrightTables,
 } from "../lib/musicCopyrightService";
+import {
+  ArtistAgreementRequiredError,
+  attachRecordingToAgreement,
+  getActiveArtistAgreement,
+  getAgreementPreviewPayload,
+  requireActiveArtistAgreement,
+  signArtistAgreement,
+  requestAgreementTermination,
+  ensureMusicArtistAgreementTables,
+} from "../lib/musicArtistAgreement";
+import { MUSIC_ARTIST_AGREEMENT_VERSION } from "../lib/musicArtistAgreementTemplate";
 
 const router = Router();
 router.use("/music", publicMusicGate);
@@ -1083,14 +1094,138 @@ router.post("/music/artist/withdraw", requireAuth, async (_req: any, res): Promi
 router.get("/music/artist/plan", requireAuth, async (req: any, res): Promise<void> => {
   try {
     const state = await readArtistPlanState(req.user.id);
+    const agreement = await getActiveArtistAgreement(req.user.id);
     res.json({
       ...state,
       canUpload: req.user.isAdmin || req.user.isSuperAdmin || state.canUpload,
       priceUsd: ARTIST_PLAN_PRICE_USD,
+      licensingAgreement: {
+        requiredVersion: MUSIC_ARTIST_AGREEMENT_VERSION,
+        signed: !!agreement,
+        agreementId: agreement ? (agreement as any).agreement_id : null,
+        expiresAt: agreement ? (agreement as any).expires_at : null,
+        verificationId: agreement ? (agreement as any).verification_id : null,
+      },
     });
   } catch (err: any) {
     req.log.error({ err, userId: req.user?.id }, "Artist Plan status failed");
     res.status(500).json({ error: "We can't verify the Artist Plan right now. Try again." }); return;
+  }
+});
+
+// GET /api/music/artist/licensing-agreement — contract v1.0 preview + eligibility hints
+router.get("/music/artist/licensing-agreement", requireAuth, async (req: any, res): Promise<void> => {
+  try {
+    await ensureMusicArtistAgreementTables();
+    const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.user.id));
+    if (!user) { res.status(404).json({ error: "User not found" }); return; }
+    let kycStatus: string | null = null;
+    try {
+      const { rows } = await db.execute(dsql`SELECT kyc_status FROM users WHERE id = ${req.user.id} LIMIT 1`);
+      kycStatus = (rows?.[0] as any)?.kyc_status ?? null;
+    } catch { /* column may be absent in some envs */ }
+    const active = await getActiveArtistAgreement(req.user.id);
+    res.json({
+      ...getAgreementPreviewPayload({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        country: user.country,
+        location: user.location,
+        dateOfBirth: user.dateOfBirth,
+        kycStatus,
+      }),
+      activeAgreement: active
+        ? {
+            agreementId: (active as any).agreement_id,
+            verificationId: (active as any).verification_id,
+            contractVersion: (active as any).contract_version,
+            effectiveDate: (active as any).effective_date,
+            expiresAt: (active as any).expires_at,
+            integrityHash: (active as any).integrity_hash,
+            signedAt: (active as any).signature_date,
+          }
+        : null,
+    });
+    return;
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message ?? "Could not load agreement" });
+    return;
+  }
+});
+
+// GET /api/music/artist/licensing-agreement/copy — executed agreement body (signer only)
+router.get("/music/artist/licensing-agreement/copy", requireAuth, async (req: any, res): Promise<void> => {
+  try {
+    const active = await getActiveArtistAgreement(req.user.id);
+    if (!active) {
+      res.status(404).json({ error: "ARTIST_AGREEMENT_REQUIRED" });
+      return;
+    }
+    res.json({
+      agreementId: (active as any).agreement_id,
+      verificationId: (active as any).verification_id,
+      contractVersion: (active as any).contract_version,
+      integrityHash: (active as any).integrity_hash,
+      renderedBody: (active as any).rendered_body,
+      signatureDate: (active as any).signature_date,
+      expiresAt: (active as any).expires_at,
+    });
+    return;
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message });
+    return;
+  }
+});
+
+// POST /api/music/artist/licensing-agreement/sign — electronic acceptance
+router.post("/music/artist/licensing-agreement/sign", requireAuth, async (req: any, res): Promise<void> => {
+  try {
+    const body = req.body ?? {};
+    const signed = await signArtistAgreement({
+      userId: req.user.id,
+      artistLegalName: String(body.artistLegalName || ""),
+      artistName: String(body.artistName || ""),
+      artistEmail: String(body.artistEmail || req.user.email || ""),
+      artistCountry: String(body.artistCountry || ""),
+      artistAddress: typeof body.artistAddress === "string" ? body.artistAddress : "",
+      artistSignature: String(body.artistSignature || ""),
+      confirmAge18: !!body.confirmAge18,
+      confirmReadUnderstood: !!body.confirmReadUnderstood,
+      confirmAuthority: !!body.confirmAuthority,
+      confirmNoPerStreamPromise: !!body.confirmNoPerStreamPromise,
+      confirmAuddNotOwnership: !!body.confirmAuddNotOwnership,
+      discloseExistingDeals: typeof body.discloseExistingDeals === "string" ? body.discloseExistingDeals : "",
+      ip: req.ip || req.headers["x-forwarded-for"] || null,
+      userAgent: req.headers["user-agent"] || null,
+    });
+    res.status(201).json({
+      ok: true,
+      agreement: {
+        agreementId: (signed as any).agreement_id,
+        verificationId: (signed as any).verification_id,
+        contractVersion: (signed as any).contract_version,
+        integrityHash: (signed as any).integrity_hash,
+        expiresAt: (signed as any).expires_at,
+        effectiveDate: (signed as any).effective_date,
+      },
+    });
+    return;
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message ?? "Could not sign agreement" });
+    return;
+  }
+});
+
+// POST /api/music/artist/licensing-agreement/terminate — 30-day notice (§17)
+router.post("/music/artist/licensing-agreement/terminate", requireAuth, async (req: any, res): Promise<void> => {
+  try {
+    const result = await requestAgreementTermination(req.user.id, 30);
+    res.json({ ok: true, ...result });
+    return;
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message ?? "Could not request termination" });
+    return;
   }
 });
 
@@ -1489,6 +1624,19 @@ router.post("/music/upload-signature", requireAuth, async (req: any, res): Promi
           limit: state.freeSongLimit,
         }); return;
       }
+      try {
+        await requireActiveArtistAgreement(req.user.id);
+      } catch (err: any) {
+        if (err instanceof ArtistAgreementRequiredError) {
+          res.status(403).json({
+            error: "ARTIST_AGREEMENT_REQUIRED",
+            message: err.message,
+            contractVersion: MUSIC_ARTIST_AGREEMENT_VERSION,
+          });
+          return;
+        }
+        throw err;
+      }
     }
 
     const audio = req.body?.audio as { size?: number; contentType?: string } | undefined;
@@ -1566,6 +1714,25 @@ router.post("/music/register", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
+  const isAdminRegister = Boolean(
+    (req.user as any)?.isAdmin || (req.user as any)?.isSuperAdmin || (req.user as any)?.role === "admin",
+  );
+  if (!isAdminRegister) {
+    try {
+      await requireActiveArtistAgreement(req.user!.id);
+    } catch (err: any) {
+      if (err instanceof ArtistAgreementRequiredError) {
+        res.status(403).json({
+          error: "ARTIST_AGREEMENT_REQUIRED",
+          message: err.message,
+          contractVersion: MUSIC_ARTIST_AGREEMENT_VERSION,
+        });
+        return;
+      }
+      throw err;
+    }
+  }
+
   const titleText = title.trim();
   const artistText = artist.trim();
   const storageKeyText = storageKey.trim();
@@ -1633,6 +1800,24 @@ router.post("/music/register", requireAuth, async (req, res): Promise<void> => {
         coverStorageKey: coverStorageKey || null,
       },
     );
+    // Schedule A — attach recording to signed agreement (non-admin artists).
+    try {
+      if (row?.id && req.user?.id && !isAdminRegister) {
+        await attachRecordingToAgreement({
+          userId: req.user.id,
+          trackId: Number(row.id),
+          trackTitle: titleText,
+          artistName: artistText,
+          composerName: typeof (req.body as any).composerName === "string" ? (req.body as any).composerName : null,
+          producerName: typeof (req.body as any).producerName === "string" ? (req.body as any).producerName : null,
+          isrc: typeof (req.body as any).isrc === "string" ? (req.body as any).isrc : null,
+          audioHash: typeof (req.body as any).audioHash === "string" ? (req.body as any).audioHash : null,
+          licensedTerritory: "United States",
+        });
+      }
+    } catch (err: any) {
+      logger.warn({ err: err?.message, trackId: row?.id }, "Schedule A attach failed (non-fatal)");
+    }
     // Best-effort AudD scan (never auto-publishes; no-match ≠ ownership).
     try {
       if (row?.id) await scanTrackWithAudd(Number(row.id), req.user?.id ?? null);
@@ -1652,6 +1837,14 @@ router.post("/music/register", requireAuth, async (req, res): Promise<void> => {
         error: "ARTIST_PLAN_REQUIRED",
         count: err.songCount,
         limit: err.freeSongLimit,
+      });
+      return;
+    }
+    if (err instanceof ArtistAgreementRequiredError) {
+      res.status(403).json({
+        error: "ARTIST_AGREEMENT_REQUIRED",
+        message: err.message,
+        contractVersion: MUSIC_ARTIST_AGREEMENT_VERSION,
       });
       return;
     }
@@ -1713,6 +1906,22 @@ router.post("/music/upload", requireAuth, upload.fields([
         stepName: "upload_limit",
         uploadId,
       }); return;
+    }
+    try {
+      await requireActiveArtistAgreement(req.user.id);
+    } catch (err: any) {
+      if (err instanceof ArtistAgreementRequiredError) {
+        res.status(403).json({
+          error: "ARTIST_AGREEMENT_REQUIRED",
+          message: err.message,
+          contractVersion: MUSIC_ARTIST_AGREEMENT_VERSION,
+          step: 3,
+          stepName: "artist_agreement",
+          uploadId,
+        });
+        return;
+      }
+      throw err;
     }
   }
 
@@ -1812,6 +2021,21 @@ router.post("/music/upload", requireAuth, upload.fields([
     fail(9, "db_insert", err); return;
   }
   log(9, "db_insert_complete", { trackId: track.id, storageKey: track.storage_key });
+
+  // Schedule A attach (non-admin)
+  if (!req.user.isAdmin && !req.user.isSuperAdmin && req.user.role !== "admin" && track?.id) {
+    try {
+      await attachRecordingToAgreement({
+        userId: req.user.id,
+        trackId: Number(track.id),
+        trackTitle: String(title).trim(),
+        artistName: String(artist).trim(),
+        licensedTerritory: "United States",
+      });
+    } catch (err: any) {
+      logger.warn({ uploadId, err: err?.message, trackId: track.id }, "Schedule A attach failed (non-fatal)");
+    }
+  }
 
   // ── Step 10: Success ──────────────────────────────────────────────────────
   log(10, "success_response", { trackId: track.id, uploadId });

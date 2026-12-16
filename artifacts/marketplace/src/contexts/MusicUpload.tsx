@@ -172,6 +172,17 @@ export function MusicUploadProvider({ children }: { children: ReactNode }) {
         setState(prev => ({ ...prev, status: 'error', error: t('music.planRequired', 'Artist plan required') }));
         return;
       }
+      if (plan.licensingAgreement && plan.licensingAgreement.signed === false) {
+        setState(prev => ({
+          ...prev,
+          status: 'error',
+          error: t(
+            'music.agreementRequired',
+            'Sign the Flexa Music artist licensing agreement before uploading.',
+          ),
+        }));
+        return;
+      }
 
       const uploadUrls = await requestMusicUploadUrls(audioFile, coverFile, tk);
       const storageKey = await uploadToWasabi(
@@ -216,6 +227,17 @@ export function MusicUploadProvider({ children }: { children: ReactNode }) {
         if (err.error === 'ARTIST_PLAN_REQUIRED') {
           onPlanRef.current?.(err.count ?? 0);
           setState(prev => ({ ...prev, status: 'error', error: t('music.planRequired', 'Artist plan required') }));
+          return;
+        }
+        if (err.error === 'ARTIST_AGREEMENT_REQUIRED') {
+          setState(prev => ({
+            ...prev,
+            status: 'error',
+            error: t(
+              'music.agreementRequired',
+              'Sign the Flexa Music artist licensing agreement before uploading.',
+            ),
+          }));
           return;
         }
         throw new Error(err.error ?? `Register failed: HTTP ${regRes.status}`);

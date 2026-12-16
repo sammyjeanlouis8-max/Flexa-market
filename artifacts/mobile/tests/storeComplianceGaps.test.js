@@ -427,7 +427,12 @@ test("music upload requires rights attestation before submit", () => {
   assert.match(src, /music-upload-rights/);
   assert.match(src, /rightsConfirmed/);
   assert.match(src, /music_rightsRequired|own or have license/);
-  assert.match(src, /disabled=\{busy \|\| !rightsConfirmed\}/);
+  // Submit stays blocked until rights + active artist licensing agreement.
+  assert.match(
+    src,
+    /disabled=\{busy \|\| !rightsConfirmed \|\| agreementSigned === false\}/,
+  );
+  assert.match(src, /ARTIST_AGREEMENT_REQUIRED|music\/licensing-agreement/);
 });
 
 test("commission promo withdraw copy avoids wallet balance language", () => {

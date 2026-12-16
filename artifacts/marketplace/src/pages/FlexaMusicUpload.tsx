@@ -137,6 +137,15 @@ function BrowserMusicUpload() {
       if (!planRes.ok) throw new Error(plan.error ?? t("music.planCheckFailed", "Unable to verify your Artist Plan. Please try again."));
       if (typeof plan.canUpload !== "boolean") throw new Error(t("music.planCheckFailed", "Unable to verify your Artist Plan. Please try again."));
       if (!plan.canUpload) throw new Error(t("music.planRequired", "Artist plan required"));
+      if (plan.licensingAgreement && plan.licensingAgreement.signed === false) {
+        setLocation("/music/licensing-agreement");
+        throw new Error(
+          t(
+            "music.agreementRequired",
+            "Sign the Flexa Music artist licensing agreement before uploading.",
+          ),
+        );
+      }
 
       // ── Step 1: Get Wasabi upload config ──────────────────────────────────────
       const sigRes = await fetch("/api/music/upload-signature", {
@@ -155,7 +164,13 @@ function BrowserMusicUpload() {
           } : null,
         }),
       });
-      if (!sigRes.ok) { const d = await sigRes.json().catch(()=>({})); throw new Error(d.error ?? "Signature failed"); }
+      if (!sigRes.ok) {
+        const d = await sigRes.json().catch(()=>({}));
+        if (d.error === "ARTIST_AGREEMENT_REQUIRED") {
+          setLocation("/music/licensing-agreement");
+        }
+        throw new Error(d.error ?? "Signature failed");
+      }
       const sig = await sigRes.json();
       setProgress(10);
 
@@ -241,7 +256,11 @@ function BrowserMusicUpload() {
             "Uploader attested ownership or licensed distribution rights in the Flexa Music upload form.",
         }),
       });
-      if (!regRes.ok) { const d = await regRes.json().catch(()=>({})); throw new Error(d.error ?? "Register failed"); }
+      if (!regRes.ok) {
+        const d = await regRes.json().catch(()=>({}));
+        if (d.error === "ARTIST_AGREEMENT_REQUIRED") setLocation("/music/licensing-agreement");
+        throw new Error(d.error ?? "Register failed");
+      }
 
       setProgress(100);
       setDone(true);
@@ -250,7 +269,7 @@ function BrowserMusicUpload() {
     } finally {
       setUploading(false);
     }
-  }, [title, artist, album, genre, audioFile, audioDuration, coverFile, t]);
+  }, [title, artist, album, genre, audioFile, audioDuration, coverFile, t, setLocation]);
 
   // ── Success screen ───────────────────────────────────────────────────────────
   if (done) {

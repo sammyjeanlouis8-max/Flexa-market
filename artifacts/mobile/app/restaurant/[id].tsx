@@ -31,7 +31,7 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { blockUser } from "@/lib/engagementApi";
+import { blockUser, reportContent } from "@/lib/engagementApi";
 import { getApiBase } from "@/lib/api";
 import {
   fetchDailyMenu,
@@ -645,7 +645,88 @@ export default function RestaurantDetailScreen() {
           ) : (
             comments.slice(0, 20).map((c) => (
               <View key={c.id} style={styles.commentCard} testID={`restaurant-dish-comment-${c.id}`}>
-                <Text style={styles.commentBody}>{c.body}</Text>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
+                  <Text style={[styles.commentBody, { flex: 1 }]}>{c.body}</Text>
+                  {token ? (
+                    <View style={{ flexDirection: "row", gap: 10 }}>
+                      <Pressable
+                        testID={`restaurant-dish-comment-report-${c.id}`}
+                        hitSlop={8}
+                        onPress={() =>
+                          Alert.alert(
+                            t("restaurant_reportComment") || "Report comment",
+                            t("restaurant_reportCommentBody") || "Report this comment as inappropriate?",
+                            [
+                              { text: t("common_cancel") || "Cancel", style: "cancel" },
+                              {
+                                text: t("common_report") || "Report",
+                                style: "destructive",
+                                onPress: () =>
+                                  void reportContent(
+                                    {
+                                      targetType: "restaurant_dish_comment",
+                                      targetId: c.id,
+                                      reason: "Inappropriate restaurant dish comment",
+                                    },
+                                    token,
+                                  )
+                                    .then(() =>
+                                      Alert.alert(
+                                        t("restaurant_reported") || "Reported",
+                                        t("restaurant_reportedBody") ||
+                                          "Thanks — moderators will review.",
+                                      ),
+                                    )
+                                    .catch((e: unknown) =>
+                                      Alert.alert(
+                                        t("restaurant_reportFailed") || "Report failed",
+                                        e instanceof Error ? e.message : "Try again",
+                                      ),
+                                    ),
+                              },
+                            ],
+                          )
+                        }
+                      >
+                        <Ionicons name="flag-outline" size={16} color={C.muted} />
+                      </Pressable>
+                      <Pressable
+                        testID={`restaurant-dish-comment-block-${c.id}`}
+                        hitSlop={8}
+                        onPress={() =>
+                          Alert.alert(
+                            t("restaurant_blockUser") || "Block user",
+                            t("restaurant_blockUserBody") ||
+                              "Block this commenter? You will no longer see their activity.",
+                            [
+                              { text: t("common_cancel") || "Cancel", style: "cancel" },
+                              {
+                                text: t("common_block") || "Block",
+                                style: "destructive",
+                                onPress: () =>
+                                  void blockUser(Number(c.customerId), token)
+                                    .then(() =>
+                                      Alert.alert(
+                                        t("restaurant_blocked") || "Blocked",
+                                        t("restaurant_blockedBody") || "User blocked.",
+                                      ),
+                                    )
+                                    .catch((e: unknown) =>
+                                      Alert.alert(
+                                        t("restaurant_blockFailed") || "Block failed",
+                                        e instanceof Error ? e.message : "Try again",
+                                      ),
+                                    ),
+                              },
+                            ],
+                          )
+                        }
+                      >
+                        <Ionicons name="hand-left-outline" size={16} color={C.muted} />
+                      </Pressable>
+                    </View>
+                  ) : null}
+                </View>
                 {c.ownerReply ? (
                   <Text style={styles.commentReply}>
                     {t("restaurant_ownerReply") || "Owner"}: {c.ownerReply}

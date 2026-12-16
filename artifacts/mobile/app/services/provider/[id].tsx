@@ -33,6 +33,7 @@ import {
   type DigitalProviderProfile,
   type DigitalReview,
 } from "@/lib/digitalServicesApi";
+import { reportContent } from "@/lib/engagementApi";
 
 const C = {
   green: "#00583B",
@@ -565,11 +566,56 @@ export default function DigitalProviderProfileScreen() {
                     })}
                   </View>
                   {reviews.map((r) => (
-                    <View key={r.id} style={styles.reviewCard}>
-                      <Text style={styles.reviewMeta}>
-                        ★ {Number(r.rating).toFixed(1)} · {r.reviewerName || "—"}
-                        {r.createdAt ? ` · ${new Date(r.createdAt).toLocaleDateString()}` : ""}
-                      </Text>
+                    <View key={r.id} style={styles.reviewCard} testID={`provider-review-${r.id}`}>
+                      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
+                        <Text style={[styles.reviewMeta, { flex: 1 }]}>
+                          ★ {Number(r.rating).toFixed(1)} · {r.reviewerName || "—"}
+                          {r.createdAt ? ` · ${new Date(r.createdAt).toLocaleDateString()}` : ""}
+                        </Text>
+                        {token ? (
+                          <Pressable
+                            testID={`provider-review-report-${r.id}`}
+                            hitSlop={8}
+                            onPress={() =>
+                              Alert.alert(
+                                t("services_reportReview") || "Report review",
+                                t("services_reportReviewBody") || "Report this review as inappropriate?",
+                                [
+                                  { text: t("common_cancel") || "Cancel", style: "cancel" },
+                                  {
+                                    text: t("common_report") || "Report",
+                                    style: "destructive",
+                                    onPress: () =>
+                                      void reportContent(
+                                        {
+                                          targetType: "digital_review",
+                                          targetId: r.id,
+                                          reason: "Inappropriate provider review",
+                                        },
+                                        token,
+                                      )
+                                        .then(() =>
+                                          Alert.alert(
+                                            t("services_reported") || "Reported",
+                                            t("services_reportedBody") ||
+                                              "Thanks — moderators will review.",
+                                          ),
+                                        )
+                                        .catch((e: unknown) =>
+                                          Alert.alert(
+                                            t("services_reportFailed") || "Report failed",
+                                            e instanceof Error ? e.message : "Try again",
+                                          ),
+                                        ),
+                                  },
+                                ],
+                              )
+                            }
+                          >
+                            <Feather name="flag" size={14} color={C.muted} />
+                          </Pressable>
+                        ) : null}
+                      </View>
                       {r.listingTitle ? (
                         <Text style={styles.reviewListing}>{r.listingTitle}</Text>
                       ) : null}

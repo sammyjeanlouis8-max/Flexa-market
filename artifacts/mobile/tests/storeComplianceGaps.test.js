@@ -451,3 +451,39 @@ test("checklist declares CODE_SIDE_COMPLETE pending console/device", () => {
   assert.match(checklist, /Not\*\* store submission ready|Not\*\* claiming 100%|not claiming 100%|Not\*\* 100%/i);
   assert.match(checklist, /UNVERIFIED/);
 });
+
+test("referral payout does not open flexamarket.com MonCash/FM Card in Safari", () => {
+  const src = read("app/referral.tsx");
+  assert.doesNotMatch(src, /WebBrowser\.openBrowserAsync/);
+  assert.doesNotMatch(src, /flexamarket\.com\/referral/);
+  assert.match(src, /Payout unavailable|payoutWebHint|not available in the App Store/);
+});
+
+test("digital services order CTA is blocked without offline settlement", () => {
+  const src = read("app/services/digital/[id].tsx");
+  assert.match(src, /digital-order-now/);
+  assert.match(src, /onOrderBlocked|Ordering unavailable/);
+  assert.doesNotMatch(src, /createDigitalOrder\(/);
+  assert.match(src, /digital-review-report-/);
+});
+
+test("restaurant dish comments expose Report and Block", () => {
+  const src = read("app/restaurant/[id].tsx");
+  assert.match(src, /restaurant-dish-comment-report-/);
+  assert.match(src, /restaurant-dish-comment-block-/);
+});
+
+test("auth legal links stay in-app /legal routes", () => {
+  const login = read("screens/auth/LoginScreen.tsx");
+  const register = read("screens/auth/RegisterScreen.tsx");
+  assert.match(login, /\/legal\/\$\{slug\}|\/legal\/\$\{/);
+  assert.match(register, /\/legal\/\$\{slug\}|\/legal\/\$\{/);
+  assert.match(register, /Privacy Policy/);
+  assert.match(login, /Privacy Policy/);
+});
+
+test("delete-account links forgot password for re-auth", () => {
+  const src = read("app/delete-account.tsx");
+  assert.match(src, /delete-account-forgot-password/);
+  assert.match(src, /auth\/forgot-password/);
+});

@@ -626,7 +626,15 @@ export async function fetchBeautyPortfolio(
 export async function fetchBeautyReviews(
   businessId: number,
   opts: AuthOpts = {},
-): Promise<Array<{ id: number; overallRating: number; comment?: string; ownerReply?: string | null }>> {
+): Promise<
+  Array<{
+    id: number;
+    overallRating: number;
+    comment?: string;
+    ownerReply?: string | null;
+    userId?: number | null;
+  }>
+> {
   const res = await fetch(`${getApiBase()}/beauty/businesses/${businessId}/reviews?limit=20`, {
     headers: headers(opts.token),
     signal: opts.signal,
@@ -637,6 +645,12 @@ export async function fetchBeautyReviews(
     overallRating: Number(r.overallRating) || 0,
     comment: typeof r.comment === "string" ? r.comment : "",
     ownerReply: (r.ownerReply as string | null | undefined) ?? null,
+    userId:
+      r.userId != null
+        ? Number(r.userId)
+        : r.user_id != null
+          ? Number(r.user_id)
+          : null,
   }));
 }
 

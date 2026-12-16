@@ -1,15 +1,27 @@
 {
-  "generatedAt": "2026-12-16T10:47:47.078Z",
-  "commit": "478411ba9",
+  "generatedAt": "2026-12-16T11:31:42.023Z",
+  "commit": "bd6702d4d",
   "mode": "pr",
-  "finalStatus": "READY",
+  "finalStatus": "BLOCKED",
   "releaseStatus": "BLOCKED",
   "counts": {
-    "PASS": 26,
-    "FAIL": 0,
+    "PASS": 33,
+    "FAIL": 1,
     "MANUAL_REVIEW": 7
   },
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "test.store_compliance_gaps",
+      "title": "Unit: native storeComplianceGaps suite",
+      "status": "FAIL",
+      "severity": "critical",
+      "evidence": "node --test artifacts/mobile/tests/storeComplianceGaps.test.js exited 1: TAP version 13\n# Subtest: boost-video does not teaser fake App Store / Play IAP checkout\nok 1 - boost-video does not teaser fake App Store / Play IAP checkout\n  ---\n  duration_ms: 1.188838\n  type: 'test'\n  ...\n# Subtest: boost keeps digital checkout blocked with in-app manage only\nok 2 - boost keeps digital checkout blocked with in-app manage only\n  ---\n  duration_ms: 0.284696\n  type: 'test'\n  ...",
+      "files": [
+        "artifacts/mobile/tests/storeComplianceGaps.test.js"
+      ],
+      "remediation": null
+    }
+  ],
   "manualReviewPending": [
     {
       "id": "store.asc_privacy_nutrition",
@@ -78,7 +90,7 @@
       "status": "PASS",
       "severity": "info",
       "category": "security",
-      "evidence": "Scanned 2178 source files for Stripe/AWS/PEM/GitHub/AudD client leaks."
+      "evidence": "Scanned 2184 source files for Stripe/AWS/PEM/GitHub/AudD client leaks."
     },
     {
       "id": "sec.secrets.env_docs",
@@ -271,6 +283,83 @@
       "blocksRelease": true
     },
     {
+      "id": "music.artist_agreement.template_v1",
+      "title": "Artist licensing agreement template v1.0 present",
+      "status": "PASS",
+      "severity": "critical",
+      "category": "music",
+      "evidence": "artifacts/api-server/src/lib/musicArtistAgreementTemplate.ts",
+      "files": [
+        "artifacts/api-server/src/lib/musicArtistAgreementTemplate.ts"
+      ]
+    },
+    {
+      "id": "music.artist_agreement.service",
+      "title": "Artist agreement sign/store/gate service present",
+      "status": "PASS",
+      "severity": "critical",
+      "category": "music",
+      "evidence": "artifacts/api-server/src/lib/musicArtistAgreement.ts",
+      "files": [
+        "artifacts/api-server/src/lib/musicArtistAgreement.ts"
+      ]
+    },
+    {
+      "id": "music.artist_agreement.canonical_clauses",
+      "title": "Agreement v1.0 includes license, US territory, §10 AudD, §13 royalties, Schedule A",
+      "status": "PASS",
+      "severity": "critical",
+      "category": "music",
+      "evidence": "Template must retain canonical Independent Artist Agreement clauses",
+      "files": [
+        "artifacts/api-server/src/lib/musicArtistAgreementTemplate.ts"
+      ]
+    },
+    {
+      "id": "music.artist_agreement.api_gates",
+      "title": "Upload/register gated on signed agreement; Schedule A attach wired",
+      "status": "PASS",
+      "severity": "critical",
+      "category": "music",
+      "evidence": "music.ts must expose sign endpoints and gate upload-signature/register",
+      "files": [
+        "artifacts/api-server/src/routes/music.ts"
+      ]
+    },
+    {
+      "id": "music.artist_agreement.migration",
+      "title": "music_artist_agreements / music_agreement_recordings migration present",
+      "status": "PASS",
+      "severity": "high",
+      "category": "music",
+      "evidence": "migrations.ts music_artist_agreements.v1",
+      "files": [
+        "artifacts/api-server/src/lib/migrations.ts"
+      ]
+    },
+    {
+      "id": "music.artist_agreement.web_sign_ui",
+      "title": "Web e-sign UI for artist licensing agreement",
+      "status": "PASS",
+      "severity": "high",
+      "category": "music",
+      "evidence": "artifacts/marketplace/src/pages/FlexaMusicLicensingAgreement.tsx",
+      "files": [
+        "artifacts/marketplace/src/pages/FlexaMusicLicensingAgreement.tsx"
+      ]
+    },
+    {
+      "id": "music.artist_agreement.native_sign_ui",
+      "title": "Native e-sign UI for artist licensing agreement",
+      "status": "PASS",
+      "severity": "high",
+      "category": "music",
+      "evidence": "artifacts/mobile/app/music/licensing-agreement.tsx",
+      "files": [
+        "artifacts/mobile/app/music/licensing-agreement.tsx"
+      ]
+    },
+    {
       "id": "sec.rbac_tests",
       "title": "RBAC guard unit tests present",
       "status": "PASS",
@@ -396,6 +485,17 @@
       ]
     },
     {
+      "id": "test.music_artist_agreement",
+      "title": "Unit: music artist agreement template v1.0",
+      "status": "PASS",
+      "severity": "info",
+      "category": "tests",
+      "evidence": "vitest run artifacts/api-server/src/tests/musicArtistAgreement.test.ts exited 0",
+      "files": [
+        "artifacts/api-server/src/tests/musicArtistAgreement.test.ts"
+      ]
+    },
+    {
       "id": "test.release_gate_self",
       "title": "Unit: release gate helper tests",
       "status": "PASS",
@@ -409,10 +509,10 @@
     {
       "id": "test.store_compliance_gaps",
       "title": "Unit: native storeComplianceGaps suite",
-      "status": "PASS",
-      "severity": "info",
+      "status": "FAIL",
+      "severity": "critical",
       "category": "tests",
-      "evidence": "node --test artifacts/mobile/tests/storeComplianceGaps.test.js exited 0",
+      "evidence": "node --test artifacts/mobile/tests/storeComplianceGaps.test.js exited 1: TAP version 13\n# Subtest: boost-video does not teaser fake App Store / Play IAP checkout\nok 1 - boost-video does not teaser fake App Store / Play IAP checkout\n  ---\n  duration_ms: 1.188838\n  type: 'test'\n  ...\n# Subtest: boost keeps digital checkout blocked with in-app manage only\nok 2 - boost keeps digital checkout blocked with in-app manage only\n  ---\n  duration_ms: 0.284696\n  type: 'test'\n  ...",
       "files": [
         "artifacts/mobile/tests/storeComplianceGaps.test.js"
       ]

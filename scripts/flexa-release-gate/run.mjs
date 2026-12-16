@@ -16,6 +16,7 @@ import { summarize, writeReports } from "./lib/report.mjs";
 import { checkSecrets } from "./checks/secrets.mjs";
 import { checkStoreCompliance } from "./checks/store-compliance.mjs";
 import { checkMusicAudd } from "./checks/music-audd.mjs";
+import { checkMusicArtistAgreement } from "./checks/music-artist-agreement.mjs";
 import { checkSecurityInfra } from "./checks/security-infra.mjs";
 import { checkWebviewNative } from "./checks/webview-native.mjs";
 
@@ -66,6 +67,7 @@ const staticFindings = [
   ...checkSecrets(),
   ...checkStoreCompliance(),
   ...checkMusicAudd(),
+  ...checkMusicArtistAgreement(),
   ...checkSecurityInfra(),
   ...checkWebviewNative(),
 ];
@@ -76,6 +78,12 @@ const unitSpecs = [
     id: "test.music_copyright_gate",
     title: "Unit: musicCopyrightGate semantics",
     rel: "artifacts/api-server/src/tests/musicCopyrightGate.test.ts",
+    runner: "vitest",
+  },
+  {
+    id: "test.music_artist_agreement",
+    title: "Unit: music artist agreement template v1.0",
+    rel: "artifacts/api-server/src/tests/musicArtistAgreement.test.ts",
     runner: "vitest",
   },
   {
@@ -125,10 +133,10 @@ for (const spec of unitSpecs) {
         files: [spec.rel],
       });
     } else {
-      // Fallback: try node --import tsx / or report fail with output
+      const relFromPkg = spec.rel.replace("artifacts/api-server/", "");
       const fallback = spawnSync(
         "pnpm",
-        ["--filter", "@workspace/api-server", "exec", "vitest", "run", "src/tests/musicCopyrightGate.test.ts", "--reporter=dot"],
+        ["exec", "vitest", "run", relFromPkg, "--reporter=dot"],
         { cwd: path.join(REPO_ROOT, "artifacts/api-server"), encoding: "utf8", env: process.env },
       );
       const ok = fallback.status === 0;
@@ -139,7 +147,7 @@ for (const spec of unitSpecs) {
         severity: ok ? "info" : "critical",
         category: "tests",
         evidence: ok
-          ? `vitest musicCopyrightGate exited 0`
+          ? `vitest ${relFromPkg} exited 0`
           : `vitest failed (${fallback.status}): ${(fallback.stderr || fallback.stdout || r.stderr || r.stdout).slice(0, 500)}`,
         files: [spec.rel],
       });

@@ -104,6 +104,17 @@ export const RESTAURANT_HT: Record<string, string> = {
   restaurant_dashboard: "Dachbòd",
   restaurant_title: "Restoran",
   common_filters: "Filtè",
+  common_all: "Tout",
+  common_later: "Pita",
+  restaurant_availabilityWindow: "Disponib jodi a (HH:mm)",
+  restaurant_availabilityWindowRequired:
+    "Orè disponiblite obligatwa nan fòma HH:mm (egz. 08:00 – 20:00).",
+  restaurant_emptyMenuOwner:
+    "Pa gen atik nan meni jodi a. Kreye yon plat, epi pibliye l nan meni jodi a.",
+  restaurant_dishSaved: "Plat anrejistre",
+  restaurant_publishToDailyMenuPrompt:
+    "Pibliye l nan meni jodi a pou kliyan yo ka wè l sou paj restoran ou.",
+  restaurant_addDish: "Kreye plat anvan",
   common_available: "Disponib",
   common_unavailable: "Pa disponib",
   restaurant_addRestaurantTitle: "Ajoute restoran ou",

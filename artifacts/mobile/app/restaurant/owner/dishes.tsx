@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
@@ -40,6 +40,7 @@ import { defaultCurrencyForCountry } from "@/lib/flexaCurrency";
 export default function OwnerDishesScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
+  const router = useRouter();
   const { rid } = useLocalSearchParams<{ rid?: string }>();
   const restaurantId = Number(rid) || 0;
   const [dishes, setDishes] = useState<DishModel[]>([]);
@@ -133,6 +134,19 @@ export default function OwnerDishesScreen() {
       setPhotos([]);
       setAllergens("");
       await load();
+      Alert.alert(
+        t("restaurant_dishSaved") || "Dish saved",
+        t("restaurant_publishToDailyMenuPrompt")
+          || "Publish it on today's menu so customers see it on your restaurant page.",
+        [
+          { text: t("common_later") || "Later", style: "cancel" },
+          {
+            text: t("restaurant_addToDailyMenu") || "Add to today's menu",
+            onPress: () =>
+              router.push(`/restaurant/owner/menu?rid=${restaurantId}` as any),
+          },
+        ],
+      );
     } catch (e: any) {
       setError(e?.message || "Could not create dish");
     } finally {

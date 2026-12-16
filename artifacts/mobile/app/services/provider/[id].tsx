@@ -20,6 +20,7 @@ import { useGigFavorites } from "@/components/services/GigFavorites";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
+  deleteDigitalListing,
   fetchDigitalListings,
   fetchDigitalProviderPortfolio,
   fetchDigitalProviderProfile,
@@ -193,6 +194,34 @@ export default function DigitalProviderProfileScreen() {
     router.push("/services/digital/sell" as any);
   }
 
+  function ownerErrorMessage(err: any, fallback: string) {
+    // Raw API errors: owner + Super Admin only (Sammy). Customers never see them.
+    if (user?.isSuperAdmin || isOwner) return err?.message || fallback;
+    return t("services_genericError") || "Something went wrong. Please try again.";
+  }
+
+  function confirmDeleteGig(gig: DigitalListing) {
+    if (!token) return;
+    Alert.alert(
+      t("common_delete") || "Delete",
+      t("services_confirmDeleteGig") || `Delete “${gig.title}”? This hides it from the marketplace.`,
+      [
+        { text: t("common_cancel") || "Cancel", style: "cancel" },
+        {
+          text: t("common_delete") || "Delete",
+          style: "destructive",
+          onPress: () => {
+            void deleteDigitalListing(gig.id, { token })
+              .then(() => load())
+              .catch((e: any) =>
+                Alert.alert(t("common_error") || "Error", ownerErrorMessage(e, "Delete failed")),
+              );
+          },
+        },
+      ],
+    );
+  }
+
   function ownerGigMenu(gig: DigitalListing) {
     if (!token) return;
     Alert.alert(gig.title, undefined, [
@@ -216,8 +245,15 @@ export default function DigitalProviderProfileScreen() {
             { token },
           )
             .then(() => load())
-            .catch((e: any) => Alert.alert(t("common_error") || "Error", e?.message || "Failed"));
+            .catch((e: any) =>
+              Alert.alert(t("common_error") || "Error", ownerErrorMessage(e, "Failed")),
+            );
         },
+      },
+      {
+        text: t("common_delete") || "Delete",
+        style: "destructive",
+        onPress: () => confirmDeleteGig(gig),
       },
       { text: t("common_cancel") || "Annuler", style: "cancel" },
     ]);
@@ -423,6 +459,12 @@ export default function DigitalProviderProfileScreen() {
                       formattedPrice={formatDigitalStartingPrice(g)}
                       hideProviderHeader
                       onOpen={() => router.push(`/services/digital/${g.id}` as any)}
+                      onEdit={
+                        isOwner
+                          ? () => router.push(`/services/digital/sell?id=${g.id}` as any)
+                          : undefined
+                      }
+                      onDelete={isOwner ? () => confirmDeleteGig(g) : undefined}
                       onMenu={isOwner ? () => ownerGigMenu(g) : undefined}
                       testID={`provider-service-${g.id}`}
                     />

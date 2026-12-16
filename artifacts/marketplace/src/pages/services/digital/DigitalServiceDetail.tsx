@@ -19,7 +19,7 @@ type Pkg = {
 
 export default function DigitalServiceDetail() {
   const { t } = useTranslation();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const [, setLocation] = useLocation();
   const params = useParams<{ id: string }>();
   const [data, setData] = useState<{ listing: any; packages: Pkg[] } | null>(null);
@@ -30,6 +30,9 @@ export default function DigitalServiceDetail() {
   const [busy, setBusy] = useState(false);
   const [messaging, setMessaging] = useState(false);
   const [orderMsg, setOrderMsg] = useState<string | null>(null);
+  const sellerId = Number(data?.listing?.sellerId ?? data?.listing?.seller_id);
+  const isOwner =
+    !!token && Number.isFinite(sellerId) && sellerId > 0 && sellerId === Number(user?.id);
 
   useEffect(() => {
     let cancelled = false;
@@ -238,29 +241,79 @@ export default function DigitalServiceDetail() {
 
       {orderMsg ? <p className="text-sm font-semibold text-[hsl(0,55%,40%)]">{orderMsg}</p> : null}
 
-      <div className="flex gap-2">
-        <button
-          type="button"
-          disabled={busy || !packages.length}
-          onClick={() => void placeOrder()}
-          className="flex-1 rounded-xl bg-[hsl(152,45%,38%)] px-4 py-3 text-sm font-bold text-white disabled:opacity-50"
-          data-testid="digital-place-order"
-        >
-          {busy
-            ? t("common.loading", { defaultValue: "…" })
-            : t("services.placeOrder", { defaultValue: "Place order" })}
-        </button>
-        <button
-          type="button"
-          disabled={messaging}
-          onClick={() => void startChat()}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-[hsl(152,45%,38%)] px-4 py-3 text-sm font-bold text-[hsl(152,45%,36%)] disabled:opacity-50"
-          data-testid="digital-chat"
-        >
-          <MessageCircle className="h-4 w-4" />
-          {t("services.chat", { defaultValue: "Chat" })}
-        </button>
-      </div>
+      {isOwner ? (
+        <div className="flex gap-2" data-testid="digital-owner-actions">
+          <Link
+            href={`/services/digital/sell`}
+            className="flex flex-1 items-center justify-center rounded-xl bg-[hsl(152,45%,38%)] px-4 py-3 text-sm font-bold text-white"
+            data-testid="digital-owner-edit"
+          >
+            {t("common.edit", { defaultValue: "Edit" })}
+          </Link>
+          <button
+            type="button"
+            disabled={busy}
+            className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700 disabled:opacity-50"
+            data-testid="digital-owner-delete"
+            onClick={async () => {
+              if (!token) return;
+              if (
+                !window.confirm(
+                  t("services.confirmDeleteGig", {
+                    defaultValue: "Delete this gig? It will be hidden from the marketplace.",
+                  }),
+                )
+              ) {
+                return;
+              }
+              setBusy(true);
+              try {
+                const res = await fetch(`/api/services/digital/listings/${params.id}`, {
+                  method: "PATCH",
+                  headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${token}`,
+                  },
+                  body: JSON.stringify({ status: "deleted" }),
+                });
+                const json = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(json.error || "Delete failed");
+                setLocation(`/services/provider/${sellerId}`);
+              } catch (e) {
+                setOrderMsg(e instanceof Error ? e.message : "Delete failed");
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {t("common.delete", { defaultValue: "Delete" })}
+          </button>
+        </div>
+      ) : (
+        <div className="flex gap-2">
+          <button
+            type="button"
+            disabled={busy || !packages.length}
+            onClick={() => void placeOrder()}
+            className="flex-1 rounded-xl bg-[hsl(152,45%,38%)] px-4 py-3 text-sm font-bold text-white disabled:opacity-50"
+            data-testid="digital-place-order"
+          >
+            {busy
+              ? t("common.loading", { defaultValue: "…" })
+              : t("services.placeOrder", { defaultValue: "Place order" })}
+          </button>
+          <button
+            type="button"
+            disabled={messaging}
+            onClick={() => void startChat()}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[hsl(152,45%,38%)] px-4 py-3 text-sm font-bold text-[hsl(152,45%,36%)] disabled:opacity-50"
+            data-testid="digital-chat"
+          >
+            <MessageCircle className="h-4 w-4" />
+            {t("services.chat", { defaultValue: "Chat" })}
+          </button>
+        </div>
+      )}
 
       <p className="text-[11px] text-muted-foreground">
         {t("services.checkoutDeferredNote", {

@@ -18,6 +18,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   createDigitalOrder,
+  deleteDigitalListing,
   fetchDigitalListing,
   formatDigitalPackagePrice,
   startDigitalServicesConversation,
@@ -70,12 +71,14 @@ export default function DigitalServiceDetailScreen() {
         return mid?.id ?? null;
       });
     } catch (e: any) {
-      setError(e?.message || "Not found");
+      // Detailed errors only for Super Admin (Sammy) or while debugging own listing load.
+      const detail = e?.message || "Not found";
+      setError(user?.isSuperAdmin ? detail : t("services_listingUnavailable") || "This service is unavailable.");
       setListing(null);
       setPackages([]);
       setReviews([]);
     }
-  }, [id, token]);
+  }, [id, token, user?.isSuperAdmin, t]);
 
   useEffect(() => {
     setLoading(true);
@@ -92,6 +95,34 @@ export default function DigitalServiceDetailScreen() {
     !!listing &&
     user?.id != null &&
     Number(listing.sellerId) === Number(user.id);
+
+  function ownerErrorMessage(err: any, fallback: string) {
+    if (user?.isSuperAdmin || isOwner) return err?.message || fallback;
+    return t("services_genericError") || "Something went wrong. Please try again.";
+  }
+
+  function confirmDelete() {
+    if (!token || !listing) return;
+    Alert.alert(
+      t("common_delete") || "Delete",
+      t("services_confirmDeleteGig") ||
+        `Delete “${listing.title}”? This hides it from the marketplace.`,
+      [
+        { text: t("common_cancel") || "Cancel", style: "cancel" },
+        {
+          text: t("common_delete") || "Delete",
+          style: "destructive",
+          onPress: () => {
+            void deleteDigitalListing(id, { token })
+              .then(() => router.replace("/services/provider/" + String(user?.id || "") as any))
+              .catch((e: any) =>
+                Alert.alert(t("common_error") || "Error", ownerErrorMessage(e, "Delete failed")),
+              );
+          },
+        },
+      ],
+    );
+  }
 
   async function onOrder() {
     if (!token) {
@@ -368,25 +399,47 @@ export default function DigitalServiceDetailScreen() {
         </ScrollView>
 
         {!loading && listing ? (
-          <>
-            <View style={[styles.orderBar, { paddingBottom: Math.max(12, insets.bottom) }]}>
+          isOwner ? (
+            <View
+              style={[styles.orderBar, styles.ownerBar, { paddingBottom: Math.max(12, insets.bottom) }]}
+              testID="digital-owner-actions"
+            >
               <Pressable
-                style={[styles.orderBtn, (ordering || isOwner) && { opacity: 0.6 }]}
-                onPress={() => void onOrder()}
-                disabled={ordering || isOwner}
-                testID="digital-order-now"
+                style={styles.ownerEditBtn}
+                onPress={() => router.push(`/services/digital/sell?id=${id}` as any)}
+                testID="digital-owner-edit"
               >
-                {ordering ? (
-                  <ActivityIndicator color={T.white} />
-                ) : (
-                  <Text style={styles.orderBtnText}>
-                    {t("services_orderNow") || "Order now"}
-                    {selected ? ` · ${formatDigitalPackagePrice(selected)}` : ""}
-                  </Text>
-                )}
+                <Feather name="edit-2" size={16} color={T.white} />
+                <Text style={styles.orderBtnText}>{t("common_edit") || "Edit"}</Text>
+              </Pressable>
+              <Pressable
+                style={styles.ownerDeleteBtn}
+                onPress={confirmDelete}
+                testID="digital-owner-delete"
+              >
+                <Feather name="trash-2" size={16} color="#b91c1c" />
+                <Text style={styles.ownerDeleteText}>{t("common_delete") || "Delete"}</Text>
               </Pressable>
             </View>
-            {!isOwner ? (
+          ) : (
+            <>
+              <View style={[styles.orderBar, { paddingBottom: Math.max(12, insets.bottom) }]}>
+                <Pressable
+                  style={[styles.orderBtn, ordering && { opacity: 0.6 }]}
+                  onPress={() => void onOrder()}
+                  disabled={ordering}
+                  testID="digital-order-now"
+                >
+                  {ordering ? (
+                    <ActivityIndicator color={T.white} />
+                  ) : (
+                    <Text style={styles.orderBtnText}>
+                      {t("services_orderNow") || "Order now"}
+                      {selected ? ` · ${formatDigitalPackagePrice(selected)}` : ""}
+                    </Text>
+                  )}
+                </Pressable>
+              </View>
               <Pressable
                 style={[styles.chatFab, { bottom: 72 + insets.bottom }, messaging && { opacity: 0.7 }]}
                 onPress={() => void onChat()}
@@ -402,8 +455,8 @@ export default function DigitalServiceDetailScreen() {
                 )}
                 <Text style={styles.chatLabel}>{t("services_chatSeller") || "Chat"}</Text>
               </Pressable>
-            ) : null}
-          </>
+            </>
+          )
         ) : null}
       </View>
     </ServicesShell>
@@ -507,6 +560,30 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   bannerText: { color: T.ink, fontSize: 12, lineHeight: 17 },
+  ownerBar: { flexDirection: "row", gap: 10 },
+  ownerEditBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: T.green,
+    borderRadius: 14,
+    paddingVertical: 14,
+  },
+  ownerDeleteBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    backgroundColor: "#FEF2F2",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  ownerDeleteText: { color: "#b91c1c", fontWeight: "800", fontSize: 14 },
   orderBar: {
     position: "absolute",
     left: 0,

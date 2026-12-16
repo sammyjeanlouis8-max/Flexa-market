@@ -237,23 +237,63 @@ export default function DigitalProviderProfile() {
               const cents = Number(g.startingPriceCents ?? g.starting_price_cents ?? 0);
               const cur = g.startingCurrency || g.starting_currency || "USD";
               return (
-                <Link
+                <div
                   key={g.id}
-                  href={`/services/digital/${g.id}`}
                   className="overflow-hidden rounded-xl border border-border bg-white"
+                  data-testid={`provider-gig-${g.id}`}
                 >
-                  <div className="h-28 bg-[hsl(152,30%,94%)]">
-                    {cover ? <img src={cover} alt="" className="h-full w-full object-cover" /> : null}
-                  </div>
-                  <div className="p-3">
-                    <p className="text-sm font-bold line-clamp-2">{g.title}</p>
-                    {cents > 0 ? (
-                      <p className="mt-1 text-xs font-semibold text-[hsl(152,45%,36%)]">
-                        {(cents / 100).toFixed(0)} {cur}
-                      </p>
-                    ) : null}
-                  </div>
-                </Link>
+                  <Link href={`/services/digital/${g.id}`} className="block">
+                    <div className="h-28 bg-[hsl(152,30%,94%)]">
+                      {cover ? <img src={cover} alt="" className="h-full w-full object-cover" /> : null}
+                    </div>
+                    <div className="p-3 pb-2">
+                      <p className="text-sm font-bold line-clamp-2">{g.title}</p>
+                      {cents > 0 ? (
+                        <p className="mt-1 text-xs font-semibold text-[hsl(152,45%,36%)]">
+                          {(cents / 100).toFixed(0)} {cur}
+                        </p>
+                      ) : null}
+                    </div>
+                  </Link>
+                  {isOwner ? (
+                    <div className="flex gap-2 px-3 pb-3">
+                      <Link
+                        href={`/services/digital/${g.id}`}
+                        className="flex-1 rounded-full border border-border px-3 py-1.5 text-center text-xs font-bold text-[hsl(152,45%,36%)]"
+                        data-testid={`provider-gig-edit-${g.id}`}
+                      >
+                        {t("common.edit", { defaultValue: "Edit" })}
+                      </Link>
+                      <button
+                        type="button"
+                        className="flex-1 rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700"
+                        data-testid={`provider-gig-delete-${g.id}`}
+                        onClick={async () => {
+                          if (!token) return;
+                          if (!window.confirm(t("services.confirmDeleteGig", { defaultValue: "Delete this gig?" }))) {
+                            return;
+                          }
+                          try {
+                            const res = await fetch(`/api/services/digital/listings/${g.id}`, {
+                              method: "PATCH",
+                              headers: authHeaders(token),
+                              body: JSON.stringify({ status: "deleted" }),
+                            });
+                            if (!res.ok) {
+                              const data = await res.json().catch(() => ({}));
+                              throw new Error(data.error || "Delete failed");
+                            }
+                            await load();
+                          } catch (e) {
+                            setError(e instanceof Error ? e.message : "Delete failed");
+                          }
+                        }}
+                      >
+                        {t("common.delete", { defaultValue: "Delete" })}
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
               );
             })}
           </div>

@@ -71,16 +71,21 @@ export function GigCard({
   gig,
   onOpen,
   onMenu,
+  onEdit,
+  onDelete,
 }: {
   gig: DigitalListing;
   onOpen: () => void;
   onMenu?: () => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
 }) {
   const { t } = useLanguage();
   const status = normalizeStatus(gig.status);
   const from = formatDigitalStartingPrice(gig);
   const rating = Number(gig.avgRating) || 0;
   const reviews = Number(gig.reviewCount) || 0;
+  const isOwnerCard = !!(onMenu || onEdit || onDelete);
 
   return (
     <Pressable style={styles.card} onPress={onOpen} testID={`my-gig-card-${gig.id}`}>
@@ -92,7 +97,7 @@ export function GigCard({
             <Feather name="image" size={28} color={T.muted} />
           </View>
         )}
-        <GigFavoriteButton id={gig.id} />
+        {!isOwnerCard ? <GigFavoriteButton id={gig.id} /> : null}
       </View>
 
       <Text style={styles.title} numberOfLines={2}>
@@ -113,14 +118,14 @@ export function GigCard({
       </View>
 
       <View style={styles.footerRow}>
-        {onMenu ? (
+        {isOwnerCard ? (
           <StatusBadge status={status} />
         ) : (
           <Text numberOfLines={1} style={styles.seller}>
             {gig.sellerName || gig.category}
           </Text>
         )}
-        {onMenu ? (
+        {onMenu && !onEdit && !onDelete ? (
           <Pressable
             onPress={(e) => {
               e.stopPropagation?.();
@@ -133,6 +138,37 @@ export function GigCard({
           </Pressable>
         ) : null}
       </View>
+
+      {onEdit || onDelete ? (
+        <View style={styles.ownerRow}>
+          {onEdit ? (
+            <Pressable
+              style={styles.ownerBtn}
+              onPress={(e) => {
+                e.stopPropagation?.();
+                onEdit();
+              }}
+              testID={`my-gig-edit-${gig.id}`}
+            >
+              <Feather name="edit-2" size={13} color={T.green} />
+              <Text style={styles.ownerBtnText}>{t("common_edit") || "Edit"}</Text>
+            </Pressable>
+          ) : null}
+          {onDelete ? (
+            <Pressable
+              style={[styles.ownerBtn, styles.ownerBtnDanger]}
+              onPress={(e) => {
+                e.stopPropagation?.();
+                onDelete();
+              }}
+              testID={`my-gig-delete-${gig.id}`}
+            >
+              <Feather name="trash-2" size={13} color="#b91c1c" />
+              <Text style={styles.ownerBtnDangerText}>{t("common_delete") || "Delete"}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -204,4 +240,25 @@ const styles = StyleSheet.create({
   badgeDraftText: { color: "#64748B" },
   badgePaused: { backgroundColor: "rgba(249,115,22,0.14)" },
   badgePausedText: { color: T.accent },
+  ownerRow: {
+    flexDirection: "row",
+    gap: 6,
+    paddingHorizontal: 10,
+    marginTop: 8,
+  },
+  ownerBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    paddingVertical: 7,
+    backgroundColor: T.white,
+  },
+  ownerBtnText: { fontSize: 11, fontWeight: "800", color: T.green },
+  ownerBtnDanger: { borderColor: "#FECACA", backgroundColor: "#FEF2F2" },
+  ownerBtnDangerText: { fontSize: 11, fontWeight: "800", color: "#b91c1c" },
 });

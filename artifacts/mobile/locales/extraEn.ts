@@ -1445,4 +1445,7 @@ export const EXTRA_EN: Record<string, string> = {
   services_clearFilters: "Clear filters",
   services_noLocalBusinesses: "No local pros near you yet.",
   services_authRequired: "Sign in to continue.",
+  services_confirmDeleteGig: "Delete this gig? It will be hidden from the marketplace.",
+  services_genericError: "Something went wrong. Please try again.",
+  services_listingUnavailable: "This service is unavailable.",
 };

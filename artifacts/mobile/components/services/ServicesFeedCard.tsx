@@ -33,8 +33,12 @@ export type ServicesFeedCardProps = {
   onOpen: () => void;
   onProviderPress?: () => void;
   digitalFavoriteId?: number;
-  /** Owner management menu */
+  /** Owner management menu (overflow) */
   onMenu?: () => void;
+  /** Owner: visible Edit on the post */
+  onEdit?: () => void;
+  /** Owner: visible Delete on the post */
+  onDelete?: () => void;
   testID?: string;
 };
 
@@ -55,8 +59,11 @@ export function ServicesFeedCard({
   onProviderPress,
   digitalFavoriteId,
   onMenu,
+  onEdit,
+  onDelete,
   testID,
 }: ServicesFeedCardProps) {
+  const hasOwnerActions = !!(onEdit || onDelete || onMenu);
   const { t } = useLanguage();
   const { favorites, toggleFavorite } = useGigFavorites();
   const uri = imageUrl?.trim() || undefined;
@@ -117,36 +124,96 @@ export function ServicesFeedCard({
             >
               <Feather name="heart" size={20} color={favorited ? C.green : C.ink} />
             </Pressable>
-          ) : onMenu ? (
-            <Pressable
-              onPress={(e) => {
-                e.stopPropagation?.();
-                onMenu();
-              }}
-              hitSlop={8}
-              style={styles.menuBtn}
-              testID={`services-feed-menu-${id}`}
-            >
-              <Feather name="more-vertical" size={18} color={C.ink} />
-            </Pressable>
+          ) : hasOwnerActions ? (
+            <View style={styles.ownerBtnRow}>
+              {onEdit ? (
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation?.();
+                    onEdit();
+                  }}
+                  style={styles.ownerBtn}
+                  testID={`services-feed-edit-${id}`}
+                  accessibilityLabel="Edit"
+                >
+                  <Feather name="edit-2" size={14} color={C.green} />
+                  <Text style={styles.ownerBtnText}>{t("common_edit") || "Edit"}</Text>
+                </Pressable>
+              ) : null}
+              {onDelete ? (
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation?.();
+                    onDelete();
+                  }}
+                  style={[styles.ownerBtn, styles.ownerBtnDanger]}
+                  testID={`services-feed-delete-${id}`}
+                  accessibilityLabel="Delete"
+                >
+                  <Feather name="trash-2" size={14} color="#b91c1c" />
+                  <Text style={styles.ownerBtnDangerText}>{t("common_delete") || "Delete"}</Text>
+                </Pressable>
+              ) : null}
+              {onMenu && !onEdit && !onDelete ? (
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation?.();
+                    onMenu();
+                  }}
+                  hitSlop={8}
+                  style={styles.menuBtn}
+                  testID={`services-feed-menu-${id}`}
+                >
+                  <Feather name="more-vertical" size={18} color={C.ink} />
+                </Pressable>
+              ) : null}
+            </View>
           ) : null}
         </View>
-      ) : (
+      ) : hasOwnerActions ? (
         <View style={styles.ownerActions}>
-          {onMenu ? (
-            <Pressable
-              onPress={(e) => {
-                e.stopPropagation?.();
-                onMenu();
-              }}
-              hitSlop={8}
-              style={styles.menuBtn}
-            >
-              <Feather name="more-vertical" size={18} color={C.ink} />
-            </Pressable>
-          ) : null}
+          <View style={styles.ownerBtnRow}>
+            {onEdit ? (
+              <Pressable
+                onPress={(e) => {
+                  e.stopPropagation?.();
+                  onEdit();
+                }}
+                style={styles.ownerBtn}
+                testID={`services-feed-edit-${id}`}
+              >
+                <Feather name="edit-2" size={14} color={C.green} />
+                <Text style={styles.ownerBtnText}>{t("common_edit") || "Edit"}</Text>
+              </Pressable>
+            ) : null}
+            {onDelete ? (
+              <Pressable
+                onPress={(e) => {
+                  e.stopPropagation?.();
+                  onDelete();
+                }}
+                style={[styles.ownerBtn, styles.ownerBtnDanger]}
+                testID={`services-feed-delete-${id}`}
+              >
+                <Feather name="trash-2" size={14} color="#b91c1c" />
+                <Text style={styles.ownerBtnDangerText}>{t("common_delete") || "Delete"}</Text>
+              </Pressable>
+            ) : null}
+            {onMenu && !onEdit && !onDelete ? (
+              <Pressable
+                onPress={(e) => {
+                  e.stopPropagation?.();
+                  onMenu();
+                }}
+                hitSlop={8}
+                style={styles.menuBtn}
+              >
+                <Feather name="more-vertical" size={18} color={C.ink} />
+              </Pressable>
+            ) : null}
+          </View>
         </View>
-      )}
+      ) : null}
 
       <View style={styles.imageContainer}>
         {uri ? (
@@ -209,7 +276,22 @@ const styles = StyleSheet.create({
   locRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   location: { flex: 1, fontSize: 12, color: C.muted, fontWeight: "600" },
   heartWrap: { marginTop: 2 },
-  ownerActions: { alignItems: "flex-end", marginBottom: 4 },
+  ownerActions: { alignItems: "flex-end", marginBottom: 8 },
+  ownerBtnRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" },
+  ownerBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: C.border,
+    backgroundColor: C.white,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  ownerBtnText: { fontSize: 12, fontWeight: "800", color: C.green },
+  ownerBtnDanger: { borderColor: "#FECACA", backgroundColor: "#FEF2F2" },
+  ownerBtnDangerText: { fontSize: 12, fontWeight: "800", color: "#b91c1c" },
   menuBtn: { padding: 4 },
   imageContainer: {
     width: "100%",

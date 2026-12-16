@@ -18,6 +18,7 @@ import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
+  deleteDigitalListing,
   fetchDigitalListings,
   updateDigitalListing,
   type DigitalListing,
@@ -107,10 +108,36 @@ export default function MyDigitalGigsScreen() {
     }
   }
 
+  function confirmDelete(gig: DigitalListing) {
+    if (!token) return;
+    Alert.alert(
+      t("common_delete") || "Delete",
+      t("services_confirmDeleteGig") ||
+        `Delete “${gig.title}”? This hides it from the marketplace.`,
+      [
+        { text: t("common_cancel") || "Cancel", style: "cancel" },
+        {
+          text: t("common_delete") || "Delete",
+          style: "destructive",
+          onPress: () => {
+            setBusyId(gig.id);
+            void deleteDigitalListing(gig.id, { token })
+              .then(() => setRows((prev) => prev.filter((r) => r.id !== gig.id)))
+              .catch((e: any) =>
+                Alert.alert(t("common_error") || "Error", e?.message || "Delete failed"),
+              )
+              .finally(() => setBusyId(null));
+          },
+        },
+      ],
+    );
+  }
+
   function openMenu(gig: DigitalListing) {
     const status = normalizeStatus(gig.status);
     const viewLabel = t("services_viewGig") || "View";
     const editLabel = t("common_edit") || "Edit";
+    const deleteLabel = t("common_delete") || "Delete";
     const suspendLabel = t("services_suspendGig") || "Suspend";
     const publishLabel = t("services_publishGigCta") || "Publish";
     const draftLabel = t("services_moveToDraft") || "Move to draft";
@@ -118,6 +145,7 @@ export default function MyDigitalGigsScreen() {
     const options = [
       viewLabel,
       editLabel,
+      deleteLabel,
       status === "published" ? suspendLabel : publishLabel,
       status === "draft" ? null : draftLabel,
       cancelLabel,
@@ -130,6 +158,10 @@ export default function MyDigitalGigsScreen() {
       }
       if (label === editLabel) {
         router.push(`/services/digital/sell?id=${gig.id}` as any);
+        return;
+      }
+      if (label === deleteLabel) {
+        confirmDelete(gig);
         return;
       }
       if (label === suspendLabel) {
@@ -269,6 +301,8 @@ export default function MyDigitalGigsScreen() {
                 gig={item}
                 onOpen={() => router.push(`/services/digital/${item.id}` as any)}
                 onMenu={() => openMenu(item)}
+                onEdit={() => router.push(`/services/digital/sell?id=${item.id}` as any)}
+                onDelete={() => confirmDelete(item)}
               />
               {busyId === item.id ? (
                 <View style={styles.busyOverlay}>

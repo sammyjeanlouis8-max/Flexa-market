@@ -1440,4 +1440,7 @@ export const EXTRA_HT: Record<string, string> = {
   services_clearFilters: "Efase filtè yo",
   services_noLocalBusinesses: "Pa gen pwo lokal tou pre ou pou kounye a.",
   services_authRequired: "Konekte pou kontinye.",
+  services_confirmDeleteGig: "Efase gig sa a? Li pap parèt nan marketplace ankò.",
+  services_genericError: "Yon erè rive. Eseye ankò.",
+  services_listingUnavailable: "Sèvis sa a pa disponib.",
 };

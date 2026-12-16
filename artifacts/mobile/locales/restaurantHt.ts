@@ -251,5 +251,19 @@ export const RESTAURANT_HT: Record<string, string> = {
   restaurant_adminAllRestaurants: "Tout restoran (admin)",
   restaurant_adminNoRadius: "san reyon",
   restaurant_allCountries: "Tout peyi",
-  restaurant_statusAll: "Tout estati"
+  restaurant_statusAll: "Tout estati",
+  restaurant_viewMap: "Gade kat la",
+  restaurant_catBakery: "Boulanjri",
+  restaurant_catCatering: "Katering",
+  restaurant_nearYouBakeries: "Boulanjri tou pre ou",
+  restaurant_nearYouCatering: "Katering tou pre ou",
+  restaurant_dishComments: "Kòmantè kliyan",
+  restaurant_noDishComments: "Pa gen kòmantè plat pou kounye a.",
+  restaurant_ownerReply: "Pwopriyetè",
+  restaurant_deliveryPin: "PIN livrezon",
+  restaurant_deliveryPinHint: "Bay kòd sa a livreur restoran an lè lòd la rive.",
+  restaurant_etaMinutes: "ETA",
+  restaurant_reportHygiene: "Ijyen / manje pa san danje",
+  restaurant_reportMisleading: "Foto twonpe / fwod",
+  restaurant_messageFailed: "Mesaj echwe"
 };

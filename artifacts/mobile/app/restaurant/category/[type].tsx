@@ -22,6 +22,8 @@ const TYPE_META: Record<string, { labelKey: string; nearKey: string }> = {
   traditional: { labelKey: "restaurant_catRestaurants", nearKey: "restaurant_nearYouRestaurants" },
   food_truck: { labelKey: "restaurant_catFoodTruck", nearKey: "restaurant_nearYouFoodTrucks" },
   home_kitchen: { labelKey: "restaurant_catHomeKitchen", nearKey: "restaurant_nearYouHomeKitchens" },
+  bakery: { labelKey: "restaurant_catBakery", nearKey: "restaurant_nearYouBakeries" },
+  catering: { labelKey: "restaurant_catCatering", nearKey: "restaurant_nearYouCatering" },
 };
 
 /** Shared category listing — used by /restaurant/restaurants|food-trucks|home-kitchens via redirects or query. */

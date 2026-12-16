@@ -293,10 +293,11 @@ export default function RestaurantHubScreen() {
                   <View style={styles.sectionBar} />
                   <Text style={styles.sectionTitle}>{t("restaurant_openNow") || "Open Now"}</Text>
                   <Pressable
-                    onPress={() => router.push("/restaurant/discover?openNow=1" as any)}
+                    onPress={() => router.push("/restaurant/map" as any)}
                     hitSlop={8}
+                    testID="restaurant-home-map"
                   >
-                    <Text style={styles.viewAll}>{t("restaurant_viewAll") || "View All"} →</Text>
+                    <Text style={styles.viewAll}>{t("restaurant_viewMap") || "View map"} →</Text>
                   </Pressable>
                 </View>
                 <ScrollView

@@ -275,6 +275,13 @@ export default function RestaurantDiscoverScreen() {
         </ScrollView>
 
         <View style={styles.filterRow}>
+          <Pressable
+            testID="restaurant-discover-map"
+            style={styles.chip}
+            onPress={() => router.push("/restaurant/map" as any)}
+          >
+            <Text style={styles.chipText}>{t("restaurant_viewMap") || "View map"}</Text>
+          </Pressable>
           <Pressable testID="auto-discover-6f2b99f5" style={[styles.chip, openNow && styles.chipOn]} onPress={() => setOpenNow((v) => !v)}>
             <Feather name="clock" size={13} color={openNow ? T.white : FOREST_DARK} />
             <Text style={[styles.chipText, openNow && styles.chipTextOn]}>{t("restaurant_openNow")}</Text>

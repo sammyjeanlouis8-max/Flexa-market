@@ -255,5 +255,19 @@ export const RESTAURANT_FR: Record<string, string> = {
   restaurant_adminAllRestaurants: "Tous les restaurants (admin)",
   restaurant_adminNoRadius: "sans rayon",
   restaurant_allCountries: "Tous les pays",
-  restaurant_statusAll: "Tous les statuts"
+  restaurant_statusAll: "Tous les statuts",
+  restaurant_viewMap: "Voir la carte",
+  restaurant_catBakery: "Boulangeries",
+  restaurant_catCatering: "Traiteur",
+  restaurant_nearYouBakeries: "Boulangeries près de vous",
+  restaurant_nearYouCatering: "Traiteurs près de vous",
+  restaurant_dishComments: "Commentaires clients",
+  restaurant_noDishComments: "Aucun commentaire plat pour le moment.",
+  restaurant_ownerReply: "Propriétaire",
+  restaurant_deliveryPin: "Code PIN livraison",
+  restaurant_deliveryPinHint: "Donnez ce code au livreur du restaurant à l’arrivée.",
+  restaurant_etaMinutes: "ETA",
+  restaurant_reportHygiene: "Hygiène / nourriture non sûre",
+  restaurant_reportMisleading: "Photo trompeuse / fraude",
+  restaurant_messageFailed: "Message impossible"
 };

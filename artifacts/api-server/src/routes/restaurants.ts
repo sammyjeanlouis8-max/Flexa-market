@@ -25,6 +25,7 @@ import {
   restaurantNotificationsTable,
   restaurantDeliveryStaffTable,
   conversationsTable,
+  messagesTable,
 } from "@workspace/db";
 import { hasRole, optionalAuth, requireAuth, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
 import { requireSellerModule } from "../middlewares/sellerModules";
@@ -122,6 +123,13 @@ import {
   rejectModuleReviewFields,
   startModuleReviewClock,
 } from "../lib/modulePublicationReview";
+import {
+  RESTAURANT_CARD_MESSAGE_TYPE,
+  buildRestaurantCardPayload,
+  restaurantCardClientMessageId,
+  restaurantCardPreview,
+  serializeRestaurantCard,
+} from "../lib/restaurantChatCard";
 
 const router = Router();
 
@@ -811,6 +819,11 @@ router.patch("/restaurants/me/orders/:orderId", requireRestaurantAuthAccess, asy
     res.status(400).json({ error: "Flexa Driver cannot transport Flexa Restaurant food orders", policy: RESTAURANT_DRIVER_POLICY });
     return;
   }
+  // Idempotent status PATCH — skip history + notify when nothing changed.
+  if (status && status === normalizeRestaurantOrderStatus(order.status)) {
+    res.json({ order, deduped: true });
+    return;
+  }
   const ownerStatuses = [
     "confirmed", "rejected", "preparing",
     "ready_for_pickup", "out_for_delivery", "delivered", "completed", "refund_pending",
@@ -852,7 +865,7 @@ router.patch("/restaurants/me/orders/:orderId", requireRestaurantAuthAccess, asy
     actorId: req.userId!,
     note: status === "rejected" ? String(req.body?.rejectionReason || "") : "",
   });
-  // Notify the other party on every status change.
+  // Notify the other party once on every status change.
   const notifyUserId = isOwner ? order.customerId : restaurant?.ownerId;
   if (notifyUserId) {
     await notify(notifyUserId, {
@@ -863,16 +876,44 @@ router.patch("/restaurants/me/orders/:orderId", requireRestaurantAuthAccess, asy
       href: isOwner ? "/restaurant/my-orders" : "/restaurant/owner/orders",
     });
   }
-
-  const notifyUser = isOwner ? order.customerId : restaurant!.ownerId;
-  await notify(notifyUser, {
-    restaurantId: order.restaurantId,
-    type: "order_status",
-    title: `Order #${orderId} → ${status}`,
-    body: `Status updated to ${status}`,
-    href: isOwner ? "/restaurant/orders" : "/restaurant/owner/orders",
-  });
   res.json({ order: updated });
+});
+
+router.get("/restaurants/orders/:orderId/status-history", requireAuth, async (req, res): Promise<void> => {
+  const orderId = Number(req.params.orderId);
+  if (!Number.isFinite(orderId)) { res.status(400).json({ error: "Invalid order id" }); return; }
+  const [order] = await db.select().from(restaurantOrdersTable).where(eq(restaurantOrdersTable.id, orderId)).limit(1);
+  if (!order) { res.status(404).json({ error: "Order not found" }); return; }
+  const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, order.restaurantId)).limit(1);
+  const isOwner = Number(restaurant?.ownerId) === Number(req.userId);
+  const isCustomer = Number(order.customerId) === Number(req.userId);
+  if (!isOwner && !isCustomer && !isStaff(req.user)) {
+    res.status(403).json({ error: "Forbidden" }); return;
+  }
+  try {
+    const { rows } = await db.execute(sql`
+      SELECT id, order_id, from_status, to_status, actor_id, note, created_at
+      FROM restaurant_order_status_history
+      WHERE order_id = ${orderId}
+      ORDER BY created_at ASC, id ASC
+      LIMIT 100
+    `);
+    res.json({
+      orderId,
+      history: (rows as any[]).map((r) => ({
+        id: Number(r.id),
+        orderId: Number(r.order_id),
+        fromStatus: r.from_status ?? null,
+        toStatus: r.to_status,
+        actorId: r.actor_id != null ? Number(r.actor_id) : null,
+        note: r.note || "",
+        createdAt: r.created_at,
+      })),
+    });
+  } catch (err) {
+    console.warn("restaurant order status history read failed", err);
+    res.json({ orderId, history: [] });
+  }
 });
 
 router.get("/restaurants/me/reservations", requireAuth, async (req, res): Promise<void> => {
@@ -983,6 +1024,64 @@ router.get("/restaurants/:id", optionalAuth, requireRestaurantAccess, async (req
   res.json({ restaurant: payload });
 });
 
+async function ensureRestaurantChatCard(
+  conversationId: number,
+  restaurant: typeof restaurantsTable.$inferSelect,
+  senderId: number,
+): Promise<{ cardInserted: boolean; preview: string | null }> {
+  const card = buildRestaurantCardPayload({
+    restaurantId: restaurant.id,
+    title: restaurant.name,
+    image: restaurant.logoUrl || restaurant.coverUrl || null,
+    price: 0,
+    currency: defaultCurrencyForCountry(restaurant.country),
+    restaurantName: restaurant.name,
+    city: restaurant.city,
+  });
+  const cardContent = serializeRestaurantCard(card);
+  const preview = restaurantCardPreview(card);
+  const clientMessageId = restaurantCardClientMessageId(restaurant.id);
+
+  const [existingCard] = await db
+    .select({ id: messagesTable.id })
+    .from(messagesTable)
+    .where(
+      and(
+        eq(messagesTable.conversationId, conversationId),
+        eq(messagesTable.isDeleted, false),
+        sql`(
+          ${messagesTable.clientMessageId} = ${clientMessageId}
+          OR (
+            ${messagesTable.messageType} = ${RESTAURANT_CARD_MESSAGE_TYPE}
+            AND ${messagesTable.content} ILIKE ${`%"restaurantId":${restaurant.id}%`}
+          )
+        )`,
+      ),
+    )
+    .limit(1);
+
+  if (existingCard) {
+    return { cardInserted: false, preview: null };
+  }
+
+  await db.insert(messagesTable).values({
+    conversationId,
+    senderId,
+    content: cardContent,
+    messageType: RESTAURANT_CARD_MESSAGE_TYPE,
+    imageUrl: card.image,
+    clientMessageId,
+    isRead: false,
+  } as any);
+
+  await db
+    .update(conversationsTable)
+    .set({ lastMessage: preview, lastMessageAt: new Date() })
+    .where(eq(conversationsTable.id, conversationId));
+
+  return { cardInserted: true, preview };
+}
+
 /** Start (or resume) a Flexa Market chat with the restaurant owner — listingId stays null. */
 router.post("/restaurants/:id/conversations", requireAuth, requireNotRestricted, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
@@ -1012,6 +1111,7 @@ router.post("/restaurants/:id/conversations", requireAuth, requireNotRestricted,
     conversationType: "restaurant" as const,
   };
   if (existing) {
+    const seeded = await ensureRestaurantChatCard(existing.id, restaurant, req.userId!);
     res.json({
       id: existing.id,
       listingId: existing.listingId,
@@ -1020,9 +1120,10 @@ router.post("/restaurants/:id/conversations", requireAuth, requireNotRestricted,
       otherUserId: sellerId,
       otherUserName: publicDisplayName(otherUser?.name, ""),
       otherUserAvatar: otherUser?.avatar ?? null,
-      lastMessage: existing.lastMessage ?? null,
-      lastMessageAt: existing.lastMessageAt?.toISOString() ?? null,
+      lastMessage: seeded.cardInserted ? seeded.preview : (existing.lastMessage ?? null),
+      lastMessageAt: seeded.cardInserted ? new Date().toISOString() : (existing.lastMessageAt?.toISOString() ?? null),
       unreadCount: 0,
+      cardInserted: seeded.cardInserted,
     });
     return;
   }
@@ -1033,6 +1134,7 @@ router.post("/restaurants/:id/conversations", requireAuth, requireNotRestricted,
     sellerId,
     conversationType: "restaurant",
   }).returning();
+  const seeded = await ensureRestaurantChatCard(conv.id, restaurant, req.userId!);
   res.status(201).json({
     id: conv.id,
     listingId: null,
@@ -1041,9 +1143,10 @@ router.post("/restaurants/:id/conversations", requireAuth, requireNotRestricted,
     otherUserId: sellerId,
     otherUserName: publicDisplayName(otherUser?.name, ""),
     otherUserAvatar: otherUser?.avatar ?? null,
-    lastMessage: null,
-    lastMessageAt: null,
+    lastMessage: seeded.preview,
+    lastMessageAt: seeded.cardInserted ? new Date().toISOString() : null,
     unreadCount: 0,
+    cardInserted: seeded.cardInserted,
   });
 });
 
@@ -1518,7 +1621,15 @@ router.put("/restaurants/:id/delivery", requireRestaurantAuthAccess, async (req,
     else if (deliveryAvailable) fulfillment = "delivery";
     else fulfillment = "pickup";
   }
-  const currency = "USD";
+  let currency: string;
+  try {
+    currency = validateSellerCurrency(
+      body.currency ?? defaultCurrencyForCountry(restaurant.country),
+      restaurant.country,
+    );
+  } catch {
+    currency = defaultCurrencyForCountry(restaurant.country);
+  }
   const deliveryFee = Math.max(0, Number(body.deliveryFee) || 0);
   const minOrderAmount = Math.max(0, Number(body.minOrderAmount) || 0);
   const freeDeliveryMin = body.freeDeliveryMin != null && body.freeDeliveryMin !== ""
@@ -1621,8 +1732,9 @@ router.post("/restaurants/:id/delivery-quote", requireRestaurantAccess, async (r
   if (!range.ok) {
     res.status(400).json({ error: "Address outside delivery radius", distanceKm: range.distanceKm }); return;
   }
+  const quoteCurrency = defaultCurrencyForCountry(restaurant.country);
   const subtotalMinor = Math.max(0, Math.floor(Number(req.body?.subtotalMinor) || 0));
-  const minMinor = delivery?.minOrderAmountMinor || toMinorUnits(Number(delivery?.minOrderAmount || 0), "USD");
+  const minMinor = delivery?.minOrderAmountMinor || toMinorUnits(Number(delivery?.minOrderAmount || 0), quoteCurrency);
   if (subtotalMinor > 0 && subtotalMinor < minMinor) {
     res.status(400).json({ error: "Below minimum order for delivery", minOrderAmountMinor: minMinor }); return;
   }
@@ -1636,7 +1748,8 @@ router.post("/restaurants/:id/delivery-quote", requireRestaurantAccess, async (r
     method: "merchant",
     label: deliveryMethodLabel("merchant"),
     deliveryFeeMinor: fee.feeMinor,
-    deliveryFee: fromMinorUnits(fee.feeMinor, "USD"),
+    deliveryFee: fromMinorUnits(fee.feeMinor, quoteCurrency),
+    currency: quoteCurrency,
     feeMode: fee.mode,
     waived: fee.waived,
     distanceKm: range.distanceKm,
@@ -2557,7 +2670,7 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
 
   const lines = Array.isArray(body.items) ? body.items : [];
   if (!lines.length) { res.status(400).json({ error: "Cart is empty" }); return; }
-  const currency = "USD";
+  const currency = defaultCurrencyForCountry(restaurant.country);
 
   try {
     const order = await db.transaction(async (tx: any) => {

@@ -17,7 +17,6 @@ import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
-  createDigitalOrder,
   deleteDigitalListing,
   fetchDigitalListing,
   formatDigitalPackagePrice,
@@ -27,6 +26,7 @@ import {
   type DigitalPackage,
   type DigitalReview,
 } from "@/lib/digitalServicesApi";
+import { reportContent } from "@/lib/engagementApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
 const TIER_ORDER = ["basic", "standard", "premium"];
@@ -45,7 +45,6 @@ export default function DigitalServiceDetailScreen() {
   const [selectedPkgId, setSelectedPkgId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
-  const [ordering, setOrdering] = useState(false);
   const [messaging, setMessaging] = useState(false);
   const [requirements, setRequirements] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -124,48 +123,13 @@ export default function DigitalServiceDetailScreen() {
     );
   }
 
-  async function onOrder() {
-    if (!token) {
-      router.push("/auth/login" as any);
-      return;
-    }
-    if (!selected?.id) {
-      Alert.alert(
-        t("services_orderNow") || "Order now",
-        t("services_noPackagesYet") || "No packages yet.",
-      );
-      return;
-    }
-    setOrdering(true);
-    try {
-      const order = await createDigitalOrder(
-        {
-          listingId: id,
-          packageId: selected.id,
-          requirements: requirements.trim() || undefined,
-        },
-        { token },
-      );
-      if (order.id) {
-        router.push(`/services/digital/orders/${order.id}` as any);
-        return;
-      }
-      Alert.alert(
-        t("services_orderStarted") || "Order started",
-        t("services_orderStartedBody") ||
-          "Order is in progress. In-app payment stays disabled — settle offline with the seller.",
-      );
-      router.push("/services/digital/orders" as any);
-    } catch (e: any) {
-      Alert.alert(
-        t("services_orderNow") || "Order now",
-        e?.message ||
-          t("services_checkoutDisabledBanner") ||
-          "Checkout is disabled until store payment requirements are verified.",
-      );
-    } finally {
-      setOrdering(false);
-    }
+  function onOrderBlocked() {
+    // Apple 3.1.1 — digital gigs must not create paid/offline-settlement orders in the store binary.
+    Alert.alert(
+      t("services_orderUnavailable") || "Ordering unavailable",
+      t("services_orderUnavailableBody") ||
+        "Paid digital orders are not available in the App Store / Play app yet. Message the seller to discuss the gig.",
+    );
   }
 
   async function onChat() {
@@ -332,9 +296,53 @@ export default function DigitalServiceDetailScreen() {
               ) : (
                 reviews.slice(0, 8).map((r) => (
                   <View key={r.id} style={styles.reviewCard} testID={`digital-review-${r.id}`}>
-                    <Text style={styles.reviewHead}>
-                      ★ {r.rating} · {r.reviewerName || t("services_buyer") || "Buyer"}
-                    </Text>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                      <Text style={styles.reviewHead}>
+                        ★ {r.rating} · {r.reviewerName || t("services_buyer") || "Buyer"}
+                      </Text>
+                      {token ? (
+                        <Pressable
+                          testID={`digital-review-report-${r.id}`}
+                          hitSlop={8}
+                          onPress={() =>
+                            Alert.alert(
+                              t("services_reportReview") || "Report review",
+                              t("services_reportReviewBody") || "Report this review as inappropriate?",
+                              [
+                                { text: t("common_cancel") || "Cancel", style: "cancel" },
+                                {
+                                  text: t("common_report") || "Report",
+                                  style: "destructive",
+                                  onPress: () =>
+                                    void reportContent(
+                                      {
+                                        targetType: "digital_review",
+                                        targetId: r.id,
+                                        reason: "Inappropriate digital service review",
+                                      },
+                                      token,
+                                    )
+                                      .then(() =>
+                                        Alert.alert(
+                                          t("services_reported") || "Reported",
+                                          t("services_reportedBody") || "Thanks — moderators will review.",
+                                        ),
+                                      )
+                                      .catch((e: unknown) =>
+                                        Alert.alert(
+                                          t("services_reportFailed") || "Report failed",
+                                          e instanceof Error ? e.message : "Try again",
+                                        ),
+                                      ),
+                                },
+                              ],
+                            )
+                          }
+                        >
+                          <Feather name="flag" size={14} color={T.muted} />
+                        </Pressable>
+                      ) : null}
+                    </View>
                     {r.comment ? <Text style={styles.muted}>{r.comment}</Text> : null}
                   </View>
                 ))
@@ -425,19 +433,14 @@ export default function DigitalServiceDetailScreen() {
             <>
               <View style={[styles.orderBar, { paddingBottom: Math.max(12, insets.bottom) }]}>
                 <Pressable
-                  style={[styles.orderBtn, ordering && { opacity: 0.6 }]}
-                  onPress={() => void onOrder()}
-                  disabled={ordering}
+                  style={[styles.orderBtn, { opacity: 0.72 }]}
+                  onPress={onOrderBlocked}
                   testID="digital-order-now"
                 >
-                  {ordering ? (
-                    <ActivityIndicator color={T.white} />
-                  ) : (
-                    <Text style={styles.orderBtnText}>
-                      {t("services_orderNow") || "Order now"}
-                      {selected ? ` · ${formatDigitalPackagePrice(selected)}` : ""}
-                    </Text>
-                  )}
+                  <Text style={styles.orderBtnText}>
+                    {t("services_orderUnavailable") || "Ordering unavailable"}
+                    {selected ? ` · ${formatDigitalPackagePrice(selected)}` : ""}
+                  </Text>
                 </Pressable>
               </View>
               <Pressable

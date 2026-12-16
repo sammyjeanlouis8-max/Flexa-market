@@ -3,7 +3,6 @@
  * Uses GET /api/referral/me + POST /api/referral/payout (country-gated).
  */
 import { useFocusEffect, useRouter } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
@@ -34,7 +33,7 @@ const FALLBACK: Record<string, string> = {
   "referral.inviteFriends": "Invite friends",
   "referral.yourCode": "Your referral code",
   "referral.requestPayout": "Request payout",
-  "referral.payoutOnWeb": "Request payout on website",
+  "referral.payoutOnWeb": "Payout unavailable in this app",
   "referral.commissionHistory": "Referral history",
   "referral.leaderboard": "Top referrers",
   "referral.yourPoints": "Your points",
@@ -44,7 +43,7 @@ const FALLBACK: Record<string, string> = {
   "referral.copied": "Code copied",
   "referral.payoutOk": "Payout submitted",
   "referral.payoutWebHint":
-    "FM Card, MonCash, and Stripe Connect payouts are available only on flexamarket.com.",
+    "Referral payouts are not available in the App Store / Play app. Invite and track earnings here; payouts stay on the website when available.",
   "common.copy": "Copy",
   "common.share": "Share",
 };
@@ -126,18 +125,11 @@ export default function ReferralRoute() {
   };
 
   const onRequestPayout = async () => {
-    // Store compliance: never run FM Card / MonCash / Wallet cashout inside native apps.
-    // Keep dashboard + history; payout execution stays on the website.
+    // Store compliance (Apple 3.1.1): do not open Safari to MonCash / FM Card / web cashout.
+    // Dashboard + invite/history remain; payout CTA is informational only in the store binary.
     if (!data) return;
-    const url = "https://flexamarket.com/referral";
     Alert.alert(t("referral.payoutOnWeb"), t("referral.payoutWebHint"), [
       { text: "OK", style: "cancel" },
-      {
-        text: "Open",
-        onPress: () => {
-          void WebBrowser.openBrowserAsync(url);
-        },
-      },
     ]);
   };
 

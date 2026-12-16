@@ -55,6 +55,10 @@ const protectedRoutes: Array<[string, string]> = [
   ["POST", "/api/wallet/haiti/initiate"],
   ["POST", "/api/promo-purchase-commissions/withdraw"],
   ["POST", "/api/boost/99/renew"],
+  ["POST", "/api/booster/campaigns"],
+  ["POST", "/api/services/digital/orders"],
+  ["POST", "/api/bnpl/checkout"],
+  ["POST", "/api/agents/cards/purchase"],
 ];
 
 const allowedRoutes: Array<[string, string]> = [

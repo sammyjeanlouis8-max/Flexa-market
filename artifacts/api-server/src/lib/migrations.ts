@@ -6218,6 +6218,48 @@ CREATE INDEX IF NOT EXISTS beauty_appt_res_pro_range_idx
   WHERE professional_id IS NOT NULL`,
   });
 
+  // Flexa Release Gate — music copyright / AudD (no-match ≠ ownership).
+  migrations.push({
+    name: "music_copyright.release_gate.v1",
+    sql: `ALTER TABLE music_tracks
+      ADD COLUMN IF NOT EXISTS rights_attested_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS rights_attestation_text TEXT,
+      ADD COLUMN IF NOT EXISTS license_doc_url TEXT,
+      ADD COLUMN IF NOT EXISTS audd_last_status TEXT,
+      ADD COLUMN IF NOT EXISTS audd_last_scanned_at TIMESTAMPTZ;
+ALTER TABLE music_tracks ALTER COLUMN copyright_status SET DEFAULT 'unverified';
+CREATE TABLE IF NOT EXISTS music_copyright_scans (
+  id SERIAL PRIMARY KEY,
+  track_id INTEGER NOT NULL REFERENCES music_tracks(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL DEFAULT 'audd',
+  result_status TEXT NOT NULL,
+  matched_artist TEXT,
+  matched_title TEXT,
+  raw_json JSONB,
+  note TEXT,
+  scanned_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS music_copyright_scans_track_idx
+  ON music_copyright_scans(track_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS music_copyright_disputes (
+  id SERIAL PRIMARY KEY,
+  track_id INTEGER NOT NULL REFERENCES music_tracks(id) ON DELETE CASCADE,
+  opened_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('contestation','takedown','report')),
+  reason TEXT NOT NULL,
+  evidence_url TEXT,
+  status TEXT NOT NULL DEFAULT 'open',
+  resolution_note TEXT,
+  resolved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  resolved_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS music_copyright_disputes_track_idx
+  ON music_copyright_disputes(track_id, status)`,
+  });
+
   for (const m of migrations) {
     try {
       await db.execute(sql.raw(m.sql));

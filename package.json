@@ -8,7 +8,10 @@
     "start": "node index.js",
     "build": "pnpm --filter @workspace/api-server run build",
     "typecheck:libs": "tsc --build",
-    "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck"
+    "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck",
+    "release-gate": "node scripts/flexa-release-gate/run.mjs",
+    "release-gate:pr": "RELEASE_GATE_MODE=pr node scripts/flexa-release-gate/run.mjs",
+    "release-gate:release": "RELEASE_GATE_MODE=release node scripts/flexa-release-gate/run.mjs"
   },
   "private": true,
   "devDependencies": {

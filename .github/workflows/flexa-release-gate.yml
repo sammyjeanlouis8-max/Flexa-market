@@ -1,0 +1,71 @@
+name: Flexa Release Gate
+
+# Mandatory quality / compliance gate before merge to main.
+# Never triggers DigitalOcean deploy, EAS builds, TestFlight, or OTA publishes.
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - "cursor/**"
+  workflow_dispatch:
+    inputs:
+      approvals:
+        description: "Comma-separated MANUAL_REVIEW ids already human-approved"
+        required: false
+        default: ""
+
+concurrency:
+  group: flexa-release-gate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release-gate:
+    name: Flexa Release Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - name: Install workspace
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace libs (for vitest imports)
+        run: pnpm run typecheck:libs
+
+      - name: Run Flexa Release Gate
+        env:
+          # PRs fail only on FAIL. Store/OTA release must re-run with RELEASE_GATE_MODE=release
+          # plus RELEASE_GATE_APPROVALS for critical MANUAL_REVIEW ids.
+          RELEASE_GATE_MODE: ${{ github.event_name == 'workflow_dispatch' && 'release' || 'pr' }}
+          RELEASE_GATE_APPROVALS: ${{ github.event.inputs.approvals || '' }}
+        run: |
+          set -euo pipefail
+          node scripts/flexa-release-gate/run.mjs --out docs/release-gate/reports
+          echo "Gate finished — see docs/release-gate/reports/FLEXA_RELEASE_GATE_REPORT.md"
+
+      - name: Upload gate report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flexa-release-gate-report
+          path: |
+            docs/release-gate/reports/FLEXA_RELEASE_GATE_REPORT.md
+            docs/release-gate/reports/FLEXA_RELEASE_GATE_REPORT.json
+          if-no-files-found: warn
+
+      - name: Fail job when BLOCKED
+        if: failure()
+        run: |
+          echo "::error::Flexa Release Gate is BLOCKED. Fix FAIL items or obtain RELEASE_GATE_APPROVALS for critical MANUAL_REVIEW ids."
+          exit 1

@@ -576,6 +576,8 @@ function AddSongTab({ track, onSave, onCancel }: { track?: Track|null; onSave: (
           album: form.album || "", genre: form.genre || "", type: form.type || "free",
           storageKey: audioResult.storageKey, audioUrl: audioResult.url,
           coverStorageKey: coverResult?.storageKey ?? null, coverUrl: coverResult?.url ?? null,
+          rightsAttested: true,
+          rightsAttestationText: "Admin upload — staff attested catalog rights before register.",
         }),
       });
       if (!regRes.ok) { const d = await regRes.json().catch(()=>({})); throw new Error(d.error ?? "Register failed"); }

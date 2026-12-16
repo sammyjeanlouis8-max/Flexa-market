@@ -46,6 +46,12 @@ import {
 import { issueUploadProxyToken } from "../lib/uploadProxyTokens";
 import { ensureMusicUploadClaimsTable } from "../lib/musicUploadClaims";
 import { mixHomePicks } from "../lib/personalizedFeed";
+import {
+  evaluatePublish,
+  openCopyrightDispute,
+  scanTrackWithAudd,
+  ensureMusicCopyrightTables,
+} from "../lib/musicCopyrightService";
 
 const router = Router();
 
@@ -1535,11 +1541,26 @@ router.post("/music/register", requireAuth, async (req, res): Promise<void> => {
     audioUrl, coverUrl, lyrics,
     storageKey, coverStorageKey,
     clientRequestId,
+    rightsAttested,
+    rightsAttestationText,
   } = req.body as Record<string, string | undefined>;
 
   if (!title?.trim()) { res.status(400).json({ error: "Title required" }); return; }
   if (!artist?.trim()) { res.status(400).json({ error: "Artist required" }); return; }
   if (!storageKey?.trim()) { res.status(400).json({ error: "Wasabi storageKey required" }); return; }
+  // Client must attest ownership/license. AudD is run separately server-side and
+  // never proves ownership by itself (especially on no-match).
+  const attested =
+    rightsAttested === "true" ||
+    rightsAttested === "1" ||
+    (req.body as any)?.rightsAttested === true;
+  if (!attested) {
+    res.status(400).json({
+      error: "RIGHTS_ATTESTATION_REQUIRED",
+      message: "Confirm you own or have license to distribute this audio before uploading.",
+    });
+    return;
+  }
 
   const titleText = title.trim();
   const artistText = artist.trim();
@@ -1579,15 +1600,18 @@ router.post("/music/register", requireAuth, async (req, res): Promise<void> => {
     // Pending admin review: is_active=FALSE; copyright_status unverified (MUSIC-P1-006/009).
     // Persist duration_seconds when the client probed it (native/web upload) so scrubbers
     // are not stuck at 0:00 before AV reports length.
+    await ensureMusicCopyrightTables();
     const durSql =
       durationSeconds != null && Number.isFinite(durationSeconds) && durationSeconds > 0
         ? String(Math.round(durationSeconds))
         : "NULL";
+    const attestText = typeof rightsAttestationText === "string" ? rightsAttestationText.trim() : "";
     const row = await insertArtistTrackWithAdmission(req.user,
       `INSERT INTO music_tracks
          (title, artist, album, genre, audio_url, cover_url, storage_key, cover_storage_key,
           duration_seconds, type, monetization_type, price_usd, lyrics,
-          is_active, is_featured, created_by, artist_user_id, copyright_status)
+          is_active, is_featured, created_by, artist_user_id, copyright_status,
+          rights_attested_at, rights_attestation_text)
        VALUES
          (${nullOr(titleText)}, ${nullOr(artistText)},
           ${nullOr(album?.trim() || null)}, ${nullOr(genre?.trim() || null)},
@@ -1597,13 +1621,20 @@ router.post("/music/register", requireAuth, async (req, res): Promise<void> => {
           ${nullOr(type)}, ${nullOr(monetization_type)}, ${priceUsd !== null ? priceUsd : "NULL"},
           ${nullOr(lyrics?.trim() || null)},
           FALSE, FALSE,
-          ${nullOr(req.user?.id)}, ${nullOr(req.user?.id)}, 'unverified')
+          ${nullOr(req.user?.id)}, ${nullOr(req.user?.id)}, 'unverified',
+          NOW(), ${nullOr(attestText || "Uploader attested ownership or distribution license")})
        RETURNING *`,
       {
         audioStorageKey: storageKeyText,
         coverStorageKey: coverStorageKey || null,
       },
     );
+    // Best-effort AudD scan (never auto-publishes; no-match ≠ ownership).
+    try {
+      if (row?.id) await scanTrackWithAudd(Number(row.id), req.user?.id ?? null);
+    } catch (err: any) {
+      logger.warn({ err: err?.message, trackId: row?.id }, "AudD scan after register failed (non-fatal)");
+    }
     res.status(201).json({
       track: toClientTrack(row),
       pendingReview: true,
@@ -2098,7 +2129,11 @@ router.get("/admin/music/storage-stats", requireAdmin, async (_req, res): Promis
 // POST /api/admin/music/bulk-action
 router.post("/admin/music/bulk-action", requireAdmin, async (req, res): Promise<void> => {
   try {
-    const { action, ids } = req.body as { action: string; ids: number[] };
+    const { action, ids, forceStaffOverride } = req.body as {
+      action: string;
+      ids: number[];
+      forceStaffOverride?: boolean;
+    };
     if (!Array.isArray(ids) || !ids.length) {
       res.status(400).json({ error: "ids required" });
       return;
@@ -2106,7 +2141,37 @@ router.post("/admin/music/bulk-action", requireAdmin, async (req, res): Promise<
     const safeIds = ids.map(Number).filter(n => n > 0).join(",");
     if (!safeIds) { res.status(400).json({ error: "invalid ids" }); return; }
     switch (action) {
-      case "approve":   await q(`UPDATE music_tracks SET is_active = TRUE,  updated_at = NOW() WHERE id IN (${safeIds})`); break;
+      case "approve": {
+        // Copyright gate: never publish unverified / conflict / dmca / no-match-without-attestation.
+        // AudD no-match is NEVER ownership proof (see musicCopyrightGate.ts).
+        await ensureMusicCopyrightTables();
+        const idList = ids.map(Number).filter((n) => n > 0);
+        const blocked: { id: number; code: string; reason: string }[] = [];
+        const allowed: number[] = [];
+        for (const id of idList) {
+          const decision = await evaluatePublish(id, {
+            forceStaffOverride: !!forceStaffOverride && !!(req as any).user?.isSuperAdmin,
+          });
+          if (decision.allowed) allowed.push(id);
+          else blocked.push({ id, code: (decision as any).code || "COPYRIGHT_BLOCK", reason: decision.reason });
+        }
+        if (allowed.length) {
+          await q(
+            `UPDATE music_tracks SET is_active = TRUE, updated_at = NOW() WHERE id IN (${allowed.join(",")})`,
+          );
+        }
+        if (blocked.length && !allowed.length) {
+          res.status(403).json({
+            error: "COPYRIGHT_BLOCK",
+            message:
+              "Publish blocked — rights attestation + clear copyright status required. AudD no-match is never IP ownership proof.",
+            blocked,
+          });
+          return;
+        }
+        res.json({ ok: true, affected: allowed.length, blocked });
+        return;
+      }
       case "reject":    await q(`UPDATE music_tracks SET is_active = FALSE, updated_at = NOW() WHERE id IN (${safeIds})`); break;
       case "feature":   await q(`UPDATE music_tracks SET is_featured = TRUE, updated_at = NOW() WHERE id IN (${safeIds})`); break;
       case "unfeature": await q(`UPDATE music_tracks SET is_featured = FALSE, updated_at = NOW() WHERE id IN (${safeIds})`); break;
@@ -2379,10 +2444,91 @@ router.put("/admin/music/:id/monetization", requireAdmin, async (req, res): Prom
 router.put("/admin/music/:id/copyright", requireAdmin, async (req, res): Promise<void> => {
   try {
     const id = Number(req.params.id);
-    const { copyright_status } = req.body as { copyright_status: string };
-    await q(`UPDATE music_tracks SET copyright_status = ${nullOr(copyright_status)}, updated_at = NOW() WHERE id = ${id}`);
+    const { copyright_status, rights_attestation_text, license_doc_url, rights_attested } =
+      req.body as {
+        copyright_status?: string;
+        rights_attestation_text?: string;
+        license_doc_url?: string;
+        rights_attested?: boolean;
+      };
+    await ensureMusicCopyrightTables();
+    const sets: string[] = ["updated_at = NOW()"];
+    if (copyright_status !== undefined) sets.push(`copyright_status = ${nullOr(copyright_status)}`);
+    if (rights_attestation_text !== undefined) {
+      sets.push(`rights_attestation_text = ${nullOr(rights_attestation_text)}`);
+    }
+    if (license_doc_url !== undefined) sets.push(`license_doc_url = ${nullOr(license_doc_url)}`);
+    if (rights_attested === true) sets.push(`rights_attested_at = NOW()`);
+    await q(`UPDATE music_tracks SET ${sets.join(", ")} WHERE id = ${id}`);
     res.json({ ok: true }); return;
   } catch (err: any) { res.status(500).json({ error: err?.message }); return; }
+});
+
+// POST /api/admin/music/:id/audd-scan — backend-only AudD recognition
+router.post("/admin/music/:id/audd-scan", requireAdmin, async (req: any, res): Promise<void> => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid track id" });
+      return;
+    }
+    const result = await scanTrackWithAudd(id, req.userId ?? req.user?.id ?? null);
+    res.json({
+      ok: true,
+      ...result,
+      policy:
+        "AudD no-match is NEVER proof of intellectual-property ownership. Staff review + rights attestation still required before publish.",
+    });
+    return;
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message ?? "AudD scan failed" });
+    return;
+  }
+});
+
+// POST /api/music/:id/copyright-dispute — artist/user contestation, report, or takedown request
+router.post("/music/:id/copyright-dispute", requireAuth, async (req: any, res): Promise<void> => {
+  try {
+    const id = Number(req.params.id);
+    const kind = String(req.body?.kind || "report");
+    if (!["contestation", "takedown", "report"].includes(kind)) {
+      res.status(400).json({ error: "kind must be contestation|takedown|report" });
+      return;
+    }
+    const reason = String(req.body?.reason || "").trim();
+    if (!reason) {
+      res.status(400).json({ error: "reason required" });
+      return;
+    }
+    const dispute = await openCopyrightDispute({
+      trackId: id,
+      openedBy: req.userId!,
+      kind: kind as "contestation" | "takedown" | "report",
+      reason,
+      evidenceUrl: typeof req.body?.evidenceUrl === "string" ? req.body.evidenceUrl : null,
+    });
+    res.status(201).json({ dispute });
+    return;
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message ?? "Could not open dispute" });
+    return;
+  }
+});
+
+// GET /api/admin/music/:id/copyright-disputes
+router.get("/admin/music/:id/copyright-disputes", requireAdmin, async (req, res): Promise<void> => {
+  try {
+    await ensureMusicCopyrightTables();
+    const id = Number(req.params.id);
+    const rows = await q(
+      `SELECT * FROM music_copyright_disputes WHERE track_id = ${id} ORDER BY created_at DESC LIMIT 100`,
+    );
+    res.json({ disputes: rows });
+    return;
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message });
+    return;
+  }
 });
 
 // ── Playlists CRUD ─────────────────────────────────────────────────────────────

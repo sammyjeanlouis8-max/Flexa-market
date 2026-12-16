@@ -12,6 +12,7 @@ const TABS = [
   { key: "products", labelKey: "autoparts_tabProducts", href: "/autoparts/categories", icon: "grid" as const },
   { key: "request", labelKey: "autoparts_tabRequest", href: "/autoparts/request", icon: "clipboard" as const },
   { key: "orders", labelKey: "autoparts_tabOrders", href: "/autoparts/orders", icon: "package" as const },
+  { key: "center", labelKey: "autoparts_tabCenter", href: "/autoparts/status", icon: "briefcase" as const },
 ];
 
 export function AutopartsShell({

@@ -1050,12 +1050,15 @@ interface LanguageContextType {
   lang: Lang;
   setLang: (l: Lang) => Promise<void>;
   t: (key: string) => string;
+  /** Like t(), but when the key is missing returns fallback instead of the key. */
+  tx: (key: string, fallback: string) => string;
 }
 
 const LanguageContext = createContext<LanguageContextType>({
   lang: "en",
   setLang: async () => {},
   t: (key) => key,
+  tx: (_key, fallback) => fallback,
 });
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
@@ -1081,8 +1084,16 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     [lang]
   );
 
+  const tx = useCallback(
+    (key: string, fallback: string): string => {
+      const value = t(key);
+      return !value || value === key ? fallback : value;
+    },
+    [t],
+  );
+
   return (
-    <LanguageContext.Provider value={{ lang, setLang, t }}>
+    <LanguageContext.Provider value={{ lang, setLang, t, tx }}>
       {children}
     </LanguageContext.Provider>
   );

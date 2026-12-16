@@ -29,7 +29,7 @@ import {
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 
 export default function AutopartsInventoryScreen() {
-  const { t } = useLanguage();
+  const { t, tx } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
   const { storeId } = useLocalSearchParams<{ storeId?: string }>();
@@ -68,8 +68,18 @@ export default function AutopartsInventoryScreen() {
     setBusyId(id);
     setError(null);
     try {
-      await fn();
+      const result = (await fn()) as { hidden?: boolean; message?: string } | undefined;
       await load();
+      if (result?.hidden) {
+        Alert.alert(
+          tx("autoparts_listingHiddenTitle", "Product hidden"),
+          tx(
+            "autoparts_listingHiddenBody",
+            result.message ||
+              "This product has orders, so it was hidden from the store instead of deleted.",
+          ),
+        );
+      }
     } catch (e: any) {
       setError(e?.message || "Action failed");
     } finally {
@@ -212,15 +222,6 @@ export default function AutopartsInventoryScreen() {
                           ),
                       },
                       {
-                        key: published ? "deactivate" : "activate",
-                        onPress: () =>
-                          void run(item.id, () =>
-                            published
-                              ? unpublishAutopartsListing(item.id, { token })
-                              : publishAutopartsListing(item.id, { token }),
-                          ),
-                      },
-                      {
                         key: "preview",
                         onPress: () => router.push(`/autoparts/product/${item.id}` as any),
                       },
@@ -231,17 +232,24 @@ export default function AutopartsInventoryScreen() {
                       {
                         key: "delete",
                         onPress: () =>
-                          Alert.alert("Delete product?", "This removes the product from your store.", [
-                            { text: "Cancel", style: "cancel" },
-                            {
-                              text: "Delete",
-                              style: "destructive",
-                              onPress: () =>
-                                void run(item.id, () =>
-                                  deleteAutopartsListing(item.id, { token }),
-                                ),
-                            },
-                          ]),
+                          Alert.alert(
+                            tx("autoparts_deleteTitle", "Delete product?"),
+                            tx(
+                              "autoparts_deleteBody",
+                              "Removes the product when it has no orders. Products with orders are hidden instead.",
+                            ),
+                            [
+                              { text: tx("common_cancel", "Cancel"), style: "cancel" },
+                              {
+                                text: tx("common_delete", "Delete"),
+                                style: "destructive",
+                                onPress: () =>
+                                  void run(item.id, () =>
+                                    deleteAutopartsListing(item.id, { token }),
+                                  ),
+                              },
+                            ],
+                          ),
                       },
                     ]}
                   />

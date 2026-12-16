@@ -26,7 +26,10 @@ export function ServicesGate({
     pathname.includes("/favorites") ||
     pathname.includes("/bookings") ||
     pathname.includes("/quote") ||
-    pathname.includes("/my-");
+    pathname.includes("/my-") ||
+    pathname.includes("/digital/sell") ||
+    pathname.includes("/digital/orders") ||
+    pathname.includes("/provider/edit");
   const needsAuth = requireAuth || pathNeedsAuth || !SERVICES_PUBLIC_LAUNCH;
 
   useEffect(() => {

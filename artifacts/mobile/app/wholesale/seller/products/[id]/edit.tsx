@@ -22,6 +22,7 @@ import {
   patchWholesaleProduct,
   type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
+import { WHOLESALE_CATEGORIES, findWholesaleCategory } from "@/lib/wholesaleTaxonomy";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function EditProductScreen() {
@@ -40,6 +41,7 @@ export default function EditProductScreen() {
   const [minOrderQty, setMinOrderQty] = useState("5");
   const [stockQuantity, setStockQuantity] = useState("0");
   const [category, setCategory] = useState("");
+  const [subcategory, setSubcategory] = useState("");
   const [sku, setSku] = useState("");
   const [status, setStatus] = useState("draft");
   const [warehouseId, setWarehouseId] = useState<number | null>(null);
@@ -64,7 +66,10 @@ export default function EditProductScreen() {
       setCurrency(product.currency || "USD");
       setMinOrderQty(String(product.minOrderQty));
       setStockQuantity(String(product.stockQuantity));
-      setCategory(product.category || "");
+      const catRaw = String(product.category || "");
+      const matched = findWholesaleCategory(catRaw);
+      setCategory(matched?.slug || catRaw);
+      setSubcategory(String((product as { subcategory?: string }).subcategory || ""));
       setSku(product.sku || "");
       setStatus(product.status);
       setWarehouseId(product.warehouseId);
@@ -123,6 +128,7 @@ export default function EditProductScreen() {
           minOrderQty: Math.max(2, Math.floor(Number(minOrderQty) || 5)),
           stockQuantity: Math.max(0, Math.floor(Number(stockQuantity) || 0)),
           category: category.trim() || null,
+          subcategory: subcategory.trim() || null,
           sku: sku.trim() || null,
           warehouseId,
           images,
@@ -136,11 +142,21 @@ export default function EditProductScreen() {
       );
       router.replace(`/wholesale/products/${productId}`);
     } catch (e: any) {
+      if (Number(e?.status) === 409 && publishStatus === "archived") {
+        setError(
+          e.message ||
+            "This product could not be fully deleted (linked orders). It may already be hidden from the catalog.",
+        );
+        await load();
+        return;
+      }
       setError(e?.message || "Save failed");
     } finally {
       setSaving(false);
     }
   };
+
+  const selectedCategory = findWholesaleCategory(category);
 
   const verified = warehouses.filter((w) => w.verificationStatus === "verified" && w.isActive);
 
@@ -185,7 +201,47 @@ export default function EditProductScreen() {
             <Field label="Currency" value={currency} onChange={setCurrency} />
             <Field label="Min order qty" value={minOrderQty} onChange={setMinOrderQty} keyboard="number-pad" />
             <Field label="Stock" value={stockQuantity} onChange={setStockQuantity} keyboard="number-pad" />
-            <Field label="Category" value={category} onChange={setCategory} />
+            <Text style={styles.label}>B2B category</Text>
+            <View style={styles.chipRow}>
+              {WHOLESALE_CATEGORIES.map((c) => {
+                const on = category === c.slug || category === c.name;
+                return (
+                  <Pressable
+                    key={c.slug}
+                    testID={`wholesale-edit-category-${c.slug}`}
+                    style={[styles.chip, on && styles.chipOn]}
+                    onPress={() => {
+                      setCategory(c.slug);
+                      setSubcategory("");
+                    }}
+                  >
+                    <Text style={[styles.chipText, on && styles.chipTextOn]} numberOfLines={1}>
+                      {c.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {selectedCategory ? (
+              <>
+                <Text style={styles.label}>Subcategory (optional)</Text>
+                <View style={styles.chipRow}>
+                  {selectedCategory.subcategories.map((s) => {
+                    const on = subcategory === s;
+                    return (
+                      <Pressable
+                        key={s}
+                        testID={`wholesale-edit-subcategory-${s}`}
+                        style={[styles.chip, on && styles.chipOn]}
+                        onPress={() => setSubcategory(on ? "" : s)}
+                      >
+                        <Text style={[styles.chipText, on && styles.chipTextOn]}>{s}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </>
+            ) : null}
             <Field label="SKU" value={sku} onChange={setSku} />
             <Text style={styles.label}>Warehouse</Text>
             {verified.map((w) => (
@@ -262,6 +318,18 @@ function Field({
 const styles = StyleSheet.create({
   form: { gap: 10 },
   label: { fontSize: 12, fontWeight: "800", color: T.muted, textTransform: "uppercase" },
+  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: T.white,
+  },
+  chipOn: { backgroundColor: T.forest, borderColor: T.forest },
+  chipText: { fontSize: 12, fontWeight: "700", color: T.ink },
+  chipTextOn: { color: "#fff" },
   input: {
     backgroundColor: T.white,
     borderRadius: 10,

@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useLanguage } from "@/context/LanguageContext";
+import { formLabel, formOptionLabel, translateOr } from "@/lib/i18nLabel";
 import {
   getServicesFormSchema,
   type ServicesFormField,
@@ -32,7 +33,7 @@ export function ServicesDynamicForm({ categorySlug, purpose, values, onChange }:
   if (!schema) {
     return (
       <Text style={styles.hint}>
-        {t("services_selectCategoryForForm") || "Select an official category to load the form."}
+        {translateOr(t, "services_selectCategoryForForm", "Select an official category to load the form.")}
       </Text>
     );
   }
@@ -44,7 +45,7 @@ export function ServicesDynamicForm({ categorySlug, purpose, values, onChange }:
   return (
     <View style={styles.wrap} testID={`services-dynamic-form-${purpose}`}>
       <Text style={styles.title}>
-        {t(schema.titleKey.replace(/\./g, "_")) || `${purpose} · ${categorySlug}`}
+        {translateOr(t, schema.titleKey.replace(/\./g, "_"), `${purpose} · ${categorySlug}`)}
       </Text>
       {schema.fields.filter((f) => isVisible(f, values)).map((field) => (
         <FieldControl
@@ -68,8 +69,7 @@ function FieldControl({
   onChange: (v: unknown) => void;
 }) {
   const { t } = useLanguage();
-  const labelKey = field.labelKey.replace(/\./g, "_");
-  const label = t(labelKey) || field.key;
+  const label = formLabel(t, field.labelKey, field.key);
   const required = !!field.required;
 
   if (field.type === "boolean") {
@@ -110,7 +110,7 @@ function FieldControl({
                 style={[styles.chip, active && styles.chipActive]}
               >
                 <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {t(o.labelKey.replace(/\./g, "_")) || o.value}
+                  {formOptionLabel(t, o.labelKey, o.value)}
                 </Text>
               </Pressable>
             );
@@ -141,7 +141,7 @@ function FieldControl({
                 style={[styles.chip, active && styles.chipActive]}
               >
                 <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {t(`services_form_opt_${opt}`) || opt}
+                  {formOptionLabel(t, `services_form_opt_${opt}`, opt)}
                 </Text>
               </Pressable>
             );

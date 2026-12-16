@@ -348,7 +348,7 @@ export default function WholesaleSellerWarehouse() {
                 value={form.country}
                 disabled={saving}
                 t={t}
-                orange="#FF7900"
+                orange="#005C40"
                 onChange={(country) => {
                   if (country === form.country) return;
                   const hasAddress = Boolean(
@@ -387,7 +387,7 @@ export default function WholesaleSellerWarehouse() {
             <WarehouseAddressInput
               disabled={saving}
               t={t}
-              orange="#FF7900"
+              orange="#005C40"
               value={{
                 country: form.country,
                 address: form.address,
@@ -500,7 +500,7 @@ export default function WholesaleSellerWarehouse() {
                   ))}
                 </div>
               ) : null}
-              <label className="mt-2 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-[#FF7900] bg-[#FFF4EC] px-3 text-sm font-bold text-[#C2410C] dark:bg-[#3A2418] dark:text-[#FDBA74]">
+              <label className="mt-2 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-[#005C40] bg-[#E6F7EF] px-3 text-sm font-bold text-[#C2410C] dark:bg-[#3A2418] dark:text-[#FDBA74]">
                 <ImagePlus className="h-4 w-4" aria-hidden />
                 {t("wholesale.addPhotos", { defaultValue: "Add photos" })}
                 <input

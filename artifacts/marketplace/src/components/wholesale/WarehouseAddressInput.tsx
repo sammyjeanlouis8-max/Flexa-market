@@ -30,7 +30,7 @@ const normalize = (value: string) => value.trim().toUpperCase();
 
 export function WarehouseAddressInput({
   value,
-  orange = "#FF7900",
+  orange = "#005C40",
   disabled = false,
   t,
   onChange,

@@ -1,18 +1,18 @@
 /** Alibaba-style Flexa Wholesale visual tokens (buyer browse chrome). */
 export const ALIBABA = {
-  orange: "#FF6A00",
-  orangeDeep: "#E85F00",
-  orangeSoft: "#FFF4EC",
-  verified: "#1677FF",
+  orange: "#005C40",
+  orangeDeep: "#004832",
+  orangeSoft: "#E6F7EF",
+  verified: "#00784F",
   leading: "#0B3B6B",
   ink: "#222222",
-  muted: "#8C8C8C",
+  muted: "#606B7A",
   meta: "#666666",
   line: "#EEEEEE",
-  bg: "#F5F5F5",
+  bg: "#F5F6F8",
   white: "#FFFFFF",
   danger: "#FF4D4F",
-  lowTariff: "#FF6A00",
+  lowTariff: "#005C40",
 } as const;
 
 export type ManufacturerFeedItem = {

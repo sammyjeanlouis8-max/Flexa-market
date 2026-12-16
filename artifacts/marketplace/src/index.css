@@ -306,32 +306,24 @@
 /* Wholesale product grids — match Flexa Market `.fm-home-grid` density/size */
 .fw-product-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
   width: 100%;
-  box-sizing: border-box;
+  container-type: inline-size;
 }
-
-.fw-product-grid > * {
-  min-width: 0;
-  width: 100%;
-}
-
+.fw-product-grid > * { min-width: 0; }
 @media (min-width: 768px) {
-  .fw-product-grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
+  .fw-product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-
-@media (min-width: 1200px) {
-  .fw-product-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
+@media (min-width: 1024px) {
+  .fw-product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-
+@media (min-width: 1280px) {
+  .fw-product-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
 @media (min-width: 1440px) {
   .fw-product-grid {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 

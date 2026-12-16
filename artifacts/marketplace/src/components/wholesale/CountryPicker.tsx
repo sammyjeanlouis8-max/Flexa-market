@@ -70,7 +70,7 @@ export function CountryPicker({
   onChange,
   disabled = false,
   t,
-  orange = "#FF7900",
+  orange = "#005C40",
 }: Props) {
   const [visible, setVisible] = useState(false);
   const [search, setSearch] = useState("");

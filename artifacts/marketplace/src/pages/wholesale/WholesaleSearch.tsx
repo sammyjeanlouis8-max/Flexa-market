@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Search } from "lucide-react";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
 import { WholesaleProductCard } from "@/components/wholesale/WholesaleProductCard";
 import {
@@ -131,26 +130,9 @@ export default function WholesaleSearch() {
           setCity("");
         }}
       >
-        <form
-          className="relative mb-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setSubmitted(q.trim());
-          }}
-        >
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={t("wholesale.searchPlaceholder", {
-              defaultValue: "Search products, suppliers, or warehouses…",
-            })}
-            className="h-11 w-full rounded-full border border-border bg-white pl-9 pr-3 text-sm dark:bg-[hsl(152,16%,12%)]"
-            data-testid="wholesale-search-page"
-          />
-        </form>
-
-        <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid items-start gap-4 lg:grid-cols-[224px_minmax(0,1fr)]">
+        <aside className="grid min-w-0 gap-2 rounded-2xl border bg-white p-3 sm:grid-cols-2 lg:grid-cols-1 [&>*]:min-w-0">
+          <h2 className="col-span-full font-bold text-[#005C40]">{t("wholesale.catalogFilters")}</h2>
           <select
             value={country}
             onChange={(e) => {
@@ -238,8 +220,8 @@ export default function WholesaleSearch() {
             inputMode="numeric"
             className="h-10 rounded-xl border border-border bg-white px-3 text-sm dark:bg-[hsl(152,16%,12%)]"
           />
-        </div>
-
+        </aside>
+        <div className="min-w-0">
         {error ? (
           <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
         ) : null}
@@ -266,7 +248,7 @@ export default function WholesaleSearch() {
         ) : (
           <>
             <p className="mb-2 text-xs text-muted-foreground">
-              {filtered.length} results · chat only · country-isolated catalog
+              {t("wholesale.products")} · {filtered.length}
             </p>
             <div className="fw-product-grid">
               {filtered.map((p) => (
@@ -275,6 +257,8 @@ export default function WholesaleSearch() {
             </div>
           </>
         )}
+        </div>
+        </div>
       </WholesaleShell>
     </WholesalePageGate>
   );

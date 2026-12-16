@@ -68,7 +68,6 @@ function useUnreadMessageCount(): number {
 }
 
 export const ALIBABA_MODE_TABS = [
-  { id: "ai", href: "/wholesale/search", labelKey: "wholesale.tabAiMode", fallback: "AI Mode" },
   { id: "products", href: "/wholesale", labelKey: "wholesale.tabProducts", fallback: "Produits" },
   {
     id: "makers",
@@ -92,7 +91,7 @@ export function AlibabaModeTabs({ className }: { className?: string }) {
       {ALIBABA_MODE_TABS.map((tab) => {
         const active =
           tab.id === "products"
-            ? location === "/wholesale" || location === "/wholesale/"
+            ? location === "/wholesale" || location === "/wholesale/" || location.startsWith("/wholesale/search")
             : tab.id === "makers"
               ? location.startsWith("/wholesale/warehouses") ||
                 location.startsWith("/wholesale/stores")
@@ -112,7 +111,7 @@ export function AlibabaModeTabs({ className }: { className?: string }) {
             )}
             style={
               {
-                "--ali-ink": ALIBABA.ink,
+                "--ali-ink": ALIBABA.orange,
                 "--ali-muted": ALIBABA.muted,
               } as CSSProperties
             }
@@ -283,27 +282,21 @@ export function AlibabaCategoryChips({
   const { t } = useTranslation();
   return (
     <div
-      className="flex items-center gap-4 overflow-x-auto px-3 pb-2 pt-1"
+      className="flex items-center gap-2 overflow-x-auto px-3 pb-2 pt-1"
       data-testid="alibaba-category-chips"
     >
       <Link
         href="/wholesale"
         className={cn(
-          "relative shrink-0 pb-1.5 text-[13px]",
+          "shrink-0 rounded-full border px-4 py-2 text-[13px]",
           !activeSlug || activeSlug === "all"
-            ? "font-bold text-[var(--ali-ink)]"
+            ? "bg-[#005C40] font-bold text-white"
             : "font-medium text-[var(--ali-meta)]",
         )}
-        style={{ "--ali-ink": ALIBABA.ink, "--ali-meta": ALIBABA.meta } as CSSProperties}
+        style={{ "--ali-ink": ALIBABA.orange, "--ali-meta": ALIBABA.meta } as CSSProperties}
         onClick={() => onSelect?.("all")}
       >
         {t("wholesale.chipAll", { defaultValue: "Tous" })}
-        {!activeSlug || activeSlug === "all" ? (
-          <span
-            className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full"
-            style={{ background: ALIBABA.ink }}
-          />
-        ) : null}
       </Link>
       {categories.map((cat) => {
         const active = activeSlug === cat.slug;
@@ -319,15 +312,12 @@ export function AlibabaCategoryChips({
             key={cat.slug}
             {...(props as any)}
             className={cn(
-              "relative shrink-0 pb-1.5 text-[13px]",
-              active ? "font-bold text-[#222]" : "font-medium text-[#666]",
+              "shrink-0 rounded-full border px-4 py-2 text-[13px]",
+              active ? "bg-[#005C40] font-bold text-white" : "font-semibold text-slate-700",
             )}
             data-testid={`alibaba-chip-${cat.slug}`}
           >
             {cat.label}
-            {active ? (
-              <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#222]" />
-            ) : null}
           </Comp>
         );
       })}
@@ -694,7 +684,6 @@ export function AlibabaPageFrame({
   activeChip,
   categoryLinks,
   hideChips,
-  trailing,
 }: {
   children?: ReactNode;
   searchValue?: string;
@@ -722,13 +711,6 @@ export function AlibabaPageFrame({
         data-testid="alibaba-page-frame"
         data-sticky-search="true"
       >
-        <div className="flex items-center gap-2 px-3 pt-2">
-          <Link href="/wholesale" className="shrink-0 text-[15px] font-extrabold text-[#222]">
-            Flexa Wholesale
-          </Link>
-          <div className="ml-auto flex items-center gap-1">{trailing}</div>
-        </div>
-        <AlibabaModeTabs />
         <div className="px-3 pb-2 pt-1">
           <AlibabaSearchBar
             value={q}
@@ -739,6 +721,7 @@ export function AlibabaPageFrame({
             onSubmit={onSearchSubmit}
           />
         </div>
+        <AlibabaModeTabs />
         {!hideChips && categoryLinks ? (
           <AlibabaCategoryChips categories={categoryLinks} activeSlug={activeChip} />
         ) : null}

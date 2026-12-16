@@ -10,15 +10,12 @@ function availabilityLabel(
   t: (key: string, opts?: Record<string, unknown>) => string,
 ): string | null {
   if (product.stockVisible === false || product.stockQuantity == null) {
-    return t("wholesale.availabilityAsk", { defaultValue: "Ask seller for availability" });
+    return null;
   }
   if (product.stockQuantity <= 0) {
-    return t("wholesale.outOfStock", { defaultValue: "Out of stock" });
+    return t("wholesale.stockEmpty");
   }
-  return t("wholesale.inStock", {
-    defaultValue: "In stock · {{qty}}",
-    qty: product.stockQuantity,
-  });
+  return `${product.stockQuantity} ${t("wholesale.wholesale_socialInStock").toLowerCase()}`;
 }
 
 export function WholesaleProductCard({
@@ -34,7 +31,11 @@ export function WholesaleProductCard({
   compact?: boolean;
   store?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const rawUnit = product.wholesaleUnitType || "";
+  const french = i18n.language.startsWith("fr");
+  const unit = french && /^(bags?|sacks?|sacs?)$/i.test(rawUnit) ? "sac" : rawUnit;
+  const plural = product.minOrderQty > 1 && /^(sac|bag|sack|carton|bidon|palette|pack|bottle|bouteille|pallet|case)$/i.test(unit);
   const img = product.images?.[0];
   const place = [product.warehouseCity || product.city, product.country].filter(Boolean).join(", ");
   const supplier = product.sellerName || t("wholesale.sellerFallback", { defaultValue: "Supplier" });
@@ -48,7 +49,7 @@ export function WholesaleProductCard({
       <div
         className={cn(
           "relative w-full bg-[#F5F5F5]",
-          compact ? "aspect-square max-h-[220px]" : "aspect-[4/3] max-h-[220px]",
+          compact ? "aspect-square" : "aspect-[4/3] max-h-[220px]",
         )}
       >
         {img ? (
@@ -80,7 +81,7 @@ export function WholesaleProductCard({
         </>}
       </div>
       <div className={cn("space-y-1", compact ? "p-2" : "p-2.5")}>
-        <p className="line-clamp-2 text-[12px] font-semibold leading-snug text-[#222] sm:text-[13px]">
+        <p className="line-clamp-2 text-sm font-bold leading-snug text-slate-900">
           {product.title}
         </p>
         {product.reviewStatus === "under_review" ? (
@@ -88,12 +89,12 @@ export function WholesaleProductCard({
             {t("wholesale.underReview", { defaultValue: "Under review" })}
           </p>
         ) : null}
-        <p className="text-[14px] font-extrabold text-[#222] sm:text-[15px]">
+        <p className="text-base font-extrabold text-[#005C40] sm:text-lg">
           {formatMoney(product.unitPrice, product.currency)}
+          {compact && <span className="text-xs font-medium text-slate-600"> / {unit}</span>}
         </p>
-        <p className="text-[11px] text-[#8C8C8C]">
-          {product.minOrderQty} {product.wholesaleUnitType}
-          {product.minOrderQty === 1 ? "" : "s"} (MOQ)
+        <p className="text-xs text-slate-600">
+          {t("wholesale.minOrder")}. {product.minOrderQty} {unit}{plural ? "s" : ""}
         </p>
         {!store && <>
         <p className="flex items-center gap-1 text-[10px] text-[#8C8C8C] sm:text-[11px]">
@@ -113,10 +114,10 @@ export function WholesaleProductCard({
         {avail ? (
           <p
             className={cn(
-              "text-[10px] font-semibold",
+              "text-xs font-semibold",
               product.stockQuantity != null && product.stockQuantity <= 0
                 ? "text-red-600"
-                : "text-[#555]",
+                : "text-[#005C40]",
             )}
           >
             {avail}
@@ -141,7 +142,7 @@ export function WholesaleProductCard({
         type="button"
         onClick={onOpen}
         className={cn(
-          "w-full min-w-0 overflow-hidden rounded-lg border border-[#F0F0F0] bg-white text-left shadow-sm transition hover:border-[#FFD2B0] md:rounded-[10px]",
+          "w-full min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-sm transition hover:border-[#8AC9B1]",
           className,
         )}
         data-testid={`wholesale-product-${product.id}`}
@@ -155,7 +156,7 @@ export function WholesaleProductCard({
     <Link
       href={href}
       className={cn(
-        "block h-full w-full min-w-0 overflow-hidden rounded-lg border border-[#F0F0F0] bg-white shadow-sm transition hover:border-[#FFD2B0] md:rounded-[10px]",
+        "block h-full w-full min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-[#8AC9B1]",
         className,
       )}
       data-testid={`wholesale-product-${product.id}`}

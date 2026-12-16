@@ -139,7 +139,7 @@ export function WholesaleShell({
 
   const categoryLinks = WHOLESALE_HOME_CATEGORIES.map((c) => ({
     slug: c.slug,
-    label: c.label,
+    label: t(`wholesale.category-${c.slug}`, { defaultValue: c.label }),
     href: c.href,
   }));
 
@@ -174,14 +174,13 @@ export function WholesaleShell({
       <WholesaleMobileTopBar actions={actions} />
 
       {autoBrowse ? (
-        <AlibabaPageFrame
+        !/^\/wholesale\/(stores|products)\//.test(location) && <AlibabaPageFrame
           searchValue={searchValue}
           onSearchChange={onSearchChange}
           onSearchSubmit={onSearchSubmit}
           activeChip={activeChip}
           categoryLinks={categoryLinks}
           hideChips={hideChips}
-          trailing={actions}
         />
       ) : (
         <nav
@@ -213,13 +212,12 @@ export function WholesaleShell({
       <main
         className={cn(
           // Match Flexa Market desktop density: full usable width, not a narrow phone column.
-          "mx-auto w-full px-0 py-0 pb-28 sm:px-0",
+          "mx-auto w-full max-w-[1600px] px-0 py-0 pb-28 sm:px-0",
           dense || autoBrowse
             ? "lg:px-5 lg:py-5"
             : "lg:px-5 lg:py-5",
           autoBrowse ? "lg:px-5" : "px-3 py-4 sm:px-4 sm:py-5",
         )}
-        style={{ maxWidth: 1600 }}
       >
         {(title || subtitle) && !autoBrowse && (
           <div className="mb-4 px-3 lg:px-0">

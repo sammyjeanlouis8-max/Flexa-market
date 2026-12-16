@@ -48,6 +48,14 @@ export default function WholesaleStore() {
   const verified = warehouses.some(w => w.verificationStatus === "verified");
   const primaryWh = warehouses[0];
   const owner = user?.id === sellerId;
+  const tabs = [
+    ["products", t("wholesale.products")],
+    ["about", t("wholesale.storeAbout")],
+    ["reviews", t("wholesale.reviewsTitle")],
+    ["warehouses", t("wholesale.heroWarehouses")],
+  ] as const;
+  const [selection, select] = useState<{ seller: number; tab: typeof tabs[number][0] }>();
+  const tab = selection?.seller === sellerId ? selection.tab : "products";
 
   return (
     <WholesalePageGate>
@@ -127,12 +135,12 @@ export default function WholesaleStore() {
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-1 text-[12px] text-[#8C8C8C]">
+                  <p className="mt-1 text-sm text-slate-600">
                     {[
                       primaryWh?.city,
                       primaryWh?.country,
                       primaryWh?.name,
-                      `${first.pagination?.total ?? products.length} · ${t("wholesale.products")}`,
+                      `${first.pagination?.total ?? products.length} ${t("wholesale.products").toLowerCase()}`,
                     ]
                       .filter(Boolean)
                       .join(" · ")}
@@ -141,15 +149,38 @@ export default function WholesaleStore() {
                 </div>
               </div>
               {owner && (
-                <div className="mt-3 flex flex-wrap gap-3 text-sm font-semibold text-emerald-800">
+                <div className="mt-3 flex flex-wrap gap-2 text-sm font-semibold text-emerald-800 [&>a]:rounded-full [&>a]:border [&>a]:border-current [&>a]:px-3 [&>a]:py-2">
                   <Link href="/wholesale/seller/profile">{t("wholesale.editStoreProfile")}</Link>
                   <Link href="/wholesale/seller/warehouse">{t("wholesale.myWarehouses")}</Link>
-                  <Link href="/wholesale/seller">+ {t("wholesale.addProduct")}</Link>
-                  <Link href="/wholesale/seller/reviews">{t("wholesale.reviewsTitle")}</Link>
+
                 </div>
               )}
 
-              {warehouses.length ? (
+              <div className="mt-4 flex flex-wrap gap-1.5 pb-1" role="group" aria-label={displayName}>
+                {tabs.map(([id, label]) => (
+                  <button key={id} type="button" aria-pressed={id === tab}
+                    onClick={() => select({seller: sellerId, tab: id})}
+                    className="min-h-11 shrink-0 rounded-full border px-2 text-xs sm:px-4 sm:text-sm font-bold text-slate-600 aria-pressed:border-[#005C40] aria-pressed:bg-[#005C40] aria-pressed:text-white">
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {tab === "about" && (
+                <div className="mt-4 space-y-2 text-sm">
+                  <h2 className="text-lg font-bold">{displayName}</h2>
+                  <p>{first.profile?.bio || first.seller.name}</p>
+                  <p>{[primaryWh?.city, primaryWh?.country || first.seller.country].filter(Boolean).join(", ")}</p>
+                  <p>{t("wholesale.heroWarehouses")} · {warehouses.length}</p>
+                </div>
+              )}
+              {tab === "reviews" && (
+                <div className="mt-4 text-sm">
+                  {owner ? <Link className="font-semibold text-[#005C40] underline" href="/wholesale/seller/reviews">{t("wholesale.reviewsTitle")} →</Link>
+                    : t("wholesale.publicReviewsUnavailable")}
+                </div>
+              )}
+              {tab === "warehouses" && !warehouses.length && <p className="mt-4">{t("wholesale.noDepots")}</p>}
+              {tab === "warehouses" && warehouses.length ? (
                 <div className="mt-4 flex gap-2 overflow-x-auto">
                   {warehouses.map((w) => (
                     <div
@@ -166,10 +197,13 @@ export default function WholesaleStore() {
               ) : null}
             </section>
 
-            <section className="mt-3 bg-white px-3 py-4 lg:rounded-xl lg:border lg:border-[#F0F0F0]">
-              <h2 className="mb-3 text-[15px] font-extrabold text-[#222]">
+            {tab === "products" && <section className="px-3 py-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xl font-extrabold text-slate-900">
                 {owner ? t("wholesale.myProducts") : t("wholesale.products")}
               </h2>
+              {owner && <Link href="/wholesale/seller" className="rounded-full bg-[#005C40] px-4 py-2 text-sm font-bold text-white">+ {t("wholesale.addProduct")}</Link>}
+              </div>
               {products.length === 0 ? (
                 <WholesaleEmpty
                   title={t("wholesale.noStoreProducts", {
@@ -182,7 +216,7 @@ export default function WholesaleStore() {
                 />
               ) : (
                 <div
-                  className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+                  className="fw-product-grid"
                   data-testid="wholesale-store-products"
                 >
                   {products.map((p) => (
@@ -206,7 +240,7 @@ export default function WholesaleStore() {
                   {t("wholesale.moreProducts")}
                 </button>
               )}
-            </section>
+            </section>}
           </>
         )}
       </WholesaleShell>

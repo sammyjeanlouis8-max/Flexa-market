@@ -1,5 +1,5 @@
 /**
- * Flexa Wholesale desktop chrome — Alibaba-style orange B2B header.
+ * Flexa Wholesale desktop chrome — Flexa green B2B header.
  */
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
@@ -340,29 +340,12 @@ export function WholesaleDesktopChrome({
 }
 
 export function WholesaleMobileTopBar({ actions }: { actions?: ReactNode }) {
-  // Mobile uses AlibabaPageFrame / mode tabs in shell — keep a slim brand fallback for non-browse pages.
   const { t } = useTranslation();
-  const [location] = useLocation();
-  const atBrowse =
-    location === "/wholesale" ||
-    location === "/wholesale/" ||
-    location.startsWith("/wholesale/warehouses") ||
-    location.startsWith("/wholesale/search") ||
-    location.startsWith("/wholesale/map") ||
-    location.startsWith("/wholesale/categories") ||
-    location.startsWith("/wholesale/products") ||
-    location.startsWith("/wholesale/stores") ||
-    location.startsWith("/wholesale/featured") ||
-    location.startsWith("/wholesale/deals") ||
-    location.startsWith("/wholesale/recent");
-
-  if (atBrowse) return null;
-
   const brand = t("nav.flexaWholesale", { defaultValue: "Flexa Wholesale" });
 
   return (
     <header
-      className="sticky top-0 z-30 border-b border-[#FFE0C2] text-white lg:hidden"
+      className="relative z-30 text-white lg:hidden"
       style={{ background: ALIBABA.orange }}
     >
       <div className="mx-auto flex max-w-5xl items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4">
@@ -381,14 +364,13 @@ export function WholesaleMobileTopBar({ actions }: { actions?: ReactNode }) {
         </Link>
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-2 text-[11px] font-bold"
-          style={{ color: ALIBABA.orangeDeep }}
+          className="inline-flex items-center gap-1.5 rounded-full border border-white/80 px-3 py-2 text-xs font-bold text-white"
         >
           <Home className="h-3.5 w-3.5" />
           Market
         </Link>
-        {actions}
       </div>
+      {actions && <div className="flex flex-wrap justify-end gap-2 px-3 pb-2">{actions}</div>}
     </header>
   );
 }

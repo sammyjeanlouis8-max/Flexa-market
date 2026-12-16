@@ -4,12 +4,13 @@ import { useTranslation } from "react-i18next";
 import { ArrowRight, Store } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
 import { useShoppingLocation } from "@/contexts/shopping-location";
+import { WholesaleProductCard } from "@/components/wholesale/WholesaleProductCard";
+import { FavoriteButton } from "@/components/wholesale/WholesaleProductActions";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
 import { WholesaleEmpty, WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import {
   AlibabaFilterPills,
   AlibabaManufacturerCard,
-  AlibabaProductTile,
   AlibabaTopMakers,
   groupProductsByManufacturer,
 } from "@/components/wholesale/alibaba/AlibabaChrome";
@@ -123,12 +124,12 @@ function FlexaWholesaleCatalog() {
         shopping.setGuestCountry(c);
       }}
     >
-      {/* Desktop hero strip — brand-first Alibaba orange */}
+      {/* Desktop supplier banner */}
       <section
         className="mb-4 hidden overflow-hidden rounded-xl lg:block"
         data-testid="wholesale-alibaba-hero"
         style={{
-          background: `linear-gradient(120deg, ${ALIBABA.orange} 0%, #FF8A3D 55%, #FFB070 100%)`,
+          background: `linear-gradient(120deg, ${ALIBABA.orange} 0%, #006948 55%, #107457 100%)`,
         }}
       >
         <div className="flex items-center justify-between gap-6 px-8 py-7 text-white">
@@ -143,7 +144,7 @@ function FlexaWholesaleCatalog() {
             </h2>
             <p className="mt-2 max-w-lg text-[14px] text-white/90">
               {t("wholesale.aliHeroBody", {
-                defaultValue: "Alibaba-style B2B browsing — products, manufacturers, MOQ pricing.",
+                defaultValue: "Browse suppliers, compare prices and request a quote.",
               })}
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
@@ -171,7 +172,7 @@ function FlexaWholesaleCatalog() {
                 className="w-36 overflow-hidden rounded-lg border border-white/25 bg-white/15"
               >
                 <img src={cat.image} alt="" className="aspect-square w-full object-cover" />
-                <p className="truncate px-2 py-1.5 text-[11px] font-semibold">{cat.label}</p>
+                <p className="truncate px-2 py-1.5 text-[11px] font-semibold">{t(`wholesale.category-${cat.slug}`, { defaultValue: cat.label })}</p>
               </Link>
             ))}
           </div>
@@ -190,8 +191,8 @@ function FlexaWholesaleCatalog() {
           <h2 className="text-[15px] font-extrabold text-[#222]">
             {t("wholesale.featuredProducts", { defaultValue: "Featured wholesale products" })}
           </h2>
-          <Link href="/wholesale/search" className="text-[12px] font-bold" style={{ color: ALIBABA.orange }}>
-            {t("common.seeAll", { defaultValue: "See all" })}
+          <Link href="/wholesale/search" className="rounded-full border border-[#005C40] px-3 py-1.5 text-sm font-bold text-[#005C40]">
+            {t("wholesale.catalogFilters")}
           </Link>
         </div>
         {loading ? (
@@ -218,8 +219,15 @@ function FlexaWholesaleCatalog() {
           />
         ) : (
           <div className="fw-product-grid">
-            {featured.map((p, i) => (
-              <AlibabaProductTile key={p.id} product={p} showLowTariff={i % 2 === 1} />
+            {featured.map((p) => (
+              <div key={p.id} className="relative flex flex-col rounded-2xl border bg-white">
+                <WholesaleProductCard product={p} compact store className="flex-1 !border-0 !shadow-none" />
+                <div className="absolute right-2 top-2"><FavoriteButton product={p} compact /></div>
+                <Link href={`/wholesale/stores/${p.sellerId}`} className="block px-2 pb-3 text-xs font-semibold text-[#005C40]">
+                  <span className="block truncate text-slate-600">{p.sellerName}</span>
+                  {t("wholesale.visitSupplier")} →
+                </Link>
+              </div>
             ))}
           </div>
         )}

@@ -1459,4 +1459,11 @@ export const EXTRA_ES: Record<string, string> = {
   services_confirmDeleteGig: "¿Eliminar este gig? Se ocultará del marketplace.",
   services_genericError: "Algo salió mal. Inténtalo de nuevo.",
   services_listingUnavailable: "Este servicio no está disponible.",
+  services_categoryRequired: "Seleccione al menos una categoría oficial.",
+  services_selectCategoryForForm: "Seleccione una categoría oficial para cargar el formulario.",
+  services_form_yearsExperience: "Años de experiencia",
+  services_form_pricingModel: "Modelo de precio",
+  services_form_opt_fixed: "Precio fijo",
+  services_form_opt_hourly: "Tarifa por hora",
+  services_form_opt_quote: "Cotización personalizada",
 };

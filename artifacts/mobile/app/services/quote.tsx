@@ -10,10 +10,12 @@ import {
   View,
 } from "react-native";
 import { ServicesShell } from "@/components/services/ServicesShell";
+import { ServicesDynamicForm } from "@/components/services/ServicesDynamicForm";
 import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { createServicesQuote } from "@/lib/servicesApi";
+import { SERVICES_PRIMARY_CATEGORIES } from "@/lib/servicesCategoriesCatalog";
 import { isHttpsImageUrl } from "@/lib/nativePhotoPicker";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
@@ -26,6 +28,7 @@ export default function ServicesQuoteScreen() {
     businessId?: string;
     serviceId?: string;
     serviceLocation?: string;
+    categorySlug?: string;
   }>();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -34,6 +37,8 @@ export default function ServicesQuoteScreen() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [categorySlug, setCategorySlug] = useState(String(params.categorySlug || ""));
+  const [requestAttributes, setRequestAttributes] = useState<Record<string, unknown>>({});
   const [idemKey] = useState(
     () => `quote-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
   );
@@ -73,6 +78,9 @@ export default function ServicesQuoteScreen() {
           serviceLocation: isRemote ? "remote" : "at_customer",
           customerAddress: isRemote ? undefined : address.trim() || undefined,
           idempotencyKey: idemKey,
+          categorySlug: categorySlug || undefined,
+          requestAttributes,
+          requireCategoryForm: Boolean(categorySlug && Object.keys(requestAttributes).length),
         },
         { token },
       );
@@ -93,6 +101,34 @@ export default function ServicesQuoteScreen() {
   return (
     <ServicesShell title={t("services_requestQuote") || "Request a quote"}>
       <View style={styles.card}>
+        <Text style={styles.label}>{t("services_category") || "Category"}</Text>
+        <View style={styles.chips}>
+          {SERVICES_PRIMARY_CATEGORIES.slice(0, 37).map((c) => {
+            const active = categorySlug === c.slug;
+            return (
+              <Pressable
+                key={c.slug}
+                onPress={() => {
+                  setCategorySlug(c.slug);
+                  setRequestAttributes({});
+                }}
+                style={[styles.chip, active && styles.chipActive]}
+              >
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                  {t(c.labelKey) || c.slug}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        {categorySlug ? (
+          <ServicesDynamicForm
+            categorySlug={categorySlug}
+            purpose="request"
+            values={requestAttributes}
+            onChange={setRequestAttributes}
+          />
+        ) : null}
         <Text style={styles.label}>{t("services_quoteTitle") || "Title (optional)"}</Text>
         <TextInput
           style={styles.titleInput}
@@ -202,6 +238,18 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   label: { fontWeight: "800", color: T.ink, fontSize: 14 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: T.white,
+  },
+  chipActive: { backgroundColor: T.accent || T.green, borderColor: T.accent || T.green },
+  chipText: { fontSize: 12, fontWeight: "700", color: T.ink },
+  chipTextActive: { color: T.white },
   titleInput: {
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,

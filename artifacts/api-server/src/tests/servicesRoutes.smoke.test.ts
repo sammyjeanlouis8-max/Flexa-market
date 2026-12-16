@@ -28,6 +28,7 @@ describe("services routes smoke", () => {
   it("exposes core marketplace endpoints", () => {
     for (const path of [
       '"/services/launch"',
+      '"/services/form-schemas"',
       '"/services/categories"',
       '"/services/businesses"',
       '"/services/availability"',

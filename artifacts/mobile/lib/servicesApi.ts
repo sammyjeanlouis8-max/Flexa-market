@@ -672,6 +672,10 @@ export async function createServicesQuote(
     serviceLocation?: string;
     customerAddress?: string;
     idempotencyKey?: string;
+    categorySlug?: string;
+    requestAttributes?: Record<string, unknown>;
+    categoryAttributes?: Record<string, unknown>;
+    requireCategoryForm?: boolean;
   },
   opts: AuthOpts,
 ) {

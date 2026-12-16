@@ -828,6 +828,10 @@ export async function createServicesQuote(body: {
   serviceLocation?: string;
   customerAddress?: string;
   idempotencyKey?: string;
+  categorySlug?: string;
+  requestAttributes?: Record<string, unknown>;
+  categoryAttributes?: Record<string, unknown>;
+  requireCategoryForm?: boolean;
 }): Promise<ServicesQuote> {
   const res = await fetch("/api/services/quotes", {
     method: "POST",

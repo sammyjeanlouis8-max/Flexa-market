@@ -4,8 +4,24 @@
  * - Delivery: at_business | at_customer | both | remote  (on-site vs remote)
  */
 
-export const SERVICES_PRICE_TYPES = ["fixed", "hourly", "quote", "starting"] as const;
+export const SERVICES_PRICE_TYPES = [
+  "fixed",
+  "hourly",
+  "quote",
+  "starting",
+  "per_project",
+  "per_unit",
+  "packages",
+] as const;
 export type ServicesPriceType = (typeof SERVICES_PRICE_TYPES)[number];
+
+/** Map dynamic-form pricingModel values onto stored offering priceType. */
+export function mapFormPricingModelToPriceType(model: string | null | undefined): ServicesPriceType {
+  const m = String(model || "fixed").toLowerCase();
+  if (m === "custom" || m === "custom_quotation") return "quote";
+  if ((SERVICES_PRICE_TYPES as readonly string[]).includes(m)) return m as ServicesPriceType;
+  return "fixed";
+}
 
 export const SERVICES_DELIVERY_MODES = [
   "at_business",
@@ -40,12 +56,18 @@ export function normalizeOfferingPricing(input: {
   let priceMinor = Math.max(0, Math.floor(Number(input.priceMinor) || 0));
   if (priceType === "quote") {
     priceMinor = 0;
-  } else if (priceType === "fixed" && priceMinor <= 0) {
-    return { ok: false, error: "Fixed-price services require a price greater than 0" };
-  } else if ((priceType === "starting" || priceType === "hourly") && priceMinor < 0) {
+  } else if (
+    (priceType === "fixed" || priceType === "per_project" || priceType === "per_unit") &&
+    priceMinor <= 0
+  ) {
+    return { ok: false, error: "Priced services require a price greater than 0" };
+  } else if (
+    (priceType === "starting" || priceType === "hourly" || priceType === "packages") &&
+    priceMinor < 0
+  ) {
     return { ok: false, error: "Invalid price" };
   }
-  return { ok: true, priceType, priceMinor };
+  return { ok: true, priceType: priceType as ServicesPriceType, priceMinor };
 }
 
 export function normalizeOfferingDelivery(
@@ -73,6 +95,9 @@ export function offeringPriceLabel(input: {
   if (t === "quote") return "On quote";
   if (t === "starting") return `From ${input.formatMoney(input.price, input.currency)}`;
   if (t === "hourly") return `${input.formatMoney(input.price, input.currency)}/hr`;
+  if (t === "per_project") return `${input.formatMoney(input.price, input.currency)} / project`;
+  if (t === "per_unit") return `${input.formatMoney(input.price, input.currency)} / unit`;
+  if (t === "packages") return `Packages from ${input.formatMoney(input.price, input.currency)}`;
   return input.formatMoney(input.price, input.currency);
 }
 

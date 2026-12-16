@@ -12,6 +12,8 @@ import {
   type ServicesBusiness,
   type ServicesOffering,
 } from "@/lib/servicesApi";
+import { ServicesDynamicForm } from "@/components/services/ServicesDynamicForm";
+import { SERVICES_PRIMARY_CATEGORIES } from "@/lib/servicesCategoriesCatalog";
 
 function readParams(): { businessId: number; serviceId: number | null } {
   if (typeof window === "undefined") return { businessId: NaN, serviceId: null };
@@ -58,6 +60,8 @@ function Body() {
   const [error, setError] = useState<string | null>(null);
   const [doneId, setDoneId] = useState<number | null>(null);
   const [idemKey] = useState(() => newIdempotencyKey());
+  const [categorySlug, setCategorySlug] = useState("");
+  const [requestAttributes, setRequestAttributes] = useState<Record<string, unknown>>({});
 
   useEffect(() => {
     if (!Number.isFinite(params.businessId)) return;
@@ -73,6 +77,8 @@ function Body() {
           if (!cancelled) {
             setService(data.service);
             if (!title) setTitle(data.service.name);
+            const slug = String((data.service as any).categorySlug || "").trim();
+            if (slug) setCategorySlug(slug);
           }
         })
         .catch(() => undefined);
@@ -113,6 +119,9 @@ function Body() {
         serviceLocation: service?.serviceLocation || "at_customer",
         customerAddress: isRemote ? undefined : address.trim() || undefined,
         idempotencyKey: idemKey,
+        categorySlug: categorySlug || undefined,
+        requestAttributes,
+        requireCategoryForm: Boolean(categorySlug && Object.keys(requestAttributes).length),
       });
       setDoneId(quote.id);
       setConfirmOpen(false);
@@ -171,6 +180,34 @@ function Body() {
       )}
 
       <div className="space-y-3 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-4">
+        <label className="block text-xs font-bold uppercase tracking-wide text-muted-foreground">
+          {t("services.category", { defaultValue: "Category" })}
+        </label>
+        <select
+          value={categorySlug}
+          onChange={(e) => {
+            setCategorySlug(e.target.value);
+            setRequestAttributes({});
+          }}
+          className="h-11 w-full rounded-xl border border-[hsl(152,20%,88%)] px-3 text-sm"
+          data-testid="services-quote-category"
+        >
+          <option value="">—</option>
+          {SERVICES_PRIMARY_CATEGORIES.map((c) => (
+            <option key={c.slug} value={c.slug}>
+              {t(c.labelKey, { defaultValue: c.slug })}
+            </option>
+          ))}
+        </select>
+        {categorySlug ? (
+          <ServicesDynamicForm
+            categorySlug={categorySlug}
+            purpose="request"
+            values={requestAttributes}
+            onChange={setRequestAttributes}
+          />
+        ) : null}
+
         <label className="block text-xs font-bold uppercase tracking-wide text-muted-foreground">
           {t("services.quoteTitle", { defaultValue: "Title (optional)" })}
         </label>

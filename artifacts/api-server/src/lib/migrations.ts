@@ -7764,6 +7764,32 @@ ALTER TABLE music_tracks
     logger.warn({ err: err?.message }, "Migration: wholesale product social failed (non-fatal)");
   }
 
+  // Flexa Services — category-specific dynamic form attributes (additive, backward-compatible).
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE services_businesses
+        ADD COLUMN IF NOT EXISTS category_attributes JSONB NOT NULL DEFAULT '{}'::jsonb,
+        ADD COLUMN IF NOT EXISTS form_schema_version TEXT NOT NULL DEFAULT '1.0';
+
+      ALTER TABLE services_offerings
+        ADD COLUMN IF NOT EXISTS category_slug TEXT,
+        ADD COLUMN IF NOT EXISTS category_attributes JSONB NOT NULL DEFAULT '{}'::jsonb,
+        ADD COLUMN IF NOT EXISTS form_schema_version TEXT NOT NULL DEFAULT '1.0';
+      CREATE INDEX IF NOT EXISTS services_offerings_category_slug_idx
+        ON services_offerings(category_slug);
+
+      ALTER TABLE services_quotes
+        ADD COLUMN IF NOT EXISTS category_slug TEXT,
+        ADD COLUMN IF NOT EXISTS request_attributes JSONB NOT NULL DEFAULT '{}'::jsonb,
+        ADD COLUMN IF NOT EXISTS form_schema_version TEXT NOT NULL DEFAULT '1.0';
+    `));
+    applied += 1;
+    logger.info("Migration: services category form attributes");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: services category form attributes failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

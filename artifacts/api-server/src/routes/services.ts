@@ -67,12 +67,24 @@ import {
   servicesCategoryBySlug,
   isDigitalServicesCategory,
 } from "../lib/servicesCategoriesCatalog";
-import { fromMinorUnits } from "../lib/servicesMoney";
+import {
+  getServicesFormSchema,
+  isOfficialServicesCategorySlug,
+  validateCategoryFormPayload,
+  SERVICES_FORM_SCHEMA_VERSION,
+  SERVICES_FORM_ALL_SLUGS,
+} from "../lib/servicesFormSchemas";
+import {
+  fromMinorUnits,
+  allowedCurrenciesForCountry,
+  validateSellerCurrency,
+} from "../lib/servicesMoney";
 import {
   normalizeOfferingDelivery,
   normalizeOfferingPricing,
   offeringPriceLabel,
   primaryCtaForPriceType,
+  mapFormPricingModelToPriceType,
 } from "../lib/servicesOfferingCta";
 import { createServicesPaymentIntent } from "../lib/servicesStripe";
 import {
@@ -409,6 +421,8 @@ function shapeOwnerBusiness(row: typeof servicesBusinessesTable.$inferSelect) {
     licenseExpiresAt: row.licenseExpiresAt?.toISOString() ?? null,
     adminNotes: row.adminNotes,
     onboardingStep: row.onboardingStep,
+    categoryAttributes: (row as any).categoryAttributes ?? {},
+    formSchemaVersion: (row as any).formSchemaVersion ?? SERVICES_FORM_SCHEMA_VERSION,
     termsAcceptedAt: row.termsAcceptedAt?.toISOString() ?? null,
     identityRejectionReason: row.identityRejectionReason,
     suspensionReason: row.suspensionReason,
@@ -426,6 +440,25 @@ function formatOfferingMoney(amount: number, currency: string): string {
   } catch {
     return `${amount.toFixed(2)} ${currency}`;
   }
+}
+
+
+function resolveOfficialCategorySlug(raw: unknown): string | null {
+  const slug = String(raw || "").trim();
+  if (!slug) return null;
+  return isOfficialServicesCategorySlug(slug) ? slug : null;
+}
+
+function validateOfficialCategorySlugs(slugs: string[]): { ok: true; slugs: string[] } | { ok: false; error: string; unknown: string[] } {
+  const cleaned = [...new Set(slugs.map((s) => String(s || "").trim()).filter(Boolean))].slice(0, 12);
+  if (!cleaned.length) {
+    return { ok: false, error: "At least one official category is required", unknown: [] };
+  }
+  const unknown = cleaned.filter((s) => !isOfficialServicesCategorySlug(s));
+  if (unknown.length) {
+    return { ok: false, error: "Unknown or unofficial category names are not allowed", unknown };
+  }
+  return { ok: true, slugs: cleaned };
 }
 
 function shapePublicOffering(row: typeof servicesOfferingsTable.$inferSelect) {
@@ -465,6 +498,9 @@ function shapePublicOffering(row: typeof servicesOfferingsTable.$inferSelect) {
     cancellationPolicy: row.cancellationPolicy,
     status: row.status,
     sortOrder: row.sortOrder,
+    categorySlug: (row as any).categorySlug ?? null,
+    categoryAttributes: (row as any).categoryAttributes ?? {},
+    formSchemaVersion: (row as any).formSchemaVersion ?? SERVICES_FORM_SCHEMA_VERSION,
     ...moduleReviewApiFields({
       reviewStatus: row.reviewStatus,
       status: row.status,
@@ -815,6 +851,45 @@ router.get("/services/launch", async (_req, res) => {
         "Authorized launch promotion: eligible providers may publish during the free trial without subscription fees.",
       storeBillingRequiredForDigitalIap: true,
     },
+  });
+});
+
+router.get("/services/form-schemas", requireServicesAccess, async (req, res): Promise<void> => {
+  const purpose = String(req.query.purpose || "").trim() as "provider" | "publish" | "request";
+  const slug = String(req.query.categorySlug || req.query.slug || "").trim();
+  if (purpose && !["provider", "publish", "request"].includes(purpose)) {
+    res.status(400).json({ error: "purpose must be provider|publish|request" });
+    return;
+  }
+  if (slug) {
+    if (!isOfficialServicesCategorySlug(slug)) {
+      res.status(400).json({ error: "Unknown category", code: "UNKNOWN_CATEGORY" });
+      return;
+    }
+    if (!purpose) {
+      res.json({
+        version: SERVICES_FORM_SCHEMA_VERSION,
+        categorySlug: slug,
+        schemas: {
+          provider: getServicesFormSchema(slug, "provider"),
+          publish: getServicesFormSchema(slug, "publish"),
+          request: getServicesFormSchema(slug, "request"),
+        },
+      });
+      return;
+    }
+    const schema = getServicesFormSchema(slug, purpose);
+    if (!schema) {
+      res.status(404).json({ error: "Schema not found" });
+      return;
+    }
+    res.json({ version: SERVICES_FORM_SCHEMA_VERSION, schema });
+    return;
+  }
+  res.json({
+    version: SERVICES_FORM_SCHEMA_VERSION,
+    categorySlugs: [...SERVICES_FORM_ALL_SLUGS],
+    purposes: ["provider", "publish", "request"],
   });
 });
 
@@ -1680,6 +1755,45 @@ router.post("/services/businesses", requireServicesAuthAccess, requireNotRestric
     });
     return;
   }
+  const categorySlugCheck = Array.isArray(body.categorySlugs)
+    ? validateOfficialCategorySlugs(body.categorySlugs.map(String))
+    : { ok: false as const, error: "At least one official category is required", unknown: [] as string[] };
+  if (!categorySlugCheck.ok) {
+    res.status(400).json({
+      error: categorySlugCheck.error,
+      code: "INVALID_CATEGORY",
+      unknown: "unknown" in categorySlugCheck ? categorySlugCheck.unknown : [],
+    });
+    return;
+  }
+  // Reject free-text / invented category names — only official catalog slugs.
+  const primaryProviderSlug = categorySlugCheck.slugs[0];
+  const providerAttrsRaw =
+    (body.categoryAttributes && typeof body.categoryAttributes === "object" && !Array.isArray(body.categoryAttributes))
+      ? body.categoryAttributes as Record<string, unknown>
+      : (body.providerAttributes && typeof body.providerAttributes === "object" && !Array.isArray(body.providerAttributes))
+        ? body.providerAttributes as Record<string, unknown>
+        : {};
+  let providerCategoryAttributes: Record<string, unknown> = {};
+  let providerFormSchemaVersion = SERVICES_FORM_SCHEMA_VERSION;
+  if (Object.keys(providerAttrsRaw).length > 0 || body.requireCategoryForm === true) {
+    const validated = validateCategoryFormPayload({
+      categorySlug: primaryProviderSlug,
+      purpose: "provider",
+      attributes: providerAttrsRaw,
+      allowedCurrencies: allowedCurrenciesForCountry(country),
+    });
+    if (!validated.ok) {
+      res.status(400).json({
+        error: "Invalid provider category form",
+        code: "CATEGORY_FORM_INVALID",
+        details: validated.errors,
+      });
+      return;
+    }
+    providerCategoryAttributes = validated.attributes;
+    providerFormSchemaVersion = validated.schemaVersion;
+  }
   const phone = body.phone != null ? String(body.phone).trim().slice(0, 40) : "";
   if (phone && !isValidBusinessPhone(phone)) {
     res.status(400).json({ error: "Invalid business phone number" }); return;
@@ -1758,6 +1872,8 @@ router.post("/services/businesses", requireServicesAuthAccess, requireNotRestric
     status: "draft",
     onboardingStep: Number(body.onboardingStep) || 1,
     termsAcceptedAt: body.termsAccepted === true ? new Date() : null,
+    categoryAttributes: providerCategoryAttributes,
+    formSchemaVersion: providerFormSchemaVersion,
   }).returning();
 
   const defaultHours = Array.from({ length: 7 }, (_, weekday) => ({
@@ -1800,11 +1916,15 @@ router.post("/services/businesses", requireServicesAuthAccess, requireNotRestric
     : [];
   if (!categoryIds.length && Array.isArray(body.categorySlugs)) {
     await ensureDefaultCategories();
-    const slugs = body.categorySlugs.map(String).filter(Boolean).slice(0, 12);
+    const slugs = categorySlugCheck.ok ? categorySlugCheck.slugs : [];
     if (slugs.length) {
       const rows = await db.select({ id: servicesCategoriesTable.id, slug: servicesCategoriesTable.slug })
         .from(servicesCategoriesTable)
         .where(inArray(servicesCategoriesTable.slug, slugs));
+      if (rows.length !== slugs.length) {
+        res.status(400).json({ error: "One or more categories could not be resolved", code: "CATEGORY_RESOLVE_FAILED" });
+        return;
+      }
       categoryIds = rows.map((r) => r.id);
     }
   }
@@ -2075,9 +2195,48 @@ router.post("/services/my-businesses/:id/offerings", requireServicesAuthAccess, 
   if (!business) { res.status(404).json({ error: "Not found" }); return; }
   const body = req.body ?? {};
   const name = String(body.name || "").trim().slice(0, 160);
+  const offeringCategorySlug = resolveOfficialCategorySlug(body.categorySlug)
+    || resolveOfficialCategorySlug(body.primaryCategorySlug);
+  if (body.categorySlug != null && body.categorySlug !== "" && !offeringCategorySlug) {
+    res.status(400).json({ error: "Unknown category", code: "UNKNOWN_CATEGORY" }); return;
+  }
+  let offeringAttributes: Record<string, unknown> = {};
+  let offeringSchemaVersion = SERVICES_FORM_SCHEMA_VERSION;
+  const attrsRaw = (body.categoryAttributes && typeof body.categoryAttributes === "object" && !Array.isArray(body.categoryAttributes))
+    ? body.categoryAttributes as Record<string, unknown>
+    : {};
+  if (offeringCategorySlug && (Object.keys(attrsRaw).length > 0 || body.requireCategoryForm === true)) {
+    const allowed = allowedCurrenciesForCountry(business.country);
+    const validated = validateCategoryFormPayload({
+      categorySlug: offeringCategorySlug,
+      purpose: "publish",
+      attributes: attrsRaw,
+      allowedCurrencies: allowed,
+    });
+    if (!validated.ok) {
+      res.status(400).json({ error: "Invalid service category form", code: "CATEGORY_FORM_INVALID", details: validated.errors });
+      return;
+    }
+    offeringAttributes = validated.attributes;
+    offeringSchemaVersion = validated.schemaVersion;
+  }
+  const mappedPriceType = body.pricingModel
+    ? mapFormPricingModelToPriceType(String(body.pricingModel))
+    : String(body.priceType || (offeringAttributes.pricingModel as string) || "fixed");
+  let currencyCode = String(body.currency || offeringAttributes.currency || business.currency || "USD").toUpperCase().slice(0, 3);
+  try {
+    currencyCode = validateSellerCurrency(currencyCode, business.country, { fallbackToLocal: false });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || "Invalid currency", code: err?.code || "INVALID_CURRENCY" }); return;
+  }
+  const priceMinorFromAttrs = offeringAttributes.priceMinor != null
+    ? Number(offeringAttributes.priceMinor)
+    : offeringAttributes.packageBasicMinor != null
+      ? Number(offeringAttributes.packageBasicMinor)
+      : body.priceMinor != null ? Number(body.priceMinor) : 0;
   const pricing = normalizeOfferingPricing({
-    priceType: String(body.priceType || "fixed"),
-    priceMinor: body.priceMinor != null ? Number(body.priceMinor) : 0,
+    priceType: mappedPriceType,
+    priceMinor: priceMinorFromAttrs,
   });
   if (!pricing.ok) {
     res.status(400).json({ error: pricing.error }); return;
@@ -2097,15 +2256,24 @@ router.post("/services/my-businesses/:id/offerings", requireServicesAuthAccess, 
     res.status(400).json({ error: "A valid service image is required before publishing" });
     return;
   }
+  let resolvedCategoryId = body.categoryId != null ? Number(body.categoryId) : null;
+  if ((!resolvedCategoryId || !Number.isFinite(resolvedCategoryId)) && offeringCategorySlug) {
+    await ensureDefaultCategories();
+    const [catRow] = await db.select({ id: servicesCategoriesTable.id })
+      .from(servicesCategoriesTable)
+      .where(eq(servicesCategoriesTable.slug, offeringCategorySlug))
+      .limit(1);
+    resolvedCategoryId = catRow?.id ?? null;
+  }
   const [created] = await db.insert(servicesOfferingsTable).values({
     businessId: id,
-    categoryId: body.categoryId != null ? Number(body.categoryId) : null,
-    name,
-    description: String(body.description || "").slice(0, 4000),
+    categoryId: resolvedCategoryId != null && Number.isFinite(resolvedCategoryId) ? resolvedCategoryId : null,
+    name: String(offeringAttributes.title || name).slice(0, 160),
+    description: String(body.description || offeringAttributes.description || "").slice(0, 4000),
     imageUrl: imageUrl || null,
     priceType,
     priceMinor,
-    currency: String(body.currency || business.currency || "USD").toUpperCase().slice(0, 3),
+    currency: currencyCode,
     durationMinutes: Math.max(5, Math.floor(Number(body.durationMinutes) || 60)),
     prepMinutes: Math.max(0, Math.floor(Number(body.prepMinutes) || 0)),
     cleanupMinutes: Math.max(0, Math.floor(Number(body.cleanupMinutes) || 0)),
@@ -2118,6 +2286,9 @@ router.post("/services/my-businesses/:id/offerings", requireServicesAuthAccess, 
     cancellationPolicy: String(body.cancellationPolicy || ""),
     status,
     sortOrder: Math.floor(Number(body.sortOrder) || 0),
+    categorySlug: offeringCategorySlug,
+    categoryAttributes: offeringAttributes,
+    formSchemaVersion: offeringSchemaVersion,
     ...(status === "active" ? moduleItemReviewClockFields() : {}),
   }).returning();
 
@@ -4418,6 +4589,9 @@ function shapeQuote(row: typeof servicesQuotesTable.$inferSelect) {
     acceptedAt: row.acceptedAt?.toISOString() ?? null,
     rejectedAt: row.rejectedAt?.toISOString() ?? null,
     rejectionReason: row.rejectionReason,
+    categorySlug: (row as any).categorySlug ?? null,
+    requestAttributes: (row as any).requestAttributes ?? {},
+    formSchemaVersion: (row as any).formSchemaVersion ?? SERVICES_FORM_SCHEMA_VERSION,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -4485,6 +4659,39 @@ router.post("/services/quotes", requireServicesAuthAccess, requireNotRestricted,
     }
   }
 
+  const requestCategorySlug = resolveOfficialCategorySlug(body.categorySlug)
+    || resolveOfficialCategorySlug(body.primaryCategorySlug);
+  if (body.categorySlug != null && body.categorySlug !== "" && !requestCategorySlug) {
+    res.status(400).json({ error: "Unknown category", code: "UNKNOWN_CATEGORY" }); return;
+  }
+  const requestAttrsRaw = (body.requestAttributes && typeof body.requestAttributes === "object" && !Array.isArray(body.requestAttributes))
+    ? body.requestAttributes as Record<string, unknown>
+    : (body.categoryAttributes && typeof body.categoryAttributes === "object" && !Array.isArray(body.categoryAttributes))
+      ? body.categoryAttributes as Record<string, unknown>
+      : {};
+  let requestAttributes: Record<string, unknown> = {};
+  let requestSchemaVersion = SERVICES_FORM_SCHEMA_VERSION;
+  if (requestCategorySlug && (Object.keys(requestAttrsRaw).length > 0 || body.requireCategoryForm === true)) {
+    const validated = validateCategoryFormPayload({
+      categorySlug: requestCategorySlug,
+      purpose: "request",
+      attributes: requestAttrsRaw,
+      allowedCurrencies: allowedCurrenciesForCountry(biz.country),
+    });
+    if (!validated.ok) {
+      res.status(400).json({ error: "Invalid request category form", code: "CATEGORY_FORM_INVALID", details: validated.errors });
+      return;
+    }
+    requestAttributes = validated.attributes;
+    requestSchemaVersion = validated.schemaVersion;
+  }
+  let quoteCurrency = String(body.currency || requestAttributes.budgetCurrency || biz.currency || "USD").toUpperCase().slice(0, 3);
+  try {
+    quoteCurrency = validateSellerCurrency(quoteCurrency, biz.country, { fallbackToLocal: false });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || "Invalid currency", code: err?.code || "INVALID_CURRENCY" }); return;
+  }
+
   const [created] = await db.insert(servicesQuotesTable).values({
     businessId,
     customerId: req.userId!,
@@ -4498,9 +4705,12 @@ router.post("/services/quotes", requireServicesAuthAccess, requireNotRestricted,
     customerAddress: body.customerAddress ? String(body.customerAddress).slice(0, 500) : null,
     customerLatitude: body.customerLatitude != null ? Number(body.customerLatitude) : null,
     customerLongitude: body.customerLongitude != null ? Number(body.customerLongitude) : null,
-    currency: String(body.currency || biz.currency || "USD").toUpperCase().slice(0, 3),
+    currency: quoteCurrency,
     priceType: String(body.priceType || offeringPriceType || "quote"),
     idempotencyKey,
+    categorySlug: requestCategorySlug,
+    requestAttributes,
+    formSchemaVersion: requestSchemaVersion,
   }).returning();
 
   await notify(biz.ownerId, {

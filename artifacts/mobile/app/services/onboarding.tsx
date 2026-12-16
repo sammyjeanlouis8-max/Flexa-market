@@ -19,6 +19,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ServicesShell } from "@/components/services/ServicesShell";
+import { ServicesDynamicForm } from "@/components/services/ServicesDynamicForm";
 import { NativePhotoField } from "@/components/media/NativePhotoField";
 import {
   ensureFocusedInputVisible,
@@ -59,6 +60,7 @@ type Draft = {
   logoUrls: string[];
   categorySlugs: string[];
   categoryQuery: string;
+  providerAttributes: Record<string, unknown>;
   country: string;
   region: string;
   city: string;
@@ -79,6 +81,7 @@ function emptyDraft(country = "Haiti"): Draft {
     logoUrls: [],
     categorySlugs: [],
     categoryQuery: "",
+    providerAttributes: {},
     country,
     region: "",
     city: "",
@@ -291,7 +294,11 @@ export default function ServicesOnboardingScreen() {
       const next = has
         ? prev.categorySlugs.filter((s) => s !== slug)
         : [...prev.categorySlugs, slug].slice(0, 16);
-      return { ...prev, categorySlugs: next };
+      return {
+        ...prev,
+        categorySlugs: next,
+        providerAttributes: next[0] === prev.categorySlugs[0] ? prev.providerAttributes : {},
+      };
     });
     setError(null);
   }
@@ -365,6 +372,8 @@ export default function ServicesOnboardingScreen() {
           longitude: isDigitalOnly ? undefined : draft.longitude ?? undefined,
           logoUrl: draft.logoUrls[0] || undefined,
           categorySlugs: draft.categorySlugs,
+          categoryAttributes: draft.providerAttributes,
+          requireCategoryForm: Object.keys(draft.providerAttributes).length > 0,
           homeServiceAvailable: isDigitalOnly ? false : offersMobile,
           serviceLocationMode: isDigitalOnly ? "remote" : locationMode,
           serviceDomain,
@@ -565,6 +574,14 @@ export default function ServicesOnboardingScreen() {
                   );
                 })}
               </View>
+              {draft.categorySlugs[0] ? (
+                <ServicesDynamicForm
+                  categorySlug={draft.categorySlugs[0]}
+                  purpose="provider"
+                  values={draft.providerAttributes}
+                  onChange={(providerAttributes) => patch({ providerAttributes })}
+                />
+              ) : null}
             </View>
           ) : null}
 

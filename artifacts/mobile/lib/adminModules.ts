@@ -310,11 +310,22 @@ export const COMMAND_MODULES: AdminModuleDef[] = [
 export const MORE_MODULES: AdminModuleDef[] = [
   ...COMMAND_MODULES,
   {
+    slug: "signalements",
+    title: "Signalements",
+    desc: "Annonces · Vidéos · Avis",
+    href: "/admin/signalements",
+    icon: "flag",
+    color: "#D97706",
+    perm: "reports",
+    minRole: "moderator",
+    hideFromSupport: true,
+  },
+  {
     slug: "moderation",
     title: "Moderation",
     desc: "Reports & review queue",
     href: "/admin/moderation",
-    icon: "flag",
+    icon: "shield",
     color: "#DC2626",
     perm: "moderation",
     minRole: "moderator",

@@ -718,7 +718,9 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
       FROM digital_service_listings l
       LEFT JOIN users u ON u.id = l.seller_id
       WHERE
-        ${mine ? sql`l.seller_id = ${req.userId!}` : sql`l.status = 'published'`}
+        ${mine
+          ? sql`l.seller_id = ${req.userId!} AND COALESCE(l.status, '') <> 'deleted'`
+          : sql`l.status = 'published'`}
         ${pat ? sql`AND (l.title ILIKE ${pat} OR COALESCE(l.description, '') ILIKE ${pat} OR COALESCE(l.category, '') ILIKE ${pat})` : sql``}
         ${catPat ? sql`AND COALESCE(l.category, '') ILIKE ${catPat}` : sql``}
         ${Number.isFinite(sellerId) && sellerId > 0 ? sql`AND l.seller_id = ${sellerId}` : sql``}
@@ -801,6 +803,7 @@ router.get("/services/digital/listings/:id", optionalAuth, async (req, res): Pro
       FROM digital_service_listings l
       LEFT JOIN users u ON u.id = l.seller_id
       WHERE l.id = ${id}
+        AND COALESCE(l.status, '') <> 'deleted'
         AND (l.status = 'published' OR l.seller_id = ${req.userId ?? 0})
       LIMIT 1
     `));
@@ -971,7 +974,7 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
   const country = countryProvided ? clampText(req.body.country, 80) || null : null;
   const language = req.body?.language != null ? clampText(req.body.language, 8) : null;
   const status = req.body?.status != null ? clampText(req.body.status, 32) : null;
-  if (status && !["draft", "published", "paused"].includes(status)) {
+  if (status && !["draft", "published", "paused", "deleted"].includes(status)) {
     res.status(400).json({ error: "Invalid status" });
     return;
   }

@@ -1440,4 +1440,7 @@ export const EXTRA_FR: Record<string, string> = {
   services_clearFilters: "Effacer les filtres",
   services_noLocalBusinesses: "Aucun pro local près de vous pour le moment.",
   services_authRequired: "Connectez-vous pour continuer.",
+  services_confirmDeleteGig: "Supprimer ce gig ? Il disparaîtra du marketplace.",
+  services_genericError: "Une erreur est survenue. Réessayez.",
+  services_listingUnavailable: "Ce service n’est pas disponible.",
 };

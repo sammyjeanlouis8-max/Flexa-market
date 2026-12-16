@@ -438,6 +438,11 @@ export async function updateDigitalListing(
   return parseJson(res, "Could not update listing");
 }
 
+/** Soft-delete a gig (owner only). Hidden from public browse afterward. */
+export async function deleteDigitalListing(id: number, opts: AuthOpts): Promise<void> {
+  await updateDigitalListing(id, { status: "deleted" }, opts);
+}
+
 export async function putDigitalPackages(
   listingId: number,
   packages: Array<Record<string, unknown>>,

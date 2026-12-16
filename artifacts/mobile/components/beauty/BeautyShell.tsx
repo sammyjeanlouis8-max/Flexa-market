@@ -8,11 +8,11 @@ import { beautyTheme as T } from "@/lib/beautyTheme";
 
 /** Five mobile destinations — Accueil · Explorer · Rendez-vous · Messages · Profil */
 const TABS = [
-  { key: "hub", labelKey: "beauty_tabHome", href: "/beauty", icon: "home" as const },
-  { key: "explore", labelKey: "beauty_tabDiscover", href: "/beauty/discover", icon: "search" as const },
-  { key: "appointments", labelKey: "beauty_tabAppointments", href: "/beauty/my-appointments", icon: "calendar" as const },
-  { key: "messages", labelKey: "beauty_tabMessages", href: "/messages", icon: "message-circle" as const },
-  { key: "profile", labelKey: "beauty_tabCenter", href: "/beauty/center", icon: "user" as const },
+  { key: "hub", labelKey: "beauty_tabHome", fallback: "Home", href: "/beauty", icon: "home" as const },
+  { key: "explore", labelKey: "beauty_tabDiscover", fallback: "Discover", href: "/beauty/discover", icon: "search" as const },
+  { key: "appointments", labelKey: "beauty_tabAppointments", fallback: "Appointments", href: "/beauty/my-appointments", icon: "calendar" as const },
+  { key: "messages", labelKey: "beauty_tabMessages", fallback: "Messages", href: "/messages", icon: "message-circle" as const },
+  { key: "profile", labelKey: "beauty_tabCenter", fallback: "Center", href: "/beauty/center", icon: "user" as const },
 ];
 
 export function BeautyShell({
@@ -33,6 +33,10 @@ export function BeautyShell({
   const router = useRouter();
   const pathname = usePathname();
   const { t } = useLanguage();
+  const tx = (key: string, fallback: string) => {
+    const value = t(key);
+    return !value || value === key ? fallback : value;
+  };
   const atHome = pathname === "/beauty" || pathname === "/beauty/";
   const bottomPad = Math.max(insets.bottom, 8);
 
@@ -114,7 +118,7 @@ export function BeautyShell({
                 color={active ? T.primary : T.text}
               />
               <Text style={[styles.bottomLabel, active && styles.bottomLabelActive]} numberOfLines={1}>
-                {t(tab.labelKey) || tab.key}
+                {tx(tab.labelKey, tab.fallback)}
               </Text>
             </Pressable>
           );

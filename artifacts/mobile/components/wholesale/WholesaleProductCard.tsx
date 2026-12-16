@@ -71,7 +71,8 @@ export function WholesaleProductCard({
   const verified =
     product.warehouse?.verificationStatus === "verified"
     || Boolean((product as { sellerVerified?: boolean }).sellerVerified);
-  const isOwn = user?.id === product.sellerId || isStoreOwner;
+  const isOwn =
+    (user?.id != null && Number(user.id) === Number(product.sellerId)) || !!isStoreOwner;
 
   const moq = Number(product.minOrderQty);
   const moqUnit = wholesaleUnitLabel(product.wholesaleUnitType, t, product.minOrderQty) || product.wholesaleUnitType;
@@ -132,8 +133,8 @@ export function WholesaleProductCard({
       router.push("/login" as any);
       return;
     }
-    if (user?.id === product.sellerId) {
-      Alert.alert("That's your listing", "Open Seller Center to edit this product.");
+    if (user?.id != null && Number(user.id) === Number(product.sellerId)) {
+      goEdit();
       return;
     }
     setBusy(true);

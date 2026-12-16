@@ -121,6 +121,8 @@ export default function WholesaleProductScreen() {
     product?.stockQuantity != null
     && Number.isFinite(product.stockQuantity)
     && qty + inc > product.stockQuantity;
+  const isOwner =
+    product != null && user?.id != null && Number(user.id) === Number(product.sellerId);
   const showItemsPer = itemsPer > 1;
   const showStock =
     product?.stockVisible !== false
@@ -145,7 +147,7 @@ export default function WholesaleProductScreen() {
   };
 
   const onReportSeller = () => {
-    if (!product || user?.id === product.sellerId) return;
+    if (!product || Number(user?.id) === Number(product.sellerId)) return;
     if (!requireAuth()) return;
     Alert.alert("Report supplier", "Report this wholesale supplier to Flexa moderation?", [
       { text: "Cancel", style: "cancel" },
@@ -178,7 +180,7 @@ export default function WholesaleProductScreen() {
   };
 
   const onBlockSeller = () => {
-    if (!product || user?.id === product.sellerId) return;
+    if (!product || Number(user?.id) === Number(product.sellerId)) return;
     if (!requireAuth()) return;
     Alert.alert("Block supplier", "You will no longer see this supplier’s products or messages. Continue?", [
       { text: "Cancel", style: "cancel" },
@@ -197,8 +199,8 @@ export default function WholesaleProductScreen() {
 
   const onChat = async () => {
     if (!token || !product) return;
-    if (user?.id === product.sellerId) {
-      Alert.alert("That's your listing", "Open Seller to edit this product.");
+    if (Number(user?.id) === Number(product.sellerId)) {
+      router.push(`/wholesale/seller/products/${product.id}/edit` as any);
       return;
     }
     setChatting(true);
@@ -222,8 +224,8 @@ export default function WholesaleProductScreen() {
 
   const onRequestQuote = async () => {
     if (!token || !product) return;
-    if (user?.id === product.sellerId) {
-      Alert.alert("That's your listing", "Open Seller to edit this product.");
+    if (Number(user?.id) === Number(product.sellerId)) {
+      router.push(`/wholesale/seller/products/${product.id}/edit` as any);
       return;
     }
     setQuoting(true);
@@ -567,11 +569,15 @@ export default function WholesaleProductScreen() {
                 {inc > 1 ? ` · +${inc}` : ""}
               </Text>
               <Text style={styles.total} testID="wholesale-quote-total">
-                Estimated quote: {formatMoney(total, product.currency)}
+                {isOwner
+                  ? `${t("wholesale_previewQuote") || "Preview quote"}: ${formatMoney(total, product.currency)}`
+                  : `Estimated quote: ${formatMoney(total, product.currency)}`}
               </Text>
               <Text style={styles.hint}>
-                Chat with seller · No online checkout. Request a formal quotation or message the supplier.
-                Native apps use Stripe card only after acceptance — no Wallet or FM Card.
+                {isOwner
+                  ? (t("wholesale_ownerPdpHint")
+                    || "This is your listing. Edit packaging, price, or stock — buyers request quotes in chat.")
+                  : "Chat with seller · No online checkout. Request a formal quotation or message the supplier. Native apps use Stripe card only after acceptance — no Wallet or FM Card."}
               </Text>
 
               {product.tiers?.length ? (
@@ -627,7 +633,7 @@ export default function WholesaleProductScreen() {
                 </View>
               ) : null}
 
-              {showQuoteForm ? (
+              {showQuoteForm && !isOwner ? (
                 <View style={styles.quoteForm} testID="wholesale-quote-form">
                   <Text style={styles.quoteFormTitle}>
                     {t("wholesale_quoteRequestTitle") || "Quote request"}
@@ -709,69 +715,125 @@ export default function WholesaleProductScreen() {
                 </View>
               ) : null}
 
-              <Pressable
-                style={styles.cta}
-                onPress={() => setShowQuoteForm((v) => !v)}
-                testID="wholesale-request-quote"
-              >
-                <Text style={styles.ctaText}>
-                  {showQuoteForm
-                    ? (t("wholesale_hideQuoteForm") || "Hide quote form")
-                    : (t("wholesale_requestQuote") || "Request Quote")}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                style={[styles.messageCta, chatting && { opacity: 0.7 }]}
-                onPress={() => void onChat()}
-                disabled={chatting}
-                testID="wholesale-chat-seller"
-              >
-                {chatting ? (
-                  <ActivityIndicator color={C.white} />
-                ) : (
-                  <>
-                    <Feather name="message-circle" size={18} color={C.white} />
-                    <Text style={styles.messageCtaText}>
-                      {t("wholesale_messageSupplier") || "Message Supplier"}
+              {isOwner ? (
+                <>
+                  <Pressable
+                    style={styles.cta}
+                    onPress={() =>
+                      router.push(`/wholesale/seller/products/${product.id}/edit` as any)
+                    }
+                    testID="wholesale-pdp-edit"
+                  >
+                    <Text style={styles.ctaText}>
+                      {t("wholesale_editProduct") || t("common_edit") || "Edit listing"}
                     </Text>
-                  </>
-                )}
-              </Pressable>
-
-              <View style={styles.secondaryRow}>
-                <Pressable testID="auto-id-13f05f9a" style={styles.secondaryBtn} onPress={() => void onCompare()}>
-                  <Text style={styles.secondaryText}>{t("wholesale_compare") || "Compare"}</Text>
-                </Pressable>
-                <Pressable
-                  testID="auto-id-584ef838"
-                  style={styles.secondaryBtn}
-                  onPress={() => router.push(`/wholesale/stores/${product.sellerId}`)}
-                >
-                  <Text style={styles.secondaryText}>
-                    {t("wholesale_store") || "Wholesale store"}
-                  </Text>
-                </Pressable>
-              </View>
-
-              {user?.id !== product.sellerId ? (
-                <View style={styles.secondaryRow}>
-                  <Pressable
-                    testID="wholesale-report-seller"
-                    style={styles.secondaryBtn}
-                    onPress={onReportSeller}
-                  >
-                    <Text style={styles.secondaryText}>{t("wholesale_report") || "Report"}</Text>
                   </Pressable>
                   <Pressable
-                    testID="wholesale-block-seller"
-                    style={styles.secondaryBtn}
-                    onPress={onBlockSeller}
+                    style={styles.messageCta}
+                    onPress={() => router.push(`/wholesale/stores/${product.sellerId}` as any)}
+                    testID="wholesale-pdp-my-store"
                   >
-                    <Text style={styles.secondaryText}>{t("wholesale_block") || "Block"}</Text>
+                    <Feather name="home" size={18} color={C.white} />
+                    <Text style={styles.messageCtaText}>
+                      {t("wholesale_myStore") || "My store"}
+                    </Text>
                   </Pressable>
-                </View>
-              ) : null}
+                  <View style={styles.secondaryRow}>
+                    <Pressable
+                      testID="wholesale-pdp-seller-center"
+                      style={styles.secondaryBtn}
+                      onPress={() => router.push("/wholesale/seller" as any)}
+                    >
+                      <Text style={styles.secondaryText}>
+                        {t("wholesale_sellerCenter") || "Seller Center"}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      testID="wholesale-pdp-inventory"
+                      style={styles.secondaryBtn}
+                      onPress={() => router.push("/wholesale/seller/inventory" as any)}
+                    >
+                      <Text style={styles.secondaryText}>
+                        {t("wholesale_inventory") || "Inventory"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Pressable
+                    style={styles.cta}
+                    onPress={() => setShowQuoteForm((v) => !v)}
+                    testID="wholesale-request-quote"
+                  >
+                    <Text style={styles.ctaText}>
+                      {showQuoteForm
+                        ? (t("wholesale_hideQuoteForm") || "Hide quote form")
+                        : (t("wholesale_requestQuote") || "Request Quote")}
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    style={[styles.messageCta, chatting && { opacity: 0.7 }]}
+                    onPress={() => void onChat()}
+                    disabled={chatting}
+                    testID="wholesale-chat-seller"
+                  >
+                    {chatting ? (
+                      <ActivityIndicator color={C.white} />
+                    ) : (
+                      <>
+                        <Feather name="message-circle" size={18} color={C.white} />
+                        <Text style={styles.messageCtaText}>
+                          {t("wholesale_messageSupplier") || "Message Supplier"}
+                        </Text>
+                      </>
+                    )}
+                  </Pressable>
+
+                  <View style={styles.secondaryRow}>
+                    <Pressable
+                      testID="auto-id-13f05f9a"
+                      style={styles.secondaryBtn}
+                      onPress={() => void onCompare()}
+                    >
+                      <Text style={styles.secondaryText}>
+                        {t("wholesale_compare") || "Compare"}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      testID="auto-id-584ef838"
+                      style={styles.secondaryBtn}
+                      onPress={() => router.push(`/wholesale/stores/${product.sellerId}`)}
+                    >
+                      <Text style={styles.secondaryText}>
+                        {t("wholesale_store") || "Wholesale store"}
+                      </Text>
+                    </Pressable>
+                  </View>
+
+                  <View style={styles.secondaryRow}>
+                    <Pressable
+                      testID="wholesale-report-seller"
+                      style={styles.secondaryBtn}
+                      onPress={onReportSeller}
+                    >
+                      <Text style={styles.secondaryText}>
+                        {t("wholesale_report") || "Report"}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      testID="wholesale-block-seller"
+                      style={styles.secondaryBtn}
+                      onPress={onBlockSeller}
+                    >
+                      <Text style={styles.secondaryText}>
+                        {t("wholesale_block") || "Block"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </>
+              )}
             </View>
           </View>
         )}

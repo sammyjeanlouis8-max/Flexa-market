@@ -99,8 +99,8 @@ export default function RegisterScreen({
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       next.email = "Invalid email address";
     }
-    if (trimmedPassword.length < 6) {
-      next.password = "Password must be at least 6 characters";
+    if (trimmedPassword.length < 8) {
+      next.password = "Password must be at least 8 characters";
     }
     if (!confirmPassword.trim()) {
       next.confirmPassword = "Please confirm your password";
@@ -110,6 +110,11 @@ export default function RegisterScreen({
     if (!country) next.country = "Please select your country";
     if (digits && !/^[0-9]{6,15}$/.test(digits)) {
       next.phone = "Enter digits only for your national number";
+    }
+    const trimmedPromo = promoCode.trim().toUpperCase();
+    if (trimmedPromo && !/^[A-Z0-9]{4,16}$/.test(trimmedPromo)) {
+      next.promoCode =
+        "Promo code must be 4–16 letters or numbers (leave blank if you don't have one).";
     }
     if (!eulaAccepted) {
       next.eulaAccepted = "You must accept the EULA and Terms of Service";
@@ -131,9 +136,7 @@ export default function RegisterScreen({
       country,
       ...(phone ? { phone } : {}),
       ...(location.trim() ? { location: location.trim() } : {}),
-      ...(promoCode.trim()
-        ? { promoCode: promoCode.trim().toUpperCase() }
-        : {}),
+      ...(trimmedPromo ? { promoCode: trimmedPromo } : {}),
       eulaAccepted: true,
     });
     setLoading(false);
@@ -141,11 +144,16 @@ export default function RegisterScreen({
     if (!result.ok) {
       const { status, error: msg, field } = result.error;
       if (status >= 500 || status === 0) {
-        setError(msg || "Could not connect to server");
+        setError(
+          msg ||
+            "Can't reach the server right now. Check your connection and try again.",
+        );
         return;
       }
       if (field) {
         setFieldErrors({ [field]: msg });
+      } else if (/promo/i.test(msg || "")) {
+        setFieldErrors({ promoCode: msg });
       } else {
         setError(msg || "Could not create account");
       }
@@ -243,7 +251,7 @@ export default function RegisterScreen({
         </View>
       </View>
       {!fieldErrors.password && !fieldErrors.confirmPassword ? (
-        <Text style={styles.hint}>Password must be at least 6 characters</Text>
+        <Text style={styles.hint}>Password must be at least 8 characters</Text>
       ) : null}
 
       <View style={styles.divider} />
@@ -324,17 +332,25 @@ export default function RegisterScreen({
         <TextInput
           testID="input-promo"
           value={promoCode}
-          onChangeText={(v) => setPromoCode(v.toUpperCase())}
+          onChangeText={(v) => setPromoCode(v.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
           placeholder="e.g. FXAB1234"
           placeholderTextColor="#9ca3af"
           autoCapitalize="characters"
           maxLength={16}
           editable={!loading}
-          style={[styles.input, styles.promoInput]}
+          style={[
+            styles.input,
+            styles.promoInput,
+            fieldErrors.promoCode ? styles.inputError : null,
+          ]}
         />
-        <Text style={styles.hintBelow}>
-          Enter a referral or promo code if you have one.
-        </Text>
+        {fieldErrors.promoCode ? (
+          <Text style={styles.fieldError}>{fieldErrors.promoCode}</Text>
+        ) : (
+          <Text style={styles.hintBelow}>
+            Enter a referral or promo code if you have one (4–16 letters/numbers).
+          </Text>
+        )}
       </View>
 
       {error ? (

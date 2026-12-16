@@ -28,6 +28,7 @@ import {
 import { ModuleReviewBanner } from "@/components/ModuleReviewBanner";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { getCanonicalRole } from "@/lib/adminAccess";
 import {
   deleteDishModel,
   fetchDishModels,
@@ -304,7 +305,7 @@ export default function RestaurantOwnerScreen() {
     }
   }
 
-  const isSuperAdmin = String((user as any)?.role || "").toLowerCase() === "super_admin";
+  const isSuperAdmin = getCanonicalRole(user as any) === "superadmin";
   const openNow = !!(active && !active.temporarilyClosed);
 
   const orderCount =

@@ -1,3 +1,4 @@
+import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -9,6 +10,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -38,11 +40,20 @@ function localizedName(cat: AutopartsCategory | undefined, slug: string, lang: s
 }
 
 export default function AutopartsCategoriesScreen() {
-  const { t, lang } = useLanguage();
+  const { t, tx, lang } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry } = useMarketplace();
   const browseCountry = String(user?.country || marketCountry || "").trim();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+
+  const goAdd = () => {
+    if (!token) {
+      router.push("/auth/login" as any);
+      return;
+    }
+    router.push("/autoparts/status" as any);
+  };
   const params = useLocalSearchParams<{
     q?: string;
     c?: string;
@@ -215,84 +226,103 @@ export default function AutopartsCategoriesScreen() {
     </View>
   );
 
+  const addFab = (
+    <Pressable
+      testID="autoparts-categories-add"
+      style={[styles.fab, { bottom: Math.max(insets.bottom, 12) + 8 }]}
+      onPress={goAdd}
+      accessibilityRole="button"
+      accessibilityLabel={tx("autoparts_addProductCta", "Add product")}
+    >
+      <Feather name="plus" size={22} color="#fff" />
+      <Text style={styles.fabText}>{tx("autoparts_addProductCta", "Add")}</Text>
+    </Pressable>
+  );
+
   if (!hasQuery) {
     return (
       <AutopartsShell title={title} subtitle={subtitle || undefined}>
-        {loading ? <ActivityIndicator color={T.accent} style={{ marginTop: 12 }} /> : header}
+        <View style={{ flex: 1, minHeight: 280 }}>
+          {loading ? <ActivityIndicator color={T.accent} style={{ marginTop: 12 }} /> : header}
+          {addFab}
+        </View>
       </AutopartsShell>
     );
   }
 
   return (
     <AutopartsShell title={title} subtitle={subtitle || undefined} scroll={false}>
-      <FlatList
-        data={products}
-        keyExtractor={(item) => String(item.id)}
-        ListHeaderComponent={header}
-        contentContainerStyle={{ paddingBottom: 24 }}
-        onEndReached={() => void loadMore()}
-        onEndReachedThreshold={0.4}
-        renderItem={({ item }) => (
-          <Pressable
-            testID="auto-categories-70d26886"
-            style={styles.row}
-            onPress={() => router.push(`/autoparts/product/${item.id}` as any)}
-          >
-            {item.imageUrl ? (
-              <Image source={{ uri: item.imageUrl }} style={styles.thumb} contentFit="cover" />
-            ) : (
-              <View style={[styles.thumb, styles.thumbEmpty]} />
-            )}
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.title} numberOfLines={2}>
-                {item.title}
-              </Text>
-              {item.brand || item.oemNumber ? (
-                <Text style={styles.meta} numberOfLines={1}>
-                  {[item.brand, item.oemNumber].filter(Boolean).join(" · ")}
+      <View style={{ flex: 1 }}>
+        <FlatList
+          data={products}
+          keyExtractor={(item) => String(item.id)}
+          ListHeaderComponent={header}
+          contentContainerStyle={{ paddingBottom: 88 }}
+          onEndReached={() => void loadMore()}
+          onEndReachedThreshold={0.4}
+          renderItem={({ item }) => (
+            <Pressable
+              testID="auto-categories-70d26886"
+              style={styles.row}
+              onPress={() => router.push(`/autoparts/product/${item.id}` as any)}
+            >
+              {item.imageUrl ? (
+                <Image source={{ uri: item.imageUrl }} style={styles.thumb} contentFit="cover" />
+              ) : (
+                <View style={[styles.thumb, styles.thumbEmpty]} />
+              )}
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.title} numberOfLines={2}>
+                  {item.title}
                 </Text>
-              ) : null}
-              <Text style={styles.price}>
-                {formatAutopartsMoney(item.price, item.currency)}
+                {item.brand || item.oemNumber ? (
+                  <Text style={styles.meta} numberOfLines={1}>
+                    {[item.brand, item.oemNumber].filter(Boolean).join(" · ")}
+                  </Text>
+                ) : null}
+                <Text style={styles.price}>
+                  {formatAutopartsMoney(item.price, item.currency)}
+                </Text>
+              </View>
+            </Pressable>
+          )}
+          ListEmptyComponent={
+            loading ? (
+              <ActivityIndicator color={T.accent} style={{ marginTop: 16 }} />
+            ) : error ? (
+              <View style={styles.empty}>
+                <Text style={styles.err}>{error}</Text>
+                <Pressable
+                  testID="auto-categories-ce3b21dd"
+                  style={styles.retry}
+                  onPress={() => void loadFirstPage()}
+                >
+                  <Text style={styles.retryText}>{t("autoparts_retry") || "Retry"}</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Text style={styles.emptyText}>
+                {t("autoparts_emptyProductsBody") || "Parts published by stores will appear here."}
               </Text>
-            </View>
-          </Pressable>
-        )}
-        ListEmptyComponent={
-          loading ? (
-            <ActivityIndicator color={T.accent} style={{ marginTop: 16 }} />
-          ) : error ? (
-            <View style={styles.empty}>
-              <Text style={styles.err}>{error}</Text>
-              <Pressable
-                testID="auto-categories-ce3b21dd"
-                style={styles.retry}
-                onPress={() => void loadFirstPage()}
-              >
-                <Text style={styles.retryText}>{t("autoparts_retry") || "Retry"}</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <Text style={styles.emptyText}>
-              {t("autoparts_emptyProductsBody") || "Parts published by stores will appear here."}
-            </Text>
-          )
-        }
-        ListFooterComponent={
-          loadingMore ? (
-            <ActivityIndicator color={T.accent} style={{ marginVertical: 12 }} />
-          ) : paginationError ? (
-            <View style={styles.empty}>
-              <Text style={styles.err}>{paginationError}</Text>
-              <Pressable style={styles.retry} onPress={() => void loadMore()}>
-                <Text style={styles.retryText}>{t("autoparts_retry") || "Retry"}</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <View style={{ height: 12 }} />
-          )
-        }
-      />
+            )
+          }
+          ListFooterComponent={
+            loadingMore ? (
+              <ActivityIndicator color={T.accent} style={{ marginVertical: 12 }} />
+            ) : paginationError ? (
+              <View style={styles.empty}>
+                <Text style={styles.err}>{paginationError}</Text>
+                <Pressable style={styles.retry} onPress={() => void loadMore()}>
+                  <Text style={styles.retryText}>{t("autoparts_retry") || "Retry"}</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View style={{ height: 12 }} />
+            )
+          }
+        />
+        {addFab}
+      </View>
     </AutopartsShell>
   );
 }
@@ -350,4 +380,17 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   retryText: { color: T.white, fontWeight: "800", fontSize: 12 },
+  fab: {
+    position: "absolute",
+    right: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: T.green,
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    zIndex: 2,
+  },
+  fabText: { color: "#fff", fontWeight: "900", fontSize: 15 },
 });

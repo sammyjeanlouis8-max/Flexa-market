@@ -4,6 +4,7 @@ import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "rea
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { hasMinRole } from "@/lib/adminAccess";
 import {
   fetchWarehouses,
   patchWarehouse,
@@ -70,8 +71,8 @@ export default function AdminWarehousesScreen() {
     rejectionReason?: string | null,
   ) => {
     if (!token) return;
-    if (!user?.isSuperAdmin) {
-      Alert.alert("Super Admin only");
+    if (!hasMinRole(user as any, "admin")) {
+      Alert.alert("Admin only", "Depot verification requires Admin or Super Admin.");
       return;
     }
     try {

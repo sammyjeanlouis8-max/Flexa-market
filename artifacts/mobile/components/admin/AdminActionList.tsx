@@ -450,12 +450,12 @@ export function AdminActionList({
             // Web parity: overview hub + sellers list + pending depot verification queue.
             // Seller API shape uses sellerId/sellerName (not id/name) — map explicitly.
             const [overview, sellersRes, warehousesRes, reportsRes] = await Promise.all([
-              apiRequest<any>("/wholesale/admin/overview", { token }).catch(() => missing("overview")),
-              apiRequest<any>("/wholesale/admin/sellers", { token }).catch(() => missing("sellers")),
-              apiRequest<any>("/wholesale/warehouses?admin=1&verified=0&status=pending", {
+              apiRequest<any>(join("/wholesale/admin/overview"), { token }).catch(() => missing("overview")),
+              apiRequest<any>(join("/wholesale/admin/sellers"), { token }).catch(() => missing("sellers")),
+              apiRequest<any>(join("/wholesale/warehouses?admin=1&verified=0&status=pending"), {
                 token,
               }).catch(() => missing("warehouses")),
-              apiRequest<any>("/wholesale/admin/reports", { token }).catch(() => missing("reports")),
+              apiRequest<any>(join("/wholesale/admin/reports"), { token }).catch(() => missing("reports")),
             ]);
             const sellersRaw = Array.isArray(sellersRes)
               ? sellersRes
@@ -526,12 +526,12 @@ export function AdminActionList({
           }
           case "beauty": {
             const [bizRes, overview, reports, categories, countries, identity] = await Promise.all([
-              apiRequest<any>("/beauty/admin/businesses?limit=50", { token }).catch(() => missing("businesses")),
-              apiRequest<any>("/beauty/admin/overview", { token }).catch(() => missing("overview")),
-              apiRequest<any>("/beauty/admin/reports?limit=20", { token }).catch(() => missing("reports")),
-              apiRequest<any>("/beauty/admin/categories", { token }).catch(() => missing("categories")),
-              apiRequest<any>("/beauty/admin/countries", { token }).catch(() => missing("countries")),
-              apiRequest<any>("/beauty/admin/identity/pending", { token }).catch(() => missing("pending")),
+              apiRequest<any>(join("/beauty/admin/businesses?limit=50"), { token }).catch(() => missing("businesses")),
+              apiRequest<any>(join("/beauty/admin/overview"), { token }).catch(() => missing("overview")),
+              apiRequest<any>(join("/beauty/admin/reports?limit=20"), { token }).catch(() => missing("reports")),
+              apiRequest<any>(join("/beauty/admin/categories"), { token }).catch(() => missing("categories")),
+              apiRequest<any>(join("/beauty/admin/countries"), { token }).catch(() => missing("countries")),
+              apiRequest<any>(join("/beauty/admin/identity/pending"), { token }).catch(() => missing("pending")),
             ]);
             const businesses = Array.isArray(bizRes)
               ? bizRes
@@ -568,12 +568,12 @@ export function AdminActionList({
           }
           case "services": {
             const [bizRes, overview, live, reports, categories, countries] = await Promise.all([
-              apiRequest<any>("/services/admin/businesses?limit=50", { token }).catch(() => missing("businesses")),
-              apiRequest<any>("/services/admin/overview", { token }).catch(() => missing("overview")),
-              apiRequest<any>("/services/admin/live-monitoring", { token }).catch(() => missing("live-monitoring")),
-              apiRequest<any>("/services/admin/reports?limit=20", { token }).catch(() => missing("reports")),
-              apiRequest<any>("/services/admin/categories", { token }).catch(() => missing("categories")),
-              apiRequest<any>("/services/admin/countries", { token }).catch(() => missing("countries")),
+              apiRequest<any>(join("/services/admin/businesses?limit=50"), { token }).catch(() => missing("businesses")),
+              apiRequest<any>(join("/services/admin/overview"), { token }).catch(() => missing("overview")),
+              apiRequest<any>(join("/services/admin/live-monitoring"), { token }).catch(() => missing("live-monitoring")),
+              apiRequest<any>(join("/services/admin/reports?limit=20"), { token }).catch(() => missing("reports")),
+              apiRequest<any>(join("/services/admin/categories"), { token }).catch(() => missing("categories")),
+              apiRequest<any>(join("/services/admin/countries"), { token }).catch(() => missing("countries")),
             ]);
             const businesses = Array.isArray(bizRes)
               ? bizRes
@@ -617,8 +617,8 @@ export function AdminActionList({
           }
           case "restaurants": {
             const [res, pending] = await Promise.all([
-              apiRequest<any>("/admin/restaurants", { token }).catch(() => missing("restaurants")),
-              apiRequest<any>("/admin/restaurants/identity/pending", { token }).catch(() => missing("identity")),
+              apiRequest<any>(join("/admin/restaurants"), { token }).catch(() => missing("restaurants")),
+              apiRequest<any>(join("/admin/restaurants/identity/pending"), { token }).catch(() => missing("identity")),
             ]);
             const restaurants = Array.isArray(res)
               ? res
@@ -642,11 +642,11 @@ export function AdminActionList({
           }
           case "autoparts": {
             const [res, reports, audit] = await Promise.all([
-              apiRequest<any>("/autoparts/admin/stores?limit=50", { token }).catch(
-                () => { missing("stores"); return apiRequest<any>("/autoparts/admin/metrics", { token }); },
+              apiRequest<any>(join("/autoparts/admin/stores?limit=50"), { token }).catch(
+                () => { missing("stores"); return apiRequest<any>(join("/autoparts/admin/metrics"), { token }); },
               ),
-              apiRequest<any>("/autoparts/admin/reports", { token }).catch(() => missing("reports")),
-              apiRequest<any>("/autoparts/admin/audit", { token }).catch(() => missing("audit")),
+              apiRequest<any>(join("/autoparts/admin/reports"), { token }).catch(() => missing("reports")),
+              apiRequest<any>(join("/autoparts/admin/audit"), { token }).catch(() => missing("audit")),
             ]);
             if (Array.isArray(res)) next = res;
             else if (Array.isArray(res?.stores)) next = res.stores;
@@ -1008,7 +1008,7 @@ export function AdminActionList({
                             <ActionChip
                               label="Verify"
                               tone="ok"
-                              disabled={!isSuperAdmin || busyId === `wh-verify-${w.id}`}
+                              disabled={!isAdmin || busyId === `wh-verify-${w.id}`}
                               onPress={() =>
                                 void runAction(`wh-verify-${w.id}`, `/wholesale/warehouses/${w.id}`, {
                                   method: "PATCH",
@@ -1020,7 +1020,7 @@ export function AdminActionList({
                             <ActionChip
                               label="Reject"
                               tone="danger"
-                              disabled={!isSuperAdmin || busyId === `wh-reject-${w.id}`}
+                              disabled={!isAdmin || busyId === `wh-reject-${w.id}`}
                               onPress={() =>
                                 void runAction(`wh-reject-${w.id}`, `/wholesale/warehouses/${w.id}`, {
                                   method: "PATCH",

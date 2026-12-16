@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useLanguage } from "@/context/LanguageContext";
+import { formLabel, formOptionLabel, translateOr } from "@/lib/i18nLabel";
 import {
   getMarketplaceFormSchema,
   MARKETPLACE_COMMON_FIELD_KEYS,
@@ -43,13 +44,21 @@ export function MarketplaceDynamicForm({
   if (!categorySlug) {
     return (
       <Text style={styles.hint}>
-        {t("form_selectCategoryForForm") || "Select an official category to load category-specific fields."}
+        {translateOr(
+          t,
+          "form_selectCategoryForForm",
+          "Select an official category to load category-specific fields.",
+        )}
       </Text>
     );
   }
 
   if (!schema) {
-    return <Text style={styles.hint}>{t("form_schemaMissing") || "No form schema for this category."}</Text>;
+    return (
+      <Text style={styles.hint}>
+        {translateOr(t, "form_schemaMissing", "No form schema for this category.")}
+      </Text>
+    );
   }
 
   const fields = schema.fields.filter((f) => {
@@ -64,7 +73,7 @@ export function MarketplaceDynamicForm({
   return (
     <View style={styles.wrap} testID={`marketplace-dynamic-form-${module}-${purpose}`}>
       <Text style={styles.title}>
-        {t(schema.titleKey.replace(/\./g, "_")) || `${module} · ${categorySlug}`}
+        {translateOr(t, schema.titleKey.replace(/\./g, "_"), `${module} · ${categorySlug}`)}
       </Text>
       {fields.map((field) => (
         <FieldControl
@@ -88,8 +97,7 @@ function FieldControl({
   onChange: (v: unknown) => void;
 }) {
   const { t } = useLanguage();
-  const labelKey = field.labelKey.replace(/\./g, "_");
-  const label = t(labelKey) || field.key;
+  const label = formLabel(t, field.labelKey, field.key);
   const required = !!field.required;
 
   if (field.type === "boolean" || field.type === "checkbox") {
@@ -127,7 +135,7 @@ function FieldControl({
                 style={[styles.chip, active && styles.chipActive]}
               >
                 <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {t(o.labelKey.replace(/\./g, "_")) || o.value}
+                  {formOptionLabel(t, o.labelKey, o.value)}
                 </Text>
               </Pressable>
             );
@@ -161,7 +169,7 @@ function FieldControl({
                 style={[styles.chip, active && styles.chipActive]}
               >
                 <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {t(o.labelKey.replace(/\./g, "_")) || o.value}
+                  {formOptionLabel(t, o.labelKey, o.value)}
                 </Text>
               </Pressable>
             );

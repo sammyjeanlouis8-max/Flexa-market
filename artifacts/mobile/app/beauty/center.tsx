@@ -49,6 +49,7 @@ const LINKS: Array<{
   titleKey: string;
   bodyKey: string;
   fallbackTitle: string;
+  fallbackBody: string;
   icon: keyof typeof Feather.glyphMap;
   tone: keyof typeof TONE_BG;
 }> = [
@@ -57,6 +58,7 @@ const LINKS: Array<{
     titleKey: "beauty_myServices",
     bodyKey: "beauty_addServiceHint",
     fallbackTitle: "My Services / Add Service",
+    fallbackBody: "Manage services and pricing",
     icon: "scissors",
     tone: "rose",
   },
@@ -65,6 +67,7 @@ const LINKS: Array<{
     titleKey: "beauty_myModels",
     bodyKey: "beauty_addModelHint",
     fallbackTitle: "My Models / Add Model",
+    fallbackBody: "Add models and look photos",
     icon: "image",
     tone: "violet",
   },
@@ -73,6 +76,7 @@ const LINKS: Array<{
     titleKey: "beauty_professionals",
     bodyKey: "beauty_staffManage",
     fallbackTitle: "My Team / Professionals",
+    fallbackBody: "Manage staff and schedules",
     icon: "users",
     tone: "blue",
   },
@@ -81,6 +85,7 @@ const LINKS: Array<{
     titleKey: "beauty_portfolio",
     bodyKey: "beauty_portfolioManage",
     fallbackTitle: "Portfolio",
+    fallbackBody: "Showcase your best work",
     icon: "camera",
     tone: "blue",
   },
@@ -89,6 +94,7 @@ const LINKS: Array<{
     titleKey: "beauty_revenue",
     bodyKey: "beauty_revenueManage",
     fallbackTitle: "Revenue",
+    fallbackBody: "Track earnings and payouts",
     icon: "dollar-sign",
     tone: "emerald",
   },
@@ -97,6 +103,7 @@ const LINKS: Array<{
     titleKey: "beauty_reviews",
     bodyKey: "beauty_reviewsManage",
     fallbackTitle: "Reviews",
+    fallbackBody: "Read and reply to reviews",
     icon: "star",
     tone: "amber",
   },
@@ -105,6 +112,7 @@ const LINKS: Array<{
     titleKey: "beauty_myBusiness",
     bodyKey: "beauty_settingsSubtitle",
     fallbackTitle: "My Business / Availability",
+    fallbackBody: "Profile, hours, and visibility",
     icon: "settings",
     tone: "slate",
   },
@@ -113,13 +121,14 @@ const LINKS: Array<{
     titleKey: "beauty_appointments",
     bodyKey: "beauty_calendarSubtitle",
     fallbackTitle: "Appointments",
+    fallbackBody: "Calendar and bookings",
     icon: "calendar",
     tone: "orange",
   },
 ];
 
 export default function BeautyCenterScreen() {
-  const { t } = useLanguage();
+  const { t, tx } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
   const params = useLocalSearchParams<{ businessId?: string }>();
@@ -238,11 +247,14 @@ export default function BeautyCenterScreen() {
         ) : mine.length === 0 ? (
           <View style={styles.emptyCard}>
             <Text style={styles.text}>
-              {t("beauty_noBusiness") || "Create your beauty business profile to start offering services."}
+              {tx(
+                "beauty_noBusiness",
+                "Create your beauty business profile to start offering services.",
+              )}
             </Text>
             <Pressable style={styles.primaryBtn} onPress={() => router.push("/beauty/onboarding" as any)} testID="beauty-create-business">
               <Text style={styles.primaryBtnText}>
-                {t("beauty_createBusinessProfile") || "Create Business Profile"}
+                {tx("beauty_createBusinessProfile", "Create Business Profile")}
               </Text>
             </Pressable>
           </View>
@@ -382,9 +394,9 @@ export default function BeautyCenterScreen() {
                         <Feather name={link.icon} size={17} color={tone.fg} />
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={styles.linkTitle}>{t(link.titleKey) || link.fallbackTitle}</Text>
+                        <Text style={styles.linkTitle}>{tx(link.titleKey, link.fallbackTitle)}</Text>
                         <Text style={styles.linkBody} numberOfLines={1}>
-                          {t(link.bodyKey)}
+                          {tx(link.bodyKey, link.fallbackBody)}
                         </Text>
                       </View>
                       <Feather name="chevron-right" size={18} color="#94A3B8" />

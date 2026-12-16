@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Location from "expo-location";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -83,8 +83,20 @@ export default function BeautyOnboardingScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
+  const { categorySlug } = useLocalSearchParams<{ categorySlug?: string }>();
+  const seedSlug = String(categorySlug || "").trim();
 
-  const [draft, setDraft] = useState<Draft>(() => emptyDraft(user?.country || ""));
+  const [draft, setDraft] = useState<Draft>(() => {
+    const base = emptyDraft(user?.country || "");
+    if (seedSlug) {
+      return {
+        ...base,
+        categorySlugs: [seedSlug],
+        homeService: seedSlug === "mobile-beauty",
+      };
+    }
+    return base;
+  });
   const [draftReady, setDraftReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [geoBusy, setGeoBusy] = useState(false);
@@ -97,13 +109,28 @@ export default function BeautyOnboardingScreen() {
         const raw = await AsyncStorage.getItem(DRAFT_KEY);
         if (raw && !cancelled) {
           const parsed = JSON.parse(raw) as Partial<Draft>;
-          setDraft({
+          const next = {
             ...emptyDraft(user?.country || ""),
             ...parsed,
             country: parsed.country || user?.country || "",
+          };
+          if (seedSlug && !next.categorySlugs.includes(seedSlug)) {
+            next.categorySlugs = [seedSlug, ...next.categorySlugs].slice(0, 12);
+            if (seedSlug === "mobile-beauty") next.homeService = true;
+          }
+          setDraft(next);
+        } else if (!cancelled) {
+          setDraft((d) => {
+            let next = d.country ? d : { ...d, country: user?.country || "" };
+            if (seedSlug && !next.categorySlugs.includes(seedSlug)) {
+              next = {
+                ...next,
+                categorySlugs: [seedSlug],
+                homeService: seedSlug === "mobile-beauty" ? true : next.homeService,
+              };
+            }
+            return next;
           });
-        } else if (!cancelled && user?.country) {
-          setDraft((d) => (d.country ? d : { ...d, country: user.country || "" }));
         }
       } catch {
         /* ignore */
@@ -114,7 +141,7 @@ export default function BeautyOnboardingScreen() {
     return () => {
       cancelled = true;
     };
-  }, [user?.country]);
+  }, [user?.country, seedSlug]);
 
   useEffect(() => {
     if (!draftReady) return;

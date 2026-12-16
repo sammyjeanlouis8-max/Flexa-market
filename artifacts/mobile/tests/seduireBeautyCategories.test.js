@@ -64,6 +64,9 @@ test("all-categories screen and dynamic slug discover exist", () => {
   const cat = read("app/beauty/c/[slug].tsx");
   assert.match(cat, /categorySlug/);
   assert.match(cat, /homeService|minRating|openNow/);
+  assert.match(cat, /beauty-category-add/);
+  assert.match(cat, /beauty_addInCategory|beauty_add/);
+  assert.match(cat, /\/beauty\/onboarding/);
 });
 
 test("onboarding supports multi-category + mobile delivery", () => {

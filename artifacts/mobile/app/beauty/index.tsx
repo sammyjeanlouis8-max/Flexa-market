@@ -354,7 +354,10 @@ export default function BeautyHubScreen() {
         >
           <Feather name="briefcase" size={16} color={T.primary} />
           <Text style={styles.ownerLinkText}>
-            {t("beauty_myEstablishment") || "Mon établissement"}
+            {(() => {
+              const v = t("beauty_myEstablishment");
+              return !v || v === "beauty_myEstablishment" ? "Mon établissement" : v;
+            })()}
           </Text>
           <Feather name="chevron-right" size={16} color={T.muted} />
         </Pressable>

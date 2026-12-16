@@ -1,3 +1,4 @@
+import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
 import React, { useCallback, useEffect, useState } from "react";
@@ -12,6 +13,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BeautyCountryPicker } from "@/components/beauty/BeautyCountryPicker";
 import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { useAuth } from "@/context/AuthContext";
@@ -24,9 +26,14 @@ import { beautyTheme as T } from "@/lib/beautyTheme";
 
 export default function BeautyCategorySlugScreen() {
   const { t } = useLanguage();
+  const tx = (key: string, fallback: string) => {
+    const value = t(key);
+    return !value || value === key ? fallback : value;
+  };
   const { token, user } = useAuth();
   const { country: marketCountry, isAllCountries, setCountry } = useMarketplace();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { slug } = useLocalSearchParams<{ slug?: string }>();
   const cat = beautyCategoryBySlug(String(slug || ""));
   const staffBrowse = hasMinRole(user, "moderator");
@@ -37,6 +44,17 @@ export default function BeautyCategorySlugScreen() {
       staffBrowse ? marketCountry || user?.country : user?.country || marketCountry
     )?.trim() || undefined;
   const allCountries = !!(staffBrowse && isAllCountries);
+
+  const goAdd = useCallback(() => {
+    if (!token) {
+      router.push("/auth/login" as any);
+      return;
+    }
+    router.push({
+      pathname: "/beauty/onboarding",
+      params: cat?.slug ? { categorySlug: cat.slug } : undefined,
+    } as any);
+  }, [token, router, cat?.slug]);
 
   const [q, setQ] = useState("");
   const [minRating, setMinRating] = useState(0);
@@ -110,13 +128,14 @@ export default function BeautyCategorySlugScreen() {
     return () => clearTimeout(id);
   }, [load]);
 
-  const title = cat ? t(cat.labelKey) || cat.slug : t("beauty_tabDiscover");
+  const title = cat ? (t(cat.labelKey) !== cat.labelKey ? t(cat.labelKey) : cat.slug) : tx("beauty_tabDiscover", "Discover");
   const subtitle = cat?.mobileDelivery
-    ? t("beauty_mobileBannerBody") || "Professionals who come to you."
-    : t("beauty_discoverSubtitle") || "";
+    ? tx("beauty_mobileBannerBody", "Professionals who come to you.")
+    : tx("beauty_discoverSubtitle", "");
 
   return (
     <BeautyShell title={title} subtitle={subtitle} scroll={false}>
+      <View style={styles.root}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -129,7 +148,7 @@ export default function BeautyCategorySlugScreen() {
             tintColor={T.accent}
           />
         }
-        contentContainerStyle={{ paddingBottom: 28 }}
+        contentContainerStyle={{ paddingBottom: 96 }}
       >
         <TextInput
           style={styles.input}
@@ -152,7 +171,7 @@ export default function BeautyCategorySlugScreen() {
             onPress={() => setOpenNow((v) => !v)}
           >
             <Text style={[styles.chipText, openNow && styles.chipTextOn]}>
-              {t("beauty_openNow") || "Open now"}
+              {tx("beauty_openNow", "Open now")}
             </Text>
           </Pressable>
           <Pressable testID="auto-slug-2a1f328c"
@@ -160,7 +179,7 @@ export default function BeautyCategorySlugScreen() {
             onPress={() => setHomeService((v) => !v)}
           >
             <Text style={[styles.chipText, homeService && styles.chipTextOn]}>
-              {t("beauty_homeService") || "Home / mobile"}
+              {tx("beauty_homeService", "Home / mobile")}
             </Text>
           </Pressable>
           {[0, 3, 4].map((r) => (
@@ -170,7 +189,7 @@ export default function BeautyCategorySlugScreen() {
               onPress={() => setMinRating(r)}
             >
               <Text style={[styles.chipText, minRating === r && styles.chipTextOn]}>
-                {r === 0 ? t("beauty_anyRating") || "Any ★" : `${r}+ ★`}
+                {r === 0 ? tx("beauty_anyRating", "Any ★") : `${r}+ ★`}
               </Text>
             </Pressable>
           ))}
@@ -181,18 +200,22 @@ export default function BeautyCategorySlugScreen() {
         ) : error ? (
           <Text style={styles.err}>{error}</Text>
         ) : rows.length === 0 ? (
-          <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>{t("beauty_emptyTitle")}</Text>
+          <View style={styles.empty} testID="beauty-category-empty">
+            <Text style={styles.emptyTitle}>{tx("beauty_emptyTitle", "No beauty providers nearby yet")}</Text>
             <Text style={styles.emptyBody}>
               {openNow
-                ? (t("beauty_emptyOpenNow") ||
-                  "Nothing open right now. Turn off “Open now” to see all barbers.")
+                ? tx(
+                    "beauty_emptyOpenNow",
+                    "Nothing open right now. Turn off “Open now” to see all providers.",
+                  )
                 : filtersActive
-                  ? (t("beauty_emptyBody") || "No professionals match these filters.")
+                  ? tx("beauty_emptyBody", "No professionals match these filters.")
                   : browseCountry
-                    ? (t("beauty_emptyCountry") ||
-                      `No approved barbers in ${browseCountry} yet. Switch marketplace country if the shop is elsewhere.`)
-                    : (t("beauty_emptyBody") || "No professionals match these filters.")}
+                    ? tx(
+                        "beauty_emptyCountry",
+                        `No approved providers in ${browseCountry} yet. Switch marketplace country if the shop is elsewhere.`,
+                      )
+                    : tx("beauty_emptyBody", "No professionals match these filters.")}
             </Text>
             {filtersActive ? (
               <Pressable
@@ -206,10 +229,20 @@ export default function BeautyCategorySlugScreen() {
                 }}
               >
                 <Text style={styles.clearBtnText}>
-                  {t("beauty_clearFilters") || "Clear filters"}
+                  {tx("beauty_clearFilters", "Clear filters")}
                 </Text>
               </Pressable>
             ) : null}
+            <Pressable
+              testID="beauty-category-add-empty"
+              style={styles.addEmptyBtn}
+              onPress={goAdd}
+            >
+              <Feather name="plus" size={16} color="#fff" />
+              <Text style={styles.addEmptyBtnText}>
+                {tx("beauty_addInCategory", "Add your business")}
+              </Text>
+            </Pressable>
           </View>
         ) : (
           rows.map((r) => (
@@ -231,15 +264,15 @@ export default function BeautyCategorySlugScreen() {
                   <Text style={styles.title}>{r.name}</Text>
                   <Text style={styles.muted}>
                     {(r.avgRating ?? 0) > 0 ? `★ ${(r.avgRating ?? 0).toFixed(1)} · ` : ""}
-                    {r.openNow ? t("beauty_openNow") : t("beauty_closed")}
+                    {r.openNow ? tx("beauty_openNow", "Open now") : tx("beauty_closed", "Closed")}
                     {` · ${r.city}`}
-                    {r.homeServiceAvailable ? ` · ${t("beauty_homeService") || "Mobile"}` : ""}
+                    {r.homeServiceAvailable ? ` · ${tx("beauty_homeService", "Mobile")}` : ""}
                   </Text>
                   <Pressable testID="auto-slug-847ce765"
                     style={styles.book}
                     onPress={() => router.push(`/beauty/book?businessId=${r.id}` as any)}
                   >
-                    <Text style={styles.bookText}>{t("beauty_book") || "Book"}</Text>
+                    <Text style={styles.bookText}>{tx("beauty_book", "Book")}</Text>
                   </Pressable>
                 </View>
               </View>
@@ -247,11 +280,24 @@ export default function BeautyCategorySlugScreen() {
           ))
         )}
       </ScrollView>
+
+      <Pressable
+        testID="beauty-category-add"
+        style={[styles.fab, { bottom: Math.max(insets.bottom, 12) + 8 }]}
+        onPress={goAdd}
+        accessibilityRole="button"
+        accessibilityLabel={tx("beauty_addInCategory", "Add your business")}
+      >
+        <Feather name="plus" size={22} color="#fff" />
+        <Text style={styles.fabText}>{tx("beauty_add", "Add")}</Text>
+      </Pressable>
+      </View>
     </BeautyShell>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   input: {
     backgroundColor: T.white,
     borderRadius: 12,
@@ -321,5 +367,34 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   clearBtnText: { color: T.white, fontWeight: "800", fontSize: 12 },
+  addEmptyBtn: {
+    alignSelf: "flex-start",
+    marginTop: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: T.primary,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  addEmptyBtnText: { color: T.white, fontWeight: "800", fontSize: 13 },
+  fab: {
+    position: "absolute",
+    right: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: T.primary,
+    borderRadius: 999,
+    paddingHorizontal: 18,
+    minHeight: 52,
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  fabText: { color: "#fff", fontWeight: "900", fontSize: 15 },
   err: { color: "#b91c1c", marginTop: 12 },
 });

@@ -8,7 +8,16 @@ const test = require("node:test");
 const root = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-const REQUIRED = ["beauty_models", "beauty_myModels", "beauty_tabMessages", "beauty_openNow"];
+const REQUIRED = [
+  "beauty_models",
+  "beauty_myModels",
+  "beauty_tabMessages",
+  "beauty_openNow",
+  "beauty_emptyCountry",
+  "beauty_myEstablishment",
+  "beauty_add",
+  "beauty_addInCategory",
+];
 
 function loadExport(file, exportName) {
   const src = read(file);

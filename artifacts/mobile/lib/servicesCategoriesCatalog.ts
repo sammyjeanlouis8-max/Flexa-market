@@ -90,6 +90,9 @@ export const SERVICES_PRIMARY_CATEGORIES: ServicesPrimaryCategoryDef[] = [
   { slug: "translation", labelKey: "services_catTranslation", href: "/services/digital?q=translation", photoSlug: "translation", featuredOnHome: false, glyph: "type", color: "#059669", domain: "digital" },
   { slug: "writing", labelKey: "services_catContentWriting", href: "/services/digital?q=writing", photoSlug: "writing", featuredOnHome: false, glyph: "edit-3", color: "#475569", domain: "digital" },
   { slug: "virtual-assistant", labelKey: "services_catVirtualAssistant", href: "/services/digital?q=virtual%20assistant", photoSlug: "virtual-assistant", featuredOnHome: false, glyph: "headphones", color: "#0891B2", domain: "digital" },
+  { slug: "voice-over", labelKey: "services_catVoiceOver", href: "/services/digital?q=voice%20over", photoSlug: "voice-over", featuredOnHome: false, glyph: "mic", color: "#9333EA", domain: "digital" },
+  { slug: "music-production", labelKey: "services_catMusicProduction", href: "/services/digital?q=music%20production", photoSlug: "music-production", featuredOnHome: false, glyph: "music", color: "#C026D3", domain: "digital" },
+  { slug: "ai-services", labelKey: "services_catAiServices", href: "/services/digital?q=ai%20services", photoSlug: "ai-services", featuredOnHome: false, glyph: "cpu", color: "#4F46E5", domain: "digital" },
   { slug: "it-support", labelKey: "services_catItSupport", href: "/services/digital?q=it%20support", photoSlug: "it-support", featuredOnHome: false, glyph: "life-buoy", color: "#0F766E", domain: "digital" },
   { slug: "other-digital-services", labelKey: "services_catOtherDigitalServices", href: "/services/digital", photoSlug: "other-services", featuredOnHome: false, glyph: "more-horizontal", color: "#64748B", domain: "digital" },
 ];

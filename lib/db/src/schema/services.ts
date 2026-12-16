@@ -87,6 +87,9 @@ export const servicesBusinessesTable = pgTable("services_businesses", {
   /** Catalog-only listings are hidden from public discover. */
   catalogOnly: boolean("catalog_only").notNull().default(false),
   advertisingEnabled: boolean("advertising_enabled").notNull().default(false),
+  /** Category-specific provider registration attributes (schema-validated JSON). */
+  categoryAttributes: jsonb("category_attributes").$type<Record<string, unknown>>().notNull().default({}),
+  formSchemaVersion: text("form_schema_version").notNull().default("1.0"),
   /**
    * draft | submitted | under_review | additional_info_required
    * | approved | rejected | suspended | closed
@@ -226,6 +229,11 @@ export const servicesOfferingsTable = pgTable("services_offerings", {
   rejectedAt: timestamp("rejected_at", { withTimezone: true }),
   rejectedBy: integer("rejected_by").references(() => usersTable.id),
   sortOrder: integer("sort_order").notNull().default(0),
+  /** Official category slug for schema lookup (mirrors categoryId when set). */
+  categorySlug: text("category_slug"),
+  /** Category-specific publish/edit attributes (schema-validated JSON). */
+  categoryAttributes: jsonb("category_attributes").$type<Record<string, unknown>>().notNull().default({}),
+  formSchemaVersion: text("form_schema_version").notNull().default("1.0"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 }, (t) => ({
@@ -233,6 +241,7 @@ export const servicesOfferingsTable = pgTable("services_offerings", {
   categoryIdx: index("services_offerings_category_idx").on(t.categoryId),
   statusIdx: index("services_offerings_status_idx").on(t.status),
   reviewStatusIdx: index("services_offerings_review_status_idx").on(t.reviewStatus),
+  categorySlugIdx: index("services_offerings_category_slug_idx").on(t.categorySlug),
 }));
 
 export const servicesOfferingAssignmentsTable = pgTable("services_offering_assignments", {
@@ -407,6 +416,11 @@ export const servicesQuotesTable = pgTable("services_quotes", {
   rejectedAt: timestamp("rejected_at", { withTimezone: true }),
   rejectionReason: text("rejection_reason"),
   idempotencyKey: text("idempotency_key"),
+  /** Official category slug for customer request schema validation. */
+  categorySlug: text("category_slug"),
+  /** Category-specific customer request attributes (schema-validated JSON). */
+  requestAttributes: jsonb("request_attributes").$type<Record<string, unknown>>().notNull().default({}),
+  formSchemaVersion: text("form_schema_version").notNull().default("1.0"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 }, (t) => ({

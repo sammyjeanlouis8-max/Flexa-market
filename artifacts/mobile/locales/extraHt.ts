@@ -1459,4 +1459,11 @@ export const EXTRA_HT: Record<string, string> = {
   services_confirmDeleteGig: "Efase gig sa a? Li pap parèt nan marketplace ankò.",
   services_genericError: "Yon erè rive. Eseye ankò.",
   services_listingUnavailable: "Sèvis sa a pa disponib.",
+  services_categoryRequired: "Chwazi omwen yon kategori ofisyèl.",
+  services_selectCategoryForForm: "Chwazi yon kategori ofisyèl pou chaje fòm nan.",
+  services_form_yearsExperience: "Ane eksperyans",
+  services_form_pricingModel: "Modèl pri",
+  services_form_opt_fixed: "Pri fiks",
+  services_form_opt_hourly: "Pri pa èdtan",
+  services_form_opt_quote: "Sitasyon pèsonalize",
 };

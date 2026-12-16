@@ -15,6 +15,7 @@ import {
   type ServicesBusiness,
 } from "@/lib/servicesApi";
 import { SERVICES_PRIMARY_CATEGORIES, domainFromCategorySlugs } from "@/lib/servicesCategoriesCatalog";
+import { ServicesDynamicForm } from "@/components/services/ServicesDynamicForm";
 import { SUPPORTED_COUNTRIES } from "@/lib/countries";
 import { cn } from "@/lib/utils";
 
@@ -39,6 +40,9 @@ type Draft = {
   serviceRadiusKm: string;
   logoUrl: string;
   categorySlugs: string[];
+  categoryQuery: string;
+  providerAttributes: Record<string, unknown>;
+  publishAttributes: Record<string, unknown>;
   termsAccepted: boolean;
   serviceName: string;
   servicePrice: string;
@@ -63,7 +67,10 @@ const emptyDraft = (country = ""): Draft => ({
   homeServiceAvailable: false,
   serviceRadiusKm: "25",
   logoUrl: "",
-  categorySlugs: ["plumbing"],
+  categorySlugs: [],
+  categoryQuery: "",
+  providerAttributes: {},
+  publishAttributes: {},
   termsAccepted: false,
   serviceName: "",
   servicePrice: "",
@@ -145,6 +152,9 @@ function OnboardingBody() {
         const offersMobile =
           !isDigitalOnly &&
           (draft.homeServiceAvailable || draft.businessType === "mobile_service_provider");
+        if (!draft.categorySlugs.length) {
+          throw new Error(t("services.categoryRequired", { defaultValue: "Select at least one official category." }));
+        }
         const created = await createServicesBusiness({
           name: draft.name.trim(),
           businessType: draft.businessType,
@@ -164,6 +174,8 @@ function OnboardingBody() {
           serviceRadiusKm: Math.max(1, Math.min(200, Math.floor(Number(draft.serviceRadiusKm) || 25))),
           logoUrl: draft.logoUrl || null,
           categorySlugs: draft.categorySlugs,
+          categoryAttributes: draft.providerAttributes,
+          requireCategoryForm: Object.keys(draft.providerAttributes).length > 0,
           onboardingStep: draft.step,
           termsAccepted: draft.termsAccepted,
         });
@@ -213,6 +225,10 @@ function OnboardingBody() {
         setError(t("services.fieldRequired"));
         return;
       }
+      if (!draft.categorySlugs.length) {
+        setError(t("services.categoryRequired", { defaultValue: "Select at least one official category." }));
+        return;
+      }
     }
     if (draft.step === 2) {
       const domain = domainFromCategorySlugs(draft.categorySlugs);
@@ -254,14 +270,25 @@ function OnboardingBody() {
           );
         }
         const price = Number(draft.servicePrice) || 0;
+        const primarySlug = draft.categorySlugs[0] || "";
+        const publishAttrs = {
+          ...draft.publishAttributes,
+          title: draft.serviceName.trim(),
+          ...(draft.publishAttributes.pricingModel
+            ? {}
+            : { pricingModel: "fixed", currency: draft.publishAttributes.currency || "USD", priceMinor: Math.round(price * 100) }),
+        };
         await createServicesOffering(businessId, {
           name: draft.serviceName.trim(),
           priceMinor: Math.round(price * 100),
           durationMinutes: Number(draft.serviceDuration) || 60,
-          currency: "USD",
+          currency: String(publishAttrs.currency || "USD"),
           imageUrl: draft.serviceImageUrl,
           serviceLocation: draft.homeServiceAvailable ? "both" : "at_business",
           status: "active",
+          categorySlug: primarySlug || undefined,
+          categoryAttributes: publishAttrs,
+          requireCategoryForm: Boolean(primarySlug),
         });
       }
       if (draft.staffName.trim() && businessId) {
@@ -354,10 +381,23 @@ function OnboardingBody() {
           </label>
           <div className="space-y-2">
             <p className="text-sm font-semibold">
-              {t("services.categoriesSelect", { defaultValue: "Categories (select all that apply)" })}
+              {t("services.categoriesSelect", { defaultValue: "Categories (select all that apply)" })} *
             </p>
+            <input
+              type="search"
+              value={draft.categoryQuery || ""}
+              onChange={(e) => patch({ categoryQuery: e.target.value })}
+              placeholder={t("services.searchCategory", { defaultValue: "Search category…" })}
+              className="w-full rounded-xl border border-[hsl(152,20%,88%)] px-3 py-2.5 text-sm"
+              data-testid="services-onboarding-category-search"
+            />
             <div className="flex flex-wrap gap-2">
-              {SERVICES_PRIMARY_CATEGORIES.map((cat) => {
+              {SERVICES_PRIMARY_CATEGORIES.filter((cat) => {
+                const q = (draft.categoryQuery || "").trim().toLowerCase();
+                if (!q) return true;
+                const label = t(cat.labelKey, { defaultValue: cat.slug }).toLowerCase();
+                return label.includes(q) || cat.slug.includes(q);
+              }).map((cat) => {
                 const active = draft.categorySlugs.includes(cat.slug);
                 return (
                   <button
@@ -368,7 +408,8 @@ function OnboardingBody() {
                         ? draft.categorySlugs.filter((s) => s !== cat.slug)
                         : [...draft.categorySlugs, cat.slug];
                       patch({
-                        categorySlugs: next.length ? next.slice(0, 12) : draft.categorySlugs,
+                        categorySlugs: next.slice(0, 12),
+                        providerAttributes: next[0] === draft.categorySlugs[0] ? draft.providerAttributes : {},
                       });
                     }}
                     className={cn(
@@ -383,6 +424,14 @@ function OnboardingBody() {
                 );
               })}
             </div>
+            {draft.categorySlugs[0] ? (
+              <ServicesDynamicForm
+                categorySlug={draft.categorySlugs[0]}
+                purpose="provider"
+                values={draft.providerAttributes}
+                onChange={(providerAttributes) => patch({ providerAttributes })}
+              />
+            ) : null}
           </div>
           <WasabiPhotoField
             value={draft.logoUrl ? [draft.logoUrl] : []}
@@ -463,8 +512,32 @@ function OnboardingBody() {
       {draft.step === 4 && (
         <div className="space-y-3">
           <Field label={t("services.services")} value={draft.serviceName} onChange={(v) => patch({ serviceName: v })} />
-          <Field label="Price (USD)" value={draft.servicePrice} onChange={(v) => patch({ servicePrice: v })} />
+          <Field
+            label={t("services.priceAmount", { defaultValue: "Price (major units)" })}
+            value={draft.servicePrice}
+            onChange={(v) => patch({ servicePrice: v })}
+          />
           <Field label={t("services.durationMin", { min: "…" })} value={draft.serviceDuration} onChange={(v) => patch({ serviceDuration: v })} />
+          {draft.categorySlugs[0] ? (
+            <ServicesDynamicForm
+              categorySlug={draft.categorySlugs[0]}
+              purpose="publish"
+              values={{
+                title: draft.serviceName,
+                ...draft.publishAttributes,
+              }}
+              onChange={(publishAttributes) => {
+                patch({
+                  publishAttributes,
+                  serviceName: String(publishAttributes.title || draft.serviceName),
+                });
+              }}
+            />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {t("services.categoryRequired", { defaultValue: "Select at least one official category." })}
+            </p>
+          )}
           <WasabiPhotoField
             value={draft.serviceImageUrl ? [draft.serviceImageUrl] : []}
             onChange={(urls) => patch({ serviceImageUrl: urls[0] || "" })}

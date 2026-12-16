@@ -1459,4 +1459,11 @@ export const EXTRA_FR: Record<string, string> = {
   services_confirmDeleteGig: "Supprimer ce gig ? Il disparaîtra du marketplace.",
   services_genericError: "Une erreur est survenue. Réessayez.",
   services_listingUnavailable: "Ce service n’est pas disponible.",
+  services_categoryRequired: "Sélectionnez au moins une catégorie officielle.",
+  services_selectCategoryForForm: "Sélectionnez une catégorie officielle pour charger le formulaire.",
+  services_form_yearsExperience: "Années d'expérience",
+  services_form_pricingModel: "Modèle de prix",
+  services_form_opt_fixed: "Prix fixe",
+  services_form_opt_hourly: "Tarif horaire",
+  services_form_opt_quote: "Devis personnalisé",
 };

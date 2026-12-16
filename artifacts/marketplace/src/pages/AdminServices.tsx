@@ -217,6 +217,17 @@ export default function AdminServices() {
                         <p className="text-xs text-muted-foreground">
                           {b.businessType} · {b.city}, {b.country} · {b.status}
                         </p>
+                        {(b as any).formSchemaVersion ? (
+                          <p className="mt-1 text-[10px] text-muted-foreground">
+                            Form schema v{(b as any).formSchemaVersion}
+                          </p>
+                        ) : null}
+                        {(b as any).categoryAttributes &&
+                        Object.keys((b as any).categoryAttributes as object).length > 0 ? (
+                          <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-[hsl(152,30%,97%)] p-2 text-[10px] leading-relaxed">
+                            {JSON.stringify((b as any).categoryAttributes, null, 2)}
+                          </pre>
+                        ) : null}
                       </div>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1.5">

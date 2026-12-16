@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import React, { useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import {
   FlatList,
@@ -37,6 +38,7 @@ export default function RegisterScreen({
   onOpenWebsite,
   initialPromoCode = "",
 }: RegisterScreenProps) {
+  const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -68,6 +70,19 @@ export default function RegisterScreen({
   const openPath = (path: string) => {
     if (onOpenWebsite) {
       onOpenWebsite(path);
+      return;
+    }
+    // Store-safe: keep legal docs in-app (no Safari steer to flexamarket.com).
+    const slug =
+      path === "/eula" || path.endsWith("/eula")
+        ? "eula"
+        : path === "/terms" || path.endsWith("/terms")
+          ? "terms"
+          : path === "/privacy" || path.includes("privacy")
+            ? "privacy"
+            : null;
+    if (slug) {
+      router.push(`/legal/${slug}` as any);
       return;
     }
     Linking.openURL(`https://flexamarket.com${path}`).catch(() => {});
@@ -343,10 +358,14 @@ export default function RegisterScreen({
           I confirm I am at least 18 years old and agree to the{" "}
           <Text style={styles.inlineLink} onPress={() => openPath("/eula")}>
             EULA
-          </Text>{" "}
-          and{" "}
+          </Text>
+          ,{" "}
           <Text style={styles.inlineLink} onPress={() => openPath("/terms")}>
             Terms of Service
+          </Text>
+          , and{" "}
+          <Text style={styles.inlineLink} onPress={() => openPath("/privacy")}>
+            Privacy Policy
           </Text>
           .
         </Text>

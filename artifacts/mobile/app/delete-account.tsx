@@ -136,6 +136,13 @@ export default function DeleteAccountScreen() {
             placeholder="Current password"
             placeholderTextColor="#94A3B8"
           />
+          <Pressable
+            testID="delete-account-forgot-password"
+            onPress={() => router.push("/auth/forgot-password" as any)}
+            style={{ marginTop: 8 }}
+          >
+            <Text style={[styles.link, { color: FOREST_DARK }]}>Forgot password?</Text>
+          </Pressable>
           {error ? (
             <View style={styles.errCard}>
               <Feather name="alert-circle" size={14} color="#DC2626" />

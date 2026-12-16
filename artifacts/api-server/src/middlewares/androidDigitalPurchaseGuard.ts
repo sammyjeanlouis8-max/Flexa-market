@@ -103,8 +103,17 @@ const PROTECTED_ROUTES: readonly ProtectedRoute[] = [
   { method: "POST", path: /^\/promo-purchase-commissions\/withdraw\/?$/ },
 
   { method: "POST", path: /^\/booster\/campaigns\/[^/]+\/renew\/?$/ },
+  // Boost campaign create/launch is digital promotion — block until IAP.
+  { method: "POST", path: /^\/booster\/campaigns\/?$/ },
   // Boost renew charges digital promotion — block until IAP.
   { method: "POST", path: /^\/boost\/[^/]+\/renew\/?$/ },
+
+  // Digital services paid orders / offline settlement — block on store natives.
+  { method: "POST", path: /^\/services\/digital\/orders\/?$/ },
+
+  // BNPL checkout and agent digital card purchase.
+  { method: "POST", path: /^\/bnpl\/checkout\/?$/ },
+  { method: "POST", path: /^\/agents\/cards\/purchase\/?$/ },
 ];
 
 function normalizedApiPath(req: Request): string {

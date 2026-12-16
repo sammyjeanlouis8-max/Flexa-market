@@ -29,17 +29,25 @@ Users can report and/or block on chat, listings, vertical PDPs, shops, jobs, TV,
 
 1. **ASC App Privacy** nutrition labels (data collected / linked / tracking = none for ATT).
 2. **Play Data Safety** form (same inventory as ASC).
-3. **Demo account** for reviewers (buyer + sample chat + listing + music comments).
-4. **Device E2E** screenshots: permissions prompts, Stripe PaymentSheet physical checkout, Report/Block on chat, Wallet blocked path.
+3. **Demo account** for reviewers (buyer + sample chat + listing). Music may be temporarily disabled in the store binary.
+4. **Device E2E** screenshots: permissions prompts, Stripe PaymentSheet physical checkout, Report/Block on chat, Wallet blocked path, account deletion entry.
 
 ## Demo account
 
-_Fill before submit:_ username / password for a non-staff buyer with sample listings, chat, and a music track with comments.
+_Fill before submit:_ username / password for a non-staff buyer with sample listings and chat.
+
+Suggested reviewer path:
+1. Sign in with demo account → Home
+2. Open a listing → Report / Block
+3. Open Inbox/Chat → Report / Block
+4. Attempt Wallet / referral payout → blocked / unavailable (no MonCash Safari)
+5. Settings → Privacy → Delete account (do not complete unless using a disposable account)
+6. Physical checkout via Stripe PaymentSheet on a sample listing
 
 ## Music rights
 
-Native upload requires an in-app rights attestation checkbox before submit (`music/upload.tsx`).  
-_Fill before submit:_ catalog-wide rights statement for Flexa-hosted streams (owned / licensed). Copyright contact email: _TBD_.
+When Music is re-enabled: native upload requires rights attestation + signed artist licensing agreement v1.0; AudD is server-only (no-match ≠ ownership).  
+Copyright contact email: _TBD_ (set before Music re-launch).
 
 ## Staff admin residual
 

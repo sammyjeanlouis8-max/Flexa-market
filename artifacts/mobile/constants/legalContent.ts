@@ -17,14 +17,14 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
       {
         heading: "Data we collect",
         body: [
-          "Account data (name, email, phone, country), listings, messages, orders, wallet activity, device and usage diagnostics needed to operate Flexa Market.",
-          "Payment processing is handled by Stripe, MonCash, and similar providers — we do not store full card numbers.",
+          "Account data (name, email, phone, country), listings, messages, orders, device and usage diagnostics needed to operate Flexa Market.",
+          "In this App Store / Play app, payment for physical goods and on-site services is handled by Stripe. We do not store full card numbers. Website-only rails (such as MonCash or wallet cashout) are not offered inside this store binary.",
         ],
       },
       {
         heading: "How we use data",
         body: [
-          "To provide marketplace, delivery, wallet, support, fraud prevention, and account security features.",
+          "To provide marketplace, delivery, support, fraud prevention, and account security features.",
           "To send transactional notices (orders, OTP, support). Marketing emails are optional and can be disabled in Settings → Notifications.",
         ],
       },
@@ -63,10 +63,10 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
         ],
       },
       {
-        heading: "Fees & wallet",
+        heading: "Fees & payments",
         body: [
-          "Platform commissions, delivery fees, boosts, and transfer fees are shown in-app before you confirm.",
-          "Wallet balances are not a bank account; availability depends on payment rails and local regulations.",
+          "Platform commissions and delivery fees for physical goods / on-site services are shown before you confirm. Stripe processes those payments in this app.",
+          "Digital catalog features (boosts, paid unlocks, wallet cashout) are blocked or unavailable in the store binary until App Store / Play billing requirements are met.",
         ],
       },
       {

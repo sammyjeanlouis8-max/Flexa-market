@@ -784,46 +784,85 @@ export default function BeautyBusinessProfileScreen() {
                           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                             <Text style={styles.svcName}>★ {rev.overallRating.toFixed(1)}</Text>
                             {token ? (
-                              <Pressable
-                                testID={`beauty-review-report-${rev.id}`}
-                                hitSlop={8}
-                                onPress={() =>
-                                  Alert.alert(
-                                    t("beauty_reportReview") || "Report review",
-                                    t("beauty_reportReviewBody") || "Report this review as inappropriate?",
-                                    [
-                                      { text: t("common_cancel") || "Cancel", style: "cancel" },
-                                      {
-                                        text: t("beauty_report") || "Report",
-                                        style: "destructive",
-                                        onPress: () =>
-                                          void reportContent(
-                                            {
-                                              targetType: "beauty_review",
-                                              targetId: rev.id,
-                                              reason: "Inappropriate beauty review",
-                                            },
-                                            token,
-                                          )
-                                            .then(() =>
-                                              Alert.alert(
-                                                t("beauty_reported") || "Reported",
-                                                t("beauty_reportedBody") || "Thanks — moderators will review.",
-                                              ),
+                              <View style={{ flexDirection: "row", gap: 10 }}>
+                                <Pressable
+                                  testID={`beauty-review-report-${rev.id}`}
+                                  hitSlop={8}
+                                  onPress={() =>
+                                    Alert.alert(
+                                      t("beauty_reportReview") || "Report review",
+                                      t("beauty_reportReviewBody") || "Report this review as inappropriate?",
+                                      [
+                                        { text: t("common_cancel") || "Cancel", style: "cancel" },
+                                        {
+                                          text: t("beauty_report") || "Report",
+                                          style: "destructive",
+                                          onPress: () =>
+                                            void reportContent(
+                                              {
+                                                targetType: "beauty_review",
+                                                targetId: rev.id,
+                                                reason: "Inappropriate beauty review",
+                                              },
+                                              token,
                                             )
-                                            .catch((e: unknown) =>
-                                              Alert.alert(
-                                                t("beauty_reportFailed") || "Report failed",
-                                                e instanceof Error ? e.message : "Try again",
+                                              .then(() =>
+                                                Alert.alert(
+                                                  t("beauty_reported") || "Reported",
+                                                  t("beauty_reportedBody") ||
+                                                    "Thanks — moderators will review.",
+                                                ),
+                                              )
+                                              .catch((e: unknown) =>
+                                                Alert.alert(
+                                                  t("beauty_reportFailed") || "Report failed",
+                                                  e instanceof Error ? e.message : "Try again",
+                                                ),
                                               ),
-                                            ),
-                                      },
-                                    ],
-                                  )
-                                }
-                              >
-                                <Ionicons name="flag-outline" size={16} color={MUTED} />
-                              </Pressable>
+                                        },
+                                      ],
+                                    )
+                                  }
+                                >
+                                  <Ionicons name="flag-outline" size={16} color={MUTED} />
+                                </Pressable>
+                                {rev.userId ? (
+                                  <Pressable
+                                    testID={`beauty-review-block-${rev.id}`}
+                                    hitSlop={8}
+                                    onPress={() =>
+                                      Alert.alert(
+                                        t("beauty_blockUser") || "Block user",
+                                        t("beauty_blockUserBody") ||
+                                          "Block this reviewer? You will no longer see their activity.",
+                                        [
+                                          { text: t("common_cancel") || "Cancel", style: "cancel" },
+                                          {
+                                            text: t("common_block") || "Block",
+                                            style: "destructive",
+                                            onPress: () =>
+                                              void blockUser(Number(rev.userId), token)
+                                                .then(() =>
+                                                  Alert.alert(
+                                                    t("beauty_blocked") || "Blocked",
+                                                    t("beauty_blockedBody") || "User blocked.",
+                                                  ),
+                                                )
+                                                .catch((e: unknown) =>
+                                                  Alert.alert(
+                                                    t("beauty_blockFailed") || "Block failed",
+                                                    e instanceof Error ? e.message : "Try again",
+                                                  ),
+                                                ),
+                                          },
+                                        ],
+                                      )
+                                    }
+                                  >
+                                    <Ionicons name="hand-left-outline" size={16} color={MUTED} />
+                                  </Pressable>
+                                ) : null}
+                              </View>
                             ) : null}
                           </View>
                           {rev.comment ? <Text style={styles.svcDesc}>{rev.comment}</Text> : null}

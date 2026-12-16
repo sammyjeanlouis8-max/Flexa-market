@@ -236,6 +236,9 @@ function BrowserMusicUpload() {
           storageKey: audioResult.storageKey, audioUrl: audioResult.url,
           coverStorageKey: coverResult?.storageKey ?? null, coverUrl: coverResult?.url ?? null,
           duration_seconds: audioDuration !== null ? String(audioDuration) : undefined,
+          rightsAttested: true,
+          rightsAttestationText:
+            "Uploader attested ownership or licensed distribution rights in the Flexa Music upload form.",
         }),
       });
       if (!regRes.ok) { const d = await regRes.json().catch(()=>({})); throw new Error(d.error ?? "Register failed"); }

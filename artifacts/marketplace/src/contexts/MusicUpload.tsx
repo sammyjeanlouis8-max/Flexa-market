@@ -193,6 +193,9 @@ export function MusicUploadProvider({ children }: { children: ReactNode }) {
 
       const regBody: Record<string, string | number> = {
         title: meta.title, artist: meta.artist, storageKey,
+        rightsAttested: true,
+        rightsAttestationText:
+          "Uploader attested ownership or licensed distribution rights in the Flexa Music upload form.",
         ...(coverStorageKey       ? { coverStorageKey }                          : {}),
         ...(meta.album            ? { album: meta.album }                        : {}),
         ...(meta.genre            ? { genre: meta.genre }                        : {}),

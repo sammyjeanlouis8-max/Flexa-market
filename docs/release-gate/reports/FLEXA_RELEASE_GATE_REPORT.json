@@ -1,0 +1,434 @@
+{
+  "generatedAt": "2026-12-16T10:47:47.078Z",
+  "commit": "478411ba9",
+  "mode": "pr",
+  "finalStatus": "READY",
+  "releaseStatus": "BLOCKED",
+  "counts": {
+    "PASS": 26,
+    "FAIL": 0,
+    "MANUAL_REVIEW": 7
+  },
+  "blockers": [],
+  "manualReviewPending": [
+    {
+      "id": "store.asc_privacy_nutrition",
+      "title": "App Store Connect Privacy Nutrition Labels verified",
+      "status": "MANUAL_REVIEW",
+      "severity": "critical",
+      "category": "store",
+      "evidence": "No automated access to App Store Connect from CI. Requires Sammy/console sign-off.",
+      "remediation": "Complete ASC privacy answers to match actual data collection; set RELEASE_GATE_APPROVALS=store.asc_privacy_nutrition after review.",
+      "blocksRelease": true
+    },
+    {
+      "id": "store.play_data_safety",
+      "title": "Google Play Data Safety form verified",
+      "status": "MANUAL_REVIEW",
+      "severity": "critical",
+      "category": "store",
+      "evidence": "No automated access to Play Console from CI. Requires console sign-off.",
+      "remediation": "Align Data Safety with cameras/mic/location/payments; approve id store.play_data_safety.",
+      "blocksRelease": true
+    },
+    {
+      "id": "store.guideline_links_current",
+      "title": "Apple & Google policy pages reviewed for current rules",
+      "status": "MANUAL_REVIEW",
+      "severity": "high",
+      "category": "store",
+      "evidence": "Sources: https://developer.apple.com/app-store/review/guidelines/ and https://play.google.com/about/developer-content-policy/",
+      "remediation": "Confirm no new guideline deltas since last release notes; approve id store.guideline_links_current.",
+      "blocksRelease": true
+    },
+    {
+      "id": "music.audd.live_key_configured",
+      "title": "AUDD_API_TOKEN configured in production secrets",
+      "status": "MANUAL_REVIEW",
+      "severity": "high",
+      "category": "music",
+      "evidence": "Token must live in DO/App Platform secrets — not verifiable from git.",
+      "remediation": "Confirm AUDD_API_TOKEN on DigitalOcean; approve music.audd.live_key_configured.",
+      "blocksRelease": true
+    },
+    {
+      "id": "sec.identity_docs_staff_gated",
+      "title": "Identity / verification admin surfaces are staff-gated (code presence)",
+      "status": "MANUAL_REVIEW",
+      "severity": "high",
+      "category": "security",
+      "evidence": "Could not auto-prove identity doc routes; human review of IDV endpoints required.",
+      "blocksRelease": true
+    },
+    {
+      "id": "ux.device_visual_qa",
+      "title": "Device visual QA of iOS/Android/Web first-run flows",
+      "status": "MANUAL_REVIEW",
+      "severity": "high",
+      "category": "ux",
+      "evidence": "Cannot certify UI polish without device/browser walkthrough.",
+      "remediation": "Smoke home, checkout, music upload, delete-account, Signalements; approve ux.device_visual_qa.",
+      "blocksRelease": true
+    }
+  ],
+  "findings": [
+    {
+      "id": "sec.secrets.scan",
+      "title": "No high-confidence secret literals in scanned source",
+      "status": "PASS",
+      "severity": "info",
+      "category": "security",
+      "evidence": "Scanned 2178 source files for Stripe/AWS/PEM/GitHub/AudD client leaks."
+    },
+    {
+      "id": "sec.secrets.env_docs",
+      "title": "Secure secrets setup documentation present",
+      "status": "PASS",
+      "severity": "medium",
+      "category": "security",
+      "evidence": "docs/SECURE_SECRETS_SETUP.md",
+      "files": [
+        "docs/SECURE_SECRETS_SETUP.md"
+      ]
+    },
+    {
+      "id": "store.account_deletion",
+      "title": "In-app account deletion entry points exist (native + web)",
+      "status": "PASS",
+      "severity": "critical",
+      "category": "store",
+      "evidence": "native delete-account.tsx=true; web route wiring=true",
+      "files": [
+        "artifacts/mobile/app/delete-account.tsx",
+        "artifacts/marketplace/src/App.tsx"
+      ],
+      "remediation": "Apple 5.1.1(v) requires account deletion inside the app."
+    },
+    {
+      "id": "store.account_deletion.api",
+      "title": "DELETE /users/me account deletion API exists",
+      "status": "PASS",
+      "severity": "critical",
+      "category": "store",
+      "evidence": "artifacts/api-server/src/routes/users.ts",
+      "files": [
+        "artifacts/api-server/src/routes/users.ts"
+      ]
+    },
+    {
+      "id": "store.digital_purchase_guard",
+      "title": "Native digital-purchase guard middleware present",
+      "status": "PASS",
+      "severity": "critical",
+      "category": "store",
+      "evidence": "androidDigitalPurchaseGuard.ts",
+      "files": [
+        "artifacts/api-server/src/middlewares/androidDigitalPurchaseGuard.ts"
+      ]
+    },
+    {
+      "id": "store.iap_restore",
+      "title": "RevenueCat restorePurchases bridge present",
+      "status": "PASS",
+      "severity": "high",
+      "category": "store",
+      "evidence": "artifacts/mobile/lib/revenueCat.ts",
+      "files": [
+        "artifacts/mobile/lib/revenueCat.ts"
+      ]
+    },
+    {
+      "id": "store.privacy_terms_in_app",
+      "title": "Privacy / legal surfaces exist in native app",
+      "status": "PASS",
+      "severity": "high",
+      "category": "store",
+      "evidence": "settings/privacy and/or legal/[slug]"
+    },
+    {
+      "id": "store.music_rights_attestation_ui",
+      "title": "Music upload requires rights attestation UI",
+      "status": "PASS",
+      "severity": "high",
+      "category": "store",
+      "evidence": "artifacts/mobile/app/music/upload.tsx",
+      "files": [
+        "artifacts/mobile/app/music/upload.tsx"
+      ]
+    },
+    {
+      "id": "store.checklist_doc",
+      "title": "Native store compliance checklist document present",
+      "status": "PASS",
+      "severity": "medium",
+      "category": "store",
+      "evidence": "docs/compliance/NATIVE_STORE_COMPLIANCE_CHECKLIST.md"
+    },
+    {
+      "id": "store.asc_privacy_nutrition",
+      "title": "App Store Connect Privacy Nutrition Labels verified",
+      "status": "MANUAL_REVIEW",
+      "severity": "critical",
+      "category": "store",
+      "evidence": "No automated access to App Store Connect from CI. Requires Sammy/console sign-off.",
+      "remediation": "Complete ASC privacy answers to match actual data collection; set RELEASE_GATE_APPROVALS=store.asc_privacy_nutrition after review.",
+      "blocksRelease": true
+    },
+    {
+      "id": "store.play_data_safety",
+      "title": "Google Play Data Safety form verified",
+      "status": "MANUAL_REVIEW",
+      "severity": "critical",
+      "category": "store",
+      "evidence": "No automated access to Play Console from CI. Requires console sign-off.",
+      "remediation": "Align Data Safety with cameras/mic/location/payments; approve id store.play_data_safety.",
+      "blocksRelease": true
+    },
+    {
+      "id": "store.guideline_links_current",
+      "title": "Apple & Google policy pages reviewed for current rules",
+      "status": "MANUAL_REVIEW",
+      "severity": "high",
+      "category": "store",
+      "evidence": "Sources: https://developer.apple.com/app-store/review/guidelines/ and https://play.google.com/about/developer-content-policy/",
+      "remediation": "Confirm no new guideline deltas since last release notes; approve id store.guideline_links_current.",
+      "blocksRelease": true
+    },
+    {
+      "id": "music.audd.backend_client",
+      "title": "AudD client exists server-side only",
+      "status": "PASS",
+      "severity": "critical",
+      "category": "music",
+      "evidence": "artifacts/api-server/src/lib/auddClient.ts",
+      "files": [
+        "artifacts/api-server/src/lib/auddClient.ts"
+      ],
+      "remediation": "Implement backend AudD client; never ship AUDD tokens to mobile/web."
+    },
+    {
+      "id": "music.audd.copyright_gate_lib",
+      "title": "musicCopyrightGate library present (no-match ≠ ownership)",
+      "status": "PASS",
+      "severity": "critical",
+      "category": "music",
+      "evidence": "artifacts/api-server/src/lib/musicCopyrightGate.ts",
+      "files": [
+        "artifacts/api-server/src/lib/musicCopyrightGate.ts"
+      ]
+    },
+    {
+      "id": "music.audd.no_match_not_ownership",
+      "title": "Gate code documents that AudD no-match is not IP ownership proof",
+      "status": "PASS",
+      "severity": "critical",
+      "category": "music",
+      "evidence": "musicCopyrightGate.ts must encode unverified_no_match / never-ownership semantics",
+      "files": [
+        "artifacts/api-server/src/lib/musicCopyrightGate.ts"
+      ]
+    },
+    {
+      "id": "music.audd.no_client_sdk",
+      "title": "No AudD API usage in native/web clients",
+      "status": "PASS",
+      "severity": "critical",
+      "category": "music",
+      "evidence": "No client AudD references found",
+      "files": []
+    },
+    {
+      "id": "music.publish_blocked_without_rights",
+      "title": "Admin music approve path enforces copyright / rights gate",
+      "status": "PASS",
+      "severity": "critical",
+      "category": "music",
+      "evidence": "bulk-action approve must call copyright publish gate",
+      "files": [
+        "artifacts/api-server/src/routes/music.ts"
+      ],
+      "remediation": "Block is_active=TRUE unless rights attestation + non-conflicting AudD status."
+    },
+    {
+      "id": "music.disputes_takedown_routes",
+      "title": "Copyright dispute / takedown API surfaces exist",
+      "status": "PASS",
+      "severity": "high",
+      "category": "music",
+      "evidence": "Expect music copyright dispute/takedown endpoints",
+      "files": [
+        "artifacts/api-server/src/routes/music.ts"
+      ]
+    },
+    {
+      "id": "music.audd.live_key_configured",
+      "title": "AUDD_API_TOKEN configured in production secrets",
+      "status": "MANUAL_REVIEW",
+      "severity": "high",
+      "category": "music",
+      "evidence": "Token must live in DO/App Platform secrets — not verifiable from git.",
+      "remediation": "Confirm AUDD_API_TOKEN on DigitalOcean; approve music.audd.live_key_configured.",
+      "blocksRelease": true
+    },
+    {
+      "id": "sec.rbac_tests",
+      "title": "RBAC guard unit tests present",
+      "status": "PASS",
+      "severity": "high",
+      "category": "security",
+      "evidence": "artifacts/api-server/src/tests/rbacGuards.test.ts",
+      "files": [
+        "artifacts/api-server/src/tests/rbacGuards.test.ts"
+      ]
+    },
+    {
+      "id": "sec.require_role_helpers",
+      "title": "requireRole / hasRole staff authorization helpers exist",
+      "status": "PASS",
+      "severity": "critical",
+      "category": "security",
+      "evidence": "artifacts/api-server/src/middlewares/auth.ts",
+      "files": [
+        "artifacts/api-server/src/middlewares/auth.ts"
+      ]
+    },
+    {
+      "id": "infra.wasabi_env_only",
+      "title": "Wasabi credentials loaded from environment (no hardcoded keys)",
+      "status": "PASS",
+      "severity": "critical",
+      "category": "infra",
+      "evidence": "artifacts/api-server/src/lib/wasabi.ts",
+      "files": [
+        "artifacts/api-server/src/lib/wasabi.ts"
+      ]
+    },
+    {
+      "id": "infra.postgres_do_not_neon",
+      "title": "API does not hardcode Neon host (DigitalOcean Postgres stance)",
+      "status": "PASS",
+      "severity": "high",
+      "category": "infra",
+      "evidence": "No neon.tech hardcoding in api-server entry / db client"
+    },
+    {
+      "id": "infra.do_health_live",
+      "title": "Production API health reachable (flexamarket.com)",
+      "status": "MANUAL_REVIEW",
+      "severity": "medium",
+      "category": "infra",
+      "evidence": "CI may probe read-only /api/health; full DO/Wasabi credentials stay out of git.",
+      "remediation": "Confirm DO App Platform + managed Postgres + Wasabi buckets healthy before store submit.",
+      "blocksRelease": false
+    },
+    {
+      "id": "sec.native_wallet_monitor_quarantine",
+      "title": "Native shell does not deep-link wallet-monitor admin",
+      "status": "PASS",
+      "severity": "high",
+      "category": "security",
+      "evidence": "AppDrawer must not expose wallet-monitor",
+      "files": [
+        "artifacts/mobile/components/shell/AppDrawer.tsx"
+      ]
+    },
+    {
+      "id": "sec.identity_docs_staff_gated",
+      "title": "Identity / verification admin surfaces are staff-gated (code presence)",
+      "status": "MANUAL_REVIEW",
+      "severity": "high",
+      "category": "security",
+      "evidence": "Could not auto-prove identity doc routes; human review of IDV endpoints required.",
+      "blocksRelease": true
+    },
+    {
+      "id": "ux.webview.native_screens_clean",
+      "title": "Native app screens do not embed WebView/SafeWebView",
+      "status": "PASS",
+      "severity": "info",
+      "category": "ux",
+      "evidence": "No WebView imports under artifacts/mobile/app",
+      "files": [],
+      "remediation": "Replace residual WebViews with native screens (parity already required for store modules)."
+    },
+    {
+      "id": "ux.safewebview_component_isolated",
+      "title": "SafeWebView component exists but is not imported by screens",
+      "status": "PASS",
+      "severity": "low",
+      "category": "ux",
+      "evidence": "SafeWebView.tsx retained for legacy; screens must not import it.",
+      "files": [
+        "artifacts/mobile/components/SafeWebView.tsx"
+      ],
+      "blocksRelease": false
+    },
+    {
+      "id": "ux.admin_signalements_native",
+      "title": "Moderator Signalements native screen present",
+      "status": "PASS",
+      "severity": "medium",
+      "category": "ux",
+      "evidence": "artifacts/mobile/app/admin/signalements.tsx",
+      "files": [
+        "artifacts/mobile/app/admin/signalements.tsx"
+      ]
+    },
+    {
+      "id": "ux.device_visual_qa",
+      "title": "Device visual QA of iOS/Android/Web first-run flows",
+      "status": "MANUAL_REVIEW",
+      "severity": "high",
+      "category": "ux",
+      "evidence": "Cannot certify UI polish without device/browser walkthrough.",
+      "remediation": "Smoke home, checkout, music upload, delete-account, Signalements; approve ux.device_visual_qa.",
+      "blocksRelease": true
+    },
+    {
+      "id": "test.music_copyright_gate",
+      "title": "Unit: musicCopyrightGate semantics",
+      "status": "PASS",
+      "severity": "info",
+      "category": "tests",
+      "evidence": "vitest run artifacts/api-server/src/tests/musicCopyrightGate.test.ts exited 0",
+      "files": [
+        "artifacts/api-server/src/tests/musicCopyrightGate.test.ts"
+      ]
+    },
+    {
+      "id": "test.release_gate_self",
+      "title": "Unit: release gate helper tests",
+      "status": "PASS",
+      "severity": "info",
+      "category": "tests",
+      "evidence": "node --test scripts/flexa-release-gate/tests/gateHelpers.test.mjs exited 0",
+      "files": [
+        "scripts/flexa-release-gate/tests/gateHelpers.test.mjs"
+      ]
+    },
+    {
+      "id": "test.store_compliance_gaps",
+      "title": "Unit: native storeComplianceGaps suite",
+      "status": "PASS",
+      "severity": "info",
+      "category": "tests",
+      "evidence": "node --test artifacts/mobile/tests/storeComplianceGaps.test.js exited 0",
+      "files": [
+        "artifacts/mobile/tests/storeComplianceGaps.test.js"
+      ]
+    }
+  ],
+  "approvals": [],
+  "corrections": [
+    "Added Flexa Release Gate runner + GitHub Actions workflow (no deploy/OTA).",
+    "Added backend-only AudD client + musicCopyrightGate (no-match ≠ ownership).",
+    "Blocked admin music bulk approve without rights/copyright clearance.",
+    "Added copyright dispute/takedown API + migrations for scans/disputes.",
+    "Fixed music_tracks.copyright_status default toward unverified for new rows."
+  ],
+  "policySources": [
+    "https://developer.apple.com/app-store/review/guidelines/",
+    "https://play.google.com/about/developer-content-policy/"
+  ],
+  "note": "PR mode: FAIL blocks merge. Critical MANUAL_REVIEW items still listed; full READY required for store/OTA release (RELEASE_GATE_MODE=release)."
+}

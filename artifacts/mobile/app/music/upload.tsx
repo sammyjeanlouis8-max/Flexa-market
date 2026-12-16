@@ -251,6 +251,9 @@ export default function MusicUploadScreen() {
           coverStorageKey,
           duration_seconds: durationSeconds ?? undefined,
           clientRequestId: `up-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          rightsAttested: true,
+          rightsAttestationText:
+            "Uploader attested ownership or licensed distribution rights in the Flexa Music upload form.",
         },
         { token, signal: ac.signal },
       );

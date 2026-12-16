@@ -20,6 +20,7 @@ import {
   formatMoney,
   patchOrderStatus,
   rateRestaurant,
+  restaurantOrderProgressSteps,
   statusLabel,
   type Order,
 } from "@/lib/restaurantApi";
@@ -30,7 +31,16 @@ const FOREST_DARK = "#0F5434";
 const MINT = "#ECFDF5";
 const ORANGE = "#F97316";
 
-const ACTIVE = new Set(["order_placed", "pending_payment", "confirmed", "pending", "preparing", "ready"]);
+const ACTIVE = new Set([
+  "order_placed",
+  "pending_payment",
+  "confirmed",
+  "pending",
+  "preparing",
+  "ready",
+  "ready_for_pickup",
+  "out_for_delivery",
+]);
 
 export default function RestaurantMyOrdersScreen() {
   const { t } = useLanguage();
@@ -183,6 +193,45 @@ export default function RestaurantMyOrdersScreen() {
                 <Feather name="clock" size={13} color={T.muted} />
                 <Text style={styles.muted}>{new Date(o.createdAt).toLocaleString()}</Text>
               </View>
+              {o.confirmationPin && !o.pinConfirmedAt && o.fulfillment === "delivery" ? (
+                <View style={styles.pinBox} testID={`restaurant-order-pin-${o.id}`}>
+                  <Text style={styles.pinLabel}>{t("restaurant_deliveryPin") || "Delivery PIN"}</Text>
+                  <Text style={styles.pinValue}>{o.confirmationPin}</Text>
+                  <Text style={styles.pinHint}>
+                    {t("restaurant_deliveryPinHint") || "Give this PIN to the restaurant courier when your order arrives."}
+                  </Text>
+                </View>
+              ) : null}
+              {o.estimatedDeliveryMinutes ? (
+                <View style={styles.metaRow}>
+                  <Feather name="navigation" size={13} color={T.muted} />
+                  <Text style={styles.muted}>
+                    {t("restaurant_etaMinutes") || "ETA"} ~{o.estimatedDeliveryMinutes} min
+                  </Text>
+                </View>
+              ) : null}
+              <View style={styles.progressRow} testID={`restaurant-order-progress-${o.id}`}>
+                {restaurantOrderProgressSteps(o.status).map((step) => (
+                  <View key={step.key} style={styles.progressStep}>
+                    <View
+                      style={[
+                        styles.progressDot,
+                        step.done && styles.progressDotDone,
+                        step.active && styles.progressDotActive,
+                      ]}
+                    />
+                    <Text
+                      style={[
+                        styles.progressLabel,
+                        (step.done || step.active) && styles.progressLabelOn,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {step.label}
+                    </Text>
+                  </View>
+                ))}
+              </View>
               {["order_placed", "pending_payment", "confirmed", "pending"].includes(o.status) ? (
                 <Pressable testID="auto-my-orders-d0794398" style={styles.cancel} onPress={() => void cancel(o.id)}>
                   <Text style={styles.cancelText}>{t("restaurant_orderCancelled") || "Cancel"}</Text>
@@ -323,6 +372,38 @@ const styles = StyleSheet.create({
   },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 },
   muted: { fontSize: 12, color: T.muted, flex: 1 },
+  pinBox: {
+    marginTop: 10,
+    backgroundColor: MINT,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#A7F3D0",
+    padding: 10,
+    gap: 4,
+  },
+  pinLabel: { fontSize: 11, fontWeight: "800", color: FOREST_DARK, textTransform: "uppercase" },
+  pinValue: { fontSize: 22, fontWeight: "900", color: FOREST, letterSpacing: 2 },
+  pinHint: { fontSize: 11, color: "#64748B", lineHeight: 15 },
+  progressRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 4,
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#E2E8F0",
+  },
+  progressStep: { flex: 1, alignItems: "center", gap: 4 },
+  progressDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: "#CBD5E1",
+  },
+  progressDotDone: { backgroundColor: FOREST },
+  progressDotActive: { backgroundColor: ORANGE, transform: [{ scale: 1.2 }] },
+  progressLabel: { fontSize: 9, color: "#94A3B8", fontWeight: "700", textAlign: "center" },
+  progressLabelOn: { color: FOREST_DARK },
   err: { color: "#b91c1c", marginTop: 8 },
   emptyCard: {
     backgroundColor: T.white,

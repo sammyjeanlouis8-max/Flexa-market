@@ -509,6 +509,106 @@ export async function patchOrderStatus(
   return data.order;
 }
 
+export type OrderStatusHistoryEntry = {
+  id: number;
+  orderId: number;
+  fromStatus: string | null;
+  toStatus: string;
+  actorId: number | null;
+  note: string;
+  createdAt: string;
+};
+
+export async function fetchOrderStatusHistory(
+  orderId: number,
+  opts: AuthOpts,
+): Promise<OrderStatusHistoryEntry[]> {
+  const res = await fetch(`${getApiBase()}/restaurants/orders/${orderId}/status-history`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ history?: OrderStatusHistoryEntry[] }>(res, "Failed to load order history");
+  return data.history ?? [];
+}
+
+export type DishComment = {
+  id: number;
+  restaurantId: number;
+  customerId: number;
+  orderId: number | null;
+  dishModelId: number | null;
+  dailyMenuItemId: number | null;
+  body: string;
+  ownerReply?: string | null;
+  ownerRepliedAt?: string | null;
+  createdAt: string;
+};
+
+export async function fetchDishComments(
+  restaurantId: number,
+  opts: AuthOpts = {},
+): Promise<DishComment[]> {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/dish-comments`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ comments?: DishComment[] }>(res, "Failed to load comments");
+  return data.comments ?? [];
+}
+
+export async function postDishComment(
+  restaurantId: number,
+  body: { orderId: number; body: string; dishModelId?: number; dailyMenuItemId?: number },
+  opts: AuthOpts,
+): Promise<DishComment> {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/dish-comments`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ comment: DishComment }>(res, "Could not post comment");
+  return data.comment;
+}
+
+export async function reportRestaurant(
+  restaurantId: number,
+  body: { reason: string; details?: string; orderId?: number; dishCommentId?: number },
+  opts: AuthOpts,
+): Promise<{ id: number; status: string }> {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/reports`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ report: { id: number; status: string } }>(res, "Report failed");
+  return data.report;
+}
+
+/** Customer-facing order progress steps for tracking UI. */
+export function restaurantOrderProgressSteps(status: string): Array<{ key: string; label: string; done: boolean; active: boolean }> {
+  const normalized = String(status || "").toLowerCase();
+  const pipeline = [
+    { key: "placed", label: "Placed", match: ["order_placed", "pending", "pending_payment"] },
+    { key: "confirmed", label: "Confirmed", match: ["confirmed"] },
+    { key: "preparing", label: "Preparing", match: ["preparing"] },
+    { key: "ready", label: "Ready", match: ["ready", "ready_for_pickup", "out_for_delivery"] },
+    { key: "completed", label: "Completed", match: ["completed", "delivered"] },
+  ];
+  if (["canceled", "cancelled", "rejected", "failed"].includes(normalized)) {
+    return pipeline.map((s, i) => ({ key: s.key, label: s.label, done: i === 0, active: false }));
+  }
+  let activeIdx = pipeline.findIndex((s) => s.match.includes(normalized));
+  if (activeIdx < 0) activeIdx = 0;
+  return pipeline.map((s, i) => ({
+    key: s.key,
+    label: s.label,
+    done: i < activeIdx || (i === activeIdx && ["completed", "delivered"].includes(normalized)),
+    active: i === activeIdx && !["completed", "delivered"].includes(normalized),
+  }));
+}
+
 export async function confirmRestaurantOrderPin(orderId: number, pin: string, opts: AuthOpts): Promise<Order> {
   const res = await fetch(`${getApiBase()}/restaurants/me/orders/${orderId}/confirm-pin`, {
     method: "POST",

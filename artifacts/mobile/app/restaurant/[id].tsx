@@ -31,13 +31,17 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { blockUser, reportContent } from "@/lib/engagementApi";
+import { blockUser } from "@/lib/engagementApi";
+import { getApiBase } from "@/lib/api";
 import {
   fetchDailyMenu,
+  fetchDishComments,
   fetchDishOptions,
   fetchRestaurant,
   formatMoney,
+  reportRestaurant,
   type DailyMenuItem,
+  type DishComment,
   type DishOptionGroup,
   type Restaurant,
 } from "@/lib/restaurantApi";
@@ -103,6 +107,7 @@ export default function RestaurantDetailScreen() {
   const [groups, setGroups] = useState<DishOptionGroup[]>([]);
   const [selected, setSelected] = useState<Record<number, number[]>>({});
   const [notes, setNotes] = useState("");
+  const [comments, setComments] = useState<DishComment[]>([]);
 
   const refreshCart = useCallback(async () => {
     const cart = await getRestaurantCart();
@@ -120,6 +125,11 @@ export default function RestaurantDetailScreen() {
     setError(null);
     const r = await fetchRestaurant(restaurantId, { token, country: browseCountry });
     setRow(r);
+    try {
+      setComments(await fetchDishComments(restaurantId, { token }));
+    } catch {
+      setComments([]);
+    }
     try {
       const menu = await fetchDailyMenu(restaurantId, undefined, { token, country: browseCountry });
       setItems(menu.items || []);
@@ -310,21 +320,40 @@ export default function RestaurantDetailScreen() {
     void Linking.openURL(href);
   }
 
-  function onMessage() {
+  async function onMessage() {
     if (!row?.ownerId || isOwner) return;
-    const wa = buildWhatsAppHref(row.whatsapp || row.phone || "", `Hello ${row.name}`);
-    if (wa) {
-      void Linking.openURL(wa);
+    if (!token) {
+      router.push("/auth/login" as any);
       return;
     }
-    router.push({
-      pathname: "/chat/[id]",
-      params: { id: "new", peerId: String(row.ownerId), restaurantId: String(row.id) },
-    } as any);
+    try {
+      const res = await fetch(`${getApiBase()}/restaurants/${row.id}/conversations`, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: "{}",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not start chat");
+      router.push(`/chat/${data.id}` as any);
+    } catch (e: unknown) {
+      const wa = buildWhatsAppHref(row.whatsapp || row.phone || "", `Hello ${row.name}`);
+      if (wa) {
+        void Linking.openURL(wa);
+        return;
+      }
+      Alert.alert(
+        t("restaurant_messageFailed") || "Message failed",
+        e instanceof Error ? e.message : "Try again",
+      );
+    }
   }
 
   function onReportRestaurant() {
-    if (!row?.ownerId || isOwner) return;
+    if (!row || isOwner) return;
     if (!token) {
       router.push("/auth/login" as any);
       return;
@@ -335,12 +364,26 @@ export default function RestaurantDetailScreen() {
       [
         { text: t("common_cancel") || "Cancel", style: "cancel" },
         {
-          text: t("restaurant_reportInappropriate") || "Inappropriate",
+          text: t("restaurant_reportHygiene") || "Hygiene / unsafe food",
           onPress: () =>
-            void reportContent(
-              { targetType: "user", targetId: Number(row.ownerId), reason: "Inappropriate restaurant listing" },
-              token,
-            )
+            void reportRestaurant(row.id, { reason: "hygiene", details: "Customer report from restaurant page" }, { token })
+              .then(() =>
+                Alert.alert(
+                  t("restaurant_reportedTitle") || "Reported",
+                  t("restaurant_reportedBody") || "Thanks — our team will review this restaurant.",
+                ),
+              )
+              .catch((e: unknown) =>
+                Alert.alert(
+                  t("restaurant_reportFailed") || "Report failed",
+                  e instanceof Error ? e.message : "Try again",
+                ),
+              ),
+        },
+        {
+          text: t("restaurant_reportMisleading") || "Misleading photo / fraud",
+          onPress: () =>
+            void reportRestaurant(row.id, { reason: "misleading_photo", details: "Customer report from restaurant page" }, { token })
               .then(() =>
                 Alert.alert(
                   t("restaurant_reportedTitle") || "Reported",
@@ -565,6 +608,26 @@ export default function RestaurantDetailScreen() {
               ? `${(row?.avgRating ?? 0).toFixed(1)} · ${row?.ratingCount || 0} reviews`
               : t("restaurant_noReviews") || "No reviews yet."}
           </Text>
+          <Text style={[styles.infoTitle, { marginTop: 16 }]}>
+            {t("restaurant_dishComments") || "Customer comments"}
+          </Text>
+          {comments.length === 0 ? (
+            <Text style={styles.infoBody}>
+              {t("restaurant_noDishComments") || "No dish comments yet. Complete an order to leave feedback."}
+            </Text>
+          ) : (
+            comments.slice(0, 20).map((c) => (
+              <View key={c.id} style={styles.commentCard} testID={`restaurant-dish-comment-${c.id}`}>
+                <Text style={styles.commentBody}>{c.body}</Text>
+                {c.ownerReply ? (
+                  <Text style={styles.commentReply}>
+                    {t("restaurant_ownerReply") || "Owner"}: {c.ownerReply}
+                  </Text>
+                ) : null}
+                <Text style={styles.commentMeta}>{new Date(c.createdAt).toLocaleDateString()}</Text>
+              </View>
+            ))
+          )}
         </View>
       ) : null}
     </View>
@@ -879,6 +942,16 @@ const styles = StyleSheet.create({
   infoTitle: { fontSize: 15, fontWeight: "800", color: C.text },
   infoBody: { fontSize: 13, color: C.text, lineHeight: 19 },
   infoMuted: { fontSize: 12, color: C.muted, lineHeight: 17 },
+  commentCard: {
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: C.border,
+    gap: 4,
+  },
+  commentBody: { fontSize: 13, color: C.text, lineHeight: 18 },
+  commentReply: { fontSize: 12, color: C.primary, lineHeight: 17, fontWeight: "600" },
+  commentMeta: { fontSize: 11, color: C.muted },
   safetyRow: { flexDirection: "row", gap: 8, marginTop: 8 },
   safetyBtn: {
     flex: 1,

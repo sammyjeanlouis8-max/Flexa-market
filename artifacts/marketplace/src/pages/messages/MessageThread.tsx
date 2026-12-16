@@ -89,6 +89,12 @@ import {
   BEAUTY_SOURCE_LABEL,
   parseBeautyCard,
 } from "@/lib/beautyChatCard";
+import {
+  RESTAURANT_CARD_MESSAGE_TYPE,
+  RESTAURANT_SOURCE_LABEL,
+  formatRestaurantCardPrice,
+  parseRestaurantCard,
+} from "@/lib/restaurantChatCard";
 import { consumeBeautyChatReturn } from "@/lib/beautyNavContext";
 import { formatBeautyPrice } from "@/lib/beautyApi";
 import {
@@ -1053,6 +1059,90 @@ function MsgBubble({
                 }}
               >
                 View Service
+                <ChevronRight style={{ width: 14, height: 14 }} />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const restaurantCard =
+    msgTypeRaw === RESTAURANT_CARD_MESSAGE_TYPE || msgTypeRaw === "restaurant_card"
+      ? parseRestaurantCard(msg.content)
+      : parseRestaurantCard(
+          msgTypeRaw === "text" && msg.content?.includes('"restaurant_product_card"')
+            ? msg.content
+            : null,
+        );
+
+  if (restaurantCard) {
+    const img = restaurantCard.image || msg.imageUrl || msg.mediaUrl || "";
+    const priceLabel =
+      restaurantCard.price > 0
+        ? formatRestaurantCardPrice(restaurantCard.price, restaurantCard.currency)
+        : null;
+    const metaBits = [restaurantCard.restaurantName, restaurantCard.city].filter(Boolean);
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid="restaurant-product-card"
+      >
+        <div
+          style={{
+            width: "min(280px, 86%)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: c.isDark ? "#1e293b" : "#fff",
+            border: `1px solid ${c.isDark ? "#334155" : "#E2E8F0"}`,
+            boxShadow: !c.isDark ? "0 4px 14px rgba(15,23,42,0.06)" : undefined,
+          }}
+        >
+          <div style={{ height: 132, background: c.isDark ? "#0f172a" : "#ECFDF5" }}>
+            {img ? (
+              <img src={img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#146C43" }}>
+                <span style={{ fontSize: 28, fontWeight: 800 }}>R</span>
+              </div>
+            )}
+          </div>
+          <div style={{ padding: "10px 12px 12px" }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "#146C43" }}>
+              {RESTAURANT_SOURCE_LABEL}
+            </p>
+            <p style={{ margin: "4px 0 0", fontSize: 15, fontWeight: 800, color: c.isDark ? "#F8FAFC" : "#0F172A", lineHeight: 1.25 }}>
+              {restaurantCard.title}
+            </p>
+            {metaBits.length > 0 && (
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: c.listSub }}>
+                {metaBits.join(" · ")}
+              </p>
+            )}
+            {priceLabel && (
+              <p style={{ margin: "6px 0 0", fontSize: 14, fontWeight: 800, color: "#146C43" }}>
+                {priceLabel}
+              </p>
+            )}
+            <Link href={`/restaurant/${restaurantCard.restaurantId}`} style={{ textDecoration: "none" }}>
+              <span
+                style={{
+                  marginTop: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 2,
+                  minHeight: 36,
+                  padding: "0 12px",
+                  borderRadius: 999,
+                  border: "1.5px solid #146C43",
+                  color: "#146C43",
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                View restaurant
                 <ChevronRight style={{ width: 14, height: 14 }} />
               </span>
             </Link>

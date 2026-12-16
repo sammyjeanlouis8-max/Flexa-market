@@ -255,5 +255,19 @@ export const RESTAURANT_ES: Record<string, string> = {
   restaurant_adminAllRestaurants: "Todos los restaurantes (admin)",
   restaurant_adminNoRadius: "sin radio",
   restaurant_allCountries: "Todos los países",
-  restaurant_statusAll: "Todos los estados"
+  restaurant_statusAll: "Todos los estados",
+  restaurant_viewMap: "Ver mapa",
+  restaurant_catBakery: "Panaderías",
+  restaurant_catCatering: "Catering",
+  restaurant_nearYouBakeries: "Panaderías cerca de ti",
+  restaurant_nearYouCatering: "Catering cerca de ti",
+  restaurant_dishComments: "Comentarios de clientes",
+  restaurant_noDishComments: "Aún no hay comentarios de platos.",
+  restaurant_ownerReply: "Propietario",
+  restaurant_deliveryPin: "PIN de entrega",
+  restaurant_deliveryPinHint: "Entrega este PIN al repartidor del restaurante.",
+  restaurant_etaMinutes: "ETA",
+  restaurant_reportHygiene: "Higiene / comida insegura",
+  restaurant_reportMisleading: "Foto engañosa / fraude",
+  restaurant_messageFailed: "No se pudo enviar el mensaje"
 };

@@ -37,7 +37,8 @@ export type MsgType =
   | "wholesale_card"
   | "services_card"
   | "beauty_card"
-  | "autoparts_card";
+  | "autoparts_card"
+  | "restaurant_card";
 
 export type ChatMessage = {
   id: number;

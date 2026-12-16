@@ -56,6 +56,8 @@ export default function WholesaleCatalogScreen() {
   const [error, setError] = useState<string | null>(null);
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
   const [pagination, setPagination] = useState<WholesalePagination | null>(null);
+  const [favoriteError, setFavoriteError] = useState(false);
+  const [favoriteRetry, setFavoriteRetry] = useState(0);
   const [favoriteIds, setFavoriteIds] = useState<Set<number>>(new Set());
   const [imageBusy, setImageBusy] = useState(false);
   const [listWidth, setListWidth] = useState(0);
@@ -159,8 +161,9 @@ export default function WholesaleCatalogScreen() {
   }, [load, q, activeCat]);
 
   useEffect(() => {
+    setFavoriteError(false);
+    setFavoriteIds(new Set());
     if (!token) {
-      setFavoriteIds(new Set());
       return;
     }
     let cancelled = false;
@@ -169,11 +172,11 @@ export default function WholesaleCatalogScreen() {
         if (cancelled || !alive.current) return;
         setFavoriteIds(new Set(res.products.map((p) => p.id).filter(Boolean)));
       })
-      .catch(() => {});
+      .catch(() => { if (!cancelled && alive.current) setFavoriteError(true); });
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, favoriteRetry]);
 
   const openWholesaleSearch = useCallback(() => {
     router.push({
@@ -369,6 +372,11 @@ export default function WholesaleCatalogScreen() {
         </Pressable>
       </ScrollView>
 
+      {favoriteError ? (
+        <Pressable accessibilityRole="button" style={styles.retry} onPress={() => setFavoriteRetry(n => n + 1)}>
+          <Text style={styles.retryText}>{t("wholesale_favoritesLoadError")} · {t("wholesale_retry")}</Text>
+        </Pressable>
+      ) : null}
       <View style={styles.sectionHead}>
         <Text style={styles.sectionTitle}>
           {t("wholesale.home.offers") || t("wholesale_deals") || "Offres en gros"}

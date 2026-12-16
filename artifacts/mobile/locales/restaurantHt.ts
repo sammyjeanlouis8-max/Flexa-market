@@ -11,6 +11,7 @@ export const RESTAURANT_HT: Record<string, string> = {
   restaurant_tabOwner: "Pwopriyetè",
   restaurant_tabProfile: "Pwofil",
   restaurant_paymentCanceled: "Peman anile. Lòd ou a rete ap tann peman.",
+  restaurant_checkoutExpired: "Sesyon sa a fini. Tcheke kòmand ou yo anvan ou pase yon lòt.",
   restaurant_paymentFailed: "Peman echwe. Tanpri eseye ankò.",
   restaurant_paymentPending: "Peman ap tann. N ap konfime lè nou resevwa li.",
   restaurant_pickupUnavailable: "Retrè pa disponib.",

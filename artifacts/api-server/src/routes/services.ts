@@ -3372,7 +3372,7 @@ router.post("/services/bookings/:id/pay", requireServicesAuthAccess, async (req,
   const linkedDigital = linkedCats.some((c) => isDigitalServicesCategory(c.slug));
   if ((payDomain === "digital" || linkedDigital) && isStoreNativeApp(req.get("user-agent"))) {
     res.status(403).json({
-      error: "Digital service payments are unavailable in the store app. Complete payment on the website when eligible.",
+      error: "Digital service payments are unavailable in this app.",
       code: ANDROID_DIGITAL_PURCHASE_UNAVAILABLE,
       paymentPolicy: "digital_goods_review_required",
     });

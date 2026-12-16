@@ -22,9 +22,9 @@ describe("autoparts desktop Pro Max 2027", () => {
     assert.match(home, /autoparts-desktop-home/);
   });
 
-  it("shell widens to 1680px and includes Garage + Smart Scan tabs", () => {
+  it("shell widens to 1440px and includes Garage + Smart Scan tabs", () => {
     const shell = read("components/autoparts/AutopartsShell.tsx");
-    assert.match(shell, /max-w-\[1680px\]/);
+    assert.match(shell, /max-w-\[1440px\]/);
     assert.match(shell, /\/autoparts\/garage/);
     assert.match(shell, /\/smart-scan/);
     assert.match(shell, /chrome === "none"/);

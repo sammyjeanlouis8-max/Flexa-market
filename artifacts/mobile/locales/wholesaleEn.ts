@@ -86,6 +86,7 @@ export const WHOLESALE_EN: Record<string, string> = {
   wholesale_searchPlaceholder: "Search wholesale products…",
   wholesale_noSearchMatches: "No products match your search.",
   wholesale_resetFilters: "Reset filters",
+  wholesale_favoritesLoadError: "Could not load favorites",
   wholesale_loadError: "Could not load products.",
   wholesale_myProducts: "My products",
   wholesale_ownerEmptyProducts: "You have not published a product yet.",

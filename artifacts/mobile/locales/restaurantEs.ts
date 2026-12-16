@@ -11,6 +11,7 @@ export const RESTAURANT_ES: Record<string, string> = {
   restaurant_tabOwner: "Dueño",
   restaurant_tabProfile: "Perfil",
   restaurant_paymentCanceled: "Pago cancelado. Su pedido sigue pendiente de pago.",
+  restaurant_checkoutExpired: "El pago ha finalizado. Revisa tus pedidos antes de volver a intentarlo.",
   restaurant_paymentFailed: "El pago falló. Inténtelo de nuevo.",
   restaurant_paymentPending: "Pago pendiente. Confirmaremos al recibirlo.",
   restaurant_pickupUnavailable: "La recogida no está disponible.",

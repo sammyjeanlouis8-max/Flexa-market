@@ -107,7 +107,8 @@ describe("services SAFETY smoke", () => {
 
   it("gates in-person booking create on customer eligibility", () => {
     expect(servicesRoutes).toContain("canCustomerConfirmInPerson");
-    expect(servicesRoutes).toContain("CUSTOMER_INPERSON_ELIGIBILITY");
+    expect(servicesRoutes).toContain("evaluateCustomerHomeServiceAccess");
+    expect(servicesRoutes).toContain("res.status(403).json(customerIdentityRequiredPayload(access))");
     expect(servicesRoutes).toContain("canProfessionalAccept");
     expect(servicesRoutes).toContain("PROFESSIONAL_ACCEPT_ELIGIBILITY");
     expect(servicesRoutes).toContain("issueServicesBookingPins");

@@ -56,6 +56,7 @@ export default function RestaurantCheckoutScreen() {
   const browseCountry = user?.country || marketCountry || "";
   const router = useRouter();
   const idem = useRef(newKey());
+  const checkoutScope = useRef("");
   const submittingRef = useRef(false);
   const [cart, setCart] = useState<RestaurantCartState | null>(null);
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
@@ -75,9 +76,12 @@ export default function RestaurantCheckoutScreen() {
       const c = await getRestaurantCart();
       setCart(c);
       const pending = await getPendingCheckout();
-      if (pending?.orderId) {
-        setPendingOrderId(pending.orderId);
-        if (pending.idempotencyKey) idem.current = pending.idempotencyKey;
+      const matches = !!pending && !!c && pending.customerId === user?.id
+        && pending.restaurantId === c.restaurantId && pending.cartVersion === c.updatedAt;
+      setPendingOrderId(matches ? pending.orderId ?? null : null);
+      if (matches) {
+        idem.current = pending.idempotencyKey;
+        checkoutScope.current = JSON.stringify([user?.id, c.restaurantId, c.updatedAt]);
       }
       if (!c) {
         setRestaurant(null);
@@ -92,7 +96,7 @@ export default function RestaurantCheckoutScreen() {
       setRestaurantLoading(false);
       setCheckoutStatus((s) => (s === "loading" ? "idle" : s));
     }
-  }, [token, browseCountry, t]);
+  }, [token, user?.id, browseCountry, t]);
 
   useEffect(() => {
     void loadRestaurantAndCart();
@@ -266,6 +270,21 @@ export default function RestaurantCheckoutScreen() {
     setError(null);
 
     try {
+      const scope = JSON.stringify([user.id, cart.restaurantId, cart.updatedAt]);
+      if (checkoutScope.current !== scope) {
+        checkoutScope.current = scope;
+        idem.current = newKey();
+        setPendingOrderId(null);
+      }
+      // A lost response must replay the same checkout, even after an app restart.
+      const recovery = {
+        customerId: user.id,
+        cartVersion: cart.updatedAt,
+        restaurantId: cart.restaurantId,
+        idempotencyKey: idem.current,
+        updatedAt: new Date().toISOString(),
+      };
+      await savePendingCheckout(recovery);
       const result = await placeRestaurantOrder(
         cart.restaurantId,
         {
@@ -284,17 +303,11 @@ export default function RestaurantCheckoutScreen() {
       );
 
       setPendingOrderId(result.order.id);
-      await savePendingCheckout({
-        orderId: result.order.id,
-        restaurantId: cart.restaurantId,
-        idempotencyKey: idem.current,
-        clientSecret: result.payment?.clientSecret ?? null,
-        updatedAt: new Date().toISOString(),
-      });
+      await savePendingCheckout({ ...recovery, orderId: result.order.id });
 
       // Pay-later / cash / zero-total — trust backend order status only.
       if (!result.payment?.clientSecret) {
-        if (isRestaurantOrderPaid(result.order) || String(result.order.status) !== "pending_payment") {
+        if (isRestaurantOrderPaid(result.order)) {
           await clearRestaurantCart();
           await clearPendingCheckout();
           setCart(null);
@@ -374,7 +387,15 @@ export default function RestaurantCheckoutScreen() {
       );
     } catch (e: unknown) {
       setCheckoutStatus("error");
-      setError(e instanceof Error ? e.message : "Une erreur est survenue.");
+      const code = (e as { code?: string } | null)?.code;
+      if (code === "ORDER_CLOSED" || code === "CHECKOUT_CONFLICT") {
+        checkoutScope.current = "";
+        setPendingOrderId(null);
+        await clearPendingCheckout().catch(() => undefined);
+        setError(t("restaurant_checkoutExpired"));
+      } else {
+        setError(e instanceof Error ? e.message : t("restaurant_paymentFailed"));
+      }
     } finally {
       submittingRef.current = false;
       setSubmitting(false);

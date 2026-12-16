@@ -21,10 +21,6 @@ describe("beauty pro max client smoke", () => {
   const admin = readFileSync(resolve(__dirname, "../pages/AdminBeauty.tsx"), "utf8");
   const mobileApi = readFileSync(resolve(root, "mobile/lib/beautyApi.ts"), "utf8");
   const mobileAppts = readFileSync(resolve(root, "mobile/app/beauty/my-appointments.tsx"), "utf8");
-  const mobileShell = readFileSync(
-    resolve(root, "mobile/components/beauty/BeautyShell.tsx"),
-    "utf8",
-  );
   const adminList = readFileSync(
     resolve(root, "mobile/components/admin/AdminActionList.tsx"),
     "utf8",
@@ -61,7 +57,7 @@ describe("beauty pro max client smoke", () => {
   });
 
   it("adds native favorites/map/center revenue-reviews + admin depth", () => {
-    expect(mobileShell).toContain('href: "/beauty/favorites"');
+    expect(readFileSync(resolve(root, "mobile/app/beauty/index.tsx"), "utf8")).toContain('router.push("/beauty/favorites"');
     expect(mobileApi).toContain("export async function fetchBeautyFavorites");
     expect(mobileApi).toContain("export async function fetchBeautyCenterRevenue");
     expect(readFileSync(resolve(root, "mobile/app/beauty/favorites.tsx"), "utf8")).toContain(

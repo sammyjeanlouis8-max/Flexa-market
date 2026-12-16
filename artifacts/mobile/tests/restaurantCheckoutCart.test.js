@@ -103,3 +103,15 @@ test("backend idempotent order resume returns payment for pending orders", () =>
   assert.match(routes, /createRestaurantPaymentIntent/);
   assert.match(routes, /stillNeedsPay|requires_payment/);
 });
+
+test("restaurant recovery binds the customer and cart before making an order request", () => {
+  const checkout = read("app/restaurant/checkout.tsx");
+  const cart = read("lib/restaurantCart.ts");
+  assert.ok(checkout.includes("pending.customerId === user?.id"));
+  assert.ok(checkout.includes("pending.restaurantId === c.restaurantId"));
+  assert.ok(checkout.includes("pending.cartVersion === c.updatedAt"));
+  const save = checkout.indexOf("await savePendingCheckout(recovery)");
+  assert.ok(save >= 0 && save < checkout.indexOf("await placeRestaurantOrder("));
+  assert.doesNotMatch(cart, /clientSecret\??:/);
+  assert.doesNotMatch(checkout, /isRestaurantOrderPaid\(result.order\) \|\|/);
+});

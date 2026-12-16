@@ -82,7 +82,8 @@ describe("home personalized promo video rotation", () => {
     expect(mobileHomeSrc).toMatch(/source: "homepage"/);
     expect(mobileHomeSrc).toMatch(/measureInWindow/);
     expect(mobileHomeSrc).toMatch(/params: \{ selected: String\(video\.id\) \}/);
-    expect(mobileHomeSrc).toMatch(/homePromoVideos\.length \+ homePromoFillers\.length > 0/);
+    expect(mobileHomeSrc).toMatch(/homePromoVideos\.length \+ homePromoFillers\.length/);
+    expect(mobileHomeSrc).toContain("preparingHome || promoCount > 0");
     expect(mobileHomeSrc).not.toMatch(/homePromoVideos\.map\(\(v\) => String\(v\.id\)\)/);
   });
 

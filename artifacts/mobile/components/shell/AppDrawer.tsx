@@ -120,6 +120,13 @@ export function AppDrawer() {
   const { user, token, logout } = useAuth();
   const { country } = useMarketplace();
   const { lang, setLang } = useLanguage();
+  const discoverLabels = {
+    en: ["HOME & DISCOVER", "Home", "My garage", "Manage your vehicles"],
+    ht: ["AKÈY AK DEKOUVÈT", "Akèy", "Garaj mwen", "Jere machin ou yo"],
+    fr: ["ACCUEIL ET DÉCOUVERTE", "Accueil", "Mon garage", "Gérer mes véhicules"],
+    es: ["INICIO Y EXPLORACIÓN", "Inicio", "Mi garaje", "Gestionar mis vehículos"],
+  };
+  const [heading, home, garage, vehicles] = discoverLabels[lang as keyof typeof discoverLabels] ?? discoverLabels.en;
   const { isDark, toggleDark } = useTheme();
   const { drawerOpen, closeDrawer } = useNavigationChrome();
   const [langOpen, setLangOpen] = useState(false);
@@ -176,9 +183,9 @@ export function AppDrawer() {
   const sections: DrawerSection[] = useMemo(() => {
     const discover: DrawerSection = {
       id: "discover",
-      heading: "HOME & DISCOVER",
+      heading,
       items: [
-        { icon: "home", label: "Home", href: "/", testID: "drawer-home" },
+        { icon: "home", label: home, href: "/", testID: "drawer-home" },
         // Exact website order — Wholesale is public when WHOLESALE_PUBLIC_LAUNCH.
         ...(canAccessWholesale(user)
           ? [{ icon: "package" as const, label: "Flexa Wholesale", href: "/wholesale", testID: "drawer-flexa-wholesale" }]
@@ -190,10 +197,10 @@ export function AppDrawer() {
           ? [{ icon: "scissors" as const, label: "Séduire Beauty", href: "/beauty", testID: "drawer-seduire-beauty" }]
           : []),
         ...(canAccessServices(user)
-          ? [{ icon: "tool" as const, label: "Flexa Services", href: "/services", testID: "drawer-flexa-services", badge: "New" }]
+          ? [{ icon: "tool" as const, label: "Flexa Services", href: "/services", testID: "drawer-flexa-services" }]
           : []),
         ...(canAccessAutoparts(user)
-          ? [{ icon: "truck" as const, label: "Auto Parts", href: "/autoparts", testID: "drawer-flexa-autoparts", badge: "New" }]
+          ? [{ icon: "truck" as const, label: "Auto Parts", href: "/autoparts", testID: "drawer-flexa-autoparts" }]
           : []),
         ...((canShowFMDeliveryLinks(deliveryCountry) ||
           user?.isAdmin ||
@@ -457,17 +464,17 @@ export function AppDrawer() {
           {canAccessAutoparts(user) ? (
             <Pressable
               style={styles.autopartsPromo}
-              onPress={() => onNavigate("/autoparts")}
+              onPress={() => onNavigate("/autoparts/garage")}
               testID="drawer-autoparts-featured"
               accessibilityRole="button"
-              accessibilityLabel="Flexa Auto Parts"
+              accessibilityLabel={garage}
             >
               <View style={styles.autopartsIcon}>
                 <Feather name="truck" size={18} color="#FFFFFF" />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.autopartsTitle}>Auto Parts</Text>
-                <Text style={styles.autopartsSub}>Parts · Accessories · Experts</Text>
+                <Text style={styles.autopartsTitle}>{garage}</Text>
+                <Text style={styles.autopartsSub}>{vehicles}</Text>
               </View>
               <View style={styles.collage}>
                 {AUTOPARTS_COLLAGE.map((src) => (
@@ -508,7 +515,7 @@ export function AppDrawer() {
                           }
                         />
                       </View>
-                      <Text style={[styles.rowLabel, active && styles.rowLabelActive]} numberOfLines={1}>
+                      <Text style={[styles.rowLabel, active && styles.rowLabelActive]} numberOfLines={2}>
                         {item.label}
                       </Text>
                       {item.badge ? (
@@ -760,11 +767,11 @@ const styles = StyleSheet.create({
   rowLabelActive: { fontWeight: "700", color: "hsl(152, 65%, 18%)" },
   badge: {
     borderRadius: 999,
-    backgroundColor: colors.flexaOrange,
+    backgroundColor: "#9A3412",
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
-  badgeText: { color: "#FFFFFF", fontSize: 9, fontWeight: "800", letterSpacing: 0.3 },
+  badgeText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800", letterSpacing: 0.3 },
   langMeta: { fontSize: 11, color: "#64748B", marginRight: 2 },
   langPicker: {
     borderTopWidth: StyleSheet.hairlineWidth,

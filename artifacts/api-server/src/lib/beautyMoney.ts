@@ -70,8 +70,8 @@ export function parsePriceMinor(raw: unknown, field = "priceMinor"): number {
 }
 
 export function parseCurrencyCode(raw: unknown, fallback = "USD"): string {
-  const c = normalizeCurrencyCode(raw) || normalizeCurrencyCode(fallback) || "USD";
-  if (!ALLOWED_CURRENCIES.has(c)) {
+  const c = normalizeCurrencyCode(raw ?? fallback);
+  if (!c || !ALLOWED_CURRENCIES.has(c)) {
     throw Object.assign(new Error("INVALID_CURRENCY"), {
       http: 400,
       detail: `Unsupported currency ${c}`,

@@ -11,9 +11,10 @@ const api = fs.readFileSync(path.join(root, "../api-server/src/routes/autoparts.
 const web = (rel) => fs.readFileSync(path.join(root, "../marketplace/src", rel), "utf8");
 
 test("vehicle search does not return unrelated parts when fitment is missing", () => {
-  assert.match(api, /vehicleFilter && fitmentCatalogIds\.length/);
-  assert.match(api, /listingConds\.push\(sql`false`\)/);
-  assert.match(api, /const listings = await db/);
+  assert.match(api, /if \(vehicleFilter\)/);
+  assert.ok(api.includes('eq(autopartsFitmentTable.status, "verified")'));
+  assert.ok(api.includes("listingConds.push(\n      sql`exists ("));
+  assert.ok(api.includes("autopartsFitmentTable.catalogProductId} = ${autopartsListingsTable.catalogProductId}"));
 });
 
 test("barcode identifiers persist and barcode search stays exact", () => {

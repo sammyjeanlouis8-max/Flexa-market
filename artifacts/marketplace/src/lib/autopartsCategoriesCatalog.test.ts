@@ -19,7 +19,7 @@ describe("autoparts category catalog", () => {
     assert.equal(new Set(slugs).size, 20);
     for (const cat of AUTOPARTS_PRIMARY_CATEGORIES) {
       assert.equal(cat.photo, autopartsCategoryImagePath(cat.slug));
-      assert.ok(cat.photo.startsWith("/autoparts/categories/"));
+      assert.ok(cat.photo.startsWith("/images/autoparts/categories/"));
       assert.ok(cat.photo.endsWith(".jpg"));
     }
   });

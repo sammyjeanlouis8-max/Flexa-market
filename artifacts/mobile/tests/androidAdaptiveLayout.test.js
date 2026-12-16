@@ -53,7 +53,7 @@ test("plugin is registered last and iOS orientation is unchanged", () => {
   assert.equal(app.ios.supportsTablet, false);
 });
 
-test("release optimization uses supported Android-only Expo configuration", () => {
+test("release optimization retains Android SDK settings, Stripe rules and iOS deployment target", () => {
   const plugin = app.plugins.find((entry) => Array.isArray(entry) && entry[0] === "expo-build-properties");
   assert.ok(plugin);
   assert.deepEqual(plugin[1], {
@@ -61,6 +61,12 @@ test("release optimization uses supported Android-only Expo configuration", () =
       compileSdkVersion: 36,
       targetSdkVersion: 36,
       minSdkVersion: 24,
+      extraProguardRules: [
+        "-dontwarn com.stripe.android.pushProvisioning.**",
+        "-keep class com.stripe.android.pushProvisioning.** { *; }",
+        "-dontwarn com.reactnativestripesdk.pushprovisioning.**",
+        "-keep class com.reactnativestripesdk.pushprovisioning.** { *; }",
+      ].join("\n"),
       enableMinifyInReleaseBuilds: true,
       enableShrinkResourcesInReleaseBuilds: true,
     },

@@ -27,10 +27,11 @@ export type RestaurantCartState = {
 };
 
 export type PendingCheckoutRecovery = {
-  orderId: number;
+  orderId?: number;
   restaurantId: number;
   idempotencyKey: string;
-  clientSecret?: string | null;
+  customerId: number;
+  cartVersion: string;
   updatedAt: string;
 };
 
@@ -201,7 +202,10 @@ export async function getPendingCheckout(): Promise<PendingCheckoutRecovery | nu
     const raw = await AsyncStorage.getItem(PENDING_ORDER_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as PendingCheckoutRecovery;
-    if (!parsed?.orderId || !parsed.idempotencyKey) return null;
+    if (!parsed?.customerId || !parsed.cartVersion || !parsed.idempotencyKey || "clientSecret" in parsed) {
+      await clearPendingCheckout();
+      return null;
+    }
     return parsed;
   } catch {
     return null;

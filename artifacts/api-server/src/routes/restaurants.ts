@@ -2,6 +2,7 @@
  * Flexa Restaurant API — free launch (no commission / no mandatory subscription).
  * Restaurant delivery is owner-managed — never Flexa Market drivers.
  */
+import { matchesRestaurantCheckout } from "../lib/restaurantCheckoutScope";
 import { Router } from "express";
 import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import {
@@ -2579,6 +2580,14 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
     const [existing] = await db.select().from(restaurantOrdersTable)
       .where(eq(restaurantOrdersTable.idempotencyKey, idempotencyKey)).limit(1);
     if (existing) {
+      if (!matchesRestaurantCheckout(existing, req.userId!, id)) {
+        res.status(409).json({ error: "Checkout conflict", code: "CHECKOUT_CONFLICT" });
+        return;
+      }
+      if (["canceled", "cancelled", "rejected", "refunded", "refund_pending"].includes(existing.status)) {
+        res.status(409).json({ error: "Order closed", code: "ORDER_CLOSED" });
+        return;
+      }
       // Resume payment for the same pending order — do not create a duplicate charge.
       const stillNeedsPay =
         existing.customerId === req.userId

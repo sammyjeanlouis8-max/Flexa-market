@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   Modal,
   ActivityIndicator,
@@ -72,41 +72,58 @@ export default function WholesaleStoreScreen() {
   const verified = warehouses.some((w) => w.verificationStatus === "verified");
   const showAddProduct = isOwner && tab === "products";
 
+  const currentRequest = useRef<AbortController | null>(null);
   const load = useCallback(async (nextOffset = 0, append = false) => {
     if (!Number.isFinite(sellerId)) {
       setLoading(false);
       return;
     }
+    currentRequest.current?.abort();
+    const controller = new AbortController();
+    currentRequest.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 15000);
     if (append) setLoadingMore(true);
     else setLoading(true);
     setError(null);
     try {
       const data = await fetchStore(sellerId, {
         token,
+        signal: controller.signal,
         // Owner store: no shopping-country filter so multi-country listings stay visible.
         country: isOwner ? undefined : (user?.country || country || undefined),
         limit,
         offset: nextOffset,
       });
+      if (currentRequest.current !== controller) return;
       setSellerName(data.seller.name);
       setSellerAvatar(data.seller.avatar);
       setSellerCountry(data.seller.country);
       if (!append) setRatings(data.ratings ?? []);
       setProfile(data.profile);
       setWarehouses(data.warehouses);
-      setProducts((prev) => (append ? [...prev, ...data.products] : data.products));
+      setProducts((prev) => (append ? Array.from(new Map([...prev, ...data.products].map(item => [item.id, item])).values()) : data.products));
       setHasMore(data.pagination.hasMore);
       setOffset(nextOffset + data.products.length);
-    } catch (e: any) {
-      setError(e?.message || "Failed to load store");
+    } catch {
+      if (currentRequest.current !== controller) return;
+      setError("wholesale_loadError");
       if (!append) setProducts([]);
     } finally {
-      setLoading(false);
-      setLoadingMore(false);
+      clearTimeout(timeout);
+      if (currentRequest.current === controller) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     }
   }, [token, sellerId, user?.country, country, isOwner]);
 
-  useFocusEffect(useCallback(() => { void load(0, false); }, [load]));
+  useFocusEffect(useCallback(() => {
+    void load(0, false);
+    return () => {
+      currentRequest.current?.abort();
+      currentRequest.current = null;
+    };
+  }, [load]));
 
   const requireAuth = () => {
     if (!token) {
@@ -195,7 +212,9 @@ export default function WholesaleStoreScreen() {
         {loading && products.length === 0 && !profile ? (
           <ActivityIndicator color={WHOLESALE_COLORS.primary} style={{ marginTop: 24 }} />
         ) : error && products.length === 0 ? (
-          <Text style={styles.error}>{error}</Text>
+          <Pressable accessibilityRole="button" onPress={() => void load()}>
+            <Text style={styles.error}>{t("wholesale_loadError")} · {t("wholesale_retry")}</Text>
+          </Pressable>
         ) : (
           <ScrollView
             style={{ flex: 1 }}
@@ -407,6 +426,11 @@ export default function WholesaleStoreScreen() {
                     </Pressable>
                   ) : null}
                 </View>
+                {error && products.length > 0 ? (
+                  <Pressable accessibilityRole="button" onPress={() => void load(offset, true)}>
+                    <Text style={styles.error}>{t("wholesale_loadError")} · {t("wholesale_retry")}</Text>
+                  </Pressable>
+                ) : null}
                 <WholesaleProductList
                   products={products}
                   layout="store"

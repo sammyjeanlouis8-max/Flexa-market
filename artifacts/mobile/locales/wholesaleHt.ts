@@ -86,6 +86,7 @@ export const WHOLESALE_HT: Record<string, string> = {
   wholesale_searchPlaceholder: "Chèche pwodwi angro…",
   wholesale_noSearchMatches: "Pa gen pwodwi ki koresponn ak rechèch ou a.",
   wholesale_resetFilters: "Reyajiste filtè yo",
+  wholesale_favoritesLoadError: "Favori yo pa chaje",
   wholesale_loadError: "Pa kapab chaje pwodwi yo.",
   wholesale_myProducts: "Pwodwi mwen",
   wholesale_ownerEmptyProducts: "Ou poko pibliye okenn pwodwi.",

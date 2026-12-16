@@ -46,7 +46,8 @@ describe("services pro max client smoke", () => {
     expect(mobileApi).toContain("export async function createServicesQuote");
     expect(app).toContain('path="/services/my-quotes"');
     expect(app).toContain('path="/services/center/:businessId/quotes"');
-    expect(mobileQuote).toContain("description: description.trim()");
+    expect(mobileQuote).toContain("description.trim()");
+    expect(mobileQuote).toContain("description: notes");
     expect(mobileQuote).not.toContain("message: message.trim()");
   });
 

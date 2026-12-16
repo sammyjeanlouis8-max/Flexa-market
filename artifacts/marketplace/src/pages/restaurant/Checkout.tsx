@@ -40,7 +40,8 @@ export default function RestaurantCheckoutPage() {
   const [publishableKey, setPublishableKey] = useState<string | null>(null);
   const [orderId, setOrderId] = useState<number | null>(null);
   /** One key per submit intent — retries reuse it until success clears the cart. */
-  const orderIdempotencyKey = useRef(newIdempotencyKey());
+  const checkoutAttempt = useRef({ scope: "", key: "" });
+  const submitLock = useRef(false);
 
   useEffect(() => {
     const c = getRestaurantCart();
@@ -58,6 +59,7 @@ export default function RestaurantCheckoutPage() {
   });
 
   function updateMeta(patch: Partial<Pick<RestaurantCartState, "fulfillment" | "specialInstructions" | "deliveryAddress">>) {
+    if (submitLock.current) return;
     const next = setCartMeta(patch);
     setCart(next);
   }
@@ -67,7 +69,8 @@ export default function RestaurantCheckoutPage() {
       setError(t("common.loginRequired", { defaultValue: "Sign in to place your order." }));
       return;
     }
-    if (!cart || cart.lines.length === 0) return;
+    if (!cart || cart.lines.length === 0 || submitLock.current) return;
+    submitLock.current = true;
     setSubmitting(true);
     setError(null);
     try {
@@ -76,6 +79,18 @@ export default function RestaurantCheckoutPage() {
       const messages: string[] = [];
 
       if (orderLines.length) {
+        const scope = JSON.stringify([user.id, cart.restaurantId, cart.updatedAt]);
+        if (checkoutAttempt.current.scope !== scope) {
+          const storageKey = "restaurant-checkout:" + scope;
+          let key = newIdempotencyKey();
+          try {
+            key = sessionStorage.getItem(storageKey) || key;
+            sessionStorage.setItem(storageKey, key);
+          } catch {
+            // Private browsing may disable storage. Keep the in-memory retry key.
+          }
+          checkoutAttempt.current = { scope, key };
+        }
         const result = await placeRestaurantOrder(cart.restaurantId, {
           fulfillment: cart.fulfillment,
           deliveryMethod: cart.fulfillment === "delivery" ? "merchant" : "pickup",
@@ -87,7 +102,7 @@ export default function RestaurantCheckoutPage() {
           })),
           specialInstructions: cart.specialInstructions,
           deliveryAddress: cart.fulfillment === "delivery" ? cart.deliveryAddress : undefined,
-          idempotencyKey: orderIdempotencyKey.current,
+          idempotencyKey: checkoutAttempt.current.key,
         });
         setOrderId(result.order.id);
         messages.push(
@@ -136,8 +151,20 @@ export default function RestaurantCheckoutPage() {
       setCart(null);
       setDoneMsg(messages.join(" · "));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Checkout failed");
+      const code = (e as { code?: string } | null)?.code;
+      if (code === "ORDER_CLOSED" || code === "CHECKOUT_CONFLICT") {
+        try {
+          sessionStorage.removeItem("restaurant-checkout:" + checkoutAttempt.current.scope);
+        } catch { /* Use a fresh in-memory attempt on retry. */ }
+        checkoutAttempt.current = { scope: "", key: "" };
+        setError(t("restaurant.checkoutExpired", {
+          defaultValue: "This checkout has ended. Check your orders before placing a new one.",
+        }));
+      } else {
+        setError(e instanceof Error ? e.message : "Checkout failed");
+      }
     } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   }
@@ -170,7 +197,10 @@ export default function RestaurantCheckoutPage() {
                   clientSecret={clientSecret}
                   publishableKey={publishableKey}
                   onPaid={() => {
-                    clearRestaurantCart();
+                    if (getRestaurantCart()?.updatedAt === cart?.updatedAt) clearRestaurantCart();
+                    try {
+                      sessionStorage.removeItem("restaurant-checkout:" + checkoutAttempt.current.scope);
+                    } catch { /* Storage is optional. */ }
                     setCart(null);
                     setClientSecret(null);
                     setDoneMsg(

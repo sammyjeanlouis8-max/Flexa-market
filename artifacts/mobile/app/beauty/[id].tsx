@@ -367,13 +367,17 @@ export default function BeautyBusinessProfileScreen() {
     }
   }
 
+  const tx = (key: string, fallback: string) => {
+    const value = t(key);
+    return !value || value === key ? fallback : value;
+  };
   const tabs: Array<{ id: TabKey; label: string }> = [
-    { id: "services", label: t("beauty_services") || "Services" },
-    { id: "models", label: t("beauty_models") || t("beauty_myModels") || "Models" },
-    { id: "pros", label: t("beauty_professionals") || t("beauty_staff") || "Professionals" },
-    { id: "portfolio", label: t("beauty_portfolio") || "Portfolio" },
-    { id: "reviews", label: t("beauty_reviews") || "Reviews" },
-    { id: "hours", label: t("beauty_hours") || "Hours" },
+    { id: "services", label: tx("beauty_services", "Services") },
+    { id: "models", label: tx("beauty_models", "Models") },
+    { id: "pros", label: tx("beauty_professionals", "Professionals") },
+    { id: "portfolio", label: tx("beauty_portfolio", "Portfolio") },
+    { id: "reviews", label: tx("beauty_reviews", "Reviews") },
+    { id: "hours", label: tx("beauty_hours", "Hours") },
   ];
 
   return (
@@ -477,7 +481,7 @@ export default function BeautyBusinessProfileScreen() {
                       <View style={[styles.openPill, !open && styles.closedPill]}>
                         <View style={[styles.dot, !open && { backgroundColor: MUTED }]} />
                         <Text style={[styles.openText, !open && { color: MUTED }]}>
-                          {open ? (t("beauty_openNow") || "Open") : (t("beauty_closed") || "Closed")}
+                          {open ? tx("beauty_openNow", "Open now") : tx("beauty_closed", "Closed")}
                         </Text>
                       </View>
                     </View>

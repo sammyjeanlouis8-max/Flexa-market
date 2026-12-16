@@ -26,11 +26,13 @@ export function WholesaleProductCard({
   onOpen,
   className,
   compact = false,
+  store = false,
 }: {
   product: WholesaleProduct;
   onOpen?: () => void;
   className?: string;
   compact?: boolean;
+  store?: boolean;
 }) {
   const { t } = useTranslation();
   const img = product.images?.[0];
@@ -50,12 +52,13 @@ export function WholesaleProductCard({
         )}
       >
         {img ? (
-          <img src={img} alt="" className="h-full w-full object-cover" loading="lazy" />
+          <img src={img} alt="" className={store ? "h-full w-full bg-white object-contain" : "h-full w-full object-cover"} loading="lazy" />
         ) : (
           <div className="flex h-full items-center justify-center text-[#BBB]">
             <Package className="h-8 w-8" />
           </div>
         )}
+        {!store && <>
         <span className="absolute bottom-2 left-2 flex h-5 w-5 items-center justify-center rounded-full bg-black/45 text-white">
           <Search className="h-3 w-3" />
         </span>
@@ -74,6 +77,7 @@ export function WholesaleProductCard({
             Verified
           </span>
         ) : null}
+        </>}
       </div>
       <div className={cn("space-y-1", compact ? "p-2" : "p-2.5")}>
         <p className="line-clamp-2 text-[12px] font-semibold leading-snug text-[#222] sm:text-[13px]">
@@ -91,6 +95,7 @@ export function WholesaleProductCard({
           {product.minOrderQty} {product.wholesaleUnitType}
           {product.minOrderQty === 1 ? "" : "s"} (MOQ)
         </p>
+        {!store && <>
         <p className="flex items-center gap-1 text-[10px] text-[#8C8C8C] sm:text-[11px]">
           <Warehouse className="h-3 w-3 shrink-0" />
           <span className="truncate">
@@ -104,6 +109,7 @@ export function WholesaleProductCard({
             <span className="truncate">{place}</span>
           </p>
         ) : null}
+        </>}
         {avail ? (
           <p
             className={cn(

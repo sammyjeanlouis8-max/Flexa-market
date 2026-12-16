@@ -1,7 +1,10 @@
-import { useEffect, useState } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link, useLocation, useRoute } from "wouter";
 import { useTranslation } from "react-i18next";
-import { BadgeCheck, MessageCircle, Warehouse } from "lucide-react";
+import { FavoriteButton } from "@/components/wholesale/WholesaleProductActions";
+import { useAuth } from "@/contexts/auth";
+import { Pencil, BadgeCheck, MessageCircle, Warehouse } from "lucide-react";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
 import { WholesaleProductCard } from "@/components/wholesale/WholesaleProductCard";
 import {
@@ -11,56 +14,40 @@ import {
 import { ALIBABA } from "@/lib/alibabaWholesaleTheme";
 import {
   fetchWholesaleStore,
+  guestShoppingCountry,
   startWholesaleChat,
-  type WholesaleProduct,
-  type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
 
 export default function WholesaleStore() {
   const { t } = useTranslation();
   const [, setLocation] = useLocation();
   const [, params] = useRoute("/wholesale/stores/:id");
+  const { user } = useAuth();
   const sellerId = Number(params?.id);
-  const [sellerName, setSellerName] = useState("");
-  const [businessName, setBusinessName] = useState<string | null>(null);
-  const [warehouses, setWarehouses] = useState<WholesaleWarehouse[]>([]);
-  const [products, setProducts] = useState<WholesaleProduct[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [chatError, setError] = useState<string | null>(null);
   const [chatting, setChatting] = useState(false);
-
-  const displayName =
-    businessName || sellerName || t("wholesale.store", { defaultValue: "Wholesale store" });
-  const verified = warehouses.some((w) => w.verificationStatus === "verified");
+  const valid = Number.isSafeInteger(sellerId) && sellerId > 0;
+  const country = user?.country || guestShoppingCountry();
+  const store = useInfiniteQuery({
+    queryKey: ["wholesale-store", sellerId, user?.id, country],
+    enabled: valid,
+    staleTime: 0,
+    queryFn: ({ pageParam }) => fetchWholesaleStore(sellerId, pageParam, country),
+    initialPageParam: 0,
+    getNextPageParam: ({ pagination }) => pagination?.hasMore ? pagination.offset + pagination.limit : undefined,
+    retry: false,
+  });
+  const first = store.data?.pages[0];
+  const loading = store.isLoading;
+  const error = !valid ? t("wholesale.storeNotFound", { defaultValue: "Store not found" }) : store.error?.message || chatError;
+  const products = store.data?.pages.flatMap(page => page.products) || [];
+  const warehouses = first?.warehouses || [];
+  const displayName = first?.profile?.businessName || first?.seller.name || t("wholesale.wholesale_store");
+  const logo = first?.profile?.settings?.logoUrl || first?.seller.avatar;
+  const cover = first?.profile?.settings?.coverUrl || warehouses.find(w => w.coverImageUrl)?.coverImageUrl;
+  const verified = warehouses.some(w => w.verificationStatus === "verified");
   const primaryWh = warehouses[0];
-
-  useEffect(() => {
-    if (!Number.isFinite(sellerId) || sellerId <= 0) {
-      setLoading(false);
-      setError(t("wholesale.storeNotFound", { defaultValue: "Store not found" }));
-      return;
-    }
-    let cancelled = false;
-    setLoading(true);
-    fetchWholesaleStore(sellerId)
-      .then((data) => {
-        if (cancelled) return;
-        setSellerName(data.seller.name);
-        setBusinessName(data.profile?.businessName ?? null);
-        setWarehouses(data.warehouses);
-        setProducts(data.products);
-        setError(null);
-      })
-      .catch((err: Error) => {
-        if (!cancelled) setError(err.message);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [sellerId, t]);
+  const owner = user?.id === sellerId;
 
   return (
     <WholesalePageGate>
@@ -68,7 +55,7 @@ export default function WholesaleStore() {
         alibabaBrowse
         hideChips
         actions={
-          Number.isFinite(sellerId) && products[0] ? (
+          !owner && Number.isFinite(sellerId) && products[0] ? (
             <button
               type="button"
               disabled={chatting}
@@ -119,12 +106,13 @@ export default function WholesaleStore() {
             <div className="h-28 animate-pulse rounded-2xl bg-[#EEE]" />
             <div className="h-40 animate-pulse rounded-2xl bg-[#EEE]" />
           </div>
-        ) : (
+        ) : !first ? null : (
           <>
             <section className="border-b border-[#F0F0F0] bg-white px-3 py-4 lg:rounded-xl lg:border">
+              {cover && <img src={cover} alt="" className="mb-3 h-40 w-full rounded-xl object-cover md:h-56" />}
               <div className="flex items-start gap-3">
                 <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-[#EEE] bg-[#FAFAFA]">
-                  <Warehouse className="h-6 w-6 text-[#999]" />
+                  {logo ? <img src={logo} alt="" className="h-full w-full rounded-full object-cover" /> : <Warehouse className="h-6 w-6 text-[#999]" />}
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -135,7 +123,7 @@ export default function WholesaleStore() {
                         style={{ color: ALIBABA.verified }}
                       >
                         <BadgeCheck className="h-4 w-4" />
-                        Verified
+                        {t("wholesale.verified")}
                       </span>
                     ) : null}
                   </div>
@@ -144,20 +132,22 @@ export default function WholesaleStore() {
                       primaryWh?.city,
                       primaryWh?.country,
                       primaryWh?.name,
-                      `${products.length}+ products`,
+                      `${first.pagination?.total ?? products.length} · ${t("wholesale.products")}`,
                     ]
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
-                  <p className="mt-1.5 text-[12px] text-[#666]">
-                    {t("wholesale.onTimeDelivery", { defaultValue: "On-time delivery" })}{" "}
-                    <span className="font-semibold">98%</span>
-                    <span className="mx-1.5 text-[#DDD]">·</span>
-                    {t("wholesale.responseTime", { defaultValue: "Response time" })}{" "}
-                    <span className="font-semibold">≤4h</span>
-                  </p>
+                  {first.profile?.bio && <p className="mt-2 text-sm">{first.profile.bio}</p>}
                 </div>
               </div>
+              {owner && (
+                <div className="mt-3 flex flex-wrap gap-3 text-sm font-semibold text-emerald-800">
+                  <Link href="/wholesale/seller/profile">{t("wholesale.editStoreProfile")}</Link>
+                  <Link href="/wholesale/seller/warehouse">{t("wholesale.myWarehouses")}</Link>
+                  <Link href="/wholesale/seller">+ {t("wholesale.addProduct")}</Link>
+                  <Link href="/wholesale/seller/reviews">{t("wholesale.reviewsTitle")}</Link>
+                </div>
+              )}
 
               {warehouses.length ? (
                 <div className="mt-4 flex gap-2 overflow-x-auto">
@@ -178,7 +168,7 @@ export default function WholesaleStore() {
 
             <section className="mt-3 bg-white px-3 py-4 lg:rounded-xl lg:border lg:border-[#F0F0F0]">
               <h2 className="mb-3 text-[15px] font-extrabold text-[#222]">
-                {t("wholesale.storeProducts", { defaultValue: "Products from this manufacturer" })}
+                {owner ? t("wholesale.myProducts") : t("wholesale.products")}
               </h2>
               {products.length === 0 ? (
                 <WholesaleEmpty
@@ -192,13 +182,29 @@ export default function WholesaleStore() {
                 />
               ) : (
                 <div
-                  className="fw-product-grid"
+                  className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
                   data-testid="wholesale-store-products"
                 >
                   {products.map((p) => (
-                    <WholesaleProductCard key={p.id} product={p} compact className="h-full w-full" />
+                    <div key={p.id} className="relative min-w-0">
+                      <WholesaleProductCard product={p} compact store className="h-full w-full" />
+                      <div className="absolute right-2 top-2"><FavoriteButton product={p} compact /></div>
+                      {user?.id === p.sellerId && (
+                        <Link href={`/wholesale/seller/products/${p.id}/edit`}
+                          aria-label={t("wholesale.wholesale_editProduct")}
+                          className="absolute left-2 top-2 grid h-10 w-10 place-items-center rounded-full bg-white text-emerald-800 shadow-sm">
+                          <Pencil size={17} />
+                        </Link>
+                      )}
+                    </div>
                   ))}
                 </div>
+              )}
+              {store.hasNextPage && (
+                <button className="mt-4 w-full rounded-lg border p-3 font-semibold text-emerald-800"
+                  disabled={store.isFetching} onClick={() => void store.fetchNextPage()}>
+                  {t("wholesale.moreProducts")}
+                </button>
               )}
             </section>
           </>

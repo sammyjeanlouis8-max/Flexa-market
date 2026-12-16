@@ -3,6 +3,7 @@ import { Link, useLocation, useRoute } from "wouter";
 import { useTranslation } from "react-i18next";
 import { Maximize2, MapPin, MessageCircle, Package, Warehouse } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
+import { WholesaleProductActions } from "@/components/wholesale/WholesaleProductActions";
 import { WholesaleProductCard } from "@/components/wholesale/WholesaleProductCard";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { canAccessWholesale } from "@/lib/wholesaleAccess";
@@ -325,7 +326,9 @@ export default function WholesaleProductPage() {
               </p>
               <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-foreground">{product.title}</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                {product.sellerName}
+                <Link href={`/wholesale/stores/${product.sellerId}`} className="font-semibold text-emerald-700 underline">
+                  {product.sellerName} · {t("wholesale.visitSupplier")}
+                </Link>
                 {place ? ` · ${place}` : ""}
               </p>
             </div>
@@ -493,6 +496,8 @@ export default function WholesaleProductPage() {
                 </div>
               )}
             </div>
+
+            <WholesaleProductActions key={`${product.id}-${user?.id ?? "guest"}`} product={product} />
 
             {product.description && (
               <div className="rounded-xl border border-border/80 bg-white p-4 dark:bg-[hsl(152,16%,12%)]">

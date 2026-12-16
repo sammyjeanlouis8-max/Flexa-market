@@ -43,6 +43,7 @@ type StorefrontProps = {
   t: (key: string) => string;
   onProduct: (id: number) => void;
   onMessage: () => void;
+  onStore?: () => void;
   loading?: boolean;
   loadingMore?: boolean;
   hasMore?: boolean;
@@ -57,6 +58,7 @@ export function WarehouseStorefront({
   t,
   onProduct,
   onMessage,
+  onStore,
   loading,
   loadingMore,
   hasMore,
@@ -64,7 +66,7 @@ export function WarehouseStorefront({
   error,
 }: StorefrontProps) {
   const { width } = useWindowDimensions();
-  const columns = width >= 900 ? 4 : 3;
+  const columns = width >= 900 ? 4 : width >= 600 ? 3 : 2;
   const [q, setQ] = useState("");
   const [category, setCategory] = useState<string>("all");
 
@@ -85,7 +87,7 @@ export function WarehouseStorefront({
     });
   }, [products, q, category]);
 
-  const cardWidth = `${(100 - (columns - 1) * 1.5) / columns}%` as `${number}%`;
+  const cardWidth = `${(100 - (columns - 1) * 2) / columns}%` as `${number}%`;
 
   return (
     <FlatList
@@ -143,6 +145,11 @@ export function WarehouseStorefront({
                 <Text style={styles.contact}>{warehouse.email}</Text>
               </Pressable>
             ) : null}
+            {onStore && (
+              <Pressable accessibilityRole="link" onPress={onStore} style={styles.touchTarget}>
+                <Text style={styles.contact}>{t("wholesale_store")} →</Text>
+              </Pressable>
+            )}
             <Pressable onPress={onMessage} style={styles.touchTarget} testID="wholesale-storefront-message">
               <View style={[styles.button, { backgroundColor: orange }]}>
                 <Text style={styles.buttonText}>{t("common_message") || t("wholesale_contactSupplier") || "Message"}</Text>
@@ -274,7 +281,7 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 12, fontWeight: "700", color: "#333333" },
   chipTextOn: { color: "#FFFFFF" },
   sectionTitle: { fontSize: 16, fontWeight: "700", marginBottom: 10, color: "#222222" },
-  productRow: { paddingHorizontal: 8, gap: 6, justifyContent: "flex-start" },
+  productRow: { paddingHorizontal: 8, columnGap: "2%", justifyContent: "flex-start" },
   productCard: {
     backgroundColor: "#FFFFFF",
     borderRadius: 12,

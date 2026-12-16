@@ -77,7 +77,7 @@ export type WholesaleProduct = {
 };
 
 /** Guests browse by the selected shopping country. Signed-in buyers stay locked to profile country. */
-function guestShoppingCountry(): string {
+export function guestShoppingCountry(): string {
   try {
     const raw = localStorage.getItem("flexamarket_shopping_location");
     const country = raw ? String((JSON.parse(raw) as { country?: string }).country || "").trim() : "";
@@ -233,24 +233,36 @@ export async function patchWholesaleInquiry(
   return data.inquiry;
 }
 
-export async function fetchWholesaleStore(sellerId: number): Promise<{
+export async function fetchWholesaleStore(sellerId: number, offset = 0, country = guestShoppingCountry()): Promise<{
   seller: { id: number; name: string; avatar: string | null; country: string | null };
-  profile: { businessName?: string | null; bio?: string | null } | null;
+  profile: { businessName?: string | null; bio?: string | null; settings?: {
+    logoUrl?: string | null; coverUrl?: string | null;
+  } } | null;
+  pagination: { offset: number; limit: number; total: number; hasMore: boolean };
   warehouses: WholesaleWarehouse[];
   products: WholesaleProduct[];
 }> {
-  const res = await fetch(`/api/wholesale/stores/${sellerId}`, { headers: authHeaders() });
+  const query = new URLSearchParams({ offset: String(offset), limit: "20" });
+  if (country) query.set("country", country);
+  const res = await fetch(`/api/wholesale/stores/${sellerId}?${query}`, { headers: authHeaders() });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "Store not found");
   return {
     seller: data.seller,
+    pagination: data.pagination,
     profile: data.profile ?? null,
     warehouses: data.warehouses ?? [],
     products: data.products ?? [],
   };
 }
 
-export type SellerSettings = { company: string; chatAuto: boolean; showStock: boolean };
+export type SellerSettings = {
+  company: string;
+  chatAuto: boolean;
+  showStock: boolean;
+  logoUrl: string | null;
+  coverUrl: string | null;
+};
 
 export async function wholesaleSellerSettings(values?: SellerSettings): Promise<SellerSettings> {
   const res = await fetch("/api/wholesale/seller/settings", {
@@ -723,4 +735,50 @@ export async function fetchWholesalePaymentMethods(listingCountry?: string): Pro
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "Failed to load payment methods");
   return data;
+}
+
+export type WholesaleDiscussion = {
+  likes: number;
+  liked: boolean;
+  count: number;
+  next: number | null;
+  comments: Array<{
+    id: number;
+    body: string;
+    user: { id: number; name: string };
+    canDelete?: boolean;
+  }>;
+};
+
+export type DiscussionAction =
+  | { action: "like" | "unlike" }
+  | { action: "comment"; body: string }
+  | { action: "delete"; commentId: number };
+
+export async function wholesaleDiscussion(
+  id: number, country: string, offset = 0, action?: DiscussionAction,
+): Promise<WholesaleDiscussion> {
+  const query = new URLSearchParams({ country, offset: String(offset) });
+  const res = await fetch(`/api/wholesale/products/${id}/social?${query}`, {
+    headers: authHeaders(),
+    method: action ? "POST" : "GET",
+    body: action ? JSON.stringify({ ...action, country }) : undefined,
+  });
+  if (!res.ok) throw new Error(String(res.status));
+  return res.json();
+}
+
+// Share one paginated list across the store, rather than requesting each heart separately.
+export async function wholesaleFavoriteIds(country: string): Promise<number[]> {
+  const ids: number[] = [];
+  let offset = 0;
+  while (true) {
+    const query = new URLSearchParams({ country, offset: String(offset), limit: "60" });
+    const res = await fetch(`/api/wholesale/favorites?${query}`, { headers: authHeaders() });
+    if (!res.ok) throw new Error(String(res.status));
+    const { favorites, pagination } = await res.json();
+    for (const row of favorites) if (row.product) ids.push(row.product.id);
+    if (!pagination?.hasMore || !(pagination.limit > 0)) return ids;
+    offset += Number(pagination.limit);
+  }
 }

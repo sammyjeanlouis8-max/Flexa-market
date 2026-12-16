@@ -7,12 +7,12 @@ const test = require("node:test");
 
 const root = path.join(__dirname, "..");
 
-test("wholesale depot and catalog grids use three columns on phones", () => {
+test("wholesale depot and catalog grids use two columns on phones", () => {
   const storefront = fs.readFileSync(path.join(root, "components/wholesale/WarehouseStorefront.tsx"), "utf8");
   const home = fs.readFileSync(path.join(root, "app/wholesale/index.tsx"), "utf8");
   const list = fs.readFileSync(path.join(root, "components/wholesale/WholesaleProductList.tsx"), "utf8");
-  assert.match(storefront, /width >= 900 \? 4 : 3/);
+  assert.match(storefront, /width >= 900 \? 4 : width >= 600 \? 3 : 2/);
   assert.match(home, /wholesaleHomeColumns/);
   assert.match(home, /getWholesaleCardWidth/);
-  assert.match(list, /w >= 900 \? 4 : 3/);
+  assert.match(list, /available >= 900 \? 4 : available >= 600 \? 3 : 2/);
 });

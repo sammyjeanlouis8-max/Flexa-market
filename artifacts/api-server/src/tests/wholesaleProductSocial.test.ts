@@ -142,8 +142,10 @@ describe("wholesale PDP / store UI social wiring", () => {
     );
     expect(card).toContain('layout?: "home" | "store"');
     expect(card).toContain("isStoreOwner");
-    expect(card).toContain("ProductSocial");
-    expect(card).toContain("wholesale-store-details-");
+    expect(card).not.toContain("ProductSocial");
+    expect(card).toContain("onPress={goDetails}");
+    expect(card).toContain("store && isOwn");
+    expect(card).toContain("wholesale-store-edit-");
 
     const store = readFileSync(join(mobileRoot, "app/wholesale/stores/[id].tsx"), "utf8");
     expect(store).toContain('layout="store"');

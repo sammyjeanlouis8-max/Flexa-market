@@ -115,6 +115,7 @@ export default function WarehousePublicStorefrontScreen() {
             orange={ORANGE}
             t={(key) => t(key) || key}
             onProduct={(productId) => router.push(`/wholesale/products/${productId}` as any)}
+            onStore={() => router.push(`/wholesale/stores/${warehouse.sellerId}`)}
             onMessage={() => {
               if (!token) {
                 router.push("/auth/login" as any);

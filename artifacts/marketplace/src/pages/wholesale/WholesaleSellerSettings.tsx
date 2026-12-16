@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { WasabiPhotoField } from "@/components/media/WasabiPhotoField";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
@@ -9,6 +10,9 @@ import { wholesaleSellerSettings } from "@/lib/wholesaleApi";
 
 function SettingsForm({ userId }: { userId: number }) {
   const { t } = useTranslation();
+  const client = useQueryClient();
+  const [logo, setLogo] = useState<string[]>();
+  const [cover, setCover] = useState<string[]>();
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const settings = useQuery({
@@ -17,16 +21,24 @@ function SettingsForm({ userId }: { userId: number }) {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!values || saving) return;
     const data = new FormData(event.currentTarget);
     setSaving(true);
     setNotice("");
     try {
-      await wholesaleSellerSettings({
+      const logoUrl = logo ? logo[0] ?? null : values.logoUrl;
+      const coverUrl = cover ? cover[0] ?? null : values.coverUrl;
+      if ([logoUrl, coverUrl].some(url => url && !url.startsWith("https://"))) throw new Error("HTTPS required");
+      const saved = await wholesaleSellerSettings({
+        logoUrl,
+        coverUrl,
         company: String(data.get("company")).trim(),
         // chatAuto is persisted but not implemented — always store false so the UI is not misleading.
         chatAuto: false,
         showStock: data.has("showStock"),
       });
+      client.setQueryData(["wholesale-settings", userId], saved);
+      void client.invalidateQueries({ queryKey: ["wholesale-store", userId] });
       setNotice("wholesale.changesSaved");
     } catch {
       setNotice("wholesale.saveFailed");
@@ -40,6 +52,12 @@ function SettingsForm({ userId }: { userId: number }) {
       {values ? (
         <form onSubmit={save} onChange={() => setNotice("")}>
           <fieldset disabled={saving} className="space-y-4 rounded-2xl border p-4">
+            <WasabiPhotoField max={1} label={t("wholesale.storeCover")}
+              value={cover ?? (values.coverUrl ? [values.coverUrl] : [])}
+              onChange={urls => { setCover(urls); setNotice(""); }} />
+            <WasabiPhotoField max={1} label={t("wholesale.storeLogo")}
+              value={logo ?? (values.logoUrl ? [values.logoUrl] : [])}
+              onChange={urls => { setLogo(urls); setNotice(""); }} />
             <label className="block">{t("wholesale.companyLabel")}
               <input name="company" maxLength={160} defaultValue={values.company} className="mt-1 h-11 w-full rounded-xl border px-3" />
             </label>

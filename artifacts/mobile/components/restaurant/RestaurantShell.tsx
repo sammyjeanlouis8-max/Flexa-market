@@ -6,8 +6,10 @@ import { useFocusEffect, usePathname, useRouter } from "expo-router";
 import React, { type ReactNode, useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { getRestaurantCart, orderableLines } from "@/lib/restaurantCart";
+import { fetchUnreadCount } from "@/lib/notificationsApi";
 import { RESTAURANT_COLORS, restaurantTheme as T } from "@/lib/restaurantTheme";
 
 type Tab = {
@@ -31,7 +33,7 @@ const TABS: Tab[] = [
   {
     key: "discover",
     labelKey: "restaurant_tabDiscover",
-    fallback: "Explorer",
+    fallback: "Découvrir",
     icon: "compass",
     href: "/restaurant/discover",
     match: (p) =>
@@ -78,6 +80,7 @@ export function RestaurantShell({
   scroll = true,
   showHeaderAdd = false,
   headerAction,
+  headerExtra,
 }: {
   children: ReactNode;
   title?: string;
@@ -87,13 +90,17 @@ export function RestaurantShell({
   showHeaderAdd?: boolean;
   /** Optional trailing control in the page title row (e.g. create "+"). */
   headerAction?: ReactNode;
+  /** Content rendered inside the green header below the brand row (e.g. home search). */
+  headerExtra?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const pathname = usePathname();
   const { t } = useLanguage();
+  const { token } = useAuth();
   const atHome = pathname === "/restaurant" || pathname === "/restaurant/";
   const [cartCount, setCartCount] = useState(0);
+  const [unread, setUnread] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
@@ -102,10 +109,19 @@ export function RestaurantShell({
         if (!alive) return;
         setCartCount(orderableLines(cart).reduce((n, l) => n + l.quantity, 0));
       });
+      if (token) {
+        void fetchUnreadCount({ token }).then((n) => {
+          if (alive) setUnread(Number.isFinite(n) ? n : 0);
+        }).catch(() => {
+          if (alive) setUnread(0);
+        });
+      } else if (alive) {
+        setUnread(0);
+      }
       return () => {
         alive = false;
       };
-    }, []),
+    }, [token]),
   );
 
   const pageHead =
@@ -171,6 +187,19 @@ export function RestaurantShell({
             </View>
           </Pressable>
           <Pressable
+            onPress={() => router.push("/notifications" as any)}
+            style={styles.iconBtn}
+            accessibilityLabel={t("restaurant_notifications") || "Notifications"}
+            testID="restaurant-notifications"
+          >
+            <Feather name="bell" size={16} color={T.white} />
+            {unread > 0 ? (
+              <View style={styles.notifBadge} testID="restaurant-notif-badge">
+                <Text style={styles.notifBadgeText}>{unread > 99 ? "99+" : String(unread)}</Text>
+              </View>
+            ) : null}
+          </Pressable>
+          <Pressable
             onPress={() => router.replace("/(tabs)")}
             style={styles.marketBtn}
             accessibilityLabel={t("restaurant_market") || "Market"}
@@ -193,6 +222,7 @@ export function RestaurantShell({
             </Pressable>
           ) : null}
         </View>
+        {headerExtra ? <View style={styles.headerExtra}>{headerExtra}</View> : null}
       </View>
       {body}
       <View
@@ -230,9 +260,9 @@ export function RestaurantShell({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: RESTAURANT_COLORS.softBackground },
+  root: { flex: 1, backgroundColor: RESTAURANT_COLORS.background },
   header: {
-    backgroundColor: RESTAURANT_COLORS.primary,
+    backgroundColor: RESTAURANT_COLORS.darkGreen,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "rgba(255,255,255,0.12)",
   },
@@ -243,6 +273,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
+  headerExtra: {
+    paddingHorizontal: 12,
+    paddingBottom: 12,
+  },
   iconBtn: {
     width: 36,
     height: 36,
@@ -251,6 +285,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  notifBadge: {
+    position: "absolute",
+    top: -2,
+    right: -2,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: RESTAURANT_COLORS.danger,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 3,
+  },
+  notifBadgeText: { color: "#fff", fontSize: 9, fontWeight: "900" },
   brandBlock: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
   brandIcon: {
     width: 34,
@@ -322,7 +369,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  tabIconWrapOn: { backgroundColor: "rgba(0,88,59,0.12)" },
+  tabIconWrapOn: { backgroundColor: "rgba(0,138,54,0.12)" },
   tabLabel: { color: T.ink, fontSize: 10, fontWeight: "700" },
   tabLabelOn: { color: RESTAURANT_COLORS.primary },
   badge: {

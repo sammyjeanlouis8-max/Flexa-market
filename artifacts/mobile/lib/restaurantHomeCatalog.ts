@@ -13,9 +13,17 @@ export type RestaurantHomeCuisine = {
 
 export const RESTAURANT_HOME_CUISINES: RestaurantHomeCuisine[] = [
   {
+    slug: "all",
+    labelKey: "restaurant_cuisineAll",
+    fallback: "Tout",
+    image:
+      "https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=400&h=400&q=80",
+    cuisineQuery: "",
+  },
+  {
     slug: "haitian",
     labelKey: "restaurant_cuisineHaitian",
-    fallback: "Haitian Food",
+    fallback: "Cuisine haïtienne",
     image:
       "https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=400&h=400&q=80",
     cuisineQuery: "haitian",

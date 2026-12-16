@@ -11,6 +11,7 @@ import {
   fetchRestaurants,
   type Restaurant,
 } from "@/lib/restaurantApi";
+import { restaurantCanonicalId, uniqueByCanonicalId } from "@/lib/restaurantHomeDedupe";
 import { SUPPORTED_COUNTRIES } from "@/lib/countries";
 import { cn } from "@/lib/utils";
 
@@ -140,7 +141,7 @@ function DiscoverBody({
     })
       .then((list) => {
         if (!cancelled) {
-          setRows(list);
+          setRows(uniqueByCanonicalId(list, (r) => restaurantCanonicalId(r)));
           setError(null);
         }
       })
@@ -456,7 +457,7 @@ function DiscoverBody({
             }
           >
             {rows.map((r) => (
-              <li key={r.id}>
+              <li key={restaurantCanonicalId(r)}>
                 <RestaurantCard restaurant={r} desktop={!embedded} />
               </li>
             ))}

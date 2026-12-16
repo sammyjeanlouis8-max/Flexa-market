@@ -101,7 +101,10 @@ export function RestaurantFeaturedCard({
           {rating > 0 || ratingCount > 0 ? (
             <View style={styles.ratingRow}>
               <Feather name="star" size={12} color={T.star} />
-              <Text style={styles.rating}>{rating > 0 ? rating.toFixed(1) : "—"}</Text>
+              <Text style={styles.rating}>
+                {rating > 0 ? rating.toFixed(1) : "—"}
+                {ratingCount > 0 ? ` (${ratingCount})` : ""}
+              </Text>
             </View>
           ) : null}
         </View>
@@ -110,9 +113,15 @@ export function RestaurantFeaturedCard({
             {cuisine}
           </Text>
         ) : null}
-        {(prep || deliveryLabel) ? (
+        {(prep || deliveryLabel || restaurant.distanceKm != null) ? (
           <Text style={styles.meta} numberOfLines={1}>
-            {[prep, deliveryLabel].filter(Boolean).join(" · ")}
+            {[
+              restaurant.distanceKm != null && Number.isFinite(restaurant.distanceKm)
+                ? `${restaurant.distanceKm} km`
+                : null,
+              prep,
+              deliveryLabel,
+            ].filter(Boolean).join(" · ")}
           </Text>
         ) : null}
         <View style={[styles.badge, open ? styles.badgeOpen : styles.badgeClosed]}>
@@ -127,11 +136,16 @@ export function RestaurantFeaturedCard({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: RESTAURANT_COLORS.surface,
+    backgroundColor: RESTAURANT_COLORS.white,
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: RESTAURANT_COLORS.border,
     overflow: "hidden",
+    shadowColor: "#000",
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
   },
   cardCompact: { marginRight: 0 },
   coverWrap: { height: 128, backgroundColor: T.mint },

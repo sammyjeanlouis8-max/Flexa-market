@@ -38,6 +38,11 @@ import {
   normalizeRestaurantCountryCode,
 } from "../lib/restaurantCountryPolicy";
 import {
+  dishCanonicalId,
+  restaurantCanonicalId,
+  uniqueByCanonicalId,
+} from "../lib/restaurantHomeDedupe";
+import {
   getRestaurantCountry,
   hasBlockingExpiredOrMissingPermits,
   listComplianceRequirements,
@@ -555,6 +560,217 @@ router.get("/restaurants/identity/document", requireAuth, serveRestaurantIdentit
 
 /* ─── Discover ───────────────────────────────────────────────────────────── */
 
+/**
+ * Customer Accueil feed — unique nearby restaurants + unique daily dishes.
+ * Mounted before `/restaurants/:id` so `:id` never captures "home-feed".
+ */
+router.get("/restaurants/home-feed", optionalAuth, requireRestaurantAccess, async (req, res): Promise<void> => {
+  try {
+    const q = String(req.query.q || "").trim();
+    const cuisine = String(req.query.cuisine || "").trim();
+    const fulfillment = String(req.query.fulfillment || "").trim();
+    const openNowOnly = req.query.openNow === "1" || req.query.openNow === "true";
+    const lat = req.query.lat != null ? Number(req.query.lat) : null;
+    const lng = req.query.lng != null ? Number(req.query.lng) : null;
+    const nearby = req.query.nearby === "1" || req.query.nearby === "true" || (lat != null && lng != null);
+    const radiusKmRaw = req.query.radiusKm != null ? Number(req.query.radiusKm) : (nearby ? 40 : null);
+    const radiusKm = radiusKmRaw != null && Number.isFinite(radiusKmRaw) ? Math.min(200, Math.max(1, radiusKmRaw)) : null;
+    const restaurantLimit = Math.min(40, Math.max(1, Number(req.query.restaurantLimit) || 16));
+    const dishLimit = Math.min(40, Math.max(1, Number(req.query.dishLimit) || 16));
+
+    const queryCountry = String(req.query.country || "").trim();
+    const profileCountry = String(req.user?.country || "").trim();
+    const staff = isStaff(req.user);
+    const staffBrowse = staff || hasRole(req.user, "moderator");
+    const forceAllCountries = staffBrowse && ["1", "true", "yes"].includes(
+      String(req.query.allCountries || "").trim().toLowerCase(),
+    );
+    const country = forceAllCountries
+      ? ""
+      : staffBrowse
+        ? (queryCountry || "")
+        : (profileCountry || queryCountry);
+
+    if (!country && !staffBrowse) {
+      res.json({
+        restaurants: [],
+        dailyMenu: [],
+        totalRestaurants: 0,
+        totalDishes: 0,
+        freeLaunch: true,
+        code: "COUNTRY_REQUIRED",
+      });
+      return;
+    }
+    if (queryCountry && profileCountry && !staffBrowse && queryCountry.toLowerCase() !== profileCountry.toLowerCase()) {
+      res.status(403).json({ error: "Cannot browse restaurants outside your selected country" });
+      return;
+    }
+    if (country && !staffBrowse) {
+      const countryRow = await getRestaurantCountry(country);
+      const gate = assertCountryAllowsPublicOps(countryRow);
+      if (!gate.ok) {
+        res.status(403).json({
+          error: gate.error,
+          code: gate.code,
+          restaurants: [],
+          dailyMenu: [],
+        });
+        return;
+      }
+    }
+
+    const conds = [
+      sql`lower(${restaurantsTable.status}) IN ('published', 'approved')`,
+      sql`trim(${restaurantsTable.name}) !~* '^QA-ISO-[0-9]+([[:space:]]|$)'`,
+      sql`coalesce(${restaurantsTable.temporarilyClosed}, false) = false`,
+      sql`coalesce(${restaurantsTable.vacationMode}, false) = false`,
+    ];
+    if (country) conds.push(sql`lower(${restaurantsTable.country}) = lower(${country})`);
+    if (cuisine) conds.push(sql`${cuisine} = ANY(${restaurantsTable.cuisineTags})`);
+    if (q) {
+      conds.push(or(
+        ilike(restaurantsTable.name, `%${q}%`),
+        ilike(restaurantsTable.description, `%${q}%`),
+        ilike(restaurantsTable.city, `%${q}%`),
+        sql`EXISTS (
+          SELECT 1 FROM unnest(${restaurantsTable.cuisineTags}) AS tag
+          WHERE tag ILIKE ${`%${q}%`}
+        )`,
+        sql`EXISTS (
+          SELECT 1 FROM restaurant_daily_menu_items dmi
+          WHERE dmi.restaurant_id = ${restaurantsTable.id}
+            AND dmi.review_status = 'approved'
+            AND coalesce(dmi.sold_out, false) = false
+            AND coalesce(dmi.paused, false) = false
+            AND dmi.name ILIKE ${`%${q}%`}
+        )`,
+      )!);
+    }
+
+    const rows = await db
+      .select()
+      .from(restaurantsTable)
+      .where(and(...conds))
+      .orderBy(desc(restaurantsTable.avgRating), desc(restaurantsTable.publishedAt))
+      .limit(120);
+
+    const restaurantOut: Array<ReturnType<typeof shapePublicRestaurant>> = [];
+    const dishOut: Array<ReturnType<typeof shapeMenuItem> & { restaurantName: string }> = [];
+    const dishConflicts: Array<{ restaurantId: number; dishKey: string; keptId: number; droppedId: number }> = [];
+    const seenRestaurants = new Set<string>();
+    const seenDishes = new Map<string, number>();
+
+    for (const row of rows) {
+      if (isQaIsoRestaurantName(row.name)) continue;
+      const ridKey = restaurantCanonicalId(row);
+      if (seenRestaurants.has(ridKey)) continue;
+
+      const hours = await db.select().from(restaurantOpeningHoursTable).where(eq(restaurantOpeningHoursTable.restaurantId, row.id));
+      const [delivery] = await db.select().from(restaurantDeliverySettingsTable).where(eq(restaurantDeliverySettingsTable.restaurantId, row.id)).limit(1);
+      const availabilityStatus = getRestaurantAvailabilityStatus(hours, row.timezone, new Date(), {
+        vacationMode: row.vacationMode,
+        temporarilyClosed: row.temporarilyClosed,
+      });
+      const openNow = availabilityStatus === "open" || availabilityStatus === "closing_soon";
+      if (openNowOnly && !openNow) continue;
+      if (fulfillment === "pickup" && delivery && delivery.fulfillment === "delivery") continue;
+      if (fulfillment === "delivery" && delivery && delivery.fulfillment === "pickup") continue;
+
+      let distanceKm: number | null = null;
+      if (lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng) && row.latitude != null && row.longitude != null) {
+        const R = 6371;
+        const dLat = ((row.latitude - lat) * Math.PI) / 180;
+        const dLng = ((row.longitude - lng) * Math.PI) / 180;
+        const a =
+          Math.sin(dLat / 2) ** 2 +
+          Math.cos((lat * Math.PI) / 180) * Math.cos((row.latitude * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+        distanceKm = Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10;
+      }
+      if (radiusKm != null && lat != null && lng != null && !staffBrowse) {
+        if (distanceKm != null && distanceKm > radiusKm) continue;
+      }
+
+      seenRestaurants.add(ridKey);
+      if (restaurantOut.length < restaurantLimit) {
+        restaurantOut.push(shapePublicRestaurant(row, {
+          openNow,
+          availabilityStatus,
+          delivery: delivery ?? null,
+          hours,
+          distanceKm,
+        }));
+      }
+
+      const today = localYmd(row.timezone);
+      const [menu] = await db.select().from(restaurantDailyMenusTable)
+        .where(and(eq(restaurantDailyMenusTable.restaurantId, row.id), eq(restaurantDailyMenusTable.menuDate, today)))
+        .limit(1);
+      if (!menu || dishOut.length >= dishLimit) continue;
+
+      const items = await db.select().from(restaurantDailyMenuItemsTable)
+        .where(and(
+          eq(restaurantDailyMenuItemsTable.dailyMenuId, menu.id),
+          eq(restaurantDailyMenuItemsTable.reviewStatus, "approved"),
+        ))
+        .orderBy(desc(restaurantDailyMenuItemsTable.id))
+        .limit(24);
+
+      for (const item of items) {
+        if (dishOut.length >= dishLimit) break;
+        if (!publicMayViewRestaurantMenuItem(row, item)) continue;
+        if (item.soldOut || item.paused) continue;
+        const photos = item.photos ?? [];
+        if (!Array.isArray(photos) || photos.length < 1) continue;
+        const shaped = shapeMenuItem(item, row, today);
+        if (
+          !shaped.orderableNow
+          && shaped.availability !== "available_later_today"
+          && !(shaped.availability === "reserve_tomorrow" && shaped.acceptsReservations)
+        ) {
+          continue;
+        }
+        const key = dishCanonicalId(shaped);
+        const prior = seenDishes.get(key);
+        if (prior != null) {
+          dishConflicts.push({
+            restaurantId: row.id,
+            dishKey: key,
+            keptId: prior,
+            droppedId: shaped.id,
+          });
+          continue;
+        }
+        seenDishes.set(key, shaped.id);
+        dishOut.push({ ...shaped, restaurantName: row.name });
+      }
+    }
+
+    if (nearby && lat != null && lng != null) {
+      restaurantOut.sort((a, b) => {
+        const da = a.distanceKm ?? Number.POSITIVE_INFINITY;
+        const dbv = b.distanceKm ?? Number.POSITIVE_INFINITY;
+        return da - dbv;
+      });
+    }
+
+    res.json({
+      restaurants: uniqueByCanonicalId(restaurantOut, restaurantCanonicalId),
+      dailyMenu: uniqueByCanonicalId(dishOut, dishCanonicalId),
+      totalRestaurants: seenRestaurants.size,
+      totalDishes: seenDishes.size,
+      conflicts: dishConflicts.length ? dishConflicts.slice(0, 20) : undefined,
+      freeLaunch: true,
+    });
+  } catch (err) {
+    req.log?.error?.({ err }, "GET /restaurants/home-feed failed");
+    res.status(500).json({
+      error: "Unable to load restaurant home feed. Please try again.",
+      code: "RESTAURANT_HOME_FEED_FAILED",
+    });
+  }
+});
+
 router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, res): Promise<void> => {
   try {
     const q = String(req.query.q || "").trim();
@@ -740,10 +956,11 @@ router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, re
                 eq(restaurantDailyMenuItemsTable.reviewStatus, "approved"),
               ))
               .limit(12);
-            menuPreview = items
+            const shapedPreview = items
               .filter((i) => publicMayViewRestaurantMenuItem(row, i))
-              .slice(0, 4)
               .map((i) => shapeMenuItem(i, row, today));
+            // Collapse duplicate publications of the same template/name for one restaurant.
+            menuPreview = uniqueByCanonicalId(shapedPreview, dishCanonicalId).slice(0, 4);
           } else {
             menuPreview = [];
           }
@@ -763,20 +980,23 @@ router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, re
       }
     }
 
+    // Canonical restaurant identity — never return the same id twice (join/pagination overlap).
+    const uniqueOut = uniqueByCanonicalId(out, restaurantCanonicalId);
+
     if (sortBy === "distance" && lat != null && lng != null) {
-      out.sort((a, b) => {
+      uniqueOut.sort((a, b) => {
         const da = a.distanceKm ?? Number.POSITIVE_INFINITY;
         const dbv = b.distanceKm ?? Number.POSITIVE_INFINITY;
         return da - dbv;
       });
     } else if (sortBy === "name") {
-      out.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+      uniqueOut.sort((a, b) => String(a.name).localeCompare(String(b.name)));
     }
 
     // Successful query with zero eligible restaurants → 200 + empty array (never mask a DB failure).
     res.json({
-      restaurants: out.slice(offset, offset + limit),
-      total: out.length,
+      restaurants: uniqueOut.slice(offset, offset + limit),
+      total: uniqueOut.length,
       freeLaunch: true,
       platformFees: { commission: 0, registrationFee: 0, monthlySubscription: 0 },
     });
@@ -1171,21 +1391,24 @@ router.get("/restaurants/:id/daily-menu", optionalAuth, requireRestaurantAccess,
   if (!menu) { res.json({ menuDate: date, items: [] }); return; }
   const items = await db.select().from(restaurantDailyMenuItemsTable)
     .where(eq(restaurantDailyMenuItemsTable.dailyMenuId, menu.id));
-  const shaped = items
-    .filter((i: typeof restaurantDailyMenuItemsTable.$inferSelect) => {
-      if (isOwner || isStaff(req.user)) return true;
-      if (!publicMayViewRestaurantMenuItem(restaurant, i)) return false;
-      const photos = i.photos ?? [];
-      if (!Array.isArray(photos) || photos.length < 1 || i.soldOut) return false;
-      const shapedItem = shapeMenuItem(i, restaurant, date);
-      // Currently-available browse hides paused / finished windows; reservation-capable
-      // dishes remain visible when they can still be reserved for another slot.
-      if (shapedItem.orderableNow) return true;
-      if (shapedItem.availability === "available_later_today") return true;
-      if (shapedItem.availability === "reserve_tomorrow" && shapedItem.acceptsReservations) return true;
-      return false;
-    })
-    .map((i: typeof restaurantDailyMenuItemsTable.$inferSelect) => shapeMenuItem(i, restaurant, date));
+  const shaped = uniqueByCanonicalId(
+    items
+      .filter((i: typeof restaurantDailyMenuItemsTable.$inferSelect) => {
+        if (isOwner || isStaff(req.user)) return true;
+        if (!publicMayViewRestaurantMenuItem(restaurant, i)) return false;
+        const photos = i.photos ?? [];
+        if (!Array.isArray(photos) || photos.length < 1 || i.soldOut) return false;
+        const shapedItem = shapeMenuItem(i, restaurant, date);
+        // Currently-available browse hides paused / finished windows; reservation-capable
+        // dishes remain visible when they can still be reserved for another slot.
+        if (shapedItem.orderableNow) return true;
+        if (shapedItem.availability === "available_later_today") return true;
+        if (shapedItem.availability === "reserve_tomorrow" && shapedItem.acceptsReservations) return true;
+        return false;
+      })
+      .map((i: typeof restaurantDailyMenuItemsTable.$inferSelect) => shapeMenuItem(i, restaurant, date)),
+    dishCanonicalId,
+  );
   res.json({
     menuDate: date,
     title: menu.title,

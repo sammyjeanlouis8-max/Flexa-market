@@ -1,0 +1,42 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+
+const root = path.join(__dirname, "..");
+const home = fs.readFileSync(path.join(root, "app/restaurant/index.tsx"), "utf8");
+const shell = fs.readFileSync(path.join(root, "components/restaurant/RestaurantShell.tsx"), "utf8");
+const api = fs.readFileSync(path.join(root, "lib/restaurantApi.ts"), "utf8");
+
+test("home uses home-feed + canonical keys (no open/featured duplicate rails)", () => {
+  assert.match(home, /fetchRestaurantHomeFeed/);
+  assert.match(home, /restaurantCanonicalId/);
+  assert.match(home, /dishCanonicalId/);
+  assert.match(home, /restaurant-nearby-rail/);
+  assert.match(home, /restaurant-daily-menu-rail/);
+  assert.doesNotMatch(home, /restaurant-open-rail/);
+  assert.doesNotMatch(home, /restaurant-featured-grid/);
+});
+
+test("home embeds search in header and pauses banner off-focus", () => {
+  assert.match(home, /headerExtra=\{headerSearch\}/);
+  assert.match(home, /setScreenFocused/);
+  assert.match(home, /restaurant-home-banner/);
+});
+
+test("shell shows notification badge + Accueil/Découvrir/Panier/Commandes/Profil tabs", () => {
+  assert.match(shell, /restaurant-notif-badge/);
+  assert.match(shell, /fetchUnreadCount/);
+  assert.match(shell, /Accueil/);
+  assert.match(shell, /Découvrir/);
+  assert.match(shell, /Panier/);
+  assert.match(shell, /Commandes/);
+  assert.match(shell, /Profil/);
+});
+
+test("API client exposes home-feed helper", () => {
+  assert.match(api, /\/restaurants\/home-feed/);
+  assert.match(api, /fetchRestaurantHomeFeed/);
+});

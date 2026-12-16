@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -13,13 +13,25 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { RestaurantDishCard } from "@/components/restaurant/RestaurantDishCard";
 import { RestaurantFeaturedCard } from "@/components/restaurant/RestaurantFeaturedCard";
 import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
-import { RESTAURANT_HOME_CUISINES } from "@/lib/restaurantHomeCatalog";
-import { fetchRestaurantLaunch, fetchRestaurants, type Restaurant } from "@/lib/restaurantApi";
+import { RESTAURANT_HERO_SLIDES, RESTAURANT_HOME_CUISINES } from "@/lib/restaurantHomeCatalog";
+import {
+  dishCanonicalId,
+  mergeUniqueById,
+  restaurantCanonicalId,
+  uniqueByCanonicalId,
+} from "@/lib/restaurantHomeDedupe";
+import {
+  fetchRestaurantHomeFeed,
+  fetchRestaurantLaunch,
+  type HomeFeedDish,
+  type Restaurant,
+} from "@/lib/restaurantApi";
 import { isRestaurantCountryHardDisabled } from "@/lib/restaurantCountryPolicy";
 import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { RESTAURANT_COLORS, restaurantTheme as T } from "@/lib/restaurantTheme";
@@ -39,11 +51,18 @@ export default function RestaurantHubScreen() {
   const { width } = useWindowDimensions();
   const [q, setQ] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [rows, setRows] = useState<Restaurant[]>([]);
+  const [selectedCuisine, setSelectedCuisine] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
+  const [openNow, setOpenNow] = useState(false);
+  const [fulfillment, setFulfillment] = useState<"delivery" | "pickup" | "">("");
+  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
+  const [dailyMenu, setDailyMenu] = useState<HomeFeedDish[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<"auth" | "restricted" | "load" | "empty" | "country" | null>(null);
   const [disclaimer, setDisclaimer] = useState("");
+  const [bannerIndex, setBannerIndex] = useState(0);
+  const [screenFocused, setScreenFocused] = useState(true);
   const requestVersion = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const browse = resolveStaffBrowseCountry({ user, marketCountry });
@@ -64,11 +83,15 @@ export default function RestaurantHubScreen() {
       ? isRestaurantCountryHardDisabled(browse.country)
       : false;
 
-  const columns = width >= 1024 ? 3 : width >= 768 ? 2 : 1;
-  const cardWidth = Math.floor(
-    (width - HORIZONTAL_PADDING * 2 - GAP * (columns - 1)) / columns,
-  );
-  const railCardWidth = Math.floor(width * 0.78);
+  const nearbyCardWidth = Math.min(260, Math.max(168, Math.floor(width * 0.46)));
+  const dishCardWidth = Math.min(180, Math.max(140, Math.floor(width * 0.38)));
+
+  const banners = useMemo(() => {
+    // Country-aware: Haiti may see Haitian promo; others get generic + list slides only.
+    const country = String(browse.country || "").toLowerCase();
+    const isHaiti = /haiti|haïti|ayiti/.test(country);
+    return RESTAURANT_HERO_SLIDES.filter((s) => s.id !== "haitian" || isHaiti);
+  }, [browse.country]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -92,38 +115,73 @@ export default function RestaurantHubScreen() {
     };
   }, [token, browse.country, browse.allCountries]);
 
-  const loadRestaurants = useCallback(async () => {
+  useFocusEffect(
+    useCallback(() => {
+      setScreenFocused(true);
+      return () => setScreenFocused(false);
+    }, []),
+  );
+
+  useEffect(() => {
+    if (!screenFocused || banners.length <= 1) return;
+    const id = setInterval(() => {
+      setBannerIndex((i) => (i + 1) % banners.length);
+    }, 6000);
+    return () => clearInterval(id);
+  }, [screenFocused, banners.length]);
+
+  const loadHome = useCallback(async (opts?: { append?: boolean }) => {
     const version = ++requestVersion.current;
     abortRef.current?.abort();
     const ac = new AbortController();
     abortRef.current = ac;
-    setLoading(true);
+    if (!opts?.append) setLoading(true);
     setError(null);
     try {
       if (countryBlocked) {
         if (version !== requestVersion.current) return;
-        setRows([]);
+        setRestaurants([]);
+        setDailyMenu([]);
         setError("country");
         return;
       }
-      const list = await fetchRestaurants(
+      const feed = await fetchRestaurantHomeFeed(
         {
           q: debouncedQuery || undefined,
           country: browse.country,
           allCountries: browse.allCountries,
-          status: "published",
-          menuPreview: true,
-          sortBy: "rating",
+          cuisine: selectedCuisine || undefined,
+          openNow: openNow || undefined,
+          fulfillment: fulfillment || undefined,
+          restaurantLimit: 20,
+          dishLimit: 20,
         },
         { token, signal: ac.signal },
       );
       if (version !== requestVersion.current) return;
-      setRows(list);
-      setError(list.length === 0 ? "empty" : null);
+
+      const nextRestaurants = uniqueByCanonicalId(feed.restaurants, restaurantCanonicalId);
+      const nextDishes = uniqueByCanonicalId(
+        feed.dailyMenu.map((d) => ({
+          ...d,
+          restaurantId: Number(d.restaurantId),
+        })),
+        dishCanonicalId,
+      );
+
+      if (opts?.append) {
+        setRestaurants((prev) => mergeUniqueById(prev, nextRestaurants, restaurantCanonicalId));
+        setDailyMenu((prev) => mergeUniqueById(prev, nextDishes, dishCanonicalId));
+      } else {
+        setRestaurants(nextRestaurants);
+        setDailyMenu(nextDishes);
+      }
+      setError(nextRestaurants.length === 0 && nextDishes.length === 0 ? "empty" : null);
     } catch (e: any) {
       if (version !== requestVersion.current) return;
       if (e?.name === "AbortError") return;
-      setRows([]);
+      setRestaurants([]);
+      setDailyMenu([]);
       const raw = String(e?.message || "");
       if (/401|unauthorized/i.test(raw)) setError("auth");
       else if (/403|COUNTRY_|restricted|disabled|not available/i.test(raw)) setError("restricted");
@@ -131,39 +189,26 @@ export default function RestaurantHubScreen() {
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
-  }, [token, browse.country, browse.allCountries, debouncedQuery, countryBlocked]);
+  }, [
+    token,
+    browse.country,
+    browse.allCountries,
+    debouncedQuery,
+    selectedCuisine,
+    openNow,
+    fulfillment,
+    countryBlocked,
+  ]);
 
   useEffect(() => {
-    void loadRestaurants();
+    // Reset collections when query/country/category/filters change (TEST G/I).
+    setRestaurants([]);
+    setDailyMenu([]);
+    void loadHome();
     return () => {
       abortRef.current?.abort();
     };
-  }, [loadRestaurants]);
-
-  const openNow = useMemo(
-    () =>
-      rows
-        .filter(
-          (restaurant) =>
-            !restaurant.temporarilyClosed
-            && (restaurant.openNow || restaurant.isOpenNow),
-        )
-        .slice(0, 6),
-    [rows],
-  );
-
-  const featured = useMemo(() => {
-    const openIds = new Set(openNow.map((restaurant) => restaurant.id));
-    const rest = rows.filter((restaurant) => !openIds.has(restaurant.id));
-    // Prefer non-overlapping set; if catalog is tiny, fall back so discovery still works.
-    const pool = rest.length >= 3 ? rest : rows;
-    return pool.slice(0, 8);
-  }, [rows, openNow]);
-
-  const nearby = useMemo(() => {
-    const used = new Set([...openNow, ...featured].map((r) => r.id));
-    return rows.filter((r) => !used.has(r.id)).slice(0, 8);
-  }, [rows, openNow, featured]);
+  }, [loadHome]);
 
   const friendlyError =
     error === "auth"
@@ -174,24 +219,51 @@ export default function RestaurantHubScreen() {
           ? tx("restaurant_loadError", "Unable to load restaurants. Please try again.")
           : null;
 
-  const onSearchSubmit = () => {
-    const next = q.trim();
-    if (next) {
-      router.push(`/restaurant/discover?q=${encodeURIComponent(next)}` as any);
-    } else {
-      router.push("/restaurant/discover" as any);
-    }
-  };
+  const activeBanner = banners[bannerIndex] || banners[0] || null;
+
+  const headerSearch = (
+    <View style={styles.searchRow}>
+      <View style={styles.searchBox}>
+        <Feather name="search" size={16} color={T.muted} />
+        <TextInput
+          value={q}
+          onChangeText={setQ}
+          placeholder={tx(
+            "restaurant_searchPlaceholder",
+            "Rechercher un restaurant, un plat...",
+          )}
+          placeholderTextColor={T.muted}
+          style={styles.searchInput}
+          returnKeyType="search"
+          onSubmitEditing={() => {
+            const next = q.trim();
+            if (next) {
+              router.push(`/restaurant/discover?q=${encodeURIComponent(next)}` as any);
+            }
+          }}
+          testID="restaurant-home-search"
+        />
+      </View>
+      <Pressable
+        style={[styles.filterBtn, showFilters && styles.filterBtnOn]}
+        onPress={() => setShowFilters((v) => !v)}
+        testID="restaurant-home-filter"
+        accessibilityLabel={tx("restaurant_filters", "Filters")}
+      >
+        <Feather name="sliders" size={16} color={showFilters ? T.white : T.forest} />
+      </Pressable>
+    </View>
+  );
 
   return (
-    <RestaurantShell scroll={false} showHeaderAdd={false}>
+    <RestaurantShell scroll={false} showHeaderAdd={false} headerExtra={headerSearch}>
       <ScrollView
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true);
-              void loadRestaurants().finally(() => setRefreshing(false));
+              void loadHome().finally(() => setRefreshing(false));
             }}
             tintColor={T.accent}
           />
@@ -201,44 +273,77 @@ export default function RestaurantHubScreen() {
         showsVerticalScrollIndicator={false}
         testID="restaurant-home"
       >
-        <Text style={styles.freeNote} testID="restaurant-free-launch-note">
-          {tx(
-            "restaurant_freeLaunchNote",
-            "Free launch · restaurants keep 100% of sales · no Flexa commission.",
-          )}
-        </Text>
+        {showFilters ? (
+          <View style={styles.filterPanel} testID="restaurant-home-filter-panel">
+            <Pressable
+              style={[styles.chip, openNow && styles.chipOn]}
+              onPress={() => setOpenNow((v) => !v)}
+            >
+              <Text style={[styles.chipText, openNow && styles.chipTextOn]}>
+                {tx("restaurant_openNow", "Open now")}
+              </Text>
+            </Pressable>
+            <Pressable
+              style={[styles.chip, fulfillment === "delivery" && styles.chipOn]}
+              onPress={() => setFulfillment((v) => (v === "delivery" ? "" : "delivery"))}
+            >
+              <Text style={[styles.chipText, fulfillment === "delivery" && styles.chipTextOn]}>
+                {tx("restaurant_delivery", "Delivery")}
+              </Text>
+            </Pressable>
+            <Pressable
+              style={[styles.chip, fulfillment === "pickup" && styles.chipOn]}
+              onPress={() => setFulfillment((v) => (v === "pickup" ? "" : "pickup"))}
+            >
+              <Text style={[styles.chipText, fulfillment === "pickup" && styles.chipTextOn]}>
+                {tx("restaurant_pickup", "Pickup")}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+
         {localizedDisclaimer ? (
           <Text style={styles.disclaimer}>{localizedDisclaimer}</Text>
         ) : null}
 
-        <View style={styles.locationRow} testID="restaurant-delivery-location">
-          <Feather name="map-pin" size={14} color={RESTAURANT_COLORS.primary} />
-          <Text style={styles.locationText} numberOfLines={1}>
-            {browse.country || tx("restaurant_browseLocation", "Your area")}
-          </Text>
-        </View>
-
-        <View style={styles.searchRow}>
-          <View style={styles.searchBox}>
-            <Feather name="search" size={16} color={T.muted} />
-            <TextInput
-              value={q}
-              onChangeText={setQ}
-              placeholder={tx(
-                "restaurant_searchPlaceholder",
-                "Search restaurants, cuisines or dishes…",
-              )}
-              placeholderTextColor={T.muted}
-              style={styles.searchInput}
-              returnKeyType="search"
-              onSubmitEditing={onSearchSubmit}
-              testID="restaurant-home-search"
+        {activeBanner ? (
+          <Pressable
+            style={styles.banner}
+            onPress={() => router.push(activeBanner.href as any)}
+            testID="restaurant-home-banner"
+          >
+            <Image
+              source={{ uri: activeBanner.image }}
+              style={styles.bannerImg}
+              contentFit="cover"
+              cachePolicy="memory-disk"
             />
-          </View>
-          <Pressable style={styles.searchBtn} onPress={onSearchSubmit} testID="restaurant-home-search-btn">
-            <Feather name="search" size={16} color={T.white} />
+            <View style={styles.bannerOverlay} />
+            <View style={styles.bannerCopy}>
+              <Text style={styles.bannerTitle} numberOfLines={2}>
+                {tx(activeBanner.headlineKey, "Discover & Order from Local Restaurants")}
+              </Text>
+              <Text style={styles.bannerBody} numberOfLines={2}>
+                {tx(activeBanner.bodyKey, "Find restaurants, explore menus, order food.")}
+              </Text>
+              <View style={styles.bannerCta}>
+                <Text style={styles.bannerCtaText}>
+                  {tx(activeBanner.ctaKey, "Explore")}
+                </Text>
+              </View>
+            </View>
+            {banners.length > 1 ? (
+              <View style={styles.bannerDots} testID="restaurant-home-banner-dots">
+                {banners.map((b, i) => (
+                  <View
+                    key={b.id}
+                    style={[styles.dot, i === bannerIndex && styles.dotOn]}
+                  />
+                ))}
+              </View>
+            ) : null}
           </Pressable>
-        </View>
+        ) : null}
 
         <ScrollView
           horizontal
@@ -246,40 +351,36 @@ export default function RestaurantHubScreen() {
           contentContainerStyle={styles.cuisineRow}
           testID="restaurant-cuisine-grid"
         >
-          {RESTAURANT_HOME_CUISINES.map((c) => (
-            <Pressable
-              key={c.slug}
-              style={styles.cuisineItem}
-              onPress={() =>
-                router.push(
-                  `/restaurant/discover?cuisine=${encodeURIComponent(c.cuisineQuery)}` as any,
-                )}
-              testID={`restaurant-home-cuisine-${c.slug}`}
-            >
-              <Image source={{ uri: c.image }} style={styles.cuisineImg} contentFit="cover" />
-              <Text style={styles.cuisineLabel} numberOfLines={2}>
-                {t(c.labelKey) || c.fallback}
-              </Text>
-            </Pressable>
-          ))}
-          <Pressable
-            style={styles.cuisineItem}
-            onPress={() => router.push("/restaurant/discover" as any)}
-            testID="restaurant-home-cuisine-more"
-          >
-            <View style={[styles.cuisineImg, styles.cuisineMore]}>
-              <Feather name="grid" size={22} color={T.accent} />
-            </View>
-            <Text style={styles.cuisineLabel} numberOfLines={2}>
-              {t("restaurant_moreCuisines") || "More Cuisines"}
-            </Text>
-          </Pressable>
+          {RESTAURANT_HOME_CUISINES.map((c) => {
+            const selected = (c.cuisineQuery || "") === selectedCuisine;
+            return (
+              <Pressable
+                key={c.slug}
+                style={[styles.cuisineItem, selected && styles.cuisineItemOn]}
+                onPress={() => setSelectedCuisine(c.cuisineQuery || "")}
+                testID={`restaurant-home-cuisine-${c.slug}`}
+              >
+                <Image
+                  source={{ uri: c.image }}
+                  style={styles.cuisineImg}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                />
+                <Text
+                  style={[styles.cuisineLabel, selected && styles.cuisineLabelOn]}
+                  numberOfLines={2}
+                >
+                  {t(c.labelKey) || c.fallback}
+                </Text>
+              </Pressable>
+            );
+          })}
         </ScrollView>
 
         {friendlyError ? (
           <View style={styles.errBox}>
             <Text style={styles.err}>{friendlyError}</Text>
-            <Pressable style={styles.retry} onPress={() => void loadRestaurants()}>
+            <Pressable style={styles.retry} onPress={() => void loadHome()}>
               <Text style={styles.retryText}>{t("common_retry") || "Retry"}</Text>
             </Pressable>
           </View>
@@ -287,7 +388,7 @@ export default function RestaurantHubScreen() {
 
         {loading ? (
           <ActivityIndicator color={T.accent} style={{ marginTop: 16 }} testID="restaurant-home-loading" />
-        ) : error === "empty" || rows.length === 0 ? (
+        ) : error === "empty" || (restaurants.length === 0 && dailyMenu.length === 0) ? (
           <View style={styles.empty} testID="restaurant-home-empty">
             <Text style={styles.emptyTitle}>
               {debouncedQuery
@@ -309,30 +410,32 @@ export default function RestaurantHubScreen() {
           </View>
         ) : (
           <>
-            {openNow.length > 0 ? (
+            {restaurants.length > 0 ? (
               <>
                 <View style={styles.sectionHead}>
                   <View style={styles.sectionBar} />
-                  <Text style={styles.sectionTitle}>{t("restaurant_openNow") || "Open Now"}</Text>
+                  <Text style={styles.sectionTitle}>
+                    {tx("restaurant_nearYouRestaurants", "Restaurants près de vous")}
+                  </Text>
                   <Pressable
-                    onPress={() => router.push("/restaurant/map" as any)}
+                    onPress={() => router.push("/restaurant/discover" as any)}
                     hitSlop={8}
-                    testID="restaurant-home-map"
+                    testID="restaurant-home-nearby-all"
                   >
-                    <Text style={styles.viewAll}>{t("restaurant_viewMap") || "View map"} →</Text>
+                    <Text style={styles.viewAll}>{tx("restaurant_viewAll", "Voir tout")}</Text>
                   </Pressable>
                 </View>
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.rail}
-                  testID="restaurant-open-rail"
+                  testID="restaurant-nearby-rail"
                 >
-                  {openNow.map((r) => (
+                  {restaurants.map((r) => (
                     <RestaurantFeaturedCard
-                      key={`open-${r.id}`}
+                      key={restaurantCanonicalId(r)}
                       restaurant={r}
-                      width={railCardWidth}
+                      width={nearbyCardWidth}
                       compact
                     />
                   ))}
@@ -340,38 +443,35 @@ export default function RestaurantHubScreen() {
               </>
             ) : null}
 
-            {featured.length > 0 ? (
+            {dailyMenu.length > 0 ? (
               <>
                 <View style={[styles.sectionHead, { marginTop: 18 }]}>
                   <View style={styles.sectionBar} />
                   <Text style={styles.sectionTitle}>
-                    {t("restaurant_featured") || "Featured Restaurants"}
+                    {tx("restaurant_menuOfTheDay", "Menu du jour")}
                   </Text>
-                  <Pressable onPress={() => router.push("/restaurant/discover" as any)} hitSlop={8}>
-                    <Text style={styles.viewAll}>{t("restaurant_viewAll") || "View All"} →</Text>
+                  <Pressable
+                    onPress={() => router.push("/restaurant/discover" as any)}
+                    hitSlop={8}
+                    testID="restaurant-home-menu-all"
+                  >
+                    <Text style={styles.viewAll}>{tx("restaurant_viewAll", "Voir tout")}</Text>
                   </Pressable>
                 </View>
-                <View style={styles.grid} testID="restaurant-featured-grid">
-                  {featured.map((r) => (
-                    <RestaurantFeaturedCard key={r.id} restaurant={r} width={cardWidth} />
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.rail}
+                  testID="restaurant-daily-menu-rail"
+                >
+                  {dailyMenu.map((d) => (
+                    <RestaurantDishCard
+                      key={dishCanonicalId(d)}
+                      dish={d}
+                      width={dishCardWidth}
+                    />
                   ))}
-                </View>
-              </>
-            ) : null}
-
-            {nearby.length > 0 ? (
-              <>
-                <View style={[styles.sectionHead, { marginTop: 18 }]}>
-                  <View style={styles.sectionBar} />
-                  <Text style={styles.sectionTitle}>
-                    {t("restaurant_nearby") || "Nearby"}
-                  </Text>
-                </View>
-                <View style={styles.grid} testID="restaurant-nearby-grid">
-                  {nearby.map((r) => (
-                    <RestaurantFeaturedCard key={`near-${r.id}`} restaurant={r} width={cardWidth} />
-                  ))}
-                </View>
+                </ScrollView>
               </>
             ) : null}
           </>
@@ -383,55 +483,117 @@ export default function RestaurantHubScreen() {
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: HORIZONTAL_PADDING, paddingTop: 12, paddingBottom: 32 },
-  freeNote: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: T.accent,
-    marginBottom: 6,
-  },
   disclaimer: { fontSize: 11, color: T.muted, marginBottom: 10, lineHeight: 15 },
-  locationRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 12,
-  },
-  locationText: { flex: 1, fontSize: 13, fontWeight: "700", color: RESTAURANT_COLORS.text },
-  searchRow: { flexDirection: "row", gap: 8, marginBottom: 14 },
+  searchRow: { flexDirection: "row", gap: 8 },
   searchBox: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     backgroundColor: T.white,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-    paddingHorizontal: 12,
+    borderRadius: 999,
+    paddingHorizontal: 14,
     paddingVertical: 10,
-    minHeight: 44,
+    minHeight: 46,
   },
   searchInput: { flex: 1, color: T.ink, fontSize: 13, fontWeight: "600", padding: 0 },
-  searchBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: T.forest,
+  filterBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: T.white,
     alignItems: "center",
     justifyContent: "center",
   },
-  cuisineRow: { gap: 12, paddingBottom: 14 },
-  cuisineItem: { width: 72, alignItems: "center", gap: 6 },
-  cuisineImg: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: T.white,
+  filterBtnOn: { backgroundColor: T.forest },
+  filterPanel: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 12,
+  },
+  chip: {
+    borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
+    backgroundColor: T.white,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
-  cuisineMore: { alignItems: "center", justifyContent: "center", backgroundColor: T.white },
-  cuisineLabel: { fontSize: 10, fontWeight: "700", color: T.ink, textAlign: "center", lineHeight: 13 },
+  chipOn: { backgroundColor: T.forest, borderColor: T.forest },
+  chipText: { fontSize: 12, fontWeight: "700", color: T.ink },
+  chipTextOn: { color: T.white },
+  banner: {
+    height: 160,
+    borderRadius: 16,
+    overflow: "hidden",
+    marginBottom: 14,
+    backgroundColor: T.forestDark,
+  },
+  bannerImg: { ...StyleSheet.absoluteFillObject },
+  bannerOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,92,45,0.55)",
+  },
+  bannerCopy: {
+    flex: 1,
+    justifyContent: "flex-end",
+    padding: 14,
+    gap: 6,
+  },
+  bannerTitle: { color: T.white, fontSize: 18, fontWeight: "900", maxWidth: "85%" },
+  bannerBody: { color: "rgba(255,255,255,0.88)", fontSize: 12, fontWeight: "600", maxWidth: "90%" },
+  bannerCta: {
+    alignSelf: "flex-start",
+    marginTop: 4,
+    backgroundColor: T.yellow,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  bannerCtaText: { color: T.ink, fontSize: 12, fontWeight: "900" },
+  bannerDots: {
+    position: "absolute",
+    bottom: 8,
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 5,
+  },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "rgba(255,255,255,0.4)",
+  },
+  dotOn: { backgroundColor: T.white, width: 14 },
+  cuisineRow: { gap: 10, paddingBottom: 14 },
+  cuisineItem: {
+    width: 78,
+    alignItems: "center",
+    gap: 6,
+    borderRadius: 16,
+    backgroundColor: RESTAURANT_COLORS.surface,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+  },
+  cuisineItemOn: { backgroundColor: T.forest },
+  cuisineImg: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: T.white,
+  },
+  cuisineLabel: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: T.ink,
+    textAlign: "center",
+    lineHeight: 13,
+    paddingHorizontal: 2,
+  },
+  cuisineLabelOn: { color: T.white },
   sectionHead: {
     flexDirection: "row",
     alignItems: "center",
@@ -441,8 +603,7 @@ const styles = StyleSheet.create({
   sectionBar: { width: 3, height: 16, borderRadius: 2, backgroundColor: T.forest },
   sectionTitle: { flex: 1, fontSize: 16, fontWeight: "900", color: T.ink },
   viewAll: { fontSize: 12, fontWeight: "800", color: T.accent },
-  rail: { gap: GAP, paddingBottom: 4 },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
+  rail: { gap: GAP, paddingBottom: 4, paddingRight: 4 },
   errBox: {
     backgroundColor: "#FEF2F2",
     borderRadius: 12,

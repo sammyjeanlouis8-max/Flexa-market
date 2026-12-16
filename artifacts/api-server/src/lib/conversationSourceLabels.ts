@@ -38,7 +38,9 @@ export function conversationSourceLabelEn(
   if (t === "services") return CONVERSATION_SOURCE_LABELS_EN.services;
   if (t === "beauty") return CONVERSATION_SOURCE_LABELS_EN.beauty;
   if (t === "restaurant") return CONVERSATION_SOURCE_LABELS_EN.restaurant;
-  if (t === "digital-services" || t === "digital") return CONVERSATION_SOURCE_LABELS_EN["digital-services"];
+  if (t === "digital-services" || t === "digital" || t === "services_digital") {
+    return CONVERSATION_SOURCE_LABELS_EN["digital-services"];
+  }
   return null;
 }
 
@@ -80,7 +82,7 @@ export function resolveConversationInboxTitle(opts: {
       sourceLabel,
     };
   }
-  if (t === "digital-services" || t === "digital") {
+  if (t === "digital-services" || t === "digital" || t === "services_digital") {
     return {
       title: opts.digitalTitle?.trim() || CONVERSATION_SOURCE_LABELS_EN["digital-services"],
       sourceLabel,

@@ -9,6 +9,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -19,6 +20,7 @@ import {
   createDigitalOrder,
   fetchDigitalListing,
   formatDigitalPackagePrice,
+  startDigitalServicesConversation,
   updateDigitalListing,
   type DigitalListing,
   type DigitalPackage,
@@ -43,6 +45,8 @@ export default function DigitalServiceDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
   const [ordering, setOrdering] = useState(false);
+  const [messaging, setMessaging] = useState(false);
+  const [requirements, setRequirements] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -104,14 +108,23 @@ export default function DigitalServiceDetailScreen() {
     setOrdering(true);
     try {
       const order = await createDigitalOrder(
-        { listingId: id, packageId: selected.id },
+        {
+          listingId: id,
+          packageId: selected.id,
+          requirements: requirements.trim() || undefined,
+        },
         { token },
       );
+      if (order.id) {
+        router.push(`/services/digital/orders/${order.id}` as any);
+        return;
+      }
       Alert.alert(
         t("services_orderStarted") || "Order started",
         t("services_orderStartedBody") ||
-          `Order #${order.id || "—"} is in progress. In-app payment stays disabled — settle offline with the seller.`,
+          "Order is in progress. In-app payment stays disabled — settle offline with the seller.",
       );
+      router.push("/services/digital/orders" as any);
     } catch (e: any) {
       Alert.alert(
         t("services_orderNow") || "Order now",
@@ -124,19 +137,31 @@ export default function DigitalServiceDetailScreen() {
     }
   }
 
-  function onChat() {
+  async function onChat() {
     if (!token) {
       router.push("/auth/login" as any);
       return;
     }
-    if (listing?.sellerId) {
-      router.push(`/services/provider/${listing.sellerId}` as any);
+    const sellerId = Number(listing?.sellerId);
+    if (!Number.isFinite(sellerId) || sellerId <= 0) {
+      Alert.alert(
+        t("services_chatSeller") || "Chat",
+        t("services_sellerProfileUnavailable") || "Seller profile is unavailable.",
+      );
       return;
     }
-    Alert.alert(
-      t("services_chatSeller") || "Chat",
-      t("services_sellerProfileUnavailable") || "Seller profile is unavailable.",
-    );
+    setMessaging(true);
+    try {
+      const convo = await startDigitalServicesConversation(
+        { sellerId, listingId: id },
+        { token },
+      );
+      router.push(`/chat/${convo.id}` as any);
+    } catch (e: any) {
+      Alert.alert(t("common_error") || "Error", e?.message || "Could not start chat");
+    } finally {
+      setMessaging(false);
+    }
   }
 
   const features = Array.isArray(selected?.features) ? selected!.features! : [];
@@ -312,6 +337,26 @@ export default function DigitalServiceDetailScreen() {
                 </Pressable>
               ) : null}
 
+              {!isOwner ? (
+                <View style={styles.reqBox} testID="digital-order-requirements">
+                  <Text style={styles.section}>
+                    {t("services_orderRequirements") || "Order requirements"}
+                  </Text>
+                  <TextInput
+                    style={styles.reqInput}
+                    value={requirements}
+                    onChangeText={setRequirements}
+                    placeholder={
+                      t("services_orderRequirementsHint") ||
+                      "Describe what you need from the seller…"
+                    }
+                    placeholderTextColor={T.muted}
+                    multiline
+                    textAlignVertical="top"
+                  />
+                </View>
+              ) : null}
+
               <View style={styles.banner}>
                 <Text style={styles.bannerText}>
                   {t("services_checkoutDisabledBanner") ||
@@ -343,11 +388,14 @@ export default function DigitalServiceDetailScreen() {
             </View>
             {!isOwner ? (
               <Pressable
-                style={[styles.chatFab, { bottom: 72 + insets.bottom }]}
-                onPress={onChat}
+                style={[styles.chatFab, { bottom: 72 + insets.bottom }, messaging && { opacity: 0.7 }]}
+                onPress={() => void onChat()}
+                disabled={messaging}
                 testID="digital-chat-fab"
               >
-                {listing.sellerAvatar ? (
+                {messaging ? (
+                  <ActivityIndicator color={T.white} />
+                ) : listing.sellerAvatar ? (
                   <Image source={{ uri: listing.sellerAvatar }} style={styles.chatAvatar} />
                 ) : (
                   <Feather name="message-circle" size={22} color={T.white} />
@@ -438,6 +486,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   publishText: { color: T.white, fontWeight: "800", fontSize: 14 },
+  reqBox: { marginTop: 8, marginBottom: 4 },
+  reqInput: {
+    minHeight: 88,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    backgroundColor: T.white,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: T.ink,
+  },
   banner: {
     marginTop: 12,
     backgroundColor: "rgba(245, 158, 11, 0.12)",

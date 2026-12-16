@@ -110,12 +110,14 @@ export default function MyDigitalGigsScreen() {
   function openMenu(gig: DigitalListing) {
     const status = normalizeStatus(gig.status);
     const viewLabel = t("services_viewGig") || "View";
+    const editLabel = t("common_edit") || "Edit";
     const suspendLabel = t("services_suspendGig") || "Suspend";
     const publishLabel = t("services_publishGigCta") || "Publish";
     const draftLabel = t("services_moveToDraft") || "Move to draft";
     const cancelLabel = t("common_cancel") || "Cancel";
     const options = [
       viewLabel,
+      editLabel,
       status === "published" ? suspendLabel : publishLabel,
       status === "draft" ? null : draftLabel,
       cancelLabel,
@@ -124,6 +126,10 @@ export default function MyDigitalGigsScreen() {
     const run = (label: string) => {
       if (label === viewLabel) {
         router.push(`/services/digital/${gig.id}` as any);
+        return;
+      }
+      if (label === editLabel) {
+        router.push(`/services/digital/sell?id=${gig.id}` as any);
         return;
       }
       if (label === suspendLabel) {

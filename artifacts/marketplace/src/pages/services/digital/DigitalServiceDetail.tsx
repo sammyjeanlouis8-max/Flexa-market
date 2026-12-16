@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { useTranslation } from "react-i18next";
-import { Loader2 } from "lucide-react";
+import { Loader2, MessageCircle } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
 
 type Pkg = {
@@ -28,6 +28,7 @@ export default function DigitalServiceDetail() {
   const [packageId, setPackageId] = useState<number | null>(null);
   const [requirements, setRequirements] = useState("");
   const [busy, setBusy] = useState(false);
+  const [messaging, setMessaging] = useState(false);
   const [orderMsg, setOrderMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -56,6 +57,40 @@ export default function DigitalServiceDetail() {
       cancelled = true;
     };
   }, [params.id]);
+
+  async function startChat() {
+    if (!token) {
+      setLocation(`/auth/login?next=/services/digital/${params.id}`);
+      return;
+    }
+    const sellerId = Number(data?.listing?.sellerId ?? data?.listing?.seller_id);
+    if (!Number.isFinite(sellerId) || sellerId <= 0) {
+      setOrderMsg(t("services.sellerUnavailable", { defaultValue: "Seller unavailable." }));
+      return;
+    }
+    setMessaging(true);
+    setOrderMsg(null);
+    try {
+      const res = await fetch("/api/services/digital/conversations", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          sellerId,
+          listingId: Number(params.id),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Chat failed");
+      setLocation(`/messages/${json.id}`);
+    } catch (e) {
+      setOrderMsg(e instanceof Error ? e.message : "Chat failed");
+    } finally {
+      setMessaging(false);
+    }
+  }
 
   async function placeOrder() {
     if (!token) {
@@ -203,17 +238,29 @@ export default function DigitalServiceDetail() {
 
       {orderMsg ? <p className="text-sm font-semibold text-[hsl(0,55%,40%)]">{orderMsg}</p> : null}
 
-      <button
-        type="button"
-        disabled={busy || !packages.length}
-        onClick={() => void placeOrder()}
-        className="w-full rounded-xl bg-[hsl(152,45%,38%)] px-4 py-3 text-sm font-bold text-white disabled:opacity-50"
-        data-testid="digital-place-order"
-      >
-        {busy
-          ? t("common.loading", { defaultValue: "…" })
-          : t("services.placeOrder", { defaultValue: "Place order" })}
-      </button>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          disabled={busy || !packages.length}
+          onClick={() => void placeOrder()}
+          className="flex-1 rounded-xl bg-[hsl(152,45%,38%)] px-4 py-3 text-sm font-bold text-white disabled:opacity-50"
+          data-testid="digital-place-order"
+        >
+          {busy
+            ? t("common.loading", { defaultValue: "…" })
+            : t("services.placeOrder", { defaultValue: "Place order" })}
+        </button>
+        <button
+          type="button"
+          disabled={messaging}
+          onClick={() => void startChat()}
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-[hsl(152,45%,38%)] px-4 py-3 text-sm font-bold text-[hsl(152,45%,36%)] disabled:opacity-50"
+          data-testid="digital-chat"
+        >
+          <MessageCircle className="h-4 w-4" />
+          {t("services.chat", { defaultValue: "Chat" })}
+        </button>
+      </div>
 
       <p className="text-[11px] text-muted-foreground">
         {t("services.checkoutDeferredNote", {

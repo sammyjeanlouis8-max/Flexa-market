@@ -208,6 +208,10 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
     const isRestaurant = r.conv.conversationType === "restaurant" || r.conv.restaurantId != null;
     const isBeauty = r.conv.conversationType === "beauty" || r.conv.beautyBusinessId != null;
     const isServices = r.conv.conversationType === "services" || r.conv.servicesBusinessId != null;
+    const isDigitalServices =
+      r.conv.conversationType === "services_digital"
+      || r.conv.conversationType === "digital-services"
+      || r.conv.conversationType === "digital";
     const isAutoparts =
       r.conv.conversationType === "autoparts"
       || r.conv.conversationType === "auto-parts"
@@ -220,9 +224,11 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
           ? "beauty"
           : isServices
             ? "services"
-            : isAutoparts
-              ? "autoparts"
-              : "listing");
+            : isDigitalServices
+              ? "services_digital"
+              : isAutoparts
+                ? "autoparts"
+                : "listing");
     const autopartsPhotos = Array.isArray(r.autopartsListing?.photos)
       ? (r.autopartsListing!.photos as string[])
       : [];
@@ -232,6 +238,7 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
       restaurantName: r.restaurant?.name,
       beautyName: r.beauty?.name,
       servicesName: r.services?.name,
+      digitalTitle: isDigitalServices ? (r.conv.lastMessage || "Digital Services") : null,
       autopartsTitle: r.autopartsListing?.title ?? r.autopartsStore?.name,
     });
     const listingImage = isRestaurant
@@ -240,9 +247,11 @@ router.get("/conversations", requireAuth, async (req, res): Promise<void> => {
         ? (r.beauty?.logoUrl ?? r.beauty?.coverUrl ?? null)
         : isServices
           ? (r.services?.logoUrl ?? r.services?.coverUrl ?? null)
-          : isAutoparts
-            ? (autopartsPhotos[0] ?? r.autopartsStore?.logoUrl ?? null)
-            : (r.listing?.images?.[0] ?? r.listing?.boostImageUrl ?? null);
+          : isDigitalServices
+            ? (otherUser?.avatar ?? null)
+            : isAutoparts
+              ? (autopartsPhotos[0] ?? r.autopartsStore?.logoUrl ?? null)
+              : (r.listing?.images?.[0] ?? r.listing?.boostImageUrl ?? null);
     return {
       id: r.conv.id,
       listingId: r.conv.listingId,

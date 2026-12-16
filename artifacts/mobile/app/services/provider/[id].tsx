@@ -19,13 +19,13 @@ import { ServicesShell } from "@/components/services/ServicesShell";
 import { useGigFavorites } from "@/components/services/GigFavorites";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { createConversation } from "@/lib/chatApi";
 import {
   fetchDigitalListings,
   fetchDigitalProviderPortfolio,
   fetchDigitalProviderProfile,
   fetchDigitalProviderReviews,
   formatDigitalStartingPrice,
+  startDigitalServicesConversation,
   updateDigitalListing,
   type DigitalListing,
   type DigitalPortfolioProject,
@@ -157,17 +157,14 @@ export default function DigitalProviderProfileScreen() {
       return;
     }
     if (isOwner || !providerId) return;
-    const listingId = gigs.find((g) => String(g.status) === "published")?.id || gigs[0]?.id;
-    if (!listingId) {
-      Alert.alert(
-        t("services_noServices") || "No services",
-        t("services_providerNoGigChat") || "This provider has no published gig to start a chat.",
-      );
-      return;
-    }
+    const listingId =
+      gigs.find((g) => String(g.status) === "published")?.id || gigs[0]?.id || null;
     setMessaging(true);
     try {
-      const convo = await createConversation({ listingId, sellerId: providerId }, { token });
+      const convo = await startDigitalServicesConversation(
+        { sellerId: providerId, listingId },
+        { token },
+      );
       router.push(`/chat/${convo.id}` as any);
     } catch (e: any) {
       Alert.alert(t("common_error") || "Error", e?.message || "Could not start chat");

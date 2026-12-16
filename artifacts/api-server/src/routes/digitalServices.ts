@@ -4,13 +4,21 @@
  */
 import { Router, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
-import { sql } from "drizzle-orm";
-import { db } from "@workspace/db";
-import { requireAuth, optionalAuth } from "../middlewares/auth";
+import { and, eq, sql } from "drizzle-orm";
+import { conversationsTable, db, messagesTable, usersTable } from "@workspace/db";
+import { requireAuth, optionalAuth, requireNotRestricted } from "../middlewares/auth";
 import { completeChat, isCapabilityEnabled, type ChatTurn } from "../lib/flexaAi";
 import { assertWithinDailyQuota, recordAiUsage } from "../lib/flexaAiUsage";
 import { resolveBuyerCountry } from "../lib/wholesaleCountry";
 import { logger } from "../lib/logger";
+import { publicDisplayName } from "../lib/publicDisplayName";
+import {
+  DIGITAL_SERVICES_CARD_MESSAGE_TYPE,
+  buildDigitalServicesCardPayload,
+  digitalServicesCardClientMessageId,
+  digitalServicesCardPreview,
+  serializeDigitalServicesCard,
+} from "../lib/digitalServicesChatCard";
 import {
   isValidUsernameCandidate,
   normalizeUsername,
@@ -1458,5 +1466,172 @@ router.post("/services/digital/ai/listing-assist", requireAuth, async (req, res)
     res.status(status).json({ error: e?.message ?? "AI unavailable", code: e?.code ?? "AI_ERROR" });
   }
 });
+
+/**
+ * Start (or resume) a digital-services chat with a freelancer.
+ * Does NOT use market listingId — keyed by seller + conversationType.
+ */
+router.post(
+  "/services/digital/conversations",
+  requireAuth,
+  requireNotRestricted,
+  async (req, res): Promise<void> => {
+    const body = req.body ?? {};
+    const sellerId = Number(body.sellerId);
+    const listingIdRaw = body.listingId != null ? Number(body.listingId) : null;
+    if (!Number.isFinite(sellerId) || sellerId <= 0) {
+      res.status(400).json({ error: "sellerId is required" });
+      return;
+    }
+    if (Number(req.userId) === sellerId) {
+      res.status(400).json({ error: "Cannot message yourself" });
+      return;
+    }
+
+    let listing: Record<string, unknown> | null = null;
+    if (listingIdRaw != null && Number.isFinite(listingIdRaw) && listingIdRaw > 0) {
+      listing = rowOne(await db.execute(sql`
+        SELECT id, seller_id, title, cover_image, status
+        FROM digital_service_listings
+        WHERE id = ${listingIdRaw}
+        LIMIT 1
+      `));
+      if (!listing) {
+        res.status(404).json({ error: "Digital listing not found" });
+        return;
+      }
+      if (Number(listing.seller_id) !== sellerId) {
+        res.status(400).json({ error: "Seller does not own this listing" });
+        return;
+      }
+      const status = String(listing.status || "");
+      if (status !== "published" && Number(listing.seller_id) !== Number(req.userId)) {
+        res.status(404).json({ error: "Digital listing not found" });
+        return;
+      }
+    }
+
+    const [seller] = await db.select().from(usersTable).where(eq(usersTable.id, sellerId)).limit(1);
+    if (!seller) {
+      res.status(404).json({ error: "Seller not found" });
+      return;
+    }
+
+    const [existing] = await db
+      .select()
+      .from(conversationsTable)
+      .where(
+        and(
+          eq(conversationsTable.buyerId, req.userId!),
+          eq(conversationsTable.sellerId, sellerId),
+          eq(conversationsTable.conversationType, "services_digital"),
+        ),
+      )
+      .limit(1);
+
+    let conversationId = existing?.id ?? 0;
+    if (!conversationId) {
+      const [conv] = await db
+        .insert(conversationsTable)
+        .values({
+          listingId: null,
+          restaurantId: null,
+          beautyBusinessId: null,
+          servicesBusinessId: null,
+          buyerId: req.userId!,
+          sellerId,
+          conversationType: "services_digital",
+        } as any)
+        .returning();
+      conversationId = conv.id;
+    }
+
+    const listingId =
+      listing?.id != null && Number.isFinite(Number(listing.id)) ? Number(listing.id) : null;
+    let startingPrice: number | null = null;
+    let currency: string | null = null;
+    if (listingId) {
+      const pkg = rowOne<{ price_cents?: number; currency?: string }>(await db.execute(sql`
+        SELECT price_cents, currency
+        FROM digital_service_packages
+        WHERE listing_id = ${listingId}
+        ORDER BY price_cents ASC
+        LIMIT 1
+      `));
+      if (pkg?.price_cents != null) startingPrice = Number(pkg.price_cents) / 100;
+      currency = pkg?.currency ? String(pkg.currency) : null;
+    }
+
+    const title = listing
+      ? String(listing.title || "Digital service")
+      : publicDisplayName(seller.name, "Flexa Services pro");
+    const image = listing?.cover_image ? String(listing.cover_image) : seller.avatar || null;
+    const card = buildDigitalServicesCardPayload({
+      sellerId,
+      listingId,
+      title,
+      image,
+      sellerName: publicDisplayName(seller.name, ""),
+      price: startingPrice,
+      currency,
+    });
+    const cardContent = serializeDigitalServicesCard(card);
+    const preview = digitalServicesCardPreview(card);
+    const clientMessageId = digitalServicesCardClientMessageId(sellerId, listingId);
+
+    const [existingCard] = await db
+      .select({ id: messagesTable.id })
+      .from(messagesTable)
+      .where(
+        and(
+          eq(messagesTable.conversationId, conversationId),
+          eq(messagesTable.isDeleted, false),
+          sql`(
+            ${messagesTable.clientMessageId} = ${clientMessageId}
+            OR (
+              ${messagesTable.messageType} = ${DIGITAL_SERVICES_CARD_MESSAGE_TYPE}
+              AND ${messagesTable.content} ILIKE ${`%"sellerId":${sellerId}%`}
+            )
+          )`,
+        ),
+      )
+      .limit(1);
+
+    let cardInserted = false;
+    if (!existingCard) {
+      await db.insert(messagesTable).values({
+        conversationId,
+        senderId: req.userId!,
+        content: cardContent,
+        messageType: DIGITAL_SERVICES_CARD_MESSAGE_TYPE,
+        imageUrl: card.image,
+        clientMessageId,
+        isRead: false,
+      } as any);
+      await db
+        .update(conversationsTable)
+        .set({ lastMessage: preview, lastMessageAt: new Date() })
+        .where(eq(conversationsTable.id, conversationId));
+      cardInserted = true;
+    }
+
+    res.status(existing ? 200 : 201).json({
+      id: conversationId,
+      listingId: null,
+      digitalListingId: listingId,
+      sellerId,
+      conversationType: "services_digital",
+      otherUserId: sellerId,
+      otherUserName: publicDisplayName(seller.name, ""),
+      otherUserAvatar: seller.avatar ?? null,
+      lastMessage: cardInserted ? preview : (existing?.lastMessage ?? preview),
+      lastMessageAt: cardInserted
+        ? new Date().toISOString()
+        : (existing?.lastMessageAt?.toISOString() ?? null),
+      unreadCount: 0,
+      cardInserted,
+    });
+  },
+);
 
 export default router;

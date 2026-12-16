@@ -322,6 +322,7 @@ const DigitalServicesHome            = lazy(() => import("@/pages/services/digit
 const DigitalServiceDetail           = lazy(() => import("@/pages/services/digital/DigitalServiceDetail"));
 const DigitalServiceSell             = lazy(() => import("@/pages/services/digital/DigitalServiceSell"));
 const DigitalOrders                  = lazy(() => import("@/pages/services/digital/DigitalOrders"));
+const DigitalProviderProfile         = lazy(() => import("@/pages/services/digital/DigitalProviderProfile"));
 const FlexaAutoparts                 = lazy(() => import("@/pages/FlexaAutoparts"));
 const AutopartsCategoriesPage        = lazy(() => import("@/pages/autoparts/Categories"));
 const AutopartsStoresPage            = lazy(() => import("@/pages/autoparts/Stores"));
@@ -790,6 +791,7 @@ function LayoutRoutes() {
             <Route path="/services/digital/orders" component={DigitalOrders} />
             <Route path="/services/digital/:id" component={DigitalServiceDetail} />
             <Route path="/services/digital" component={DigitalServicesHome} />
+            <Route path="/services/provider/:id" component={DigitalProviderProfile} />
             <Route path="/services/:id" component={ServicesBusinessDetail} />
             <Route path="/services" component={FlexaServices} />
             <Route path="/autoparts/merchant/edit-product/:id" component={AutopartsEditProductPage} />

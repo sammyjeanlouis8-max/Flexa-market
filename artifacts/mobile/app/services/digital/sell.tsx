@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useRouter } from "expo-router";
-import React, { useEffect, useRef, useState } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -21,7 +21,13 @@ import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { assistDigitalListing, createDigitalListing } from "@/lib/digitalServicesApi";
+import {
+  assistDigitalListing,
+  createDigitalListing,
+  fetchDigitalListing,
+  putDigitalPackages,
+  updateDigitalListing,
+} from "@/lib/digitalServicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
 const DRAFT_KEY = "flexa_digital_gig_draft_v1";
@@ -31,6 +37,13 @@ export default function DigitalServiceSellScreen() {
   const { token } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ id?: string }>();
+  const editId = useMemo(() => {
+    const n = Number(params.id);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }, [params.id]);
+  const isEdit = editId != null;
+
   const scrollRef = useRef<ScrollView>(null);
   const contentRef = useRef<View>(null);
   const titleRef = useRef<TextInput>(null);
@@ -46,12 +59,14 @@ export default function DigitalServiceSellScreen() {
   const [includes, setIncludes] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [loadingEdit, setLoadingEdit] = useState(isEdit);
   const [aiLoading, setAiLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [draftReady, setDraftReady] = useState(false);
 
   useEffect(() => {
+    if (isEdit) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -76,10 +91,49 @@ export default function DigitalServiceSellScreen() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isEdit]);
 
   useEffect(() => {
-    if (!draftReady) return;
+    if (!isEdit || !editId || !token) {
+      if (isEdit && !token) setLoadingEdit(false);
+      return;
+    }
+    let cancelled = false;
+    setLoadingEdit(true);
+    void fetchDigitalListing(editId, { token })
+      .then(({ listing, packages }) => {
+        if (cancelled) return;
+        setTitle(listing.title || "");
+        setDescription(listing.description || "");
+        setCategory(listing.category || "");
+        const gallery = Array.isArray(listing.gallery) ? listing.gallery : [];
+        const cover = listing.coverImage ? [listing.coverImage] : [];
+        setPhotos([...cover, ...gallery.filter((u) => u && u !== listing.coverImage)]);
+        const basic =
+          packages.find((p) => String(p.tier).toLowerCase() === "basic") || packages[0];
+        if (basic) {
+          const cents = Number(basic.price_cents ?? (basic.price != null ? Number(basic.price) * 100 : 0));
+          if (cents > 0) setPrice(String(cents / 100));
+          if (basic.delivery_days != null) setDeliveryDays(String(basic.delivery_days));
+          if (basic.revisions != null) setRevisions(String(basic.revisions));
+          const feats = Array.isArray(basic.features) ? basic.features : [];
+          if (feats.length) setIncludes(feats.join("\n"));
+        }
+        setDraftReady(true);
+      })
+      .catch((e: any) => {
+        if (!cancelled) setError(e?.message || "Could not load gig");
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingEdit(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isEdit, editId, token]);
+
+  useEffect(() => {
+    if (!draftReady || isEdit) return;
     const timer = setTimeout(() => {
       void AsyncStorage.setItem(
         DRAFT_KEY,
@@ -87,7 +141,7 @@ export default function DigitalServiceSellScreen() {
       ).catch(() => undefined);
     }, 400);
     return () => clearTimeout(timer);
-  }, [title, description, category, photos, draftReady]);
+  }, [title, description, category, photos, draftReady, isEdit]);
 
   const gated = !token;
 
@@ -96,7 +150,14 @@ export default function DigitalServiceSellScreen() {
   }
 
   return (
-    <ServicesShell title={t("services_createGig") || "Create gig"} scroll={false}>
+    <ServicesShell
+      title={
+        isEdit
+          ? t("services_editGig") || "Edit gig"
+          : t("services_createGig") || "Create gig"
+      }
+      scroll={false}
+    >
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -117,6 +178,10 @@ export default function DigitalServiceSellScreen() {
             >
               <Text style={styles.back}>← {t("services_digitalServices") || "Digital Services"}</Text>
             </Pressable>
+
+            {loadingEdit ? (
+              <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
+            ) : null}
 
             <Text style={styles.banner}>
               {t("services_digitalCheckoutDisabled") ||
@@ -168,7 +233,7 @@ export default function DigitalServiceSellScreen() {
               {aiLoading ? (
                 <ActivityIndicator color={T.accent} />
               ) : (
-                <Text style={styles.aiText}>AI assist</Text>
+                <Text style={styles.aiText}>{t("services_aiAssist") || "AI assist"}</Text>
               )}
             </Pressable>
 
@@ -265,10 +330,10 @@ export default function DigitalServiceSellScreen() {
                   style={styles.btn}
                   onPress={() => router.push("/auth/login" as any)}
                 >
-                  <Text style={styles.btnText}>Log in</Text>
+                  <Text style={styles.btnText}>{t("auth_login") || "Log in"}</Text>
                 </Pressable>
               </View>
-            ) : (
+            ) : loadingEdit ? null : (
               <Pressable
                 style={[styles.btn, (saving || !title.trim()) && styles.disabled]}
                 disabled={saving || !title.trim()}
@@ -282,7 +347,60 @@ export default function DigitalServiceSellScreen() {
                   }
                   setSaving(true);
                   setError(null);
+                  const priceNum = Math.max(5, Number(price) || 25);
+                  const daysNum = Math.max(1, Number(deliveryDays) || 3);
+                  const revNum = Math.max(0, Number(revisions) || 1);
+                  const featureLines = includes
+                    .split("\n")
+                    .map((s) => s.trim())
+                    .filter(Boolean);
                   try {
+                    if (isEdit && editId) {
+                      await updateDigitalListing(
+                        editId,
+                        {
+                          title,
+                          description,
+                          category,
+                          coverImage: photos[0],
+                          gallery: photos.slice(1),
+                        },
+                        { token },
+                      );
+                      await putDigitalPackages(
+                        editId,
+                        [
+                          {
+                            tier: "basic",
+                            title: "Basic",
+                            price: priceNum,
+                            deliveryDays: daysNum,
+                            revisions: revNum,
+                            features: featureLines,
+                          },
+                          {
+                            tier: "standard",
+                            title: "Standard",
+                            price: Math.round(priceNum * 1.6 * 100) / 100,
+                            deliveryDays: Math.max(1, daysNum - 1),
+                            revisions: revNum + 1,
+                            features: featureLines,
+                          },
+                          {
+                            tier: "premium",
+                            title: "Premium",
+                            price: Math.round(priceNum * 2.4 * 100) / 100,
+                            deliveryDays: Math.max(1, daysNum - 2),
+                            revisions: -1,
+                            features: featureLines,
+                          },
+                        ],
+                        { token },
+                      );
+                      setNotice(t("services_gigUpdated") || "Gig updated.");
+                      router.replace(`/services/digital/${editId}` as any);
+                      return;
+                    }
                     const data = await createDigitalListing(
                       {
                         title,
@@ -291,11 +409,10 @@ export default function DigitalServiceSellScreen() {
                         language: (lang || "en").slice(0, 2),
                         coverImage: photos[0],
                         gallery: photos.slice(1),
-                        // Visible in Freelance marketplace; checkout stays off server-side.
                         status: "published",
-                        price: Math.max(5, Number(price) || 25),
-                        deliveryDays: Math.max(1, Number(deliveryDays) || 3),
-                        revisions: Math.max(0, Number(revisions) || 1),
+                        price: priceNum,
+                        deliveryDays: daysNum,
+                        revisions: revNum,
                         includes: includes.trim() || undefined,
                       },
                       { token },
@@ -309,7 +426,7 @@ export default function DigitalServiceSellScreen() {
                     );
                     if (id) router.replace(`/services/digital/${id}` as any);
                   } catch (err: any) {
-                    setError(err?.message || "Could not create listing");
+                    setError(err?.message || (isEdit ? "Could not update listing" : "Could not create listing"));
                   } finally {
                     setSaving(false);
                   }
@@ -320,7 +437,9 @@ export default function DigitalServiceSellScreen() {
                   <ActivityIndicator color={T.white} />
                 ) : (
                   <Text style={styles.btnText}>
-                    {t("services_publishDigitalGig") || "Publish for discovery"}
+                    {isEdit
+                      ? t("services_saveGigChanges") || "Save changes"
+                      : t("services_publishDigitalGig") || "Publish for discovery"}
                   </Text>
                 )}
               </Pressable>

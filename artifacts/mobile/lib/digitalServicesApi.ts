@@ -465,6 +465,112 @@ export async function createDigitalOrder(
   return parseJson(res, "Could not create order");
 }
 
+/** Open (or resume) a digital-services chat — never uses market listing conversations. */
+export async function startDigitalServicesConversation(
+  body: { sellerId: number; listingId?: number | null },
+  opts: AuthOpts,
+): Promise<{ id: number }> {
+  const res = await fetch(`${getApiBase()}/services/digital/conversations`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({
+      sellerId: body.sellerId,
+      listingId: body.listingId ?? undefined,
+    }),
+    signal: opts.signal,
+  });
+  return parseJson(res, "Could not start conversation");
+}
+
+export type DigitalOrder = {
+  id: number;
+  status: string;
+  amount_cents?: number;
+  amountCents?: number;
+  currency?: string;
+  listing_title?: string;
+  listingTitle?: string;
+  requirements?: string | null;
+  seller_id?: number;
+  sellerId?: number;
+  buyer_id?: number;
+  buyerId?: number;
+};
+
+export type DigitalOrderFile = {
+  id: number;
+  fileName?: string;
+  file_name?: string;
+  downloadUrl?: string | null;
+  kind?: string;
+};
+
+export async function fetchDigitalOrders(
+  role: "buyer" | "seller",
+  opts: AuthOpts,
+): Promise<DigitalOrder[]> {
+  const res = await fetch(`${getApiBase()}/services/digital/orders?role=${role}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ orders?: DigitalOrder[] }>(res, "Could not load orders");
+  return data.orders ?? [];
+}
+
+export async function fetchDigitalOrder(
+  orderId: number,
+  opts: AuthOpts,
+): Promise<DigitalOrder> {
+  const res = await fetch(`${getApiBase()}/services/digital/orders/${orderId}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ order?: DigitalOrder }>(res, "Order not found");
+  if (!data.order) throw new Error("Order not found");
+  return data.order;
+}
+
+export async function fetchDigitalOrderFiles(
+  orderId: number,
+  opts: AuthOpts,
+): Promise<DigitalOrderFile[]> {
+  const res = await fetch(`${getApiBase()}/services/digital/orders/${orderId}/files`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ files?: DigitalOrderFile[] }>(res, "Could not load files");
+  return data.files ?? [];
+}
+
+export async function patchDigitalOrder(
+  orderId: number,
+  body: { status: string },
+  opts: AuthOpts,
+): Promise<DigitalOrder> {
+  const res = await fetch(`${getApiBase()}/services/digital/orders/${orderId}`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{ order?: DigitalOrder }>(res, "Could not update order");
+  return data.order ?? ({ id: orderId, status: body.status } as DigitalOrder);
+}
+
+export async function postDigitalOrderFile(
+  orderId: number,
+  body: { objectPath: string; fileName: string; mimeType?: string; kind?: string },
+  opts: AuthOpts,
+): Promise<void> {
+  const res = await fetch(`${getApiBase()}/services/digital/orders/${orderId}/files`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  await parseJson(res, "Could not upload delivery file");
+}
+
 export async function assistDigitalListing(
   body: { language?: string; notes: string },
   opts: AuthOpts,

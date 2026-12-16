@@ -225,6 +225,51 @@ export default function ServicesHubScreen() {
         </Pressable>
       </View>
 
+      <View style={styles.ctaRow} testID="services-home-ctas">
+        <Pressable
+          style={styles.ctaPrimary}
+          onPress={() =>
+            router.push(
+              (mode === "digital" ? "/services/digital/sell" : "/services/onboarding") as any,
+            )
+          }
+          testID="services-home-create"
+        >
+          <Feather name="plus" size={15} color="#fff" />
+          <Text style={styles.ctaPrimaryText}>
+            {mode === "digital"
+              ? t("services_createGig") || "Create gig"
+              : t("services_registerBusiness") || "Register as a pro"}
+          </Text>
+        </Pressable>
+        <Pressable
+          style={styles.ctaSecondary}
+          onPress={() => router.push("/services/discover" as any)}
+          testID="services-home-discover"
+        >
+          <Text style={styles.ctaSecondaryText}>{t("services_discover") || "Explore"}</Text>
+        </Pressable>
+        {mode === "digital" ? (
+          <Pressable
+            style={styles.ctaSecondary}
+            onPress={() => router.push("/services/digital/orders" as any)}
+            testID="services-home-orders"
+          >
+            <Text style={styles.ctaSecondaryText}>
+              {t("services_myDigitalOrders") || "Orders"}
+            </Text>
+          </Pressable>
+        ) : (
+          <Pressable
+            style={styles.ctaSecondary}
+            onPress={() => router.push("/services/center" as any)}
+            testID="services-home-center"
+          >
+            <Text style={styles.ctaSecondaryText}>{t("services_tabCenter") || "Center"}</Text>
+          </Pressable>
+        )}
+      </View>
+
       <View style={styles.searchRow}>
         <Feather name="search" size={18} color={C.muted} style={{ marginLeft: 12 }} />
         <TextInput
@@ -240,15 +285,15 @@ export default function ServicesHubScreen() {
         <Pressable
           style={styles.filterBtn}
           onPress={() => {
-            /* advanced filters: clear category + search as reset for now */
             setSearchInput("");
             setSearchQuery("");
             setSelectedCategory(null);
           }}
           hitSlop={8}
+          accessibilityLabel={t("services_clearFilters") || "Clear filters"}
           testID="services-feed-filter"
         >
-          <Feather name="sliders" size={18} color={C.ink} />
+          <Feather name="x-circle" size={18} color={C.ink} />
         </Pressable>
       </View>
 
@@ -331,7 +376,9 @@ export default function ServicesHubScreen() {
             <View style={styles.empty} testID="services-feed-empty">
               <Feather name="briefcase" size={28} color={C.muted} />
               <Text style={styles.emptyTitle}>
-                {t("services_noDigitalListings") || "No services published yet."}
+                {mode === "local"
+                  ? t("services_noLocalBusinesses") || "No local pros near you yet."
+                  : t("services_noDigitalListings") || "No services published yet."}
               </Text>
             </View>
           )
@@ -415,6 +462,31 @@ const styles = StyleSheet.create({
   modeChipOn: { backgroundColor: C.green },
   modeTitle: { fontSize: 14, fontWeight: "800", color: C.ink },
   modeTitleOn: { color: C.white },
+  ctaRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 12,
+  },
+  ctaPrimary: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: C.green,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  ctaPrimaryText: { color: C.white, fontWeight: "800", fontSize: 12 },
+  ctaSecondary: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: C.border,
+    backgroundColor: C.white,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  ctaSecondaryText: { color: C.ink, fontWeight: "800", fontSize: 12 },
   searchRow: {
     flexDirection: "row",
     alignItems: "center",

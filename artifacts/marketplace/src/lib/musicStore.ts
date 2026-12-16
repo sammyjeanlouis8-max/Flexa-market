@@ -1,3 +1,4 @@
+import { musicEnabled } from "./musicFeature";
 import { maybeStartMusicAdBreak } from "@/lib/musicAdBreak";
 
 /**
@@ -160,6 +161,7 @@ function syncPositionState(): void {
 
 // ── Global controls (work regardless of whether FlexaMusic is mounted) ────────
 export function musicRequestPlay(): Promise<void> {
+  if (!musicEnabled()) return Promise.resolve();
   _playbackIntent = true;
   return gAudio.play();
 }
@@ -266,6 +268,20 @@ export function musicPlayPrev(): void {
 /** User / remote Next — always circular when the queue has multiple tracks. */
 export function musicSkipNext(): void {
   musicPlayNext({ wrap: true });
+}
+
+export function shutdownMusic() {
+  musicStop();
+  patchMusicState({ queue: [], queueIdx: 0 });
+  gAudio.removeAttribute("src");
+  gAudio.load();
+  if ("mediaSession" in navigator) {
+    navigator.mediaSession.metadata = null;
+    navigator.mediaSession.playbackState = "none";
+    for (const action of ["play", "pause", "nexttrack", "previoustrack", "seekto", "seekforward", "seekbackward"] as const) {
+      try { navigator.mediaSession.setActionHandler(action, null); } catch { /* unsupported */ }
+    }
+  }
 }
 
 export function musicStop(): void {
@@ -381,6 +397,7 @@ export function musicShareTrack(track?: MusicTrack | null): Promise<void> {
 
 /** Start (or switch to) a track on the singleton engine — used by chrome + demos. */
 export function musicPlayTrack(track: MusicTrack, queue?: MusicTrack[], startAt?: number): void {
+  if (!musicEnabled()) return;
   const q = queue?.length ? queue : [track];
   const idx =
     typeof startAt === "number" && startAt >= 0

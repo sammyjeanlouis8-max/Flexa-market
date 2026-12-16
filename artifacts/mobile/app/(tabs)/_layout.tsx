@@ -1,3 +1,4 @@
+import { useMusicEnabled } from "@/lib/musicFeature";
 import { Feather } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
@@ -34,6 +35,7 @@ function TabLabel({ label, color }: { label: string; color: string }) {
 }
 
 export default function TabLayout() {
+  const enabled = useMusicEnabled();
   const { token } = useAuth();
   const { t } = useLanguage();
   const [unread, setUnread] = useState(0);
@@ -123,6 +125,7 @@ export default function TabLayout() {
           ),
         }}
       />
+      <Tabs.Protected guard={enabled}>
       <Tabs.Screen
         name="music"
         options={{
@@ -133,6 +136,7 @@ export default function TabLayout() {
           tabBarIcon: ({ color, size }) => <Feather name="music" color={color} size={size} />,
         }}
       />
+      </Tabs.Protected>
       <Tabs.Screen
         name="profile"
         options={{

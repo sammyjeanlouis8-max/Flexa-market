@@ -1,3 +1,6 @@
+import { recordCompletedMusicUploadClaim } from "../lib/musicUploadClaims";
+import { musicEnabled, musicUnavailable } from "../lib/musicFeature";
+import { restrictedMusicObject } from "../lib/musicMedia";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { createReadStream, createWriteStream, mkdirSync, rmSync, statSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
@@ -49,7 +52,7 @@ import {
   markUploadProxyTokenUsed,
   peekUploadProxyToken,
 } from "../lib/uploadProxyTokens";
-import { recordCompletedMusicUploadClaim } from "../lib/musicUploadClaims";
+
 
 const router: IRouter = Router();
 const objectStorage = new ObjectStorageService();
@@ -66,6 +69,16 @@ const USE_WASABI     = isWasabiConfigured();
 // the browser's Range requests (seek/buffer) reach Wasabi with the correct
 // headers — some mobile Safari builds silently drop Range when following a
 // cross-origin redirect, causing a black/stuck video player.
+// A signed boost proof or staff session must not override the Music switch.
+router.use(["/storage/wasabi-image", "/storage/video-poster", "/storage/video-stream"], async (req, res, next) => {
+  const key = req.query.key;
+  if (musicEnabled() || typeof key !== "string") return next();
+  try {
+    if (await restrictedMusicObject(key)) return musicUnavailable(res);
+    next();
+  } catch { musicUnavailable(res); }
+});
+
 router.get("/storage/wasabi-image", optionalAuth, async (req: Request, res: Response) => {
     const key = req.query["key"];
     if (!key || typeof key !== "string") {
@@ -201,6 +214,7 @@ router.put("/storage/uploads/put-proxy/:token", optionalAuth, async (req: Reques
   // Peek first so a failed PUT does not burn a valid multi-instance token.
   // Music tokens still consume on first successful claim via consumeUploadProxyToken.
   const peeked = peekUploadProxyToken(token);
+  if (!musicEnabled() && peeked?.purpose === "music") return musicUnavailable(res);
   const uploadToken = peeked?.purpose === "music" ? consumeUploadProxyToken(token) : peeked;
   if (!uploadToken) {
     req.resume();

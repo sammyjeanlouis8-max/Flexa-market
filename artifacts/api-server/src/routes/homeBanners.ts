@@ -1,3 +1,4 @@
+import { musicEnabled } from "../lib/musicFeature";
 /**
  * Flexa Market homepage intelligent hero banners.
  * Public GET is country-scoped + cached. Admin CRUD is Super Admin only.
@@ -138,8 +139,8 @@ function officialFallbacks(country: string, lang: string): BannerRow[] {
       subtitle: "Modules",
       description:
         lang === "fr"
-          ? "Restaurant, Gros, Beauté, Services, Auto Parts et Music."
-          : "Restaurant, Wholesale, Beauty, Services, Auto Parts and Music.",
+          ? "Restaurant, Gros, Beauté, Services, Auto Parts."
+          : "Restaurant, Wholesale, Beauty, Services, Auto Parts.",
       targetUrl: "/restaurant",
       sortOrder: 6,
     },
@@ -447,7 +448,7 @@ function interleave(official: BannerRow[], sellers: BannerRow[]): BannerRow[] {
 router.get("/home/banners", async (req: Request, res: Response): Promise<void> => {
   const country = String(req.query.country || req.user?.country || "Haiti").trim() || "Haiti";
   const lang = String(req.query.lang || "en").slice(0, 2).toLowerCase();
-  const cacheKey = `${country.toLowerCase()}|${lang}`;
+  const cacheKey = `${musicEnabled()}|${country.toLowerCase()}|${lang}`;
   const hit = cache.get(cacheKey);
   if (hit && hit.expires > Date.now()) {
     res.setHeader("Cache-Control", "public, max-age=30");
@@ -465,13 +466,14 @@ router.get("/home/banners", async (req: Request, res: Response): Promise<void> =
       }
     }
     const sellers = await loadSellerCandidates(country);
-    const banners = interleave(official, sellers);
+    const banners = interleave(official, sellers).filter(b => musicEnabled() ||
+      !/\/music\b|Flexa Music/i.test([b.targetUrl, b.title].join(" ")));
     cache.set(cacheKey, { expires: Date.now() + CACHE_TTL_MS, banners });
     res.setHeader("Cache-Control", "public, max-age=30");
     res.json({ banners, cached: false });
   } catch (err: any) {
     logger.error({ err: err?.message }, "GET /home/banners failed");
-    const banners = officialFallbacks(country, lang).slice(0, 10);
+    const banners = officialFallbacks(country, lang).filter(b => musicEnabled() || b.id !== "official-music").slice(0, 10);
     res.json({ banners, cached: false, degraded: true });
   }
 });

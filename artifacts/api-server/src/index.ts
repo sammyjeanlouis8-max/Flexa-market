@@ -1,3 +1,4 @@
+import { musicEnabled } from "./lib/musicFeature";
 import { createServer } from "http";
 import app from "./app";
 import { logger } from "./lib/logger";
@@ -140,8 +141,8 @@ httpServer.listen(port, () => {
     setInterval(() => { runAiActivityMonitor().catch(() => {}); }, 2 * 60 * 60 * 1000);
     runAiActivityMonitor().catch(() => {});
     // Music monthly reminder — fires once on the 1st of each month
-    setInterval(() => { runMusicMonthlyReminder().catch(() => {}); }, 60 * 60 * 1000);
-    runMusicMonthlyReminder().catch(() => {});
+    if (musicEnabled()) setInterval(() => { runMusicMonthlyReminder().catch(() => {}); }, 60 * 60 * 1000);
+    if (musicEnabled()) runMusicMonthlyReminder().catch(() => {});
     // Media moderation: retry stuck analyses + notify creators after 15 min delays
     setInterval(() => { sweepMediaReviews().catch(() => {}); }, 2 * 60 * 1000);
     sweepMediaReviews().catch(() => {});

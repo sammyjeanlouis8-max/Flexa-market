@@ -1,3 +1,5 @@
+import { Fragment } from "react";
+import { useMusicConfiguration, useMusicStatus } from "@/lib/musicFeature";
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { useExpoPushToken } from "@/hooks/useExpoPushToken";
 import { usePushNavigation } from "@/hooks/usePushNavigation";
@@ -20,8 +22,8 @@ import Layout from "@/components/Layout";
 import { ThemeProvider } from "@/components/theme-provider";
 import DeliveryCodeAlert from "@/components/DeliveryCodeAlert";
 import GlobalBroadcastPlayer from "@/components/GlobalBroadcastPlayer";
-import GlobalMusicPlayer from "@/components/GlobalMusicPlayer";
-import MusicSponsoredBreakHost from "@/components/music/MusicSponsoredBreak";
+const GlobalMusicPlayer = lazy(() => import("@/components/GlobalMusicPlayer"));
+const MusicSponsoredBreakHost = lazy(() => import("@/components/music/MusicSponsoredBreak"));
 import VideoUploadCenter from "@/components/VideoUploadCenter";
 import { isNativeMobileApp } from "@/lib/nativeMobileApp";
 import { prefetchCriticalRoutes } from "@/lib/prefetchRoutes";
@@ -412,7 +414,7 @@ const queryClient = new QueryClient({
 // ── Redirect any unknown route to home ────────────────────────────────────────
 function RedirectHome() {
   const [, nav] = useLocation();
-  useEffect(() => { nav("/"); }, []);
+  useEffect(() => { nav("/", { replace: true }); }, [nav]);
   return null;
 }
 
@@ -860,6 +862,7 @@ function LayoutRoutes() {
 // Auth state loads in the background; pages handle the unauthenticated state
 // gracefully (show skeleton / guest view) until the user data arrives.
 function Router() {
+  const music = useMusicStatus();
   const { user, isLoading, token: authToken } = useAuth();
   const [location, setLocation] = useLocation();
   const searchString = useSearch();
@@ -978,6 +981,10 @@ function Router() {
     return null;
   }
 
+  if (/^\/(music(?:\/|$)|dev\/music-sponsored-ads-preview)/i.test(location)) {
+    if (music === undefined) return null;
+    if (!music) return <RedirectHome />;
+  }
   return (
     <Switch>
       <Route path="/auth/login" component={Login} />
@@ -1005,6 +1012,8 @@ function Router() {
 
 // ── App root ──────────────────────────────────────────────────────────────────
 function App() {
+  const music = useMusicConfiguration();
+  const UploadBoundary = music ? MusicUploadProvider : Fragment;
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
@@ -1018,16 +1027,16 @@ function App() {
             <FavoritesProvider>
             <VideoSavesProvider>
               <BroadcastProvider>
-                <MusicUploadProvider>
+                <UploadBoundary>
                   <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
                     <AuthIntentResume />
                     <Router />
                     <GlobalBroadcastPlayer />
-                    <GlobalMusicPlayer />
+                    {music && <Suspense fallback={null}><GlobalMusicPlayer />
                     {/* MUSIC-P0-005: mount sponsored break host at app root */}
-                    <MusicSponsoredBreakHost />
+                    <MusicSponsoredBreakHost /></Suspense>}
                   </WouterRouter>
-                </MusicUploadProvider>
+                </UploadBoundary>
               </BroadcastProvider>
               <Toaster />
             </VideoSavesProvider>

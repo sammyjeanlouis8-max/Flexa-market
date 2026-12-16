@@ -1,3 +1,4 @@
+import { musicEnabled, musicUnavailable } from "../lib/musicFeature";
 import { webBoostCheckout, CampaignConflict, lockBoostListing } from "../lib/boostCheckout";
 import { Router } from "express";
 import { db, listingsTable, boostsTable, transactionsTable, notificationsTable, usersTable, platformSettingsTable, promoWalletTable, walletTransactionsTable } from "@workspace/db";
@@ -640,6 +641,7 @@ router.get("/boost/random-video", optionalAuth, async (req, res): Promise<void> 
   const requireAudio = ["1", "true", "yes"].includes(
     String(req.query.requireAudio ?? req.query.videoOnly ?? "").trim().toLowerCase(),
   );
+  if (requireAudio && req.query.requireAudio != null && !musicEnabled()) return musicUnavailable(res);
 
   // Hard-exclude is only for dead-creative retries (extraExclude). Client
   // `exclude` is a soft preference: never-seen first, then least-recently shown.

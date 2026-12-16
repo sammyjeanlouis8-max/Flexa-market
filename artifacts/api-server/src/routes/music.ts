@@ -1,3 +1,4 @@
+import { adminMusicGate, musicEnabled, publicMusicGate } from "../lib/musicFeature";
 /**
  * Flexa Music API
  *
@@ -65,6 +66,9 @@ import {
 import { MUSIC_ARTIST_AGREEMENT_VERSION } from "../lib/musicArtistAgreementTemplate";
 
 const router = Router();
+router.use("/music", publicMusicGate);
+// Existing per-route requireAdmin checks still apply to every read.
+router.use("/admin/music", adminMusicGate);
 
 const MUSIC_TRACK_SELECT = `mt.id, mt.title, mt.artist, mt.album, mt.genre, mt.cover_url, mt.cover_storage_key,
              mt.audio_url, mt.storage_key, mt.duration_seconds, mt.type, mt.monetization_type,
@@ -214,9 +218,9 @@ async function flushImpressions() {
   }
 }
 
-setInterval(flushImpressions, FLUSH_INTERVAL_MS);
+if (musicEnabled()) setInterval(flushImpressions, FLUSH_INTERVAL_MS);
 // Clean dedup map every 5 min
-setInterval(cleanDedup, 5 * 60_000);
+if (musicEnabled()) setInterval(cleanDedup, 5 * 60_000);
 
 type PixabayApiJson = { error?: string; hits?: unknown[]; totalHits?: number; };
 type JamendoTracksResponse = { results?: Array<Record<string, unknown>>; };
@@ -2271,7 +2275,7 @@ router.get("/admin/music", requireAdmin, async (req, res) => {
       ORDER BY mt.created_at DESC
       LIMIT ${Math.min(Number(limit) || 200, 500)} OFFSET ${Number(offset) || 0}
     `);
-    res.json({ tracks: tracks.map((t: any) => ({ ...t, artist_name: t.artist_name ?? null })) });
+    res.json({ tracks: tracks.map((t: any) => ({ ...t, ...(!musicEnabled() && { audio_url: null, cover_url: null }), artist_name: t.artist_name ?? null })) });
   } catch (err: any) { res.status(500).json({ error: err?.message }); }
 });
 
@@ -3443,6 +3447,7 @@ router.delete("/music/comments/:commentId", requireAuth, async (req, res): Promi
 let _lastReminderMonth = "";   // "YYYY-MM" — prevents double-firing same month
 
 export async function runMusicMonthlyReminder(): Promise<void> {
+  if (!musicEnabled()) return;
   const now   = new Date();
   const day   = now.getDate();
   const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;

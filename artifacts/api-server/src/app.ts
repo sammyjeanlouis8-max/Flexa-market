@@ -1,3 +1,4 @@
+import { musicEnabled, publicMusicGate } from "./lib/musicFeature";
 import express, { type Express, type Request, type Response, type NextFunction } from "express";
 import cors from "cors";
 import compression from "compression";
@@ -41,6 +42,14 @@ app.post(
 
 // ─── Standard middleware (applied AFTER webhook route) ────────────────────────
 app.use(cors());
+app.get("/api/features/music", (_req, res) => {
+  res.set("Cache-Control", "no-store").json({ FLEXA_MUSIC_ENABLED: musicEnabled() });
+});
+app.use(["/api/music", "/api/og/music"], publicMusicGate);
+app.use("/music", (_req, res, next) => {
+  if (musicEnabled()) next();
+  else res.set("Cache-Control", "no-store").redirect(302, "/");
+});
 app.use(express.json({
   verify: (req, _res, buffer) => {
     (req as Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer);

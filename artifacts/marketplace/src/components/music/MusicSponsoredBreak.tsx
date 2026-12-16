@@ -80,6 +80,8 @@ export default function MusicSponsoredBreakHost() {
     finishMusicAdBreak({ continuePlayback: continuePlayback && !userStoppedRef.current });
   }, []);
 
+  useEffect(() => () => complete(false), [complete]);
+
   const recordImpression = useCallback((ad: MusicSponsoredAd, background: boolean) => {
     if (impressionRef.current) return;
     impressionRef.current = true;

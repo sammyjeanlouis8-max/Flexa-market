@@ -1,3 +1,4 @@
+import { useMusicEnabled } from "@/lib/musicFeature";
 /**
  * Shared Flexa Control module list with real /api/admin/* reads & writes.
  */
@@ -105,6 +106,7 @@ export function AdminActionList({
   title: string;
   emptyHint?: string;
 }) {
+  const enabled = useMusicEnabled();
   const router = useRouter();
   const { token } = useAuth();
   const { t } = useLanguage();
@@ -294,12 +296,9 @@ export function AdminActionList({
             break;
           }
           case "music": {
-            let usedPublic = false;
+
             const [res, stats, storage, musicReports, artists, playlists, providers] = await Promise.all([
-              apiRequest<any>("/admin/music?limit=100", { token }).catch(() => {
-                usedPublic = true;
-                return apiRequest<any>("/music", { token });
-              }),
+              apiRequest<any>("/admin/music?limit=100", { token }),
               apiRequest<any>("/admin/music/stats", { token }).catch(() => null),
               apiRequest<any>("/admin/music/storage-stats", { token }).catch(() => null),
               apiRequest<any>("/admin/reports?targetType=music_track", { token }).catch(() => []),
@@ -316,9 +315,7 @@ export function AdminActionList({
               artists: Array.isArray(artists) ? artists : artists?.artists ?? [],
               playlists: Array.isArray(playlists) ? playlists : playlists?.playlists ?? [],
             };
-            if (usedPublic) {
-              setNote("Showing public music catalog (admin music list API unavailable).");
-            } else {
+            {
               const pending = next.filter((t: any) => t.is_active === false || t.isActive === false).length;
               const openReports = (extraData.reports as any[]).filter((r) =>
                 ["pending", "open", "reviewing"].includes(String(r.status || "")),
@@ -2020,6 +2017,7 @@ export function AdminActionList({
 
           {kind === "music" ? (
             <>
+              {!enabled && <Text style={styles.rowTitle}>Flexa Music is temporarily disabled.</Text>}
               {extra?.stats || extra?.storage || extra?.providers ? (
                 <View style={styles.card}>
                   <Text style={styles.rowTitle}>Music KPIs</Text>
@@ -2039,7 +2037,7 @@ export function AdminActionList({
                   ) : null}
                 </View>
               ) : null}
-              {(isAdmin || isSuperAdmin) ? (
+              {enabled && (isAdmin || isSuperAdmin) ? (
                 <View style={styles.card}>
                   <Text style={styles.rowTitle}>Import CMS</Text>
                   <TextInput
@@ -2112,7 +2110,7 @@ export function AdminActionList({
                   })}
                 </View>
               ) : null}
-              {(isAdmin || isSuperAdmin) ? (
+              {enabled && (isAdmin || isSuperAdmin) ? (
                 <View style={styles.card}>
                   <Text style={styles.rowTitle}>Create playlist</Text>
                   <TextInput
@@ -2137,7 +2135,7 @@ export function AdminActionList({
                   </View>
                 </View>
               ) : null}
-              {(isAdmin || isSuperAdmin) ? (
+              {enabled && (isAdmin || isSuperAdmin) ? (
                 <View style={styles.card}>
                   <Text style={styles.rowTitle}>Bulk queue</Text>
                   <View style={styles.actions}>
@@ -2173,7 +2171,7 @@ export function AdminActionList({
                         #{pl.id} {pl.title || pl.name} · tracks {pl.track_count ?? pl.trackCount ?? "—"}
                         {pl.is_featured || pl.isFeatured ? " · featured" : ""}
                       </Text>
-                      {(isAdmin || isSuperAdmin) ? (
+                      {enabled && (isAdmin || isSuperAdmin) ? (
                         <View style={styles.actions}>
                           <ActionChip
                             label={pl.is_featured || pl.isFeatured ? "Unfeature" : "Feature"}
@@ -2213,7 +2211,7 @@ export function AdminActionList({
                         <Text style={styles.meta}>
                           {name} · {verified ? "verified" : "unverified"} · tracks {a.track_count ?? a.count ?? "—"}
                         </Text>
-                        {(isAdmin || isSuperAdmin) ? (
+                        {enabled && (isAdmin || isSuperAdmin) ? (
                           <View style={styles.actions}>
                             <ActionChip
                               label={verified ? "Unverify" : "Verify"}
@@ -2289,7 +2287,7 @@ export function AdminActionList({
                     {t.is_featured || t.isFeatured ? " · featured" : ""}
                     {t.copyright_status ? ` · ${t.copyright_status}` : ""}
                   </Text>
-                  {isAdmin || isSuperAdmin ? (
+                  {enabled && (isAdmin || isSuperAdmin) ? (
                     <View style={styles.actions}>
                       {(t.is_active === false || t.isActive === false) ? (
                         <ActionChip

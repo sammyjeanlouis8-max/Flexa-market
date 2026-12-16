@@ -1,3 +1,4 @@
+import { useMusicEnabled } from "@/lib/musicFeature";
 /**
  * AdminMusic — Professional Flexa Music Management Dashboard
  * Tabs: Dashboard · Songs · Add Song · Import · Stats · Playlists · Artists · Monetization · Copyright · Reports · Storage
@@ -1605,13 +1606,14 @@ function StorageTab({ storage, tracks }: { storage: StorageStats|null; tracks: T
 // MAIN PAGE
 // ══════════════════════════════════════════════════════════════════════════════
 export default function AdminMusic() {
+  const enabled = useMusicEnabled();
   const { t } = useTranslation();
   const [, setLocation] = useLocation();
   const { user, isLoading: authLoading } = useAuth();
-  const isStaff = Boolean(
+  const isStaff = !["support", "moderator"].includes(String(user?.role).toLowerCase()) && Boolean(
     (user as any)?.isSuperAdmin ||
     (user as any)?.isAdmin ||
-    ["admin", "superadmin", "moderator", "super_admin"].includes(String((user as any)?.role || "").toLowerCase()),
+    ["admin", "superadmin", "super_admin"].includes(String((user as any)?.role || "").toLowerCase()),
   );
 
   const [tracks,    setTracks]    = useState<Track[]>([]);
@@ -1694,6 +1696,7 @@ export default function AdminMusic() {
           </div>
           <div className="flex-1">
             <h1 className="font-black text-base leading-tight">Flexa Music Admin</h1>
+            {!enabled && <p role="status">Flexa Music is temporarily disabled.</p>}
             <p className="text-[10px] opacity-40">{t("adminMusic.headerSubtitle")}</p>
           </div>
           <div className="flex items-center gap-2">
@@ -1708,11 +1711,11 @@ export default function AdminMusic() {
               className="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center transition-colors">
               <RefreshCw size={14} className={refreshing?"animate-spin text-violet-400":"text-white/40"} />
             </button>
-            <button onClick={()=>{setEditTrack(null);setActiveTab("add")}}
+            {enabled && <button onClick={()=>{setEditTrack(null);setActiveTab("add")}}
               className="flex items-center gap-1.5 text-xs font-black px-3 py-2 rounded-xl"
               style={{ background:"linear-gradient(135deg,#7c3aed,#c026d3)", color:"#fff" }}>
               <Plus size={14} /> {t("adminMusic.addBtn")}
-            </button>
+            </button>}
           </div>
         </div>
 
@@ -1720,7 +1723,7 @@ export default function AdminMusic() {
         <div ref={tabScrollRef}
           className="flex gap-1 overflow-x-auto pb-3 mb-4 scrollbar-hide"
           style={{ scrollbarWidth:"none" }}>
-          {TABS.map(tab => {
+          {TABS.filter(tab => enabled || !["add","import"].includes(tab)).map(tab => {
             const Icon = TAB_ICONS[tab];
             const active = activeTab === tab;
             return (
@@ -1743,10 +1746,10 @@ export default function AdminMusic() {
         {activeTab === "songs" && (
           <SongsTab tracks={tracks} onEdit={openEdit} onRefresh={()=>load(true)} loading={loading} />
         )}
-        {activeTab === "add" && (
+        {enabled && activeTab === "add" && (
           <AddSongTab track={editTrack} onSave={afterSave} onCancel={cancelEdit} />
         )}
-        {activeTab === "import" && (
+        {enabled && activeTab === "import" && (
           <ImportTab onImportDone={()=>load(true)} />
         )}
         {activeTab === "stats" && (

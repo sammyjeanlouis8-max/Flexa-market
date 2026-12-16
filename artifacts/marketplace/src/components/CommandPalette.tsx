@@ -1,3 +1,4 @@
+import { useMusicEnabled } from "@/lib/musicFeature";
 import { useEffect, useMemo, useState, type ComponentType } from "react";
 import { useLocation } from "wouter";
 import {
@@ -59,6 +60,7 @@ type CommandEntry = {
  * English-first labels with i18n where keys already exist.
  */
 export function CommandPalette() {
+  const showMusic = useMusicEnabled();
   const [open, setOpen] = useState(false);
   const [, setLocation] = useLocation();
   const { user } = useAuth();
@@ -125,7 +127,7 @@ export function CommandPalette() {
         moduleAccess: "autoparts",
       },
       ...(isFlexaTvEnabled() ? [{ href: "/tv", label: "Flexa TV", icon: Tv }] : []),
-      { href: "/music", label: "Flexa Music", icon: Music2 },
+      ...(showMusic ? [{ href: "/music", label: "Flexa Music", icon: Music2 } as const] : []),
       { href: "/chatbot", label: "FlexaBot AI", icon: Sparkles },
       { href: "/calculator", label: "CalcAI", icon: Calculator, auth: true },
       { href: "/support", label: t("nav.support", { defaultValue: "Support" }), icon: HelpCircle },
@@ -140,7 +142,7 @@ export function CommandPalette() {
       if (e.moduleAccess === "autoparts" && !canAccessAutoparts(user)) return false;
       return true;
     });
-  }, [t, user]);
+  }, [showMusic, t, user]);
 
   const go = (href: string) => {
     prefetchRoute(href);

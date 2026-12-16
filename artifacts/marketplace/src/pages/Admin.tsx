@@ -3007,6 +3007,7 @@ export default function Admin() {
         </button>
 
         {/* Flexa Music */}
+        {isAdminOrSuperAdmin && (
         <button
           type="button"
           onClick={() => setLocation("/admin/music")}
@@ -3020,7 +3021,7 @@ export default function Admin() {
             <p className="text-xs text-fuchsia-600 dark:text-fuchsia-400 mt-0.5">{t("adminBanner.musicHubSubtitle")}</p>
           </div>
           <ArrowRight className="h-4 w-4 text-fuchsia-400 shrink-0 group-hover:translate-x-0.5 transition-transform" />
-        </button>
+        </button>)}
 
         {/* Taux (exchange rates) */}
         {isAdminOrSuperAdmin && (

@@ -1,3 +1,5 @@
+import { Fragment } from "react";
+import { useMusicConfiguration, useMusicStatus } from "@/lib/musicFeature";
 /**
  * Root layout — native Expo Router tree.
  * Auth + marketplace screens; no WebView shell entry.
@@ -23,14 +25,21 @@ import { MusicPlayerProvider } from "@/context/MusicPlayerContext";
 import { NavigationProvider } from "@/context/NavigationContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { StripeProviderGate } from "@/components/StripeProviderGate";
-import { hydrateMusicPlayer } from "@/lib/musicPlayer";
+import { hydrateMusicPlayer, shutdownMusic } from "@/lib/musicPlayer";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
+  const enabled = useMusicConfiguration();
+  const status = useMusicStatus();
+  const PlayerBoundary = enabled ? MusicPlayerProvider : Fragment;
+  useEffect(() => {
+    if (enabled) void hydrateMusicPlayer({ autoplay: false });
+    else if (status === false) void shutdownMusic();
+  }, [enabled, status]);
+
   useEffect(() => {
     SplashScreen.hideAsync().catch(() => {});
-    void hydrateMusicPlayer({ autoplay: false });
   }, []);
 
   return (
@@ -42,7 +51,7 @@ export default function RootLayout() {
             <StripeProviderGate>
             <MarketplaceProvider>
               <CartProvider>
-                <MusicPlayerProvider>
+                <PlayerBoundary>
                 <NavigationProvider>
                   <PushBootstrap />
                   <OtaUpdateBootstrap />
@@ -120,6 +129,7 @@ export default function RootLayout() {
                     <Stack.Screen name="loans" />
                     <Stack.Screen name="credit-score" />
                     <Stack.Screen name="tv" />
+                    <Stack.Protected guard={enabled}>
                     <Stack.Screen name="music" />
                     <Stack.Screen name="music/now-playing" options={{ animation: "slide_from_bottom" }} />
                     <Stack.Screen name="music/search" />
@@ -129,8 +139,10 @@ export default function RootLayout() {
                     <Stack.Screen name="music/play/[id]" />
                     <Stack.Screen name="music/earnings" />
                     <Stack.Screen name="music/upload" />
+                    <Stack.Screen name="music/licensing-agreement" />
                     <Stack.Screen name="music/profile" />
                     <Stack.Screen name="music/sponsored-ads" />
+                    </Stack.Protected>
                     <Stack.Screen name="bnpl" />
                     <Stack.Screen name="flex-card-repay" />
                     <Stack.Screen name="shop/[id]" />
@@ -143,13 +155,15 @@ export default function RootLayout() {
                   </Stack>
                   <AppDrawer />
                   {/* GlobalMiniPlayer is the market chrome; MusicMiniPlayer adds floating/edge modes. */}
+                  {enabled && <>
                   <GlobalMiniPlayer />
                   <MusicMiniPlayer />
                   <FullMusicPlayer />
                   {/* MUSIC-P0-005: foreground sponsored break host */}
                   <MusicAdBreakHost />
+                  </>}
                 </NavigationProvider>
-                </MusicPlayerProvider>
+                </PlayerBoundary>
               </CartProvider>
             </MarketplaceProvider>
             </StripeProviderGate>

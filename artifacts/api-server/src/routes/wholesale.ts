@@ -73,6 +73,7 @@ import {
   isWholesaleQaListing,
   wholesaleCategoryMatchKeys,
 } from "../lib/wholesaleTaxonomy";
+import { validateMarketplaceCategoryForm } from "../lib/marketplaceFormSchemas";
 import { emitConvUpdate, emitNewMessage } from "../lib/socketServer";
 import { publicDisplayName } from "../lib/publicDisplayName";
 import {
@@ -1490,8 +1491,51 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, requireSellerModu
   if (!category || !findWholesaleCategory(body.category)) {
     res.status(400).json({
       error: "Choose a Flexa Wholesale B2B category (Food & Beverages, Clothing & Footwear, etc.)",
+      code: "INVALID_CATEGORY",
     });
     return;
+  }
+  const wholesaleCat = findWholesaleCategory(body.category)!;
+  const categorySlug = wholesaleCat.slug;
+  const attrsRaw =
+    body.categoryAttributes && typeof body.categoryAttributes === "object" && !Array.isArray(body.categoryAttributes)
+      ? (body.categoryAttributes as Record<string, unknown>)
+      : {};
+  let categoryAttributes: Record<string, unknown> = {};
+  let formSchemaVersion = "1.0";
+  if (Object.keys(attrsRaw).length > 0 || body.requireCategoryForm === true || status === "active") {
+    const validated = validateMarketplaceCategoryForm({
+      module: "wholesale",
+      categorySlug,
+      purpose: "publish",
+      attributes: {
+        title,
+        description,
+        sku: body.sku != null ? String(body.sku) : undefined,
+        stockQuantity,
+        minOrderQty: body.minOrderQty,
+        wholesaleUnitType: body.wholesaleUnitType,
+        itemsPerPackage: body.itemsPerPackage,
+        currency,
+        priceMinor: body.priceMinor != null
+          ? Math.floor(Number(body.priceMinor))
+          : Math.round(unitPrice * 100),
+        ...attrsRaw,
+      },
+      allowedCurrencies: ["USD", "HTG", "DOP", "CAD", "EUR"],
+    });
+    if (!validated.ok && (body.requireCategoryForm === true || Object.keys(attrsRaw).length > 0)) {
+      res.status(400).json({
+        error: "Invalid wholesale category form",
+        code: "CATEGORY_FORM_INVALID",
+        details: validated.errors,
+      });
+      return;
+    }
+    if (validated.ok) {
+      categoryAttributes = validated.attributes;
+      formSchemaVersion = validated.schemaVersion;
+    }
   }
   if (isWholesaleQaListing({ title, description, sku: body.sku != null ? String(body.sku) : null })) {
     res.status(400).json({ error: "QA/test listing titles are not allowed for publish" });
@@ -1598,6 +1642,9 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, requireSellerModu
       ? body.videos.map((x: unknown) => String(x).trim()).filter((url: string) => /^https:\/\//i.test(url)).slice(0, 4)
       : [],
     category,
+    categorySlug,
+    categoryAttributes,
+    formSchemaVersion,
     country: warehouse?.country ?? (body.country ? String(body.country).slice(0, 80) : null),
     city: warehouse?.city ?? (body.city ? String(body.city).slice(0, 80) : null),
     warehouseName: warehouse?.name ?? (body.warehouseName ? String(body.warehouseName).slice(0, 120) : null),

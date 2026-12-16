@@ -216,6 +216,9 @@ export const restaurantDishModelsTable = pgTable("restaurant_dish_models", {
   dietaryTags: text("dietary_tags").array().notNull().default([]),
   defaultAvailable: boolean("default_available").notNull().default(true),
   isDeleted: boolean("is_deleted").notNull().default(false),
+  /** Category-specific menu attributes (schema-validated JSON). */
+  categoryAttributes: jsonb("category_attributes").$type<Record<string, unknown>>().notNull().default({}),
+  formSchemaVersion: text("form_schema_version").notNull().default("1.0"),
   /** under_review | approved | rejected — legacy rows default approved. */
   reviewStatus: text("review_status").notNull().default("approved"),
   reviewSubmittedAt: timestamp("review_submitted_at", { withTimezone: true }),

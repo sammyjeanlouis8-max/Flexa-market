@@ -22,6 +22,7 @@ import {
   type WholesaleProduct,
   type WholesaleWarehouse,
 } from "@/lib/wholesaleApi";
+import { MarketplaceDynamicForm } from "@/components/marketplace/MarketplaceDynamicForm";
 
 const DRAFT_KEY = "flexa_wholesale_web_product_draft_v1";
 
@@ -40,6 +41,7 @@ export default function WholesaleSeller() {
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
   const [subcategory, setSubcategory] = useState("");
+  const [categoryAttributes, setCategoryAttributes] = useState<Record<string, unknown>>({});
   const [unitPrice, setUnitPrice] = useState("");
   const [minOrderQty, setMinOrderQty] = useState("10");
   const [stockQuantity, setStockQuantity] = useState("");
@@ -220,6 +222,8 @@ export default function WholesaleSeller() {
         description,
         category: category.trim(),
         subcategory: subcategory.trim() || undefined,
+        categoryAttributes,
+        requireCategoryForm: true,
         unitPrice: price,
         minOrderQty: Number(minOrderQty) || 1,
         stockQuantity: Math.max(0, Math.floor(Number(stockQuantity))),
@@ -240,6 +244,7 @@ export default function WholesaleSeller() {
       setTitle("");
       setDescription("");
       setCategory("");
+      setCategoryAttributes({});
       setUnitPrice("");
       setStockQuantity("");
       setPhotos([]);
@@ -369,8 +374,23 @@ export default function WholesaleSeller() {
               required
               value={category}
               onChange={(e) => {
-                setCategory(e.target.value);
+                const next = e.target.value;
+                if (
+                  category &&
+                  next !== category &&
+                  Object.keys(categoryAttributes).length > 0 &&
+                  !window.confirm(
+                    t("form.categoryChangeWarn", {
+                      defaultValue:
+                        "Changing category clears incompatible category fields. Continue?",
+                    }),
+                  )
+                ) {
+                  return;
+                }
+                setCategory(next);
                 setSubcategory("");
+                setCategoryAttributes({});
               }}
               className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
               data-testid="wholesale-seller-category"
@@ -401,6 +421,18 @@ export default function WholesaleSeller() {
                   </option>
                 ))}
               </select>
+            </div>
+          ) : null}
+          {selectedCategory ? (
+            <div className="rounded-xl border border-[hsl(152,30%,80%)] bg-white p-3 dark:bg-[hsl(152,20%,14%)]">
+              <MarketplaceDynamicForm
+                module="wholesale"
+                categorySlug={selectedCategory.slug}
+                purpose="publish"
+                values={categoryAttributes}
+                onChange={setCategoryAttributes}
+                testId="wholesale-category-form"
+              />
             </div>
           ) : null}
           <div>

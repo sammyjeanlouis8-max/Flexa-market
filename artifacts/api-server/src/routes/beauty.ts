@@ -3,6 +3,7 @@
  * Prices are always recomputed from DB. Private residential addresses never go public.
  */
 import { Router } from "express";
+import { validateMarketplaceCategoryForm, isOfficialMarketplaceCategory } from "../lib/marketplaceFormSchemas";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import {
   db,
@@ -1890,6 +1891,54 @@ router.post("/beauty/my-businesses/:id/services", requireBeautyAuthAccess, requi
     res.status(400).json({ error: "Invalid subcategorySlug", code: "INVALID_SUBCATEGORY" }); return;
   }
 
+  const beautyAttrsRaw =
+    body.categoryAttributes && typeof body.categoryAttributes === "object" && !Array.isArray(body.categoryAttributes)
+      ? body.categoryAttributes as Record<string, unknown>
+      : {};
+  let beautyCategoryAttributes: Record<string, unknown> = {};
+  let beautyFormSchemaVersion = "1.0";
+  // Style taxonomy uses categorySlug (e.g. salon-cuts); form schemas use primary category (e.g. beauty-studio).
+  const formCategoryCandidate = String(
+    body.primaryCategorySlug || body.formCategorySlug || body.businessCategorySlug || "",
+  )
+    .trim()
+    .toLowerCase();
+  const primaryBeautySlug = isOfficialMarketplaceCategory("beauty", formCategoryCandidate)
+    ? formCategoryCandidate
+    : null;
+  if (primaryBeautySlug && (Object.keys(beautyAttrsRaw).length > 0 || body.requireCategoryForm === true)) {
+    const locRaw = String(
+      beautyAttrsRaw.serviceLocation || body.serviceLocation || "at_business",
+    );
+    const mappedServiceLocation =
+      locRaw === "at_customer" || locRaw === "home_visit"
+        ? "home_visit"
+        : locRaw === "both"
+          ? "both"
+          : "studio";
+    const validated = validateMarketplaceCategoryForm({
+      module: "beauty",
+      categorySlug: primaryBeautySlug,
+      purpose: "publish",
+      attributes: {
+        serviceName: name,
+        description: String(body.description || ""),
+        durationMinutes: Math.max(5, Math.floor(Number(body.durationMinutes) || 60)),
+        currency,
+        priceMinor,
+        ...beautyAttrsRaw,
+        serviceLocation: mappedServiceLocation,
+      },
+      allowedCurrencies: ["USD", "HTG", "DOP", "CAD", "EUR"],
+    });
+    if (!validated.ok) {
+      res.status(400).json({ error: "Invalid beauty category form", code: "CATEGORY_FORM_INVALID", details: validated.errors });
+      return;
+    }
+    beautyCategoryAttributes = validated.attributes;
+    beautyFormSchemaVersion = validated.schemaVersion;
+  }
+
   const rawImageUrls = Array.isArray(body.imageUrls) ? body.imageUrls : [];
   const imageUrls = rawImageUrls
     .map((u: unknown) => String(u || "").trim())
@@ -1936,6 +1985,8 @@ router.post("/beauty/my-businesses/:id/services", requireBeautyAuthAccess, requi
     categoryId: body.categoryId != null ? Number(body.categoryId) : null,
     categorySlug,
     subcategorySlug,
+    categoryAttributes: beautyCategoryAttributes,
+    formSchemaVersion: beautyFormSchemaVersion,
     name,
     description: String(body.description || "").slice(0, 4000),
     imageUrl: coverUrl || null,

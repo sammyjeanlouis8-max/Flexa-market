@@ -30,6 +30,7 @@ import {
 import { smartScanBarcode, smartScanQr } from "@/lib/smartScanApi";
 import { prefersDesktopFilePicker } from "@/lib/desktopMedia";
 import { openDesktopFilePicker } from "@/lib/desktopFilePicker";
+import { MarketplaceDynamicForm } from "@/components/marketplace/MarketplaceDynamicForm";
 
 const DRAFT_KEY = "flexa_autoparts_add_product_draft_v1";
 const MAX_PHOTOS = 8;
@@ -54,6 +55,7 @@ type DraftForm = {
   photos: string[];
   catalogProductId: number | null;
   storeId: number | null;
+  categoryAttributes: Record<string, unknown>;
 };
 
 const emptyForm = (): DraftForm => ({
@@ -76,6 +78,7 @@ const emptyForm = (): DraftForm => ({
   photos: [],
   catalogProductId: null,
   storeId: null,
+  categoryAttributes: {},
 });
 
 function localizedCategoryName(cat: AutopartsCategory, lang: string): string {
@@ -118,6 +121,11 @@ export default function AutopartsAddProductPage() {
     basePath: "/api/storage",
     throwOnError: true,
   });
+
+  const selectedCategorySlug = useMemo(() => {
+    const cat = categories.find((c) => String(c.id) === String(form.categoryId));
+    return cat?.slug ? String(cat.slug).toLowerCase() : "";
+  }, [categories, form.categoryId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -509,6 +517,9 @@ export default function AutopartsAddProductPage() {
         brand: form.brand.trim() || undefined,
         stockQuantity: Number(form.stockQuantity) || 0,
         categoryId: Number(form.categoryId),
+        categorySlug: selectedCategorySlug || undefined,
+        categoryAttributes: form.categoryAttributes || {},
+        requireCategoryForm: true,
         photos: form.photos,
         catalogProductId: form.catalogProductId ?? undefined,
       };
@@ -564,6 +575,8 @@ export default function AutopartsAddProductPage() {
         brand: form.brand.trim() || undefined,
         stockQuantity: Number(form.stockQuantity) || 0,
         categoryId: form.categoryId ? Number(form.categoryId) : undefined,
+        categorySlug: selectedCategorySlug || undefined,
+        categoryAttributes: form.categoryAttributes || {},
         photos: form.photos,
         catalogProductId: form.catalogProductId ?? undefined,
       });
@@ -861,8 +874,25 @@ export default function AutopartsAddProductPage() {
               <select
                 required
                 value={form.categoryId}
-                onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  if (
+                    form.categoryId &&
+                    next !== form.categoryId &&
+                    Object.keys(form.categoryAttributes || {}).length > 0 &&
+                    !window.confirm(
+                      t("form.categoryChangeWarn", {
+                        defaultValue:
+                          "Changing category clears incompatible category fields. Continue?",
+                      }),
+                    )
+                  ) {
+                    return;
+                  }
+                  setForm((f) => ({ ...f, categoryId: next, categoryAttributes: {} }));
+                }}
                 className="w-full rounded-xl border px-3 py-2.5 text-sm"
+                data-testid="autoparts-category"
               >
                 <option value="">{t("autoparts.selectCategory", { defaultValue: "Select category" })}</option>
                 {categories.map((c) => (
@@ -872,6 +902,16 @@ export default function AutopartsAddProductPage() {
                 ))}
               </select>
             </label>
+            {selectedCategorySlug ? (
+              <MarketplaceDynamicForm
+                module="autoparts"
+                categorySlug={selectedCategorySlug}
+                purpose="publish"
+                values={form.categoryAttributes || {}}
+                onChange={(categoryAttributes) => setForm((f) => ({ ...f, categoryAttributes }))}
+                testId="autoparts-category-form"
+              />
+            ) : null}
             <div className="grid grid-cols-2 gap-2">
               <label className="block space-y-1">
                 <span className="text-xs font-bold text-[#64748B]">

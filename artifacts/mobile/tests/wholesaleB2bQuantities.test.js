@@ -49,6 +49,10 @@ test("product detail enforces MOQ / increment / quote and supplier CTAs", () => 
   assert.match(src, /wholesale-qty-minus/);
   assert.match(src, /Request Quote/);
   assert.match(src, /Message Supplier/);
+  assert.match(src, /wholesale-quote-form/);
+  assert.match(src, /wholesale_quoteRequestTitle/);
+  assert.match(src, /wholesale_deliveryLocationHint/);
+  assert.match(src, /placeholderTextColor=\{C\.secondaryText\}/);
   assert.doesNotMatch(src, /Buy now|Add to cart/i);
 });
 

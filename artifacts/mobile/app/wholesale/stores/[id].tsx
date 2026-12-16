@@ -39,7 +39,7 @@ export default function WholesaleStoreScreen() {
   const { t } = useLanguage();
   const { country } = useMarketplace();
   const router = useRouter();
-  const isOwner = Boolean(user?.id) && user!.id === sellerId;
+  const isOwner = Boolean(user?.id) && Number(user!.id) === Number(sellerId);
   const [sellerName, setSellerName] = useState("");
   const [sellerAvatar, setSellerAvatar] = useState<string | null>(null);
   const [sellerCountry, setSellerCountry] = useState<string | null>(null);
@@ -82,7 +82,8 @@ export default function WholesaleStoreScreen() {
     try {
       const data = await fetchStore(sellerId, {
         token,
-        country: user?.country || country || undefined,
+        // Owner store: no shopping-country filter so multi-country listings stay visible.
+        country: isOwner ? undefined : (user?.country || country || undefined),
         limit,
         offset: nextOffset,
       });
@@ -101,7 +102,7 @@ export default function WholesaleStoreScreen() {
       setLoading(false);
       setLoadingMore(false);
     }
-  }, [token, sellerId, user?.country, country]);
+  }, [token, sellerId, user?.country, country, isOwner]);
 
   useFocusEffect(useCallback(() => { void load(0, false); }, [load]));
 

@@ -7,7 +7,13 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
-import { fetchSellerStats, type WholesaleSellerStats } from "@/lib/wholesaleApi";
+import {
+  fetchSellerStats,
+  fetchWholesaleProducts,
+  formatMoney,
+  type WholesaleProduct,
+  type WholesaleSellerStats,
+} from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function SellerHomeScreen() {
@@ -15,6 +21,8 @@ export default function SellerHomeScreen() {
   const { t } = useLanguage();
   const router = useRouter();
   const [stats, setStats] = useState<WholesaleSellerStats | null>(null);
+  const [mine, setMine] = useState<WholesaleProduct[]>([]);
+  const [mineLoading, setMineLoading] = useState(false);
   const showAdmin = canAccessWholesaleAdmin(user);
 
   useFocusEffect(
@@ -23,6 +31,11 @@ export default function SellerHomeScreen() {
       void fetchSellerStats({ token })
         .then(setStats)
         .catch(() => setStats(null));
+      setMineLoading(true);
+      void fetchWholesaleProducts({ mine: true, limit: 40 }, { token })
+        .then(setMine)
+        .catch(() => setMine([]))
+        .finally(() => setMineLoading(false));
     }, [token]),
   );
 
@@ -153,6 +166,71 @@ export default function SellerHomeScreen() {
         ) : token ? (
           <ActivityIndicator color={T.accent} style={{ marginBottom: 10 }} />
         ) : null}
+
+        <View style={styles.mineBlock} testID="wholesale-seller-my-products">
+          <Text style={styles.sectionLabel}>
+            {t("wholesale_myProducts") || "Mes produits"}
+          </Text>
+          {mineLoading ? (
+            <ActivityIndicator color={T.accent} style={{ marginVertical: 8 }} />
+          ) : mine.length === 0 ? (
+            <Text style={styles.mineEmpty}>
+              {t("wholesale_emptySellerBody")
+                || "No wholesale listings yet. Add depot stock to publish."}
+            </Text>
+          ) : (
+            <View style={styles.mineList}>
+              {mine.map((p) => {
+                const review = String((p as { reviewStatus?: string }).reviewStatus || "");
+                const badge =
+                  review === "under_review"
+                    ? (t("wholesale_underReview") || "Under review")
+                    : p.status;
+                return (
+                  <View key={p.id} style={styles.mineRow} testID={`wholesale-seller-row-${p.id}`}>
+                    <Pressable
+                      style={{ flex: 1 }}
+                      onPress={() => router.push(`/wholesale/products/${p.id}` as any)}
+                    >
+                      <Text style={styles.title} numberOfLines={2}>
+                        {p.title}
+                      </Text>
+                      <Text style={styles.meta}>
+                        {formatMoney(p.unitPrice, p.currency)}
+                        {p.country ? ` · ${p.country}` : ""}
+                        {p.warehouseName ? ` · ${p.warehouseName}` : ""}
+                        {` · ${badge}`}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      style={styles.editBtn}
+                      onPress={() =>
+                        router.push(`/wholesale/seller/products/${p.id}/edit` as any)
+                      }
+                      testID={`wholesale-seller-edit-${p.id}`}
+                    >
+                      <Feather name="edit-2" size={14} color={T.forest} />
+                      <Text style={styles.editBtnText}>
+                        {t("wholesale_editProduct") || "Edit"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                );
+              })}
+            </View>
+          )}
+          {user?.id ? (
+            <Pressable
+              style={styles.storeLink}
+              onPress={() => router.push(`/wholesale/stores/${Number(user.id)}` as any)}
+              testID="wholesale-seller-open-store"
+            >
+              <Text style={styles.storeLinkText}>
+                {t("wholesale_myStore") || "My store"} →
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
 
         <View style={styles.list}>
           {items.map((item) => (
@@ -310,4 +388,39 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 14, fontWeight: "700", color: T.ink },
   meta: { marginTop: 2, fontSize: 12, color: T.muted },
+  mineBlock: { marginBottom: 14 },
+  sectionLabel: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: T.muted,
+    textTransform: "uppercase",
+    letterSpacing: 0.4,
+    marginBottom: 8,
+  },
+  mineEmpty: { fontSize: 13, color: T.muted, marginBottom: 8 },
+  mineList: { gap: 8 },
+  mineRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: T.white,
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+  },
+  editBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: T.mint,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+  },
+  editBtnText: { fontSize: 12, fontWeight: "800", color: T.forest },
+  storeLink: { marginTop: 10, paddingVertical: 4 },
+  storeLinkText: { fontSize: 13, fontWeight: "700", color: T.forest },
 });

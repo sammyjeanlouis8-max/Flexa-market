@@ -6,6 +6,8 @@ import { getApiBase } from "./api";
 
 export type MenuPreviewItem = {
   id: number;
+  restaurantId?: number;
+  dishModelId?: number | null;
   name: string;
   photos: string[];
   price: number;
@@ -16,6 +18,12 @@ export type MenuPreviewItem = {
   availability?: string;
   orderableNow?: boolean;
   acceptsReservations?: boolean;
+  restaurantName?: string;
+};
+
+export type HomeFeedDish = MenuPreviewItem & {
+  restaurantId: number;
+  restaurantName: string;
 };
 
 export type Restaurant = {
@@ -67,6 +75,7 @@ export type Restaurant = {
   hours?: Array<{ weekday: number; isClosed: boolean; openTime: string; closeTime: string }>;
   menuPreview?: MenuPreviewItem[];
   timezone?: string;
+  distanceKm?: number | null;
 };
 
 export type DailyMenuItem = {
@@ -205,6 +214,57 @@ export async function fetchRestaurantLaunch(opts: AuthOpts = {}) {
     driverPolicy: string;
     countryPolicy?: { defaultDeny: boolean; countries: Array<{ countryCode: string; status: string; enabled: boolean; publiclyActive: boolean }> };
   }>(res, "Launch config failed");
+}
+
+export async function fetchRestaurantHomeFeed(
+  params: {
+    q?: string;
+    country?: string;
+    allCountries?: boolean;
+    cuisine?: string;
+    openNow?: boolean;
+    fulfillment?: string;
+    nearby?: boolean;
+    radiusKm?: number;
+    lat?: number;
+    lng?: number;
+    restaurantLimit?: number;
+    dishLimit?: number;
+  },
+  opts: AuthOpts,
+): Promise<{ restaurants: Restaurant[]; dailyMenu: HomeFeedDish[] }> {
+  const qs = new URLSearchParams();
+  if (params.q) qs.set("q", params.q);
+  if (params.allCountries) qs.set("allCountries", "1");
+  else if (params.country) qs.set("country", params.country);
+  if (params.cuisine) qs.set("cuisine", params.cuisine);
+  if (params.openNow) qs.set("openNow", "1");
+  if (params.fulfillment) qs.set("fulfillment", params.fulfillment);
+  if (params.nearby) qs.set("nearby", "1");
+  if (params.radiusKm != null) qs.set("radiusKm", String(params.radiusKm));
+  if (params.lat != null) qs.set("lat", String(params.lat));
+  if (params.lng != null) qs.set("lng", String(params.lng));
+  if (params.restaurantLimit != null) qs.set("restaurantLimit", String(params.restaurantLimit));
+  if (params.dishLimit != null) qs.set("dishLimit", String(params.dishLimit));
+  const res = await fetch(`${getApiBase()}/restaurants/home-feed?${qs.toString()}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await parseJson<{
+    restaurants?: Restaurant[];
+    dailyMenu?: HomeFeedDish[];
+  }>(res, "Failed to load restaurant home feed");
+  const restaurants = (data.restaurants ?? []).filter((r) => {
+    const name = String(r.name || "").trim();
+    if (/^QA-ISO-[0-9]+(?:\s|$)/i.test(name)) return false;
+    if (/^E2E\b/i.test(name)) return false;
+    if (/^QA[-_\s]/i.test(name)) return false;
+    return true;
+  });
+  return {
+    restaurants,
+    dailyMenu: data.dailyMenu ?? [],
+  };
 }
 
 export async function fetchRestaurants(

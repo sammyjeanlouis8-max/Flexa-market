@@ -1,24 +1,25 @@
 /** Flexa Restaurant — design tokens (native). Flexa green identity. */
 export const RESTAURANT_COLORS = {
-  primary: "#00583B",
-  secondary: "#00875A",
+  primary: "#008A36",
+  darkGreen: "#005C2D",
+  secondary: "#008A36",
   background: "#FFFFFF",
-  surface: "#FFFFFF",
-  softBackground: "#F5F8F6",
-  text: "#101828",
+  surface: "#F5F7F6",
+  softBackground: "#F5F7F6",
+  text: "#111827",
   secondaryText: "#667085",
   border: "#E4E7EC",
-  success: "#039855",
+  success: "#008A36",
   danger: "#D92D20",
   warning: "#F79009",
   white: "#FFFFFF",
-  gold: "#EAA400",
+  gold: "#F5C518",
 };
 
 /** Back-compat theme used by existing restaurant screens. */
 export const restaurantTheme = {
   primary: RESTAURANT_COLORS.primary,
-  dark: "#003D29",
+  dark: RESTAURANT_COLORS.darkGreen,
   light: "#E7F8E9",
   white: RESTAURANT_COLORS.white,
   background: RESTAURANT_COLORS.softBackground,
@@ -29,8 +30,8 @@ export const restaurantTheme = {
   gold: RESTAURANT_COLORS.gold,
   // Back-compat aliases used by older restaurant screens
   forest: RESTAURANT_COLORS.primary,
-  forestDeep: "#003D29",
-  forestDark: "#003D29",
+  forestDeep: RESTAURANT_COLORS.darkGreen,
+  forestDark: RESTAURANT_COLORS.darkGreen,
   mintSoft: RESTAURANT_COLORS.softBackground,
   mint: "#E7F8E9",
   accent: RESTAURANT_COLORS.primary,

@@ -18,6 +18,7 @@ import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
+import { restaurantCanonicalId, uniqueByCanonicalId } from "@/lib/restaurantHomeDedupe";
 import { fetchRestaurants, type Restaurant } from "@/lib/restaurantApi";
 import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
@@ -100,33 +101,32 @@ export default function RestaurantDiscoverScreen() {
     setError(null);
     try {
       const staffOps = staffBrowse.staffBrowse && !previewAsCustomer;
-      setRows(
-        await fetchRestaurants(
-          {
-            q: q.trim() || undefined,
-            cuisine: cuisine.trim() || undefined,
-            country: allCountries ? undefined : (country || undefined),
-            allCountries: allCountries || undefined,
-            businessType: businessType === "all" ? undefined : businessType,
-            openNow: openNow || undefined,
-            menuPreview: true,
-            // Super Admin ops: all statuses, no 40 km radius. Preview restores customer rules.
-            status: staffOps
-              ? (adminStatus !== "all" ? adminStatus : undefined)
-              : "published",
-            nearby: !staffOps && lat != null && lng != null,
-            radiusKm: !staffOps && lat != null && lng != null ? radiusKm : undefined,
-            lat: lat ?? undefined,
-            lng: lng ?? undefined,
-            sortBy: !staffOps && lat != null && lng != null ? "distance" : "rating",
-            adminView: staffOps || undefined,
-            includeAllStatuses: staffOps || undefined,
-            skipDistance: staffOps || undefined,
-            previewAsCustomer: previewAsCustomer || undefined,
-          },
-          { token },
-        ),
+      const list = await fetchRestaurants(
+        {
+          q: q.trim() || undefined,
+          cuisine: cuisine.trim() || undefined,
+          country: allCountries ? undefined : (country || undefined),
+          allCountries: allCountries || undefined,
+          businessType: businessType === "all" ? undefined : businessType,
+          openNow: openNow || undefined,
+          menuPreview: true,
+          // Super Admin ops: all statuses, no 40 km radius. Preview restores customer rules.
+          status: staffOps
+            ? (adminStatus !== "all" ? adminStatus : undefined)
+            : "published",
+          nearby: !staffOps && lat != null && lng != null,
+          radiusKm: !staffOps && lat != null && lng != null ? radiusKm : undefined,
+          lat: lat ?? undefined,
+          lng: lng ?? undefined,
+          sortBy: !staffOps && lat != null && lng != null ? "distance" : "rating",
+          adminView: staffOps || undefined,
+          includeAllStatuses: staffOps || undefined,
+          skipDistance: staffOps || undefined,
+          previewAsCustomer: previewAsCustomer || undefined,
+        },
+        { token },
       );
+      setRows(uniqueByCanonicalId(list, (r) => restaurantCanonicalId(r)));
     } catch (e: any) {
       const raw = String(e?.message || "");
       const code = String(e?.code || "");
@@ -427,7 +427,7 @@ export default function RestaurantDiscoverScreen() {
           </View>
         ) : (
           rows.map((r) => (
-            <Pressable testID="auto-discover-874faaa8" key={r.id} style={styles.card} onPress={() => router.push(`/restaurant/${r.id}` as any)}>
+            <Pressable testID="auto-discover-874faaa8" key={restaurantCanonicalId(r)} style={styles.card} onPress={() => router.push(`/restaurant/${r.id}` as any)}>
               <View style={styles.cardRow}>
                 <View style={styles.thumb}>
                   {(r.coverUrl || r.menuPreview?.[0]?.photos?.[0]) ? (

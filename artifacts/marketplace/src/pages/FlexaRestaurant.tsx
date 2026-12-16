@@ -17,7 +17,17 @@ import {
   buildRestaurantHeroSlides,
   RESTAURANT_HOME_CUISINES,
 } from "@/lib/restaurantHomepageCatalog";
-import { fetchRestaurants, type Restaurant } from "@/lib/restaurantApi";
+import {
+  dishCanonicalId,
+  restaurantCanonicalId,
+  uniqueByCanonicalId,
+} from "@/lib/restaurantHomeDedupe";
+import {
+  fetchRestaurantHomeFeed,
+  formatMoney,
+  type HomeFeedDish,
+  type Restaurant,
+} from "@/lib/restaurantApi";
 
 function HeroCarousel({ country }: { country?: string | null }) {
   const { t } = useTranslation();
@@ -57,10 +67,10 @@ function OnboardingCard() {
       </div>
       <ul className="mt-4 flex-1 space-y-2.5 text-[13px] font-semibold text-[#334155]">
         {[
-          "Create your restaurant page",
-          "Add your menu and dishes",
-          "Receive orders and customers",
-          "Grow your business online",
+          t("restaurant.listStep1", { defaultValue: "Create your restaurant page" }),
+          t("restaurant.listStep2", { defaultValue: "Add your menu and dishes" }),
+          t("restaurant.listStep3", { defaultValue: "Receive orders and customers" }),
+          t("restaurant.listStep4", { defaultValue: "Grow your business online" }),
         ].map((line) => (
           <li key={line} className="flex items-start gap-2">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#105D33]" />
@@ -80,14 +90,47 @@ function OnboardingCard() {
   );
 }
 
+function DishCard({ dish }: { dish: HomeFeedDish }) {
+  const photo = dish.photos?.[0];
+  return (
+    <Link
+      href={`/restaurant/${dish.restaurantId}`}
+      className="group overflow-hidden rounded-2xl border border-border bg-white shadow-sm"
+      data-testid={`restaurant-home-dish-${dish.id}`}
+    >
+      <div className="aspect-[4/3] overflow-hidden bg-[#F5F7F6]">
+        {photo ? (
+          <img
+            src={photo}
+            alt=""
+            className="h-full w-full object-cover transition group-hover:scale-[1.02]"
+            loading="lazy"
+          />
+        ) : null}
+      </div>
+      <div className="space-y-1 p-3">
+        <p className="line-clamp-2 text-sm font-extrabold text-[#111827]">{dish.name}</p>
+        <p className="text-sm font-black text-[#008A36]">
+          {formatMoney(Number(dish.price) || 0, dish.currency || "USD")}
+        </p>
+        {dish.restaurantName ? (
+          <p className="truncate text-xs font-semibold text-[#667085]">{dish.restaurantName}</p>
+        ) : null}
+      </div>
+    </Link>
+  );
+}
+
 function RestaurantHomeCatalog() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const shopping = useShoppingLocation();
   const [, setLocation] = useLocation();
   const [q, setQ] = useState("");
+  const [debouncedQ, setDebouncedQ] = useState("");
   const [country, setCountry] = useState(user?.country || shopping.country || "Haiti");
   const [rows, setRows] = useState<Restaurant[]>([]);
+  const [dailyMenu, setDailyMenu] = useState<HomeFeedDish[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<"auth" | "restricted" | "load" | "empty" | null>(null);
 
@@ -97,24 +140,34 @@ function RestaurantHomeCatalog() {
   }, [user?.country, shopping.country]);
 
   useEffect(() => {
+    const id = window.setTimeout(() => setDebouncedQ(q.trim()), 300);
+    return () => window.clearTimeout(id);
+  }, [q]);
+
+  useEffect(() => {
     let cancelled = false;
+    const ac = new AbortController();
     setLoading(true);
-    fetchRestaurants({
-      q: q.trim() || undefined,
+    setRows([]);
+    setDailyMenu([]);
+    fetchRestaurantHomeFeed({
+      q: debouncedQ || undefined,
       country: country || undefined,
-      menuPreview: true,
-      status: "published",
-      sortBy: "rating",
-      limit: 20,
+      restaurantLimit: 20,
+      dishLimit: 20,
     })
-      .then((list) => {
+      .then((feed) => {
         if (cancelled) return;
-        setRows(list);
-        setError(list.length === 0 ? "empty" : null);
+        const restaurants = uniqueByCanonicalId(feed.restaurants, (r) => restaurantCanonicalId(r));
+        const dishes = uniqueByCanonicalId(feed.dailyMenu, (d) => dishCanonicalId(d));
+        setRows(restaurants);
+        setDailyMenu(dishes);
+        setError(restaurants.length === 0 && dishes.length === 0 ? "empty" : null);
       })
       .catch((err: Error & { status?: number; code?: string }) => {
         if (cancelled) return;
         setRows([]);
+        setDailyMenu([]);
         const raw = String(err?.message || "");
         const code = String(err?.code || "");
         if (/401|unauthorized/i.test(raw) || err.status === 401) setError("auth");
@@ -130,16 +183,13 @@ function RestaurantHomeCatalog() {
       });
     return () => {
       cancelled = true;
+      ac.abort();
     };
-  }, [q, country]);
+  }, [debouncedQ, country]);
 
-  const featured = useMemo(() => rows.slice(0, 8), [rows]);
-  const openNow = useMemo(
-    () => rows.filter((r) => r.openNow || r.isOpenNow || r.availabilityStatus === "open").slice(0, 8),
-    [rows],
-  );
-  const newest = useMemo(
-    () => [...rows].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 8),
+  // Single nearby collection — never duplicate the same restaurant across sections.
+  const nearby = useMemo(
+    () => uniqueByCanonicalId(rows, (r) => restaurantCanonicalId(r)),
     [rows],
   );
 
@@ -210,19 +260,19 @@ function RestaurantHomeCatalog() {
               <LayoutGrid className="h-7 w-7 text-[#105D33]" />
             </span>
             <span className="text-[11px] font-semibold leading-tight text-[#334155] sm:text-[12px]">
-              More Cuisines
+              {t("restaurant.moreCuisines", { defaultValue: "More Cuisines" })}
             </span>
           </Link>
         </div>
       </section>
 
       <RestaurantSection
-        title="Featured Restaurants"
+        title={t("restaurant.nearYouRestaurants", { defaultValue: "Restaurants near you" })}
         href="/restaurant/discover"
         loading={loading}
         error={friendlyError}
         empty={error === "empty"}
-        restaurants={featured}
+        restaurants={nearby}
         country={country}
         onChangeLocation={() => {
           const next = window.prompt("Change location country", country || "Haiti");
@@ -233,20 +283,22 @@ function RestaurantHomeCatalog() {
         }}
       />
 
-      {!loading && openNow.length > 0 ? (
-        <RestaurantSection
-          title="Open Now"
-          href="/restaurant/discover?openNow=1"
-          restaurants={openNow}
-        />
-      ) : null}
-
-      {!loading && newest.length > 0 ? (
-        <RestaurantSection
-          title="New Restaurants"
-          href="/restaurant/discover?sort=new"
-          restaurants={newest}
-        />
+      {!loading && dailyMenu.length > 0 ? (
+        <section className="mb-8" data-testid="restaurant-section-menu-du-jour">
+          <div className="mb-3 flex items-end justify-between gap-3">
+            <h2 className="text-[18px] font-extrabold tracking-tight text-[#0F172A] sm:text-[20px]">
+              {t("restaurant.menuOfTheDay", { defaultValue: "Daily menu" })}
+            </h2>
+            <Link href="/restaurant/discover" className="text-[13px] font-bold text-[#105D33] hover:underline">
+              {t("restaurant.viewAll", { defaultValue: "View all" })} →
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
+            {dailyMenu.map((d) => (
+              <DishCard key={dishCanonicalId(d)} dish={d} />
+            ))}
+          </div>
+        </section>
       ) : null}
     </RestaurantShell>
   );
@@ -277,7 +329,7 @@ function RestaurantSection({
       <div className="mb-3 flex items-end justify-between gap-3">
         <h2 className="text-[18px] font-extrabold tracking-tight text-[#0F172A] sm:text-[20px]">{title}</h2>
         <Link href={href} className="text-[13px] font-bold text-[#105D33] hover:underline">
-          View All →
+          {t("restaurant.viewAll", { defaultValue: "View all" })} →
         </Link>
       </div>
       {error ? (
@@ -328,7 +380,7 @@ function RestaurantSection({
       ) : (
         <div className="fm-desktop-uniform-grid grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
           {restaurants.map((r) => (
-            <RestaurantCard key={r.id} restaurant={r} desktop />
+            <RestaurantCard key={restaurantCanonicalId(r)} restaurant={r} desktop />
           ))}
         </div>
       )}

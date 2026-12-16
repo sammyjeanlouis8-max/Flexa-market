@@ -1,5 +1,7 @@
 export type MenuPreviewItem = {
   id: number;
+  restaurantId?: number;
+  dishModelId?: number | null;
   name: string;
   description?: string;
   photos: string[];
@@ -11,6 +13,12 @@ export type MenuPreviewItem = {
   availability?: string;
   orderableNow?: boolean;
   acceptsReservations?: boolean;
+  restaurantName?: string;
+};
+
+export type HomeFeedDish = MenuPreviewItem & {
+  restaurantId: number;
+  restaurantName: string;
 };
 
 export type Restaurant = {
@@ -241,6 +249,42 @@ export async function fetchRestaurants(params?: {
   const res = await fetch(path, { headers: authHeaders() });
   const data = await parseJson<{ restaurants?: Restaurant[] }>(res, "Failed to load restaurants");
   return data.restaurants ?? [];
+}
+
+export async function fetchRestaurantHomeFeed(params?: {
+  q?: string;
+  country?: string;
+  cuisine?: string;
+  openNow?: boolean;
+  fulfillment?: "pickup" | "delivery";
+  nearby?: boolean;
+  radiusKm?: number;
+  lat?: number;
+  lng?: number;
+  restaurantLimit?: number;
+  dishLimit?: number;
+}): Promise<{ restaurants: Restaurant[]; dailyMenu: HomeFeedDish[] }> {
+  const qs = new URLSearchParams();
+  if (params?.q) qs.set("q", params.q);
+  if (params?.country) qs.set("country", params.country);
+  if (params?.cuisine) qs.set("cuisine", params.cuisine);
+  if (params?.openNow) qs.set("openNow", "1");
+  if (params?.fulfillment) qs.set("fulfillment", params.fulfillment);
+  if (params?.nearby) qs.set("nearby", "1");
+  if (params?.radiusKm != null) qs.set("radiusKm", String(params.radiusKm));
+  if (params?.lat != null) qs.set("lat", String(params.lat));
+  if (params?.lng != null) qs.set("lng", String(params.lng));
+  if (params?.restaurantLimit != null) qs.set("restaurantLimit", String(params.restaurantLimit));
+  if (params?.dishLimit != null) qs.set("dishLimit", String(params.dishLimit));
+  const res = await fetch(`/api/restaurants/home-feed?${qs.toString()}`, { headers: authHeaders() });
+  const data = await parseJson<{
+    restaurants?: Restaurant[];
+    dailyMenu?: HomeFeedDish[];
+  }>(res, "Failed to load restaurant home feed");
+  return {
+    restaurants: data.restaurants ?? [],
+    dailyMenu: data.dailyMenu ?? [],
+  };
 }
 
 export async function fetchOwnerStats(restaurantId: number): Promise<{

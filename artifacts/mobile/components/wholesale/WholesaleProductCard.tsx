@@ -19,7 +19,6 @@ import {
   wholesaleUnitLabel,
 } from "@/lib/wholesaleHomeLayout";
 import { WHOLESALE_COLORS, wholesaleTheme as T } from "@/lib/wholesaleTheme";
-import { ProductSocial } from "./ProductSocial";
 
 function reachableTierPrices(product: WholesaleProduct): number[] {
   const moq = Math.max(1, Number(product.minOrderQty) || 1);
@@ -189,6 +188,21 @@ export function WholesaleProductCard({
             <Feather name="play" size={11} color="#fff" />
           </View>
         ) : null}
+        {store && isOwn ? (
+          <Pressable
+            style={styles.storeEdit}
+            accessibilityRole="button"
+            accessibilityLabel={t("wholesale_editProduct") || "Edit"}
+            hitSlop={6}
+            onPress={(e) => {
+              e.stopPropagation();
+              goEdit();
+            }}
+            testID={`wholesale-store-edit-${product.id}`}
+          >
+            <Feather name="edit-2" size={16} color={WHOLESALE_COLORS.primary} />
+          </Pressable>
+        ) : null}
         <Pressable
           style={styles.favoriteButton}
           onPress={(e) => {
@@ -206,7 +220,7 @@ export function WholesaleProductCard({
       <View style={[styles.cardBody, store && styles.storeBody]}>
         <Text
           style={[styles.productTitle, { fontSize: titleSize, lineHeight: titleSize + 5 }]}
-          numberOfLines={store ? 3 : 2}
+          numberOfLines={2}
         >
           {product.title}
         </Text>
@@ -219,7 +233,7 @@ export function WholesaleProductCard({
         </Text>
         {hasMoq ? (
           <Text style={styles.minimumOrder} numberOfLines={2}>
-            {lang === "fr" ? "Minimum de commande :" : t("wholesale_socialMinOrder") || t("wholesale_minOrder") || "Min."}{" "}
+            {store ? "Min." : lang === "fr" ? "Minimum de commande :" : t("wholesale_socialMinOrder") || t("wholesale_minOrder") || "Min."}{" "}
             {product.minOrderQty} {moqUnit}
           </Text>
         ) : null}
@@ -229,60 +243,7 @@ export function WholesaleProductCard({
           </Text>
         ) : null}
 
-        {store ? (
-          <>
-            <ProductSocial
-              productId={product.id}
-              productTitle={product.title}
-              compact
-            />
-            <View style={styles.storeActions}>
-              <Pressable
-                style={styles.detailsBtn}
-                accessibilityLabel={t("wholesale_socialViewDetails") || "View details"}
-                onPress={(e) => {
-                  e?.stopPropagation?.();
-                  goDetails();
-                }}
-                testID={`wholesale-store-details-${product.id}`}
-              >
-                {width < 220 ? (
-                  <Feather name="arrow-right" size={19} color={WHOLESALE_COLORS.primary} />
-                ) : (
-                  <Text style={styles.detailsText}>
-                    {t("wholesale_socialViewDetails") || "View details"} →
-                  </Text>
-                )}
-              </Pressable>
-              {isOwn ? (
-                <Pressable
-                  style={styles.iconAction}
-                  onPress={(e) => {
-                    e?.stopPropagation?.();
-                    goEdit();
-                  }}
-                  testID={`wholesale-store-edit-${product.id}`}
-                  accessibilityLabel={t("wholesale_editProduct") || "Edit"}
-                >
-                  <Feather name="edit-2" size={18} color={WHOLESALE_COLORS.primary} />
-                </Pressable>
-              ) : (
-                <Pressable
-                  style={styles.iconAction}
-                  onPress={(e) => {
-                    e?.stopPropagation?.();
-                    void onContact();
-                  }}
-                  disabled={busy}
-                  testID={`wholesale-contact-${product.id}`}
-                  accessibilityLabel={t("wholesale_socialContact") || "Contact"}
-                >
-                  <Feather name="message-circle" size={18} color={WHOLESALE_COLORS.primary} />
-                </Pressable>
-              )}
-            </View>
-          </>
-        ) : home ? (
+        {store ? null : home ? (
           <>
             {supplier ? (
               <Pressable
@@ -411,9 +372,9 @@ const styles = StyleSheet.create({
   },
   storeBody: {
     paddingHorizontal: 9,
-    paddingTop: 12,
-    paddingBottom: 14,
-    gap: 6,
+    paddingTop: 5,
+    paddingBottom: 9,
+    gap: 3,
   },
   productTitle: {
     fontSize: WHOLESALE_UI.titleFontSize,
@@ -439,32 +400,13 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: WHOLESALE_COLORS.primary,
   },
-  storeActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginTop: 4,
-  },
-  detailsBtn: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: 12,
-    backgroundColor: WHOLESALE_COLORS.mint,
-    borderWidth: 1,
-    borderColor: WHOLESALE_COLORS.border,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 10,
-  },
-  detailsText: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: WHOLESALE_COLORS.primary,
-  },
-  iconAction: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
+  storeEdit: {
+    position: "absolute",
+    top: 8,
+    left: 8,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     borderWidth: 1,
     borderColor: WHOLESALE_COLORS.border,
     backgroundColor: WHOLESALE_COLORS.white,

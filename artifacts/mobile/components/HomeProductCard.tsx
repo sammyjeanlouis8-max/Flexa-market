@@ -1,7 +1,7 @@
 import { Image } from "expo-image";
 import { ResizeMode, Video } from "expo-av";
-import React, { useEffect, useRef } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useLanguage } from "@/context/LanguageContext";
 
@@ -11,7 +11,7 @@ export type HomeProductProps = {
   title: string;
   /** Seller-uploaded product video — muted loop while the tile is on screen. */
   videoUrl?: string | null;
-  /** True when this tile is sufficiently visible in the home FlatList. */
+  /** True when this tile is the single eligible autoplay target (≥60% visible). */
   videoActive?: boolean;
   /** Fixed tile width for the main home grid. Omit to fill a flex parent (promo row). */
   width?: number;
@@ -45,7 +45,22 @@ export function HomeProductCard({
   const uri = imageUrl?.trim() || undefined;
   const playableVideo = videoUrl?.trim() || undefined;
   const videoRef = useRef<Video>(null);
-  const shouldPlay = Boolean(playableVideo) && videoActive;
+  const [appActive, setAppActive] = useState(AppState.currentState === "active");
+  const [userUnmuted, setUserUnmuted] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const shouldPlay = Boolean(playableVideo) && videoActive && appActive;
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (next) => {
+      setAppActive(next === "active");
+    });
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    setUserUnmuted(false);
+    setIsPlaying(false);
+  }, [playableVideo]);
 
   useEffect(() => {
     const player = videoRef.current;
@@ -54,21 +69,22 @@ export function HomeProductCard({
     (async () => {
       try {
         if (shouldPlay) {
-          await player.setIsMutedAsync(true);
+          await player.setIsMutedAsync(!userUnmuted);
           await player.playAsync();
+          if (!cancelled) setIsPlaying(true);
         } else {
           await player.pauseAsync();
+          if (!cancelled) setIsPlaying(false);
         }
       } catch {
         /* autoplay / unload races — ignore */
       }
-      if (cancelled) return;
     })();
     return () => {
       cancelled = true;
       void player.pauseAsync().catch(() => {});
     };
-  }, [shouldPlay, playableVideo]);
+  }, [shouldPlay, playableVideo, userUnmuted]);
 
   return (
     <Pressable
@@ -100,15 +116,38 @@ export function HomeProductCard({
             source={{ uri: playableVideo }}
             style={styles.video}
             resizeMode={ResizeMode.COVER}
-            isMuted
+            isMuted={!userUnmuted}
             isLooping
             shouldPlay={shouldPlay}
             usePoster={Boolean(uri)}
             posterSource={uri ? { uri } : undefined}
             posterStyle={styles.image}
             pointerEvents="none"
+            onPlaybackStatusUpdate={(st) => {
+              if (!st.isLoaded) return;
+              setIsPlaying(!!st.isPlaying);
+            }}
             testID={testID ? `${testID}-video` : "home-product-video"}
           />
+        ) : null}
+        {playableVideo && isPlaying ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={userUnmuted ? "Mute video" : "Unmute video"}
+            hitSlop={8}
+            onPress={(e) => {
+              e?.stopPropagation?.();
+              setUserUnmuted((v) => !v);
+            }}
+            style={styles.muteBtn}
+            testID={testID ? `${testID}-mute` : "home-product-video-mute"}
+          >
+            <Feather
+              name={userUnmuted ? "volume-2" : "volume-x"}
+              size={12}
+              color="#FFFFFF"
+            />
+          </Pressable>
         ) : null}
         {sponsored ? (
           <View pointerEvents="none" style={styles.boostBadge}>
@@ -208,6 +247,18 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(15, 23, 42, 0.45)",
     alignItems: "center",
     justifyContent: "center",
+  },
+  muteBtn: {
+    position: "absolute",
+    right: 6,
+    bottom: 6,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: "rgba(15, 23, 42, 0.55)",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 2,
   },
 });
 

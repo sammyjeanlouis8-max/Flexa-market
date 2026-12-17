@@ -80,6 +80,24 @@ export default function CategoriesTab() {
   const listRef = useRef<FlatList<any>>(null);
   const scrollOffsetRef = useRef(restored?.scrollOffset ?? 0);
   const pendingRestoreScroll = useRef(restored?.scrollOffset ?? 0);
+  /** Single product video autoplay target (≥60% visible) for category / search grids. */
+  const [activeProductVideoId, setActiveProductVideoId] = useState<number | null>(null);
+  const onViewableProductsChanged = useRef(
+    ({ viewableItems }: { viewableItems: Array<{ item?: Listing; isViewable?: boolean }> }) => {
+      let next: number | null = null;
+      for (const row of viewableItems) {
+        if (!row?.isViewable || row.item?.id == null) continue;
+        if (!row.item.listingVideoUrl) continue;
+        next = Number(row.item.id);
+        break;
+      }
+      setActiveProductVideoId((prev) => (prev === next ? prev : next));
+    },
+  ).current;
+  const productViewabilityConfig = useRef({
+    itemVisiblePercentThreshold: 60,
+    minimumViewTime: 120,
+  }).current;
 
   const load = useCallback(async () => {
     abortRef.current?.abort();
@@ -328,7 +346,7 @@ export default function CategoriesTab() {
           {...CATALOG_LIST_VIRTUALIZATION}
           ref={listRef}
           data={showResults ? listings : []}
-          keyExtractor={(item) => String(item.id)}
+          keyExtractor={(item) => String(item?.id ?? "")}
           numColumns={categoryColumns}
           key={`categories-grid-${categoryColumns}`}
           columnWrapperStyle={[styles.row, { gap: gridMetrics.gap }]}
@@ -336,6 +354,8 @@ export default function CategoriesTab() {
           contentContainerStyle={styles.list}
           onScroll={onScroll}
           scrollEventThrottle={16}
+          viewabilityConfig={productViewabilityConfig}
+          onViewableItemsChanged={onViewableProductsChanged}
           refreshControl={
             <RefreshControl refreshing={loading} onRefresh={load} tintColor={FOREST} />
           }
@@ -346,7 +366,16 @@ export default function CategoriesTab() {
               </Text>
             ) : null
           }
-          renderItem={({ item }) => <ListingCard item={item} width={categoryCardWidth} />}
+          renderItem={({ item }) => {
+            if (!item) return null;
+            return (
+              <ListingCard
+                item={item}
+                width={categoryCardWidth}
+                videoActive={activeProductVideoId === item.id}
+              />
+            );
+          }}
           ListFooterComponent={<View style={{ height: 24 }} />}
         />
       )}

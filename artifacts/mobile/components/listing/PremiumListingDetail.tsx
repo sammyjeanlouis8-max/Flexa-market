@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Modal,
   Pressable,
   Share,
@@ -283,6 +284,11 @@ export default function PremiumListingDetail() {
   // Fullscreen media viewer (images + product video with poster).
   const [fullscreen, setFullscreen] = useState(false);
   const [galleryVideoPlaying, setGalleryVideoPlaying] = useState(false);
+  const [galleryVideoMuted, setGalleryVideoMuted] = useState(false);
+  const [galleryVideoLoading, setGalleryVideoLoading] = useState(false);
+  const [galleryVideoError, setGalleryVideoError] = useState(false);
+  const [galleryVideoPositionMs, setGalleryVideoPositionMs] = useState(0);
+  const [galleryVideoDurationMs, setGalleryVideoDurationMs] = useState(0);
   const galleryVideoRef = useRef<Video>(null);
   const fullscreenVideoRef = useRef<Video>(null);
   const galleryRef = useRef<ScrollView>(null);
@@ -327,26 +333,53 @@ export default function PremiumListingDetail() {
     const current = media[imageIndex];
     if (current?.type === "video") return;
     setGalleryVideoPlaying(false);
+    setGalleryVideoLoading(false);
     void galleryVideoRef.current?.pauseAsync().catch(() => {});
     void fullscreenVideoRef.current?.pauseAsync().catch(() => {});
   }, [imageIndex, media]);
 
+  // Stop playback when the screen blurs, the app backgrounds, or this page unmounts.
+  useEffect(() => {
+    const pauseAll = () => {
+      setGalleryVideoPlaying(false);
+      setGalleryVideoLoading(false);
+      void galleryVideoRef.current?.pauseAsync().catch(() => {});
+      void fullscreenVideoRef.current?.pauseAsync().catch(() => {});
+    };
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "active") return;
+      pauseAll();
+    });
+    return () => {
+      sub.remove();
+      pauseAll();
+    };
+  }, []);
+
   const playGalleryVideoWithSound = useCallback(async () => {
+    setGalleryVideoError(false);
+    setGalleryVideoLoading(true);
     try {
       await Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
     } catch {
       /* ignore */
     }
     const player = fullscreen ? fullscreenVideoRef.current : galleryVideoRef.current;
-    if (!player) return;
+    if (!player) {
+      setGalleryVideoLoading(false);
+      return;
+    }
     try {
-      await player.setIsMutedAsync(false);
+      await player.setIsMutedAsync(galleryVideoMuted);
       await player.playAsync();
       setGalleryVideoPlaying(true);
     } catch {
-      /* load races */
+      setGalleryVideoError(true);
+      setGalleryVideoPlaying(false);
+    } finally {
+      setGalleryVideoLoading(false);
     }
-  }, [fullscreen]);
+  }, [fullscreen, galleryVideoMuted]);
 
   const toggleGalleryVideoPlayback = useCallback(async () => {
     const player = fullscreen ? fullscreenVideoRef.current : galleryVideoRef.current;
@@ -366,6 +399,47 @@ export default function PremiumListingDetail() {
     }
     await playGalleryVideoWithSound();
   }, [fullscreen, playGalleryVideoWithSound]);
+
+  const toggleGalleryVideoMute = useCallback(async () => {
+    const next = !galleryVideoMuted;
+    setGalleryVideoMuted(next);
+    const player = fullscreen ? fullscreenVideoRef.current : galleryVideoRef.current;
+    try {
+      await player?.setIsMutedAsync(next);
+    } catch {
+      /* ignore */
+    }
+  }, [fullscreen, galleryVideoMuted]);
+
+  const formatVideoClock = (ms: number) => {
+    if (!Number.isFinite(ms) || ms < 0) return "0:00";
+    const totalSec = Math.floor(ms / 1000);
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return `${m}:${s.toString().padStart(2, "0")}`;
+  };
+
+  const onGalleryVideoStatus = useCallback((st: {
+    isLoaded: boolean;
+    isPlaying?: boolean;
+    isBuffering?: boolean;
+    positionMillis?: number;
+    durationMillis?: number;
+    error?: string;
+  }) => {
+    if (!st.isLoaded) {
+      if (st.error) {
+        setGalleryVideoError(true);
+        setGalleryVideoPlaying(false);
+        setGalleryVideoLoading(false);
+      }
+      return;
+    }
+    setGalleryVideoPlaying(!!st.isPlaying);
+    setGalleryVideoLoading(!!st.isBuffering && !st.isPlaying);
+    if (typeof st.positionMillis === "number") setGalleryVideoPositionMs(st.positionMillis);
+    if (typeof st.durationMillis === "number") setGalleryVideoDurationMs(st.durationMillis);
+  }, []);
 
   // Prefetch neighbors so next/prev in lightbox rarely flashes black.
   useEffect(() => {
@@ -1121,34 +1195,82 @@ export default function PremiumListingDetail() {
                             posterSource={item.poster ? { uri: item.poster } : undefined}
                             usePoster={Boolean(item.poster) && !galleryVideoPlaying}
                             useNativeControls={false}
-                            resizeMode={ResizeMode.COVER}
+                            resizeMode={ResizeMode.CONTAIN}
                             shouldPlay={galleryVideoPlaying}
-                            isMuted={false}
+                            isMuted={galleryVideoMuted}
                             isLooping
-                            onPlaybackStatusUpdate={(st) => {
-                              if (!st.isLoaded) return;
-                              setGalleryVideoPlaying(!!st.isPlaying);
+                            onLoadStart={() => {
+                              setGalleryVideoLoading(true);
+                              setGalleryVideoError(false);
                             }}
+                            onReadyForDisplay={() => setGalleryVideoLoading(false)}
+                            onError={() => {
+                              setGalleryVideoError(true);
+                              setGalleryVideoPlaying(false);
+                              setGalleryVideoLoading(false);
+                            }}
+                            onPlaybackStatusUpdate={onGalleryVideoStatus}
                           />
                         ) : null}
-                        {!galleryVideoPlaying ? (
+                        {galleryVideoLoading ? (
+                          <View style={styles.videoPlayOverlay} pointerEvents="none">
+                            <ActivityIndicator color="#FFFFFF" />
+                          </View>
+                        ) : null}
+                        {galleryVideoError ? (
+                          <Pressable
+                            style={styles.videoPlayOverlay}
+                            onPress={(e) => {
+                              e?.stopPropagation?.();
+                              void playGalleryVideoWithSound();
+                            }}
+                            accessibilityRole="button"
+                            accessibilityLabel="Retry video playback"
+                            testID="listing-gallery-video-retry"
+                          >
+                            <Feather name="refresh-cw" size={20} color="#FFFFFF" />
+                            <Text style={styles.videoRetryText}>Retry</Text>
+                          </Pressable>
+                        ) : !galleryVideoPlaying ? (
                           <View style={styles.videoPlayOverlay} pointerEvents="none">
                             <Feather name="play" size={20} color="#FFFFFF" />
                           </View>
                         ) : (
-                          <Pressable
-                            style={styles.videoExpandBtn}
-                            hitSlop={10}
-                            onPress={(e) => {
-                              e?.stopPropagation?.();
-                              setFullscreen(true);
-                            }}
-                            accessibilityRole="button"
-                            accessibilityLabel="Open fullscreen video"
-                            testID="listing-gallery-video-expand"
-                          >
-                            <Feather name="maximize-2" size={16} color="#FFFFFF" />
-                          </Pressable>
+                          <View style={styles.videoControlsRow} pointerEvents="box-none">
+                            <Pressable
+                              style={styles.videoCtrlBtn}
+                              hitSlop={10}
+                              onPress={(e) => {
+                                e?.stopPropagation?.();
+                                void toggleGalleryVideoMute();
+                              }}
+                              accessibilityRole="button"
+                              accessibilityLabel={galleryVideoMuted ? "Unmute video" : "Mute video"}
+                              testID="listing-gallery-video-mute"
+                            >
+                              <Feather
+                                name={galleryVideoMuted ? "volume-x" : "volume-2"}
+                                size={16}
+                                color="#FFFFFF"
+                              />
+                            </Pressable>
+                            <Text style={styles.videoClock} pointerEvents="none">
+                              {formatVideoClock(galleryVideoPositionMs)} / {formatVideoClock(galleryVideoDurationMs)}
+                            </Text>
+                            <Pressable
+                              style={styles.videoCtrlBtn}
+                              hitSlop={10}
+                              onPress={(e) => {
+                                e?.stopPropagation?.();
+                                setFullscreen(true);
+                              }}
+                              accessibilityRole="button"
+                              accessibilityLabel="Open fullscreen video"
+                              testID="listing-gallery-video-expand"
+                            >
+                              <Feather name="maximize-2" size={16} color="#FFFFFF" />
+                            </Pressable>
+                          </View>
                         )}
                       </View>
                     )}
@@ -1991,19 +2113,56 @@ export default function PremiumListingDetail() {
                   usePoster={Boolean(current.poster) && !galleryVideoPlaying}
                   useNativeControls={false}
                   shouldPlay={galleryVideoPlaying}
-                  isMuted={false}
+                  isMuted={galleryVideoMuted}
                   isLooping
                   resizeMode={ResizeMode.CONTAIN}
-                  onPlaybackStatusUpdate={(st) => {
-                    if (!st.isLoaded) return;
-                    setGalleryVideoPlaying(!!st.isPlaying);
+                  onLoadStart={() => {
+                    setGalleryVideoLoading(true);
+                    setGalleryVideoError(false);
                   }}
+                  onReadyForDisplay={() => setGalleryVideoLoading(false)}
+                  onError={() => {
+                    setGalleryVideoError(true);
+                    setGalleryVideoPlaying(false);
+                    setGalleryVideoLoading(false);
+                  }}
+                  onPlaybackStatusUpdate={onGalleryVideoStatus}
                 />
-                {!galleryVideoPlaying ? (
+                {galleryVideoLoading ? (
+                  <View pointerEvents="none" style={styles.fullscreenVideoHint}>
+                    <ActivityIndicator color="#FFFFFF" size="large" />
+                  </View>
+                ) : galleryVideoError ? (
+                  <View pointerEvents="none" style={styles.fullscreenVideoHint}>
+                    <Feather name="refresh-cw" size={28} color="#FFFFFF" />
+                  </View>
+                ) : !galleryVideoPlaying ? (
                   <View pointerEvents="none" style={styles.fullscreenVideoHint}>
                     <Feather name="play" size={28} color="#FFFFFF" />
                   </View>
-                ) : null}
+                ) : (
+                  <View style={styles.fullscreenVideoChrome} pointerEvents="box-none">
+                    <Pressable
+                      style={styles.videoCtrlBtn}
+                      onPress={(e) => {
+                        e?.stopPropagation?.();
+                        void toggleGalleryVideoMute();
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={galleryVideoMuted ? "Unmute video" : "Mute video"}
+                      testID="listing-fullscreen-video-mute"
+                    >
+                      <Feather
+                        name={galleryVideoMuted ? "volume-x" : "volume-2"}
+                        size={18}
+                        color="#FFFFFF"
+                      />
+                    </Pressable>
+                    <Text style={styles.videoClock}>
+                      {formatVideoClock(galleryVideoPositionMs)} / {formatVideoClock(galleryVideoDurationMs)}
+                    </Text>
+                  </View>
+                )}
               </Pressable>
             ) : (
               <View style={styles.fullscreenEmpty}>
@@ -2214,6 +2373,49 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(15,23,42,0.55)",
     alignItems: "center",
     justifyContent: "center",
+  },
+  videoControlsRow: {
+    position: "absolute",
+    left: 10,
+    right: 10,
+    bottom: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  videoCtrlBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "rgba(15,23,42,0.55)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  videoClock: {
+    color: "#FFFFFF",
+    fontSize: 11,
+    fontWeight: "600",
+    backgroundColor: "rgba(15,23,42,0.45)",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    overflow: "hidden",
+  },
+  videoRetryText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "700",
+    marginTop: 6,
+  },
+  fullscreenVideoChrome: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    bottom: 28,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
   mediaCounter: {
     position: "absolute",

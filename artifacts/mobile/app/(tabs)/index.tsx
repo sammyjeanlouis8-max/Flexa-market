@@ -206,32 +206,25 @@ export default function HomeTab() {
   const [paginationError, setPaginationError] = useState<string | null>(null);
   const requestVersion = useRef(0);
   const loadingMoreRef = useRef(false);
-  /** Listing ids currently ≥50% visible — drives muted in-grid product video. */
-  const [visibleProductIds, setVisibleProductIds] = useState<Set<number>>(() => new Set());
+  /**
+   * Single listing id eligible for muted in-grid product video.
+   * Only one product video plays at a time; requires ≥60% visibility.
+   */
+  const [activeProductVideoId, setActiveProductVideoId] = useState<number | null>(null);
   const onViewableProductsChanged = useRef(
     ({ viewableItems }: { viewableItems: Array<{ item?: Listing; isViewable?: boolean }> }) => {
-      const next = new Set<number>();
+      let next: number | null = null;
       for (const row of viewableItems) {
         if (!row?.isViewable || row.item?.id == null) continue;
-        next.add(Number(row.item.id));
+        if (!row.item.listingVideoUrl) continue;
+        next = Number(row.item.id);
+        break;
       }
-      setVisibleProductIds((prev) => {
-        if (prev.size === next.size) {
-          let same = true;
-          for (const id of next) {
-            if (!prev.has(id)) {
-              same = false;
-              break;
-            }
-          }
-          if (same) return prev;
-        }
-        return next;
-      });
+      setActiveProductVideoId((prev) => (prev === next ? prev : next));
     },
   ).current;
   const productViewabilityConfig = useRef({
-    itemVisiblePercentThreshold: 50,
+    itemVisiblePercentThreshold: 60,
     minimumViewTime: 120,
   }).current;
 
@@ -1162,7 +1155,7 @@ export default function HomeTab() {
               formattedPrice={formatPrice(item)}
               title={item.title}
               videoUrl={toPlayableVideoUrl(item.listingVideoUrl) || null}
-              videoActive={visibleProductIds.has(item.id)}
+              videoActive={activeProductVideoId === item.id}
               width={gridMetrics.cardWidth}
               sponsored={item.isBoosted === true}
               onMenuPress={

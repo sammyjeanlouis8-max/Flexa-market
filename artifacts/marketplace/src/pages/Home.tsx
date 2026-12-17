@@ -10,6 +10,7 @@ import { useAuth } from "@/contexts/auth";
 import { useShoppingLocation } from "@/contexts/shopping-location";
 import { HomeProductCard } from "@/components/HomeProductCard";
 import PromoVideoPoster from "@/components/PromoVideoPoster";
+import { resolveListingProductVideoUrl } from "@/lib/boostedDealVideo";
 import MarketHeroCarousel, { type MarketBanner } from "@/components/home/MarketHeroCarousel";
 import { getOfficialFallbackBanners, repairHeroImageUrl } from "@/lib/marketHeroBanners";
 import {
@@ -1371,6 +1372,7 @@ export default function Home() {
                       imageUrl={imageUrl}
                       formattedPrice={formatPriceHome(l)}
                       title={l.title}
+                      videoUrl={resolveListingProductVideoUrl(l)}
                       sponsored={isActivelyBoosted(l)}
                       priority={index < 6}
                       onOpen={() => setLocation(`/listings/${l.id}`)}
@@ -1412,6 +1414,7 @@ export default function Home() {
                       imageUrl={imageUrl}
                       formattedPrice={formatPriceHome(listing)}
                       title={listing.title}
+                      videoUrl={resolveListingProductVideoUrl(listing)}
                       sponsored={isActivelyBoosted(listing)}
                       onOpen={() => setLocation(`/listings/${listing.id}`)}
                       testId={`card-listing-${listing.id}`}
@@ -1481,6 +1484,7 @@ export default function Home() {
                             imageUrl={imageUrl}
                             formattedPrice={formatPriceHome(listing)}
                             title={listing.title}
+                            videoUrl={resolveListingProductVideoUrl(listing)}
                             sponsored={isActivelyBoosted(listing)}
                             priority={priority}
                             onOpen={() => setLocation(`/listings/${listing.id}`)}

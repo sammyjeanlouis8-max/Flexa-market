@@ -19,16 +19,18 @@ describe("home product video autoplay", () => {
     assert.match(src, /isMuted/);
     assert.match(src, /isLooping/);
     assert.match(src, /shouldPlay=\{shouldPlay\}/);
+    assert.match(src, /home-product-video-mute/);
   });
 
-  it("Home tab wires listingVideoUrl + viewability into the 3-col grid", () => {
+  it("Home tab wires listingVideoUrl + 60% viewability into a single active tile", () => {
     const home = read("app/(tabs)/index.tsx");
     const metrics = read("lib/getGridMetrics.ts");
     assert.match(metrics, /columns/);
     assert.match(home, /numColumns=\{gridMetrics\.columns\}/);
     assert.match(home, /listingVideoUrl/);
     assert.match(home, /toPlayableVideoUrl\(item\.listingVideoUrl\)/);
-    assert.match(home, /videoActive=\{visibleProductIds\.has\(item\.id\)\}/);
+    assert.match(home, /videoActive=\{activeProductVideoId === item\.id\}/);
+    assert.match(home, /itemVisiblePercentThreshold:\s*60/);
     assert.match(home, /onViewableItemsChanged=\{onViewableProductsChanged\}/);
     assert.match(home, /viewabilityConfig=\{productViewabilityConfig\}/);
   });
@@ -43,6 +45,15 @@ describe("home product video autoplay", () => {
       /boostVideoUrl\s*\|\|\s*.*listingVideoUrl/,
     );
   });
+
+  it("search/category ListingCard supports muted product video autoplay", () => {
+    const card = read("components/ListingCard.tsx");
+    const search = read("app/(tabs)/search.tsx");
+    assert.match(card, /toPlayableVideoUrl/);
+    assert.match(card, /videoActive/);
+    assert.match(search, /itemVisiblePercentThreshold:\s*60/);
+    assert.match(search, /videoActive=\{activeProductVideoId === item\.id\}/);
+  });
 });
 
 describe("listing detail product video playback", () => {
@@ -51,9 +62,11 @@ describe("listing detail product video playback", () => {
     assert.match(pdp, /toPlayableVideoUrl/);
     assert.match(pdp, /toVideoPosterUrl/);
     assert.match(pdp, /playsInSilentModeIOS:\s*true/);
-    assert.match(pdp, /setIsMutedAsync\(false\)/);
     assert.match(pdp, /playGalleryVideoWithSound|toggleGalleryVideoPlayback/);
     assert.match(pdp, /listing-gallery-video/);
+    assert.match(pdp, /listing-gallery-video-mute/);
+    assert.match(pdp, /listing-gallery-video-retry/);
+    assert.match(pdp, /ResizeMode\.CONTAIN/);
   });
 
   it("keeps photos first so buyers can swipe photos alongside video", () => {
@@ -61,5 +74,11 @@ describe("listing detail product video playback", () => {
     assert.match(pdp, /Images first|images first|Keep photos first/i);
     assert.match(pdp, /type: "video"/);
     assert.match(pdp, /type: "image"/);
+  });
+
+  it("pauses when backgrounded or navigating away", () => {
+    const pdp = read("components/listing/PremiumListingDetail.tsx");
+    assert.match(pdp, /AppState\.addEventListener/);
+    assert.match(pdp, /pauseAsync/);
   });
 });

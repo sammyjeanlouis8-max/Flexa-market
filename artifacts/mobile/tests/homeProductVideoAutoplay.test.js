@@ -66,6 +66,10 @@ describe("listing detail product video playback", () => {
     assert.match(pdp, /listing-gallery-video/);
     assert.match(pdp, /listing-gallery-video-mute/);
     assert.match(pdp, /listing-gallery-video-retry/);
+    assert.match(pdp, /listing-overlay-video-play/);
+    assert.match(pdp, /listing-gallery-video-play/);
+    assert.match(pdp, /userWantsVideoPlaybackRef/);
+    assert.match(pdp, /setIsMutedAsync\(false\)/);
     assert.match(pdp, /ResizeMode\.CONTAIN/);
   });
 

@@ -291,6 +291,8 @@ export default function PremiumListingDetail() {
   const [galleryVideoDurationMs, setGalleryVideoDurationMs] = useState(0);
   const galleryVideoRef = useRef<Video>(null);
   const fullscreenVideoRef = useRef<Video>(null);
+  /** User asked to play — keep shouldPlay true through buffering (status.isPlaying=false). */
+  const userWantsVideoPlaybackRef = useRef(false);
   const galleryRef = useRef<ScrollView>(null);
   const thumbRailRef = useRef<ScrollView>(null);
   /** Measured pager width — do not assume winW (safe-area / layout lag broke scrollTo). */
@@ -332,6 +334,7 @@ export default function PremiumListingDetail() {
   useEffect(() => {
     const current = media[imageIndex];
     if (current?.type === "video") return;
+    userWantsVideoPlaybackRef.current = false;
     setGalleryVideoPlaying(false);
     setGalleryVideoLoading(false);
     void galleryVideoRef.current?.pauseAsync().catch(() => {});
@@ -341,6 +344,7 @@ export default function PremiumListingDetail() {
   // Stop playback when the screen blurs, the app backgrounds, or this page unmounts.
   useEffect(() => {
     const pauseAll = () => {
+      userWantsVideoPlaybackRef.current = false;
       setGalleryVideoPlaying(false);
       setGalleryVideoLoading(false);
       void galleryVideoRef.current?.pauseAsync().catch(() => {});
@@ -357,7 +361,12 @@ export default function PremiumListingDetail() {
   }, []);
 
   const playGalleryVideoWithSound = useCallback(async () => {
+    // Drive shouldPlay immediately so expo-av starts even if the ref is briefly null
+    // (common right after swiping onto the video page).
+    userWantsVideoPlaybackRef.current = true;
     setGalleryVideoError(false);
+    setGalleryVideoMuted(false);
+    setGalleryVideoPlaying(true);
     setGalleryVideoLoading(true);
     try {
       await Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
@@ -366,39 +375,79 @@ export default function PremiumListingDetail() {
     }
     const player = fullscreen ? fullscreenVideoRef.current : galleryVideoRef.current;
     if (!player) {
+      // shouldPlay={true} will start once Video mounts / ref attaches.
       setGalleryVideoLoading(false);
-      return;
-    }
-    try {
-      await player.setIsMutedAsync(galleryVideoMuted);
-      await player.playAsync();
-      setGalleryVideoPlaying(true);
-    } catch {
-      setGalleryVideoError(true);
-      setGalleryVideoPlaying(false);
-    } finally {
-      setGalleryVideoLoading(false);
-    }
-  }, [fullscreen, galleryVideoMuted]);
-
-  const toggleGalleryVideoPlayback = useCallback(async () => {
-    const player = fullscreen ? fullscreenVideoRef.current : galleryVideoRef.current;
-    if (!player) {
-      await playGalleryVideoWithSound();
       return;
     }
     try {
       const st = await player.getStatusAsync();
-      if (st.isLoaded && st.isPlaying) {
-        await player.pauseAsync();
-        setGalleryVideoPlaying(false);
-        return;
+      if (!st.isLoaded) {
+        const uri = media[imageIndex]?.type === "video" ? media[imageIndex].uri : null;
+        if (uri) {
+          await player.loadAsync({ uri }, { shouldPlay: true, isMuted: false }, false);
+        }
       }
+      await player.setIsMutedAsync(false);
+      await player.playAsync();
+      setGalleryVideoPlaying(true);
     } catch {
-      /* fall through to play */
+      if (userWantsVideoPlaybackRef.current) {
+        setGalleryVideoError(true);
+        setGalleryVideoPlaying(false);
+        userWantsVideoPlaybackRef.current = false;
+      }
+    } finally {
+      setGalleryVideoLoading(false);
+    }
+  }, [fullscreen, imageIndex, media]);
+
+  // If the user tapped Play before the Video ref existed, start once it mounts.
+  useEffect(() => {
+    if (!galleryVideoPlaying || !userWantsVideoPlaybackRef.current) return;
+    const current = media[imageIndex];
+    if (current?.type !== "video") return;
+    const player = fullscreen ? fullscreenVideoRef.current : galleryVideoRef.current;
+    if (!player) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        await Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
+        const st = await player.getStatusAsync();
+        if (cancelled) return;
+        if (st.isLoaded && st.isPlaying) return;
+        await player.setIsMutedAsync(false);
+        await player.playAsync();
+      } catch {
+        /* onError / status handler will surface retry */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [galleryVideoPlaying, fullscreen, imageIndex, media]);
+
+  const toggleGalleryVideoPlayback = useCallback(async () => {
+    const player = fullscreen ? fullscreenVideoRef.current : galleryVideoRef.current;
+    if (player) {
+      try {
+        const st = await player.getStatusAsync();
+        if (st.isLoaded && st.isPlaying) {
+          userWantsVideoPlaybackRef.current = false;
+          await player.pauseAsync();
+          setGalleryVideoPlaying(false);
+          return;
+        }
+      } catch {
+        /* fall through to play */
+      }
+    } else if (galleryVideoPlaying && userWantsVideoPlaybackRef.current) {
+      // Second tap while waiting for mount → cancel intent.
+      userWantsVideoPlaybackRef.current = false;
+      setGalleryVideoPlaying(false);
+      return;
     }
     await playGalleryVideoWithSound();
-  }, [fullscreen, playGalleryVideoWithSound]);
+  }, [fullscreen, galleryVideoPlaying, playGalleryVideoWithSound]);
 
   const toggleGalleryVideoMute = useCallback(async () => {
     const next = !galleryVideoMuted;
@@ -432,10 +481,16 @@ export default function PremiumListingDetail() {
         setGalleryVideoError(true);
         setGalleryVideoPlaying(false);
         setGalleryVideoLoading(false);
+        userWantsVideoPlaybackRef.current = false;
       }
       return;
     }
-    setGalleryVideoPlaying(!!st.isPlaying);
+    // Never clear playing while the user still wants playback (buffering flaps isPlaying).
+    if (st.isPlaying) {
+      setGalleryVideoPlaying(true);
+    } else if (!userWantsVideoPlaybackRef.current) {
+      setGalleryVideoPlaying(false);
+    }
     setGalleryVideoLoading(!!st.isBuffering && !st.isPlaying);
     if (typeof st.positionMillis === "number") setGalleryVideoPositionMs(st.positionMillis);
     if (typeof st.durationMillis === "number") setGalleryVideoDurationMs(st.durationMillis);
@@ -1232,9 +1287,18 @@ export default function PremiumListingDetail() {
                             <Text style={styles.videoRetryText}>Retry</Text>
                           </Pressable>
                         ) : !galleryVideoPlaying ? (
-                          <View style={styles.videoPlayOverlay} pointerEvents="none">
+                          <Pressable
+                            style={styles.videoPlayOverlay}
+                            onPress={(e) => {
+                              e?.stopPropagation?.();
+                              void playGalleryVideoWithSound();
+                            }}
+                            accessibilityRole="button"
+                            accessibilityLabel="Play product video with sound"
+                            testID="listing-gallery-video-play"
+                          >
                             <Feather name="play" size={20} color="#FFFFFF" />
-                          </View>
+                          </Pressable>
                         ) : (
                           <View style={styles.videoControlsRow} pointerEvents="box-none">
                             <Pressable
@@ -1290,6 +1354,19 @@ export default function PremiumListingDetail() {
                 <Text style={styles.mediaCounter} pointerEvents="none">
                   {imageIndex + 1}/{media.length}
                 </Text>
+              ) : null}
+
+              {/* Dedicated play hit-target above nested ScrollViews — parent Pressable taps are flaky. */}
+              {media[imageIndex]?.type === "video" && !galleryVideoPlaying && !galleryVideoLoading ? (
+                <Pressable
+                  style={styles.videoOverlayPlayBtn}
+                  onPress={() => void playGalleryVideoWithSound()}
+                  accessibilityRole="button"
+                  accessibilityLabel="Play product video with sound"
+                  testID="listing-overlay-video-play"
+                >
+                  <Feather name="play" size={28} color="#FFFFFF" />
+                </Pressable>
               ) : null}
 
               {media.length > 1 ? (
@@ -2356,12 +2433,26 @@ const styles = StyleSheet.create({
     position: "absolute",
     alignSelf: "center",
     top: "44%",
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "rgba(15,23,42,0.45)",
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: "rgba(15,23,42,0.55)",
     alignItems: "center",
     justifyContent: "center",
+    zIndex: 5,
+  },
+  videoOverlayPlayBtn: {
+    position: "absolute",
+    alignSelf: "center",
+    top: "42%",
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "rgba(15,23,42,0.55)",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 30,
+    elevation: 30,
   },
   videoExpandBtn: {
     position: "absolute",

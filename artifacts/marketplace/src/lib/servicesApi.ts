@@ -1191,6 +1191,18 @@ export async function fetchServicesAdminReports(status?: string): Promise<unknow
   return data.reports ?? [];
 }
 
+export async function decideServicesReport(
+  id: number,
+  body: { decision: "resolved" | "dismissed" | "reviewing" | "open" | string },
+): Promise<unknown> {
+  const res = await fetch(`/api/services/admin/reports/${id}/decide`, {
+    method: "PATCH",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  return parseJson(res, "Could not update report status");
+}
+
 export async function fetchServicesAdminAudit(businessId?: number): Promise<unknown[]> {
   const qs = businessId != null ? `?businessId=${businessId}` : "";
   const res = await fetch(`/api/services/admin/audit${qs}`, { headers: authHeaders() });

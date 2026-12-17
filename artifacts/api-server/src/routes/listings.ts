@@ -88,6 +88,7 @@ import {
 import {
   canonicalizeMarketplaceCountry,
   listingCountryMatchesViewer,
+  marketplaceCountrySqlCondition,
 } from "../lib/marketplaceCountryEligibility";
 
 const CITIES_BY_COUNTRY: Record<string, string[]> = {
@@ -172,31 +173,68 @@ function toStreamingVideoUrl(url: string): string {
 function getAdminScopeCountriesList(user: any): string[] {
   if (!user || user.isSuperAdmin || hasGlobalCountryAdminScope(user)) return [];
   const parsedCountries = parseAdminCountries(user);
-  if (parsedCountries.length > 0) return parsedCountries;
-  if (user.adminScopeCountry) return [user.adminScopeCountry];
+  if (parsedCountries.length > 0) {
+    return parsedCountries.map((c) => canonicalizeMarketplaceCountry(c) ?? c);
+  }
+  if (user.adminScopeCountry) {
+    return [canonicalizeMarketplaceCountry(user.adminScopeCountry) ?? user.adminScopeCountry];
+  }
   return [];
+}
+
+/** Resolve storefront browsing country (explicit manual pick beats registration country). */
+function resolveStorefrontQueryCountry(
+  req: any,
+  rawQueryCountry: unknown,
+): string | null {
+  const requested = canonicalizeMarketplaceCountry(
+    typeof rawQueryCountry === "string" ? rawQueryCountry : "",
+  );
+  if (requested) return requested;
+  if (req.userId) {
+    return canonicalizeMarketplaceCountry(req.user?.country);
+  }
+  return null;
+}
+
+function buildSameCountryGeoUser(user: any, targetCountry: string | null | undefined): GeoUser | null {
+  if (!user) return null;
+  if (targetCountry && !listingCountryMatchesViewer(user.country, targetCountry)) {
+    return null;
+  }
+  return {
+    country: user.country ?? null,
+    state: user.state ?? null,
+    neighborhood: user.neighborhood ?? null,
+    location: user.location ?? null,
+    latitude: user.latitude ?? null,
+    longitude: user.longitude ?? null,
+  };
 }
 
 /** Appends country-scope conditions without allowing scoped admins to widen access. */
 function enforceAdminCountryScope(conditions: any[], user: any, country?: string): void {
   const isSuperAdmin = user?.isSuperAdmin;
+  const canonicalCountry = canonicalizeMarketplaceCountry(country);
   // Super admin and global-country admin may select any one country or omit it
   // to see every country. Global-country access does not grant Super Admin.
   if (isSuperAdmin || hasGlobalCountryAdminScope(user)) {
-    if (country) conditions.push(eq(listingsTable.country!, country));
+    if (canonicalCountry) conditions.push(marketplaceCountrySqlCondition(listingsTable.country, canonicalCountry) as any);
     return;
   }
 
   const list = getAdminScopeCountriesList(user);
-  if (country) {
+  if (canonicalCountry) {
     // The UI only offers assigned countries, but the API must enforce the
     // same boundary in case a caller tampers with the query parameter.
-    conditions.push(list.includes(country)
-      ? eq(listingsTable.country!, country)
+    conditions.push(list.some((c) => listingCountryMatchesViewer(c, canonicalCountry))
+      ? marketplaceCountrySqlCondition(listingsTable.country, canonicalCountry) as any
       : sql`false`);
   } else {
-    if (list.length === 1) conditions.push(eq(listingsTable.country!, list[0]));
-    else if (list.length > 1) conditions.push(inArray(listingsTable.country!, list) as any);
+    if (list.length === 1) conditions.push(marketplaceCountrySqlCondition(listingsTable.country, list[0]) as any);
+    else if (list.length > 1) {
+      conditions.push(or(...list.map((c) => marketplaceCountrySqlCondition(listingsTable.country, c))) as any);
+    }
     else conditions.push(sql`false`);
   }
 
@@ -415,33 +453,19 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
   }
 
   const isAdmin = hasRole(req.user, "admin");
-  const profileCountry = canonicalizeMarketplaceCountry(req.user?.country);
-  if (req.userId && profileCountry && !isAdmin) {
+  const effectiveCountry = resolveStorefrontQueryCountry(req, countryRaw);
+  if (isAdmin) {
+    enforceAdminCountryScope(baseConditions, req.user, country || undefined);
+  } else if (effectiveCountry) {
     // STRICT country gate FIRST — paid boosts, audience ALL, 72h exposure, and
     // trending scores never admit a listing from another marketplace country.
-    baseConditions.push(eq(listingsTable.country!, profileCountry));
-  } else if (isAdmin) {
-    enforceAdminCountryScope(baseConditions, req.user, country || undefined);
-  } else if (!req.userId && country) {
-    baseConditions.push(eq(listingsTable.country!, country));
-  } else if (!req.userId && !country) {
-    // Guests must declare a marketplace country — fail closed (no global dump).
-    baseConditions.push(sql`false` as any);
-  } else if (req.userId && !profileCountry && !isAdmin) {
-    // Authenticated shoppers without a selected country see nothing until they pick one.
+    baseConditions.push(marketplaceCountrySqlCondition(listingsTable.country, effectiveCountry) as any);
+  } else {
+    // Viewers without a selected marketplace country fail closed (no global dump).
     baseConditions.push(sql`false` as any);
   }
 
-  const geoUser: GeoUser | null = req.user
-    ? {
-        country: req.user.country ?? null,
-        state: (req.user as any).state ?? null,
-        neighborhood: (req.user as any).neighborhood ?? null,
-        location: req.user.location ?? null,
-        latitude: (req.user as any).latitude ?? null,
-        longitude: (req.user as any).longitude ?? null,
-      }
-    : null;
+  const geoUser: GeoUser | null = buildSameCountryGeoUser(req.user, effectiveCountry);
 
   const proximitySql = geoUser ? buildProximitySql(geoUser) : sql<number>`(0)::int`;
   const distanceSql = geoUser ? buildDistanceSql(geoUser) : sql<number | null>`NULL::real`;
@@ -454,11 +478,6 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
   if (!promaxSnapshot && requestedHourKey) {
     res.status(410).json({ error: "PROMAX page token has expired. Restart pagination.", code: "PROMAX_SNAPSHOT_EXPIRED" });
     return;
-  }
-  // Country eligibility is already hard-gated above. Keep this redundant pin so
-  // a missing PROMAX snapshot can never widen customer country scope.
-  if (!promaxSnapshot && req.userId && req.user?.country && !isAdmin) {
-    baseConditions.push(eq(listingsTable.country!, req.user.country));
   }
   const paidBoostRows = await db.select({
     id: boostsTable.id,
@@ -489,18 +508,17 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
     }
   }
   const impressionsByBoost = new Map(impressionRows.map((row) => [row.boostId, row.impressionCount]));
-  const guestCountry =
-    !req.userId && typeof country === "string" && country.trim() ? country.trim() : null;
+  const activeBrowsingCountry = isAdmin ? (country || null) : effectiveCountry;
   const promaxViewer = req.user ? {
     // Admin visibility is controlled by enforceAdminCountryScope above, not
-    // by the admin's shopper profile country. For a selected admin country,
-    // use that country only for PROMAX ordering/audience evaluation.
-    country: isAdmin ? (country || null) : req.user.country,
-    location: isAdmin ? null : req.user.location,
+    // by the admin's shopper profile country. Non-admin storefront honors the
+    // resolved browsing country.
+    country: activeBrowsingCountry,
+    location: isAdmin || !geoUser ? null : req.user.location,
     gender: isAdmin ? null : (req.user as any).gender,
     dateOfBirth: isAdmin ? null : (req.user as any).dateOfBirth,
-  } : guestCountry
-    ? { country: guestCountry, location: null, gender: null, dateOfBirth: null }
+  } : activeBrowsingCountry
+    ? { country: activeBrowsingCountry, location: null, gender: null, dateOfBirth: null }
     : null;
   const requestedDemotions = new Set(
     typeof promaxDemotedIds === "string"
@@ -547,7 +565,7 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
       if (isAdmin) return true;
       // Country eligibility is absolute — paid boost / ALL audience cannot keep
       // a foreign listing in the customer feed after ranking.
-      if (promaxViewer?.country && row.listings.country !== promaxViewer.country) {
+      if (promaxViewer?.country && !listingCountryMatchesViewer(row.listings.country, promaxViewer.country)) {
         return false;
       }
       return true;
@@ -766,23 +784,20 @@ router.get("/listings/trending", optionalAuth, async (req, res): Promise<void> =
   const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.moderationStatus, "approved"), sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`, listingHasUsableImageSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
   excludeBlockedSellers(conditions, req.userId);
   const isAdmin = hasRole(req.user, "admin");
-  const guestCountry =
+  const requestedCountry =
     canonicalizeMarketplaceCountry(
       typeof req.query.country === "string" ? req.query.country : "",
     ) ?? "";
-  if (req.userId && req.user?.country && !isAdmin) {
-    conditions.push(eq(listingsTable.country!, canonicalizeMarketplaceCountry(req.user.country) ?? req.user.country));
-  } else if (isAdmin) {
-    enforceAdminCountryScope(conditions, req.user);
-  } else if (guestCountry) {
-    conditions.push(eq(listingsTable.country!, guestCountry));
+  const effectiveTrendCountry = resolveStorefrontQueryCountry(req, req.query.country);
+  if (isAdmin) {
+    enforceAdminCountryScope(conditions, req.user, requestedCountry || undefined);
+  } else if (effectiveTrendCountry) {
+    conditions.push(marketplaceCountrySqlCondition(listingsTable.country, effectiveTrendCountry) as any);
   } else {
     conditions.push(sql`false` as any);
   }
 
-  const geoUserT: GeoUser | null = req.user
-    ? { country: req.user.country ?? null, state: (req.user as any).state ?? null, neighborhood: (req.user as any).neighborhood ?? null, location: req.user.location ?? null, latitude: (req.user as any).latitude ?? null, longitude: (req.user as any).longitude ?? null }
-    : null;
+  const geoUserT: GeoUser | null = buildSameCountryGeoUser(req.user, effectiveTrendCountry);
   const proximityTrend = geoUserT ? buildProximitySql(geoUserT) : sql<number>`(0)::int`;
   const distanceTrend  = geoUserT ? buildDistanceSql(geoUserT)  : sql<number | null>`NULL::real`;
 
@@ -825,32 +840,21 @@ router.get("/listings/foryou", optionalAuth, async (req, res): Promise<void> => 
   const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.moderationStatus, "approved"), sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`, listingHasUsableImageSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
   excludeBlockedSellers(conditions, req.userId);
   const isAdmin = hasRole(req.user, "admin");
-  const userCountry = canonicalizeMarketplaceCountry(req.user?.country);
-  const guestCountry =
+  const requestedCountry =
     canonicalizeMarketplaceCountry(
       typeof req.query.country === "string" ? req.query.country : "",
     ) ?? "";
+  const effectiveForyouCountry = resolveStorefrontQueryCountry(req, req.query.country);
 
-  if (req.userId && userCountry && !isAdmin) {
-    conditions.push(eq(listingsTable.country!, userCountry));
-  } else if (isAdmin) {
-    enforceAdminCountryScope(conditions, req.user);
-  } else if (guestCountry) {
-    conditions.push(eq(listingsTable.country!, guestCountry));
+  if (isAdmin) {
+    enforceAdminCountryScope(conditions, req.user, requestedCountry || undefined);
+  } else if (effectiveForyouCountry) {
+    conditions.push(marketplaceCountrySqlCondition(listingsTable.country, effectiveForyouCountry) as any);
   } else {
     conditions.push(sql`false` as any);
   }
 
-  const geoUserF: GeoUser | null = req.user
-    ? {
-        country: req.user.country ?? null,
-        state: (req.user as any).state ?? null,
-        neighborhood: (req.user as any).neighborhood ?? null,
-        location: req.user.location ?? null,
-        latitude: (req.user as any).latitude ?? null,
-        longitude: (req.user as any).longitude ?? null,
-      }
-    : null;
+  const geoUserF: GeoUser | null = buildSameCountryGeoUser(req.user, effectiveForyouCountry);
 
   const proximitySql = geoUserF ? buildProximitySql(geoUserF) : sql<number>`(0)::int`;
   const distanceSql = geoUserF ? buildDistanceSql(geoUserF) : sql<number | null>`NULL::real`;
@@ -901,24 +905,20 @@ router.get("/listings/featured", optionalAuth, async (req, res): Promise<void> =
   const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.isBoosted, true), eq(listingsTable.moderationStatus, "approved"), listingHasUsableImageSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
   excludeBlockedSellers(conditions, req.userId);
   const isAdmin = hasRole(req.user, "admin");
-  const guestCountry =
+  const requestedCountry =
     canonicalizeMarketplaceCountry(
       typeof req.query.country === "string" ? req.query.country : "",
     ) ?? "";
-  const featuredProfileCountry = canonicalizeMarketplaceCountry(req.user?.country);
-  if (req.userId && featuredProfileCountry && !isAdmin) {
-    conditions.push(eq(listingsTable.country!, featuredProfileCountry));
-  } else if (isAdmin) {
-    enforceAdminCountryScope(conditions, req.user);
-  } else if (guestCountry) {
-    conditions.push(eq(listingsTable.country!, guestCountry));
+  const effectiveFeaturedCountry = resolveStorefrontQueryCountry(req, req.query.country);
+  if (isAdmin) {
+    enforceAdminCountryScope(conditions, req.user, requestedCountry || undefined);
+  } else if (effectiveFeaturedCountry) {
+    conditions.push(marketplaceCountrySqlCondition(listingsTable.country, effectiveFeaturedCountry) as any);
   } else {
     conditions.push(sql`false` as any);
   }
 
-  const geoUserFeat: GeoUser | null = req.user
-    ? { country: req.user.country ?? null, state: (req.user as any).state ?? null, neighborhood: (req.user as any).neighborhood ?? null, location: req.user.location ?? null, latitude: (req.user as any).latitude ?? null, longitude: (req.user as any).longitude ?? null }
-    : null;
+  const geoUserFeat: GeoUser | null = buildSameCountryGeoUser(req.user, effectiveFeaturedCountry);
   const proximityFeat = geoUserFeat ? buildProximitySql(geoUserFeat) : sql<number>`(0)::int`;
   const distanceFeat  = geoUserFeat ? buildDistanceSql(geoUserFeat)  : sql<number | null>`NULL::real`;
 
@@ -961,8 +961,15 @@ router.get("/listings/boosted-feed", optionalAuth, async (req, res): Promise<voi
     return;
   }
 
-  const userCountry = req.user.country ?? null;
-  const userState = (req.user as any).state ?? null;
+  const isBoostAdmin = hasRole(req.user, "admin");
+  const requestedBoostCountry = canonicalizeMarketplaceCountry(
+    typeof req.query.country === "string" ? req.query.country : "",
+  );
+  const userCountry = requestedBoostCountry ?? canonicalizeMarketplaceCountry(req.user.country) ?? null;
+  const userState =
+    userCountry && listingCountryMatchesViewer(req.user.country, userCountry)
+      ? ((req.user as any).state ?? null)
+      : null;
 
   const conditions: ReturnType<typeof eq>[] = [
     eq(listingsTable.isBoosted, true),
@@ -975,10 +982,12 @@ router.get("/listings/boosted-feed", optionalAuth, async (req, res): Promise<voi
   ];
   excludeBlockedSellers(conditions, req.userId);
 
-  if (userCountry) {
-    // STRICT: listing.country must match the viewer. Audience ALL only means
+  if (isBoostAdmin) {
+    enforceAdminCountryScope(conditions, req.user, requestedBoostCountry ?? undefined);
+  } else if (userCountry) {
+    // STRICT: listing.country must match the viewer's browsing market. Audience ALL only means
     // unrestricted cities within that same listing country — never cross-border.
-    conditions.push(eq(listingsTable.country!, userCountry) as any);
+    conditions.push(marketplaceCountrySqlCondition(listingsTable.country, userCountry) as any);
     conditions.push(
       sql`(
         ${listingsTable.boostAudienceCountry} IS NULL
@@ -1670,13 +1679,19 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
   try {
     res.set("Cache-Control", "private, no-store");
     const uid = req.userId!;
-    // Must canonicalize (HT → Haiti) — raw ISO codes match zero listing rows.
-    const market =
-      canonicalizeMarketplaceCountry(req.user?.country)
-      ?? canonicalizeMarketplaceCountry(
-        typeof req.query.country === "string" ? req.query.country : "",
-      )
-      ?? null;
+    // Explicit browsing country wins over registration country (HT → Haiti).
+    const requestedMarket = canonicalizeMarketplaceCountry(
+      typeof req.query.country === "string" ? req.query.country : "",
+    );
+    const profileMarket = canonicalizeMarketplaceCountry(req.user?.country);
+    const isAdminViewer = hasRole(req.user, "admin");
+    let market = requestedMarket ?? profileMarket ?? null;
+    if (isAdminViewer && market && req.user && !req.user.isSuperAdmin && !hasGlobalCountryAdminScope(req.user)) {
+      const allowedCountries = getAdminScopeCountriesList(req.user);
+      if (allowedCountries.length > 0 && !allowedCountries.some((c) => listingCountryMatchesViewer(c, market))) {
+        market = null;
+      }
+    }
     const limit = clampFeedLimit(req.query.limit, 20);
     const mode = parseFeedMode(req.query.mode);
     const sessionId = String(req.query.sessionId || `s-${uid}`).slice(0, 64);
@@ -1887,7 +1902,7 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
       eq(listingsTable.moderationStatus, "approved"),
       listingHasUsableImageSql(),
       or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0))!,
-      eq(listingsTable.country, market),
+      marketplaceCountrySqlCondition(listingsTable.country, market) as any,
       ne(listingsTable.sellerId, uid),
       sql`${listingsTable.lifecycleStatus} NOT IN ('deleted','suspended','archived','rejected','sold')`,
     ];
@@ -1907,16 +1922,7 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
       baseConditions.push(sql`${listingsTable.sellerId} NOT IN (${sql.join([...hiddenSellerIds].map((id) => sql`${id}`), sql`,`)})`);
     }
 
-    const geoUserP: GeoUser | null = req.user
-      ? {
-          country: req.user.country ?? null,
-          state: (req.user as any).state ?? null,
-          neighborhood: (req.user as any).neighborhood ?? null,
-          location: req.user.location ?? null,
-          latitude: (req.user as any).latitude ?? null,
-          longitude: (req.user as any).longitude ?? null,
-        }
-      : null;
+    const geoUserP: GeoUser | null = buildSameCountryGeoUser(req.user, market);
 
     const proximitySqlP = geoUserP ? buildProximitySql(geoUserP) : sql<number>`(0)::int`;
     const distanceSqlP = geoUserP ? buildDistanceSql(geoUserP) : sql<number | null>`NULL::real`;
@@ -2271,15 +2277,15 @@ router.get("/listings/:id", optionalAuth, async (req, res): Promise<void> => {
     return;
   }
 
-  // Country isolation: authenticated buyers locked to profile country; guests must
-  // select a marketplace country via query when browsing by direct ID.
-  // ISO codes (HT) and aliases canonicalize to listing labels (Haiti).
+  // Country isolation: explicit storefront browsing country (query ?country=) takes
+  // precedence when provided; otherwise fall back to profile country for signed-in shoppers.
+  // ISO codes (HT / DO / US) and aliases canonicalize to listing labels.
   if (!isAdminD && !isOwnerD && row.listings.country) {
     const profileCountry = canonicalizeMarketplaceCountry(req.user?.country);
-    const guestCountry = canonicalizeMarketplaceCountry(
+    const selectedCountry = canonicalizeMarketplaceCountry(
       typeof req.query.country === "string" ? req.query.country : "",
     );
-    const effectiveCountry = profileCountry || guestCountry;
+    const effectiveCountry = selectedCountry || profileCountry;
     if (!effectiveCountry) {
       res.status(400).json({
         error: req.userId

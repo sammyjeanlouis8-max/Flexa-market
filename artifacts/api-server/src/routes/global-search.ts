@@ -24,7 +24,10 @@ import {
 import { optionalAuth } from "../middlewares/auth";
 import { isPubliclyDiscoverable } from "../lib/productEligibility";
 import { logger } from "../lib/logger";
-import { resolveBuyerCountry } from "../lib/wholesaleCountry";
+import {
+  canonicalizeMarketplaceCountry,
+  marketplaceCountrySqlCondition,
+} from "../lib/marketplaceCountryEligibility";
 
 const router = Router();
 
@@ -103,7 +106,7 @@ async function searchMarket(q: string, country: string, limit: number): Promise<
   const conditions = [
     eq(listingsTable.status, "available"),
     or(ilike(listingsTable.title, pat), ilike(listingsTable.description, pat))!,
-    sql`lower(coalesce(${listingsTable.country}, '')) = lower(${country})`,
+    marketplaceCountrySqlCondition(listingsTable.country, country) as any,
   ];
 
   const rows = await db
@@ -458,19 +461,18 @@ async function handleGlobalSearch(req: Request, res: Response): Promise<void> {
   const modules = parseModules(body.modules ?? req.query.modules);
   const limit = Math.min(40, Math.max(5, Number(body.limit ?? req.query.limit ?? 20) || 20));
   const isAdmin = Boolean(req.user?.isSuperAdmin || req.user?.isAdmin);
-  const resolved = resolveBuyerCountry({
-    queryCountry: (body.country ?? req.query.country ?? null) as string | null,
-    profileCountry: req.user?.country ?? null,
-    admin: isAdmin,
-  });
+  const rawQueryCountry = (body.country ?? req.query.country ?? null) as string | null;
+  const requestedCountry = canonicalizeMarketplaceCountry(rawQueryCountry);
+  const profileCountry = canonicalizeMarketplaceCountry(req.user?.country ?? null);
+  const adminAll = isAdmin && !requestedCountry;
+  const resolvedCountry = requestedCountry ?? (isAdmin ? null : profileCountry);
 
   // Fail closed: non-admin callers without a trusted country cannot browse catalogs.
-  if (!isAdmin && !resolved.country) {
+  if (!isAdmin && !resolvedCountry) {
     res.status(400).json({
-      error: resolved.error
-        || (req.userId
-          ? "Your account country is required to search. Update your profile country."
-          : "Select a marketplace country before searching."),
+      error: req.userId
+        ? "Your account country is required to search. Update your profile country."
+        : "Select a marketplace country before searching.",
       code: "COUNTRY_REQUIRED",
       query: q,
       total: 0,
@@ -483,8 +485,8 @@ async function handleGlobalSearch(req: Request, res: Response): Promise<void> {
   // Super Admin without a filter may search across countries; pass a sentinel only when needed.
   // For admin all-countries mode we still require each module search to handle null carefully —
   // use empty string skip is unsafe; run per-module without country only for admins.
-  const country = resolved.country;
-  const adminAllCountries = Boolean(isAdmin && resolved.allCountries);
+  const country = resolvedCountry;
+  const adminAllCountries = Boolean(adminAll);
 
   const want = (m: GlobalSearchModule) => !modules || modules.includes(m);
   const results: Record<string, GlobalHit[]> = {};

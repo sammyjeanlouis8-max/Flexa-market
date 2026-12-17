@@ -43,7 +43,7 @@ export default function SettingsCountryRegion() {
 
   const activeCountry = staffBrowse
     ? adminSelectedCountry
-    : (user?.country ?? country);
+    : (country ?? user?.country);
 
   const allCountriesSelected = staffBrowse && adminSelectedCountry == null;
 
@@ -93,9 +93,8 @@ export default function SettingsCountryRegion() {
     if (next === activeCountry) return;
     setBusy(next);
     try {
-      if (!user) {
-        setGuestCountry(next);
-      } else {
+      setGuestCountry(next);
+      if (user && !user.country) {
         await apiFetch("/api/me/country", {
           method: "PATCH",
           body: JSON.stringify({ country: next }),

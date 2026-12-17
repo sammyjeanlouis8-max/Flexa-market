@@ -202,6 +202,7 @@ function normalizeVideo(raw: any): PromoVideo {
 export async function fetchVideosFeed(
   params: {
     country?: string;
+    allCountries?: boolean;
     page?: number;
     limit?: number;
     sort?: FeedSort | string;
@@ -223,7 +224,8 @@ export async function fetchVideosFeed(
     page: String(params.page ?? 1),
     limit: String(params.limit ?? 12),
   });
-  if (params.country) q.set("country", params.country);
+  if (params.allCountries) q.set("allCountries", "1");
+  else if (params.country) q.set("country", params.country);
   if (params.sort) q.set("sort", params.sort);
   if (params.q) q.set("q", params.q);
   if (params.seed != null) q.set("seed", String(params.seed));
@@ -251,6 +253,7 @@ export async function fetchVideosFeed(
 export async function fetchRandomBoostAd(
   params: {
     country?: string;
+    allCountries?: boolean;
     videoOnly?: boolean;
     lat?: number | null;
     lng?: number | null;
@@ -261,7 +264,8 @@ export async function fetchRandomBoostAd(
   opts: AuthOpts = {},
 ): Promise<RandomBoostAd | null> {
   const q = new URLSearchParams();
-  if (params.country) q.set("country", params.country);
+  if (params.allCountries) q.set("allCountries", "1");
+  else if (params.country) q.set("country", params.country);
   if (params.videoOnly) q.set("videoOnly", "1");
   if (params.gpsAllowed === true) q.set("gpsAllowed", "1");
   if (params.gpsAllowed === false) q.set("gpsAllowed", "0");

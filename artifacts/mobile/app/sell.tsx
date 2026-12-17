@@ -53,6 +53,7 @@ export default function SellScreen() {
   const { token, user, isLoading: authLoading } = useAuth();
   const { country } = useMarketplace();
   const [busy, setBusy] = useState(false);
+  const publishIdempotencyKeyRef = useRef<string | null>(null);
   const [ready, setReady] = useState(false);
   const [initial, setInitial] = useState<ListingEditorValues | null>(null);
   const valuesRef = useRef<ListingEditorValues | null>(null);
@@ -221,8 +222,12 @@ export default function SellScreen() {
     if (!token) return;
     setBusy(true);
     try {
-      const key = `sell-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const key =
+        publishIdempotencyKeyRef.current ||
+        `sell-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      publishIdempotencyKeyRef.current = key;
       const listing = await createListing(payload, { token, idempotencyKey: key });
+      publishIdempotencyKeyRef.current = null;
       await clearDraft();
       const mod = String((listing as { moderationStatus?: string | null })?.moderationStatus || "")
         .toLowerCase();

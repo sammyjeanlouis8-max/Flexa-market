@@ -1026,6 +1026,18 @@ export async function fetchBeautyAdminReports(status?: string): Promise<unknown[
   return data.reports ?? [];
 }
 
+export async function decideBeautyReport(
+  id: number,
+  body: { decision: "resolved" | "dismissed" | "reviewing" | "open" | string },
+): Promise<unknown> {
+  const res = await fetch(`/api/beauty/admin/reports/${id}/decide`, {
+    method: "PATCH",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  return parseJson(res, "Could not update report status");
+}
+
 export async function fetchBeautyAdminAudit(businessId?: number): Promise<unknown[]> {
   const qs = businessId != null ? `?businessId=${businessId}` : "";
   const res = await fetch(`/api/beauty/admin/audit${qs}`, { headers: authHeaders() });

@@ -318,7 +318,10 @@ router.post("/conversations", requireAuth, requireNotRestricted, async (req, res
     return;
   }
 
-  if (Number(req.userId) === Number(sellerId)) { res.status(400).json({ error: "Cannot chat with yourself" }); return; }
+  if (Number(req.userId) === Number(sellerId)) {
+    res.status(400).json({ error: "Cannot chat with yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
+    return;
+  }
 
   const [existing] = await db.select().from(conversationsTable)
     .where(sql`${conversationsTable.listingId} = ${listingId} AND ${conversationsTable.buyerId} = ${Number(req.userId)} AND ${conversationsTable.sellerId} = ${sellerId}`);
@@ -455,6 +458,10 @@ router.get("/conversations/:id/messages", requireAuth, async (req, res): Promise
   const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, id));
   if (!conv) { res.status(404).json({ error: "Not found" }); return; }
   if (conv.buyerId !== req.userId && conv.sellerId !== req.userId) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (Number(conv.buyerId) === Number(conv.sellerId)) {
+    res.status(400).json({ error: "Cannot send messages in a self-conversation", code: "SELF_INTERACTION_NOT_ALLOWED" });
+    return;
+  }
 
   const rows = await db.select().from(messagesTable)
     .leftJoin(usersTable, eq(messagesTable.senderId, usersTable.id))
@@ -498,6 +505,10 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
   const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, id));
   if (!conv) { res.status(404).json({ error: "Not found" }); return; }
   if (conv.buyerId !== req.userId && conv.sellerId !== req.userId) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (Number(conv.buyerId) === Number(conv.sellerId)) {
+    res.status(400).json({ error: "Cannot send messages in a self-conversation", code: "SELF_INTERACTION_NOT_ALLOWED" });
+    return;
+  }
 
   // Buyer cannot message on home-service threads without approved identity.
   // Sellers / providers are never blocked by this customer gate.
@@ -666,15 +677,19 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
     .set({ lastMessage: lastMessagePreview, lastMessageAt: new Date() })
     .where(eq(conversationsTable.id, id));
 
-  const recipientId = conv.buyerId === req.userId ? conv.sellerId : conv.buyerId;
-  await db.insert(notificationsTable).values({
-    userId: recipientId,
-    actorId: req.userId!,
-    type: "message",
-    listingId: conv.listingId ?? null,
-    // Conversation id so inbox / WebView can open the thread directly.
-    referenceId: id,
-  }).catch(() => {});
+  const recipientId = Number(conv.buyerId) === Number(req.userId) ? Number(conv.sellerId) : Number(conv.buyerId);
+  const canNotifyRecipient =
+    Number.isFinite(recipientId) && recipientId > 0 && recipientId !== Number(req.userId);
+  if (canNotifyRecipient) {
+    await db.insert(notificationsTable).values({
+      userId: recipientId,
+      actorId: req.userId!,
+      type: "message",
+      listingId: conv.listingId ?? null,
+      // Conversation id so inbox / WebView can open the thread directly.
+      referenceId: id,
+    }).catch(() => {});
+  }
 
   const [sender] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId!));
   const senderIsAdmin = !!(sender?.isAdmin || sender?.isSuperAdmin);
@@ -696,9 +711,9 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
   emitNewMessage(id, msgPayload);
   emitConvUpdate(id, { lastMessage: lastMessagePreview, lastMessageAt: msg.createdAt.toISOString() });
 
-  try {
+  if (canNotifyRecipient) try {
     // Localize the push notification to the recipient's preferred language
-    // (en / fr / ht — same set as PATCH /auth/language). Default: Kreyòl.
+    // (en / fr / ht / es). Default: English.
     const [recipient] = await db
       .select({ preferredLanguage: usersTable.preferredLanguage })
       .from(usersTable)
@@ -749,7 +764,11 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
       // the request path so message sending is never delayed by translation.
       void (async () => {
         let finalBody = pushBody;
-        const senderLang = sender?.preferredLanguage === "en" || sender?.preferredLanguage === "fr" ? sender.preferredLanguage : "ht";
+        const rawSenderPref = String(sender?.preferredLanguage || "ht").toLowerCase();
+        const senderLang =
+          rawSenderPref === "en" || rawSenderPref === "fr" || rawSenderPref === "es" || rawSenderPref === "ht"
+            ? rawSenderPref
+            : "ht";
         if (messageType === "text" && content?.trim() && senderLang !== lang) {
           try {
             const { translateForPush } = await import("../lib/pushTranslate");

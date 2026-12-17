@@ -70,12 +70,16 @@ function officialFallbacks(country: string, lang: string): BannerRow[] {
       id: "official-tech",
       imageUrl:
         "https://images.unsplash.com/photo-1498049794561-7780e7231661?auto=format&fit=crop&w=1600&h=900&q=80",
-      title: lang === "fr" ? "Tech & plus" : lang === "es" ? "Tech y más" : lang === "ht" ? "Teknoloji" : "Tech Deals",
-      subtitle: lang === "fr" ? "Électronique" : "& More",
+      title: lang === "fr" ? "Tech & plus" : lang === "es" ? "Ofertas Tech" : lang === "ht" ? "Teknoloji" : "Tech Deals",
+      subtitle: lang === "fr" ? "Électronique" : lang === "es" ? "y Más" : lang === "ht" ? "ak Plis" : "& More",
       description:
         lang === "fr"
           ? "Téléphones, ordinateurs et accessoires de vendeurs vérifiés."
-          : "Electronics, phones, laptops and accessories from trusted sellers.",
+          : lang === "es"
+            ? "Electrónica, teléfonos, laptops y accesorios de vendedores confiables."
+            : lang === "ht"
+              ? "Telefòn, òdinatè ak akseswa nan men vandè serye."
+              : "Electronics, phones, laptops and accessories from trusted sellers.",
       targetUrl: "/search?category=electronics",
       sortOrder: 1,
     },

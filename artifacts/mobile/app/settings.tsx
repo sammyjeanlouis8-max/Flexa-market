@@ -73,8 +73,10 @@ export default function SettingsScreen() {
   const [open, setOpen] = useState(false);
   const avatar = resolveMediaUrl((user as any)?.avatar || (user as any)?.photoUrl);
   const verified = user?.kycStatus === "approved";
-  // Guests + Moderator+ may switch browse market; shoppers stay on profile country.
-  const canSwitchMarket = !user || hasMinRole(user, "moderator");
+  // All users (guests, shoppers, admins, superadmins) may switch storefront browsing country.
+  // Account registration country remains unchanged on the user profile.
+  const canSwitchMarket = true;
+  const isStaff = hasMinRole(user, "moderator");
   const canAllCountries =
     canAdminSelectAllCountries(user) || isSuperAdminUser(user);
   const allCountriesOn = isAllCountries || isMarketplaceAllCountries(country);
@@ -137,7 +139,7 @@ export default function SettingsScreen() {
                 ) : null}
                 <Text style={styles.heroMeta}>
                   {verified ? "Verified" : "Unverified"} · {heroMarketLabel}
-                  {canSwitchMarket && user.country && !allCountriesOn && user.country !== country
+                  {user.country && !allCountriesOn && user.country !== country
                     ? ` (profile ${user.country})`
                     : ""}
                 </Text>
@@ -225,10 +227,10 @@ export default function SettingsScreen() {
 
         <Text style={styles.hint}>
           Wallet, MonCash, FM Card, recharge and transfers are not available in the native apps.
-          Guests browse the selected marketplace country; signed-in shoppers use their account country.
+          All users can switch the storefront browsing country independently of their account registration country.
           {canAllCountries
             ? " Super Admin can pick All Countries or any single market for ops preview."
-            : canSwitchMarket
+            : isStaff
               ? " Staff can preview another market without changing the profile country."
               : ""}
         </Text>

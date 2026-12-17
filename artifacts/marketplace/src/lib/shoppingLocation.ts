@@ -17,9 +17,53 @@ export type ShoppingLocation = {
   detectedAt?: string;
 };
 
+const COUNTRY_ALIASES: Record<string, string> = {
+  ht: "Haiti",
+  hti: "Haiti",
+  haiti: "Haiti",
+  ayiti: "Haiti",
+  "haïti": "Haiti",
+  do: "Dominican Republic",
+  dom: "Dominican Republic",
+  "dominican republic": "Dominican Republic",
+  "république dominicaine": "Dominican Republic",
+  "republique dominicaine": "Dominican Republic",
+  "república dominicana": "Dominican Republic",
+  "republica dominicana": "Dominican Republic",
+  us: "USA",
+  usa: "USA",
+  "united states": "USA",
+  "united states of america": "USA",
+  etazini: "USA",
+  "estados unidos": "USA",
+  ca: "Canada",
+  mx: "Mexico",
+  br: "Brazil",
+  cl: "Chile",
+  gb: "United Kingdom",
+  uk: "United Kingdom",
+  fr: "France",
+  de: "Germany",
+  es: "Spain",
+  it: "Italy",
+  jm: "Jamaica",
+  pr: "Puerto Rico",
+  tt: "Trinidad and Tobago",
+};
+
+export function normalizeShoppingCountry(country: string | null | undefined): string | null {
+  if (!country) return null;
+  const trimmed = country.trim();
+  if (!trimmed) return null;
+  const direct = SUPPORTED_COUNTRIES.find((c) => c.toLowerCase() === trimmed.toLowerCase());
+  if (direct) return direct;
+  const alias = COUNTRY_ALIASES[trimmed.toLowerCase()];
+  if (alias && SUPPORTED_COUNTRIES.includes(alias)) return alias;
+  return null;
+}
+
 export function isSupportedShoppingCountry(country: string | null | undefined): country is string {
-  if (!country) return false;
-  return SUPPORTED_COUNTRIES.includes(country);
+  return normalizeShoppingCountry(country) !== null;
 }
 
 export function readShoppingLocation(): ShoppingLocation | null {
@@ -27,9 +71,10 @@ export function readShoppingLocation(): ShoppingLocation | null {
     const raw = localStorage.getItem(SHOPPING_LOCATION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as ShoppingLocation;
-    if (!isSupportedShoppingCountry(parsed?.country)) return null;
+    const normalizedCountry = normalizeShoppingCountry(parsed?.country);
+    if (!normalizedCountry) return null;
     return {
-      country: parsed.country,
+      country: normalizedCountry,
       city: typeof parsed.city === "string" && parsed.city.trim() ? parsed.city.trim() : null,
       manual: !!parsed.manual,
       detectedAt: typeof parsed.detectedAt === "string" ? parsed.detectedAt : undefined,
@@ -40,12 +85,13 @@ export function readShoppingLocation(): ShoppingLocation | null {
 }
 
 export function writeShoppingLocation(loc: ShoppingLocation): void {
-  if (!isSupportedShoppingCountry(loc.country)) return;
+  const normalizedCountry = normalizeShoppingCountry(loc.country);
+  if (!normalizedCountry) return;
   try {
     localStorage.setItem(
       SHOPPING_LOCATION_KEY,
       JSON.stringify({
-        country: loc.country,
+        country: normalizedCountry,
         city: loc.city,
         manual: !!loc.manual,
         detectedAt: loc.detectedAt ?? new Date().toISOString(),
@@ -81,9 +127,10 @@ export function applyDetectedShoppingLocation(input: {
 }
 
 export function setManualShoppingCountry(country: string, city: string | null = null): ShoppingLocation | null {
-  if (!isSupportedShoppingCountry(country)) return null;
+  const normalized = normalizeShoppingCountry(country);
+  if (!normalized) return null;
   const next: ShoppingLocation = {
-    country,
+    country: normalized,
     city: city?.trim() || null,
     manual: true,
     detectedAt: new Date().toISOString(),

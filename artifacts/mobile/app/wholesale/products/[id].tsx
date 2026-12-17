@@ -30,11 +30,14 @@ import {
   clampWholesaleQty,
   fetchWholesaleProduct,
   formatMoney,
+  patchWholesaleProduct,
   priceForQty,
+  publishWholesaleProduct,
   removeFavorite,
   requestWholesaleQuote,
   startWholesaleChat,
   totalItemsForQty,
+  unpublishWholesaleProduct,
   type WholesaleProduct,
 } from "@/lib/wholesaleApi";
 import { pushRecentProduct } from "@/lib/wholesaleDraft";
@@ -60,6 +63,7 @@ export default function WholesaleProductScreen() {
   const [qty, setQty] = useState(1);
   const [chatting, setChatting] = useState(false);
   const [quoting, setQuoting] = useState(false);
+  const [managingOwner, setManagingOwner] = useState(false);
   const [showQuoteForm, setShowQuoteForm] = useState(false);
   const [deliveryLocation, setDeliveryLocation] = useState("");
   const [preferredDeliveryDate, setPreferredDeliveryDate] = useState("");
@@ -284,6 +288,49 @@ export default function WholesaleProductScreen() {
     }
   };
 
+  const onToggleVisibility = async () => {
+    if (!token || !product || !isOwner || managingOwner) return;
+    setManagingOwner(true);
+    try {
+      const updated = product.status === "active"
+        ? await unpublishWholesaleProduct(product.id, { token })
+        : await publishWholesaleProduct(product.id, { token });
+      setProduct(updated);
+    } catch (e: any) {
+      Alert.alert(tx("wholesale_editProduct", "Listing"), e?.message || "Could not update status");
+    } finally {
+      setManagingOwner(false);
+    }
+  };
+
+  const onDeleteListing = () => {
+    if (!token || !product || !isOwner || managingOwner) return;
+    Alert.alert(
+      tx("wholesale_deleteListing", "Delete listing"),
+      tx("wholesale_deleteConfirm", "Archive and remove this listing from public search?"),
+      [
+        { text: t("common_cancel") || "Cancel", style: "cancel" },
+        {
+          text: tx("wholesale_deleteListing", "Delete"),
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              setManagingOwner(true);
+              try {
+                await patchWholesaleProduct(product.id, { status: "archived" }, { token });
+                router.back();
+              } catch (e: any) {
+                Alert.alert(tx("wholesale_deleteListing", "Delete"), e?.message || "Could not delete listing");
+              } finally {
+                setManagingOwner(false);
+              }
+            })();
+          },
+        },
+      ],
+    );
+  };
+
   const photos = (product?.images || []).filter(Boolean);
   const videos = (product?.videos || []).filter(Boolean);
   const slides = [
@@ -332,14 +379,16 @@ export default function WholesaleProductScreen() {
         headerRight={
           product ? (
             <View style={styles.headerActions}>
-              <Pressable
-                style={styles.headerIcon}
-                onPress={() => void onToggleFavorite()}
-                testID="wholesale-favorite-toggle"
-                accessibilityLabel="Favorite"
-              >
-                <Feather name="heart" size={18} color={favorited ? C.likeActive : "#fff"} />
-              </Pressable>
+              {!isOwner ? (
+                <Pressable
+                  style={styles.headerIcon}
+                  onPress={() => void onToggleFavorite()}
+                  testID="wholesale-favorite-toggle"
+                  accessibilityLabel="Favorite"
+                >
+                  <Feather name="heart" size={18} color={favorited ? C.likeActive : "#fff"} />
+                </Pressable>
+              ) : null}
               <Pressable
                 style={styles.headerIcon}
                 onPress={() => void onShare()}
@@ -577,7 +626,7 @@ export default function WholesaleProductScreen() {
               <Text style={styles.total} testID="wholesale-quote-total">
                 {isOwner
                   ? `${tx("wholesale_previewQuote", "Preview quote")}: ${formatMoney(total, product.currency)}`
-                  : `Estimated quote: ${formatMoney(total, product.currency)}`}
+                  : `${tx("wholesale_estimatedQuote", "Estimated quote")}: ${formatMoney(total, product.currency)}`}
               </Text>
               <Text style={styles.hint}>
                 {isOwner
@@ -585,7 +634,10 @@ export default function WholesaleProductScreen() {
                       "wholesale_ownerPdpHint",
                       "This is your listing. Edit packaging, price, or stock — buyers request quotes in chat.",
                     )
-                  : "Chat with seller · No online checkout. Request a formal quotation or message the supplier. Native apps use Stripe card only after acceptance — no Wallet or FM Card."}
+                  : tx(
+                      "wholesale_buyerInfoNote",
+                      "Request a formal quotation or message the supplier directly in chat. Native apps use Stripe card only after acceptance — no Wallet or FM Card.",
+                    )}
               </Text>
 
               {product.tiers?.length ? (
@@ -618,7 +670,7 @@ export default function WholesaleProductScreen() {
               {product.description ? (
                 <>
                   <Text style={styles.descLabel}>
-                    {t("wholesale_description") || "Description"}
+                    {tx("wholesale_productDescription", "Product description")}
                   </Text>
                   <Text style={styles.desc}>{product.description}</Text>
                 </>
@@ -763,6 +815,30 @@ export default function WholesaleProductScreen() {
                     >
                       <Text style={styles.secondaryText}>
                         {t("wholesale_inventory") || "Inventory"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                  <View style={styles.secondaryRow}>
+                    <Pressable
+                      testID="wholesale-pdp-toggle-visibility"
+                      style={styles.secondaryBtn}
+                      disabled={managingOwner}
+                      onPress={() => void onToggleVisibility()}
+                    >
+                      <Text style={styles.secondaryText}>
+                        {product.status === "active"
+                          ? tx("wholesale_hideListing", "Hide listing")
+                          : tx("wholesale_republishListing", "Republish listing")}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      testID="wholesale-pdp-delete"
+                      style={styles.secondaryBtn}
+                      disabled={managingOwner}
+                      onPress={onDeleteListing}
+                    >
+                      <Text style={[styles.secondaryText, { color: "#B91C1C" }]}>
+                        {tx("wholesale_deleteListing", "Delete listing")}
                       </Text>
                     </Pressable>
                   </View>

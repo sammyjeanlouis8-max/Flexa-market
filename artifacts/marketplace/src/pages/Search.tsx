@@ -378,7 +378,7 @@ export default function SearchPage() {
   const { data: categories } = useGetCategories();
 
   const { country: shoppingCountry } = useShoppingLocation();
-  const userCountry = user?.country ?? shoppingCountry;
+  const userCountry = shoppingCountry ?? user?.country;
   const isAdmin = isAdminFromCtx;
   const isSuperAdmin = isSuperAdminFromCtx;
   const adminScopeCountriesListSearch = parseAdminScopeCountriesList(user);

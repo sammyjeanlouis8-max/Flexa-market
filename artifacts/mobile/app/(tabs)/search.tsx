@@ -49,7 +49,7 @@ export default function CategoriesTab() {
   const router = useRouter();
   const params = useLocalSearchParams<{ category?: string; q?: string; boosted?: string }>();
   const { token } = useAuth();
-  const { country } = useMarketplace();
+  const { country, isAllCountries } = useMarketplace();
   const { width: windowWidth } = useWindowDimensions();
   const gridMetrics = getGridMetrics(windowWidth);
   const categoryColumns = gridMetrics.columns;
@@ -91,7 +91,7 @@ export default function CategoriesTab() {
     try {
       if (q.length >= 2) {
         const global = await fetchGlobalSearch(
-          { q, country, limit: 40 },
+          { q, country: isAllCountries ? undefined : country, limit: 40 },
           { token, signal: controller.signal },
         );
         if (controller.signal.aborted) return;
@@ -115,7 +115,8 @@ export default function CategoriesTab() {
           fetchCategories({ token, signal: controller.signal }).catch(() => []),
           fetchListings(
             {
-              country,
+              country: isAllCountries ? undefined : country,
+              allCountries: isAllCountries,
               q: q || undefined,
               category: category || undefined,
               page: 1,
@@ -140,7 +141,7 @@ export default function CategoriesTab() {
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [boostedOnly, category, country, debouncedQuery, token, t]);
+  }, [boostedOnly, category, country, debouncedQuery, isAllCountries, token, t]);
 
   useEffect(() => {
     void load();
@@ -223,7 +224,7 @@ export default function CategoriesTab() {
         </View>
       </View>
 
-      <Text style={styles.sectionLabel}>Categories</Text>
+      <Text style={styles.sectionLabel}>{t("tabCategories") || t("market_categoriesTitle")}</Text>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}

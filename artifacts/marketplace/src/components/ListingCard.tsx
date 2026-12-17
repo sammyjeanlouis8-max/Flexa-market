@@ -346,21 +346,34 @@ export default function ListingCard({
             </div>
           )}
 
-          {/* VIP seller badge */}
-          {listing.sellerSubscriptionPlan === "vip" && !listing.isBoosted && (
-            <div className="absolute top-2 left-2 bg-gradient-to-r from-amber-500 to-yellow-400 text-white text-xs font-bold px-1.5 py-0.5 rounded-full flex items-center gap-0.5 shadow-md"
-              style={{ textShadow: "0 1px 3px rgba(0,0,0,0.4)" }}>
-              <Crown className="h-2.5 w-2.5" /> VIP
-            </div>
-          )}
+          {/* Top-left badge stack (VIP / Sponsored / Near You) — flex-wrap prevents overlap on compact cards */}
+          {(!priceOnly && ((listing.sellerSubscriptionPlan === "vip" && !listing.isBoosted) || listing.isBoosted || listing.nearYou)) && (
+            <div className="absolute top-2 left-2 right-11 flex flex-wrap items-center gap-1 pointer-events-none">
+              {listing.sellerSubscriptionPlan === "vip" && !listing.isBoosted && (
+                <div className="bg-gradient-to-r from-amber-500 to-yellow-400 text-white text-xs font-bold px-1.5 py-0.5 rounded-full flex items-center gap-0.5 shadow-md"
+                  style={{ textShadow: "0 1px 3px rgba(0,0,0,0.4)" }}>
+                  <Crown className="h-2.5 w-2.5" /> VIP
+                </div>
+              )}
 
-          {/* Boosted badge */}
-          {listing.isBoosted && (
-            <div className="absolute top-2 left-2 bg-amber-500 text-white text-xs font-bold px-1.5 py-0.5 rounded-full flex items-center gap-0.5"
-              style={{ textShadow: "0 1px 3px rgba(0,0,0,0.5)" }}
-              data-testid="listing-boost-badge"
-            >
-              <Zap className="h-2.5 w-2.5" /> {t("listing.sponsored", { defaultValue: "Sponsored" })}
+              {listing.isBoosted && (
+                <div className="bg-amber-500 text-white text-xs font-bold px-1.5 py-0.5 rounded-full flex items-center gap-0.5 shadow-md"
+                  style={{ textShadow: "0 1px 3px rgba(0,0,0,0.5)" }}
+                  data-testid="listing-boost-badge"
+                >
+                  <Zap className="h-2.5 w-2.5" /> {t("listing.sponsored", { defaultValue: "Sponsored" })}
+                </div>
+              )}
+
+              {listing.nearYou && (
+                <div className="bg-emerald-500 text-white text-xs font-bold px-2 py-0.5 rounded-full flex items-center gap-1 shadow-md"
+                  style={{ textShadow: "0 1px 3px rgba(0,0,0,0.5)" }}
+                  data-testid="listing-near-you-badge"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                  {t("home.nearYou", { defaultValue: "Near You" })}
+                </div>
+              )}
             </div>
           )}
 
@@ -368,18 +381,9 @@ export default function ListingCard({
           {!priceOnly && flag && (
             <div className={cn(
               "absolute top-2 bg-black/60 backdrop-blur-sm rounded-full px-1.5 py-0.5 text-sm leading-none",
-              showAddToCart ? "left-2" : "right-2",
+              showAddToCart ? "bottom-2 left-2 top-auto" : "right-2",
             )}>
               {flag}
-            </div>
-          )}
-
-          {/* Near You / distance badge */}
-          {!priceOnly && listing.nearYou && (
-            <div className="absolute top-2 left-1/2 -translate-x-1/2 bg-emerald-500 text-white text-xs font-bold px-2 py-0.5 rounded-full flex items-center gap-1 shadow-md animate-pulse"
-              style={{ textShadow: "0 1px 3px rgba(0,0,0,0.5)" }}>
-              <span className="h-1.5 w-1.5 rounded-full bg-white" />
-              {t("home.nearYou", { defaultValue: "Near You" })}
             </div>
           )}
 

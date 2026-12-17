@@ -9,7 +9,7 @@ import {
 const CURRENCY_MAP: Record<string, { symbol: string; code: string }> = {
   Haiti:                { symbol: "G ", code: "HTG" },
   USA:                  { symbol: "$",  code: "USD" },
-  "Dominican Republic": { symbol: "RD", code: "DOP" },
+  "Dominican Republic": { symbol: "RD$ ", code: "DOP" },
   Canada:               { symbol: "CA$", code: "CAD" },
   Mexico:               { symbol: "MX$", code: "MXN" },
   Brazil:               { symbol: "R$",  code: "BRL" },
@@ -29,7 +29,7 @@ const WHOLE_NUMBER_CURRENCIES = new Set(["HTG", "DOP", "CLP", "MXN"]);
 export function getCurrencySymbolByCode(code: "USD" | "HTG" | "DOP" | string): string {
   if (code === "USD") return "$";
   if (code === "HTG") return "G ";
-  if (code === "DOP") return "RD ";
+  if (code === "DOP") return "RD$ ";
   if (code === "CAD") return "CA$";
   if (code === "MXN") return "MX$";
   if (code === "BRL") return "R$";

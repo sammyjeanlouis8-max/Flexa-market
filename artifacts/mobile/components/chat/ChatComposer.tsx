@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useLanguage } from "@/context/LanguageContext";
 import { chatTheme as T } from "./chatTheme";
 
 type Props = {
@@ -46,12 +47,14 @@ export function ChatComposer({
   recording,
   voiceAllowed = true,
   bottomInset = 0,
-  placeholder = "Type a message",
+  placeholder,
   replyPreview,
   onCancelReply,
   galleryTestID = "chat-gallery",
   sendTestID = "chat-send",
 }: Props) {
+  const { t } = useLanguage();
+  const effectivePlaceholder = placeholder ?? (t("chat_typeMessage") || "Type a message");
   const [attachOpen, setAttachOpen] = useState(false);
   const hasText = draft.trim().length > 0;
   const showSend = hasText || !voiceAllowed;
@@ -88,7 +91,7 @@ export function ChatComposer({
             style={styles.input}
             value={draft}
             onChangeText={onChangeDraft}
-            placeholder={placeholder}
+            placeholder={effectivePlaceholder}
             placeholderTextColor="#94A3B8"
             multiline
             maxLength={4000}

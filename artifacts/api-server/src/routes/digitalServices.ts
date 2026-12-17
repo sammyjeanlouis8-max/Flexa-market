@@ -199,7 +199,8 @@ Reply in the requested language (en, fr, ht, es). Return JSON only:
 }
 Never invent credentials, guaranteed results, or pricing. Base suggestions on seller notes only.`;
 
-router.use(digitalLimiter);
+router.use("/services/digital", digitalLimiter);
+router.use("/services/hub", digitalLimiter);
 
 router.get("/services/hub", (_req, res) => {
   res.json({
@@ -1487,7 +1488,7 @@ router.post(
       return;
     }
     if (Number(req.userId) === sellerId) {
-      res.status(400).json({ error: "Cannot message yourself" });
+      res.status(400).json({ error: "Cannot message yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
       return;
     }
 

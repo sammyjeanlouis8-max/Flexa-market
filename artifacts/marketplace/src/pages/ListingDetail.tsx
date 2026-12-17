@@ -418,7 +418,7 @@ export default function ListingDetail() {
         const text = typeof data.returnPolicy === "string" ? data.returnPolicy.trim() : "";
         setReturnPolicyText(text || null);
         setReturnWindowDays(
-          typeof data.returnWindowDays === "number" && data.returnWindowDays > 0
+          typeof data.returnWindowDays === "number" && data.returnWindowDays >= 0
             ? data.returnWindowDays
             : null,
         );
@@ -449,13 +449,26 @@ export default function ListingDetail() {
   }, [buyNowOpen, listing, token, user?.country]);
 
   const contactOnly = isContactOnlyListing(listing);
+  const localizedReturnPolicy = useMemo(() => {
+    const countryName = (listing as any)?.country || "";
+    if (returnWindowDays === 0) {
+      return t("listing.noReturnsCountry", {
+        country: countryName,
+        defaultValue: countryName ? `No returns in ${countryName} — final sale` : "Final sale — no returns",
+      });
+    }
+    if (returnWindowDays != null && returnWindowDays > 0) {
+      return t("tr.returnDays", { count: returnWindowDays });
+    }
+    return returnPolicyText;
+  }, [returnWindowDays, returnPolicyText, listing, t]);
   const productLocation = listing
     ? [(listing as any).city || listing.location, (listing as any).country]
         .filter(Boolean)
         .join(", ") || null
     : null;
   const relatedCategory = listing?.categorySlug || listing?.category;
-  const relatedCountry = user?.country ?? shoppingCountry;
+  const relatedCountry = shoppingCountry ?? user?.country;
   const { data: relatedData } = useGetListings(
     {
       category: relatedCategory || undefined,
@@ -2486,11 +2499,9 @@ export default function ListingDetail() {
               </p>
             )}
 
-            {(returnPolicyText || returnWindowDays != null) && (
+            {(localizedReturnPolicy || returnWindowDays != null) && (
               <p className="text-[12px] text-muted-foreground leading-snug" data-testid="pdp-return-meta">
-                {returnPolicyText
-                  ? returnPolicyText
-                  : t("tr.returnDays", { count: returnWindowDays })}
+                {localizedReturnPolicy || t("tr.returnDays", { count: returnWindowDays })}
               </p>
             )}
 
@@ -2702,10 +2713,10 @@ export default function ListingDetail() {
                 {listing.sellerName}
               </button>
             </p>
-            {(returnPolicyText || returnWindowDays != null) && (
+            {(localizedReturnPolicy || returnWindowDays != null) && (
               <p className="flex items-start gap-1.5 text-foreground/80 leading-snug" data-testid="pdp-buybox-return">
                 <CheckCircle2 className="h-3.5 w-3.5 text-[hsl(152,65%,28%)] shrink-0 mt-0.5" />
-                <span>{returnPolicyText || t("tr.returnDays", { count: returnWindowDays })}</span>
+                <span>{localizedReturnPolicy || t("tr.returnDays", { count: returnWindowDays })}</span>
               </p>
             )}
             <p className="flex items-center gap-1.5 text-foreground/80">
@@ -2965,12 +2976,12 @@ export default function ListingDetail() {
               <div className="px-4 py-3">
                 <h2 className="text-[10px] font-black uppercase tracking-widest text-muted-foreground mb-2">{t("tr.deliveryReturns")}</h2>
                 <div className="rounded-xl border border-border bg-card divide-y divide-border overflow-hidden">
-                  {(returnPolicyText || returnWindowDays != null) && (
+                  {(localizedReturnPolicy || returnWindowDays != null) && (
                     <div className="flex items-start gap-2.5 px-3 py-2.5 bg-green-50/70" data-testid="pdp-returns-block">
                       <span className="text-base leading-none mt-0.5" aria-hidden>↩️</span>
                       <div className="min-w-0">
                         <p className="text-[13px] font-bold text-green-800 leading-tight">
-                          {returnPolicyText || t("tr.returnDays", { count: returnWindowDays })}
+                          {localizedReturnPolicy || t("tr.returnDays", { count: returnWindowDays })}
                         </p>
                         {returnWindowDays != null && returnPolicyText ? (
                           <p className="text-[11px] text-green-700/80 mt-0.5 leading-snug">

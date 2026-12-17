@@ -8,6 +8,7 @@ import ModulePublicationReviewCounters from "@/components/admin/ModulePublicatio
 import AdminModuleModelsPanel from "@/components/admin/AdminModuleModelsPanel";
 import {
   decideServicesBusiness,
+  decideServicesReport,
   fetchServicesAdminBusinesses,
   fetchServicesAdminCategories,
   fetchServicesAdminCountries,
@@ -81,6 +82,19 @@ export default function AdminServices() {
     setBusy(`${id}-${decision}`);
     try {
       await decideServicesBusiness(id, { decision, notes });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function decideReport(id: number, decision: string) {
+    if (!Number.isFinite(id) || id <= 0) return;
+    setBusy(`report-${id}-${decision}`);
+    try {
+      await decideServicesReport(id, { decision });
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error");
@@ -322,6 +336,19 @@ export default function AdminServices() {
                       <p className="mt-1 text-xs text-muted-foreground">
                         {String(r.details || r.body || r.notes || "").slice(0, 240) || "—"}
                       </p>
+                      <div className="mt-2 flex gap-1.5">
+                        {["resolved", "dismissed", "reviewing"].map((decision) => (
+                          <button
+                            key={decision}
+                            type="button"
+                            disabled={!!busy}
+                            onClick={() => void decideReport(Number(r.id), decision)}
+                            className="rounded-lg border border-[hsl(152,20%,88%)] px-2 py-1 text-[11px] font-semibold capitalize disabled:opacity-50"
+                          >
+                            {decision}
+                          </button>
+                        ))}
+                      </div>
                     </article>
                   );
                 })

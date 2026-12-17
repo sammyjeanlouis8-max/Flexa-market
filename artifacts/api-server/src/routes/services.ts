@@ -3,6 +3,7 @@
  * Prices are always recomputed from DB. Private residential addresses never go public.
  */
 import { Router } from "express";
+import { logAdminAction } from "../lib/auditLogger";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import {
   db,
@@ -2700,6 +2701,32 @@ router.delete("/services/my-businesses/:id/portfolio/:itemId", requireServicesAu
 
 /* ─── BOOKING ────────────────────────────────────────────────────────────── */
 
+async function isDigitalServicesPaymentBlockedForUa(input: {
+  businessId: number;
+  userAgent?: string;
+  serviceDomain?: string | null;
+  serviceLocation?: string | null;
+}): Promise<boolean> {
+  if (!isStoreNativeApp(input.userAgent)) return false;
+  if (String(input.serviceLocation || "").toLowerCase() === "remote") return true;
+  if (input.serviceDomain === "digital") return true;
+  const [biz] = input.serviceDomain === undefined
+    ? await db.select({ serviceDomain: servicesBusinessesTable.serviceDomain })
+        .from(servicesBusinessesTable)
+        .where(eq(servicesBusinessesTable.id, input.businessId))
+        .limit(1)
+    : [{ serviceDomain: input.serviceDomain }];
+  if (biz?.serviceDomain === "digital") return true;
+  const linkedCats = await db.select({ slug: servicesCategoriesTable.slug })
+    .from(servicesBusinessCategoriesTable)
+    .innerJoin(
+      servicesCategoriesTable,
+      eq(servicesCategoriesTable.id, servicesBusinessCategoriesTable.categoryId),
+    )
+    .where(eq(servicesBusinessCategoriesTable.businessId, input.businessId));
+  return linkedCats.some((c) => isDigitalServicesCategory(c.slug));
+}
+
 async function createBookingCore(input: {
   customerId: number;
   businessId: number;
@@ -2723,6 +2750,7 @@ async function createBookingCore(input: {
   manual?: boolean;
   customerVerifiedAt?: Date | null;
   professionalVerifiedAt?: Date | null;
+  storeNativeUserAgent?: string;
 }): Promise<{
   booking: typeof servicesBookingsTable.$inferSelect;
   payment: { clientSecret: string | null; paymentIntentId: string | null; mode: string };
@@ -2861,6 +2889,17 @@ async function createBookingCore(input: {
 
   if (input.paymentMode === "deposit" && depositMinor <= 0) {
     throw Object.assign(new Error("DEPOSIT_NOT_OFFERED"), { http: 400 });
+  }
+  if (
+    (input.paymentMode === "full" || input.paymentMode === "deposit") &&
+    (await isDigitalServicesPaymentBlockedForUa({
+      businessId: input.businessId,
+      userAgent: input.storeNativeUserAgent,
+      serviceDomain: biz.serviceDomain,
+      serviceLocation: loc,
+    }))
+  ) {
+    throw Object.assign(new Error(ANDROID_DIGITAL_PURCHASE_UNAVAILABLE), { http: 403 });
   }
 
   const booking = await db.transaction(async (tx) => {
@@ -3097,6 +3136,7 @@ router.post("/services/bookings", requireServicesAuthAccess, requireNotRestricte
       idempotencyKey: body.idempotencyKey ? String(body.idempotencyKey).slice(0, 80) : null,
       actorId: req.userId!,
       customerVerifiedAt,
+      storeNativeUserAgent: req.get("user-agent"),
     });
     const payload: Record<string, unknown> = {
       booking: shapeBooking(result.booking, { includePrivateAddress: true }),
@@ -3112,6 +3152,14 @@ router.post("/services/bookings", requireServicesAuthAccess, requireNotRestricte
     res.status(result.deduped ? 200 : 201).json(payload);
   } catch (err: any) {
     const code = String(err?.message || err);
+    if (code === ANDROID_DIGITAL_PURCHASE_UNAVAILABLE) {
+      res.status(403).json({
+        error: "Digital service payments are unavailable in this app.",
+        code: ANDROID_DIGITAL_PURCHASE_UNAVAILABLE,
+        paymentPolicy: "digital_goods_review_required",
+      });
+      return;
+    }
     const map: Record<string, [number, string]> = {
       BUSINESS_NOT_FOUND: [404, "Business not found"],
       BUSINESS_CLOSED: [409, "Business is not accepting bookings right now"],
@@ -3529,19 +3577,13 @@ router.post("/services/bookings/:id/pay", requireServicesAuthAccess, async (req,
     res.status(400).json({ error: "Nothing left to pay" }); return;
   }
 
-  const [payBiz] = await db.select().from(servicesBusinessesTable)
-    .where(eq(servicesBusinessesTable.id, appt.businessId)).limit(1);
-  const payDomain = payBiz?.serviceDomain === "digital" ? "digital" : "local";
-  // Also treat bookings tied only to digital categories as digital goods.
-  const linkedCats = await db.select({ slug: servicesCategoriesTable.slug })
-    .from(servicesBusinessCategoriesTable)
-    .innerJoin(
-      servicesCategoriesTable,
-      eq(servicesCategoriesTable.id, servicesBusinessCategoriesTable.categoryId),
-    )
-    .where(eq(servicesBusinessCategoriesTable.businessId, appt.businessId));
-  const linkedDigital = linkedCats.some((c) => isDigitalServicesCategory(c.slug));
-  if ((payDomain === "digital" || linkedDigital) && isStoreNativeApp(req.get("user-agent"))) {
+  if (
+    await isDigitalServicesPaymentBlockedForUa({
+      businessId: appt.businessId,
+      userAgent: req.get("user-agent"),
+      serviceLocation: appt.serviceLocation,
+    })
+  ) {
     res.status(403).json({
       error: "Digital service payments are unavailable in this app.",
       code: ANDROID_DIGITAL_PURCHASE_UNAVAILABLE,
@@ -3768,6 +3810,7 @@ router.post("/services/center/:businessId/bookings/manual", requireServicesAuthA
       idempotencyKey: body.idempotencyKey ? String(body.idempotencyKey).slice(0, 80) : null,
       actorId: req.userId!,
       manual: true,
+      storeNativeUserAgent: req.get("user-agent"),
     });
     res.status(201).json({
       booking: shapeBooking(result.booking, { includePrivateAddress: true }),
@@ -3775,6 +3818,14 @@ router.post("/services/center/:businessId/bookings/manual", requireServicesAuthA
     });
   } catch (err: any) {
     const code = String(err?.message || err);
+    if (code === ANDROID_DIGITAL_PURCHASE_UNAVAILABLE) {
+      res.status(403).json({
+        error: "Digital service payments are unavailable in this app.",
+        code: ANDROID_DIGITAL_PURCHASE_UNAVAILABLE,
+        paymentPolicy: "digital_goods_review_required",
+      });
+      return;
+    }
     const map: Record<string, [number, string]> = {
       BUSINESS_NOT_FOUND: [404, "Business not found"],
       SERVICE_NOT_FOUND: [404, "Service not found"],
@@ -4024,7 +4075,7 @@ router.post("/services/conversations", requireServicesAuthAccess, requireNotRest
     res.status(404).json({ error: "Business not found" }); return;
   }
   if (Number(req.userId) === Number(business.ownerId)) {
-    res.status(400).json({ error: "Cannot message your own business" }); return;
+    res.status(400).json({ error: "Cannot message your own business", code: "SELF_INTERACTION_NOT_ALLOWED" }); return;
   }
 
   const sellerId = business.ownerId;
@@ -4352,6 +4403,17 @@ router.post("/services/admin/businesses/:id/decide", requireAuth, requireSuperAd
     entityId: id,
     meta: { notes },
   });
+  await logAdminAction(req, {
+    actionType: `services_business_${decision}`,
+    actionCategory: "moderation",
+    description: `Services business #${id} (${updated.name}) -> ${decision}`,
+    targetType: "services_business",
+    targetId: id,
+    targetName: updated.name,
+    beforeState: { status: biz.status },
+    afterState: { status: updated.status },
+    riskLevel: decision === "suspend" ? "high" : "medium",
+  });
 
   await notify(biz.ownerId, {
     businessId: id,
@@ -4402,6 +4464,13 @@ router.put("/services/admin/categories", requireAuth, requireSuperAdmin, async (
       saved.push(row);
     }
   }
+  await logAdminAction(req, {
+    actionType: "services_categories_update",
+    actionCategory: "system",
+    description: `Updated ${saved.length} Flexa Services categories`,
+    targetType: "services_category",
+    riskLevel: "low",
+  });
   res.json({ categories: saved });
 });
 
@@ -4442,6 +4511,14 @@ router.put("/services/admin/countries", requireAuth, requireSuperAdmin, async (r
       saved.push(row);
     }
   }
+  await logAdminAction(req, {
+    actionType: "services_countries_update",
+    actionCategory: "system",
+    description: `Updated ${saved.length} Flexa Services country rules`,
+    targetType: "services_country",
+    metadata: { codes: saved.map((c) => c.countryCode) },
+    riskLevel: "medium",
+  });
   res.json({ countries: saved });
 });
 
@@ -4453,6 +4530,42 @@ router.get("/services/admin/reports", requireAuth, requireSuperAdmin, async (req
     .orderBy(desc(servicesReportsTable.createdAt))
     .limit(200);
   res.json({ reports: rows });
+});
+
+router.patch("/services/admin/reports/:id/decide", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const decision = String(req.body?.decision || req.body?.status || "").trim().toLowerCase();
+  if (!["resolved", "dismissed", "reviewing", "open"].includes(decision)) {
+    res.status(400).json({ error: "decision must be resolved|dismissed|reviewing|open" });
+    return;
+  }
+  const [updated] = await db.update(servicesReportsTable).set({
+    status: decision,
+    resolvedBy: ["resolved", "dismissed"].includes(decision) ? req.userId! : null,
+    resolvedAt: ["resolved", "dismissed"].includes(decision) ? new Date() : null,
+  }).where(eq(servicesReportsTable.id, id)).returning();
+  if (!updated) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  await writeAudit({
+    actorId: req.userId!,
+    businessId: updated.businessId ?? null,
+    action: "report_decided",
+    entityType: "report",
+    entityId: id,
+    meta: { decision },
+  });
+  await logAdminAction(req, {
+    actionType: "services_report_decided",
+    actionCategory: "report",
+    description: `Services report #${id} -> ${decision}`,
+    targetType: "services_report",
+    targetId: id,
+    afterState: { status: decision },
+    riskLevel: "low",
+  });
+  res.json({ report: updated });
 });
 
 router.get("/services/admin/audit", requireAuth, requireSuperAdmin, async (req, res) => {
@@ -5366,6 +5479,15 @@ router.post("/services/admin/identity/:id/decide", requireAuth, requireSuperAdmi
     action: decision === "approve" ? "identity_approved" : "identity_rejected",
     entityType: "identity_verification",
     entityId: id,
+  });
+  await logAdminAction(req, {
+    actionType: `services_identity_${decision}`,
+    actionCategory: "moderation",
+    description: `Services business #${row.businessId} identity #${id} -> ${status}`,
+    targetType: "services_business",
+    targetId: row.businessId,
+    afterState: { identityStatus: status },
+    riskLevel: decision === "approve" ? "high" : "medium",
   });
 
   // Never include document keys in admin decide response body dumps beyond id/status.

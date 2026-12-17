@@ -173,8 +173,10 @@ function useBoostAdTrigger(): {
   // Manual guest selection / admin preview / account country — never IP alone.
   const browsingCountry = isAdminViewer
     ? (effectiveCountry || videoFeedParams.country || null)
-    : (user?.country ?? shoppingCountry ?? null);
-  const browsingCity = isAdminViewer ? null : (user?.location ?? shoppingCity ?? null);
+    : (shoppingCountry ?? user?.country ?? null);
+  const browsingCity = isAdminViewer
+    ? null
+    : (shoppingCity ?? user?.location ?? null);
   const rotationScopeKey = getBoostViewerScopeKey(viewerUserId, browsingCountry);
   const deliveryScopeKey = isAdminViewer
     ? adminVideoFeedParamsKey(videoFeedParams)
@@ -1205,17 +1207,22 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
         </header>
       )}
 
-      {/* Push-notification one-time prompt */}
-      {!isPromoVideosSection && <PushNotificationsBanner isLoggedIn={!!user} />}
+      {/* Global status/prompt banners — offset past fixed desktop sidebar */}
+      {!isPromoVideosSection && (
+        <div className="md:pl-56">
+          {/* Push-notification one-time prompt */}
+          <PushNotificationsBanner isLoggedIn={!!user} />
 
-      {/* Legacy password upgrade prompt */}
-      {!isPromoVideosSection && <PasswordUpgradeBanner />}
+          {/* Legacy password upgrade prompt */}
+          <PasswordUpgradeBanner />
 
-      {/* Flex Card debt block — permanent until repaid (account stays usable) */}
-      {!isPromoVideosSection && <FlexCardDebtBanner />}
+          {/* Flex Card debt block — permanent until repaid (account stays usable) */}
+          <FlexCardDebtBanner />
 
-      {/* Slow / offline connection notice */}
-      {!isPromoVideosSection && <OfflineBar />}
+          {/* Slow / offline connection notice */}
+          <OfflineBar />
+        </div>
+      )}
 
       {/* ── Main content ── */}
       {/* pb-safe-nav = calc(56px + env(safe-area-inset-bottom)) so content

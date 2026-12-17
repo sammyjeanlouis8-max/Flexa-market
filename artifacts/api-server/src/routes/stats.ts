@@ -2,7 +2,13 @@ import { Router } from "express";
 import { db, listingsTable, usersTable, categoriesTable } from "@workspace/db";
 import { eq, desc, count, and, or, isNull, gt, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { optionalAuth } from "../middlewares/auth";
+import { optionalAuth, hasRole } from "../middlewares/auth";
+import { getAdminScopeCountries, hasGlobalCountryAdminScope } from "../lib/adminScope";
+import {
+  canonicalizeMarketplaceCountry,
+  listingCountryMatchesViewer,
+  marketplaceCountrySqlCondition,
+} from "../lib/marketplaceCountryEligibility";
 
 const router = Router();
 
@@ -45,26 +51,44 @@ function formatListing(
 }
 
 router.get("/stats/home", optionalAuth, async (req, res): Promise<void> => {
-  const isAdmin = req.user?.isAdmin || req.user?.isSuperAdmin;
+  const isAdmin = hasRole(req.user, "admin");
 
-  // Explicit query param takes precedence (admin use), otherwise fall back
-  // to the logged-in user's country so recentListings / featuredListings are
-  // always country-scoped and clickable from the home page.
-  const explicitCountry =
-    typeof req.query.country === "string" && req.query.country.trim()
-      ? req.query.country.trim()
-      : null;
+  // Explicit query param takes precedence (manual storefront pick / admin),
+  // otherwise fall back to logged-in non-admin user's registration country.
+  const explicitCountry = canonicalizeMarketplaceCountry(
+    typeof req.query.country === "string" ? req.query.country : "",
+  );
 
-  const country: string | null =
+  let country: string | null =
     explicitCountry ??
-    (req.userId && req.user?.country && !isAdmin ? req.user.country : null);
+    (req.userId && req.user?.country && !isAdmin ? canonicalizeMarketplaceCountry(req.user.country) : null);
+
+  let allowedAdminCountries: string[] | null = null;
+  if (isAdmin && req.user && !req.user.isSuperAdmin && !hasGlobalCountryAdminScope(req.user)) {
+    const scoped = getAdminScopeCountries(req.user!).map((c) => canonicalizeMarketplaceCountry(c) ?? c);
+    if (country) {
+      if (!scoped.some((c) => listingCountryMatchesViewer(c, country))) {
+        country = "__denied__";
+      }
+    } else {
+      allowedAdminCountries = scoped.length > 0 ? scoped : ["__denied__"];
+    }
+  }
+
+  const countryFilterSql = country === "__denied__"
+    ? sql`false`
+    : country
+      ? marketplaceCountrySqlCondition(listingsTable.country, country)
+      : allowedAdminCountries
+        ? or(...allowedAdminCountries.map((c) => marketplaceCountrySqlCondition(listingsTable.country, c)))!
+        : null;
 
   const baseWhere = and(
     eq(listingsTable.status, "available"),
     eq(listingsTable.moderationStatus, "approved"),
     // Hide zero-stock listings from Home feeds
     or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)),
-    ...(country ? [eq(listingsTable.country, country)] : []),
+    ...(countryFilterSql ? [countryFilterSql] : []),
   );
 
   const [totalListingsResult] = await db.select({ count: count() }).from(listingsTable).where(baseWhere);
@@ -102,7 +126,7 @@ router.get("/stats/home", optionalAuth, async (req, res): Promise<void> => {
     or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)),
     inArray(usersTable.subscriptionPlan, ['standard', 'premium', 'vip']),
     gt(usersTable.subscriptionExpiresAt, new Date()),
-    ...(country ? [eq(listingsTable.country, country)] : []),
+    ...(countryFilterSql ? [countryFilterSql] : []),
   );
 
   const flexaFamilyRows = await db.select().from(listingsTable)

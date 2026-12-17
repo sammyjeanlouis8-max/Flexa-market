@@ -14,6 +14,7 @@ import {
   priceForQty,
   requestWholesaleQuote,
   startWholesaleChat,
+  updateWholesaleProduct,
   type WholesaleProduct,
 } from "@/lib/wholesaleApi";
 import { captureWholesalePageForChat, restoreWholesaleScroll, readWholesaleNavContext } from "@/lib/wholesaleNavContext";
@@ -37,6 +38,7 @@ export default function WholesaleProductPage() {
   const [loading, setLoading] = useState(true);
   const [chatting, setChatting] = useState(false);
   const [quoting, setQuoting] = useState(false);
+  const [ownerBusy, setOwnerBusy] = useState(false);
   const [deliveryLocation, setDeliveryLocation] = useState("");
   const [preferredDeliveryDate, setPreferredDeliveryDate] = useState("");
   const [additionalRequirements, setAdditionalRequirements] = useState("");
@@ -115,13 +117,12 @@ export default function WholesaleProductPage() {
       : null);
 
   const packagingReady = product?.wholesaleConfigComplete !== false;
+  const isOwner = !!user && !!product && Number(user.id) === Number(product.sellerId);
 
   const onChatSeller = async () => {
     if (!product || chatting) return;
-    // While wholesale is Super-Admin gated, allow SA preview threads on own listings.
-    const isSa = !!(user as any)?.isSuperAdmin || (user as any)?.role === "superadmin";
-    if (user?.id === product.sellerId && !isSa) {
-      setActionError(t("wholesale.ownListing", { defaultValue: "That's your listing — open Seller to edit it." }));
+    if (Number(user?.id) === Number(product.sellerId)) {
+      setActionError(t("wholesale.ownListing", { defaultValue: "That's your listing — open Seller Center to edit it." }));
       return;
     }
     if (!packagingReady) {
@@ -153,9 +154,8 @@ export default function WholesaleProductPage() {
 
   const onRequestQuote = async () => {
     if (!product || quoting) return;
-    const isSa = !!(user as any)?.isSuperAdmin || (user as any)?.role === "superadmin";
-    if (user?.id === product.sellerId && !isSa) {
-      setActionError(t("wholesale.ownListing", { defaultValue: "That's your listing — open Seller to edit it." }));
+    if (Number(user?.id) === Number(product.sellerId)) {
+      setActionError(t("wholesale.ownListing", { defaultValue: "That's your listing — open Seller Center to edit it." }));
       return;
     }
     if (!packagingReady) {
@@ -184,6 +184,41 @@ export default function WholesaleProductPage() {
       setActionError(err?.message || "Could not send quotation request");
     } finally {
       setQuoting(false);
+    }
+  };
+
+  const onToggleVisibility = async () => {
+    if (!product || !isOwner || ownerBusy) return;
+    setOwnerBusy(true);
+    setActionError(null);
+    try {
+      const nextStatus = product.status === "active" ? "draft" : "active";
+      const updated = await updateWholesaleProduct(product.id, { status: nextStatus });
+      setProduct(updated);
+    } catch (err: any) {
+      setActionError(err?.message || "Could not update listing status");
+    } finally {
+      setOwnerBusy(false);
+    }
+  };
+
+  const onDeleteListing = async () => {
+    if (!product || !isOwner || ownerBusy) return;
+    const ok = window.confirm(
+      t("wholesale.deleteConfirm", {
+        defaultValue: "Archive and remove this listing from public search?",
+      }),
+    );
+    if (!ok) return;
+    setOwnerBusy(true);
+    setActionError(null);
+    try {
+      await updateWholesaleProduct(product.id, { status: "archived" });
+      setLocation("/wholesale/seller");
+    } catch (err: any) {
+      setActionError(err?.message || "Could not remove listing");
+    } finally {
+      setOwnerBusy(false);
     }
   };
 
@@ -394,19 +429,19 @@ export default function WholesaleProductPage() {
               </p>
             </div>
 
-            {showQuoteForm && user?.id !== product.sellerId && (
+            {showQuoteForm && !isOwner && (
               <div className="space-y-2 rounded-2xl border border-border/70 bg-white p-4 dark:bg-[hsl(152,16%,12%)]">
                 <label className="block text-xs font-semibold uppercase text-muted-foreground">
-                  Delivery location
+                  {t("wholesale.deliveryLocation", { defaultValue: "Delivery location" })}
                   <input
                     className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
                     value={deliveryLocation}
                     onChange={(e) => setDeliveryLocation(e.target.value)}
-                    placeholder="City / address"
+                    placeholder={t("wholesale.deliveryLocationExample", { defaultValue: "City / address" })}
                   />
                 </label>
                 <label className="block text-xs font-semibold uppercase text-muted-foreground">
-                  Preferred delivery date
+                  {t("wholesale.preferredDate", { defaultValue: "Preferred delivery date" })}
                   <input
                     type="date"
                     className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
@@ -415,12 +450,12 @@ export default function WholesaleProductPage() {
                   />
                 </label>
                 <label className="block text-xs font-semibold uppercase text-muted-foreground">
-                  Additional requirements
+                  {t("wholesale.additionalRequirements", { defaultValue: "Additional requirements" })}
                   <textarea
                     className="mt-1 min-h-20 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
                     value={additionalRequirements}
                     onChange={(e) => setAdditionalRequirements(e.target.value)}
-                    placeholder="Packaging, labeling, documents…"
+                    placeholder={t("wholesale.additionalRequirementsHint", { defaultValue: "Packaging, labeling, documents…" })}
                   />
                 </label>
                 <button
@@ -430,14 +465,16 @@ export default function WholesaleProductPage() {
                   className="inline-flex h-11 w-fit items-center justify-center rounded-lg bg-[#005C40] px-4 text-sm font-bold text-white disabled:opacity-70 hover:bg-[#004832]"
                   data-testid="wholesale-submit-quote-request"
                 >
-                  {quoting ? "Sending…" : "Send quotation request"}
+                  {quoting
+                    ? t("common.loading", { defaultValue: "Sending…" })
+                    : t("wholesale.sendQuoteRequest", { defaultValue: "Send quotation request" })}
                 </button>
               </div>
             )}
 
             <div className="flex flex-col gap-2">
-              {user?.id === product.sellerId ? (
-                <>
+              {isOwner ? (
+                <div className="flex flex-wrap gap-2" data-testid="wholesale-owner-actions">
                   <Link
                     href={`/wholesale/seller/products/${product.id}/edit`}
                     className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#005C40] px-4 text-sm font-bold text-white hover:bg-[#004832] sm:w-fit"
@@ -447,13 +484,40 @@ export default function WholesaleProductPage() {
                     {t("wholesale.listing", { defaultValue: "listing" })}
                   </Link>
                   <Link
-                    href={`/wholesale/stores/${product.sellerId}`}
+                    href="/wholesale/seller"
                     className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-border px-4 text-sm font-bold sm:w-fit"
-                    data-testid="wholesale-pdp-my-store"
+                    data-testid="wholesale-pdp-seller-center"
                   >
-                    {t("wholesale.myStore", { defaultValue: "My store" })}
+                    {t("wholesale.sellerTitle", { defaultValue: "My wholesale" })}
                   </Link>
-                </>
+                  <Link
+                    href="/wholesale/seller/inventory"
+                    className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-border px-4 text-sm font-bold sm:w-fit"
+                    data-testid="wholesale-pdp-inventory"
+                  >
+                    {t("wholesale.inventory", { defaultValue: "Inventory" })}
+                  </Link>
+                  <button
+                    type="button"
+                    disabled={ownerBusy}
+                    onClick={() => void onToggleVisibility()}
+                    className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-border px-4 text-sm font-bold disabled:opacity-60 sm:w-fit"
+                    data-testid="wholesale-pdp-toggle-visibility"
+                  >
+                    {product.status === "active"
+                      ? t("wholesale.hideListing", { defaultValue: "Hide listing" })
+                      : t("wholesale.republishListing", { defaultValue: "Republish listing" })}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={ownerBusy}
+                    onClick={() => void onDeleteListing()}
+                    className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-red-300 px-4 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-60 sm:w-fit"
+                    data-testid="wholesale-pdp-delete"
+                  >
+                    {t("wholesale.deleteListing", { defaultValue: "Delete listing" })}
+                  </button>
+                </div>
               ) : (
                 <>
                   <button
@@ -523,18 +587,20 @@ export default function WholesaleProductPage() {
               )}
             </div>
 
-            <WholesaleProductActions key={`${product.id}-${user?.id ?? "guest"}`} product={product} />
+            <WholesaleProductActions key={`${product.id}-${user?.id ?? "guest"}`} product={product} isOwner={isOwner} />
 
             {product.description && (
               <div className="rounded-xl border border-border/80 bg-white p-4 dark:bg-[hsl(152,16%,12%)]">
-                <h3 className="text-sm font-bold">{t("wholesale.description", { defaultValue: "Description" })}</h3>
+                <h3 className="text-sm font-bold">{t("wholesale.productDescription", { defaultValue: "Product description" })}</h3>
                 <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
                   {product.description}
                 </p>
               </div>
             )}
             <p className="text-[11px] text-muted-foreground">
-              Chat-only wholesale — no Add to Cart / Buy Now on Flexa Wholesale.
+              {t("wholesale.quoteHelp", {
+                defaultValue: "Request a quote or message the supplier. Checkout starts after quote acceptance.",
+              })}
             </p>
           </div>
         </div>
@@ -542,9 +608,11 @@ export default function WholesaleProductPage() {
         {related.length > 0 ? (
           <section data-testid="wholesale-related-products">
             <div className="mb-3 flex items-end justify-between">
-              <h3 className="text-[16px] font-extrabold text-[#0F172A]">Related wholesale products</h3>
+              <h3 className="text-[16px] font-extrabold text-[#0F172A]">
+                {t("wholesale.relatedProducts", { defaultValue: "Related wholesale products" })}
+              </h3>
               <Link href="/wholesale/search" className="text-[13px] font-bold text-[#005C40]">
-                View All →
+                {t("wholesale.viewAllLink", { defaultValue: "View all" })} →
               </Link>
             </div>
             <div className="fw-product-grid">

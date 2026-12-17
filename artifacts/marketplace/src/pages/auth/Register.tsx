@@ -16,6 +16,12 @@ import { PHONE_COUNTRIES, getPhoneCountry, ISO_TO_COUNTRY, COUNTRY_TO_ISO } from
 import { Gift } from "lucide-react";
 import AuthShell, { AuthPrimaryButton } from "@/components/auth/AuthShell";
 import { spaNavigate } from "@/lib/spaNavigate";
+import {
+  authFailureMessageKey,
+  classifyAuthFailure,
+  shouldRetryAuthStatus,
+  sleep,
+} from "@/lib/auth";
 
 function buildSchema(t: (key: string) => string) {
   return z
@@ -28,7 +34,7 @@ function buildSchema(t: (key: string) => string) {
       password: z
         .string()
         .transform((s) => s.trim())
-        .pipe(z.string().min(6, t("auth.passwordMin"))),
+        .pipe(z.string().min(8, t("auth.passwordMin"))),
       confirmPassword: z.string().min(1, t("auth.confirmPasswordRequired")),
       phoneNumber: z
         .string()
@@ -38,7 +44,7 @@ function buildSchema(t: (key: string) => string) {
       location: z
         .string()
         .trim()
-        .min(2, t("auth.cityRequired") || "City is required"),
+        .min(2, t("auth.cityRequired", { defaultValue: "City is required" })),
       eulaAccepted: z.boolean().refine((v) => v === true, t("auth.eulaRequired")),
     })
     .refine((data) => data.password.trim() === data.confirmPassword.trim(), {
@@ -100,66 +106,90 @@ export default function Register() {
 
   const selectedPhone = getPhoneCountry(phoneIso)!;
 
-  const onSubmit = (values: FormValues) => {
+  const onSubmit = async (values: FormValues) => {
     const deviceId = getDeviceId();
     const phone = values.phoneNumber?.trim()
       ? `${selectedPhone.dialCode}${values.phoneNumber.trim()}`
       : undefined;
-    register.mutate(
-      {
-        data: {
-          name: values.name,
-          email: values.email,
-          password: values.password,
-          ...(phone ? { phone } : {}),
-          country: values.country,
-          location: values.location || undefined,
-          deviceId,
-          ...(promoCode.trim() ? { promoCode: promoCode.trim().toUpperCase() } : {}),
-          eulaAccepted: values.eulaAccepted,
-        } as any,
-      },
-      {
-        onSuccess: (res: any) => {
-          if (!res.token) {
-            toast({
-              title: t("auth.registrationFailed"),
-              description: "Login initialization failed",
-              variant: "destructive",
-            });
-            return;
-          }
-          setToken(res.token, res.user);
+    const payload = {
+      data: {
+        name: values.name,
+        email: values.email,
+        password: values.password,
+        ...(phone ? { phone } : {}),
+        country: values.country,
+        location: values.location || undefined,
+        deviceId,
+        ...(promoCode.trim() ? { promoCode: promoCode.trim().toUpperCase() } : {}),
+        eulaAccepted: values.eulaAccepted,
+      } as any,
+    };
+
+    const maxAttempts = 3;
+    let lastError: any = null;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        const res: any = await register.mutateAsync(payload);
+        if (!res.token) {
           toast({
-            title: t("auth.welcomeToFlexa"),
-            description: promoCode.trim() ? t("auth.referralBonus") : t("auth.accountReady"),
+            title: t("auth.registrationFailed"),
+            description: "Login initialization failed",
+            variant: "destructive",
           });
-          const params = new URLSearchParams(window.location.search);
-          const next = params.get("next");
-          if (next && next.startsWith("/") && !next.startsWith("//")) {
-            spaNavigate(next, { replace: true });
-          } else {
-            setLocation("/");
-          }
-        },
-        onError: (e: any) => {
-          const data = e?.data ?? {};
-          const msg: string = data.error ?? t("auth.couldNotCreate");
-          const field: string | undefined = data.field;
-          if (field && field in form.getValues()) {
-            form.setError(field as any, { message: msg });
-            setTimeout(() => {
-              const el = document.querySelector(
-                `[data-testid="input-${field}"], [data-testid="select-${field}"], [data-testid="select-calling-code"]`,
-              );
-              el?.scrollIntoView({ behavior: "smooth", block: "center" });
-            }, 50);
-          } else {
-            toast({ title: t("auth.registrationFailed"), description: msg, variant: "destructive" });
-          }
-        },
-      },
-    );
+          return;
+        }
+        setToken(res.token, res.user);
+        toast({
+          title: t("auth.welcomeToFlexa"),
+          description: promoCode.trim() ? t("auth.referralBonus") : t("auth.accountReady"),
+        });
+        const params = new URLSearchParams(window.location.search);
+        const next = params.get("next");
+        if (next && next.startsWith("/") && !next.startsWith("//")) {
+          spaNavigate(next, { replace: true });
+        } else {
+          setLocation("/");
+        }
+        return;
+      } catch (e: any) {
+        lastError = e;
+        const status: number | undefined = e?.status;
+        if (attempt < maxAttempts && shouldRetryAuthStatus(status)) {
+          await sleep(400 * attempt);
+          continue;
+        }
+        break;
+      }
+    }
+
+    const data = lastError?.data ?? {};
+    const field: string | undefined = data.field;
+    const status: number | undefined = lastError?.status;
+    const kind = classifyAuthFailure(status, data);
+    const msg: string =
+      kind === "network" || kind === "server" || kind === "rate_limit"
+        ? t(authFailureMessageKey(kind), {
+            defaultValue:
+              kind === "server"
+                ? "The server is temporarily unavailable. Please try again in a moment."
+                : kind === "rate_limit"
+                  ? "Too many attempts. Please wait a few minutes and try again."
+                  : t("auth.networkError"),
+          })
+        : (data.error ?? t("auth.couldNotCreate"));
+
+    if (field && field in form.getValues()) {
+      form.setError(field as any, { message: msg });
+      setTimeout(() => {
+        const el = document.querySelector(
+          `[data-testid="input-${field}"], [data-testid="select-${field}"], [data-testid="select-calling-code"]`,
+        );
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 50);
+    } else {
+      toast({ title: t("auth.registrationFailed"), description: msg, variant: "destructive" });
+    }
   };
 
   return (

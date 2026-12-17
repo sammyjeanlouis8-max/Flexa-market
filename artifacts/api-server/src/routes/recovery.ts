@@ -24,7 +24,7 @@ import bcrypt from "bcryptjs";
 import { db, usersTable, loginLogsTable, securityQuestionsTable, accountRecoverySessionsTable } from "@workspace/db";
 import { eq, and, sql, desc } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth";
-import { hashPassword } from "../lib/auth";
+import { hashPassword, MIN_PASSWORD_LENGTH } from "../lib/auth";
 import { sendEmail } from "../lib/email";
 import { logger } from "../lib/logger";
 
@@ -504,8 +504,8 @@ router.post("/recovery/reset-password", async (req, res): Promise<void> => {
     res.status(400).json({ error: "sessionToken (or adminResetToken) ak nouvo modpas obligatwa" });
     return;
   }
-  if (password.length < 6) {
-    res.status(400).json({ error: "Modpas dwe gen omwen 6 karaktè" });
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` });
     return;
   }
 

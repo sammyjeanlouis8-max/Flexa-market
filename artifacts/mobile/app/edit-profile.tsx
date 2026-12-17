@@ -206,8 +206,8 @@ export default function EditProfileScreen() {
 
   const onChangePassword = async () => {
     if (!token) return;
-    if (newPassword.length < 6) {
-      Alert.alert("Password", "New password must be at least 6 characters.");
+    if (newPassword.length < 8) {
+      Alert.alert("Password", "New password must be at least 8 characters.");
       return;
     }
     if (newPassword !== confirmPassword) {

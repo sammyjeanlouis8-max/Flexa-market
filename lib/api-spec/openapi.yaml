@@ -1511,6 +1511,8 @@ components:
           type: string
         password:
           type: string
+          minLength: 8
+          description: Password must be at least 8 characters
         phone:
           type: string
           description: Full E.164 phone number (e.g. +50934455823)

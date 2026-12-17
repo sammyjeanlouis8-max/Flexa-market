@@ -22,7 +22,7 @@ export default function SetNewPassword() {
 
   const strong = newPassword.length >= 8;
   const match = newPassword === confirmPassword && confirmPassword.length > 0;
-  const canSubmit = newPassword.length >= 6 && match && !loading;
+  const canSubmit = newPassword.length >= 8 && match && !loading;
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
@@ -121,11 +121,11 @@ export default function SetNewPassword() {
           </div>
           {newPassword.length > 0 && (
             <div className="flex items-center gap-1.5">
-              <div className={`h-1.5 flex-1 rounded-full transition-colors ${newPassword.length >= 6 ? "bg-amber-400" : "bg-muted"}`} />
+              <div className={`h-1.5 flex-1 rounded-full transition-colors ${newPassword.length >= 8 ? "bg-amber-400" : "bg-muted"}`} />
               <div className={`h-1.5 flex-1 rounded-full transition-colors ${strong ? "bg-green-500" : "bg-muted"}`} />
               <div className={`h-1.5 flex-1 rounded-full transition-colors ${newPassword.length >= 12 ? "bg-green-600" : "bg-muted"}`} />
               <span className="text-[11px] text-muted-foreground ml-1">
-                {newPassword.length < 6 ? t("auth.passwordTooShort") : strong ? t("auth.passwordGood") : t("auth.passwordWeak")}
+                {newPassword.length < 8 ? t("auth.passwordTooShort") : strong ? t("auth.passwordGood") : t("auth.passwordWeak")}
               </span>
             </div>
           )}

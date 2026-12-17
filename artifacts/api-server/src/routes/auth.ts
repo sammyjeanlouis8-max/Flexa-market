@@ -12,6 +12,8 @@ import {
   verifyPhoneToken,
   generatePhoneToken,
   generateOtp,
+  MIN_PASSWORD_LENGTH,
+  formatRegisterValidationError,
 } from "../lib/auth";
 import { requireAuth, optionalAuth } from "../middlewares/auth";
 import { isOwnerEmail } from "../lib/superAdmins";
@@ -123,22 +125,10 @@ async function logAction(userId: number, ip: string, userAgent: string | undefin
 }
 
 router.post("/auth/register", async (req, res): Promise<void> => {
+  try {
   const parsed = RegisterBody.safeParse(req.body);
   if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    const field = issue?.path?.[0] as string | undefined;
-    const FIELD_LABELS: Record<string, string> = {
-      name: "Full name",
-      email: "Email",
-      password: "Password",
-      phone: "Phone number",
-      country: "Country",
-    };
-    const label = field ? (FIELD_LABELS[field] ?? field) : null;
-    const message = label
-      ? `${label} is required or invalid`
-      : (issue?.message ?? "Invalid request");
-    res.status(400).json({ error: message, field });
+    res.status(400).json(formatRegisterValidationError(parsed.error.issues[0]));
     return;
   }
   if (parsed.data.eulaAccepted !== true) { res.status(400).json({ error: "EULA acceptance is required", field: "eulaAccepted" }); return; }
@@ -148,8 +138,8 @@ router.post("/auth/register", async (req, res): Promise<void> => {
   name = name.trim();
   password = password.trim();
   // CORE-012: enforce min length even if generated Zod schema is regenerated without .min(8)
-  if (password.length < 8) {
-    res.status(400).json({ error: "Password must be at least 8 characters", field: "password" });
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters`, field: "password" });
     return;
   }
   // Normalise phone only if provided — phone is optional at registration
@@ -329,6 +319,10 @@ router.post("/auth/register", async (req, res): Promise<void> => {
 
   const token = generateToken(user.id);
   res.status(201).json({ user: formatUser(user), token, flagged: isFlagged, referralCode });
+  } catch (err) {
+    logger.error({ err }, "auth/register failed");
+    res.status(500).json({ error: "Registration failed. Please try again." });
+  }
 });
 
 // First-time setup: create the very first super-admin when the database is empty.
@@ -347,8 +341,8 @@ router.post("/auth/setup", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Invalid email address" });
     return;
   }
-  if (password.length < 8) {
-    res.status(400).json({ error: "Password must be at least 8 characters" });
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` });
     return;
   }
 
@@ -884,7 +878,10 @@ router.post("/auth/login-temp", async (req, res): Promise<void> => {
 router.post("/auth/set-new-password", requireAuth, async (req, res): Promise<void> => {
   const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword.trim() : null;
   if (!newPassword) { res.status(400).json({ error: "newPassword is required" }); return; }
-  if (newPassword.length < 6) { res.status(400).json({ error: "Modpas la dwe gen omwen 6 karaktè" }); return; }
+  if (newPassword.length < MIN_PASSWORD_LENGTH) {
+    res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` });
+    return;
+  }
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId!));
   if (!user) { res.status(404).json({ error: "User not found" }); return; }
@@ -970,7 +967,10 @@ router.post("/auth/change-password", requireAuth, async (req, res): Promise<void
   const currentPassword = typeof req.body?.currentPassword === "string" ? req.body.currentPassword.trim() : null;
   const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword.trim() : null;
   if (!currentPassword || !newPassword) { res.status(400).json({ error: "currentPassword and newPassword are required" }); return; }
-  if (newPassword.length < 6) { res.status(400).json({ error: "New password must be at least 6 characters" }); return; }
+  if (newPassword.length < MIN_PASSWORD_LENGTH) {
+    res.status(400).json({ error: `New password must be at least ${MIN_PASSWORD_LENGTH} characters` });
+    return;
+  }
   if (currentPassword === newPassword) { res.status(400).json({ error: "New password must be different from the current one" }); return; }
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId!));

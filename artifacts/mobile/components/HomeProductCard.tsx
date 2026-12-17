@@ -1,5 +1,6 @@
 import { Image } from "expo-image";
-import React from "react";
+import { ResizeMode, Video } from "expo-av";
+import React, { useEffect, useRef } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useLanguage } from "@/context/LanguageContext";
@@ -8,6 +9,10 @@ export type HomeProductProps = {
   imageUrl: string;
   formattedPrice: string;
   title: string;
+  /** Seller-uploaded product video — muted loop while the tile is on screen. */
+  videoUrl?: string | null;
+  /** True when this tile is sufficiently visible in the home FlatList. */
+  videoActive?: boolean;
   /** Fixed tile width for the main home grid. Omit to fill a flex parent (promo row). */
   width?: number;
   onOpen: () => void;
@@ -21,11 +26,14 @@ export type HomeProductProps = {
 
 /**
  * Home-only product tile: image (3:4) + price. ListingCard stays for other screens.
+ * When `videoUrl` is set and `videoActive`, plays muted inline like TikTok Shop.
  */
 export function HomeProductCard({
   imageUrl,
   formattedPrice,
   title,
+  videoUrl = null,
+  videoActive = false,
   width,
   onOpen,
   sponsored = false,
@@ -35,6 +43,32 @@ export function HomeProductCard({
 }: HomeProductProps) {
   const { t } = useLanguage();
   const uri = imageUrl?.trim() || undefined;
+  const playableVideo = videoUrl?.trim() || undefined;
+  const videoRef = useRef<Video>(null);
+  const shouldPlay = Boolean(playableVideo) && videoActive;
+
+  useEffect(() => {
+    const player = videoRef.current;
+    if (!player || !playableVideo) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        if (shouldPlay) {
+          await player.setIsMutedAsync(true);
+          await player.playAsync();
+        } else {
+          await player.pauseAsync();
+        }
+      } catch {
+        /* autoplay / unload races — ignore */
+      }
+      if (cancelled) return;
+    })();
+    return () => {
+      cancelled = true;
+      void player.pauseAsync().catch(() => {});
+    };
+  }, [shouldPlay, playableVideo]);
 
   return (
     <Pressable
@@ -43,6 +77,7 @@ export function HomeProductCard({
       accessibilityLabel={`${title}, ${formattedPrice}`}
       style={[styles.card, width != null ? { width } : styles.cardFill]}
       testID={testID}
+      accessibilityHint={playableVideo ? "product-video" : undefined}
     >
       <View style={styles.imageContainer}>
         {uri ? (
@@ -59,6 +94,22 @@ export function HomeProductCard({
             <Feather name="image" size={28} color="#94a3b8" />
           </View>
         )}
+        {playableVideo ? (
+          <Video
+            ref={videoRef}
+            source={{ uri: playableVideo }}
+            style={styles.video}
+            resizeMode={ResizeMode.COVER}
+            isMuted
+            isLooping
+            shouldPlay={shouldPlay}
+            usePoster={Boolean(uri)}
+            posterSource={uri ? { uri } : undefined}
+            posterStyle={styles.image}
+            pointerEvents="none"
+            testID={testID ? `${testID}-video` : "home-product-video"}
+          />
+        ) : null}
         {sponsored ? (
           <View pointerEvents="none" style={styles.boostBadge}>
             <Feather name="zap" size={10} color="#FFFFFF" />
@@ -112,6 +163,9 @@ const styles = StyleSheet.create({
   image: {
     width: "100%",
     height: "100%",
+  },
+  video: {
+    ...StyleSheet.absoluteFillObject,
   },
   fallback: {
     flex: 1,

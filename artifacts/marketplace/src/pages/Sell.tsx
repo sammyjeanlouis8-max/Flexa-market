@@ -1014,8 +1014,9 @@ export default function Sell() {
     form,
   ]);
   const videoFileInputRef = useRef<HTMLInputElement | null>(null);
-  const MAX_VIDEO_SECONDS = 300;
-  const MAX_VIDEO_BYTES   = 300 * 1024 * 1024; // 300 MB — matches server cap
+  const MIN_VIDEO_SECONDS = 9;
+  const MAX_VIDEO_SECONDS = 120;
+  const MAX_VIDEO_BYTES   = 100 * 1024 * 1024; // 100 MB — product video (not Boost)
 
   // Subscription plan check — user.subscriptionPlan comes from the API (all DB fields returned)
   const userPlan = (user as any)?.subscriptionPlan as string | null | undefined;
@@ -1041,6 +1042,15 @@ export default function Sell() {
         return;
       }
       const seconds = await probeVideoDuration(file);
+      if (Number.isFinite(seconds) && seconds < MIN_VIDEO_SECONDS - 0.5) {
+        toast({
+          title: t("sell.videoTooShort", {
+            defaultValue: `Minimum video duration is ${MIN_VIDEO_SECONDS} seconds.`,
+          }),
+          variant: "destructive",
+        });
+        return;
+      }
       if (Number.isFinite(seconds) && seconds > MAX_VIDEO_SECONDS + 0.5) {
         toast({ title: validationMessages.videoTooLong, variant: "destructive" });
         return;
@@ -1842,7 +1852,7 @@ export default function Sell() {
               )}
               data-testid="sell-media-tab-videos"
             >
-              {t("sell.videos", { defaultValue: "Videos" })} ({listingVideoUrl ? 1 : 0}/1)
+              {t("sell.productVideo", { defaultValue: "Product Video (Optional)" })} ({listingVideoUrl ? 1 : 0}/1)
             </button>
           </div>
 

@@ -123,12 +123,17 @@ export default function WholesaleProductPage() {
   const managedSellerId = Number(user?.managedSellerId ?? 0);
   const isOwner =
     !!product
-    && viewerId > 0
     && (
-      (productSellerId > 0 && viewerId === productSellerId)
-      || (warehouseSellerId > 0 && viewerId === warehouseSellerId)
-      || (managedSellerId > 0
-        && (managedSellerId === productSellerId || managedSellerId === warehouseSellerId))
+      (product as { viewerIsOwner?: boolean }).viewerIsOwner === true
+      || (
+        viewerId > 0
+        && (
+          (productSellerId > 0 && viewerId === productSellerId)
+          || (warehouseSellerId > 0 && viewerId === warehouseSellerId)
+          || (managedSellerId > 0
+            && (managedSellerId === productSellerId || managedSellerId === warehouseSellerId))
+        )
+      )
     );
 
   const onChatSeller = async () => {

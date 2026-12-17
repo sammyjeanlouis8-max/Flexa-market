@@ -79,6 +79,8 @@ import {
   filterPublicMediaUrls,
   isMediaPubliclyAllowed,
 } from "../lib/mediaReviewService";
+import { notifySellerListingModeration } from "../lib/listingModerationNotify";
+import { startListingAiReviewClock } from "../lib/listingAiAutoReview";
 import {
   getAdminScopeCities,
   hasGlobalCountryAdminScope,
@@ -1404,6 +1406,8 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
           throw err;
         }
       }
+      const aiReviewClock =
+        moderationStatus === "pending" ? startListingAiReviewClock() : { autoApproveAt: null };
       const [row] = await tx.insert(listingsTable).values({
         ...parsed.data,
         currency: listingCurrency,
@@ -1425,6 +1429,7 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
         moderationFlags: eligibility.flags,
         moderationSource: eligibility.source === "policy" ? "rules" : eligibility.source,
         moderatedAt: new Date(),
+        autoApproveAt: aiReviewClock.autoApproveAt,
         eligibilityClass: eligibility.eligibilityClass.toLowerCase(),
         lifecycleStatus: eligibility.lifecycleOnInsert,
         rejectionCode: eligibility.rejectionCode,
@@ -1551,6 +1556,22 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
         listingId: listing.id,
       })));
     }
+    // Seller: Message System + bell — under review / rejected (localized).
+    void notifySellerListingModeration({
+      sellerId: req.userId!,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      event: moderationStatus === "rejected" ? "rejected" : "pending",
+      reason: eligibility.reason,
+    });
+  } else {
+    // Auto-approved on create — confirm in Message System too.
+    void notifySellerListingModeration({
+      sellerId: req.userId!,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      event: "approved",
+    });
   }
 
   let subcat: { name: string; slug: string } | null = null;
@@ -1897,13 +1918,14 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
         )!,
     );
 
+    // Include the viewer's own listings so a seller can confirm a new post on Home
+    // ("Pour toi"). Diversity still caps how many consecutive cards share a seller.
     const baseConditions = [
       eq(listingsTable.status, "available"),
       eq(listingsTable.moderationStatus, "approved"),
       listingHasUsableImageSql(),
       or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0))!,
       marketplaceCountrySqlCondition(listingsTable.country, market) as any,
-      ne(listingsTable.sellerId, uid),
       sql`${listingsTable.lifecycleStatus} NOT IN ('deleted','suspended','archived','rejected','sold')`,
     ];
     if (categoryFilter) {
@@ -2116,11 +2138,36 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
       );
     }
 
-    const pageSlice = diversifyProducts(
+    let pageSlice = diversifyProducts(
       ranked.slice(offset),
       limit,
       ranked.slice(Math.max(0, offset - 5), offset),
     );
+
+    // First page: pin the seller's newest own listings (≤7 days) so publish
+    // success is visible immediately in Pour toi / Home.
+    if (offset === 0 && mode === "for_you") {
+      const ownRecent = await selectPersonalized()
+        .where(and(
+          ...baseConditions,
+          eq(listingsTable.sellerId, uid),
+          gte(listingsTable.createdAt, new Date(rankingNow.getTime() - 7 * 86_400_000)),
+        ))
+        .orderBy(desc(listingsTable.createdAt), desc(listingsTable.id))
+        .limit(3);
+      if (ownRecent.length) {
+        const pinned = ownRecent.map((row) => ({
+          id: row.listings.id,
+          row,
+          sellerId: row.listings.sellerId,
+          categoryId: row.listings.categoryId,
+        }));
+        const pinnedIds = new Set(pinned.map((p) => p.id));
+        const rest = pageSlice.filter((item) => !pinnedIds.has(item.id));
+        pageSlice = [...pinned, ...rest].slice(0, limit);
+      }
+    }
+
     const nextOffset = offset + pageSlice.length;
     const hasMore = nextOffset < ranked.length && pageSlice.length > 0;
     const nextCursor = hasMore
@@ -2408,13 +2455,45 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
     return;
   }
 
-  const submittedListingVideoUrl = (parsed.data as any).listingVideoUrl as string | undefined;
-  const canonicalListingVideoUrl = submittedListingVideoUrl
-    ? canonicalizeListingVideoUrl(submittedListingVideoUrl, req.userId!, existing.listingVideoUrl)
-    : undefined;
-  if (submittedListingVideoUrl && normalizedVideoStorageKey(submittedListingVideoUrl) && !canonicalListingVideoUrl) {
+  const submittedListingVideoUrl = (parsed.data as any).listingVideoUrl as string | null | undefined;
+  // Explicit null clears the product video; omit leaves it unchanged.
+  const clearingListingVideo = submittedListingVideoUrl === null;
+  const canonicalListingVideoUrl = clearingListingVideo
+    ? null
+    : submittedListingVideoUrl
+      ? canonicalizeListingVideoUrl(submittedListingVideoUrl, req.userId!, existing.listingVideoUrl)
+      : undefined;
+  if (
+    typeof submittedListingVideoUrl === "string"
+    && submittedListingVideoUrl
+    && normalizedVideoStorageKey(submittedListingVideoUrl)
+    && !canonicalListingVideoUrl
+  ) {
     res.status(400).json({ error: "Listing video upload proof is invalid or expired." });
     return;
+  }
+  // Adding/replacing a product video requires a video-enabled plan (admins/superadmins bypass).
+  if (
+    typeof submittedListingVideoUrl === "string"
+    && submittedListingVideoUrl
+    && canonicalListingVideoUrl
+    && canonicalListingVideoUrl !== existing.listingVideoUrl
+  ) {
+    const editorIsAdmin = hasRole(req.user, "admin");
+    const editorEntitlement = resolveSellerEntitlement(
+      (req.user as { subscriptionPlan?: string | null })?.subscriptionPlan,
+      (req.user as { subscriptionExpiresAt?: Date | string | null })?.subscriptionExpiresAt
+        ? new Date(String((req.user as any).subscriptionExpiresAt))
+        : null,
+    );
+    if (!editorIsAdmin && !editorEntitlement.videoEnabled) {
+      res.status(403).json({
+        error: "Listing video requires a plan that includes video.",
+        upgradeRequired: true,
+        eligible: ["native_business", "native_professional", "web_business", "web_professional"],
+      });
+      return;
+    }
   }
 
   // Suspended listings cannot self-republish via edit — admin must clear suspension.
@@ -2500,6 +2579,10 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
       moderationFlags: eligibility.flags,
       moderationSource: eligibility.source === "policy" ? "rules" : eligibility.source,
       moderatedAt: new Date(),
+      autoApproveAt:
+        eligibility.decision === "pending"
+          ? startListingAiReviewClock().autoApproveAt
+          : null,
       eligibilityClass: eligibility.eligibilityClass.toLowerCase(),
       lifecycleStatus: eligibility.lifecycleOnInsert,
       rejectionCode: eligibility.rejectionCode,
@@ -2518,7 +2601,7 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
     [listing] = await db.update(listingsTable).set({
       ...parsed.data,
       ...(parsed.data.images !== undefined ? { images: updatedImages } : {}),
-      ...(canonicalListingVideoUrl ? { listingVideoUrl: canonicalListingVideoUrl } : {}),
+      ...(canonicalListingVideoUrl !== undefined ? { listingVideoUrl: canonicalListingVideoUrl } : {}),
       country: updatedCountry || null,
       deliveryMethod: listingDeliveryMethod,
       ...eligibilityPatch,
@@ -2547,6 +2630,26 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
       imageUrls: imagesChanged ? updatedImages : undefined,
       listingVideoUrl: videoChanged ? listing.listingVideoUrl : undefined,
     }).catch((err) => logger.warn({ err, listingId: listing.id }, "enqueue listing media failed"));
+  }
+
+  if (contentChanged && eligibilityPatch.moderationStatus) {
+    const event =
+      eligibilityPatch.moderationStatus === "rejected"
+        ? "rejected"
+        : eligibilityPatch.moderationStatus === "pending"
+          ? "pending"
+          : eligibilityPatch.moderationStatus === "approved"
+            ? "approved"
+            : null;
+    if (event) {
+      void notifySellerListingModeration({
+        sellerId: listing.sellerId,
+        listingId: listing.id,
+        listingTitle: listing.title,
+        event,
+        reason: event === "rejected" ? String(eligibilityPatch.moderationReason || "") : undefined,
+      });
+    }
   }
 
   const [seller] = await db.select().from(usersTable).where(eq(usersTable.id, listing.sellerId));
@@ -2658,6 +2761,10 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
       moderationFlags: eligibility.flags,
       moderationSource: eligibility.source === "policy" ? "rules" : eligibility.source,
       moderatedAt: new Date(),
+      autoApproveAt:
+        eligibility.decision === "pending"
+          ? startListingAiReviewClock().autoApproveAt
+          : null,
       eligibilityClass: eligibility.eligibilityClass.toLowerCase(),
       lifecycleStatus: eligibility.lifecycleOnInsert,
       rejectionCode: eligibility.rejectionCode,
@@ -2677,6 +2784,29 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
       return;
     }
     throw updateErr;
+  }
+  if (eligibility.decision === "pending") {
+    void notifySellerListingModeration({
+      sellerId: listing.sellerId,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      event: "pending",
+    });
+  } else if (eligibility.decision === "approved") {
+    void notifySellerListingModeration({
+      sellerId: listing.sellerId,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      event: "approved",
+    });
+  } else if (eligibility.decision === "rejected") {
+    void notifySellerListingModeration({
+      sellerId: listing.sellerId,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      event: "rejected",
+      reason: eligibility.reason,
+    });
   }
   const [seller] = await db.select().from(usersTable).where(eq(usersTable.id, listing.sellerId));
   const formatted = await formatListing(listing, seller, cat ?? null, subcat);

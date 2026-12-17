@@ -1146,18 +1146,16 @@ export default function ListingDetail() {
 
   // Only count URLs that can actually render as product photos.
   const images = cleanListingImageUrls((listing as any).images);
-  const boostVideoUrl = (listing as any).boostVideoUrl as string | null ?? null;
   const listingVideoUrl = (listing as any).listingVideoUrl as string | null ?? null;
-  const boostExpiresAt = (listing as any).boostExpiresAt as string | null ?? null;
 
-  // Promo badge only shows while boost is still active; video stays in gallery after expiry
-  const isBoostActive = !!listing.isBoosted && !!boostExpiresAt && new Date(boostExpiresAt) > new Date();
-
-  // Unified media items: boost promo video first, then product photos
+  // Gallery: product photos first (cover), then optional product listing video.
+  // Paid Boost promo videos stay on the Boost feed — not auto-inserted here.
   type MediaItem = { type: "image" | "video"; url: string; isPromo?: boolean };
   const mediaItems: MediaItem[] = [
-    ...(boostVideoUrl ? [{ type: "video" as const, url: boostVideoUrl, isPromo: isBoostActive }] : []),
     ...images.map((url: string) => ({ type: "image" as const, url })),
+    ...(listingVideoUrl
+      ? [{ type: "video" as const, url: listingVideoUrl, isPromo: false }]
+      : []),
   ];
   const totalMedia = mediaItems.length;
   const currentMedia = mediaItems[imgIndex] ?? null;
@@ -2148,7 +2146,7 @@ export default function ListingDetail() {
             onTouchEnd={onHeroTouchEnd}
           >
             {currentMedia?.type === "video" ? (
-              <div className="relative w-full h-full">
+              <div className="relative w-full h-full" data-testid="listing-video">
                 <video
                   key={currentMedia.url}
                   src={currentMedia.url}
@@ -2156,8 +2154,9 @@ export default function ListingDetail() {
                   muted={videoMuted}
                   loop
                   playsInline
+                  controls
                   className="w-full h-full object-contain"
-                  preload="auto"
+                  preload="metadata"
                   style={{
                     transform: `scale(${zoom}) translate(${panX / zoom}px, ${panY / zoom}px)`,
                     transformOrigin: "center center",
@@ -2166,12 +2165,25 @@ export default function ListingDetail() {
                   }}
                 />
                 <button
+                  type="button"
                   onClick={() => setVideoMuted(m => !m)}
                   className="absolute bottom-12 left-3 bg-black/60 backdrop-blur-sm text-white rounded-full p-2 z-10"
                   aria-label={videoMuted ? "Unmute video" : "Mute video"}
+                  data-testid="button-listing-video-mute"
                 >
                   {videoMuted ? <VolumeX className="h-4 w-4" aria-hidden="true" /> : <Volume2 className="h-4 w-4" aria-hidden="true" />}
                 </button>
+                {isOwner && (
+                  <button
+                    type="button"
+                    onClick={() => setRemoveVideoConfirmOpen(true)}
+                    className="absolute top-2 right-12 bg-black/70 hover:bg-red-600 text-white rounded-full p-1.5 transition-colors z-10"
+                    title={t("listing.removeVideo", { defaultValue: "Remove Video" })}
+                    data-testid="button-remove-video"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             ) : currentMedia && !failedMediaUrls.has(currentMedia.url) ? (
               <img
@@ -2806,22 +2818,7 @@ export default function ListingDetail() {
         </div>
       )}
 
-      {/* Listing video (non-boost) */}
-      {listingVideoUrl && (
-        <div className="mx-4 mt-2 lg:max-w-[1440px] lg:mx-auto lg:px-4 rounded-xl overflow-hidden border border-border bg-black relative" data-testid="listing-video">
-          <video src={listingVideoUrl} controls playsInline className="w-full max-h-56 lg:max-h-80 object-contain" preload="metadata" />
-          {isOwner && (
-            <button
-              onClick={() => setRemoveVideoConfirmOpen(true)}
-              className="absolute top-2 right-2 bg-black/70 hover:bg-red-600 text-white rounded-full p-1.5 transition-colors"
-              title={t("listing.removeVideo", { defaultValue: "Remove Video" })}
-              data-testid="button-remove-video"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-      )}
+      {/* Product video plays inside the media carousel above (not a Boost promo). */}
 
       {/* ══════════ BELOW-FOLD SECTIONS ══════════ */}
       <div className="pb-8 lg:max-w-[1440px] lg:mx-auto lg:px-4">

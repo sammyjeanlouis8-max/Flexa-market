@@ -83,6 +83,8 @@ export type WholesaleProduct = {
   sellerId: number;
   sellerName: string | null;
   sellerAvatar: string | null;
+  /** Server-authoritative: viewer owns or manages this listing. */
+  viewerIsOwner?: boolean;
   tiers: WholesaleTier[];
   createdAt: string;
   updatedAt: string;

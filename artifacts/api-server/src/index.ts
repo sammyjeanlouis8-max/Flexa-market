@@ -29,6 +29,7 @@ import { startSettlementRecoveryWorker } from "./lib/settlementRecovery";
 import { startPromaxRotationWorker } from "./lib/promaxRotation";
 import { sweepMediaReviews } from "./lib/mediaReviewService";
 import { sweepModulePublicationReviews } from "./lib/modulePublicationReviewSweep";
+import { sweepListingAiAutoReviews } from "./lib/listingAiAutoReviewSweep";
 import { startServicesSafetyMonitor } from "./lib/servicesSafetyMonitor";
 import { ensureAutopartsCategories } from "./lib/autoparts";
 
@@ -149,6 +150,9 @@ httpServer.listen(port, () => {
     // Module publications: auto-approve after 16-minute review window
     setInterval(() => { sweepModulePublicationReviews().catch(() => {}); }, 60_000);
     sweepModulePublicationReviews().catch(() => {});
+    // Market listings: AI rapid review auto-approve (5–10 minute window)
+    setInterval(() => { sweepListingAiAutoReviews().catch(() => {}); }, 60_000);
+    sweepListingAiAutoReviews().catch(() => {});
     logger.info("API server ready");
       startAfterShipPollingWorker();
       startSettlementRecoveryWorker();

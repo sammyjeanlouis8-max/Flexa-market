@@ -7822,6 +7822,29 @@ ALTER TABLE music_tracks
     logger.warn({ err: err?.message }, "Migration: global marketplace category form attributes failed (non-fatal)");
   }
 
+  // Market listings — AI rapid review auto-approve clock (5–10 minutes).
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE listings
+        ADD COLUMN IF NOT EXISTS auto_approve_at TIMESTAMPTZ;
+      CREATE INDEX IF NOT EXISTS listings_auto_approve_at_idx
+        ON listings(auto_approve_at)
+        WHERE moderation_status = 'pending' AND auto_approve_at IS NOT NULL;
+
+      -- Backfill existing pending listings so the sweep can pick them up soon.
+      UPDATE listings
+        SET auto_approve_at = COALESCE(moderated_at, created_at) + INTERVAL '7 minutes'
+        WHERE moderation_status = 'pending'
+          AND auto_approve_at IS NULL
+          AND COALESCE(lifecycle_status, '') NOT IN ('rejected', 'suspended', 'archived');
+    `));
+    applied += 1;
+    logger.info("Migration: listings AI rapid-review auto_approve_at");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: listings auto_approve_at failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

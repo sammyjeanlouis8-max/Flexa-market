@@ -171,13 +171,14 @@ export default function ListingDetailScreen() {
   const media = useMemo((): GalleryItem[] => {
     if (!listing) return [];
     const items: GalleryItem[] = [];
-    const poster = resolveMediaUrl(listing.images?.[0]);
-    const promo = resolveMediaUrl(listing.boostVideoUrl || listing.listingVideoUrl);
-    if (promo) items.push({ type: "video", uri: promo, poster });
+    // Photos first so the primary product image remains the cover.
     for (const u of listing.images || []) {
       const uri = resolveMediaUrl(u);
       if (uri) items.push({ type: "image", uri });
     }
+    const poster = resolveMediaUrl(listing.images?.[0]);
+    const productVideo = resolveMediaUrl(listing.listingVideoUrl);
+    if (productVideo) items.push({ type: "video", uri: productVideo, poster });
     return items;
   }, [listing]);
   const images = useMemo(

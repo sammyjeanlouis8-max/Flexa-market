@@ -31,6 +31,16 @@ export class VideoDurationExceededError extends Error {
   }
 }
 
+export class VideoDurationTooShortError extends Error {
+  constructor(
+    public readonly durationSeconds: number,
+    public readonly minSeconds: number,
+  ) {
+    super(`Video duration ${durationSeconds.toFixed(2)}s is below the ${minSeconds}s minimum`);
+    this.name = "VideoDurationTooShortError";
+  }
+}
+
 export function needsVideoConversion(mime: string): boolean {
   const base = mime.split(";")[0].trim().toLowerCase();
   return base.startsWith("video/") && !PASSTHROUGH_VIDEO_MIMES.has(base);
@@ -60,9 +70,8 @@ async function probeStreams(inputPath: string, signal?: AbortSignal): Promise<Vi
   return result.streams;
 }
 
-export async function assertVideoDurationAtMost(
+export async function probeVideoDurationSeconds(
   inputPath: string,
-  maxSeconds: number,
   signal?: AbortSignal,
 ): Promise<number> {
   const ffprobe = process.env["FFPROBE_PATH"] ?? "ffprobe";
@@ -75,6 +84,32 @@ export async function assertVideoDurationAtMost(
   const durationSeconds = Number.parseFloat(stdout.trim());
   if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
     throw new Error("Video duration could not be read");
+  }
+  return durationSeconds;
+}
+
+export async function assertVideoDurationAtMost(
+  inputPath: string,
+  maxSeconds: number,
+  signal?: AbortSignal,
+): Promise<number> {
+  const durationSeconds = await probeVideoDurationSeconds(inputPath, signal);
+  if (durationSeconds > maxSeconds + 0.5) {
+    throw new VideoDurationExceededError(durationSeconds, maxSeconds);
+  }
+  return durationSeconds;
+}
+
+/** Listing product videos: inclusive range (e.g. 9–120s). */
+export async function assertVideoDurationInRange(
+  inputPath: string,
+  minSeconds: number,
+  maxSeconds: number,
+  signal?: AbortSignal,
+): Promise<number> {
+  const durationSeconds = await probeVideoDurationSeconds(inputPath, signal);
+  if (durationSeconds < minSeconds - 0.5) {
+    throw new VideoDurationTooShortError(durationSeconds, minSeconds);
   }
   if (durationSeconds > maxSeconds + 0.5) {
     throw new VideoDurationExceededError(durationSeconds, maxSeconds);

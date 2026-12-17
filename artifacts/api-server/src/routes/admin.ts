@@ -34,6 +34,7 @@ import {
 } from "../lib/adminUserProfile";
 import { reconcileStripePayment, transactionLooksLikeStripe } from "../lib/adminPaymentVerify";
 import { assertCanActivateMarketListing } from "../lib/marketQuota";
+import { notifySellerListingModeration } from "../lib/listingModerationNotify";
 import {
   assertAdminResetRateLimit,
   buildPasswordResetEmail,
@@ -2411,20 +2412,21 @@ router.put("/admin/listings/:id", requireRole("moderator"), async (req, res): Pr
       }
       await db.update(usersTable).set({ listingCount: sql`GREATEST(${usersTable.listingCount} - 1, 0)` }).where(eq(usersTable.id, existing.sellerId));
     }
-    await db.insert(notificationsTable).values({
-      userId: existing.sellerId,
-      actorId: req.userId!,
-      type: "moderation_rejected",
+    void notifySellerListingModeration({
+      sellerId: existing.sellerId,
       listingId: id,
-      message: String(updates.moderationReason),
+      listingTitle: existing.title,
+      event: "rejected",
+      actorId: req.userId!,
+      reason: String(updates.moderationReason || ""),
     });
   } else if (status === "available" && existing.status === "removed") {
-    await db.insert(notificationsTable).values({
-      userId: existing.sellerId,
-      actorId: req.userId!,
-      type: "moderation_approved",
+    void notifySellerListingModeration({
+      sellerId: existing.sellerId,
       listingId: id,
-      message: "Pwodwi a apwouve ankò pa yon administratè.",
+      listingTitle: existing.title,
+      event: "approved",
+      actorId: req.userId!,
     });
   }
   await log(req.userId!, "edit_listing", "listing", id, `Updated: ${Object.keys(updates).join(", ")}`);
@@ -2446,7 +2448,8 @@ router.post("/admin/listings/:id/remove", requireRole("moderator"), async (req, 
     moderationSource: "admin",
     moderatedAt: new Date(),
     moderatedBy: req.userId!,
-  }).where(eq(listingsTable.id, id));
+    autoApproveAt: null,
+  } as any).where(eq(listingsTable.id, id));
   if (listing.status !== "removed") {
     if (listing.moderationStatus === "approved") {
       await db.update(categoriesTable).set({ listingCount: sql`GREATEST(${categoriesTable.listingCount} - 1, 0)` }).where(eq(categoriesTable.id, listing.categoryId));
@@ -2455,12 +2458,13 @@ router.post("/admin/listings/:id/remove", requireRole("moderator"), async (req, 
       }
       await db.update(usersTable).set({ listingCount: sql`GREATEST(${usersTable.listingCount} - 1, 0)` }).where(eq(usersTable.id, listing.sellerId));
     }
-    await db.insert(notificationsTable).values({
-      userId: listing.sellerId,
-      actorId: req.userId!,
-      type: "moderation_rejected",
+    void notifySellerListingModeration({
+      sellerId: listing.sellerId,
       listingId: id,
-      message: moderationReason,
+      listingTitle: listing.title,
+      event: "rejected",
+      actorId: req.userId!,
+      reason: moderationReason,
     });
   }
   await log(req.userId!, "remove_listing", "listing", id, `Removed listing: "${listing.title}" — ${moderationReason}`);
@@ -2906,6 +2910,7 @@ router.post("/admin/moderation/:id/approve", requireRole("moderator"), async (re
     eligibilityClass: "allowed",
     lifecycleStatus: "published",
     rejectionCode: null,
+    autoApproveAt: null,
   } as any).where(eq(listingsTable.id, id));
   if (!wasApproved) {
     await db.update(categoriesTable).set({ listingCount: sql`${categoriesTable.listingCount} + 1` }).where(eq(categoriesTable.id, listing.categoryId));
@@ -2913,12 +2918,12 @@ router.post("/admin/moderation/:id/approve", requireRole("moderator"), async (re
       await db.update(categoriesTable).set({ listingCount: sql`${categoriesTable.listingCount} + 1` }).where(eq(categoriesTable.id, listing.subcategoryId));
     }
     await db.update(usersTable).set({ listingCount: sql`${usersTable.listingCount} + 1` }).where(eq(usersTable.id, listing.sellerId));
-    await db.insert(notificationsTable).values({
-      userId: listing.sellerId,
-      actorId: req.userId!,
-      type: "moderation_approved",
+    void notifySellerListingModeration({
+      sellerId: listing.sellerId,
       listingId: id,
-      message: "Pwodwi a apwouve pa yon administratè.",
+      listingTitle: listing.title,
+      event: "approved",
+      actorId: req.userId!,
     });
   }
   await log(req.userId!, "moderation_approve", "listing", id, `Approved listing: "${listing.title}"`);
@@ -2949,6 +2954,7 @@ router.post("/admin/moderation/:id/reject", requireRole("moderator"), async (req
     eligibilityClass: "prohibited",
     lifecycleStatus: "rejected",
     rejectionCode: "PROHIBITED_ILLEGAL",
+    autoApproveAt: null,
   } as any).where(eq(listingsTable.id, id));
   if (wasApproved) {
     await db.update(categoriesTable).set({ listingCount: sql`GREATEST(${categoriesTable.listingCount} - 1, 0)` }).where(eq(categoriesTable.id, listing.categoryId));
@@ -2957,12 +2963,13 @@ router.post("/admin/moderation/:id/reject", requireRole("moderator"), async (req
     }
     await db.update(usersTable).set({ listingCount: sql`GREATEST(${usersTable.listingCount} - 1, 0)` }).where(eq(usersTable.id, listing.sellerId));
   }
-  await db.insert(notificationsTable).values({
-    userId: listing.sellerId,
-    actorId: req.userId!,
-    type: "moderation_rejected",
+  void notifySellerListingModeration({
+    sellerId: listing.sellerId,
     listingId: id,
-    message: reason || listing.moderationReason || "Pwodwi a rejte pa yon administratè.",
+    listingTitle: listing.title,
+    event: "rejected",
+    actorId: req.userId!,
+    reason: reason || listing.moderationReason,
   });
   // Promo videos must leave automatic delivery immediately on reject.
   if (listing.boostVideoUrl) {

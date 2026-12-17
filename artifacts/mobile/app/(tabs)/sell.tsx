@@ -1,8 +1,10 @@
 /**
  * Native Sell — create listing with Wasabi image uploads (progress + cancel).
+ * Optional product video (subscription / Super Admin) — not a paid Boost promo.
  * Requires ≥1 image. Uses POST /api/listings.
  */
 import { Feather } from "@expo/vector-icons";
+import { ResizeMode, Video } from "expo-av";
 import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -22,6 +24,7 @@ import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useLanguage } from "@/context/LanguageContext";
 import { useAuth } from "@/context/AuthContext";
+import { isOwnerSuperAdminEmail } from "@/lib/ownerEmails";
 import { uploadLocalFile } from "@/lib/mediaUpload";
 import { cleanListingImageUrls } from "@/lib/listingImages";
 import {
@@ -32,6 +35,13 @@ import {
   type CreateListingInput,
 } from "@/lib/sellerApi";
 import { getApiBase } from "@/lib/api";
+import { fetchNativeEntitlement } from "@/lib/subscriptionApi";
+import {
+  LISTING_VIDEO_MAX_SECONDS,
+  LISTING_VIDEO_MIN_SECONDS,
+  uploadListingProductVideo,
+} from "@/lib/uploadListingProductVideo";
+import { assetDurationSeconds } from "@/lib/mediaPicker";
 
 const CONDITIONS: CreateListingInput["condition"][] = [
   "new",
@@ -70,9 +80,21 @@ export default function SellTab() {
   const [city, setCity] = useState(user?.city || "");
   const [stock, setStock] = useState("1");
   const [images, setImages] = useState<LocalImage[]>([]);
+  const [videoUri, setVideoUri] = useState<string | null>(null);
+  const [videoRemoteUrl, setVideoRemoteUrl] = useState<string | null>(null);
+  const [videoProgress, setVideoProgress] = useState<number | null>(null);
+  const [videoError, setVideoError] = useState<string | null>(null);
+  const [videoPlaying, setVideoPlaying] = useState(false);
+  const [videoEnabled, setVideoEnabled] = useState(false);
+  const [entitlementLoading, setEntitlementLoading] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const videoRef = useRef<Video>(null);
+  const videoAbort = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   const publishIdempotencyKeyRef = useRef<string | null>(null);
+  const isSuperAdmin =
+    !!user?.isSuperAdmin || isOwnerSuperAdminEmail(user?.email);
+  const canUploadProductVideo = isSuperAdmin || videoEnabled;
 
   useEffect(() => {
     mounted.current = true;
@@ -93,8 +115,27 @@ export default function SellTab() {
           if (mounted.current) setCategories(cats);
         })
         .catch(() => {});
+      setEntitlementLoading(true);
+      void fetchNativeEntitlement({ token })
+        .then((ent) => {
+          if (!mounted.current) return;
+          setVideoEnabled(!!ent.entitlement?.videoEnabled);
+        })
+        .catch(() => {
+          if (mounted.current) setVideoEnabled(false);
+        })
+        .finally(() => {
+          if (mounted.current) setEntitlementLoading(false);
+        });
     }, [authLoading, token, router]),
   );
+
+  useEffect(() => {
+    return () => {
+      videoAbort.current?.abort();
+      void videoRef.current?.stopAsync().catch(() => {});
+    };
+  }, []);
 
   const doneUrls = useMemo(
     () =>
@@ -207,6 +248,106 @@ export default function SellTab() {
     });
   };
 
+  const clearProductVideo = () => {
+    videoAbort.current?.abort();
+    videoAbort.current = null;
+    void videoRef.current?.stopAsync().catch(() => {});
+    setVideoPlaying(false);
+    setVideoUri(null);
+    setVideoRemoteUrl(null);
+    setVideoProgress(null);
+    setVideoError(null);
+  };
+
+  const pickProductVideo = async () => {
+    if (!token) return;
+    if (!canUploadProductVideo) {
+      Alert.alert(
+        t("sell_videoUpgradeTitle") || "Upgrade to add video",
+        t("sell_videoUpgradeBody") ||
+          "Product videos are included with Business and Professional plans. You can still publish with photos only.",
+        [
+          { text: t("common_cancel") || "Not now", style: "cancel" },
+          {
+            text: t("sell_viewPlans") || "View plans",
+            onPress: () => router.push("/subscription" as any),
+          },
+        ],
+      );
+      return;
+    }
+    const { pickOrRecordProductVideo } = await import("@/lib/mediaPicker");
+    const assets = await pickOrRecordProductVideo({
+      videoMaxDuration: LISTING_VIDEO_MAX_SECONDS,
+      title: t("sell_productVideo") || "Product Video (Optional)",
+    });
+    const asset = assets[0];
+    if (!asset) return;
+    const durationSec = assetDurationSeconds(asset);
+    if (durationSec != null && durationSec < LISTING_VIDEO_MIN_SECONDS - 0.5) {
+      setVideoError(
+        t("sell_videoTooShort") ||
+          `Minimum video duration is ${LISTING_VIDEO_MIN_SECONDS} seconds.`,
+      );
+      return;
+    }
+    if (durationSec != null && durationSec > LISTING_VIDEO_MAX_SECONDS + 0.5) {
+      setVideoError(
+        t("sell_videoTooLong") ||
+          `Maximum video duration is ${LISTING_VIDEO_MAX_SECONDS} seconds.`,
+      );
+      return;
+    }
+    clearProductVideo();
+    setVideoUri(asset.uri);
+    setVideoError(null);
+    setVideoProgress(0);
+    const abort = new AbortController();
+    videoAbort.current = abort;
+    try {
+      const url = await uploadListingProductVideo(asset.uri, {
+        token,
+        contentType: asset.mimeType || "video/mp4",
+        signal: abort.signal,
+        onProgress: (p) => {
+          if (mounted.current) setVideoProgress(p);
+        },
+      });
+      if (!mounted.current) return;
+      setVideoRemoteUrl(url);
+      setVideoProgress(100);
+    } catch (e) {
+      if (!mounted.current) return;
+      const msg = e instanceof Error ? e.message : "Upload failed";
+      if (msg !== "Upload cancelled") {
+        setVideoError(msg);
+        setVideoUri(null);
+        setVideoRemoteUrl(null);
+      }
+      setVideoProgress(null);
+    } finally {
+      videoAbort.current = null;
+    }
+  };
+
+  const toggleVideoPlayback = async () => {
+    const player = videoRef.current;
+    if (!player) return;
+    try {
+      const status = await player.getStatusAsync();
+      if (!status.isLoaded) return;
+      if (status.isPlaying) {
+        await player.pauseAsync();
+        setVideoPlaying(false);
+      } else {
+        await player.playAsync();
+        setVideoPlaying(true);
+      }
+    } catch {
+      /* ignore */
+    }
+  };
+
   const onPublish = async () => {
     if (!token || !user || publishing) return;
     const draft: CreateListingInput = {
@@ -222,14 +363,20 @@ export default function SellTab() {
       country: user.country || undefined,
       stockQuantity: stock.trim() ? Number(stock) : 1,
       images: doneUrls,
+      ...(canUploadProductVideo && videoRemoteUrl
+        ? { listingVideoUrl: videoRemoteUrl }
+        : {}),
     };
     const err = validateListingDraft(draft);
     if (err) {
-      Alert.alert("Check listing", err);
+      Alert.alert(t("sell_checkListing") || "Check listing", err);
       return;
     }
-    if (images.some((i) => i.status === "uploading")) {
-      Alert.alert("Uploading", "Wait for image uploads to finish.");
+    if (images.some((i) => i.status === "uploading") || videoProgress != null && videoProgress < 100 && videoUri) {
+      Alert.alert(
+        t("sell_stillUploading") || "Uploading",
+        t("sell_waitUploads") || "Wait for image/video uploads to finish.",
+      );
       return;
     }
     const idempotencyKey =
@@ -242,23 +389,30 @@ export default function SellTab() {
       publishIdempotencyKeyRef.current = null;
       const mod = String((listing as { moderationStatus?: string | null })?.moderationStatus || "")
         .toLowerCase();
-      const title =
-        mod === "rejected" ? "Not published" : mod === "pending" ? "In review" : "Published";
+      const alertTitle =
+        mod === "rejected"
+          ? t("sell_notPublished") || "Not published"
+          : mod === "pending"
+            ? t("sell_inReview") || "In review"
+            : t("sell_published") || "Published";
       const message =
         mod === "rejected"
-          ? "This listing was rejected by moderation. You can edit it from My listings."
+          ? t("sell_rejectedMsg") ||
+            "This listing was rejected by moderation. You can edit it from My listings."
           : mod === "pending"
-            ? "Your listing was submitted for moderation. It will appear on Home after approval."
-            : "Your listing is live. It should appear on Home for buyers in your country.";
-      Alert.alert(title, message, [
+            ? t("sell_pendingMsg") ||
+              "Your listing was submitted for moderation. It will appear on Home after approval."
+            : t("sell_liveMsg") ||
+              "Your listing is live. It should appear on Home for buyers in your country.";
+      Alert.alert(alertTitle, message, [
         {
-          text: "View my listings",
+          text: t("sell_viewMyListings") || "View my listings",
           onPress: () => router.push("/my-listings"),
         },
         ...(mod === "approved" || !mod
           ? [
               {
-                text: "View listing",
+                text: t("sell_viewListing") || "View listing",
                 onPress: () =>
                   listing?.id ? router.push(`/listing/${listing.id}` as any) : router.push("/my-listings"),
               },
@@ -270,8 +424,12 @@ export default function SellTab() {
       setDescription("");
       setPrice("");
       setImages([]);
+      clearProductVideo();
     } catch (e) {
-      Alert.alert("Publish failed", e instanceof Error ? e.message : "Could not publish");
+      Alert.alert(
+        t("sell_publishFailed") || "Publish failed",
+        e instanceof Error ? e.message : "Could not publish",
+      );
     } finally {
       setPublishing(false);
     }
@@ -299,7 +457,11 @@ export default function SellTab() {
         <SellStepper active={sellStep} />
 
         <View style={styles.sectionCard}>
-          <SectionHead icon="image" title="Photos" subtitle="Required · max 5" />
+          <SectionHead
+            icon="image"
+            title={t("sell_photos") || "Photos"}
+            subtitle={t("sell_photosSubtitle") || "Required · max 5"}
+          />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 4 }}>
           {images.map((img, idx) => (
             <View key={img.key} style={styles.thumbWrap}>
@@ -319,14 +481,14 @@ export default function SellTab() {
                 <View style={styles.progressOverlay}>
                   <Text style={styles.progressText}>{img.progress}%</Text>
                   <Pressable testID="auto-sell-87842d07" onPress={() => img.abort?.abort()}>
-                    <Text style={styles.cancelText}>Cancel</Text>
+                    <Text style={styles.cancelText}>{t("common_cancel") || "Cancel"}</Text>
                   </Pressable>
                 </View>
               ) : null}
               {img.status === "error" ? (
                 <View style={styles.progressOverlay}>
                   <Pressable testID="auto-sell-706e022a" onPress={() => retryImage(img)}>
-                    <Text style={styles.retryText}>Retry</Text>
+                    <Text style={styles.retryText}>{t("sell_retry") || "Retry"}</Text>
                   </Pressable>
                 </View>
               ) : null}
@@ -338,22 +500,148 @@ export default function SellTab() {
           {images.length < 5 ? (
             <Pressable testID="auto-sell-438f9e27" style={styles.addThumb} onPress={() => void pickImages()}>
               <Feather name="camera" size={22} color="#F97316" />
-              <Text style={styles.addThumbText}>Add</Text>
+              <Text style={styles.addThumbText}>{t("sell_addPhoto") || "Add"}</Text>
             </Pressable>
           ) : null}
         </ScrollView>
         </View>
 
+        <View style={styles.sectionCard} testID="sell-product-video-section">
+          <SectionHead
+            icon="video"
+            title={t("sell_productVideo") || "Product Video (Optional)"}
+            subtitle={
+              t("sell_productVideoSubtitle") || "Showcase your product with a short video."
+            }
+          />
+          {entitlementLoading ? (
+            <ActivityIndicator color={colors.flexaGreen} style={{ marginVertical: 8 }} />
+          ) : null}
+          {!canUploadProductVideo ? (
+            <View style={styles.videoUpgradeBox}>
+              <Text style={styles.videoUpgradeText}>
+                {t("sell_videoUpgradeBody") ||
+                  "Included free with Business / Professional (and Super Admin). Publish with photos only, or upgrade to add one MP4/MOV video (max 120s · 100 MB)."}
+              </Text>
+              <Pressable
+                testID="sell-video-upgrade"
+                style={styles.videoUpgradeBtn}
+                onPress={() => router.push("/subscription" as any)}
+              >
+                <Text style={styles.videoUpgradeBtnText}>
+                  {t("sell_viewPlans") || "View plans"}
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
+          {(videoUri || videoRemoteUrl) ? (
+            <View style={styles.videoPreviewWrap}>
+              <Video
+                ref={videoRef}
+                source={{ uri: (videoUri || videoRemoteUrl)! }}
+                style={styles.videoPreview}
+                resizeMode={ResizeMode.COVER}
+                isMuted
+                useNativeControls={false}
+                onPlaybackStatusUpdate={(st) => {
+                  if (!st.isLoaded) return;
+                  setVideoPlaying(!!st.isPlaying);
+                }}
+              />
+              <Pressable
+                testID="sell-video-play-toggle"
+                style={styles.videoPlayBtn}
+                onPress={() => void toggleVideoPlayback()}
+              >
+                <Feather name={videoPlaying ? "pause" : "play"} size={22} color="#fff" />
+              </Pressable>
+              {videoProgress != null && videoProgress < 100 ? (
+                <View style={styles.progressOverlay}>
+                  <Text style={styles.progressText}>{videoProgress}%</Text>
+                  <Pressable
+                    testID="sell-video-cancel-upload"
+                    onPress={() => {
+                      videoAbort.current?.abort();
+                      clearProductVideo();
+                    }}
+                  >
+                    <Text style={styles.cancelText}>{t("common_cancel") || "Cancel"}</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+          {videoError ? <Text style={styles.videoError}>{videoError}</Text> : null}
+          <View style={styles.videoActions}>
+            {!videoRemoteUrl && !videoUri ? (
+              <Pressable
+                testID="sell-add-video"
+                style={[styles.videoAddCard, !canUploadProductVideo && { opacity: 0.55 }]}
+                onPress={() => void pickProductVideo()}
+              >
+                <Feather name="video" size={28} color={colors.flexaGreenDeep} />
+                <Text style={styles.videoAddCardTitle}>
+                  {t("sell_addVideo") || "Add Video"}
+                </Text>
+                <Text style={styles.videoAddCardSub}>
+                  {t("sell_addVideoHint") ||
+                    `Record or pick from library · ${LISTING_VIDEO_MIN_SECONDS}–${LISTING_VIDEO_MAX_SECONDS}s`}
+                </Text>
+              </Pressable>
+            ) : (
+              <>
+                <Pressable
+                  testID="sell-replace-video"
+                  style={styles.videoActionBtnSecondary}
+                  onPress={() => void pickProductVideo()}
+                  disabled={!canUploadProductVideo || (videoProgress != null && videoProgress < 100)}
+                >
+                  <Feather name="refresh-cw" size={15} color={colors.flexaGreenDeep} />
+                  <Text style={styles.videoActionTextSecondary}>
+                    {t("sell_replaceVideo") || "Replace Video"}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  testID="sell-remove-video"
+                  style={styles.videoActionBtnDanger}
+                  onPress={clearProductVideo}
+                >
+                  <Feather name="trash-2" size={15} color="#B91C1C" />
+                  <Text style={styles.videoActionTextDanger}>
+                    {t("sell_removeVideo") || "Remove Video"}
+                  </Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+          <Text style={styles.videoHint}>
+            {t("sell_videoLimits") ||
+              `Max 1 video · ${LISTING_VIDEO_MIN_SECONDS}–${LISTING_VIDEO_MAX_SECONDS} seconds · 100 MB · MP4/MOV. Same photo library. Not a Boost promo.`}
+          </Text>
+        </View>
+
         <View style={styles.sectionCard}>
-          <SectionHead icon="edit-3" title="Details" subtitle="Title, description & category" />
-        <Field label="Title" value={title} onChangeText={setTitle} placeholder="What are you selling?" />
+          <SectionHead
+            icon="edit-3"
+            title={t("sell_details") || "Details"}
+            subtitle={t("sell_detailsSubtitle") || "Title, description & category"}
+          />
+        <Field
+          label={t("sell_title") || "Title"}
+          value={title}
+          onChangeText={setTitle}
+          placeholder={t("sell_titlePlaceholder") || "What are you selling?"}
+        />
         <View style={styles.aiRow}>
           <Pressable testID="auto-sell-59060341"
             style={styles.aiBtn}
             disabled={!token || images.length < 1}
             onPress={async () => {
               if (!token || !images[0]) {
-                Alert.alert("Photo required", "Add a photo before scanning.");
+                Alert.alert(
+                  t("sell_photoRequired") || "Photo required",
+                  t("sell_photoRequiredBody") || "Add a photo before scanning.",
+                );
                 return;
               }
               try {
@@ -411,7 +699,7 @@ export default function SellTab() {
             }}
           >
             <Feather name="camera" size={14} color="#0F766E" />
-            <Text style={styles.aiBtnText}>Scan Image</Text>
+            <Text style={styles.aiBtnText}>{t("sell_scanImage") || "Scan Image"}</Text>
           </Pressable>
           <Pressable testID="auto-sell-624e6a8c"
             style={styles.aiBtn}
@@ -466,18 +754,18 @@ export default function SellTab() {
             }}
           >
             <Feather name="edit-3" size={14} color="#0F766E" />
-            <Text style={styles.aiBtnText}>Suggest description</Text>
+            <Text style={styles.aiBtnText}>{t("sell_suggestDescription") || "Suggest description"}</Text>
           </Pressable>
         </View>
         <Field
-          label="Description (optional)"
+          label={t("sell_descriptionOptional") || "Description (optional)"}
           value={description}
           onChangeText={setDescription}
-          placeholder="Condition, details, delivery notes…"
+          placeholder={t("sell_descriptionPlaceholder") || "Condition, details, delivery notes…"}
           multiline
         />
 
-        <Text style={styles.label}>Category</Text>
+        <Text style={styles.label}>{t("sell_category") || "Category"}</Text>
         <View style={styles.wrapChips}>
           {categories.map((c) => (
             <Pressable testID="auto-sell-627e3edd"
@@ -513,7 +801,11 @@ export default function SellTab() {
         </View>
 
         <View style={styles.sectionCard}>
-          <SectionHead icon="dollar-sign" title="Pricing" subtitle="Currency, price & condition" />
+          <SectionHead
+            icon="dollar-sign"
+            title={t("sell_pricing") || "Pricing"}
+            subtitle={t("sell_pricingSubtitle") || "Currency, price & condition"}
+          />
         <Text style={styles.label}>Price</Text>
         <View style={styles.priceRow}>
           {(["USD", "HTG", "DOP"] as const).map((c) => (
@@ -552,16 +844,25 @@ export default function SellTab() {
         </View>
 
         <View style={styles.sectionCard}>
-          <SectionHead icon="map-pin" title="Location" subtitle="Where buyers can pick up or meet" />
-        <Field label="City" value={city} onChangeText={setCity} placeholder="City" />
+          <SectionHead
+            icon="map-pin"
+            title={t("sell_location") || "Location"}
+            subtitle={t("sell_locationSubtitle") || "Where buyers can pick up or meet"}
+          />
         <Field
-          label="Location"
-          value={location}
-          onChangeText={setLocation}
-          placeholder="Neighborhood / area"
+          label={t("sell_city") || "City"}
+          value={city}
+          onChangeText={setCity}
+          placeholder={t("sell_city") || "City"}
         />
         <Field
-          label="Stock quantity"
+          label={t("sell_location") || "Location"}
+          value={location}
+          onChangeText={setLocation}
+          placeholder={t("sell_areaPlaceholder") || "Neighborhood / area"}
+        />
+        <Field
+          label={t("sell_stock") || "Stock quantity"}
           value={stock}
           onChangeText={setStock}
           keyboardType="number-pad"
@@ -577,24 +878,29 @@ export default function SellTab() {
           {publishing ? (
             <ActivityIndicator color="#fff" />
           ) : (
-            <Text style={styles.publishText}>Publish listing</Text>
+            <Text style={styles.publishText}>{t("sell_publish") || "Publish listing"}</Text>
           )}
         </Pressable>
         <Text style={styles.hint}>
-          Listings go through moderation. At least one uploaded image is required. Prohibited
-          items are rejected by the server.
+          {t("sell_hint") ||
+            "Listings go through moderation. At least one uploaded image is required. Optional product video does not replace Boost. Prohibited items are rejected by the server."}
         </Text>
       </ScrollView>
     </View>
   );
 }
 
-const SELL_STEPS = ["Photos", "Details", "Pricing", "Location"] as const;
-
 function SellStepper({ active }: { active: number }) {
+  const { t } = useLanguage();
+  const steps = [
+    t("sell_photos") || "Photos",
+    t("sell_details") || "Details",
+    t("sell_pricing") || "Pricing",
+    t("sell_location") || "Location",
+  ];
   return (
     <View style={styles.stepper}>
-      {SELL_STEPS.map((label, idx) => {
+      {steps.map((label, idx) => {
         const step = idx + 1;
         const done = step < active;
         const on = step === active;
@@ -614,7 +920,7 @@ function SellStepper({ active }: { active: number }) {
               )}
             </View>
             <Text style={[styles.stepLabel, on && styles.stepLabelOn]}>{label}</Text>
-            {idx < SELL_STEPS.length - 1 ? (
+            {idx < steps.length - 1 ? (
               <View style={[styles.stepLine, done && styles.stepLineDone]} />
             ) : null}
           </View>
@@ -828,4 +1134,104 @@ const styles = StyleSheet.create({
   },
   publishText: { color: "#fff", fontWeight: "800", fontSize: 16 },
   hint: { marginTop: 12, fontSize: 12, lineHeight: 17, color: "#64748B" },
+  videoUpgradeBox: {
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
+    backgroundColor: "#F0FDF4",
+    padding: 12,
+    marginBottom: 10,
+    gap: 10,
+  },
+  videoUpgradeText: { fontSize: 13, lineHeight: 18, color: "#166534", fontWeight: "600" },
+  videoUpgradeBtn: {
+    alignSelf: "flex-start",
+    backgroundColor: colors.flexaGreen,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  videoUpgradeBtnText: { color: "#fff", fontWeight: "800", fontSize: 13 },
+  videoPreviewWrap: {
+    height: 180,
+    borderRadius: 12,
+    overflow: "hidden",
+    backgroundColor: "#0F172A",
+    marginBottom: 10,
+  },
+  videoPreview: { width: "100%", height: "100%" },
+  videoPlayBtn: {
+    position: "absolute",
+    alignSelf: "center",
+    top: "42%",
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "rgba(15,23,42,0.65)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  videoActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
+  videoAddCard: {
+    width: "100%",
+    minHeight: 104,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: "#86EFAC",
+    backgroundColor: "#F0FDF4",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 16,
+    paddingHorizontal: 12,
+    gap: 4,
+  },
+  videoAddCardTitle: {
+    color: colors.flexaGreenDeep,
+    fontWeight: "800",
+    fontSize: 15,
+    marginTop: 4,
+  },
+  videoAddCardSub: {
+    color: "#166534",
+    fontWeight: "600",
+    fontSize: 12,
+    textAlign: "center",
+  },
+  videoActionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: colors.flexaGreen,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  videoActionText: { color: "#fff", fontWeight: "800", fontSize: 13 },
+  videoActionBtnSecondary: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.flexaGreen,
+    backgroundColor: colors.flexaEmeraldLight,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  videoActionTextSecondary: { color: colors.flexaGreenDeep, fontWeight: "800", fontSize: 12 },
+  videoActionBtnDanger: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    backgroundColor: "#FEF2F2",
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  videoActionTextDanger: { color: "#B91C1C", fontWeight: "800", fontSize: 12 },
+  videoError: { color: "#B91C1C", fontWeight: "700", fontSize: 12, marginBottom: 8 },
+  videoHint: { fontSize: 11, lineHeight: 16, color: "#64748B", fontWeight: "600" },
 });

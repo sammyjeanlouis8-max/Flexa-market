@@ -227,7 +227,7 @@ export default function ForgotPassword() {
       toast({ title: t("settings.passwordMismatch"), variant: "destructive" });
       return;
     }
-    if (password.length < 6) {
+    if (password.length < 8) {
       toast({ title: t("settings.passwordTooShort"), variant: "destructive" });
       return;
     }

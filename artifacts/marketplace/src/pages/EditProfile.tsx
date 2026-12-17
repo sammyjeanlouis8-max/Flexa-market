@@ -121,7 +121,7 @@ function ChangePasswordCard() {
   };
 
   const handleSubmit = async () => {
-    if (newPassword.length < 6) {
+    if (newPassword.length < 8) {
       toast({ title: t("editProfile.passwordTooShort"), description: t("editProfile.use6chars"), variant: "destructive" });
       return;
     }
@@ -214,7 +214,7 @@ function ChangePasswordCard() {
             <Button
               className="w-full font-bold mt-2"
               onClick={handleSubmit}
-              disabled={submitting || !currentPassword || newPassword.length < 6 || newPassword !== confirmPassword}
+              disabled={submitting || !currentPassword || newPassword.length < 8 || newPassword !== confirmPassword}
               data-testid="button-submit-change-password"
             >
               {submitting ? t("editProfile.updating") : t("editProfile.updatePassword")}

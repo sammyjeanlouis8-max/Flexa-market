@@ -194,6 +194,8 @@ export async function fetchPersonalizedFeed(
     mode?: string;
     sessionId?: string;
     category?: string;
+    /** Viewer marketplace country — helps when profile country is missing/ISO. */
+    country?: string | null;
   },
   token: string,
   signal?: AbortSignal,
@@ -204,6 +206,7 @@ export async function fetchPersonalizedFeed(
   if (params.cursor) qs.set("cursor", params.cursor);
   if (params.sessionId) qs.set("sessionId", params.sessionId);
   if (params.category) qs.set("category", params.category);
+  if (params.country) qs.set("country", params.country);
 
   const res = await apiFetch(`/listings/personalized?${qs.toString()}`, {
     token,

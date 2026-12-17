@@ -1670,7 +1670,13 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
   try {
     res.set("Cache-Control", "private, no-store");
     const uid = req.userId!;
-    const market = req.user?.country?.trim();
+    // Must canonicalize (HT → Haiti) — raw ISO codes match zero listing rows.
+    const market =
+      canonicalizeMarketplaceCountry(req.user?.country)
+      ?? canonicalizeMarketplaceCountry(
+        typeof req.query.country === "string" ? req.query.country : "",
+      )
+      ?? null;
     const limit = clampFeedLimit(req.query.limit, 20);
     const mode = parseFeedMode(req.query.mode);
     const sessionId = String(req.query.sessionId || `s-${uid}`).slice(0, 64);
@@ -1689,7 +1695,7 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
     };
 
     if (!market) {
-      emptyPage();
+      emptyPage({ degraded: true });
       return;
     }
 

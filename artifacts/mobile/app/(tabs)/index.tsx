@@ -236,20 +236,21 @@ export default function HomeTab() {
   );
 
   const baseRows = useMemo(() => {
-    // Prefer continuous personalized pages; fall back to discovery listings only
-    // when personalization failed with an empty page (never flash a truncated .slice).
-    const source = usePersonalizedFeed
-      ? feedProducts.length > 0 || !feedError
+    // Prefer personalized pages, but never strand the home grid on an empty
+    // "Pour toi" response — fall back to discovery listings immediately.
+    const source =
+      usePersonalizedFeed && feedProducts.length > 0
         ? feedProducts
-        : listings
-      : listings;
+        : usePersonalizedFeed && feedLoading
+          ? feedProducts
+          : listings;
     const seen = new Set<number>();
     return source.filter((row) => {
       if (seen.has(row.id)) return false;
       seen.add(row.id);
       return true;
     });
-  }, [usePersonalizedFeed, feedProducts, feedError, listings]);
+  }, [usePersonalizedFeed, feedProducts, feedLoading, listings]);
 
   const buildListingParams = useCallback(
     (pageNumber: number) => ({
@@ -294,6 +295,7 @@ export default function HomeTab() {
             limit: 20,
             mode: feedMode,
             sessionId: feedSessionId.current,
+            country: isAllCountries ? undefined : country,
           },
           token,
           controller.signal,

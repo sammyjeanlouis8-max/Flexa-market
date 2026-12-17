@@ -7,6 +7,27 @@ import * as ImagePicker from "expo-image-picker";
 
 export type PickedAsset = ImagePicker.ImagePickerAsset;
 
+/** Product listing video duration window (seconds). */
+export const PRODUCT_VIDEO_MIN_SECONDS = 9;
+export const PRODUCT_VIDEO_MAX_SECONDS = 120;
+
+function isVideoAsset(a: PickedAsset): boolean {
+  return (
+    (a.type && String(a.type).toLowerCase().includes("video")) ||
+    (a.mimeType && String(a.mimeType).toLowerCase().startsWith("video/")) ||
+    /\.(mp4|mov|m4v|webm)(\?|$)/i.test(a.uri || "")
+  );
+}
+
+/** Normalize picker duration to seconds (some platforms report ms). */
+export function assetDurationSeconds(asset: PickedAsset): number | null {
+  if (asset.duration == null || !Number.isFinite(asset.duration)) return null;
+  const d = Number(asset.duration);
+  // Values > 1000 are almost certainly milliseconds for a ≤120s clip.
+  if (d > 1000) return d / 1000;
+  return d;
+}
+
 async function fromLibrary(opts: {
   mediaTypes?: ImagePicker.MediaType[];
   allowsMultipleSelection?: boolean;
@@ -14,11 +35,11 @@ async function fromLibrary(opts: {
   quality?: number;
   allowsEditing?: boolean;
   videoMaxDuration?: number;
+  /** When true, reject photo-only picks after the shared photo+video library opens. */
+  requireVideo?: boolean;
 }): Promise<PickedAsset[]> {
   const types = opts.mediaTypes ?? ["images"];
-  const wantsVideo = types.includes("videos");
-  // iOS + Android: request library access before opening the system picker.
-  // Limited photo-library access can hide videos — ask for full access when needed.
+  const wantsVideo = types.includes("videos") || !!opts.requireVideo;
   if (wantsVideo || Platform.OS === "ios") {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
@@ -32,33 +53,26 @@ async function fromLibrary(opts: {
     }
   }
   const result = await ImagePicker.launchImageLibraryAsync({
-    // Prefer the modern MediaType array; Videos-only must not fall back to images.
-    mediaTypes: wantsVideo && types.length === 1 ? ["videos"] : types,
+    mediaTypes: types,
     allowsMultipleSelection: opts.allowsMultipleSelection ?? false,
-    // Single video: never pass a multi-photo selectionLimit (that opens “up to N photos”).
-    selectionLimit: wantsVideo && !opts.allowsMultipleSelection
-      ? 1
-      : opts.selectionLimit,
+    selectionLimit:
+      opts.selectionLimit ??
+      (opts.allowsMultipleSelection ? undefined : 1),
     quality: opts.quality ?? 0.85,
     allowsEditing: opts.allowsEditing ?? false,
     ...(typeof opts.videoMaxDuration === "number"
       ? { videoMaxDuration: opts.videoMaxDuration }
       : wantsVideo
-        ? { videoMaxDuration: 120 }
+        ? { videoMaxDuration: PRODUCT_VIDEO_MAX_SECONDS }
         : {}),
   });
   if (result.canceled || !result.assets?.length) return [];
-  if (wantsVideo) {
-    const videos = result.assets.filter(
-      (a) =>
-        (a.type && String(a.type).toLowerCase().includes("video")) ||
-        (a.mimeType && String(a.mimeType).toLowerCase().startsWith("video/")) ||
-        /\.(mp4|mov|m4v|webm)(\?|$)/i.test(a.uri || ""),
-    );
+  if (opts.requireVideo) {
+    const videos = result.assets.filter(isVideoAsset);
     if (!videos.length) {
       Alert.alert(
         "Video required",
-        "Please choose an MP4 or MOV video from your library (not a photo).",
+        "Please choose a video from your library (MP4 or MOV), not a photo.",
       );
       return [];
     }
@@ -91,7 +105,7 @@ async function fromCamera(opts: {
     allowsEditing: opts.allowsEditing ?? false,
     ...(wantsVideo
       ? {
-          videoMaxDuration: opts.videoMaxDuration ?? 120,
+          videoMaxDuration: opts.videoMaxDuration ?? PRODUCT_VIDEO_MAX_SECONDS,
           cameraType: ImagePicker.CameraType.back,
         }
       : {}),
@@ -138,27 +152,33 @@ export function pickImagesWithSource(opts: {
   });
 }
 
+/**
+ * Same system photo library UI as photos, with videos visible too.
+ * Caller must only keep video assets (requireVideo filters after pick).
+ */
 export async function pickVideosFromLibrary(opts?: {
   quality?: number;
   videoMaxDuration?: number;
 }): Promise<PickedAsset[]> {
   return fromLibrary({
-    mediaTypes: ["videos"],
+    // Shared photo picker — photos + videos in one library (user asked for this).
+    mediaTypes: ["images", "videos"],
     allowsMultipleSelection: false,
     selectionLimit: 1,
     quality: opts?.quality ?? 1,
-    videoMaxDuration: opts?.videoMaxDuration ?? 120,
+    videoMaxDuration: opts?.videoMaxDuration ?? PRODUCT_VIDEO_MAX_SECONDS,
+    requireVideo: true,
   });
 }
 
-/** Action sheet: record a new video or pick one MP4/MOV from the library. */
+/** Action sheet: record a new video or pick from the shared photo/video library. */
 export async function pickOrRecordProductVideo(opts?: {
   quality?: number;
   videoMaxDuration?: number;
   title?: string;
 }): Promise<PickedAsset[]> {
   const title = opts?.title ?? "Product video";
-  const maxSec = opts?.videoMaxDuration ?? 120;
+  const maxSec = opts?.videoMaxDuration ?? PRODUCT_VIDEO_MAX_SECONDS;
   const { ActionSheetIOS } = await import("react-native");
   if (Platform.OS === "ios") {
     return new Promise((resolve) => {

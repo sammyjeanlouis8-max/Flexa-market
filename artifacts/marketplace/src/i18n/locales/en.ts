@@ -1096,7 +1096,7 @@ export default {
     livePreview: 'Live ad preview',
     videoUploadComplete: 'Upload complete 100%',
     removeVideo: 'Remove',
-    videoHint: "Add one product video — up to 120 seconds, max 100 MB. MP4 or MOV only. Not a paid Boost promo.",
+    videoHint: "Add one product video — 9 to 120 seconds, max 100 MB. MP4 or MOV. Pick from the same photo library. Not a paid Boost promo.",
     productVideo: "Product Video (Optional)",
     videoPick: "Add Video",
     videoUploading: "Uploading video…",

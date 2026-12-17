@@ -33,22 +33,24 @@ describe("optional product video", () => {
     assert.match(src, /purpose:\s*"listing"/);
   });
 
-  it("media picker opens videos-only library (not the 5-photo picker)", () => {
+  it("product video uses shared photo+video library with 9–120s window", () => {
     const src = read(mobile, "lib/mediaPicker.ts");
     assert.match(src, /pickVideosFromLibrary/);
     assert.match(src, /pickOrRecordProductVideo/);
-    assert.match(src, /mediaTypes:\s*\["videos"\]/);
-    assert.match(src, /selectionLimit:\s*1/);
-    assert.doesNotMatch(
-      src.slice(src.indexOf("pickVideosFromLibrary")),
-      /mediaTypes:\s*\["images"\]/,
-    );
+    assert.match(src, /PRODUCT_VIDEO_MIN_SECONDS = 9/);
+    assert.match(src, /PRODUCT_VIDEO_MAX_SECONDS = 120/);
+    assert.match(src, /mediaTypes:\s*\["images",\s*"videos"\]/);
+    assert.match(src, /requireVideo:\s*true/);
+    const upload = read(mobile, "lib/uploadListingProductVideo.ts");
+    assert.match(upload, /LISTING_VIDEO_MIN_SECONDS = 9/);
   });
 
-  it("server caps listing videos at 120s and 100MB", () => {
+  it("server caps listing videos at 9–120s and 100MB", () => {
     const src = read(api, "src/routes/storage.ts");
     assert.match(src, /MAX_MARKETPLACE_VIDEO_SECONDS = 120/);
+    assert.match(src, /MIN_LISTING_VIDEO_SECONDS = 9/);
     assert.match(src, /MAX_LISTING_VIDEO_BYTES = 100 \* 1024 \* 1024/);
+    assert.match(src, /assertVideoDurationInRange/);
   });
 
   it("chunk-init enforces videoEnabled for listing purpose uploads", () => {

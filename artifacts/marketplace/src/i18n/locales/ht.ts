@@ -1081,7 +1081,7 @@ export default {
     livePreview: 'Aperçu anons an dirèk',
     videoUploadComplete: 'Telechajman fini 100%',
     removeVideo: 'Retire',
-    videoHint: "Ajoute yon videyo pwodwi — jiska 120 segonn, max 100 MB. MP4 oswa MOV sèlman. Se pa yon Boost promo.",
+    videoHint: "Ajoute yon videyo pwodwi — 9 a 120 segonn, max 100 MB. MP4 oswa MOV. Menm bibliyotèk foto. Se pa yon Boost promo.",
     productVideo: "Videyo pwodwi (opsyonèl)",
     videoPick: "Ajoute videyo",
     videoUploading: "Ap telechaje videyo…",

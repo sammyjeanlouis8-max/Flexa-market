@@ -1080,7 +1080,7 @@ export default {
     livePreview: 'Aperçu live de l’annonce',
     videoUploadComplete: 'Téléversement terminé 100%',
     removeVideo: 'Supprimer',
-    videoHint: "Ajoutez une vidéo produit — jusqu'à 120 secondes, max 100 Mo. MP4 ou MOV uniquement. Ce n'est pas un Boost promo.",
+    videoHint: "Ajoutez une vidéo produit — 9 à 120 secondes, max 100 Mo. MP4 ou MOV. Même bibliothèque photo. Ce n'est pas un Boost promo.",
     productVideo: "Vidéo produit (facultatif)",
     videoPick: "Ajouter une vidéo",
     videoUploading: "Téléversement de la vidéo…",

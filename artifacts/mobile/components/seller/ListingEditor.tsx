@@ -36,7 +36,6 @@ const ORANGE_DEEP = "#F97316";
 const PURPLE = "#2E1065";
 const DESC_MAX = 1000;
 const PHOTO_MAX = 5;
-const VIDEO_MAX_MS = 120 * 1000;
 
 const CONDITIONS: { id: CreateListingInput["condition"]; label: string }[] = [
   { id: "new", label: "New" },
@@ -265,17 +264,32 @@ export function ListingEditor({
   };
 
   const pickVideo = async () => {
-    const { pickVideosFromLibrary } = await import("@/lib/mediaPicker");
-    const assets = await pickVideosFromLibrary();
+    const { pickOrRecordProductVideo } = await import("@/lib/mediaPicker");
+    const assets = await pickOrRecordProductVideo({
+      videoMaxDuration: 120,
+      title: "Product Video (Optional)",
+    });
     const asset = assets[0];
     if (!asset) return;
     // duration is seconds from the native picker on most platforms
-    if (asset.duration != null && asset.duration > 120.5) {
-      Alert.alert("Video too long", "Maximum video duration is 120 seconds.");
-      return;
-    }
-    if (asset.duration != null && asset.duration * 1000 > VIDEO_MAX_MS && asset.duration < 200) {
-      // Some platforms report milliseconds — accept either unit under 120s.
+    {
+      const { assetDurationSeconds, PRODUCT_VIDEO_MIN_SECONDS, PRODUCT_VIDEO_MAX_SECONDS } =
+        await import("@/lib/mediaPicker");
+      const sec = assetDurationSeconds(asset);
+      if (sec != null && sec < PRODUCT_VIDEO_MIN_SECONDS - 0.5) {
+        Alert.alert(
+          "Video too short",
+          `Minimum video duration is ${PRODUCT_VIDEO_MIN_SECONDS} seconds.`,
+        );
+        return;
+      }
+      if (sec != null && sec > PRODUCT_VIDEO_MAX_SECONDS + 0.5) {
+        Alert.alert(
+          "Video too long",
+          `Maximum video duration is ${PRODUCT_VIDEO_MAX_SECONDS} seconds.`,
+        );
+        return;
+      }
     }
     setUploading(true);
     try {
@@ -496,7 +510,7 @@ export function ListingEditor({
           <View style={styles.mediaFooter}>
             <Feather name="image" size={12} color="#94A3B8" />
             <Text style={styles.mediaFooterText}>
-              Up to {PHOTO_MAX} photos + 1 optional product video (120s · 100 MB · MP4/MOV). Not a Boost promo.
+              Up to {PHOTO_MAX} photos + 1 optional product video (9–120s · 100 MB · MP4/MOV). Not a Boost promo.
             </Text>
           </View>
         </View>

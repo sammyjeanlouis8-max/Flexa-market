@@ -1014,6 +1014,7 @@ export default function Sell() {
     form,
   ]);
   const videoFileInputRef = useRef<HTMLInputElement | null>(null);
+  const MIN_VIDEO_SECONDS = 9;
   const MAX_VIDEO_SECONDS = 120;
   const MAX_VIDEO_BYTES   = 100 * 1024 * 1024; // 100 MB — product video (not Boost)
 
@@ -1041,6 +1042,15 @@ export default function Sell() {
         return;
       }
       const seconds = await probeVideoDuration(file);
+      if (Number.isFinite(seconds) && seconds < MIN_VIDEO_SECONDS - 0.5) {
+        toast({
+          title: t("sell.videoTooShort", {
+            defaultValue: `Minimum video duration is ${MIN_VIDEO_SECONDS} seconds.`,
+          }),
+          variant: "destructive",
+        });
+        return;
+      }
       if (Number.isFinite(seconds) && seconds > MAX_VIDEO_SECONDS + 0.5) {
         toast({ title: validationMessages.videoTooLong, variant: "destructive" });
         return;

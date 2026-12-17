@@ -810,7 +810,7 @@ export default {
     stockQuantityPlaceholder: "Déjalo en blanco si solo tienes uno",
     stockQuantityHint: "Ingresa un número si tienes varios. El sistema disminuirá automáticamente cada vez que vendas uno.",
     videoLabel: "Video promocional (opcional)",
-    videoHint: "Añade un video de producto — hasta 120 segundos, máx. 100 MB. Solo MP4 o MOV. No es un Boost promo.",
+    videoHint: "Añade un video de producto — 9 a 120 segundos, máx. 100 MB. Solo MP4 o MOV. Misma biblioteca de fotos. No es un Boost promo.",
     productVideo: "Video del producto (opcional)",
     videoPick: "Añadir video",
     videoUploading: "Subiendo…",

@@ -38,8 +38,10 @@ import { getApiBase } from "@/lib/api";
 import { fetchNativeEntitlement } from "@/lib/subscriptionApi";
 import {
   LISTING_VIDEO_MAX_SECONDS,
+  LISTING_VIDEO_MIN_SECONDS,
   uploadListingProductVideo,
 } from "@/lib/uploadListingProductVideo";
+import { assetDurationSeconds } from "@/lib/mediaPicker";
 
 const CONDITIONS: CreateListingInput["condition"][] = [
   "new",
@@ -264,16 +266,25 @@ export default function SellTab() {
       );
       return;
     }
-    const { pickVideosFromLibrary } = await import("@/lib/mediaPicker");
-    const assets = await pickVideosFromLibrary();
+    const { pickOrRecordProductVideo } = await import("@/lib/mediaPicker");
+    const assets = await pickOrRecordProductVideo({
+      videoMaxDuration: LISTING_VIDEO_MAX_SECONDS,
+      title: t("sell_productVideo") || "Product Video (Optional)",
+    });
     const asset = assets[0];
     if (!asset) return;
-    const durationSec =
-      asset.duration != null && Number.isFinite(asset.duration) ? Number(asset.duration) : null;
-    // expo-image-picker duration is seconds on most platforms
+    const durationSec = assetDurationSeconds(asset);
+    if (durationSec != null && durationSec < LISTING_VIDEO_MIN_SECONDS - 0.5) {
+      setVideoError(
+        t("sell_videoTooShort") ||
+          `Minimum video duration is ${LISTING_VIDEO_MIN_SECONDS} seconds.`,
+      );
+      return;
+    }
     if (durationSec != null && durationSec > LISTING_VIDEO_MAX_SECONDS + 0.5) {
       setVideoError(
-        t("sell_videoTooLong") || "Maximum video duration is 120 seconds.",
+        t("sell_videoTooLong") ||
+          `Maximum video duration is ${LISTING_VIDEO_MAX_SECONDS} seconds.`,
       );
       return;
     }
@@ -539,12 +550,16 @@ export default function SellTab() {
             {!videoRemoteUrl && !videoUri ? (
               <Pressable
                 testID="sell-add-video"
-                style={[styles.videoActionBtn, !canUploadProductVideo && { opacity: 0.55 }]}
+                style={[styles.videoAddCard, !canUploadProductVideo && { opacity: 0.55 }]}
                 onPress={() => void pickProductVideo()}
               >
-                <Feather name="video" size={16} color="#fff" />
-                <Text style={styles.videoActionText}>
+                <Feather name="video" size={28} color={colors.flexaGreenDeep} />
+                <Text style={styles.videoAddCardTitle}>
                   {t("sell_addVideo") || "Add Video"}
+                </Text>
+                <Text style={styles.videoAddCardSub}>
+                  {t("sell_addVideoHint") ||
+                    `Record or pick from library · ${LISTING_VIDEO_MIN_SECONDS}–${LISTING_VIDEO_MAX_SECONDS}s`}
                 </Text>
               </Pressable>
             ) : (
@@ -575,7 +590,7 @@ export default function SellTab() {
           </View>
           <Text style={styles.videoHint}>
             {t("sell_videoLimits") ||
-              "Max 1 video · 120 seconds · 100 MB · MP4/MOV. Does not count toward the 5-photo limit. Not a Boost promo."}
+              `Max 1 video · ${LISTING_VIDEO_MIN_SECONDS}–${LISTING_VIDEO_MAX_SECONDS} seconds · 100 MB · MP4/MOV. Same photo library. Not a Boost promo.`}
           </Text>
         </View>
 
@@ -1121,6 +1136,32 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   videoActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
+  videoAddCard: {
+    width: "100%",
+    minHeight: 104,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: "#86EFAC",
+    backgroundColor: "#F0FDF4",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 16,
+    paddingHorizontal: 12,
+    gap: 4,
+  },
+  videoAddCardTitle: {
+    color: colors.flexaGreenDeep,
+    fontWeight: "800",
+    fontSize: 15,
+    marginTop: 4,
+  },
+  videoAddCardSub: {
+    color: "#166534",
+    fontWeight: "600",
+    fontSize: 12,
+    textAlign: "center",
+  },
   videoActionBtn: {
     flexDirection: "row",
     alignItems: "center",

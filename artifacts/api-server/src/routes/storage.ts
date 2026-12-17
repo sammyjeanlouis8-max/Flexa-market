@@ -26,8 +26,10 @@ import {
 } from "../lib/s3";
 import {
   assertVideoDurationAtMost,
+  assertVideoDurationInRange,
   convertVideoFileToH264,
   VideoDurationExceededError,
+  VideoDurationTooShortError,
 } from "../lib/videoConvert";
 import { createVideoAssetProof } from "../lib/boostVideoAsset";
 import {
@@ -424,6 +426,8 @@ const MAX_QUEUED_VIDEO_NORMALIZATIONS = 24;
 const MAX_MARKETPLACE_VIDEO_SECONDS = 120;
 /** Listing product videos capped at 100 MB; boost/generic may use MAX_UPLOAD_BYTES. */
 const MAX_LISTING_VIDEO_BYTES = 100 * 1024 * 1024;
+/** Product listing videos must be at least 9 seconds (and ≤ MAX_MARKETPLACE_VIDEO_SECONDS). */
+const MIN_LISTING_VIDEO_SECONDS = 9;
 /** Promotional / Booster Pro campaigns: 120 seconds max. */
 const MAX_BOOST_PROMO_VIDEO_SECONDS = 120;
 const CHUNK_ROOT = join(tmpdir(), "flexa-boost-video-processing");
@@ -576,11 +580,19 @@ async function processChunkUpload(
       typeof session.maxSeconds === "number" && Number.isFinite(session.maxSeconds)
         ? session.maxSeconds
         : MAX_MARKETPLACE_VIDEO_SECONDS;
-    const durationSeconds = await assertVideoDurationAtMost(
-      sourcePath,
-      maxSeconds,
-      conversionAbort.signal,
-    );
+    const isListingVideo = String(session.purpose || "listing") !== "boost";
+    const durationSeconds = isListingVideo
+      ? await assertVideoDurationInRange(
+          sourcePath,
+          MIN_LISTING_VIDEO_SECONDS,
+          maxSeconds,
+          conversionAbort.signal,
+        )
+      : await assertVideoDurationAtMost(
+          sourcePath,
+          maxSeconds,
+          conversionAbort.signal,
+        );
     if (!await heartbeatBoostVideoProcessing(uploadId, processingToken)) return;
 
     stage = "conversion";
@@ -623,7 +635,9 @@ async function processChunkUpload(
       log.warn({ uploadId, ownerId: session.ownerId }, "Boost video processor stopped after losing its lease");
       return;
     }
-    const errorCode = error instanceof VideoDurationExceededError
+    const errorCode = error instanceof VideoDurationTooShortError
+      ? "VIDEO_DURATION_TOO_SHORT"
+      : error instanceof VideoDurationExceededError
       ? "VIDEO_DURATION_EXCEEDED"
       : stage === "conversion" || stage === "validation"
       ? "VIDEO_CONVERSION_FAILED"
@@ -634,12 +648,18 @@ async function processChunkUpload(
       typeof session.maxSeconds === "number" && Number.isFinite(session.maxSeconds)
         ? session.maxSeconds
         : MAX_MARKETPLACE_VIDEO_SECONDS;
-    const durationLimitLabel =
-      exceededCap <= MAX_BOOST_PROMO_VIDEO_SECONDS
+    const isListingFail = String(session.purpose || "listing") !== "boost";
+    const durationLimitLabel = isListingFail
+      ? `${MIN_LISTING_VIDEO_SECONDS}–${Math.min(exceededCap, MAX_MARKETPLACE_VIDEO_SECONDS)} seconds`
+      : exceededCap <= MAX_BOOST_PROMO_VIDEO_SECONDS
         ? "2 minutes or shorter"
         : "5 minutes or shorter";
-    const errorMessage = errorCode === "VIDEO_DURATION_EXCEEDED"
-      ? `Video must be ${durationLimitLabel}.`
+    const errorMessage = errorCode === "VIDEO_DURATION_TOO_SHORT"
+      ? `Product videos must be at least ${MIN_LISTING_VIDEO_SECONDS} seconds.`
+      : errorCode === "VIDEO_DURATION_EXCEEDED"
+      ? (isListingFail
+          ? `Product videos must be ${durationLimitLabel}.`
+          : `Video must be ${durationLimitLabel}.`)
       : errorCode === "VIDEO_CONVERSION_FAILED"
       ? "This video could not be converted. Try exporting it as MP4 or MOV."
       : errorCode === "VIDEO_STORAGE_FAILED"

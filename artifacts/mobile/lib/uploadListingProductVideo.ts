@@ -7,6 +7,7 @@ import { getApiBase } from "./api";
 const CHUNK_SIZE = 5 * 1024 * 1024;
 /** Client-side cap — must stay ≤ server listing video limit. */
 export const LISTING_VIDEO_MAX_BYTES = 100 * 1024 * 1024;
+export const LISTING_VIDEO_MIN_SECONDS = 9;
 export const LISTING_VIDEO_MAX_SECONDS = 120;
 
 type Auth = { token: string };

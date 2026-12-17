@@ -43,6 +43,7 @@ import {
   recordListingBoostImpression,
   type Listing,
 } from "@/lib/api";
+import { hasMinRole } from "@/lib/adminAccess";
 import { FEED_TABS, WHY_REASON_LABELS, type FeedMode } from "@/lib/feedModes";
 import { getOrCreateBoostGuestId } from "@/lib/boostGuestId";
 import { COUNTRY_FLAGS } from "@/lib/countries";
@@ -231,8 +232,12 @@ export default function HomeTab() {
   const promoVisibleMs = useRef<Map<number, number>>(new Map());
 
   const filtered = Boolean(submittedQuery.trim() || activeCategory);
+  // Match web Home: staff/admins use discovery (Featured / PROMAX), not Pour toi.
+  // Otherwise Super Admin sees a personalized mix that hides newly published products
+  // that already appear on flexamarket.com Featured Products.
+  const isStaffHome = hasMinRole(user, "admin");
   const usePersonalizedFeed = Boolean(
-    token && user && isReady && !filtered && !isAllCountries,
+    token && user && isReady && !filtered && !isAllCountries && !isStaffHome,
   );
 
   const baseRows = useMemo(() => {

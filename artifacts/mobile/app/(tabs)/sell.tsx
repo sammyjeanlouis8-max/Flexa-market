@@ -264,8 +264,11 @@ export default function SellTab() {
       );
       return;
     }
-    const { pickVideosFromLibrary } = await import("@/lib/mediaPicker");
-    const assets = await pickVideosFromLibrary();
+    const { pickOrRecordProductVideo } = await import("@/lib/mediaPicker");
+    const assets = await pickOrRecordProductVideo({
+      videoMaxDuration: LISTING_VIDEO_MAX_SECONDS,
+      title: t("sell_productVideo") || "Product Video (Optional)",
+    });
     const asset = assets[0];
     if (!asset) return;
     const durationSec =
@@ -539,12 +542,15 @@ export default function SellTab() {
             {!videoRemoteUrl && !videoUri ? (
               <Pressable
                 testID="sell-add-video"
-                style={[styles.videoActionBtn, !canUploadProductVideo && { opacity: 0.55 }]}
+                style={[styles.videoAddCard, !canUploadProductVideo && { opacity: 0.55 }]}
                 onPress={() => void pickProductVideo()}
               >
-                <Feather name="video" size={16} color="#fff" />
-                <Text style={styles.videoActionText}>
+                <Feather name="video" size={28} color={colors.flexaGreenDeep} />
+                <Text style={styles.videoAddCardTitle}>
                   {t("sell_addVideo") || "Add Video"}
+                </Text>
+                <Text style={styles.videoAddCardSub}>
+                  {t("sell_addVideoHint") || "Record or choose MP4/MOV · max 120s"}
                 </Text>
               </Pressable>
             ) : (
@@ -1121,6 +1127,32 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   videoActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
+  videoAddCard: {
+    width: "100%",
+    minHeight: 104,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: "#86EFAC",
+    backgroundColor: "#F0FDF4",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 16,
+    paddingHorizontal: 12,
+    gap: 4,
+  },
+  videoAddCardTitle: {
+    color: colors.flexaGreenDeep,
+    fontWeight: "800",
+    fontSize: 15,
+    marginTop: 4,
+  },
+  videoAddCardSub: {
+    color: "#166534",
+    fontWeight: "600",
+    fontSize: 12,
+    textAlign: "center",
+  },
   videoActionBtn: {
     flexDirection: "row",
     alignItems: "center",

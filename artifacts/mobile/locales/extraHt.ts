@@ -1553,6 +1553,7 @@ export const EXTRA_HT: Record<string, string> = {
   sell_productVideo: "Videyo pwodwi (opsyonèl)",
   sell_productVideoSubtitle: "Montre pwodwi ou a ak yon ti videyo.",
   sell_addVideo: "Ajoute videyo",
+  sell_addVideoHint: "Anrejistre oswa chwazi MP4/MOV · max 120s",
   sell_replaceVideo: "Ranplase videyo",
   sell_removeVideo: "Retire videyo",
   sell_videoLimits: "Max 1 videyo · 120 segonn · 100 MB · MP4/MOV. Pa konte nan 5 foto yo. Se pa yon Boost promo.",

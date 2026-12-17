@@ -19,6 +19,7 @@ describe("optional product video", () => {
     assert.match(src, /sell-replace-video/);
     assert.match(src, /sell-remove-video/);
     assert.match(src, /uploadListingProductVideo/);
+    assert.match(src, /pickOrRecordProductVideo/);
     assert.match(src, /listingVideoUrl/);
     // Photos still max 5 and video does not share that counter
     assert.match(src, /images\.length < 5/);
@@ -30,6 +31,18 @@ describe("optional product video", () => {
     assert.match(src, /LISTING_VIDEO_MAX_BYTES = 100 \* 1024 \* 1024/);
     assert.match(src, /LISTING_VIDEO_MAX_SECONDS = 120/);
     assert.match(src, /purpose:\s*"listing"/);
+  });
+
+  it("media picker opens videos-only library (not the 5-photo picker)", () => {
+    const src = read(mobile, "lib/mediaPicker.ts");
+    assert.match(src, /pickVideosFromLibrary/);
+    assert.match(src, /pickOrRecordProductVideo/);
+    assert.match(src, /mediaTypes:\s*\["videos"\]/);
+    assert.match(src, /selectionLimit:\s*1/);
+    assert.doesNotMatch(
+      src.slice(src.indexOf("pickVideosFromLibrary")),
+      /mediaTypes:\s*\["images"\]/,
+    );
   });
 
   it("server caps listing videos at 120s and 100MB", () => {

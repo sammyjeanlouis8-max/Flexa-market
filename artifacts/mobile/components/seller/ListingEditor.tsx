@@ -265,8 +265,11 @@ export function ListingEditor({
   };
 
   const pickVideo = async () => {
-    const { pickVideosFromLibrary } = await import("@/lib/mediaPicker");
-    const assets = await pickVideosFromLibrary();
+    const { pickOrRecordProductVideo } = await import("@/lib/mediaPicker");
+    const assets = await pickOrRecordProductVideo({
+      videoMaxDuration: 120,
+      title: "Product Video (Optional)",
+    });
     const asset = assets[0];
     if (!asset) return;
     // duration is seconds from the native picker on most platforms

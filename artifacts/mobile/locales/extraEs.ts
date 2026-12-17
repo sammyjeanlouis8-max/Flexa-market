@@ -1553,6 +1553,7 @@ export const EXTRA_ES: Record<string, string> = {
   sell_productVideo: "Video del producto (opcional)",
   sell_productVideoSubtitle: "Muestra tu producto con un video corto.",
   sell_addVideo: "Añadir video",
+  sell_addVideoHint: "Grabar o elegir MP4/MOV · máx. 120 s",
   sell_replaceVideo: "Reemplazar video",
   sell_removeVideo: "Eliminar video",
   sell_videoLimits: "Máx. 1 video · 120 s · 100 MB · MP4/MOV. No cuenta en el límite de 5 fotos. No es un Boost promo.",

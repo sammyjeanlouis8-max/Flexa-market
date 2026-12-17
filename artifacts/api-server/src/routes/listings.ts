@@ -80,6 +80,7 @@ import {
   isMediaPubliclyAllowed,
 } from "../lib/mediaReviewService";
 import { notifySellerListingModeration } from "../lib/listingModerationNotify";
+import { startListingAiReviewClock } from "../lib/listingAiAutoReview";
 import {
   getAdminScopeCities,
   hasGlobalCountryAdminScope,
@@ -1405,6 +1406,8 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
           throw err;
         }
       }
+      const aiReviewClock =
+        moderationStatus === "pending" ? startListingAiReviewClock() : { autoApproveAt: null };
       const [row] = await tx.insert(listingsTable).values({
         ...parsed.data,
         currency: listingCurrency,
@@ -1426,6 +1429,7 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
         moderationFlags: eligibility.flags,
         moderationSource: eligibility.source === "policy" ? "rules" : eligibility.source,
         moderatedAt: new Date(),
+        autoApproveAt: aiReviewClock.autoApproveAt,
         eligibilityClass: eligibility.eligibilityClass.toLowerCase(),
         lifecycleStatus: eligibility.lifecycleOnInsert,
         rejectionCode: eligibility.rejectionCode,
@@ -2549,6 +2553,10 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
       moderationFlags: eligibility.flags,
       moderationSource: eligibility.source === "policy" ? "rules" : eligibility.source,
       moderatedAt: new Date(),
+      autoApproveAt:
+        eligibility.decision === "pending"
+          ? startListingAiReviewClock().autoApproveAt
+          : null,
       eligibilityClass: eligibility.eligibilityClass.toLowerCase(),
       lifecycleStatus: eligibility.lifecycleOnInsert,
       rejectionCode: eligibility.rejectionCode,
@@ -2596,6 +2604,26 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
       imageUrls: imagesChanged ? updatedImages : undefined,
       listingVideoUrl: videoChanged ? listing.listingVideoUrl : undefined,
     }).catch((err) => logger.warn({ err, listingId: listing.id }, "enqueue listing media failed"));
+  }
+
+  if (contentChanged && eligibilityPatch.moderationStatus) {
+    const event =
+      eligibilityPatch.moderationStatus === "rejected"
+        ? "rejected"
+        : eligibilityPatch.moderationStatus === "pending"
+          ? "pending"
+          : eligibilityPatch.moderationStatus === "approved"
+            ? "approved"
+            : null;
+    if (event) {
+      void notifySellerListingModeration({
+        sellerId: listing.sellerId,
+        listingId: listing.id,
+        listingTitle: listing.title,
+        event,
+        reason: event === "rejected" ? String(eligibilityPatch.moderationReason || "") : undefined,
+      });
+    }
   }
 
   const [seller] = await db.select().from(usersTable).where(eq(usersTable.id, listing.sellerId));
@@ -2707,6 +2735,10 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
       moderationFlags: eligibility.flags,
       moderationSource: eligibility.source === "policy" ? "rules" : eligibility.source,
       moderatedAt: new Date(),
+      autoApproveAt:
+        eligibility.decision === "pending"
+          ? startListingAiReviewClock().autoApproveAt
+          : null,
       eligibilityClass: eligibility.eligibilityClass.toLowerCase(),
       lifecycleStatus: eligibility.lifecycleOnInsert,
       rejectionCode: eligibility.rejectionCode,
@@ -2726,6 +2758,29 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
       return;
     }
     throw updateErr;
+  }
+  if (eligibility.decision === "pending") {
+    void notifySellerListingModeration({
+      sellerId: listing.sellerId,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      event: "pending",
+    });
+  } else if (eligibility.decision === "approved") {
+    void notifySellerListingModeration({
+      sellerId: listing.sellerId,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      event: "approved",
+    });
+  } else if (eligibility.decision === "rejected") {
+    void notifySellerListingModeration({
+      sellerId: listing.sellerId,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      event: "rejected",
+      reason: eligibility.reason,
+    });
   }
   const [seller] = await db.select().from(usersTable).where(eq(usersTable.id, listing.sellerId));
   const formatted = await formatListing(listing, seller, cat ?? null, subcat);

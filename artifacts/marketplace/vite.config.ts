@@ -140,6 +140,24 @@ export default defineConfig({
       strict: true,
       deny: ["**/.*"],
     },
+    // Opt-in Cloud Agent / local QA proxy (SPA has no /api without a backend).
+    ...(process.env.VITE_API_PROXY_TARGET
+      ? {
+          proxy: {
+            "/api": {
+              target: process.env.VITE_API_PROXY_TARGET,
+              changeOrigin: true,
+              secure: true,
+            },
+            "/socket.io": {
+              target: process.env.VITE_API_PROXY_TARGET,
+              changeOrigin: true,
+              secure: true,
+              ws: true,
+            },
+          },
+        }
+      : {}),
   },
   preview: {
     port,

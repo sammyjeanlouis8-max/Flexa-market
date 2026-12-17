@@ -205,6 +205,34 @@ export default function HomeTab() {
   const [paginationError, setPaginationError] = useState<string | null>(null);
   const requestVersion = useRef(0);
   const loadingMoreRef = useRef(false);
+  /** Listing ids currently ≥50% visible — drives muted in-grid product video. */
+  const [visibleProductIds, setVisibleProductIds] = useState<Set<number>>(() => new Set());
+  const onViewableProductsChanged = useRef(
+    ({ viewableItems }: { viewableItems: Array<{ item?: Listing; isViewable?: boolean }> }) => {
+      const next = new Set<number>();
+      for (const row of viewableItems) {
+        if (!row?.isViewable || row.item?.id == null) continue;
+        next.add(Number(row.item.id));
+      }
+      setVisibleProductIds((prev) => {
+        if (prev.size === next.size) {
+          let same = true;
+          for (const id of next) {
+            if (!prev.has(id)) {
+              same = false;
+              break;
+            }
+          }
+          if (same) return prev;
+        }
+        return next;
+      });
+    },
+  ).current;
+  const productViewabilityConfig = useRef({
+    itemVisiblePercentThreshold: 50,
+    minimumViewTime: 120,
+  }).current;
 
   const [feedMode, setFeedMode] = useState<FeedMode>("for_you");
   const [feedProducts, setFeedProducts] = useState<Listing[]>([]);
@@ -980,6 +1008,8 @@ export default function HomeTab() {
                 imageUrl={resolveMediaUrl(item.images?.[0]) || ""}
                 formattedPrice={formatPrice(item)}
                 title={item.title}
+                videoUrl={resolveMediaUrl(item.listingVideoUrl) || null}
+                videoActive
                 imageOnly
                 sponsored={item.isBoosted === true}
                 onOpen={() =>
@@ -1114,11 +1144,15 @@ export default function HomeTab() {
           maxToRenderPerBatch={8}
           windowSize={7}
           removeClippedSubviews
+          viewabilityConfig={productViewabilityConfig}
+          onViewableItemsChanged={onViewableProductsChanged}
           renderItem={({ item }) => (
             <HomeProductCard
               imageUrl={resolveMediaUrl(item.images?.[0]) || ""}
               formattedPrice={formatPrice(item)}
               title={item.title}
+              videoUrl={resolveMediaUrl(item.listingVideoUrl) || null}
+              videoActive={visibleProductIds.has(item.id)}
               width={gridMetrics.cardWidth}
               sponsored={item.isBoosted === true}
               onMenuPress={

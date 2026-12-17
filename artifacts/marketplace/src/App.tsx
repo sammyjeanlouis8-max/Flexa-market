@@ -49,6 +49,7 @@ const SetNewPassword   = lazy(() => import("@/pages/auth/SetNewPassword"));
 const DriverSelfieMobile = lazy(() => import("@/pages/DriverSelfieMobile"));
 const Home               = lazy(() => import("@/pages/Home"));
 const BoostedDealPreview = lazy(() => import("@/pages/dev/BoostedDealPreview"));
+const HomeGridVideoPreview = lazy(() => import("@/pages/dev/HomeGridVideoPreview"));
 const FlexaControlPreview = lazy(() => import("@/pages/dev/FlexaControlPreview"));
 const CheckoutRedesignPreview = lazy(() => import("@/pages/dev/CheckoutRedesignPreview"));
 const Search             = lazy(() => import("@/pages/Search"));
@@ -456,6 +457,7 @@ function LayoutRoutes() {
           <Route path="/auth/set-new-password" component={SetNewPassword} />
           <Route path="/" component={Home} />
           <Route path="/dev/boosted-deal-preview" component={BoostedDealPreview} />
+          <Route path="/dev/home-grid-video-preview" component={HomeGridVideoPreview} />
           <Route path="/dev/settings-quick-actions-preview" component={DevSettingsQuickActionsPreview} />
           <Route path="/dev/flexa-control-preview" component={FlexaControlPreview} />
           <Route path="/dev/checkout-redesign-preview" component={CheckoutRedesignPreview} />

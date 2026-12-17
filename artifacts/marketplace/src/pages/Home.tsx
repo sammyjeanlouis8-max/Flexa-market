@@ -21,6 +21,7 @@ import {
   selectHomePromoVideos,
 } from "@/lib/boostAdControls";
 import { getOrCreateBoostGuestId } from "@/lib/boostAdRotation";
+import { resolveListingProductVideoUrl } from "@/lib/boostedDealVideo";
 import { isActivelyBoosted, getTodaysDealSlotCount, selectTodaysDealSlots } from "@/lib/todaysDeals";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -163,6 +164,7 @@ type PromoFillProduct = {
   title: string;
   imageUrl: string;
   formattedPrice: string;
+  videoUrl?: string | null;
   sponsored?: boolean;
   onOpen: () => void;
 };
@@ -404,6 +406,7 @@ function VideoPromoSection({
               imageUrl={product.imageUrl}
               formattedPrice={product.formattedPrice}
               title={product.title}
+              videoUrl={product.videoUrl}
               sponsored={product.sponsored}
               onOpen={product.onOpen}
               testId={`promo-fill-${product.id}`}
@@ -634,6 +637,7 @@ export default function Home() {
           title: listing.title,
           imageUrl: listing.images?.find((image) => image && image.trim()) || "",
           formattedPrice: formatPriceHome(listing),
+          videoUrl: resolveListingProductVideoUrl(listing),
           sponsored: isActivelyBoosted(listing),
           onOpen: () => setLocation(`/listings/${listing.id}`),
         })),
@@ -1363,6 +1367,7 @@ export default function Home() {
                       imageUrl={imageUrl}
                       formattedPrice={formatPriceHome(l)}
                       title={l.title}
+                      videoUrl={resolveListingProductVideoUrl(l)}
                       sponsored={isActivelyBoosted(l)}
                       priority={index < 6}
                       onOpen={() => setLocation(`/listings/${l.id}`)}
@@ -1404,6 +1409,7 @@ export default function Home() {
                       imageUrl={imageUrl}
                       formattedPrice={formatPriceHome(listing)}
                       title={listing.title}
+                      videoUrl={resolveListingProductVideoUrl(listing)}
                       sponsored={isActivelyBoosted(listing)}
                       onOpen={() => setLocation(`/listings/${listing.id}`)}
                       testId={`card-listing-${listing.id}`}
@@ -1473,6 +1479,7 @@ export default function Home() {
                             imageUrl={imageUrl}
                             formattedPrice={formatPriceHome(listing)}
                             title={listing.title}
+                            videoUrl={resolveListingProductVideoUrl(listing)}
                             sponsored={isActivelyBoosted(listing)}
                             priority={priority}
                             onOpen={() => setLocation(`/listings/${listing.id}`)}

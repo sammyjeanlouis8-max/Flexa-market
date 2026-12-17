@@ -3,14 +3,13 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { isOwnerSuperAdminEmail } from "@/lib/ownerEmails";
 import { identifyRevenueCatUser, logoutRevenueCat } from "@/lib/revenueCat";
 
+import { getBaseUrl as resolveApiBaseUrl } from "@/lib/apiBase";
+
 const TOKEN_KEY = "flexamarket_token";
 const USER_CACHE_KEY = "flexamarket_user_cache";
 
 export function getBaseUrl() {
-  const domain = process.env.EXPO_PUBLIC_DOMAIN;
-  if (domain) return `https://${domain}/api`;
-  // Production marketplace ingress (DigitalOcean App Platform behind flexamarket.com).
-  return "https://flexamarket.com/api";
+  return resolveApiBaseUrl();
 }
 
 export interface User {

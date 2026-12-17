@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
-import { getBaseUrl } from "../context/AuthContext";
+import { fetchApiWithFailover } from "./apiBase";
 
 const DEVICE_ID_KEY = "bh_device_id";
 
@@ -85,7 +85,7 @@ export async function loginWithEmail(input: {
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
       const deviceId = await getOrCreateDeviceId();
-      const res = await fetch(`${getBaseUrl()}/auth/login`, {
+      const res = await fetchApiWithFailover("/auth/login", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -162,7 +162,7 @@ export async function registerAccount(input: {
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
       const deviceId = await getOrCreateDeviceId();
-      const res = await fetch(`${getBaseUrl()}/auth/register`, {
+      const res = await fetchApiWithFailover("/auth/register", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

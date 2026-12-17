@@ -70,7 +70,7 @@
   - Isolated Production Build + Playwright Chromium E2E: **31/31 passed (`0` failed, `0` missing core i18n keys, `0` pageerrors)**
   - `flexa-release-gate --mode pr`: **READY (`PASS=34 FAIL=0 MANUAL_REVIEW=7`)**
 
-### Phase E — Pro-Max Production Corrections: Self-Interaction Block, Single Country Source of Truth, Wholesale PDP UX, i18n & Currency Formatting (`4762f4a57`, `9224def6d`, `aff1d60e1`, `5c2f38bc0`, + final i18n/PDP polish)
+### Phase E — Pro-Max Production Corrections: Self-Interaction Block, Single Country Source of Truth, Wholesale PDP UX, i18n & Currency Formatting (`4762f4a57`, `9224def6d`, `aff1d60e1`, `5c2f38bc0`, `8b4abf966`)
 - **P0 Self-Messaging, Inquiry, Quote & Push Notification Integrity (`SELF_INTERACTION_NOT_ALLOWED`):**
   - Removed Super Admin & Staff self-chat bypasses in `artifacts/api-server/src/routes/wholesale.ts` (`POST /wholesale/conversations`, `POST /wholesale/inquiries`) and `autoparts.ts`; added uniform `400 SELF_INTERACTION_NOT_ALLOWED` guards in `wholesaleQuotes.ts` (`ensureConversation`, `/wholesale/quote-requests`, `/wholesale/quotations`), `messages.ts` (`POST /conversations`, plus blocking `POST /conversations/:id/messages` on legacy `buyerId === sellerId` conversations), `agents.ts`, `beauty.ts`, `services.ts`, `restaurants.ts`, and `digitalServices.ts`.
   - Guarded message notification inserts + WebPush + ExpoPush in `messages.ts` so `recipientId === senderId` is impossible, and normalized sender language handling for `es`/`ht`/`fr`/`en`.
@@ -83,7 +83,7 @@
 - **Localization & DOP Currency Clarity:**
   - Fixed `artifacts/marketplace/src/lib/currency.ts` (`"Dominican Republic"` / `"DOP"` symbol `"RD "` → `"RD$ "`).
   - Added missing `es.ts` Home category translations (`art-collectibles`, `beauty-health`, `books-education`, `food-agriculture`, `music-entertainment`, `office-business`, `sports-outdoors`, `tools-equipment`), `common.edit` across `en/fr/ht/es.ts`, `wholesale.*` chrome/PDP keys across `wholesaleLocales.ts` & `wholesale{En,Fr,Ht,Es}.ts`, fixed Franglais/Spanglish strings in mobile `extra{Fr,Ht,Es}.ts`, and localized Home/Search/PDP/ChatComposer hardcoded UI strings on mobile & web.
-- **Final Post-Edit Verified Results:**
+- **Final Post-Edit Verified Results (`8b4abf966`):**
   - `pnpm run typecheck`: **PASS** (`0` errors across `typecheck:libs`, `api-server`, `marketplace`, `mobile`, `mockup-sandbox`, `scripts`)
   - `@workspace/api-server` non-DB Vitest + FFmpeg 9.1 + Loopback HTTP: **267/267 files (`2,025` passed, `1` conditional skip, `0` failed)** (includes new `selfInteractionGuard.test.ts` `6/6` & `countryStorefrontSwitch.test.ts` `3/3`, and documented updates to `videos.test.ts` & `wholesaleProductSocial.test.ts`)
   - Isolated PostgreSQL (`run-pg-tests.mjs` via `embedded-postgres` + `drizzle-kit push --force`): **4/4 files (`40/40` passed, `0` skipped, `0` failed)**
@@ -92,6 +92,30 @@
   - `@workspace/mobile` `release:check`: **47/47 test files passed**
   - Isolated Production Build + Playwright Chromium E2E (`run-e2e-visual.mjs`): **37/37 passed (`0` failed, `0` missing i18n keys logged, `0` pageerrors)**
   - `node scripts/flexa-release-gate/run.mjs --mode pr`: **READY (`PASS=34 FAIL=0 MANUAL_REVIEW=7`)**
+  - macOS/Xcode iOS & Android SDK/Emulator native binary builds: **`NOT EXECUTED`** (unavailable on Windows host)
+
+### Phase F — Master Senior Audit, Store Compliance Hardening, Taxonomy Expansion & Admin Category CRUD (Current Checkpoint)
+- **Apple App Store & Google Play Compliance + Anti-Steering + Deletion Flow:**
+  - `artifacts/ios-native/Sources/PrivacyInfo.xcprivacy` & `artifacts/mobile/app.json` (`ios.privacyManifests`): Added standard Apple Required Reason API declarations (`UserDefaults CA92.1`, `FileTimestamp C617.1`, `SystemBootTime 35F9.1`, `DiskSpace E174.1`).
+  - `artifacts/mobile/app/{boost,boost-renew,wholesale/seller/plans,wholesale/terms,services/digital/[id],admin/[module],beauty/center-settings,services/center-settings}.tsx`, `AdminActionList.tsx`, `boostApi.ts`, `i18n/nativeScreens.ts`, `locales/extra{En,Fr,Ht,Es}.ts`: Removed external web checkout anti-steering strings (`"Paid boosts complete on Flexa web"`, `"or website checkout"`, `"Use Flexa Control on the website"`) and internal store review jargon while localizing mixed FR/HT/ES strings cleanly.
+  - `artifacts/marketplace/src/pages/DeleteAccount.tsx`: Added live interactive web account deletion form (`DELETE /api/users/me` when authenticated, or sign-in redirect + forgot-password recovery link) directly on `/delete-account` to satisfy Google Play web account deletion requirements.
+- **Complete Taxonomy Expansion & Schema Sync:**
+  - `restaurantMenuCategoriesCatalog.ts` (API, Web, Mobile) & `moduleSchemas.ts` / `index.ts` / `marketplaceFormSchemas.test.ts`: Expanded Restaurant menu taxonomy from `6` to `19` official categories (`appetizers`, `main-dishes`, `rice-dishes`, `chicken`, `beef`, `pork`, `seafood`, `vegetarian`, `fast-food`, `sandwiches`, `pizza`, `salads`, `local-specialties` alongside `food`, `beverages`, `desserts`, `combos`, `breakfast`, `sides`) and wired localized `RESTAURANT_MENU_CATEGORIES` chips into Mobile `app/restaurant/owner/menu-create.tsx` so new restaurants immediately see menu categories.
+  - `wholesaleTaxonomy.ts` (API, Web, Mobile) & `moduleSchemas.ts`: Added `restaurant-supplies` (`13` official B2B wholesale categories total) while preserving all existing slugs and aliases.
+  - `seedCategories.ts`: Added Market subcategories `smartwatches`, `car-accessories`, `hardware-fasteners`, and `pet-grooming` under existing parent categories (`onConflictDoNothing`).
+- **Admin Category CRUD & Mobile Sell Publish Hardening:**
+  - `artifacts/api-server/src/routes/admin.ts`: Added `GET /admin/categories`, `POST /admin/categories`, `PATCH /admin/categories/:id`, and `DELETE /admin/categories/:id` with RBAC (`moderator` read, `admin` create/edit, `superadmin` delete), circular-parent guards, listing/child reference protection on delete, and central `logAdminAction` audit logging.
+  - `artifacts/mobile/app/(tabs)/sell.tsx` & `lib/sellerApi.ts`: Added retry-safe `publishIdempotencyKeyRef` + `Idempotency-Key` forwarding and primary `Main` cover image selection on tap (`makeMainImage`).
+- **Final Post-Edit Validations:**
+  - `pnpm run typecheck`: **PASS** (`0` errors across `libs`, `api-server`, `marketplace`, `mobile`, `mockup-sandbox`, `scripts`)
+  - `@workspace/api-server` non-PG Vitest + FFmpeg 9.1 + Loopback HTTP: **268/268 files (`2,030` passed, `1` conditional skip, `0` failed)** (includes `masterAuditCompliance.test.ts` `5/5` and updated `marketplaceFormSchemas.test.ts` `9/9`)
+  - Isolated PostgreSQL (`run-pg-tests.mjs`): **4/4 files (`40/40` passed, `0` skipped, `0` failed)**
+  - Combined `@workspace/api-server`: **272/272 files (`2,070` passed, `1` conditional skip, `0` failed)**
+  - `@workspace/marketplace` `test:calculator`: **38/38 passed**
+  - `@workspace/mobile` `release:check`: **47/47 files passed**
+  - Isolated Production Build + Playwright Chromium E2E (`run-e2e-visual.mjs`): **37/37 passed (`0` failed)**
+  - `node scripts/flexa-release-gate/run.mjs --mode pr`: **READY (`PASS=34 FAIL=0 MANUAL_REVIEW=7`)**
+  - `pnpm audit --prod --audit-level=high`: **FAIL (`201` upstream transitive advisories — `12` low, `63` moderate, `123` high, `3` critical e.g. `proxy-addr`, `shell-quote`, `tar`; not auto-upgraded to avoid breaking Expo SDK 54 / Express lockfile compatibility without explicit approval)**
   - macOS/Xcode iOS & Android SDK/Emulator native binary builds: **`NOT EXECUTED`** (unavailable on Windows host)
 
 ---

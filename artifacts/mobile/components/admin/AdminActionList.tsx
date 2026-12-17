@@ -870,8 +870,7 @@ export function AdminActionList({
         <View style={styles.head}>
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.scope}>
-            Wallet, MonCash, FM Card, cash-agent, and loan tooling are not available in the App Store /
-            Google Play app. Use Flexa Control on the website.
+            Wallet, card, cash-agent, and loan operations are restricted from this mobile console.
           </Text>
           <Pressable
             testID="admin-action-store-blocked-back"

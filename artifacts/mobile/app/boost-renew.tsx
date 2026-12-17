@@ -187,7 +187,7 @@ export default function BoostRenewScreen() {
             <Feather name="info" size={16} color="#0369A1" />
             <Text style={styles.noteText}>
               {t("boost_policyShort") ||
-                "Paid boosts are unavailable in the store app (digital goods policy)."}
+                "Paid boost purchases are unavailable in this app right now."}
             </Text>
           </View>
 

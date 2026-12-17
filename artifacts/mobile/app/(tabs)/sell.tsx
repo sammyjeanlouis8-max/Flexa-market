@@ -72,6 +72,7 @@ export default function SellTab() {
   const [images, setImages] = useState<LocalImage[]>([]);
   const [publishing, setPublishing] = useState(false);
   const mounted = useRef(true);
+  const publishIdempotencyKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -197,8 +198,17 @@ export default function SellTab() {
     void uploadOne(item.key, item.uri, "image/jpeg", "product.jpg");
   };
 
+  const makeMainImage = (key: string) => {
+    setImages((prev) => {
+      const idx = prev.findIndex((i) => i.key === key);
+      if (idx <= 0) return prev;
+      const chosen = prev[idx];
+      return [chosen, ...prev.slice(0, idx), ...prev.slice(idx + 1)];
+    });
+  };
+
   const onPublish = async () => {
-    if (!token || !user) return;
+    if (!token || !user || publishing) return;
     const draft: CreateListingInput = {
       title: title.trim(),
       description: description.trim(),
@@ -222,9 +232,14 @@ export default function SellTab() {
       Alert.alert("Uploading", "Wait for image uploads to finish.");
       return;
     }
+    const idempotencyKey =
+      publishIdempotencyKeyRef.current ||
+      `sell-${user.id}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    publishIdempotencyKeyRef.current = idempotencyKey;
     setPublishing(true);
     try {
-      const listing = await createListing(draft, { token });
+      const listing = await createListing(draft, { token, idempotencyKey });
+      publishIdempotencyKeyRef.current = null;
       const mod = String((listing as { moderationStatus?: string | null })?.moderationStatus || "")
         .toLowerCase();
       const title =
@@ -286,9 +301,20 @@ export default function SellTab() {
         <View style={styles.sectionCard}>
           <SectionHead icon="image" title="Photos" subtitle="Required · max 5" />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 4 }}>
-          {images.map((img) => (
+          {images.map((img, idx) => (
             <View key={img.key} style={styles.thumbWrap}>
-              <Image source={{ uri: img.uri }} style={styles.thumb} contentFit="cover" />
+              <Pressable
+                style={{ width: "100%", height: "100%" }}
+                onPress={() => makeMainImage(img.key)}
+                accessibilityLabel={idx === 0 ? "Main photo" : "Set as main photo"}
+              >
+                <Image source={{ uri: img.uri }} style={styles.thumb} contentFit="cover" />
+              </Pressable>
+              {idx === 0 ? (
+                <View style={styles.mainBadge}>
+                  <Text style={styles.mainBadgeText}>Main</Text>
+                </View>
+              ) : null}
               {img.status === "uploading" ? (
                 <View style={styles.progressOverlay}>
                   <Text style={styles.progressText}>{img.progress}%</Text>
@@ -749,6 +775,16 @@ const styles = StyleSheet.create({
   chipTextOn: { color: colors.flexaGreenDeep },
   thumbWrap: { width: 96, height: 96, marginRight: 10, borderRadius: 12, overflow: "hidden" },
   thumb: { width: "100%", height: "100%" },
+  mainBadge: {
+    position: "absolute",
+    left: 4,
+    bottom: 4,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    backgroundColor: "rgba(20,108,67,0.92)",
+  },
+  mainBadgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },
   addThumb: {
     width: 96,
     height: 96,

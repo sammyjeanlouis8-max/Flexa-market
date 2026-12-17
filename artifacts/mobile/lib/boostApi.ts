@@ -183,7 +183,7 @@ export async function initiateBoostWallet(
   _opts: AuthOpts,
 ): Promise<never> {
   throw new ApiError(
-    "Paid boosts are unavailable in the store app (digital goods policy).",
+    "Paid boost checkout is unavailable in this app.",
     403,
     { code: "ANDROID_DIGITAL_PURCHASE_UNAVAILABLE" },
   );

@@ -58,7 +58,7 @@ export type SalesDashboard = {
   [key: string]: unknown;
 };
 
-type AuthOpts = { token: string; signal?: AbortSignal };
+type AuthOpts = { token: string; signal?: AbortSignal; idempotencyKey?: string };
 
 async function authedFetch(
   path: string,
@@ -68,6 +68,7 @@ async function authedFetch(
     Accept: "application/json",
     Authorization: `Bearer ${opts.token}`,
   };
+  if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   return fetch(`${getApiBase()}${path}`, {
     method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),

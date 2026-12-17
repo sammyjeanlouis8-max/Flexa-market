@@ -261,7 +261,7 @@ export default function BeautyCenterSettingsScreen() {
               <Text style={[styles.section, { marginTop: 14 }]}>{t("beauty_payoutsTitle") || "Payouts"}</Text>
               <Text style={styles.muted}>
                 {t("beauty_payoutsBody") ||
-                  "Complete Stripe Connect in-app to receive booking payments. Wallet / MonCash are not available in the store app."}
+                  "Complete Stripe Connect setup to receive booking payouts directly to your bank account."}
               </Text>
               <Pressable
                 testID="beauty-stripe-connect"

@@ -18,6 +18,7 @@ import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { defaultCurrencyForCountry } from "@/lib/flexaCurrency";
+import { RESTAURANT_MENU_CATEGORIES } from "@/lib/restaurantMenuCategoriesCatalog";
 import { isHttpsImageUrl } from "@/lib/nativePhotoPicker";
 import {
   addDailyMenuItem,
@@ -34,7 +35,7 @@ function parsePrice(raw: string): number | null {
 }
 
 export default function OwnerMenuCreateScreen() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const tx = (key: string, fallback: string) => {
     const value = t(key);
     return !value || value === key ? fallback : value;
@@ -66,13 +67,17 @@ export default function OwnerMenuCreateScreen() {
         fetchDishModels(restaurantId, { token }).catch(() => []),
         fetchRestaurant(restaurantId, { token }).catch(() => null),
       ]);
+      const official = RESTAURANT_MENU_CATEGORIES.map((c) =>
+        lang === "fr" ? c.nameFr : lang === "ht" ? c.nameHt : lang === "es" ? c.nameEs : c.nameEn,
+      );
       const cats = Array.from(
-        new Set(
-          models
+        new Set([
+          ...official,
+          ...models
             .map((d) => String((d as { category?: string | null }).category || "").trim())
             .filter(Boolean),
-        ),
-      ).sort((a, b) => a.localeCompare(b));
+        ]),
+      );
       setCategoryOptions(cats);
       if (restaurant?.country) {
         setPublicationCountry(restaurant.country);
@@ -83,7 +88,7 @@ export default function OwnerMenuCreateScreen() {
     } catch {
       /* meta is optional */
     }
-  }, [restaurantId, token]);
+  }, [restaurantId, token, lang]);
 
   useFocusEffect(
     useCallback(() => {

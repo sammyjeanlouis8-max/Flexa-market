@@ -81,8 +81,7 @@ export default function AdminModuleRoute() {
         <View style={styles.wrap} testID="admin-store-blocked-module">
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.body}>
-            Wallet, MonCash, FM Card, cash-agent, and loan tooling are not available in the App Store /
-            Google Play app. Use Flexa Control on the website for these operations.
+            Wallet, card, cash-agent, and loan operations are restricted from this mobile console.
           </Text>
           <Pressable
             testID="admin-store-blocked-back"

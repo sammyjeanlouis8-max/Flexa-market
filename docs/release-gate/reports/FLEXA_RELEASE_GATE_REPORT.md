@@ -1,7 +1,7 @@
 # Flexa Release Gate Report
 
-**Generated:** 2026-12-17T12:54:41.904Z
-**Commit:** `5c2f38bc0`
+**Generated:** 2026-12-17T15:00:38.475Z
+**Commit:** `8b4abf966`
 **Mode:** `pr`
 **Final status:** **READY**
 **Note:** PR mode: FAIL blocks merge. Critical MANUAL_REVIEW items still listed; full READY required for store/OTA release (RELEASE_GATE_MODE=release).

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import crypto from "node:crypto";
 import { db, usersTable, listingsTable, boostsTable, reportsTable, adminLogsTable, adminAuditLogsTable, categoriesTable, loginLogsTable, notificationsTable, transactionsTable, jobsTable, platformSettingsTable, messagesTable, conversationsTable, listingViewsTable, userRestrictionsTable, deliveriesTable, vendorSubscriptionsTable, promoWalletTable, flexCardDebtsTable, siteDailyVisitsTable, adminAppealsTable, walletTransactionsTable } from "@workspace/db";
-import { eq, count, sql, desc, and, ilike, or, ne, inArray, gte, lte, like, isNotNull } from "drizzle-orm";
+import { eq, count, sql, desc, asc, and, ilike, or, ne, inArray, gte, lte, like, isNotNull, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { requireAdmin, requireSuperAdmin, requireRole, requireFinanceAdmin, getRole, getOnlineUserCount, hasFinanceAdminAccess } from "../middlewares/auth";
 import { countActiveSessions, getVisitorBreakdown } from "./analytics";
@@ -5264,6 +5264,200 @@ router.post("/admin/mfa/confirm", requireRole("moderator"), async (req, res): Pr
     recoveryCodes,
     message: "Store recovery codes securely. They will not be shown again.",
   });
+});
+
+// ─── Marketplace Category & Subcategory Administration ────────────────────────
+router.get("/admin/categories", requireRole("moderator"), async (_req, res): Promise<void> => {
+  const rows = await db
+    .select()
+    .from(categoriesTable)
+    .orderBy(asc(categoriesTable.name));
+  res.json({ categories: rows });
+});
+
+router.post("/admin/categories", requireAdmin, async (req, res): Promise<void> => {
+  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+  const rawSlug = typeof req.body?.slug === "string" ? req.body.slug.trim().toLowerCase() : "";
+  const slug = (rawSlug || name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")).slice(0, 80);
+  const icon = typeof req.body?.icon === "string" && req.body.icon.trim() ? req.body.icon.trim().slice(0, 16) : "📦";
+  const parentId = req.body?.parentId != null && req.body.parentId !== "" ? Number(req.body.parentId) : null;
+  const commissionRateRaw = req.body?.commissionRate;
+  const commissionRate =
+    commissionRateRaw === null || commissionRateRaw === undefined || commissionRateRaw === ""
+      ? null
+      : Number(commissionRateRaw);
+
+  if (!name || name.length > 80) {
+    res.status(400).json({ error: "Category name is required (max 80 chars)" });
+    return;
+  }
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    res.status(400).json({ error: "Slug must use lowercase letters, numbers, and hyphens" });
+    return;
+  }
+  if (parentId !== null && (!Number.isInteger(parentId) || parentId <= 0)) {
+    res.status(400).json({ error: "Invalid parentId" });
+    return;
+  }
+  if (commissionRate !== null && (!Number.isFinite(commissionRate) || commissionRate < 0 || commissionRate > 1)) {
+    res.status(400).json({ error: "commissionRate must be between 0 and 1" });
+    return;
+  }
+
+  const [existingSlug] = await db
+    .select({ id: categoriesTable.id })
+    .from(categoriesTable)
+    .where(eq(categoriesTable.slug, slug));
+  if (existingSlug) {
+    res.status(409).json({ error: "A category with this slug already exists" });
+    return;
+  }
+
+  if (parentId !== null) {
+    const [parent] = await db
+      .select({ id: categoriesTable.id, parentId: categoriesTable.parentId })
+      .from(categoriesTable)
+      .where(eq(categoriesTable.id, parentId));
+    if (!parent) {
+      res.status(404).json({ error: "Parent category not found" });
+      return;
+    }
+    if (parent.parentId !== null) {
+      res.status(400).json({ error: "Parent category cannot itself be a subcategory" });
+      return;
+    }
+  }
+
+  const [created] = await db
+    .insert(categoriesTable)
+    .values({ name, slug, icon, parentId, commissionRate })
+    .returning();
+
+  await logAdminAction(req, {
+    actionType: "category_create",
+    actionCategory: "moderation",
+    description: `Created category ${created.name} (${created.slug})`,
+    targetType: "category",
+    targetId: created.id,
+    riskLevel: "medium",
+  });
+  res.status(201).json({ category: created });
+});
+
+router.patch("/admin/categories/:id", requireAdmin, async (req, res): Promise<void> => {
+  const id = Number(routeParam(req.params.id));
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid category id" });
+    return;
+  }
+  const [existing] = await db.select().from(categoriesTable).where(eq(categoriesTable.id, id));
+  if (!existing) {
+    res.status(404).json({ error: "Category not found" });
+    return;
+  }
+
+  const patch: Partial<typeof categoriesTable.$inferInsert> = {};
+  if (req.body?.name !== undefined) {
+    const name = String(req.body.name).trim();
+    if (!name || name.length > 80) {
+      res.status(400).json({ error: "Category name must be 1..80 characters" });
+      return;
+    }
+    patch.name = name;
+  }
+  if (req.body?.icon !== undefined) {
+    const icon = String(req.body.icon).trim();
+    if (icon) patch.icon = icon.slice(0, 16);
+  }
+  if (req.body?.parentId !== undefined) {
+    const nextParent = req.body.parentId === null || req.body.parentId === "" ? null : Number(req.body.parentId);
+    if (nextParent === id) {
+      res.status(400).json({ error: "Category cannot be its own parent" });
+      return;
+    }
+    if (nextParent !== null) {
+      if (!Number.isInteger(nextParent) || nextParent <= 0) {
+        res.status(400).json({ error: "Invalid parentId" });
+        return;
+      }
+      const [parent] = await db.select().from(categoriesTable).where(eq(categoriesTable.id, nextParent));
+      if (!parent) {
+        res.status(404).json({ error: "Parent category not found" });
+        return;
+      }
+      if (parent.parentId !== null) {
+        res.status(400).json({ error: "Parent category cannot itself be a subcategory" });
+        return;
+      }
+    }
+    patch.parentId = nextParent;
+  }
+  if (req.body?.commissionRate !== undefined) {
+    const rate = req.body.commissionRate === null || req.body.commissionRate === "" ? null : Number(req.body.commissionRate);
+    if (rate !== null && (!Number.isFinite(rate) || rate < 0 || rate > 1)) {
+      res.status(400).json({ error: "commissionRate must be between 0 and 1" });
+      return;
+    }
+    patch.commissionRate = rate;
+  }
+
+  const [updated] = await db
+    .update(categoriesTable)
+    .set(patch)
+    .where(eq(categoriesTable.id, id))
+    .returning();
+
+  await logAdminAction(req, {
+    actionType: "category_update",
+    actionCategory: "moderation",
+    description: `Updated category #${id} (${updated.slug})`,
+    targetType: "category",
+    targetId: id,
+    riskLevel: "medium",
+  });
+  res.json({ category: updated });
+});
+
+router.delete("/admin/categories/:id", requireSuperAdmin, async (req, res): Promise<void> => {
+  const id = Number(routeParam(req.params.id));
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid category id" });
+    return;
+  }
+  const [existing] = await db.select().from(categoriesTable).where(eq(categoriesTable.id, id));
+  if (!existing) {
+    res.status(404).json({ error: "Category not found" });
+    return;
+  }
+  const [child] = await db
+    .select({ id: categoriesTable.id })
+    .from(categoriesTable)
+    .where(eq(categoriesTable.parentId, id))
+    .limit(1);
+  if (child) {
+    res.status(409).json({ error: "Cannot delete category with active subcategories" });
+    return;
+  }
+  const [listingRef] = await db
+    .select({ id: listingsTable.id })
+    .from(listingsTable)
+    .where(or(eq(listingsTable.categoryId, id), eq(listingsTable.subcategoryId, id)))
+    .limit(1);
+  if (listingRef) {
+    res.status(409).json({ error: "Cannot delete category still referenced by listings" });
+    return;
+  }
+
+  await db.delete(categoriesTable).where(eq(categoriesTable.id, id));
+  await logAdminAction(req, {
+    actionType: "category_delete",
+    actionCategory: "moderation",
+    description: `Deleted empty category ${existing.name} (${existing.slug})`,
+    targetType: "category",
+    targetId: id,
+    riskLevel: "high",
+  });
+  res.json({ ok: true, deletedId: id });
 });
 
 export default router;

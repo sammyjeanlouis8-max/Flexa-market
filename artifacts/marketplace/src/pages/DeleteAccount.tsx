@@ -1,5 +1,115 @@
+import { useState } from "react";
+import { Link, useLocation } from "wouter";
 import LegalLayout from "@/components/LegalLayout";
+import { useAuth } from "@/contexts/auth";
+import { getCurrentSessionToken } from "@/lib/sessionToken";
+import { useToast } from "@/hooks/use-toast";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
+import { Label } from "@/components/ui/label";
 import { Trash2, AlertTriangle, ShieldCheck, Clock } from "lucide-react";
+
+function WebDeleteAccountAction() {
+  const { user, logout } = useAuth();
+  const { toast } = useToast();
+  const [, setLocation] = useLocation();
+  const [password, setPassword] = useState("");
+  const [confirmText, setConfirmText] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  if (!user) {
+    return (
+      <div className="not-prose rounded-xl border border-border bg-card p-4 space-y-3" data-testid="delete-account-signin-prompt">
+        <p className="text-sm font-medium text-foreground">
+          Sign in to permanently delete your Flexa Market account directly from this page.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/auth/login?redirect=/delete-account">
+            <Button size="sm" data-testid="button-delete-page-login">Sign in to delete account</Button>
+          </Link>
+          <Link href="/auth/forgot-password">
+            <Button size="sm" variant="outline">Forgot password?</Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const handleDelete = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (confirmText.trim().toUpperCase() !== "DELETE") {
+      toast({ title: "Type DELETE to confirm", variant: "destructive" });
+      return;
+    }
+    if (!password) {
+      toast({ title: "Current password is required", variant: "destructive" });
+      return;
+    }
+    setBusy(true);
+    try {
+      const tk = getCurrentSessionToken();
+      const res = await fetch("/api/users/me", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${tk}` },
+        body: JSON.stringify({ password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast({ title: data.error || "Could not delete account", variant: "destructive" });
+        return;
+      }
+      toast({ title: "Your account has been permanently deleted." });
+      logout();
+      setLocation("/");
+    } catch {
+      toast({ title: "Network error — please try again", variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleDelete} className="not-prose rounded-xl border border-red-200 dark:border-red-900 bg-red-50/40 dark:bg-red-950/20 p-4 space-y-3" data-testid="delete-account-web-form">
+      <p className="text-sm font-semibold text-red-700 dark:text-red-400">
+        Signed in as {user.email || user.phone}
+      </p>
+      <div className="space-y-1.5">
+        <Label htmlFor="web-del-confirm">Type DELETE to confirm</Label>
+        <Input
+          id="web-del-confirm"
+          value={confirmText}
+          onChange={(e) => setConfirmText(e.target.value)}
+          placeholder="DELETE"
+          data-testid="input-web-delete-confirm"
+        />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="web-del-password">Current password</Label>
+        <PasswordInput
+          id="web-del-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="current-password"
+          data-testid="input-web-delete-password"
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          type="submit"
+          variant="destructive"
+          disabled={busy || confirmText.trim().toUpperCase() !== "DELETE" || !password}
+          data-testid="button-web-delete-submit"
+        >
+          {busy ? "Deleting..." : "Delete my account permanently"}
+        </Button>
+        <Link href="/auth/forgot-password" className="text-xs underline text-muted-foreground">
+          Forgot password?
+        </Link>
+      </div>
+    </form>
+  );
+}
 
 const sections = [
   {
@@ -16,12 +126,17 @@ const sections = [
     ),
   },
   {
+    id: "delete-now",
+    title: "Delete your account online",
+    content: <WebDeleteAccountAction />,
+  },
+  {
     id: "how-to-delete",
     title: "How to delete your account",
     content: (
       <ol className="list-decimal pl-4 space-y-2">
         <li>Log in to your FLEXA MARKET account</li>
-        <li>Go to <strong>Settings → Security</strong></li>
+        <li>Go to <strong>Settings → Security</strong> (or use the form above)</li>
         <li>Tap <strong>"Delete my account"</strong></li>
         <li>Enter your password to confirm</li>
         <li>Tap <strong>"Confirm deletion"</strong></li>

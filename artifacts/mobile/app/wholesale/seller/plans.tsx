@@ -12,13 +12,13 @@ const PLANS = [
   {
     id: "growth",
     title: "Growth",
-    meta: "Paid plan unavailable in App Store / Play until IAP is enabled",
+    meta: "Paid tier unavailable for direct purchase in this view",
     selectable: false,
   },
   {
     id: "pro",
     title: "Pro",
-    meta: "Paid plan unavailable in App Store / Play until IAP is enabled",
+    meta: "Paid tier unavailable for direct purchase in this view",
     selectable: false,
   },
 ] as const;
@@ -49,8 +49,8 @@ export default function SellerPlansScreen() {
     if (!token) return;
     if (!selectable) {
       Alert.alert(
-        "Unavailable in app",
-        "Paid wholesale plans cannot be purchased in the App Store / Google Play app until in-app purchases are enabled.",
+        "Plan preview",
+        "Only the Free wholesale plan is currently selectable in this view.",
       );
       return;
     }
@@ -70,7 +70,7 @@ export default function SellerPlansScreen() {
     <WholesaleGate>
       <WholesaleShell
         title="Plans"
-        subtitle="Free plan selectable in-app · paid tiers blocked pending IAP"
+        subtitle="Manage your active wholesale plan tier"
       >
         {loading ? (
           <ActivityIndicator color={T.accent} />

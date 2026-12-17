@@ -21,7 +21,14 @@ import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
-import { BEAUTY_PRIMARY_CATEGORIES } from "@/lib/beautyCategoriesCatalog";
+import {
+  BEAUTY_PRIMARY_CATEGORIES,
+  beautyBusinessTypesForLockedCategory,
+  beautyCategoryBySlug,
+  beautyDefaultBusinessTypeForCategory,
+  isBeautyOnboardingCategoryLock,
+  type BeautyOnboardingBusinessType,
+} from "@/lib/beautyCategoriesCatalog";
 import {
   createBeautyBusiness,
   createBeautyPortfolioItem,
@@ -104,6 +111,20 @@ function emptyDraft(country = ""): Draft {
   };
 }
 
+/** Apply category deep-link: lock slug + matching business type (no multi-pick). */
+function applyCategorySeed(draft: Draft, seedSlug: string): Draft {
+  if (!seedSlug) return draft;
+  if (seedSlug === "mobile-beauty") {
+    return { ...draft, deliveryMode: "both" };
+  }
+  if (!isBeautyOnboardingCategoryLock(seedSlug)) return draft;
+  return {
+    ...draft,
+    categorySlugs: [seedSlug],
+    businessType: beautyDefaultBusinessTypeForCategory(seedSlug),
+  };
+}
+
 function phoneHintKey(country: string): string {
   const c = country.trim().toLowerCase();
   if (c.includes("haiti") || c === "ht") return "beauty_phoneHintHt";
@@ -172,18 +193,19 @@ export default function BeautyOnboardingScreen() {
   const router = useRouter();
   const { categorySlug } = useLocalSearchParams<{ categorySlug?: string }>();
   const seedSlug = String(categorySlug || "").trim();
+  const lockedCategory = useMemo(
+    () => (isBeautyOnboardingCategoryLock(seedSlug) ? beautyCategoryBySlug(seedSlug) : undefined),
+    [seedSlug],
+  );
+  const categoryLocked = Boolean(lockedCategory);
+  const mobileDeliveryLocked = seedSlug === "mobile-beauty";
+  const lockedBusinessTypes = useMemo((): BeautyOnboardingBusinessType[] => {
+    if (categoryLocked) return beautyBusinessTypesForLockedCategory(seedSlug);
+    return BUSINESS_TYPES.map((t) => t.id);
+  }, [categoryLocked, seedSlug]);
   const defaultCountry = resolveStaffBrowseCountry({ user, marketCountry }).country || user?.country || "Haiti";
 
-  const [draft, setDraft] = useState<Draft>(() => {
-    const base = emptyDraft(defaultCountry);
-    if (seedSlug && seedSlug !== "mobile-beauty") {
-      return { ...base, categorySlugs: [seedSlug] };
-    }
-    if (seedSlug === "mobile-beauty") {
-      return { ...base, deliveryMode: "both" };
-    }
-    return base;
-  });
+  const [draft, setDraft] = useState<Draft>(() => applyCategorySeed(emptyDraft(defaultCountry), seedSlug));
   const [draftReady, setDraftReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const submitLock = useRef(false);
@@ -199,20 +221,12 @@ export default function BeautyOnboardingScreen() {
         const raw = rawV2 || rawV1;
         if (raw && !cancelled) {
           const parsed = JSON.parse(raw) as Record<string, unknown>;
-          const next = migrateLegacyDraft(parsed, defaultCountry);
-          if (seedSlug && seedSlug !== "mobile-beauty" && !next.categorySlugs.includes(seedSlug)) {
-            next.categorySlugs = [seedSlug, ...next.categorySlugs].slice(0, 12);
-          }
-          if (seedSlug === "mobile-beauty") next.deliveryMode = "both";
-          setDraft(next);
+          // Category deep-link wins over a prior multi-category draft.
+          setDraft(applyCategorySeed(migrateLegacyDraft(parsed, defaultCountry), seedSlug));
         } else if (!cancelled) {
           setDraft((d) => {
-            let next = d.country ? d : { ...d, country: defaultCountry };
-            if (seedSlug && seedSlug !== "mobile-beauty" && !next.categorySlugs.includes(seedSlug)) {
-              next = { ...next, categorySlugs: [seedSlug] };
-            }
-            if (seedSlug === "mobile-beauty") next = { ...next, deliveryMode: "both" };
-            return next;
+            const withCountry = d.country ? d : { ...d, country: defaultCountry };
+            return applyCategorySeed(withCountry, seedSlug);
           });
         }
       } catch {
@@ -239,6 +253,7 @@ export default function BeautyOnboardingScreen() {
   }
 
   function toggleCategory(slug: string) {
+    if (categoryLocked) return;
     setDraft((prev) => {
       const active = prev.categorySlugs.includes(slug);
       const next = active
@@ -249,6 +264,11 @@ export default function BeautyOnboardingScreen() {
         categorySlugs: next.length ? next : prev.categorySlugs,
       };
     });
+  }
+
+  function setBusinessType(id: BeautyOnboardingBusinessType) {
+    if (categoryLocked && !lockedBusinessTypes.includes(id)) return;
+    patch({ businessType: id });
   }
 
   async function useCurrentLocation() {
@@ -307,14 +327,7 @@ export default function BeautyOnboardingScreen() {
           text: tx("common_reset", "Reset"),
           style: "destructive",
           onPress: () => {
-            const fresh = emptyDraft(defaultCountry);
-            let next = fresh;
-            if (seedSlug && seedSlug !== "mobile-beauty") {
-              next = { ...fresh, categorySlugs: [seedSlug] };
-            } else if (seedSlug === "mobile-beauty") {
-              next = { ...fresh, deliveryMode: "both" };
-            }
-            setDraft(next);
+            setDraft(applyCategorySeed(emptyDraft(defaultCountry), seedSlug));
             setError(null);
             void AsyncStorage.multiRemove([DRAFT_KEY, "seduire_beauty_onboarding_draft_v1"]).catch(() => undefined);
           },
@@ -536,43 +549,71 @@ export default function BeautyOnboardingScreen() {
 
               <Text style={styles.label}>{t("beauty_businessType")} *</Text>
               <View style={styles.wrap}>
-                {BUSINESS_TYPES.map((type) => {
+                {BUSINESS_TYPES.filter((type) => lockedBusinessTypes.includes(type.id)).map((type) => {
                   const active = draft.businessType === type.id;
+                  const typeLocked = categoryLocked && lockedBusinessTypes.length === 1;
                   return (
                     <Pressable
                       key={type.id}
-                      style={[styles.chip, active && styles.chipActive]}
-                      onPress={() => patch({ businessType: type.id })}
+                      style={[styles.chip, active && styles.chipActive, typeLocked && styles.chipLocked]}
+                      onPress={() => (typeLocked ? undefined : setBusinessType(type.id))}
+                      disabled={typeLocked}
                       accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
+                      accessibilityState={{ selected: active, disabled: typeLocked }}
+                      testID={typeLocked ? "beauty-onboarding-type-locked" : `beauty-onboarding-type-${type.id}`}
                     >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                        {tx(type.labelKey, type.id)}
-                      </Text>
+                      <View style={styles.chipInner}>
+                        {typeLocked ? <Feather name="lock" size={12} color={active ? T.white : T.muted} /> : null}
+                        <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                          {tx(type.labelKey, type.id)}
+                        </Text>
+                      </View>
                     </Pressable>
                   );
                 })}
               </View>
 
-              <Text style={styles.label}>{t("beauty_categoriesSelect") || "Categories (multi-select)"} *</Text>
-              <View style={styles.wrap}>
-                {ONBOARDING_CATEGORIES.map((cat) => {
-                  const active = draft.categorySlugs.includes(cat.slug);
-                  return (
-                    <Pressable
-                      key={cat.slug}
-                      style={[styles.chip, active && styles.chipActive]}
-                      onPress={() => toggleCategory(cat.slug)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                    >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                        {tx(cat.labelKey, cat.slug)}
+              {categoryLocked && lockedCategory ? (
+                <View testID="beauty-onboarding-category-locked">
+                  <Text style={styles.label}>{tx("beauty_categoryLocked", "Category")} *</Text>
+                  <View style={styles.lockedCategoryRow}>
+                    <Feather name="lock" size={16} color={T.accent} style={{ marginTop: 2 }} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.lockedCategoryTitle}>
+                        {lockedCategory.glyph} {tx(lockedCategory.labelKey, lockedCategory.slug)}
                       </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+                      <Text style={styles.lockedCategoryHint}>
+                        {tx(
+                          "beauty_categoryLockedHint",
+                          "Set by the category you are adding from — no need to choose again.",
+                        )}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              ) : (
+                <>
+                  <Text style={styles.label}>{t("beauty_categoriesSelect") || "Categories (multi-select)"} *</Text>
+                  <View style={styles.wrap}>
+                    {ONBOARDING_CATEGORIES.map((cat) => {
+                      const active = draft.categorySlugs.includes(cat.slug);
+                      return (
+                        <Pressable
+                          key={cat.slug}
+                          style={[styles.chip, active && styles.chipActive]}
+                          onPress={() => toggleCategory(cat.slug)}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                        >
+                          <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                            {tx(cat.labelKey, cat.slug)}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </>
+              )}
 
               {(draft.businessType === "independent_beauty" || draft.professionalName) ? (
                 <>
@@ -598,24 +639,38 @@ export default function BeautyOnboardingScreen() {
               />
 
               <Text style={styles.label}>{tx("beauty_deliveryMode", "Service delivery")} *</Text>
-              <View style={styles.wrap}>
-                {DELIVERY_MODES.map((mode) => {
-                  const active = draft.deliveryMode === mode.id;
-                  return (
-                    <Pressable
-                      key={mode.id}
-                      style={[styles.chip, active && styles.chipActive]}
-                      onPress={() => patch({ deliveryMode: mode.id })}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                    >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                        {tx(mode.labelKey, mode.id)}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              {mobileDeliveryLocked ? (
+                <View style={styles.lockedCategoryRow} testID="beauty-onboarding-delivery-locked">
+                  <Text style={styles.lockedCategoryTitle}>
+                    {tx("beauty_deliveryBoth", "Both (studio + mobile)")}
+                  </Text>
+                  <Text style={styles.lockedCategoryHint}>
+                    {tx(
+                      "beauty_mobileCategoryLockedHint",
+                      "Mobile / home beauty — delivery is set for you.",
+                    )}
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.wrap}>
+                  {DELIVERY_MODES.map((mode) => {
+                    const active = draft.deliveryMode === mode.id;
+                    return (
+                      <Pressable
+                        key={mode.id}
+                        style={[styles.chip, active && styles.chipActive]}
+                        onPress={() => patch({ deliveryMode: mode.id })}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                      >
+                        <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                          {tx(mode.labelKey, mode.id)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
             </View>
           ) : null}
 
@@ -955,8 +1010,23 @@ const styles = StyleSheet.create({
     borderColor: T.line,
   },
   chipActive: { backgroundColor: T.accent, borderColor: T.accent },
+  chipLocked: { opacity: 1 },
+  chipInner: { flexDirection: "row", alignItems: "center", gap: 6 },
   chipText: { color: T.ink, fontWeight: "700", fontSize: 12 },
   chipTextActive: { color: T.white },
+  lockedCategoryRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    backgroundColor: "rgba(15, 92, 58, 0.08)",
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+  lockedCategoryTitle: { fontWeight: "800", color: T.ink, fontSize: 14 },
+  lockedCategoryHint: { marginTop: 3, color: T.muted, fontSize: 12, lineHeight: 16 },
   secondaryBtn: {
     marginTop: 12,
     borderRadius: 12,

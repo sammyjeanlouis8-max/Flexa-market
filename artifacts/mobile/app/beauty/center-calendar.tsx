@@ -47,7 +47,7 @@ function addDays(d: Date, n: number): Date {
 }
 
 export default function BeautyCenterCalendarScreen() {
-  const { t } = useLanguage();
+  const { t, tx, lang } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
   const params = useLocalSearchParams<{ businessId?: string }>();
@@ -157,7 +157,7 @@ export default function BeautyCenterCalendarScreen() {
             <Feather name="chevron-left" size={20} color={FOREST_DARK} />
           </Pressable>
           <Text style={styles.rangeLabel}>
-            {range.from.toLocaleDateString()} – {range.to.toLocaleDateString()}
+            {range.from.toLocaleDateString(lang)} – {range.to.toLocaleDateString(lang)}
           </Text>
           <Pressable testID="auto-center-calendar-4c7ca754" style={styles.navBtn} onPress={() => setAnchor((d) => addDays(d, 7))}>
             <Feather name="chevron-right" size={20} color={FOREST_DARK} />
@@ -166,7 +166,7 @@ export default function BeautyCenterCalendarScreen() {
 
         <Pressable style={styles.todayBtn} onPress={() => setAnchor(startOfDay(new Date()))}>
           <Feather name="crosshair" size={14} color={FOREST} />
-          <Text style={styles.todayBtnText}>Today</Text>
+          <Text style={styles.todayBtnText}>{tx("beauty_todayLabel", "Today")}</Text>
         </Pressable>
 
         {loading ? (
@@ -186,7 +186,7 @@ export default function BeautyCenterCalendarScreen() {
               <View key={day.toISOString()} style={[styles.dayCard, isToday && styles.dayCardToday]}>
                 <View style={styles.dayHeader}>
                   <Text style={styles.dayTitle}>
-                    {day.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}
+                    {day.toLocaleDateString(lang, { weekday: "short", month: "short", day: "numeric" })}
                   </Text>
                   {dayAppts.length > 0 ? (
                     <View style={styles.countBadge}>

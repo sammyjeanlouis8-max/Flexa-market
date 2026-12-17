@@ -124,11 +124,10 @@ export default function DigitalServiceDetailScreen() {
   }
 
   function onOrderBlocked() {
-    // Apple 3.1.1 — digital gigs must not create paid/offline-settlement orders in the store binary.
     Alert.alert(
-      t("services_orderUnavailable") || "Ordering unavailable",
+      t("services_orderUnavailable") || "Direct ordering unavailable",
       t("services_orderUnavailableBody") ||
-        "Paid digital orders are not available in the App Store / Play app yet. Message the seller to discuss the gig.",
+        "Contact the service provider directly in chat to discuss requirements and next steps.",
     );
   }
 
@@ -399,7 +398,7 @@ export default function DigitalServiceDetailScreen() {
               <View style={styles.banner}>
                 <Text style={styles.bannerText}>
                   {t("services_checkoutDisabledBanner") ||
-                    "Checkout is disabled until App Store and Google Play payment requirements are verified."}
+                    "Checkout is disabled in this view. Browse digital services and contact providers directly in chat."}
                 </Text>
               </View>
             </>

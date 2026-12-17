@@ -256,8 +256,8 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
     boost_duration: "Duration",
     boost_payBlockedTitle: "Boost purchase unavailable",
     boost_payBlockedBody:
-      "Paid boosts cannot be purchased in the store app (digital goods policy). Drafts and existing campaigns remain available.",
-    boost_policyShort: "Paid boosts are unavailable in the store app (digital goods policy).",
+      "Paid boost checkout is unavailable here. Drafts and existing campaigns remain available to view and manage.",
+    boost_policyShort: "Preview plans and reach estimates. Drafts and active campaigns stay available here.",
     boost_dayPlan: "{{n}} day",
     boost_daysPlan: "{{n}} days",
 
@@ -1057,8 +1057,8 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
     boost_duration: "Dire",
     boost_payBlockedTitle: "Acha boost pa disponib",
     boost_payBlockedBody:
-      "Ou pa ka achte boost peye nan app magazen an (règ dijital). Draft ak kanpay ki deja la rete disponib.",
-    boost_policyShort: "Boost peye pa disponib nan app magazen an (règ dijital).",
+      "Peman boost peye pa disponib la a. Bouyon ak kanpay ki deja la yo rete disponib pou jere.",
+    boost_policyShort: "Gade plan ak estimasyon odyans yo. Bouyon ak kanpay aktif yo rete disponib la a.",
     boost_dayPlan: "{{n}} jou",
     boost_daysPlan: "{{n}} jou",
 
@@ -1842,8 +1842,8 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
     boost_duration: "Durée",
     boost_payBlockedTitle: "Achat de boost indisponible",
     boost_payBlockedBody:
-      "Les boosts payants ne peuvent pas être achetés dans l’app store (biens numériques). Les brouillons et campagnes existantes restent disponibles.",
-    boost_policyShort: "Les boosts payants sont indisponibles dans l’app store (biens numériques).",
+      "L’achat de boosts payants n’est pas disponible ici. Vos brouillons et campagnes existantes restent gérables.",
+    boost_policyShort: "Prévisualisez les plans et la portée estimée. Vos brouillons et campagnes restent disponibles ici.",
     boost_dayPlan: "{{n}} jour",
     boost_daysPlan: "{{n}} jours",
 
@@ -2627,8 +2627,8 @@ export const NATIVE_SCREEN_I18N: Record<"en" | "ht" | "fr" | "es", NativeScreenD
     boost_duration: "Duración",
     boost_payBlockedTitle: "Compra de boost no disponible",
     boost_payBlockedBody:
-      "Los boosts de pago no se pueden comprar en la app de la tienda (bienes digitales). Los borradores y campañas existentes siguen disponibles.",
-    boost_policyShort: "Los boosts de pago no están disponibles en la app de la tienda (bienes digitales).",
+      "La compra de boosts de pago no está disponible aquí. Tus borradores y campañas existentes siguen disponibles.",
+    boost_policyShort: "Consulta planes y alcance estimado. Tus borradores y campañas siguen disponibles aquí.",
     boost_dayPlan: "{{n}} día",
     boost_daysPlan: "{{n}} días",
 

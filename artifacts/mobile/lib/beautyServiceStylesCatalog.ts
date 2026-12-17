@@ -300,6 +300,45 @@ export function stylesForPrimaryCategory(primarySlug?: string | null): BeautySer
   return BEAUTY_SERVICE_STYLES_BY_PRIMARY[key] || GENERIC_STYLES;
 }
 
+/** Merge style categories for studios belonging to multiple Beauty verticals. */
+export function stylesForPrimaryCategories(
+  businessType?: string | null,
+  categorySlugs?: string[] | null,
+): BeautyServiceStyleCategory[] {
+  const validSlugs = (categorySlugs || [])
+    .map((s) => String(s || "").trim())
+    .filter((s) => !!BEAUTY_SERVICE_STYLES_BY_PRIMARY[s]);
+  if (validSlugs.length <= 1) {
+    const primary = resolveBeautyPrimarySlug(businessType, validSlugs);
+    return stylesForPrimaryCategory(primary);
+  }
+  const byId = new Map<string, BeautyServiceStyleCategory>();
+  for (const slug of validSlugs) {
+    for (const cat of BEAUTY_SERVICE_STYLES_BY_PRIMARY[slug] || []) {
+      if (cat.id === "custom-service") continue;
+      const existing = byId.get(cat.id);
+      if (!existing) {
+        byId.set(cat.id, cat);
+      } else {
+        const merged = new Set([...existing.subcategories, ...cat.subcategories]);
+        byId.set(cat.id, { ...existing, subcategories: [...merged] });
+      }
+    }
+  }
+  const custom = GENERIC_STYLES[0];
+  return [...byId.values(), custom];
+}
+
+/** Human-readable fallback if a dynamic style/sub-style slug lacks a locale key. */
+export function formatBeautyStyleSlugLabel(slug: string): string {
+  return String(slug || "")
+    .trim()
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((word) => (/^\d+[a-z]+$/i.test(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1)))
+    .join(" ");
+}
+
 /** Accept any known style category (legacy barbershop + all verticals). */
 export function isBeautyServiceStyleCategoryId(id: string): boolean {
   return STYLE_CATEGORY_IDS.has(id);

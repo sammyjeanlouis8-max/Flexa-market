@@ -3,7 +3,10 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -39,7 +42,7 @@ type PortfolioItem = {
 };
 
 export default function BeautyCenterPortfolioScreen() {
-  const { t } = useLanguage();
+  const { t, tx } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
   const params = useLocalSearchParams<{ businessId?: string }>();
@@ -114,14 +117,29 @@ export default function BeautyCenterPortfolioScreen() {
     }
   }
 
-  async function removeItem(id: number) {
-    if (!token) return;
-    try {
-      await deleteBeautyPortfolioItem(businessId, id, { token });
-      setItems((prev) => prev.filter((x) => x.id !== id));
-    } catch (e: any) {
-      setError(e?.message || t("beauty_saveFailed"));
-    }
+  function confirmRemoveItem(item: PortfolioItem) {
+    Alert.alert(
+      tx("beauty_deletePortfolioConfirm", "Delete portfolio photo?"),
+      item.title || tx("beauty_portfolioDefaultTitle", "Work sample"),
+      [
+        { text: tx("common_cancel", "Cancel"), style: "cancel" },
+        {
+          text: tx("common_delete", "Delete"),
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              if (!token) return;
+              try {
+                await deleteBeautyPortfolioItem(businessId, item.id, { token });
+                setItems((prev) => prev.filter((x) => x.id !== item.id));
+              } catch (e: any) {
+                setError(e?.message || t("beauty_saveFailed"));
+              }
+            })();
+          },
+        },
+      ],
+    );
   }
 
   if (!Number.isFinite(businessId) || businessId <= 0) {
@@ -141,6 +159,11 @@ export default function BeautyCenterPortfolioScreen() {
       subtitle={t("beauty_portfolioManage") || "Hairstyle & haircut models"}
       scroll={false}
     >
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
+      >
       <ScrollView
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -237,10 +260,10 @@ export default function BeautyCenterPortfolioScreen() {
             <Text style={styles.sectionLabel}>{t("beauty_portfolio") || "Gallery"}</Text>
             {items.map((item) => (
             <View key={item.id} style={styles.card}>
-              {item.mediaUrl ? <Image source={{ uri: item.mediaUrl }} style={styles.media} /> : null}
+              {item.mediaUrl ? <Image source={{ uri: item.mediaUrl }} style={styles.media} resizeMode="cover" /> : null}
               <Text style={styles.title}>{item.title || t("beauty_portfolioDefaultTitle") || "Work sample"}</Text>
               {item.description ? <Text style={styles.muted}>{item.description}</Text> : null}
-              <Pressable testID="auto-center-portfolio-10395d6f" style={styles.outlineBtn} onPress={() => void removeItem(item.id)}>
+              <Pressable testID="auto-center-portfolio-10395d6f" style={styles.outlineBtn} onPress={() => confirmRemoveItem(item)}>
                 <Text style={styles.outlineBtnText}>{t("nativePhoto_remove") || "Remove"}</Text>
               </Pressable>
             </View>
@@ -248,6 +271,7 @@ export default function BeautyCenterPortfolioScreen() {
           </>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
     </BeautyShell>
   );
 }

@@ -92,6 +92,18 @@ export const WHOLESALE_CATEGORIES: readonly WholesaleCategoryDef[] = [
     aliases: ["health", "medical", "pharmacy supplies", "first aid"],
     subcategories: ["First Aid", "PPE & Masks", "Hygiene", "OTC Consumables", "Clinic Supplies"],
   },
+  {
+    slug: "restaurant-supplies",
+    name: "Restaurant Supplies",
+    aliases: ["restaurant", "catering supplies", "foodservice", "kitchen supplies"],
+    subcategories: [
+      "Commercial Kitchen Equipment",
+      "Foodservice Disposables",
+      "Bulk Spices & Sauces",
+      "Catering & Buffet Gear",
+      "Beverage Dispensers",
+    ],
+  },
 ] as const;
 
 export type WholesaleCategorySlug = (typeof WHOLESALE_CATEGORIES)[number]["slug"];

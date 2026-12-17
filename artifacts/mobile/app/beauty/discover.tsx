@@ -1,8 +1,8 @@
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -19,8 +19,8 @@ import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
-import { hasMinRole } from "@/lib/adminAccess";
 import { fetchBeautyBusinesses, type BeautyBusiness } from "@/lib/beautyApi";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 
 const FOREST = "#146C43";
@@ -37,26 +37,35 @@ const TYPES = [
 ] as const;
 
 export default function BeautyDiscoverScreen() {
-  const { t } = useLanguage();
+  const { t, tx } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry, isAllCountries, setCountry } = useMarketplace();
   const router = useRouter();
-  const [q, setQ] = useState("");
+  const searchParams = useLocalSearchParams<{ q?: string; serviceLocation?: string }>();
+  const [q, setQ] = useState(() => String(searchParams.q || ""));
   const [businessType, setBusinessType] = useState("all");
   const [openNow, setOpenNow] = useState(false);
+  const [homeService, setHomeService] = useState(() => String(searchParams.serviceLocation || "") === "at_customer");
   const [rows, setRows] = useState<BeautyBusiness[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<"auth" | "restricted" | "load" | null>(null);
   const [lat, setLat] = useState<number | null>(null);
   const [lng, setLng] = useState<number | null>(null);
-  const staffBrowse = hasMinRole(user, "moderator");
-  const browseCountry = staffBrowse && isAllCountries
-    ? undefined
-    : (
-      staffBrowse ? marketCountry || user?.country : user?.country || marketCountry
-    )?.trim() || undefined;
-  const allCountries = !!(staffBrowse && isAllCountries);
+  const requestVersion = useRef(0);
+  const browse = resolveStaffBrowseCountry({ user, marketCountry });
+  const browseCountry = browse.country;
+  const allCountries = browse.allCountries;
+
+  useEffect(() => {
+    if (searchParams.q != null) setQ(String(searchParams.q));
+  }, [searchParams.q]);
+
+  useEffect(() => {
+    if (searchParams.serviceLocation != null) {
+      setHomeService(String(searchParams.serviceLocation) === "at_customer");
+    }
+  }, [searchParams.serviceLocation]);
 
   useEffect(() => {
     let cancelled = false;
@@ -79,36 +88,39 @@ export default function BeautyDiscoverScreen() {
   }, []);
 
   const load = useCallback(async () => {
+    const version = ++requestVersion.current;
     setLoading(true);
     setError(null);
     try {
-      setRows(
-        await fetchBeautyBusinesses(
-          {
-            q: q.trim() || undefined,
-            country: browseCountry,
-            allCountries,
-            businessType: businessType === "all" ? undefined : businessType,
-            openNow: openNow || undefined,
-            nearby: lat != null && lng != null,
-            radiusKm: lat != null && lng != null ? 40 : undefined,
-            lat: lat ?? undefined,
-            lng: lng ?? undefined,
-            sortBy: lat != null && lng != null ? "distance" : "rating",
-          },
-          { token },
-        ),
+      const list = await fetchBeautyBusinesses(
+        {
+          q: q.trim() || undefined,
+          country: browseCountry,
+          allCountries,
+          businessType: businessType === "all" ? undefined : businessType,
+          openNow: openNow || undefined,
+          homeService: homeService || undefined,
+          nearby: lat != null && lng != null,
+          radiusKm: lat != null && lng != null ? 40 : undefined,
+          lat: lat ?? undefined,
+          lng: lng ?? undefined,
+          sortBy: lat != null && lng != null ? "distance" : "rating",
+        },
+        { token },
       );
+      if (version !== requestVersion.current) return;
+      setRows(list);
     } catch (e: any) {
+      if (version !== requestVersion.current) return;
       const raw = String(e?.message || "");
       if (/401|unauthorized/i.test(raw)) setError("auth");
       else if (/403|restricted|disabled|preview|country/i.test(raw)) setError("restricted");
       else setError("load");
       setRows([]);
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
-  }, [token, browseCountry, allCountries, q, businessType, openNow, lat, lng]);
+  }, [token, browseCountry, allCountries, q, businessType, openNow, homeService, lat, lng]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -210,6 +222,14 @@ export default function BeautyDiscoverScreen() {
           >
             <Feather name="clock" size={13} color={openNow ? T.white : FOREST_DARK} />
             <Text style={[styles.chipText, openNow && styles.chipTextOn]}>{t("beauty_openNow")}</Text>
+          </Pressable>
+          <Pressable
+            testID="beauty-discover-home-service"
+            style={[styles.chip, homeService && styles.chipOn]}
+            onPress={() => setHomeService((v) => !v)}
+          >
+            <Feather name="truck" size={13} color={homeService ? T.white : FOREST_DARK} />
+            <Text style={[styles.chipText, homeService && styles.chipTextOn]}>{tx("beauty_homeService", "Mobile")}</Text>
           </Pressable>
           {!loading && rows.length > 0 && openCount > 0 ? (
             <View style={styles.countChip}>

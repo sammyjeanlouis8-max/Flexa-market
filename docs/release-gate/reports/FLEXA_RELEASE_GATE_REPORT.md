@@ -1,16 +1,38 @@
 # Flexa Release Gate Report
 
-**Generated:** 2026-12-17T12:54:41.904Z
-**Commit:** `5c2f38bc0`
-**Mode:** `pr`
-**Final status:** **READY**
-**Note:** PR mode: FAIL blocks merge. Critical MANUAL_REVIEW items still listed; full READY required for store/OTA release (RELEASE_GATE_MODE=release).
+**Generated:** 2026-12-17T17:19:42.684Z
+**Commit:** `50e999ed4`
+**Mode:** `release`
+**Final status:** **BLOCKED**
+**Note:** Release mode: FAIL or unapproved critical/high MANUAL_REVIEW blocks release.
 
 | Status | Count |
 |--------|------:|
-| PASS | 34 |
+| PASS | 37 |
 | FAIL | 0 |
-| MANUAL_REVIEW | 7 |
+| MANUAL_REVIEW | 4 |
+
+## Blockers (4)
+
+### store.asc_privacy_nutrition — App Store Connect Privacy Nutrition Labels verified
+- **Status:** MANUAL_REVIEW · **Severity:** critical
+- **Evidence:** No automated access to App Store Connect from CI. Requires Sammy/console sign-off.
+- **Remediation:** Complete ASC privacy answers to match actual data collection; set RELEASE_GATE_APPROVALS=store.asc_privacy_nutrition after review.
+
+### store.play_data_safety — Google Play Data Safety form verified
+- **Status:** MANUAL_REVIEW · **Severity:** critical
+- **Evidence:** No automated access to Play Console from CI. Requires console sign-off.
+- **Remediation:** Align Data Safety with cameras/mic/location/payments; approve id store.play_data_safety.
+
+### store.guideline_links_current — Apple & Google policy pages reviewed for current rules
+- **Status:** MANUAL_REVIEW · **Severity:** high
+- **Evidence:** Sources: https://developer.apple.com/app-store/review/guidelines/ and https://play.google.com/about/developer-content-policy/
+- **Remediation:** Confirm no new guideline deltas since last release notes; approve id store.guideline_links_current.
+
+### ux.device_visual_qa — Device visual QA of iOS/Android/Web first-run flows
+- **Status:** MANUAL_REVIEW · **Severity:** high
+- **Evidence:** Cannot certify UI polish without device/browser walkthrough.
+- **Remediation:** Smoke home, checkout, music upload, delete-account, Signalements; approve ux.device_visual_qa.
 
 ## All findings
 
@@ -32,7 +54,7 @@
 - **[PASS]** `music.audd.no_client_sdk` (critical) — No AudD API usage in native/web clients
 - **[PASS]** `music.publish_blocked_without_rights` (critical) — Admin music approve path enforces copyright / rights gate
 - **[PASS]** `music.disputes_takedown_routes` (high) — Copyright dispute / takedown API surfaces exist
-- **[MANUAL_REVIEW]** `music.audd.live_key_configured` (high) — AUDD_API_TOKEN configured in production secrets
+- **[PASS]** `music.audd.live_key_configured` (high) — AUDD_API_TOKEN configured in production secrets
 - **[PASS]** `music.artist_agreement.template_v1` (critical) — Artist licensing agreement template v1.0 present
 - **[PASS]** `music.artist_agreement.service` (critical) — Artist agreement sign/store/gate service present
 - **[PASS]** `music.artist_agreement.canonical_clauses` (critical) — Agreement v1.0 includes license, US territory, §10 AudD, §13 royalties, Schedule A
@@ -44,9 +66,9 @@
 - **[PASS]** `sec.require_role_helpers` (critical) — requireRole / hasRole staff authorization helpers exist
 - **[PASS]** `infra.wasabi_env_only` (critical) — Wasabi credentials loaded from environment (no hardcoded keys)
 - **[PASS]** `infra.postgres_do_not_neon` (high) — API does not hardcode Neon host (DigitalOcean Postgres stance)
-- **[MANUAL_REVIEW]** `infra.do_health_live` (medium) — Production API health reachable (flexamarket.com)
+- **[PASS]** `infra.do_health_live` (medium) — Production API health reachable (flexamarket.com)
 - **[PASS]** `sec.native_wallet_monitor_quarantine` (high) — Native shell does not deep-link wallet-monitor admin
-- **[MANUAL_REVIEW]** `sec.identity_docs_staff_gated` (high) — Identity / verification admin surfaces are staff-gated (code presence)
+- **[PASS]** `sec.identity_docs_staff_gated` (high) — Identity / verification admin surfaces are staff-gated (code presence)
 - **[PASS]** `ux.webview.native_screens_clean` (info) — Native app screens do not embed WebView/SafeWebView
 - **[PASS]** `ux.safewebview_component_isolated` (low) — SafeWebView component exists but is not imported by screens
 - **[PASS]** `ux.admin_signalements_native` (medium) — Moderator Signalements native screen present

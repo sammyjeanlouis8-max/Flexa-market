@@ -135,7 +135,7 @@ export default function BoostScreen() {
             <Text style={styles.heroTitle}>{t("boost_title") || "Boost listing"}</Text>
             <Text style={styles.heroSub}>
               {t("boost_policyShort") ||
-                "Preview plans and reach estimates. Paid boosts complete on Flexa web."}
+                "Preview boost plans and reach estimates. Existing campaigns remain managed here."}
             </Text>
           </View>
 
@@ -222,7 +222,7 @@ export default function BoostScreen() {
             <Feather name="info" size={16} color="#0369A1" />
             <Text style={styles.noteText}>
               {t("boost_policyShort") ||
-                "Paid boosts are unavailable in the store app (digital goods policy)."}
+                "Paid boost purchases are unavailable in this app right now."}
             </Text>
           </View>
 

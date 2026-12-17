@@ -5,6 +5,8 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -37,7 +39,7 @@ const MINT = "#ECFDF5";
 const ORANGE = "#F97316";
 
 export default function BeautyCenterServicesScreen() {
-  const { t } = useLanguage();
+  const { t, tx } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
   const params = useLocalSearchParams<{ businessId?: string }>();
@@ -91,9 +93,13 @@ export default function BeautyCenterServicesScreen() {
   }, [services]);
 
   async function addService() {
-    if (!token || !name.trim()) return;
-    const dollars = Number(price);
-    if (!Number.isFinite(dollars) || dollars < 0) {
+    if (!token) return;
+    if (!name.trim()) {
+      setError(tx("beauty_serviceNameRequired", "Enter a service name."));
+      return;
+    }
+    const dollars = Number(String(price).replace(",", "."));
+    if (!Number.isFinite(dollars) || dollars <= 0) {
       setError(t("beauty_invalidPrice"));
       return;
     }
@@ -159,6 +165,11 @@ export default function BeautyCenterServicesScreen() {
 
   async function saveEdit() {
     if (!token || !editingId) return;
+    const priceNum = Number(String(editPrice).replace(",", "."));
+    if (!Number.isFinite(priceNum) || priceNum <= 0) {
+      setError(t("beauty_invalidPrice"));
+      return;
+    }
     const imageUrl = editImages.find(isHttpsImageUrl) || "";
     if (!imageUrl) {
       setEditImageError(true);
@@ -169,7 +180,6 @@ export default function BeautyCenterServicesScreen() {
     setBusyId(editingId);
     setError(null);
     try {
-      const priceNum = Number(editPrice);
       const updated = await updateBeautyService(
         businessId,
         editingId,
@@ -178,8 +188,8 @@ export default function BeautyCenterServicesScreen() {
           name: editName.trim() || undefined,
           description: editDescription.trim(),
           durationMinutes: Math.max(5, Math.floor(Number(editDuration) || 60)),
-          priceMinor: Number.isFinite(priceNum) ? Math.round(priceNum * 100) : undefined,
-          price: Number.isFinite(priceNum) ? priceNum : undefined,
+          priceMinor: Math.round(priceNum * 100),
+          price: priceNum,
           status: "active",
         },
         { token },
@@ -196,10 +206,10 @@ export default function BeautyCenterServicesScreen() {
   }
 
   function confirmDelete(svc: BeautyService) {
-    Alert.alert(t("beauty_deleteService") || "Delete service?", svc.name, [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(tx("beauty_deleteService", "Delete service?"), svc.name, [
+      { text: tx("common_cancel", "Cancel"), style: "cancel" },
       {
-        text: "Delete",
+        text: tx("common_delete", "Delete"),
         style: "destructive",
         onPress: () => {
           void (async () => {
@@ -232,6 +242,11 @@ export default function BeautyCenterServicesScreen() {
 
   return (
     <BeautyShell title={t("beauty_services")} subtitle={t("beauty_servicesManage")} scroll={false}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
+      >
       <ScrollView
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -306,7 +321,7 @@ export default function BeautyCenterServicesScreen() {
               style={[styles.input, { flex: 1 }]}
               value={price}
               onChangeText={setPrice}
-              placeholder={t("beauty_price")}
+              placeholder={`${t("beauty_price")} (${currency})`}
               placeholderTextColor={T.muted}
               keyboardType="decimal-pad"
             />
@@ -389,7 +404,7 @@ export default function BeautyCenterServicesScreen() {
                       style={[styles.input, { flex: 1 }]}
                       value={editPrice}
                       onChangeText={setEditPrice}
-                      placeholder={t("beauty_price")}
+                      placeholder={`${t("beauty_price")} (${currency})`}
                       placeholderTextColor={T.muted}
                       keyboardType="decimal-pad"
                     />
@@ -466,6 +481,7 @@ export default function BeautyCenterServicesScreen() {
           </>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
     </BeautyShell>
   );
 }

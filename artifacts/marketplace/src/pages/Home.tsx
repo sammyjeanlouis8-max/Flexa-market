@@ -54,6 +54,7 @@ import { COUNTRY_FLAGS, SUPPORTED_COUNTRIES, citiesFor } from "@/lib/countries";
 import { parseAdminScopeCountriesList } from "@/lib/adminCountryAccess";
 import { useAdminCountry } from "@/contexts/admin-country";
 import { formatPrice } from "@/lib/currency";
+import { normalizeShoppingCountry } from "@/lib/shoppingLocation";
 
 function formatPriceHome(listing: { price: number; country?: string | null; currency?: string | null }) {
   return formatPrice(listing.price, listing.country, listing.currency);
@@ -648,7 +649,14 @@ export default function Home() {
       if (!l.isBoosted) return false;
       if (activeCategory && l.categorySlug !== activeCategory) return false;
       if (l.boostExpiresAt && new Date(l.boostExpiresAt).getTime() <= Date.now()) return false;
-      if (!isAdmin && activeCountry && l.country && l.country !== activeCountry) return false;
+      if (
+        !isAdmin &&
+        activeCountry &&
+        l.country &&
+        (normalizeShoppingCountry(l.country) ?? l.country) !== (normalizeShoppingCountry(activeCountry) ?? activeCountry)
+      ) {
+        return false;
+      }
       return true;
     }),
     [allListings, activeCategory, activeCountry, isAdmin],

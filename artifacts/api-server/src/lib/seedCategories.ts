@@ -42,6 +42,7 @@ const SUBCATEGORIES: Record<string, { name: string; slug: string; icon: string }
     { name: "Smart Home & Gadgets",    slug: "smart-home",              icon: "🏠" },
     { name: "Accessories & Cables",    slug: "electronics-accessories", icon: "🔌" },
     { name: "Batteries & Power Banks", slug: "batteries",               icon: "🔋" },
+    { name: "Smartwatches & Wearables",slug: "smartwatches",            icon: "⌚" },
   ],
 
   "vehicles": [
@@ -53,6 +54,7 @@ const SUBCATEGORIES: Record<string, { name: string; slug: string; icon: string }
     { name: "Boats & Marine",              slug: "boats",          icon: "⛵" },
     { name: "Bicycles",                    slug: "bicycles",       icon: "🚲" },
     { name: "Auto Parts & Accessories",    slug: "auto-parts",     icon: "⚙️" },
+    { name: "Automotive Accessories",      slug: "car-accessories",icon: "🚘" },
     { name: "Tires & Wheels",              slug: "tires",          icon: "🔵" },
     { name: "Heavy Equipment",             slug: "heavy-equipment",icon: "🚜" },
   ],
@@ -172,6 +174,7 @@ const SUBCATEGORIES: Record<string, { name: string; slug: string; icon: string }
     { name: "Garden Tools",            slug: "garden-tools",        icon: "🌱" },
     { name: "Safety Equipment",        slug: "safety-equipment",    icon: "🦺" },
     { name: "Ladders & Scaffolding",   slug: "ladders",             icon: "🪜" },
+    { name: "Hardware & Fasteners",    slug: "hardware-fasteners",  icon: "🔩" },
   ],
 
   "books-education": [
@@ -270,6 +273,7 @@ const SUBCATEGORIES: Record<string, { name: string; slug: string; icon: string }
     { name: "Reptiles & Exotic",       slug: "reptiles",            icon: "🦎" },
     { name: "Pet Food & Treats",       slug: "pet-food",            icon: "🦴" },
     { name: "Pet Accessories",         slug: "pet-supplies",        icon: "🎾" },
+    { name: "Pet Grooming",            slug: "pet-grooming",        icon: "✂️" },
     { name: "Veterinary Products",     slug: "vet-products",        icon: "🩺" },
   ],
 

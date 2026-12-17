@@ -17,4 +17,9 @@ describe("personalized feed includes own listings", () => {
     expect(listingsSrc).toMatch(/eq\(listingsTable\.sellerId,\s*uid\)/);
     expect(listingsSrc).toMatch(/mode === "for_you"/);
   });
+
+  it("injects marketplace-fresh listings so other accounts see new products", () => {
+    expect(listingsSrc).toMatch(/injectFreshExploration/);
+    expect(listingsSrc).toMatch(/maxFresh:\s*4/);
+  });
 });

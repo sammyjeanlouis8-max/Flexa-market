@@ -22,7 +22,7 @@ describe("wholesale viewerIsOwner ownership", () => {
     const src = read(mobileRoot, "app/wholesale/products/[id].tsx");
     assert.match(src, /product\.viewerIsOwner === true/);
     assert.match(src, /mineOwned/);
-    assert.match(src, /fetchWholesaleProducts\(\{ mine: 1/);
+    assert.match(src, /fetchWholesaleProducts\(\{ mine: true/);
     assert.match(src, /ownershipPending/);
   });
 

@@ -122,7 +122,7 @@ export default function WholesaleProductScreen() {
       return;
     }
     let alive = true;
-    fetchWholesaleProducts({ mine: 1, limit: 100 }, { token })
+    fetchWholesaleProducts({ mine: true, limit: 100 }, { token })
       .then((rows) => {
         if (!alive) return;
         setMineOwned(rows.some((row) => Number(row.id) === productId));

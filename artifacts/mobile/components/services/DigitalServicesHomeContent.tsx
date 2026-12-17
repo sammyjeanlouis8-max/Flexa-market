@@ -55,15 +55,19 @@ export function DigitalServicesHomeContent({
   const { t } = useLanguage();
   const router = useRouter();
 
-  const inspired = useMemo(() => listings.slice(0, 10), [listings]);
-  const trending = useMemo(() => {
-    const ranked = [...listings].sort((a, b) => {
-      const scoreA = (Number(a.avgRating) || 0) * 10 + (Number(a.reviewCount) || 0);
-      const scoreB = (Number(b.avgRating) || 0) * 10 + (Number(b.reviewCount) || 0);
-      if (scoreB !== scoreA) return scoreB - scoreA;
-      return (Number(b.sellerCompletedOrders) || 0) - (Number(a.sellerCompletedOrders) || 0);
-    });
-    return ranked.slice(0, 10);
+  /** Inspired + Trending must never show the same gig twice on Accueil. */
+  const { inspired, trending } = useMemo(() => {
+    const inspiredList = listings.slice(0, 10);
+    const inspiredIds = new Set(inspiredList.map((g) => g.id));
+    const ranked = [...listings]
+      .filter((g) => !inspiredIds.has(g.id))
+      .sort((a, b) => {
+        const scoreA = (Number(a.avgRating) || 0) * 10 + (Number(a.reviewCount) || 0);
+        const scoreB = (Number(b.avgRating) || 0) * 10 + (Number(b.reviewCount) || 0);
+        if (scoreB !== scoreA) return scoreB - scoreA;
+        return (Number(b.sellerCompletedOrders) || 0) - (Number(a.sellerCompletedOrders) || 0);
+      });
+    return { inspired: inspiredList, trending: ranked.slice(0, 10) };
   }, [listings]);
 
   const openGig = (id: number) => router.push(`/services/digital/${id}` as any);
@@ -171,57 +175,61 @@ export function DigitalServicesHomeContent({
     <View testID="services-digital-browse-home">
       {iconRow}
 
-      <Section
-        title={t("services_inspiredByHistory") || "Inspiré par votre historique de navigation"}
-        onSeeAll={() => router.push("/services/digital" as any)}
-        seeAllLabel={t("services_seeAll") || "Voir tout"}
-      >
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.carouselPad}
-          testID="services-digital-inspired"
+      {inspired.length > 0 ? (
+        <Section
+          title={t("services_inspiredByHistory") || "Inspiré par votre historique de navigation"}
+          onSeeAll={() => router.push("/services/digital" as any)}
+          seeAllLabel={t("services_seeAll") || "Voir tout"}
         >
-          {inspired.map((g) => (
-            <DigitalMarketplaceCard
-              key={`inspired-${g.id}`}
-              id={g.id}
-              title={g.title}
-              imageUrl={g.coverImage}
-              formattedPrice={formatDigitalStartingPrice(g)}
-              rating={g.avgRating}
-              reviewCount={g.reviewCount}
-              onOpen={() => openGig(g.id)}
-            />
-          ))}
-        </ScrollView>
-      </Section>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.carouselPad}
+            testID="services-digital-inspired"
+          >
+            {inspired.map((g) => (
+              <DigitalMarketplaceCard
+                key={`inspired-${g.id}`}
+                id={g.id}
+                title={g.title}
+                imageUrl={g.coverImage}
+                formattedPrice={formatDigitalStartingPrice(g)}
+                rating={g.avgRating}
+                reviewCount={g.reviewCount}
+                onOpen={() => openGig(g.id)}
+              />
+            ))}
+          </ScrollView>
+        </Section>
+      ) : null}
 
-      <Section
-        title={t("services_trendingNow") || "Tendances du moment"}
-        onSeeAll={() => router.push("/services/digital" as any)}
-        seeAllLabel={t("services_seeAll") || "Voir tout"}
-      >
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.carouselPad}
-          testID="services-digital-trending"
+      {trending.length > 0 ? (
+        <Section
+          title={t("services_trendingNow") || "Tendances du moment"}
+          onSeeAll={() => router.push("/services/digital" as any)}
+          seeAllLabel={t("services_seeAll") || "Voir tout"}
         >
-          {trending.map((g) => (
-            <DigitalMarketplaceCard
-              key={`trend-${g.id}`}
-              id={g.id}
-              title={g.title}
-              imageUrl={g.coverImage}
-              formattedPrice={formatDigitalStartingPrice(g)}
-              rating={g.avgRating}
-              reviewCount={g.reviewCount}
-              onOpen={() => openGig(g.id)}
-            />
-          ))}
-        </ScrollView>
-      </Section>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.carouselPad}
+            testID="services-digital-trending"
+          >
+            {trending.map((g) => (
+              <DigitalMarketplaceCard
+                key={`trend-${g.id}`}
+                id={g.id}
+                title={g.title}
+                imageUrl={g.coverImage}
+                formattedPrice={formatDigitalStartingPrice(g)}
+                rating={g.avgRating}
+                reviewCount={g.reviewCount}
+                onOpen={() => openGig(g.id)}
+              />
+            ))}
+          </ScrollView>
+        </Section>
+      ) : null}
     </View>
   );
 }

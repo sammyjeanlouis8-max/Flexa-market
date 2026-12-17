@@ -47,7 +47,7 @@ function OnboardingCard() {
   const { t } = useTranslation();
   return (
     <aside
-      className="flex h-full min-h-[220px] max-h-[240px] flex-col rounded-xl border border-border bg-white p-4 shadow-sm"
+      className="flex h-full min-h-[240px] flex-col rounded-xl border border-border bg-white p-4 shadow-sm"
       data-testid="restaurant-onboarding-card"
     >
       <div className="flex items-start justify-between gap-2">

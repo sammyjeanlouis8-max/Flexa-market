@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Bell, X } from "lucide-react";
 import {
   isPushSupported,
@@ -23,6 +24,7 @@ import {
  * enable push from the profile page.
  */
 export default function PushNotificationsBanner({ isLoggedIn }: { isLoggedIn: boolean }) {
+  const { t } = useTranslation();
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,10 +76,14 @@ export default function PushNotificationsBanner({ isLoggedIn }: { isLoggedIn: bo
     >
       <div className="mx-auto flex max-w-6xl items-start gap-3">
         <Bell className="mt-0.5 h-5 w-5 flex-shrink-0 text-blue-600" />
-        <div className="flex-1">
-          <p className="font-medium">Aktive notifikasyon sou navigatè a</p>
+        <div className="flex-1 min-w-0">
+          <p className="font-medium">
+            {t("push.enableBannerTitle", { defaultValue: "Enable browser notifications" })}
+          </p>
           <p className="text-xs text-blue-800/80">
-            Resevwa yon alèt imedyatman lè ou jwenn yon mesaj, yon òf, oswa yon mizajou kòmand — menm lè onglè a fèmen.
+            {t("push.enableBannerDesc", {
+              defaultValue: "Get instant alerts when you receive a message, offer, or order update — even when the tab is closed.",
+            })}
           </p>
           {error && <p className="mt-1 text-xs text-red-700" data-testid="push-error">{error}</p>}
         </div>
@@ -89,12 +95,14 @@ export default function PushNotificationsBanner({ isLoggedIn }: { isLoggedIn: bo
             className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
             data-testid="button-enable-push"
           >
-            {busy ? "Ap aktive..." : "Aktive"}
+            {busy
+              ? t("push.enablingBtn", { defaultValue: "Enabling..." })
+              : t("push.enableBtn", { defaultValue: "Enable" })}
           </button>
           <button
             type="button"
             onClick={onDismiss}
-            aria-label="Fèmen"
+            aria-label={t("common.close", { defaultValue: "Close" })}
             className="rounded-md p-1 text-blue-700 hover:bg-blue-100"
             data-testid="button-dismiss-push"
           >

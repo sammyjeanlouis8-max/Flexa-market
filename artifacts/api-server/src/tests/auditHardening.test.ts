@@ -145,4 +145,64 @@ describe("Production audit security & correctness hardening", () => {
     const push = read("../routes/push.ts");
     expect(push).not.toContain("detail: err?.message");
   });
+
+  it("blocks digital service upfront payments on store native apps in createBookingCore and includes iOS PrivacyInfo.xcprivacy", () => {
+    const svc = read("../routes/services.ts");
+    expect(svc).toContain("isDigitalServicesPaymentBlockedForUa");
+    expect(svc).toContain("storeNativeUserAgent: req.get(\"user-agent\")");
+
+    const privacy = read("../../../ios-native/Sources/PrivacyInfo.xcprivacy");
+    expect(privacy).toContain("NSPrivacyAccessedAPICategoryUserDefaults");
+    expect(privacy).toContain("CA92.1");
+    expect(privacy).toContain("NSPrivacyTracking");
+  });
+
+  it("preserves mobile sell idempotency key, cover image control, exclusive video audio, and beauty i18n parity", () => {
+    const sell = read("../../../mobile/app/sell.tsx");
+    expect(sell).toContain("publishIdempotencyKeyRef");
+
+    const editor = read("../../../mobile/components/seller/ListingEditor.tsx");
+    expect(editor).toContain("moveImageEarlier");
+
+    const player = read("../../../marketplace/src/components/media/AdaptiveVideoPlayer.tsx");
+    expect(player).toContain("silenceOtherDocumentVideos");
+
+    const overlay = read("../../../marketplace/src/components/BoostVideoOverlay.tsx");
+    expect(overlay).toContain("silenceOtherDocumentVideos");
+
+    const en = read("../../../mobile/locales/beautyBarbershopEn.ts");
+    const fr = read("../../../mobile/locales/beautyBarbershopFr.ts");
+    const ht = read("../../../mobile/locales/beautyBarbershopHt.ts");
+    const es = read("../../../mobile/locales/beautyBarbershopEs.ts");
+    for (const key of [
+      "beauty_coverFirst",
+      "beauty_servicePrice",
+      "beauty_paymentPolicyNotice",
+      "beauty_barberSub_skin-fade",
+      "beauty_barberSub_other",
+    ]) {
+      expect(en).toContain(key);
+      expect(fr).toContain(key);
+      expect(ht).toContain(key);
+      expect(es).toContain(key);
+    }
+  });
+
+  it("offsets desktop Layout banners past sidebar, localizes push banner and PDP returns, and keeps restaurant CTA inside card", () => {
+    const layout = read("../../../marketplace/src/components/Layout.tsx");
+    expect(layout).toMatch(/<div className="md:pl-56">[\s\S]*PushNotificationsBanner/);
+
+    const pushBanner = read("../../../marketplace/src/components/PushNotificationsBanner.tsx");
+    expect(pushBanner).toContain("useTranslation");
+    expect(pushBanner).not.toContain("Aktive notifikasyon");
+
+    const restHome = read("../../../marketplace/src/pages/FlexaRestaurant.tsx");
+    expect(restHome).not.toContain("min-h-[220px] max-h-[240px]");
+
+    const pdp = read("../../../marketplace/src/pages/ListingDetail.tsx");
+    expect(pdp).toContain("localizedReturnPolicy");
+
+    const appSrc = read("../app.ts");
+    expect(appSrc).toContain('res.sendFile("index.html", { root: publicDir })');
+  });
 });

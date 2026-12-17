@@ -226,7 +226,7 @@ if (fs.existsSync(publicDir)) {
   // SPA catch-all: every non-API route serves index.html so React Router works
   // Express 5 requires a named wildcard. `/{*splat}` also matches `/`.
   app.get("/{*splat}", (_req: Request, res: Response) => {
-    res.sendFile(path.join(publicDir, "index.html"));
+    res.sendFile("index.html", { root: publicDir });
   });
 } else {
   // Health check for load-balancers when running without the frontend bundle

@@ -299,6 +299,17 @@ export function ListingEditor({
     });
   };
 
+  const moveImageEarlier = (idx: number) => {
+    if (idx <= 0) return;
+    setImages((prev) => {
+      if (idx >= prev.length) return prev;
+      const next = [...prev];
+      const [item] = next.splice(idx, 1);
+      next.splice(idx - 1, 0, item);
+      return next;
+    });
+  };
+
   const applyBarcodeResult = (
     code: string,
     matches: Array<{ title?: string; brand?: string | null; subtitle?: string | null }>,
@@ -417,7 +428,17 @@ export function ListingEditor({
                   <View style={styles.mainBadge}>
                     <Text style={styles.mainBadgeText}>Main</Text>
                   </View>
-                ) : null}
+                ) : (
+                  <Pressable
+                    style={styles.coverPickBadge}
+                    onPress={() => moveImageEarlier(idx)}
+                    accessibilityLabel={`Move photo ${idx + 1} earlier`}
+                    hitSlop={6}
+                  >
+                    <Feather name="arrow-left" size={10} color="#fff" />
+                    <Text style={styles.mainBadgeText}>Cover</Text>
+                  </Pressable>
+                )}
                 <Pressable style={styles.mediaRemove} onPress={() => removeImage(uri)}>
                   <Feather name="x" size={12} color="#fff" />
                 </Pressable>
@@ -836,6 +857,18 @@ const styles = StyleSheet.create({
     backgroundColor: ORANGE,
     borderRadius: 6,
     paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  coverPickBadge: {
+    position: "absolute",
+    bottom: 6,
+    left: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: "rgba(15,23,42,0.72)",
+    borderRadius: 6,
+    paddingHorizontal: 5,
     paddingVertical: 2,
   },
   mainBadgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },

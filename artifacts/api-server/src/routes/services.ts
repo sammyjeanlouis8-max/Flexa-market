@@ -2700,6 +2700,32 @@ router.delete("/services/my-businesses/:id/portfolio/:itemId", requireServicesAu
 
 /* ─── BOOKING ────────────────────────────────────────────────────────────── */
 
+async function isDigitalServicesPaymentBlockedForUa(input: {
+  businessId: number;
+  userAgent?: string;
+  serviceDomain?: string | null;
+  serviceLocation?: string | null;
+}): Promise<boolean> {
+  if (!isStoreNativeApp(input.userAgent)) return false;
+  if (String(input.serviceLocation || "").toLowerCase() === "remote") return true;
+  if (input.serviceDomain === "digital") return true;
+  const [biz] = input.serviceDomain === undefined
+    ? await db.select({ serviceDomain: servicesBusinessesTable.serviceDomain })
+        .from(servicesBusinessesTable)
+        .where(eq(servicesBusinessesTable.id, input.businessId))
+        .limit(1)
+    : [{ serviceDomain: input.serviceDomain }];
+  if (biz?.serviceDomain === "digital") return true;
+  const linkedCats = await db.select({ slug: servicesCategoriesTable.slug })
+    .from(servicesBusinessCategoriesTable)
+    .innerJoin(
+      servicesCategoriesTable,
+      eq(servicesCategoriesTable.id, servicesBusinessCategoriesTable.categoryId),
+    )
+    .where(eq(servicesBusinessCategoriesTable.businessId, input.businessId));
+  return linkedCats.some((c) => isDigitalServicesCategory(c.slug));
+}
+
 async function createBookingCore(input: {
   customerId: number;
   businessId: number;
@@ -2723,6 +2749,7 @@ async function createBookingCore(input: {
   manual?: boolean;
   customerVerifiedAt?: Date | null;
   professionalVerifiedAt?: Date | null;
+  storeNativeUserAgent?: string;
 }): Promise<{
   booking: typeof servicesBookingsTable.$inferSelect;
   payment: { clientSecret: string | null; paymentIntentId: string | null; mode: string };
@@ -2861,6 +2888,17 @@ async function createBookingCore(input: {
 
   if (input.paymentMode === "deposit" && depositMinor <= 0) {
     throw Object.assign(new Error("DEPOSIT_NOT_OFFERED"), { http: 400 });
+  }
+  if (
+    (input.paymentMode === "full" || input.paymentMode === "deposit") &&
+    (await isDigitalServicesPaymentBlockedForUa({
+      businessId: input.businessId,
+      userAgent: input.storeNativeUserAgent,
+      serviceDomain: biz.serviceDomain,
+      serviceLocation: loc,
+    }))
+  ) {
+    throw Object.assign(new Error(ANDROID_DIGITAL_PURCHASE_UNAVAILABLE), { http: 403 });
   }
 
   const booking = await db.transaction(async (tx) => {
@@ -3097,6 +3135,7 @@ router.post("/services/bookings", requireServicesAuthAccess, requireNotRestricte
       idempotencyKey: body.idempotencyKey ? String(body.idempotencyKey).slice(0, 80) : null,
       actorId: req.userId!,
       customerVerifiedAt,
+      storeNativeUserAgent: req.get("user-agent"),
     });
     const payload: Record<string, unknown> = {
       booking: shapeBooking(result.booking, { includePrivateAddress: true }),
@@ -3112,6 +3151,14 @@ router.post("/services/bookings", requireServicesAuthAccess, requireNotRestricte
     res.status(result.deduped ? 200 : 201).json(payload);
   } catch (err: any) {
     const code = String(err?.message || err);
+    if (code === ANDROID_DIGITAL_PURCHASE_UNAVAILABLE) {
+      res.status(403).json({
+        error: "Digital service payments are unavailable in this app.",
+        code: ANDROID_DIGITAL_PURCHASE_UNAVAILABLE,
+        paymentPolicy: "digital_goods_review_required",
+      });
+      return;
+    }
     const map: Record<string, [number, string]> = {
       BUSINESS_NOT_FOUND: [404, "Business not found"],
       BUSINESS_CLOSED: [409, "Business is not accepting bookings right now"],
@@ -3529,19 +3576,13 @@ router.post("/services/bookings/:id/pay", requireServicesAuthAccess, async (req,
     res.status(400).json({ error: "Nothing left to pay" }); return;
   }
 
-  const [payBiz] = await db.select().from(servicesBusinessesTable)
-    .where(eq(servicesBusinessesTable.id, appt.businessId)).limit(1);
-  const payDomain = payBiz?.serviceDomain === "digital" ? "digital" : "local";
-  // Also treat bookings tied only to digital categories as digital goods.
-  const linkedCats = await db.select({ slug: servicesCategoriesTable.slug })
-    .from(servicesBusinessCategoriesTable)
-    .innerJoin(
-      servicesCategoriesTable,
-      eq(servicesCategoriesTable.id, servicesBusinessCategoriesTable.categoryId),
-    )
-    .where(eq(servicesBusinessCategoriesTable.businessId, appt.businessId));
-  const linkedDigital = linkedCats.some((c) => isDigitalServicesCategory(c.slug));
-  if ((payDomain === "digital" || linkedDigital) && isStoreNativeApp(req.get("user-agent"))) {
+  if (
+    await isDigitalServicesPaymentBlockedForUa({
+      businessId: appt.businessId,
+      userAgent: req.get("user-agent"),
+      serviceLocation: appt.serviceLocation,
+    })
+  ) {
     res.status(403).json({
       error: "Digital service payments are unavailable in this app.",
       code: ANDROID_DIGITAL_PURCHASE_UNAVAILABLE,
@@ -3768,6 +3809,7 @@ router.post("/services/center/:businessId/bookings/manual", requireServicesAuthA
       idempotencyKey: body.idempotencyKey ? String(body.idempotencyKey).slice(0, 80) : null,
       actorId: req.userId!,
       manual: true,
+      storeNativeUserAgent: req.get("user-agent"),
     });
     res.status(201).json({
       booking: shapeBooking(result.booking, { includePrivateAddress: true }),
@@ -3775,6 +3817,14 @@ router.post("/services/center/:businessId/bookings/manual", requireServicesAuthA
     });
   } catch (err: any) {
     const code = String(err?.message || err);
+    if (code === ANDROID_DIGITAL_PURCHASE_UNAVAILABLE) {
+      res.status(403).json({
+        error: "Digital service payments are unavailable in this app.",
+        code: ANDROID_DIGITAL_PURCHASE_UNAVAILABLE,
+        paymentPolicy: "digital_goods_review_required",
+      });
+      return;
+    }
     const map: Record<string, [number, string]> = {
       BUSINESS_NOT_FOUND: [404, "Business not found"],
       SERVICE_NOT_FOUND: [404, "Service not found"],

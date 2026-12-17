@@ -30,6 +30,7 @@ import { startPromaxRotationWorker } from "./lib/promaxRotation";
 import { sweepMediaReviews } from "./lib/mediaReviewService";
 import { sweepModulePublicationReviews } from "./lib/modulePublicationReviewSweep";
 import { sweepListingAiAutoReviews } from "./lib/listingAiAutoReviewSweep";
+import { sweepRestaurantIdentityAutoReviews } from "./lib/restaurantIdentityAutoReviewSweep";
 import { startServicesSafetyMonitor } from "./lib/servicesSafetyMonitor";
 import { ensureAutopartsCategories } from "./lib/autoparts";
 
@@ -147,9 +148,12 @@ httpServer.listen(port, () => {
     // Media moderation: retry stuck analyses + notify creators after 15 min delays
     setInterval(() => { sweepMediaReviews().catch(() => {}); }, 2 * 60 * 1000);
     sweepMediaReviews().catch(() => {});
-    // Module publications: auto-approve after 16-minute review window
+    // Module publications: auto-approve after 5-minute review window
     setInterval(() => { sweepModulePublicationReviews().catch(() => {}); }, 60_000);
     sweepModulePublicationReviews().catch(() => {});
+    // Restaurant identity: auto-approve after 5-minute review window
+    setInterval(() => { sweepRestaurantIdentityAutoReviews().catch(() => {}); }, 60_000);
+    sweepRestaurantIdentityAutoReviews().catch(() => {});
     // Market listings: AI rapid review auto-approve (5–10 minute window)
     setInterval(() => { sweepListingAiAutoReviews().catch(() => {}); }, 60_000);
     sweepListingAiAutoReviews().catch(() => {});

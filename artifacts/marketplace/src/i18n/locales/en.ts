@@ -5074,7 +5074,7 @@ moduleReview: {
     approved: "Approved",
     rejected: "Rejected",
     autoApproveEta: "Automatic approval expected around {{time}}",
-    underReviewBody: "Customers cannot see this until review finishes (about 16 minutes).",
+    underReviewBody: "Customers cannot see this until review finishes (about 5 minutes).",
   },
   adminNav: {
     consoleTitle: "Administration console",

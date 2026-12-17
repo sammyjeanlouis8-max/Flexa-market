@@ -97,8 +97,8 @@ export const RESTAURANT_HT: Record<string, string> = {
   restaurant_ownerDashboard: "Tablodbò pwopriyetè",
   restaurant_publishChecklist: "Lis pou piblikasyon",
   restaurant_submitForReview: "Soumèt pou revizyon",
-  restaurant_awaitingApproval: "Ap tann apwobasyon admin",
-  restaurant_submittedForReview: "Soumèt pou revizyon. Piblikasyon vini apre Super Admin.",
+  restaurant_awaitingApproval: "Anba revizyon otomatik (~5 min)",
+  restaurant_submittedForReview: "Soumèt pou revizyon. Piblikasyon vini apre apwobasyon otomatik (~5 minit).",
   restaurant_publishBlocked: "Pa ka soumèt ankò",
   restaurant_publishFailed: "Piblikasyon echwe",
   restaurant_searchMenu: "Chèche nan meni an...",
@@ -217,8 +217,8 @@ export const RESTAURANT_HT: Record<string, string> = {
   restaurant_identityPrivacyAccept:
     "Mwen konfime enfòmasyon yo kòrèk epi mwen dakò ak kondisyon confidansyalite yo.",
   restaurant_identityUnderReview:
-    "Idantite voye — staff Flexa ap revize dokiman ou yo.",
-  restaurant_identityPendingNext: "Ou ka kontinye food safety pandan yo ap revize ID ou.",
+    "Idantite voye — Flexa ap revize dokiman ou yo (~5 minit).",
+  restaurant_identityPendingNext: "Ou ka kontinye sekirite manje pandan revizyon idantite a fini.",
   restaurant_identityRejectedResubmit: "Idantite rejte — voye ankò",
   restaurant_continueFoodSafety: "Kontinye food safety",
   restaurant_backToOwner: "Retounen nan Owner dashboard",

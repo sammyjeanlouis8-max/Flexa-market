@@ -1,5 +1,5 @@
 /**
- * Admin APIs for 16-minute module publication review queues + catalog model
+ * Admin APIs for 5-minute module publication review queues + catalog model
  * reject/delete (admin + super admin).
  */
 import { Router } from "express";

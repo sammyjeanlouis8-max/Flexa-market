@@ -54,7 +54,7 @@ export const wholesaleWarehousesTable = pgTable("wholesale_warehouses", {
   verifiedAt: timestamp("verified_at", { withTimezone: true }),
   verifiedBy: integer("verified_by").references(() => usersTable.id),
   rejectionReason: text("rejection_reason"),
-  /** Set when warehouse is submitted for public verification — starts 16-minute clock. */
+  /** Set when warehouse is submitted for public verification — starts 5-minute clock. */
   reviewSubmittedAt: timestamp("review_submitted_at", { withTimezone: true }),
   autoApproveAt: timestamp("auto_approve_at", { withTimezone: true }),
   rejectedAt: timestamp("rejected_at", { withTimezone: true }),

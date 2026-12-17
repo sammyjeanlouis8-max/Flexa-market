@@ -107,7 +107,7 @@ export default function OwnerDashboard() {
       setMine((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
       setMsg(
         t("restaurant.submittedForReview", {
-          defaultValue: "Submitted for review. Public publish happens after Super Admin approval.",
+          defaultValue: "Submitted for review. Public listing goes live after automatic approval (~5 minutes).",
         }),
       );
     } catch (e) {

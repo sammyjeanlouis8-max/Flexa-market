@@ -97,9 +97,9 @@ export const RESTAURANT_EN: Record<string, string> = {
   restaurant_ownerDashboard: "Owner dashboard",
   restaurant_publishChecklist: "Publication checklist",
   restaurant_submitForReview: "Submit for review",
-  restaurant_awaitingApproval: "Awaiting admin approval",
+  restaurant_awaitingApproval: "Under automatic review (~5 min)",
   restaurant_submittedForReview:
-    "Submitted for review. Public publish happens after Super Admin approval.",
+    "Submitted for review. Public listing goes live after automatic approval (~5 minutes).",
   restaurant_publishBlocked: "Cannot submit yet",
   restaurant_publishFailed: "Publication failed",
   restaurant_searchMenu: "Search menu…",
@@ -218,8 +218,8 @@ export const RESTAURANT_EN: Record<string, string> = {
   restaurant_identityPrivacyAccept:
     "I confirm that the information provided is accurate and I agree to the privacy terms.",
   restaurant_identityUnderReview:
-    "Identity submitted — Flexa staff is reviewing your documents.",
-  restaurant_identityPendingNext: "You can continue food safety while staff reviews your ID.",
+    "Identity submitted — Flexa is reviewing your documents (~5 minutes).",
+  restaurant_identityPendingNext: "You can continue food safety while identity review finishes.",
   restaurant_identityRejectedResubmit: "Identity rejected — resubmit",
   restaurant_continueFoodSafety: "Continue food safety",
   restaurant_backToOwner: "Back to Owner dashboard",

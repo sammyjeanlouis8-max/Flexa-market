@@ -813,7 +813,7 @@ export default function HomeTab() {
             {isAllCountries ? "🌍" : (COUNTRY_FLAGS[country] ?? "🌍")}
           </Text>
           <Text style={styles.countryChipTitle} numberOfLines={1}>
-            {isAllCountries ? "All Countries" : country}
+            {isAllCountries ? (t("market_allCountries") || "All Countries") : country}
           </Text>
           <Feather name="chevron-down" size={14} color={colors.flexaEmerald} />
         </Pressable>
@@ -838,7 +838,7 @@ export default function HomeTab() {
           onPress={() => router.push("/auth/login")}
         >
           <Text style={styles.signInText}>
-            Sign in for a personalized feed in your country
+            {t("market_signInFeed") || "Sign in for a personalized feed in your country"}
           </Text>
           <Feather name="chevron-right" size={16} color={colors.flexaOrange} />
         </Pressable>
@@ -929,7 +929,7 @@ export default function HomeTab() {
           <View style={styles.sectionHead}>
             <Text style={styles.sectionTitle}>{t("market_shopByCategory")}</Text>
             <Pressable testID="auto-index-1eeb6e8c" onPress={() => router.push("/search")} style={styles.seeAll}>
-              <Text style={styles.seeAllText}>See all</Text>
+              <Text style={styles.seeAllText}>{t("seeAll")}</Text>
               <Feather name="chevron-right" size={14} color={colors.flexaGreen} />
             </Pressable>
           </View>
@@ -1074,7 +1074,7 @@ export default function HomeTab() {
             value={query}
             onChangeText={setQuery}
             onSubmit={runSearch}
-            placeholder="Search products..."
+            placeholder={t("market_searchPlaceholder") || "Search products..."}
           />
         </View>
       </View>

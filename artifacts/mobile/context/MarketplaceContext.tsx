@@ -86,6 +86,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
   const [isReady, setIsReady] = useState(false);
   /** User or staff explicitly picked a storefront browsing country (never snapped back by profile). */
   const [manualOverride, setManualOverride] = useState(false);
+  const [staffOverride, setStaffOverride] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -104,6 +105,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
             hasMinRole(user, "moderator")
           ) {
             setManualOverride(true);
+            setStaffOverride(true);
           }
         }
       } catch {
@@ -126,14 +128,17 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       setCountryState(fallback);
       return;
     }
-    if (!user?.country || manualOverride) return;
+    if (!user?.country) return;
+    if (hasMinRole(user, "moderator") && staffOverride) return;
+    if (manualOverride) return;
     setCountryState(canonicalizeMobileCountry(user.country) || DEFAULT_COUNTRY);
-  }, [user?.country, user, manualOverride, country]);
+  }, [user?.country, user, manualOverride, staffOverride, country]);
 
   const setCountry = useCallback(
     async (next: string) => {
       const raw = canonicalizeMobileCountry(next);
       const canAll = canAdminSelectAllCountries(user);
+      const staff = hasMinRole(user, "moderator");
       const profileFallback = canonicalizeMobileCountry(user?.country) || DEFAULT_COUNTRY;
       const normalized =
         isMarketplaceAllCountries(raw) && canAll
@@ -142,6 +147,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
             ? profileFallback
             : raw || DEFAULT_COUNTRY;
 
+      if (staff) setStaffOverride(true);
       setManualOverride(true);
       setCountryState(normalized);
       try {

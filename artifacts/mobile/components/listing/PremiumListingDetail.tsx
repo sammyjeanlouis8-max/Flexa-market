@@ -1500,7 +1500,7 @@ export default function PremiumListingDetail() {
               <Feather name="star" size={16} color="#0F172A" />
               <Text style={styles.accordionLabel}>Customer Reviews ({sellerReviewsCount})</Text>
               <Pressable onPress={() => setTab("reviews")} hitSlop={8}>
-                <Text style={styles.seeAllLink}>See all</Text>
+                <Text style={styles.seeAllLink}>{t("seeAll")}</Text>
               </Pressable>
               <Feather name={openReviewsPreview ? "chevron-up" : "chevron-down"} size={18} color="#94A3B8" />
             </Pressable>
@@ -1516,9 +1516,9 @@ export default function PremiumListingDetail() {
 
             <View style={styles.section}>
               <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionTitle}>Similar products</Text>
+                <Text style={styles.sectionTitle}>{t("market_similarProducts") || "Similar products"}</Text>
                 <Pressable onPress={() => setTab("similar")}>
-                  <Text style={styles.seeAllLink}>See all</Text>
+                  <Text style={styles.seeAllLink}>{t("seeAll")}</Text>
                 </Pressable>
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.similarRow}>

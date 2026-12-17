@@ -224,7 +224,7 @@ export default function CategoriesTab() {
         </View>
       </View>
 
-      <Text style={styles.sectionLabel}>Categories</Text>
+      <Text style={styles.sectionLabel}>{t("tabCategories") || t("market_categoriesTitle")}</Text>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}

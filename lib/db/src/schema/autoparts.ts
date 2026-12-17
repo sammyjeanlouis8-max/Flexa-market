@@ -92,7 +92,7 @@ export const autopartsStoresTable = pgTable("autoparts_stores", {
   ratingCount: integer("rating_count").notNull().default(0),
   profileViews: integer("profile_views").notNull().default(0),
   publishedAt: timestamp("published_at", { withTimezone: true }),
-  /** Set when seller submit is accepted — starts the 16-minute auto-review clock. */
+  /** Set when seller submit is accepted — starts the 5-minute auto-review clock. */
   reviewSubmittedAt: timestamp("review_submitted_at", { withTimezone: true }),
   autoApproveAt: timestamp("auto_approve_at", { withTimezone: true }),
   rejectedAt: timestamp("rejected_at", { withTimezone: true }),

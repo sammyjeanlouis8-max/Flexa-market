@@ -12,7 +12,7 @@ type Props = {
 };
 
 /**
- * Four-card summary for the 16-minute module publication review queue.
+ * Four-card summary for the 5-minute module publication review queue.
  */
 export default function ModulePublicationReviewCounters({ module, country }: Props) {
   const { t } = useTranslation();

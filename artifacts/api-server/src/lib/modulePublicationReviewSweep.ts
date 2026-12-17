@@ -23,6 +23,7 @@ import {
   moduleReviewNow,
   type ModulePublicationKey,
 } from "./modulePublicationReview";
+import { notifyRestaurantReview } from "./restaurantReviewNotify";
 
 export type ModuleReviewQueueItem = {
   module: ModulePublicationKey;
@@ -153,7 +154,21 @@ async function autoApproveRestaurants(now: Date): Promise<number> {
       eq(restaurantsTable.identityStatus, "verified"),
       eq(restaurantsTable.foodSafetyCompleted, true),
     ))
-    .returning({ id: restaurantsTable.id });
+    .returning({
+      id: restaurantsTable.id,
+      name: restaurantsTable.name,
+      ownerId: restaurantsTable.ownerId,
+    });
+
+  for (const row of rows) {
+    void notifyRestaurantReview({
+      ownerId: row.ownerId,
+      restaurantId: row.id,
+      businessName: row.name,
+      kind: "publication",
+      event: "approved",
+    });
+  }
   return rows.length;
 }
 

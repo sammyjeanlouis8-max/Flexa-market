@@ -5022,7 +5022,7 @@ moduleReview: {
     approved: "Apwouve",
     rejected: "Rejte",
     autoApproveEta: "Apwobasyon otomatik prevwa alantou {{time}}",
-    underReviewBody: "Kliyan yo pa ka wè sa a jiskaske revizyon an fini (anviwon 16 minit).",
+    underReviewBody: "Kliyan yo pa ka wè sa a jiskaske revizyon an fini (anviwon 5 minit).",
   },
   adminNav: {
     consoleTitle: "Konsòl administrasyon",

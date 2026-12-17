@@ -132,6 +132,7 @@ import {
   rejectModuleReviewFields,
   startModuleReviewClock,
 } from "../lib/modulePublicationReview";
+import { notifyRestaurantReview } from "../lib/restaurantReviewNotify";
 import {
   RESTAURANT_CARD_MESSAGE_TYPE,
   buildRestaurantCardPayload,
@@ -1738,6 +1739,19 @@ router.patch("/restaurants/:id", requireRestaurantAuthAccess, async (req, res): 
   }
 
   const [updated] = await db.update(restaurantsTable).set(patch).where(eq(restaurantsTable.id, id)).returning();
+  if (
+    (body.submit === true || body.publish === true) &&
+    updated &&
+    ["under_review", "submitted"].includes(String(updated.status))
+  ) {
+    void notifyRestaurantReview({
+      ownerId: updated.ownerId,
+      restaurantId: updated.id,
+      businessName: updated.name,
+      kind: "publication",
+      event: "pending",
+    });
+  }
   res.json({ restaurant: shapePublicRestaurant(updated) });
 });
 
@@ -2197,6 +2211,13 @@ router.post(
         body: "Prior verified identity reused. Continue food safety if needed.",
         href: `/restaurant/owner?rid=${id}`,
       });
+      void notifyRestaurantReview({
+        ownerId: req.userId!,
+        restaurantId: id,
+        businessName: restaurant.name,
+        kind: "identity",
+        event: "approved",
+      });
       res.json({ identity: publicIdentityStatus(created) ?? { status: "verified", reusedMarketKyc: prior.source === "market_kyc" } });
       return;
     }
@@ -2299,8 +2320,15 @@ router.post(
       title: finalStatus === "verified" ? "Restaurant identity verified" : "Identity submitted for review",
       body: finalStatus === "verified"
         ? "Your restaurant identity was verified."
-        : "Flexa staff will review your documents. Food safety stays independent.",
+        : "Flexa is reviewing your documents (about 5 minutes). Food safety stays independent.",
       href: `/restaurant/owner?rid=${id}`,
+    });
+    void notifyRestaurantReview({
+      ownerId: req.userId!,
+      restaurantId: id,
+      businessName: restaurant.name,
+      kind: "identity",
+      event: finalStatus === "verified" ? "approved" : "pending",
     });
 
     res.status(201).json({
@@ -3806,6 +3834,22 @@ router.patch("/admin/restaurants/identity/:idvId/decide", requireAuth, requireSu
     title: decision === "verified" ? "Restaurant identity verified" : "Restaurant identity rejected",
     body: rejectionReason || "You can publish after food safety onboarding.",
   });
+  {
+    const [restaurant] = await db
+      .select({ name: restaurantsTable.name, ownerId: restaurantsTable.ownerId })
+      .from(restaurantsTable)
+      .where(eq(restaurantsTable.id, row.restaurantId))
+      .limit(1);
+    void notifyRestaurantReview({
+      ownerId: restaurant?.ownerId ?? row.userId,
+      restaurantId: row.restaurantId,
+      businessName: restaurant?.name || "Restaurant",
+      kind: "identity",
+      event: decision === "verified" ? "approved" : "rejected",
+      actorId: req.userId!,
+      reason: rejectionReason,
+    });
+  }
   res.json({ ok: true });
 });
 
@@ -4162,6 +4206,35 @@ router.patch("/admin/restaurants/:id/application", requireAuth, requireSuperAdmi
     body: note || `Status updated to ${decision}`,
     href: "/restaurant/owner",
   });
+  if (decision === "published" || decision === "approved") {
+    void notifyRestaurantReview({
+      ownerId: updated.ownerId,
+      restaurantId: id,
+      businessName: updated.name,
+      kind: "publication",
+      event: "approved",
+      actorId: req.userId!,
+    });
+  } else if (decision === "rejected") {
+    void notifyRestaurantReview({
+      ownerId: updated.ownerId,
+      restaurantId: id,
+      businessName: updated.name,
+      kind: "publication",
+      event: "rejected",
+      actorId: req.userId!,
+      reason: note || null,
+    });
+  } else if (decision === "under_review") {
+    void notifyRestaurantReview({
+      ownerId: updated.ownerId,
+      restaurantId: id,
+      businessName: updated.name,
+      kind: "publication",
+      event: "pending",
+      actorId: req.userId!,
+    });
+  }
   res.json({ restaurant: shapePublicRestaurant(updated) });
 });
 

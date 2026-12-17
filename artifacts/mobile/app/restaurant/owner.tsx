@@ -817,7 +817,8 @@ export default function RestaurantOwnerScreen() {
                   )}
                 </Pressable>
                 <Text style={[styles.muted, { marginTop: 8 }]}>
-                  Public listing goes live only after Super Admin approval for your country.
+                  {t("restaurant_submittedForReview") ||
+                    "Public listing goes live after automatic approval (~5 minutes), once your country is enabled."}
                 </Text>
               </View>
             ) : null}

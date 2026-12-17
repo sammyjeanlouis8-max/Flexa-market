@@ -97,9 +97,9 @@ export const RESTAURANT_FR: Record<string, string> = {
   restaurant_ownerDashboard: "Tableau de bord propriétaire",
   restaurant_publishChecklist: "Liste de publication",
   restaurant_submitForReview: "Soumettre pour revue",
-  restaurant_awaitingApproval: "En attente d'approbation admin",
+  restaurant_awaitingApproval: "En révision automatique (~5 min)",
   restaurant_submittedForReview:
-    "Soumis pour revue. La publication publique suit l'approbation Super Admin.",
+    "Soumis pour revue. La publication publique suit l’approbation automatique (~5 minutes).",
   restaurant_publishBlocked: "Impossible de soumettre encore",
   restaurant_publishFailed: "Échec de la publication",
   restaurant_searchMenu: "Rechercher dans le menu...",
@@ -218,8 +218,8 @@ export const RESTAURANT_FR: Record<string, string> = {
   restaurant_identityPrivacyAccept:
     "Je confirme que les informations sont exactes et j’accepte les conditions de confidentialité.",
   restaurant_identityUnderReview:
-    "Identité envoyée — le staff Flexa examine vos documents.",
-  restaurant_identityPendingNext: "Vous pouvez continuer la sécurité alimentaire pendant la revue.",
+    "Identité envoyée — Flexa examine vos documents (~5 minutes).",
+  restaurant_identityPendingNext: "Vous pouvez continuer la sécurité alimentaire pendant l’examen d’identité.",
   restaurant_identityRejectedResubmit: "Identité rejetée — renvoyer",
   restaurant_continueFoodSafety: "Continuer la sécurité alimentaire",
   restaurant_backToOwner: "Retour au tableau Owner",

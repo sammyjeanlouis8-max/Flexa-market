@@ -3879,7 +3879,7 @@ moduleReview: {
     approved: "Aprobado",
     rejected: "Rechazado",
     autoApproveEta: "Aprobación automática prevista alrededor de {{time}}",
-    underReviewBody: "Los clientes no verán esto hasta que termine la revisión (unos 16 minutos).",
+    underReviewBody: "Los clientes no verán esto hasta que termine la revisión (unos 5 minutos).",
   },
   adminNav: {
     consoleTitle: "Consola de administración",

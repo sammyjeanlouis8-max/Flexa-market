@@ -1121,7 +1121,7 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
       eq(wholesaleProductsTable.status, "active"),
       eq((wholesaleProductsTable as any).reviewStatus, "approved"),
     );
-    // The seller can see their own published product while the 16-minute review is still open.
+    // The seller can see their own published product while the 5-minute review is still open.
     if (req.userId) {
       conds.push(or(
         approvedPublic,

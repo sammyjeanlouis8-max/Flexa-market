@@ -29,6 +29,8 @@ type User = {
   isVerified: boolean;
   isAdmin: boolean;
   isSuperAdmin: boolean;
+  /** When set, this account manages another wholesale seller’s store. */
+  managedSellerId?: number | null;
   role: string;
   isBanned: boolean;
   isRestricted: boolean;

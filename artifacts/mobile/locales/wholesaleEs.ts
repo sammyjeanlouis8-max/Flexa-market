@@ -286,7 +286,8 @@ export const WHOLESALE_ES: Record<string, string> = {
     "Este es tu anuncio. Edita embalaje, precio o stock — los compradores piden presupuesto en el chat.",
   wholesale_productDescription: "Descripción del producto",
   wholesale_estimatedQuote: "Presupuesto estimado",
-  wholesale_buyerInfoNote: "Solicita una cotización formal o envía un mensaje directo al proveedor por chat.",
+  wholesale_buyerInfoNote:
+    "Solicita una cotización formal o envía un mensaje directo al proveedor por chat. En la app nativa, tras la aceptación el pago es Stripe card only — sin Wallet ni FM Card.",
   wholesale_hideListing: "Ocultar anuncio",
   wholesale_republishListing: "Republicar anuncio",
   wholesale_deleteListing: "Eliminar anuncio",

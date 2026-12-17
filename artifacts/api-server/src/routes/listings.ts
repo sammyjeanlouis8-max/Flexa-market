@@ -66,6 +66,7 @@ import {
   diversifyProducts,
   encodeFeedCursor,
   escapeIlikePattern,
+  injectFreshExploration,
   mixHomePicks,
   parseFeedMode,
   RECOMMENDATION_WEIGHTS,
@@ -2068,11 +2069,12 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
       });
       ranked = mixHomePicks(promo.map(wrap), popular.map(wrap), [], offset + limit + 10);
     } else {
-      // for_you — continuous personalized mix
+      // for_you — continuous personalized mix (larger recent pool so new posts
+      // surface for other accounts whose interests don't match yet).
       const [rows, popular, recent] = await Promise.all([
         matchFilter ? candidates("match", poolSize) : Promise.resolve([] as CandidateRow[]),
         candidates("popular", Math.min(60, poolSize)),
-        candidates("new", Math.min(40, poolSize)),
+        candidates("new", Math.min(80, poolSize)),
       ]);
 
       const maxInterest = Math.max(1, ...[...interests.values(), 1]);
@@ -2147,7 +2149,9 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
     // First page: surface both the seller's own newest listings AND recent
     // country-wide listings (≤7 days) so every user in that country sees
     // newly posted products in Pour toi — not only the listing owner.
+    // Then weave additional marketplace-fresh listings via injectFreshExploration.
     if (offset === 0 && mode === "for_you") {
+      let pinCount = 0;
       const recentCutoff = new Date(rankingNow.getTime() - 7 * 86_400_000);
       const [ownRecent, countryRecent] = await Promise.all([
         selectPersonalized()
@@ -2180,7 +2184,21 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
         const pinnedIds = new Set(pinnedFresh.map((p) => p.id));
         const rest = pageSlice.filter((item) => !pinnedIds.has(item.id));
         pageSlice = [...pinnedFresh, ...rest].slice(0, limit);
+        pinCount = pinnedFresh.length;
       }
+
+      const freshRows = await candidates("new", 12);
+      const fresh = freshRows.map((row) => ({
+        id: row.listings.id,
+        row,
+        sellerId: row.listings.sellerId,
+        categoryId: row.listings.categoryId,
+      }));
+      pageSlice = injectFreshExploration(pageSlice, fresh, {
+        maxFresh: 4,
+        limit,
+        pinCount,
+      });
     }
 
     const nextOffset = offset + pageSlice.length;

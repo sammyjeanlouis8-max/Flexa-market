@@ -264,18 +264,27 @@ export function ListingEditor({
   };
 
   const pickVideo = async () => {
-    const { pickOrRecordProductVideo } = await import("@/lib/mediaPicker");
-    const assets = await pickOrRecordProductVideo({
-      videoMaxDuration: 120,
-      title: "Product Video (Optional)",
-    });
-    const asset = assets[0];
-    if (!asset) return;
+    let asset: { uri: string; mimeType?: string | null; duration?: number | null } | undefined;
+    try {
+      const { pickOrRecordProductVideo } = await import("@/lib/mediaPicker");
+      const assets = await pickOrRecordProductVideo({
+        videoMaxDuration: 120,
+        title: "Product Video (Optional)",
+      });
+      asset = assets[0];
+    } catch (e) {
+      Alert.alert(
+        "Could not add video",
+        e instanceof Error ? e.message : "Please try again.",
+      );
+      return;
+    }
+    if (!asset?.uri) return;
     // duration is seconds from the native picker on most platforms
     {
       const { assetDurationSeconds, PRODUCT_VIDEO_MIN_SECONDS, PRODUCT_VIDEO_MAX_SECONDS } =
         await import("@/lib/mediaPicker");
-      const sec = assetDurationSeconds(asset);
+      const sec = assetDurationSeconds(asset as any);
       if (sec != null && sec < PRODUCT_VIDEO_MIN_SECONDS - 0.5) {
         Alert.alert(
           "Video too short",

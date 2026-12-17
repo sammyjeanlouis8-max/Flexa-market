@@ -33,14 +33,20 @@ describe("optional product video", () => {
     assert.match(src, /purpose:\s*"listing"/);
   });
 
-  it("product video uses shared photo+video library with 9–120s window", () => {
+  it("product video uses videos-only library with 9–120s window (crash-safe)", () => {
     const src = read(mobile, "lib/mediaPicker.ts");
     assert.match(src, /pickVideosFromLibrary/);
     assert.match(src, /pickOrRecordProductVideo/);
     assert.match(src, /PRODUCT_VIDEO_MIN_SECONDS = 9/);
     assert.match(src, /PRODUCT_VIDEO_MAX_SECONDS = 120/);
-    assert.match(src, /mediaTypes:\s*\["images",\s*"videos"\]/);
+    // Videos-only avoids mixed images+videos picker crashes on some iOS builds.
+    assert.match(src, /mediaTypes:\s*\["videos"\]/);
     assert.match(src, /requireVideo:\s*true/);
+    assert.match(src, /ActionSheetIOS/);
+    assert.doesNotMatch(src, /await import\(["']react-native["']\)/);
+    const sell = read(mobile, "app/(tabs)/sell.tsx");
+    assert.match(sell, /videoRemoteUrl \?/);
+    assert.match(sell, /onError/);
     const upload = read(mobile, "lib/uploadListingProductVideo.ts");
     assert.match(upload, /LISTING_VIDEO_MIN_SECONDS = 9/);
   });

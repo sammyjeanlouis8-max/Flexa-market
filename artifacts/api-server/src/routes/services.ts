@@ -3,6 +3,7 @@
  * Prices are always recomputed from DB. Private residential addresses never go public.
  */
 import { Router } from "express";
+import { logAdminAction } from "../lib/auditLogger";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import {
   db,
@@ -4402,6 +4403,17 @@ router.post("/services/admin/businesses/:id/decide", requireAuth, requireSuperAd
     entityId: id,
     meta: { notes },
   });
+  await logAdminAction(req, {
+    actionType: `services_business_${decision}`,
+    actionCategory: "moderation",
+    description: `Services business #${id} (${updated.name}) -> ${decision}`,
+    targetType: "services_business",
+    targetId: id,
+    targetName: updated.name,
+    beforeState: { status: biz.status },
+    afterState: { status: updated.status },
+    riskLevel: decision === "suspend" ? "high" : "medium",
+  });
 
   await notify(biz.ownerId, {
     businessId: id,
@@ -4452,6 +4464,13 @@ router.put("/services/admin/categories", requireAuth, requireSuperAdmin, async (
       saved.push(row);
     }
   }
+  await logAdminAction(req, {
+    actionType: "services_categories_update",
+    actionCategory: "system",
+    description: `Updated ${saved.length} Flexa Services categories`,
+    targetType: "services_category",
+    riskLevel: "low",
+  });
   res.json({ categories: saved });
 });
 
@@ -4492,6 +4511,14 @@ router.put("/services/admin/countries", requireAuth, requireSuperAdmin, async (r
       saved.push(row);
     }
   }
+  await logAdminAction(req, {
+    actionType: "services_countries_update",
+    actionCategory: "system",
+    description: `Updated ${saved.length} Flexa Services country rules`,
+    targetType: "services_country",
+    metadata: { codes: saved.map((c) => c.countryCode) },
+    riskLevel: "medium",
+  });
   res.json({ countries: saved });
 });
 
@@ -4503,6 +4530,42 @@ router.get("/services/admin/reports", requireAuth, requireSuperAdmin, async (req
     .orderBy(desc(servicesReportsTable.createdAt))
     .limit(200);
   res.json({ reports: rows });
+});
+
+router.patch("/services/admin/reports/:id/decide", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const decision = String(req.body?.decision || req.body?.status || "").trim().toLowerCase();
+  if (!["resolved", "dismissed", "reviewing", "open"].includes(decision)) {
+    res.status(400).json({ error: "decision must be resolved|dismissed|reviewing|open" });
+    return;
+  }
+  const [updated] = await db.update(servicesReportsTable).set({
+    status: decision,
+    resolvedBy: ["resolved", "dismissed"].includes(decision) ? req.userId! : null,
+    resolvedAt: ["resolved", "dismissed"].includes(decision) ? new Date() : null,
+  }).where(eq(servicesReportsTable.id, id)).returning();
+  if (!updated) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  await writeAudit({
+    actorId: req.userId!,
+    businessId: updated.businessId ?? null,
+    action: "report_decided",
+    entityType: "report",
+    entityId: id,
+    meta: { decision },
+  });
+  await logAdminAction(req, {
+    actionType: "services_report_decided",
+    actionCategory: "report",
+    description: `Services report #${id} -> ${decision}`,
+    targetType: "services_report",
+    targetId: id,
+    afterState: { status: decision },
+    riskLevel: "low",
+  });
+  res.json({ report: updated });
 });
 
 router.get("/services/admin/audit", requireAuth, requireSuperAdmin, async (req, res) => {
@@ -5416,6 +5479,15 @@ router.post("/services/admin/identity/:id/decide", requireAuth, requireSuperAdmi
     action: decision === "approve" ? "identity_approved" : "identity_rejected",
     entityType: "identity_verification",
     entityId: id,
+  });
+  await logAdminAction(req, {
+    actionType: `services_identity_${decision}`,
+    actionCategory: "moderation",
+    description: `Services business #${row.businessId} identity #${id} -> ${status}`,
+    targetType: "services_business",
+    targetId: row.businessId,
+    afterState: { identityStatus: status },
+    riskLevel: decision === "approve" ? "high" : "medium",
   });
 
   // Never include document keys in admin decide response body dumps beyond id/status.

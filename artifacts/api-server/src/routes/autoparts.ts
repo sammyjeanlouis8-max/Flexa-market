@@ -3,6 +3,7 @@
  * Never invents stores/products for public lists; categories only are seeded.
  */
 import { Router } from "express";
+import { logAdminAction } from "../lib/auditLogger";
 import { validateMarketplaceCategoryForm, isOfficialMarketplaceCategory } from "../lib/marketplaceFormSchemas";
 import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import {
@@ -2320,6 +2321,17 @@ router.post("/autoparts/admin/stores/:id/review", requireAuth, requireSuperAdmin
     entityId: id,
     meta: { notes },
   });
+  await logAdminAction(req, {
+    actionType: `autoparts_store_${decision}`,
+    actionCategory: "moderation",
+    description: `AutoParts store #${id} (${updated.name}) -> ${decision}`,
+    targetType: "autoparts_store",
+    targetId: id,
+    targetName: updated.name,
+    beforeState: { status: store.status },
+    afterState: { status: updated.status },
+    riskLevel: decision === "suspend" ? "high" : "medium",
+  });
 
   res.json({ store: shapeOwnerStore(updated) });
 });
@@ -2373,6 +2385,16 @@ router.post("/autoparts/admin/listings/:id/review", requireAuth, requireSuperAdm
     entityId: id,
     meta: { notes },
   });
+  await logAdminAction(req, {
+    actionType: `autoparts_listing_${decision}`,
+    actionCategory: "listing",
+    description: `AutoParts listing #${id} (${updated.title}) -> ${decision}`,
+    targetType: "autoparts_listing",
+    targetId: id,
+    targetName: updated.title,
+    afterState: { status: updated.status },
+    riskLevel: "medium",
+  });
 
   res.json({ listing: shapeListing(updated) });
 });
@@ -2407,6 +2429,17 @@ router.post("/autoparts/admin/stores/:id/suspend", requireAuth, requireSuperAdmi
     entityType: "store",
     entityId: id,
     meta: { notes },
+  });
+  await logAdminAction(req, {
+    actionType: "autoparts_store_suspend",
+    actionCategory: "moderation",
+    description: `Suspended AutoParts store #${id} (${updated.name}): ${notes}`,
+    targetType: "autoparts_store",
+    targetId: id,
+    targetName: updated.name,
+    beforeState: { status: store.status },
+    afterState: { status: "suspended" },
+    riskLevel: "high",
   });
   res.json({ store: shapeOwnerStore(updated) });
 });
@@ -2455,6 +2488,15 @@ router.post("/autoparts/admin/catalog/:id/moderate", requireAuth, requireSuperAd
     action: `catalog_${decision}`,
     entityType: "catalog_product",
     entityId: id,
+  });
+  await logAdminAction(req, {
+    actionType: `autoparts_catalog_${decision}`,
+    actionCategory: "moderation",
+    description: `AutoParts catalog #${id} -> ${verificationStatus}`,
+    targetType: "autoparts_catalog",
+    targetId: id,
+    afterState: { verificationStatus },
+    riskLevel: "low",
   });
 
   res.json({ product: updated });
@@ -3555,6 +3597,15 @@ router.patch("/autoparts/admin/reports/:id/decide", requireAuth, requireSuperAdm
     entityType: "report",
     entityId: id,
     meta: { decision },
+  });
+  await logAdminAction(req, {
+    actionType: "autoparts_report_decided",
+    actionCategory: "report",
+    description: `AutoParts report #${id} -> ${decision}`,
+    targetType: "autoparts_report",
+    targetId: id,
+    afterState: { status: decision },
+    riskLevel: "low",
   });
   res.json({ report: updated });
 });

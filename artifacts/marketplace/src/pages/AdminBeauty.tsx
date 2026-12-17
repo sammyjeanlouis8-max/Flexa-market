@@ -8,6 +8,7 @@ import ModulePublicationReviewCounters from "@/components/admin/ModulePublicatio
 import {
   decideBeautyBusiness,
   decideBeautyIdentity,
+  decideBeautyReport,
   deleteAllBeautyAdminServices,
   deleteBeautyAdminService,
   fetchBeautyAdminAudit,
@@ -125,6 +126,19 @@ export default function AdminBeauty() {
     setBusy(`${id}-${decision}`);
     try {
       await decideBeautyBusiness(id, { decision, notes });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function decideReport(id: number, decision: string) {
+    if (!Number.isFinite(id) || id <= 0) return;
+    setBusy(`report-${id}-${decision}`);
+    try {
+      await decideBeautyReport(id, { decision });
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error");
@@ -519,6 +533,19 @@ export default function AdminBeauty() {
                     {r.details || r.message ? (
                       <p className="mt-1 text-xs text-muted-foreground">{r.details || r.message}</p>
                     ) : null}
+                    <div className="mt-2 flex gap-1.5">
+                      {["resolved", "dismissed", "reviewing"].map((decision) => (
+                        <button
+                          key={decision}
+                          type="button"
+                          disabled={!!busy}
+                          onClick={() => void decideReport(Number(r.id), decision)}
+                          className="rounded-lg border border-[hsl(350,20%,88%)] px-2 py-1 text-[11px] font-semibold capitalize disabled:opacity-50"
+                        >
+                          {decision}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 ))
               )}

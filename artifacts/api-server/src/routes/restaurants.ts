@@ -4,6 +4,7 @@
  */
 import { matchesRestaurantCheckout } from "../lib/restaurantCheckoutScope";
 import { Router } from "express";
+import { logAdminAction } from "../lib/auditLogger";
 import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import {
   db,
@@ -3581,6 +3582,15 @@ router.put("/admin/restaurants/countries/:countryCode", requireAuth, requireSupe
       approvalDocumentUrl: body.approvalDocumentUrl != null ? String(body.approvalDocumentUrl) : undefined,
       suspensionReason: body.suspensionReason != null ? String(body.suspensionReason) : undefined,
     } as any, req.userId!);
+    await logAdminAction(req, {
+      actionType: "restaurant_country_update",
+      actionCategory: "system",
+      description: `Restaurant country ${countryCode} updated (status=${body.status ?? "unchanged"}, enabled=${String(body.enabled)})`,
+      targetType: "restaurant_country",
+      targetName: countryCode,
+      afterState: row,
+      riskLevel: body.enabled ? "high" : "medium",
+    });
     res.json({ country: row });
   } catch (err) {
     req.log?.error?.({ err, countryCode }, "upsertRestaurantCountry failed");
@@ -3781,6 +3791,15 @@ router.patch("/admin/restaurants/identity/:idvId/decide", requireAuth, requireSu
     action: `identity_${decision}`,
     details: rejectionReason || "approved",
   });
+  await logAdminAction(req, {
+    actionType: `restaurant_identity_${decision}`,
+    actionCategory: "moderation",
+    description: `Restaurant #${row.restaurantId} identity ${decision}${rejectionReason ? `: ${rejectionReason}` : ""}`,
+    targetType: "restaurant",
+    targetId: row.restaurantId,
+    afterState: { identityStatus: decision },
+    riskLevel: decision === "verified" ? "high" : "medium",
+  });
   await notify(row.userId, {
     restaurantId: row.restaurantId,
     type: "identity_decision",
@@ -3878,6 +3897,17 @@ router.patch("/admin/restaurants/:id/identity/revoke", requireAuth, requireSuper
     action: "identity_revoked",
     details: JSON.stringify({ reason, previousStatus: prev, newStatus: "unverified" }),
   });
+  await logAdminAction(req, {
+    actionType: "restaurant_identity_revoke",
+    actionCategory: "moderation",
+    description: `Revoked restaurant #${id} identity (${row.name}): ${reason}`,
+    targetType: "restaurant",
+    targetId: id,
+    targetName: row.name,
+    beforeState: { identityStatus: prev },
+    afterState: { identityStatus: "unverified" },
+    riskLevel: "high",
+  });
   await notify(row.ownerId, {
     restaurantId: id,
     type: "identity_decision",
@@ -3902,6 +3932,15 @@ router.patch("/admin/restaurants/:id/identity/request-documents", requireAuth, r
     actorId: req.userId!,
     action: "identity_request_documents",
     details: reason,
+  });
+  await logAdminAction(req, {
+    actionType: "restaurant_identity_request_documents",
+    actionCategory: "moderation",
+    description: `Requested updated documents for restaurant #${id} (${row.name})`,
+    targetType: "restaurant",
+    targetId: id,
+    targetName: row.name,
+    riskLevel: "low",
   });
   await notify(row.ownerId, {
     restaurantId: id,
@@ -3948,6 +3987,17 @@ router.patch("/admin/restaurants/:id/visibility", requireAuth, requireSuperAdmin
     actorId: req.userId!,
     action: `restaurant_${action}`,
     details: JSON.stringify({ reason, previousStatus: prev, newStatus: updated.status }),
+  });
+  await logAdminAction(req, {
+    actionType: `restaurant_visibility_${action}`,
+    actionCategory: "moderation",
+    description: `Restaurant #${id} visibility -> ${action}${reason ? `: ${reason}` : ""}`,
+    targetType: "restaurant",
+    targetId: id,
+    targetName: updated.name,
+    beforeState: { status: prev, temporarilyClosed: row.temporarilyClosed },
+    afterState: { status: updated.status, temporarilyClosed: updated.temporarilyClosed },
+    riskLevel: action === "remove" ? "high" : "medium",
   });
   await notify(updated.ownerId, {
     restaurantId: id,
@@ -4005,6 +4055,17 @@ router.patch("/admin/restaurants/:id/menu-items/:itemId", requireAuth, requireSu
       previousAvailable: dish.defaultAvailable,
       previousDeleted: dish.isDeleted,
     }),
+  });
+  await logAdminAction(req, {
+    actionType: `restaurant_menu_item_${action}`,
+    actionCategory: "listing",
+    description: `Restaurant #${restaurantId} menu item #${itemId} (${dish.name}) -> ${action}`,
+    targetType: "restaurant_dish",
+    targetId: itemId,
+    targetName: dish.name,
+    beforeState: { defaultAvailable: dish.defaultAvailable, isDeleted: dish.isDeleted },
+    afterState: { defaultAvailable: updated.defaultAvailable, isDeleted: updated.isDeleted },
+    riskLevel: action === "remove" ? "medium" : "low",
   });
   res.json({ item: updated });
 });
@@ -4083,6 +4144,17 @@ router.patch("/admin/restaurants/:id/application", requireAuth, requireSuperAdmi
     action: `application_${decision}`,
     details: note || decision,
   });
+  await logAdminAction(req, {
+    actionType: `restaurant_application_${decision}`,
+    actionCategory: "moderation",
+    description: `Restaurant #${id} (${updated.name}) application -> ${decision}`,
+    targetType: "restaurant",
+    targetId: id,
+    targetName: updated.name,
+    beforeState: { status: row.status },
+    afterState: { status: updated.status },
+    riskLevel: decision === "suspended" ? "high" : "medium",
+  });
   await notify(updated.ownerId, {
     restaurantId: id,
     type: "application_decision",
@@ -4108,6 +4180,16 @@ router.patch("/admin/restaurants/:id/suspend", requireAuth, requireSuperAdmin, a
     actorId: req.userId!,
     action: "suspend",
     details: reason,
+  });
+  await logAdminAction(req, {
+    actionType: "restaurant_suspend",
+    actionCategory: "moderation",
+    description: `Suspended restaurant #${id} (${updated.name}): ${reason}`,
+    targetType: "restaurant",
+    targetId: id,
+    targetName: updated.name,
+    afterState: { status: "suspended", identityStatus: "suspended" },
+    riskLevel: "high",
   });
   await notify(updated.ownerId, {
     restaurantId: id,

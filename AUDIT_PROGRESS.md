@@ -39,17 +39,22 @@
   - `test:calculator`: **38/38 passed** | Mobile `release:check`: **47/47 files passed** | Release Gate `--mode pr`: **READY (`PASS=34 FAIL=0 MANUAL_REVIEW=7`)**
   - Isolated Production Build + Playwright Chromium E2E: **22/22 passed (`0` errors, 15 runtime PNGs captured)**
 
-### Phase A — Web i18n Parity (`ht.ts`, `fr.ts`) & Pour Toi `7/2/1` + Cursor Tests (Current Checkpoint)
+### Phase A — Web i18n Parity (`ht.ts`, `fr.ts`) & Pour Toi `7/2/1` + Cursor Tests (`981f4044a`)
 - `artifacts/marketplace/src/i18n/locales/ht.ts`: Added all 54 missing keys (`sell.*`, `myDrafts.*`, `myBoosts.budgetLabel`, `adminApps.*`) -> **0 missing keys vs EN (`8,935` keys verified via esbuild)**.
 - `artifacts/marketplace/src/i18n/locales/fr.ts`: Added all 252 missing keys (`sell.*`, `notifications.*`, `messages.*`, `booster.*`, `myDrafts.*`, `errors.restock`, `myBoosts.budgetLabel`, `adminAnalytics.vsYesterday`, `adminApps.*`, `driverApplyPro.*`, `driverDash.*`, `driverJob.*`) -> **0 missing keys vs EN (`8,940` keys verified via esbuild)**.
 - `artifacts/api-server/src/tests/personalizedFeed.test.ts`: Added regression tests verifying `mixHomePicks` (`7` personalized / `2` popular / `1` recent), cold-start fallback, and cross-user/mode/country cursor rejection (**9/9 tests passed**).
 
+### Phase B — Admin Panel Central Audit Trail & Vertical Report Moderation (Current Checkpoint)
+- `artifacts/api-server/src/routes/restaurants.ts`: Wired central `logAdminAction` (`adminAuditLogsTable`) alongside `restaurantModerationLogsTable` on country updates, identity decide/revoke/request-documents, visibility (`hide`/`restore`/`remove`/`reactivate`), menu item moderation, application decisions, and restaurant suspensions.
+- `artifacts/api-server/src/routes/beauty.ts`, `beautyApi.ts`, `AdminBeauty.tsx`: Wired central `logAdminAction` across all Beauty admin mutations (identity, business decisions, single/bulk service reject/delete, categories, countries), added `PATCH /api/beauty/admin/reports/:id/decide` (`requireAuth, requireModerator`), and wired `decideBeautyReport` moderation actions (`Resolved`/`Dismissed`/`Reviewing`) in `AdminBeauty.tsx`.
+- `artifacts/api-server/src/routes/services.ts`, `servicesApi.ts`, `AdminServices.tsx`: Wired central `logAdminAction` across Services admin mutations (business decisions, categories, countries, identity decide), added `PATCH /api/services/admin/reports/:id/decide` (`requireAuth, requireSuperAdmin`), and wired `decideServicesReport` moderation actions in `AdminServices.tsx`.
+- `artifacts/api-server/src/routes/autoparts.ts`: Wired central `logAdminAction` across AutoParts admin mutations (store review, listing review, store suspend, catalog moderate, report decide).
+- `artifacts/api-server/src/tests/adminVerticalAudit.test.ts`: Verified `logAdminAction` + report-moderation wiring and unauthenticated `401` enforcement over loopback HTTP (`3/3` Vitest files, `19/19` tests passed).
+
 ---
 
 ## Remaining Audit Phases & Next Steps
-1. **Phase B — Admin Panel Deep Audit (`A`–`M`)**:
-   - Inspect Admin UI action handlers & modals in `Admin.tsx` and sub-pages (`AdminOperationsQueue`, `AdminModerationCenter`, `AdminRestaurants`, `WholesaleAdmin*`, `AdminBeauty`, `AdminServices`, `AdminAutoparts`, `AdminStripeTransactions`, `AdminAuditPanel`) for placeholder buttons, unguarded operations, fabricated metrics, or missing audit logging; add targeted tests.
-2. **Phase C — Web `es.ts` Priority Gap Check & Mobile Screen Navigation/Action Audit**:
+1. **Phase C — Web `es.ts` Priority Gap Check & Mobile Screen Navigation/Action Audit**:
    - Audit priority user-facing Spanish keys (`cardCancellation.*`, `sell.*`, `driverApplyPro.*` / `myDrafts.*`) in `artifacts/marketplace/src/i18n/locales/es.ts`, plus verify Mobile screen navigation targets (`router.push`/`replace`), safe areas, KYC/IDV privacy, and account deletion paths.
 3. **Phase D — Expanded Interactive Playwright E2E + Final Full Regression Run**:
    - Test interactive Web flows against isolated `embedded-postgres`: EN/FR/HT language switch, Admin tabs (`operations`, `listings`, `support`, `restaurants`), Search/Filter/Favorites/PDP, and capture updated screenshots.

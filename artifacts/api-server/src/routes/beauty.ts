@@ -3,6 +3,7 @@
  * Prices are always recomputed from DB. Private residential addresses never go public.
  */
 import { Router } from "express";
+import { logAdminAction } from "../lib/auditLogger";
 import { validateMarketplaceCategoryForm, isOfficialMarketplaceCategory } from "../lib/marketplaceFormSchemas";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import {
@@ -4166,6 +4167,15 @@ router.patch("/beauty/admin/identity/:idvId/decide", requireAuth, requireSuperAd
     entityId: idvId,
     meta: { rejectionReason },
   });
+  await logAdminAction(req, {
+    actionType: `beauty_identity_${decision}`,
+    actionCategory: "moderation",
+    description: `Beauty business #${row.businessId} identity #${idvId} -> ${decision}`,
+    targetType: "beauty_business",
+    targetId: row.businessId,
+    afterState: { identityStatus: decision },
+    riskLevel: decision === "verified" ? "high" : "medium",
+  });
   await notify(row.userId, {
     businessId: row.businessId,
     type: "identity_decision",
@@ -4283,6 +4293,17 @@ router.post("/beauty/admin/businesses/:id/decide", requireAuth, requireModerator
     entityId: id,
     meta: { notes },
   });
+  await logAdminAction(req, {
+    actionType: `beauty_business_${decision}`,
+    actionCategory: "moderation",
+    description: `Beauty business #${id} (${updated.name}) -> ${decision}`,
+    targetType: "beauty_business",
+    targetId: id,
+    targetName: updated.name,
+    beforeState: { status: biz.status },
+    afterState: { status: updated.status },
+    riskLevel: decision === "suspend" ? "high" : "medium",
+  });
 
   await notify(biz.ownerId, {
     businessId: id,
@@ -4358,6 +4379,14 @@ router.post("/beauty/admin/services/reject-all", requireAuth, requireModerator, 
     entityType: "service",
     meta: { reason, scope, rejected, attempted: targets.length },
   });
+  await logAdminAction(req, {
+    actionType: "beauty_services_reject_all",
+    actionCategory: "moderation",
+    description: `Bulk rejected ${rejected}/${targets.length} beauty models/services (scope=${scope})`,
+    targetType: "beauty_service",
+    metadata: { reason, scope, rejected, attempted: targets.length },
+    riskLevel: "high",
+  });
   res.json({ ok: true, rejected, attempted: targets.length, errors });
 });
 
@@ -4394,6 +4423,14 @@ router.post("/beauty/admin/services/delete-all", requireAuth, requireModerator, 
     entityType: "service",
     meta: { reason, scope, deleted, attempted: targets.length },
   });
+  await logAdminAction(req, {
+    actionType: "beauty_services_delete_all",
+    actionCategory: "moderation",
+    description: `Bulk soft-deleted ${deleted}/${targets.length} beauty models/services (scope=${scope})`,
+    targetType: "beauty_service",
+    metadata: { reason, scope, deleted, attempted: targets.length },
+    riskLevel: "critical",
+  });
   res.json({ ok: true, deleted, attempted: targets.length });
 });
 
@@ -4425,6 +4462,15 @@ router.post("/beauty/admin/services/:id/reject", requireAuth, requireModerator, 
       entityType: "service",
       entityId: id,
       meta: { reason },
+    });
+    await logAdminAction(req, {
+      actionType: "beauty_service_reject",
+      actionCategory: "moderation",
+      description: `Rejected beauty service #${id} (${row.name}): ${reason}`,
+      targetType: "beauty_service",
+      targetId: id,
+      targetName: row.name,
+      riskLevel: "medium",
     });
   }
   res.json({ ok: true, service: row ? shapePublicService(row) : null });
@@ -4462,6 +4508,17 @@ router.post("/beauty/admin/services/:id/delete", requireAuth, requireModerator, 
     entityType: "service",
     entityId: id,
     meta: { reason },
+  });
+  await logAdminAction(req, {
+    actionType: "beauty_service_delete",
+    actionCategory: "moderation",
+    description: `Soft-deleted beauty service #${id} (${existing.name}): ${reason}`,
+    targetType: "beauty_service",
+    targetId: id,
+    targetName: existing.name,
+    beforeState: { status: existing.status },
+    afterState: { status: "deleted" },
+    riskLevel: "medium",
   });
   res.json({ ok: true, service: shapePublicService(updated) });
 });
@@ -4504,6 +4561,13 @@ router.put("/beauty/admin/categories", requireAuth, requireSuperAdmin, async (re
       saved.push(row);
     }
   }
+  await logAdminAction(req, {
+    actionType: "beauty_categories_update",
+    actionCategory: "system",
+    description: `Updated ${saved.length} Beauty categories`,
+    targetType: "beauty_category",
+    riskLevel: "low",
+  });
   res.json({ categories: saved });
 });
 
@@ -4544,6 +4608,14 @@ router.put("/beauty/admin/countries", requireAuth, requireSuperAdmin, async (req
       saved.push(row);
     }
   }
+  await logAdminAction(req, {
+    actionType: "beauty_countries_update",
+    actionCategory: "system",
+    description: `Updated ${saved.length} Beauty country rules`,
+    targetType: "beauty_country",
+    metadata: { codes: saved.map((c) => c.countryCode) },
+    riskLevel: "medium",
+  });
   res.json({ countries: saved });
 });
 
@@ -4555,6 +4627,42 @@ router.get("/beauty/admin/reports", requireAuth, requireModerator, async (req, r
     .orderBy(desc(beautyReportsTable.createdAt))
     .limit(200);
   res.json({ reports: rows });
+});
+
+router.patch("/beauty/admin/reports/:id/decide", requireAuth, requireModerator, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const decision = String(req.body?.decision || req.body?.status || "").trim().toLowerCase();
+  if (!["resolved", "dismissed", "reviewing", "open"].includes(decision)) {
+    res.status(400).json({ error: "decision must be resolved|dismissed|reviewing|open" });
+    return;
+  }
+  const [updated] = await db.update(beautyReportsTable).set({
+    status: decision,
+    resolvedBy: ["resolved", "dismissed"].includes(decision) ? req.userId! : null,
+    resolvedAt: ["resolved", "dismissed"].includes(decision) ? new Date() : null,
+  }).where(eq(beautyReportsTable.id, id)).returning();
+  if (!updated) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  await writeAudit({
+    actorId: req.userId!,
+    businessId: updated.businessId ?? null,
+    action: "report_decided",
+    entityType: "report",
+    entityId: id,
+    meta: { decision },
+  });
+  await logAdminAction(req, {
+    actionType: "beauty_report_decided",
+    actionCategory: "report",
+    description: `Beauty report #${id} -> ${decision}`,
+    targetType: "beauty_report",
+    targetId: id,
+    afterState: { status: decision },
+    riskLevel: "low",
+  });
+  res.json({ report: updated });
 });
 
 router.get("/beauty/admin/audit", requireAuth, requireModerator, async (req, res) => {

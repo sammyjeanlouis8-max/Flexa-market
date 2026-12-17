@@ -1918,13 +1918,14 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
         )!,
     );
 
+    // Include the viewer's own listings so a seller can confirm a new post on Home
+    // ("Pour toi"). Diversity still caps how many consecutive cards share a seller.
     const baseConditions = [
       eq(listingsTable.status, "available"),
       eq(listingsTable.moderationStatus, "approved"),
       listingHasUsableImageSql(),
       or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0))!,
       marketplaceCountrySqlCondition(listingsTable.country, market) as any,
-      ne(listingsTable.sellerId, uid),
       sql`${listingsTable.lifecycleStatus} NOT IN ('deleted','suspended','archived','rejected','sold')`,
     ];
     if (categoryFilter) {
@@ -2137,11 +2138,36 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
       );
     }
 
-    const pageSlice = diversifyProducts(
+    let pageSlice = diversifyProducts(
       ranked.slice(offset),
       limit,
       ranked.slice(Math.max(0, offset - 5), offset),
     );
+
+    // First page: pin the seller's newest own listings (≤7 days) so publish
+    // success is visible immediately in Pour toi / Home.
+    if (offset === 0 && mode === "for_you") {
+      const ownRecent = await selectPersonalized()
+        .where(and(
+          ...baseConditions,
+          eq(listingsTable.sellerId, uid),
+          gte(listingsTable.createdAt, new Date(rankingNow.getTime() - 7 * 86_400_000)),
+        ))
+        .orderBy(desc(listingsTable.createdAt), desc(listingsTable.id))
+        .limit(3);
+      if (ownRecent.length) {
+        const pinned = ownRecent.map((row) => ({
+          id: row.listings.id,
+          row,
+          sellerId: row.listings.sellerId,
+          categoryId: row.listings.categoryId,
+        }));
+        const pinnedIds = new Set(pinned.map((p) => p.id));
+        const rest = pageSlice.filter((item) => !pinnedIds.has(item.id));
+        pageSlice = [...pinned, ...rest].slice(0, limit);
+      }
+    }
+
     const nextOffset = offset + pageSlice.length;
     const hasMore = nextOffset < ranked.length && pageSlice.length > 0;
     const nextCursor = hasMore

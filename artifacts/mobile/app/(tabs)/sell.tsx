@@ -266,14 +266,23 @@ export default function SellTab() {
       );
       return;
     }
-    const { pickOrRecordProductVideo } = await import("@/lib/mediaPicker");
-    const assets = await pickOrRecordProductVideo({
-      videoMaxDuration: LISTING_VIDEO_MAX_SECONDS,
-      title: t("sell_productVideo") || "Product Video (Optional)",
-    });
-    const asset = assets[0];
-    if (!asset) return;
-    const durationSec = assetDurationSeconds(asset);
+    let asset: { uri: string; mimeType?: string | null; duration?: number | null } | undefined;
+    try {
+      const { pickOrRecordProductVideo } = await import("@/lib/mediaPicker");
+      const assets = await pickOrRecordProductVideo({
+        videoMaxDuration: LISTING_VIDEO_MAX_SECONDS,
+        title: t("sell_productVideo") || "Product Video (Optional)",
+      });
+      asset = assets[0];
+    } catch (e) {
+      if (!mounted.current) return;
+      setVideoError(
+        e instanceof Error ? e.message : (t("sell_videoPickFailed") || "Could not add video. Try again."),
+      );
+      return;
+    }
+    if (!asset?.uri) return;
+    const durationSec = assetDurationSeconds(asset as any);
     if (durationSec != null && durationSec < LISTING_VIDEO_MIN_SECONDS - 0.5) {
       setVideoError(
         t("sell_videoTooShort") ||
@@ -289,6 +298,8 @@ export default function SellTab() {
       return;
     }
     clearProductVideo();
+    // Keep local URI for upload; preview mounts Video only after remote URL
+    // (local ph:// / large MOV files have crashed expo-av on device).
     setVideoUri(asset.uri);
     setVideoError(null);
     setVideoProgress(0);
@@ -510,25 +521,44 @@ export default function SellTab() {
           ) : null}
           {(videoUri || videoRemoteUrl) ? (
             <View style={styles.videoPreviewWrap}>
-              <Video
-                ref={videoRef}
-                source={{ uri: (videoUri || videoRemoteUrl)! }}
-                style={styles.videoPreview}
-                resizeMode={ResizeMode.COVER}
-                isMuted
-                useNativeControls={false}
-                onPlaybackStatusUpdate={(st) => {
-                  if (!st.isLoaded) return;
-                  setVideoPlaying(!!st.isPlaying);
-                }}
-              />
-              <Pressable
-                testID="sell-video-play-toggle"
-                style={styles.videoPlayBtn}
-                onPress={() => void toggleVideoPlayback()}
-              >
-                <Feather name={videoPlaying ? "pause" : "play"} size={22} color="#fff" />
-              </Pressable>
+              {videoRemoteUrl ? (
+                <Video
+                  ref={videoRef}
+                  source={{ uri: videoRemoteUrl }}
+                  style={styles.videoPreview}
+                  resizeMode={ResizeMode.COVER}
+                  isMuted
+                  useNativeControls={false}
+                  onError={() => {
+                    if (mounted.current) {
+                      setVideoPlaying(false);
+                      setVideoError(t("sell_videoPreviewFailed") || "Video preview failed.");
+                    }
+                  }}
+                  onPlaybackStatusUpdate={(st) => {
+                    if (!mounted.current || !st.isLoaded) return;
+                    setVideoPlaying(!!st.isPlaying);
+                  }}
+                />
+              ) : (
+                <View style={[styles.videoPreview, styles.videoUploadingPlaceholder]}>
+                  <Feather name="video" size={36} color="#fff" />
+                  <Text style={styles.videoUploadingText}>
+                    {videoProgress != null
+                      ? `${t("sell_uploadingVideo") || "Uploading"} ${videoProgress}%`
+                      : t("sell_preparingVideo") || "Preparing video…"}
+                  </Text>
+                </View>
+              )}
+              {videoRemoteUrl ? (
+                <Pressable
+                  testID="sell-video-play-toggle"
+                  style={styles.videoPlayBtn}
+                  onPress={() => void toggleVideoPlayback()}
+                >
+                  <Feather name={videoPlaying ? "pause" : "play"} size={22} color="#fff" />
+                </Pressable>
+              ) : null}
               {videoProgress != null && videoProgress < 100 ? (
                 <View style={styles.progressOverlay}>
                   <Text style={styles.progressText}>{videoProgress}%</Text>
@@ -1124,6 +1154,17 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   videoPreview: { width: "100%", height: "100%" },
+  videoUploadingPlaceholder: {
+    backgroundColor: "#0F172A",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+  },
+  videoUploadingText: {
+    color: "#E2E8F0",
+    fontSize: 13,
+    fontWeight: "700",
+  },
   videoPlayBtn: {
     position: "absolute",
     alignSelf: "center",

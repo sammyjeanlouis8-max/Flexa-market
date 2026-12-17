@@ -73,8 +73,17 @@ test("onboarding supports multi-category + mobile delivery", () => {
   const onboarding = read("app/beauty/onboarding.tsx");
   assert.match(onboarding, /categorySlugs/);
   assert.match(onboarding, /BEAUTY_PRIMARY_CATEGORIES/);
-  assert.match(onboarding, /offerMobile|homeService/);
+  assert.match(onboarding, /offerMobile|homeService|deliveryMode/);
   assert.match(onboarding, /NativePhotoField/);
+});
+
+test("add-from-category locks category instead of multi-select", () => {
+  const onboarding = read("app/beauty/onboarding.tsx");
+  const cat = read("app/beauty/c/[slug].tsx");
+  assert.match(cat, /categorySlug:\s*cat\.slug|params:[\s\S]*categorySlug/);
+  assert.match(onboarding, /beauty-onboarding-category-locked/);
+  assert.match(onboarding, /applyCategorySeed/);
+  assert.match(onboarding, /categorySlugs:\s*\[seedSlug\]/);
 });
 
 test("i18n includes new category keys in en/ht/fr/es", () => {

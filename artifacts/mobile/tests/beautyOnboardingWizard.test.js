@@ -32,6 +32,9 @@ const CRITICAL_KEYS = [
   "beauty_typeIndependent",
   "beauty_logoRequired",
   "beauty_coverRequired",
+  "beauty_categoryLocked",
+  "beauty_categoryLockedHint",
+  "beauty_mobileCategoryLockedHint",
 ];
 
 const LOCALE_FILES = [
@@ -82,6 +85,19 @@ test("native onboarding is a 4-step wizard without lat/lng inputs or mobile busi
   assert.doesNotMatch(src, /onChangeText=\{\(longitude\)/);
   assert.match(src, /reverseGeocodeAsync|getCurrentPositionAsync/);
   assert.match(src, /requestForegroundPermissionsAsync/);
+});
+
+test("category deep-link locks category (no multi-select) and maps business type", () => {
+  const src = read("app/beauty/onboarding.tsx");
+  const catalog = read("lib/beautyCategoriesCatalog.ts");
+  assert.match(src, /applyCategorySeed/);
+  assert.match(src, /isBeautyOnboardingCategoryLock/);
+  assert.match(src, /beauty-onboarding-category-locked/);
+  assert.match(src, /beauty_categoryLockedHint/);
+  assert.match(src, /if \(categoryLocked\) return/);
+  assert.match(catalog, /beautyDefaultBusinessTypeForCategory/);
+  assert.match(catalog, /beautyBusinessTypesForLockedCategory/);
+  assert.match(catalog, /slug === "barbershop".*return \["barbershop"\]|return \["barbershop"\]/);
 });
 
 test("BeautyShell supports hideTabs for onboarding", () => {

@@ -194,3 +194,30 @@ export const BEAUTY_HUB_DISPLAY_CATEGORIES: BeautyHubTile[] = [
 export function beautyCategoryBySlug(slug: string): BeautyPrimaryCategoryDef | undefined {
   return BEAUTY_PRIMARY_CATEGORIES.find((c) => c.slug === slug);
 }
+
+/** Public business-type ids used on the Séduire Beauty onboarding form. */
+export type BeautyOnboardingBusinessType = "beauty_studio" | "barbershop" | "independent_beauty";
+
+/**
+ * Default establishment type when registering from a category discover screen.
+ * Barbershop stays barbershop; every other service category defaults to salon.
+ */
+export function beautyDefaultBusinessTypeForCategory(slug: string): BeautyOnboardingBusinessType {
+  if (slug === "barbershop") return "barbershop";
+  return "beauty_studio";
+}
+
+/**
+ * Types still offered when the user already opened Add from a category.
+ * Barbershop is fixed; other categories allow salon vs independent only.
+ */
+export function beautyBusinessTypesForLockedCategory(slug: string): BeautyOnboardingBusinessType[] {
+  if (slug === "barbershop") return ["barbershop"];
+  return ["beauty_studio", "independent_beauty"];
+}
+
+/** True when onboarding should lock category from a discover deep-link. */
+export function isBeautyOnboardingCategoryLock(slug: string): boolean {
+  const cat = beautyCategoryBySlug(slug);
+  return Boolean(cat && !cat.mobileDelivery);
+}

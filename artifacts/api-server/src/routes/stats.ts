@@ -64,7 +64,7 @@ router.get("/stats/home", optionalAuth, async (req, res): Promise<void> => {
     (req.userId && req.user?.country && !isAdmin ? canonicalizeMarketplaceCountry(req.user.country) : null);
 
   let allowedAdminCountries: string[] | null = null;
-  if (isAdmin && !req.user?.isSuperAdmin && !hasGlobalCountryAdminScope(req.user)) {
+  if (isAdmin && req.user && !req.user.isSuperAdmin && !hasGlobalCountryAdminScope(req.user)) {
     const scoped = getAdminScopeCountries(req.user!).map((c) => canonicalizeMarketplaceCountry(c) ?? c);
     if (country) {
       if (!scoped.some((c) => listingCountryMatchesViewer(c, country))) {

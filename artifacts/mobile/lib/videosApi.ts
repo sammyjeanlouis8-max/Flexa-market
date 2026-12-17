@@ -253,6 +253,7 @@ export async function fetchVideosFeed(
 export async function fetchRandomBoostAd(
   params: {
     country?: string;
+    allCountries?: boolean;
     videoOnly?: boolean;
     lat?: number | null;
     lng?: number | null;

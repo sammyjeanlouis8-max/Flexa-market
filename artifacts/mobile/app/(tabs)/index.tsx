@@ -1195,9 +1195,10 @@ export default function HomeTab() {
                 <Text style={styles.empty}>
                   {error
                     ? error
-                    : (t("market_noListingsCountry", {
-                        country: isAllCountries ? (t("allCountries") || "All Countries") : country,
-                      }) || `No products for ${isAllCountries ? "All Countries" : country}.`)}
+                    : (t("market_noListingsCountry") || "No products for {country}.").replace(
+                        "{country}",
+                        isAllCountries ? (t("market_allCountries") || "All Countries") : country,
+                      )}
                 </Text>
                 <Pressable
                   style={styles.emptyCta}

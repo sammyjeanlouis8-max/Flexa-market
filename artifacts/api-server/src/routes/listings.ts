@@ -1686,7 +1686,7 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
     const profileMarket = canonicalizeMarketplaceCountry(req.user?.country);
     const isAdminViewer = hasRole(req.user, "admin");
     let market = requestedMarket ?? profileMarket ?? null;
-    if (isAdminViewer && market && !req.user?.isSuperAdmin && !hasGlobalCountryAdminScope(req.user)) {
+    if (isAdminViewer && market && req.user && !req.user.isSuperAdmin && !hasGlobalCountryAdminScope(req.user)) {
       const allowedCountries = getAdminScopeCountriesList(req.user);
       if (allowedCountries.length > 0 && !allowedCountries.some((c) => listingCountryMatchesViewer(c, market))) {
         market = null;

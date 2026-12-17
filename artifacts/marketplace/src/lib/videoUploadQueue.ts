@@ -398,7 +398,11 @@ export async function startVideoUpload(file: File, token: string | null | undefi
   const returnPath =
     options.returnPath ||
     (typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : undefined);
-  const job: StoredJob = { id: crypto.randomUUID(), ownerId: options.ownerId, purpose: options.purpose,
+  const jobId =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `vu_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  const job: StoredJob = { id: jobId, ownerId: options.ownerId, purpose: options.purpose,
     fileName: file.name, totalBytes: file.size, progress: 0, state: "queued",
     native: hasNativeVideoUpload(), contentType, updatedAt: Date.now(), returnPath };
   const startGeneration = generation;

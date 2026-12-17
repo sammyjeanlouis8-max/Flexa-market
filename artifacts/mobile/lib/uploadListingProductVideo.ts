@@ -3,6 +3,7 @@
  * purpose=listing → server normalizes to H.264 MP4 + asset proof for listingVideoUrl.
  */
 import { getApiBase } from "./api";
+import { blobToArrayBuffer, readLocalUriAsBlob } from "./blobToArrayBuffer";
 
 const CHUNK_SIZE = 5 * 1024 * 1024;
 /** Client-side cap — must stay ≤ server listing video limit. */
@@ -43,8 +44,7 @@ export async function uploadListingProductVideo(
   },
 ): Promise<string> {
   if (opts.signal?.aborted) throw new Error("Upload cancelled");
-  const info = await fetch(localUri);
-  const blob = await info.blob();
+  const blob = await readLocalUriAsBlob(localUri);
   const totalBytes = blob.size;
   if (totalBytes < 1) throw new Error("Video file is empty.");
   if (totalBytes > LISTING_VIDEO_MAX_BYTES) {
@@ -73,7 +73,8 @@ export async function uploadListingProductVideo(
     if (opts.signal?.aborted) throw new Error("Upload cancelled");
     const start = index * CHUNK_SIZE;
     const chunk = blob.slice(start, start + CHUNK_SIZE);
-    const buf = await chunk.arrayBuffer();
+    // Hermes/RN often lacks Blob.arrayBuffer — use FileReader fallback.
+    const buf = await blobToArrayBuffer(chunk);
     const res = await fetch(
       `${getApiBase()}/storage/uploads/chunk/${init.uploadId}/${index}`,
       {

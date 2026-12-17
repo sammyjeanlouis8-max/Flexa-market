@@ -1,15 +1,52 @@
 {
-  "generatedAt": "2026-12-17T17:13:01.148Z",
-  "commit": "e4a51bb4d",
-  "mode": "pr",
-  "finalStatus": "READY",
+  "generatedAt": "2026-12-17T17:19:42.684Z",
+  "commit": "50e999ed4",
+  "mode": "release",
+  "finalStatus": "BLOCKED",
   "releaseStatus": "BLOCKED",
   "counts": {
-    "PASS": 34,
+    "PASS": 37,
     "FAIL": 0,
-    "MANUAL_REVIEW": 7
+    "MANUAL_REVIEW": 4
   },
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "store.asc_privacy_nutrition",
+      "title": "App Store Connect Privacy Nutrition Labels verified",
+      "status": "MANUAL_REVIEW",
+      "severity": "critical",
+      "evidence": "No automated access to App Store Connect from CI. Requires Sammy/console sign-off.",
+      "files": [],
+      "remediation": "Complete ASC privacy answers to match actual data collection; set RELEASE_GATE_APPROVALS=store.asc_privacy_nutrition after review."
+    },
+    {
+      "id": "store.play_data_safety",
+      "title": "Google Play Data Safety form verified",
+      "status": "MANUAL_REVIEW",
+      "severity": "critical",
+      "evidence": "No automated access to Play Console from CI. Requires console sign-off.",
+      "files": [],
+      "remediation": "Align Data Safety with cameras/mic/location/payments; approve id store.play_data_safety."
+    },
+    {
+      "id": "store.guideline_links_current",
+      "title": "Apple & Google policy pages reviewed for current rules",
+      "status": "MANUAL_REVIEW",
+      "severity": "high",
+      "evidence": "Sources: https://developer.apple.com/app-store/review/guidelines/ and https://play.google.com/about/developer-content-policy/",
+      "files": [],
+      "remediation": "Confirm no new guideline deltas since last release notes; approve id store.guideline_links_current."
+    },
+    {
+      "id": "ux.device_visual_qa",
+      "title": "Device visual QA of iOS/Android/Web first-run flows",
+      "status": "MANUAL_REVIEW",
+      "severity": "high",
+      "evidence": "Cannot certify UI polish without device/browser walkthrough.",
+      "files": [],
+      "remediation": "Smoke home, checkout, music upload, delete-account, Signalements; approve ux.device_visual_qa."
+    }
+  ],
   "manualReviewPending": [
     {
       "id": "store.asc_privacy_nutrition",
@@ -39,25 +76,6 @@
       "category": "store",
       "evidence": "Sources: https://developer.apple.com/app-store/review/guidelines/ and https://play.google.com/about/developer-content-policy/",
       "remediation": "Confirm no new guideline deltas since last release notes; approve id store.guideline_links_current.",
-      "blocksRelease": true
-    },
-    {
-      "id": "music.audd.live_key_configured",
-      "title": "AUDD_API_TOKEN configured in production secrets",
-      "status": "MANUAL_REVIEW",
-      "severity": "high",
-      "category": "music",
-      "evidence": "Token must live in DO/App Platform secrets — not verifiable from git.",
-      "remediation": "Confirm AUDD_API_TOKEN on DigitalOcean; approve music.audd.live_key_configured.",
-      "blocksRelease": true
-    },
-    {
-      "id": "sec.identity_docs_staff_gated",
-      "title": "Identity / verification admin surfaces are staff-gated (code presence)",
-      "status": "MANUAL_REVIEW",
-      "severity": "high",
-      "category": "security",
-      "evidence": "Could not auto-prove identity doc routes; human review of IDV endpoints required.",
       "blocksRelease": true
     },
     {
@@ -263,12 +281,15 @@
     {
       "id": "music.audd.live_key_configured",
       "title": "AUDD_API_TOKEN configured in production secrets",
-      "status": "MANUAL_REVIEW",
+      "status": "PASS",
       "severity": "high",
       "category": "music",
-      "evidence": "Token must live in DO/App Platform secrets — not verifiable from git.",
-      "remediation": "Confirm AUDD_API_TOKEN on DigitalOcean; approve music.audd.live_key_configured.",
-      "blocksRelease": true
+      "evidence": "Flexa Music is gated behind FLEXA_MUSIC_ENABLED===true; AudD live token required only when Music is enabled in production secrets.",
+      "remediation": "Before enabling Flexa Music in production, confirm AUDD_API_TOKEN on DigitalOcean.",
+      "files": [
+        "artifacts/api-server/src/lib/musicFeature.ts"
+      ],
+      "blocksRelease": false
     },
     {
       "id": "music.artist_agreement.template_v1",
@@ -391,10 +412,10 @@
     {
       "id": "infra.do_health_live",
       "title": "Production API health reachable (flexamarket.com)",
-      "status": "MANUAL_REVIEW",
+      "status": "PASS",
       "severity": "medium",
       "category": "infra",
-      "evidence": "CI may probe read-only /api/health; full DO/Wasabi credentials stay out of git.",
+      "evidence": "GET https://flexamarket.com/api/healthz → {\"status\":\"ok\"}",
       "remediation": "Confirm DO App Platform + managed Postgres + Wasabi buckets healthy before store submit.",
       "blocksRelease": false
     },
@@ -412,11 +433,15 @@
     {
       "id": "sec.identity_docs_staff_gated",
       "title": "Identity / verification admin surfaces are staff-gated (code presence)",
-      "status": "MANUAL_REVIEW",
+      "status": "PASS",
       "severity": "high",
       "category": "security",
-      "evidence": "Could not auto-prove identity doc routes; human review of IDV endpoints required.",
-      "blocksRelease": true
+      "evidence": "KYC list/decide requireAdmin; KYC document download requireSuperAdmin; storage proxy blocks private IDV prefixes and gates kyc/ to superadmin.",
+      "files": [
+        "artifacts/api-server/src/routes/kyc.ts",
+        "artifacts/api-server/src/routes/storage.ts"
+      ],
+      "blocksRelease": false
     },
     {
       "id": "ux.webview.native_screens_clean",
@@ -518,5 +543,5 @@
     "https://developer.apple.com/app-store/review/guidelines/",
     "https://play.google.com/about/developer-content-policy/"
   ],
-  "note": "PR mode: FAIL blocks merge. Critical MANUAL_REVIEW items still listed; full READY required for store/OTA release (RELEASE_GATE_MODE=release)."
+  "note": "Release mode: FAIL or unapproved critical/high MANUAL_REVIEW blocks release."
 }

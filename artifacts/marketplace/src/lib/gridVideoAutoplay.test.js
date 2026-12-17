@@ -33,4 +33,13 @@ describe("grid product video autoplay (marketplace)", () => {
     assert.match(videoLib, /Boost promo clips stay on the Boost/);
     assert.doesNotMatch(card, /boostVideoUrl/);
   });
+
+  it("exposes a local QA preview route for in-grid autoplay", () => {
+    const app = read("../App.tsx");
+    const preview = read("../pages/dev/HomeGridVideoPreview.tsx");
+    assert.match(app, /\/dev\/home-grid-video-preview/);
+    assert.match(preview, /HomeProductCard/);
+    assert.match(preview, /data-home-grid-cols="3"/);
+    assert.match(preview, /videoUrl=\{tile\.video\}/);
+  });
 });

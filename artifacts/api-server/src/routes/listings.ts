@@ -1869,8 +1869,8 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
         .where(
           and(
             inArray(listingsTable.id, [...signalWeights.keys()]),
-            eq(listingsTable.country, market),
             ne(listingsTable.sellerId, uid),
+            marketplaceCountrySqlCondition(listingsTable.country, market) as any,
           ),
         );
       for (const item of sources) {
@@ -1926,7 +1926,7 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
       listingHasUsableImageSql(),
       or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0))!,
       marketplaceCountrySqlCondition(listingsTable.country, market) as any,
-      sql`${listingsTable.lifecycleStatus} NOT IN ('deleted','suspended','archived','rejected','sold')`,
+      sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('deleted','suspended','archived','rejected','sold')`,
     ];
     if (categoryFilter) {
       baseConditions.push(
@@ -2144,27 +2144,42 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
       ranked.slice(Math.max(0, offset - 5), offset),
     );
 
-    // First page: pin the seller's newest own listings (≤7 days) so publish
-    // success is visible immediately in Pour toi / Home.
+    // First page: surface both the seller's own newest listings AND recent
+    // country-wide listings (≤7 days) so every user in that country sees
+    // newly posted products in Pour toi — not only the listing owner.
     if (offset === 0 && mode === "for_you") {
-      const ownRecent = await selectPersonalized()
-        .where(and(
-          ...baseConditions,
-          eq(listingsTable.sellerId, uid),
-          gte(listingsTable.createdAt, new Date(rankingNow.getTime() - 7 * 86_400_000)),
-        ))
-        .orderBy(desc(listingsTable.createdAt), desc(listingsTable.id))
-        .limit(3);
-      if (ownRecent.length) {
-        const pinned = ownRecent.map((row) => ({
-          id: row.listings.id,
-          row,
-          sellerId: row.listings.sellerId,
-          categoryId: row.listings.categoryId,
-        }));
-        const pinnedIds = new Set(pinned.map((p) => p.id));
+      const recentCutoff = new Date(rankingNow.getTime() - 7 * 86_400_000);
+      const [ownRecent, countryRecent] = await Promise.all([
+        selectPersonalized()
+          .where(and(
+            ...baseConditions,
+            eq(listingsTable.sellerId, uid),
+            gte(listingsTable.createdAt, recentCutoff),
+          ))
+          .orderBy(desc(listingsTable.createdAt), desc(listingsTable.id))
+          .limit(3),
+        selectPersonalized()
+          .where(and(
+            ...baseConditions,
+            gte(listingsTable.createdAt, recentCutoff),
+          ))
+          .orderBy(desc(listingsTable.createdAt), desc(listingsTable.id))
+          .limit(12),
+      ]);
+      const freshCombined = [...ownRecent, ...countryRecent].map((row) => ({
+        id: row.listings.id,
+        row,
+        sellerId: row.listings.sellerId,
+        categoryId: row.listings.categoryId,
+      }));
+      const pinnedFresh = diversifyProducts(
+        freshCombined,
+        Math.min(8, Math.max(4, Math.floor(limit / 2))),
+      );
+      if (pinnedFresh.length) {
+        const pinnedIds = new Set(pinnedFresh.map((p) => p.id));
         const rest = pageSlice.filter((item) => !pinnedIds.has(item.id));
-        pageSlice = [...pinned, ...rest].slice(0, limit);
+        pageSlice = [...pinnedFresh, ...rest].slice(0, limit);
       }
     }
 

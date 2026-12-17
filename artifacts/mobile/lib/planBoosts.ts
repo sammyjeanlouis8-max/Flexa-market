@@ -20,9 +20,21 @@ const COUNTRY_ALIASES: Record<string, string> = {
   do: "Dominican Republic",
   dom: "Dominican Republic",
   "dominican republic": "Dominican Republic",
+  "république dominicaine": "Dominican Republic",
+  "republique dominicaine": "Dominican Republic",
+  "república dominicana": "Dominican Republic",
+  "republica dominicana": "Dominican Republic",
+  dominicana: "Dominican Republic",
   us: "USA",
   usa: "USA",
+  "u.s.": "USA",
+  "u.s.a.": "USA",
   "united states": "USA",
+  "united states of america": "USA",
+  etazini: "USA",
+  "états-unis": "USA",
+  "etats-unis": "USA",
+  "estados unidos": "USA",
 };
 
 function canonCountry(raw: string | null | undefined): string {

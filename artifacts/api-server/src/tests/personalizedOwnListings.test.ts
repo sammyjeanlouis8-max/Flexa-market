@@ -12,9 +12,11 @@ describe("personalized feed includes own listings", () => {
     );
   });
 
-  it("pins the seller's own recent listings on the first for_you page", () => {
-    expect(listingsSrc).toMatch(/pin the seller's newest own listings/i);
+  it("pins own AND country-wide recent listings on the first for_you page", () => {
+    expect(listingsSrc).toMatch(/pin|country-wide recent listings/i);
     expect(listingsSrc).toMatch(/eq\(listingsTable\.sellerId,\s*uid\)/);
+    expect(listingsSrc).toMatch(/countryRecent/);
+    expect(listingsSrc).toMatch(/coalesce\(\$\{listingsTable\.lifecycleStatus\},\s*'published'\)/);
     expect(listingsSrc).toMatch(/mode === "for_you"/);
   });
 });

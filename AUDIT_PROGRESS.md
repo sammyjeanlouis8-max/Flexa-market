@@ -118,7 +118,7 @@
   - `pnpm audit --prod --audit-level=high`: **FAIL (`201` upstream transitive advisories — `12` low, `63` moderate, `123` high, `3` critical e.g. `proxy-addr`, `shell-quote`, `tar`; not auto-upgraded to avoid breaking Expo SDK 54 / Express lockfile compatibility without explicit approval)**
   - macOS/Xcode iOS & Android SDK/Emulator native binary builds: **`NOT EXECUTED`** (unavailable on Windows host)
 
-### Phase G — Séduire Beauty Native Complete Audit, Add Studio & Add Model Pro-Max Remediation (Current Checkpoint)
+### Phase G — Séduire Beauty Native Complete Audit, Add Studio & Add Model Pro-Max Remediation (`1fe4bd793`, merged with `origin/main` `#746–#753` at `18ce5edc4` / `e4a51bb4d`)
 - **Backend Owner Categories (`artifacts/api-server/src/routes/beauty.ts`):**
   - Updated `GET /api/beauty/my-businesses/:id` to load `beautyBusinessCategoriesTable` joined with `beautyCategoriesTable` and include `categories` on the returned `business`, fixing style-taxonomy resolution for all non-barbershop studio types (`nail-studio`, `braids-locs`, `makeup-studio`, `lashes-brows`, `wigs-extensions`, etc.).
 - **Add Studio (`artifacts/mobile/app/beauty/onboarding.tsx`):**
@@ -128,6 +128,14 @@
 - **Beauty Management, Browse & Localization Polish (`center-staff.tsx`, `center-services.tsx`, `center-portfolio.tsx`, `center-settings.tsx`, `center-reviews.tsx`, `center-calendar.tsx`, `index.tsx`, `discover.tsx`, `c/[slug].tsx`, `map.tsx`, `BeautyCountryPicker.tsx`, `locales/extra{En,Fr,Ht,Es}.ts`):**
   - Fixed `center-staff.tsx` edit flow (`editingProId` -> `PATCH` `updateBeautyProfessional` instead of duplicating on save) + proper delete confirmation key (`beauty_deleteStaffConfirm`), added `KeyboardAvoidingView` across all Beauty forms, added delete confirmation on `center-portfolio.tsx`, added price-input currency labels + empty-name validation on `center-services.tsx`, localized `beauty/index.tsx` category badges + copy, wired `q` and `serviceLocation` URL search params + stale-request guards on `beauty/discover.tsx` / `c/[slug].tsx` / `map.tsx` with `resolveStaffBrowseCountry`, added `"United States"` to `BeautyCountryPicker`, and cleaned 150+ broken/placeholder `beauty_*` strings across `extra{En,Fr,Ht,Es}.ts`.
   - Added `artifacts/mobile/tests/seduireBeautyStudioModelProMax.test.js` (`6/6` passed).
+
+### Phase H — Pour Toi Country-Wide New Listing Visibility & Alias Normalization (Current Checkpoint)
+- **`artifacts/api-server/src/routes/listings.ts` (`GET /listings/personalized`):**
+  - Fixed `Pour toi` (`mode === "for_you"`, `offset === 0`) so newly approved products (`<= 7 days`) across the entire selected country (`countryRecent`) surface on Page 1 for **every user in that country** (passed through `diversifyProducts` alongside `ownRecent`), instead of pinning new products only for `sellerId === uid`.
+  - Fixed `baseConditions` to use `coalesce(lifecycle_status, 'published') NOT IN (...)` (preventing SQL `NULL` exclusion) and `marketplaceCountrySqlCondition` on `interests` signal lookup.
+- **`artifacts/mobile/lib/planBoosts.ts` & `artifacts/marketplace/src/pages/Home.tsx`:**
+  - Added missing Dominican Republic & USA localized country aliases (`República Dominicana`, `République dominicaine`, `Etazini`, `Estados Unidos`, etc.) in `planBoosts.ts` and normalized `activeCountry` comparison on Web `Home.tsx` boosted cards via `normalizeShoppingCountry`.
+- **Validated (`personalizedFeed`, `personalizedFeedV2`, `personalizedOwnListings`, `homeMix`, `countryStorefrontSwitch`, `productEligibility`):** `6/6` files (`49/49` tests passed); `@workspace/mobile run release:check`: `47/47` passed; `nativeHomeAdminDiscovery` + `seduireBeautyStudioModelProMax`: `8/8` passed; `flexa-release-gate --mode pr`: `PASS=34 FAIL=0 READY`.
 
 ---
 

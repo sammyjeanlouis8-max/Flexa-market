@@ -112,5 +112,5 @@ export function verifyPhoneToken(token: string): { phone: string; country: strin
 }
 
 export function generateOtp(): string {
-  return String(Math.floor(100000 + Math.random() * 900000));
+  return String(crypto.randomInt(100000, 1000000));
 }

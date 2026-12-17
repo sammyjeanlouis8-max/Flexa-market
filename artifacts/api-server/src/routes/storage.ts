@@ -45,7 +45,7 @@ import {
 } from "../lib/boostVideoUploadStore";
 import { getBoostVideoUploadReadiness } from "../lib/boostVideoUploadReadiness";
 import { ObjectStorageService } from "../lib/objectStorage";
-import { optionalAuth, requireAuth } from "../middlewares/auth";
+import { getRole, hasRole, optionalAuth, requireAuth } from "../middlewares/auth";
 import {
   consumeUploadProxyToken,
   issueUploadProxyToken,
@@ -79,38 +79,71 @@ router.use(["/storage/wasabi-image", "/storage/video-poster", "/storage/video-st
   } catch { musicUnavailable(res); }
 });
 
+const PRIVATE_DEDICATED_DOC_PREFIXES = [
+  "seller-idv/",
+  "beauty-idv/",
+  "restaurant-idv/",
+  "services-idv/",
+  "driver-docs/",
+  "uploads/boost-staging/",
+];
+
+function isValidStorageProxyKey(key: unknown): key is string {
+  if (!key || typeof key !== "string") return false;
+  if (key.includes("..") || key.includes("\\")) return false;
+  if (!/^[a-zA-Z0-9_-]+\/[A-Za-z0-9._/-]+$/.test(key)) return false;
+  return !key.split("/").some((segment) => !segment || segment === "." || segment === "..");
+}
+
+async function authorizeStorageProxyRead(req: Request, res: Response, rawKey: unknown): Promise<string | null> {
+  if (!isValidStorageProxyKey(rawKey)) {
+    res.status(400).json({ error: rawKey ? "Invalid key." : "Missing or invalid 'key' query parameter." });
+    return null;
+  }
+  const key = rawKey;
+  if (PRIVATE_DEDICATED_DOC_PREFIXES.some((prefix) => key.startsWith(prefix))) {
+    res.status(403).json({ error: "Private document cannot be served from this endpoint" });
+    return null;
+  }
+  if (key.startsWith("kyc/")) {
+    if (getRole(req.user) !== "superadmin") {
+      res.status(403).json({ error: "KYC documents require Super Admin authorization" });
+      return null;
+    }
+    return key;
+  }
+
+  const { canViewerAccessMedia } = await import("../lib/mediaReviewService");
+  const { parseAndVerifyProof } = await import("../lib/boostVideoAsset");
+  const isStaff = hasRole(req.user, "moderator");
+  if (key.startsWith("media-evidence/")) {
+    if (!isStaff) {
+      res.status(403).json({ error: "Evidence media requires staff authorization" });
+      return null;
+    }
+    return key;
+  }
+
+  const assetToken = typeof req.query["asset"] === "string" ? req.query["asset"] : "";
+  const proof = assetToken ? parseAndVerifyProof(assetToken) : null;
+  const proofOk = !!(proof && proof.key === key);
+  const allowed = proofOk || await canViewerAccessMedia({
+    storageKey: key,
+    viewerId: req.userId ?? (proof?.ownerId ?? null),
+    isStaff,
+  });
+  if (!allowed) {
+    res.status(403).json({ error: "Media is private until approved" });
+    return null;
+  }
+  return key;
+}
+
 router.get("/storage/wasabi-image", optionalAuth, async (req: Request, res: Response) => {
-    const key = req.query["key"];
-    if (!key || typeof key !== "string") {
-      res.status(400).json({ error: "Missing or invalid 'key' query parameter." });
-      return;
-    }
-    if (!/^[a-zA-Z0-9_-]+\/[A-Za-z0-9._/-]+$/.test(key)) {
-      res.status(400).json({ error: "Invalid key." });
-      return;
-    }
+    let key: string | null = null;
     try {
-      const { canViewerAccessMedia } = await import("../lib/mediaReviewService");
-      const { hasRole } = await import("../middlewares/auth");
-      const { parseAndVerifyProof } = await import("../lib/boostVideoAsset");
-      const isStaff = hasRole(req.user, "moderator");
-      const assetToken = typeof req.query["asset"] === "string" ? req.query["asset"] : "";
-      const proof = assetToken ? parseAndVerifyProof(assetToken) : null;
-      const proofOk = !!(proof && proof.key === key);
-      // Blurred rejection evidence is never public.
-      if (key.startsWith("media-evidence/") && !isStaff && !req.userId && !proofOk) {
-        res.status(403).json({ error: "Evidence media requires authentication" });
-        return;
-      }
-      const allowed = proofOk || await canViewerAccessMedia({
-        storageKey: key,
-        viewerId: req.userId ?? (proof?.ownerId ?? null),
-        isStaff,
-      });
-      if (!allowed) {
-        res.status(403).json({ error: "Media is private until approved" });
-        return;
-      }
+      key = await authorizeStorageProxyRead(req, res, req.query["key"]);
+      if (!key) return;
       // Stream the object directly through the server with Range passthrough.
       // A 307 redirect to a presigned Wasabi URL breaks audio/video on iOS
       // WebView/Safari: those builds silently drop the Range header when
@@ -148,7 +181,7 @@ router.get("/storage/wasabi-image", optionalAuth, async (req: Request, res: Resp
         err?.name === "InvalidRange" ||
         err?.Code === "InvalidRange" ||
         err?.$metadata?.httpStatusCode === 416;
-      if (isInvalidRange && !res.headersSent) {
+      if (isInvalidRange && !res.headersSent && key) {
         // Unsatisfiable range (e.g. stale seek offset) — tell the client the real size.
         const size = await getWasabiObjectSize(key).catch(() => undefined);
         res.status(416);
@@ -157,7 +190,7 @@ router.get("/storage/wasabi-image", optionalAuth, async (req: Request, res: Resp
         res.end();
         return;
       }
-      req.log.error({ err, key, errName: err?.name }, "Wasabi proxy error");
+      req.log.error({ err, key: req.query["key"], errName: err?.name }, "Wasabi proxy error");
       if (!res.headersSent) {
         res.status(err?.name === "NoSuchKey" ? 404 : 500).json({ error: err?.name === "NoSuchKey" ? "File not found." : "Could not retrieve file." });
       } else {
@@ -1115,31 +1148,10 @@ router.get("/storage/uploads/chunk-status/:uploadId", requireAuth, async (req: R
 // GET /api/storage/video-poster?key=uploads/videos/xxx.mp4
 // Returns a cached JPEG still (first frame) for home Video Promo thumbnails.
 router.get("/storage/video-poster", optionalAuth, async (req: Request, res: Response) => {
-  const key = req.query["key"];
-  if (!key || typeof key !== "string") {
-    res.status(400).json({ error: "Missing key" }); return;
-  }
-  if (!/^[a-zA-Z0-9_-]+\/[A-Za-z0-9._\/-]+$/.test(key)) {
-    res.status(400).json({ error: "Invalid key" }); return;
-  }
-
   try {
-    const { canViewerAccessMedia } = await import("../lib/mediaReviewService");
-    const { hasRole } = await import("../middlewares/auth");
-    const { parseAndVerifyProof } = await import("../lib/boostVideoAsset");
+    const key = await authorizeStorageProxyRead(req, res, req.query["key"]);
+    if (!key) return;
     const { getOrCreateVideoPosterJpeg } = await import("../lib/videoPoster");
-    const assetToken = typeof req.query["asset"] === "string" ? req.query["asset"] : "";
-    const proof = assetToken ? parseAndVerifyProof(assetToken) : null;
-    const proofOk = !!(proof && proof.key === key);
-    const allowed = proofOk || await canViewerAccessMedia({
-      storageKey: key,
-      viewerId: req.userId ?? (proof?.ownerId ?? null),
-      isStaff: hasRole(req.user, "moderator"),
-    });
-    if (!allowed) {
-      res.status(403).json({ error: "Media is private until approved" });
-      return;
-    }
 
     const jpeg = await getOrCreateVideoPosterJpeg(key);
     if (!jpeg) {
@@ -1152,7 +1164,7 @@ router.get("/storage/video-poster", optionalAuth, async (req: Request, res: Resp
     res.setHeader("Content-Length", String(jpeg.length));
     res.end(jpeg);
   } catch (err: any) {
-    req.log?.error?.({ err, key }, "video-poster error");
+    req.log?.error?.({ err, key: req.query["key"] }, "video-poster error");
     if (!res.headersSent) res.status(500).json({ error: "Video poster failed" });
   }
 });
@@ -1164,30 +1176,10 @@ router.get("/storage/video-poster", optionalAuth, async (req: Request, res: Resp
 // uploads are H.264/AAC MP4 derivatives; legacy MOV bytes retain QuickTime MIME
 // rather than being mislabeled as MP4.
 router.get("/storage/video-stream", optionalAuth, async (req: Request, res: Response) => {
-  const key = req.query["key"];
-  if (!key || typeof key !== "string") {
-    res.status(400).json({ error: "Missing key" }); return;
-  }
-  if (!/^[a-zA-Z0-9_-]+\/[A-Za-z0-9._\/-]+$/.test(key)) {
-    res.status(400).json({ error: "Invalid key" }); return;
-  }
-
+  let key: string | null = null;
   try {
-    const { canViewerAccessMedia } = await import("../lib/mediaReviewService");
-    const { hasRole } = await import("../middlewares/auth");
-    const { parseAndVerifyProof } = await import("../lib/boostVideoAsset");
-    const assetToken = typeof req.query["asset"] === "string" ? req.query["asset"] : "";
-    const proof = assetToken ? parseAndVerifyProof(assetToken) : null;
-    const proofOk = !!(proof && proof.key === key);
-    const allowed = proofOk || await canViewerAccessMedia({
-      storageKey: key,
-      viewerId: req.userId ?? (proof?.ownerId ?? null),
-      isStaff: hasRole(req.user, "moderator"),
-    });
-    if (!allowed) {
-      res.status(403).json({ error: "Media is private until approved" });
-      return;
-    }
+    key = await authorizeStorageProxyRead(req, res, req.query["key"]);
+    if (!key) return;
 
     const range = typeof req.headers.range === "string" ? req.headers.range : undefined;
     if (range && (!/^bytes=\d*-\d*$/.test(range) || range.includes(","))) {
@@ -1223,7 +1215,7 @@ router.get("/storage/video-stream", optionalAuth, async (req: Request, res: Resp
       err?.name === "InvalidRange" ||
       err?.Code === "InvalidRange" ||
       err?.$metadata?.httpStatusCode === 416;
-    if (isInvalidRange && !res.headersSent) {
+    if (isInvalidRange && !res.headersSent && key) {
       const size = await getWasabiObjectSize(key).catch(() => undefined);
       res.status(416);
       res.setHeader("Accept-Ranges", "bytes");
@@ -1231,7 +1223,7 @@ router.get("/storage/video-stream", optionalAuth, async (req: Request, res: Resp
       res.end();
       return;
     }
-    req.log?.error?.({ err, key }, "video-stream error");
+    req.log?.error?.({ err, key: req.query["key"] }, "video-stream error");
     if (!res.headersSent) res.status(err?.name === "NoSuchKey" ? 404 : 500).json({ error: "Video stream failed" });
     else res.destroy();
   }

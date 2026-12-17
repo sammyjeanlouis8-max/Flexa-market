@@ -1058,6 +1058,10 @@ router.patch("/restaurants/me/orders/:orderId", requireRestaurantAuthAccess, asy
   if (isCustomer && !isOwner && !customerStatuses.includes(status)) {
     res.status(400).json({ error: "Customers may only cancel when permitted" }); return;
   }
+  if (status === "out_for_delivery" && order.fulfillment === "pickup" && order.deliveryMethod !== "merchant") {
+    res.status(400).json({ error: "Pickup orders cannot be marked out for delivery" });
+    return;
+  }
   if (!isStaff(req.user) && !canTransitionRestaurantOrder(order.status, status)) {
     res.status(409).json({ error: `Invalid status transition ${order.status} → ${status}` }); return;
   }
@@ -1838,9 +1842,12 @@ router.put("/restaurants/:id/delivery", requireRestaurantAuthAccess, async (req,
     : body.deliveryAvailable != null
       ? !!body.deliveryAvailable
       : String(body.fulfillment || "") === "delivery" || String(body.fulfillment || "") === "both";
-  const flexaRequested = !!body.flexaDeliveryEnabled;
-  const flexaDeliveryEnabled = RESTAURANT_FLEXA_DELIVERY_ENABLED && flexaRequested;
-  const deliveryAvailable = merchantDeliveryEnabled || flexaDeliveryEnabled;
+  const flexaDeliveryEnabled = false;
+  const deliveryAvailable = merchantDeliveryEnabled;
+  if (!pickupAvailable && !deliveryAvailable) {
+    res.status(400).json({ error: "Enable Customer Pickup, Merchant Delivery, or both." });
+    return;
+  }
   let fulfillment = String(body.fulfillment || "");
   if (!["pickup", "delivery", "both"].includes(fulfillment)) {
     if (pickupAvailable && deliveryAvailable) fulfillment = "both";

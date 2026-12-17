@@ -22,7 +22,7 @@ describe("mobile bottom nav safe-area", () => {
     );
     // The mobile-bottom-nav-row must be a plain className (no inline height/paddingBottom).
     expect(layout).toMatch(
-      /className="mobile-bottom-nav-row w-full grid grid-cols-5"\s*>/,
+      /className=\{`mobile-bottom-nav-row w-full grid \$\{showMusic \? "grid-cols-5" : "grid-cols-4"\}`\}\s*>/,
     );
   });
 

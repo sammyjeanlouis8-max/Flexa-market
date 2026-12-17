@@ -251,7 +251,7 @@ export default function RestaurantDetail() {
       const reservation = await createRestaurantReservation(id, {
         dailyMenuItemId: item.id,
         quantity: 1,
-        fulfillment: "pickup",
+        fulfillment: restaurant?.fulfillment === "delivery" ? "delivery" : "pickup",
         reservationTime: item.availableFrom,
       });
       setActionMsg(`${t("restaurant.reserve")}: #${reservation.id} · ${reservation.reservationDate}`);

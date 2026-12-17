@@ -157,12 +157,16 @@ export default function RestaurantOrders() {
                       <Action onClick={() => setStatus(o.id, "rejected")} label={t("restaurant.reject", { defaultValue: "Reject" })} danger />
                     </>
                   )}
-                  {["confirmed", "preparing"].includes(o.status) && (
+                  {["confirmed", "preparing", "ready_for_pickup"].includes(o.status) && (
                     <>
-                      <Action onClick={() => setStatus(o.id, "preparing")} label={t("restaurant.orderPreparing")} />
-                      <Action onClick={() => setStatus(o.id, "ready_for_pickup")} label={t("restaurant.orderReadyPickup")} primary />
+                      {["confirmed", "preparing"].includes(o.status) && (
+                        <Action onClick={() => setStatus(o.id, "preparing")} label={t("restaurant.orderPreparing")} />
+                      )}
+                      {o.fulfillment === "pickup" && o.status !== "ready_for_pickup" && (
+                        <Action onClick={() => setStatus(o.id, "ready_for_pickup")} label={t("restaurant.orderReadyPickup")} primary />
+                      )}
                       {o.fulfillment === "delivery" && (
-                        <Action onClick={() => setStatus(o.id, "out_for_delivery")} label={t("restaurant.orderOutForDelivery")} />
+                        <Action onClick={() => setStatus(o.id, "out_for_delivery")} label={t("restaurant.orderOutForDelivery")} primary />
                       )}
                     </>
                   )}

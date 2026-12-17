@@ -140,6 +140,7 @@ export default function OwnerOrdersScreen() {
                 {(NEXT[o.status] || [])
                   .filter((s) => {
                     if (s === "out_for_delivery" && o.fulfillment !== "delivery") return false;
+                    if (s === "ready_for_pickup" && o.fulfillment === "delivery") return false;
                     if ((s === "delivered" || s === "completed") && o.fulfillment === "delivery" && !o.pinConfirmedAt) {
                       return false;
                     }

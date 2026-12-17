@@ -23,6 +23,7 @@ const code = transformSync(
 
 function runtime(storage = new Map<string, string>(), storageBlocked = false) {
   const reload = vi.fn();
+  const replace = vi.fn();
   const context: any = {
     Component: class {
       state: any;
@@ -31,7 +32,13 @@ function runtime(storage = new Map<string, string>(), storageBlocked = false) {
       setState(update: any) { this.state = { ...this.state, ...update }; }
     },
     console: { error: vi.fn() },
-    window: { addEventListener: vi.fn(), location: { reload }, scrollTo() {} },
+    URL,
+    window: {
+      addEventListener: vi.fn(),
+      location: { href: "https://flexamarket.com/", reload, replace },
+      history: { replaceState: vi.fn() },
+      scrollTo() {},
+    },
     document: { getElementById: () => null },
     sessionStorage: {
       getItem: (key: string) => {
@@ -41,11 +48,11 @@ function runtime(storage = new Map<string, string>(), storageBlocked = false) {
       setItem: (key: string, value: string) => storage.set(key, value),
       removeItem: (key: string) => { storage.delete(key); },
     },
-    location: { reload },
+    location: { href: "https://flexamarket.com/", origin: "https://flexamarket.com", reload, replace },
     setTimeout, clearTimeout, Date, Error,
   };
   runInNewContext(code, context);
-  return { ...context.recovery, reload };
+  return { ...context.recovery, reload, replace };
 }
 
 afterEach(() => vi.useRealTimers());
@@ -77,10 +84,11 @@ describe("startup error recovery", () => {
     expect(first.autoReloadOnceForChunk()).toBe(true);
     expect(first.autoReloadOnceForChunk()).toBe(true);
     vi.advanceTimersByTime(1_500);
-    expect(first.reload).toHaveBeenCalledOnce();
+    expect(first.replace).toHaveBeenCalledOnce();
+    expect(first.replace.mock.calls[0]?.[0]).toMatch(/_fm=\d+/);
     const next = runtime(storage);
     expect(next.autoReloadOnceForChunk()).toBe(false);
-    expect(next.reload).not.toHaveBeenCalled();
+    expect(next.replace).not.toHaveBeenCalled();
   });
   it("falls back to user recovery if storage cannot guard automatic reloads", () => {
     const app = runtime(new Map(), true);

@@ -1,10 +1,11 @@
 import { eq, sql } from "drizzle-orm";
+import crypto from "node:crypto";
 import { db, restaurantOrdersTable, restaurantNotificationsTable } from "@workspace/db";
 import { getStripeClient } from "./stripeClient";
 import { logger } from "./logger";
 
 function randomPin(): string {
-  return String(Math.floor(100000 + Math.random() * 900000));
+  return String(crypto.randomInt(100000, 1000000));
 }
 
 const TERMINAL_PAID = new Set(["paid", "refunded", "partially_refunded"]);

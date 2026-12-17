@@ -70,9 +70,9 @@ async function generateUniqueReferralCode(name?: string): Promise<string> {
 const router = Router();
 
 function getClientIp(req: Request): string {
-  const fwd = req.headers["x-forwarded-for"];
-  if (fwd) return (Array.isArray(fwd) ? fwd[0] : fwd).split(",")[0].trim();
-  return req.socket?.remoteAddress ?? "unknown";
+  // Rely on Express's trust proxy setting instead of raw X-Forwarded-For[0],
+  // which clients can spoof by sending a custom header.
+  return req.ip || req.socket?.remoteAddress || "unknown";
 }
 
 const DISPOSABLE_DOMAINS = new Set([
@@ -464,7 +464,8 @@ router.post("/auth/send-otp", optionalAuth, async (req, res): Promise<void> => {
   const hashedOtp = await bcrypt.hash(otpCode, AUTH_OTP_BCRYPT_ROUNDS);
   const expiresAt = new Date(Date.now() + AUTH_OTP_TTL_MS);
   const now = new Date();
-  const isDev = process.env["NODE_ENV"] !== "production";
+  const nodeEnv = process.env["NODE_ENV"];
+  const isDev = nodeEnv === "development" || nodeEnv === "test";
 
   let smsSent = false;
   let emailSent = false;
@@ -860,6 +861,11 @@ router.post("/auth/login-temp", async (req, res): Promise<void> => {
   }
   if (user.isBanned) {
     res.status(403).json({ suspended: true, error: "Your account has been suspended. Contact support." });
+    return;
+  }
+  const loginFreeze = await getEmergencyBlock("logins");
+  if (loginFreeze && !isStaffLoginExempt(user)) {
+    res.status(423).json(loginFreeze);
     return;
   }
 

@@ -9,7 +9,7 @@
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "postbuild": "cp -r ../marketplace/dist/public dist/ || true"
+    "postbuild": "node -e \"const fs=require('fs');if(fs.existsSync('../marketplace/dist/public'))fs.cpSync('../marketplace/dist/public','dist/public',{recursive:true})\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.91.1",

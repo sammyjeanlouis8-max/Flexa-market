@@ -27,7 +27,7 @@ router.get("/push/vapid-public-key", async (_req, res): Promise<void> => {
     const publicKey = await getVapidPublicKey();
     res.json({ publicKey });
   } catch (err: any) {
-    res.status(500).json({ error: "Failed to load VAPID key", detail: err?.message });
+    res.status(500).json({ error: "Failed to load VAPID key" });
   }
 });
 

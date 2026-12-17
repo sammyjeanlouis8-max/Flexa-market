@@ -28,8 +28,10 @@ describe("CORE-012 register password min length", () => {
   it("Zod RegisterBody requires min 8 and auth route double-checks", () => {
     const zod = read("lib/api-zod/src/generated/api.ts");
     assert.match(zod, /password":\s*zod\.string\(\)\.min\(8/);
+    const authLib = read("artifacts/api-server/src/lib/auth.ts");
+    assert.match(authLib, /MIN_PASSWORD_LENGTH = 8/);
     const authRoute = read("artifacts/api-server/src/routes/auth.ts");
-    assert.match(authRoute, /password\.length < 8/);
+    assert.match(authRoute, /password\.length < (?:8|MIN_PASSWORD_LENGTH)/);
   });
 });
 

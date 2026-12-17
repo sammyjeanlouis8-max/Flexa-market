@@ -1,4 +1,5 @@
 import { Router } from "express";
+import crypto from "node:crypto";
 import { db, usersTable, followsTable, listingsTable, categoriesTable, reviewsTable, transactionsTable, notificationsTable } from "@workspace/db";
 import { eq, and, desc, sql } from "drizzle-orm";
 import { requireAuth, optionalAuth } from "../middlewares/auth";
@@ -12,7 +13,7 @@ import { cleanListingImages, listingHasUsableImageSql } from "../lib/listingMedi
 const phoneOtpStore = new Map<number, { code: string; phone: string; expiresAt: number }>();
 
 function generateOtp(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return String(crypto.randomInt(100000, 1000000));
 }
 
 const router = Router();
@@ -184,7 +185,7 @@ router.delete("/users/me", requireAuth, async (req, res): Promise<void> => {
   }
 
   const placeholderEmail = `deleted_${user.id}_${Date.now()}@deleted.local`;
-  const randomHash = `!deleted!${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+  const randomHash = `!deleted!${crypto.randomBytes(16).toString("hex")}`;
   // Hard-anonymize: scrub every column that could re-identify the user.
   // Listings/messages/etc. retain a foreign-key to the row but show
   // "[Deleted Account]" everywhere via the user join.

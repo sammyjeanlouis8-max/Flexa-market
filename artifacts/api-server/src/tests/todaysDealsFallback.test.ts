@@ -35,7 +35,7 @@ describe("Today's Deals fallback selection", () => {
         listing({ id: 2, isBoosted: true, boostExpiresAt: "2026-12-01T00:00:00.000Z", viewCount: 40 }),
         listing({ id: 3, isBoosted: false, viewCount: 999 }),
       ],
-      { nowMs: NOW },
+      { nowMs: NOW, slotCount: 2 },
     );
     expect(result.slots.map((s) => s.id)).toEqual([1, 2]);
     expect(result.boostedCount).toBe(2);
@@ -50,7 +50,7 @@ describe("Today's Deals fallback selection", () => {
         listing({ id: 20, isBoosted: false, viewCount: 5, createdAt: "2026-10-01T00:00:00.000Z" }),
         listing({ id: 21, isBoosted: false, viewCount: 80, createdAt: "2026-11-03T00:00:00.000Z" }),
       ],
-      { nowMs: NOW },
+      { nowMs: NOW, slotCount: 2 },
     );
     expect(result.slots.map((s) => s.id)).toEqual([10, 21]);
     expect(result.boostedCount).toBe(1);
@@ -65,7 +65,7 @@ describe("Today's Deals fallback selection", () => {
         listing({ id: 31, isBoosted: false, viewCount: 90 }),
         listing({ id: 32, isBoosted: true, boostExpiresAt: "2026-10-01T00:00:00.000Z" }),
       ],
-      { nowMs: NOW },
+      { nowMs: NOW, slotCount: 2 },
     );
     expect(result.slots.map((s) => s.id)).toEqual([31, 30]);
     expect(result.boostedCount).toBe(0);

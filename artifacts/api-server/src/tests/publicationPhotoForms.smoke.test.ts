@@ -43,12 +43,12 @@ describe("publication photo forms smoke", () => {
     expect(src).not.toMatch(/setStockQuantity\]\s*=\s*useState\("100"\)/);
   });
 
-  it("Digital Create Gig requires cover upload and labels draft honestly", () => {
+  it("Digital Create Gig requires cover upload and labels draft and publish honestly", () => {
     const src = read("pages/services/digital/DigitalServiceSell.tsx");
     expect(src).toContain("WasabiPhotoField");
     expect(src).toContain("coverImage");
-    expect(src).toContain("Save draft listing");
-    expect(src).toContain("Checkout");
-    expect(src).not.toContain("Publish listing");
+    expect(src).toContain("Save draft");
+    expect(src).toContain("Publish gig");
+    expect(src).toContain("In-app checkout is deferred");
   });
 });

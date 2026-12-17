@@ -29,7 +29,7 @@ export function dishCanonicalId(d: {
 
 export function uniqueByCanonicalId<T>(
   items: T[],
-  getId: (item: T) => string,
+  getId: (item: NoInfer<T>) => string,
 ): T[] {
   const seen = new Set<string>();
   const out: T[] = [];
@@ -45,7 +45,7 @@ export function uniqueByCanonicalId<T>(
 export function mergeUniqueById<T>(
   existing: T[],
   incoming: T[],
-  getId: (item: T) => string,
+  getId: (item: NoInfer<T>) => string,
 ): T[] {
   const seen = new Set(existing.map(getId).filter(Boolean));
   const out = [...existing];

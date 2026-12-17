@@ -1,4 +1,5 @@
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
+import crypto from "node:crypto";
 import { Router } from "express";
 import { db, transactionsTable, usersTable, listingsTable, offersTable, notificationsTable, promoWalletTable, walletTransactionsTable, walletTransfersTable, sellerPayoutAccountsTable, marketplaceSellerPayoutsTable, deliveriesTable, driversTable, stripeRefundLedgerTable, shipmentsTable } from "@workspace/db";
 import { eq, desc, and, or, sql, notInArray, inArray, aliasedTable } from "drizzle-orm";
@@ -1319,7 +1320,7 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
       if (!driverPhone?.trim()) {
         res.status(400).json({ error: "Transporter phone number is required" }); return;
       }
-      const busCode = Math.floor(100000 + Math.random() * 900000).toString();
+      const busCode = String(crypto.randomInt(100000, 1000000));
       const deliveryAddr = [tx.shippingStreet, tx.shippingCity, tx.shippingRegion].filter(Boolean).join(", ") || "Adres pa disponib";
       const busFeeUsd = typeof tx.deliveryFeeUsd === "number" && tx.deliveryFeeUsd > 0 ? tx.deliveryFeeUsd : null;
       const busCountry = listingCountry ?? "Haiti";
@@ -1432,7 +1433,7 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
       }
 
       // Generate a verification code and create a delivery record so the buyer can see their code
-      const personalCode = Math.floor(100000 + Math.random() * 900000).toString();
+      const personalCode = String(crypto.randomInt(100000, 1000000));
       const deliveryAddr = [tx.shippingStreet, tx.shippingCity, tx.shippingRegion].filter(Boolean).join(", ") || "Adres pa disponib";
       const personalFeeUsd = typeof tx.deliveryFeeUsd === "number" && tx.deliveryFeeUsd > 0 ? tx.deliveryFeeUsd : null;
       const personalDriverEarnings = personalFeeUsd != null ? Math.round(personalFeeUsd * 0.85 * 100) / 100 : null;

@@ -7,7 +7,7 @@ import {
   transactionsTable,
   listingsTable,
 } from "@workspace/db";
-import { eq, desc, sql } from "drizzle-orm";
+import { and, eq, desc, sql } from "drizzle-orm";
 import { requireAuth, requireFinanceAdmin } from "../middlewares/auth";
 import { logger } from "../lib/logger";
 import { isStripeOnlySellerCountry } from "../lib/usSellerPayoutPolicy";
@@ -430,8 +430,14 @@ router.post("/admin/seller-payouts/:id/mark-paid", requireFinanceAdmin, async (r
       paidByAdminId: adminId,
       notes: notes?.trim() || null,
     })
-    .where(eq(marketplaceSellerPayoutsTable.id, payoutId))
+    .where(
+      and(
+        eq(marketplaceSellerPayoutsTable.id, payoutId),
+        eq(marketplaceSellerPayoutsTable.status, "pending"),
+      ),
+    )
     .returning();
+  if (!updated) { res.status(409).json({ error: "Peman sa a deja make kòm peye" }); return; }
 
   logger.info({ payoutId, adminId, sellerId: payout.sellerId, netAmount: payout.netAmount }, "Admin marked seller payout paid");
   res.json(updated);

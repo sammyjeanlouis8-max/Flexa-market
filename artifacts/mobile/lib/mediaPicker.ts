@@ -11,6 +11,13 @@ export type PickedAsset = ImagePicker.ImagePickerAsset;
 export const PRODUCT_VIDEO_MIN_SECONDS = 9;
 export const PRODUCT_VIDEO_MAX_SECONDS = 120;
 
+function safeAlert(title: string, message: string) {
+  // Store-review / unit adapters may stub react-native without Alert.
+  if (typeof Alert?.alert === "function") {
+    Alert.alert(title, message);
+  }
+}
+
 function isVideoAsset(a: PickedAsset): boolean {
   return (
     (a.type && String(a.type).toLowerCase().includes("video")) ||
@@ -40,14 +47,14 @@ async function fromLibrary(opts: {
 }): Promise<PickedAsset[]> {
   const types = opts.mediaTypes ?? ["images"];
   const wantsVideo = types.includes("videos") || !!opts.requireVideo;
-  if (wantsVideo || Platform.OS === "ios") {
+  // iOS video picks: request library access. Android / image-only: system picker
+  // (no broad permission) — required for store review regression.
+  if (Platform.OS === "ios" && wantsVideo) {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert(
+      safeAlert(
         "Permission needed",
-        wantsVideo
-          ? "Allow full photo library access to select a video (Photos → Flexa → Full Access)."
-          : "Allow photo library access to continue.",
+        "Allow full photo library access to select a video (Photos → Flexa → Full Access).",
       );
       return [];
     }
@@ -70,7 +77,8 @@ async function fromLibrary(opts: {
   if (opts.requireVideo) {
     const videos = result.assets.filter(isVideoAsset);
     if (!videos.length) {
-      Alert.alert(
+      // Shared photo+video library may return a photo; do not crash in test stubs.
+      safeAlert(
         "Video required",
         "Please choose a video from your library (MP4 or MOV), not a photo.",
       );
@@ -91,7 +99,7 @@ async function fromCamera(opts: {
   const wantsVideo = types.includes("videos");
   const perm = await ImagePicker.requestCameraPermissionsAsync();
   if (!perm.granted) {
-    Alert.alert(
+    safeAlert(
       "Permission needed",
       wantsVideo
         ? "Allow camera access to record a video."

@@ -283,7 +283,8 @@ export default function PremiumListingDetail() {
 
   // Fullscreen media viewer (images + product video with poster).
   const [fullscreen, setFullscreen] = useState(false);
-  const [galleryVideoPlaying, setGalleryVideoPlaying] = useState(false);
+  /** User playback intent — drives shouldPlay. Never clear this from buffering status. */
+  const [galleryVideoWantsPlay, setGalleryVideoWantsPlay] = useState(false);
   const [galleryVideoMuted, setGalleryVideoMuted] = useState(false);
   const [galleryVideoLoading, setGalleryVideoLoading] = useState(false);
   const [galleryVideoError, setGalleryVideoError] = useState(false);
@@ -291,6 +292,7 @@ export default function PremiumListingDetail() {
   const [galleryVideoDurationMs, setGalleryVideoDurationMs] = useState(0);
   const galleryVideoRef = useRef<Video>(null);
   const fullscreenVideoRef = useRef<Video>(null);
+  const galleryVideoWantsPlayRef = useRef(false);
   const galleryRef = useRef<ScrollView>(null);
   const thumbRailRef = useRef<ScrollView>(null);
   /** Measured pager width — do not assume winW (safe-area / layout lag broke scrollTo). */
@@ -328,20 +330,25 @@ export default function PremiumListingDetail() {
     if (next !== imageIndex) setImageIndex(next);
   }, [media.length, imageIndex]);
 
+  const setVideoPlaybackIntent = useCallback((wants: boolean) => {
+    galleryVideoWantsPlayRef.current = wants;
+    setGalleryVideoWantsPlay(wants);
+  }, []);
+
   // Pause product video when swiping to photos (photos stay available alongside video).
   useEffect(() => {
     const current = media[imageIndex];
     if (current?.type === "video") return;
-    setGalleryVideoPlaying(false);
+    setVideoPlaybackIntent(false);
     setGalleryVideoLoading(false);
     void galleryVideoRef.current?.pauseAsync().catch(() => {});
     void fullscreenVideoRef.current?.pauseAsync().catch(() => {});
-  }, [imageIndex, media]);
+  }, [imageIndex, media, setVideoPlaybackIntent]);
 
   // Stop playback when the screen blurs, the app backgrounds, or this page unmounts.
   useEffect(() => {
     const pauseAll = () => {
-      setGalleryVideoPlaying(false);
+      setVideoPlaybackIntent(false);
       setGalleryVideoLoading(false);
       void galleryVideoRef.current?.pauseAsync().catch(() => {});
       void fullscreenVideoRef.current?.pauseAsync().catch(() => {});
@@ -354,11 +361,21 @@ export default function PremiumListingDetail() {
       sub.remove();
       pauseAll();
     };
-  }, []);
+  }, [setVideoPlaybackIntent]);
+
+  // Only one native player at a time: pause the hidden surface when entering/leaving fullscreen.
+  useEffect(() => {
+    if (fullscreen) {
+      void galleryVideoRef.current?.pauseAsync().catch(() => {});
+      return;
+    }
+    void fullscreenVideoRef.current?.pauseAsync().catch(() => {});
+  }, [fullscreen]);
 
   const playGalleryVideoWithSound = useCallback(async () => {
     setGalleryVideoError(false);
     setGalleryVideoLoading(true);
+    setVideoPlaybackIntent(true);
     try {
       await Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
     } catch {
@@ -366,23 +383,33 @@ export default function PremiumListingDetail() {
     }
     const player = fullscreen ? fullscreenVideoRef.current : galleryVideoRef.current;
     if (!player) {
+      // Intent stays true so shouldPlay starts the surface once the Video mounts.
       setGalleryVideoLoading(false);
       return;
     }
     try {
       await player.setIsMutedAsync(galleryVideoMuted);
       await player.playAsync();
-      setGalleryVideoPlaying(true);
     } catch {
       setGalleryVideoError(true);
-      setGalleryVideoPlaying(false);
+      setVideoPlaybackIntent(false);
     } finally {
       setGalleryVideoLoading(false);
     }
-  }, [fullscreen, galleryVideoMuted]);
+  }, [fullscreen, galleryVideoMuted, setVideoPlaybackIntent]);
 
   const toggleGalleryVideoPlayback = useCallback(async () => {
     const player = fullscreen ? fullscreenVideoRef.current : galleryVideoRef.current;
+    if (galleryVideoWantsPlayRef.current) {
+      setVideoPlaybackIntent(false);
+      setGalleryVideoLoading(false);
+      try {
+        await player?.pauseAsync();
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
     if (!player) {
       await playGalleryVideoWithSound();
       return;
@@ -391,14 +418,14 @@ export default function PremiumListingDetail() {
       const st = await player.getStatusAsync();
       if (st.isLoaded && st.isPlaying) {
         await player.pauseAsync();
-        setGalleryVideoPlaying(false);
+        setVideoPlaybackIntent(false);
         return;
       }
     } catch {
       /* fall through to play */
     }
     await playGalleryVideoWithSound();
-  }, [fullscreen, playGalleryVideoWithSound]);
+  }, [fullscreen, playGalleryVideoWithSound, setVideoPlaybackIntent]);
 
   const toggleGalleryVideoMute = useCallback(async () => {
     const next = !galleryVideoMuted;
@@ -430,16 +457,17 @@ export default function PremiumListingDetail() {
     if (!st.isLoaded) {
       if (st.error) {
         setGalleryVideoError(true);
-        setGalleryVideoPlaying(false);
+        setVideoPlaybackIntent(false);
         setGalleryVideoLoading(false);
       }
       return;
     }
-    setGalleryVideoPlaying(!!st.isPlaying);
-    setGalleryVideoLoading(!!st.isBuffering && !st.isPlaying);
+    // Buffering flips isPlaying→false; do not map that onto playback intent / shouldPlay.
+    const wants = galleryVideoWantsPlayRef.current;
+    setGalleryVideoLoading(wants && !!st.isBuffering && !st.isPlaying);
     if (typeof st.positionMillis === "number") setGalleryVideoPositionMs(st.positionMillis);
     if (typeof st.durationMillis === "number") setGalleryVideoDurationMs(st.durationMillis);
-  }, []);
+  }, [setVideoPlaybackIntent]);
 
   // Prefetch neighbors so next/prev in lightbox rarely flashes black.
   useEffect(() => {
@@ -1177,7 +1205,7 @@ export default function PremiumListingDetail() {
                       />
                     ) : (
                       <View style={styles.mediaMainImage}>
-                        {item.poster && !galleryVideoPlaying ? (
+                        {item.poster && !galleryVideoWantsPlay ? (
                           <Image
                             recyclingKey={item.poster}
                             source={{ uri: item.poster }}
@@ -1187,16 +1215,16 @@ export default function PremiumListingDetail() {
                         ) : (
                           <View style={[StyleSheet.absoluteFillObject, { backgroundColor: "#0F172A" }]} />
                         )}
-                        {idx === imageIndex ? (
+                        {idx === imageIndex && !fullscreen ? (
                           <Video
                             ref={galleryVideoRef}
                             source={{ uri: item.uri }}
                             style={StyleSheet.absoluteFillObject}
                             posterSource={item.poster ? { uri: item.poster } : undefined}
-                            usePoster={Boolean(item.poster) && !galleryVideoPlaying}
+                            usePoster={Boolean(item.poster) && !galleryVideoWantsPlay}
                             useNativeControls={false}
                             resizeMode={ResizeMode.CONTAIN}
-                            shouldPlay={galleryVideoPlaying}
+                            shouldPlay={galleryVideoWantsPlay}
                             isMuted={galleryVideoMuted}
                             isLooping
                             onLoadStart={() => {
@@ -1206,7 +1234,7 @@ export default function PremiumListingDetail() {
                             onReadyForDisplay={() => setGalleryVideoLoading(false)}
                             onError={() => {
                               setGalleryVideoError(true);
-                              setGalleryVideoPlaying(false);
+                              setVideoPlaybackIntent(false);
                               setGalleryVideoLoading(false);
                             }}
                             onPlaybackStatusUpdate={onGalleryVideoStatus}
@@ -1231,7 +1259,7 @@ export default function PremiumListingDetail() {
                             <Feather name="refresh-cw" size={20} color="#FFFFFF" />
                             <Text style={styles.videoRetryText}>Retry</Text>
                           </Pressable>
-                        ) : !galleryVideoPlaying ? (
+                        ) : !galleryVideoWantsPlay ? (
                           <View style={styles.videoPlayOverlay} pointerEvents="none">
                             <Feather name="play" size={20} color="#FFFFFF" />
                           </View>
@@ -2095,7 +2123,7 @@ export default function PremiumListingDetail() {
                 accessibilityLabel="Play product video with sound"
                 testID="listing-fullscreen-video"
               >
-                {current.poster && !galleryVideoPlaying ? (
+                {current.poster && !galleryVideoWantsPlay ? (
                   <Image
                     key={`fs-poster-${current.poster}`}
                     recyclingKey={`fs-poster-${current.poster}`}
@@ -2110,20 +2138,20 @@ export default function PremiumListingDetail() {
                   source={{ uri: current.uri }}
                   style={StyleSheet.absoluteFillObject}
                   posterSource={current.poster ? { uri: current.poster } : undefined}
-                  usePoster={Boolean(current.poster) && !galleryVideoPlaying}
+                  usePoster={Boolean(current.poster) && !galleryVideoWantsPlay}
                   useNativeControls={false}
-                  shouldPlay={galleryVideoPlaying}
+                  shouldPlay={galleryVideoWantsPlay}
                   isMuted={galleryVideoMuted}
                   isLooping
                   resizeMode={ResizeMode.CONTAIN}
                   onLoadStart={() => {
-                    setGalleryVideoLoading(true);
+                    if (galleryVideoWantsPlayRef.current) setGalleryVideoLoading(true);
                     setGalleryVideoError(false);
                   }}
                   onReadyForDisplay={() => setGalleryVideoLoading(false)}
                   onError={() => {
                     setGalleryVideoError(true);
-                    setGalleryVideoPlaying(false);
+                    setVideoPlaybackIntent(false);
                     setGalleryVideoLoading(false);
                   }}
                   onPlaybackStatusUpdate={onGalleryVideoStatus}
@@ -2136,7 +2164,7 @@ export default function PremiumListingDetail() {
                   <View pointerEvents="none" style={styles.fullscreenVideoHint}>
                     <Feather name="refresh-cw" size={28} color="#FFFFFF" />
                   </View>
-                ) : !galleryVideoPlaying ? (
+                ) : !galleryVideoWantsPlay ? (
                   <View pointerEvents="none" style={styles.fullscreenVideoHint}>
                     <Feather name="play" size={28} color="#FFFFFF" />
                   </View>

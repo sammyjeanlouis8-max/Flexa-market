@@ -81,4 +81,15 @@ describe("listing detail product video playback", () => {
     assert.match(pdp, /AppState\.addEventListener/);
     assert.match(pdp, /pauseAsync/);
   });
+
+  it("keeps shouldPlay on user intent so buffering cannot freeze playback", () => {
+    const pdp = read("components/listing/PremiumListingDetail.tsx");
+    assert.match(pdp, /galleryVideoWantsPlay/);
+    assert.match(pdp, /shouldPlay=\{galleryVideoWantsPlay\}/);
+    assert.match(pdp, /Buffering flips isPlaying/);
+    assert.doesNotMatch(pdp, /setGalleryVideoPlaying\(\!\!st\.isPlaying\)/);
+    assert.doesNotMatch(pdp, /setGalleryVideoWantsPlay\(\!\!st\.isPlaying\)/);
+    // Single active surface: gallery Video unmounts while fullscreen is open.
+    assert.match(pdp, /idx === imageIndex && !fullscreen/);
+  });
 });

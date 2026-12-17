@@ -37,6 +37,8 @@ type Draft = {
   streetAddress: string;
   showPublicAddress: boolean;
   homeServiceAvailable: boolean;
+  /** at_business | at_customer | both */
+  deliveryMode: string;
   categorySlugs: string[];
   termsAccepted: boolean;
   serviceName: string;
@@ -64,6 +66,7 @@ const emptyDraft = (country = ""): Draft => ({
   streetAddress: "",
   showPublicAddress: true,
   homeServiceAvailable: false,
+  deliveryMode: "at_business",
   categorySlugs: ["beauty-studio"],
   termsAccepted: false,
   serviceName: "",
@@ -103,6 +106,18 @@ function OnboardingBody() {
           merged.professionalName = parsed.staffName;
         }
         if (!merged.country) merged.country = user?.country || "";
+        if (!merged.deliveryMode) {
+          merged.deliveryMode = merged.homeServiceAvailable ? "both" : "at_business";
+        }
+        // Map legacy mobile business types onto public types + delivery mode
+        if (merged.businessType === "mobile_beauty" || merged.businessType === "mobile_barber") {
+          merged.deliveryMode = merged.deliveryMode === "at_business" ? "both" : merged.deliveryMode;
+          merged.homeServiceAvailable = true;
+          merged.businessType = merged.businessType === "mobile_barber" ? "barbershop" : "beauty_studio";
+        }
+        if (merged.businessType === "independent_barber") merged.businessType = "independent_beauty";
+        merged.categorySlugs = (merged.categorySlugs || []).filter((s) => s !== "mobile-beauty");
+        if (!merged.categorySlugs.length) merged.categorySlugs = ["beauty-studio"];
         return merged;
       }
     } catch {
@@ -136,13 +151,14 @@ function OnboardingBody() {
 
   function useCurrentLocation() {
     if (!navigator.geolocation) {
-      setError(t("beauty.geoUnavailable", { defaultValue: "Location is not available on this device." }));
+      setError(t("beauty.geoUnavailable", { defaultValue: "Location is not available on this device. Enter your address manually." }));
       return;
     }
     setGeoBusy(true);
     setError(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        // Coordinates are stored internally only — never shown as editable fields.
         patch({
           latitude: pos.coords.latitude.toFixed(6),
           longitude: pos.coords.longitude.toFixed(6),
@@ -153,7 +169,7 @@ function OnboardingBody() {
         setGeoBusy(false);
         setError(
           t("beauty.geoDenied", {
-            defaultValue: "Could not detect location. Enter latitude and longitude manually.",
+            defaultValue: "Could not detect location. Enter your address manually.",
           }),
         );
       },
@@ -182,10 +198,13 @@ function OnboardingBody() {
       }
       const latitude = parseOptionalCoord(draft.latitude, "latitude");
       const longitude = parseOptionalCoord(draft.longitude, "longitude");
-      const offersMobile =
-        draft.homeServiceAvailable
-        || draft.categorySlugs.includes("mobile-beauty")
-        || draft.businessType.startsWith("mobile_");
+      const deliveryMode =
+        draft.deliveryMode === "at_customer" || draft.deliveryMode === "both"
+          ? draft.deliveryMode
+          : draft.homeServiceAvailable
+            ? "both"
+            : "at_business";
+      const offersMobile = deliveryMode === "at_customer" || deliveryMode === "both";
       const payload = {
         name: draft.name.trim(),
         businessType: draft.businessType,
@@ -199,8 +218,8 @@ function OnboardingBody() {
         streetAddress: draft.streetAddress,
         showPublicAddress: draft.showPublicAddress,
         homeServiceAvailable: offersMobile,
-        serviceLocationMode: offersMobile ? "both" : "at_business",
-        categorySlugs: draft.categorySlugs,
+        serviceLocationMode: deliveryMode,
+        categorySlugs: draft.categorySlugs.filter((s) => s !== "mobile-beauty"),
         onboardingStep: draft.step,
         termsAccepted: draft.termsAccepted,
         logoUrl: draft.logoUrl || null,
@@ -384,12 +403,9 @@ function OnboardingBody() {
               onChange={(e) => patch({ businessType: e.target.value })}
               className="w-full rounded-xl border border-[hsl(350,20%,88%)] px-3 py-2.5"
             >
-              <option value="beauty_studio">{t("beauty.catBeautyStudio")}</option>
-              <option value="barbershop">{t("beauty.catBarbershop")}</option>
-              <option value="independent_beauty">{t("beauty.catIndependent")}</option>
-              <option value="independent_barber">{t("beauty.catIndependentBarber", { defaultValue: "Independent Barber" })}</option>
-              <option value="mobile_beauty">{t("beauty.catMobileBeauty", { defaultValue: "Mobile Beauty" })}</option>
-              <option value="mobile_barber">{t("beauty.catMobileBarber", { defaultValue: "Mobile Barber" })}</option>
+              <option value="beauty_studio">{t("beauty.typeSalon", { defaultValue: "Beauty salon" })}</option>
+              <option value="barbershop">{t("beauty.typeBarbershop", { defaultValue: "Barbershop" })}</option>
+              <option value="independent_beauty">{t("beauty.typeIndependent", { defaultValue: "Independent professional" })}</option>
             </select>
           </label>
           <div className="space-y-2">
@@ -397,7 +413,7 @@ function OnboardingBody() {
               {t("beauty.categoriesSelect", { defaultValue: "Categories (select all that apply)" })}
             </p>
             <div className="flex flex-wrap gap-2">
-              {BEAUTY_PRIMARY_CATEGORIES.map((cat) => {
+              {BEAUTY_PRIMARY_CATEGORIES.filter((cat) => !cat.mobileDelivery).map((cat) => {
                 const active = draft.categorySlugs.includes(cat.slug);
                 return (
                   <button
@@ -409,10 +425,6 @@ function OnboardingBody() {
                         : [...draft.categorySlugs, cat.slug];
                       patch({
                         categorySlugs: next.length ? next.slice(0, 12) : draft.categorySlugs,
-                        homeServiceAvailable:
-                          cat.slug === "mobile-beauty" && !active
-                            ? true
-                            : draft.homeServiceAvailable,
                       });
                     }}
                     className={cn(
@@ -428,6 +440,24 @@ function OnboardingBody() {
               })}
             </div>
           </div>
+          <label className="block space-y-1 text-sm">
+            <span className="font-semibold">{t("beauty.deliveryMode", { defaultValue: "Service delivery" })}</span>
+            <select
+              value={draft.deliveryMode}
+              onChange={(e) => {
+                const deliveryMode = e.target.value;
+                patch({
+                  deliveryMode,
+                  homeServiceAvailable: deliveryMode === "at_customer" || deliveryMode === "both",
+                });
+              }}
+              className="w-full rounded-xl border border-[hsl(350,20%,88%)] px-3 py-2.5"
+            >
+              <option value="at_business">{t("beauty.deliveryAtBusiness", { defaultValue: "At the establishment" })}</option>
+              <option value="at_customer">{t("beauty.deliveryAtCustomer", { defaultValue: "At the customer’s location" })}</option>
+              <option value="both">{t("beauty.deliveryBoth", { defaultValue: "Both" })}</option>
+            </select>
+          </label>
           <Field label={t("beauty.description")} value={draft.description} onChange={(v) => patch({ description: v })} multiline />
           <Field label={t("beauty.phone")} value={draft.phone} onChange={(v) => patch({ phone: v })} />
           <Field label={t("beauty.whatsapp")} value={draft.whatsapp} onChange={(v) => patch({ whatsapp: v })} />
@@ -477,33 +507,27 @@ function OnboardingBody() {
           <Field label={t("beauty.city")} value={draft.city} onChange={(v) => patch({ city: v })} required />
           <Field label={t("beauty.region")} value={draft.region} onChange={(v) => patch({ region: v })} />
           <Field label={t("beauty.streetAddress")} value={draft.streetAddress} onChange={(v) => patch({ streetAddress: v })} />
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={useCurrentLocation}
-              disabled={geoBusy}
-              className="rounded-xl border border-[hsl(350,20%,88%)] bg-white px-3 py-2 text-xs font-bold"
-            >
-              {geoBusy
-                ? t("common.loading", { defaultValue: "Loading…" })
-                : t("beauty.useCurrentLocation", { defaultValue: "Use current location" })}
-            </button>
-            <span className="text-xs text-muted-foreground">
-              {t("beauty.orEnterCoords", { defaultValue: "or enter latitude / longitude" })}
-            </span>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field
-              label={t("beauty.latitude", { defaultValue: "Latitude" })}
-              value={draft.latitude}
-              onChange={(v) => patch({ latitude: v })}
-            />
-            <Field
-              label={t("beauty.longitude", { defaultValue: "Longitude" })}
-              value={draft.longitude}
-              onChange={(v) => patch({ longitude: v })}
-            />
-          </div>
+          <button
+            type="button"
+            onClick={useCurrentLocation}
+            disabled={geoBusy}
+            className="rounded-xl border border-[hsl(350,20%,88%)] bg-white px-3 py-2 text-xs font-bold"
+          >
+            {geoBusy
+              ? t("common.loading", { defaultValue: "Loading…" })
+              : t("beauty.useCurrentLocation", { defaultValue: "Use current location" })}
+          </button>
+          {(draft.latitude && draft.longitude) ? (
+            <p className="text-xs font-semibold text-[hsl(350,45%,35%)]">
+              {t("beauty.addressConfirmed", { defaultValue: "Address saved" })}
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              {t("beauty.locationHint", {
+                defaultValue: "We use your address to place your business on the map. Coordinates stay private.",
+              })}
+            </p>
+          )}
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
@@ -511,14 +535,6 @@ function OnboardingBody() {
               onChange={(e) => patch({ showPublicAddress: e.target.checked })}
             />
             {t("beauty.showPublicAddress")}
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={draft.homeServiceAvailable}
-              onChange={(e) => patch({ homeServiceAvailable: e.target.checked })}
-            />
-            {t("beauty.homeServiceAvailable")}
           </label>
         </div>
       )}
@@ -552,13 +568,8 @@ function OnboardingBody() {
 
       {draft.step === 6 && (
         <div className="space-y-3 rounded-2xl border border-[hsl(350,20%,88%)] bg-white p-4 text-sm">
-          <p><strong>{draft.name}</strong> · {draft.businessType}</p>
+          <p><strong>{draft.name}</strong> · {draft.businessType} · {draft.deliveryMode}</p>
           <p className="text-muted-foreground">{[draft.city, draft.country].filter(Boolean).join(", ")}</p>
-          {(draft.latitude || draft.longitude) && (
-            <p className="text-xs text-muted-foreground">
-              GPS: {draft.latitude || "—"}, {draft.longitude || "—"}
-            </p>
-          )}
           <p className="text-muted-foreground">{draft.description}</p>
           {(draft.logoUrl || draft.coverUrl || draft.galleryUrls.length > 0) && (
             <p className="text-xs text-muted-foreground">

@@ -20,11 +20,24 @@ describe("Séduire Beauty web onboarding media + GPS parity", () => {
     assert.match(onboarding, /galleryUrls/);
   });
 
-  it("captures GPS via useCurrentLocation and manual lat/lng", () => {
+  it("captures GPS via useCurrentLocation only (no manual lat/lng fields)", () => {
     assert.match(onboarding, /useCurrentLocation/);
-    assert.match(onboarding, /latitude/);
-    assert.match(onboarding, /longitude/);
     assert.match(onboarding, /navigator\.geolocation/);
+    assert.match(onboarding, /latitude:/);
+    assert.match(onboarding, /longitude:/);
+    assert.doesNotMatch(onboarding, /orEnterCoords/);
+    assert.doesNotMatch(onboarding, /label=\{t\("beauty\.latitude"/);
+    assert.doesNotMatch(onboarding, /label=\{t\("beauty\.longitude"/);
+    assert.doesNotMatch(onboarding, /GPS: \{draft\.latitude/);
+  });
+
+  it("separates business type from delivery mode (no mobile_* types in UI)", () => {
+    assert.match(onboarding, /deliveryMode/);
+    assert.match(onboarding, /at_business/);
+    assert.match(onboarding, /at_customer/);
+    assert.doesNotMatch(onboarding, /option value="mobile_beauty"/);
+    assert.doesNotMatch(onboarding, /option value="mobile_barber"/);
+    assert.doesNotMatch(onboarding, /option value="independent_barber"/);
   });
 
   it("keeps 6-step localStorage draft without Haiti country default", () => {

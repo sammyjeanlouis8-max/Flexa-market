@@ -21,6 +21,7 @@ export function BeautyShell({
   subtitle,
   scroll = true,
   compactHeader = false,
+  hideTabs = false,
 }: {
   children: ReactNode;
   title?: string;
@@ -28,6 +29,8 @@ export function BeautyShell({
   scroll?: boolean;
   /** Hub homepage uses a tighter brand row (matches reference). */
   compactHeader?: boolean;
+  /** Hide bottom tab bar (e.g. multi-step onboarding wizard). */
+  hideTabs?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -39,16 +42,17 @@ export function BeautyShell({
   };
   const atHome = pathname === "/beauty" || pathname === "/beauty/";
   const bottomPad = Math.max(insets.bottom, 8);
+  const bodyBottomPad = hideTabs ? bottomPad + 12 : bottomPad + 72;
 
   const renderedBody = scroll ? (
     <ScrollView
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={[styles.body, { paddingBottom: bottomPad + 72 }]}
+      contentContainerStyle={[styles.body, { paddingBottom: bodyBottomPad }]}
     >
       {children}
     </ScrollView>
   ) : (
-    <View style={[styles.body, { flex: 1, paddingBottom: bottomPad + 64 }]}>{children}</View>
+    <View style={[styles.body, { flex: 1, paddingBottom: hideTabs ? bottomPad + 8 : bottomPad + 64 }]}>{children}</View>
   );
 
   return (
@@ -90,40 +94,42 @@ export function BeautyShell({
 
       {renderedBody}
 
-      <View style={[styles.bottomNav, { paddingBottom: bottomPad }]}>
-        {TABS.map((tab) => {
-          const active =
-            tab.href === "/beauty"
-              ? pathname === "/beauty" || pathname === "/beauty/"
-              : tab.href === "/beauty/center"
-                ? pathname === "/beauty/center"
-                  || pathname.startsWith("/beauty/center/")
-                  || pathname.startsWith("/beauty/center-")
-                  || pathname.startsWith("/beauty/onboarding")
-                : tab.href === "/messages"
-                  ? pathname.startsWith("/messages") || pathname.startsWith("/chat")
-                  : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
-          return (
-            <Pressable
-              key={tab.key}
-              onPress={() => router.push(tab.href as any)}
-              style={styles.bottomTab}
-              accessibilityRole="button"
-              hitSlop={6}
-              testID={`beauty-nav-${tab.key}`}
-            >
-              <Feather
-                name={tab.icon}
-                size={22}
-                color={active ? T.primary : T.text}
-              />
-              <Text style={[styles.bottomLabel, active && styles.bottomLabelActive]} numberOfLines={1}>
-                {tx(tab.labelKey, tab.fallback)}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      {!hideTabs ? (
+        <View style={[styles.bottomNav, { paddingBottom: bottomPad }]}>
+          {TABS.map((tab) => {
+            const active =
+              tab.href === "/beauty"
+                ? pathname === "/beauty" || pathname === "/beauty/"
+                : tab.href === "/beauty/center"
+                  ? pathname === "/beauty/center"
+                    || pathname.startsWith("/beauty/center/")
+                    || pathname.startsWith("/beauty/center-")
+                    || pathname.startsWith("/beauty/onboarding")
+                  : tab.href === "/messages"
+                    ? pathname.startsWith("/messages") || pathname.startsWith("/chat")
+                    : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+            return (
+              <Pressable
+                key={tab.key}
+                onPress={() => router.push(tab.href as any)}
+                style={styles.bottomTab}
+                accessibilityRole="button"
+                hitSlop={6}
+                testID={`beauty-nav-${tab.key}`}
+              >
+                <Feather
+                  name={tab.icon}
+                  size={22}
+                  color={active ? T.primary : T.text}
+                />
+                <Text style={[styles.bottomLabel, active && styles.bottomLabelActive]} numberOfLines={1}>
+                  {tx(tab.labelKey, tab.fallback)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
     </View>
   );
 }

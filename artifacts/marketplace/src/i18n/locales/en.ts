@@ -6440,6 +6440,7 @@ moduleReview: {
     save: "Save",
     close: "Close",
     back: "Back",
+    edit: "Edit",
     done: "Done",
   },
   referral: {

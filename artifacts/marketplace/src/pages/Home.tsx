@@ -1304,13 +1304,13 @@ export default function Home() {
                   key={cat.id}
                   onClick={() => handleCategoryClick(cat.slug)}
                   className={cn(
-                    "flex flex-col items-center gap-1 rounded-lg bg-muted/50 border border-border/80 p-1.5 active:scale-[0.98] transition",
+                    "flex flex-col items-center gap-1 rounded-lg bg-muted/50 border border-border/80 px-1 py-1.5 min-w-0 overflow-hidden active:scale-[0.98] transition",
                     activeCategory === cat.slug && "border-[#F97316] bg-orange-50 dark:bg-orange-950/20",
                   )}
                   data-testid={`link-shop-category-${cat.slug}`}
                 >
                   <span className="text-xl leading-none">{cat.icon}</span>
-                  <span className="text-[9px] font-semibold text-foreground text-center line-clamp-2 leading-tight">
+                  <span className="w-full text-[9px] font-semibold text-foreground text-center line-clamp-2 leading-tight [overflow-wrap:anywhere]">
                     {t(`categories.${cat.slug}`, { defaultValue: cat.name })}
                   </span>
                 </button>

@@ -6385,6 +6385,7 @@ moduleReview: {
     save: "Enregistrer",
     close: "Fermer",
     back: "Retour",
+    edit: "Modifier",
     done: "Terminé",
   },
   referral: {

@@ -126,13 +126,30 @@ export type PushPayload = {
 export async function sendPushToUser(userId: number, payload: PushPayload): Promise<void> {
   try {
     await loadOrCreateVapid();
+    // Revalidate ownership immediately before dispatch (logout / account switch).
     const subs = await db.select().from(pushSubscriptionsTable).where(eq(pushSubscriptionsTable.userId, userId));
     if (subs.length === 0) return;
 
-    const body = JSON.stringify(payload);
+    const body = JSON.stringify({
+      ...payload,
+      intendedUserId: userId,
+    });
 
     await Promise.all(subs.map(async (sub) => {
       try {
+        // Confirm this endpoint is still owned by userId before each send.
+        const [owned] = await db
+          .select({ userId: pushSubscriptionsTable.userId })
+          .from(pushSubscriptionsTable)
+          .where(
+            and(
+              eq(pushSubscriptionsTable.endpoint, sub.endpoint),
+              eq(pushSubscriptionsTable.userId, userId),
+            ),
+          )
+          .limit(1);
+        if (!owned) return;
+
         await webpush.sendNotification(
           { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
           body,

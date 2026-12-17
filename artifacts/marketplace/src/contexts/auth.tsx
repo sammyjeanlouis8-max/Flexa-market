@@ -117,6 +117,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const nextGeneration = sessionGenerationRef.current + 1;
     sessionGenerationRef.current = nextGeneration;
     tokenRef.current = t;
+    // Account switch without an explicit logout(): drop previous push bindings
+    // while the prior JWT is still known. logout() also handles this path.
+    if (previousToken && t && previousToken !== t) {
+      void (async () => {
+        try {
+          const { disablePush } = await import("@/lib/push");
+          await disablePush(previousToken).catch(() => {});
+        } catch {
+          /* ignore */
+        }
+        try {
+          const { unregisterMarketplacePush } = await import("@/hooks/useExpoPushToken");
+          await unregisterMarketplacePush(previousToken).catch(() => {});
+        } catch {
+          /* ignore */
+        }
+      })();
+    }
     // Commit the live session before touching browser persistence. Safari and
     // embedded WebViews can throw on localStorage/cookie writes; that must not
     // turn a successful login into an immediately logged-out UI.
@@ -166,7 +184,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setShowLanguageModal(false);
   };
 
-  const logout = () => setToken(null);
+  const logout = () => {
+    // Capture JWT before clearing so server ownership DELETE can succeed.
+    const previous = tokenRef.current;
+    // Kick off cleanup with the still-valid JWT, then clear session.
+    // Network failures must never block logout UI (offline-safe).
+    void (async () => {
+      try {
+        const { disablePush } = await import("@/lib/push");
+        await disablePush(previous).catch(() => {});
+      } catch {
+        /* ignore */
+      }
+      try {
+        const { unregisterMarketplacePush } = await import("@/hooks/useExpoPushToken");
+        await unregisterMarketplacePush(previous).catch(() => {});
+      } catch {
+        /* ignore */
+      }
+    })();
+    setToken(null);
+  };
 
   const redirectToLogin = () => {
     if (redirectingRef.current) return;

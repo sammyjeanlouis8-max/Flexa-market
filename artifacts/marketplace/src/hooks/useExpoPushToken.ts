@@ -1,30 +1,58 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useAuth } from "@/contexts/auth";
 
 // Use relative path so it works on any domain (dev + prod).
 const API_BASE = "";
+const DEVICE_ID_KEY = "flexa_push_device_id_v1";
+const LAST_EXPO_TOKEN_KEY = "flexa_push_last_expo_token_v1";
+const LAST_APNS_TOKEN_KEY = "flexa_push_last_apns_token_v1";
 
-function getAuthHeader(): Record<string, string> {
+function getAuthHeader(explicitToken?: string | null): Record<string, string> {
   try {
-    const t = localStorage.getItem("flexamarket_token");
+    const t = explicitToken ?? localStorage.getItem("flexamarket_token");
     return t ? { Authorization: `Bearer ${t}` } : {};
   } catch {
     return {};
   }
 }
 
-async function registerToken(token: string, platform: string) {
+function newDeviceId(): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  return `fm-web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+function getOrCreateWebDeviceId(): string {
   try {
+    const existing = localStorage.getItem(DEVICE_ID_KEY);
+    if (existing && existing.length >= 8) return existing;
+    const id = newDeviceId();
+    localStorage.setItem(DEVICE_ID_KEY, id);
+    return id;
+  } catch {
+    return newDeviceId();
+  }
+}
+
+async function registerToken(token: string, platform: string, jwt?: string | null) {
+  try {
+    const deviceId = getOrCreateWebDeviceId();
     const res = await fetch(`${API_BASE}/api/push/expo-token`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...getAuthHeader(),
+        ...getAuthHeader(jwt),
       },
-      body: JSON.stringify({ token, platform, deviceId: null }),
+      body: JSON.stringify({ token, platform, deviceId }),
     });
     if (!res.ok) {
       console.warn("[expo-push] token registration failed:", res.status);
+      return;
+    }
+    try {
+      localStorage.setItem(LAST_EXPO_TOKEN_KEY, token);
+    } catch {
+      /* ignore */
     }
   } catch (err) {
     console.warn("[expo-push] network error:", err);
@@ -32,20 +60,26 @@ async function registerToken(token: string, platform: string) {
 }
 
 /** Register a raw APNs device token sent by the native Swift iOS app. */
-async function registerApnsToken(token: string) {
+async function registerApnsToken(token: string, jwt?: string | null) {
   try {
+    const deviceId = getOrCreateWebDeviceId();
     const res = await fetch(`${API_BASE}/api/push/apns-token`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...getAuthHeader(),
+        ...getAuthHeader(jwt),
       },
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({ token, deviceId }),
     });
     if (!res.ok) {
       console.warn("[apns] token registration failed:", res.status);
       beacon("apns-register-failed", String(res.status));
     } else {
+      try {
+        localStorage.setItem(LAST_APNS_TOKEN_KEY, token.toLowerCase());
+      } catch {
+        /* ignore */
+      }
       beacon("apns-register-ok");
     }
   } catch (err) {
@@ -54,86 +88,147 @@ async function registerApnsToken(token: string) {
 }
 
 /**
+ * Unregister Expo + APNs tokens for this install (logout / account switch).
+ * Ownership is enforced server-side. Safe to call with a still-valid JWT.
+ */
+export async function unregisterMarketplacePush(
+  jwt: string | null | undefined,
+): Promise<void> {
+  if (!jwt) return;
+  let deviceId: string | null = null;
+  let expoToken: string | null = null;
+  let apnsToken: string | null = null;
+  try {
+    deviceId = localStorage.getItem(DEVICE_ID_KEY);
+    expoToken = localStorage.getItem(LAST_EXPO_TOKEN_KEY);
+    apnsToken = localStorage.getItem(LAST_APNS_TOKEN_KEY);
+  } catch {
+    /* ignore */
+  }
+
+  const body: Record<string, string> = {};
+  if (expoToken) body.token = expoToken;
+  else if (apnsToken) body.token = `apns:${apnsToken}`;
+  if (deviceId && deviceId.length >= 8) body.deviceId = deviceId;
+  if (!body.token && !body.deviceId) return;
+
+  try {
+    await fetch(`${API_BASE}/api/push/expo-token`, {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+        ...getAuthHeader(jwt),
+      },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    /* offline logout — next login upsert transfers via deviceId */
+  }
+
+  try {
+    localStorage.removeItem(LAST_EXPO_TOKEN_KEY);
+    localStorage.removeItem(LAST_APNS_TOKEN_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
  * Listens for an Expo push token sent by the native WebView wrapper.
  *
- * The native app can deliver the token in two ways:
- *
- *   1. Before the page loads — set `window.__expoPushToken = "<token>"` via
- *      `injectedJavaScriptBeforeContentLoaded` in the WebView props.
- *
- *   2. After the page loads — call
- *      `webViewRef.current.injectJavaScript(
- *        'window.__onExpoPushToken && window.__onExpoPushToken("' + token + '", "ios")' + ';')` 
- *      OR post a message: `window.ReactNativeWebView.postMessage(JSON.stringify({type:"EXPO_PUSH_TOKEN",token:"..."}))`.
- *
- * Registration is deferred until the user is authenticated.
+ * Registration is deferred until the user is authenticated and always
+ * includes a stable install deviceId so account switches transfer ownership.
  */
 function beacon(stage: string, detail?: string) {
-    try {
-      fetch(`${API_BASE}/api/push/apns-debug`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stage, detail }),
-      });
-    } catch { /* ignore */ }
-    }
+  try {
+    fetch(`${API_BASE}/api/push/apns-debug`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stage, detail }),
+    });
+  } catch {
+    /* ignore */
+  }
+}
 
-    export function useExpoPushToken() {
-  const { user } = useAuth();
+export function useExpoPushToken() {
+  const { user, token } = useAuth();
+  const lastUserId = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || !token) {
+      lastUserId.current = null;
+      return;
+    }
 
-    const handleToken = (token: string, platform?: string) => {
-      if (typeof token !== "string" || !token.startsWith("Expo")) return;
-      registerToken(token, platform ?? "ios");
+    // Account switch on the same browser/WebView install: drop previous
+    // bindings before registering for the new user.
+    if (lastUserId.current != null && lastUserId.current !== user.id) {
+      // Previous JWT is already gone from localStorage; deviceId upsert on
+      // register below retires the prior owner's rows for this install.
+    }
+    lastUserId.current = user.id;
+
+    const handleToken = (pushToken: string, platform?: string) => {
+      if (typeof pushToken !== "string" || !pushToken.startsWith("Expo")) return;
+      void registerToken(pushToken, platform ?? "ios", token);
     };
 
     // APNs token handler — raw hex token from native Swift app
-    const handleApnsToken = (token: string) => {
-      if (typeof token !== "string" || !/^[0-9a-f]{32,}$/i.test(token)) { beacon("apns-token-invalid", String(token).slice(0, 20)); return; }
+    const handleApnsToken = (apns: string) => {
+      if (typeof apns !== "string" || !/^[0-9a-f]{32,}$/i.test(apns)) {
+        beacon("apns-token-invalid", String(apns).slice(0, 20));
+        return;
+      }
       beacon("apns-token-received");
-      registerApnsToken(token);
+      void registerApnsToken(apns, token);
     };
 
     const w = window as any;
 
     // ── Expo push token (React Native / Expo managed) ──────────────────────
-    // Pattern 1: token was injected before React mounted
     if (typeof w.__expoPushToken === "string") {
       handleToken(w.__expoPushToken, w.__expoPushPlatform);
     }
-    // Pattern 2: native calls window.__onExpoPushToken(token, platform) after load
     w.__onExpoPushToken = handleToken;
 
     // ── APNs token (native Swift app) ──────────────────────────────────────
-    // Pattern 1: already present before React mounted
     if (typeof w.__apnsToken === "string") {
       handleApnsToken(w.__apnsToken);
     }
-    // Pattern 2: Swift app calls window.__onApnsToken(token) after load
     w.__onApnsToken = handleApnsToken;
 
-    // ── iOS native push permission request ─────────────────────────────────
-    // When running inside the WKWebView wrapper, the website triggers the
-    // native push permission dialog by messaging Swift.  Swift calls
-    // UNUserNotificationCenter.requestAuthorization() + registerForRemoteNotifications()
-    // and then delivers the APNs token back via window.__onApnsToken above.
-    // Native build 83+ handles this message safely (no UNUserNotificationCenter).
-    // Delay a few seconds after load to keep app startup untouched.
+    // Re-bind stored tokens after account switch / remount.
+    try {
+      const storedExpo = localStorage.getItem(LAST_EXPO_TOKEN_KEY);
+      if (storedExpo?.startsWith("Expo")) {
+        void registerToken(storedExpo, "ios", token);
+      }
+      const storedApns = localStorage.getItem(LAST_APNS_TOKEN_KEY);
+      if (storedApns && /^[0-9a-f]{32,}$/i.test(storedApns)) {
+        void registerApnsToken(storedApns, token);
+      }
+    } catch {
+      /* ignore */
+    }
+
     if (w.__iosWebView && w.__iosPushBridgeSafe && w.webkit?.messageHandlers?.requestPushPermission) {
       setTimeout(() => {
         try {
           beacon("bridge-posted");
           w.webkit.messageHandlers.requestPushPermission.postMessage({});
-        } catch { /* ignore */ }
+        } catch {
+          /* ignore */
+        }
       }, 3000);
     } else if (w.__iosWebView) {
-      // Old native build (< 83): posting the message crashes the app — skip.
-      beacon(w.webkit?.messageHandlers?.requestPushPermission ? "bridge-skipped-old-build" : "bridge-missing-handler");
+      beacon(
+        w.webkit?.messageHandlers?.requestPushPermission
+          ? "bridge-skipped-old-build"
+          : "bridge-missing-handler",
+      );
     }
 
-    // Pattern 3: native posts a JSON message via ReactNativeWebView.postMessage
     const onMessage = (event: MessageEvent) => {
       try {
         const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
@@ -143,7 +238,9 @@ function beacon(stage: string, detail?: string) {
         if (data?.type === "APNS_TOKEN" && typeof data.token === "string") {
           handleApnsToken(data.token);
         }
-      } catch { /* not our message */ }
+      } catch {
+        /* not our message */
+      }
     };
     window.addEventListener("message", onMessage);
 
@@ -152,7 +249,5 @@ function beacon(stage: string, detail?: string) {
       w.__onApnsToken = undefined;
       window.removeEventListener("message", onMessage);
     };
-  }, [user]);
+  }, [user, token]);
 }
-
-// redeploy trigger

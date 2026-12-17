@@ -1,7 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { isOwnerSuperAdminEmail } from "@/lib/ownerEmails";
 import { identifyRevenueCatUser, logoutRevenueCat } from "@/lib/revenueCat";
+import {
+  clearLocalPushState,
+  setActivePushUser,
+  unregisterExpoPushToken,
+} from "@/lib/pushPrep";
 
 import { getBaseUrl as resolveApiBaseUrl } from "@/lib/apiBase";
 
@@ -91,10 +96,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const tokenRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    tokenRef.current = token;
+  }, [token]);
 
   const applyUser = useCallback((next: User | null) => {
     const elevated = next ? elevateOwnerUser(next) : null;
     setUser(elevated);
+    setActivePushUser(elevated?.id ?? null);
     void cacheUser(elevated);
   }, []);
 
@@ -115,6 +126,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (res.status === 401) {
           // Only a definitive invalid-token response may destroy the saved
           // session. Temporary server/proxy errors must leave the user signed in.
+          // Best-effort push unregister before wiping the JWT.
+          await unregisterExpoPushToken(t).catch(() => {});
+          await clearLocalPushState().catch(() => {});
           await AsyncStorage.multiRemove([TOKEN_KEY, USER_CACHE_KEY]);
           setToken(null);
           applyUser(null);
@@ -134,7 +148,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (stored) {
           setToken(stored);
           const cachedUser = parseCachedUser(cached);
-          if (cachedUser) setUser(cachedUser);
+          if (cachedUser) {
+            setUser(cachedUser);
+            setActivePushUser(cachedUser.id);
+          }
           await fetchUser(stored);
         }
       } catch {
@@ -147,6 +164,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(
     async (newToken: string, seedUser?: User | null) => {
+      const previous = tokenRef.current;
+      // Account switch: drop the previous account's device push binding first.
+      if (previous && previous !== newToken) {
+        await unregisterExpoPushToken(previous).catch(() => {});
+        await clearLocalPushState().catch(() => {});
+      }
       await AsyncStorage.setItem(TOKEN_KEY, newToken);
       setToken(newToken);
       if (seedUser && typeof seedUser.id === "number") {
@@ -158,6 +181,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    const current = tokenRef.current;
+    // Unregister while JWT is still valid so ownership checks succeed.
+    // Works offline: marks pending device transfer + clears local badges.
+    await unregisterExpoPushToken(current).catch(() => {});
+    await clearLocalPushState().catch(() => {});
     await logoutRevenueCat();
     await AsyncStorage.multiRemove([TOKEN_KEY, USER_CACHE_KEY, "flexamarket_admin_country"]);
     setToken(null);

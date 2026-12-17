@@ -785,10 +785,15 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
         void sendExpoPushToUser(recipientId, {
           title: pushTitle,
           body: finalBody,
-          data: { url: `${SITE_BASE_URL}/messages/${id}`, screen: "messages", params: { conversationId: String(id) } },
+          data: {
+            url: `${SITE_BASE_URL}/messages/${id}`,
+            screen: "messages",
+            params: { conversationId: String(id) },
+            intendedUserId: recipientId,
+          },
           sound: "default",
           badge: badgeCount,
-          channelId: "default",
+          channelId: "flexa-messages",
         });
       })();
   } catch {}

@@ -171,12 +171,21 @@ describe("promo video analytics", () => {
     expect(canonicalLegacyUser.isSuperAdmin).toBe(false);
     expect(canonicalLegacyUser.isAdmin).toBe(true);
 
+    // Shoppers switching storefront country can browse that valid single country's promo feed;
+    // empty/invalid falls back to registration country and never grants global access.
     const regularUser = resolveViewerScope({
       user: { role: "user", isAdmin: false, isSuperAdmin: false, country: "Haiti" },
       headers: {},
     } as Request, "USA");
-    expect(regularUser.visibleCountries).toEqual(["Haiti"]);
+    expect(regularUser.visibleCountries).toEqual(["USA"]);
     expect(regularUser.globalCountryAccess).toBe(false);
+
+    const regularUserDefault = resolveViewerScope({
+      user: { role: "user", isAdmin: false, isSuperAdmin: false, country: "Haiti" },
+      headers: {},
+    } as Request, "");
+    expect(regularUserDefault.visibleCountries).toEqual(["Haiti"]);
+    expect(regularUserDefault.globalCountryAccess).toBe(false);
 
     // Guest browsing USA must not receive Haiti-only CF fallback when country is set.
     const guestUsa = resolveViewerScope({
@@ -305,6 +314,6 @@ describe("promo video analytics", () => {
       headers: {},
     } as Request, "Dominican Republic", { forceAllCountries: true });
     expect(regularForced.globalCountryAccess).toBe(false);
-    expect(regularForced.visibleCountries).toEqual(["Haiti"]);
+    expect(regularForced.visibleCountries).toEqual(["Dominican Republic"]);
   });
 });

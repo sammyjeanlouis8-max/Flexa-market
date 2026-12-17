@@ -169,6 +169,7 @@ type PromoFillProduct = {
 
 type VideoPromoSectionProps = {
   countryFilter: string | null;
+  allCountries?: boolean;
   products: PromoFillProduct[];
   onFillersChange?: (ids: number[]) => void;
   /** False while country picker / blocking overlay covers the strip. */
@@ -177,6 +178,7 @@ type VideoPromoSectionProps = {
 
 function VideoPromoSection({
   countryFilter,
+  allCountries = false,
   products,
   onFillersChange,
   impressionsEnabled = true,
@@ -221,7 +223,8 @@ function VideoPromoSection({
           sort: "all",
           placement: "home",
         });
-        if (countryFilter) params.set("country", countryFilter);
+        if (allCountries) params.set("allCountries", "1");
+        else if (countryFilter) params.set("country", countryFilter);
         if (!user?.id) {
           params.set("viewerKey", getOrCreateBoostGuestId());
         }
@@ -256,7 +259,7 @@ function VideoPromoSection({
       timersRef.current.clear();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fillers notified separately
-  }, [token, countryFilter, user?.id]);
+  }, [token, countryFilter, allCountries, user?.id]);
 
   // Videos and products are separate entities — never cross-filter by shared numeric IDs.
   const cards = useMemo(
@@ -482,8 +485,10 @@ export default function Home() {
     setDeliveryMenuCountry(isAdmin ? effectiveAdminCountry : undefined);
     return () => setDeliveryMenuCountry(undefined);
   }, [isAdmin, effectiveAdminCountry, setDeliveryMenuCountry]);
-  // Logged-in shoppers use profile country; guests use detected/manual shopping destination
-  const activeCountry = user?.country ?? shoppingCountry;
+  // Single authoritative marketplace browsing country (manual pick beats registration country)
+  const activeCountry = isAdmin
+    ? effectiveAdminCountry
+    : (shoppingCountry ?? user?.country);
 
   // ── Location detection state ──
   const [locationMode, setLocationModeState] = useState<LocationMode>("auto");
@@ -510,7 +515,7 @@ export default function Home() {
     fetchNextPage,
   } = useInfiniteQuery({
     queryKey: ["listings-infinite", feedFilterKey],
-    queryFn: async ({ pageParam }) => {
+    queryFn: async ({ pageParam, signal }) => {
       const params = new URLSearchParams({
         page: String(pageParam.page),
         limit: "20",
@@ -545,7 +550,7 @@ export default function Home() {
       if (frozenPromaxParams.promaxDisabled) {
         params.set("promaxDisabled", frozenPromaxParams.promaxDisabled);
       }
-      return apiFetch<PromaxFeedPage<NormalListing>>(`/api/listings?${params}`);
+      return apiFetch<PromaxFeedPage<NormalListing>>(`/api/listings?${params}`, { signal });
     },
     initialPageParam: {
       page: 1,
@@ -580,16 +585,23 @@ export default function Home() {
 
   // Personalised feed — interest / popular / recent mix for this market
   const { data: personalizedData } = useQuery({
-    queryKey: ["personalized-feed", user?.id, activeCountry],
-    queryFn: () =>
-      apiFetch<{ listings: NormalListing[]; searches: string[] }>("/api/listings/personalized"),
+    queryKey: ["personalized-feed", user?.id, activeCountry, activeCategory ?? "all"],
+    queryFn: ({ signal }) => {
+      const qs = new URLSearchParams();
+      if (activeCountry) qs.set("country", activeCountry);
+      if (activeCategory) qs.set("category", activeCategory);
+      return apiFetch<{ listings: NormalListing[]; searches: string[] }>(
+        `/api/listings/personalized${qs.toString() ? `?${qs}` : ""}`,
+        { signal },
+      );
+    },
     enabled: !!user?.id && !!activeCountry && !isAdmin,
     staleTime: 0,
     refetchOnMount: "always",
   });
-  // Respect the selected category in the personalised section.
+  // Respect the selected category in the personalised section; trust server canonical country.
   const personalizedListings = (personalizedData?.listings ?? []).filter(
-    l => l.country === activeCountry && (!activeCategory || l.categorySlug === activeCategory)
+    l => (!activeCategory || l.categorySlug === activeCategory),
   );
   const personalizedSearches = personalizedData?.searches ?? [];
   const personalizedIds = useMemo(
@@ -856,8 +868,11 @@ export default function Home() {
 
   const userCountry = activeCountry;
   const countryFlag = userCountry ? COUNTRY_FLAGS[userCountry] : null;
-  // Browse zone for city filters (product feed). Country prefs live in Settings → Country & Region.
-  const displayCity = detectedCity ?? user?.location ?? shoppingCity ?? null;
+  // Only attach same-country city when it belongs to activeCountry (never Haiti city on DR feed).
+  const profileCityMatchesActive =
+    !activeCountry || !user?.country || user.country.toLowerCase() === activeCountry.toLowerCase();
+  const displayCity =
+    detectedCity ?? (profileCityMatchesActive ? (shoppingCity ?? user?.location ?? null) : (shoppingCity ?? null));
   const needsGuestCountry = !user && !isAdmin && !activeCountry;
 
   useEffect(() => {
@@ -896,9 +911,9 @@ export default function Home() {
         </header>
         <h1 className="sr-only md:hidden">{t("seo.homeHeading", { defaultValue: SEO_BRAND_NAME })}</h1>
 
-        {/* === ADMIN VIEW — desktop ops only; mobile uses drawer / Settings admin menu === */}
+        {/* === ADMIN VIEW — visible across desktop, mobile web and WebViews === */}
         {isAdmin && canSelectAll && (
-          <div className="hidden md:block bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 rounded-xl px-4 py-3 space-y-2">
+          <div className="bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 rounded-xl px-4 py-3 space-y-2">
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-violet-500 shrink-0" />
               <span className="text-sm font-semibold text-foreground">
@@ -929,7 +944,7 @@ export default function Home() {
           </div>
         )}
         {isAdmin && !canSelectAll && (
-          <div className="hidden md:block bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 rounded-xl px-4 py-3">
+          <div className="bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800 rounded-xl px-4 py-3">
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-violet-500 shrink-0" />
               <span className="text-sm font-semibold text-foreground">
@@ -1166,9 +1181,9 @@ export default function Home() {
                     )}
                     data-testid={`home-country-option-${c.replace(/\s+/g, "-").toLowerCase()}`}
                     onClick={async () => {
-                      if (!user) {
-                        setGuestCountry(c);
-                      } else {
+                      setDetectedCity(null);
+                      setGuestCountry(c);
+                      if (user && !user.country) {
                         try {
                           await apiFetch("/api/me/country", {
                             method: "PATCH",
@@ -1179,8 +1194,11 @@ export default function Home() {
                       }
                       setShowCountryPicker(false);
                       setShowCityPicker(false);
-                      queryClient.invalidateQueries({ queryKey: ["listings-infinite"] });
-                      queryClient.invalidateQueries({
+                      void queryClient.cancelQueries({ queryKey: ["listings-infinite"] });
+                      void queryClient.cancelQueries({ queryKey: ["personalized-feed"] });
+                      void queryClient.invalidateQueries({ queryKey: ["listings-infinite"] });
+                      void queryClient.invalidateQueries({ queryKey: ["personalized-feed"] });
+                      void queryClient.invalidateQueries({
                         predicate: (q) => {
                           const key = String(q.queryKey?.[0] ?? "");
                           return key.includes("/api/listings") || key.includes("/api/videos");
@@ -1407,12 +1425,13 @@ export default function Home() {
 
         {/* === HOME PROMO STRIP — max 3 videos in one row; fill empty cells with products === */}
         <VideoPromoSection
-          countryFilter={isAdmin ? effectiveAdminCountry : (activeCountry ?? null)}
+          countryFilter={isAdmin ? (effectiveAdminCountry ?? null) : (activeCountry ?? null)}
+          allCountries={isAdmin && !effectiveAdminCountry}
           onFillersChange={onPromoFillersChange}
           products={promoFillProducts}
           impressionsEnabled={
             !needsGuestCountry &&
-            !(user && !isAdmin && !user.country) &&
+            !(user && !isAdmin && !activeCountry) &&
             !!(isAdmin || activeCountry)
           }
         />
@@ -1487,6 +1506,20 @@ export default function Home() {
               {t("home.allCaughtUpDesc", { defaultValue: "Check back later for new listings." })}
             </p>
           </div>
+        ) : feedError && promaxGroups.every(group => group.listings.length === 0) && !feedLoading ? (
+            <div className="text-center py-16 bg-muted/30 border border-border rounded-2xl" data-testid="home-feed-error">
+              <Package className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
+              <p className="font-semibold text-foreground">{t("common.error", { defaultValue: "Something went wrong" })}</p>
+              <p className="text-sm text-muted-foreground mt-1 mb-4">
+                {(feedError as Error)?.message || t("home.loadError", { defaultValue: "Could not load products for this market." })}
+              </p>
+              <Button
+                onClick={() => void queryClient.invalidateQueries({ queryKey: ["listings-infinite", feedFilterKey] })}
+                data-testid="button-retry-feed"
+              >
+                {t("common.retry", { defaultValue: "Retry" })}
+              </Button>
+            </div>
         ) : promaxGroups.every(group => group.listings.length === 0) && !feedLoading ? (
             <div className="text-center py-16 bg-muted/30 border border-border rounded-2xl">
               <Package className="h-10 w-10 text-muted-foreground mx-auto mb-3" />

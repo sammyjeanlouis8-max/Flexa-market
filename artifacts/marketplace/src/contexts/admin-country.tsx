@@ -18,6 +18,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/auth";
 import { SUPPORTED_COUNTRIES } from "@/lib/countries";
+import { normalizeShoppingCountry } from "@/lib/shoppingLocation";
 import {
   adminVideoFeedParamsKey,
   buildAdminVideoFeedParams,
@@ -89,15 +90,16 @@ function writeStoredCountry(country: string | null) {
 /** Clamp a stored/selected value to what this admin may view. */
 function clampSelection(user: ScopeUser, selected: string | null): string | null {
   if (!isAdminUser(user)) return null;
+  const canonicalSelected = selected ? (normalizeShoppingCountry(selected) ?? selected) : null;
   if (isSuperAdminUser(user) || isGlobalCountryAdmin(user)) {
-    if (!selected) return null;
-    const match = SUPPORTED_COUNTRIES.find(c => c.toLowerCase() === selected.toLowerCase());
+    if (!canonicalSelected) return null;
+    const match = SUPPORTED_COUNTRIES.find(c => c.toLowerCase() === canonicalSelected.toLowerCase());
     return match ?? null;
   }
   const assigned = parseAdminScopeCountriesList(user);
   if (assigned.length <= 1) return assigned[0] ?? null;
-  if (!selected) return null;
-  return assigned.find(c => c.toLowerCase() === selected.toLowerCase()) ?? null;
+  if (!canonicalSelected) return null;
+  return assigned.find(c => c.toLowerCase() === canonicalSelected.toLowerCase()) ?? null;
 }
 
 export function AdminCountryProvider({ children }: { children: ReactNode }) {
@@ -133,12 +135,17 @@ export function AdminCountryProvider({ children }: { children: ReactNode }) {
     const next = clampSelection(user, country);
     setSelectedCountryState(next);
     writeStoredCountry(next);
-    // Refresh marketplace + promo queries that depend on country scope.
+    // Cancel in-flight previous-country fetches and refresh marketplace + promo queries.
+    void queryClient.cancelQueries({ queryKey: ["listings"] });
+    void queryClient.cancelQueries({ queryKey: ["listings-infinite"] });
+    void queryClient.cancelQueries({ queryKey: ["personalized-feed"] });
     void queryClient.invalidateQueries({ queryKey: ["listings"] });
     void queryClient.invalidateQueries({ queryKey: ["listings-infinite"] });
+    void queryClient.invalidateQueries({ queryKey: ["personalized-feed"] });
     void queryClient.invalidateQueries({ queryKey: ["videos"] });
     void queryClient.invalidateQueries({ queryKey: ["video-feed"] });
     void queryClient.invalidateQueries({ queryKey: ["promo-videos"] });
+    void queryClient.invalidateQueries({ queryKey: ["stats-home"] });
   }, [user, queryClient]);
 
   const effectiveCountry = resolveEffectiveAdminCountry(user, selectedCountry);

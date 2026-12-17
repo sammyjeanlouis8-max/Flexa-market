@@ -173,8 +173,10 @@ function useBoostAdTrigger(): {
   // Manual guest selection / admin preview / account country — never IP alone.
   const browsingCountry = isAdminViewer
     ? (effectiveCountry || videoFeedParams.country || null)
-    : (user?.country ?? shoppingCountry ?? null);
-  const browsingCity = isAdminViewer ? null : (user?.location ?? shoppingCity ?? null);
+    : (shoppingCountry ?? user?.country ?? null);
+  const browsingCity = isAdminViewer
+    ? null
+    : (shoppingCity ?? user?.location ?? null);
   const rotationScopeKey = getBoostViewerScopeKey(viewerUserId, browsingCountry);
   const deliveryScopeKey = isAdminViewer
     ? adminVideoFeedParamsKey(videoFeedParams)

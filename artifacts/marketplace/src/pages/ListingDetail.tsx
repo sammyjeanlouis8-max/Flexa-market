@@ -468,7 +468,7 @@ export default function ListingDetail() {
         .join(", ") || null
     : null;
   const relatedCategory = listing?.categorySlug || listing?.category;
-  const relatedCountry = user?.country ?? shoppingCountry;
+  const relatedCountry = shoppingCountry ?? user?.country;
   const { data: relatedData } = useGetListings(
     {
       category: relatedCategory || undefined,

@@ -490,6 +490,7 @@ export default function HomeTab() {
             limit: 3,
             sort: "all",
             placement: "home",
+            allCountries: isAllCountries,
             country: isAllCountries ? undefined : country || undefined,
             viewerKey,
           },
@@ -568,12 +569,32 @@ export default function HomeTab() {
 
   const hero = count ? slides[slide % count] : undefined;
 
+  const homeActiveRequest = useRef<AbortController | null>(null);
+
   const loadHome = useCallback(
-    async (mode: "initial" | "refresh" = "initial") => {
+    async (mode: "initial" | "refresh" = "initial", externalSignal?: AbortSignal) => {
       if (!isReady) return;
+      homeActiveRequest.current?.abort();
+      const controller = new AbortController();
+      homeActiveRequest.current = controller;
+      if (externalSignal) {
+        if (externalSignal.aborted) {
+          controller.abort();
+          return;
+        }
+        externalSignal.addEventListener("abort", () => controller.abort(), { once: true });
+      }
+      const signal = controller.signal;
       const version = ++requestVersion.current;
       if (mode === "refresh") setRefreshing(true);
-      else setLoading(true);
+      else {
+        setLoading(true);
+        // Clear previous country items immediately on switch so stale products never flash.
+        setListings([]);
+        setFeatured([]);
+        setPage(1);
+        setTotalPages(1);
+      }
       setError(null);
       setPaginationError(null);
       try {
@@ -582,11 +603,12 @@ export default function HomeTab() {
           fetchHomeStats(isAllCountries ? null : country, {
             token,
             allCountries: isAllCountries,
+            signal,
           }),
-          fetchListings(buildListingParams(1), { token }),
-          fetchCategories({ token }).catch(() => []),
+          fetchListings(buildListingParams(1), { token, signal }),
+          fetchCategories({ token, signal }).catch(() => []),
         ]);
-        if (version !== requestVersion.current) return;
+        if (signal.aborted || version !== requestVersion.current) return;
         setFeatured(stats.featuredListings ?? []);
         const pageListings = page1.listings ?? [];
         const rows =
@@ -605,10 +627,13 @@ export default function HomeTab() {
             : [];
         setCategories(catList as Category[]);
       } catch (e) {
-        if (version !== requestVersion.current) return;
+        if (signal.aborted || (e as any)?.name === "AbortError" || version !== requestVersion.current) return;
         setError(e instanceof Error ? e.message : "Could not load marketplace");
       } finally {
-        if (version === requestVersion.current) {
+        if (homeActiveRequest.current === controller) {
+          homeActiveRequest.current = null;
+        }
+        if (!signal.aborted && version === requestVersion.current) {
           setLoading(false);
           setRefreshing(false);
         }
@@ -618,7 +643,11 @@ export default function HomeTab() {
   );
 
   useEffect(() => {
-    void loadHome("initial");
+    const controller = new AbortController();
+    void loadHome("initial", controller.signal);
+    return () => {
+      controller.abort();
+    };
   }, [loadHome]);
 
   const runSearch = useCallback(async () => {
@@ -1155,21 +1184,36 @@ export default function HomeTab() {
             )
           }
           ListEmptyComponent={
-            !loading ? (
+            !loading && !(usePersonalizedFeed && feedLoading) ? (
               <View style={styles.emptyWrap}>
                 <View style={styles.emptyIcon}>
-                  <Feather name="shopping-bag" size={28} color={FOREST} />
+                  <Feather name={error ? "wifi-off" : "shopping-bag"} size={28} color={FOREST} />
                 </View>
-                <Text style={styles.emptyTitle}>No listings here yet</Text>
+                <Text style={styles.emptyTitle}>
+                  {error ? t("errorTitle") : (t("market_noListingsTitle") || "No listings here yet")}
+                </Text>
                 <Text style={styles.empty}>
-                  No products for {isAllCountries ? "All Countries" : country}. Try another country or browse all categories.
+                  {error
+                    ? error
+                    : (t("market_noListingsCountry", {
+                        country: isAllCountries ? (t("allCountries") || "All Countries") : country,
+                      }) || `No products for ${isAllCountries ? "All Countries" : country}.`)}
                 </Text>
                 <Pressable
                   style={styles.emptyCta}
-                  onPress={() => router.push("/search")}
-                  testID="home-empty-browse"
+                  onPress={() => {
+                    if (error) {
+                      void loadHome("refresh");
+                      void loadHomePromos();
+                    } else {
+                      router.push("/search");
+                    }
+                  }}
+                  testID={error ? "home-empty-retry" : "home-empty-browse"}
                 >
-                  <Text style={styles.emptyCtaText}>{t("seeAll")}</Text>
+                  <Text style={styles.emptyCtaText}>
+                    {error ? t("retry") : t("seeAll")}
+                  </Text>
                 </Pressable>
               </View>
             ) : null

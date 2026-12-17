@@ -60,7 +60,19 @@ const GUEST_BROWSABLE_COUNTRIES = [
   "Martinique", "Guadeloupe", "French Guiana", "Trinidad and Tobago",
 ];
 
+import {
+  canonicalizeMarketplaceCountry,
+  getMarketplaceCountryAliases,
+} from "../lib/marketplaceCountryEligibility";
+
 function matchGuestBrowsableCountry(requested: string): string | null {
+  const canonical = canonicalizeMarketplaceCountry(requested);
+  if (canonical) {
+    const matched = GUEST_BROWSABLE_COUNTRIES.find(
+      (c) => c.toLowerCase() === canonical.toLowerCase(),
+    );
+    if (matched) return matched;
+  }
   const q = requested.trim().toLowerCase();
   if (!q) return null;
   return GUEST_BROWSABLE_COUNTRIES.find(c => c.toLowerCase() === q) ?? null;
@@ -98,11 +110,14 @@ export function resolveViewerScope(
   // CF-IPCountry is a last-resort fallback ONLY when the viewer has no selected
   // marketplace country. It must never override users.country.
   const fallbackCountry = cfCountry[String(req.headers["cf-ipcountry"] ?? "").trim().toUpperCase()] ?? "Haiti";
+  const normalizedRequested = matchGuestBrowsableCountry(requestedCountry)
+    ?? canonicalizeMarketplaceCountry(requestedCountry)
+    ?? "";
   const assignedCountries = isAdmin && !isGlobalCountryAdmin
     ? canonicalCountries(getAdminScopeCountries(user!))
     : [];
-  const selectedAssignedCountry = requestedCountry
-    ? assignedCountries.find(country => country.toLowerCase() === requestedCountry.toLowerCase()) ?? null
+  const selectedAssignedCountry = normalizedRequested
+    ? assignedCountries.find(country => country.toLowerCase() === normalizedRequested.toLowerCase()) ?? null
     : null;
 
   // Explicit All Countries override for SA / global-country admins only.
@@ -114,26 +129,27 @@ export function resolveViewerScope(
   let globalCountryAccess: boolean;
 
   if (isSuperAdmin || isGlobalCountryAdmin) {
-    if (forceAllCountries || !requestedCountry) {
+    if (forceAllCountries || !normalizedRequested) {
       // All Countries — every supported marketplace country.
       visibleCountries = [];
       globalCountryAccess = true;
     } else {
       // Specific country preview — filter feed to that country only.
-      visibleCountries = [requestedCountry];
+      visibleCountries = [normalizedRequested];
       globalCountryAccess = false;
     }
   } else if (isAdmin) {
-    if (requestedCountry) {
+    if (normalizedRequested) {
       visibleCountries = selectedAssignedCountry ? [selectedAssignedCountry] : ["__denied__"];
     } else {
       visibleCountries = assignedCountries.length > 0 ? assignedCountries : ["__denied__"];
     }
     globalCountryAccess = false;
   } else if (user) {
-    // Authenticated regular users: always registered account country.
-    // Ignore ?country= to prevent spoofing other markets.
-    visibleCountries = canonicalCountries([user.country ?? fallbackCountry]);
+    // Authenticated shoppers: honor explicitly selected valid single storefront country;
+    // never grant worldwide/All-Countries access, fallback to registration country.
+    const explicitUserCountry = matchGuestBrowsableCountry(requestedCountry);
+    visibleCountries = canonicalCountries([explicitUserCountry ?? user.country ?? fallbackCountry]);
     globalCountryAccess = false;
   } else {
     // Guests: honor selected browsing country when known; else CF / Haiti.

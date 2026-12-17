@@ -21,49 +21,140 @@ export type CountryEligibilityInput = {
   viewerCountry?: string | null;
 };
 
-/** ISO-2 / common aliases → canonical marketplace country labels stored on listings. */
+import { sql, type SQL } from "drizzle-orm";
+
+/** ISO-2 / ISO-3 / common aliases → canonical marketplace country labels stored on listings. */
 const ISO_TO_CANONICAL: Record<string, string> = {
   HT: "Haiti",
+  HTI: "Haiti",
   DO: "Dominican Republic",
+  DOM: "Dominican Republic",
   US: "USA",
   USA: "USA",
   CA: "Canada",
+  CAN: "Canada",
   MX: "Mexico",
+  MEX: "Mexico",
   BR: "Brazil",
+  BRA: "Brazil",
   CL: "Chile",
+  CHL: "Chile",
   GB: "United Kingdom",
+  GBR: "United Kingdom",
   UK: "United Kingdom",
   FR: "France",
+  FRA: "France",
   DE: "Germany",
+  DEU: "Germany",
   ES: "Spain",
+  ESP: "Spain",
   IT: "Italy",
+  ITA: "Italy",
   JM: "Jamaica",
+  JAM: "Jamaica",
   PR: "Puerto Rico",
+  PRI: "Puerto Rico",
   TT: "Trinidad and Tobago",
+  TTO: "Trinidad and Tobago",
 };
 
 const NAME_ALIASES: Record<string, string> = {
   haiti: "Haiti",
+  haïti: "Haiti",
   ayiti: "Haiti",
+  "republique d'haiti": "Haiti",
+  "république d'haïti": "Haiti",
   "dominican republic": "Dominican Republic",
+  "république dominicaine": "Dominican Republic",
+  "republique dominicaine": "Dominican Republic",
+  "república dominicana": "Dominican Republic",
+  "republica dominicana": "Dominican Republic",
+  "rep. dominicana": "Dominican Republic",
+  rd: "Dominican Republic",
   "united states": "USA",
   "united states of america": "USA",
   usa: "USA",
   "u.s.a.": "USA",
   "u.s.": "USA",
+  etazini: "USA",
+  "etats-unis": "USA",
+  "états-unis": "USA",
+  "estados unidos": "USA",
   canada: "Canada",
   mexico: "Mexico",
+  mexique: "Mexico",
+  méxico: "Mexico",
   brazil: "Brazil",
+  brésil: "Brazil",
+  brasil: "Brazil",
   chile: "Chile",
+  chili: "Chile",
   "united kingdom": "United Kingdom",
   france: "France",
+  frans: "France",
   germany: "Germany",
+  allemagne: "Germany",
+  almay: "Germany",
+  alemania: "Germany",
   spain: "Spain",
+  espagne: "Spain",
+  españa: "Spain",
   italy: "Italy",
+  italie: "Italy",
+  italia: "Italy",
   jamaica: "Jamaica",
+  jamaïque: "Jamaica",
   "puerto rico": "Puerto Rico",
+  "porto rico": "Puerto Rico",
   "trinidad and tobago": "Trinidad and Tobago",
 };
+
+const CANONICAL_TO_ISO: Record<string, string> = {
+  Haiti: "HT",
+  "Dominican Republic": "DO",
+  USA: "US",
+  Canada: "CA",
+  Mexico: "MX",
+  Brazil: "BR",
+  Chile: "CL",
+  "United Kingdom": "GB",
+  France: "FR",
+  Germany: "DE",
+  Spain: "ES",
+  Italy: "IT",
+  Jamaica: "JM",
+  "Puerto Rico": "PR",
+  "Trinidad and Tobago": "TT",
+};
+
+export function marketplaceCountryIsoCode(raw: string | null | undefined): string | null {
+  const canonical = canonicalizeMarketplaceCountry(raw);
+  if (!canonical) return null;
+  if (CANONICAL_TO_ISO[canonical]) return CANONICAL_TO_ISO[canonical];
+  const upper = canonical.trim().toUpperCase();
+  if (/^[A-Z]{2}$/.test(upper)) return upper;
+  return null;
+}
+
+export function getMarketplaceCountryAliases(raw: string | null | undefined): string[] {
+  const canonical = canonicalizeMarketplaceCountry(raw);
+  if (!canonical) return [];
+  const lowerCanonical = canonical.toLowerCase();
+  const out = new Set<string>([lowerCanonical]);
+  for (const [k, v] of Object.entries(ISO_TO_CANONICAL)) {
+    if (v === canonical) out.add(k.toLowerCase());
+  }
+  for (const [k, v] of Object.entries(NAME_ALIASES)) {
+    if (v === canonical) out.add(k.toLowerCase());
+  }
+  return [...out];
+}
+
+export function marketplaceCountrySqlCondition(column: any, country: string | null | undefined): SQL {
+  const aliases = getMarketplaceCountryAliases(country);
+  if (aliases.length === 0) return sql`false`;
+  return sql`lower(btrim(coalesce(${column}, ''))) IN (${sql.join(aliases.map((a) => sql`${a}`), sql`,`)})`;
+}
 
 /**
  * Canonicalize guest/profile/query country values so ISO codes (`HT`) match

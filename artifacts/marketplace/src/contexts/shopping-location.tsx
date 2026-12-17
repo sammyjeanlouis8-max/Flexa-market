@@ -10,6 +10,7 @@ import {
 import { useAuth } from "@/contexts/auth";
 import {
   applyDetectedShoppingLocation,
+  normalizeShoppingCountry,
   readShoppingLocation,
   setManualShoppingCity,
   setManualShoppingCountry,
@@ -77,11 +78,17 @@ export function ShoppingLocationProvider({ children }: { children: ReactNode }) 
 
   useEffect(() => {
     if (isLoading) return;
+    const existing = readShoppingLocation();
     if (user) {
-      setGuestLocation(null);
+      // Preserve explicit manual browsing selection even when logged in;
+      // registration country stays separate on the user profile.
+      if (existing?.manual) {
+        setGuestLocation(existing);
+      } else {
+        setGuestLocation(null);
+      }
       return;
     }
-    const existing = readShoppingLocation();
     if (existing) {
       setGuestLocation(existing);
       if (existing.manual) return;
@@ -101,10 +108,12 @@ export function ShoppingLocationProvider({ children }: { children: ReactNode }) 
 
   const value = useMemo<ShoppingLocationContextValue>(() => {
     if (user) {
+      const manualBrowse = guestLocation?.manual ? guestLocation : null;
+      const profileCountry = normalizeShoppingCountry(user.country) ?? user.country ?? undefined;
       return {
-        country: user.country ?? undefined,
-        city: user.location ?? null,
-        guestLocation: null,
+        country: manualBrowse?.country ?? profileCountry,
+        city: manualBrowse ? manualBrowse.city : (user.location ?? null),
+        guestLocation: manualBrowse,
         detecting: false,
         setGuestCountry,
         setGuestCity,

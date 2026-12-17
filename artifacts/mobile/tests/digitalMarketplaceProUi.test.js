@@ -31,6 +31,13 @@ test("services hub wires digital browse home with inspired + trending", () => {
   assert.match(home, /DigitalMarketplaceCard/);
 });
 
+test("inspired and trending carousels exclude duplicate listing ids", () => {
+  const home = read("components/services/DigitalServicesHomeContent.tsx");
+  assert.match(home, /inspiredIds/);
+  assert.match(home, /filter\(\(g\) => !inspiredIds\.has\(g\.id\)\)/);
+  assert.match(home, /trending\.length > 0/);
+});
+
 test("digital detail has gallery, packages, sticky CTA, portfolio, reviews", () => {
   const detail = read("app/services/digital/[id].tsx");
   assert.match(detail, /digital-sticky-order|digital-sticky-cta/);

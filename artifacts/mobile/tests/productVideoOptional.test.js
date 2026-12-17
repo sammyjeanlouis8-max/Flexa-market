@@ -31,6 +31,9 @@ describe("optional product video", () => {
     assert.match(src, /LISTING_VIDEO_MAX_BYTES = 100 \* 1024 \* 1024/);
     assert.match(src, /LISTING_VIDEO_MAX_SECONDS = 120/);
     assert.match(src, /purpose:\s*"listing"/);
+    // Must not call Blob.arrayBuffer directly (missing on Hermes → "undefined is not a function").
+    assert.match(src, /blobToArrayBuffer/);
+    assert.doesNotMatch(src, /chunk\.arrayBuffer\(\)/);
   });
 
   it("product video uses videos-only library with 9–120s window (crash-safe)", () => {

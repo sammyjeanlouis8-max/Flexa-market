@@ -33,6 +33,7 @@ import {
   type BoostEstimate,
 } from "@/lib/boostApi";
 import { getApiBase } from "@/lib/api";
+import { blobToArrayBuffer, readLocalUriAsBlob } from "@/lib/blobToArrayBuffer";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { formatMoney } from "@/lib/orderUi";
 import { apiRequest } from "@/lib/request";
@@ -246,8 +247,7 @@ export default function BoostVideoScreen() {
     }
 
     setUploadPct(0);
-    const info = await fetch(videoUri);
-    const blob = await info.blob();
+    const blob = await readLocalUriAsBlob(videoUri);
     const totalBytes = blob.size;
     if (totalBytes < 1 || totalBytes > 200 * 1024 * 1024) {
       throw new Error("Video size is invalid.");
@@ -265,7 +265,8 @@ export default function BoostVideoScreen() {
     for (let index = 0; index < totalChunks; index += 1) {
       const start = index * chunkSize;
       const chunk = blob.slice(start, start + chunkSize);
-      const buf = await chunk.arrayBuffer();
+      // Hermes/RN often lacks Blob.arrayBuffer — use FileReader fallback.
+      const buf = await blobToArrayBuffer(chunk);
       const res = await fetch(`${getApiBase()}/storage/uploads/chunk/${uploadId}/${index}`, {
         method: "PUT",
         headers: {

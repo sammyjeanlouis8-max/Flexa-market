@@ -35,6 +35,7 @@ function copyFor(
         preview: "Your listing is under review",
         body:
           `Your listing “${t}” is under review.\n\n` +
+          `Our AI is running a quick safety check (about 5–10 minutes).\n` +
           `It is saved in My listings and will appear on Home after approval.\n` +
           `We will message you here when the review is complete.`,
       },
@@ -43,6 +44,7 @@ function copyFor(
         preview: "Votre annonce est en examen",
         body:
           `Votre annonce « ${t} » est en examen.\n\n` +
+          `Notre IA effectue une vérification rapide (environ 5 à 10 minutes).\n` +
           `Elle est enregistrée dans Mes annonces et apparaîtra sur l’accueil après approbation.\n` +
           `Nous vous enverrons un message ici dès que l’examen sera terminé.`,
       },
@@ -51,6 +53,7 @@ function copyFor(
         preview: "Anons ou a anba egzamen",
         body:
           `Anons ou a « ${t} » anba egzamen.\n\n` +
+          `Sistèm AI nou an ap fè yon analiz rapid (apeprè 5 a 10 minit).\n` +
           `Li sove nan Anons mwen yo epi l ap parèt sou Accueil apre yo apwouve li.\n` +
           `N ap voye yon mesaj isit la lè egzamen an fini.`,
       },
@@ -59,6 +62,7 @@ function copyFor(
         preview: "Tu anuncio está en revisión",
         body:
           `Tu anuncio « ${t} » está en revisión.\n\n` +
+          `Nuestra IA hace una revisión rápida (unos 5–10 minutos).\n` +
           `Está guardado en Mis anuncios y aparecerá en Inicio tras la aprobación.\n` +
           `Te escribiremos aquí cuando termine la revisión.`,
       },

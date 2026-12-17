@@ -2448,7 +2448,8 @@ router.post("/admin/listings/:id/remove", requireRole("moderator"), async (req, 
     moderationSource: "admin",
     moderatedAt: new Date(),
     moderatedBy: req.userId!,
-  }).where(eq(listingsTable.id, id));
+    autoApproveAt: null,
+  } as any).where(eq(listingsTable.id, id));
   if (listing.status !== "removed") {
     if (listing.moderationStatus === "approved") {
       await db.update(categoriesTable).set({ listingCount: sql`GREATEST(${categoriesTable.listingCount} - 1, 0)` }).where(eq(categoriesTable.id, listing.categoryId));
@@ -2909,6 +2910,7 @@ router.post("/admin/moderation/:id/approve", requireRole("moderator"), async (re
     eligibilityClass: "allowed",
     lifecycleStatus: "published",
     rejectionCode: null,
+    autoApproveAt: null,
   } as any).where(eq(listingsTable.id, id));
   if (!wasApproved) {
     await db.update(categoriesTable).set({ listingCount: sql`${categoriesTable.listingCount} + 1` }).where(eq(categoriesTable.id, listing.categoryId));
@@ -2952,6 +2954,7 @@ router.post("/admin/moderation/:id/reject", requireRole("moderator"), async (req
     eligibilityClass: "prohibited",
     lifecycleStatus: "rejected",
     rejectionCode: "PROHIBITED_ILLEGAL",
+    autoApproveAt: null,
   } as any).where(eq(listingsTable.id, id));
   if (wasApproved) {
     await db.update(categoriesTable).set({ listingCount: sql`GREATEST(${categoriesTable.listingCount} - 1, 0)` }).where(eq(categoriesTable.id, listing.categoryId));

@@ -303,18 +303,27 @@ export default function HomeTab() {
 
         if (controller.signal.aborted || version !== feedRequestVersion.current) return;
 
+        // Soft fail-open: empty/degraded personalized page uses discovery listings
+        // below — never surface a hard error when the home grid can still fill.
         if (result.degraded && result.listings.length === 0) {
-          throw new Error("PERSONALIZATION_DEGRADED");
+          if (!append) {
+            setFeedProducts([]);
+            setHasMoreFeed(false);
+            setNextCursor(null);
+            setFeedError(null);
+          }
+          return;
         }
 
-        const scoped = isAllCountries
-          ? result.listings
-          : result.listings.filter((row) => !row.country || row.country === country);
+        // API already scopes by marketplace country — do not re-filter with a
+        // raw client country string (HT vs Haiti was wiping the whole page).
+        const scoped = result.listings;
 
         setFeedProducts((previous) => {
           const combined = append ? [...previous, ...scoped] : scoped;
           return Array.from(new Map(combined.map((product) => [product.id, product])).values());
         });
+        setFeedError(null);
 
         const next = result.pagination.nextCursor ?? null;
         setNextCursor(next);
@@ -326,13 +335,14 @@ export default function HomeTab() {
         );
       } catch (err) {
         if (!controller.signal.aborted && version === feedRequestVersion.current) {
-          setFeedError("Impossible de charger les recommandations.");
           if (!append) {
-            // Fall back to the ordinary discovery listings already loaded.
+            // Clear personalized rows so homeRows falls back to discovery.
+            // Banner only renders when that grid is empty too (see JSX).
             setFeedProducts([]);
             setHasMoreFeed(false);
             setNextCursor(null);
           }
+          setFeedError("Impossible de charger les recommandations.");
         }
       } finally {
         if (version === feedRequestVersion.current) {
@@ -1006,7 +1016,7 @@ export default function HomeTab() {
         </View>
       )}
 
-      {feedError && usePersonalizedFeed ? (
+      {feedError && usePersonalizedFeed && homeRows.length === 0 ? (
         <View style={{ gap: 8, paddingBottom: 4 }}>
           <Text style={styles.error}>{feedError}</Text>
           <Pressable
@@ -1017,7 +1027,7 @@ export default function HomeTab() {
             style={styles.emptyCta}
             testID="home-feed-retry"
           >
-            <Text style={styles.emptyCtaText}>Réessayer</Text>
+            <Text style={styles.emptyCtaText}>{t("common_retry") || "Réessayer"}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -1112,6 +1122,7 @@ export default function HomeTab() {
           onEndReached={() => {
             if (
               usePersonalizedFeed
+              && feedProducts.length > 0
               && hasMoreFeed
               && nextCursor
               && !feedLoading
@@ -1121,7 +1132,8 @@ export default function HomeTab() {
               void loadPersonalizedPage(nextCursor);
               return;
             }
-            if (!usePersonalizedFeed) void loadMore();
+            // Discovery pagination when Pour toi is empty/errored (fail-open).
+            if (!usePersonalizedFeed || feedProducts.length === 0) void loadMore();
           }}
           onEndReachedThreshold={0.5}
           ListFooterComponent={

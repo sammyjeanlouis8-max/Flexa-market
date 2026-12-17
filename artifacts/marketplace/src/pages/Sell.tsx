@@ -46,8 +46,25 @@ import {
   type SellValidationMessages,
 } from "@/lib/sellValidation";
 import { cleanListingImageUrls } from "@/lib/listingImages";
+import {
+  deleteWebSellDraft,
+  getWebSellDraft,
+  listWebSellDrafts,
+  newWebDraftId,
+  saveWebSellDraft,
+  type WebSellDraft,
+} from "@/lib/sellDraftIdb";
 
 const MAX_IMAGES = 5;
+const WEB_DRAFT_ID_KEY = "flexa_sell_draft_id_v1";
+type WebDraftSaveStatus =
+  | "idle"
+  | "saving"
+  | "saved"
+  | "saved_offline"
+  | "syncing"
+  | "interrupted"
+  | "error";
 /** Align with OpenAPI CreateListingBody (minItems: 1) and product UX. */
 const MIN_IMAGES = 1;
 const OTHER_CITY = "__other__";
@@ -223,6 +240,10 @@ export default function Sell() {
 
   const [draftSavedAt, setDraftSavedAt] = useState<Date | null>(null);
   const [draftRestored, setDraftRestored] = useState(false);
+  const [draftSaveStatus, setDraftSaveStatus] = useState<WebDraftSaveStatus>("idle");
+  const webDraftIdRef = useRef<string | null>(null);
+  const webDraftVersionRef = useRef(1);
+  const publishIdempotencyKeyRef = useRef<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [paymentReady, setPaymentReady] = useState<boolean | null>(null);
   const [submitRestricted, setSubmitRestricted] = useState(false);
@@ -451,25 +472,99 @@ export default function Sell() {
 
   const persistDraftNow = useCallback(() => {
     if (isEditMode || !draftRestoreAttemptedRef.current) return false;
+    if (!user?.id) return false;
+    setDraftSaveStatus("saving");
     try {
       const images = draftDataRef.current.uploadedImages;
-      localStorage.setItem(DRAFT_KEY, JSON.stringify({
+      // Metadata-only localStorage mirror (no media blobs). Large media lives in IndexedDB.
+      const meta = {
+        ownerId: user.id,
+        draftId: webDraftIdRef.current,
         form: form.getValues(),
-        ...draftDataRef.current,
-        // Dual-write: older restores looked for `images` while saves wrote `uploadedImages`.
-        images,
-        uploadedImages: images,
+        currency: draftDataRef.current.currency,
+        uploadedImages: images.map((img) => ({
+          objectPath: img.objectPath,
+          previewUrl: img.previewUrl?.startsWith("blob:") ? "" : img.previewUrl,
+          fileName: img.fileName,
+        })),
+        listingVideoUrl: draftDataRef.current.listingVideoUrl,
+        dominicanDeliveryChoice: draftDataRef.current.dominicanDeliveryChoice,
+        sellerDeliveryMethod: draftDataRef.current.sellerDeliveryMethod,
+        intlShippingCost: draftDataRef.current.intlShippingCost,
+        intlCarriers: draftDataRef.current.intlCarriers,
+        weightLbs: draftDataRef.current.weightLbs,
+        pkgLength: draftDataRef.current.pkgLength,
+        pkgWidth: draftDataRef.current.pkgWidth,
+        pkgHeight: draftDataRef.current.pkgHeight,
         openSection: draftUiRef.current.openSection,
         sellerStep: draftUiRef.current.sellerStep,
         mediaTab: draftUiRef.current.mediaTab,
+        publishIdempotencyKey: publishIdempotencyKeyRef.current,
+        countryLocked: true,
         savedAt: new Date().toISOString(),
-      }));
-      setDraftSavedAt(new Date());
+      };
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(meta));
+      if (webDraftIdRef.current) {
+        localStorage.setItem(`${WEB_DRAFT_ID_KEY}:${user.id}`, webDraftIdRef.current);
+      }
+
+      const draftId = webDraftIdRef.current || newWebDraftId();
+      webDraftIdRef.current = draftId;
+      webDraftVersionRef.current += 1;
+      const idbDraft: WebSellDraft = {
+        id: draftId,
+        ownerId: user.id,
+        country: String(form.getValues("country") || user.country || ""),
+        countryLocked: true,
+        version: webDraftVersionRef.current,
+        publishIdempotencyKey: publishIdempotencyKeyRef.current,
+        savedAt: meta.savedAt,
+        updatedAt: meta.savedAt,
+        form: form.getValues() as Record<string, unknown>,
+        currency: draftDataRef.current.currency,
+        uploadedImages: images.map((img, idx) => ({
+          id: `${draftId}_img_${idx}`,
+          remoteUrl: img.objectPath || null,
+          previewUrl: img.previewUrl?.startsWith("blob:") ? null : img.previewUrl,
+          isCover: idx === 0,
+          status: img.objectPath ? "uploaded" : "local",
+          fileName: img.fileName,
+        })),
+        listingVideoUrl: draftDataRef.current.listingVideoUrl,
+        openSection: draftUiRef.current.openSection,
+        sellerStep: draftUiRef.current.sellerStep,
+        mediaTab: draftUiRef.current.mediaTab,
+        dominicanDeliveryChoice: draftDataRef.current.dominicanDeliveryChoice,
+        sellerDeliveryMethod: draftDataRef.current.sellerDeliveryMethod,
+        shipping: {
+          intlShippingCost: draftDataRef.current.intlShippingCost,
+          intlCarriers: draftDataRef.current.intlCarriers,
+          weightLbs: draftDataRef.current.weightLbs,
+          pkgLength: draftDataRef.current.pkgLength,
+          pkgWidth: draftDataRef.current.pkgWidth,
+          pkgHeight: draftDataRef.current.pkgHeight,
+        },
+      };
+      void saveWebSellDraft(idbDraft)
+        .then(() => {
+          // Only show success after IndexedDB confirms the durable write.
+          setDraftSavedAt(new Date());
+          setDraftSaveStatus(
+            typeof navigator !== "undefined" && navigator.onLine === false
+              ? "saved_offline"
+              : "saved",
+          );
+        })
+        .catch((err) => {
+          const code = (err as { code?: string } | null)?.code;
+          setDraftSaveStatus(code === "DRAFT_QUOTA" || code === "DRAFT_STORAGE_FAILED" ? "error" : "error");
+        });
       return true;
     } catch {
+      setDraftSaveStatus("error");
       return false;
     }
-  }, [form, isEditMode]);
+  }, [form, isEditMode, user?.id, user?.country]);
 
   const saveDraft = useCallback((immediate = false) => {
     if (isEditMode || !draftRestoreAttemptedRef.current) return;
@@ -480,15 +575,22 @@ export default function Sell() {
     }
     draftTimerRef.current = setTimeout(() => {
       persistDraftNow();
-    }, 1200);
+    }, 500);
   }, [isEditMode, persistDraftNow]);
 
   const clearDraft = useCallback(() => {
     if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
     try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
+    if (user?.id) {
+      try { localStorage.removeItem(`${WEB_DRAFT_ID_KEY}:${user.id}`); } catch { /* ignore */ }
+    }
+    const id = webDraftIdRef.current;
+    webDraftIdRef.current = null;
+    if (id) void deleteWebSellDraft(id);
     setDraftSavedAt(null);
     setDraftRestored(false);
-  }, []);
+    setDraftSaveStatus("idle");
+  }, [user?.id]);
 
   const validateFile = (file: File): string | null => {
     if (!file.type.startsWith("image/")) return validationMessages.photoUnsupported;
@@ -616,7 +718,6 @@ export default function Sell() {
   };
 
   const publishInFlightRef = useRef(false);
-  const publishIdempotencyKeyRef = useRef<string | null>(null);
 
   const onSubmit = (values: SellFormValues) => {
     // Kat FM eligibility grants a publication-only exception, not an account unlock.
@@ -1081,37 +1182,39 @@ export default function Sell() {
     if (isEditMode) return; // don't restore draft when editing an existing listing
     if (authLoading || !user || draftRestoreAttemptedRef.current) return;
     draftRestoreAttemptedRef.current = true;
-    try {
-      const raw = localStorage.getItem(DRAFT_KEY);
-      if (!raw) return;
-      const draft = JSON.parse(raw);
-      if (!draft?.savedAt) return;
-      // Expire drafts older than 7 days
-      if (Date.now() - new Date(draft.savedAt).getTime() > 7 * 24 * 3_600_000) {
-        localStorage.removeItem(DRAFT_KEY); return;
-      }
+
+    const applyDraft = (draft: Record<string, any>) => {
+      if (!draft?.savedAt && !draft?.updatedAt) return false;
+      const savedAt = draft.savedAt || draft.updatedAt;
+      if (Date.now() - new Date(savedAt).getTime() > 7 * 24 * 3_600_000) return false;
+      // Owner isolation — never restore another account's draft on shared devices.
+      if (draft.ownerId != null && Number(draft.ownerId) !== Number(user.id)) return false;
+
       const f = draft.form ?? {};
-      // Only admins can override profile country. Wait for auth before making
-      // that decision, and do not autosave defaults over the pending draft.
       if (f.country && isAdmin) form.setValue("country", f.country);
       const canRestoreDraftLocation = !f.country || f.country === user.country || isAdmin;
-      if (f.title)           form.setValue("title", f.title);
-      if (f.description)     form.setValue("description", f.description);
-      if (f.price)           form.setValue("price", f.price);
-      if (f.categoryId)      { form.setValue("categoryId", f.categoryId); setSelectedCategoryId(f.categoryId); }
+      if (f.title) form.setValue("title", f.title);
+      if (f.description) form.setValue("description", f.description);
+      if (f.price) form.setValue("price", f.price);
+      if (f.categoryId) { form.setValue("categoryId", f.categoryId); setSelectedCategoryId(f.categoryId); }
       if (f.subcategoryId != null) form.setValue("subcategoryId", f.subcategoryId);
-      if (f.condition)       form.setValue("condition", f.condition);
+      if (f.condition) form.setValue("condition", f.condition);
       if (canRestoreDraftLocation && f.city) { form.setValue("city", f.city); setCityDisplayValue(f.city); }
       if (canRestoreDraftLocation && f.state) form.setValue("state", f.state);
       if (canRestoreDraftLocation && f.location) form.setValue("location", f.location);
       if (f.stockQuantity != null) form.setValue("stockQuantity", f.stockQuantity);
-      if (draft.currency)    setCurrency(draft.currency);
+      if (draft.currency) setCurrency(draft.currency);
+
       const restoredImages = Array.isArray(draft.uploadedImages) && draft.uploadedImages.length > 0
-        ? draft.uploadedImages
+        ? draft.uploadedImages.map((img: any) => ({
+            objectPath: img.objectPath || img.remoteUrl || "",
+            previewUrl: img.previewUrl || getStorageUrl(img.objectPath || img.remoteUrl || ""),
+            fileName: img.fileName || "image",
+          })).filter((img: UploadedImage) => !!img.objectPath)
         : Array.isArray(draft.images) && draft.images.length > 0
           ? draft.images
           : null;
-      if (restoredImages) setUploadedImages(restoredImages);
+      if (restoredImages?.length) setUploadedImages(restoredImages);
       if (draft.listingVideoUrl) setListingVideoUrl(draft.listingVideoUrl);
       if (draft.openSection === "info" || draft.openSection === "media" || draft.openSection === "pricing" || draft.openSection === "delivery" || draft.openSection === "review") {
         setOpenSection(draft.openSection);
@@ -1120,16 +1223,66 @@ export default function Sell() {
         setSellerStep(draft.sellerStep);
       }
       if (draft.mediaTab === "photos" || draft.mediaTab === "videos") setMediaTab(draft.mediaTab);
-      if (draft.dominicanDeliveryChoice === "self_delivery" || draft.dominicanDeliveryChoice === "carrier") setDominicanDeliveryChoice(draft.dominicanDeliveryChoice);
-      if (["motorcycle", "car", "bus", "self_delivery"].includes(draft.sellerDeliveryMethod)) setSellerDeliveryMethod(draft.sellerDeliveryMethod);
-      if (typeof draft.intlShippingCost === "string") setIntlShippingCost(draft.intlShippingCost);
-      if (Array.isArray(draft.intlCarriers)) setIntlCarriers(draft.intlCarriers.filter((value: unknown) => typeof value === "string"));
-      if (typeof draft.weightLbs === "string") setWeightLbs(draft.weightLbs);
-      if (typeof draft.pkgLength === "string") setPkgLength(draft.pkgLength);
-      if (typeof draft.pkgWidth === "string") setPkgWidth(draft.pkgWidth);
-      if (typeof draft.pkgHeight === "string") setPkgHeight(draft.pkgHeight);
-      setDraftRestored(true);
-    } catch { /* corrupt data — ignore */ }
+      if (draft.dominicanDeliveryChoice === "self_delivery" || draft.dominicanDeliveryChoice === "carrier") {
+        setDominicanDeliveryChoice(draft.dominicanDeliveryChoice);
+      }
+      if (["motorcycle", "car", "bus", "self_delivery"].includes(draft.sellerDeliveryMethod)) {
+        setSellerDeliveryMethod(draft.sellerDeliveryMethod);
+      }
+      const shipping = draft.shipping || {};
+      if (typeof (draft.intlShippingCost ?? shipping.intlShippingCost) === "string") {
+        setIntlShippingCost(draft.intlShippingCost ?? shipping.intlShippingCost);
+      }
+      if (Array.isArray(draft.intlCarriers ?? shipping.intlCarriers)) {
+        setIntlCarriers((draft.intlCarriers ?? shipping.intlCarriers).filter((value: unknown) => typeof value === "string"));
+      }
+      if (typeof (draft.weightLbs ?? shipping.weightLbs) === "string") setWeightLbs(draft.weightLbs ?? shipping.weightLbs);
+      if (typeof (draft.pkgLength ?? shipping.pkgLength) === "string") setPkgLength(draft.pkgLength ?? shipping.pkgLength);
+      if (typeof (draft.pkgWidth ?? shipping.pkgWidth) === "string") setPkgWidth(draft.pkgWidth ?? shipping.pkgWidth);
+      if (typeof (draft.pkgHeight ?? shipping.pkgHeight) === "string") setPkgHeight(draft.pkgHeight ?? shipping.pkgHeight);
+      if (typeof draft.publishIdempotencyKey === "string" && draft.publishIdempotencyKey) {
+        publishIdempotencyKeyRef.current = draft.publishIdempotencyKey;
+      }
+      if (typeof draft.id === "string") webDraftIdRef.current = draft.id;
+      if (typeof draft.draftId === "string") webDraftIdRef.current = draft.draftId;
+      if (typeof draft.version === "number") webDraftVersionRef.current = draft.version;
+      return true;
+    };
+
+    (async () => {
+      try {
+        let restored = false;
+        const storedId = localStorage.getItem(`${WEB_DRAFT_ID_KEY}:${user.id}`);
+        if (storedId) {
+          const idb = await getWebSellDraft(storedId);
+          if (idb && idb.ownerId === user.id) {
+            restored = applyDraft(idb as unknown as Record<string, unknown>);
+          }
+        }
+        if (!restored) {
+          const owned = await listWebSellDrafts(user.id);
+          if (owned[0]) {
+            webDraftIdRef.current = owned[0].id;
+            restored = applyDraft(owned[0] as unknown as Record<string, unknown>);
+          }
+        }
+        if (!restored) {
+          const raw = localStorage.getItem(DRAFT_KEY);
+          if (raw) {
+            const draft = JSON.parse(raw);
+            if (draft.ownerId == null || Number(draft.ownerId) === Number(user.id)) {
+              restored = applyDraft(draft);
+            } else {
+              localStorage.removeItem(DRAFT_KEY);
+            }
+          }
+        }
+        if (!webDraftIdRef.current) webDraftIdRef.current = newWebDraftId();
+        if (restored) setDraftRestored(true);
+      } catch {
+        if (!webDraftIdRef.current) webDraftIdRef.current = newWebDraftId();
+      }
+    })();
   }, [authLoading, user?.id, isAdmin, isEditMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Auto-save on form field changes ──────────────────────────────────────
@@ -1146,13 +1299,26 @@ export default function Sell() {
   useEffect(() => {
     const flush = () => { persistDraftNow(); };
     const onVisibility = () => {
-      if (document.visibilityState === "hidden") flush();
+      if (document.visibilityState === "hidden") {
+        flush();
+        if (typeof navigator !== "undefined" && navigator.onLine === false) {
+          setDraftSaveStatus((s) => (s === "error" ? s : "interrupted"));
+        }
+      }
+    };
+    const onOffline = () => setDraftSaveStatus((s) => (s === "saving" ? s : "interrupted"));
+    const onOnline = () => {
+      setDraftSaveStatus((s) => (s === "interrupted" || s === "saved_offline" ? "saved" : s));
     };
     window.addEventListener("pagehide", flush);
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
     return () => {
       window.removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
       flush();
     };
   }, [persistDraftNow]);
@@ -1366,6 +1532,32 @@ export default function Sell() {
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit, onInvalidSubmit)} className="space-y-3 md:space-y-4" noValidate>
+
+          {/* ── Discreet draft save status ─────────────────────────────── */}
+          {!isEditMode && draftSaveStatus !== "idle" && (
+            <p
+              className="text-[11px] m-0 px-1"
+              data-testid="sell-draft-status"
+              style={{
+                color:
+                  draftSaveStatus === "error" || draftSaveStatus === "interrupted"
+                    ? "#B45309"
+                    : draftSaveStatus === "saving" || draftSaveStatus === "syncing"
+                      ? "#64748B"
+                      : "#166534",
+              }}
+            >
+              {draftSaveStatus === "saving" && t("sell.draftStatusSaving", { defaultValue: "Saving draft…" })}
+              {draftSaveStatus === "saved" && t("sell.draftStatusSaved", { defaultValue: "Draft saved." })}
+              {draftSaveStatus === "saved_offline" && t("sell.draftStatusSavedOffline", { defaultValue: "Saved offline." })}
+              {draftSaveStatus === "syncing" && t("sell.draftStatusSyncing", { defaultValue: "Synchronizing…" })}
+              {draftSaveStatus === "interrupted" && t("sell.draftStatusInterrupted", { defaultValue: "Connection interrupted. Your draft is safe." })}
+              {draftSaveStatus === "error" && t("sell.draftStatusError", { defaultValue: "Unable to save. Please retry." })}
+              {draftSavedAt && (draftSaveStatus === "saved" || draftSaveStatus === "saved_offline")
+                ? ` — ${draftSavedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+                : null}
+            </p>
+          )}
 
           {/* ── Draft restored banner ─────────────────────────────────── */}
           {draftRestored && (

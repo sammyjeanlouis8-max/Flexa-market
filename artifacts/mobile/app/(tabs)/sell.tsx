@@ -1,6 +1,7 @@
 /**
  * Native Sell — create listing with Wasabi image uploads (progress + cancel).
  * Optional product video (subscription / Super Admin) — not a paid Boost promo.
+ * Offline-first auto drafts (AsyncStorage + durable FileSystem media copies).
  * Requires ≥1 image. Uses POST /api/listings.
  */
 import { Feather } from "@expo/vector-icons";
@@ -24,6 +25,7 @@ import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useLanguage } from "@/context/LanguageContext";
 import { useAuth } from "@/context/AuthContext";
+import { useSellAutoDraft } from "@/hooks/useSellAutoDraft";
 import { isOwnerSuperAdminEmail } from "@/lib/ownerEmails";
 import { uploadLocalFile } from "@/lib/mediaUpload";
 import { cleanListingImageUrls } from "@/lib/listingImages";
@@ -36,6 +38,12 @@ import {
 } from "@/lib/sellerApi";
 import { getApiBase } from "@/lib/api";
 import { toPlayableVideoUrl, toVideoPosterUrl } from "@/lib/mediaUrl";
+import {
+  getOrCreateActiveSellDraft,
+  persistDraftMediaFile,
+  type SellDraftPayload,
+} from "@/lib/sellDraftStore";
+import { syncSellDraftToServer } from "@/lib/sellDraftSync";
 import { fetchNativeEntitlement } from "@/lib/subscriptionApi";
 import {
   LISTING_VIDEO_MAX_SECONDS,
@@ -89,10 +97,14 @@ export default function SellTab() {
   const [videoEnabled, setVideoEnabled] = useState(false);
   const [entitlementLoading, setEntitlementLoading] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [draftReady, setDraftReady] = useState(false);
+  const [showDraftRestored, setShowDraftRestored] = useState(false);
+  const [draftCountry] = useState(String(user?.country || "Haiti"));
   const videoRef = useRef<Video>(null);
   const videoAbort = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   const publishIdempotencyKeyRef = useRef<string | null>(null);
+  const draftIdRef = useRef<string | null>(null);
   const isSuperAdmin =
     !!user?.isSuperAdmin || isOwnerSuperAdminEmail(user?.email);
   const canUploadProductVideo = isSuperAdmin || videoEnabled;
@@ -103,6 +115,199 @@ export default function SellTab() {
       mounted.current = false;
     };
   }, []);
+
+  const buildDraftPayload = useCallback((): SellDraftPayload => {
+    const photoCount = images.filter((i) => i.status === "done" && i.remoteUrl).length;
+    const step = photoCount < 1 ? 1 : !title.trim() || !categoryId ? 2 : !price.trim() ? 3 : 4;
+    return {
+      title,
+      description,
+      price,
+      currency,
+      condition,
+      categoryId,
+      subcategoryId,
+      stock,
+      city,
+      location,
+      country: draftCountry,
+      countryLocked: true,
+      images: images.map((img, idx) => ({
+        id: img.key,
+        localUri: img.uri,
+        remoteUrl: img.remoteUrl || null,
+        isCover: idx === 0,
+        status:
+          img.status === "done"
+            ? "uploaded"
+            : img.status === "uploading"
+              ? "uploading"
+              : img.status === "error"
+                ? "error"
+                : "local",
+        error: img.error,
+      })),
+      video: {
+        localUri: videoUri,
+        remoteUrl: videoRemoteUrl,
+        status: videoRemoteUrl
+          ? "uploaded"
+          : videoUri
+            ? videoProgress != null && videoProgress < 100
+              ? "uploading"
+              : "local"
+            : "none",
+        error: videoError || undefined,
+      },
+      step,
+      openSection: "photos",
+      mediaTab: "photos",
+    };
+  }, [
+    title,
+    description,
+    price,
+    currency,
+    condition,
+    categoryId,
+    subcategoryId,
+    stock,
+    city,
+    location,
+    draftCountry,
+    images,
+    videoUri,
+    videoRemoteUrl,
+    videoProgress,
+    videoError,
+  ]);
+
+  // Hydrate draft before autosave.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!user?.id) {
+        setDraftReady(true);
+        return;
+      }
+      try {
+        const active = await getOrCreateActiveSellDraft({
+          ownerId: user.id,
+          country: draftCountry,
+          currency,
+          city: user.city || city,
+          location: user.location || location,
+        });
+        if (cancelled) return;
+        draftIdRef.current = active.id;
+        if (active.publishIdempotencyKey) {
+          publishIdempotencyKeyRef.current = active.publishIdempotencyKey;
+        }
+        const p = active.payload;
+        const hasContent =
+          !!p.title.trim() ||
+          p.images.length > 0 ||
+          !!p.video.remoteUrl ||
+          !!p.video.localUri ||
+          !!p.price.trim() ||
+          !!p.description.trim();
+        if (hasContent) {
+          setTitle(p.title || "");
+          setDescription(p.description || "");
+          setPrice(p.price || "");
+          if (p.currency === "USD" || p.currency === "HTG" || p.currency === "DOP") {
+            setCurrency(p.currency);
+          }
+          if (p.condition) setCondition(p.condition as CreateListingInput["condition"]);
+          setCategoryId(p.categoryId);
+          setSubcategoryId(p.subcategoryId);
+          setStock(p.stock || "1");
+          // Preserve draft country/city — do not overwrite from global selector
+          setCity(p.city || city);
+          setLocation(p.location || location);
+          if (p.images.length) {
+            setImages(
+              p.images.map((img) => ({
+                key: img.id,
+                uri: img.localUri,
+                remoteUrl: img.remoteUrl || undefined,
+                progress: img.remoteUrl ? 100 : 0,
+                status: img.remoteUrl ? "done" : img.status === "error" ? "error" : "pending",
+                error: img.error,
+              })),
+            );
+          }
+          if (p.video.remoteUrl || p.video.localUri) {
+            setVideoRemoteUrl(p.video.remoteUrl || null);
+            setVideoUri(p.video.localUri || null);
+          }
+          setShowDraftRestored(true);
+        }
+      } catch {
+        /* start empty */
+      } finally {
+        if (!cancelled) setDraftReady(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate once per owner
+  }, [user?.id]);
+
+  const autoDraft = useSellAutoDraft({
+    ownerId: user?.id,
+    enabled: draftReady && !!user?.id,
+    buildPayload: buildDraftPayload,
+    getPublishIdempotencyKey: () => publishIdempotencyKeyRef.current,
+    online: true,
+  });
+
+  const scheduleDraftSave = autoDraft.scheduleSave;
+  useEffect(() => {
+    if (!draftReady || !user?.id) return;
+    scheduleDraftSave();
+  }, [
+    draftReady,
+    user?.id,
+    title,
+    description,
+    price,
+    currency,
+    condition,
+    categoryId,
+    subcategoryId,
+    stock,
+    city,
+    location,
+    images,
+    videoUri,
+    videoRemoteUrl,
+    scheduleDraftSave,
+  ]);
+
+  // Optional backend draft sync when local save succeeds (never auto-publishes).
+  const lastSyncedVersionRef = useRef<number>(-1);
+  useEffect(() => {
+    if (!token || !autoDraft.draft || autoDraft.saveState !== "saved") return;
+    if (autoDraft.draft.version === lastSyncedVersionRef.current) return;
+    const draft = autoDraft.draft;
+    let cancelled = false;
+    (async () => {
+      try {
+        const result = await syncSellDraftToServer({ token, draft });
+        if (cancelled) return;
+        if (result.status === "synced" || result.status === "conflict") {
+          lastSyncedVersionRef.current = draft.version;
+        }
+      } catch {
+        /* local draft remains source of truth until sync succeeds */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [token, autoDraft.draft, autoDraft.saveState]);
 
   useFocusEffect(
     useCallback(() => {
@@ -154,7 +359,7 @@ export default function SellTab() {
   }, [doneUrls.length, title, price, categoryId]);
 
   const pickImages = async () => {
-    if (!token) return;
+    if (!token || !user?.id) return;
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
       allowsMultipleSelection: true,
@@ -163,16 +368,35 @@ export default function SellTab() {
     });
     if (result.canceled || !result.assets?.length) return;
 
-    const next: LocalImage[] = result.assets.slice(0, 5 - images.length).map((a, idx) => ({
-      key: `${Date.now()}-${idx}`,
-      uri: a.uri,
-      progress: 0,
-      status: "pending" as const,
-    }));
+    const draftId = draftIdRef.current;
+    const next: LocalImage[] = [];
+    for (let idx = 0; idx < result.assets.slice(0, 5 - images.length).length; idx += 1) {
+      const a = result.assets[idx];
+      let uri = a.uri;
+      if (draftId) {
+        try {
+          uri = await persistDraftMediaFile({
+            ownerId: user.id,
+            draftId,
+            sourceUri: a.uri,
+            kind: "image",
+          });
+        } catch {
+          uri = a.uri;
+        }
+      }
+      next.push({
+        key: `${Date.now()}-${idx}`,
+        uri,
+        progress: 0,
+        status: "pending" as const,
+      });
+    }
     setImages((prev) => [...prev, ...next].slice(0, 5));
+    autoDraft.scheduleSave();
 
     for (const item of next) {
-      const asset = result.assets.find((a) => a.uri === item.uri);
+      const asset = result.assets.find((a) => a.uri === item.uri || item.uri.endsWith(a.uri.split("/").pop() || ""));
       void uploadOne(item.key, item.uri, asset?.mimeType || "image/jpeg", asset?.fileName || "product.jpg");
     }
   };
@@ -309,10 +533,25 @@ export default function SellTab() {
       return;
     }
     clearProductVideo();
+    // Copy into durable draft storage so reopen/crash recovery keeps the file.
+    let durableUri = asset.uri;
+    if (user?.id && draftIdRef.current) {
+      try {
+        durableUri = await persistDraftMediaFile({
+          ownerId: user.id,
+          draftId: draftIdRef.current,
+          sourceUri: asset.uri,
+          kind: "video",
+        });
+      } catch {
+        durableUri = asset.uri;
+      }
+    }
     // Keep local URI for upload; preview mounts Video only after remote URL
     // (local ph:// / large MOV files have crashed expo-av on device).
-    setVideoUri(asset.uri);
+    setVideoUri(durableUri);
     setVideoError(null);
+    autoDraft.scheduleSave();
     setVideoProgress(0);
     const abort = new AbortController();
     videoAbort.current = abort;
@@ -453,12 +692,17 @@ export default function SellTab() {
           : []),
         { text: "OK" },
       ]);
+      publishIdempotencyKeyRef.current = null;
+      await autoDraft.clearAfterPublish();
       setTitle("");
       setDescription("");
       setPrice("");
       setImages([]);
       clearProductVideo();
+      setShowDraftRestored(false);
     } catch (e) {
+      // Keep draft + idempotency key for safe retry / reconcile.
+      void autoDraft.flush();
       Alert.alert(
         t("sell_publishFailed") || "Publish failed",
         e instanceof Error ? e.message : "Could not publish",
@@ -487,6 +731,45 @@ export default function SellTab() {
         contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40 }}
         keyboardShouldPersistTaps="handled"
       >
+        {autoDraft.statusKey ? (
+          <View style={styles.draftStatusBar} testID="sell-draft-status">
+            <Feather
+              name={
+                autoDraft.saveState === "error"
+                  ? "alert-circle"
+                  : autoDraft.saveState === "saving" || autoDraft.saveState === "syncing"
+                    ? "loader"
+                    : "check-circle"
+              }
+              size={14}
+              color={autoDraft.saveState === "error" ? "#B91C1C" : colors.flexaGreenDeep}
+            />
+            <Text
+              style={[
+                styles.draftStatusText,
+                autoDraft.saveState === "error" && { color: "#B91C1C" },
+              ]}
+            >
+              {tx(autoDraft.statusKey, autoDraft.statusKey)}
+            </Text>
+            {autoDraft.saveState === "error" ? (
+              <Pressable testID="sell-draft-retry-save" onPress={() => void autoDraft.flush()}>
+                <Text style={styles.draftRetryText}>{t("sell_retry") || "Retry"}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+        {showDraftRestored ? (
+          <View style={styles.draftRestoredBanner} testID="sell-draft-restored">
+            <Text style={styles.draftRestoredText}>
+              {tx("sell_draftRestored", "Your draft has been restored.")}
+            </Text>
+            <Pressable onPress={() => setShowDraftRestored(false)}>
+              <Feather name="x" size={16} color="#166534" />
+            </Pressable>
+          </View>
+        ) : null}
+
         <SellStepper active={sellStep} />
 
         <View style={styles.sectionCard}>
@@ -1307,5 +1590,32 @@ const styles = StyleSheet.create({
   },
   videoActionTextDanger: { color: "#B91C1C", fontWeight: "800", fontSize: 12 },
   videoError: { color: "#B91C1C", fontWeight: "700", fontSize: 12, marginBottom: 8 },
+  draftStatusBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: "#F0FDF4",
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
+  },
+  draftStatusText: { flex: 1, color: "#166534", fontSize: 12, fontWeight: "600" },
+  draftRetryText: { color: colors.flexaGreenDeep, fontSize: 12, fontWeight: "800" },
+  draftRestoredBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: "#ECFDF5",
+    borderWidth: 1,
+    borderColor: "#86EFAC",
+  },
+  draftRestoredText: { flex: 1, color: "#166534", fontSize: 13, fontWeight: "700" },
   videoHint: { fontSize: 11, lineHeight: 16, color: "#64748B", fontWeight: "600" },
 });

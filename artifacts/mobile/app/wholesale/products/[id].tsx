@@ -29,6 +29,7 @@ import {
   addFavorite,
   clampWholesaleQty,
   fetchWholesaleProduct,
+  fetchWholesaleProducts,
   formatMoney,
   patchWholesaleProduct,
   priceForQty,
@@ -64,6 +65,8 @@ export default function WholesaleProductScreen() {
   const [chatting, setChatting] = useState(false);
   const [quoting, setQuoting] = useState(false);
   const [managingOwner, setManagingOwner] = useState(false);
+  /** True when this product id appears in the viewer’s Seller Center mine list. */
+  const [mineOwned, setMineOwned] = useState(false);
   const [showQuoteForm, setShowQuoteForm] = useState(false);
   const [deliveryLocation, setDeliveryLocation] = useState("");
   const [preferredDeliveryDate, setPreferredDeliveryDate] = useState("");
@@ -111,6 +114,27 @@ export default function WholesaleProductScreen() {
     };
   }, [token, productId, buyerCountry]);
 
+  // Belt-and-suspenders: if Seller Center “mine” includes this id, treat as owner
+  // even when sellerId on the PDP payload is missing/stale.
+  useEffect(() => {
+    if (!token || !Number.isFinite(productId) || productId <= 0) {
+      setMineOwned(false);
+      return;
+    }
+    let alive = true;
+    fetchWholesaleProducts({ mine: true, limit: 100 }, { token })
+      .then((rows) => {
+        if (!alive) return;
+        setMineOwned(rows.some((row) => Number(row.id) === productId));
+      })
+      .catch(() => {
+        if (alive) setMineOwned(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [token, productId]);
+
   const moq = Math.max(2, product?.minOrderQty || 2);
   const inc = Math.max(1, product?.quantityIncrement || 1);
   const itemsPer = Math.max(1, product?.itemsPerPackage || 1);
@@ -136,17 +160,27 @@ export default function WholesaleProductScreen() {
   const warehouseSellerId = Number(product?.warehouse?.sellerId ?? 0);
   const managedSellerId = Number(user?.managedSellerId ?? 0);
   // Owner / store manager must never see Message Supplier or Request Quote on their own PDP.
+  // Prefer API viewerIsOwner (includes team + managedSellerId) over client-only id compare.
   const isOwner =
     product != null
-    && viewerId > 0
     && (
-      (productSellerId > 0 && viewerId === productSellerId)
-      || (warehouseSellerId > 0 && viewerId === warehouseSellerId)
-      || (managedSellerId > 0
-        && (managedSellerId === productSellerId || managedSellerId === warehouseSellerId))
+      mineOwned
+      || product.viewerIsOwner === true
+      || (
+        viewerId > 0
+        && (
+          (productSellerId > 0 && viewerId === productSellerId)
+          || (warehouseSellerId > 0 && viewerId === warehouseSellerId)
+          || (managedSellerId > 0
+            && (managedSellerId === productSellerId || managedSellerId === warehouseSellerId))
+        )
+      )
     );
   // Token present but /auth/me not ready — do not flash buyer Message/Quote CTAs.
-  const ownershipPending = Boolean(token) && (authLoading || !user);
+  // Also wait when product is loaded but ownership flag has not arrived yet under auth.
+  const ownershipPending =
+    Boolean(token)
+    && (authLoading || !user || (product != null && product.viewerIsOwner == null && viewerId <= 0));
   const showItemsPer = itemsPer > 1;
   const showStock =
     product?.stockVisible !== false

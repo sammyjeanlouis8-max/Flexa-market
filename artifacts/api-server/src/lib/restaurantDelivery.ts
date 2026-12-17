@@ -3,10 +3,8 @@
  * Flexa Driver assignments are never created for merchant delivery.
  */
 
-/** Super Admin / env gate — Flexa Delivery for restaurant food stays off until explicitly enabled. */
-export const RESTAURANT_FLEXA_DELIVERY_ENABLED =
-  String(process.env.RESTAURANT_FLEXA_DELIVERY_ENABLED || "").trim().toLowerCase() === "1"
-  || String(process.env.RESTAURANT_FLEXA_DELIVERY_ENABLED || "").trim().toLowerCase() === "true";
+/** Flexa Delivery for restaurant food is permanently disabled: restaurants exclusively manage their own deliveries. */
+export const RESTAURANT_FLEXA_DELIVERY_ENABLED = false;
 
 export type RestaurantDeliveryMethod = "pickup" | "merchant" | "flexa";
 

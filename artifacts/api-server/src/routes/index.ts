@@ -199,6 +199,10 @@ async function profileCompletionGuard(req: Request, res: Response, next: NextFun
   // Shared cache-aware load — requireAuth on the same request reuses req.user.
   const user = await loadAuthUser(payload.userId);
   if (!user || user.isBanned) { next(); return; }
+  if (user.tokenInvalidatedAt && payload.iat * 1000 < new Date(user.tokenInvalidatedAt).getTime()) {
+    next();
+    return;
+  }
 
   req.userId = user.id;
   req.user = user;
@@ -216,13 +220,20 @@ router.use(profileCompletionGuard);
 
 router.use(generalLimiter);
 router.use("/auth/register", registerLimiter);
+router.use("/auth/setup", registerLimiter);
 router.use("/auth/send-otp", otpLimiter);
 router.use("/auth/verify-otp", otpLimiter);
 router.use("/auth/login", authLimiter);
+router.use("/auth/login-temp", authLimiter);
+router.use("/auth/login-phone", authLimiter);
 router.use("/auth/logout", authLimiter);
 router.use("/auth/me", sessionMeLimiter);
 router.use("/auth/forgot-password", passwordLimiter);
 router.use("/auth/change-password", passwordLimiter);
+router.use("/recovery/start", otpLimiter);
+router.use("/recovery/verify-otp", otpLimiter);
+router.use("/recovery/verify-security", passwordLimiter);
+router.use("/recovery/reset-password", passwordLimiter);
 
 router.use(healthRouter);
 router.use(authRouter);

@@ -29,8 +29,6 @@ export default function OwnerSettingsScreen() {
   const [msg, setMsg] = useState<string | null>(null);
   const [pickupEnabled, setPickupEnabled] = useState(true);
   const [merchantDeliveryEnabled, setMerchantDeliveryEnabled] = useState(false);
-  const [flexaDeliveryEnabled, setFlexaDeliveryEnabled] = useState(false);
-  const [flexaFeatureOn, setFlexaFeatureOn] = useState(false);
   const [feeMode, setFeeMode] = useState<"fixed" | "distance">("fixed");
   const [deliveryFee, setDeliveryFee] = useState("0");
   const [feePerKm, setFeePerKm] = useState("0");
@@ -65,8 +63,6 @@ export default function OwnerSettingsScreen() {
         setGalleryPhotos(Array.isArray(r.galleryPhotos) ? r.galleryPhotos : []);
         setPickupEnabled(r.pickupAvailable !== false);
         setMerchantDeliveryEnabled(!!((r as any).merchantDeliveryEnabled ?? r.deliveryAvailable));
-        setFlexaDeliveryEnabled(!!(r as any).flexaDeliveryEnabled);
-        setFlexaFeatureOn(!!(r as any).flexaDeliveryFeatureEnabled);
         if ((r as any).feeMode === "distance") setFeeMode("distance");
         if (r.deliveryFee != null) setDeliveryFee(String(r.deliveryFee));
         if ((r as any).feePerKm != null) setFeePerKm(String((r as any).feePerKm));
@@ -105,6 +101,10 @@ export default function OwnerSettingsScreen() {
       setMsg("Invalid WhatsApp number.");
       return;
     }
+    if (!pickupEnabled && !merchantDeliveryEnabled) {
+      setMsg("Enable Customer Pickup, Merchant Delivery, or both.");
+      return;
+    }
     setSaving(true);
     setMsg(null);
     try {
@@ -132,7 +132,7 @@ export default function OwnerSettingsScreen() {
           fulfillment,
           pickupAvailable: pickupEnabled,
           merchantDeliveryEnabled,
-          flexaDeliveryEnabled: flexaFeatureOn ? flexaDeliveryEnabled : false,
+          flexaDeliveryEnabled: false,
           ownerManagedDelivery: true,
           usesFlexaDrivers: false,
           feeMode,
@@ -223,16 +223,6 @@ export default function OwnerSettingsScreen() {
           <Pressable testID="auto-settings-28c61b09" style={styles.row} onPress={() => setMerchantDeliveryEnabled((v) => !v)}>
             <Text style={{ fontSize: 18 }}>{merchantDeliveryEnabled ? "☑" : "☐"}</Text>
             <Text style={styles.p}>Merchant Delivery (restaurant personnel)</Text>
-          </Pressable>
-          <Pressable testID="auto-settings-4a605a52"
-            style={[styles.row, !flexaFeatureOn && { opacity: 0.5 }]}
-            disabled={!flexaFeatureOn}
-            onPress={() => setFlexaDeliveryEnabled((v) => !v)}
-          >
-            <Text style={{ fontSize: 18 }}>{flexaDeliveryEnabled && flexaFeatureOn ? "☑" : "☐"}</Text>
-            <Text style={styles.p}>
-              Flexa Delivery{!flexaFeatureOn ? " (not enabled for restaurant food yet)" : ""}
-            </Text>
           </Pressable>
           <Pressable testID="auto-settings-91009e7e" style={styles.row} onPress={() => setDeliverySuspended((v) => !v)}>
             <Text style={{ fontSize: 18 }}>{deliverySuspended ? "☑" : "☐"}</Text>

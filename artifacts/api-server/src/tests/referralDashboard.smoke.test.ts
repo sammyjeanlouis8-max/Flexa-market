@@ -59,10 +59,10 @@ describe("referral dashboard smoke", () => {
     expect(transactions).toContain("scheduleReferralCommissionAvailability");
   });
 
-  it("wires dual payout UI on web + native web-only payout redirect", () => {
+  it("wires dual payout UI on web + store-compliant native referral info", () => {
     expect(mobileReferral).toContain("/referral/me");
-    expect(mobileReferral).toContain("flexamarket.com/referral");
-    expect(mobileReferral).toContain("WebBrowser.openBrowserAsync");
+    expect(mobileReferral).not.toContain("flexamarket.com/referral");
+    expect(mobileReferral).not.toContain("WebBrowser.openBrowserAsync");
     expect(mobileReferral).not.toContain('"/referral/payout"');
     expect(mobileScreen).toContain('testID="referral-dashboard"');
     expect(mobileScreen).toContain("referral.payoutOnWeb");

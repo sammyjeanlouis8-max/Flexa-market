@@ -33,8 +33,6 @@ export default function OwnerSettings() {
   );
   const [pickupEnabled, setPickupEnabled] = useState(true);
   const [merchantDeliveryEnabled, setMerchantDeliveryEnabled] = useState(false);
-  const [flexaDeliveryEnabled, setFlexaDeliveryEnabled] = useState(false);
-  const [flexaFeatureOn, setFlexaFeatureOn] = useState(false);
   const [deliveryFee, setDeliveryFee] = useState("0");
   const [feeMode, setFeeMode] = useState<"fixed" | "distance">("fixed");
   const [feePerKm, setFeePerKm] = useState("0");
@@ -65,8 +63,6 @@ export default function OwnerSettings() {
         setEnableWhatsapp(Boolean(r.whatsapp));
         setPickupEnabled((r as any).pickupAvailable !== false);
         setMerchantDeliveryEnabled(!!((r as any).merchantDeliveryEnabled ?? (r as any).deliveryAvailable));
-        setFlexaDeliveryEnabled(!!(r as any).flexaDeliveryEnabled);
-        setFlexaFeatureOn(!!(r as any).flexaDeliveryFeatureEnabled);
         if (r.deliveryFee != null) setDeliveryFee(String(r.deliveryFee));
         if ((r as any).feeMode === "distance") setFeeMode("distance");
         if ((r as any).feePerKm != null) setFeePerKm(String((r as any).feePerKm));
@@ -109,9 +105,21 @@ export default function OwnerSettings() {
       }));
       return;
     }
+    if (!pickupEnabled && !merchantDeliveryEnabled) {
+      setMsg(t("restaurant.fulfillmentRequired", {
+        defaultValue: "Enable Customer Pickup, Merchant Delivery, or both.",
+      }));
+      return;
+    }
     setSaving(true);
     setMsg(null);
     try {
+      const fulfillment =
+        pickupEnabled && merchantDeliveryEnabled
+          ? "both"
+          : merchantDeliveryEnabled
+            ? "delivery"
+            : "pickup";
       await updateRestaurant(restaurantId, {
         phone: phone.trim(),
         whatsapp: enableWhatsapp && whatsapp.trim() ? whatsapp.trim() : null,
@@ -126,9 +134,10 @@ export default function OwnerSettings() {
         })),
       );
       await saveRestaurantDelivery(restaurantId, {
+        fulfillment,
         pickupAvailable: pickupEnabled,
         merchantDeliveryEnabled,
-        flexaDeliveryEnabled: flexaFeatureOn ? flexaDeliveryEnabled : false,
+        flexaDeliveryEnabled: false,
         deliveryFee: Number(deliveryFee) || 0,
         feeMode,
         feePerKm: Number(feePerKm) || 0,
@@ -305,20 +314,6 @@ export default function OwnerSettings() {
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={merchantDeliveryEnabled} onChange={(e) => setMerchantDeliveryEnabled(e.target.checked)} />
                   {t("restaurant.merchantDelivery", { defaultValue: "Merchant Delivery (restaurant personnel)" })}
-                </label>
-                <label className={`flex items-center gap-2 ${flexaFeatureOn ? "" : "opacity-60"}`}>
-                  <input
-                    type="checkbox"
-                    checked={flexaDeliveryEnabled && flexaFeatureOn}
-                    disabled={!flexaFeatureOn}
-                    onChange={(e) => setFlexaDeliveryEnabled(e.target.checked)}
-                  />
-                  {t("restaurant.flexaDelivery", { defaultValue: "Flexa Delivery" })}
-                  {!flexaFeatureOn && (
-                    <span className="text-xs text-muted-foreground">
-                      ({t("restaurant.flexaDeliveryGated", { defaultValue: "not enabled for restaurant food yet" })})
-                    </span>
-                  )}
                 </label>
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={deliverySuspended} onChange={(e) => setDeliverySuspended(e.target.checked)} />

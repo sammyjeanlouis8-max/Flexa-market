@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db, usersTable, notificationsTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
-import { requireAuth } from "../middlewares/auth";
+import { getRole, requireAdmin, requireAuth } from "../middlewares/auth";
 import { deductWallet } from "./wallet";
 import { logger } from "../lib/logger";
 import { loanAccessPolicy } from "../lib/loanPolicy";
@@ -273,7 +273,7 @@ export async function runLoanRepaymentJob() {
 
 // ── Admin scope helper ─────────────────────────────────────────────────────────
 function resolveAdminCountries(actor: any): string[] | null {
-  if (actor.isSuperAdmin) return null;
+  if (getRole(actor) === "superadmin") return null;
   let allowed: string[] | null = null;
   if (actor.adminScopeCountries) {
     try { allowed = JSON.parse(actor.adminScopeCountries) as string[]; } catch { /* ignore */ }
@@ -586,20 +586,20 @@ router.post("/loans/:id/retry-payment", requireAuth, async (req, res) => {
 });
 
 // ── GET /api/admin/loans ───────────────────────────────────────────────────────
-router.get("/admin/loans", requireAuth, async (req, res) => {
+router.get("/admin/loans", requireAdmin, async (req, res) => {
   try {
     const actor = (req as any).user;
-    if (!actor.isAdmin && !actor.isSuperAdmin) {
-      res.status(403).json({ error: "Admin only" });
-      return;
-    }
 
     const allowedCountries = resolveAdminCountries(actor);
     const countryClause = allowedCountries && allowedCountries.length > 0
-      ? sql`AND u.country = ANY(ARRAY[${sql.raw(allowedCountries.map(c => `'${c.replace(/'/g, "''")}'`).join(","))}]::text[])`
+      ? sql`AND u.country IN (${sql.join(allowedCountries.map((c) => sql`${c}`), sql`, `)})`
       : sql``;
 
-    const { status, limit = "50", offset = "0" } = req.query as Record<string, string>;
+    const { status, limit: rawLimitStr = "50", offset: rawOffsetStr = "0" } = req.query as Record<string, string>;
+    const parsedLimit = Number.parseInt(String(rawLimitStr), 10);
+    const parsedOffset = Number.parseInt(String(rawOffsetStr), 10);
+    const safeLimit = Math.max(1, Math.min(Number.isFinite(parsedLimit) ? parsedLimit : 50, 200));
+    const safeOffset = Math.max(0, Number.isFinite(parsedOffset) ? parsedOffset : 0);
     const statusFilter = status && status !== "all" ? sql`AND la.status = ${status}` : sql``;
 
     const appsRes = await db.execute(sql`
@@ -623,7 +623,7 @@ router.get("/admin/loans", requireAuth, async (req, res) => {
       LEFT JOIN users rv ON rv.id = la.reviewer_id
       WHERE 1=1 ${statusFilter} ${countryClause}
       ORDER BY la.created_at DESC
-      LIMIT ${parseInt(limit as string, 10)} OFFSET ${parseInt(offset as string, 10)}
+      LIMIT ${safeLimit} OFFSET ${safeOffset}
     `);
 
     const countRes = await db.execute(sql`
@@ -645,13 +645,13 @@ router.get("/admin/loans", requireAuth, async (req, res) => {
 });
 
 // ── GET /api/admin/loans/:id/installments ─────────────────────────────────────
-router.get("/admin/loans/:id/installments", requireAuth, async (req, res) => {
+router.get("/admin/loans/:id/installments", requireAdmin, async (req, res) => {
   try {
-    const actor = (req as any).user;
-    if (!actor.isAdmin && !actor.isSuperAdmin) {
-      res.status(403).json({ error: "Admin only" }); return;
+    const loanId = Number.parseInt(req.params.id as string, 10);
+    if (!Number.isInteger(loanId) || loanId <= 0) {
+      res.status(400).json({ error: "Invalid loan id" });
+      return;
     }
-    const loanId = parseInt(req.params.id as string, 10);
 
     const rows = await db.execute(sql`
       SELECT
@@ -672,14 +672,14 @@ router.get("/admin/loans/:id/installments", requireAuth, async (req, res) => {
 });
 
 // ── POST /api/admin/loans/:id/installments/:instId/retry ──────────────────────
-router.post("/admin/loans/:id/installments/:instId/retry", requireAuth, async (req, res) => {
+router.post("/admin/loans/:id/installments/:instId/retry", requireAdmin, async (req, res) => {
   try {
-    const actor = (req as any).user;
-    if (!actor.isAdmin && !actor.isSuperAdmin) {
-      res.status(403).json({ error: "Admin only" }); return;
+    const loanId = Number.parseInt(req.params.id as string, 10);
+    const instId = Number.parseInt(req.params.instId as string, 10);
+    if (!Number.isInteger(loanId) || loanId <= 0 || !Number.isInteger(instId) || instId <= 0) {
+      res.status(400).json({ error: "Invalid loan or installment id" });
+      return;
     }
-    const loanId = parseInt(req.params.id as string, 10);
-    const instId = parseInt(req.params.instId as string, 10);
 
     const instRows = rowsOf(await db.execute(sql`
       SELECT li.id, li.user_id, li.amount_usd, li.status
@@ -705,15 +705,16 @@ router.post("/admin/loans/:id/installments/:instId/retry", requireAuth, async (r
 });
 
 // ── PATCH /api/admin/loans/:id ────────────────────────────────────────────────
-router.patch("/admin/loans/:id", requireAuth, async (req, res) => {
+router.patch("/admin/loans/:id", requireAdmin, async (req, res) => {
   try {
     const actor = (req as any).user;
-    if (!actor.isAdmin && !actor.isSuperAdmin) {
-      res.status(403).json({ error: "Admin only" }); return;
+    const loanId = Number.parseInt(req.params.id as string, 10);
+    if (!Number.isInteger(loanId) || loanId <= 0) {
+      res.status(400).json({ error: "Invalid loan id" });
+      return;
     }
-    const loanId = parseInt(req.params.id as string, 10);
 
-    if (!actor.isSuperAdmin) {
+    if (getRole(actor) !== "superadmin") {
       const allowedCountries = resolveAdminCountries(actor);
       if (allowedCountries && allowedCountries.length > 0) {
         const appRes = await db.execute(sql`

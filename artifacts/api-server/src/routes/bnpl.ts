@@ -10,6 +10,10 @@ import { quoteForListing } from "../lib/commission";
 import type { Request, Response } from "express";
 
 import { resolveDominicanCheckout } from "../lib/dominicanFulfillment";
+import { calculateDeliveryPrice } from "../lib/deliveryPricing";
+import { convertToUsd, getAllRates } from "../lib/exchange-rate";
+
+const FM_DELIVERY_COUNTRIES = new Set(["Haiti", "Dominican Republic"]);
 
 const router = Router();
 
@@ -133,15 +137,50 @@ router.post("/bnpl/checkout", requireAuth, async (req: any, res: Response): Prom
       return;
     }
 
-    let safeDeliveryFee = typeof deliveryFeeUsd === "number" && deliveryFeeUsd > 0 ? deliveryFeeUsd : 0;
+    let safeDeliveryFee = 0;
     let safeDeliveryMethod = typeof deliveryMethod === "string" ? deliveryMethod : null;
+    const safePickupCity = typeof deliveryPickupCity === "string" && deliveryPickupCity.trim()
+      ? deliveryPickupCity.trim()
+      : (listing.city || listing.location || null);
     try {
-      const shipping = resolveDominicanCheckout(listing, safeDeliveryMethod);
-      if (shipping) { safeDeliveryFee = shipping.fee; safeDeliveryMethod = shipping.method; }
+      if (safeDeliveryMethod === "motorcycle" || safeDeliveryMethod === "car") {
+        const marketplaceCountry = listing.country ?? "";
+        if (FM_DELIVERY_COUNTRIES.has(marketplaceCountry)) {
+          const exchangeRates = await getAllRates();
+          const listingPriceUsd = convertToUsd(
+            listing.price,
+            listing.currency ?? "USD",
+            exchangeRates.htg.displayRate,
+            exchangeRates.dop.rate,
+          );
+          const pickupCity = safePickupCity || marketplaceCountry;
+          const destCity = typeof shippingCity === "string" && shippingCity.trim()
+            ? shippingCity.trim()
+            : pickupCity;
+          const priced = calculateDeliveryPrice(
+            pickupCity,
+            destCity,
+            marketplaceCountry,
+            safeDeliveryMethod,
+            exchangeRates.htg.displayRate,
+            undefined,
+            false,
+            listingPriceUsd,
+          );
+          safeDeliveryFee = priced.feeUsd;
+        }
+      } else if (safeDeliveryMethod === "pickup" || safeDeliveryMethod === "self") {
+        safeDeliveryFee = 0;
+      } else {
+        const shipping = resolveDominicanCheckout(listing, safeDeliveryMethod);
+        if (shipping) { safeDeliveryFee = shipping.fee; safeDeliveryMethod = shipping.method; }
+      }
     } catch (error) {
       res.status(400).json({ error: (error as Error).message }); return;
     }
-    const safePickupCity = typeof deliveryPickupCity === "string" ? deliveryPickupCity : null;
+    if (!Number.isFinite(safeDeliveryFee) || safeDeliveryFee < 0) {
+      res.status(400).json({ error: "Invalid delivery fee calculation" }); return;
+    }
 
     const quote = await quoteForListing(listing, "stripe", safeDeliveryFee);
     const buyerTotalCents = Math.round(quote.buyerTotal * 100);
@@ -183,7 +222,7 @@ router.post("/bnpl/checkout", requireAuth, async (req: any, res: Response): Prom
         listingId: String(listing.id),
         buyerUserId: String(req.userId),
         sellerUserId: String(listing.sellerId),
-        sellerCardPayoutMethod: "fm_wallet",
+        sellerCardPayoutMethod: requiresStripePayout ? "stripe" : "fm_wallet",
         commissionRate: String(quote.rate),
         buyerFeeRate: String(quote.buyerFeeRate),
         deliveryFeeUsd: String(safeDeliveryFee),
@@ -229,18 +268,21 @@ router.post("/bnpl/checkout", requireAuth, async (req: any, res: Response): Prom
     res.json({ sessionUrl: session.url, sessionId: session.id });
   } catch (err: any) {
     logger.error({ err }, "bnpl checkout failed");
-    res.status(500).json({ error: err.message ?? "Server error" });
+    res.status(500).json({ error: "Could not start BNPL checkout. Please try again." });
   }
 });
 
 // ── PATCH /api/admin/bnpl/settings — admin update ─────────────────────────────
 router.patch("/admin/bnpl/settings", requireAuth, requireAdmin, async (req: any, res: Response): Promise<void> => {
   try {
-    const { klarnaEnabled, affirmEnabled, afterpayEnabled, minAmountUsd, maxAmountUsd, platformFeePct } = req.body;
+    const { klarnaEnabled, affirmEnabled, afterpayEnabled, minAmountUsd, maxAmountUsd, platformFeePct } = req.body ?? {};
+    const safeMin = Number.isFinite(Number(minAmountUsd)) && Number(minAmountUsd) > 0 ? Number(minAmountUsd) : 50;
+    const safeMax = Number.isFinite(Number(maxAmountUsd)) && Number(maxAmountUsd) >= safeMin ? Number(maxAmountUsd) : Math.max(2000, safeMin);
+    const safeFee = Number.isFinite(Number(platformFeePct)) && Number(platformFeePct) >= 0 && Number(platformFeePct) <= 50 ? Number(platformFeePct) : 3.5;
 
-    await db.execute(sql.raw(`
+    await db.execute(sql`
       INSERT INTO bnpl_settings (id, klarna_enabled, affirm_enabled, afterpay_enabled, min_amount_usd, max_amount_usd, platform_fee_pct, updated_at)
-      VALUES (1, ${klarnaEnabled ? "true" : "false"}, ${affirmEnabled ? "true" : "false"}, ${afterpayEnabled ? "true" : "false"}, ${Number(minAmountUsd) || 50}, ${Number(maxAmountUsd) || 2000}, ${Number(platformFeePct) || 3.5}, NOW())
+      VALUES (1, ${Boolean(klarnaEnabled)}, ${Boolean(affirmEnabled)}, ${Boolean(afterpayEnabled)}, ${safeMin}, ${safeMax}, ${safeFee}, NOW())
       ON CONFLICT (id) DO UPDATE SET
         klarna_enabled = EXCLUDED.klarna_enabled,
         affirm_enabled = EXCLUDED.affirm_enabled,
@@ -249,7 +291,7 @@ router.patch("/admin/bnpl/settings", requireAuth, requireAdmin, async (req: any,
         max_amount_usd = EXCLUDED.max_amount_usd,
         platform_fee_pct = EXCLUDED.platform_fee_pct,
         updated_at = NOW()
-    `));
+    `);
 
     res.json({ success: true });
   } catch (err: any) {

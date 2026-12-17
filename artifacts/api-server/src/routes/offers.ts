@@ -1,7 +1,7 @@
 import { Router, Request, Response } from "express";
 import { db, offersTable, listingsTable, usersTable, notificationsTable } from "@workspace/db";
 import { eq, desc } from "drizzle-orm";
-import { requireAuth } from "../middlewares/auth";
+import { loadAuthUser, requireAuth } from "../middlewares/auth";
 import { CreateOfferBody } from "@workspace/api-zod";
 import { sendPushToUser } from "../lib/push";
 import { sendExpoPushToUser } from "../lib/expo-push";
@@ -69,7 +69,16 @@ router.get("/offers/stream", async (req: Request, res: Response): Promise<void> 
   const { verifyToken } = await import("../lib/auth");
   const payload = verifyToken(rawToken);
   if (!payload) { res.status(401).json({ error: "Invalid token" }); return; }
-  const userId = payload.userId;
+  const user = await loadAuthUser(payload.userId);
+  if (!user || user.isBanned) {
+    res.status(user?.isBanned ? 403 : 401).json({ error: user?.isBanned ? "Account suspended" : "Unauthorized" });
+    return;
+  }
+  if (user.tokenInvalidatedAt && payload.iat * 1000 < new Date(user.tokenInvalidatedAt).getTime()) {
+    res.status(401).json({ error: "Token has been invalidated" });
+    return;
+  }
+  const userId = user.id;
 
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");

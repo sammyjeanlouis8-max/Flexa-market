@@ -1,9 +1,10 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { randomBytes, randomUUID } from "crypto";
+import { randomBytes, randomUUID, timingSafeEqual } from "crypto";
 import multer from "multer";
 import { validateMimeType } from "../lib/s3";
+import { detectMimeFromMagic } from "../lib/aiImageSecurity";
 import { uploadToStorage } from "../lib/storage";
-import { extractToken, verifyToken } from "../lib/auth";
+import { requireAuth } from "../middlewares/auth";
 import { logger } from "../lib/logger";
 import { routeParam } from "../lib/routeParams";
 
@@ -38,17 +39,13 @@ const upload = multer({
 // Creates a new selfie session for the authenticated (desktop) user.
 // Returns: { sessionId, mobileUrl }
 // ─────────────────────────────────────────────────────────────────────────────
-router.post("/driver/selfie-session", async (req: Request, res: Response): Promise<void> => {
-  const token = extractToken(req.headers.authorization);
-  if (!token) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const payload = verifyToken(token);
-  if (!payload) { res.status(401).json({ error: "Invalid token" }); return; }
-
+router.post("/driver/selfie-session", requireAuth, async (req: Request, res: Response): Promise<void> => {
+  const userId = req.userId!;
   const sessionId = randomBytes(16).toString("hex");
   const sessionToken = randomBytes(32).toString("hex");
 
   sessions.set(sessionId, {
-    userId: payload.userId,
+    userId,
     sessionToken,
     completed: false,
     createdAt: Date.now(),
@@ -56,10 +53,14 @@ router.post("/driver/selfie-session", async (req: Request, res: Response): Promi
 
   // Build mobile URL using the public domain
   const domains = process.env["REPLIT_DOMAINS"] ?? "";
-  const primaryDomain = domains.split(",")[0]?.trim() ?? (req.get("host") ?? "localhost");
+  const primaryDomain =
+    domains.split(",").map((d) => d.trim()).find(Boolean) ||
+    process.env["PUBLIC_DOMAIN"]?.trim() ||
+    req.get("host") ||
+    "flexamarket.com";
   const mobileUrl = `https://${primaryDomain}/driver-selfie?sid=${sessionId}&st=${sessionToken}`;
 
-  req.log.info({ sessionId, userId: payload.userId }, "Selfie session created");
+  req.log.info({ sessionId, userId }, "Selfie session created");
   res.json({ sessionId, mobileUrl });
 });
 
@@ -68,16 +69,11 @@ router.post("/driver/selfie-session", async (req: Request, res: Response): Promi
 // Polls session status. Called by the desktop every 3 s.
 // Returns: { completed, photoUrl }
 // ─────────────────────────────────────────────────────────────────────────────
-router.get("/driver/selfie-session/:id", async (req: Request, res: Response): Promise<void> => {
-  const token = extractToken(req.headers.authorization);
-  if (!token) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const payload = verifyToken(token);
-  if (!payload) { res.status(401).json({ error: "Invalid token" }); return; }
-
+router.get("/driver/selfie-session/:id", requireAuth, async (req: Request, res: Response): Promise<void> => {
   const id = routeParam(req.params.id);
   const session = sessions.get(id);
 
-  if (!session || session.userId !== payload.userId) {
+  if (!session || session.userId !== req.userId!) {
     res.status(404).json({ error: "Session not found" }); return;
   }
   if (Date.now() - session.createdAt > SESSION_TTL_MS) {
@@ -104,7 +100,12 @@ router.post(
 
     const session = sessions.get(sessionId);
     if (!session) { res.status(404).json({ error: "Session not found" }); return; }
-    if (session.sessionToken !== sessionToken) { res.status(403).json({ error: "Invalid session token" }); return; }
+    const expectedBuf = Buffer.from(session.sessionToken, "utf8");
+    const providedBuf = Buffer.from(String(sessionToken), "utf8");
+    if (expectedBuf.length !== providedBuf.length || !timingSafeEqual(expectedBuf, providedBuf)) {
+      res.status(403).json({ error: "Invalid session token" });
+      return;
+    }
     if (Date.now() - session.createdAt > SESSION_TTL_MS) {
       sessions.delete(sessionId);
       res.status(410).json({ error: "Session expired" }); return;
@@ -120,6 +121,15 @@ router.post(
 
     try {
       validateMimeType(file.mimetype);
+      if (!file.mimetype.startsWith("image/")) {
+        res.status(400).json({ error: "Only image files are allowed for selfie verification" });
+        return;
+      }
+      const detectedMime = detectMimeFromMagic(file.buffer);
+      if (detectedMime && !detectedMime.startsWith("image/")) {
+        res.status(400).json({ error: "Uploaded file content is not a valid image" });
+        return;
+      }
 
       const { url: photoUrl } = await uploadToStorage(file.buffer, file.mimetype, "selfies");
       session.completed = true;

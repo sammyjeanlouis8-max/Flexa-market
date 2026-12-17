@@ -3,10 +3,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 describe("remaining API FAIL hardening", () => {
-  const loans = readFileSync(resolve(__dirname, "../routes/loans.ts"), "utf8");
-  const digital = readFileSync(resolve(__dirname, "../routes/digitalServices.ts"), "utf8");
-  const bridgeLib = readFileSync(resolve(__dirname, "../lib/bridge.ts"), "utf8");
-  const restaurants = readFileSync(resolve(__dirname, "../routes/restaurants.ts"), "utf8");
+  const readNorm = (rel: string) => readFileSync(resolve(__dirname, rel), "utf8").replace(/\r\n/g, "\n");
+  const loans = readNorm("../routes/loans.ts");
+  const digital = readNorm("../routes/digitalServices.ts");
+  const bridgeLib = readNorm("../lib/bridge.ts");
+  const restaurants = readNorm("../routes/restaurants.ts");
 
   it("loan retry-payment validates installmentId and uses rowsOf", () => {
     expect(loans).toContain("rowsOf(await db.execute");

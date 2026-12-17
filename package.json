@@ -4,7 +4,7 @@
   "license": "MIT",
   "packageManager": "pnpm@10.26.1",
   "scripts": {
-    "preinstall": "sh -c 'rm -f package-lock.json yarn.lock'",
+    "preinstall": "node -e \"for(const f of ['package-lock.json','yarn.lock'])try{require('fs').unlinkSync(f)}catch{}\"",
     "start": "node index.js",
     "build": "pnpm --filter @workspace/api-server run build",
     "typecheck:libs": "tsc --build",

@@ -166,14 +166,22 @@ export default function RestaurantCheckoutScreen() {
     && !restaurant.temporarilyClosed,
   );
 
+  // Auto-align fulfillment when the restaurant only offers Delivery Only or Pickup Only.
+  useEffect(() => {
+    if (!cart || !restaurant) return;
+    if (cart.fulfillment === "pickup" && !canPickup && canDelivery) {
+      void setCartMeta({ fulfillment: "delivery" }).then(setCart);
+    } else if (cart.fulfillment === "delivery" && !canDelivery && canPickup) {
+      void setCartMeta({ fulfillment: "pickup" }).then(setCart);
+    }
+  }, [cart, restaurant, canPickup, canDelivery]);
+
   const orderLines = useMemo(() => orderableLines(cart), [cart]);
 
   const rawDeliveryFee = restaurant?.deliveryFee;
   const deliveryFee =
     cart?.fulfillment === "delivery"
-      ? rawDeliveryFee != null
-        ? Number(rawDeliveryFee)
-        : null
+      ? Number(rawDeliveryFee ?? 0)
       : 0;
 
   const validDeliveryFee =

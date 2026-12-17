@@ -116,10 +116,11 @@ for (const spec of unitSpecs) {
       files: [spec.rel],
     });
   } else if (spec.runner === "vitest") {
+    const winShell = process.platform === "win32";
     const r = spawnSync(
       "pnpm",
       ["--filter", "@workspace/api-server", "exec", "vitest", "run", spec.rel.replace("artifacts/api-server/", ""), "--reporter=dot"],
-      { cwd: REPO_ROOT, encoding: "utf8", env: process.env },
+      { cwd: REPO_ROOT, encoding: "utf8", env: process.env, shell: winShell },
     );
     // If filter/exec fails because deps missing, mark MANUAL_REVIEW rather than invent PASS
     if (r.status === 0) {
@@ -137,9 +138,10 @@ for (const spec of unitSpecs) {
       const fallback = spawnSync(
         "pnpm",
         ["exec", "vitest", "run", relFromPkg, "--reporter=dot"],
-        { cwd: path.join(REPO_ROOT, "artifacts/api-server"), encoding: "utf8", env: process.env },
+        { cwd: path.join(REPO_ROOT, "artifacts/api-server"), encoding: "utf8", env: process.env, shell: winShell },
       );
       const ok = fallback.status === 0;
+      const errOut = fallback.stderr || fallback.stdout || r.stderr || r.stdout || fallback.error?.message || r.error?.message || "";
       testFindings.push({
         id: spec.id,
         title: spec.title,
@@ -148,7 +150,7 @@ for (const spec of unitSpecs) {
         category: "tests",
         evidence: ok
           ? `vitest ${relFromPkg} exited 0`
-          : `vitest failed (${fallback.status}): ${(fallback.stderr || fallback.stdout || r.stderr || r.stdout).slice(0, 500)}`,
+          : `vitest failed (${fallback.status}): ${String(errOut).slice(0, 500)}`,
         files: [spec.rel],
       });
     }

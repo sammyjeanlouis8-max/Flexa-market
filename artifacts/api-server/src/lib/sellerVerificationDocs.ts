@@ -1,8 +1,8 @@
 import type { Request, Response } from "express";
 import multer from "multer";
 import { uploadToStorage } from "./storage";
-import { getSignedStreamUrl, getPublicUrl, isConfigured as wasabiConfigured } from "./wasabi";
-import { hasRole } from "../middlewares/auth";
+import { getSignedStreamUrl, isConfigured as wasabiConfigured } from "./wasabi";
+import { getRole } from "../middlewares/auth";
 
 const PREFIX = "seller-idv";
 
@@ -46,7 +46,7 @@ export async function userCanAccessSellerDocKey(req: Request, key: string): Prom
   const userId = req.userId;
   if (!userId) return false;
   if (userId === ownerId) return true;
-  return hasRole(req.user, "moderator") || !!(req.user as any)?.isAdmin || !!(req.user as any)?.isSuperAdmin;
+  return getRole(req.user) === "superadmin";
 }
 
 export async function serveSellerPrivateDocument(req: Request, res: Response): Promise<void> {
@@ -60,12 +60,16 @@ export async function serveSellerPrivateDocument(req: Request, res: Response): P
     return;
   }
   try {
-    if (wasabiConfigured()) {
-      const signed = await getSignedStreamUrl(key, 60 * 15);
-      res.redirect(302, signed);
+    // Identity documents must never be served via durable public Wasabi URLs.
+    if (!wasabiConfigured()) {
+      res.status(503).json({
+        error: "Private document storage is not configured",
+        code: "IDV_PRIVATE_STORAGE_UNAVAILABLE",
+      });
       return;
     }
-    res.redirect(302, getPublicUrl(key));
+    const signed = await getSignedStreamUrl(key, 60 * 15);
+    res.redirect(302, signed);
   } catch (err: any) {
     req.log?.error?.({ err }, "seller verification document serve failed");
     res.status(500).json({ error: "Could not open document" });

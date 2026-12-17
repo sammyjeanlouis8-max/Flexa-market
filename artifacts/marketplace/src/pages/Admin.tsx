@@ -190,9 +190,11 @@ function BroadcastEmailPanel() {
       {htmlBody.trim() && (
         <div className="space-y-1.5">
           <Label className="text-sm font-semibold">Aperçu</Label>
-          <div
-            className="border border-border rounded-xl p-4 bg-white dark:bg-zinc-900 text-sm prose prose-sm dark:prose-invert max-w-none"
-            dangerouslySetInnerHTML={{ __html: htmlBody }}
+          <iframe
+            title="Broadcast email preview"
+            sandbox=""
+            srcDoc={htmlBody}
+            className="w-full min-h-[240px] border border-border rounded-xl bg-white"
           />
         </div>
       )}

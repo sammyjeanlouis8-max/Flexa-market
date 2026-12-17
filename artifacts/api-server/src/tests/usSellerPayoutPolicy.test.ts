@@ -94,10 +94,17 @@ describe("Haiti-only FM seller payout policy", () => {
 
   it.each([["USA", "US"], ["Canada", "CA"], ["Mexico", "MX"]])(
     "validates the connected account country for %s", async (country, code) => {
-      retrieveAccount.mockImplementation(async (id?: string) => id
-        ? { country: code, details_submitted: true, payouts_enabled: true, capabilities: { transfers: "active" } }
-        : { country: "MX" });
-      await expect(requireActiveStripeDestination("acct_test", country)).resolves.toBeUndefined();
+      const prev = process.env.STRIPE_PLATFORM_COUNTRY;
+      process.env.STRIPE_PLATFORM_COUNTRY = code === "MX" ? "MX" : "US";
+      try {
+        retrieveAccount.mockResolvedValue({
+          country: code, details_submitted: true, payouts_enabled: true, capabilities: { transfers: "active" },
+        });
+        await expect(requireActiveStripeDestination("acct_test", country)).resolves.toBeUndefined();
+      } finally {
+        if (prev === undefined) delete process.env.STRIPE_PLATFORM_COUNTRY;
+        else process.env.STRIPE_PLATFORM_COUNTRY = prev;
+      }
     },
   );
 
@@ -109,11 +116,17 @@ describe("Haiti-only FM seller payout policy", () => {
   });
 
   it("blocks Mexico cross-border payouts on a US platform even with active seller capabilities", async () => {
-    retrieveAccount.mockImplementation(async (id?: string) => id
-      ? { country: "MX", details_submitted: true, payouts_enabled: true, capabilities: { transfers: "active" } }
-      : { country: "US" });
-    await expect(requireActiveStripeDestination("acct_test", "Mexico")).rejects.toThrow("STRIPE_COUNTRY_UNSUPPORTED");
-    expect(retrieveAccount).toHaveBeenCalledWith();
+    const prev = process.env.STRIPE_PLATFORM_COUNTRY;
+    process.env.STRIPE_PLATFORM_COUNTRY = "US";
+    try {
+      retrieveAccount.mockResolvedValue({
+        country: "MX", details_submitted: true, payouts_enabled: true, capabilities: { transfers: "active" },
+      });
+      await expect(requireActiveStripeDestination("acct_test", "Mexico")).rejects.toThrow("STRIPE_COUNTRY_UNSUPPORTED");
+    } finally {
+      if (prev === undefined) delete process.env.STRIPE_PLATFORM_COUNTRY;
+      else process.env.STRIPE_PLATFORM_COUNTRY = prev;
+    }
   });
 
   it("rejects unsupported Mexico onboarding before creating a connected account", async () => {

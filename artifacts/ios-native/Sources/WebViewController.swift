@@ -91,7 +91,7 @@ final class WebViewController: UIViewController {
             Object.defineProperty(window, '__iosWebView', { value: true, writable: false, configurable: false });
             window.__iosPushBridgeSafe = true; // build 83+: bridge no longer crashes
             try {
-                if (location.protocol === 'https' &&
+                if (location.protocol === 'https:' &&
                     (location.hostname === 'flexamarket.com' ||
                      location.hostname.endsWith('.flexamarket.com'))) {
                     window.__flexaBackgroundUploadsV1 = true;

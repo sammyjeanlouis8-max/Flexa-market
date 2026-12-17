@@ -268,7 +268,18 @@ export default function RestaurantCheckoutPage() {
       || !restaurant?.fulfillment
       || (restaurant as any)?.pickupAvailable !== false
     );
-  const canFlexa = !!(methods?.flexa && (restaurant as any)?.flexaDeliveryFeatureEnabled);
+
+  // Auto-align fulfillment when a restaurant only supports Delivery Only or Pickup Only.
+  useEffect(() => {
+    if (!cart || !restaurant) return;
+    if (cart.fulfillment === "pickup" && !canPickup && canDelivery) {
+      const next = setCartMeta({ fulfillment: "delivery" });
+      if (next) setCart(next);
+    } else if (cart.fulfillment === "delivery" && !canDelivery && canPickup) {
+      const next = setCartMeta({ fulfillment: "pickup" });
+      if (next) setCart(next);
+    }
+  }, [cart, restaurant, canPickup, canDelivery]);
 
   return (
     <RestaurantPageGate requireAuth>
@@ -326,11 +337,6 @@ export default function RestaurantCheckoutPage() {
                   {totals.deliveryFee > 0 ? ` · ${formatMoney(totals.deliveryFee, totals.currency)}` : ""}
                 </span>
               </button>
-              {canFlexa ? (
-                <button type="button" disabled className="rounded-xl border px-3 py-3 text-left text-sm font-bold opacity-50 sm:col-span-2">
-                  {t("restaurant.deliveredByFlexa", { defaultValue: "Delivered by Flexa" })}
-                </button>
-              ) : null}
             </div>
             {cart.fulfillment === "delivery" && (
               <>
@@ -372,16 +378,10 @@ export default function RestaurantCheckoutPage() {
                 <span>{formatMoney(totals.subtotal, totals.currency)}</span>
               </div>
               {cart.fulfillment === "delivery" && (
-                <>
-                  <div className="flex justify-between">
-                    <span>{t("restaurant.merchantDeliveryFee", { defaultValue: "Merchant delivery fee" })}</span>
-                    <span>{formatMoney(totals.deliveryFee, totals.currency)}</span>
-                  </div>
-                  <div className="flex justify-between text-muted-foreground">
-                    <span>{t("restaurant.flexaDriverFee", { defaultValue: "Flexa driver fee" })}</span>
-                    <span>{formatMoney(0, totals.currency)}</span>
-                  </div>
-                </>
+                <div className="flex justify-between">
+                  <span>{t("restaurant.merchantDeliveryFee", { defaultValue: "Merchant delivery fee" })}</span>
+                  <span>{formatMoney(totals.deliveryFee, totals.currency)}</span>
+                </div>
               )}
               <div className="flex justify-between text-base font-extrabold">
                 <span>{t("restaurant.total", { defaultValue: "Total" })}</span>
@@ -412,7 +412,11 @@ export default function RestaurantCheckoutPage() {
 
           <button
             type="button"
-            disabled={submitting || (cart.fulfillment === "delivery" && !cart.deliveryAddress.trim())}
+            disabled={
+              submitting
+              || !(cart.fulfillment === "delivery" ? canDelivery : canPickup)
+              || (cart.fulfillment === "delivery" && !cart.deliveryAddress.trim())
+            }
             onClick={() => void submit()}
             className="w-full rounded-2xl bg-[hsl(152,55%,28%)] py-3.5 text-sm font-extrabold text-white disabled:opacity-60"
           >

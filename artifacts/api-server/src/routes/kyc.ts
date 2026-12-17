@@ -19,6 +19,8 @@ import { eq, desc, sql } from "drizzle-orm";
 import { requireAuth, requireAdmin, requireSuperAdmin, getRole } from "../middlewares/auth";
 import { logger } from "../lib/logger";
 import { uploadToStorage } from "../lib/storage";
+import { extractWasabiKey } from "../lib/s3";
+import { getSignedStreamUrl, isConfigured as wasabiConfigured } from "../lib/wasabi";
 import { sendEmail } from "../lib/email";
 import { kycStatusEmail } from "../lib/emailTemplates";
 import { logAdminAction } from "../lib/auditLogger";
@@ -158,10 +160,29 @@ router.get("/admin/kyc", requireAdmin, async (req, res): Promise<void> => {
   // Identity documents are restricted to Super Admin / security personnel.
   // Ordinary admins see application metadata only — never raw document URLs.
   const canViewDocuments = req.user?.isSuperAdmin === true || getRole(req.user) === "superadmin";
-  const applications = list.map((row) => {
+  const signKycUrl = async (raw: string | null | undefined): Promise<string | null> => {
+    if (!raw) return null;
+    if (!wasabiConfigured()) return raw;
+    const key = extractWasabiKey(raw);
+    if (!key) return raw;
+    try {
+      return await getSignedStreamUrl(key, 60 * 15);
+    } catch {
+      return raw;
+    }
+  };
+  const applications = await Promise.all(list.map(async (row) => {
     const hasDocument = !!row.kyc_document_url;
     const hasSelfie = !!row.kyc_selfie_url;
-    if (canViewDocuments) return { ...row, hasDocument, hasSelfie };
+    if (canViewDocuments) {
+      return {
+        ...row,
+        kyc_document_url: await signKycUrl(row.kyc_document_url),
+        kyc_selfie_url: await signKycUrl(row.kyc_selfie_url),
+        hasDocument,
+        hasSelfie,
+      };
+    }
     return {
       ...row,
       kyc_document_url: null,
@@ -170,7 +191,7 @@ router.get("/admin/kyc", requireAdmin, async (req, res): Promise<void> => {
       hasSelfie,
       documentsRestricted: true,
     };
-  });
+  }));
 
   res.json({ applications, count: applications.length, documentsVisible: canViewDocuments });
 });
@@ -194,12 +215,23 @@ router.get("/admin/kyc/:userId/documents", requireSuperAdmin, async (req, res): 
     targetName: row.name,
     riskLevel: "critical",
   });
+  const signKycUrl = async (raw: string | null | undefined): Promise<string | null> => {
+    if (!raw) return null;
+    if (!wasabiConfigured()) return raw;
+    const key = extractWasabiKey(raw);
+    if (!key) return raw;
+    try {
+      return await getSignedStreamUrl(key, 60 * 15);
+    } catch {
+      return raw;
+    }
+  };
   res.json({
     userId: row.id,
     status: row.kyc_status,
     documentType: row.kyc_document_type,
-    documentUrl: row.kyc_document_url,
-    selfieUrl: row.kyc_selfie_url,
+    documentUrl: await signKycUrl(row.kyc_document_url),
+    selfieUrl: await signKycUrl(row.kyc_selfie_url),
     submittedAt: row.kyc_submitted_at,
   });
 });

@@ -45,8 +45,10 @@ test("API helpers target Flexa production ingress", () => {
   const api = read("lib/api.ts");
   assert.match(api, /stats\/home/);
   assert.match(api, /\/listings/);
+  const apiBase = read("lib/apiBase.ts");
+  assert.match(apiBase, /flexamarket\.com\/api/);
   const auth = read("context/AuthContext.tsx");
-  assert.match(auth, /flexamarket\.com\/api/);
+  assert.match(auth, /@\/lib\/apiBase/);
 });
 
 test("cart is a real native screen wired to checkout APIs", () => {

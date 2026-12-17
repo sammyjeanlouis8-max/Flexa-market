@@ -23,7 +23,7 @@ import {
   sleep,
 } from "@/lib/auth";
 
-function buildSchema(t: (key: string) => string) {
+function buildSchema(t: (key: string, opts?: Record<string, unknown>) => string) {
   return z
     .object({
       name: z.string().min(2, t("auth.nameMin")),

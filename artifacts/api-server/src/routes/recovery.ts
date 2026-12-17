@@ -57,9 +57,7 @@ export const SECURITY_QUESTIONS: Record<string, string> = {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function getClientIp(req: Request): string {
-  const fwd = req.headers["x-forwarded-for"];
-  if (fwd) return (Array.isArray(fwd) ? fwd[0] : fwd).split(",")[0].trim();
-  return req.socket?.remoteAddress ?? "unknown";
+  return req.ip || req.socket?.remoteAddress || "unknown";
 }
 
 function generateOtp(): string {

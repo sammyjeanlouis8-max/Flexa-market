@@ -746,11 +746,11 @@ export default function Sell() {
       queryClient.invalidateQueries({ queryKey: ["/api/stats/home"] });
       if (l.moderationStatus === "rejected") {
         toast({ title: t("sell.moderation.rejectedTitle"), description: t("sell.moderation.rejectedDesc"), variant: "destructive" });
-        setLocation("/profile");
+        setLocation(user?.id ? `/profile/${user.id}` : "/settings");
       } else if (l.moderationStatus === "pending") {
         toast({ title: t("sell.moderation.pendingTitle"), description: t("sell.moderation.pendingDesc") });
         queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
-        setLocation("/profile");
+        setLocation(user?.id ? `/profile/${user.id}` : "/settings");
       } else {
         toast({ title: t("sell.moderation.approvedTitle"), description: t("sell.moderation.approvedDesc") });
         queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });

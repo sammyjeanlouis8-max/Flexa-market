@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db, usersTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
-import { requireAuth } from "../middlewares/auth";
+import { hasRole, requireAuth } from "../middlewares/auth";
 import { loanAccessPolicy } from "../lib/loanPolicy";
 import { logger } from "../lib/logger";
 
@@ -392,8 +392,7 @@ router.get("/credit-score/my", requireAuth, async (req, res) => {
 // GET /api/credit-score/user/:id — admin view any user's score
 router.get("/credit-score/user/:id", requireAuth, async (req, res) => {
   try {
-    const me = (req as any).user;
-    if (me.role !== "admin" && me.role !== "super_admin") {
+    if (!hasRole(req.user, "admin")) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
@@ -417,13 +416,14 @@ router.get("/credit-score/user/:id", requireAuth, async (req, res) => {
 // GET /api/admin/credit-scores — paginated list for admin dashboard
 router.get("/admin/credit-scores", requireAuth, async (req, res) => {
   try {
-    const me = (req as any).user;
-    if (me.role !== "admin" && me.role !== "super_admin") {
+    if (!hasRole(req.user, "admin")) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
-    const limit = Math.min(parseInt(req.query.limit as string ?? "20", 10), 50);
-    const offset = parseInt(req.query.offset as string ?? "0", 10);
+    const rawLimit = Number.parseInt(String(req.query.limit ?? "20"), 10);
+    const rawOffset = Number.parseInt(String(req.query.offset ?? "0"), 10);
+    const limit = Math.max(1, Math.min(Number.isFinite(rawLimit) ? rawLimit : 20, 50));
+    const offset = Math.max(0, Number.isFinite(rawOffset) ? rawOffset : 0);
 
     // Return users with their denormalized metrics for fast listing
     const usersRes = await db.execute(sql`

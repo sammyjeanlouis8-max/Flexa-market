@@ -207,6 +207,8 @@ export default function HomeTab() {
   const requestVersion = useRef(0);
   const loadingMoreRef = useRef(false);
 
+  // Staff / All Countries use discovery — start on Nouveautés so new same-country
+  // posts are not buried under a misleading "Pour toi" tab label.
   const [feedMode, setFeedMode] = useState<FeedMode>("for_you");
   const [feedProducts, setFeedProducts] = useState<Listing[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -239,6 +241,11 @@ export default function HomeTab() {
   const usePersonalizedFeed = Boolean(
     token && user && isReady && !filtered && !isAllCountries && !isStaffHome,
   );
+
+  useEffect(() => {
+    if (!(isStaffHome || isAllCountries)) return;
+    setFeedMode((current) => (current === "for_you" ? "newest" : current));
+  }, [isStaffHome, isAllCountries]);
 
   const baseRows = useMemo(() => {
     // Prefer personalized pages, but never strand the home grid on an empty

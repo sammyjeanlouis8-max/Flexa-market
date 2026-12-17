@@ -49,7 +49,7 @@ import { getOrCreateBoostGuestId } from "@/lib/boostGuestId";
 import { COUNTRY_FLAGS } from "@/lib/countries";
 import { useTabContentPaddingBottom } from "@/hooks/useTabContentInsets";
 import { getGridMetrics } from "@/lib/getGridMetrics";
-import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { resolveMediaUrl, toPlayableVideoUrl } from "@/lib/mediaUrl";
 import { planBoosts } from "@/lib/planBoosts";
 import {
   fetchVideosFeed,
@@ -206,6 +206,27 @@ export default function HomeTab() {
   const [paginationError, setPaginationError] = useState<string | null>(null);
   const requestVersion = useRef(0);
   const loadingMoreRef = useRef(false);
+  /**
+   * Single listing id eligible for muted in-grid product video.
+   * Only one product video plays at a time; requires ≥60% visibility.
+   */
+  const [activeProductVideoId, setActiveProductVideoId] = useState<number | null>(null);
+  const onViewableProductsChanged = useRef(
+    ({ viewableItems }: { viewableItems: Array<{ item?: Listing; isViewable?: boolean }> }) => {
+      let next: number | null = null;
+      for (const row of viewableItems) {
+        if (!row?.isViewable || row.item?.id == null) continue;
+        if (!row.item.listingVideoUrl) continue;
+        next = Number(row.item.id);
+        break;
+      }
+      setActiveProductVideoId((prev) => (prev === next ? prev : next));
+    },
+  ).current;
+  const productViewabilityConfig = useRef({
+    itemVisiblePercentThreshold: 60,
+    minimumViewTime: 120,
+  }).current;
 
   // Staff / All Countries use discovery — start on Nouveautés so new same-country
   // posts are not buried under a misleading "Pour toi" tab label.
@@ -1126,11 +1147,15 @@ export default function HomeTab() {
           maxToRenderPerBatch={8}
           windowSize={7}
           removeClippedSubviews
+          viewabilityConfig={productViewabilityConfig}
+          onViewableItemsChanged={onViewableProductsChanged}
           renderItem={({ item }) => (
             <HomeProductCard
               imageUrl={resolveMediaUrl(item.images?.[0]) || ""}
               formattedPrice={formatPrice(item)}
               title={item.title}
+              videoUrl={toPlayableVideoUrl(item.listingVideoUrl) || null}
+              videoActive={activeProductVideoId === item.id}
               width={gridMetrics.cardWidth}
               sponsored={item.isBoosted === true}
               onMenuPress={

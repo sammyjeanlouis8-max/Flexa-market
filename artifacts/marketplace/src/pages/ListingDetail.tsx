@@ -43,6 +43,8 @@ import { evaluateDeliveryEligibility } from "@/lib/deliveryEligibility";
 import { listingCarriersForCountry } from "@/lib/listingCarriers";
 import { listingImageProps } from "@/lib/listingImage";
 import { cleanListingImageUrls } from "@/lib/listingImages";
+import { toPlayableProductVideoUrl } from "@/lib/boostedDealVideo";
+import { AdaptiveVideoPlayer } from "@/components/media/AdaptiveVideoPlayer";
 import {
   consumeMarketplaceBackPath,
   markBackNavigation,
@@ -1146,7 +1148,9 @@ export default function ListingDetail() {
 
   // Only count URLs that can actually render as product photos.
   const images = cleanListingImageUrls((listing as any).images);
-  const listingVideoUrl = (listing as any).listingVideoUrl as string | null ?? null;
+  const listingVideoUrlRaw = (listing as any).listingVideoUrl as string | null ?? null;
+  // Range-capable stream URL — wasabi-image paths can show a Play UI without decoding.
+  const listingVideoUrl = toPlayableProductVideoUrl(listingVideoUrlRaw);
 
   // Gallery: product photos first (cover), then optional product listing video.
   // Paid Boost promo videos stay on the Boost feed — not auto-inserted here.
@@ -2147,22 +2151,18 @@ export default function ListingDetail() {
           >
             {currentMedia?.type === "video" ? (
               <div className="relative w-full h-full" data-testid="listing-video">
-                <video
+                <AdaptiveVideoPlayer
                   key={currentMedia.url}
                   src={currentMedia.url}
-                  autoPlay
+                  poster={images[0] || null}
                   muted={videoMuted}
+                  autoPlay
                   loop
-                  playsInline
                   controls
-                  className="w-full h-full object-contain"
-                  preload="metadata"
-                  style={{
-                    transform: `scale(${zoom}) translate(${panX / zoom}px, ${panY / zoom}px)`,
-                    transformOrigin: "center center",
-                    transition: pinchRef.current || panStartRef.current ? "none" : "transform 0.22s ease",
-                    willChange: "transform",
-                  }}
+                  showMuteToggle
+                  maxHeight={480}
+                  className="h-full w-full"
+                  data-testid="listing-video-player"
                 />
                 <button
                   type="button"
@@ -3434,7 +3434,17 @@ export default function ListingDetail() {
           </DialogHeader>
           <div className="relative w-full aspect-[4/3] max-h-[85vh] flex items-center justify-center">
             {currentMedia?.type === "video" ? (
-              <video src={currentMedia.url} controls autoPlay playsInline className="max-w-full max-h-full object-contain" />
+              <AdaptiveVideoPlayer
+                src={currentMedia.url}
+                poster={images[0] || null}
+                muted={false}
+                autoPlay
+                controls
+                showMuteToggle
+                maxHeight="90vh"
+                className="max-w-full max-h-full"
+                data-testid="listing-video-fullscreen"
+              />
             ) : currentMedia ? (
               <img src={currentMedia.url} alt={listing.title} className="max-w-full max-h-full object-contain" {...listingImageProps({ variant: "detail" })} />
             ) : null}

@@ -56,6 +56,7 @@ const PREFLIGHT_TESTS = [
   "promoVideoTikTokNative.test.js",
   "restaurantQaIsoHide.test.js",
   "shipmentTrackingNative.test.js",
+  "homeProductVideoAutoplay.test.js",
 ];
 
 const available = new Set(readdirSync(testsDir));

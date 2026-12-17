@@ -46,6 +46,7 @@ import {
 import { getBoostVideoUploadReadiness } from "../lib/boostVideoUploadReadiness";
 import { ObjectStorageService } from "../lib/objectStorage";
 import { getRole, hasRole, optionalAuth, requireAuth } from "../middlewares/auth";
+import { resolveSellerEntitlement } from "../lib/sellerPlans";
 import {
   consumeUploadProxyToken,
   issueUploadProxyToken,
@@ -419,7 +420,10 @@ const PROCESSING_RECOVERY_INTERVAL_MS = 60 * 1000;
 const PROCESSING_RECOVERY_SCAN_LIMIT = 24;
 const MAX_CONCURRENT_VIDEO_NORMALIZATIONS = 2;
 const MAX_QUEUED_VIDEO_NORMALIZATIONS = 24;
-const MAX_MARKETPLACE_VIDEO_SECONDS = 5 * 60;
+/** Optional product listing video (not Boost promo) — max 2 minutes. */
+const MAX_MARKETPLACE_VIDEO_SECONDS = 120;
+/** Listing product videos capped at 100 MB; boost/generic may use MAX_UPLOAD_BYTES. */
+const MAX_LISTING_VIDEO_BYTES = 100 * 1024 * 1024;
 /** Promotional / Booster Pro campaigns: 120 seconds max. */
 const MAX_BOOST_PROMO_VIDEO_SECONDS = 120;
 const CHUNK_ROOT = join(tmpdir(), "flexa-boost-video-processing");
@@ -831,9 +835,41 @@ router.post("/storage/uploads/chunk-init", requireAuth, async (req: Request, res
   const uploadId = randomUUID();
   const expiresAt = new Date(Date.now() + CHUNK_SESSION_TTL_MS);
   const purpose = String(req.body?.purpose ?? "").trim().toLowerCase();
+  const isListingPurpose = purpose !== "boost";
   const maxSeconds = purpose === "boost"
     ? MAX_BOOST_PROMO_VIDEO_SECONDS
     : MAX_MARKETPLACE_VIDEO_SECONDS;
+  const maxBytes = isListingPurpose ? MAX_LISTING_VIDEO_BYTES : MAX_UPLOAD_BYTES;
+  if (totalBytes > maxBytes) {
+    res.status(400).json({
+      errorCode: "VIDEO_TOO_LARGE",
+      error: isListingPurpose
+        ? "Product videos must be 100 MB or smaller."
+        : `Video exceeds the ${Math.floor(maxBytes / (1024 * 1024))} MB limit.`,
+      maxBytes,
+    });
+    return;
+  }
+  // Product (listing) videos require a video-enabled subscription; admins/superadmins bypass.
+  // Boost purpose keeps the existing paid Boost flow (no entitlement gate here).
+  if (isListingPurpose) {
+    const isStaff = hasRole(req.user, "admin");
+    const entitlement = resolveSellerEntitlement(
+      (req.user as { subscriptionPlan?: string | null } | undefined)?.subscriptionPlan,
+      (req.user as { subscriptionExpiresAt?: Date | string | null } | undefined)?.subscriptionExpiresAt
+        ? new Date(String((req.user as any).subscriptionExpiresAt))
+        : null,
+    );
+    if (!isStaff && !entitlement.videoEnabled) {
+      res.status(403).json({
+        errorCode: "LISTING_VIDEO_PLAN_REQUIRED",
+        error: "Listing video requires a plan that includes video.",
+        upgradeRequired: true,
+        eligible: ["native_business", "native_professional", "web_business", "web_professional"],
+      });
+      return;
+    }
+  }
   try {
     await createBoostVideoUpload({
       id: uploadId,

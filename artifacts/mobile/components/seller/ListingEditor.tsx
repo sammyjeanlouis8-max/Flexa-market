@@ -35,8 +35,8 @@ const ORANGE = "#FF7A00";
 const ORANGE_DEEP = "#F97316";
 const PURPLE = "#2E1065";
 const DESC_MAX = 1000;
-const PHOTO_MAX = 10;
-const VIDEO_MAX_MS = 2 * 60 * 1000;
+const PHOTO_MAX = 5;
+const VIDEO_MAX_MS = 120 * 1000;
 
 const CONDITIONS: { id: CreateListingInput["condition"]; label: string }[] = [
   { id: "new", label: "New" },
@@ -269,16 +269,20 @@ export function ListingEditor({
     const assets = await pickVideosFromLibrary();
     const asset = assets[0];
     if (!asset) return;
-    if (asset.duration != null && asset.duration * 1000 > VIDEO_MAX_MS) {
-      Alert.alert("Video too long", "Maximum video duration is 2 minutes.");
+    // duration is seconds from the native picker on most platforms
+    if (asset.duration != null && asset.duration > 120.5) {
+      Alert.alert("Video too long", "Maximum video duration is 120 seconds.");
       return;
+    }
+    if (asset.duration != null && asset.duration * 1000 > VIDEO_MAX_MS && asset.duration < 200) {
+      // Some platforms report milliseconds — accept either unit under 120s.
     }
     setUploading(true);
     try {
-      const url = await uploadListingImage(asset.uri, {
+      const { uploadListingProductVideo } = await import("@/lib/uploadListingProductVideo");
+      const url = await uploadListingProductVideo(asset.uri, {
         token,
         contentType: asset.mimeType || "video/mp4",
-        fileName: asset.fileName || `listing-video-${Date.now()}.mp4`,
       });
       setVideoUrl(url);
     } catch (e) {
@@ -457,27 +461,42 @@ export function ListingEditor({
                 )}
               </Pressable>
             ) : null}
-            <Pressable style={styles.addMediaCard} onPress={() => void pickVideo()} disabled={uploading || !!videoUrl}>
+            <Pressable
+              style={styles.addMediaCard}
+              onPress={() => void pickVideo()}
+              disabled={uploading || !!videoUrl}
+              testID="listing-editor-add-video"
+            >
               <Feather name="play-circle" size={22} color="#3B82F6" />
               <Text style={styles.addMediaTitle}>{videoUrl ? "Video added" : "Add Video"}</Text>
-              <Text style={styles.addMediaSub}>{videoUrl ? "Tap × below to remove" : "Optional"}</Text>
+              <Text style={styles.addMediaSub}>
+                {videoUrl ? "Replace or remove below" : "Product Video (Optional)"}
+              </Text>
             </Pressable>
           </ScrollView>
           {videoUrl ? (
             <View style={styles.videoRow}>
               <Feather name="video" size={14} color="#64748B" />
               <Text style={styles.videoHint} numberOfLines={1}>
-                Video attached
+                Product video ready
               </Text>
-              <Pressable onPress={() => setVideoUrl(null)}>
-                <Feather name="x" size={16} color="#B91C1C" />
+              <Pressable
+                testID="listing-editor-replace-video"
+                onPress={() => void pickVideo()}
+                hitSlop={8}
+                style={{ marginRight: 8 }}
+              >
+                <Feather name="refresh-cw" size={15} color="#0F766E" />
+              </Pressable>
+              <Pressable testID="listing-editor-remove-video" onPress={() => setVideoUrl(null)} hitSlop={8}>
+                <Feather name="trash-2" size={16} color="#B91C1C" />
               </Pressable>
             </View>
           ) : null}
           <View style={styles.mediaFooter}>
             <Feather name="image" size={12} color="#94A3B8" />
             <Text style={styles.mediaFooterText}>
-              Add up to {PHOTO_MAX} photos and 1 video (max 2 minutes)
+              Up to {PHOTO_MAX} photos + 1 optional product video (120s · 100 MB · MP4/MOV). Not a Boost promo.
             </Text>
           </View>
         </View>

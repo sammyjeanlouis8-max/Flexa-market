@@ -48,7 +48,8 @@ describe("optional product video", () => {
     assert.match(src, /ActionSheetIOS/);
     assert.doesNotMatch(src, /await import\(["']react-native["']\)/);
     const sell = read(mobile, "app/(tabs)/sell.tsx");
-    assert.match(sell, /videoRemoteUrl \?/);
+    assert.match(sell, /playableVideoUri \?/);
+    assert.match(sell, /toPlayableVideoUrl/);
     assert.match(sell, /onError/);
     const upload = read(mobile, "lib/uploadListingProductVideo.ts");
     assert.match(upload, /LISTING_VIDEO_MIN_SECONDS = 9/);

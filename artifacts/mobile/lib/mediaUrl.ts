@@ -30,3 +30,61 @@ export function resolveMediaUrl(uri?: string | null): string | undefined {
 
   return out;
 }
+
+function apiOrigin(): string {
+  return getApiBase().replace(/\/api\/?$/, "");
+}
+
+/** Extract storage object key from a Wasabi proxy / video-stream URL. */
+export function extractStorageKey(uri?: string | null): string | null {
+  const resolved = resolveMediaUrl(uri);
+  if (!resolved) return null;
+  try {
+    const u = new URL(resolved);
+    const key = u.searchParams.get("key");
+    return key && key.trim() ? key : null;
+  } catch {
+    const m = /[?&]key=([^&]+)/i.exec(resolved);
+    if (!m?.[1]) return null;
+    try {
+      return decodeURIComponent(m[1]);
+    } catch {
+      return m[1];
+    }
+  }
+}
+
+/**
+ * Absolute playable URL for native Video (expo-av).
+ * Upload finalize returns a root-relative `/api/storage/wasabi-image?...` path —
+ * RN cannot load that as-is (black player, play never starts). Prefer the
+ * Range-capable video-stream route used by PDP / Boost playback.
+ */
+export function toPlayableVideoUrl(uri?: string | null): string | undefined {
+  const resolved = resolveMediaUrl(uri);
+  if (!resolved) return undefined;
+  try {
+    const u = new URL(resolved);
+    const key = u.searchParams.get("key");
+    const isWasabiImage = /\/api\/storage\/wasabi-image\/?$/i.test(u.pathname);
+    const looksVideo =
+      !!key &&
+      (/\/videos\//i.test(key) || /\.(mp4|mov|m4v|webm|quicktime)(\?|$)/i.test(key));
+    if (isWasabiImage && looksVideo && key) {
+      const asset = u.searchParams.get("asset");
+      let out = `${u.origin}/api/storage/video-stream?key=${encodeURIComponent(key)}`;
+      if (asset) out += `&asset=${encodeURIComponent(asset)}`;
+      return out;
+    }
+  } catch {
+    /* keep resolved */
+  }
+  return resolved;
+}
+
+/** First-frame JPEG poster for a stored listing/Boost video (same-origin proxy). */
+export function toVideoPosterUrl(uri?: string | null): string | undefined {
+  const key = extractStorageKey(uri);
+  if (!key) return undefined;
+  return `${apiOrigin()}/api/storage/video-poster?key=${encodeURIComponent(key)}`;
+}

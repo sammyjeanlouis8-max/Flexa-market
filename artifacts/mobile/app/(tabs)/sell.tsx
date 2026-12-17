@@ -62,7 +62,7 @@ type LocalImage = {
 };
 
 export default function SellTab() {
-  const { t } = useLanguage();
+  const { t, tx } = useLanguage();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token, user, isLoading: authLoading } = useAuth();
@@ -287,7 +287,7 @@ export default function SellTab() {
     } catch (e) {
       if (!mounted.current) return;
       setVideoError(
-        e instanceof Error ? e.message : (t("sell_videoPickFailed") || "Could not add video. Try again."),
+        e instanceof Error ? e.message : tx("sell_videoPickFailed", "Could not add video. Try again."),
       );
       return;
     }
@@ -558,7 +558,7 @@ export default function SellTab() {
                   onError={() => {
                     if (mounted.current) {
                       setVideoPlaying(false);
-                      setVideoError(t("sell_videoPreviewFailed") || "Video preview failed.");
+                      setVideoError(tx("sell_videoPreviewFailed", "Video preview failed."));
                     }
                   }}
                   onPlaybackStatusUpdate={(st) => {
@@ -571,8 +571,8 @@ export default function SellTab() {
                   <Feather name="video" size={36} color="#fff" />
                   <Text style={styles.videoUploadingText}>
                     {videoProgress != null
-                      ? `${t("sell_uploadingVideo") || "Uploading"} ${videoProgress}%`
-                      : t("sell_preparingVideo") || "Preparing video…"}
+                      ? `${tx("sell_uploadingVideo", "Uploading")} ${videoProgress}%`
+                      : tx("sell_preparingVideo", "Preparing video…")}
                   </Text>
                 </View>
               )}

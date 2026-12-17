@@ -89,6 +89,15 @@ describe("optional product video", () => {
       const src = read(mobile, `locales/${loc}.ts`);
       assert.match(src, /sell_productVideo:/);
       assert.match(src, /sell_addVideo:/);
+      assert.match(src, /sell_uploadingVideo:/);
+      assert.match(src, /sell_preparingVideo:/);
     }
+  });
+
+  it("Sell upload progress uses tx so raw keys never leak", () => {
+    const src = read(mobile, "app/(tabs)/sell.tsx");
+    assert.match(src, /tx\("sell_uploadingVideo"/);
+    assert.match(src, /tx\("sell_preparingVideo"/);
+    assert.doesNotMatch(src, /t\("sell_uploadingVideo"\)\s*\|\|/);
   });
 });

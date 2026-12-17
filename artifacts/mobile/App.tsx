@@ -57,17 +57,20 @@ const INITIAL_LOAD_TIMEOUT_MS = 20_000;
 /** Register an Expo push token directly from native (bypasses WebView timing). */
 async function registerPushTokenDirect(token: string, jwt: string): Promise<void> {
   try {
+    const { getOrCreatePushDeviceId, storeExpoPushToken } = await import("./lib/pushDevice");
+    const deviceId = await getOrCreatePushDeviceId();
     const res = await fetch(`${WEBSITE}/api/push/expo-token`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${jwt}`,
       },
-      body: JSON.stringify({ token, platform: Platform.OS, deviceId: null }),
+      body: JSON.stringify({ token, platform: Platform.OS, deviceId }),
     });
     if (!res.ok) {
       console.warn("[push-reg] token save failed:", res.status);
     } else {
+      await storeExpoPushToken(token);
       console.log("[push-reg] token saved to DB ✓");
     }
   } catch (e) {

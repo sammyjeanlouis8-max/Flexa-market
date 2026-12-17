@@ -1,5 +1,5 @@
 import { db, expoPushTokensTable, usersTable, notificationsTable } from "@workspace/db";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { logger } from "./logger";
 import { sendApnsToTokensWithResults, type ApnsPayload } from "./apns";
 
@@ -88,15 +88,33 @@ export async function sendExpoPushToUser(
       }
     }
 
+    // Always stamp intended recipient so clients can refuse cross-account
+    // leftovers without relying on client filtering alone.
+    const securedData: Record<string, unknown> = {
+      ...(payload.data ?? {}),
+      intendedUserId: userId,
+    };
+
+    // Revalidate ownership immediately before dispatch: only tokens still
+    // bound to this userId are eligible (account switch / logout may have
+    // transferred or deleted rows between the initial select and send).
+    // Never fall back to the stale first select — empty means do not send.
+    const liveRows = await db
+      .select()
+      .from(expoPushTokensTable)
+      .where(eq(expoPushTokensTable.userId, userId));
+    summary.devicesFound = liveRows.length;
+    if (liveRows.length === 0) return summary;
+
     // ── APNs (native Swift app) ────────────────────────────────────────────
-    const apnsRows = rows.filter((r) => isApnsToken(r.token));
+    const apnsRows = liveRows.filter((r) => isApnsToken(r.token));
     if (apnsRows.length > 0) {
       const apnsPayload: ApnsPayload = {
         title: payload.title,
         body: payload.body,
         badge,
         sound: payload.sound ?? "default",
-        data: payload.data,
+        data: securedData,
         collapseId: payload.channelId,
       };
       const rawTokens = apnsRows.map((r) => r.token.slice("apns:".length));
@@ -112,14 +130,14 @@ export async function sendExpoPushToUser(
     }
 
     // ── Expo push (managed / React Native app) ─────────────────────────────
-    const validTokens = rows.filter((r) => isExpoPushToken(r.token));
+    const validTokens = liveRows.filter((r) => isExpoPushToken(r.token));
     if (validTokens.length === 0) return summary;
 
     const messages = validTokens.map((r) => ({
       to: r.token,
       title: payload.title,
       body: payload.body,
-      data: payload.data ?? {},
+      data: securedData,
       sound: payload.sound ?? "default",
       badge,
       channelId: payload.channelId ?? "default",
@@ -277,6 +295,22 @@ export async function upsertExpoPushToken(opts: {
 }): Promise<void> {
   if (!isExpoPushToken(opts.token) && !isApnsToken(opts.token)) return;
 
+  // Token refresh / reinstall / account switch on the same install:
+  // retire tokens for this deviceId that belong to a *different* account.
+  // Same-user multi-channel rows (Expo + APNs) on one install are preserved.
+  // Other devices for the previous account are untouched (different deviceId).
+  if (opts.deviceId) {
+    await db
+      .delete(expoPushTokensTable)
+      .where(
+        and(
+          eq(expoPushTokensTable.deviceId, opts.deviceId),
+          ne(expoPushTokensTable.userId, opts.userId),
+        ),
+      )
+      .catch(() => {});
+  }
+
   const existing = await db
     .select()
     .from(expoPushTokensTable)
@@ -287,7 +321,7 @@ export async function upsertExpoPushToken(opts: {
       .update(expoPushTokensTable)
       .set({
         userId: opts.userId,
-        deviceId: opts.deviceId ?? null,
+        deviceId: opts.deviceId ?? existing[0].deviceId ?? null,
         platform: opts.platform ?? null,
         updatedAt: new Date(),
       })
@@ -302,14 +336,44 @@ export async function upsertExpoPushToken(opts: {
   }
 }
 
+/**
+ * Delete a push token only when it belongs to `userId` (ownership check).
+ * Optionally also clear all tokens for a deviceId owned by that user.
+ * Returns number of rows removed.
+ */
 export async function deleteExpoPushToken(
   userId: number,
-  token: string,
-): Promise<void> {
-  await db
-    .delete(expoPushTokensTable)
-    .where(eq(expoPushTokensTable.token, token))
-    .catch(() => {});
+  token?: string | null,
+  deviceId?: string | null,
+): Promise<number> {
+  let deleted = 0;
+  if (typeof token === "string" && token.length > 0) {
+    const result = await db
+      .delete(expoPushTokensTable)
+      .where(
+        and(
+          eq(expoPushTokensTable.userId, userId),
+          eq(expoPushTokensTable.token, token),
+        ),
+      )
+      .returning({ id: expoPushTokensTable.id })
+      .catch(() => [] as { id: number }[]);
+    deleted += result.length;
+  }
+  if (typeof deviceId === "string" && deviceId.length >= 8) {
+    const result = await db
+      .delete(expoPushTokensTable)
+      .where(
+        and(
+          eq(expoPushTokensTable.userId, userId),
+          eq(expoPushTokensTable.deviceId, deviceId),
+        ),
+      )
+      .returning({ id: expoPushTokensTable.id })
+      .catch(() => [] as { id: number }[]);
+    deleted += result.length;
+  }
+  return deleted;
 }
 
 /**

@@ -2154,6 +2154,12 @@ export async function runStartupMigrations(): Promise<void> {
     `,
   });
 
+  // Speeds account-switch / logout deviceId ownership transfers.
+  migrations.push({
+    name: "expo_push_tokens.device_id_idx",
+    sql: `CREATE INDEX IF NOT EXISTS expo_push_tokens_device_id_idx ON expo_push_tokens(device_id)`,
+  });
+
   // ── Fraud Prevention Tables ───────────────────────────────────────────────
 
   migrations.push({

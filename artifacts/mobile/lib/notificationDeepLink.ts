@@ -3,7 +3,24 @@ import { mapWebPathToNative } from "./nativePath";
 /**
  * Map Expo push / notification payloads to native Expo Router paths.
  * Prefers server `data.screen` + `params`, then URL path mapping.
+ *
+ * Deep-link navigation must only run while authenticated as the intended
+ * recipient — callers enforce intendedUserId + JWT (see PushBootstrap).
  */
+export function notificationIdFromPushData(
+  data: Record<string, unknown> | undefined | null,
+): number | null {
+  if (!data) return null;
+  const raw =
+    data.notificationId ??
+    data.notification_id ??
+    (data.params && typeof data.params === "object"
+      ? (data.params as Record<string, unknown>).notificationId
+      : null);
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 export function pathFromNotificationData(data: Record<string, unknown> | undefined | null): string | null {
   if (!data) return null;
 

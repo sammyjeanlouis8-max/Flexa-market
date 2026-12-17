@@ -4075,7 +4075,7 @@ router.post("/services/conversations", requireServicesAuthAccess, requireNotRest
     res.status(404).json({ error: "Business not found" }); return;
   }
   if (Number(req.userId) === Number(business.ownerId)) {
-    res.status(400).json({ error: "Cannot message your own business" }); return;
+    res.status(400).json({ error: "Cannot message your own business", code: "SELF_INTERACTION_NOT_ALLOWED" }); return;
   }
 
   const sellerId = business.ownerId;

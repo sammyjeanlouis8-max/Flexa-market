@@ -284,4 +284,13 @@ export const WHOLESALE_EN: Record<string, string> = {
   wholesale_previewQuote: "Preview quote",
   wholesale_ownerPdpHint:
     "This is your listing. Edit packaging, price, or stock — buyers request quotes in chat.",
+  wholesale_productDescription: "Product description",
+  wholesale_estimatedQuote: "Estimated quote",
+  wholesale_buyerInfoNote: "Request a formal quotation or message the supplier directly in chat.",
+  wholesale_hideListing: "Hide listing",
+  wholesale_republishListing: "Republish listing",
+  wholesale_deleteListing: "Delete listing",
+  wholesale_deleteConfirm: "Archive and remove this listing from public search?",
+  wholesale_statusHidden: "Hidden from buyers (draft)",
+  wholesale_manageQuotations: "Manage quotations",
 };

@@ -199,13 +199,33 @@ function serializeQuote(bundle: NonNullable<Awaited<ReturnType<typeof loadQuoteB
 }
 
 async function ensureConversation(buyerId: number, sellerId: number, conversationId?: number | null) {
+  if (
+    !Number.isFinite(buyerId) ||
+    !Number.isFinite(sellerId) ||
+    buyerId <= 0 ||
+    sellerId <= 0 ||
+    Number(buyerId) === Number(sellerId)
+  ) {
+    throw Object.assign(new Error("Cannot chat with yourself"), {
+      status: 400,
+      code: "SELF_INTERACTION_NOT_ALLOWED",
+    });
+  }
   if (conversationId) {
     const [existing] = await db
       .select()
       .from(conversationsTable)
       .where(eq(conversationsTable.id, conversationId))
       .limit(1);
-    if (existing) return existing.id;
+    if (existing) {
+      if (Number(existing.buyerId) === Number(existing.sellerId)) {
+        throw Object.assign(new Error("Cannot chat with yourself"), {
+          status: 400,
+          code: "SELF_INTERACTION_NOT_ALLOWED",
+        });
+      }
+      return existing.id;
+    }
   }
   const [open] = await db
     .select()
@@ -417,7 +437,7 @@ router.post("/wholesale/quote-requests", requireAuth, async (req, res): Promise<
     return;
   }
   if (buyerId === sellerId) {
-    res.status(400).json({ error: "Cannot request a quote from yourself" });
+    res.status(400).json({ error: "Cannot request a quote from yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
     return;
   }
   if (!Number.isFinite(productId) || productId <= 0) {
@@ -587,7 +607,10 @@ router.post("/wholesale/quotations", requireAuth, async (req, res): Promise<void
   const sellerId = req.userId!;
   const buyerId = Number(req.body?.buyerId);
   if (!Number.isFinite(buyerId) || buyerId <= 0 || buyerId === sellerId) {
-    res.status(400).json({ error: "Valid buyerId is required" });
+    res.status(400).json({
+      error: buyerId === sellerId ? "Cannot create a quotation for yourself" : "Valid buyerId is required",
+      ...(buyerId === sellerId ? { code: "SELF_INTERACTION_NOT_ALLOWED" } : {}),
+    });
     return;
   }
 

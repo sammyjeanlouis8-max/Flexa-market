@@ -1488,7 +1488,7 @@ router.post(
       return;
     }
     if (Number(req.userId) === sellerId) {
-      res.status(400).json({ error: "Cannot message yourself" });
+      res.status(400).json({ error: "Cannot message yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
       return;
     }
 

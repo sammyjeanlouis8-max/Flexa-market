@@ -2572,8 +2572,8 @@ router.post(
     }
 
     const isStaff = canAccessAutopartsStaff(req.user) || hasRole(req.user, "moderator");
-    if (buyerId === sellerId && !isStaff) {
-      res.status(400).json({ error: "Cannot chat with yourself" });
+    if (buyerId === sellerId) {
+      res.status(400).json({ error: "Cannot chat with yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
       return;
     }
 

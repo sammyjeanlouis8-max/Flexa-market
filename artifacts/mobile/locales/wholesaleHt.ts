@@ -284,4 +284,13 @@ export const WHOLESALE_HT: Record<string, string> = {
   wholesale_previewQuote: "Aperçu devis",
   wholesale_ownerPdpHint:
     "Sa se anons ou. Modifye anbalaj, pri oswa stock — achtè yo mande devis nan chat.",
+  wholesale_productDescription: "Deskripsyon pwodwi a",
+  wholesale_estimatedQuote: "Devis estimatif",
+  wholesale_buyerInfoNote: "Mande yon devis ofisyèl oswa voye yon mesaj dirèk bay founisè a nan chat la.",
+  wholesale_hideListing: "Kache anons la",
+  wholesale_republishListing: "Repibliye anons la",
+  wholesale_deleteListing: "Efase anons la",
+  wholesale_deleteConfirm: "Achive epi retire anons sa a nan katalòg piblik la?",
+  wholesale_statusHidden: "Kache pou achtè yo (bouyon)",
+  wholesale_manageQuotations: "Jere devis yo",
 };

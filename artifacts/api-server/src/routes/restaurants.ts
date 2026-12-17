@@ -1322,7 +1322,7 @@ router.post("/restaurants/:id/conversations", requireAuth, requireNotRestricted,
   }
   const sellerId = restaurant.ownerId;
   if (Number(req.userId) === Number(sellerId)) {
-    res.status(400).json({ error: "Cannot message your own business" }); return;
+    res.status(400).json({ error: "Cannot message your own business", code: "SELF_INTERACTION_NOT_ALLOWED" }); return;
   }
   const [existing] = await db.select().from(conversationsTable).where(and(
     eq(conversationsTable.restaurantId, id),

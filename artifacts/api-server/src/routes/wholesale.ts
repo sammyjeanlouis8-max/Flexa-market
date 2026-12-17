@@ -2573,7 +2573,7 @@ router.post("/wholesale/inquiries", requireWholesaleAuthAccess, async (req, res)
     return;
   }
   if (buyerId === sellerId) {
-    res.status(400).json({ error: "Cannot inquire with yourself" });
+    res.status(400).json({ error: "Cannot inquire with yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
     return;
   }
   if (!productId || !Number.isFinite(productId)) {
@@ -2826,10 +2826,9 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, async (req, 
     res.status(400).json({ error: "Invalid seller" });
     return;
   }
-  // Super Admin may open a preview thread on their own listing while wholesale
-  // Self-chat remains Super Admin–only. Regular users cannot.
-  if (buyerId === sellerId && !isWholesaleSuperAdmin(req.user)) {
-    res.status(400).json({ error: "Cannot chat with yourself" });
+  // Never allow buyer-to-seller self-conversations for any role (including Admin / Super Admin).
+  if (buyerId === sellerId) {
+    res.status(400).json({ error: "Cannot chat with yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
     return;
   }
   if (!Number.isFinite(productId) || productId <= 0) {

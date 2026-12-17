@@ -284,4 +284,13 @@ export const WHOLESALE_FR: Record<string, string> = {
   wholesale_previewQuote: "Aperçu du devis",
   wholesale_ownerPdpHint:
     "C’est votre annonce. Modifiez emballage, prix ou stock — les acheteurs demandent un devis en chat.",
+  wholesale_productDescription: "Description du produit",
+  wholesale_estimatedQuote: "Devis estimé",
+  wholesale_buyerInfoNote: "Demandez un devis officiel ou envoyez un message direct au fournisseur.",
+  wholesale_hideListing: "Masquer l’annonce",
+  wholesale_republishListing: "Republier l’annonce",
+  wholesale_deleteListing: "Supprimer l’annonce",
+  wholesale_deleteConfirm: "Archiver et retirer cette annonce du catalogue public ?",
+  wholesale_statusHidden: "Masquée pour les acheteurs (brouillon)",
+  wholesale_manageQuotations: "Gérer les devis",
 };

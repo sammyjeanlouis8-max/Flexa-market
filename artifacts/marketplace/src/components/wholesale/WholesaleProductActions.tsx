@@ -84,8 +84,10 @@ export function FavoriteButton({
 
 export function WholesaleProductActions({
   product,
+  isOwner = false,
 }: {
   product: WholesaleProduct;
+  isOwner?: boolean;
 }) {
   const { user } = useAuth();
   const { t } = useTranslation();
@@ -148,7 +150,7 @@ export function WholesaleProductActions({
   return (
     <section className="space-y-3 rounded-xl border p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <FavoriteButton product={product} />
+        {!isOwner ? <FavoriteButton product={product} /> : null}
         {first &&
           (user ? (
             <button

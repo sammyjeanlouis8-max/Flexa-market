@@ -12,9 +12,11 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 describe("wholesale owner PDP hides self-message CTAs", () => {
   it("native PDP gates buyer Message/Quote behind ownershipPending + isOwner", () => {
     const src = read("app/wholesale/products/[id].tsx");
-    assert.match(src, /const ownershipPending = Boolean\(token\) && \(authLoading \|\| !user\)/);
+    assert.match(src, /const ownershipPending =/);
     assert.match(src, /managedSellerId/);
     assert.match(src, /warehouseSellerId/);
+    assert.match(src, /viewerIsOwner/);
+    assert.match(src, /mineOwned/);
     assert.match(src, /ownershipPending \? \(/);
     assert.match(src, /\) : isOwner \? \(/);
     assert.match(src, /testID="wholesale-pdp-ownership-pending"/);

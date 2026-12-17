@@ -1387,7 +1387,11 @@ router.get("/wholesale/products/:id", requireWholesaleAccess, async (req, res): 
     return;
   }
 
-  const isOwner = row.product.sellerId === req.userId;
+  const isOwner = await viewerOwnsWholesaleProduct({
+    userId: req.userId,
+    productSellerId: row.product.sellerId,
+    warehouseSellerId: row.warehouse?.sellerId ?? null,
+  });
   const isAdmin = !!req.user?.isSuperAdmin;
   const adminDetail = isAdmin && String(req.query.admin ?? "") === "1";
   if (!isOwner && !adminDetail) {
@@ -1453,13 +1457,17 @@ router.get("/wholesale/products/:id", requireWholesaleAccess, async (req, res): 
 
   const favorites = await favoriteIdsForViewer(req.userId, [id]);
   res.json({
-    product: { favorited: favorites.has(id), ...shapeProduct(
-      row.product,
-      row.sellerId ? { id: row.sellerId, name: row.sellerName ?? "", avatar: row.sellerAvatar } : null,
-      tiers,
-      row.warehouse,
-      { hideStock },
-    ) },
+    product: {
+      favorited: favorites.has(id),
+      viewerIsOwner: isOwner,
+      ...shapeProduct(
+        row.product,
+        row.sellerId ? { id: row.sellerId, name: row.sellerName ?? "", avatar: row.sellerAvatar } : null,
+        tiers,
+        row.warehouse,
+        { hideStock },
+      ),
+    },
   });
 });
 
@@ -2827,7 +2835,7 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, async (req, 
     return;
   }
   // Never allow buyer-to-seller self-conversations for any role (including Admin / Super Admin).
-  if (buyerId === sellerId) {
+  if (Number(buyerId) === Number(sellerId)) {
     res.status(400).json({ error: "Cannot chat with yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
     return;
   }
@@ -2841,8 +2849,18 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, async (req, 
     res.status(404).json({ error: "Product not found" });
     return;
   }
-  if (loaded.product.sellerId !== sellerId) {
+  if (Number(loaded.product.sellerId) !== Number(sellerId)) {
     res.status(400).json({ error: "Seller does not own this product" });
+    return;
+  }
+  if (
+    await viewerOwnsWholesaleProduct({
+      userId: buyerId,
+      productSellerId: loaded.product.sellerId,
+      warehouseSellerId: loaded.warehouse?.sellerId ?? null,
+    })
+  ) {
+    res.status(400).json({ error: "Cannot chat with yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
     return;
   }
   const buyerCountry = normalizeWholesaleCountry(req.user?.country ?? null);
@@ -3718,7 +3736,38 @@ async function wholesaleManagedSellerIds(userId: number): Promise<number[]> {
     .select({ actorId: notificationsTable.actorId })
     .from(notificationsTable)
     .where(and(eq(notificationsTable.userId, userId), eq(notificationsTable.type, WHOLESALE_TEAM_INVITE)));
-  return [...new Set([userId, ...invites.map((row) => row.actorId).filter((id) => id > 0)])];
+  // Store managers (users.managed_seller_id) must manage that seller’s catalog too.
+  const [me] = await db
+    .select({ managedSellerId: usersTable.managedSellerId })
+    .from(usersTable)
+    .where(eq(usersTable.id, userId))
+    .limit(1);
+  const managed = Number(me?.managedSellerId ?? 0);
+  return [
+    ...new Set(
+      [
+        userId,
+        ...(managed > 0 ? [managed] : []),
+        ...invites.map((row) => row.actorId).filter((id) => id > 0),
+      ].filter((id) => Number.isFinite(id) && id > 0),
+    ),
+  ];
+}
+
+/** True when the viewer owns or manages this product (seller, warehouse seller, or store manager). */
+async function viewerOwnsWholesaleProduct(opts: {
+  userId: number | null | undefined;
+  productSellerId: number;
+  warehouseSellerId?: number | null;
+}): Promise<boolean> {
+  const uid = Number(opts.userId ?? 0);
+  if (!(uid > 0)) return false;
+  const productSellerId = Number(opts.productSellerId ?? 0);
+  const warehouseSellerId = Number(opts.warehouseSellerId ?? 0);
+  const managed = await wholesaleManagedSellerIds(uid);
+  if (productSellerId > 0 && managed.includes(productSellerId)) return true;
+  if (warehouseSellerId > 0 && managed.includes(warehouseSellerId)) return true;
+  return false;
 }
 
 /** Compare stays client-local. The API still validates the product id. */

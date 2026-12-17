@@ -70,6 +70,30 @@
   - Isolated Production Build + Playwright Chromium E2E: **31/31 passed (`0` failed, `0` missing core i18n keys, `0` pageerrors)**
   - `flexa-release-gate --mode pr`: **READY (`PASS=34 FAIL=0 MANUAL_REVIEW=7`)**
 
+### Phase E — Pro-Max Production Corrections: Self-Interaction Block, Single Country Source of Truth, Wholesale PDP UX, i18n & Currency Formatting (`4762f4a57`, `9224def6d`, `aff1d60e1`, `5c2f38bc0`, + final i18n/PDP polish)
+- **P0 Self-Messaging, Inquiry, Quote & Push Notification Integrity (`SELF_INTERACTION_NOT_ALLOWED`):**
+  - Removed Super Admin & Staff self-chat bypasses in `artifacts/api-server/src/routes/wholesale.ts` (`POST /wholesale/conversations`, `POST /wholesale/inquiries`) and `autoparts.ts`; added uniform `400 SELF_INTERACTION_NOT_ALLOWED` guards in `wholesaleQuotes.ts` (`ensureConversation`, `/wholesale/quote-requests`, `/wholesale/quotations`), `messages.ts` (`POST /conversations`, plus blocking `POST /conversations/:id/messages` on legacy `buyerId === sellerId` conversations), `agents.ts`, `beauty.ts`, `services.ts`, `restaurants.ts`, and `digitalServices.ts`.
+  - Guarded message notification inserts + WebPush + ExpoPush in `messages.ts` so `recipientId === senderId` is impossible, and normalized sender language handling for `es`/`ht`/`fr`/`en`.
+  - Removed Web Super Admin `isSa` self-chat bypass in `artifacts/marketplace/src/pages/WholesaleProduct.tsx`, hid buyer-only actions (`Request quote`, `Message supplier`, `Compare`, `Report`, `Block`, `Favorite`) on owned listings across Web (`WholesaleProduct.tsx`, `WholesaleProductActions.tsx`) and Native (`artifacts/mobile/app/wholesale/products/[id].tsx`), and added owner actions (`Edit listing`, `My wholesale`/`Seller Center`, `Inventory`, `Hide`/`Republish listing`, `Delete listing` with confirmation).
+  - Replaced misleading `"Description du dépôt (facultatif)"` PDP heading with `wholesale_productDescription` / `wholesale.productDescription` (`Product description`, `Description du produit`, `Deskripsyon pwodwi a`, `Descripción del producto`) while keeping `wholesale_description` exclusively on warehouse forms; removed technical `"Stripe card only / no Wallet or FM Card"` implementation copy from customer-facing Wholesale PDP text.
+- **P0 Country Filtering, Admin/SuperAdmin Storefront Browsing & Single Country Source of Truth:**
+  - Extended `artifacts/api-server/src/lib/marketplaceCountryEligibility.ts` with ISO-2 (`HT`, `DO`, `US`, ...), ISO-3 (`HTI`, `DOM`, `USA`, ...), and multilingual aliases (`"République dominicaine"`, `"República Dominicana"`, `"Ayiti"`, `"Etazini"`, `"United States"`) plus `marketplaceCountryIsoCode`, `getMarketplaceCountryAliases`, and `marketplaceCountrySqlCondition` (zero destructive DB migration).
+  - Fixed storefront resolution across `listings.ts` (`/listings`, `/listings/trending`, `/listings/foryou`, `/listings/featured`, `/listings/boosted-feed`, `/listings/personalized`, `/listings/:id`), `stats.ts` (`/stats/home`), `videos.ts` (`resolveViewerScope`), and `global-search.ts`: explicit manual `?country=` takes precedence over registration `users.country` without granting regular users global `allCountries` access; Admin/SuperAdmin manual selections honor selected single country or `allCountries=1` cleanly without mixing countries; `buildSameCountryGeoUser` prevents physical Haiti GPS/location from zeroing out Dominican Republic / USA Home feeds; `mixHomePicks` falls back cleanly to same-country popular/recent items when personalization history is absent.
+  - Updated Web (`shoppingLocation.ts`, `shopping-location.tsx`, `admin-country.tsx`, `Home.tsx`, `Search.tsx`, `ListingDetail.tsx`, `SettingsCountryRegion.tsx`, `Layout.tsx`) and Native Mobile (`MarketplaceContext.tsx`, `settings.tsx`, `(tabs)/index.tsx`, `(tabs)/search.tsx`, `videosApi.ts`) to maintain one authoritative storefront browsing country separate from registration country, render Admin country selectors across mobile (`390px`) & desktop viewports, abort stale requests on rapid `HT -> DO -> US -> HT` switching, fix `(tabs)/search.tsx` `__ALL__` leak, and surface retry states instead of false empty states on network errors.
+- **Localization & DOP Currency Clarity:**
+  - Fixed `artifacts/marketplace/src/lib/currency.ts` (`"Dominican Republic"` / `"DOP"` symbol `"RD "` → `"RD$ "`).
+  - Added missing `es.ts` Home category translations (`art-collectibles`, `beauty-health`, `books-education`, `food-agriculture`, `music-entertainment`, `office-business`, `sports-outdoors`, `tools-equipment`), `common.edit` across `en/fr/ht/es.ts`, `wholesale.*` chrome/PDP keys across `wholesaleLocales.ts` & `wholesale{En,Fr,Ht,Es}.ts`, fixed Franglais/Spanglish strings in mobile `extra{Fr,Ht,Es}.ts`, and localized Home/Search/PDP/ChatComposer hardcoded UI strings on mobile & web.
+- **Final Post-Edit Verified Results:**
+  - `pnpm run typecheck`: **PASS** (`0` errors across `typecheck:libs`, `api-server`, `marketplace`, `mobile`, `mockup-sandbox`, `scripts`)
+  - `@workspace/api-server` non-DB Vitest + FFmpeg 9.1 + Loopback HTTP: **267/267 files (`2,025` passed, `1` conditional skip, `0` failed)** (includes new `selfInteractionGuard.test.ts` `6/6` & `countryStorefrontSwitch.test.ts` `3/3`, and documented updates to `videos.test.ts` & `wholesaleProductSocial.test.ts`)
+  - Isolated PostgreSQL (`run-pg-tests.mjs` via `embedded-postgres` + `drizzle-kit push --force`): **4/4 files (`40/40` passed, `0` skipped, `0` failed)**
+  - Combined `@workspace/api-server`: **271/271 files (`2,065` passed, `1` conditional skip, `0` failed)**
+  - `@workspace/marketplace` `test:calculator`: **38/38 passed**
+  - `@workspace/mobile` `release:check`: **47/47 test files passed**
+  - Isolated Production Build + Playwright Chromium E2E (`run-e2e-visual.mjs`): **37/37 passed (`0` failed, `0` missing i18n keys logged, `0` pageerrors)**
+  - `node scripts/flexa-release-gate/run.mjs --mode pr`: **READY (`PASS=34 FAIL=0 MANUAL_REVIEW=7`)**
+  - macOS/Xcode iOS & Android SDK/Emulator native binary builds: **`NOT EXECUTED`** (unavailable on Windows host)
+
 ---
 
 ## Blockers Requiring External Action (Do NOT Merge Unapproved)

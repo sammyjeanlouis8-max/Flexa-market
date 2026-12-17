@@ -362,7 +362,7 @@ export default function WholesaleProductPage() {
               <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-foreground">{product.title}</h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 <Link href={`/wholesale/stores/${product.sellerId}`} className="font-semibold text-emerald-700 underline">
-                  {product.sellerName} · {t("wholesale.visitSupplier")}
+                  {product.sellerName} · {isOwner ? t("wholesale.myStore", { defaultValue: "My store" }) : t("wholesale.visitSupplier")}
                 </Link>
                 {place ? ` · ${place}` : ""}
               </p>

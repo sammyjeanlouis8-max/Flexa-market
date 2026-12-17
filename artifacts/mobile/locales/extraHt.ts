@@ -1593,4 +1593,11 @@ export const EXTRA_HT: Record<string, string> = {
   sell_publishFailed: "Piblikasyon echwe",
   sell_photoRequired: "Foto obligatwa",
   sell_photoRequiredBody: "Ajoute yon foto anvan ou eskane.",
+  listings_statusUnderReview: "Anba egzamen",
+  listings_statusPublished: "Pibliye",
+  listings_statusRejected: "Rejte",
+  listings_statusSuspended: "Sispann",
+  listings_statusHidden: "Kache",
+  listings_statusOutOfStock: "Pa gen stock",
+  listings_statusDraft: "Brouyon",
 };

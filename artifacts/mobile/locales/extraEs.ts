@@ -1593,4 +1593,11 @@ export const EXTRA_ES: Record<string, string> = {
   sell_publishFailed: "Error al publicar",
   sell_photoRequired: "Foto requerida",
   sell_photoRequiredBody: "Añade una foto antes de escanear.",
+  listings_statusUnderReview: "En revisión",
+  listings_statusPublished: "Publicado",
+  listings_statusRejected: "Rechazado",
+  listings_statusSuspended: "Suspendido",
+  listings_statusHidden: "Oculto",
+  listings_statusOutOfStock: "Agotado",
+  listings_statusDraft: "Borrador",
 };

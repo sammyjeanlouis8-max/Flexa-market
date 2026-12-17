@@ -79,6 +79,7 @@ import {
   filterPublicMediaUrls,
   isMediaPubliclyAllowed,
 } from "../lib/mediaReviewService";
+import { notifySellerListingModeration } from "../lib/listingModerationNotify";
 import {
   getAdminScopeCities,
   hasGlobalCountryAdminScope,
@@ -1551,6 +1552,22 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
         listingId: listing.id,
       })));
     }
+    // Seller: Message System + bell — under review / rejected (localized).
+    void notifySellerListingModeration({
+      sellerId: req.userId!,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      event: moderationStatus === "rejected" ? "rejected" : "pending",
+      reason: eligibility.reason,
+    });
+  } else {
+    // Auto-approved on create — confirm in Message System too.
+    void notifySellerListingModeration({
+      sellerId: req.userId!,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      event: "approved",
+    });
   }
 
   let subcat: { name: string; slug: string } | null = null;

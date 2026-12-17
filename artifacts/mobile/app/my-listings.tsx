@@ -27,6 +27,7 @@ import {
   type SellerListing,
 } from "@/lib/sellerListingsApi";
 import { CATALOG_LIST_VIRTUALIZATION } from "@/lib/listVirtualization";
+import { useLanguage } from "@/context/LanguageContext";
 
 const FOREST = colors.flexaGreen;
 const FOREST_DEEP = "#105D33";
@@ -54,31 +55,39 @@ function listingKpis(rows: SellerListing[]) {
   return { active, sold, draft, total: rows.length };
 }
 
-function statusChip(item: SellerListing): { label: string; bg: string; color: string } {
+function statusChip(
+  item: SellerListing,
+  t: (key: string) => string,
+): { label: string; bg: string; color: string } {
   if (item.lifecycleStatus === "suspended") {
-    return { label: "Suspended", bg: "#FEE2E2", color: "#B91C1C" };
+    return { label: t("listings_statusSuspended") || "Suspended", bg: "#FEE2E2", color: "#B91C1C" };
   }
   if (item.status === "removed") {
-    return { label: "Hidden", bg: "#F1F5F9", color: "#475569" };
+    return { label: t("listings_statusHidden") || "Hidden", bg: "#F1F5F9", color: "#475569" };
   }
   if (item.status === "sold") {
-    return { label: "Out of stock", bg: "#FEF3C7", color: "#B45309" };
+    return { label: t("listings_statusOutOfStock") || "Out of stock", bg: "#FEF3C7", color: "#B45309" };
   }
   if (item.moderationStatus === "pending") {
-    return { label: "Under review", bg: "#DBEAFE", color: "#1D4ED8" };
+    return {
+      label: t("listings_statusUnderReview") || "Under review",
+      bg: "#DBEAFE",
+      color: "#1D4ED8",
+    };
   }
   if (item.moderationStatus === "rejected") {
-    return { label: "Rejected", bg: "#FEE2E2", color: "#B91C1C" };
+    return { label: t("listings_statusRejected") || "Rejected", bg: "#FEE2E2", color: "#B91C1C" };
   }
   if ((item.lifecycleStatus ?? "").toLowerCase() === "draft") {
-    return { label: "Draft", bg: "#F1F5F9", color: "#475569" };
+    return { label: t("listings_statusDraft") || "Draft", bg: "#F1F5F9", color: "#475569" };
   }
-  return { label: "Published", bg: MINT, color: FOREST_DEEP };
+  return { label: t("listings_statusPublished") || "Published", bg: MINT, color: FOREST_DEEP };
 }
 
 export default function MyListingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useLanguage();
   const { token, user, isLoading: authLoading } = useAuth();
   const [rows, setRows] = useState<SellerListing[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -152,7 +161,7 @@ export default function MyListingsScreen() {
   const renderItem = ({ item }: { item: SellerListing }) => {
     const img = item.images?.[0];
     const currency = item.currency || currencyFallback();
-    const chip = statusChip(item);
+    const chip = statusChip(item, t);
     return (
       <View style={styles.card}>
         <View style={styles.cardAccent} />

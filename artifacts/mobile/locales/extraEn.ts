@@ -1599,4 +1599,11 @@ export const EXTRA_EN: Record<string, string> = {
   sell_publishFailed: "Publish failed",
   sell_photoRequired: "Photo required",
   sell_photoRequiredBody: "Add a photo before scanning.",
+  listings_statusUnderReview: "Under review",
+  listings_statusPublished: "Published",
+  listings_statusRejected: "Rejected",
+  listings_statusSuspended: "Suspended",
+  listings_statusHidden: "Hidden",
+  listings_statusOutOfStock: "Out of stock",
+  listings_statusDraft: "Draft",
 };

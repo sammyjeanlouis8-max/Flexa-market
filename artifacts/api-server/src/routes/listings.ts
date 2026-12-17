@@ -94,6 +94,62 @@ import {
   marketplaceCountrySqlCondition,
 } from "../lib/marketplaceCountryEligibility";
 
+/** First Home page: weave brand-new same-country listings so every shopper sees them. */
+async function pinSameCountryFreshOnDiscoveryPage<T extends { id: number }>(
+  pageListings: T[],
+  opts: {
+    pageNum: number;
+    limitNum: number;
+    marketCountry: string | null;
+    formatFresh: (
+      row: {
+        listings: typeof listingsTable.$inferSelect;
+        users: typeof usersTable.$inferSelect | null;
+        categories: typeof categoriesTable.$inferSelect | null;
+        subcategories: typeof subcategoriesTable.$inferSelect | null;
+      },
+    ) => Promise<T>;
+  },
+): Promise<T[]> {
+  if (opts.pageNum !== 1 || !opts.marketCountry || opts.limitNum < 1) {
+    return pageListings;
+  }
+  const since = new Date(Date.now() - 7 * 86_400_000);
+  const freshRows = await db
+    .select({
+      listings: listingsTable,
+      users: usersTable,
+      categories: categoriesTable,
+      subcategories: subcategoriesTable,
+    })
+    .from(listingsTable)
+    .innerJoin(usersTable, eq(listingsTable.sellerId, usersTable.id))
+    .leftJoin(categoriesTable, eq(listingsTable.categoryId, categoriesTable.id))
+    .leftJoin(subcategoriesTable, eq(listingsTable.subcategoryId, subcategoriesTable.id))
+    .where(
+      and(
+        eq(listingsTable.status, "available"),
+        eq(listingsTable.moderationStatus, "approved"),
+        listingHasUsableImageSql(),
+        or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0))!,
+        marketplaceCountrySqlCondition(listingsTable.country, opts.marketCountry) as any,
+        sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended','archived','deleted','rejected','sold','draft')`,
+        gte(listingsTable.createdAt, since),
+      ),
+    )
+    .orderBy(desc(listingsTable.createdAt), desc(listingsTable.id))
+    .limit(8);
+
+  if (!freshRows.length) return pageListings;
+  const formatted = await Promise.all(freshRows.map((row) => opts.formatFresh(row)));
+  const fresh = keepPublicListingsWithPhotos(formatted as Array<T & { images?: unknown }>) as T[];
+  return injectFreshExploration(pageListings, fresh, {
+    maxFresh: 4,
+    limit: opts.limitNum,
+    pinCount: 0,
+  });
+}
+
 const CITIES_BY_COUNTRY: Record<string, string[]> = {
   Haiti: ["Port-au-Prince","Cap-Haïtien","Pétion-Ville","Delmas","Carrefour","Jacmel","Les Cayes","Gonaïves","Jérémie","Port-de-Paix"],
   USA: ["New York, NY","Brooklyn, NY","Queens, NY","Los Angeles, CA","Miami, FL","Orlando, FL","Boston, MA","Chicago, IL","Houston, TX","Atlanta, GA","Washington, DC","Philadelphia, PA","Newark, NJ"],
@@ -666,9 +722,13 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
   // feed. If the current snapshot is unavailable during startup/generation,
   // preserve the normal legacy query order and pagination instead of making
   // products disappear behind a 503.
+  // Same-country fresh pin: profile country when admin browses "All Countries".
+  const freshPinCountry =
+    effectiveCountry || canonicalizeMarketplaceCountry(req.user?.country) || null;
+
   if (!promaxSnapshot) {
     const legacyPage = paginateLegacyPage(rows, pageNum, limitNum);
-    const listings = keepPublicListingsWithPhotos(
+    let listings = keepPublicListingsWithPhotos(
       await Promise.all(legacyPage.items.map((row) =>
         formatListing(row.listings, row.users!, row.categories, row.subcategories, geoUser, {
           distanceKm: row.distanceKm,
@@ -678,6 +738,18 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
         }),
       )),
     );
+    listings = await pinSameCountryFreshOnDiscoveryPage(listings, {
+      pageNum,
+      limitNum,
+      marketCountry: freshPinCountry,
+      formatFresh: (row) =>
+        formatListing(row.listings, row.users!, row.categories, row.subcategories, geoUser, {
+          distanceKm: null,
+          proximityLevel: scoreToLevel(0),
+          promaxGroup: deriveLegacyPromaxGroup(isActiveVip(row.users ?? {}, promaxNow)),
+          promaxPosition: null,
+        }),
+    });
     res.json({
       listings,
       total: legacyPage.total,
@@ -728,7 +800,7 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
     return entry.row;
   }).slice(offset, offset + limitNum);
 
-  const listings = keepPublicListingsWithPhotos(
+  let listings = keepPublicListingsWithPhotos(
     await Promise.all(rows.map(r =>
       (() => {
         const activeBoost = isActiveBoost(r.listings, promaxNow);
@@ -751,6 +823,18 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
       })()
     )),
   );
+  listings = await pinSameCountryFreshOnDiscoveryPage(listings, {
+    pageNum,
+    limitNum,
+    marketCountry: freshPinCountry,
+    formatFresh: (row) =>
+      formatListing(row.listings, row.users!, row.categories, row.subcategories, geoUser, {
+        distanceKm: null,
+        proximityLevel: scoreToLevel(0),
+        promaxGroup: deriveLegacyPromaxGroup(isActiveVip(row.users ?? {}, promaxNow)),
+        promaxPosition: null,
+      }),
+  });
   res.json({
     listings,
     total,

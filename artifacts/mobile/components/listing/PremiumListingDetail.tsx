@@ -19,7 +19,7 @@ import {
 } from "react-native";
 import { Pressable as GesturePressable } from "react-native-gesture-handler";
 import { LinearGradient } from "expo-linear-gradient";
-import { Video, ResizeMode } from "expo-av";
+import { Audio, Video, ResizeMode } from "expo-av";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
@@ -40,7 +40,7 @@ import {
   stepGalleryIndex,
   thumbScrollOffset,
 } from "@/lib/galleryNav";
-import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { resolveMediaUrl, toPlayableVideoUrl, toVideoPosterUrl } from "@/lib/mediaUrl";
 import { createConversation } from "@/lib/chatApi";
 import colors from "@/constants/colors";
 import { formatMoney } from "@/lib/orderUi";
@@ -280,8 +280,11 @@ export default function PremiumListingDetail() {
   const [offerMessage, setOfferMessage] = useState("");
   const [offerBusy, setOfferBusy] = useState(false);
 
-  // Fullscreen media viewer (images + promo video with poster).
+  // Fullscreen media viewer (images + product video with poster).
   const [fullscreen, setFullscreen] = useState(false);
+  const [galleryVideoPlaying, setGalleryVideoPlaying] = useState(false);
+  const galleryVideoRef = useRef<Video>(null);
+  const fullscreenVideoRef = useRef<Video>(null);
   const galleryRef = useRef<ScrollView>(null);
   const thumbRailRef = useRef<ScrollView>(null);
   /** Measured pager width — do not assume winW (safe-area / layout lag broke scrollTo). */
@@ -299,11 +302,15 @@ export default function PremiumListingDetail() {
     for (const uri of images) {
       items.push({ type: "image", uri });
     }
-    const poster = images[0];
+    const poster =
+      toVideoPosterUrl(listing.listingVideoUrl) ||
+      resolveMediaUrl(images[0]) ||
+      images[0];
     // Product listing video (optional, subscription) — not a paid Boost promo.
     // Keep photos first so the primary product photo remains the default cover.
+    // expo-av needs an absolute video-stream URL (wasabi-image relative paths black-screen).
     const productVideo = listing.listingVideoUrl
-      ? resolveMediaUrl(listing.listingVideoUrl)
+      ? toPlayableVideoUrl(listing.listingVideoUrl)
       : null;
     if (productVideo) items.push({ type: "video", uri: productVideo, poster });
     return items;
@@ -314,6 +321,51 @@ export default function PremiumListingDetail() {
     const next = clampGalleryIndex(imageIndex, media.length);
     if (next !== imageIndex) setImageIndex(next);
   }, [media.length, imageIndex]);
+
+  // Pause product video when swiping to photos (photos stay available alongside video).
+  useEffect(() => {
+    const current = media[imageIndex];
+    if (current?.type === "video") return;
+    setGalleryVideoPlaying(false);
+    void galleryVideoRef.current?.pauseAsync().catch(() => {});
+    void fullscreenVideoRef.current?.pauseAsync().catch(() => {});
+  }, [imageIndex, media]);
+
+  const playGalleryVideoWithSound = useCallback(async () => {
+    try {
+      await Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
+    } catch {
+      /* ignore */
+    }
+    const player = fullscreen ? fullscreenVideoRef.current : galleryVideoRef.current;
+    if (!player) return;
+    try {
+      await player.setIsMutedAsync(false);
+      await player.playAsync();
+      setGalleryVideoPlaying(true);
+    } catch {
+      /* load races */
+    }
+  }, [fullscreen]);
+
+  const toggleGalleryVideoPlayback = useCallback(async () => {
+    const player = fullscreen ? fullscreenVideoRef.current : galleryVideoRef.current;
+    if (!player) {
+      await playGalleryVideoWithSound();
+      return;
+    }
+    try {
+      const st = await player.getStatusAsync();
+      if (st.isLoaded && st.isPlaying) {
+        await player.pauseAsync();
+        setGalleryVideoPlaying(false);
+        return;
+      }
+    } catch {
+      /* fall through to play */
+    }
+    await playGalleryVideoWithSound();
+  }, [fullscreen, playGalleryVideoWithSound]);
 
   // Prefetch neighbors so next/prev in lightbox rarely flashes black.
   useEffect(() => {
@@ -1029,8 +1081,17 @@ export default function PremiumListingDetail() {
                 {media.map((item, idx) => (
                   <Pressable
                     key={`${item.type}-${idx}-${item.uri}`}
-                    onPress={() => setFullscreen(true)}
+                    onPress={() => {
+                      if (item.type === "video") {
+                        void toggleGalleryVideoPlayback();
+                        return;
+                      }
+                      setFullscreen(true);
+                    }}
                     style={{ width: pagerWidth || winW, height: mainHeight }}
+                    accessibilityRole={item.type === "video" ? "button" : undefined}
+                    accessibilityLabel={item.type === "video" ? "Play product video" : undefined}
+                    testID={item.type === "video" ? "listing-gallery-video" : undefined}
                   >
                     {item.type === "image" ? (
                       <Image
@@ -1042,7 +1103,7 @@ export default function PremiumListingDetail() {
                       />
                     ) : (
                       <View style={styles.mediaMainImage}>
-                        {item.poster ? (
+                        {item.poster && !galleryVideoPlaying ? (
                           <Image
                             recyclingKey={item.poster}
                             source={{ uri: item.poster }}
@@ -1054,19 +1115,41 @@ export default function PremiumListingDetail() {
                         )}
                         {idx === imageIndex ? (
                           <Video
+                            ref={galleryVideoRef}
                             source={{ uri: item.uri }}
                             style={StyleSheet.absoluteFillObject}
                             posterSource={item.poster ? { uri: item.poster } : undefined}
-                            usePoster={Boolean(item.poster)}
-                            useNativeControls
+                            usePoster={Boolean(item.poster) && !galleryVideoPlaying}
+                            useNativeControls={false}
                             resizeMode={ResizeMode.COVER}
-                            shouldPlay={false}
-                            isLooping={false}
+                            shouldPlay={galleryVideoPlaying}
+                            isMuted={false}
+                            isLooping
+                            onPlaybackStatusUpdate={(st) => {
+                              if (!st.isLoaded) return;
+                              setGalleryVideoPlaying(!!st.isPlaying);
+                            }}
                           />
                         ) : null}
-                        <View style={styles.videoPlayOverlay} pointerEvents="none">
-                          <Feather name="play" size={20} color="#FFFFFF" />
-                        </View>
+                        {!galleryVideoPlaying ? (
+                          <View style={styles.videoPlayOverlay} pointerEvents="none">
+                            <Feather name="play" size={20} color="#FFFFFF" />
+                          </View>
+                        ) : (
+                          <Pressable
+                            style={styles.videoExpandBtn}
+                            hitSlop={10}
+                            onPress={(e) => {
+                              e?.stopPropagation?.();
+                              setFullscreen(true);
+                            }}
+                            accessibilityRole="button"
+                            accessibilityLabel="Open fullscreen video"
+                            testID="listing-gallery-video-expand"
+                          >
+                            <Feather name="maximize-2" size={16} color="#FFFFFF" />
+                          </Pressable>
+                        )}
                       </View>
                     )}
                   </Pressable>
@@ -1883,8 +1966,14 @@ export default function PremiumListingDetail() {
                 />
               </ScrollView>
             ) : current?.type === "video" ? (
-              <View style={styles.fullscreenImg}>
-                {current.poster ? (
+              <Pressable
+                style={styles.fullscreenImg}
+                onPress={() => void toggleGalleryVideoPlayback()}
+                accessibilityRole="button"
+                accessibilityLabel="Play product video with sound"
+                testID="listing-fullscreen-video"
+              >
+                {current.poster && !galleryVideoPlaying ? (
                   <Image
                     key={`fs-poster-${current.poster}`}
                     recyclingKey={`fs-poster-${current.poster}`}
@@ -1894,19 +1983,28 @@ export default function PremiumListingDetail() {
                   />
                 ) : null}
                 <Video
+                  ref={fullscreenVideoRef}
                   key={`fs-vid-${current.uri}`}
                   source={{ uri: current.uri }}
                   style={StyleSheet.absoluteFillObject}
                   posterSource={current.poster ? { uri: current.poster } : undefined}
-                  usePoster={Boolean(current.poster)}
-                  useNativeControls
-                  shouldPlay={false}
+                  usePoster={Boolean(current.poster) && !galleryVideoPlaying}
+                  useNativeControls={false}
+                  shouldPlay={galleryVideoPlaying}
+                  isMuted={false}
+                  isLooping
                   resizeMode={ResizeMode.CONTAIN}
+                  onPlaybackStatusUpdate={(st) => {
+                    if (!st.isLoaded) return;
+                    setGalleryVideoPlaying(!!st.isPlaying);
+                  }}
                 />
-                <View pointerEvents="none" style={styles.fullscreenVideoHint}>
-                  <Feather name="play" size={28} color="#FFFFFF" />
-                </View>
-              </View>
+                {!galleryVideoPlaying ? (
+                  <View pointerEvents="none" style={styles.fullscreenVideoHint}>
+                    <Feather name="play" size={28} color="#FFFFFF" />
+                  </View>
+                ) : null}
+              </Pressable>
             ) : (
               <View style={styles.fullscreenEmpty}>
                 <ActivityIndicator color="#FFFFFF" />
@@ -2103,6 +2201,17 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 22,
     backgroundColor: "rgba(15,23,42,0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  videoExpandBtn: {
+    position: "absolute",
+    right: 10,
+    bottom: 10,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "rgba(15,23,42,0.55)",
     alignItems: "center",
     justifyContent: "center",
   },

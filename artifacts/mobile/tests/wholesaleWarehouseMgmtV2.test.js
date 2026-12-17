@@ -29,6 +29,15 @@ test("seller warehouse screen supports create/edit params and orange branding", 
   assert.doesNotMatch(src, /#1677FF/);
 });
 
+test("Mes dépôts list cards render cover photo and logo", () => {
+  const src = read("app/wholesale/seller/warehouse.tsx");
+  assert.match(src, /w\.coverImageUrl/);
+  assert.match(src, /w\.logoUrl/);
+  assert.match(src, /wholesale-warehouse-cover-/);
+  assert.match(src, /wholesale-warehouse-logo-/);
+  assert.match(src, /from "expo-image"/);
+});
+
 test("validation source rejects missing address/email/invalid phone", () => {
   const src = read("lib/wholesaleWarehouseValidation.ts");
   assert.match(src, /INVALID_ADDRESS/);

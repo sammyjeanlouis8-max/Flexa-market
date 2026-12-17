@@ -5,6 +5,7 @@
 import { Feather } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
+import { Image } from "expo-image";
 import {
   ActivityIndicator,
   Alert,
@@ -363,6 +364,40 @@ export default function WholesaleSellerWarehousesScreen() {
                 testID={`wholesale-warehouse-${w.id}`}
                 onPress={() => openEdit(w)}
               >
+                <View style={styles.coverWrap}>
+                  {w.coverImageUrl ? (
+                    <Image
+                      recyclingKey={`wh-cover-${w.id}`}
+                      source={{ uri: w.coverImageUrl }}
+                      style={styles.cover}
+                      contentFit="cover"
+                      cachePolicy="memory-disk"
+                      testID={`wholesale-warehouse-cover-${w.id}`}
+                    />
+                  ) : (
+                    <View
+                      style={[styles.cover, styles.coverEmpty]}
+                      testID={`wholesale-warehouse-cover-empty-${w.id}`}
+                    />
+                  )}
+                </View>
+                {w.logoUrl ? (
+                  <Image
+                    recyclingKey={`wh-logo-${w.id}`}
+                    source={{ uri: w.logoUrl }}
+                    style={styles.logo}
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                    testID={`wholesale-warehouse-logo-${w.id}`}
+                  />
+                ) : (
+                  <View
+                    style={[styles.logo, styles.logoEmpty]}
+                    testID={`wholesale-warehouse-logo-empty-${w.id}`}
+                  >
+                    <Feather name="home" size={22} color="#B0B0B0" />
+                  </View>
+                )}
                 <View style={styles.cardTop}>
                   <Text style={styles.cardTitle}>{w.name}</Text>
                   <View style={[styles.badge, { backgroundColor: statusColor(w.verificationStatus) + "22" }]}>
@@ -438,6 +473,21 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "rgba(0,0,0,0.08)",
   },
+  coverWrap: { marginHorizontal: -14, marginTop: -14, marginBottom: 0, overflow: "hidden", borderTopLeftRadius: 12, borderTopRightRadius: 12 },
+  cover: { width: "100%", height: 120, backgroundColor: "#EEEEEE" },
+  coverEmpty: { backgroundColor: "#E8E8E8" },
+  logo: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 3,
+    borderColor: "#FFFFFF",
+    marginTop: -28,
+    marginLeft: 2,
+    marginBottom: 8,
+    backgroundColor: "#EEEEEE",
+  },
+  logoEmpty: { alignItems: "center", justifyContent: "center", backgroundColor: "#F0F0F0" },
   cardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   cardTitle: { flex: 1, fontSize: 16, fontWeight: "800", color: "#222222" },
   badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },

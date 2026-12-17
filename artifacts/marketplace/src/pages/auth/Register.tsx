@@ -44,7 +44,7 @@ function buildSchema(t: (key: string) => string) {
       location: z
         .string()
         .trim()
-        .min(2, t("auth.cityRequired") || "City is required"),
+        .min(2, t("auth.cityRequired", { defaultValue: "City is required" })),
       eulaAccepted: z.boolean().refine((v) => v === true, t("auth.eulaRequired")),
     })
     .refine((data) => data.password.trim() === data.confirmPassword.trim(), {

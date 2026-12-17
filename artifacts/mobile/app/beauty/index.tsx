@@ -17,7 +17,7 @@ import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
-import { BEAUTY_PRIMARY_CATEGORIES } from "@/lib/beautyCategoriesCatalog";
+import { BEAUTY_PRIMARY_CATEGORIES, beautyCategoryBySlug } from "@/lib/beautyCategoriesCatalog";
 import {
   fetchBeautyBusinesses,
   fetchBeautyLaunch,
@@ -30,7 +30,7 @@ import { beautyTheme as T } from "@/lib/beautyTheme";
 const HOME_CATEGORIES = BEAUTY_PRIMARY_CATEGORIES;
 
 export default function BeautyHubScreen() {
-  const { t } = useLanguage();
+  const { t, tx } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry, isReady: marketReady } = useMarketplace();
   const router = useRouter();
@@ -124,7 +124,7 @@ export default function BeautyHubScreen() {
           <View>
             <Text style={styles.brand}>Séduire Beauty</Text>
             <Text style={styles.brandSub}>
-              {t("beauty_hubSubtitle") || "Salons & professionnels près de vous"}
+              {tx("beauty_hubSubtitle", "Book salons, barbers, and beauty pros near you")}
             </Text>
           </View>
           <View style={styles.headerActions}>
@@ -169,7 +169,7 @@ export default function BeautyHubScreen() {
             style={styles.searchInput}
             value={q}
             onChangeText={setQ}
-            placeholder={t("beauty_searchPlaceholder") || "Rechercher un salon ou un service"}
+            placeholder={tx("beauty_searchPlaceholder", "Search salons, barbers, services...")}
             placeholderTextColor={T.muted}
             returnKeyType="search"
             onSubmitEditing={() => goDiscover()}
@@ -181,9 +181,9 @@ export default function BeautyHubScreen() {
 
         <View style={styles.locToggle}>
           {([
-            ["all", t("beauty_allLocations") || "Tous"],
-            ["at_business", t("beauty_atBusiness") || "En salon"],
-            ["at_customer", t("beauty_atCustomer") || "À domicile"],
+            ["all", tx("beauty_allLocations", "All locations")],
+            ["at_business", tx("beauty_atBusiness", "At Business")],
+            ["at_customer", tx("beauty_atCustomer", "At Customer")],
           ] as const).map(([key, label]) => {
             const active = serviceLocation === key;
             return (
@@ -201,11 +201,11 @@ export default function BeautyHubScreen() {
 
         <View style={styles.sectionHead}>
           <Text style={styles.sectionTitle}>
-            {t("beauty_categoriesTitle") || "Beauty Categories"}
+            {tx("beauty_categoriesTitle", "Beauty Categories")}
           </Text>
           <Pressable testID="auto-index-0f494e7f" onPress={() => router.push("/beauty/categories" as any)}>
             <Text style={styles.seeAll}>
-              {(t("beauty_seeAll") || "Voir tout") + ` (${BEAUTY_PRIMARY_CATEGORIES.length})`}
+              {`${tx("beauty_seeAll", "See all")} (${BEAUTY_PRIMARY_CATEGORIES.length})`}
             </Text>
           </Pressable>
         </View>
@@ -231,9 +231,9 @@ export default function BeautyHubScreen() {
         )}
 
         <View style={[styles.sectionHead, { marginTop: 18 }]}>
-          <Text style={styles.sectionTitle}>{t("beauty_nearYou") || "Near you"}</Text>
+          <Text style={styles.sectionTitle}>{tx("beauty_nearYou", "Near you")}</Text>
           <Pressable testID="auto-index-152f2a57" onPress={() => goDiscover()}>
-            <Text style={styles.seeAll}>{t("beauty_seeAll") || "Voir tout"}</Text>
+            <Text style={styles.seeAll}>{tx("beauty_seeAll", "See all")}</Text>
           </Pressable>
         </View>
 
@@ -259,7 +259,14 @@ export default function BeautyHubScreen() {
             const fromPrice = (r as { startingPrice?: number; minPrice?: number }).startingPrice
               ?? (r as { minPrice?: number }).minPrice;
             const servicesLabel = Array.isArray(r.categories) && r.categories.length
-              ? r.categories.slice(0, 2).map((c) => c.nameEn).filter(Boolean).join(" • ")
+              ? r.categories
+                  .slice(0, 2)
+                  .map((c) => {
+                    const meta = c.slug ? beautyCategoryBySlug(c.slug) : undefined;
+                    return meta ? tx(meta.labelKey, c.nameEn) : c.nameEn;
+                  })
+                  .filter(Boolean)
+                  .join(" • ")
               : "";
             return (
               <Pressable
@@ -305,15 +312,15 @@ export default function BeautyHubScreen() {
                   <View style={styles.cardFooter}>
                     <Text style={styles.priceFrom}>
                       {fromPrice != null && Number(fromPrice) > 0
-                        ? `${t("beauty_fromPrice") || "À partir de"} ${formatBeautyMoney(Number(fromPrice), r.currency || "USD")}`
-                        : (t("beauty_seeServices") || "Voir les services")}
+                        ? `${tx("beauty_fromPrice", "From")} ${formatBeautyMoney(Number(fromPrice), r.currency || "USD")}`
+                        : tx("beauty_seeServices", "See services")}
                     </Text>
                     <Pressable
                       style={styles.bookBtn}
                       onPress={() => router.push(`/beauty/book?businessId=${r.id}` as any)}
                       testID={`beauty-home-book-${r.id}`}
                     >
-                      <Text style={styles.bookBtnText}>{t("beauty_book") || "Réserver"}</Text>
+                      <Text style={styles.bookBtnText}>{tx("beauty_book", "Book")}</Text>
                     </Pressable>
                   </View>
                 </View>
@@ -335,7 +342,7 @@ export default function BeautyHubScreen() {
 
         {rows.length > preview.length ? (
           <Pressable style={styles.viewAll} onPress={() => goDiscover()} testID="beauty-view-all-salons">
-            <Text style={styles.viewAllText}>{t("beauty_seeAll") || "Voir tout"}</Text>
+            <Text style={styles.viewAllText}>{tx("beauty_seeAll", "See all")}</Text>
             <Feather name="arrow-right" size={16} color={T.primary} />
           </Pressable>
         ) : null}
@@ -354,10 +361,7 @@ export default function BeautyHubScreen() {
         >
           <Feather name="briefcase" size={16} color={T.primary} />
           <Text style={styles.ownerLinkText}>
-            {(() => {
-              const v = t("beauty_myEstablishment");
-              return !v || v === "beauty_myEstablishment" ? "Mon établissement" : v;
-            })()}
+            {tx("beauty_myEstablishment", "My establishment")}
           </Text>
           <Feather name="chevron-right" size={16} color={T.muted} />
         </Pressable>

@@ -1647,11 +1647,13 @@ router.get("/beauty/my-businesses/:id", requireBeautyAuthAccess, async (req, res
   const biz = access.business;
   const portfolioLimit = Math.min(100, Math.max(1, Number(req.query.portfolioLimit) || 48));
   const portfolioOffset = Math.max(0, Number(req.query.portfolioOffset) || 0);
-  const [hours, services, professionals, portfolioCountRow, portfolio] = await Promise.all([
+  const [hours, services, professionals, catLinks, portfolioCountRow, portfolio] = await Promise.all([
     db.select().from(beautyWorkingHoursTable).where(eq(beautyWorkingHoursTable.businessId, id)),
     db.select().from(beautyServicesTable).where(eq(beautyServicesTable.businessId, id))
       .orderBy(asc(beautyServicesTable.sortOrder)),
     db.select().from(beautyProfessionalsTable).where(eq(beautyProfessionalsTable.businessId, id)),
+    db.select().from(beautyBusinessCategoriesTable)
+      .where(eq(beautyBusinessCategoriesTable.businessId, id)),
     db.select({ c: sql<number>`count(*)::int` }).from(beautyPortfolioItemsTable)
       .where(eq(beautyPortfolioItemsTable.businessId, id)),
     db.select().from(beautyPortfolioItemsTable).where(eq(beautyPortfolioItemsTable.businessId, id))
@@ -1659,9 +1661,18 @@ router.get("/beauty/my-businesses/:id", requireBeautyAuthAccess, async (req, res
       .limit(portfolioLimit)
       .offset(portfolioOffset),
   ]);
+  let categories: Array<{ id: number; slug: string; nameEn: string; kind: string }> = [];
+  if (catLinks.length) {
+    const cats = await db.select().from(beautyCategoriesTable)
+      .where(inArray(beautyCategoriesTable.id, catLinks.map((c) => c.categoryId)));
+    categories = cats.map((c) => ({ id: c.id, slug: c.slug, nameEn: c.nameEn, kind: c.kind }));
+  }
   const portfolioTotal = portfolioCountRow[0]?.c ?? portfolio.length;
   res.json({
-    business: shapeOwnerBusiness(biz),
+    business: {
+      ...shapeOwnerBusiness(biz),
+      categories,
+    },
     hours,
     services: services.map(shapePublicService),
     professionals,

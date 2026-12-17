@@ -12,7 +12,7 @@ import { hasMinRole } from "@/lib/adminAccess";
 import { COUNTRY_FLAGS } from "@/lib/countries";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 
-const BEAUTY_COUNTRIES = ["Haiti", "Dominican Republic"] as const;
+const BEAUTY_COUNTRIES = ["Haiti", "Dominican Republic", "United States"] as const;
 
 /**
  * Native Beauty location switcher.

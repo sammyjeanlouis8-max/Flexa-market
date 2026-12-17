@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -19,9 +19,9 @@ import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
-import { hasMinRole } from "@/lib/adminAccess";
 import { beautyCategoryBySlug } from "@/lib/beautyCategoriesCatalog";
 import { fetchBeautyBusinesses, type BeautyBusiness } from "@/lib/beautyApi";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 
 export default function BeautyCategorySlugScreen() {
@@ -36,14 +36,10 @@ export default function BeautyCategorySlugScreen() {
   const insets = useSafeAreaInsets();
   const { slug } = useLocalSearchParams<{ slug?: string }>();
   const cat = beautyCategoryBySlug(String(slug || ""));
-  const staffBrowse = hasMinRole(user, "moderator");
-  // Staff: marketplace picker (incl. All Countries). Shoppers: profile country wins.
-  const browseCountry = staffBrowse && isAllCountries
-    ? undefined
-    : (
-      staffBrowse ? marketCountry || user?.country : user?.country || marketCountry
-    )?.trim() || undefined;
-  const allCountries = !!(staffBrowse && isAllCountries);
+  const requestVersion = useRef(0);
+  const browse = resolveStaffBrowseCountry({ user, marketCountry });
+  const browseCountry = browse.country;
+  const allCountries = browse.allCountries;
 
   const goAdd = useCallback(() => {
     if (!token) {
@@ -91,33 +87,35 @@ export default function BeautyCategorySlugScreen() {
   }, []);
 
   const load = useCallback(async () => {
+    const version = ++requestVersion.current;
     setLoading(true);
     setError(null);
     try {
-      setRows(
-        await fetchBeautyBusinesses(
-          {
-            q: q.trim() || undefined,
-            country: browseCountry,
-            allCountries,
-            categorySlug: cat?.slug,
-            openNow: openNow || undefined,
-            homeService: homeService || undefined,
-            minRating: minRating > 0 ? minRating : undefined,
-            nearby: lat != null && lng != null,
-            radiusKm: lat != null && lng != null ? 40 : undefined,
-            lat: lat ?? undefined,
-            lng: lng ?? undefined,
-            sortBy: lat != null && lng != null ? "distance" : "rating",
-          },
-          { token },
-        ),
+      const list = await fetchBeautyBusinesses(
+        {
+          q: q.trim() || undefined,
+          country: browseCountry,
+          allCountries,
+          categorySlug: cat?.slug,
+          openNow: openNow || undefined,
+          homeService: homeService || undefined,
+          minRating: minRating > 0 ? minRating : undefined,
+          nearby: lat != null && lng != null,
+          radiusKm: lat != null && lng != null ? 40 : undefined,
+          lat: lat ?? undefined,
+          lng: lng ?? undefined,
+          sortBy: lat != null && lng != null ? "distance" : "rating",
+        },
+        { token },
       );
+      if (version !== requestVersion.current) return;
+      setRows(list);
     } catch (e: any) {
+      if (version !== requestVersion.current) return;
       setError(e?.message || t("beauty_loadError"));
       setRows([]);
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
   }, [token, browseCountry, allCountries, q, cat?.slug, openNow, homeService, minRating, lat, lng, t]);
 

@@ -1,9 +1,13 @@
+import { Feather } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Location from "expo-location";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,16 +19,19 @@ import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { BEAUTY_PRIMARY_CATEGORIES } from "@/lib/beautyCategoriesCatalog";
 import {
   createBeautyBusiness,
   createBeautyPortfolioItem,
-  createBeautyProfessional,
-  updateMyBeautyBusiness,
 } from "@/lib/beautyApi";
 import { beautyTheme as T } from "@/lib/beautyTheme";
+import { COUNTRY_FLAGS } from "@/lib/countries";
+import { defaultCurrencyForCountry } from "@/lib/flexaCurrency";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 
 const DRAFT_KEY = "seduire_beauty_onboarding_draft_v1";
+const STUDIO_COUNTRIES = ["Haiti", "Dominican Republic", "United States"] as const;
 
 const TYPES = [
   { id: "beauty_studio", labelKey: "beauty_catBeautyStudio" },
@@ -80,14 +87,16 @@ function emptyDraft(country = ""): Draft {
 }
 
 export default function BeautyOnboardingScreen() {
-  const { t } = useLanguage();
+  const { t, tx } = useLanguage();
   const { token, user } = useAuth();
+  const { country: marketCountry } = useMarketplace();
   const router = useRouter();
   const { categorySlug } = useLocalSearchParams<{ categorySlug?: string }>();
   const seedSlug = String(categorySlug || "").trim();
+  const defaultCountry = resolveStaffBrowseCountry({ user, marketCountry }).country || user?.country || "Haiti";
 
   const [draft, setDraft] = useState<Draft>(() => {
-    const base = emptyDraft(user?.country || "");
+    const base = emptyDraft(defaultCountry);
     if (seedSlug) {
       return {
         ...base,
@@ -99,6 +108,7 @@ export default function BeautyOnboardingScreen() {
   });
   const [draftReady, setDraftReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const submitLock = useRef(false);
   const [geoBusy, setGeoBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -110,9 +120,9 @@ export default function BeautyOnboardingScreen() {
         if (raw && !cancelled) {
           const parsed = JSON.parse(raw) as Partial<Draft>;
           const next = {
-            ...emptyDraft(user?.country || ""),
+            ...emptyDraft(defaultCountry),
             ...parsed,
-            country: parsed.country || user?.country || "",
+            country: parsed.country || defaultCountry,
           };
           if (seedSlug && !next.categorySlugs.includes(seedSlug)) {
             next.categorySlugs = [seedSlug, ...next.categorySlugs].slice(0, 12);
@@ -121,7 +131,7 @@ export default function BeautyOnboardingScreen() {
           setDraft(next);
         } else if (!cancelled) {
           setDraft((d) => {
-            let next = d.country ? d : { ...d, country: user?.country || "" };
+            let next = d.country ? d : { ...d, country: defaultCountry };
             if (seedSlug && !next.categorySlugs.includes(seedSlug)) {
               next = {
                 ...next,
@@ -141,7 +151,7 @@ export default function BeautyOnboardingScreen() {
     return () => {
       cancelled = true;
     };
-  }, [user?.country, seedSlug]);
+  }, [defaultCountry, seedSlug]);
 
   useEffect(() => {
     if (!draftReady) return;
@@ -190,38 +200,74 @@ export default function BeautyOnboardingScreen() {
     }
   }
 
+  function resetDraft() {
+    Alert.alert(
+      tx("common_resetDraft", "Reset draft?"),
+      tx("common_resetDraftBody", "Clear all entered studio information and start fresh?"),
+      [
+        { text: tx("common_cancel", "Cancel"), style: "cancel" },
+        {
+          text: tx("common_reset", "Reset"),
+          style: "destructive",
+          onPress: () => {
+            const fresh = emptyDraft(defaultCountry);
+            setDraft(seedSlug ? { ...fresh, categorySlugs: [seedSlug], homeService: seedSlug === "mobile-beauty" } : fresh);
+            setError(null);
+            void AsyncStorage.removeItem(DRAFT_KEY).catch(() => undefined);
+          },
+        },
+      ],
+    );
+  }
+
   async function submit() {
-    if (!token) return;
+    if (submitLock.current) return;
+    if (!token) {
+      router.push("/auth/login" as any);
+      return;
+    }
     setError(null);
     if (draft.name.trim().length < 2 || !draft.city.trim() || !draft.country.trim()) {
-      setError(t("beauty_onboardingRequired"));
+      setError(tx("beauty_onboardingRequired", "Business name (min 2 chars), city, and country are required."));
       return;
     }
     if (!draft.categorySlugs.length) {
-      setError(t("beauty_categoriesRequired") || "Select at least one category.");
+      setError(tx("beauty_categoriesRequired", "Select at least one category."));
+      return;
+    }
+    const emailTrim = draft.email.trim();
+    if (emailTrim && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim)) {
+      setError(tx("beauty_invalidEmail", "Please enter a valid email address."));
+      return;
+    }
+    const phoneDigits = draft.phone.replace(/[^\d]/g, "");
+    if (draft.phone.trim() && phoneDigits.length < 7) {
+      setError(tx("beauty_invalidPhone", "Please enter a valid phone number (at least 7 digits)."));
       return;
     }
     if (!draft.terms) {
-      setError(t("beauty_termsRequired"));
+      setError(tx("beauty_termsRequired", "Please accept the terms to continue."));
       return;
     }
     const lat = draft.latitude.trim() ? Number(draft.latitude) : null;
     const lng = draft.longitude.trim() ? Number(draft.longitude) : null;
-    if (draft.latitude.trim() && !Number.isFinite(lat)) {
-      setError(t("beauty_invalidLatitude") || "Invalid latitude.");
+    if (draft.latitude.trim() && (!Number.isFinite(lat) || (lat as number) < -90 || (lat as number) > 90)) {
+      setError(tx("beauty_invalidLatitude", "Invalid latitude (-90 to 90)."));
       return;
     }
-    if (draft.longitude.trim() && !Number.isFinite(lng)) {
-      setError(t("beauty_invalidLongitude") || "Invalid longitude.");
+    if (draft.longitude.trim() && (!Number.isFinite(lng) || (lng as number) < -180 || (lng as number) > 180)) {
+      setError(tx("beauty_invalidLongitude", "Invalid longitude (-180 to 180)."));
       return;
     }
 
+    submitLock.current = true;
     setSubmitting(true);
     try {
       const offersMobile =
         draft.homeService
         || draft.categorySlugs.includes("mobile-beauty")
         || draft.businessType.startsWith("mobile_");
+      const currency = defaultCurrencyForCountry(draft.country.trim());
       const created = await createBeautyBusiness(
         {
           name: draft.name.trim(),
@@ -231,7 +277,8 @@ export default function BeautyOnboardingScreen() {
           region: draft.region.trim() || undefined,
           streetAddress: draft.street.trim() || undefined,
           country: draft.country.trim(),
-          email: draft.email.trim() || undefined,
+          currency,
+          email: emailTrim || undefined,
           phone: draft.phone.trim() || undefined,
           logoUrl: draft.logoUrls[0] || undefined,
           coverUrl: draft.coverUrls[0] || undefined,
@@ -243,35 +290,9 @@ export default function BeautyOnboardingScreen() {
           termsAccepted: true,
           onboardingStep: 1,
           ownerName: draft.professionalName.trim() || undefined,
-          professionalName: draft.professionalName.trim() || undefined,
         },
         { token },
       );
-      await updateMyBeautyBusiness(
-        created.id,
-        {
-          phone: draft.phone.trim() || undefined,
-          email: draft.email.trim() || undefined,
-          region: draft.region.trim() || undefined,
-          streetAddress: draft.street.trim() || undefined,
-          logoUrl: draft.logoUrls[0] || undefined,
-          coverUrl: draft.coverUrls[0] || undefined,
-          latitude: lat,
-          longitude: lng,
-          categorySlugs: draft.categorySlugs,
-          homeServiceAvailable: offersMobile,
-          serviceLocationMode: offersMobile ? "both" : "at_business",
-        },
-        { token },
-      ).catch(() => undefined);
-
-      if (draft.professionalName.trim()) {
-        await createBeautyProfessional(
-          created.id,
-          { fullName: draft.professionalName.trim(), role: "stylist" },
-          { token },
-        ).catch(() => undefined);
-      }
 
       for (const url of draft.galleryUrls.slice(0, 12)) {
         if (!url) continue;
@@ -285,19 +306,39 @@ export default function BeautyOnboardingScreen() {
       await AsyncStorage.removeItem(DRAFT_KEY).catch(() => undefined);
       router.replace({ pathname: "/beauty/center", params: { businessId: String(created.id) } } as any);
     } catch (e: any) {
-      setError(e?.message || t("beauty_onboardingFailed"));
+      setError(e?.message || tx("beauty_onboardingFailed", "Could not create studio."));
     } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   }
 
   return (
     <BeautyShell title={t("beauty_onboardingTitle")} subtitle={t("beauty_onboardingSubtitle")} scroll={false}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 32 }}>
-        <Text style={styles.note}>{t("beauty_freeLaunchNote")}</Text>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
+      >
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 36 }}>
+        <View style={styles.noteRow}>
+          <Text style={[styles.note, { flex: 1, marginBottom: 0 }]}>{t("beauty_freeLaunchNote")}</Text>
+          {draft.name || draft.city || draft.description || draft.logoUrls.length > 0 ? (
+            <Pressable
+              testID="beauty-onboarding-reset-draft"
+              style={styles.resetBtn}
+              onPress={resetDraft}
+              accessibilityRole="button"
+            >
+              <Feather name="rotate-ccw" size={14} color={T.accent} />
+            </Pressable>
+          ) : null}
+        </View>
         <Text style={styles.privacy}>
-          {t("beauty_privacyNotice")
-            || "Your private residential address stays confidential. Only the public studio address and GPS you choose to share are shown to customers."}
+          {tx(
+            "beauty_privacyNotice",
+            "Your private residential address stays confidential. Only the public studio address and GPS you choose to share are shown to customers.",
+          )}
         </Text>
 
         <Text style={styles.label}>{t("beauty_businessName")}</Text>
@@ -348,10 +389,12 @@ export default function BeautyOnboardingScreen() {
           })}
         </View>
 
-        <Pressable style={styles.termsRow} onPress={() => patch({ homeService: !draft.homeService })}>
-          <View style={[styles.checkbox, draft.homeService && styles.checkboxOn]} />
+        <Pressable style={styles.termsRow} onPress={() => patch({ homeService: !draft.homeService })} accessibilityRole="checkbox" accessibilityState={{ checked: draft.homeService }}>
+          <View style={[styles.checkbox, draft.homeService && styles.checkboxOn]}>
+            {draft.homeService ? <Feather name="check" size={13} color={T.white} /> : null}
+          </View>
           <Text style={styles.termsText}>
-            {t("beauty_offerMobile") || "Also offer mobile / home service delivery"}
+            {tx("beauty_offerMobile", "Also offer mobile / home service delivery")}
           </Text>
         </Pressable>
 
@@ -392,7 +435,24 @@ export default function BeautyOnboardingScreen() {
           placeholderTextColor={T.muted}
         />
 
-        <Text style={styles.label}>{t("beauty_country")}</Text>
+        <Text style={styles.label}>{t("beauty_country")} *</Text>
+        <View style={[styles.wrap, { marginBottom: 8 }]}>
+          {STUDIO_COUNTRIES.map((c) => {
+            const active = draft.country.trim().toLowerCase() === c.toLowerCase();
+            return (
+              <Pressable
+                key={c}
+                style={[styles.chip, active && styles.chipActive]}
+                onPress={() => patch({ country: c })}
+              >
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                  {COUNTRY_FLAGS[c] ? `${COUNTRY_FLAGS[c]} ` : ""}
+                  {c}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
         <TextInput
           style={styles.input}
           value={draft.country}
@@ -492,8 +552,10 @@ export default function BeautyOnboardingScreen() {
           testID="beauty-onboarding-gallery"
         />
 
-        <Pressable style={styles.termsRow} onPress={() => patch({ terms: !draft.terms })}>
-          <View style={[styles.checkbox, draft.terms && styles.checkboxOn]} />
+        <Pressable style={styles.termsRow} onPress={() => patch({ terms: !draft.terms })} accessibilityRole="checkbox" accessibilityState={{ checked: draft.terms }}>
+          <View style={[styles.checkbox, draft.terms && styles.checkboxOn]}>
+            {draft.terms ? <Feather name="check" size={13} color={T.white} /> : null}
+          </View>
           <Text style={styles.termsText}>{t("beauty_acceptTerms")}</Text>
         </Pressable>
 
@@ -511,11 +573,23 @@ export default function BeautyOnboardingScreen() {
           )}
         </Pressable>
       </ScrollView>
+      </KeyboardAvoidingView>
     </BeautyShell>
   );
 }
 
 const styles = StyleSheet.create({
+  noteRow: { flexDirection: "row", alignItems: "flex-start", gap: 8, marginBottom: 12 },
+  resetBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: T.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: T.line,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   note: {
     backgroundColor: "rgba(139,69,87,0.1)",
     borderRadius: 12,
@@ -562,6 +636,8 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: T.accent,
     backgroundColor: T.white,
+    alignItems: "center",
+    justifyContent: "center",
   },
   checkboxOn: { backgroundColor: T.accent },
   termsText: { flex: 1, color: T.ink, fontSize: 13, lineHeight: 18 },

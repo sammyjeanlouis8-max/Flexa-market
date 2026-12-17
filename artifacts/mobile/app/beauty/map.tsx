@@ -14,12 +14,16 @@ import {
 import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchBeautyBusinesses, type BeautyBusiness } from "@/lib/beautyApi";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 
 export default function BeautyMapScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
+  const { country: marketCountry } = useMarketplace();
+  const browse = resolveStaffBrowseCountry({ user, marketCountry });
   const router = useRouter();
   const [rows, setRows] = useState<BeautyBusiness[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,7 +58,8 @@ export default function BeautyMapScreen() {
       setRows(
         await fetchBeautyBusinesses(
           {
-            country: user?.country,
+            country: browse.country,
+            allCountries: browse.allCountries,
             nearby: lat != null && lng != null,
             radiusKm: lat != null && lng != null ? 40 : undefined,
             lat: lat ?? undefined,
@@ -69,7 +74,7 @@ export default function BeautyMapScreen() {
       setError(e?.message || t("beauty_loadError"));
       setRows([]);
     }
-  }, [token, user?.country, lat, lng, t]);
+  }, [token, browse.country, browse.allCountries, lat, lng, t]);
 
   useFocusEffect(
     useCallback(() => {

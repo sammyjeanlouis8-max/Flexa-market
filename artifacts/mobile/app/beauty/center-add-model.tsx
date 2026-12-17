@@ -8,6 +8,8 @@ import React, { useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -25,8 +27,8 @@ import {
   barbershopSubcategoryLabelKey,
 } from "@/lib/barbershopCategories";
 import {
-  resolveBeautyPrimarySlug,
-  stylesForPrimaryCategory,
+  formatBeautyStyleSlugLabel,
+  stylesForPrimaryCategories,
   type BeautyServiceStyleCategory,
 } from "@/lib/beautyServiceStylesCatalog";
 import {
@@ -37,6 +39,7 @@ import {
 } from "@/lib/beautyApi";
 import { CurrencyPriceField } from "@/components/CurrencySelector";
 import { defaultCurrencyForCountry } from "@/lib/flexaCurrency";
+import { isHttpsImageUrl } from "@/lib/nativePhotoPicker";
 
 const GREEN = "#087A36";
 const DARK_GREEN = "#00552D";
@@ -61,14 +64,16 @@ const PAY_MODES = [
 type VariationDraft = { id: string; name: string; price: string; durationMinutes: number };
 
 export default function BeautyCenterAddModelScreen() {
-  const { t, lang } = useLanguage();
+  const { t, tx, lang } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
   const params = useLocalSearchParams<{ businessId?: string }>();
   const businessId = Number(params.businessId);
+  const validBusinessId = Number.isFinite(businessId) && businessId > 0;
 
   const [step, setStep] = useState(1);
   const [busy, setBusy] = useState(false);
+  const [stepError, setStepError] = useState<string | null>(null);
   const submitting = useRef(false);
 
   const [name, setName] = useState("");
@@ -90,11 +95,11 @@ export default function BeautyCenterAddModelScreen() {
   const [existingServices, setExistingServices] = useState<BeautyService[]>([]);
   const [baseServiceId, setBaseServiceId] = useState<number | null>(null);
   const [styleCategories, setStyleCategories] = useState<BeautyServiceStyleCategory[]>(
-    () => stylesForPrimaryCategory("beauty-studio"),
+    () => stylesForPrimaryCategories("beauty-studio", []),
   );
 
   React.useEffect(() => {
-    if (!token || !Number.isFinite(businessId) || businessId <= 0 || currencyLoaded) return;
+    if (!token || !validBusinessId || currencyLoaded) return;
     void fetchMyBeautyBusiness(businessId, { token })
       .then((data) => {
         const country = data.business.country || "Haiti";
@@ -104,24 +109,29 @@ export default function BeautyCenterAddModelScreen() {
         const slugs = ((data.business as any)?.categories || [])
           .map((c: { slug?: string }) => c.slug)
           .filter(Boolean) as string[];
-        const primary = resolveBeautyPrimarySlug(data.business.businessType, slugs);
-        setStyleCategories(stylesForPrimaryCategory(primary));
+        setStyleCategories(stylesForPrimaryCategories(data.business.businessType, slugs));
+        if (data.business.homeServiceAvailable) {
+          setLocation((prev) => (prev === "at_business" ? "both" : prev));
+        }
         setCurrencyLoaded(true);
       })
       .catch(() => setCurrencyLoaded(true));
-  }, [token, businessId, currencyLoaded]);
+  }, [token, businessId, validBusinessId, currencyLoaded]);
 
   function applyBaseService(svc: BeautyService) {
     setBaseServiceId(svc.id);
     if (!name.trim()) setName(svc.name || "");
     if (!price.trim() && svc.price != null) setPrice(String(svc.price));
     if (svc.durationMinutes) setDurationMinutes(svc.durationMinutes);
-    if (svc.categorySlug) setCategoryId(String(svc.categorySlug));
-    if (svc.subcategorySlug) setSubcategoryId(String(svc.subcategorySlug));
+    if (svc.categorySlug && styleCategories.some((c) => c.id === svc.categorySlug)) {
+      setCategoryId(String(svc.categorySlug));
+      if (svc.subcategorySlug) setSubcategoryId(String(svc.subcategorySlug));
+    }
     if (svc.serviceLocation === "at_customer" || svc.serviceLocation === "both" || svc.serviceLocation === "at_business") {
       setLocation(svc.serviceLocation);
     }
     if (svc.description && !description.trim()) setDescription(svc.description);
+    setStepError(null);
   }
 
   const category = useMemo(
@@ -129,57 +139,92 @@ export default function BeautyCenterAddModelScreen() {
     [styleCategories, categoryId],
   );
 
-  const effectiveDuration = customDuration.trim()
-    ? Math.max(5, Math.floor(Number(customDuration) || 0))
-    : durationMinutes;
+  const customDurationParsed = customDuration.trim() ? Math.floor(Number(customDuration)) : null;
+  const effectiveDuration = customDurationParsed != null ? customDurationParsed : durationMinutes;
 
   function togglePay(mode: string) {
+    setStepError(null);
     setPaymentModes((prev) =>
       prev.includes(mode) ? prev.filter((m) => m !== mode) : [...prev, mode],
     );
   }
 
-  function validate(s: number): boolean {
+  const validPhotos = useMemo(() => photos.filter(isHttpsImageUrl), [photos]);
+
+  function validateStep(s: number): string | null {
     if (s === 1) {
-      return (
-        photos.length > 0
-        && name.trim().length >= 2
-        && !!categoryId
-        && !!subcategoryId
-      );
+      if (validPhotos.length === 0) {
+        return tx("beauty_modelPhotoRequired", "Upload at least one photo for your model.");
+      }
+      if (name.trim().length < 2) {
+        return tx("beauty_modelNameRequired", "Enter a model or service name (at least 2 characters).");
+      }
+      if (!categoryId) {
+        return tx("beauty_modelCategoryRequired", "Select a category.");
+      }
+      if (!subcategoryId) {
+        return tx("beauty_modelSubcategoryRequired", "Select a subcategory.");
+      }
+      return null;
     }
     if (s === 2) {
       const n = Number(String(price).replace(",", "."));
-      return Number.isFinite(n) && n > 0 && effectiveDuration > 0;
+      if (!Number.isFinite(n) || n <= 0) {
+        return tx("beauty_invalidPrice", "Enter a valid price greater than 0.");
+      }
+      if (!Number.isFinite(effectiveDuration) || effectiveDuration < 5 || effectiveDuration > 600) {
+        return tx("beauty_modelDurationInvalid", "Duration must be between 5 and 600 minutes.");
+      }
+      for (const v of variations) {
+        if (!v.name.trim()) continue;
+        const vp = Number(String(v.price).replace(",", "."));
+        if (!Number.isFinite(vp) || vp <= 0) {
+          return tx("beauty_variationPriceInvalid", "Enter a valid price greater than 0 for each variation.");
+        }
+      }
+      return null;
     }
-    return paymentModes.length > 0;
+    if (paymentModes.length === 0) {
+      return tx("beauty_paymentModeRequired", "Select at least one accepted payment method.");
+    }
+    return null;
   }
 
   async function onContinue() {
     if (submitting.current) return;
-    if (!validate(step)) {
-      Alert.alert(t("common_error") || "Error", t("beauty_completeRequired") || "Complete required fields.");
+    if (!validBusinessId) {
+      router.replace("/beauty/center" as any);
       return;
     }
+    const errMsg = validateStep(step);
+    if (errMsg) {
+      setStepError(errMsg);
+      Alert.alert(tx("common_error", "Error"), errMsg);
+      return;
+    }
+    setStepError(null);
     if (step < 3) {
       setStep(step + 1);
       return;
     }
-    if (!token || !Number.isFinite(businessId)) return;
+    if (!token) {
+      router.push("/auth/login" as any);
+      return;
+    }
     submitting.current = true;
     setBusy(true);
     try {
       const dollars = Number(String(price).replace(",", "."));
       const priceMinor = Math.round(dollars * 100);
-      const cover = photos[0];
+      const cover = validPhotos[0];
       const payload = {
         name: name.trim(),
         description: [description.trim(), extraDetails.trim()].filter(Boolean).join("\n\n").slice(0, 4000),
         priceMinor,
         currency,
-        durationMinutes: effectiveDuration,
+        durationMinutes: Math.max(5, Math.min(600, Math.floor(effectiveDuration))),
         imageUrl: cover,
-        imageUrls: photos.slice(0, 6),
+        imageUrls: validPhotos.slice(0, 6),
         categorySlug: categoryId,
         subcategorySlug: subcategoryId,
         serviceLocation: location,
@@ -194,7 +239,7 @@ export default function BeautyCenterAddModelScreen() {
           .map((v) => ({
             id: v.id,
             name: v.name.trim(),
-            priceMinor: Math.round(Number(String(v.price).replace(",", ".")) * 100) || priceMinor,
+            priceMinor: Math.round(Number(String(v.price).replace(",", ".")) * 100),
             durationMinutes: v.durationMinutes || effectiveDuration,
           })),
       };
@@ -204,8 +249,8 @@ export default function BeautyCenterAddModelScreen() {
         await createBeautyService(businessId, payload, { token });
       }
       Alert.alert(
-        t("beauty_modelPublished") || "Model published",
-        t("beauty_modelPublishedBody") || "Your model is now on your service menu.",
+        tx("beauty_modelPublished", "Model published"),
+        tx("beauty_modelPublishedBody", "Your model is now on your service menu."),
         [
           {
             text: "OK",
@@ -218,14 +263,42 @@ export default function BeautyCenterAddModelScreen() {
         ],
       );
     } catch (e: unknown) {
-      Alert.alert(
-        t("common_error") || "Error",
-        e instanceof Error ? e.message : (t("beauty_publishFailed") || "Publish failed"),
-      );
+      const message = e instanceof Error ? e.message : tx("beauty_publishFailed", "Publish failed");
+      setStepError(message);
+      Alert.alert(tx("common_error", "Error"), message);
     } finally {
       setBusy(false);
       submitting.current = false;
     }
+  }
+
+  if (!validBusinessId) {
+    return (
+      <SafeAreaView style={styles.screen} edges={["top", "bottom"]}>
+        <View style={styles.header}>
+          <Pressable
+            style={styles.touch}
+            onPress={() => router.back()}
+            accessibilityLabel={tx("common_back", "Back")}
+          >
+            <Ionicons name="arrow-back" size={24} color="#fff" />
+          </Pressable>
+          <Ionicons name="cut-outline" size={20} color="#fff" />
+          <Text style={styles.headerTitle}>{tx("beauty_addModel", "Add a Model")}</Text>
+        </View>
+        <View style={styles.missingBox}>
+          <Ionicons name="business-outline" size={36} color={GREEN} />
+          <Text style={styles.section}>{tx("beauty_missingBusiness", "Open a studio from Beauty Center first.")}</Text>
+          <Pressable
+            testID="beauty-add-model-missing-business"
+            style={[styles.primaryBtn, { alignSelf: "stretch", marginTop: 8 }]}
+            onPress={() => router.replace("/beauty/center" as any)}
+          >
+            <Text style={styles.primaryText}>{tx("beauty_goToCenter", "Go to Beauty Center")}</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
   }
 
   return (
@@ -234,13 +307,17 @@ export default function BeautyCenterAddModelScreen() {
         <Pressable
           style={styles.touch}
           disabled={busy}
-          onPress={() => (step > 1 ? setStep(step - 1) : router.back())}
-          accessibilityLabel={t("common_back") || "Back"}
+          onPress={() => {
+            setStepError(null);
+            if (step > 1) setStep(step - 1);
+            else router.back();
+          }}
+          accessibilityLabel={tx("common_back", "Back")}
         >
           <Ionicons name="arrow-back" size={24} color="#fff" />
         </Pressable>
         <Ionicons name="cut-outline" size={20} color="#fff" />
-        <Text style={styles.headerTitle}>{t("beauty_addModel") || "Add a Model"}</Text>
+        <Text style={styles.headerTitle}>{tx("beauty_addModel", "Add a Model")}</Text>
       </View>
 
       <View style={styles.stepper}>
@@ -253,18 +330,29 @@ export default function BeautyCenterAddModelScreen() {
                 <Text style={styles.stepNum}>{step > n ? "✓" : String(n)}</Text>
               </View>
               <Text style={styles.stepLabel} numberOfLines={1}>
-                {t(key) || key.replace("beauty_", "")}
+                {tx(key, key.replace("beauty_", ""))}
               </Text>
             </View>
           );
         })}
       </View>
 
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 12 : 0}
+      >
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
+        {stepError ? (
+          <View style={styles.errorBanner}>
+            <Ionicons name="alert-circle" size={18} color="#b91c1c" />
+            <Text style={styles.errorBannerText}>{stepError}</Text>
+          </View>
+        ) : null}
         {step === 1 && (
           <>
             {existingServices.length > 0 ? (
@@ -356,7 +444,7 @@ export default function BeautyCenterAddModelScreen() {
                       color={active ? GREEN : MUTED}
                     />
                     <Text style={[styles.chipText, active && styles.chipTextOn]}>
-                      {t(barbershopCategoryLabelKey(c.id)) || c.label || c.id}
+                      {tx(barbershopCategoryLabelKey(c.id), c.label || formatBeautyStyleSlugLabel(c.id))}
                     </Text>
                   </Pressable>
                 );
@@ -376,7 +464,7 @@ export default function BeautyCenterAddModelScreen() {
                         onPress={() => setSubcategoryId(sub)}
                       >
                         <Text style={[styles.chipText, active && styles.chipTextOn]}>
-                          {t(barbershopSubcategoryLabelKey(sub)) || sub}
+                          {tx(barbershopSubcategoryLabelKey(sub), formatBeautyStyleSlugLabel(sub))}
                         </Text>
                       </Pressable>
                     );
@@ -404,19 +492,22 @@ export default function BeautyCenterAddModelScreen() {
 
             <Text style={styles.label}>{t("beauty_duration") || "Duration"} *</Text>
             <View style={styles.chipWrap}>
-              {DURATIONS.map((m) => (
-                <Pressable
-                  key={m}
-                  style={[styles.chip, !customDuration && durationMinutes === m && styles.chipOn]}
-                  onPress={() => {
-                    setCustomDuration("");
-                    setDurationMinutes(m);
-                  }}
-                >
-                  <Ionicons name="time-outline" size={14} color={GREEN} />
-                  <Text style={styles.chipText}>{m} min</Text>
-                </Pressable>
-              ))}
+              {DURATIONS.map((m) => {
+                const active = !customDuration && durationMinutes === m;
+                return (
+                  <Pressable
+                    key={m}
+                    style={[styles.chip, active && styles.chipOn]}
+                    onPress={() => {
+                      setCustomDuration("");
+                      setDurationMinutes(m);
+                    }}
+                  >
+                    <Ionicons name="time-outline" size={14} color={active ? DARK_GREEN : GREEN} />
+                    <Text style={[styles.chipText, active && styles.chipTextOn]}>{m} min</Text>
+                  </Pressable>
+                );
+              })}
             </View>
             <TextInput
               style={styles.input}
@@ -428,20 +519,23 @@ export default function BeautyCenterAddModelScreen() {
             />
 
             <Text style={styles.label}>{t("beauty_serviceLocation") || "Service location"}</Text>
-            {LOCATIONS.map((loc) => (
-              <Pressable
-                key={loc.id}
-                style={[styles.option, location === loc.id && styles.chipOn]}
-                onPress={() => setLocation(loc.id)}
-              >
-                <Ionicons
-                  name={location === loc.id ? "radio-button-on" : "radio-button-off"}
-                  size={22}
-                  color={GREEN}
-                />
-                <Text style={styles.chipText}>{t(loc.key) || loc.id}</Text>
-              </Pressable>
-            ))}
+            {LOCATIONS.map((loc) => {
+              const selected = location === loc.id;
+              return (
+                <Pressable
+                  key={loc.id}
+                  style={[styles.option, selected && styles.chipOn]}
+                  onPress={() => setLocation(loc.id)}
+                >
+                  <Ionicons
+                    name={selected ? "radio-button-on" : "radio-button-off"}
+                    size={22}
+                    color={selected ? DARK_GREEN : GREEN}
+                  />
+                  <Text style={[styles.chipText, selected && styles.chipTextOn]}>{tx(loc.key, loc.id)}</Text>
+                </Pressable>
+              );
+            })}
 
             <Text style={styles.label}>{t("beauty_variations") || "Variations (optional)"}</Text>
             {variations.map((v, idx) => (
@@ -527,10 +621,10 @@ export default function BeautyCenterAddModelScreen() {
                   style={[styles.option, on && styles.chipOn]}
                   onPress={() => togglePay(mode.id)}
                 >
-                  <Ionicons name={on ? "checkbox" : "square-outline"} size={22} color={GREEN} />
+                  <Ionicons name={on ? "checkbox" : "square-outline"} size={22} color={on ? DARK_GREEN : GREEN} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.chipText}>{t(mode.key)}</Text>
-                    <Text style={styles.hint}>{t(mode.desc) || ""}</Text>
+                    <Text style={[styles.chipText, on && styles.chipTextOn]}>{tx(mode.key, mode.id)}</Text>
+                    <Text style={styles.hint}>{tx(mode.desc, "")}</Text>
                   </View>
                 </Pressable>
               );
@@ -553,23 +647,28 @@ export default function BeautyCenterAddModelScreen() {
             <Pressable
               disabled={busy}
               style={styles.backBtn}
-              onPress={() => setStep(step - 1)}
+              onPress={() => {
+                setStepError(null);
+                setStep(step - 1);
+              }}
+              testID="beauty-model-back"
             >
               <Ionicons name="arrow-back" size={18} color={DARK} />
-              <Text style={styles.backText}>{t("common_back") || "Back"}</Text>
+              <Text style={styles.backText}>{tx("common_back", "Back")}</Text>
             </Pressable>
             <Pressable
               disabled={busy}
               style={[styles.primaryBtn, { flex: 1 }, busy && { opacity: 0.5 }]}
               onPress={() => void onContinue()}
+              testID="beauty-model-continue"
             >
               {busy ? (
                 <ActivityIndicator color="#fff" />
               ) : (
                 <Text style={styles.primaryText}>
                   {step === 3
-                    ? (t("beauty_publishModel") || "Publish model")
-                    : (t("common_continue") || "Continue →")}
+                    ? (tx("beauty_publishModel", "Publish model"))
+                    : (tx("common_continue", "Continue →"))}
                 </Text>
               )}
             </Pressable>
@@ -579,17 +678,37 @@ export default function BeautyCenterAddModelScreen() {
             disabled={busy}
             style={[styles.primaryBtn, busy && { opacity: 0.5 }]}
             onPress={() => void onContinue()}
+            testID="beauty-model-continue"
           >
-            <Text style={styles.primaryText}>{t("common_continue") || "Continue →"}</Text>
+            <Text style={styles.primaryText}>{tx("common_continue", "Continue →")}</Text>
           </Pressable>
         )}
       </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: BG },
+  missingBox: {
+    flex: 1,
+    padding: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+  },
+  errorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: "#FEE2E2",
+    borderWidth: 1,
+    borderColor: "#FCA5A5",
+  },
+  errorBannerText: { flex: 1, color: "#991B1B", fontSize: 13, fontWeight: "700" },
   header: {
     flexDirection: "row",
     alignItems: "center",

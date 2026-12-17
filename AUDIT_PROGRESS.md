@@ -1,0 +1,60 @@
+# Flexa Market — Production Audit & Remediation Progress
+
+**Branch:** `audit/production-readiness-20261216`  
+**Base (`main`):** `bad70828ee9adfc79aca7ce21654a81f7af2e1dc` (PR #742 squash merge of initial 54 Phase 1–2 files)  
+**Consolidated Compare URL:** https://github.com/sammyjeanlouis8-max/Flexa-market/compare/main...audit/production-readiness-20261216?expand=1  
+**Last Updated:** 2026-12-17  
+
+---
+
+## Non-Negotiable Constraints
+1. **Flexa Music stays disabled** (`FLEXA_MUSIC_ENABLED !== "true"`).
+2. **Flexa Restaurant stays merchant-managed** (`RESTAURANT_FLEXA_DELIVERY_ENABLED = false`; never assign restaurant orders to Flexa drivers; preserve Pickup, Delivery, Both).
+3. Preserve all **54** prior validated files merged via PR #742 plus all subsequent commits in **one** consolidated PR targeting `main`.
+4. **Never merge into `main`, deploy to DigitalOcean, publish EAS OTA updates, modify production data, or submit store binaries without explicit approval** (`deploy.yml` and `eas-update-preview.yml` auto-trigger on `push` to `main`).
+5. Never invent test results; classify unavailable native environments (macOS/Xcode, Android SDK/emulator) as `NOT TESTED`.
+
+---
+
+## Completed Checkpoints
+
+### Phase 1 & 2 — Core Security, Database, Payments, Restaurant Delivery & CI Build (Merged into `main` via PR #742, `559b54d61` / `bad70828e`)
+- Hardened private storage proxy & IDV/KYC docs (`storage.ts`, `kyc.ts`, `sellerVerificationDocs.ts`, `driverDocAccess.ts`), RBAC & SQL parameterization (`credit-score.ts`, `loans.ts`, `ai-guardian.ts`, `seller-payouts.ts`, `bnpl.ts`, `vehicle-images.ts`), Auth/SSE/OTP/Selfie (`auth.ts`, `recovery.ts`, `index.ts`, `offers.ts`, `driverSelfie.ts`, `moncash-otp.ts`, `users.ts`, `transactions.ts`), Restaurant self-delivery isolation, Admin iframe sandbox (`Admin.tsx`, `AdminBroadcastPage.tsx`), `Sell.tsx` route fix, `WebViewController.swift`, and Windows build scripts.
+
+### Phase 3 — Store Compliance, Services Native Payment Block, Web UI/UX & Isolated Runtime E2E (`f75a169a3`)
+- `artifacts/api-server/src/routes/services.ts`: Blocked upfront digital/remote service Stripe payments on native binaries (`isDigitalServicesPaymentBlockedForUa` inside `createBookingCore` and `POST /services/bookings/:id/pay`).
+- `artifacts/ios-native/Sources/PrivacyInfo.xcprivacy`: Added Apple Privacy Manifest (`UserDefaults` `CA92.1`).
+- `artifacts/marketplace/src/components/Layout.tsx` & `PushNotificationsBanner.tsx`: Fixed global banner left-clipping under desktop `w-56` sidebar (`md:pl-56`) and localized push banner via `useTranslation()`.
+- `artifacts/marketplace/src/pages/FlexaRestaurant.tsx`: Removed rigid `max-h-[240px]` causing `+ Add Restaurant` button overflow.
+- `artifacts/marketplace/src/pages/ListingDetail.tsx`: Fixed `returnWindowDays >= 0` localization so zero-day markets (Haiti/DR) render `localizedReturnPolicy` cleanly in active UI language.
+- `artifacts/marketplace/src/lib/promoVideoPlayerController.ts`, `AdaptiveVideoPlayer.tsx`, `BoostVideoOverlay.tsx`: Added `silenceOtherDocumentVideos()` to enforce single-video audio exclusivity on Web.
+- `artifacts/mobile/app/sell.tsx` & `artifacts/mobile/components/seller/ListingEditor.tsx`: Added retry-safe `publishIdempotencyKeyRef` and one-tap `← Cover` photo reorder control.
+- `artifacts/mobile/locales/beautyBarbershop{Fr,Ht,Es}.ts`: Completed all 119 missing Barbershop/Beauty keys (150/150 parity across EN/FR/HT/ES).
+- `artifacts/api-server/src/app.ts`: Fixed SPA fallback (`res.sendFile("index.html", { root: publicDir })`).
+- **Validated Results (`815a26356` / `f75a169a3`):**
+  - `pnpm run typecheck`: PASS (`0` errors across all workspace packages)
+  - `api-server` Vitest + FFmpeg 9.1 + Loopback HTTP: **264/264 files (2,011 passed, 1 skipped)**
+  - Isolated PostgreSQL (`embedded-postgres` + `drizzle push-force`): **4/4 files (40/40 tests passed)**
+  - Combined `api-server`: **268/268 files (2,051 passed, 1 skipped, 0 failed)**
+  - `test:calculator`: **38/38 passed** | Mobile `release:check`: **47/47 files passed** | Release Gate `--mode pr`: **READY (`PASS=34 FAIL=0 MANUAL_REVIEW=7`)**
+  - Isolated Production Build + Playwright Chromium E2E: **22/22 passed (`0` errors, 15 runtime PNGs captured)**
+
+### Phase A — Web i18n Parity (`ht.ts`, `fr.ts`) & Pour Toi `7/2/1` + Cursor Tests (Current Checkpoint)
+- `artifacts/marketplace/src/i18n/locales/ht.ts`: Added all 54 missing keys (`sell.*`, `myDrafts.*`, `myBoosts.budgetLabel`, `adminApps.*`) -> **0 missing keys vs EN (`8,935` keys verified via esbuild)**.
+- `artifacts/marketplace/src/i18n/locales/fr.ts`: Added all 252 missing keys (`sell.*`, `notifications.*`, `messages.*`, `booster.*`, `myDrafts.*`, `errors.restock`, `myBoosts.budgetLabel`, `adminAnalytics.vsYesterday`, `adminApps.*`, `driverApplyPro.*`, `driverDash.*`, `driverJob.*`) -> **0 missing keys vs EN (`8,940` keys verified via esbuild)**.
+- `artifacts/api-server/src/tests/personalizedFeed.test.ts`: Added regression tests verifying `mixHomePicks` (`7` personalized / `2` popular / `1` recent), cold-start fallback, and cross-user/mode/country cursor rejection (**9/9 tests passed**).
+
+---
+
+## Remaining Audit Phases & Next Steps
+1. **Phase B — Admin Panel Deep Audit (`A`–`M`)**:
+   - Inspect Admin UI action handlers & modals in `Admin.tsx` and sub-pages (`AdminOperationsQueue`, `AdminModerationCenter`, `AdminRestaurants`, `WholesaleAdmin*`, `AdminBeauty`, `AdminServices`, `AdminAutoparts`, `AdminStripeTransactions`, `AdminAuditPanel`) for placeholder buttons, unguarded operations, fabricated metrics, or missing audit logging; add targeted tests.
+2. **Phase C — Web `es.ts` Priority Gap Check & Mobile Screen Navigation/Action Audit**:
+   - Audit priority user-facing Spanish keys (`cardCancellation.*`, `sell.*`, `driverApplyPro.*` / `myDrafts.*`) in `artifacts/marketplace/src/i18n/locales/es.ts`, plus verify Mobile screen navigation targets (`router.push`/`replace`), safe areas, KYC/IDV privacy, and account deletion paths.
+3. **Phase D — Expanded Interactive Playwright E2E + Final Full Regression Run**:
+   - Test interactive Web flows against isolated `embedded-postgres`: EN/FR/HT language switch, Admin tabs (`operations`, `listings`, `support`, `restaurants`), Search/Filter/Favorites/PDP, and capture updated screenshots.
+   - Re-run full `typecheck`, `api-server` Vitest (268 files + PG), `test:calculator`, `mobile release:check`, and `flexa-release-gate --mode pr`.
+4. **Blockers Requiring External User Action**:
+   - Opening the single consolidated PR in GitHub (session in built-in browser is unauthenticated; user logged in externally).
+   - macOS Xcode native build (`PrivacyInfo.xcprivacy` + `ios-native.yml`) & Android SDK/emulator Gradle build (tools unavailable on Windows host) -> remain `NOT TESTED`.
+   - Manual App Store Connect Nutrition Labels, Google Play Data Safety / prior enforcement review (if any), and explicit user approval before merging `main` (which triggers DO/EAS deploy).

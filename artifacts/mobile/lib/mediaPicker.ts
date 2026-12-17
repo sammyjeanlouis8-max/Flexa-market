@@ -74,8 +74,6 @@ async function fromLibrary(opts: {
         (opts.allowsMultipleSelection ? undefined : 1),
       quality: opts.quality ?? 0.85,
       allowsEditing: opts.allowsEditing ?? false,
-      // Always copy into app cache — ph:// / assets-library URIs crash expo-av.
-      copyToCacheDirectory: true,
       ...(typeof opts.videoMaxDuration === "number"
         ? { videoMaxDuration: opts.videoMaxDuration }
         : wantsVideo
@@ -129,7 +127,6 @@ async function fromCamera(opts: {
       mediaTypes: wantsVideo ? ["videos"] : types,
       quality: opts.quality ?? 0.85,
       allowsEditing: opts.allowsEditing ?? false,
-      copyToCacheDirectory: true,
       ...(wantsVideo
         ? {
             videoMaxDuration: opts.videoMaxDuration ?? PRODUCT_VIDEO_MAX_SECONDS,
@@ -214,7 +211,7 @@ export async function pickVideosFromLibrary(opts?: {
   });
 }
 
-/** Action sheet: record a new video or pick from the shared photo/video library. */
+/** Action sheet: record a new video or pick from the Videos library. */
 export async function pickOrRecordProductVideo(opts?: {
   quality?: number;
   videoMaxDuration?: number;

@@ -42,7 +42,6 @@ describe("optional product video", () => {
     // Videos-only avoids mixed images+videos picker crashes on some iOS builds.
     assert.match(src, /mediaTypes:\s*\["videos"\]/);
     assert.match(src, /requireVideo:\s*true/);
-    assert.match(src, /copyToCacheDirectory:\s*true/);
     assert.match(src, /ActionSheetIOS/);
     assert.doesNotMatch(src, /await import\(["']react-native["']\)/);
     const sell = read(mobile, "app/(tabs)/sell.tsx");

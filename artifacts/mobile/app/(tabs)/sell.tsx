@@ -620,7 +620,7 @@ export default function SellTab() {
           </View>
           <Text style={styles.videoHint}>
             {t("sell_videoLimits") ||
-              `Max 1 video · ${LISTING_VIDEO_MIN_SECONDS}–${LISTING_VIDEO_MAX_SECONDS} seconds · 100 MB · MP4/MOV. Same photo library. Not a Boost promo.`}
+              `Max 1 video · ${LISTING_VIDEO_MIN_SECONDS}–${LISTING_VIDEO_MAX_SECONDS} seconds · 100 MB · MP4/MOV. Record or pick from Videos. Not a Boost promo.`}
           </Text>
         </View>
 

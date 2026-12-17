@@ -26,6 +26,16 @@ describe("store-ready personalized + session hydrate", () => {
     expect(src).toContain("POST search-history ERROR — ignored");
   });
 
+  it("personalized feed canonicalizes viewer country before filtering", () => {
+    const src = read("routes/listings.ts");
+    const personalized = src.slice(src.indexOf('"/listings/personalized"'));
+    expect(personalized).toContain("canonicalizeMarketplaceCountry(req.user?.country)");
+    // Raw trim-only matching (HT vs Haiti) must not be the market source.
+    expect(personalized).not.toMatch(
+      /const market = req\.user\?\.country\?\.trim\(\)/,
+    );
+  });
+
   it("uses a softer rate limit for /auth/me than login", () => {
     const src = read("routes/index.ts");
     expect(src).toContain("sessionMeLimiter");

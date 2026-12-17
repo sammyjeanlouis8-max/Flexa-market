@@ -35,6 +35,7 @@ import {
   type CreateListingInput,
 } from "@/lib/sellerApi";
 import { getApiBase } from "@/lib/api";
+import { toPlayableVideoUrl, toVideoPosterUrl } from "@/lib/mediaUrl";
 import { fetchNativeEntitlement } from "@/lib/subscriptionApi";
 import {
   LISTING_VIDEO_MAX_SECONDS,
@@ -62,7 +63,7 @@ type LocalImage = {
 };
 
 export default function SellTab() {
-  const { t } = useLanguage();
+  const { t, tx } = useLanguage();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token, user, isLoading: authLoading } = useAuth();
@@ -326,7 +327,8 @@ export default function SellTab() {
       });
       if (!mounted.current) return;
       setVideoRemoteUrl(url);
-      setVideoProgress(100);
+      setVideoProgress(null);
+      setVideoError(null);
     } catch (e) {
       if (!mounted.current) return;
       const msg = e instanceof Error ? e.message : "Upload failed";
@@ -341,21 +343,41 @@ export default function SellTab() {
     }
   };
 
+  const playableVideoUri = useMemo(
+    () => toPlayableVideoUrl(videoRemoteUrl) || undefined,
+    [videoRemoteUrl],
+  );
+  const videoPosterUri = useMemo(
+    () => toVideoPosterUrl(videoRemoteUrl) || undefined,
+    [videoRemoteUrl],
+  );
+
   const toggleVideoPlayback = async () => {
     const player = videoRef.current;
-    if (!player) return;
+    if (!player || !playableVideoUri) return;
     try {
-      const status = await player.getStatusAsync();
-      if (!status.isLoaded) return;
+      let status = await player.getStatusAsync();
+      if (!status.isLoaded) {
+        await player.loadAsync(
+          { uri: playableVideoUri },
+          { shouldPlay: true, isMuted: false },
+          false,
+        );
+        if (mounted.current) setVideoPlaying(true);
+        return;
+      }
       if (status.isPlaying) {
         await player.pauseAsync();
-        setVideoPlaying(false);
+        if (mounted.current) setVideoPlaying(false);
       } else {
         await player.playAsync();
-        setVideoPlaying(true);
+        if (mounted.current) setVideoPlaying(true);
       }
     } catch {
-      /* ignore */
+      if (mounted.current) {
+        setVideoPlaying(false);
+        setVideoError(tx("sell_videoPreviewFailed", "Video preview failed."));
+      }
     }
   };
 
@@ -547,18 +569,21 @@ export default function SellTab() {
           ) : null}
           {(videoUri || videoRemoteUrl) ? (
             <View style={styles.videoPreviewWrap}>
-              {videoRemoteUrl ? (
+              {playableVideoUri ? (
                 <Video
                   ref={videoRef}
-                  source={{ uri: videoRemoteUrl }}
+                  source={{ uri: playableVideoUri }}
                   style={styles.videoPreview}
                   resizeMode={ResizeMode.COVER}
                   isMuted
+                  shouldPlay={false}
                   useNativeControls={false}
+                  posterSource={videoPosterUri ? { uri: videoPosterUri } : undefined}
+                  usePoster={Boolean(videoPosterUri) && !videoPlaying}
                   onError={() => {
                     if (mounted.current) {
                       setVideoPlaying(false);
-                      setVideoError(t("sell_videoPreviewFailed") || "Video preview failed.");
+                      setVideoError(tx("sell_videoPreviewFailed", "Video preview failed."));
                     }
                   }}
                   onPlaybackStatusUpdate={(st) => {
@@ -568,15 +593,23 @@ export default function SellTab() {
                 />
               ) : (
                 <View style={[styles.videoPreview, styles.videoUploadingPlaceholder]}>
-                  <Feather name="video" size={36} color="#fff" />
+                  {videoPosterUri ? (
+                    <Image
+                      source={{ uri: videoPosterUri }}
+                      style={StyleSheet.absoluteFillObject}
+                      contentFit="cover"
+                    />
+                  ) : (
+                    <Feather name="video" size={36} color="#fff" />
+                  )}
                   <Text style={styles.videoUploadingText}>
                     {videoProgress != null
-                      ? `${t("sell_uploadingVideo") || "Uploading"} ${videoProgress}%`
-                      : t("sell_preparingVideo") || "Preparing video…"}
+                      ? `${tx("sell_uploadingVideo", "Uploading")} ${videoProgress}%`
+                      : tx("sell_preparingVideo", "Preparing video…")}
                   </Text>
                 </View>
               )}
-              {videoRemoteUrl ? (
+              {playableVideoUri ? (
                 <Pressable
                   testID="sell-video-play-toggle"
                   style={styles.videoPlayBtn}

@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-17T15:00:38.475Z",
-  "commit": "8b4abf966",
+  "generatedAt": "2026-12-17T15:11:06.614Z",
+  "commit": "197711d24",
   "mode": "pr",
   "finalStatus": "READY",
   "releaseStatus": "BLOCKED",
@@ -78,7 +78,7 @@
       "status": "PASS",
       "severity": "info",
       "category": "security",
-      "evidence": "Scanned 2262 source files for Stripe/AWS/PEM/GitHub/AudD client leaks."
+      "evidence": "Scanned 2263 source files for Stripe/AWS/PEM/GitHub/AudD client leaks."
     },
     {
       "id": "sec.secrets.env_docs",

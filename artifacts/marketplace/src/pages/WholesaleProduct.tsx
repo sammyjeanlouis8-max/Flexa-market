@@ -117,11 +117,23 @@ export default function WholesaleProductPage() {
       : null);
 
   const packagingReady = product?.wholesaleConfigComplete !== false;
-  const isOwner = !!user && !!product && Number(user.id) === Number(product.sellerId);
+  const viewerId = Number(user?.id ?? 0);
+  const productSellerId = Number(product?.sellerId ?? 0);
+  const warehouseSellerId = Number((product as { warehouse?: { sellerId?: number } } | null)?.warehouse?.sellerId ?? 0);
+  const managedSellerId = Number(user?.managedSellerId ?? 0);
+  const isOwner =
+    !!product
+    && viewerId > 0
+    && (
+      (productSellerId > 0 && viewerId === productSellerId)
+      || (warehouseSellerId > 0 && viewerId === warehouseSellerId)
+      || (managedSellerId > 0
+        && (managedSellerId === productSellerId || managedSellerId === warehouseSellerId))
+    );
 
   const onChatSeller = async () => {
     if (!product || chatting) return;
-    if (Number(user?.id) === Number(product.sellerId)) {
+    if (isOwner) {
       setActionError(t("wholesale.ownListing", { defaultValue: "That's your listing — open Seller Center to edit it." }));
       return;
     }

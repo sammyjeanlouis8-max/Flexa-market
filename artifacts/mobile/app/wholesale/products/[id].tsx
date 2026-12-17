@@ -47,7 +47,7 @@ import { WHOLESALE_COLORS as C, wholesaleTheme as T } from "@/lib/wholesaleTheme
 export default function WholesaleProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const productId = Number(id);
-  const { token, user } = useAuth();
+  const { token, user, isLoading: authLoading } = useAuth();
   const { t } = useLanguage();
   // t() returns the key when missing — never show raw wholesale_* underscores in UI.
   const tx = (key: string, fallback: string) => {
@@ -131,8 +131,22 @@ export default function WholesaleProductScreen() {
     product?.stockQuantity != null
     && Number.isFinite(product.stockQuantity)
     && qty + inc > product.stockQuantity;
+  const viewerId = Number(user?.id ?? 0);
+  const productSellerId = Number(product?.sellerId ?? 0);
+  const warehouseSellerId = Number(product?.warehouse?.sellerId ?? 0);
+  const managedSellerId = Number(user?.managedSellerId ?? 0);
+  // Owner / store manager must never see Message Supplier or Request Quote on their own PDP.
   const isOwner =
-    product != null && user?.id != null && Number(user.id) === Number(product.sellerId);
+    product != null
+    && viewerId > 0
+    && (
+      (productSellerId > 0 && viewerId === productSellerId)
+      || (warehouseSellerId > 0 && viewerId === warehouseSellerId)
+      || (managedSellerId > 0
+        && (managedSellerId === productSellerId || managedSellerId === warehouseSellerId))
+    );
+  // Token present but /auth/me not ready — do not flash buyer Message/Quote CTAs.
+  const ownershipPending = Boolean(token) && (authLoading || !user);
   const showItemsPer = itemsPer > 1;
   const showStock =
     product?.stockVisible !== false
@@ -209,7 +223,7 @@ export default function WholesaleProductScreen() {
 
   const onChat = async () => {
     if (!token || !product) return;
-    if (Number(user?.id) === Number(product.sellerId)) {
+    if (isOwner) {
       router.push(`/wholesale/seller/products/${product.id}/edit` as any);
       return;
     }
@@ -234,7 +248,7 @@ export default function WholesaleProductScreen() {
 
   const onRequestQuote = async () => {
     if (!token || !product) return;
-    if (Number(user?.id) === Number(product.sellerId)) {
+    if (isOwner) {
       router.push(`/wholesale/seller/products/${product.id}/edit` as any);
       return;
     }
@@ -775,7 +789,13 @@ export default function WholesaleProductScreen() {
                 </View>
               ) : null}
 
-              {isOwner ? (
+              {ownershipPending ? (
+                <ActivityIndicator
+                  color={C.primary}
+                  style={{ marginVertical: 12 }}
+                  testID="wholesale-pdp-ownership-pending"
+                />
+              ) : isOwner ? (
                 <>
                   <Pressable
                     style={styles.cta}

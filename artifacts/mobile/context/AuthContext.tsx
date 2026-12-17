@@ -24,6 +24,8 @@ export interface User {
   isPhoneVerified?: boolean;
   role?: string;
   phone?: string;
+  /** When set, this account manages another wholesale seller’s store. */
+  managedSellerId?: number | null;
   isAdmin?: boolean;
   isSuperAdmin?: boolean;
   isAdminSuspended?: boolean;

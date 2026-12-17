@@ -44,19 +44,22 @@
 - `artifacts/marketplace/src/i18n/locales/fr.ts`: Added all 252 missing keys (`sell.*`, `notifications.*`, `messages.*`, `booster.*`, `myDrafts.*`, `errors.restock`, `myBoosts.budgetLabel`, `adminAnalytics.vsYesterday`, `adminApps.*`, `driverApplyPro.*`, `driverDash.*`, `driverJob.*`) -> **0 missing keys vs EN (`8,940` keys verified via esbuild)**.
 - `artifacts/api-server/src/tests/personalizedFeed.test.ts`: Added regression tests verifying `mixHomePicks` (`7` personalized / `2` popular / `1` recent), cold-start fallback, and cross-user/mode/country cursor rejection (**9/9 tests passed**).
 
-### Phase B — Admin Panel Central Audit Trail & Vertical Report Moderation (Current Checkpoint)
+### Phase B — Admin Panel Central Audit Trail & Vertical Report Moderation (`05a03a6da`)
 - `artifacts/api-server/src/routes/restaurants.ts`: Wired central `logAdminAction` (`adminAuditLogsTable`) alongside `restaurantModerationLogsTable` on country updates, identity decide/revoke/request-documents, visibility (`hide`/`restore`/`remove`/`reactivate`), menu item moderation, application decisions, and restaurant suspensions.
 - `artifacts/api-server/src/routes/beauty.ts`, `beautyApi.ts`, `AdminBeauty.tsx`: Wired central `logAdminAction` across all Beauty admin mutations (identity, business decisions, single/bulk service reject/delete, categories, countries), added `PATCH /api/beauty/admin/reports/:id/decide` (`requireAuth, requireModerator`), and wired `decideBeautyReport` moderation actions (`Resolved`/`Dismissed`/`Reviewing`) in `AdminBeauty.tsx`.
 - `artifacts/api-server/src/routes/services.ts`, `servicesApi.ts`, `AdminServices.tsx`: Wired central `logAdminAction` across Services admin mutations (business decisions, categories, countries, identity decide), added `PATCH /api/services/admin/reports/:id/decide` (`requireAuth, requireSuperAdmin`), and wired `decideServicesReport` moderation actions in `AdminServices.tsx`.
 - `artifacts/api-server/src/routes/autoparts.ts`: Wired central `logAdminAction` across AutoParts admin mutations (store review, listing review, store suspend, catalog moderate, report decide).
-- `artifacts/api-server/src/tests/adminVerticalAudit.test.ts`: Verified `logAdminAction` + report-moderation wiring and unauthenticated `401` enforcement over loopback HTTP (`3/3` Vitest files, `19/19` tests passed).
+- `artifacts/api-server/src/tests/adminVerticalAudit.test.ts`: Verified `logAdminAction` + report-moderation wiring and unauthenticated `401` enforcement over loopback HTTP (`3/3` Vitest files, `19/19` tests passed; `@workspace/api-server` & `@workspace/marketplace` typechecks PASS).
+
+### Phase C — Web Spanish Priority Coverage & Mobile Navigation / Keyboard Safety (Current Checkpoint)
+- `artifacts/marketplace/src/i18n/locales/es.ts`: Added all missing user-facing & store-compliance priority keys across 24 namespaces (`cardCancellation`, `haitiCheckout`, `androidPurchasePolicy`, `authGate`, `nav`, `auth`, `listing`, `home`, `sell`, `notifications`, `profile`, `offers`, `messages`, `settings`, `booster`, `myDrafts`, `subscription.android`, `restriction`, `myBoosts`, `cart`, `flexCard`, `upload`, `adminAnalytics`, `adminApps`) -> **0 missing keys across all 24 priority namespaces**.
+- `artifacts/mobile/app/support.tsx` & `artifacts/mobile/app/delete-account.tsx`: Wrapped support ticket compose `<Modal>` and in-app account deletion `<ScrollView>` in `KeyboardAvoidingView` + `keyboardShouldPersistTaps="handled"` so iOS/Android soft keyboards never occlude multi-line ticket or password confirmation inputs; verified all `AppDrawer.tsx` route hrefs exist under `artifacts/mobile/app/` and Music routes stay guarded by `<Stack.Protected guard={enabled}>`.
+- **Validated (`release:check`):** Mobile preflight & native compliance test suite **47/47 files passed**.
 
 ---
 
 ## Remaining Audit Phases & Next Steps
-1. **Phase C — Web `es.ts` Priority Gap Check & Mobile Screen Navigation/Action Audit**:
-   - Audit priority user-facing Spanish keys (`cardCancellation.*`, `sell.*`, `driverApplyPro.*` / `myDrafts.*`) in `artifacts/marketplace/src/i18n/locales/es.ts`, plus verify Mobile screen navigation targets (`router.push`/`replace`), safe areas, KYC/IDV privacy, and account deletion paths.
-3. **Phase D — Expanded Interactive Playwright E2E + Final Full Regression Run**:
+1. **Phase D — Expanded Interactive Playwright E2E + Final Full Regression Run**:
    - Test interactive Web flows against isolated `embedded-postgres`: EN/FR/HT language switch, Admin tabs (`operations`, `listings`, `support`, `restaurants`), Search/Filter/Favorites/PDP, and capture updated screenshots.
    - Re-run full `typecheck`, `api-server` Vitest (268 files + PG), `test:calculator`, `mobile release:check`, and `flexa-release-gate --mode pr`.
 4. **Blockers Requiring External User Action**:

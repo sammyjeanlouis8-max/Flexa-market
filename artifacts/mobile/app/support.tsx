@@ -7,9 +7,12 @@ import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -277,38 +280,46 @@ export default function SupportListScreen() {
       )}
 
       <Modal visible={compose} animationType="slide" onRequestClose={() => setCompose(false)}>
-        <View style={[styles.modal, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
-          <View style={styles.modalBar}>
-            <Pressable testID="auto-support-7c3d262c" onPress={() => setCompose(false)}>
-              <Text style={styles.cancel}>Cancel</Text>
-            </Pressable>
-            <Text style={styles.modalTitle}>New ticket</Text>
-            <Pressable testID="auto-support-88a39fee" onPress={() => void createTicket()} disabled={creating}>
-              <Text style={[styles.send, creating && { opacity: 0.5 }]}>
-                {creating ? "…" : "Send"}
-              </Text>
-            </Pressable>
-          </View>
-          <TextInput
-            style={styles.input}
-            placeholder="Subject"
-            placeholderTextColor="#94A3B8"
-            value={subject}
-            onChangeText={setSubject}
-            maxLength={120}
-          />
-          <TextInput
-            style={[styles.input, styles.message]}
-            placeholder="Describe your issue…"
-            placeholderTextColor="#94A3B8"
-            value={message}
-            onChangeText={setMessage}
-            multiline
-            textAlignVertical="top"
-            maxLength={4000}
-          />
-          {createError ? <Text style={styles.err}>{createError}</Text> : null}
-        </View>
+        <KeyboardAvoidingView
+          style={{ flex: 1, backgroundColor: colors.light.background }}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[styles.modal, { flexGrow: 1, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}
+          >
+            <View style={styles.modalBar}>
+              <Pressable testID="auto-support-7c3d262c" onPress={() => setCompose(false)}>
+                <Text style={styles.cancel}>Cancel</Text>
+              </Pressable>
+              <Text style={styles.modalTitle}>New ticket</Text>
+              <Pressable testID="auto-support-88a39fee" onPress={() => void createTicket()} disabled={creating}>
+                <Text style={[styles.send, creating && { opacity: 0.5 }]}>
+                  {creating ? "…" : "Send"}
+                </Text>
+              </Pressable>
+            </View>
+            <TextInput
+              style={styles.input}
+              placeholder="Subject"
+              placeholderTextColor="#94A3B8"
+              value={subject}
+              onChangeText={setSubject}
+              maxLength={120}
+            />
+            <TextInput
+              style={[styles.input, styles.message]}
+              placeholder="Describe your issue…"
+              placeholderTextColor="#94A3B8"
+              value={message}
+              onChangeText={setMessage}
+              multiline
+              textAlignVertical="top"
+              maxLength={4000}
+            />
+            {createError ? <Text style={styles.err}>{createError}</Text> : null}
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

@@ -6381,6 +6381,7 @@ moduleReview: {
     save: "Sove",
     close: "Fèmen",
     back: "Retounen",
+    edit: "Modifye",
     done: "Fini",
   },
   referral: {

@@ -125,7 +125,8 @@ describe("wholesale PDP / store UI social wiring", () => {
     expect(pdp).toContain("wholesale-favorite-toggle");
     expect(pdp).toContain("wholesale-pdp-share");
     expect(pdp).toContain("Estimated quote");
-    expect(pdp).toContain("Stripe card only");
+    expect(pdp).toContain("wholesale_buyerInfoNote");
+    expect(pdp).not.toContain("FM Card");
     expect(pdp).toContain("showItemsPer");
 
     const list = readFileSync(

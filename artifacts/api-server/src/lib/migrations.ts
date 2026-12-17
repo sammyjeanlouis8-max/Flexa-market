@@ -7430,6 +7430,32 @@ ALTER TABLE music_tracks
     logger.warn({ err: err?.message }, "Migration: search_history failed (non-fatal)");
   }
 
+  // Sell-flow listing drafts — server sync for offline/local draft recovery.
+  try {
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS listing_drafts (
+        id SERIAL PRIMARY KEY,
+        owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        client_draft_id TEXT NOT NULL,
+        country TEXT NOT NULL,
+        payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+        version INTEGER NOT NULL DEFAULT 1,
+        publish_idempotency_key TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS listing_drafts_owner_client_draft_uidx
+        ON listing_drafts(owner_id, client_draft_id);
+      CREATE INDEX IF NOT EXISTS listing_drafts_owner_idx
+        ON listing_drafts(owner_id);
+    `));
+    applied += 1;
+    logger.info("Migration: listing_drafts table for sell draft sync");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: listing_drafts failed (non-fatal)");
+  }
+
   // Personalized feed V2 — customer recommendation feedback (not interested / hide).
   try {
     await db.execute(sql.raw(`

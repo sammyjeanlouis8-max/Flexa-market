@@ -1,5 +1,6 @@
 /**
  * Native My Listings — GET /api/users/:id/listings + edit/delete.
+ * Also surfaces unpublished local Sell drafts (offline-first).
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
@@ -28,6 +29,14 @@ import {
 } from "@/lib/sellerListingsApi";
 import { CATALOG_LIST_VIRTUALIZATION } from "@/lib/listVirtualization";
 import { useLanguage } from "@/context/LanguageContext";
+import {
+  computeDraftCompletion,
+  createSellDraft,
+  deleteSellDraft,
+  listSellDrafts,
+  setActiveSellDraft,
+  type SellDraftRecord,
+} from "@/lib/sellDraftStore";
 
 const FOREST = colors.flexaGreen;
 const FOREST_DEEP = "#105D33";
@@ -90,8 +99,21 @@ export default function MyListingsScreen() {
   const { t } = useLanguage();
   const { token, user, isLoading: authLoading } = useAuth();
   const [rows, setRows] = useState<SellerListing[] | null>(null);
+  const [localDrafts, setLocalDrafts] = useState<SellDraftRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+
+  const loadLocalDrafts = useCallback(async () => {
+    if (!user?.id) {
+      setLocalDrafts([]);
+      return;
+    }
+    try {
+      setLocalDrafts(await listSellDrafts(user.id));
+    } catch {
+      setLocalDrafts([]);
+    }
+  }, [user?.id]);
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
@@ -105,10 +127,11 @@ export default function MyListingsScreen() {
         setError(e instanceof Error ? e.message : "Could not load listings");
         setRows((prev) => prev ?? []);
       } finally {
+        await loadLocalDrafts();
         setRefreshing(false);
       }
     },
-    [token, user],
+    [token, user, loadLocalDrafts],
   );
 
   useFocusEffect(
@@ -255,27 +278,133 @@ export default function MyListingsScreen() {
     );
   };
 
-  const listHeader = kpis ? (
-    <View style={styles.hero}>
-      <Text style={styles.heroEyebrow}>Seller hub</Text>
-      <Text style={styles.heroTitle}>My listings</Text>
-      <Text style={styles.heroSub}>Manage inventory, visibility, boosts, and per-listing stats.</Text>
-      <View style={styles.kpiRow}>
-        {(
-          [
-            ["Active", kpis.active],
-            ["Sold", kpis.sold],
-            ["Draft / review", kpis.draft],
-          ] as const
-        ).map(([label, count]) => (
-          <View key={label} style={styles.kpiChip}>
-            <Text style={styles.kpiValue}>{count}</Text>
-            <Text style={styles.kpiLabel}>{label}</Text>
+  const onContinueDraft = async (draft: SellDraftRecord) => {
+    if (!user?.id) return;
+    await setActiveSellDraft(user.id, draft.id);
+    router.push("/(tabs)/sell" as any);
+  };
+
+  const onDeleteDraft = (draft: SellDraftRecord) => {
+    Alert.alert(
+      t("sell_draftDelete") || "Delete draft",
+      t("sell_draftDeleteConfirm") || "Delete this draft permanently?",
+      [
+        { text: t("common_cancel") || "Cancel", style: "cancel" },
+        {
+          text: t("sell_draftDelete") || "Delete",
+          style: "destructive",
+          onPress: async () => {
+            if (!user?.id) return;
+            await deleteSellDraft(user.id, draft.id);
+            await loadLocalDrafts();
+          },
+        },
+      ],
+    );
+  };
+
+  const onStartNewDraft = async () => {
+    if (!user?.id) return;
+    await createSellDraft({
+      ownerId: user.id,
+      country: String(user.country || "Haiti"),
+      currency: user.country === "Haiti" ? "HTG" : user.country === "Dominican Republic" ? "DOP" : "USD",
+      city: user.city || "",
+      location: user.location || "",
+      makeActive: true,
+    });
+    router.push("/(tabs)/sell" as any);
+  };
+
+  const listHeader = (
+    <View>
+      {kpis ? (
+        <View style={styles.hero}>
+          <Text style={styles.heroEyebrow}>Seller hub</Text>
+          <Text style={styles.heroTitle}>My listings</Text>
+          <Text style={styles.heroSub}>Manage inventory, visibility, boosts, and per-listing stats.</Text>
+          <View style={styles.kpiRow}>
+            {(
+              [
+                ["Active", kpis.active],
+                ["Sold", kpis.sold],
+                ["Draft / review", kpis.draft + localDrafts.length],
+              ] as const
+            ).map(([label, count]) => (
+              <View key={label} style={styles.kpiChip}>
+                <Text style={styles.kpiValue}>{count}</Text>
+                <Text style={styles.kpiLabel}>{label}</Text>
+              </View>
+            ))}
           </View>
-        ))}
+        </View>
+      ) : null}
+
+      <View style={styles.localDraftsBox} testID="my-listings-local-drafts">
+        <View style={styles.localDraftsHead}>
+          <Text style={styles.localDraftsTitle}>{t("sell_draftsTitle") || "Drafts"}</Text>
+          <Pressable testID="my-listings-new-draft" onPress={() => void onStartNewDraft()}>
+            <Text style={styles.localDraftsNew}>{t("sell_draftNew") || "Start a new product"}</Text>
+          </Pressable>
+        </View>
+        {localDrafts.length === 0 ? (
+          <Text style={styles.localDraftsEmpty}>{t("sell_draftEmpty") || "No local drafts"}</Text>
+        ) : (
+          localDrafts.map((draft) => {
+            const thumb =
+              draft.payload.images.find((i) => i.isCover)?.localUri ||
+              draft.payload.images[0]?.localUri ||
+              draft.payload.images[0]?.remoteUrl ||
+              null;
+            const completion = computeDraftCompletion(draft.payload);
+            const title = draft.payload.title.trim() || (t("sell_titlePlaceholder") || "Untitled");
+            return (
+              <View key={draft.id} style={styles.localDraftCard}>
+                {thumb ? (
+                  <Image source={{ uri: thumb }} style={styles.localDraftThumb} contentFit="cover" />
+                ) : (
+                  <View style={[styles.localDraftThumb, styles.thumbEmpty]}>
+                    <Feather name="file-text" size={18} color={FOREST} />
+                  </View>
+                )}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.localDraftTitle} numberOfLines={1}>
+                    {title}
+                  </Text>
+                  <Text style={styles.localDraftMeta}>
+                    {t("sell_draftLastSaved") || "Last saved"}{" "}
+                    {new Date(draft.updatedAt || draft.savedAt).toLocaleString()}
+                  </Text>
+                  <Text style={styles.localDraftMeta}>
+                    {t("sell_draftCompletion") || "Completion"} {completion.percent}%
+                  </Text>
+                  <View style={styles.localDraftActions}>
+                    <Pressable
+                      testID={`my-listings-continue-draft-${draft.id}`}
+                      style={styles.localDraftBtn}
+                      onPress={() => void onContinueDraft(draft)}
+                    >
+                      <Text style={styles.localDraftBtnText}>
+                        {t("sell_draftContinue") || "Continue editing"}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      testID={`my-listings-delete-draft-${draft.id}`}
+                      onPress={() => onDeleteDraft(draft)}
+                    >
+                      <Text style={styles.localDraftDelete}>
+                        {t("sell_draftDelete") || "Delete draft"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </View>
+            );
+          })
+        )}
       </View>
     </View>
-  ) : null;
+  );
 
   return (
     <View style={styles.root}>
@@ -461,4 +590,47 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   ctaPrimaryText: { color: "#fff", fontWeight: "800", fontSize: 14 },
+  localDraftsBox: {
+    marginHorizontal: 16,
+    marginBottom: 12,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    gap: 10,
+  },
+  localDraftsHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  localDraftsTitle: { fontSize: 16, fontWeight: "800", color: "#0F172A" },
+  localDraftsNew: { color: FOREST, fontWeight: "800", fontSize: 12 },
+  localDraftsEmpty: { color: "#64748B", fontSize: 13 },
+  localDraftCard: {
+    flexDirection: "row",
+    gap: 10,
+    paddingVertical: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#E2E8F0",
+  },
+  localDraftThumb: {
+    width: 56,
+    height: 56,
+    borderRadius: 10,
+    backgroundColor: "#F1F5F9",
+  },
+  localDraftTitle: { fontSize: 14, fontWeight: "700", color: "#0F172A" },
+  localDraftMeta: { fontSize: 11, color: "#64748B", marginTop: 2 },
+  localDraftActions: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 6 },
+  localDraftBtn: {
+    backgroundColor: MINT,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  localDraftBtnText: { color: FOREST_DEEP, fontWeight: "800", fontSize: 12 },
+  localDraftDelete: { color: "#B91C1C", fontWeight: "700", fontSize: 12 },
 });

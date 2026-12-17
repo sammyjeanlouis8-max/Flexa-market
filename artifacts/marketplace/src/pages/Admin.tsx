@@ -3337,9 +3337,9 @@ export default function Admin() {
             {(() => {
               // Build switcher options: super admin sees all, multi-country admin sees their countries only
               const allOpts = [
-                { code: "all" as const, flag: "🌐", label: "Tout peyi" },
-                { code: "HT" as const,  flag: "🇭🇹", label: "Haïti" },
-                { code: "DO" as const,  flag: "🇩🇴", label: "Dominikani" },
+                { code: "all" as const, flag: "🌐", label: t("common.allCountries", { defaultValue: "All countries" }) },
+                { code: "HT" as const,  flag: "🇭🇹", label: "Haiti" },
+                { code: "DO" as const,  flag: "🇩🇴", label: "Dominican Republic" },
               ];
               const COUNTRY_TO_CODE: Record<string, "HT" | "DO"> = { Haiti: "HT", "Dominican Republic": "DO" };
               if (!isSuperAdmin && scopeCountriesLock) {

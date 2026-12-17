@@ -199,7 +199,8 @@ Reply in the requested language (en, fr, ht, es). Return JSON only:
 }
 Never invent credentials, guaranteed results, or pricing. Base suggestions on seller notes only.`;
 
-router.use(digitalLimiter);
+router.use("/services/digital", digitalLimiter);
+router.use("/services/hub", digitalLimiter);
 
 router.get("/services/hub", (_req, res) => {
   res.json({

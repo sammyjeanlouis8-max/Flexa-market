@@ -51,18 +51,28 @@
 - `artifacts/api-server/src/routes/autoparts.ts`: Wired central `logAdminAction` across AutoParts admin mutations (store review, listing review, store suspend, catalog moderate, report decide).
 - `artifacts/api-server/src/tests/adminVerticalAudit.test.ts`: Verified `logAdminAction` + report-moderation wiring and unauthenticated `401` enforcement over loopback HTTP (`3/3` Vitest files, `19/19` tests passed; `@workspace/api-server` & `@workspace/marketplace` typechecks PASS).
 
-### Phase C — Web Spanish Priority Coverage & Mobile Navigation / Keyboard Safety (Current Checkpoint)
+### Phase C — Web Spanish Priority Coverage & Mobile Navigation / Keyboard Safety (`4b6a13444`)
 - `artifacts/marketplace/src/i18n/locales/es.ts`: Added all missing user-facing & store-compliance priority keys across 24 namespaces (`cardCancellation`, `haitiCheckout`, `androidPurchasePolicy`, `authGate`, `nav`, `auth`, `listing`, `home`, `sell`, `notifications`, `profile`, `offers`, `messages`, `settings`, `booster`, `myDrafts`, `subscription.android`, `restriction`, `myBoosts`, `cart`, `flexCard`, `upload`, `adminAnalytics`, `adminApps`) -> **0 missing keys across all 24 priority namespaces**.
 - `artifacts/mobile/app/support.tsx` & `artifacts/mobile/app/delete-account.tsx`: Wrapped support ticket compose `<Modal>` and in-app account deletion `<ScrollView>` in `KeyboardAvoidingView` + `keyboardShouldPersistTaps="handled"` so iOS/Android soft keyboards never occlude multi-line ticket or password confirmation inputs; verified all `AppDrawer.tsx` route hrefs exist under `artifacts/mobile/app/` and Music routes stay guarded by `<Stack.Protected guard={enabled}>`.
-- **Validated (`release:check`):** Mobile preflight & native compliance test suite **47/47 files passed**.
+
+### Phase D — Runtime Rate-Limiter Fix, Badge Layout, Core i18n Cleanup & Full Final Validation (Current Checkpoint)
+- `artifacts/api-server/src/routes/digitalServices.ts` & `src/tests/adminVerticalAudit.test.ts`: Scoped `digitalLimiter` strictly to `/services/digital` and `/services/hub` (previously mounted bare `router.use(digitalLimiter)` on global `/api`, leaking 90 req/60s `"Too many digital services requests."` onto `/search` and `/admin/*`); added regression assertion in `adminVerticalAudit.test.ts`.
+- `artifacts/marketplace/src/components/ListingCard.tsx`: Moved `VIP`, `Sponsored` (`isBoosted`), and `Near You` badges into a single top-left `flex-wrap` container so `Sponsored` and `Near You` never overlap on compact search/product cards (verified in Chromium E2E bounding-box assertion and `search-desktop.png`).
+- `artifacts/marketplace/src/i18n/locales/{en,fr,ht,es}.ts` & `artifacts/api-server/src/routes/homeBanners.ts`: Completed missing runtime `home.*`, `listing.*`, `sell.*`, `checkout.*`, `cart.*`, `payment.*`, `review.*`, `search.*`, `authGate.*`, `push.*`, `seo.*`, `videoProfile.title`, and `driverDash.myDeliveries` keys, separated `adminNav.moderation` (`Moderation`) from `adminNav.reports` (`Reports`), and localized official Tech hero fallback strings in `homeBanners.ts`.
+- `artifacts/marketplace/src/pages/Admin.tsx` & `SupportAdminPanel.tsx`: Replaced hardcoded Creole country-switcher labels (`"Tout peyi"`, `"Haïti"`, `"Dominikani"`) with localized/English labels (`t("common.allCountries", { defaultValue: "All countries" })`, `"Haiti"`, `"Dominican Republic"`).
+- **Final Post-Edit Validations:**
+  - `pnpm run typecheck`: **PASS** (`0` errors across `typecheck:libs`, `api-server`, `marketplace`, `mobile`, `mockup-sandbox`, `scripts`)
+  - `api-server` Vitest + FFmpeg 9.1 + Loopback HTTP: **265/265 non-DB files (`2,026` passed, `1` conditional skip excluding the 4 PG-only suites)**
+  - Isolated PostgreSQL (`embedded-postgres` + `drizzle push-force`): **4/4 files (`40/40` tests passed)**
+  - Combined `api-server`: **269/269 files (`2,066` passed, `1` conditional skip, `0` failed)**
+  - `test:calculator`: **38/38 passed**
+  - `@workspace/mobile` `release:check`: **47/47 files passed**
+  - Isolated Production Build + Playwright Chromium E2E: **31/31 passed (`0` failed, `0` missing core i18n keys, `0` pageerrors)**
+  - `flexa-release-gate --mode pr`: **READY (`PASS=34 FAIL=0 MANUAL_REVIEW=7`)**
 
 ---
 
-## Remaining Audit Phases & Next Steps
-1. **Phase D — Expanded Interactive Playwright E2E + Final Full Regression Run**:
-   - Test interactive Web flows against isolated `embedded-postgres`: EN/FR/HT language switch, Admin tabs (`operations`, `listings`, `support`, `restaurants`), Search/Filter/Favorites/PDP, and capture updated screenshots.
-   - Re-run full `typecheck`, `api-server` Vitest (268 files + PG), `test:calculator`, `mobile release:check`, and `flexa-release-gate --mode pr`.
-4. **Blockers Requiring External User Action**:
-   - Opening the single consolidated PR in GitHub (session in built-in browser is unauthenticated; user logged in externally).
-   - macOS Xcode native build (`PrivacyInfo.xcprivacy` + `ios-native.yml`) & Android SDK/emulator Gradle build (tools unavailable on Windows host) -> remain `NOT TESTED`.
-   - Manual App Store Connect Nutrition Labels, Google Play Data Safety / prior enforcement review (if any), and explicit user approval before merging `main` (which triggers DO/EAS deploy).
+## Blockers Requiring External Action (Do NOT Merge Unapproved)
+1. **GitHub Consolidated PR (`audit/production-readiness-20261216` -> `main`)**: Built-in browser session is unauthenticated (`AUTH_REQUIRED`); open via external authenticated session at: https://github.com/sammyjeanlouis8-max/Flexa-market/compare/main...audit/production-readiness-20261216?expand=1
+2. **macOS / Xcode iOS Native Build & Android SDK / Emulator Gradle Build**: Not available on Windows host -> `NOT TESTED` locally (`PrivacyInfo.xcprivacy`, `ios-native.yml`, and Android Gradle builds require CI / macOS / Android SDK runners).
+3. **Production Deployment / Store Gate (`MANUAL_REVIEW`)**: Merging `main` automatically triggers DigitalOcean deployment (`deploy.yml`) and EAS preview OTA updates (`eas-update-preview.yml`). Also requires manual review of App Store Connect Privacy Nutrition Labels, Google Play Data Safety form, live `AUDD_API_TOKEN` production secret, device visual QA, and explicit user merge approval.

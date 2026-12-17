@@ -34,6 +34,12 @@ describe("Vertical Admin Audit Logging & Report Moderation", () => {
 
     const adminServicesUi = read("../../../marketplace/src/pages/AdminServices.tsx");
     expect(adminServicesUi).toContain("decideServicesReport");
+
+    // Ensure digitalServices rate limiter never mounts globally across unrelated /api/* routers
+    const digitalSvc = read("../routes/digitalServices.ts");
+    expect(digitalSvc).not.toMatch(/router\.use\(\s*digitalLimiter\s*\)/);
+    expect(digitalSvc).toContain('router.use("/services/digital", digitalLimiter)');
+    expect(digitalSvc).toContain('router.use("/services/hub", digitalLimiter)');
   });
 
   it("enforces authentication on Beauty and Services report-decision admin routes over HTTP", async () => {

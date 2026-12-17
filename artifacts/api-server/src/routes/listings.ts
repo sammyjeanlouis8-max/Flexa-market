@@ -2408,13 +2408,45 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
     return;
   }
 
-  const submittedListingVideoUrl = (parsed.data as any).listingVideoUrl as string | undefined;
-  const canonicalListingVideoUrl = submittedListingVideoUrl
-    ? canonicalizeListingVideoUrl(submittedListingVideoUrl, req.userId!, existing.listingVideoUrl)
-    : undefined;
-  if (submittedListingVideoUrl && normalizedVideoStorageKey(submittedListingVideoUrl) && !canonicalListingVideoUrl) {
+  const submittedListingVideoUrl = (parsed.data as any).listingVideoUrl as string | null | undefined;
+  // Explicit null clears the product video; omit leaves it unchanged.
+  const clearingListingVideo = submittedListingVideoUrl === null;
+  const canonicalListingVideoUrl = clearingListingVideo
+    ? null
+    : submittedListingVideoUrl
+      ? canonicalizeListingVideoUrl(submittedListingVideoUrl, req.userId!, existing.listingVideoUrl)
+      : undefined;
+  if (
+    typeof submittedListingVideoUrl === "string"
+    && submittedListingVideoUrl
+    && normalizedVideoStorageKey(submittedListingVideoUrl)
+    && !canonicalListingVideoUrl
+  ) {
     res.status(400).json({ error: "Listing video upload proof is invalid or expired." });
     return;
+  }
+  // Adding/replacing a product video requires a video-enabled plan (admins/superadmins bypass).
+  if (
+    typeof submittedListingVideoUrl === "string"
+    && submittedListingVideoUrl
+    && canonicalListingVideoUrl
+    && canonicalListingVideoUrl !== existing.listingVideoUrl
+  ) {
+    const editorIsAdmin = hasRole(req.user, "admin");
+    const editorEntitlement = resolveSellerEntitlement(
+      (req.user as { subscriptionPlan?: string | null })?.subscriptionPlan,
+      (req.user as { subscriptionExpiresAt?: Date | string | null })?.subscriptionExpiresAt
+        ? new Date(String((req.user as any).subscriptionExpiresAt))
+        : null,
+    );
+    if (!editorIsAdmin && !editorEntitlement.videoEnabled) {
+      res.status(403).json({
+        error: "Listing video requires a plan that includes video.",
+        upgradeRequired: true,
+        eligible: ["native_business", "native_professional", "web_business", "web_professional"],
+      });
+      return;
+    }
   }
 
   // Suspended listings cannot self-republish via edit — admin must clear suspension.
@@ -2518,7 +2550,7 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
     [listing] = await db.update(listingsTable).set({
       ...parsed.data,
       ...(parsed.data.images !== undefined ? { images: updatedImages } : {}),
-      ...(canonicalListingVideoUrl ? { listingVideoUrl: canonicalListingVideoUrl } : {}),
+      ...(canonicalListingVideoUrl !== undefined ? { listingVideoUrl: canonicalListingVideoUrl } : {}),
       country: updatedCountry || null,
       deliveryMethod: listingDeliveryMethod,
       ...eligibilityPatch,

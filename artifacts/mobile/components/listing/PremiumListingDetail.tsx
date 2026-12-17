@@ -300,9 +300,12 @@ export default function PremiumListingDetail() {
       items.push({ type: "image", uri });
     }
     const poster = images[0];
-    const promoVideo = (listing as any).boostVideoUrl || listing.listingVideoUrl;
-    const promoResolved = promoVideo ? resolveMediaUrl(promoVideo) : null;
-    if (promoResolved) items.push({ type: "video", uri: promoResolved, poster });
+    // Product listing video (optional, subscription) — not a paid Boost promo.
+    // Keep photos first so the primary product photo remains the default cover.
+    const productVideo = listing.listingVideoUrl
+      ? resolveMediaUrl(listing.listingVideoUrl)
+      : null;
+    if (productVideo) items.push({ type: "video", uri: productVideo, poster });
     return items;
   }, [listing]);
 

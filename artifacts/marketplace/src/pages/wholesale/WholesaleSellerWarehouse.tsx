@@ -607,58 +607,92 @@ export default function WholesaleSellerWarehouse() {
             {rows.map((w) => (
               <div
                 key={w.id}
-                className="rounded-2xl border border-border/70 bg-white p-4 dark:bg-[hsl(152,16%,12%)]"
+                className="overflow-hidden rounded-2xl border border-border/70 bg-white dark:bg-[hsl(152,16%,12%)]"
                 data-testid={`wholesale-warehouse-${w.id}`}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="text-base font-extrabold text-foreground">{w.name}</h3>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${statusClass(w.verificationStatus)}`}
+                <div className="relative">
+                  {w.coverImageUrl ? (
+                    <img
+                      src={w.coverImageUrl}
+                      alt=""
+                      className="h-[120px] w-full object-cover"
+                      data-testid={`wholesale-warehouse-cover-${w.id}`}
+                    />
+                  ) : (
+                    <div
+                      className="flex h-[120px] w-full items-center justify-center bg-muted/60"
+                      data-testid={`wholesale-warehouse-cover-empty-${w.id}`}
                     >
-                      {w.verificationStatus === "verified"
-                        ? t("wholesale.verified")
-                        : w.verificationStatus === "pending"
-                          ? t("wholesale.unverified")
-                          : w.verificationStatus}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => openEdit(w)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[11px] font-bold"
-                      data-testid={`wholesale-edit-warehouse-${w.id}`}
+                      <ImagePlus className="h-6 w-6 text-muted-foreground/50" />
+                    </div>
+                  )}
+                  {w.logoUrl ? (
+                    <img
+                      src={w.logoUrl}
+                      alt=""
+                      className="absolute bottom-0 left-4 h-14 w-14 translate-y-1/2 rounded-full border-[3px] border-white object-cover dark:border-[hsl(152,16%,12%)]"
+                      data-testid={`wholesale-warehouse-logo-${w.id}`}
+                    />
+                  ) : (
+                    <div
+                      className="absolute bottom-0 left-4 flex h-14 w-14 translate-y-1/2 items-center justify-center rounded-full border-[3px] border-white bg-muted dark:border-[hsl(152,16%,12%)]"
+                      data-testid={`wholesale-warehouse-logo-empty-${w.id}`}
                     >
-                      <Pencil className="h-3 w-3" />
-                      {t("wholesale.edit", { defaultValue: "Edit" })}
-                    </button>
-                  </div>
+                      <MapPin className="h-5 w-5 text-muted-foreground/60" />
+                    </div>
+                  )}
                 </div>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {w.city}
-                  {w.region ? `, ${w.region}` : ""} · {w.country}
-                </p>
-                {w.address ? <p className="text-sm text-muted-foreground">{w.address}</p> : null}
-                {w.latitude != null && w.longitude != null ? (
-                  <p className="mt-2 text-xs font-semibold text-muted-foreground">
-                    GPS {w.latitude.toFixed(4)}, {w.longitude.toFixed(4)}
+                <div className="p-4 pt-10">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="text-base font-extrabold text-foreground">{w.name}</h3>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${statusClass(w.verificationStatus)}`}
+                      >
+                        {w.verificationStatus === "verified"
+                          ? t("wholesale.verified")
+                          : w.verificationStatus === "pending"
+                            ? t("wholesale.unverified")
+                            : w.verificationStatus}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => openEdit(w)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[11px] font-bold"
+                        data-testid={`wholesale-edit-warehouse-${w.id}`}
+                      >
+                        <Pencil className="h-3 w-3" />
+                        {t("wholesale.edit", { defaultValue: "Edit" })}
+                      </button>
+                    </div>
+                  </div>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {w.city}
+                    {w.region ? `, ${w.region}` : ""} · {w.country}
                   </p>
-                ) : (
-                  <p className="mt-2 text-xs font-semibold text-muted-foreground">
-                    {t("wholesale.noGps")}
-                  </p>
-                )}
-                {w.verificationStatus === "rejected" && w.rejectionReason ? (
-                  <p className="mt-2 text-xs font-semibold text-red-600">{w.rejectionReason}</p>
-                ) : null}
-                {w.verificationStatus === "verified" ? (
-                  <p className="mt-2 text-xs font-bold text-[hsl(152,55%,28%)]">
-                    {t("wholesale.canPublishCountry", { country: w.country })}
-                  </p>
-                ) : w.verificationStatus === "pending" ? (
-                  <p className="mt-2 text-xs font-bold text-amber-700">
-                    {t("wholesale.awaitingVerification", { country: w.country })}
-                  </p>
-                ) : null}
+                  {w.address ? <p className="text-sm text-muted-foreground">{w.address}</p> : null}
+                  {w.latitude != null && w.longitude != null ? (
+                    <p className="mt-2 text-xs font-semibold text-muted-foreground">
+                      GPS {w.latitude.toFixed(4)}, {w.longitude.toFixed(4)}
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-xs font-semibold text-muted-foreground">
+                      {t("wholesale.noGps")}
+                    </p>
+                  )}
+                  {w.verificationStatus === "rejected" && w.rejectionReason ? (
+                    <p className="mt-2 text-xs font-semibold text-red-600">{w.rejectionReason}</p>
+                  ) : null}
+                  {w.verificationStatus === "verified" ? (
+                    <p className="mt-2 text-xs font-bold text-[hsl(152,55%,28%)]">
+                      {t("wholesale.canPublishCountry", { country: w.country })}
+                    </p>
+                  ) : w.verificationStatus === "pending" ? (
+                    <p className="mt-2 text-xs font-bold text-amber-700">
+                      {t("wholesale.awaitingVerification", { country: w.country })}
+                    </p>
+                  ) : null}
+                </div>
               </div>
             ))}
           </div>

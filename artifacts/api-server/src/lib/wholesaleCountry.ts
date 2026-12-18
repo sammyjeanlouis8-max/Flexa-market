@@ -30,12 +30,15 @@ export function countriesMatch(a: string | null | undefined, b: string | null | 
  * - Authenticated buyers: locked to profile country (query cannot spoof).
  * - Guests (no profile): may pass query `country` (shopping-location browse).
  * - Sellers (`mine`) may optionally filter their multi-country depots via query.
- * - Super Admin may browse all countries, or filter with query `country`.
+ * - Staff who can switch marketplace country (`admin: true`: Super Admin / Admin /
+ *   Moderator): honor query `country`, or browse all countries when omitted.
+ *   Selected-country staff browse still uses public buyer rules (verified depots).
  */
 export function resolveBuyerCountry(opts: {
   queryCountry?: string | null;
   profileCountry?: string | null;
   mine?: boolean;
+  /** Staff marketplace-country browse (not buyer spoofing). */
   admin?: boolean;
 }): { country: string | null; error?: string; allCountries?: boolean } {
   if (opts.admin) {

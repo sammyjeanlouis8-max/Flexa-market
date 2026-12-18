@@ -24,8 +24,11 @@ describe("wholesale web owner edit 100%", () => {
   });
 
   it("store owner skips buyer warehouse/country gates", () => {
-    expect(route).toMatch(/buyerJoinRequired = !isAdmin && !isStoreOwner/);
-    expect(route).toMatch(/if \(!isAdmin && !isStoreOwner\)/);
+    expect(route).toMatch(/staffCountryPreview = staffBrowse && !resolvedCountry\.allCountries/);
+    expect(route).toMatch(
+      /buyerJoinRequired = \(!staffBrowse && !isStoreOwner\) \|\| staffCountryPreview/,
+    );
+    expect(route).toMatch(/if \(buyerJoinRequired\)/);
     expect(store).toMatch(/ownerPreview \? "" :/);
     expect(store).toMatch(/wholesale-store-edit-/);
   });

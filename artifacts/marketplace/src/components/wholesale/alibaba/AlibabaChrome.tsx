@@ -27,6 +27,12 @@ import { ALIBABA, type ManufacturerFeedItem } from "@/lib/alibabaWholesaleTheme"
 import { formatMoney, type WholesaleProduct } from "@/lib/wholesaleApi";
 import { cn } from "@/lib/utils";
 
+export {
+  groupProductsByManufacturer,
+  partitionWholesaleHomeFeed,
+  type WholesaleHomeFeedPartition,
+} from "@/lib/wholesaleHomeFeed";
+
 const UNREAD_POLL_MS = 60_000;
 
 function useUnreadMessageCount(): number {
@@ -380,45 +386,6 @@ export function AlibabaProductTile({
       </p>
     </Link>
   );
-}
-
-export function groupProductsByManufacturer(
-  products: WholesaleProduct[],
-): ManufacturerFeedItem[] {
-  const map = new Map<number, ManufacturerFeedItem>();
-  for (const p of products) {
-    const id = p.sellerId;
-    if (!id) continue;
-    let row = map.get(id);
-    if (!row) {
-      row = {
-        sellerId: id,
-        name: p.sellerName || p.warehouseName || `Supplier #${id}`,
-        avatar: p.sellerAvatar,
-        verified: p.warehouse?.verificationStatus === "verified",
-        city: p.warehouseCity || p.city,
-        country: p.country,
-        warehouseName: p.warehouseName,
-        productCount: 0,
-        products: [],
-      };
-      map.set(id, row);
-    }
-    row.productCount += 1;
-    if (p.warehouse?.verificationStatus === "verified") row.verified = true;
-    if (row.products.length < 8) {
-      row.products.push({
-        id: p.id,
-        title: p.title,
-        image: p.images?.[0] ?? null,
-        unitPrice: p.unitPrice,
-        currency: p.currency,
-        minOrderQty: p.minOrderQty,
-        wholesaleUnitType: p.wholesaleUnitType,
-      });
-    }
-  }
-  return Array.from(map.values()).sort((a, b) => b.productCount - a.productCount);
 }
 
 export function AlibabaManufacturerCard({ item }: { item: ManufacturerFeedItem }) {

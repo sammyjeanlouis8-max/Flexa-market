@@ -12,8 +12,8 @@ import {
   AlibabaFilterPills,
   AlibabaManufacturerCard,
   AlibabaTopMakers,
-  groupProductsByManufacturer,
 } from "@/components/wholesale/alibaba/AlibabaChrome";
+import { partitionWholesaleHomeFeed } from "@/lib/wholesaleHomeFeed";
 import { WHOLESALE_HOME_CATEGORIES } from "@/lib/wholesaleHomepageCatalog";
 import { ALIBABA } from "@/lib/alibabaWholesaleTheme";
 import {
@@ -105,8 +105,10 @@ function FlexaWholesaleCatalog() {
     };
   }, [q, country]);
 
-  const featured = useMemo(() => products.slice(0, 6), [products]);
-  const makers = useMemo(() => groupProductsByManufacturer(products), [products]);
+  const { featured, topMakers, feedMakers } = useMemo(
+    () => partitionWholesaleHomeFeed(products),
+    [products],
+  );
 
   return (
     <WholesaleShell
@@ -233,39 +235,41 @@ function FlexaWholesaleCatalog() {
         )}
       </section>
 
-      <AlibabaTopMakers items={makers} />
+      <AlibabaTopMakers items={topMakers} />
       <AlibabaFilterPills />
 
-      {/* Manufacturer feed */}
-      <section data-testid="wholesale-manufacturer-feed">
-        <div className="flex items-center justify-between bg-white px-3 py-3 lg:rounded-t-xl">
-          <h2 className="text-[15px] font-extrabold text-[#222]">
-            {t("wholesale.manufacturersNearYou", {
-              defaultValue: "Manufacturers for you",
-            })}
-          </h2>
-          <Link
-            href="/wholesale/warehouses"
-            className="text-[12px] font-bold"
-            style={{ color: ALIBABA.orange }}
-          >
-            {t("common.seeAll", { defaultValue: "See all" })}
-          </Link>
-        </div>
-        {loading ? (
-          <div className="space-y-2 bg-white px-3 pb-4">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="h-40 animate-pulse rounded-lg bg-[#F3F3F3]" />
-            ))}
+      {/* Manufacturer feed — sellers/products not already shown above */}
+      {loading || feedMakers.length > 0 ? (
+        <section data-testid="wholesale-manufacturer-feed">
+          <div className="flex items-center justify-between bg-white px-3 py-3 lg:rounded-t-xl">
+            <h2 className="text-[15px] font-extrabold text-[#222]">
+              {t("wholesale.manufacturersNearYou", {
+                defaultValue: "Manufacturers for you",
+              })}
+            </h2>
+            <Link
+              href="/wholesale/warehouses"
+              className="text-[12px] font-bold"
+              style={{ color: ALIBABA.orange }}
+            >
+              {t("common.seeAll", { defaultValue: "See all" })}
+            </Link>
           </div>
-        ) : makers.length === 0 ? null : (
-          <div className="overflow-hidden bg-white lg:rounded-b-xl lg:border lg:border-t-0 lg:border-[#F0F0F0]">
-            {makers.slice(0, 8).map((m) => (
-              <AlibabaManufacturerCard key={m.sellerId} item={m} />
-            ))}
-          </div>
-        )}
-      </section>
+          {loading ? (
+            <div className="space-y-2 bg-white px-3 pb-4">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="h-40 animate-pulse rounded-lg bg-[#F3F3F3]" />
+              ))}
+            </div>
+          ) : (
+            <div className="overflow-hidden bg-white lg:rounded-b-xl lg:border lg:border-t-0 lg:border-[#F0F0F0]">
+              {feedMakers.map((m) => (
+                <AlibabaManufacturerCard key={m.sellerId} item={m} />
+              ))}
+            </div>
+          )}
+        </section>
+      ) : null}
     </WholesaleShell>
   );
 }

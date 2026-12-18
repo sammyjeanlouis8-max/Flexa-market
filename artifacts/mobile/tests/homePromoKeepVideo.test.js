@@ -17,7 +17,8 @@ test("home promo does not clear Video Promo before reload finishes", () => {
     /setHomePromoVideos\(\[\]\);\s*impressedPromoIds/,
   );
   assert.match(src, /Keep last successful videos on transient feed errors/);
-  assert.match(src, /useVideoFrame/);
+  assert.match(src, /playableUrl/);
+  assert.match(src, /shouldPlay=\{shouldPlay\}/);
   assert.match(src, /Always keep the Video Promo tile/);
 });
 

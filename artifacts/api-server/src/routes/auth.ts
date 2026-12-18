@@ -21,7 +21,6 @@ import { logger } from "../lib/logger";
 import { sendEmail } from "../lib/email";
 import { welcomeEmail } from "../lib/emailTemplates";
 import { getEmergencyBlock, isStaffLoginExempt } from "../lib/emergencyControls";
-import { sendOtpDual } from "../lib/twilio";
 
 // ── Referral code generator ───────────────────────────────────────────────────
 // Name-based: "Jean Pierre" → "JEAN" + 3 random digits → e.g. "JEAN247"
@@ -417,14 +416,16 @@ async function findUserByPhoneFlexible(phone: string) {
 /**
  * POST /api/auth/send-otp
  * Body: { phone, country, channel?: "sms"|"email", email?: string }
- * SMS is attempted first; when SMS is unavailable (or channel=email), OTP goes to the
- * account email linked to that phone (or the authenticated user's email / body.email).
+ *
+ * OTP is email-only (Twilio SMS is disabled). `channel=sms` is accepted for
+ * backward compatibility but always delivers via the account email linked to
+ * that phone (or authenticated user email / body.email).
  */
 router.post("/auth/send-otp", optionalAuth, async (req, res): Promise<void> => {
   const phone = normalizeAuthPhone(String(req.body?.phone ?? ""));
   const country = String(req.body?.country ?? "").trim();
-  const channelRaw = String(req.body?.channel ?? "sms").trim().toLowerCase();
-  const channel: "sms" | "email" = channelRaw === "email" ? "email" : "sms";
+  // Email-only OTP — ignore client SMS preference for delivery.
+  const channel: "email" = "email";
 
   if (!phone || phone.replace(/\D/g, "").length < 8) {
     res.status(400).json({ error: "Nimewo telefòn pa valid", field: "phone" });
@@ -472,24 +473,7 @@ router.post("/auth/send-otp", optionalAuth, async (req, res): Promise<void> => {
   let maskedEmail: string | undefined;
   let deliveryChannel: "sms" | "email" = channel;
 
-  if (channel === "sms") {
-    try {
-      const dual = await sendOtpDual(phone, otpCode);
-      smsSent = Boolean(dual.anyDelivered);
-    } catch (err: any) {
-      logger.warn({ phone, err: err?.message }, "[auth/send-otp] SMS delivery failed");
-      smsSent = false;
-    }
-    if (!smsSent) {
-      // Do not create a dead SMS session — ask the client to use email fallback.
-      res.status(503).json({
-        error: "SMS pa disponib kounye a. Ou ka resevwa kòd la pa email.",
-        code: "SMS_UNAVAILABLE",
-        emailFallbackAvailable: true,
-      });
-      return;
-    }
-  } else {
+  {
     let email: string | null =
       (req as any).user?.email && EMAIL_RE.test(String((req as any).user.email))
         ? String((req as any).user.email).trim().toLowerCase()
@@ -516,7 +500,7 @@ router.post("/auth/send-otp", optionalAuth, async (req, res): Promise<void> => {
     try {
       emailSent = await sendEmail({
         to: email,
-        subject: "FLEXA MARKET – Kòd konfimasyon telefòn",
+        subject: "FLEXA MARKET – Kòd konfimasyon",
         text: `Kòd konfimasyon ou: ${otpCode}\n\nValid pou 5 minit. Pa pataje li.`,
         html: authOtpEmailHtml(otpCode),
       });

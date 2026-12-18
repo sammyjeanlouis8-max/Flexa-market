@@ -32,14 +32,14 @@ export default function LoginPhoneScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [devCode, setDevCode] = useState<string | null>(null);
-  const [channel, setChannel] = useState<"sms" | "email">("sms");
+  const [channel, setChannel] = useState<"sms" | "email">("email");
   const [maskedEmail, setMaskedEmail] = useState<string | null>(null);
 
   const countryDef = getPhoneCountry(phoneIso)!;
   const countryName = ISO_TO_COUNTRY[phoneIso] ?? countryDef.name;
   const fullPhone = `${countryDef.dialCode}${phoneLocal.replace(/\D/g, "")}`;
 
-  const sendOtp = async (nextChannel: "sms" | "email" = "sms") => {
+  const sendOtp = async (_nextChannel: "sms" | "email" = "email") => {
     if (!phoneLocal.trim()) {
       setError("Enter your phone number");
       return;
@@ -47,24 +47,14 @@ export default function LoginPhoneScreen() {
     setLoading(true);
     setError(null);
     try {
+      // OTP is email-only (SMS delivery is disabled server-side).
       const res = await fetch(`${getBaseUrl()}/auth/send-otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ phone: fullPhone, country: countryName, channel: nextChannel }),
+        body: JSON.stringify({ phone: fullPhone, country: countryName, channel: "email" }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const emailFallback =
-          data.emailFallbackAvailable === true || data.code === "SMS_UNAVAILABLE";
-        if (nextChannel === "sms" && emailFallback) {
-          setChannel("sms");
-          setStep(2);
-          setError(
-            data.error ||
-              "SMS pa disponib. Peze « Konfime pa email » pou resevwa kòd la.",
-          );
-          return;
-        }
         throw new Error(
           data.error ||
             (res.status === 404
@@ -72,7 +62,7 @@ export default function LoginPhoneScreen() {
               : `Could not send code (${res.status})`),
         );
       }
-      setChannel((data.channel as "sms" | "email") || nextChannel);
+      setChannel("email");
       setMaskedEmail(typeof data.maskedEmail === "string" ? data.maskedEmail : null);
       setDevCode(typeof data.devCode === "string" ? data.devCode : null);
       setStep(2);
@@ -135,7 +125,7 @@ export default function LoginPhoneScreen() {
   return (
     <AuthShell
       title="Sign in with phone"
-      subtitle="No password needed — we'll text you a code."
+      subtitle="No password needed — we'll email a code to the address linked to this phone."
       footer={
         <View style={{ gap: 8, alignItems: "center" }}>
           <AuthLink label="Use email instead" onPress={() => router.push("/auth/login")} />
@@ -172,14 +162,12 @@ export default function LoginPhoneScreen() {
             />
           </View>
           {error ? <Text style={styles.error}>{error}</Text> : null}
-          <AuthPrimaryButton title="Send code" onPress={() => void sendOtp("sms")} disabled={loading} loading={loading} />
+          <AuthPrimaryButton title="Send code to email" onPress={() => void sendOtp("email")} disabled={loading} loading={loading} />
         </>
       ) : (
         <>
           <Text style={styles.hint}>
-            {channel === "email"
-              ? `Kòd voye nan email ${maskedEmail || "ou"}`
-              : `Code sent to ${fullPhone}`}
+            {`Kòd voye nan email ${maskedEmail || "ou"}`}
           </Text>
           {devCode ? <Text style={styles.dev}>Dev code: {devCode}</Text> : null}
           <Text style={styles.label}>Verification code</Text>
@@ -208,18 +196,13 @@ export default function LoginPhoneScreen() {
             disabled={loading}
             loading={loading}
           />
-          {channel !== "email" ? (
-            <AuthLink
-              label="Pa resevwa SMS? Konfime pa email"
-              onPress={() => void sendOtp("email")}
-            />
-          ) : null}
+          <AuthLink label="Pa resevwa kòd la? Voye ankò nan email" onPress={() => void sendOtp("email")} />
           <AuthLink
             label="Change number"
             onPress={() => {
               setStep(1);
               setError(null);
-              setChannel("sms");
+              setChannel("email");
               setMaskedEmail(null);
             }}
           />

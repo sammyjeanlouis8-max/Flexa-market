@@ -205,14 +205,30 @@ export default function DigitalProviderProfileScreen() {
     setCoverUploading(true);
     try {
       const uploaded = await uploadPickedPhoto(picked[0], { token });
+      // Send current profile fields too so older API builds do not wipe bio/skills.
       await upsertDigitalProviderProfile(
         {
           displayName: profile.displayName || user?.name || "Provider",
+          headline: profile.headline || undefined,
+          bio: profile.bio || "",
+          skills: profile.skills || [],
+          languages: profile.languages || [],
+          country: profile.country || undefined,
+          professionalCategory: profile.professionalCategory || undefined,
+          locationPublic: profile.locationPublic || undefined,
+          availability: profile.availability || undefined,
+          experienceText: profile.experienceText || undefined,
+          portfolioUrls: profile.portfolioUrls || [],
+          avatarUrl: profile.avatarUrl ?? null,
           coverPhotoUrl: uploaded.url,
           coverPosition:
             typeof profile.coverPosition === "number" && Number.isFinite(profile.coverPosition)
               ? profile.coverPosition
               : 0.5,
+          ...(profile.username
+            ? { username: String(profile.username).replace(/^@/, "") }
+            : {}),
+          isPublic: profile.isPublic !== false,
         },
         { token },
       );

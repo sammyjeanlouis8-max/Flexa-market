@@ -4,7 +4,7 @@
  * No secondary product strip / quick-entry row (Orders & Favorites live in Account).
  */
 import { Feather } from "@expo/vector-icons";
-import { ResizeMode, Video } from "expo-av";
+import { Audio, ResizeMode, Video } from "expo-av";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -15,6 +15,8 @@ import {
   AppState,
   Dimensions,
   FlatList,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Platform,
   Pressable,
   RefreshControl,
@@ -59,6 +61,8 @@ import {
   type PromoVideo,
 } from "@/lib/videosApi";
 
+/** Approx. scroll Y past which the 3-up promo strip leaves the viewport. */
+const PROMO_STRIP_SCROLL_AWAY_Y = 240;
 type Category = {
   id: number | string;
   name: string;
@@ -95,7 +99,7 @@ function HomePromoVideoCell({
   const [inView, setInView] = useState(false);
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
   const posterUri = resolvePromoVideoPoster(video);
-  const playableUrl = video.videoUrl?.trim() || "";
+  const playableUrl = toPlayableVideoUrl(video.videoUrl) || video.videoUrl?.trim() || "";
   // Always keep the Video Promo tile — muted loop when URL exists; poster otherwise.
   const shouldPlay = Boolean(playableUrl) && inView && appActive && impressionsEnabled;
 
@@ -106,6 +110,11 @@ function HomePromoVideoCell({
     return () => sub.remove();
   }, []);
 
+  // iOS silent switch must not block muted in-tile product/promo loops.
+  useEffect(() => {
+    if (!shouldPlay) return;
+    void Audio.setAudioModeAsync({ playsInSilentModeIOS: true }).catch(() => {});
+  }, [shouldPlay]);
   useEffect(() => {
     const tickMs = 250;
     const interval = setInterval(() => {
@@ -220,32 +229,63 @@ export default function HomeTab() {
   const loadingMoreRef = useRef(false);
   /**
    * Single listing id eligible for muted in-grid product video.
-   * Only one product video plays at a time; requires ≥60% visibility.
+   * Covers promo-strip fillers (web Today's Picks) + FlatList tiles.
    * Sticky: keep the current id while it stays viewable (reduces flicker).
    */
   const [activeProductVideoId, setActiveProductVideoId] = useState<number | null>(null);
+  const homeScrollYRef = useRef(0);
+  const homePromoFillersRef = useRef<Listing[]>([]);
+  const pickFirstListingVideoId = useCallback((rows: Listing[]) => {
+    for (const row of rows) {
+      if (row?.id != null && toPlayableVideoUrl(row.listingVideoUrl)) {
+        return Number(row.id);
+      }
+    }
+    return null;
+  }, []);
   const onViewableProductsChanged = useRef(
     ({ viewableItems }: { viewableItems: Array<{ item?: Listing; isViewable?: boolean }> }) => {
       const videoRows = viewableItems.filter(
-        (row) => row?.isViewable && row.item?.id != null && !!row.item.listingVideoUrl,
+        (row) =>
+          row?.isViewable &&
+          row.item?.id != null &&
+          !!toPlayableVideoUrl(row.item.listingVideoUrl),
       );
       setActiveProductVideoId((prev) => {
         if (prev != null && videoRows.some((row) => Number(row.item!.id) === prev)) {
           return prev;
         }
-        const next = videoRows.length ? Number(videoRows[0]!.item!.id) : null;
-        return prev === next ? prev : next;
+        if (videoRows.length) {
+          const next = Number(videoRows[0]!.item!.id);
+          return prev === next ? prev : next;
+        }
+        // FlatList viewability ignores ListHeaderComponent — restore promo-strip
+        // product video while the strip is still on screen (web Today's Picks).
+        if (homeScrollYRef.current < PROMO_STRIP_SCROLL_AWAY_Y) {
+          const fillerId = (() => {
+            for (const row of homePromoFillersRef.current) {
+              if (row?.id != null && toPlayableVideoUrl(row.listingVideoUrl)) {
+                return Number(row.id);
+              }
+            }
+            return null;
+          })();
+          return prev === fillerId ? prev : fillerId;
+        }
+        return prev === null ? prev : null;
       });
     },
   ).current;
   const productViewabilityConfig = useRef({
     itemVisiblePercentThreshold: 60,
     minimumViewTime: 120,
+    waitForInteraction: false,
   }).current;
 
   // Leaving Accueil must stop in-grid autoplay (tab bar keeps the screen mounted).
   useFocusEffect(
     useCallback(() => {
+      void Audio.setAudioModeAsync({ playsInSilentModeIOS: true }).catch(() => {});
       return () => setActiveProductVideoId(null);
     }, []),
   );
@@ -602,17 +642,24 @@ export default function HomeTab() {
 
   // Fill only empty promo slots with products. Do NOT exclude products whose
   // numeric id collides with a video id — they are separate entity spaces.
+  // Prefer listings that already have a product video so the strip matches web
+  // Today's Picks muted autoplay (TikTok Shop).
   const homePromoFillers = useMemo(() => {
     const remainingSlots = Math.max(0, 3 - homePromoVideos.length);
     if (remainingSlots === 0) return [];
     const seen = new Set<number>();
-    return homeRows
-      .filter((item) => {
-        if (seen.has(item.id)) return false;
-        seen.add(item.id);
-        return true;
-      })
-      .slice(0, remainingSlots);
+    const unique = homeRows.filter((item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    });
+    const withVideo: Listing[] = [];
+    const withoutVideo: Listing[] = [];
+    for (const item of unique) {
+      if (toPlayableVideoUrl(item.listingVideoUrl)) withVideo.push(item);
+      else withoutVideo.push(item);
+    }
+    return [...withVideo, ...withoutVideo].slice(0, remainingSlots);
   }, [homePromoVideos.length, homeRows]);
 
   const homePromoFillerIds = useMemo(
@@ -620,6 +667,45 @@ export default function HomeTab() {
     [homePromoFillers],
   );
 
+  homePromoFillersRef.current = homePromoFillers;
+
+  // Seed autoplay without waiting for a FlatList scroll — promo fillers live in
+  // ListHeaderComponent and never appear in onViewableItemsChanged.
+  useEffect(() => {
+    const fillerVideoId = pickFirstListingVideoId(homePromoFillers);
+    if (fillerVideoId != null && homeScrollYRef.current < PROMO_STRIP_SCROLL_AWAY_Y) {
+      setActiveProductVideoId((prev) => prev ?? fillerVideoId);
+      return;
+    }
+    const feedRows = homeRows.filter((item) => !homePromoFillerIds.has(item.id));
+    const feedVideoId = pickFirstListingVideoId(feedRows);
+    if (feedVideoId != null) {
+      setActiveProductVideoId((prev) => prev ?? feedVideoId);
+    }
+  }, [homePromoFillers, homeRows, homePromoFillerIds, pickFirstListingVideoId]);
+
+  const onHomeScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const y = event.nativeEvent.contentOffset.y;
+      homeScrollYRef.current = y;
+      if (y < PROMO_STRIP_SCROLL_AWAY_Y) {
+        const fillerVideoId = pickFirstListingVideoId(homePromoFillersRef.current);
+        // Prefer strip product video while the strip is on screen (web Today's Picks).
+        if (fillerVideoId != null) {
+          setActiveProductVideoId((prev) =>
+            prev === fillerVideoId ? prev : fillerVideoId,
+          );
+        }
+        return;
+      }
+      setActiveProductVideoId((prev) => {
+        if (prev == null) return prev;
+        if (homePromoFillerIds.has(prev)) return null;
+        return prev;
+      });
+    },
+    [homePromoFillerIds, pickFirstListingVideoId],
+  );
   const count = filtered ? 0 : slides.length;
 
   const hero = count ? slides[slide % count] : undefined;
@@ -1035,6 +1121,8 @@ export default function HomeTab() {
                 imageUrl={resolveMediaUrl(item.images?.[0]) || ""}
                 formattedPrice={formatPrice(item)}
                 title={item.title}
+                videoUrl={toPlayableVideoUrl(item.listingVideoUrl) || null}
+                videoActive={activeProductVideoId === item.id}
                 imageOnly
                 sponsored={item.isBoosted === true}
                 onOpen={() =>
@@ -1172,6 +1260,8 @@ export default function HomeTab() {
           removeClippedSubviews={Platform.OS === "android"}
           viewabilityConfig={productViewabilityConfig}
           onViewableItemsChanged={onViewableProductsChanged}
+          onScroll={onHomeScroll}
+          scrollEventThrottle={16}
           renderItem={({ item }) => (
             <HomeProductCard
               imageUrl={resolveMediaUrl(item.images?.[0]) || ""}

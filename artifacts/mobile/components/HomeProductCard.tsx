@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import { ResizeMode, Video } from "expo-av";
+import { Audio, ResizeMode, Video } from "expo-av";
 import React, { useEffect, useRef, useState } from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
@@ -71,6 +71,12 @@ export function HomeProductCard({
     if (!player || !mountPlayer) return;
     void player.setIsMutedAsync(!userUnmuted).catch(() => {});
   }, [userUnmuted, mountPlayer]);
+
+  // iOS silent switch must not block muted TikTok Shop loops.
+  useEffect(() => {
+    if (!shouldPlay) return;
+    void Audio.setAudioModeAsync({ playsInSilentModeIOS: true }).catch(() => {});
+  }, [shouldPlay]);
 
   // Unload native decoder when this tile is no longer the active autoplay target.
   useEffect(() => {

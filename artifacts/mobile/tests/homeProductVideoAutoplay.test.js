@@ -46,6 +46,17 @@ describe("home product video autoplay", () => {
     assert.match(home, /viewabilityConfig=\{productViewabilityConfig\}/);
   });
 
+  it("promo-strip fillers autoplay listing product video like web Today's Picks", () => {
+    const home = read("app/(tabs)/index.tsx");
+    assert.match(home, /promo-fill-/);
+    assert.match(home, /videoUrl=\{toPlayableVideoUrl\(item\.listingVideoUrl\)/);
+    assert.match(home, /videoActive=\{activeProductVideoId === item\.id\}/);
+    assert.match(home, /PROMO_STRIP_SCROLL_AWAY_Y/);
+    assert.match(home, /pickFirstListingVideoId/);
+    assert.match(home, /playsInSilentModeIOS:\s*true/);
+    assert.match(home, /waitForInteraction:\s*false/);
+  });
+
   it("does not substitute boostVideoUrl for product tiles", () => {
     const card = read("components/HomeProductCard.tsx");
     const home = read("app/(tabs)/index.tsx");

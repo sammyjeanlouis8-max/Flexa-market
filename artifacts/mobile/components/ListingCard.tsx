@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { ResizeMode, Video } from "expo-av";
+import { Audio, ResizeMode, Video } from "expo-av";
 import { router } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -79,6 +79,11 @@ export function ListingCard({
     if (!player || !mountPlayer) return;
     void player.setIsMutedAsync(!userUnmuted).catch(() => {});
   }, [userUnmuted, mountPlayer]);
+
+  useEffect(() => {
+    if (!shouldPlay) return;
+    void Audio.setAudioModeAsync({ playsInSilentModeIOS: true }).catch(() => {});
+  }, [shouldPlay]);
 
   useEffect(() => {
     if (mountPlayer) return;

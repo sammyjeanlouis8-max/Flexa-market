@@ -4,6 +4,7 @@ import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleProductList } from "@/components/wholesale/WholesaleProductList";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchWholesaleProductsPage, type WholesaleProduct } from "@/lib/wholesaleApi";
 
@@ -11,6 +12,7 @@ export default function CityProductsScreen() {
   const { city } = useLocalSearchParams<{ city: string }>();
   const cityName = decodeURIComponent(String(city || ""));
   const { token, user } = useAuth();
+  const { t } = useLanguage();
   const { country: marketCountry } = useMarketplace();
   const country = user?.country || marketCountry || "";
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
@@ -51,7 +53,11 @@ export default function CityProductsScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title={cityName || "City products"} subtitle={`${country} · verified depot stock`}>
+      <WholesaleShell
+        title={cityName || t("wholesale_cityProducts") || "City products"}
+        subtitle={(t("wholesale_subtitleCityStock") || "{{country}} · verified depot stock")
+          .replace("{{country}}", country || "—")}
+      >
         <WholesaleProductList
           products={products}
           loading={loading}

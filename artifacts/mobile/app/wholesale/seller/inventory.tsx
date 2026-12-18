@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -21,6 +22,7 @@ import {
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function WholesaleInventoryScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const [rows, setRows] = useState<WholesaleInventoryRow[]>([]);
   const [warehouses, setWarehouses] = useState<WholesaleWarehouse[]>([]);
@@ -70,7 +72,7 @@ export default function WholesaleInventoryScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Depot inventory" subtitle="Stock tracked per verified warehouse">
+      <WholesaleShell title={t("wholesale_titleDepotInventory") || "Depot inventory"} subtitle={t("wholesale_subtitleDepotInventory") || "Stock tracked per verified warehouse"}>
         {warehouses.length ? (
           <View style={styles.filters}>
             <Pressable testID="auto-inventory-a64996ed"

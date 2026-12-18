@@ -444,8 +444,8 @@ export default function WholesaleSellerNewScreen() {
   return (
     <WholesaleGate>
       <WholesaleShell
-        title="Add wholesale product"
-        subtitle="Photo · warehouse · wholesale pricing"
+        title={t("wholesale_titleAddProduct") || "Add wholesale product"}
+        subtitle={t("wholesale_subtitleAddProduct") || "Photo · warehouse · wholesale pricing"}
         showHeaderSell={false}
         backHref="/wholesale/seller"
       >

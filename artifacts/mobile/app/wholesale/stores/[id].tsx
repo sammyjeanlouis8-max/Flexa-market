@@ -275,7 +275,7 @@ export default function WholesaleStoreScreen() {
                   >
                     <Feather name="home" size={14} color={WHOLESALE_COLORS.primary} />
                     <Text style={styles.outlineBtnText}>
-                      {t("wholesale_myWarehouses") || "Gérer les entrepôts"}
+                      {t("wholesale_myWarehouses") || "Manage warehouses"}
                     </Text>
                   </Pressable>
                 </View>
@@ -407,8 +407,8 @@ export default function WholesaleStoreScreen() {
                 <View style={styles.productsHeader}>
                   <Text style={styles.productsHeading}>
                     {isOwner
-                      ? (t("wholesale_myProducts") || "Mes produits")
-                      : (t("wholesale.home.products") || "Produits")}
+                      ? (t("wholesale_myProducts") || "My products")
+                      : (t("wholesale.home.products") || "Products")}
                   </Text>
                   {showAddProduct ? (
                     <Pressable
@@ -421,7 +421,7 @@ export default function WholesaleStoreScreen() {
                     >
                       <Feather name="plus" size={16} color="#FFFFFF" />
                       <Text style={styles.addProductLabel}>
-                        {t("wholesale.home.add") || t("wholesale_addProduct") || "Ajouter"}
+                        {t("wholesale.home.add") || t("wholesale_addProduct") || "Add"}
                       </Text>
                     </Pressable>
                   ) : null}
@@ -437,8 +437,8 @@ export default function WholesaleStoreScreen() {
                   isStoreOwner={isOwner}
                   empty={
                     isOwner
-                      ? (t("wholesale_ownerEmptyProducts") || "Vous n’avez pas encore publié de produit.")
-                      : (t("wholesale_noSearchMatches") || "Aucun produit disponible.")
+                      ? (t("wholesale_ownerEmptyProducts") || "You have not published a product yet.")
+                      : (t("wholesale_noSearchMatches") || "No products match your search.")
                   }
                   hasMore={hasMore}
                   loadingMore={loadingMore}
@@ -452,7 +452,7 @@ export default function WholesaleStoreScreen() {
                   >
                     <Feather name="plus" size={16} color="#FFFFFF" />
                     <Text style={styles.addProductLabel}>
-                      {t("wholesale_addProduct") || "+ Ajouter un produit"}
+                      {t("wholesale_addProduct") || "+ Add a product"}
                     </Text>
                   </Pressable>
                 ) : null}
@@ -489,7 +489,7 @@ export default function WholesaleStoreScreen() {
             {tab === "warehouses" ? (
               <View style={styles.panel} testID="wholesale-store-warehouses">
                 <Text style={styles.panelTitle}>
-                  {t("wholesale.home.warehouses") || "Entrepôts"}
+                  {t("wholesale.home.warehouses") || "Warehouses"}
                 </Text>
                 {warehouses.length === 0 ? (
                   <Text style={styles.panelBody}>
@@ -526,7 +526,7 @@ export default function WholesaleStoreScreen() {
                   >
                     <Feather name="plus" size={16} color="#fff" />
                     <Text style={styles.addProductLabel}>
-                      {t("wholesale_addWarehouse") || "Ajouter un entrepôt"}
+                      {t("wholesale_addWarehouse") || "Add warehouse"}
                     </Text>
                   </Pressable>
                 ) : null}

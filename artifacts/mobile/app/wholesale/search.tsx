@@ -271,7 +271,7 @@ export default function WholesaleSearchScreen() {
             products={products}
             loading={loading}
             error={error}
-            empty={t("wholesale_noSearchMatches") || "Aucun produit trouvé."}
+            empty={t("wholesale_noSearchMatches") || "No products match your search."}
             hasMore={hasMore}
             loadingMore={loadingMore}
             onLoadMore={() => {

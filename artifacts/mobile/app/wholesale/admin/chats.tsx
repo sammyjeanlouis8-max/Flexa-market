@@ -2,12 +2,14 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchAdminChats } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function AdminChatModerationScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
   const [rows, setRows] = useState<Awaited<ReturnType<typeof fetchAdminChats>>>([]);
@@ -31,7 +33,7 @@ export default function AdminChatModerationScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Chat moderation" subtitle="Super Admin · conversationType=wholesale">
+      <WholesaleShell title={t("wholesale_titleAdminChats") || "Chat moderation"} subtitle={t("wholesale_subtitleAdminChats") || "Super Admin · wholesale conversations"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (

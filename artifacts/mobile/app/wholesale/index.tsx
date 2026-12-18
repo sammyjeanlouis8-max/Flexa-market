@@ -238,19 +238,19 @@ export default function WholesaleCatalogScreen() {
       [
         {
           key: "products",
-          label: t("wholesale.home.products") || t("wholesale_products") || "Produits",
+          label: t("wholesale.home.products") || t("wholesale_products") || "Products",
           href: "/wholesale",
           on: true,
         },
         {
           key: "suppliers",
-          label: t("wholesale.home.suppliers") || "Fournisseurs",
+          label: t("wholesale.home.suppliers") || "Suppliers",
           href: "/wholesale/warehouses",
           on: false,
         },
         {
           key: "countries",
-          label: t("wholesale.home.global") || "Pays",
+          label: t("wholesale.home.global") || "Global",
           href: "/wholesale/map",
           on: false,
         },
@@ -260,7 +260,7 @@ export default function WholesaleCatalogScreen() {
 
   const categories = useMemo(
     () => [
-      { slug: "all", label: t("wholesale_catAll") || "Tous" },
+      { slug: "all", label: t("wholesale_catAll") || "All" },
       ...WHOLESALE_CATEGORIES.map((c) => ({ slug: c.slug, label: c.name })),
     ],
     [t],
@@ -311,7 +311,7 @@ export default function WholesaleCatalogScreen() {
         <Pressable
           style={styles.filterButton}
           onPress={openWholesaleSearch}
-          accessibilityLabel={t("wholesale_filters") || "Filtres"}
+          accessibilityLabel={t("wholesale_filters") || "Filters"}
           testID="wholesale-filter-btn"
         >
           <Feather name="sliders" size={20} color={WHOLESALE_COLORS.primary} />
@@ -368,7 +368,7 @@ export default function WholesaleCatalogScreen() {
           onPress={() => router.push("/wholesale/categories")}
           testID="wholesale-home-cat-more"
         >
-          <Text style={styles.categoryText}>{t("wholesale_moreCategories") || "Plus"}</Text>
+          <Text style={styles.categoryText}>{t("wholesale_moreCategories") || "More"}</Text>
         </Pressable>
       </ScrollView>
 
@@ -379,10 +379,10 @@ export default function WholesaleCatalogScreen() {
       ) : null}
       <View style={styles.sectionHead}>
         <Text style={styles.sectionTitle}>
-          {t("wholesale.home.offers") || t("wholesale_deals") || "Offres en gros"}
+          {t("wholesale.home.offers") || t("wholesale_deals") || "Wholesale offers"}
         </Text>
         <Pressable onPress={openWholesaleSearch} style={styles.viewAllHit} testID="wholesale-offers-filters">
-          <Text style={styles.viewAll}>{t("wholesale_filters") || "Filtres"}</Text>
+          <Text style={styles.viewAll}>{t("wholesale_filters") || "Filters"}</Text>
         </Pressable>
       </View>
     </View>
@@ -407,11 +407,11 @@ export default function WholesaleCatalogScreen() {
         <View style={styles.empty} testID="wholesale-error">
           <Feather name="wifi-off" size={28} color={T.warn} />
           <Text style={styles.emptyTitle}>
-            {t("wholesale_loadError") || "Impossible de charger les produits."}
+            {t("wholesale_loadError") || "Could not load products."}
           </Text>
           <Text style={styles.emptyBody}>{error}</Text>
           <Pressable style={styles.retry} onPress={() => void load(0, false)} testID="wholesale-retry">
-            <Text style={styles.retryText}>{t("wholesale.home.retry") || t("retry") || "Réessayer"}</Text>
+            <Text style={styles.retryText}>{t("wholesale.home.retry") || t("retry") || "Try again"}</Text>
           </Pressable>
         </View>
       );
@@ -421,8 +421,8 @@ export default function WholesaleCatalogScreen() {
         <Feather name="package" size={28} color={WHOLESALE_COLORS.primary} />
         <Text style={styles.emptyTitle}>
           {q.trim() || activeCat !== "all"
-            ? (t("wholesale_noSearchMatches") || "Aucun produit ne correspond à votre recherche.")
-            : (t("wholesale.home.emptyProducts") || "Aucun produit disponible pour le moment.")}
+            ? (t("wholesale_noSearchMatches") || "No products match your search.")
+            : (t("wholesale.home.emptyProducts") || "No wholesale products nearby")}
         </Text>
         {(q.trim() || activeCat !== "all") ? (
           <Pressable
@@ -434,7 +434,7 @@ export default function WholesaleCatalogScreen() {
             testID="wholesale-reset-filters"
           >
             <Text style={styles.retryText}>
-              {t("wholesale_resetFilters") || "Réinitialiser les filtres"}
+              {t("wholesale_resetFilters") || "Reset filters"}
             </Text>
           </Pressable>
         ) : null}

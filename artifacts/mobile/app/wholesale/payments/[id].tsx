@@ -2,6 +2,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -13,6 +14,7 @@ import { presentWholesalePayment } from "@/lib/wholesaleStripePay";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function WholesalePaymentScreen() {
+  const { t } = useLanguage();
   const { id } = useLocalSearchParams<{ id: string }>();
   const paymentId = Number(id);
   const { token, user } = useAuth();
@@ -82,7 +84,7 @@ export default function WholesalePaymentScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Pay quotation" subtitle="Stripe card only on iOS/Android — no Wallet or FM Card">
+      <WholesaleShell title={t("wholesale_titlePayQuotation") || "Pay quotation"} subtitle={t("wholesale_subtitlePayQuotation") || "Stripe card only on iOS/Android — no Wallet or FM Card"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (

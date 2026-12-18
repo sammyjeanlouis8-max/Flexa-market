@@ -2,12 +2,14 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchCompare, formatMoney, removeCompare, type WholesaleProduct } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function CompareProductsScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
@@ -37,7 +39,7 @@ export default function CompareProductsScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Compare products" subtitle="Up to 4 products side by side">
+      <WholesaleShell title={t("wholesale_titleCompare") || "Compare products"} subtitle={t("wholesale_subtitleCompare") || "Up to 4 products side by side"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (

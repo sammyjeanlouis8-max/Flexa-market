@@ -2,6 +2,7 @@ import { useFocusEffect } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { hasMinRole } from "@/lib/adminAccess";
@@ -32,6 +33,7 @@ const ACTIONABLE = new Set([
 ]);
 
 export default function AdminWarehousesScreen() {
+  const { t } = useLanguage();
   const { token, user } = useAuth();
   const [rows, setRows] = useState<WholesaleWarehouse[]>([]);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("manual_review");
@@ -92,7 +94,7 @@ export default function AdminWarehousesScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Admin · depots" subtitle="Worldwide verification · audit trail on server">
+      <WholesaleShell title={t("wholesale_titleAdminDepots") || "Admin · depots"} subtitle={t("wholesale_subtitleAdminDepots") || "Worldwide verification · audit trail on server"}>
         <View style={styles.filters}>
           {FILTERS.map((f) => (
             <Pressable

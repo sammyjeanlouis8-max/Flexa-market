@@ -4,11 +4,13 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { fetchSellerProfile, patchSellerProfile } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function SellerProfileScreen() {
   const { token } = useAuth();
+  const { t } = useLanguage();
   const [businessName, setBusinessName] = useState("");
   const [bio, setBio] = useState("");
   const [phone, setPhone] = useState("");
@@ -65,7 +67,12 @@ export default function SellerProfileScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Seller profile" subtitle={`${plan || "free"} · ${status || "unverified"}`}>
+      <WholesaleShell
+        title={t("wholesale_titleSellerProfile") || "Seller profile"}
+        subtitle={(t("wholesale_profilePlanStatus") || "{{plan}} · {{status}}")
+          .replace("{{plan}}", plan || "free")
+          .replace("{{status}}", status || "unverified")}
+      >
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : (

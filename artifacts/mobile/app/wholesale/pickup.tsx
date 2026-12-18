@@ -2,6 +2,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
@@ -9,6 +10,7 @@ import { fetchWarehouses, type WholesaleWarehouse } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function DepotPickupScreen() {
+  const { t } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry } = useMarketplace();
   const router = useRouter();
@@ -49,7 +51,11 @@ export default function DepotPickupScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Depot pickup" subtitle={`Verified warehouses in ${country || "your country"}`}>
+      <WholesaleShell
+        title={t("wholesale_titleDepotPickup") || "Depot pickup"}
+        subtitle={(t("wholesale_subtitleVerifiedDepotsIn") || "Verified depots in {{country}}")
+          .replace("{{country}}", country || t("wholesale_yourCountry") || "your country")}
+      >
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (

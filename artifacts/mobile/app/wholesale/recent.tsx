@@ -2,6 +2,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
@@ -14,6 +15,7 @@ import { loadRecentProductIds } from "@/lib/wholesaleDraft";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function WholesaleRecentScreen() {
+  const { t } = useLanguage();
   const { token, user } = useAuth();
   const { country } = useMarketplace();
   const router = useRouter();
@@ -46,7 +48,7 @@ export default function WholesaleRecentScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Recently viewed" subtitle="Products you opened on this device">
+      <WholesaleShell title={t("wholesale_titleRecentlyViewed") || "Recently viewed"} subtitle={t("wholesale_subtitleRecentlyViewed") || "Products you opened on this device"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : rows.length === 0 ? (

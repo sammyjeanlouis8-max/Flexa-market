@@ -2,6 +2,7 @@ import { usePathname, useRouter } from "expo-router";
 import React, { useEffect, type ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { canAccessWholesale, WHOLESALE_PUBLIC_LAUNCH } from "@/lib/wholesaleAccess";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 import { WholesaleShell } from "./WholesaleShell";
@@ -19,6 +20,7 @@ export function WholesaleGate({
   requireAuth?: boolean;
 }) {
   const { user, token, isLoading } = useAuth();
+  const { t } = useLanguage();
   const router = useRouter();
   const pathname = usePathname() || "";
   const allowed = canAccessWholesale(user);
@@ -53,12 +55,14 @@ export function WholesaleGate({
 
   if (!allowed) {
     return (
-      <WholesaleShell title="Flexa Wholesale" subtitle="Preview access restricted">
+      <WholesaleShell
+        title={t("wholesale_gateTitle") || "Flexa Wholesale"}
+        subtitle={t("wholesale_gateSubtitle") || "Preview access restricted"}
+      >
         <View style={styles.card}>
-          <Text style={styles.title}>Staff preview only</Text>
+          <Text style={styles.title}>{t("wholesale_gateTitle") || "Flexa Wholesale"}</Text>
           <Text style={styles.body}>
-            Flexa Wholesale is in staff preview on the shared Market database. Flip
-            WHOLESALE_PUBLIC_LAUNCH when ready for all users.
+            {t("wholesale_gateSubtitle") || "Preview access restricted"}
           </Text>
         </View>
       </WholesaleShell>

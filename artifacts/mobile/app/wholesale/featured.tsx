@@ -4,11 +4,13 @@ import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleProductList } from "@/components/wholesale/WholesaleProductList";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchWholesaleProductsPage, type WholesaleProduct } from "@/lib/wholesaleApi";
 
 export default function FeaturedProductsScreen() {
   const { token, user } = useAuth();
+  const { t } = useLanguage();
   const { country: marketCountry } = useMarketplace();
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,7 +52,11 @@ export default function FeaturedProductsScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Featured products" subtitle={`Highlighted depot stock in ${country || "your country"}`}>
+      <WholesaleShell
+        title={t("wholesale_titleFeatured") || "Featured products"}
+        subtitle={(t("wholesale_subtitleFeaturedIn") || "Highlighted depot stock in {{country}}")
+          .replace("{{country}}", country || t("wholesale_yourCountry") || "your country")}
+      >
         <WholesaleProductList
           products={products}
           loading={loading}

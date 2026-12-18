@@ -3,12 +3,14 @@ import React, { useCallback, useState } from "react";
 import { Text, StyleSheet } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleProductList } from "@/components/wholesale/WholesaleProductList";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchWholesaleProductsPage, type WholesaleProduct } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function CountryProductsScreen() {
+  const { t } = useLanguage();
   const { code } = useLocalSearchParams<{ code: string }>();
   const { token, user } = useAuth();
   const accountCountry = user?.country || "";
@@ -58,7 +60,7 @@ export default function CountryProductsScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title={accountCountry || "Country products"} subtitle="Verified warehouse stock in your marketplace country">
+      <WholesaleShell title={accountCountry || "Country products"} subtitle={t("wholesale_subtitleCountryProducts") || "Verified warehouse stock in your marketplace country"}>
         {requested && requested.toLowerCase() !== accountCountry.toLowerCase() ? (
           <Text style={styles.note}>Requested “{requested}” — showing {accountCountry} only.</Text>
         ) : null}

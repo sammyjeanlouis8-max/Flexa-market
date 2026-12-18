@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
@@ -17,6 +18,7 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 /** Native depot map surface — GPS list + system Maps deep links (no WebView). */
 export default function WholesaleMapScreen() {
+  const { t } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry } = useMarketplace();
   const router = useRouter();
@@ -92,7 +94,7 @@ export default function WholesaleMapScreen() {
   return (
     <WholesaleGate>
       <WholesaleShell
-        title="Warehouse map"
+        title={t("wholesale_titleWarehouseMap") || "Warehouse map"}
         subtitle={`Native depot map · ${country || "your country"}`}
         scroll
       >

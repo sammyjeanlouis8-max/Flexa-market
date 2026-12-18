@@ -2,6 +2,7 @@ import { useFocusEffect } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -12,6 +13,7 @@ import {
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function SellerBoostScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const [rows, setRows] = useState<WholesaleProduct[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,7 +42,7 @@ export default function SellerBoostScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Boost" subtitle="Feature active products in your country catalog">
+      <WholesaleShell title={t("wholesale_titleBoost") || "Boost"} subtitle={t("wholesale_subtitleBoost") || "Feature active products in your country catalog"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (

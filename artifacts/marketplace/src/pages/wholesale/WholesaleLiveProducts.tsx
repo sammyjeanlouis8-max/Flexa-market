@@ -22,6 +22,7 @@ export function WholesaleLiveProductsPage({
   subtitleKey,
   category,
   country,
+  city,
   stats,
   emptyTitle,
   emptyBody,
@@ -33,6 +34,7 @@ export function WholesaleLiveProductsPage({
   subtitleKey?: string;
   category?: string;
   country?: string;
+  city?: string;
   stats?: Array<{ label: string; labelKey?: string; value: string | number }>;
   emptyTitle?: string;
   emptyBody?: string;
@@ -55,7 +57,7 @@ export function WholesaleLiveProductsPage({
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    fetchWholesaleProducts({ category, country, limit: 40 })
+    fetchWholesaleProducts({ category, country, city, limit: 40 })
       .then((rows) => {
         if (!cancelled) {
           setProducts(rows);
@@ -71,7 +73,7 @@ export function WholesaleLiveProductsPage({
     return () => {
       cancelled = true;
     };
-  }, [category, country]);
+  }, [category, country, city]);
 
   return (
     <WholesalePageGate>

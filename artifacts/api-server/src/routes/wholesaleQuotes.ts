@@ -72,11 +72,20 @@ const ORDER_STATUSES = [
   "refunded",
 ] as const;
 
+/** Staff read access (includes moderator) — list/detail only. */
 function isAdmin(user: { isSuperAdmin?: boolean; isAdmin?: boolean; role?: string | null } | null | undefined) {
   if (!user) return false;
   if (user.isSuperAdmin || user.isAdmin) return true;
   const role = String(getRole(user as any) || user.role || "").trim().toLowerCase();
   return role === "superadmin" || role === "admin" || role === "moderator";
+}
+
+/** Commerce mutate (pay / ship / refund / quote edit as staff) — admin+ only. */
+function isCommerceAdmin(user: { isSuperAdmin?: boolean; isAdmin?: boolean; role?: string | null } | null | undefined) {
+  if (!user) return false;
+  if (user.isSuperAdmin || user.isAdmin) return true;
+  const role = String(getRole(user as any) || user.role || "").trim().toLowerCase();
+  return role === "superadmin" || role === "admin";
 }
 
 function isExpired(expiresAt: Date | null | undefined): boolean {
@@ -720,7 +729,7 @@ router.patch("/wholesale/quotations/:id", requireAuth, async (req, res): Promise
     return;
   }
   const { quote } = bundle;
-  const isSeller = quote.sellerId === userId || isAdmin(req.user);
+  const isSeller = quote.sellerId === userId || isCommerceAdmin(req.user);
   if (!isSeller) {
     res.status(403).json({ error: "Only the supplier can edit quotations" });
     return;
@@ -825,7 +834,7 @@ router.post("/wholesale/quotations/:id/duplicate", requireAuth, async (req, res)
     res.status(404).json({ error: "Quotation not found" });
     return;
   }
-  if (bundle.quote.sellerId !== userId && !isAdmin(req.user)) {
+  if (bundle.quote.sellerId !== userId && !isCommerceAdmin(req.user)) {
     res.status(403).json({ error: "Only the supplier can duplicate quotations" });
     return;
   }
@@ -1027,7 +1036,7 @@ router.post("/wholesale/quotations/:id/payment-request", requireAuth, async (req
     return;
   }
   const { quote, seller, buyer } = bundle;
-  if (quote.sellerId !== userId && !isAdmin(req.user)) {
+  if (quote.sellerId !== userId && !isCommerceAdmin(req.user)) {
     res.status(403).json({ error: "Only the supplier can send a payment request" });
     return;
   }
@@ -1464,7 +1473,7 @@ router.post("/wholesale/orders/:id/ship", requireAuth, async (req, res): Promise
     res.status(404).json({ error: "Order not found" });
     return;
   }
-  if (order.sellerId !== userId && !isAdmin(req.user)) {
+  if (order.sellerId !== userId && !isCommerceAdmin(req.user)) {
     res.status(403).json({ error: "Only the seller can ship" });
     return;
   }
@@ -1658,7 +1667,7 @@ router.post("/wholesale/reviews/:id/reply", requireAuth, async (req, res): Promi
     res.status(404).json({ error: "Not found" });
     return;
   }
-  if (review.sellerId !== userId && !isAdmin(req.user)) {
+  if (review.sellerId !== userId && !isCommerceAdmin(req.user)) {
     res.status(403).json({ error: "Only the seller can reply" });
     return;
   }
@@ -1689,7 +1698,7 @@ router.patch("/wholesale/orders/:id/status", requireAuth, async (req, res): Prom
     res.status(404).json({ error: "Order not found" });
     return;
   }
-  const isSeller = order.sellerId === userId || isAdmin(req.user);
+  const isSeller = order.sellerId === userId || isCommerceAdmin(req.user);
   const isBuyer = order.buyerId === userId;
   const sellerTransitions = ["processing", "ready_for_shipment", "shipped", "cancelled"];
   const buyerTransitions = ["delivered", "disputed", "cancelled"];
@@ -1697,11 +1706,11 @@ router.patch("/wholesale/orders/:id/status", requireAuth, async (req, res): Prom
     res.status(403).json({ error: "Only supplier can set this status" });
     return;
   }
-  if (buyerTransitions.includes(next) && !isBuyer && !isAdmin(req.user)) {
+  if (buyerTransitions.includes(next) && !isBuyer && !isCommerceAdmin(req.user)) {
     res.status(403).json({ error: "Only buyer can set this status" });
     return;
   }
-  if (next === "refunded" && !isAdmin(req.user)) {
+  if (next === "refunded" && !isCommerceAdmin(req.user)) {
     res.status(403).json({ error: "Only admin can mark refunded" });
     return;
   }

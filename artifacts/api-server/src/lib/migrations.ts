@@ -7851,6 +7851,19 @@ ALTER TABLE music_tracks
     logger.warn({ err: err?.message }, "Migration: listings auto_approve_at failed (non-fatal)");
   }
 
+  // Wholesale seller depot hours — additive JSONB (default empty).
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE wholesale_seller_settings
+        ADD COLUMN IF NOT EXISTS hours JSONB NOT NULL DEFAULT '{}'::jsonb;
+    `));
+    applied += 1;
+    logger.info("Migration: wholesale_seller_settings.hours");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: wholesale seller hours failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

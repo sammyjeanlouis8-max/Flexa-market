@@ -269,8 +269,9 @@ export function serializePublicWarehouse(
     logoUrl: (warehouse as any).logoUrl ?? null,
     coverImageUrl: (warehouse as any).coverImageUrl ?? null,
     description: (warehouse as any).description ?? null,
-    email: (warehouse as any).email ?? null,
-    phone: (warehouse as any).phone ?? null,
+    // Public catalog never exposes seller contact — chat / owner APIs only.
+    email: null,
+    phone: null,
     country: warehouse.country,
     region: warehouse.region,
     city: warehouse.city,

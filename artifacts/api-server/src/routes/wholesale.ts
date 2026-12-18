@@ -98,6 +98,7 @@ import {
   serializePublicWarehouse,
   serializeMapPin,
 } from "../lib/wholesaleWarehouseVerification";
+import { getWholesaleSellerSettlementStatus } from "../lib/wholesaleStripe";
 
 const router = Router();
 
@@ -222,26 +223,58 @@ function sanitizeOptionalHttpsUrl(raw: unknown): string | null {
   return u.slice(0, 2048);
 }
 
+const WHOLESALE_HOUR_DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+
+function normalizeWholesaleHours(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: Record<string, string> = {};
+  for (const day of WHOLESALE_HOUR_DAYS) {
+    const value = String((raw as Record<string, unknown>)[day] ?? "").trim().slice(0, 40);
+    if (value) out[day] = value;
+  }
+  return out;
+}
+
 router.get("/wholesale/seller/settings", requireWholesaleAuthAccess, async (req, res) => {
   const [settings] = await db.select().from(wholesaleSellerSettingsTable)
     .where(eq(wholesaleSellerSettingsTable.sellerId, req.userId!));
   res.json({
-    settings: settings ?? {
-      company: "",
-      chatAuto: true,
-      showStock: true,
-      logoUrl: null,
-      coverUrl: null,
-    },
+    settings: settings
+      ? {
+          company: settings.company,
+          chatAuto: settings.chatAuto,
+          showStock: settings.showStock,
+          logoUrl: settings.logoUrl ?? null,
+          coverUrl: settings.coverUrl ?? null,
+          hours: normalizeWholesaleHours((settings as any).hours),
+        }
+      : {
+          company: "",
+          chatAuto: true,
+          showStock: true,
+          logoUrl: null,
+          coverUrl: null,
+          hours: {},
+        },
   });
 });
 
 router.put("/wholesale/seller/settings", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
-  const { company, chatAuto, showStock, logoUrl, coverUrl } = req.body ?? {};
+  const { company, chatAuto, showStock, logoUrl, coverUrl, hours } = req.body ?? {};
   if (typeof company !== "string" || company.trim().length > 160 ||
       typeof chatAuto !== "boolean" || typeof showStock !== "boolean") {
     res.status(400).json({ error: "Invalid seller settings" });
     return;
+  }
+  // Preserve existing hours when the client omits the field (older clients / settings-only saves).
+  let nextHours = normalizeWholesaleHours(hours);
+  if (hours === undefined) {
+    const [existing] = await db
+      .select({ hours: wholesaleSellerSettingsTable.hours })
+      .from(wholesaleSellerSettingsTable)
+      .where(eq(wholesaleSellerSettingsTable.sellerId, req.userId!))
+      .limit(1);
+    nextHours = normalizeWholesaleHours(existing?.hours);
   }
   const values = {
     company: company.trim(),
@@ -249,6 +282,7 @@ router.put("/wholesale/seller/settings", requireWholesaleAuthAccess, async (req,
     showStock,
     logoUrl: sanitizeOptionalHttpsUrl(logoUrl),
     coverUrl: sanitizeOptionalHttpsUrl(coverUrl),
+    hours: nextHours,
   };
   await db.insert(wholesaleSellerSettingsTable).values({ sellerId: req.userId!, ...values })
     .onConflictDoUpdate({ target: wholesaleSellerSettingsTable.sellerId, set: values });
@@ -1288,6 +1322,19 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
   if (warehouseId && Number.isFinite(warehouseId)) {
     conds.push(eq(wholesaleProductsTable.warehouseId, warehouseId));
   }
+  const cityFilter = String(req.query.city ?? "").trim().slice(0, 80);
+  if (cityFilter) {
+    const cityLike = cityFilter.toLowerCase();
+    conds.push(sql`(
+      lower(trim(coalesce(${wholesaleProductsTable.city}, ''))) = ${cityLike}
+      OR lower(trim(coalesce(${wholesaleProductsTable.warehouseCity}, ''))) = ${cityLike}
+      OR EXISTS (
+        SELECT 1 FROM ${wholesaleWarehousesTable}
+        WHERE ${wholesaleWarehousesTable.id} = ${wholesaleProductsTable.warehouseId}
+          AND lower(trim(coalesce(${wholesaleWarehousesTable.city}, ''))) = ${cityLike}
+      )
+    )`);
+  }
   if (q) {
     // Product · supplier · warehouse search (B2B catalog).
     const like = `%${q}%`;
@@ -1589,8 +1636,9 @@ router.get("/wholesale/products/:id", requireWholesaleAccess, async (req, res): 
     .where(eq(wholesalePriceTiersTable.productId, id));
 
   const showStockBySeller = await loadShowStockBySellerIds([row.product.sellerId]);
+  const staffBrowseStock = canWholesaleStaffBrowseCountry(req.user);
   const hideStock =
-    !isOwner && !isAdmin && showStockBySeller.get(row.product.sellerId) === false;
+    !isOwner && !staffBrowseStock && showStockBySeller.get(row.product.sellerId) === false;
 
   const favorites = await favoriteIdsForViewer(req.userId, [id]);
   res.json({
@@ -2785,9 +2833,22 @@ router.post("/wholesale/inquiries", requireWholesaleAuthAccess, async (req, res)
   const inquiryInc = Math.max(1, Math.floor(Number((loaded.product as any).quantityIncrement) || 1));
   const inquiryStock = Math.max(0, Math.floor(Number(loaded.product.stockQuantity) || 0));
   const inquiryQty = qtyProvided ? qty : inquiryMoq;
+  // Mirror chat path: when showStock=false, never validate against real stock
+  // (that would let buyers oracle hidden inventory via 400 vs success).
+  const inquiryShowStock = await loadShowStockBySellerIds([loaded.product.sellerId]);
+  const inquiryIncludeStock = inquiryShowStock.get(loaded.product.sellerId) !== false;
+  if (qtyProvided && inquiryIncludeStock && !validateWholesaleQuantity(inquiryQty, inquiryMoq, inquiryInc, inquiryStock)) {
+    res.status(400).json({ error: "INVALID_WHOLESALE_QUANTITY" });
+    return;
+  }
   if (
     qtyProvided &&
-    !validateWholesaleQuantity(inquiryQty, inquiryMoq, inquiryInc, inquiryStock)
+    !inquiryIncludeStock &&
+    !(
+      Number.isSafeInteger(inquiryQty) &&
+      inquiryQty >= inquiryMoq &&
+      (inquiryQty - inquiryMoq) % inquiryInc === 0
+    )
   ) {
     res.status(400).json({ error: "INVALID_WHOLESALE_QUANTITY" });
     return;
@@ -3281,6 +3342,7 @@ function shapeStoreProfileFromSettings(
   sellerId: number,
   sellerName: string,
   settings: typeof wholesaleSellerSettingsTable.$inferSelect | null | undefined,
+  opts?: { verificationStatus?: "verified" | "unverified" },
 ) {
   if (!settings) return null;
   const now = new Date().toISOString();
@@ -3293,8 +3355,8 @@ function shapeStoreProfileFromSettings(
     website: null as string | null,
     plan: "free",
     onboardingComplete: !!(settings.company && settings.company.trim()),
-    verificationStatus: "unverified",
-    hours: {} as Record<string, unknown>,
+    verificationStatus: opts?.verificationStatus ?? "unverified",
+    hours: normalizeWholesaleHours((settings as any).hours),
     settings: {
       chatAuto: settings.chatAuto !== false,
       showStock: settings.showStock !== false,
@@ -3335,7 +3397,18 @@ router.get("/wholesale/stores/:sellerId", requireWholesaleAccess, async (req, re
     .from(wholesaleSellerSettingsTable)
     .where(eq(wholesaleSellerSettingsTable.sellerId, sellerId))
     .limit(1);
-  const profileRow = shapeStoreProfileFromSettings(sellerId, seller.name ?? "", settingsRow);
+  const [verifiedDepot] = await db
+    .select({ id: wholesaleWarehousesTable.id })
+    .from(wholesaleWarehousesTable)
+    .where(and(
+      eq(wholesaleWarehousesTable.sellerId, sellerId),
+      eq(wholesaleWarehousesTable.isActive, true),
+      eq(wholesaleWarehousesTable.verificationStatus, "verified"),
+    ))
+    .limit(1);
+  const profileRow = shapeStoreProfileFromSettings(sellerId, seller.name ?? "", settingsRow, {
+    verificationStatus: verifiedDepot ? "verified" : "unverified",
+  });
 
   const staffBrowse = canWholesaleStaffBrowseCountry(req.user);
   const isStoreOwner = Number(req.userId) === Number(sellerId);
@@ -3564,11 +3637,21 @@ router.get("/wholesale/seller/analytics", requireWholesaleAuthAccess, async (req
     .from(wholesaleInquiriesTable)
     .where(eq(wholesaleInquiriesTable.sellerId, userId));
   const verified = Number(whCounts?.verified ?? 0);
+  const featuredIds = await wholesaleFeaturedProductIds();
+  const sellerFeatured = featuredIds.size
+    ? await db
+        .select({ id: wholesaleProductsTable.id })
+        .from(wholesaleProductsTable)
+        .where(and(
+          eq(wholesaleProductsTable.sellerId, userId),
+          inArray(wholesaleProductsTable.id, [...featuredIds]),
+        ))
+    : [];
   res.json({
     products: {
       active: Number(listingCounts?.active ?? 0),
       draft: Number(listingCounts?.draft ?? 0),
-      featured: (await wholesaleFeaturedProductIds()).size,
+      featured: sellerFeatured.length,
       totalStock: Number(listingCounts?.totalStock ?? 0),
     },
     inquiries: {
@@ -3638,6 +3721,7 @@ router.get("/wholesale/seller/earnings", requireWholesaleAuthAccess, async (req,
     orderCount: v.count,
   }));
 
+  const settlement = await getWholesaleSellerSettlementStatus(userId);
   res.json({
     estimatedTotal: totals[0]?.total ?? 0,
     currency: totals[0]?.currency ?? "USD",
@@ -3654,8 +3738,9 @@ router.get("/wholesale/seller/earnings", requireWholesaleAuthAccess, async (req,
       paidAt: o.paidAt ? o.paidAt.toISOString() : null,
       createdAt: o.createdAt.toISOString(),
     })),
-    payoutsClaimed: true,
-    note: "Revenue from paid wholesale orders only. Active Connect sellers receive destination charges (transfer_data + application_fee_amount) on new PaymentIntents.",
+    payoutsClaimed: settlement.payoutsClaimed,
+    connectReady: settlement.connectReady,
+    note: settlement.note,
   });
 });
 
@@ -3698,10 +3783,24 @@ router.get("/wholesale/admin/countries", requireWholesaleAuthAccess, async (req,
     .where(eq(wholesaleWarehousesTable.isActive, true))
     .groupBy(wholesaleWarehousesTable.country)
     .orderBy(desc(sql`count(*)`));
+  const productRows = await db
+    .select({
+      country: wholesaleProductsTable.country,
+      products: sql<number>`count(*)::int`,
+    })
+    .from(wholesaleProductsTable)
+    .where(and(
+      eq(wholesaleProductsTable.status, "active"),
+      eq((wholesaleProductsTable as any).reviewStatus, "approved"),
+    ))
+    .groupBy(wholesaleProductsTable.country);
+  const productsByCountry = new Map(
+    productRows.map((r) => [String(r.country || "").toLowerCase(), Number(r.products ?? 0)]),
+  );
   res.json({
     countries: rows.map((r) => ({
       country: r.country,
-      products: 0,
+      products: productsByCountry.get(String(r.country || "").toLowerCase()) ?? 0,
       warehouses: Number(r.warehouses ?? 0),
       verified: Number(r.verified ?? 0),
     })),
@@ -3901,10 +4000,15 @@ async function setWholesaleProductFeatured(productId: number, sellerId: number, 
 }
 
 async function wholesaleManagedSellerIds(userId: number): Promise<number[]> {
+  // Only accepted team invites grant inventory/catalog write (isRead = accepted).
   const invites = await db
     .select({ actorId: notificationsTable.actorId })
     .from(notificationsTable)
-    .where(and(eq(notificationsTable.userId, userId), eq(notificationsTable.type, WHOLESALE_TEAM_INVITE)));
+    .where(and(
+      eq(notificationsTable.userId, userId),
+      eq(notificationsTable.type, WHOLESALE_TEAM_INVITE),
+      eq(notificationsTable.isRead, true),
+    ));
   // Store managers (users.managed_seller_id) must manage that seller’s catalog too.
   const [me] = await db
     .select({ managedSellerId: usersTable.managedSellerId })
@@ -4175,6 +4279,7 @@ router.get("/wholesale/seller/team", requireWholesaleAuthAccess, async (req, res
       id: notificationsTable.id,
       message: notificationsTable.message,
       memberUserId: notificationsTable.userId,
+      isRead: notificationsTable.isRead,
       createdAt: notificationsTable.createdAt,
       email: usersTable.email,
     })
@@ -4189,7 +4294,7 @@ router.get("/wholesale/seller/team", requireWholesaleAuthAccess, async (req, res
         id: row.id,
         email: storedEmail || row.email,
         role: role || "staff",
-        status: "active",
+        status: row.isRead ? "active" : "pending",
         memberUserId: row.memberUserId,
         createdAt: row.createdAt.toISOString(),
       };
@@ -4203,6 +4308,23 @@ router.post("/wholesale/seller/team", requireWholesaleAuthAccess, async (req, re
   if (!email.includes("@")) {
     res.status(400).json({ error: "Enter a valid email" });
     return;
+  }
+  // Only verified depot sellers (or staff) may invite team members.
+  const isStaff = canAccessWholesaleStaff(req.user);
+  if (!isStaff) {
+    const [verified] = await db
+      .select({ id: wholesaleWarehousesTable.id })
+      .from(wholesaleWarehousesTable)
+      .where(and(
+        eq(wholesaleWarehousesTable.sellerId, req.userId!),
+        eq(wholesaleWarehousesTable.isActive, true),
+        eq(wholesaleWarehousesTable.verificationStatus, "verified"),
+      ))
+      .limit(1);
+    if (!verified) {
+      res.status(403).json({ error: "Verify a depot before inviting team members" });
+      return;
+    }
   }
   const [member] = await db
     .select({ id: usersTable.id, email: usersTable.email })
@@ -4232,9 +4354,38 @@ router.post("/wholesale/seller/team", requireWholesaleAuthAccess, async (req, re
       actorId: req.userId!,
       type: WHOLESALE_TEAM_INVITE,
       message: `${member.email}|${role}`,
+      isRead: false,
     });
   }
-  res.status(201).json({ ok: true });
+  res.status(201).json({ ok: true, status: "pending" });
+});
+
+/** Invitee accepts a pending wholesale team invite — grants managed catalog access. */
+router.post("/wholesale/seller/team/accept", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const inviteId = Number(req.body?.inviteId);
+  const conds = [
+    eq(notificationsTable.userId, req.userId!),
+    eq(notificationsTable.type, WHOLESALE_TEAM_INVITE),
+    eq(notificationsTable.isRead, false),
+  ];
+  if (Number.isFinite(inviteId) && inviteId > 0) {
+    conds.push(eq(notificationsTable.id, inviteId));
+  }
+  const [invite] = await db
+    .select({ id: notificationsTable.id, actorId: notificationsTable.actorId })
+    .from(notificationsTable)
+    .where(and(...conds))
+    .orderBy(desc(notificationsTable.createdAt))
+    .limit(1);
+  if (!invite) {
+    res.status(404).json({ error: "No pending team invite" });
+    return;
+  }
+  await db
+    .update(notificationsTable)
+    .set({ isRead: true })
+    .where(eq(notificationsTable.id, invite.id));
+  res.json({ ok: true, sellerId: invite.actorId, status: "active" });
 });
 
 router.delete("/wholesale/seller/team/:id", requireWholesaleAuthAccess, async (req, res): Promise<void> => {

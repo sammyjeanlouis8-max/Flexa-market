@@ -101,6 +101,8 @@ describe("wholesale warehouse hybrid verification engine", () => {
     expect(pub?.address).toBe("Secret Street 1");
     expect(pub?.latitude).toBeNull();
     expect(pub?.documents).toEqual([]);
+    expect(pub?.email).toBeNull();
+    expect(pub?.phone).toBeNull();
 
     const priv = serializePublicWarehouse({ ...base, addressVisibility: "private" });
     expect(priv?.address).toBeNull();

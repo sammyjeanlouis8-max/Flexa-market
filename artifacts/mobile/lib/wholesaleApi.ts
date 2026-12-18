@@ -918,6 +918,7 @@ export type WholesaleSellerSettings = {
   showStock: boolean;
   logoUrl?: string | null;
   coverUrl?: string | null;
+  hours?: Record<string, string>;
 };
 
 /** Real SoT: GET/PUT /wholesale/seller/settings (not /seller/profile). */
@@ -932,7 +933,14 @@ export async function fetchSellerSettings(opts: AuthOpts): Promise<WholesaleSell
 }
 
 export async function putSellerSettings(
-  body: { company: string; chatAuto: boolean; showStock: boolean; logoUrl?: string | null; coverUrl?: string | null },
+  body: {
+    company: string;
+    chatAuto: boolean;
+    showStock: boolean;
+    logoUrl?: string | null;
+    coverUrl?: string | null;
+    hours?: Record<string, string>;
+  },
   opts: AuthOpts,
 ): Promise<WholesaleSellerSettings> {
   const res = await fetch(`${getApiBase()}/wholesale/seller/settings`, {
@@ -960,7 +968,7 @@ export async function fetchSellerProfile(opts: AuthOpts): Promise<WholesaleSelle
     plan: "free",
     onboardingComplete: !!settings.company,
     verificationStatus: "unverified",
-    hours: {},
+    hours: settings.hours || {},
     settings: {
       notifyQuotes: true,
       notifyChat: true,
@@ -989,6 +997,10 @@ export async function patchSellerProfile(
       : typeof (body.settings as any)?.showStock === "boolean"
         ? (body.settings as any).showStock
         : current.showStock;
+  const hours =
+    body.hours && typeof body.hours === "object" && !Array.isArray(body.hours)
+      ? (body.hours as Record<string, string>)
+      : current.hours || {};
   await putSellerSettings(
     {
       company: String(company || "").trim().slice(0, 160),
@@ -996,6 +1008,7 @@ export async function patchSellerProfile(
       showStock: !!showStock,
       logoUrl: current.logoUrl ?? null,
       coverUrl: current.coverUrl ?? null,
+      hours,
     },
     opts,
   );

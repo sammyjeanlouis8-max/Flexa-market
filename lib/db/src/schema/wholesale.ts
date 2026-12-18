@@ -10,6 +10,8 @@ export const wholesaleSellerSettingsTable = pgTable("wholesale_seller_settings",
   showStock: boolean("show_stock").notNull(),
   logoUrl: text("logo_url"),
   coverUrl: text("cover_url"),
+  /** Depot pickup windows: { mon: "09:00-17:00", … } or "closed". */
+  hours: jsonb("hours").$type<Record<string, string>>().notNull().default({}),
 });
 
 /**

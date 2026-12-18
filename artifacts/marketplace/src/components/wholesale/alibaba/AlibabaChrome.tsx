@@ -164,11 +164,11 @@ export function AlibabaSearchBar({
 
   const onVisualPick = (file: File | null) => {
     if (!file) return;
-    // Image search: open wholesale search with visual mode; server matching can refine later.
+    // Filename text search only — not computer vision. Keep CTA honest until CV ships.
     const name = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
     const q = name || "product";
     onChange(q);
-    setLocation(`/wholesale/search?q=${encodeURIComponent(q)}&visual=1`);
+    setLocation(`/wholesale/search?q=${encodeURIComponent(q)}`);
   };
 
   const onVoiceSearch = () => {
@@ -220,7 +220,12 @@ export function AlibabaSearchBar({
     >
       <label
         className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#666]"
-        aria-label={t("wholesale.visualSearch", { defaultValue: "Visual search" })}
+        aria-label={t("wholesale.filenameSearch", {
+          defaultValue: "Search using photo file name",
+        })}
+        title={t("wholesale.filenameSearchHint", {
+          defaultValue: "Uses the photo file name as search text (not image recognition).",
+        })}
         data-testid="alibaba-visual-search"
       >
         <Camera className="h-4 w-4" />

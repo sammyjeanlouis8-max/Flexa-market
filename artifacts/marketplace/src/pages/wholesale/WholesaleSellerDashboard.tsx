@@ -21,19 +21,18 @@ import {
   type WholesaleSellerStats,
 } from "@/lib/wholesaleApi";
 
-const LINKS = [
-  { href: "/wholesale/seller", label: "My listings" },
-  { href: "/wholesale/seller/warehouse", label: "My Warehouses" },
-  { href: "/wholesale/seller/inventory", label: "Inventory" },
-  { href: "/wholesale/seller/inquiries", label: "Buyer chats" },
-  { href: "/wholesale/seller/customers", label: "Customers" },
-  { href: "/wholesale/seller/earnings", label: "Earnings" },
-  { href: "/wholesale/seller/plans", label: "Plans" },
-  { href: "/wholesale/seller/settings", label: "Settings" },
-];
-
 export default function WholesaleSellerDashboard() {
   const { t } = useTranslation();
+  const links = [
+    { href: "/wholesale/seller", label: t("wholesale.myListings", { defaultValue: "My listings" }) },
+    { href: "/wholesale/seller/warehouse", label: t("wholesale.myWarehouses", { defaultValue: "My Warehouses" }) },
+    { href: "/wholesale/seller/inventory", label: t("wholesale.inventory", { defaultValue: "Inventory" }) },
+    { href: "/wholesale/seller/inquiries", label: t("wholesale.buyerChats", { defaultValue: "Buyer chats" }) },
+    { href: "/wholesale/seller/customers", label: t("wholesale.customers", { defaultValue: "Customers" }) },
+    { href: "/wholesale/seller/earnings", label: t("wholesale.earnings", { defaultValue: "Earnings" }) },
+    { href: "/wholesale/seller/plans", label: t("wholesale.plans", { defaultValue: "Plans" }) },
+    { href: "/wholesale/seller/settings", label: t("wholesale.settings", { defaultValue: "Settings" }) },
+  ];
   const [stats, setStats] = useState<WholesaleSellerStats | null>(null);
   const [recent, setRecent] = useState<WholesaleInquiry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -80,7 +79,7 @@ export default function WholesaleSellerDashboard() {
               data-testid="wholesale-header-add-product"
             >
               <PackagePlus className="h-4 w-4" />
-              Add Product
+              {t("wholesale.addProduct", { defaultValue: "Add Product" })}
             </Link>
             <Link
               href="/wholesale/seller/warehouse?new=1"
@@ -88,7 +87,7 @@ export default function WholesaleSellerDashboard() {
               data-testid="wholesale-header-add-warehouse"
             >
               <Plus className="h-4 w-4" />
-              Add Warehouse
+              {t("wholesale.addWarehouse", { defaultValue: "Add Warehouse" })}
             </Link>
           </div>
         }
@@ -106,25 +105,28 @@ export default function WholesaleSellerDashboard() {
           </div>
         ) : stats ? (
           <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="wholesale-seller-stats">
-            <WholesaleStat label="Active" value={stats.listings.active} />
-            <WholesaleStat label="Drafts" value={stats.listings.draft} />
-            <WholesaleStat label="Verified depots" value={stats.warehouses.verified} />
-            <WholesaleStat label="Open chats" value={stats.openInquiries} />
+            <WholesaleStat label={t("wholesale.active", { defaultValue: "Active" })} value={stats.listings.active} />
+            <WholesaleStat label={t("wholesale.drafts", { defaultValue: "Drafts" })} value={stats.listings.draft} />
+            <WholesaleStat label={t("wholesale.verifiedDepots", { defaultValue: "Verified depots" })} value={stats.warehouses.verified} />
+            <WholesaleStat label={t("wholesale.openChats", { defaultValue: "Open chats" })} value={stats.openInquiries} />
           </div>
         ) : null}
 
         {stats?.sellableCountries?.length ? (
           <p className="mb-3 text-xs text-muted-foreground">
-            Sellable countries: {stats.sellableCountries.join(", ")}
+            {t("wholesale.sellableCountries", { defaultValue: "Sellable countries" })}:{" "}
+            {stats.sellableCountries.join(", ")}
           </p>
         ) : !loading ? (
           <p className="mb-3 text-xs font-semibold text-amber-700">
-            No verified warehouses yet — register a depot before publishing.
+            {t("wholesale.noVerifiedWarehousesYet", {
+              defaultValue: "No verified warehouses yet — register a depot before publishing.",
+            })}
           </p>
         ) : null}
 
         <div className="mb-4 flex flex-wrap gap-2">
-          {LINKS.map((l) => (
+          {links.map((l) => (
             <Link
               key={l.href}
               href={l.href}
@@ -135,7 +137,9 @@ export default function WholesaleSellerDashboard() {
           ))}
         </div>
 
-        <h2 className="mb-2 text-sm font-bold">Recent chat activity</h2>
+        <h2 className="mb-2 text-sm font-bold">
+          {t("wholesale.recentChatActivity", { defaultValue: "Recent chat activity" })}
+        </h2>
         {loading ? (
           <div className="space-y-2">
             {Array.from({ length: 2 }).map((_, i) => (

@@ -509,34 +509,19 @@ router.get("/services/digital/profile/me", requireAuth, async (req, res): Promis
 
 router.put("/services/digital/profile", requireAuth, async (req, res): Promise<void> => {
   const userId = req.userId!;
-  const displayName = clampText(req.body?.displayName ?? req.user?.name, 120);
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const has = (key: string) => Object.prototype.hasOwnProperty.call(body, key);
+  const displayName = clampText(body.displayName ?? req.user?.name, 120);
   if (displayName.length < 2) {
     res.status(400).json({ error: "displayName required" });
     return;
   }
-  const headline = clampText(req.body?.headline, 200) || null;
-  const bio = clampText(req.body?.bio, 4000);
-  const skills = clampStringArray(req.body?.skills, 24, 80);
-  const languages = clampStringArray(req.body?.languages, 12, 16);
-  const country = clampText(req.body?.country ?? req.user?.country, 80) || null;
-  const professionalCategory = clampText(req.body?.professionalCategory, 120) || null;
-  const locationPublic = clampText(req.body?.locationPublic, 160) || null;
-  const availability = clampText(req.body?.availability, 160) || null;
-  const experienceText = clampText(req.body?.experienceText, 400) || null;
-  const portfolioUrls = clampStringArray(req.body?.portfolioUrls, 12, 500);
-  const avatarProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "avatarUrl");
-  const coverProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "coverPhotoUrl");
-  const coverPositionRaw = Number(req.body?.coverPosition);
-  const coverPosition = Number.isFinite(coverPositionRaw)
-    ? Math.min(1, Math.max(0, coverPositionRaw))
-    : null;
-  const isPublic = req.body?.isPublic !== false;
-  const usernameProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "username");
+  const usernameProvided = has("username");
 
   try {
     if (usernameProvided) {
-      const next = normalizeUsername(String(req.body?.username ?? ""));
-      if (!next || !isValidUsernameCandidate(String(req.body?.username ?? ""))) {
+      const next = normalizeUsername(String(body.username ?? ""));
+      if (!next || !isValidUsernameCandidate(String(body.username ?? ""))) {
         res.status(400).json({ error: "Username must be 3–30 characters: a-z, 0-9, underscore" });
         return;
       }
@@ -555,21 +540,64 @@ router.put("/services/digital/profile", requireAuth, async (req, res): Promise<v
     }
 
     const existing = rowOne(await db.execute(sql`
-      SELECT avatar_url, cover_photo_url, cover_position
+      SELECT *
       FROM digital_freelancer_profiles WHERE user_id = ${userId} LIMIT 1
     `));
-    const avatarUrl = avatarProvided
-      ? clampText(req.body?.avatarUrl, 500) || null
-      : (existing?.avatar_url as string | null) ?? null;
-    const coverPhotoUrl = coverProvided
-      ? clampText(req.body?.coverPhotoUrl, 500) || null
-      : (existing?.cover_photo_url as string | null) ?? null;
+    // Preserve unspecified fields so cover/avatar-only updates do not wipe bio/skills.
+    const headline = has("headline")
+      ? clampText(body.headline, 200) || null
+      : ((existing?.headline as string | null) ?? null);
+    const bio = has("bio")
+      ? clampText(body.bio, 4000)
+      : String(existing?.bio ?? "");
+    const skills = has("skills")
+      ? clampStringArray(body.skills, 24, 80)
+      : Array.isArray(existing?.skills)
+        ? (existing.skills as string[])
+        : [];
+    const languages = has("languages")
+      ? clampStringArray(body.languages, 12, 16)
+      : Array.isArray(existing?.languages)
+        ? (existing.languages as string[])
+        : [];
+    const country = has("country")
+      ? clampText(body.country, 80) || null
+      : ((existing?.country as string | null) ??
+        (clampText(req.user?.country, 80) || null));
+    const professionalCategory = has("professionalCategory")
+      ? clampText(body.professionalCategory, 120) || null
+      : ((existing?.professional_category as string | null) ?? null);
+    const locationPublic = has("locationPublic")
+      ? clampText(body.locationPublic, 160) || null
+      : ((existing?.location_public as string | null) ?? null);
+    const availability = has("availability")
+      ? clampText(body.availability, 160) || null
+      : ((existing?.availability as string | null) ?? null);
+    const experienceText = has("experienceText")
+      ? clampText(body.experienceText, 400) || null
+      : ((existing?.experience_text as string | null) ?? null);
+    const portfolioUrls = has("portfolioUrls")
+      ? clampStringArray(body.portfolioUrls, 12, 2000)
+      : Array.isArray(existing?.portfolio_urls)
+        ? (existing.portfolio_urls as string[])
+        : [];
+    const avatarUrl = has("avatarUrl")
+      ? clampText(body.avatarUrl, 2000) || null
+      : ((existing?.avatar_url as string | null) ?? null);
+    const coverPhotoUrl = has("coverPhotoUrl")
+      ? clampText(body.coverPhotoUrl, 2000) || null
+      : ((existing?.cover_photo_url as string | null) ?? null);
+    const coverPositionRaw = Number(body.coverPosition);
+    const coverPosition = Number.isFinite(coverPositionRaw)
+      ? Math.min(1, Math.max(0, coverPositionRaw))
+      : null;
     const nextCoverPos =
       coverPosition != null
         ? coverPosition
         : existing?.cover_position != null
           ? Number(existing.cover_position)
           : 0.5;
+    const isPublic = has("isPublic") ? body.isPublic !== false : existing?.is_public !== false;
     const skillsArr = pgTextArray(skills);
     const languagesArr = pgTextArray(languages);
     const portfolioArr = pgTextArray(portfolioUrls);

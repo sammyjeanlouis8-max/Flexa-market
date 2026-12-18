@@ -125,4 +125,35 @@ describe("wholesale audit 2026 corrections", () => {
     expect(help).toContain("helpStepPay");
     expect(help).not.toMatch(/chat, no buy button/);
   });
+
+  it("web seller media/hours/boost/availability load live APIs", () => {
+    const media = readFileSync(
+      join(__dirname, "../../../marketplace/src/pages/wholesale/WholesaleSellerMedia.tsx"),
+      "utf8",
+    );
+    const hoursPage = readFileSync(
+      join(__dirname, "../../../marketplace/src/pages/wholesale/WholesaleSellerHours.tsx"),
+      "utf8",
+    );
+    const boost = readFileSync(
+      join(__dirname, "../../../marketplace/src/pages/wholesale/WholesaleSellerBoost.tsx"),
+      "utf8",
+    );
+    const availability = readFileSync(
+      join(__dirname, "../../../marketplace/src/pages/wholesale/WholesaleSellerAvailability.tsx"),
+      "utf8",
+    );
+    const dash = readFileSync(
+      join(__dirname, "../../../marketplace/src/pages/wholesale/WholesaleSellerDashboard.tsx"),
+      "utf8",
+    );
+    expect(media).toContain("fetchWholesaleSellerMedia");
+    expect(hoursPage).toContain("wholesaleSellerSettings");
+    expect(boost).toContain("updateWholesaleProduct");
+    expect(availability).toContain("fetchWholesaleInventory");
+    expect(dash).toContain('t("wholesale.addProduct"');
+    expect(dash).not.toMatch(/label: "My listings"/);
+    expect(routes).toContain("normalizeWholesaleHours");
+    expect(routes).toContain("hours: nextHours");
+  });
 });

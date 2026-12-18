@@ -71,6 +71,7 @@ export type WholesaleProduct = {
   sellerId: number;
   sellerName: string | null;
   sellerAvatar: string | null;
+  featured?: boolean;
   tiers: WholesaleTier[];
   createdAt: string;
   updatedAt: string;
@@ -354,6 +355,7 @@ export type SellerSettings = {
   showStock: boolean;
   logoUrl: string | null;
   coverUrl: string | null;
+  hours?: Record<string, string>;
 };
 
 export async function wholesaleSellerSettings(values?: SellerSettings): Promise<SellerSettings> {
@@ -364,6 +366,19 @@ export async function wholesaleSellerSettings(values?: SellerSettings): Promise<
   });
   if (!res.ok) throw new Error("Seller settings request failed");
   return (await res.json()).settings;
+}
+
+export async function fetchWholesaleSellerMedia(): Promise<{
+  photos: Array<{ productId: number; title: string; url: string; status: string }>;
+  videos: Array<{ productId: number; title: string; url: string; status: string }>;
+}> {
+  const res = await fetch("/api/wholesale/seller/media", { headers: authHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load media");
+  return {
+    photos: data.photos ?? [],
+    videos: data.videos ?? [],
+  };
 }
 
 export type WholesaleInquiry = {

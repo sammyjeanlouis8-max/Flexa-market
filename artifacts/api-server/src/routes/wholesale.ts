@@ -223,26 +223,58 @@ function sanitizeOptionalHttpsUrl(raw: unknown): string | null {
   return u.slice(0, 2048);
 }
 
+const WHOLESALE_HOUR_DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+
+function normalizeWholesaleHours(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: Record<string, string> = {};
+  for (const day of WHOLESALE_HOUR_DAYS) {
+    const value = String((raw as Record<string, unknown>)[day] ?? "").trim().slice(0, 40);
+    if (value) out[day] = value;
+  }
+  return out;
+}
+
 router.get("/wholesale/seller/settings", requireWholesaleAuthAccess, async (req, res) => {
   const [settings] = await db.select().from(wholesaleSellerSettingsTable)
     .where(eq(wholesaleSellerSettingsTable.sellerId, req.userId!));
   res.json({
-    settings: settings ?? {
-      company: "",
-      chatAuto: true,
-      showStock: true,
-      logoUrl: null,
-      coverUrl: null,
-    },
+    settings: settings
+      ? {
+          company: settings.company,
+          chatAuto: settings.chatAuto,
+          showStock: settings.showStock,
+          logoUrl: settings.logoUrl ?? null,
+          coverUrl: settings.coverUrl ?? null,
+          hours: normalizeWholesaleHours((settings as any).hours),
+        }
+      : {
+          company: "",
+          chatAuto: true,
+          showStock: true,
+          logoUrl: null,
+          coverUrl: null,
+          hours: {},
+        },
   });
 });
 
 router.put("/wholesale/seller/settings", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
-  const { company, chatAuto, showStock, logoUrl, coverUrl } = req.body ?? {};
+  const { company, chatAuto, showStock, logoUrl, coverUrl, hours } = req.body ?? {};
   if (typeof company !== "string" || company.trim().length > 160 ||
       typeof chatAuto !== "boolean" || typeof showStock !== "boolean") {
     res.status(400).json({ error: "Invalid seller settings" });
     return;
+  }
+  // Preserve existing hours when the client omits the field (older clients / settings-only saves).
+  let nextHours = normalizeWholesaleHours(hours);
+  if (hours === undefined) {
+    const [existing] = await db
+      .select({ hours: wholesaleSellerSettingsTable.hours })
+      .from(wholesaleSellerSettingsTable)
+      .where(eq(wholesaleSellerSettingsTable.sellerId, req.userId!))
+      .limit(1);
+    nextHours = normalizeWholesaleHours(existing?.hours);
   }
   const values = {
     company: company.trim(),
@@ -250,6 +282,7 @@ router.put("/wholesale/seller/settings", requireWholesaleAuthAccess, async (req,
     showStock,
     logoUrl: sanitizeOptionalHttpsUrl(logoUrl),
     coverUrl: sanitizeOptionalHttpsUrl(coverUrl),
+    hours: nextHours,
   };
   await db.insert(wholesaleSellerSettingsTable).values({ sellerId: req.userId!, ...values })
     .onConflictDoUpdate({ target: wholesaleSellerSettingsTable.sellerId, set: values });
@@ -3323,7 +3356,7 @@ function shapeStoreProfileFromSettings(
     plan: "free",
     onboardingComplete: !!(settings.company && settings.company.trim()),
     verificationStatus: opts?.verificationStatus ?? "unverified",
-    hours: {} as Record<string, unknown>,
+    hours: normalizeWholesaleHours((settings as any).hours),
     settings: {
       chatAuto: settings.chatAuto !== false,
       showStock: settings.showStock !== false,

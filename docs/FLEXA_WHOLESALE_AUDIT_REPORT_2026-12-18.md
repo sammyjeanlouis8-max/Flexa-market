@@ -32,8 +32,8 @@ Completed a fresh production audit of Flexa Wholesale across API, schema, web, a
 | W11 | P1 | Camera CTA implied visual/CV search; used filename only with `visual=1` | **Fixed** |
 | W12 | P1 | Help still said “chat, no buy button” while quote→Stripe checkout is live | **Fixed** |
 | W13 | P2 | Product detail `showStock` bypass only for Super Admin; list used staff browse | **Fixed** |
-| W14 | P2 | Web seller media / hours / boost / availability still shells | Open (honest empty; not claiming live data) |
-| W15 | P2 | Seller dashboards partly hardcoded English | Open |
+| W14 | P2 | Web seller media / hours / boost / availability still shells | **Fixed** — live APIs + hours persistence |
+| W15 | P2 | Seller dashboards partly hardcoded English | **Fixed** — `t()` keys on hub chrome |
 | W16 | P2 | Compare + seller documents endpoints are intentional stubs | Open (documented) |
 
 ## Corrections implemented
@@ -74,12 +74,15 @@ Completed a fresh production audit of Flexa Wholesale across API, schema, web, a
 - Quote → payment → order transactional paths (code-level; live blocked)
 - No Hotel Karibe / SuperMax / fabricated earnings in source
 
+## Follow-up pass (same PR)
+- Persist depot hours on `wholesale_seller_settings.hours` (migration + GET/PUT).
+- Web Media / Hours / Boost / Availability pages load live data (parity with native).
+- Seller dashboard chrome localized via existing wholesale locale keys.
+
 ## Remaining blockers / follow-ups
-1. Wire web seller media / hours / boost / availability or remove nav links.
-2. Localize seller hubs (HT/FR).
-3. Live Postgres + Stripe Connect settlement verification on staging.
-4. Optional: escape `ILIKE` wildcards in search `q`.
-5. Optional: owner warehouse detail with `{ confidential: true }`.
+1. Live Postgres + Stripe Connect settlement verification on staging.
+2. Optional: escape `ILIKE` wildcards in search `q`.
+3. Optional: owner warehouse detail with `{ confidential: true }`.
 
 ## Changed files (primary)
 - `artifacts/api-server/src/routes/wholesale.ts`

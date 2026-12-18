@@ -33,7 +33,7 @@ export default function LoginPhone() {
   const [otp, setOtp] = useState("");
   const [devCode, setDevCode] = useState<string | null>(null);
   const [eulaAccepted, setEulaAccepted] = useState(false);
-  const [channel, setChannel] = useState<OtpChannel>("sms");
+  const [channel, setChannel] = useState<OtpChannel>("email");
   const [maskedEmail, setMaskedEmail] = useState<string | null>(null);
   const countryDef = getPhoneCountry(phoneIso)!;
   const countryName = ISO_TO_COUNTRY[phoneIso] ?? countryDef.name;
@@ -44,39 +44,23 @@ export default function LoginPhone() {
     { label: t("auth.verify", "Verify"), icon: ShieldCheck },
   ];
 
-  const requestOtp = (nextChannel: OtpChannel) => {
+  const requestOtp = (_nextChannel: OtpChannel = "email") => {
     if (!phone.trim()) return;
+    // OTP is email-only (SMS delivery is disabled server-side).
     sendOtp.mutate(
-      { data: { phone: fullPhone, country: countryName, channel: nextChannel } as any },
+      { data: { phone: fullPhone, country: countryName, channel: "email" } as any },
       {
         onSuccess: (res: any) => {
-          setChannel((res?.channel as OtpChannel) || nextChannel);
+          setChannel("email");
           setMaskedEmail(res?.maskedEmail ?? null);
           setDevCode(res?.devCode ?? null);
           toast({
             title: t("auth.codeSent", "Code sent"),
-            description:
-              (res?.channel || nextChannel) === "email"
-                ? t("auth.checkEmail", "Check your email for the code.")
-                : t("auth.checkPhone", "Check your phone for the code."),
+            description: t("auth.checkEmail", "Check your email for the code."),
           });
           setStep(2);
         },
         onError: (e: any) => {
-          const code = e?.data?.code ?? "";
-          const emailFallback = e?.data?.emailFallbackAvailable === true || code === "SMS_UNAVAILABLE";
-          if (nextChannel === "sms" && emailFallback) {
-            toast({
-              title: t("auth.smsUnavailable", "SMS unavailable"),
-              description: t(
-                "auth.tryEmailFallback",
-                "We couldn't deliver SMS. Try confirmation by email.",
-              ),
-            });
-            setStep(2);
-            setChannel("sms");
-            return;
-          }
           toast({
             title: t("auth.couldNotSend", "Could not send code"),
             description: e?.data?.error ?? t("auth.connectionError"),
@@ -87,8 +71,7 @@ export default function LoginPhone() {
     );
   };
 
-  const handleSendOtp = () => requestOtp("sms");
-  const handleSendEmailOtp = () => requestOtp("email");
+  const handleSendOtp = () => requestOtp("email");
 
   const handleVerifyAndLogin = () => {
     if (otp.length < 4) return;
@@ -215,7 +198,10 @@ export default function LoginPhone() {
           <div>
             <h3 className="text-lg font-bold text-[var(--auth-fg)]">{t("auth.phone")}</h3>
             <p className="mt-1 text-sm text-[var(--auth-muted)]">
-              {t("auth.weWillSendCode", "We'll send you a code via SMS.")}
+              {t(
+                "auth.weWillSendCodeEmail",
+                "We'll send a verification code to the email linked to this phone.",
+              )}
             </p>
           </div>
 
@@ -276,7 +262,7 @@ export default function LoginPhone() {
               setOtp("");
               setDevCode(null);
               setMaskedEmail(null);
-              setChannel("sms");
+              setChannel("email");
             }}
             className="text-xs font-semibold text-[var(--auth-muted)] hover:text-[var(--auth-accent)]"
           >
@@ -288,13 +274,9 @@ export default function LoginPhone() {
               {t("auth.enterOtp", "Enter the code")}
             </h3>
             <p className="mt-1 text-sm text-[var(--auth-muted)]">
-              {channel === "email"
-                ? t("auth.otpSentToEmail", "Code sent to email")
-                : t("auth.otpSentTo", "Code sent to")}{" "}
+              {t("auth.otpSentToEmail", "Code sent to email")}{" "}
               <strong className="text-[var(--auth-fg)]">
-                {channel === "email"
-                  ? maskedEmail || t("auth.yourEmail", "your email")
-                  : `${countryDef.dialCode} ${phone}`}
+                {maskedEmail || t("auth.yourEmail", "your email")}
               </strong>
             </p>
           </div>
@@ -356,25 +338,14 @@ export default function LoginPhone() {
           <div className="space-y-2 text-center">
             <button
               type="button"
-              onClick={() => requestOtp(channel)}
+              onClick={() => requestOtp("email")}
               disabled={sendOtp.isPending}
-              className="w-full text-xs font-medium text-[var(--auth-muted)] hover:text-[var(--auth-accent)]"
+              className="inline-flex w-full items-center justify-center gap-1.5 text-xs font-medium text-[var(--auth-muted)] hover:text-[var(--auth-accent)]"
+              data-testid="button-otp-via-email"
             >
-              {t("auth.resend", "Didn't get it? Resend")}
+              <Mail className="h-3.5 w-3.5" />
+              {t("auth.resendEmail", "Didn't get it? Resend to email")}
             </button>
-
-            {channel !== "email" && (
-              <button
-                type="button"
-                onClick={handleSendEmailOtp}
-                disabled={sendOtp.isPending}
-                data-testid="button-otp-via-email"
-                className="inline-flex w-full items-center justify-center gap-1.5 text-sm font-semibold text-[var(--auth-accent)] hover:underline disabled:opacity-50"
-              >
-                <Mail className="h-4 w-4" />
-                {t("auth.confirmViaEmail", "Didn't get SMS? Confirm by email")}
-              </button>
-            )}
           </div>
         </div>
       )}

@@ -69,7 +69,7 @@ const FOREST = "#146C43";
 const MINT = "#ECFDF5";
 const FEED_ACCENT = "#00583B";
 
-/** Homepage promo cell: fire impression only after ≥50% visible for ≥1s. */
+/** Homepage promo cell: fire impression after ≥50% visible ≥1s; muted loop while in view. */
 function HomePromoVideoCell({
   video,
   badgeLabel,
@@ -91,30 +91,38 @@ function HomePromoVideoCell({
   const firedRef = useRef(alreadyImpressed);
   const videoRef = useRef<Video>(null);
   const [posterFailed, setPosterFailed] = useState(false);
+  const [inView, setInView] = useState(false);
+  const [appActive, setAppActive] = useState(AppState.currentState === "active");
   const posterUri = resolvePromoVideoPoster(video);
-  // Always keep the Video Promo tile — still poster when present, else first frame.
-  const useVideoFrame = !posterUri || posterFailed;
+  const playableUrl = video.videoUrl?.trim() || "";
+  // Always keep the Video Promo tile — muted loop when URL exists; poster otherwise.
+  const shouldPlay = Boolean(playableUrl) && inView && appActive && impressionsEnabled;
 
   useEffect(() => {
-    if (!impressionsEnabled || firedRef.current) return;
+    const sub = AppState.addEventListener("change", (next) => {
+      setAppActive(next === "active");
+    });
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
     const tickMs = 250;
     const interval = setInterval(() => {
-      if (firedRef.current) {
-        clearInterval(interval);
-        return;
-      }
       cellRef.current?.measureInWindow((_x, y, width, height) => {
-        if (!width || !height || firedRef.current) return;
+        if (!width || !height) return;
         const screenH = Dimensions.get("window").height;
         const visible = Math.max(0, Math.min(y + height, screenH) - Math.max(y, 0));
         const ratio = visible / height;
-        if (ratio >= 0.5) {
+        const nowInView = ratio >= 0.5;
+        setInView(nowInView);
+
+        if (!impressionsEnabled || firedRef.current) return;
+        if (nowInView) {
           const next = (visibleMsRef.current.get(video.id) || 0) + tickMs;
           visibleMsRef.current.set(video.id, next);
           if (next >= 1000) {
             firedRef.current = true;
             visibleMsRef.current.delete(video.id);
-            clearInterval(interval);
             onImpressed(video.id);
           }
         } else {
@@ -139,23 +147,24 @@ function HomePromoVideoCell({
         onPress={onOpen}
         testID={`home-promo-video-${video.id}`}
       >
-        {useVideoFrame && video.videoUrl ? (
+        {playableUrl ? (
           <Video
             ref={videoRef}
-            source={{ uri: video.videoUrl }}
+            source={{ uri: playableUrl }}
             style={promoStyles.poster}
             resizeMode={ResizeMode.COVER}
-            shouldPlay={false}
-            onLoad={() => {
-              // Seek only after the source loads. Never play during feed startup.
-              void videoRef.current?.setPositionAsync(0).catch(() => {});
-            }}
+            shouldPlay={shouldPlay}
             isMuted
-            isLooping={false}
+            isLooping
             useNativeControls={false}
+            usePoster={Boolean(posterUri) && !posterFailed}
+            posterSource={posterUri && !posterFailed ? { uri: posterUri } : undefined}
+            posterStyle={promoStyles.poster}
             pointerEvents="none"
+            onError={() => setPosterFailed(true)}
+            testID={`home-promo-video-${video.id}-player`}
           />
-        ) : posterUri ? (
+        ) : posterUri && !posterFailed ? (
           <Image
             source={{ uri: posterUri }}
             style={promoStyles.poster}
@@ -166,9 +175,11 @@ function HomePromoVideoCell({
         ) : (
           <View style={[promoStyles.poster, { backgroundColor: "#1A1A1A" }]} />
         )}
-        <View style={promoStyles.play} pointerEvents="none">
-          <Feather name="play" size={22} color="#FFFFFF" />
-        </View>
+        {!shouldPlay ? (
+          <View style={promoStyles.play} pointerEvents="none">
+            <Feather name="play" size={22} color="#FFFFFF" />
+          </View>
+        ) : null}
         <Text style={promoStyles.badge} pointerEvents="none">
           {badgeLabel}
         </Text>

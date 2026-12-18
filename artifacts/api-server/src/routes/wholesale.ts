@@ -22,7 +22,7 @@ import {
   wholesaleReviewsTable,
   wholesaleReportsTable,
 } from "@workspace/db";
-import { getRole, requireAuth, optionalAuth, requireNotRestricted } from "../middlewares/auth";
+import { getRole, hasRole, requireAuth, optionalAuth, requireNotRestricted } from "../middlewares/auth";
 import {
   WHOLESALE_COMMENT_MAX_LEN,
   WHOLESALE_COMMENT_PAGE_SIZE,
@@ -119,6 +119,17 @@ function canAccessWholesaleStaff(
   return role === "superadmin" || role === "admin" || role === "moderator";
 }
 
+/**
+ * Staff who can switch marketplace country in the app (matches mobile
+ * `hasMinRole(..., "moderator")`). When true, catalog browse honors `?country=`
+ * so admins preview the same verified inventory a buyer in that country sees.
+ */
+function canWholesaleStaffBrowseCountry(
+  user: { isSuperAdmin?: boolean; isAdmin?: boolean; role?: string | null } | null | undefined,
+): boolean {
+  return hasRole(user as any, "moderator");
+}
+
 export {
   countriesMatch,
   isWarehouseBuyerVisible,
@@ -127,13 +138,20 @@ export {
   resolveBuyerCountry,
 } from "../lib/wholesaleCountry";
 
-/** Shared SQL predicates: buyer-visible product must sit in an owned, active, verified depot. */
-function buyerVisibleWarehouseConds(buyerCountry: string) {
+/** Shared SQL predicates: product must sit in an owned, active, verified depot. */
+function buyerVerifiedWarehouseConds() {
   return [
     eq(wholesaleWarehousesTable.verificationStatus, "verified"),
     eq(wholesaleWarehousesTable.isActive, true),
     sql`${wholesaleWarehousesTable.sellerId} = ${wholesaleProductsTable.sellerId}`,
     sql`lower(${wholesaleWarehousesTable.country}) = lower(${wholesaleProductsTable.country})`,
+  ];
+}
+
+/** Buyer-visible product for one marketplace country. */
+function buyerVisibleWarehouseConds(buyerCountry: string) {
+  return [
+    ...buyerVerifiedWarehouseConds(),
     sql`lower(${wholesaleProductsTable.country}) = lower(${buyerCountry})`,
   ];
 }
@@ -398,9 +416,10 @@ router.get("/wholesale/launch", (req, res): void => {
 
 router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Promise<void> => {
   const mine = String(req.query.mine ?? "") === "1";
-  // Public Accueil/Fabricants: never auto-elevate Super Admin into admin catalog.
+  // Public Accueil/Fabricants: never auto-elevate into pending/unverified catalog.
   // Explicit ?admin=1 is required for staff audits (keeps QA fixtures off buyer UI).
   const adminAll = !!req.user?.isSuperAdmin && String(req.query.admin ?? "") === "1";
+  const staffBrowse = canWholesaleStaffBrowseCountry(req.user);
   if ((mine || adminAll) && !req.userId) {
     res.status(401).json({ error: "Authentication required" });
     return;
@@ -409,13 +428,14 @@ router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Pr
   const { limit, offset } = parsePagination(req.query);
 
   // Seller management (`mine`) must never be rejected for missing buyer country.
+  // Staff with the marketplace country switcher honor ?country= (buyer-visible rules).
   const resolved = resolveBuyerCountry({
     queryCountry: String(req.query.country ?? ""),
     profileCountry: req.user?.country ?? null,
     mine,
-    admin: adminAll && !mine,
+    admin: !mine && (adminAll || staffBrowse),
   });
-  if (resolved.error && !mine && !adminAll) {
+  if (resolved.error && !mine && !adminAll && !resolved.allCountries) {
     res.status(400).json({ error: resolved.error });
     return;
   }
@@ -433,15 +453,17 @@ router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Pr
       conds.push(eq(wholesaleWarehousesTable.verificationStatus, status));
     }
   } else {
-    // Buyer browse: only active verified depots. Public users must never bypass
-    // verification with verified=0.
+    // Buyer / staff country-preview browse: only active verified depots.
+    // Public users must never bypass verification with verified=0.
     conds.push(eq(wholesaleWarehousesTable.isActive, true));
     conds.push(eq(wholesaleWarehousesTable.verificationStatus, "verified"));
-    if (!country) {
-      res.status(400).json({ error: "COUNTRY_REQUIRED" });
-      return;
+    if (!resolved.allCountries) {
+      if (!country) {
+        res.status(400).json({ error: "COUNTRY_REQUIRED" });
+        return;
+      }
+      conds.push(sql`lower(${wholesaleWarehousesTable.country}) = lower(${country})`);
     }
-    conds.push(sql`lower(${wholesaleWarehousesTable.country}) = lower(${country})`);
   }
 
   const whereClause = and(...conds);
@@ -771,6 +793,7 @@ router.get("/wholesale/warehouses/:id", requireWholesaleAccess, async (req, res)
 
   const isOwner = Number(req.userId) === Number(row.warehouse.sellerId);
   const isAdmin = !!req.user?.isSuperAdmin;
+  const staffBrowse = canWholesaleStaffBrowseCountry(req.user);
   if (!isOwner && !isAdmin) {
     if (!row.warehouse.isActive || row.warehouse.verificationStatus !== "verified") {
       res.status(404).json({ error: "Warehouse not found" });
@@ -779,9 +802,13 @@ router.get("/wholesale/warehouses/:id", requireWholesaleAccess, async (req, res)
     const resolvedCountry = resolveBuyerCountry({
       queryCountry: String(req.query.country ?? ""),
       profileCountry: req.user?.country ?? null,
+      admin: staffBrowse,
     });
     const buyerCountry = resolvedCountry.country;
-    if (!buyerCountry || !countriesMatch(row.warehouse.country, buyerCountry)) {
+    if (
+      !resolvedCountry.allCountries
+      && (!buyerCountry || !countriesMatch(row.warehouse.country, buyerCountry))
+    ) {
       res.status(404).json({ error: "Warehouse not found" });
       return;
     }
@@ -1115,7 +1142,7 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
   const warehouseId = req.query.warehouseId != null ? Number(req.query.warehouseId) : null;
   const statusFilter = String(req.query.status ?? "").trim();
   const mine = String(req.query.mine ?? "") === "1";
-  const isAdmin = !!req.user?.isSuperAdmin;
+  const staffBrowse = canWholesaleStaffBrowseCountry(req.user);
   if (mine && !req.userId) {
     res.status(401).json({ error: "Authentication required" });
     return;
@@ -1127,7 +1154,7 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
     queryCountry: String(req.query.country ?? ""),
     profileCountry: req.user?.country ?? null,
     mine,
-    admin: isAdmin && !mine,
+    admin: staffBrowse && !mine,
   });
   if (resolved.error) {
     res.status(400).json({ error: resolved.error });
@@ -1171,10 +1198,11 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
         res.status(400).json({ error: "Your account country is required" });
         return;
       }
-      // Buyer catalog: account country + verified/active owned warehouse only.
+      // Buyer / staff country preview: selected country + verified depot only.
       conds.push(...buyerVisibleWarehouseConds(country));
-    } else if (country) {
-      conds.push(sql`lower(${wholesaleProductsTable.country}) = lower(${country})`);
+    } else {
+      // Staff all-countries preview still respects verified-depot production rules.
+      conds.push(...buyerVerifiedWarehouseConds());
     }
   }
   if (category) {
@@ -1249,7 +1277,7 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
   }
   if (req.query.inStockOnly === "1") {
     conds.push(sql`${wholesaleProductsTable.stockQuantity} > 0`);
-    if (!mine && !isAdmin) {
+    if (!mine && !staffBrowse) {
       conds.push(
         sql`(
           ${wholesaleProductsTable.sellerId} = ${req.userId ?? null}
@@ -1280,7 +1308,8 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
   }
 
   const whereClause = and(...conds);
-  const buyerJoinRequired = !mine && !resolved.allCountries;
+  // Public / staff preview always joins verified warehouses (including all-countries).
+  const buyerJoinRequired = !mine;
 
   const countQuery = buyerJoinRequired
     ? db
@@ -1338,7 +1367,8 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
 
   // Public catalog: hide incomplete packaging + QA/test listings for everyone
   // (including Super Admin Accueil). Staff audit uses mine=1 or ?admin=1.
-  const adminCatalog = isAdmin && String(req.query.admin ?? "") === "1";
+  const adminCatalog =
+    isWholesaleSuperAdmin(req.user) && String(req.query.admin ?? "") === "1";
   const visibleRows = mine
     ? rows
     : rows.filter((r) => {
@@ -1363,7 +1393,8 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
   res.json({
     products: visibleRows.map((r) => {
       const isOwner = r.product.sellerId === userId;
-      const hideStock = !mine && !isOwner && !isAdmin && showStockBySeller.get(r.product.sellerId) === false;
+      const hideStock =
+        !mine && !isOwner && !staffBrowse && showStockBySeller.get(r.product.sellerId) === false;
       return {
         ...shapeProduct(
           r.product,
@@ -1454,9 +1485,10 @@ router.get("/wholesale/products/:id", requireWholesaleAccess, async (req, res): 
     const resolvedCountry = resolveBuyerCountry({
       queryCountry: String(req.query.country ?? ""),
       profileCountry: req.user?.country ?? null,
+      admin: canWholesaleStaffBrowseCountry(req.user),
     });
     const buyerCountry = resolvedCountry.country;
-    if (!buyerCountry) {
+    if (!resolvedCountry.allCountries && !buyerCountry) {
       res.status(400).json({
         error: resolvedCountry.error || "Your account country is required",
         countryFilter: null,
@@ -1464,15 +1496,27 @@ router.get("/wholesale/products/:id", requireWholesaleAccess, async (req, res): 
       return;
     }
     if (
-      !isWarehouseBuyerVisible({
+      !resolvedCountry.allCountries
+      && !isWarehouseBuyerVisible({
         warehouse: row.warehouse,
         product: row.product,
-        buyerCountry,
+        buyerCountry: buyerCountry!,
       })
     ) {
       res.status(404).json({
         error: "Product not available in your account country (requires an active verified warehouse)",
         countryFilter: buyerCountry,
+      });
+      return;
+    }
+    if (
+      resolvedCountry.allCountries
+      && (!row.warehouse?.isActive || row.warehouse.verificationStatus !== "verified")
+      && !isOwner
+    ) {
+      res.status(404).json({
+        error: "Product not available (requires an active verified warehouse)",
+        countryFilter: null,
       });
       return;
     }
@@ -2077,12 +2121,11 @@ router.patch("/wholesale/inventory/:id", requireWholesaleAuthAccess, async (req,
 router.get("/wholesale/favorites", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
   const userId = req.userId!;
   const { limit, offset } = parsePagination(req.query);
-  const isAdmin = !!req.user?.isSuperAdmin;
   const resolved = resolveBuyerCountry({
     queryCountry: String(req.query.country ?? ""),
     profileCountry: req.user?.country ?? null,
     mine: false,
-    admin: isAdmin,
+    admin: canWholesaleStaffBrowseCountry(req.user),
   });
   if (resolved.error || (!resolved.country && !resolved.allCountries)) {
     res.status(400).json({ error: resolved.error || "Your account country is required" });
@@ -2094,7 +2137,9 @@ router.get("/wholesale/favorites", requireWholesaleAuthAccess, async (req, res):
     eq(wholesaleFavoritesTable.userId, userId),
     eq(wholesaleProductsTable.status, "active"),
     eq((wholesaleProductsTable as any).reviewStatus, "approved"),
-    ...(!resolved.allCountries && country ? buyerVisibleWarehouseConds(country) : []),
+    ...(!resolved.allCountries && country
+      ? buyerVisibleWarehouseConds(country)
+      : buyerVerifiedWarehouseConds()),
   ];
   const whereClause = and(...favConds);
 
@@ -2136,8 +2181,8 @@ router.get("/wholesale/favorites", requireWholesaleAuthAccess, async (req, res):
   }
 
   const showStockBySeller = await loadShowStockBySellerIds(rows.map((r) => r.product.sellerId));
-
-  const adminFavs = isAdmin && String(req.query.admin ?? "") === "1";
+  const staffBrowse = canWholesaleStaffBrowseCountry(req.user);
+  const adminFavs = isWholesaleSuperAdmin(req.user) && String(req.query.admin ?? "") === "1";
   const visibleFavs = rows.filter((r) => {
     if (!adminFavs && !isWholesaleConfigComplete(r.product)) return false;
     if (
@@ -2157,7 +2202,8 @@ router.get("/wholesale/favorites", requireWholesaleAuthAccess, async (req, res):
   res.json({
     favorites: visibleFavs.map((r) => {
       const isOwner = r.product.sellerId === userId;
-      const hideStock = !isOwner && !isAdmin && showStockBySeller.get(r.product.sellerId) === false;
+      const hideStock =
+        !isOwner && !staffBrowse && showStockBySeller.get(r.product.sellerId) === false;
       return {
         id: r.favorite.id,
         createdAt: r.favorite.createdAt.toISOString(),
@@ -2193,11 +2239,23 @@ router.post("/wholesale/favorites", requireWholesaleAuthAccess, async (req, res)
     return;
   }
   const { product, warehouse } = loaded;
-  const buyerCountry = normalizeWholesaleCountry(req.user?.country ?? null);
+  const staffBrowse = canWholesaleStaffBrowseCountry(req.user);
+  const resolvedCountry = resolveBuyerCountry({
+    queryCountry: String(req.body?.country ?? req.query.country ?? ""),
+    profileCountry: req.user?.country ?? null,
+    admin: staffBrowse,
+  });
+  const buyerCountry =
+    resolvedCountry.country || normalizeWholesaleCountry(req.user?.country ?? null);
   if (
-    !req.user?.isSuperAdmin &&
-    (!buyerCountry ||
-      !isWarehouseBuyerVisible({ warehouse, product, buyerCountry }))
+    !isWholesaleSuperAdmin(req.user) &&
+    (
+      (!resolvedCountry.allCountries
+        && (!buyerCountry
+          || !isWarehouseBuyerVisible({ warehouse, product, buyerCountry })))
+      || (resolvedCountry.allCountries
+        && (!warehouse?.isActive || warehouse.verificationStatus !== "verified"))
+    )
   ) {
     res.status(400).json({
       error: "Can only favorite products available in your account country with a verified warehouse",
@@ -2282,9 +2340,11 @@ async function assertWholesaleProductSocialAccess(
     const resolvedCountry = resolveBuyerCountry({
       queryCountry: String(req.query.country ?? ""),
       profileCountry: req.user?.country ?? null,
+      admin: canWholesaleStaffBrowseCountry(req.user),
     });
-    const buyerCountry = resolvedCountry.country || normalizeWholesaleCountry(req.user?.country ?? null);
-    if (!buyerCountry) {
+    const buyerCountry =
+      resolvedCountry.country || normalizeWholesaleCountry(req.user?.country ?? null);
+    if (!resolvedCountry.allCountries && !buyerCountry) {
       return {
         ok: false,
         status: 400,
@@ -2292,12 +2352,26 @@ async function assertWholesaleProductSocialAccess(
         countryFilter: null,
       };
     }
-    if (!isWarehouseBuyerVisible({ warehouse, product, buyerCountry })) {
+    if (
+      !resolvedCountry.allCountries
+      && !isWarehouseBuyerVisible({ warehouse, product, buyerCountry: buyerCountry! })
+    ) {
       return {
         ok: false,
         status: 404,
         error: "Product not available in your account country (requires an active verified warehouse)",
         countryFilter: buyerCountry,
+      };
+    }
+    if (
+      resolvedCountry.allCountries
+      && (!warehouse?.isActive || warehouse.verificationStatus !== "verified")
+    ) {
+      return {
+        ok: false,
+        status: 404,
+        error: "Product not available (requires an active verified warehouse)",
+        countryFilter: null,
       };
     }
   }
@@ -3202,12 +3276,12 @@ router.get("/wholesale/stores/:sellerId", requireWholesaleAccess, async (req, re
     .limit(1);
   const profileRow = shapeStoreProfileFromSettings(sellerId, seller.name ?? "", settingsRow);
 
-  const isAdmin = !!req.user?.isSuperAdmin;
+  const staffBrowse = canWholesaleStaffBrowseCountry(req.user);
   const isStoreOwner = Number(req.userId) === Number(sellerId);
   const resolvedCountry = resolveBuyerCountry({
     queryCountry: String(req.query.country ?? ""),
     profileCountry: req.user?.country ?? null,
-    admin: isAdmin,
+    admin: staffBrowse,
   });
   const buyerCountry = resolvedCountry.country;
   const { limit, offset } = parsePagination(req.query);
@@ -3216,12 +3290,14 @@ router.get("/wholesale/stores/:sellerId", requireWholesaleAccess, async (req, re
     eq(wholesaleProductsTable.sellerId, sellerId),
     eq(wholesaleProductsTable.status, "active"),
   ];
-  // Owner/admin: no buyer warehouse/country gate — show all active listings across countries.
-  const buyerJoinRequired = !isAdmin && !isStoreOwner;
-  if (!isAdmin && !isStoreOwner) {
+  // Owner: all active listings. Staff with a selected country: same verified
+  // buyer rules for that country. Staff all-countries / elevated audit stays open.
+  const staffCountryPreview = staffBrowse && !resolvedCountry.allCountries;
+  const buyerJoinRequired = (!staffBrowse && !isStoreOwner) || staffCountryPreview;
+  if (!isStoreOwner) {
     productConds.push(eq((wholesaleProductsTable as any).reviewStatus, "approved"));
   }
-  if (!isAdmin && !isStoreOwner) {
+  if (buyerJoinRequired) {
     if (!buyerCountry) {
       res.status(400).json({ error: "Your account country is required" });
       return;
@@ -3284,14 +3360,14 @@ router.get("/wholesale/stores/:sellerId", requireWholesaleAccess, async (req, re
 
   const showStockBySeller = await loadShowStockBySellerIds([sellerId]);
   const hideStockDefault =
-    !isStoreOwner && !isAdmin && showStockBySeller.get(sellerId) === false;
+    !isStoreOwner && !staffBrowse && showStockBySeller.get(sellerId) === false;
 
   const warehouseConds = [
     eq(wholesaleWarehousesTable.sellerId, sellerId),
     eq(wholesaleWarehousesTable.isActive, true),
   ];
-  if (isStoreOwner || isAdmin) {
-    // Owner/admin may see pending depots on their own store (all countries).
+  if (isStoreOwner || (staffBrowse && resolvedCountry.allCountries)) {
+    // Owner or staff all-countries may see pending depots on the store.
   } else {
     warehouseConds.push(eq(wholesaleWarehousesTable.verificationStatus, "verified"));
     if (buyerCountry) {

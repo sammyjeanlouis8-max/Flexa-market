@@ -184,7 +184,14 @@ router.post(
 
     const compressed = compressImageForAi(validated.buffer, validated.mimeType);
     const language = String(req.body?.language || req.query?.lang || "en").slice(0, 8);
-    const isAdmin = Boolean(req.user?.isSuperAdmin || req.user?.isAdmin);
+    const role = String(req.user?.role || "").trim().toLowerCase().replace(/[\s_-]+/g, "");
+    const isAdmin = Boolean(
+      req.user?.isSuperAdmin
+        || req.user?.isAdmin
+        || role === "superadmin"
+        || role === "admin"
+        || role === "moderator",
+    );
     const resolved = resolveBuyerCountry({
       queryCountry: (req.body?.country ?? req.query?.country ?? null) as string | null,
       profileCountry: req.user?.country ?? null,
@@ -192,7 +199,7 @@ router.post(
     });
     // Authenticated buyers are locked to trusted account country (query/body cannot spoof).
     // Guests must explicitly select a supported marketplace country.
-    // Super Admin may browse all countries when no filter is provided.
+    // Staff who can switch marketplace country may filter with query/body country.
     if (!isAdmin && !resolved.country) {
       res.status(400).json({
         error: resolved.error

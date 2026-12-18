@@ -193,7 +193,24 @@ export default function DigitalServiceDetail() {
           packages.map((pkg) => {
             const cents = Number(pkg.price_cents ?? pkg.priceCents ?? 0);
             const days = Number(pkg.delivery_days ?? pkg.deliveryDays ?? 0);
+            const revisions = Number(pkg.revisions ?? 0);
             const selected = packageId === Number(pkg.id);
+            const tierLabel = String(pkg.tier || "").trim();
+            const rawTitle = String(pkg.title || "").trim();
+            // Default packages store title as "Basic · Listing title" — don't prefix tier again.
+            const titleStartsWithTier =
+              !!tierLabel &&
+              !!rawTitle &&
+              new RegExp(`^${tierLabel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(
+                rawTitle,
+              );
+            const heading = titleStartsWithTier
+              ? tierLabel
+              : rawTitle
+                ? tierLabel
+                  ? `${tierLabel}: ${rawTitle}`
+                  : rawTitle
+                : tierLabel || "Package";
             return (
               <button
                 key={pkg.id}
@@ -206,17 +223,21 @@ export default function DigitalServiceDetail() {
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-bold capitalize">
-                    {pkg.tier}: {pkg.title}
-                  </h3>
+                  <h3 className="font-bold capitalize">{heading}</h3>
                   <span className="text-sm font-semibold tabular-nums">
                     {(cents / 100).toFixed(2)} {pkg.currency || "USD"}
                   </span>
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">{pkg.description}</p>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  {days} {t("services.days", { defaultValue: "days" })} · {pkg.revisions ?? 0}{" "}
-                  {t("services.revisions", { defaultValue: "revisions" })}
+                  {days}{" "}
+                  {days === 1
+                    ? t("services.day", { defaultValue: "day" })
+                    : t("services.days", { defaultValue: "days" })}{" "}
+                  · {revisions}{" "}
+                  {revisions === 1
+                    ? t("services.revision", { defaultValue: "revision" })
+                    : t("services.revisions", { defaultValue: "revisions" })}
                 </p>
               </button>
             );

@@ -7,6 +7,7 @@ import {
   DIGITAL_SERVICES_CARD_MESSAGE_TYPE,
   buildDigitalServicesCardPayload,
   digitalServicesCardClientMessageId,
+  parseDigitalServicesCard,
   serializeDigitalServicesCard,
 } from "../lib/digitalServicesChatCard";
 
@@ -25,6 +26,7 @@ describe("digital services conversations", () => {
     });
     expect(card.kind).toBe(DIGITAL_SERVICES_CARD_KIND);
     expect(serializeDigitalServicesCard(card)).toContain('"listingId":44');
+    expect(parseDigitalServicesCard(serializeDigitalServicesCard(card))).toEqual(card);
     expect(digitalServicesCardClientMessageId(9, 44)).toBe("digital-services-card-9-44");
     expect(DIGITAL_SERVICES_CARD_MESSAGE_TYPE).toBe("digital_services_card");
   });

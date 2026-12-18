@@ -145,6 +145,7 @@ export const WHOLESALE_HT: Record<string, string> = {
   wholesale_myDepotSubtitle: "Pa konfonn ak adrès lakay · depo milti-peyi",
   wholesale_submitted: "Soumèt",
   wholesale_warehouseSubmittedBody: "Depo anrejistre. Ou pa ka pibliye jiskaske verifikasyon an fini.",
+  wholesale_warehouseVerifiedBody: "Depo a apwouve. Ou ka ajoute pwodwi kounye a.",
   wholesale_addressVisibility: "Vizibilite adrès",
   wholesale_visibilityPublic: "Piblik",
   wholesale_visibilityPrivate: "Prive",

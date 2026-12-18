@@ -53,6 +53,7 @@ import {
   validateWholesalePublishFields,
 } from "../lib/wholesalePackaging";
 import {
+  isWarehouseCompleteForAutoApprove,
   normalizePostalForCountry,
   postalRequiredForCountry,
   validateCoordinates,
@@ -84,9 +85,9 @@ import {
 import { logAdminAction } from "../lib/auditLogger";
 import {
   currenciesForWarehouseCountry,
+  decideWarehouseCreateStatus,
   detectDuplicateWarehouse,
   emptyEvidence,
-  evaluateWarehouse,
   isCurrencyAllowedForCountry,
   isWarehouseVerifiedForPublish,
   loadSellerIdentityVerified,
@@ -673,6 +674,13 @@ router.post("/wholesale/warehouses", requireWholesaleAuthAccess, requireSellerMo
     city: resolvedAddress.city || validation.data.city,
     address: validation.data.address,
   });
+  // Prefer geocoded city; fall back so complete contact+address depots are not stuck pending.
+  const cityForComplete =
+    resolvedAddress.city
+    || validation.data.city
+    || resolvedAddress.region
+    || validation.data.country
+    || "";
   const evidence = emptyEvidence({
     identityVerified,
     addressValidated: resolvedAddress.addressValidated,
@@ -683,14 +691,26 @@ router.post("/wholesale/warehouses", requireWholesaleAuthAccess, requireSellerMo
     fraudDetected: false,
     automatedChecksAvailable: false,
   });
-  const decision = evaluateWarehouse(evidence);
-  const warehouseReviewClock = startModuleReviewClock();
+  // Instant auto-verify when the depot form is complete (same bar as the sweep).
+  const decision = decideWarehouseCreateStatus({
+    complete: isWarehouseCompleteForAutoApprove({
+      name: validation.data.name,
+      country: validation.data.country,
+      city: cityForComplete,
+      address: validation.data.address,
+      email: validation.data.email,
+      phone: validation.data.phone,
+    }),
+    duplicateConflict,
+    fraudDetected: false,
+  });
+  const warehouseReviewClock = decision.status === "verified" ? null : startModuleReviewClock();
 
   const [created] = await db
     .insert(wholesaleWarehousesTable)
     .values({
       ...validation.data,
-      city: resolvedAddress.city || validation.data.city || "",
+      city: cityForComplete,
       sellerId: userId,
       region,
       postalCode: resolvedAddress.postalCode,
@@ -710,8 +730,8 @@ router.post("/wholesale/warehouses", requireWholesaleAuthAccess, requireSellerMo
       verificationMethod: decision.method,
       verificationReason: decision.reason,
       verificationEvidence: evidence as any,
-      reviewSubmittedAt: warehouseReviewClock.reviewSubmittedAt,
-      autoApproveAt: decision.status === "verified" ? null : warehouseReviewClock.autoApproveAt,
+      reviewSubmittedAt: warehouseReviewClock?.reviewSubmittedAt ?? new Date(),
+      autoApproveAt: warehouseReviewClock?.autoApproveAt ?? null,
       verifiedAt: decision.status === "verified" ? new Date() : null,
       verifiedBy: null,
       rejectionReason: null,
@@ -1025,16 +1045,28 @@ router.patch("/wholesale/warehouses/:id", requireWholesaleAuthAccess, async (req
       duplicateConflict,
       automatedChecksAvailable: false,
     });
-    const decision = evaluateWarehouse(evidence);
-    const warehouseReviewClock = startModuleReviewClock();
+    const mergedForComplete = {
+      name: String(patch.name ?? existing.name ?? ""),
+      country: String(patch.country ?? existing.country ?? ""),
+      city: String(patch.city ?? existing.city ?? ""),
+      address: String(patch.address ?? existing.address ?? ""),
+      email: String(patch.email ?? (existing as any).email ?? ""),
+      phone: String(patch.phone ?? (existing as any).phone ?? ""),
+    };
+    const decision = decideWarehouseCreateStatus({
+      complete: isWarehouseCompleteForAutoApprove(mergedForComplete),
+      duplicateConflict,
+      fraudDetected: false,
+    });
+    const warehouseReviewClock = decision.status === "verified" ? null : startModuleReviewClock();
     patch.verificationStatus = decision.status;
     patch.verificationMethod = decision.method;
     patch.verificationReason = decision.reason;
     patch.verificationEvidence = evidence;
     patch.verifiedAt = decision.status === "verified" ? new Date() : null;
     patch.verifiedBy = null;
-    patch.reviewSubmittedAt = warehouseReviewClock.reviewSubmittedAt;
-    patch.autoApproveAt = decision.status === "verified" ? null : warehouseReviewClock.autoApproveAt;
+    patch.reviewSubmittedAt = warehouseReviewClock?.reviewSubmittedAt ?? new Date();
+    patch.autoApproveAt = warehouseReviewClock?.autoApproveAt ?? null;
     patch.rejectionReason = null;
     patch.rejectedAt = null;
     patch.rejectedBy = null;

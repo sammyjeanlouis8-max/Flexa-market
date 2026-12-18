@@ -145,6 +145,7 @@ export const WHOLESALE_EN: Record<string, string> = {
   wholesale_myDepotSubtitle: "Separate from your home address · multi-country depots",
   wholesale_submitted: "Submitted",
   wholesale_warehouseSubmittedBody: "Warehouse saved. Publication stays blocked until verification completes.",
+  wholesale_warehouseVerifiedBody: "Depot approved. You can add products right away.",
   wholesale_addressVisibility: "Address visibility",
   wholesale_visibilityPublic: "Public",
   wholesale_visibilityPrivate: "Private",

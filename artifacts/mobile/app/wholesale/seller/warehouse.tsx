@@ -212,17 +212,22 @@ export default function WholesaleSellerWarehousesScreen() {
       addressSource: data.addressSource || "manual",
     };
     try {
-      if (mode === "edit" && editing) {
-        await patchWarehouse(editing.id, payload, { token });
-      } else {
-        await createWarehouse(payload, { token });
-      }
+      const saved =
+        mode === "edit" && editing
+          ? await patchWarehouse(editing.id, payload, { token })
+          : await createWarehouse(payload, { token });
       await reloadWarehouses();
       closeForm();
+      const verifiedNow = String(saved?.verificationStatus || "").toLowerCase() === "verified";
       Alert.alert(
-        t("wholesale_submitted") || "Submitted",
-        t("wholesale_warehouseSubmittedBody") ||
-          "Warehouse saved. Publication stays blocked until verification completes.",
+        verifiedNow
+          ? t("wholesale_verified") || "Verified"
+          : t("wholesale_submitted") || "Submitted",
+        verifiedNow
+          ? t("wholesale_warehouseVerifiedBody") ||
+              "Depot approved. You can add products right away."
+          : t("wholesale_warehouseSubmittedBody") ||
+              "Warehouse saved. Publication stays blocked until verification completes.",
       );
     } catch (error) {
       const message =
@@ -270,6 +275,7 @@ export default function WholesaleSellerWarehousesScreen() {
         title={t("wholesale_myWarehouses") || "My warehouses"}
         subtitle={t("wholesale_myDepotSubtitle") || "Separate from your home address · multi-country depots"}
         showHeaderSell={false}
+        scroll={mode === "list"}
         backHref="/wholesale/seller"
         onBackPress={() => {
           if (mode !== "list") {

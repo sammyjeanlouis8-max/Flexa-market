@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, listingsTable, usersTable } from "@workspace/db";
+import { db, listingsTable, usersTable, wholesaleProductsTable } from "@workspace/db";
 import { eq, sql as dsql } from "drizzle-orm";
 import { logger } from "../lib/logger";
 
@@ -272,6 +272,148 @@ router.get("/og/music/:id", async (req, res) => {
 </html>`);
   } catch (err) {
     logger.error({ err }, "OG music preview error");
+    res.status(500).send("Server error");
+  }
+});
+
+/**
+ * GET /api/og/wholesale/:id
+ *
+ * Open Graph preview for wholesale product shares (WhatsApp / FB / iMessage).
+ * Humans redirect to /wholesale/products/:id; bots get product title + image.
+ */
+router.get("/og/wholesale/:id", async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (isNaN(id)) {
+    res.status(400).send("Invalid product ID");
+    return;
+  }
+
+  try {
+    const rows = await db
+      .select({
+        id: wholesaleProductsTable.id,
+        title: wholesaleProductsTable.title,
+        description: wholesaleProductsTable.description,
+        unitPrice: wholesaleProductsTable.unitPrice,
+        currency: wholesaleProductsTable.currency,
+        images: wholesaleProductsTable.images,
+        city: wholesaleProductsTable.city,
+        country: wholesaleProductsTable.country,
+        warehouseCity: wholesaleProductsTable.warehouseCity,
+        warehouseName: wholesaleProductsTable.warehouseName,
+        minOrderQty: wholesaleProductsTable.minOrderQty,
+        status: wholesaleProductsTable.status,
+        reviewStatus: wholesaleProductsTable.reviewStatus,
+        sellerName: usersTable.name,
+      })
+      .from(wholesaleProductsTable)
+      .leftJoin(usersTable, eq(wholesaleProductsTable.sellerId, usersTable.id))
+      .where(eq(wholesaleProductsTable.id, id))
+      .limit(1);
+
+    if (!rows.length) {
+      res.status(404).send("Product not found");
+      return;
+    }
+
+    const product = rows[0]!;
+    const host = req.get("host") ?? "flexamarket.com";
+    const protocol = host.startsWith("localhost") ? "http" : "https";
+    const baseUrl = `${protocol}://${host}`;
+    const productUrl = `${baseUrl}/wholesale/products/${id}`;
+
+    const currency = product.currency ?? "USD";
+    const priceNum =
+      typeof product.unitPrice === "number"
+        ? product.unitPrice
+        : parseFloat(String(product.unitPrice));
+    const priceStr =
+      currency === "HTG"
+        ? `${priceNum.toLocaleString("fr-HT")} HTG`
+        : `$${priceNum.toLocaleString("en-US")} ${currency}`;
+
+    const images = (product.images as string[] | null) ?? [];
+    let ogImage = images[0] ?? null;
+    if (ogImage && ogImage.startsWith("/")) {
+      ogImage = `${baseUrl}${ogImage}`;
+    }
+    if (!ogImage) {
+      ogImage = `${baseUrl}/opengraph.jpg`;
+    }
+    if (/\.svg(\?|$)/i.test(ogImage)) {
+      ogImage = `${baseUrl}/opengraph.jpg`;
+    }
+    if (ogImage.includes("res.cloudinary.com") && ogImage.includes("/upload/")) {
+      ogImage = ogImage.replace("/upload/", "/upload/f_jpg,q_auto:good/");
+    }
+
+    const locationStr =
+      product.warehouseCity || product.city || product.warehouseName || product.country || "";
+    const sellerName = product.sellerName ?? "Flexa Wholesale";
+    const moq =
+      product.minOrderQty && product.minOrderQty > 1
+        ? `MOQ ${product.minOrderQty}`
+        : null;
+
+    const ogTitle = escapeHtml(product.title);
+    const ogDesc = escapeHtml(
+      [priceStr, moq, locationStr || null, product.description ? product.description.slice(0, 100) : null]
+        .filter(Boolean)
+        .join(" • "),
+    );
+    const ogImageSafe = escapeHtml(ogImage);
+    const productUrlSafe = escapeHtml(productUrl);
+    const ogImgType = ogImage.toLowerCase().includes(".png") ? "image/png" : "image/jpeg";
+
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    res.setHeader("Vary", "User-Agent");
+
+    res.send(`<!DOCTYPE html>
+<html lang="ht">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${ogTitle} — Flexa Wholesale</title>
+
+  <meta property="og:type" content="product" />
+  <meta property="og:site_name" content="Flexa Wholesale" />
+  <meta property="og:url" content="${productUrlSafe}" />
+  <meta property="og:title" content="${ogTitle}" />
+  <meta property="og:description" content="${ogDesc}" />
+  <meta property="og:image" content="${ogImageSafe}" />
+  <meta property="og:image:secure_url" content="${ogImageSafe}" />
+  <meta property="og:image:type" content="${ogImgType}" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="${ogTitle}" />
+  <meta property="og:locale" content="ht_HT" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="${ogTitle}" />
+  <meta name="twitter:description" content="${ogDesc}" />
+  <meta name="twitter:image" content="${ogImageSafe}" />
+
+  <meta name="description" content="${ogDesc}" />
+  <meta property="product:price:amount" content="${priceNum}" />
+  <meta property="product:price:currency" content="${currency}" />
+
+  <meta http-equiv="refresh" content="0;url=${productUrlSafe}" />
+  <script>window.location.replace("${productUrlSafe}");</script>
+</head>
+<body style="margin:0;padding:2rem;font-family:system-ui,sans-serif;background:#fff;color:#111;text-align:center">
+  <p style="color:#aaa;font-size:13px;margin-bottom:12px">Ap redirijé ou sou Flexa Wholesale…</p>
+  <a href="${productUrlSafe}" style="color:#005C40;font-size:20px;font-weight:700;text-decoration:none;display:block">
+    ${ogTitle}
+  </a>
+  <p style="color:#555;font-size:15px;margin-top:8px">${escapeHtml(priceStr)}</p>
+  ${locationStr ? `<p style="color:#888;font-size:13px">${escapeHtml(locationStr)}</p>` : ""}
+  <p style="color:#bbb;font-size:12px;margin-top:16px">Vann pa ${escapeHtml(sellerName)} sou Flexa Wholesale</p>
+</body>
+</html>`);
+  } catch (err) {
+    logger.error({ err }, "OG wholesale preview error");
     res.status(500).send("Server error");
   }
 });

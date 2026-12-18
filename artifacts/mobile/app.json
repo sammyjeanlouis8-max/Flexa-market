@@ -18,6 +18,10 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.flexamarket.mobile",
       "buildNumber": "112",
+      "associatedDomains": [
+        "applinks:flexamarket.com",
+        "applinks:www.flexamarket.com"
+      ],
       "privacyManifests": {
         "NSPrivacyAccessedAPITypes": [
           {
@@ -95,6 +99,30 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "category": ["BROWSABLE", "DEFAULT"],
+          "data": [
+            {
+              "scheme": "https",
+              "host": "flexamarket.com",
+              "pathPrefix": "/wholesale/products"
+            },
+            {
+              "scheme": "https",
+              "host": "flexamarket.com",
+              "pathPrefix": "/api/og/wholesale"
+            },
+            {
+              "scheme": "https",
+              "host": "www.flexamarket.com",
+              "pathPrefix": "/wholesale/products"
+            }
+          ]
+        }
       ]
     },
     "web": {

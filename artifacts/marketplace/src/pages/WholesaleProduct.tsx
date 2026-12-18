@@ -19,6 +19,12 @@ import {
 } from "@/lib/wholesaleApi";
 import { captureWholesalePageForChat, restoreWholesaleScroll, readWholesaleNavContext } from "@/lib/wholesaleNavContext";
 import { wholesaleDeliveryLocationExample } from "@/lib/wholesaleDeliveryExamples";
+import {
+  detectMobilePlatform,
+  openWholesaleInNativeApp,
+  storeUrlForPlatform,
+  wholesaleShareUrl,
+} from "@/lib/openNativeApp";
 import { cn } from "@/lib/utils";
 
 export default function WholesaleProductPage() {
@@ -44,11 +50,20 @@ export default function WholesaleProductPage() {
   const [preferredDeliveryDate, setPreferredDeliveryDate] = useState("");
   const [additionalRequirements, setAdditionalRequirements] = useState("");
   const [showQuoteForm, setShowQuoteForm] = useState(false);
+  const platform = detectMobilePlatform();
+  const isMobile = platform === "ios" || platform === "android";
+  const storeUrl = storeUrlForPlatform(platform);
 
   useEffect(() => {
     if (authLoading) return;
     if (!allowed) setLocation("/");
   }, [authLoading, allowed, setLocation]);
+
+  // Mobile share landing: try native app once (no store hijack). CTA handles download.
+  useEffect(() => {
+    if (!product || !isMobile || !Number.isFinite(id) || id <= 0) return;
+    return openWholesaleInNativeApp(id, { storeFallback: false });
+  }, [product, isMobile, id]);
 
   useEffect(() => {
     if (!allowed) return;
@@ -385,6 +400,44 @@ export default function WholesaleProductPage() {
                 {place ? ` · ${place}` : ""}
               </p>
             </div>
+
+            {isMobile ? (
+              <div
+                className="rounded-2xl border border-[#CBE7DA] bg-[#F7FAF8] p-4 dark:bg-[hsl(152,16%,12%)]"
+                data-testid="wholesale-open-native-cta"
+              >
+                <p className="text-xs text-muted-foreground">
+                  {platform === "ios"
+                    ? "Si w pa gen app la, n ap ouvri App Store"
+                    : "Si w pa gen app la, n ap ouvri Google Play"}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => openWholesaleInNativeApp(product.id, { fallbackMs: 1400, storeFallback: true })}
+                  className="mt-2 inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#005C40] px-4 text-sm font-bold text-white hover:bg-[#004832]"
+                >
+                  Louvri nan Flexa
+                </button>
+                {storeUrl ? (
+                  <a
+                    href={storeUrl}
+                    className="mt-2 block text-center text-xs font-semibold text-[#005C40] underline underline-offset-2"
+                  >
+                    {platform === "ios" ? "Telechaje sou App Store" : "Telechaje sou Google Play"}
+                  </a>
+                ) : null}
+                <button
+                  type="button"
+                  className="mt-2 block w-full text-center text-[11px] text-muted-foreground underline"
+                  onClick={() => {
+                    const url = wholesaleShareUrl(product.id, window.location.origin);
+                    void navigator.clipboard?.writeText(url);
+                  }}
+                >
+                  Copy share link
+                </button>
+              </div>
+            ) : null}
 
             <div className="rounded-2xl border border-border/70 bg-white p-4 dark:bg-[hsl(152,16%,12%)]">
               <p className="text-2xl font-extrabold text-[#005C40]">

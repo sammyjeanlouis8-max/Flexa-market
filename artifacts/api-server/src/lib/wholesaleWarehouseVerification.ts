@@ -350,3 +350,101 @@ export function parseAddressVisibility(raw: unknown): AddressVisibility {
   const v = String(raw || "private").toLowerCase();
   return v === "public" ? "public" : "private";
 }
+
+/** Round GPS for public map pins — never expose exact street-level coords. */
+export function roundMapCoord(value: number, places = 3): number {
+  const f = 10 ** places;
+  return Math.round(value * f) / f;
+}
+
+/**
+ * Approximate city centroids for map fallback when a depot has address but no GPS.
+ * Used only by map-pins — not by serializePublicWarehouse.
+ */
+const CITY_CENTROIDS: Record<string, { lat: number; lng: number }> = {
+  "haiti|port-au-prince": { lat: 18.5944, lng: -72.3074 },
+  "haiti|port au prince": { lat: 18.5944, lng: -72.3074 },
+  "haiti|potoprens": { lat: 18.5944, lng: -72.3074 },
+  "haiti|delmas": { lat: 18.5435, lng: -72.3 },
+  "haiti|petion-ville": { lat: 18.5125, lng: -72.2853 },
+  "haiti|pétion-ville": { lat: 18.5125, lng: -72.2853 },
+  "haiti|petionville": { lat: 18.5125, lng: -72.2853 },
+  "haiti|carrefour": { lat: 18.541, lng: -72.399 },
+  "haiti|cap-haitien": { lat: 19.7596, lng: -72.2042 },
+  "haiti|cap haitien": { lat: 19.7596, lng: -72.2042 },
+  "dominican republic|santo domingo": { lat: 18.4861, lng: -69.9312 },
+  "usa|miami": { lat: 25.7617, lng: -80.1918 },
+  "united states|miami": { lat: 25.7617, lng: -80.1918 },
+};
+
+function canonMapKey(country: string, city: string): string {
+  const c = String(country || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+  const cityKey = String(city || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+  const countryKey =
+    c === "ht" || c === "haiti"
+      ? "haiti"
+      : ["do", "dom", "dominican republic", "republica dominicana", "dominicana"].includes(c)
+        ? "dominican republic"
+        : ["us", "usa", "united states"].includes(c)
+          ? "usa"
+          : c;
+  return `${countryKey}|${cityKey}`;
+}
+
+function jitterFromId(id: number): { dLat: number; dLng: number } {
+  // ~±0.01° (~1 km) so same-city pins do not stack exactly.
+  const a = ((id * 9301 + 49297) % 233280) / 233280;
+  const b = ((id * 49297 + 9301) % 233280) / 233280;
+  return { dLat: (a - 0.5) * 0.02, dLng: (b - 0.5) * 0.02 };
+}
+
+/**
+ * Map-only public pin — rounded GPS when stored, else city centroid + jitter.
+ * Never includes street, docs, or exact unrounded coords.
+ */
+export function serializeMapPin(
+  warehouse: WarehouseRow,
+  sellerName?: string | null,
+): Record<string, unknown> | null {
+  const status = normalizeWarehouseStatus(warehouse.verificationStatus);
+  if (!warehouse.isActive || status !== "verified") return null;
+
+  let lat =
+    typeof warehouse.latitude === "number" && Number.isFinite(warehouse.latitude)
+      ? warehouse.latitude
+      : null;
+  let lng =
+    typeof warehouse.longitude === "number" && Number.isFinite(warehouse.longitude)
+      ? warehouse.longitude
+      : null;
+  let approx = false;
+
+  if (lat == null || lng == null) {
+    const centroid = CITY_CENTROIDS[canonMapKey(warehouse.country, warehouse.city)];
+    if (!centroid) return null;
+    const j = jitterFromId(warehouse.id);
+    lat = centroid.lat + j.dLat;
+    lng = centroid.lng + j.dLng;
+    approx = true;
+  }
+
+  return {
+    id: warehouse.id,
+    sellerId: warehouse.sellerId,
+    sellerName: sellerName ?? null,
+    name: warehouse.name,
+    country: warehouse.country,
+    city: warehouse.city,
+    latitude: roundMapCoord(lat),
+    longitude: roundMapCoord(lng),
+    approximate: approx,
+  };
+}

@@ -375,6 +375,34 @@ export async function fetchWarehouses(
   return data.warehouses ?? [];
 }
 
+export type WholesaleMapPin = {
+  id: number;
+  sellerId: number;
+  sellerName: string | null;
+  name: string;
+  country: string;
+  city: string;
+  latitude: number;
+  longitude: number;
+  approximate?: boolean;
+};
+
+/** Map-only pins (rounded GPS / city approx) — does not leak street coords on list APIs. */
+export async function fetchWarehouseMapPins(
+  params: { country?: string } | undefined,
+  opts: AuthOpts,
+): Promise<WholesaleMapPin[]> {
+  const qs = new URLSearchParams();
+  if (params?.country) qs.set("country", params.country);
+  const res = await fetch(`${getApiBase()}/wholesale/warehouses/map-pins?${qs}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Failed to load map pins");
+  return Array.isArray(data.pins) ? data.pins : [];
+}
+
 export async function searchWarehouseAddresses(
   query: string,
   country: string,

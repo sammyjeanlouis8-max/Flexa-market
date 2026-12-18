@@ -168,7 +168,7 @@ function BusinessDetailBody({ id }: { id: number }) {
   }
 
   async function onShare() {
-    const url = window.location.href;
+    const url = `${window.location.origin}/api/og/services/${biz!.id}`;
     try {
       if (navigator.share) await navigator.share({ title: biz!.name, url });
       else {

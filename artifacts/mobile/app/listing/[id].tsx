@@ -238,7 +238,7 @@ export default function ListingDetailScreen() {
 
   const onShare = async () => {
     if (!listing) return;
-    const url = `https://flexamarket.com/listing/${listingId}`;
+    const url = `https://flexamarket.com/api/og/${listingId}`;
     try {
       await Share.share({
         message: `${listing.title} — ${money}\n${url}`,

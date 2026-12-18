@@ -213,9 +213,11 @@ export default function DigitalServiceDetailScreen() {
 
   async function onShare() {
     if (!listing) return;
+    const url = `https://flexamarket.com/api/og/services/digital/${listing.id}`;
     try {
       await Share.share({
-        message: `${listing.title}${startingPrice ? ` — ${startingPrice}` : ""}`,
+        message: `${listing.title}${startingPrice ? ` — ${startingPrice}` : ""}\n${url}`,
+        url,
       });
     } catch {
       /* ignore */

@@ -6,6 +6,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import {
   fetchWholesaleProduct,
   formatMoney,
@@ -18,6 +19,8 @@ export default function WholesaleRecentScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const { country } = useMarketplace();
+  const browse = resolveStaffBrowseCountry({ user, marketCountry: country });
+  const browseCountry = browse.allCountries ? undefined : browse.country;
   const router = useRouter();
   const [rows, setRows] = useState<WholesaleProduct[]>([]);
   const [loading, setLoading] = useState(true);
@@ -29,7 +32,7 @@ export default function WholesaleRecentScreen() {
       const products: WholesaleProduct[] = [];
       for (const id of ids.slice(0, 20)) {
         try {
-          products.push(await fetchWholesaleProduct(id, { token, country: user?.country || country || undefined }));
+          products.push(await fetchWholesaleProduct(id, { token, country: browseCountry }));
         } catch {
           /* skip missing */
         }
@@ -38,7 +41,7 @@ export default function WholesaleRecentScreen() {
     } finally {
       setLoading(false);
     }
-  }, [token, user?.country, country]);
+  }, [token, browseCountry]);
 
   useFocusEffect(
     useCallback(() => {

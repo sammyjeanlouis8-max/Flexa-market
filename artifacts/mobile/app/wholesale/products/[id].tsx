@@ -24,6 +24,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { blockUser, reportContent } from "@/lib/engagementApi";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import {
   addCompare,
   addFavorite,
@@ -56,6 +57,7 @@ export default function WholesaleProductScreen() {
     return !value || value === key ? fallback : value;
   };
   const { country } = useMarketplace();
+  const browse = resolveStaffBrowseCountry({ user, marketCountry: country });
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: winW } = useWindowDimensions();
@@ -78,7 +80,9 @@ export default function WholesaleProductScreen() {
   const galleryRef = React.useRef<ScrollView>(null);
   const previewRef = React.useRef<ScrollView>(null);
 
-  const buyerCountry = user?.country || country || undefined;
+  // Match Accueil country filter (staff market switcher). Omitting country =
+  // staff "All Countries" so verified depots open worldwide.
+  const buyerCountry = browse.allCountries ? undefined : browse.country;
 
   useEffect(() => {
     if (!Number.isFinite(productId)) {

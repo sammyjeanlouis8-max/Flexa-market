@@ -20,6 +20,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { blockUser, reportContent } from "@/lib/engagementApi";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import {
   fetchStore,
   requestWholesaleQuote,
@@ -38,6 +39,8 @@ export default function WholesaleStoreScreen() {
   const { token, user } = useAuth();
   const { t } = useLanguage();
   const { country } = useMarketplace();
+  const browse = resolveStaffBrowseCountry({ user, marketCountry: country });
+  const browseCountry = browse.allCountries ? undefined : browse.country;
   const router = useRouter();
   const isOwner = Boolean(user?.id) && Number(user!.id) === Number(sellerId);
   const [sellerName, setSellerName] = useState("");
@@ -90,7 +93,8 @@ export default function WholesaleStoreScreen() {
         token,
         signal: controller.signal,
         // Owner store: no shopping-country filter so multi-country listings stay visible.
-        country: isOwner ? undefined : (user?.country || country || undefined),
+        // Visitors/staff: same country as Accueil (marketplace switcher for Moderator+).
+        country: isOwner ? undefined : browseCountry,
         limit,
         offset: nextOffset,
       });
@@ -115,7 +119,7 @@ export default function WholesaleStoreScreen() {
         setLoadingMore(false);
       }
     }
-  }, [token, sellerId, user?.country, country, isOwner]);
+  }, [token, sellerId, browseCountry, isOwner]);
 
   useFocusEffect(useCallback(() => {
     void load(0, false);

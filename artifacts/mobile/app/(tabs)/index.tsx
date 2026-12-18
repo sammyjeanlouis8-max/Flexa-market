@@ -15,6 +15,7 @@ import {
   AppState,
   Dimensions,
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -220,24 +221,34 @@ export default function HomeTab() {
   /**
    * Single listing id eligible for muted in-grid product video.
    * Only one product video plays at a time; requires ≥60% visibility.
+   * Sticky: keep the current id while it stays viewable (reduces flicker).
    */
   const [activeProductVideoId, setActiveProductVideoId] = useState<number | null>(null);
   const onViewableProductsChanged = useRef(
     ({ viewableItems }: { viewableItems: Array<{ item?: Listing; isViewable?: boolean }> }) => {
-      let next: number | null = null;
-      for (const row of viewableItems) {
-        if (!row?.isViewable || row.item?.id == null) continue;
-        if (!row.item.listingVideoUrl) continue;
-        next = Number(row.item.id);
-        break;
-      }
-      setActiveProductVideoId((prev) => (prev === next ? prev : next));
+      const videoRows = viewableItems.filter(
+        (row) => row?.isViewable && row.item?.id != null && !!row.item.listingVideoUrl,
+      );
+      setActiveProductVideoId((prev) => {
+        if (prev != null && videoRows.some((row) => Number(row.item!.id) === prev)) {
+          return prev;
+        }
+        const next = videoRows.length ? Number(videoRows[0]!.item!.id) : null;
+        return prev === next ? prev : next;
+      });
     },
   ).current;
   const productViewabilityConfig = useRef({
     itemVisiblePercentThreshold: 60,
     minimumViewTime: 120,
   }).current;
+
+  // Leaving Accueil must stop in-grid autoplay (tab bar keeps the screen mounted).
+  useFocusEffect(
+    useCallback(() => {
+      return () => setActiveProductVideoId(null);
+    }, []),
+  );
 
   // Staff / All Countries use discovery — start on Nouveautés so new same-country
   // posts are not buried under a misleading "Pour toi" tab label.
@@ -1157,7 +1168,8 @@ export default function HomeTab() {
           initialNumToRender={8}
           maxToRenderPerBatch={8}
           windowSize={7}
-          removeClippedSubviews
+          updateCellsBatchingPeriod={50}
+          removeClippedSubviews={Platform.OS === "android"}
           viewabilityConfig={productViewabilityConfig}
           onViewableItemsChanged={onViewableProductsChanged}
           renderItem={({ item }) => (

@@ -84,14 +84,16 @@ export default function CategoriesTab() {
   const [activeProductVideoId, setActiveProductVideoId] = useState<number | null>(null);
   const onViewableProductsChanged = useRef(
     ({ viewableItems }: { viewableItems: Array<{ item?: Listing; isViewable?: boolean }> }) => {
-      let next: number | null = null;
-      for (const row of viewableItems) {
-        if (!row?.isViewable || row.item?.id == null) continue;
-        if (!row.item.listingVideoUrl) continue;
-        next = Number(row.item.id);
-        break;
-      }
-      setActiveProductVideoId((prev) => (prev === next ? prev : next));
+      const videoRows = viewableItems.filter(
+        (row) => row?.isViewable && row.item?.id != null && !!row.item.listingVideoUrl,
+      );
+      setActiveProductVideoId((prev) => {
+        if (prev != null && videoRows.some((row) => Number(row.item!.id) === prev)) {
+          return prev;
+        }
+        const next = videoRows.length ? Number(videoRows[0]!.item!.id) : null;
+        return prev === next ? prev : next;
+      });
     },
   ).current;
   const productViewabilityConfig = useRef({
@@ -202,6 +204,7 @@ export default function CategoriesTab() {
       }
       return () => {
         persistBrowseState();
+        setActiveProductVideoId(null);
       };
     }, [persistBrowseState]),
   );

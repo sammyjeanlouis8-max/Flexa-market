@@ -11,7 +11,7 @@ const root = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
 describe("home product video autoplay", () => {
-  it("HomeProductCard mounts muted looping Video when videoUrl is set", () => {
+  it("HomeProductCard mounts muted looping Video only for the active tile", () => {
     const src = read("components/HomeProductCard.tsx");
     assert.match(src, /videoUrl/);
     assert.match(src, /videoActive/);
@@ -20,6 +20,17 @@ describe("home product video autoplay", () => {
     assert.match(src, /isLooping/);
     assert.match(src, /shouldPlay=\{shouldPlay\}/);
     assert.match(src, /home-product-video-mute/);
+    // Solid TikTok Shop: one native player — mount only when active.
+    assert.match(src, /mountPlayer/);
+    assert.match(src, /unloadAsync/);
+    assert.match(src, /\{mountPlayer \? \(/);
+  });
+
+  it("Home tab clears active video when leaving Accueil", () => {
+    const home = read("app/(tabs)/index.tsx");
+    assert.match(home, /useFocusEffect/);
+    assert.match(home, /setActiveProductVideoId\(null\)/);
+    assert.match(home, /removeClippedSubviews=\{Platform\.OS === "android"\}/);
   });
 
   it("Home tab wires listingVideoUrl + 60% viewability into a single active tile", () => {

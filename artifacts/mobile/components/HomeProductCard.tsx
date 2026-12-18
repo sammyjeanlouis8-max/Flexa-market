@@ -25,8 +25,9 @@ export type HomeProductProps = {
 };
 
 /**
- * Home-only product tile: image (3:4) + price. ListingCard stays for other screens.
- * When `videoUrl` is set and `videoActive`, plays muted inline like TikTok Shop.
+ * Home-only product tile: image (3:4) + price.
+ * TikTok Shop style: mount at most one expo-av player (the active tile),
+ * muted loop, unload when scrolled away — avoids Android decoder crashes.
  */
 export function HomeProductCard({
   imageUrl,
@@ -48,7 +49,9 @@ export function HomeProductCard({
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
   const [userUnmuted, setUserUnmuted] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
-  const shouldPlay = Boolean(playableVideo) && videoActive && appActive;
+  /** Only mount the native player for the single active tile. */
+  const mountPlayer = Boolean(playableVideo) && videoActive;
+  const shouldPlay = mountPlayer && appActive;
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (next) => {
@@ -62,29 +65,31 @@ export function HomeProductCard({
     setIsPlaying(false);
   }, [playableVideo]);
 
+  // Soften unmute without fighting shouldPlay (single control path).
   useEffect(() => {
     const player = videoRef.current;
-    if (!player || !playableVideo) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        if (shouldPlay) {
-          await player.setIsMutedAsync(!userUnmuted);
-          await player.playAsync();
-          if (!cancelled) setIsPlaying(true);
-        } else {
-          await player.pauseAsync();
-          if (!cancelled) setIsPlaying(false);
-        }
-      } catch {
-        /* autoplay / unload races — ignore */
-      }
-    })();
+    if (!player || !mountPlayer) return;
+    void player.setIsMutedAsync(!userUnmuted).catch(() => {});
+  }, [userUnmuted, mountPlayer]);
+
+  // Unload native decoder when this tile is no longer the active autoplay target.
+  useEffect(() => {
+    if (mountPlayer) return;
+    const player = videoRef.current;
+    if (!player) return;
+    void player.pauseAsync().catch(() => {});
+    void player.unloadAsync().catch(() => {});
+    setIsPlaying(false);
+  }, [mountPlayer]);
+
+  useEffect(() => {
     return () => {
-      cancelled = true;
+      const player = videoRef.current;
+      if (!player) return;
       void player.pauseAsync().catch(() => {});
+      void player.unloadAsync().catch(() => {});
     };
-  }, [shouldPlay, playableVideo, userUnmuted]);
+  }, []);
 
   return (
     <Pressable
@@ -110,10 +115,10 @@ export function HomeProductCard({
             <Feather name="image" size={28} color="#94a3b8" />
           </View>
         )}
-        {playableVideo ? (
+        {mountPlayer ? (
           <Video
             ref={videoRef}
-            source={{ uri: playableVideo }}
+            source={{ uri: playableVideo! }}
             style={styles.video}
             resizeMode={ResizeMode.COVER}
             isMuted={!userUnmuted}
@@ -125,12 +130,19 @@ export function HomeProductCard({
             pointerEvents="none"
             onPlaybackStatusUpdate={(st) => {
               if (!st.isLoaded) return;
-              setIsPlaying(!!st.isPlaying);
+              // Prefer loaded+playing; ignore buffering flips that would thrash mute chip.
+              if (st.isPlaying) setIsPlaying(true);
+              else if (!st.isBuffering) setIsPlaying(false);
             }}
             testID={testID ? `${testID}-video` : "home-product-video"}
           />
         ) : null}
-        {playableVideo && isPlaying ? (
+        {playableVideo && !mountPlayer ? (
+          <View pointerEvents="none" style={styles.videoBadge} testID={testID ? `${testID}-video-badge` : "home-product-video-badge"}>
+            <Feather name="play" size={10} color="#FFFFFF" />
+          </View>
+        ) : null}
+        {mountPlayer && isPlaying ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={userUnmuted ? "Mute video" : "Unmute video"}
@@ -259,6 +271,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     zIndex: 2,
+  },
+  videoBadge: {
+    position: "absolute",
+    right: 6,
+    bottom: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "rgba(249, 115, 22, 0.92)",
+    alignItems: "center",
+    justifyContent: "center",
   },
 });
 

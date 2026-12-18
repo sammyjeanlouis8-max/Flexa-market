@@ -185,6 +185,8 @@ export default function RegisterScreen({
         onChangeText={setName}
         placeholder="Your full name"
         autoComplete="name"
+        returnKeyType="next"
+        blurOnSubmit={false}
         testID="input-name"
         editable={!loading}
       />
@@ -198,6 +200,8 @@ export default function RegisterScreen({
         autoCapitalize="none"
         keyboardType="email-address"
         autoComplete="email"
+        returnKeyType="next"
+        blurOnSubmit={false}
         testID="input-email"
         editable={!loading}
       />

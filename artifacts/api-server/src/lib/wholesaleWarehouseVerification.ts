@@ -97,6 +97,25 @@ export function evaluateWarehouse(evidence: VerificationEvidence): EvaluationRes
   return { status: "manual_review", method: "manual", reason: "ADDITIONAL_REVIEW_REQUIRED" };
 }
 
+/**
+ * Instant depot publish gate for complete warehouses.
+ * Fraud / duplicate still go to manual review; otherwise a complete depot
+ * verifies immediately so sellers can add products without waiting for the sweep.
+ */
+export function decideWarehouseCreateStatus(input: {
+  complete: boolean;
+  fraudDetected?: boolean;
+  duplicateConflict?: boolean;
+}): EvaluationResult {
+  if (input.fraudDetected || input.duplicateConflict) {
+    return { status: "manual_review", method: "manual", reason: "RISK_DETECTED" };
+  }
+  if (input.complete) {
+    return { status: "verified", method: "automatic", reason: "COMPLETE_AUTO_APPROVED" };
+  }
+  return { status: "manual_review", method: "manual", reason: "INCOMPLETE_WAREHOUSE" };
+}
+
 export function emptyEvidence(partial?: Partial<VerificationEvidence>): VerificationEvidence {
   return {
     identityVerified: false,

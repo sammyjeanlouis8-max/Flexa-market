@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import {
   canDisplayWholesaleProduct,
   currenciesForWarehouseCountry,
+  decideWarehouseCreateStatus,
   emptyEvidence,
   evaluateWarehouse,
   isCurrencyAllowedForCountry,
@@ -248,7 +249,8 @@ describe("wholesale warehouse patch wiring contracts", () => {
   });
 
   it("06/10-12/22/25/26 admin + server verification wiring", () => {
-    expect(routes).toContain("evaluateWarehouse");
+    expect(routes).toContain("decideWarehouseCreateStatus");
+    expect(routes).toContain("isWarehouseCompleteForAutoApprove");
     expect(routes).toContain("loadSellerIdentityVerified");
     expect(routes).toContain("Sellers cannot change verification status");
     expect(routes).toContain("logAdminAction");
@@ -258,6 +260,21 @@ describe("wholesale warehouse patch wiring contracts", () => {
     expect(mobileAdmin).toContain("Approve");
     expect(mobileAdmin).toContain("Suspend");
     expect(mobileAdmin).toContain("Need info");
+  });
+
+  it("complete depots auto-verify instantly for product publish", () => {
+    const helper = read("src/lib/wholesaleWarehouseVerification.ts");
+    expect(helper).toContain("decideWarehouseCreateStatus");
+    expect(helper).toContain("COMPLETE_AUTO_APPROVED");
+    expect(decideWarehouseCreateStatus({ complete: true })).toEqual({
+      status: "verified",
+      method: "automatic",
+      reason: "COMPLETE_AUTO_APPROVED",
+    });
+    expect(
+      decideWarehouseCreateStatus({ complete: true, duplicateConflict: true }).status,
+    ).toBe("manual_review");
+    expect(decideWarehouseCreateStatus({ complete: false }).status).toBe("manual_review");
   });
 
   it("schema + migration add international columns without new tables", () => {

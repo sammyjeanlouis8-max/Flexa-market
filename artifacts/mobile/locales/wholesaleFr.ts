@@ -145,6 +145,7 @@ export const WHOLESALE_FR: Record<string, string> = {
   wholesale_myDepotSubtitle: "Séparé de votre adresse personnelle · dépôts multi-pays",
   wholesale_submitted: "Soumis",
   wholesale_warehouseSubmittedBody: "Dépôt enregistré. La publication reste bloquée jusqu'à la fin de la vérification.",
+  wholesale_warehouseVerifiedBody: "Dépôt approuvé. Vous pouvez ajouter des produits tout de suite.",
   wholesale_addressVisibility: "Visibilité de l'adresse",
   wholesale_visibilityPublic: "Publique",
   wholesale_visibilityPrivate: "Privée",

@@ -18,13 +18,14 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
+  type ScrollView,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { KeyboardAwareScrollViewCompat } from "../KeyboardAwareScrollViewCompat";
 import { LANGUAGES, useLanguage } from "../../context/LanguageContext";
 import { prefetchFlagAtlas } from "../../lib/globeAssetCache";
 import AuthGlobe from "./AuthGlobe";
@@ -107,10 +108,10 @@ export default function AuthShell({
     const hideEvt = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
     const show = Keyboard.addListener(showEvt, () => {
       setKeyboardOpen(true);
-      // Scroll form into the resized window (matches WebView focus scroll).
+      // Scroll past brand chrome so Create Account / Sign In CTAs clear the keyboard.
       setTimeout(() => {
-        scrollRef.current?.scrollTo({ y: Math.max(0, globeSize * 0.65), animated: true });
-      }, 80);
+        scrollRef.current?.scrollTo({ y: Math.max(0, globeSize * 0.85), animated: true });
+      }, Platform.OS === "android" ? 140 : 80);
     });
     const hide = Keyboard.addListener(hideEvt, () => setKeyboardOpen(false));
     return () => {
@@ -129,15 +130,15 @@ export default function AuthShell({
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
+        keyboardVerticalOffset={0}
       >
-        <ScrollView
+        <KeyboardAwareScrollViewCompat
           ref={scrollRef}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
           bounces={false}
+          bottomOffset={48}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
+          testID="auth-shell-scroll"
         >
           <View style={[styles.grid, isWide && styles.gridWide]}>
             <LinearGradient
@@ -295,7 +296,7 @@ export default function AuthShell({
               </View>
             </View>
           </View>
-        </ScrollView>
+        </KeyboardAwareScrollViewCompat>
       </KeyboardAvoidingView>
 
       {/* Expose font family helpers via context-free statics for child screens */}

@@ -7,6 +7,7 @@ import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import {
   fetchWarehouseById,
   fetchWholesaleProductsPage,
@@ -23,7 +24,8 @@ export default function WarehousePublicStorefrontScreen() {
   const warehouseId = Number(id);
   const { token, user } = useAuth();
   const { country } = useMarketplace();
-  const browseCountry = user?.country || country || undefined;
+  const browse = resolveStaffBrowseCountry({ user, marketCountry: country });
+  const browseCountry = browse.allCountries ? undefined : browse.country;
   const { t } = useLanguage();
   const router = useRouter();
   const [warehouse, setWarehouse] = useState<WholesaleWarehouse | null>(null);

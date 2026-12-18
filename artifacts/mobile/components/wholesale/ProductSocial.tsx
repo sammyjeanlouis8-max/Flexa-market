@@ -259,7 +259,7 @@ export function ProductSocial({
   const onShare = async () => {
     try {
       await Share.share({
-        message: `${productTitle || "Flexa Wholesale"}\nhttps://flexamarket.com/wholesale/products/${productId}`,
+        message: `${productTitle || "Flexa Wholesale"}\nhttps://flexamarket.com/api/og/wholesale/${productId}`,
       });
     } catch {
       /* ignore */

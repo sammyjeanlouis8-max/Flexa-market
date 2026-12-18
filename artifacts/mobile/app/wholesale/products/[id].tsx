@@ -333,8 +333,9 @@ export default function WholesaleProductScreen() {
   const onShare = async () => {
     if (!product) return;
     try {
+      // /api/og/wholesale/:id → rich WhatsApp card; humans redirect to PDP.
       await Share.share({
-        message: `${product.title}\nhttps://flexamarket.com/wholesale/products/${product.id}`,
+        message: `${product.title}\nhttps://flexamarket.com/api/og/wholesale/${product.id}`,
       });
     } catch {
       /* ignore */

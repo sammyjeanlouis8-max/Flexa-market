@@ -96,6 +96,7 @@ import {
   parseWarehouseType,
   serializeOwnerWarehouse,
   serializePublicWarehouse,
+  serializeMapPin,
 } from "../lib/wholesaleWarehouseVerification";
 
 const router = Router();
@@ -766,6 +767,66 @@ router.post("/wholesale/warehouses", requireWholesaleAuthAccess, requireSellerMo
   res.status(201).json({
     warehouse: shapeWarehouse(created, null, { confidential: true }),
     evaluation: decision,
+  });
+});
+
+/**
+ * Public map pins — rounded / city-approx GPS for depot coverage map only.
+ * Does not change serializePublicWarehouse (street GPS stays private on list/detail).
+ */
+router.get("/wholesale/warehouses/map-pins", requireWholesaleAccess, async (req, res): Promise<void> => {
+  const staffBrowse = canWholesaleStaffBrowseCountry(req.user);
+  const resolved = resolveBuyerCountry({
+    queryCountry: String(req.query.country ?? ""),
+    profileCountry: req.user?.country ?? null,
+    mine: false,
+    admin: staffBrowse,
+  });
+  if (resolved.error && !resolved.allCountries) {
+    res.status(400).json({ error: resolved.error });
+    return;
+  }
+  const country = resolved.country;
+  const conds = [
+    eq(wholesaleWarehousesTable.isActive, true),
+    eq(wholesaleWarehousesTable.verificationStatus, "verified"),
+  ];
+  if (!resolved.allCountries) {
+    if (!country) {
+      res.status(400).json({ error: "COUNTRY_REQUIRED" });
+      return;
+    }
+    conds.push(sql`lower(${wholesaleWarehousesTable.country}) = lower(${country})`);
+  }
+
+  const rows = await db
+    .select({
+      warehouse: wholesaleWarehousesTable,
+      sellerName: usersTable.name,
+    })
+    .from(wholesaleWarehousesTable)
+    .leftJoin(usersTable, eq(wholesaleWarehousesTable.sellerId, usersTable.id))
+    .where(and(...conds))
+    .orderBy(desc(wholesaleWarehousesTable.createdAt))
+    .limit(200);
+
+  const pins = rows
+    .filter(
+      (r) =>
+        !isWholesaleQaListing({
+          title: r.warehouse.name,
+          sellerName: r.sellerName,
+          description: null,
+          sku: null,
+        }),
+    )
+    .map((r) => serializeMapPin(r.warehouse, r.sellerName))
+    .filter((p): p is Record<string, unknown> => p != null);
+
+  res.json({
+    pins,
+    countryFilter: country,
+    count: pins.length,
   });
 });
 

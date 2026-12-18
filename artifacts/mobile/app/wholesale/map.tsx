@@ -13,7 +13,12 @@ import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
-import { fetchWarehouses, type WholesaleWarehouse } from "@/lib/wholesaleApi";
+import {
+  fetchWarehouseMapPins,
+  fetchWarehouses,
+  type WholesaleMapPin,
+  type WholesaleWarehouse,
+} from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 /** Native depot map surface — GPS list + system Maps deep links (no WebView). */
@@ -23,6 +28,7 @@ export default function WholesaleMapScreen() {
   const { country: marketCountry } = useMarketplace();
   const router = useRouter();
   const [rows, setRows] = useState<WholesaleWarehouse[]>([]);
+  const [pins, setPins] = useState<WholesaleMapPin[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const country = user?.country || marketCountry || "";
@@ -34,11 +40,16 @@ export default function WholesaleMapScreen() {
       if (!country) {
         setError("Set your profile country to see warehouses on the map.");
         setRows([]);
+        setPins([]);
         setLoading(false);
         return;
       }
-      const list = await fetchWarehouses({ verified: true, country, limit: 100 }, { token });
+      const [list, mapPins] = await Promise.all([
+        fetchWarehouses({ verified: true, country, limit: 100 }, { token }),
+        fetchWarehouseMapPins({ country }, { token }),
+      ]);
       setRows(list);
+      setPins(mapPins);
     } catch (e: any) {
       setError(e?.message || "Failed to load map depots");
     } finally {
@@ -52,32 +63,34 @@ export default function WholesaleMapScreen() {
     }, [load]),
   );
 
-  const withGps = useMemo(
-    () => rows.filter((w) => w.latitude != null && w.longitude != null),
-    [rows],
-  );
-  const withoutGps = useMemo(
-    () => rows.filter((w) => w.latitude == null || w.longitude == null),
-    [rows],
-  );
+  const pinById = useMemo(() => {
+    const m = new Map<number, WholesaleMapPin>();
+    for (const p of pins) m.set(p.id, p);
+    return m;
+  }, [pins]);
 
   const bounds = useMemo(() => {
-    if (withGps.length === 0) return null;
-    const lats = withGps.map((w) => w.latitude!);
-    const lngs = withGps.map((w) => w.longitude!);
+    if (pins.length === 0) return null;
+    const lats = pins.map((w) => w.latitude);
+    const lngs = pins.map((w) => w.longitude);
     return {
       minLat: Math.min(...lats),
       maxLat: Math.max(...lats),
       minLng: Math.min(...lngs),
       maxLng: Math.max(...lngs),
     };
-  }, [withGps]);
+  }, [pins]);
+
+  const openMapsForPin = (pin: WholesaleMapPin) => {
+    void Linking.openURL(
+      `https://www.google.com/maps/search/?api=1&query=${pin.latitude},${pin.longitude}`,
+    );
+  };
 
   const openMaps = (w: WholesaleWarehouse) => {
-    if (w.latitude != null && w.longitude != null) {
-      void Linking.openURL(
-        `https://www.google.com/maps/search/?api=1&query=${w.latitude},${w.longitude}`,
-      );
+    const pin = pinById.get(w.id);
+    if (pin) {
+      openMapsForPin(pin);
       return;
     }
     const q = encodeURIComponent(`${w.address || w.name}, ${w.city}, ${w.country}`);
@@ -90,6 +103,9 @@ export default function WholesaleMapScreen() {
     const midLng = (bounds.minLng + bounds.maxLng) / 2;
     void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${midLat},${midLng}`);
   };
+
+  const approxCount = pins.filter((p) => p.approximate).length;
+  const gpsCount = pins.length - approxCount;
 
   return (
     <WholesaleGate>
@@ -111,25 +127,35 @@ export default function WholesaleMapScreen() {
             <View style={styles.mapPlane} testID="wholesale-native-map">
               <Text style={styles.mapTitle}>Depot coverage</Text>
               <Text style={styles.mapMeta}>
-                {withGps.length} GPS pins · {withoutGps.length} address-only
+                {pins.length} map pins
+                {gpsCount > 0 || approxCount > 0
+                  ? ` · ${gpsCount} GPS · ${approxCount} city area`
+                  : ""}
               </Text>
               {bounds ? (
                 <>
                   <View style={styles.plot}>
-                    {withGps.map((w) => {
+                    {pins.map((w) => {
                       const left =
                         bounds.maxLng === bounds.minLng
                           ? 50
-                          : ((w.longitude! - bounds.minLng) / (bounds.maxLng - bounds.minLng)) * 100;
+                          : ((w.longitude - bounds.minLng) / (bounds.maxLng - bounds.minLng)) * 100;
                       const top =
                         bounds.maxLat === bounds.minLat
                           ? 50
-                          : ((bounds.maxLat - w.latitude!) / (bounds.maxLat - bounds.minLat)) * 100;
+                          : ((bounds.maxLat - w.latitude) / (bounds.maxLat - bounds.minLat)) * 100;
                       return (
-                        <Pressable testID="auto-map-6a5ba65b"
+                        <Pressable
+                          testID="auto-map-6a5ba65b"
                           key={w.id}
-                          style={[styles.pin, { left: `${Math.min(94, Math.max(2, left))}%`, top: `${Math.min(88, Math.max(4, top))}%` }]}
-                          onPress={() => openMaps(w)}
+                          style={[
+                            styles.pin,
+                            {
+                              left: `${Math.min(94, Math.max(2, left))}%`,
+                              top: `${Math.min(88, Math.max(4, top))}%`,
+                            },
+                          ]}
+                          onPress={() => openMapsForPin(w)}
                         />
                       );
                     })}
@@ -139,26 +165,41 @@ export default function WholesaleMapScreen() {
                   </Pressable>
                 </>
               ) : (
-                <Text style={styles.mapMeta}>Add GPS on warehouses to plot pins here.</Text>
+                <Text style={styles.mapMeta}>
+                  No map coordinates for these depots yet.
+                </Text>
               )}
             </View>
             <View style={styles.list}>
-              {rows.map((w) => (
-                <Pressable testID="auto-map-f6ec4929" key={w.id} style={styles.card} onPress={() => openMaps(w)}>
-                  <Text style={styles.title}>{w.name}</Text>
-                  <Text style={styles.meta}>
-                    {w.city}, {w.country}
-                  </Text>
-                  <Text style={styles.coords}>
-                    {w.latitude != null && w.longitude != null
-                      ? `${w.latitude.toFixed(5)}, ${w.longitude.toFixed(5)} · Open in Maps`
-                      : "Address directions · Open in Maps"}
-                  </Text>
-                  <Pressable testID="auto-map-7625c264" onPress={() => router.push(`/wholesale/stores/${w.sellerId}`)}>
-                    <Text style={styles.link}>View store</Text>
+              {rows.map((w) => {
+                const pin = pinById.get(w.id);
+                return (
+                  <Pressable
+                    testID="auto-map-f6ec4929"
+                    key={w.id}
+                    style={styles.card}
+                    onPress={() => openMaps(w)}
+                  >
+                    <Text style={styles.title}>{w.name}</Text>
+                    <Text style={styles.meta}>
+                      {w.city}, {w.country}
+                    </Text>
+                    <Text style={styles.coords}>
+                      {pin
+                        ? `${pin.latitude.toFixed(3)}, ${pin.longitude.toFixed(3)}${
+                            pin.approximate ? " · city area" : ""
+                          } · Open in Maps`
+                        : "Address directions · Open in Maps"}
+                    </Text>
+                    <Pressable
+                      testID="auto-map-7625c264"
+                      onPress={() => router.push(`/wholesale/stores/${w.sellerId}`)}
+                    >
+                      <Text style={styles.link}>View store</Text>
+                    </Pressable>
                   </Pressable>
-                </Pressable>
-              ))}
+                );
+              })}
             </View>
           </View>
         )}

@@ -385,6 +385,32 @@ export async function fetchWarehouses(params?: {
   return data.warehouses ?? [];
 }
 
+export type WholesaleMapPin = {
+  id: number;
+  sellerId: number;
+  sellerName: string | null;
+  name: string;
+  country: string;
+  city: string;
+  latitude: number;
+  longitude: number;
+  approximate?: boolean;
+};
+
+export async function fetchWarehouseMapPins(params?: {
+  country?: string;
+}): Promise<WholesaleMapPin[]> {
+  const qs = new URLSearchParams();
+  const country = params?.country || guestShoppingCountry();
+  if (country) qs.set("country", country);
+  const res = await fetch(`/api/wholesale/warehouses/map-pins?${qs.toString()}`, {
+    headers: authHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load map pins");
+  return Array.isArray(data.pins) ? data.pins : [];
+}
+
 export async function searchWarehouseAddresses(
   query: string,
   country: string,

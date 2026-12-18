@@ -25,6 +25,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { blockUser, reportContent } from "@/lib/engagementApi";
 import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
+import { wholesaleDeliveryLocationExample } from "@/lib/wholesaleDeliveryExamples";
 import {
   addCompare,
   addFavorite,
@@ -50,7 +51,7 @@ export default function WholesaleProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const productId = Number(id);
   const { token, user, isLoading: authLoading } = useAuth();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   // t() returns the key when missing — never show raw wholesale_* underscores in UI.
   const tx = (key: string, fallback: string) => {
     const value = t(key);
@@ -760,16 +761,24 @@ export default function WholesaleProductScreen() {
                   </Text>
                   <Text style={styles.quoteFieldHint}>
                     {t("wholesale_deliveryLocationHint")
-                      || "Full address or area (city, street, landmark)."}
+                      || "Type your delivery address or area in the box below (city, street, landmark)."}
+                  </Text>
+                  <Text style={styles.quoteFieldTypeCue}>
+                    {t("wholesale_deliveryLocationTypeHere") || "Type your address here"}
                   </Text>
                   <TextInput
-                    placeholder={
-                      t("wholesale_deliveryLocationExample") || "e.g. Delmas 33, Port-au-Prince"
-                    }
+                    placeholder={wholesaleDeliveryLocationExample({
+                      country: product.warehouse?.country || product.country,
+                      city: product.warehouse?.city || product.warehouseCity,
+                      lang,
+                    })}
                     placeholderTextColor={C.secondaryText}
                     value={deliveryLocation}
                     onChangeText={setDeliveryLocation}
-                    style={styles.input}
+                    style={[styles.input, styles.quoteAddressInput]}
+                    accessibilityLabel={
+                      t("wholesale_deliveryLocationTypeHere") || "Type your address here"
+                    }
                     testID="wholesale-quote-location"
                   />
 
@@ -1138,6 +1147,12 @@ const styles = StyleSheet.create({
     color: C.text,
     fontSize: 14,
   },
+  quoteAddressInput: {
+    borderWidth: 1.5,
+    borderColor: C.primary,
+    backgroundColor: "#F7FAF8",
+    minHeight: 48,
+  },
   quoteForm: {
     marginTop: 12,
     marginBottom: 4,
@@ -1160,7 +1175,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: C.secondaryText,
     lineHeight: 16,
-    marginBottom: 4,
+    marginBottom: 2,
+  },
+  quoteFieldTypeCue: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: C.primary,
+    marginBottom: 6,
   },
   quoteMultiline: { minHeight: 84, textAlignVertical: "top" },
   quoteSubmit: { marginTop: 12 },

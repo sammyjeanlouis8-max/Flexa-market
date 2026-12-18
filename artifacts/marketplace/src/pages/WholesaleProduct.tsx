@@ -18,10 +18,11 @@ import {
   type WholesaleProduct,
 } from "@/lib/wholesaleApi";
 import { captureWholesalePageForChat, restoreWholesaleScroll, readWholesaleNavContext } from "@/lib/wholesaleNavContext";
+import { wholesaleDeliveryLocationExample } from "@/lib/wholesaleDeliveryExamples";
 import { cn } from "@/lib/utils";
 
 export default function WholesaleProductPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user, isLoading: authLoading } = useAuth();
   const [, setLocation] = useLocation();
   const [, params] = useRoute("/wholesale/products/:id");
@@ -450,11 +451,25 @@ export default function WholesaleProductPage() {
               <div className="space-y-2 rounded-2xl border border-border/70 bg-white p-4 dark:bg-[hsl(152,16%,12%)]">
                 <label className="block text-xs font-semibold uppercase text-muted-foreground">
                   {t("wholesale.deliveryLocation", { defaultValue: "Delivery location" })}
+                  <span className="mt-1 block text-[11px] font-medium normal-case leading-snug text-muted-foreground">
+                    {t("wholesale.deliveryLocationHint", {
+                      defaultValue: "Type your delivery address or area in the box below (city, street, landmark).",
+                    })}
+                  </span>
+                  <span className="mt-1 block text-[11px] font-bold normal-case text-[#005C40]">
+                    {t("wholesale.deliveryLocationTypeHere", { defaultValue: "Type your address here" })}
+                  </span>
                   <input
-                    className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
+                    className="mt-1.5 h-12 w-full rounded-lg border-2 border-[#005C40]/55 bg-[#F7FAF8] px-3 text-sm outline-none focus:border-[#005C40]"
                     value={deliveryLocation}
                     onChange={(e) => setDeliveryLocation(e.target.value)}
-                    placeholder={t("wholesale.deliveryLocationExample", { defaultValue: "City / address" })}
+                    placeholder={wholesaleDeliveryLocationExample({
+                      country: product.warehouse?.country || product.country,
+                      city: product.warehouse?.city || product.warehouseCity || null,
+                      lang: i18n.language,
+                    })}
+                    aria-label={t("wholesale.deliveryLocationTypeHere", { defaultValue: "Type your address here" })}
+                    data-testid="wholesale-quote-location"
                   />
                 </label>
                 <label className="block text-xs font-semibold uppercase text-muted-foreground">

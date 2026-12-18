@@ -2,12 +2,14 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchAdminSellers } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function AdminSellersScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
   const [rows, setRows] = useState<Awaited<ReturnType<typeof fetchAdminSellers>>>([]);
@@ -31,7 +33,7 @@ export default function AdminSellersScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Sellers" subtitle="Super Admin · warehouse sellers">
+      <WholesaleShell title={t("wholesale_titleAdminSellers") || "Sellers"} subtitle={t("wholesale_subtitleAdminSellers") || "Super Admin · warehouse sellers"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (

@@ -2,12 +2,14 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchAdminFlags, type WholesaleProduct } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function AdminFlaggedProductsScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
   const [rows, setRows] = useState<WholesaleProduct[]>([]);
@@ -31,7 +33,7 @@ export default function AdminFlaggedProductsScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Flagged products" subtitle="Active listings missing photos or warehouse">
+      <WholesaleShell title={t("wholesale_titleAdminFlags") || "Flagged products"} subtitle={t("wholesale_subtitleAdminFlags") || "Active listings missing photos or warehouse"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (

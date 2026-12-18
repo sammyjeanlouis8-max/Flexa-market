@@ -1,6 +1,7 @@
 import React from "react";
 import { View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { SellerNativeVerification } from "@/components/seller/SellerNativeVerification";
 
@@ -9,11 +10,12 @@ import { SellerNativeVerification } from "@/components/seller/SellerNativeVerifi
  * (module=wholesale), plus depot verification via Admin.
  */
 export default function SellerVerificationScreen() {
+  const { t } = useLanguage();
   return (
     <WholesaleGate>
       <WholesaleShell
-        title="Seller verification"
-        subtitle="Identity KYC · then verify a depot to publish"
+        title={t("wholesale_titleVerification") || "Seller verification"}
+        subtitle={t("wholesale_subtitleVerification") || "Identity KYC · then verify a depot to publish"}
       >
         <View testID="wholesale-kyc-native">
           <SellerNativeVerification module="wholesale" />

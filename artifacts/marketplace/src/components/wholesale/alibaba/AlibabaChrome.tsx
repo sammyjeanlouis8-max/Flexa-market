@@ -74,14 +74,14 @@ function useUnreadMessageCount(): number {
 }
 
 export const ALIBABA_MODE_TABS = [
-  { id: "products", href: "/wholesale", labelKey: "wholesale.tabProducts", fallback: "Produits" },
+  { id: "products", href: "/wholesale", labelKey: "wholesale.tabProducts", fallback: "Products" },
   {
     id: "makers",
     href: "/wholesale/warehouses",
     labelKey: "wholesale.tabManufacturers",
-    fallback: "Fabricants",
+    fallback: "Suppliers",
   },
-  { id: "global", href: "/wholesale/map", labelKey: "wholesale.tabGlobal", fallback: "Mondial" },
+  { id: "global", href: "/wholesale/map", labelKey: "wholesale.tabGlobal", fallback: "Global" },
 ] as const;
 
 export function AlibabaModeTabs({ className }: { className?: string }) {
@@ -302,7 +302,7 @@ export function AlibabaCategoryChips({
         style={{ "--ali-ink": ALIBABA.orange, "--ali-meta": ALIBABA.meta } as CSSProperties}
         onClick={() => onSelect?.("all")}
       >
-        {t("wholesale.chipAll", { defaultValue: "Tous" })}
+        {t("wholesale.chipAll", { defaultValue: "All" })}
       </Link>
       {categories.map((cat) => {
         const active = activeSlug === cat.slug;
@@ -565,12 +565,12 @@ export function AlibabaMobileBottomNav() {
   const { user } = useAuth();
   const [location] = useLocation();
   const unread = useUnreadMessageCount();
-  // Alibaba parity: Accueil · Local · Messagerie · Panier · Compte.
+  // Alibaba parity: Home · Local · Messages · Orders · Account.
   // Local ALWAYS exits Wholesale into Flexa Market (retail/local marketplace).
   const items = [
     {
       href: "/wholesale",
-      label: t("wholesale.navHome", { defaultValue: "Accueil" }),
+      label: t("wholesale.navHome", { defaultValue: "Home" }),
       icon: Home,
       match: (p: string) => p === "/wholesale" || p === "/wholesale/",
     },
@@ -584,20 +584,20 @@ export function AlibabaMobileBottomNav() {
     },
     {
       href: "/messages",
-      label: t("wholesale.navMessages", { defaultValue: "Messagerie" }),
+      label: t("wholesale.navMessages", { defaultValue: "Messages" }),
       icon: MessageCircle,
       match: (p: string) => p.startsWith("/messages") || p.startsWith("/wholesale/inquiries"),
       badge: unread,
     },
     {
       href: "/wholesale/orders",
-      label: t("wholesale.navCart", { defaultValue: "Commandes" }),
+      label: t("wholesale.navCart", { defaultValue: "Orders" }),
       icon: ShoppingCart,
       match: (p: string) => p.startsWith("/wholesale/orders") || p.startsWith("/wholesale/quotes"),
     },
     {
       href: user ? "/wholesale/seller" : "/auth/login",
-      label: t("wholesale.navMe", { defaultValue: "Compte" }),
+      label: t("wholesale.navMe", { defaultValue: "Account" }),
       icon: User,
       match: (p: string) => p.startsWith("/wholesale/seller") || p.startsWith("/profile"),
     },

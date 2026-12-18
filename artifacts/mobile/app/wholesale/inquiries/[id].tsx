@@ -2,12 +2,14 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchInquiry, formatMoney, patchInquiry, type WholesaleInquiryDetail } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function InquiryDetailsScreen() {
+  const { t } = useLanguage();
   const { id } = useLocalSearchParams<{ id: string }>();
   const inquiryId = Number(id);
   const { token, user } = useAuth();
@@ -71,7 +73,10 @@ export default function InquiryDetailsScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title={`Inquiry #${inquiryId}`} subtitle="Chat-only wholesale negotiation">
+      <WholesaleShell
+        title={(t("wholesale_inquiryNumber") || "Inquiry #{{id}}").replace("{{id}}", String(inquiryId))}
+        subtitle={t("wholesale_subtitleInquiry") || "Chat-only wholesale negotiation"}
+      >
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error && !inquiry ? (

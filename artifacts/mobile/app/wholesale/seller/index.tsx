@@ -98,7 +98,7 @@ export default function SellerHomeScreen() {
     <WholesaleGate>
       <WholesaleShell
         title={t("wholesale_sellerCenter") || "Seller Center"}
-        subtitle="Listings, depots, and inbound chats"
+        subtitle={t("wholesale_subtitleSellerHub") || "Listings, depots, and inbound chats"}
         showHeaderSell={false}
         headerRight={
           <View style={styles.headerActions}>
@@ -127,7 +127,7 @@ export default function SellerHomeScreen() {
         }
       >
         <View style={styles.productsHeader} testID="wholesale-seller-products-header">
-          <Text style={styles.productsHeading}>{tx("wholesale_myProducts", "Mes produits")}</Text>
+          <Text style={styles.productsHeading}>{tx("wholesale_myProducts", "My products")}</Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={tx("wholesale_addProduct", "Add Product")}
@@ -137,7 +137,7 @@ export default function SellerHomeScreen() {
             testID="wholesale-seller-add-product-inline"
           >
             <Feather name="plus" size={16} color="#FFFFFF" />
-            <Text style={styles.addProductLabel}>{tx("wholesale_addProductCta", "Ajouter")}</Text>
+            <Text style={styles.addProductLabel}>{tx("wholesale_addProductCta", "Add product")}</Text>
           </Pressable>
         </View>
 

@@ -2,6 +2,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -13,6 +14,7 @@ import {
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function QuoteDetailsScreen() {
+  const { t } = useLanguage();
   const { id } = useLocalSearchParams<{ id: string }>();
   const quoteId = Number(id);
   const { token, user } = useAuth();
@@ -80,7 +82,7 @@ export default function QuoteDetailsScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Quotation" subtitle="Accept, request changes, or decline">
+      <WholesaleShell title={t("wholesale_titleQuotation") || "Quotation"} subtitle={t("wholesale_subtitleQuotation") || "Accept, request changes, or decline"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (

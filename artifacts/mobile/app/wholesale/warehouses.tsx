@@ -106,13 +106,13 @@ export default function WholesaleWarehousesBrowseScreen() {
       >
         <View style={styles.modeTabs}>
           {[
-            { label: "AI Mode", href: "/wholesale/search" },
-            { label: "Produits", href: "/wholesale" },
-            { label: "Fabricants", href: "/wholesale/warehouses", on: true },
-            { label: "Mondial", href: "/wholesale/map" },
+            { label: t("wholesale.home.aiMode") || t("wholesale_modeAi") || "AI Mode", href: "/wholesale/search" },
+            { label: t("wholesale.home.products") || t("wholesale_modeProducts") || "Products", href: "/wholesale" },
+            { label: t("wholesale_manufacturersTitle") || t("wholesale_modeManufacturers") || "Manufacturers", href: "/wholesale/warehouses", on: true },
+            { label: t("wholesale.home.global") || t("wholesale_modeGlobal") || "Global", href: "/wholesale/map" },
           ].map((tab) => (
             <Pressable
-              key={tab.label}
+              key={tab.href}
               onPress={() => router.push(tab.href as any)}
               style={styles.modeTab}
             >

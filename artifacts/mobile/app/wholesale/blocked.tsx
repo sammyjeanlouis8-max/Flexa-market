@@ -2,6 +2,7 @@ import { useFocusEffect } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchBlocks, unblockSeller } from "@/lib/wholesaleApi";
@@ -10,6 +11,7 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 type Row = Awaited<ReturnType<typeof fetchBlocks>>[number];
 
 export default function BlockedSellersScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,7 +40,7 @@ export default function BlockedSellersScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Blocked sellers" subtitle="Sellers you have blocked in Flexa Wholesale">
+      <WholesaleShell title={t("wholesale_titleBlocked") || "Blocked sellers"} subtitle={t("wholesale_subtitleBlocked") || "Sellers you have blocked in Flexa Wholesale"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (

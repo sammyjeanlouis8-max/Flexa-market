@@ -2,6 +2,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
@@ -10,6 +11,7 @@ import { WHOLESALE_CATEGORIES, findWholesaleCategory } from "@/lib/wholesaleTaxo
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function WholesaleCategoriesScreen() {
+  const { t } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry } = useMarketplace();
   const router = useRouter();
@@ -55,7 +57,7 @@ export default function WholesaleCategoriesScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Categories" subtitle={subtitle}>
+      <WholesaleShell title={t("wholesale_titleCategories") || "Categories"} subtitle={subtitle}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (

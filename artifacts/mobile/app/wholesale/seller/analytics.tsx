@@ -2,12 +2,14 @@ import { useFocusEffect } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchSellerAnalytics } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function SellerAnalyticsScreen() {
+  const { t } = useLanguage();
   const { token } = useAuth();
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchSellerAnalytics>> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -30,7 +32,7 @@ export default function SellerAnalyticsScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title="Analytics" subtitle="Live wholesale listing and inquiry stats">
+      <WholesaleShell title={t("wholesale_titleAnalytics") || "Analytics"} subtitle={t("wholesale_subtitleAnalytics") || "Live wholesale listing and inquiry stats"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (

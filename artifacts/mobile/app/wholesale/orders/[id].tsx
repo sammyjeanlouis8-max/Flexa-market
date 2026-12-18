@@ -142,7 +142,7 @@ export default function WholesaleOrderDetailScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title={order?.publicRef || "Order"} subtitle="Fulfillment · Livrezon / carrier · reviews">
+      <WholesaleShell title={order?.publicRef || "Order"} subtitle={t("wholesale_subtitleOrder") || "Fulfillment · Livrezon / carrier · reviews"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error && !order ? (

@@ -71,7 +71,7 @@ export function WholesaleShell({
       {
         href: "/wholesale",
         labelKey: "wholesale.tabCatalog",
-        fallback: "Produits",
+        fallback: "Products",
         icon: LayoutGrid,
         match: (p) =>
           p === "/wholesale" ||
@@ -90,7 +90,7 @@ export function WholesaleShell({
       {
         href: "/wholesale/warehouses",
         labelKey: "wholesale.tabManufacturers",
-        fallback: "Fabricants",
+        fallback: "Suppliers",
         icon: Warehouse,
         match: (p) => p.startsWith("/wholesale/warehouses") || p.startsWith("/wholesale/stores"),
       },

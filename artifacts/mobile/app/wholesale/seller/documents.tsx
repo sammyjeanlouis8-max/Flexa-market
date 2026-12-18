@@ -1,17 +1,19 @@
 import React from "react";
 import { Text, StyleSheet, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { SellerNativeVerification } from "@/components/seller/SellerNativeVerification";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 /** Documents = Seller Identity KYC (shared with web WholesaleVerification). */
 export default function SellerDocumentsScreen() {
+  const { t } = useLanguage();
   return (
     <WholesaleGate>
       <WholesaleShell
-        title="Documents"
-        subtitle="Upload identity / business docs for wholesale KYC"
+        title={t("wholesale_titleDocuments") || "Documents"}
+        subtitle={t("wholesale_subtitleDocuments") || "Upload identity / business docs for wholesale KYC"}
       >
         <Text style={styles.note}>
           Same verification flow as Web · iOS · Android. Depot verification is separate under Admin.

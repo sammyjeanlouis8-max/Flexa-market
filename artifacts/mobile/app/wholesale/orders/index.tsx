@@ -2,6 +2,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { fetchWholesaleOrders, formatMoney } from "@/lib/wholesaleApi";
@@ -54,9 +55,10 @@ function OrderList({ role }: { role: "buyer" | "seller" }) {
 }
 
 export default function WholesaleOrdersScreen() {
+  const { t } = useLanguage();
   return (
     <WholesaleGate>
-      <WholesaleShell title="Wholesale orders" subtitle="Buyer and seller dashboards">
+      <WholesaleShell title={t("wholesale_titleOrders") || "Wholesale orders"} subtitle={t("wholesale_subtitleOrders") || "Buyer and seller dashboards"}>
         <Text style={styles.section}>Buyer</Text>
         <OrderList role="buyer" />
         <Text style={[styles.section, { marginTop: 18 }]}>Seller</Text>

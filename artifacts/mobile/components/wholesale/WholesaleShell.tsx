@@ -20,12 +20,12 @@ type Tab = {
   match: (p: string) => boolean;
 };
 
-/** Accueil · Local · Messages · Commandes · Compte */
+/** Home · Local · Messages · Orders · Account */
 const TABS: Tab[] = [
   {
     key: "home",
     labelKey: "wholesale_tabHome",
-    fallback: "Accueil",
+    fallback: "Home",
     icon: "home",
     href: "/wholesale",
     match: (p) =>
@@ -65,7 +65,7 @@ const TABS: Tab[] = [
   {
     key: "orders",
     labelKey: "wholesale_tabOrders",
-    fallback: "Commandes",
+    fallback: "Orders",
     icon: "shopping-cart",
     href: "/wholesale/orders",
     match: (p) => p.startsWith("/wholesale/orders"),
@@ -73,7 +73,7 @@ const TABS: Tab[] = [
   {
     key: "account",
     labelKey: "wholesale_tabAccount",
-    fallback: "Compte",
+    fallback: "Account",
     icon: "user",
     href: "/wholesale/seller",
     match: (p) =>
@@ -138,7 +138,7 @@ export function WholesaleShell({
   const { width } = useWindowDimensions();
   const router = useRouter();
   const pathname = usePathname();
-  const { t } = useLanguage();
+  const { t, tx } = useLanguage();
   const showSubtitle = width >= 430;
   const tabs = useMemo(() => TABS, []);
   const backVisible = showBack ?? !isWholesaleTabRoot(pathname);
@@ -271,7 +271,7 @@ export function WholesaleShell({
             >
               <Feather name={tab.icon} size={22} color={on ? WHOLESALE_COLORS.primary : "#667085"} />
               <Text style={[styles.tabLabel, on && styles.tabLabelActive]} numberOfLines={1}>
-                {t(tab.labelKey) || tab.fallback}
+                {tx(tab.labelKey, tab.fallback)}
               </Text>
             </Pressable>
           );

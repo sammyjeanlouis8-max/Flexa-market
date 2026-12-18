@@ -12,6 +12,7 @@ import {
 import { Feather } from "@expo/vector-icons";
 import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
+import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import { uploadLocalFile } from "@/lib/mediaUpload";
@@ -26,6 +27,7 @@ import { WHOLESALE_CATEGORIES, findWholesaleCategory } from "@/lib/wholesaleTaxo
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function EditProductScreen() {
+  const { t } = useLanguage();
   const { id } = useLocalSearchParams<{ id: string }>();
   const productId = Number(id);
   const { token } = useAuth();
@@ -163,8 +165,8 @@ export default function EditProductScreen() {
   return (
     <WholesaleGate>
       <WholesaleShell
-        title="Edit product"
-        subtitle="Photos required to publish · videos optional"
+        title={t("wholesale_titleEditProduct") || "Edit product"}
+        subtitle={t("wholesale_subtitleEditProduct") || "Photos required to publish · videos optional"}
         showHeaderSell={false}
         backHref="/wholesale/seller"
       >

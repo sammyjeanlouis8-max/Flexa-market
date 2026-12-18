@@ -54,7 +54,9 @@ export function ListingCard({
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
   const [userUnmuted, setUserUnmuted] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
-  const shouldPlay = Boolean(playableVideo) && videoActive && appActive;
+  /** Mount one native player only for the active autoplay tile. */
+  const mountPlayer = Boolean(playableVideo) && videoActive;
+  const shouldPlay = mountPlayer && appActive;
   const price = Number(item.price || 0);
   const currency =
     item.currency === "HTG" ? "G" : item.currency === "DOP" ? "RD$" : "$";
@@ -74,27 +76,27 @@ export function ListingCard({
 
   useEffect(() => {
     const player = videoRef.current;
-    if (!player || !playableVideo) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        if (shouldPlay) {
-          await player.setIsMutedAsync(!userUnmuted);
-          await player.playAsync();
-          if (!cancelled) setIsPlaying(true);
-        } else {
-          await player.pauseAsync();
-          if (!cancelled) setIsPlaying(false);
-        }
-      } catch {
-        /* ignore */
-      }
-    })();
+    if (!player || !mountPlayer) return;
+    void player.setIsMutedAsync(!userUnmuted).catch(() => {});
+  }, [userUnmuted, mountPlayer]);
+
+  useEffect(() => {
+    if (mountPlayer) return;
+    const player = videoRef.current;
+    if (!player) return;
+    void player.pauseAsync().catch(() => {});
+    void player.unloadAsync().catch(() => {});
+    setIsPlaying(false);
+  }, [mountPlayer]);
+
+  useEffect(() => {
     return () => {
-      cancelled = true;
+      const player = videoRef.current;
+      if (!player) return;
       void player.pauseAsync().catch(() => {});
+      void player.unloadAsync().catch(() => {});
     };
-  }, [shouldPlay, playableVideo, userUnmuted]);
+  }, []);
 
   const openListing = () => {
     const id = String(item.id);
@@ -137,10 +139,10 @@ export function ListingCard({
             <Feather name="image" size={28} color="#94a3b8" />
           </View>
         )}
-        {playableVideo ? (
+        {mountPlayer ? (
           <Video
             ref={videoRef}
-            source={{ uri: playableVideo }}
+            source={{ uri: playableVideo! }}
             style={StyleSheet.absoluteFillObject}
             resizeMode={ResizeMode.COVER}
             isMuted={!userUnmuted}
@@ -151,12 +153,18 @@ export function ListingCard({
             pointerEvents="none"
             onPlaybackStatusUpdate={(st) => {
               if (!st.isLoaded) return;
-              setIsPlaying(!!st.isPlaying);
+              if (st.isPlaying) setIsPlaying(true);
+              else if (!st.isBuffering) setIsPlaying(false);
             }}
             testID={`listing-card-${item.id}-video`}
           />
         ) : null}
-        {playableVideo && isPlaying ? (
+        {playableVideo && !mountPlayer ? (
+          <View pointerEvents="none" style={styles.videoBadge}>
+            <Feather name="play" size={10} color="#FFFFFF" />
+          </View>
+        ) : null}
+        {mountPlayer && isPlaying ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={userUnmuted ? "Mute video" : "Unmute video"}
@@ -311,6 +319,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     zIndex: 6,
+  },
+  videoBadge: {
+    position: "absolute",
+    right: 8,
+    bottom: 8,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "rgba(249, 115, 22, 0.92)",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 5,
   },
   // Home Alibaba density — title + bold price; Add to Cart lives on PDP only
   info: { gap: 1 },

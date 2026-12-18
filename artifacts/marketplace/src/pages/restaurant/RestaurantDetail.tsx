@@ -338,7 +338,10 @@ export default function RestaurantDetail() {
                 data-testid="restaurant-share"
                 onClick={async () => {
                   setShareMsg(null);
-                  const url = typeof window !== "undefined" ? window.location.href : "";
+                  const url =
+                    typeof window !== "undefined"
+                      ? `${window.location.origin}/api/og/restaurant/${id}`
+                      : `https://flexamarket.com/api/og/restaurant/${id}`;
                   const title = restaurant?.name || "Flexa Restaurant";
                   try {
                     if (navigator.share) {

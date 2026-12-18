@@ -736,7 +736,7 @@ export default function PremiumListingDetail() {
 
   const onShare = async () => {
     if (!listingId || !listing) return;
-    const url = `https://flexamarket.com/listing/${listingId}`;
+    const url = `https://flexamarket.com/api/og/${listingId}`;
     try {
       await Share.share({
         title: listing.title,

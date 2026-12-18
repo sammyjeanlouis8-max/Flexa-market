@@ -473,7 +473,7 @@ export default function HomeTab() {
           text: t("market_shareProduct"),
           onPress: () => {
             void Share.share({
-              message: `${item.title} — https://flexamarket.com/listing/${item.id}`,
+              message: `${item.title} — https://flexamarket.com/api/og/${item.id}`,
             }).catch(() => {});
           },
         },

@@ -218,8 +218,8 @@ export default function BeautyBusinessProfileScreen() {
   async function onShare() {
     try {
       await Share.share({
-        message: `${row?.name || "Séduire Beauty"} — Flexa Market`,
-        url: `https://flexamarket.com/beauty/${businessId}`,
+        message: `${row?.name || "Séduire Beauty"} — Flexa Market\nhttps://flexamarket.com/api/og/beauty/${businessId}`,
+        url: `https://flexamarket.com/api/og/beauty/${businessId}`,
       });
     } catch {
       /* ignore */

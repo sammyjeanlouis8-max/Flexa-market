@@ -176,7 +176,12 @@ export default function DigitalProviderProfileScreen() {
   }
 
   async function onShare() {
-    const url = `https://flexamarket.com${sharePath}`;
+    // Prefer first published gig OG card when available (shows cover image).
+    const gigId =
+      gigs.find((g) => String(g.status) === "published")?.id || gigs[0]?.id || null;
+    const url = gigId
+      ? `https://flexamarket.com/api/og/services/digital/${gigId}`
+      : `https://flexamarket.com${sharePath}`;
     try {
       await Share.share({
         message: `${profile?.displayName || "Flexa Services"} — ${url}`,

@@ -33,7 +33,7 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
       {
         heading: "Sharing",
         body: [
-          "We share data with service providers only as needed to run the platform: DigitalOcean for hosting and the database, Wasabi for file storage, Stripe for payments, Twilio for SMS codes, Expo for push notifications, and Google Gemini for support, translation, and listing assistance.",
+          "We share data with service providers only as needed to run the platform: DigitalOcean for hosting and the database, Wasabi for file storage, Stripe for payments, Twilio for SMS codes, Resend for email, Expo for push notifications, Google Gemini for support and listing assistance, and RevenueCat with Apple or Google when a native seller subscription is purchased. Some older media URLs are still served by Cloudinary.",
           "We may disclose information when required by law or to protect users from fraud or abuse.",
         ],
       },

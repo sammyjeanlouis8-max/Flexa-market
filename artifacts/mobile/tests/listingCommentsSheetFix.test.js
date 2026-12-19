@@ -10,15 +10,14 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
 test("PDP comments use aligned listing sheet variant", () => {
   const bar = read("components/listing/ProductEngagementBar.tsx");
-  const sheet = read("components/videos/PromoVideoCommentsSheet.tsx");
-  assert.match(bar, /PromoVideoCommentsSheet/);
-  assert.match(bar, /variant=\"listing\"/);
+  const sheet = read("components/listing/CoreCommentsSheet.tsx");
+  assert.match(bar, /<CoreCommentsSheet/);
+  assert.match(bar, /listingId=\{listingId\}/);
   assert.match(bar, /product-comments/);
-  assert.match(sheet, /variant\?:\s*\"promo\"\s*\|\s*\"listing\"/);
-  assert.match(sheet, /No comments yet\. Start the conversation\./);
-  assert.match(sheet, /sendIcon/);
-  assert.match(sheet, /listEmpty/);
-  assert.match(sheet, /sheetListing/);
+  assert.match(sheet, /core-comment-send/);
+  assert.match(sheet, /core-comments-close/);
+  assert.match(sheet, /setMusicChromeSuppressed\(true\)/);
+  assert.match(sheet, /setMusicChromeSuppressed\(false\)/);
 });
 
 test("PromoVideoCommentsSheet suppresses music edge handle while visible", () => {

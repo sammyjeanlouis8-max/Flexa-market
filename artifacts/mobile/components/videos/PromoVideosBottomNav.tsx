@@ -59,12 +59,12 @@ export default function PromoVideosBottomNav({ active = "home", onAdd }: Props) 
     router.push("/(tabs)/inbox" as any);
   };
   const goProfile = () => {
-    if (!requireAuth("/(tabs)/account")) return;
+    if (!requireAuth("/(tabs)/profile")) return;
     if (user?.id) {
       router.push(`/shop/${user.id}` as any);
       return;
     }
-    router.push("/(tabs)/account" as any);
+    router.push("/(tabs)/profile" as any);
   };
   const goAdd = () => {
     if (onAdd) {

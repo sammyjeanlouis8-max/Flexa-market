@@ -33,6 +33,7 @@ import { ProductContextBar } from "@/components/chat/ProductContextBar";
 import { VoicePreviewBar } from "@/components/chat/VoicePreviewBar";
 import { VoiceRecordingOverlay } from "@/components/chat/VoiceRecordingOverlay";
 import { chatTheme as T } from "@/components/chat/chatTheme";
+import { takeServiceDraft } from "@/lib/serviceChatDraft";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -102,6 +103,11 @@ export default function ChatThreadScreen() {
   const [meta, setMeta] = useState<Conversation | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  useEffect(() => {
+    if (!user?.id) return;
+    const initial = takeServiceDraft(Number(user.id), convId);
+    if (initial) setDraft((current) => current || initial);
+  }, [convId, user?.id]);
   const [sending, setSending] = useState(false);
   const [peerTyping, setPeerTyping] = useState(false);
   const [translations, setTranslations] = useState<Record<number, string>>({});

@@ -59,7 +59,7 @@ test("inbox and thread wire realtime + polling fallback", () => {
 });
 
 test("listing Message creates conversation then opens chat", () => {
-  const listing = read("app/listing/[id].tsx");
+  const listing = read("components/listing/PremiumListingDetail.tsx");
   assert.match(listing, /createConversation/);
   assert.match(listing, /\/chat\//);
 });

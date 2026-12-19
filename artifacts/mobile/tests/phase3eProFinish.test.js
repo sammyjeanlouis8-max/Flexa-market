@@ -26,11 +26,13 @@ test("driver-job screen advances status and verifies PIN without WebView", () =>
   assert.match(screen, /useLanguage|driver_job_title|advance-delivery|delivery-pin-input/);
 });
 
-test("driver dashboard loads my active jobs and opens driver-job", () => {
+test("driver dashboard loads my deliveries and opens the milestone and PIN route", () => {
   const dash = read("app/driver-dashboard.tsx");
-  assert.match(dash, /fetchMyDeliveries|isActiveDriverJobStatus/);
-  assert.match(dash, /pathname:\s*["']\/driver-job["']/);
-  assert.match(dash, /driver_dash_activeJobs/);
+  assert.match(dash, /apiRequest<any>\("\/delivery\/my"/);
+  assert.match(dash, /\/delivery\/job\/\$\{item.id\}/);
+  const detail = read("app/delivery/job/[id].tsx");
+  assert.match(detail, /driver-view/);
+  assert.match(detail, /verify-code/);
 });
 
 test("admin API exposes reports + moderation actions", () => {
@@ -47,13 +49,17 @@ test("admin reports/moderation screens are native", () => {
     assert.equal(/react-native-webview|<\s*WebView\b/.test(source), false, rel);
     assert.match(source, /useLanguage/);
   }
-  const hub = read("app/admin.tsx");
-  assert.match(hub, /admin-moderation|admin-reports|canAccessAdminHub/);
+  const hub = read("app/admin/index.tsx");
+  assert.match(hub, /<FlexaControlShell/);
+  const shell = read("components/admin/FlexaControlShell.tsx");
+  assert.match(shell, /adminPathAllowed/);
+  assert.match(shell, /admin\/signalements/);
 });
 
 test("boost analytics API + screen", () => {
   const api = read("lib/boostApi.ts");
-  assert.match(api, /\/boost-analytics\/\$\{boostId\}|\/boost-analytics\//);
+  assert.match(api, /\/boost-analytics\$\{/);
+  assert.match(api, /q.set\("boostId", String\(params.boostId\)\)/);
   const screen = read("app/boost-analytics.tsx");
   assert.match(screen, /fetchBoostAnalytics|boost_analytics_title|useLanguage/);
   assert.equal(/react-native-webview|<\s*WebView\b/.test(screen), false);

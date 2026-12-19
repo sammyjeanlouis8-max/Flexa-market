@@ -32,8 +32,11 @@ test("hub defaults to digital marketplace feed with Tous chip and no create CTA"
 test("digital feed cards pass seller avatar and open provider profile", () => {
   const hub = fs.readFileSync(path.join(root, "app/services/index.tsx"), "utf8");
   assert.match(hub, /kind === "digital"/);
-  assert.match(hub, /providerAvatarUrl=\{g\.sellerAvatar\}/);
-  assert.match(hub, /\/services\/provider\//);
+  assert.match(hub, /DigitalServicesHomeContent/);
+  const feed = fs.readFileSync(path.join(root, "components/services/DigitalServicesHomeContent.tsx"), "utf8");
+  assert.match(feed, /providerAvatarUrl=\{g\.sellerAvatar\}/);
+  assert.match(feed, /\/services\/provider\/\$\{g.sellerId\}/);
+  assert.match(feed, /onProvider=/);
 });
 
 test("owner profile alone hosts compact create button", () => {

@@ -1,5 +1,10 @@
 /** Auto-filled English strings for hub/media keys missing from LanguageContext. */
 export const EXTRA_EN: Record<string, string> = {
+  uiBrief: "Describe your project (optional)",
+  uiReviewOffer: "Review accepted offer",
+  uiListPrice: "Public listing price",
+  uiSelfie: "Take selfie",
+  uiChat: "Discuss in chat",
   uiQuick: "Quick actions",
   uiSignIn: "Sign in",
   uiRegister: "Create an account",

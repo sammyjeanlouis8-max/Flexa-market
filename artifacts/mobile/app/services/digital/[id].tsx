@@ -10,11 +10,13 @@ import {
   Share,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useGigFavorites } from "@/components/services/GigFavorites";
 import { ServicesShell } from "@/components/services/ServicesShell";
+import { stageServiceDraft } from "@/lib/serviceChatDraft";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -57,6 +59,8 @@ export default function DigitalServiceDetailScreen() {
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
+  const [requirements, setRequirements] = useState("");
+  useEffect(() => setRequirements(""), [id, user?.id]);
   const [messaging, setMessaging] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -179,12 +183,13 @@ export default function DigitalServiceDetailScreen() {
   function onOrderBlocked() {
     Alert.alert(
       t("services_orderUnavailable") || "Direct ordering unavailable",
-      t("services_orderUnavailableBody") ||
+      t("services_checkoutDisabledBanner") ||
         "Contact the service provider directly in chat to discuss requirements and next steps.",
     );
   }
 
   async function onChat() {
+    if (messaging) return;
     if (!token) {
       router.push("/auth/login" as any);
       return;
@@ -203,6 +208,7 @@ export default function DigitalServiceDetailScreen() {
         { sellerId, listingId: id },
         { token },
       );
+      if (user?.id) stageServiceDraft(Number(user.id), Number(convo.id), requirements.trim());
       router.push(`/chat/${convo.id}` as any);
     } catch (e: any) {
       Alert.alert(t("common_error") || "Error", e?.message || "Could not start chat");
@@ -442,14 +448,25 @@ export default function DigitalServiceDetailScreen() {
 
                       {!isOwner ? (
                         <View style={styles.pkgActions}>
+                          <TextInput
+                            testID="digital-order-requirements"
+                            placeholder={t("uiBrief")}
+                            accessibilityLabel={t("uiBrief")}
+                            style={styles.brief}
+                            multiline
+                            maxLength={1500}
+                            editable={!messaging}
+                            value={requirements}
+                            onChangeText={setRequirements}
+                          />
                           <Pressable
                             style={styles.orderBtnPrimary}
                             onPress={onOrderBlocked}
                             testID="digital-order-now"
                           >
-                            <Feather name="shopping-cart" size={16} color={T.white} />
+                            <Feather name="info" size={16} color={T.white} />
                             <Text style={styles.orderBtnText}>
-                              {t("services_orderNow") || "Commander maintenant"}
+                              {t("services_orderUnavailable") || "Direct ordering unavailable"}
                             </Text>
                           </Pressable>
                           <Pressable
@@ -681,8 +698,8 @@ export default function DigitalServiceDetailScreen() {
                   </Text>
                 ) : null}
               </View>
-              <Pressable style={styles.stickyCta} onPress={onOrderBlocked} testID="digital-sticky-cta">
-                <Text style={styles.orderBtnText}>{t("services_orderNow") || "Commander"}</Text>
+              <Pressable style={styles.stickyCta} disabled={messaging} onPress={() => void onChat()} testID="digital-sticky-cta">
+                <Text style={styles.orderBtnText}>{t("uiChat")}</Text>
               </Pressable>
             </View>
           )
@@ -812,6 +829,7 @@ const styles = StyleSheet.create({
   meta: { fontSize: 12, color: T.muted, fontWeight: "600" },
   featureRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   featureText: { flex: 1, fontSize: 13, color: T.ink },
+  brief: { minHeight: 88, maxHeight: 160, textAlignVertical: "top", color: T.ink, borderWidth: 1, borderColor: T.line, padding: 12, borderRadius: 12 },
   pkgActions: { marginTop: 14, gap: 10 },
   orderBtnPrimary: {
     backgroundColor: T.green,
@@ -908,6 +926,7 @@ const styles = StyleSheet.create({
   stickyPrice: { fontSize: 16, color: T.ink, fontWeight: "900" },
   stickyMeta: { fontSize: 11, color: T.muted, marginTop: 2 },
   stickyCta: {
+    minHeight: 48, maxWidth: "55%", justifyContent: "center",
     backgroundColor: T.green,
     borderRadius: 12,
     paddingHorizontal: 16,

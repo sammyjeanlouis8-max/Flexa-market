@@ -5,11 +5,13 @@
  *
  * Body fields match POST /api/stripe/checkout (shippingName, shippingStreet, …).
  */
+import { withNativeStoreHeaders } from "./nativeStoreUa";
 import { getApiBase } from "./api";
 
 export type StripeCheckoutBody = {
   checkoutAttemptId?: string;
   listingId: number;
+  offerId?: number;
   quantity?: number;
   shippingName: string;
   shippingPhone: string;
@@ -67,15 +69,14 @@ export async function createStripeCheckoutSession(
 ): Promise<StripeCheckoutSession> {
   const res = await fetch(`${getApiBase()}/stripe/checkout`, {
     method: "POST",
-    headers: {
+    headers: withNativeStoreHeaders({
       Accept: "application/json",
       "Content-Type": "application/json",
       Authorization: `Bearer ${opts.token}`,
-      // Identify as native for logging; physical /stripe/checkout is not in the digital guard list.
-      "User-Agent": "FlexaMarketAndroid",
-    },
+    }),
     body: JSON.stringify({
       listingId: body.listingId,
+      offerId: body.offerId,
       quantity: body.quantity ?? 1,
       shippingName: body.shippingName,
       shippingPhone: body.shippingPhone,
@@ -129,14 +130,14 @@ export async function createMarketPaymentIntent(
 ): Promise<MarketPaymentIntentResult> {
   const res = await fetch(`${getApiBase()}/stripe/payment-intent`, {
     method: "POST",
-    headers: {
+    headers: withNativeStoreHeaders({
       Accept: "application/json",
       "Content-Type": "application/json",
       Authorization: `Bearer ${opts.token}`,
-      "User-Agent": "FlexaMarketAndroid",
-    },
+    }),
     body: JSON.stringify({
       listingId: body.listingId,
+      offerId: body.offerId,
       quantity: body.quantity ?? 1,
       shippingName: body.shippingName,
       shippingPhone: body.shippingPhone,
@@ -181,6 +182,7 @@ export async function createMarketPaymentIntent(
 export async function fetchMarketCheckoutQuote(
   body: {
     listingId: number;
+    offerId?: number;
     quantity?: number;
     deliveryMethod?: string;
     shippingCity?: string;
@@ -191,14 +193,14 @@ export async function fetchMarketCheckoutQuote(
 ): Promise<MarketCheckoutQuote> {
   const res = await fetch(`${getApiBase()}/stripe/checkout/quote`, {
     method: "POST",
-    headers: {
+    headers: withNativeStoreHeaders({
       Accept: "application/json",
       "Content-Type": "application/json",
       Authorization: `Bearer ${opts.token}`,
-      "User-Agent": "FlexaMarketAndroid",
-    },
+    }),
     body: JSON.stringify({
       listingId: body.listingId,
+      offerId: body.offerId,
       quantity: body.quantity ?? 1,
       deliveryMethod: body.deliveryMethod,
       shippingCity: body.shippingCity,
@@ -214,6 +216,16 @@ export async function fetchMarketCheckoutQuote(
     };
     err.code = data.code || data.error;
     throw err;
+  }
+  // Older servers quote the public price even when an offer is supplied.
+  if (body.offerId !== undefined && data?.offerId !== body.offerId) {
+    throw new Error("The accepted offer could not be verified.");
+  }
+  if (!data || !Number.isFinite(Number(data.originalUnitPrice)) || Number(data.originalUnitPrice) <= 0
+      || Number(data.listingId) !== body.listingId || Number(data.quantity) !== (body.quantity ?? 1)
+      || !Number.isFinite(Number(data.total)) || Number(data.total) <= 0
+      || data.deliveryFee == null || !Number.isFinite(Number(data.deliveryFee)) || Number(data.deliveryFee) < 0) {
+    throw new Error("Invalid checkout quote");
   }
   return {
     listingId: Number(data.listingId),

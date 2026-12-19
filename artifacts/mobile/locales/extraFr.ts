@@ -1,5 +1,10 @@
 /** FR strings for hub/media keys (paired with EXTRA_EN). */
 export const EXTRA_FR: Record<string, string> = {
+  uiBrief: "Décrivez votre projet (facultatif)",
+  uiReviewOffer: "Vérifier l’offre acceptée",
+  uiListPrice: "Prix public",
+  uiSelfie: "Prendre un selfie",
+  uiChat: "Discuter",
   uiQuick: "Actions rapides",
   uiSignIn: "Se connecter",
   uiRegister: "Créer un compte",

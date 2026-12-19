@@ -1,5 +1,10 @@
 /** HT strings for hub/media keys (paired with EXTRA_EN). */
 export const EXTRA_HT: Record<string, string> = {
+  uiBrief: "Dekri pwojè ou a (si ou vle)",
+  uiReviewOffer: "Verifye òf yo aksepte a",
+  uiListPrice: "Pri piblik atik la",
+  uiSelfie: "Pran yon selfie",
+  uiChat: "Pale nan chat",
   uiQuick: "Aksyon rapid",
   uiSignIn: "Konekte",
   uiRegister: "Kreye yon kont",

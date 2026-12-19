@@ -25,8 +25,9 @@ test("digital home shows mine=1 My gigs section", () => {
   assert.match(index, /digital-my-gigs/);
   assert.match(index, /services_myDigitalGigs/);
   const hub = read("app/services/index.tsx");
-  assert.match(hub, /mine:\s*true/);
-  assert.match(hub, /services-my-digital-gigs/);
+  assert.match(hub, /DigitalServicesHomeContent/);
+  assert.match(index, /digital-open-my-gigs/);
+  assert.match(read("app/services/digital/my-gigs.tsx"), /fetchDigitalListings\(\{ mine: true/);
 });
 
 test("draft owner can publish from detail", () => {

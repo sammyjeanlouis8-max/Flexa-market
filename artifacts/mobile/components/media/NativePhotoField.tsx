@@ -37,6 +37,7 @@ type Props = {
   token: string | null | undefined;
   value: string[];
   onChange: (urls: string[]) => void;
+  onUnfinishedChange?: (unfinished: boolean) => void;
   max?: number;
   required?: boolean;
   showError?: boolean;
@@ -67,6 +68,7 @@ export function NativePhotoField({
   token,
   value,
   onChange,
+  onUnfinishedChange,
   max = 1,
   required = false,
   showError = false,
@@ -127,6 +129,11 @@ export function NativePhotoField({
       })),
     );
   }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const unfinished = items.some((item) => item.status !== "done");
+  useEffect(() => {
+    onUnfinishedChange?.(unfinished);
+  }, [unfinished, onUnfinishedChange]);
 
   const defaultAddLabel =
     addLabel ||

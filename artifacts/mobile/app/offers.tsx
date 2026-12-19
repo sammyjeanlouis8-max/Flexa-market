@@ -20,6 +20,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
+import { useLanguage } from "@/context/LanguageContext";
 import { useAuth } from "@/context/AuthContext";
 import { formatMoney } from "@/lib/orderUi";
 import {
@@ -55,6 +56,7 @@ function statusChip(status: string): { label: string; bg: string; color: string 
 
 export default function OffersScreen() {
   const router = useRouter();
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const { token, isLoading: authLoading } = useAuth();
   const [tab, setTab] = useState<Tab>("received");
@@ -153,7 +155,7 @@ export default function OffersScreen() {
           <View style={styles.amountRow}>
             <View>
               <Text style={styles.amountLabel}>Offer</Text>
-              <Text style={styles.amount}>{formatMoney(item.amount)}</Text>
+              <Text style={styles.amount}>{formatMoney(item.amount, item.listingCurrency)}</Text>
             </View>
             <View style={[styles.statusChip, { backgroundColor: chip.bg }]}>
               <Text style={[styles.statusChipText, { color: chip.color }]}>{chip.label}</Text>
@@ -163,10 +165,13 @@ export default function OffersScreen() {
             <View style={styles.counterRow}>
               <Feather name="repeat" size={14} color="#1D4ED8" />
               <Text style={styles.counterText}>
-                Counter {formatMoney(item.counterAmount)}
+                Counter {formatMoney(item.counterAmount, item.listingCurrency)}
               </Text>
             </View>
           ) : null}
+          {item.listingPrice != null && (
+            <Text style={styles.amountLabel}>{t("uiListPrice")} · {formatMoney(item.listingPrice, item.listingCurrency)}</Text>
+          )}
           {item.message ? <Text style={styles.msg}>{item.message}</Text> : null}
         </View>
 
@@ -203,6 +208,19 @@ export default function OffersScreen() {
           </View>
         ) : null}
 
+        {!isReceived && item.status === "accepted" && (
+          <Pressable
+            testID={`offer-checkout-${item.id}`}
+            accessibilityRole="button"
+            style={[styles.btnOk, styles.payOffer]}
+            onPress={() => router.push({
+              pathname: "/stripe-checkout",
+              params: { listingId: String(item.listingId), offerId: String(item.id), quantity: "1" },
+            })}
+          >
+            <Text style={styles.btnText}>{t("uiReviewOffer")}</Text>
+          </Pressable>
+        )}
         {!isReceived && item.status === "counter" ? (
           <Pressable
             testID="auto-offers-bae9c537"
@@ -490,6 +508,7 @@ const styles = StyleSheet.create({
   },
   actions: { flexDirection: "row", gap: 8, marginTop: 4 },
   btn: { flex: 1, borderRadius: 14, paddingVertical: 11, alignItems: "center" },
+  payOffer: { minHeight: 48, justifyContent: "center", alignItems: "center", borderRadius: 14, marginTop: 12 },
   btnOk: { backgroundColor: FOREST },
   btnNeutral: { backgroundColor: MINT, borderWidth: 1, borderColor: "#A7F3D0" },
   btnDanger: { backgroundColor: "#EF4444" },

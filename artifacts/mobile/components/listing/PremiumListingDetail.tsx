@@ -1493,11 +1493,10 @@ export default function PremiumListingDetail() {
               </View>
             </View>
 
-            <Pressable style={styles.protectBanner} testID="pdp-buyer-protection" accessibilityRole="button">
+            <View style={styles.protectBanner} testID="pdp-buyer-protection">
               <Feather name="shield" size={16} color="#0B5F4B" />
               <Text style={styles.protectText}>Secure checkout & buyer protection</Text>
-              <Feather name="chevron-right" size={16} color="#0B5F4B" />
-            </Pressable>
+            </View>
 
             {/* Icon info rows — real listing fields only */}
             <View style={styles.infoRows} testID="pdp-info-rows">
@@ -1538,7 +1537,7 @@ export default function PremiumListingDetail() {
                 <View key={label} style={styles.infoRow}>
                   <Feather name={icon as any} size={16} color="#64748B" />
                   <Text style={styles.infoLabel}>{label}</Text>
-                  <Text style={[styles.infoValue, highlight && styles.infoValueIn]} numberOfLines={1}>
+                  <Text style={[styles.infoValue, highlight && styles.infoValueIn]}>
                     {value}
                   </Text>
                 </View>

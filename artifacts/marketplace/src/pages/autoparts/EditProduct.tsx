@@ -1,16 +1,23 @@
+import { MarketplaceDynamicForm } from "@/components/marketplace/MarketplaceDynamicForm";
 import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useRoute } from "wouter";
 import { useTranslation } from "react-i18next";
 import { AutopartsPageGate } from "@/components/autoparts/AutopartsPageGate";
 import { AutopartsEmpty, AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import {
+  fetchAutopartsCategories,
+  type AutopartsCategory,
   fetchAutopartsListing,
   updateAutopartsListing,
   type AutopartsListing,
 } from "@/lib/autopartsApi";
 
 export default function AutopartsEditProductPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const [categories, setCategories] = useState<AutopartsCategory[]>([]);
+  const [categoryId, setCategoryId] = useState<number | null>(null);
+  const [attrs, setAttrs] = useState<Record<string, unknown>>({});
+  const category = categories.find(c => c.id === categoryId);
   const [, params] = useRoute("/autoparts/merchant/edit-product/:id");
   const [, setLocation] = useLocation();
   const id = params?.id;
@@ -31,10 +38,16 @@ export default function AutopartsEditProductPage() {
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
-    fetchAutopartsListing(id)
-      .then((row) => {
+    setError(null);
+    setListing(null);
+    setCategories([]);
+    Promise.all([fetchAutopartsListing(id), fetchAutopartsCategories()])
+      .then(([row, options]) => {
         if (cancelled) return;
         setListing(row);
+        setCategories(options);
+        setCategoryId(row.categoryId ?? null);
+        setAttrs(row.categoryAttributes ?? {});
         setForm({
           title: row.title || "",
           description: row.description || "",
@@ -61,6 +74,9 @@ export default function AutopartsEditProductPage() {
     setError(null);
     try {
       await updateAutopartsListing(id, {
+        ...(category ? {
+          categoryId: category.id, categorySlug: category.slug, categoryAttributes: attrs,
+        } : {}),
         title: form.title,
         description: form.description,
         price: Number(form.price),
@@ -87,6 +103,18 @@ export default function AutopartsEditProductPage() {
           <AutopartsEmpty title={t("autoparts.loadError", { defaultValue: "Could not load" })} body={error} />
         ) : (
           <form onSubmit={submit} className="space-y-3 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-4">
+            <label className="block">
+              {t("autoparts.category", { defaultValue: "Category" })}
+              <select className="block w-full rounded-lg border p-3" value={category?.id ?? ""}
+                onChange={e => { setCategoryId(Number(e.target.value)); setAttrs({}); }}>
+                <option disabled value="">—</option>
+                {categories.map(c => <option key={c.id} value={c.id}>
+                  {({fr: c.nameFr, ht: c.nameHt, es: c.nameEs} as Record<string, string | null | undefined>)[i18n.language.slice(0,2)] || c.nameEn}
+                </option>)}
+              </select>
+            </label>
+            {category && <MarketplaceDynamicForm module="autoparts" purpose="publish"
+              categorySlug={category.slug} values={attrs} onChange={setAttrs} />}
             {(
               [
                 ["title", t("autoparts.productTitle", { defaultValue: "Titre" })],

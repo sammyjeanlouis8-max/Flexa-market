@@ -1369,29 +1369,21 @@ router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRest
       : null;
   let categoryId = body.categoryId != null ? Number(body.categoryId) : null;
   if (!Number.isFinite(categoryId as number)) categoryId = null;
-  if (!categorySlug && categoryId != null) {
-    const [catRow] = await db
-      .select({ slug: autopartsCategoriesTable.slug })
-      .from(autopartsCategoriesTable)
-      .where(eq(autopartsCategoriesTable.id, categoryId))
-      .limit(1);
-    categorySlug = catRow?.slug ? String(catRow.slug).toLowerCase() : null;
-  }
-  if (categorySlug && !isOfficialMarketplaceCategory("autoparts", categorySlug)) {
-    res.status(400).json({ error: "Unknown autoparts category", code: "UNKNOWN_CATEGORY" });
-    return;
-  }
-  if (!categorySlug && body.requireCategoryForm === true) {
-    res.status(400).json({ error: "Select an official autoparts category", code: "CATEGORY_REQUIRED" });
-    return;
-  }
-  if (categorySlug && categoryId == null) {
-    const [catRow] = await db
-      .select({ id: autopartsCategoriesTable.id })
-      .from(autopartsCategoriesTable)
-      .where(sql`lower(${autopartsCategoriesTable.slug}) = ${categorySlug}`)
-      .limit(1);
-    if (catRow) categoryId = catRow.id;
+  if (categorySlug || body.categoryId != null) {
+    if (body.categoryId != null && (!categoryId || !Number.isSafeInteger(categoryId))) {
+      res.status(400).json({ error: "Invalid category", code: "UNKNOWN_CATEGORY" }); return;
+    }
+    const [cat] = await db.select().from(autopartsCategoriesTable).where(and(
+      eq(autopartsCategoriesTable.isActive, true),
+      categoryId != null ? eq(autopartsCategoriesTable.id, categoryId) : sql`lower(${autopartsCategoriesTable.slug}) = ${categorySlug}`,
+    )).limit(1);
+    if (!cat || (categorySlug && cat.slug.toLowerCase() !== categorySlug) || !isOfficialMarketplaceCategory("autoparts", cat.slug.toLowerCase())) {
+      res.status(400).json({ error: "Unknown or inactive category", code: "UNKNOWN_CATEGORY" }); return;
+    }
+    categoryId = cat.id;
+    categorySlug = cat.slug.toLowerCase();
+  } else if (body.requireCategoryForm === true) {
+    res.status(400).json({ error: "Category required", code: "CATEGORY_REQUIRED" }); return;
   }
 
   const attrsRaw =
@@ -1499,7 +1491,7 @@ router.delete("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireN
       .update(autopartsListingsTable)
       .set({ status: "unpublished", updatedAt: new Date() })
       .where(eq(autopartsListingsTable.id, listing.id));
-    res.status(409).json({ error: "Listing has orders and was hidden instead of deleted", deletedId: null });
+    res.json({ ok: true, hidden: true, archived: true, status: "unpublished", deletedId: null });
     return;
   }
   await db.delete(autopartsReviewsTable).where(eq(autopartsReviewsTable.listingId, listing.id));
@@ -1533,7 +1525,6 @@ router.patch("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireNo
     const oemRaw = body.oem ?? body.oemNumber;
     patch.oem = oemRaw ? normalizeIdentifier(String(oemRaw)).slice(0, 80) : null;
   }
-  if (body.categoryId != null) patch.categoryId = Number(body.categoryId) || null;
   if (body.catalogProductId != null) patch.catalogProductId = Number(body.catalogProductId) || null;
   if (body.condition != null) {
     const c = String(body.condition).toLowerCase();
@@ -1583,6 +1574,37 @@ router.patch("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireNo
     }
     patch.currency = currency;
     patch.priceMinor = priceMinor;
+  }
+  if (body.categoryId != null || body.categoryAttributes != null || body.categorySlug != null) {
+    const id = Number(body.categoryId ?? listing.categoryId);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid category", code: "UNKNOWN_CATEGORY" }); return;
+    }
+    const [cat] = await db.select().from(autopartsCategoriesTable).where(and(
+      eq(autopartsCategoriesTable.id, id), eq(autopartsCategoriesTable.isActive, true),
+    )).limit(1);
+    const slug = cat?.slug.toLowerCase();
+    if (!slug || (body.categorySlug && String(body.categorySlug).toLowerCase() !== slug) || !isOfficialMarketplaceCategory("autoparts", slug)) {
+      res.status(400).json({ error: "Unknown or inactive category", code: "UNKNOWN_CATEGORY" }); return;
+    }
+    const item = { ...listing, ...patch };
+    const attrs = body.categoryAttributes ?? (listing.categoryId === id ? listing.categoryAttributes : {});
+    const validated = validateMarketplaceCategoryForm({
+      module: "autoparts", purpose: "publish", categorySlug: slug,
+      attributes: {
+        ...attrs, title: item.title, productName: item.title, description: item.description ?? "",
+        brand: item.brand ?? undefined, condition: item.condition, currency: item.currency,
+        priceMinor: item.priceMinor, quantity: item.quantity, stock: item.quantity, oemReference: item.oem ?? undefined,
+      },
+      allowedCurrencies: allowedAutopartsCurrencies(store.country),
+    });
+    if (!validated.ok) {
+      res.status(400).json({ error: "Invalid autoparts category form", code: "CATEGORY_FORM_INVALID", details: validated.errors }); return;
+    }
+    patch.categoryId = id;
+    patch.categorySlug = slug;
+    patch.categoryAttributes = validated.attributes;
+    patch.formSchemaVersion = validated.schemaVersion;
   }
   const fitmentNote = String(body.fitmentNotes ?? body.compatibilityNotes ?? "").trim();
   if (fitmentNote) {

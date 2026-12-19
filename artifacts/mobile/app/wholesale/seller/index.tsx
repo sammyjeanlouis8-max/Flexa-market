@@ -145,14 +145,6 @@ export default function SellerHomeScreen() {
               <Feather name="plus" size={14} color={T.forest} />
               <Text style={styles.compactOutlineText}>{t("wholesale_addWarehouse") || "Add Warehouse"}</Text>
             </Pressable>
-            <Pressable
-              style={styles.compactPrimary}
-              onPress={() => router.push("/wholesale/seller/new")}
-              testID="wholesale-seller-add-product"
-            >
-              <Feather name="plus" size={14} color={T.ink} />
-              <Text style={styles.compactPrimaryText}>{t("wholesale_addProduct") || "Add Product"}</Text>
-            </Pressable>
           </View>
         }
       >
@@ -312,7 +304,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 5,
     paddingHorizontal: 14,
-    minHeight: 36,
+    minHeight: 48,
   },
   addProductLabel: {
     color: "#FFFFFF",
@@ -321,7 +313,7 @@ const styles = StyleSheet.create({
   },
   headerActions: { flexDirection: "row", gap: 6, maxWidth: 210 },
   compactOutline: {
-    height: 36,
+    minHeight: 44,
     paddingHorizontal: 10,
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
@@ -331,7 +323,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
   },
-  compactOutlineText: { fontSize: 10, fontWeight: "800", color: T.forest },
+  compactOutlineText: { flexShrink: 1, fontSize: 12, fontWeight: "800", color: T.forest },
   compactPrimary: {
     height: 36,
     paddingHorizontal: 10,

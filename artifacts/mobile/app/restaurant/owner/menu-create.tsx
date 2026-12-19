@@ -1,3 +1,4 @@
+import { DishCategoryFields } from "@/components/marketplace/DishCategoryFields";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
@@ -47,6 +48,8 @@ export default function OwnerMenuCreateScreen() {
 
   const [category, setCategory] = useState("");
   const [categoryOptions, setCategoryOptions] = useState<string[]>([]);
+  const [menuCategory, setMenuCategory] = useState("food");
+  const [attributes, setAttributes] = useState<Record<string, unknown>>({});
   const [formName, setFormName] = useState("");
   const [formDescription, setFormDescription] = useState("");
   const [formPrice, setFormPrice] = useState("");
@@ -135,7 +138,10 @@ export default function OwnerMenuCreateScreen() {
           currency: formCurrency,
           photos: validFormPhotos.slice(0, 8),
           allergens: formAllergens.trim(),
-          category: category.trim() || null,
+          category: menuCategory,
+          categorySlug: menuCategory,
+          categoryAttributes: attributes,
+          requireCategoryForm: true,
           defaultAvailable: true,
         },
         { token },
@@ -229,7 +235,8 @@ export default function OwnerMenuCreateScreen() {
         />
 
         <Text style={styles.label}>{tx("restaurant_dishName", "Name")}</Text>
-        <TextInput
+        <DishCategoryFields slug={menuCategory} select={setMenuCategory} values={attributes} onChange={setAttributes} />
+          <TextInput
           value={formName}
           onChangeText={setFormName}
           placeholder={tx("restaurant_dishNamePlaceholder", "e.g. Griot with rice")}

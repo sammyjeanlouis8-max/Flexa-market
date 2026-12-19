@@ -1,3 +1,4 @@
+import { catalogFilter, type CatalogTable } from "./catalogScope";
 /**
  * Persistent auto-approve worker for module publications.
  * Safe under retries / multi-worker: only rows still `under_review` with
@@ -380,11 +381,11 @@ async function countBusinessQueue(
   table: any,
   statusCol: any,
   submittedCol: any,
-  countryCol: any,
-  opts: { from: Date | null; to: Date | null; country?: string | null },
+  name: CatalogTable,
+  opts: { from: Date | null; to: Date | null; countries?: string[] | null },
 ): Promise<Omit<ModuleReviewCounters, "module">> {
   const where = [submittedInRangeSql(submittedCol, opts.from, opts.to)];
-  if (opts.country) where.push(eq(countryCol, opts.country));
+  where.push(catalogFilter(name, opts.countries));
   const [row] = await db
     .select({
       totalSubmitted: sql<number>`count(*)::int`,
@@ -406,11 +407,11 @@ async function countItemQueue(
   table: any,
   reviewStatusCol: any,
   submittedCol: any,
-  countryCol: any | null,
-  opts: { from: Date | null; to: Date | null; country?: string | null },
+  name: CatalogTable,
+  opts: { from: Date | null; to: Date | null; countries?: string[] | null },
 ): Promise<Omit<ModuleReviewCounters, "module">> {
   const where = [submittedInRangeSql(submittedCol, opts.from, opts.to)];
-  if (opts.country && countryCol) where.push(eq(countryCol, opts.country));
+  where.push(catalogFilter(name, opts.countries));
   const [row] = await db
     .select({
       totalSubmitted: sql<number>`count(*)::int`,
@@ -441,13 +442,17 @@ function sumCounters(
 }
 
 export async function getModuleReviewCounters(opts: {
+  countries?: string[] | null;
   module?: ModulePublicationKey | null;
   country?: string | null;
   from?: string | null;
   to?: string | null;
 }): Promise<ModuleReviewCounters[]> {
   const bounds = dateBounds(opts.from, opts.to);
-  const filter = { ...bounds, country: opts.country || null };
+  const countries = opts.country
+    ? opts.countries?.filter(c => c === opts.country) ?? [opts.country]
+    : opts.countries;
+  const filter = { ...bounds, countries };
   const modules: ModulePublicationKey[] = opts.module ? [opts.module] : [
     "wholesale", "restaurant", "beauty", "services", "autoparts",
   ];
@@ -459,31 +464,31 @@ export async function getModuleReviewCounters(opts: {
     };
     if (module === "beauty") {
       counts = sumCounters(
-        await countBusinessQueue(beautyBusinessesTable, beautyBusinessesTable.status, beautyBusinessesTable.reviewSubmittedAt, beautyBusinessesTable.country, filter),
-        await countItemQueue(beautyServicesTable, beautyServicesTable.reviewStatus, beautyServicesTable.reviewSubmittedAt, null, filter),
+        await countBusinessQueue(beautyBusinessesTable, beautyBusinessesTable.status, beautyBusinessesTable.reviewSubmittedAt, "beauty_businesses", filter),
+        await countItemQueue(beautyServicesTable, beautyServicesTable.reviewStatus, beautyServicesTable.reviewSubmittedAt, "beauty_services", filter),
       );
     } else if (module === "services") {
       counts = sumCounters(
-        await countBusinessQueue(servicesBusinessesTable, servicesBusinessesTable.status, servicesBusinessesTable.reviewSubmittedAt, servicesBusinessesTable.country, filter),
-        await countItemQueue(servicesOfferingsTable, servicesOfferingsTable.reviewStatus, servicesOfferingsTable.reviewSubmittedAt, null, filter),
+        await countBusinessQueue(servicesBusinessesTable, servicesBusinessesTable.status, servicesBusinessesTable.reviewSubmittedAt, "services_businesses", filter),
+        await countItemQueue(servicesOfferingsTable, servicesOfferingsTable.reviewStatus, servicesOfferingsTable.reviewSubmittedAt, "services_offerings", filter),
       );
     } else if (module === "restaurant") {
       counts = sumCounters(
-        await countBusinessQueue(restaurantsTable, restaurantsTable.status, restaurantsTable.reviewSubmittedAt, restaurantsTable.country, filter),
+        await countBusinessQueue(restaurantsTable, restaurantsTable.status, restaurantsTable.reviewSubmittedAt, "restaurants", filter),
         sumCounters(
-          await countItemQueue(restaurantDishModelsTable, restaurantDishModelsTable.reviewStatus, restaurantDishModelsTable.reviewSubmittedAt, null, filter),
-          await countItemQueue(restaurantDailyMenuItemsTable, restaurantDailyMenuItemsTable.reviewStatus, restaurantDailyMenuItemsTable.reviewSubmittedAt, null, filter),
+          await countItemQueue(restaurantDishModelsTable, restaurantDishModelsTable.reviewStatus, restaurantDishModelsTable.reviewSubmittedAt, "restaurant_dish_models", filter),
+          await countItemQueue(restaurantDailyMenuItemsTable, restaurantDailyMenuItemsTable.reviewStatus, restaurantDailyMenuItemsTable.reviewSubmittedAt, "restaurant_daily_menu_items", filter),
         ),
       );
     } else if (module === "autoparts") {
       counts = sumCounters(
-        await countBusinessQueue(autopartsStoresTable, autopartsStoresTable.status, autopartsStoresTable.reviewSubmittedAt, autopartsStoresTable.country, filter),
-        await countItemQueue(autopartsListingsTable, autopartsListingsTable.reviewStatus, autopartsListingsTable.reviewSubmittedAt, autopartsListingsTable.country, filter),
+        await countBusinessQueue(autopartsStoresTable, autopartsStoresTable.status, autopartsStoresTable.reviewSubmittedAt, "autoparts_stores", filter),
+        await countItemQueue(autopartsListingsTable, autopartsListingsTable.reviewStatus, autopartsListingsTable.reviewSubmittedAt, "autoparts_listings", filter),
       );
     } else if (module === "wholesale") {
       counts = sumCounters(
-        await countBusinessQueue(wholesaleWarehousesTable, wholesaleWarehousesTable.verificationStatus, wholesaleWarehousesTable.reviewSubmittedAt, wholesaleWarehousesTable.country, filter),
-        await countItemQueue(wholesaleProductsTable, wholesaleProductsTable.reviewStatus, wholesaleProductsTable.reviewSubmittedAt, wholesaleProductsTable.country, filter),
+        await countBusinessQueue(wholesaleWarehousesTable, wholesaleWarehousesTable.verificationStatus, wholesaleWarehousesTable.reviewSubmittedAt, "wholesale_warehouses", filter),
+        await countItemQueue(wholesaleProductsTable, wholesaleProductsTable.reviewStatus, wholesaleProductsTable.reviewSubmittedAt, "wholesale_products", filter),
       );
     }
     out.push({ module, ...counts });
@@ -491,8 +496,8 @@ export async function getModuleReviewCounters(opts: {
   return out;
 }
 
-export async function getModuleUnderReviewBadges(): Promise<Record<ModulePublicationKey, number>> {
-  const counters = await getModuleReviewCounters({});
+export async function getModuleUnderReviewBadges(countries?: string[] | null): Promise<Record<ModulePublicationKey, number>> {
+  const counters = await getModuleReviewCounters({ countries });
   const badges = {
     wholesale: 0,
     restaurant: 0,
@@ -505,12 +510,12 @@ export async function getModuleUnderReviewBadges(): Promise<Record<ModulePublica
 }
 
 /** List under-review publications for one module (admin badge click). */
-export async function listModuleUnderReview(module: ModulePublicationKey, limit = 100): Promise<ModuleReviewQueueItem[]> {
+export async function listModuleUnderReview(module: ModulePublicationKey, limit = 100, countries?: string[] | null): Promise<ModuleReviewQueueItem[]> {
   const items: ModuleReviewQueueItem[] = [];
 
   if (module === "beauty") {
     const businesses = await db.select().from(beautyBusinessesTable)
-      .where(inArray(beautyBusinessesTable.status, ["under_review", "submitted"]))
+      .where(and(catalogFilter("beauty_businesses", countries), inArray(beautyBusinessesTable.status, ["under_review", "submitted"])))
       .limit(limit);
     for (const b of businesses) {
       items.push({
@@ -523,7 +528,7 @@ export async function listModuleUnderReview(module: ModulePublicationKey, limit 
       });
     }
     const services = await db.select().from(beautyServicesTable)
-      .where(eq(beautyServicesTable.reviewStatus, "under_review"))
+      .where(and(catalogFilter("beauty_services", countries), eq(beautyServicesTable.reviewStatus, "under_review")))
       .limit(limit);
     for (const s of services) {
       items.push({
@@ -537,7 +542,7 @@ export async function listModuleUnderReview(module: ModulePublicationKey, limit 
     }
   } else if (module === "services") {
     const businesses = await db.select().from(servicesBusinessesTable)
-      .where(inArray(servicesBusinessesTable.status, ["under_review", "submitted"]))
+      .where(and(catalogFilter("services_businesses", countries), inArray(servicesBusinessesTable.status, ["under_review", "submitted"])))
       .limit(limit);
     for (const b of businesses) {
       items.push({
@@ -550,7 +555,7 @@ export async function listModuleUnderReview(module: ModulePublicationKey, limit 
       });
     }
     const offerings = await db.select().from(servicesOfferingsTable)
-      .where(eq(servicesOfferingsTable.reviewStatus, "under_review"))
+      .where(and(catalogFilter("services_offerings", countries), eq(servicesOfferingsTable.reviewStatus, "under_review")))
       .limit(limit);
     for (const s of offerings) {
       items.push({
@@ -564,7 +569,7 @@ export async function listModuleUnderReview(module: ModulePublicationKey, limit 
     }
   } else if (module === "restaurant") {
     const rows = await db.select().from(restaurantsTable)
-      .where(inArray(restaurantsTable.status, ["under_review", "submitted"]))
+      .where(and(catalogFilter("restaurants", countries), inArray(restaurantsTable.status, ["under_review", "submitted"])))
       .limit(limit);
     for (const b of rows) {
       items.push({
@@ -577,7 +582,7 @@ export async function listModuleUnderReview(module: ModulePublicationKey, limit 
       });
     }
     const dishes = await db.select().from(restaurantDishModelsTable)
-      .where(eq(restaurantDishModelsTable.reviewStatus, "under_review"))
+      .where(and(catalogFilter("restaurant_dish_models", countries), eq(restaurantDishModelsTable.reviewStatus, "under_review")))
       .limit(limit);
     for (const d of dishes) {
       items.push({
@@ -591,7 +596,7 @@ export async function listModuleUnderReview(module: ModulePublicationKey, limit 
     }
   } else if (module === "autoparts") {
     const stores = await db.select().from(autopartsStoresTable)
-      .where(inArray(autopartsStoresTable.status, ["under_review", "submitted"]))
+      .where(and(catalogFilter("autoparts_stores", countries), inArray(autopartsStoresTable.status, ["under_review", "submitted"])))
       .limit(limit);
     for (const b of stores) {
       items.push({
@@ -604,7 +609,7 @@ export async function listModuleUnderReview(module: ModulePublicationKey, limit 
       });
     }
     const listings = await db.select().from(autopartsListingsTable)
-      .where(eq(autopartsListingsTable.reviewStatus, "under_review"))
+      .where(and(catalogFilter("autoparts_listings", countries), eq(autopartsListingsTable.reviewStatus, "under_review")))
       .limit(limit);
     for (const l of listings) {
       items.push({
@@ -618,13 +623,13 @@ export async function listModuleUnderReview(module: ModulePublicationKey, limit 
     }
   } else if (module === "wholesale") {
     const wh = await db.select().from(wholesaleWarehousesTable)
-      .where(inArray(wholesaleWarehousesTable.verificationStatus, [
+      .where(and(catalogFilter("wholesale_warehouses", countries), inArray(wholesaleWarehousesTable.verificationStatus, [
         "pending",
         "under_review",
         "manual_review",
         "auto_review",
         "needs_information",
-      ]))
+      ])))
       .limit(limit);
     for (const b of wh) {
       items.push({
@@ -637,7 +642,7 @@ export async function listModuleUnderReview(module: ModulePublicationKey, limit 
       });
     }
     const products = await db.select().from(wholesaleProductsTable)
-      .where(eq(wholesaleProductsTable.reviewStatus, "under_review"))
+      .where(and(catalogFilter("wholesale_products", countries), eq(wholesaleProductsTable.reviewStatus, "under_review")))
       .limit(limit);
     for (const p of products) {
       items.push({
@@ -660,7 +665,7 @@ export async function listModuleUnderReview(module: ModulePublicationKey, limit 
  */
 export async function listModuleCatalogItems(
   module: ModulePublicationKey,
-  opts?: { reviewStatus?: string; limit?: number },
+  opts?: { reviewStatus?: string; limit?: number; countries?: string[] | null },
 ): Promise<ModuleReviewQueueItem[]> {
   const limit = Math.min(300, Math.max(1, opts?.limit ?? 200));
   const reviewStatus = String(opts?.reviewStatus || "").trim().toLowerCase();
@@ -671,10 +676,10 @@ export async function listModuleCatalogItems(
 
   if (module === "beauty") {
     const rows = await db.select().from(beautyServicesTable)
-      .where(and(
+      .where(and(catalogFilter("beauty_services", opts?.countries), and(
         sql`${beautyServicesTable.status} <> 'deleted'`,
         ...(statusFilter ? [eq(beautyServicesTable.reviewStatus, statusFilter)] : []),
-      ))
+      )))
       .orderBy(sql`${beautyServicesTable.updatedAt} desc`)
       .limit(limit);
     for (const s of rows) {
@@ -690,10 +695,10 @@ export async function listModuleCatalogItems(
     }
   } else if (module === "services") {
     const rows = await db.select().from(servicesOfferingsTable)
-      .where(and(
+      .where(and(catalogFilter("services_offerings", opts?.countries), and(
         sql`${servicesOfferingsTable.status} <> 'archived'`,
         ...(statusFilter ? [eq(servicesOfferingsTable.reviewStatus, statusFilter)] : []),
-      ))
+      )))
       .orderBy(sql`${servicesOfferingsTable.updatedAt} desc`)
       .limit(limit);
     for (const s of rows) {
@@ -709,10 +714,10 @@ export async function listModuleCatalogItems(
     }
   } else if (module === "restaurant") {
     const dishes = await db.select().from(restaurantDishModelsTable)
-      .where(and(
+      .where(and(catalogFilter("restaurant_dish_models", opts?.countries), and(
         eq(restaurantDishModelsTable.isDeleted, false),
         ...(statusFilter ? [eq(restaurantDishModelsTable.reviewStatus, statusFilter)] : []),
-      ))
+      )))
       .orderBy(sql`${restaurantDishModelsTable.updatedAt} desc`)
       .limit(limit);
     for (const d of dishes) {
@@ -727,7 +732,7 @@ export async function listModuleCatalogItems(
       });
     }
     const daily = await db.select().from(restaurantDailyMenuItemsTable)
-      .where(statusFilter ? eq(restaurantDailyMenuItemsTable.reviewStatus, statusFilter) : sql`true`)
+      .where(and(catalogFilter("restaurant_daily_menu_items", opts?.countries), statusFilter ? eq(restaurantDailyMenuItemsTable.reviewStatus, statusFilter) : sql`true`))
       .orderBy(sql`${restaurantDailyMenuItemsTable.updatedAt} desc`)
       .limit(limit);
     for (const d of daily) {
@@ -743,10 +748,10 @@ export async function listModuleCatalogItems(
     }
   } else if (module === "autoparts") {
     const rows = await db.select().from(autopartsListingsTable)
-      .where(and(
+      .where(and(catalogFilter("autoparts_listings", opts?.countries), and(
         sql`${autopartsListingsTable.status} <> 'unpublished'`,
         ...(statusFilter ? [eq(autopartsListingsTable.reviewStatus, statusFilter)] : []),
-      ))
+      )))
       .orderBy(sql`${autopartsListingsTable.updatedAt} desc`)
       .limit(limit);
     for (const l of rows) {
@@ -762,10 +767,10 @@ export async function listModuleCatalogItems(
     }
   } else if (module === "wholesale") {
     const rows = await db.select().from(wholesaleProductsTable)
-      .where(and(
+      .where(and(catalogFilter("wholesale_products", opts?.countries), and(
         sql`${wholesaleProductsTable.status} <> 'archived'`,
         ...(statusFilter ? [eq(wholesaleProductsTable.reviewStatus, statusFilter)] : []),
-      ))
+      )))
       .orderBy(sql`${wholesaleProductsTable.updatedAt} desc`)
       .limit(limit);
     for (const p of rows) {

@@ -1,3 +1,5 @@
+import { ServicesDynamicForm } from "@/components/services/ServicesDynamicForm";
+import { SERVICES_FORM_LOCAL_SLUGS } from "@/lib/servicesFormSchemas";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useRef, useState } from "react";
 import {
@@ -70,6 +72,13 @@ export default function ServicesCenterServicesScreen() {
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
   const [duration, setDuration] = useState("60");
+  const [localCategories, setLocalCategories] = useState<Array<{slug: string; nameEn: string}>>([]);
+  const [localSlug, setLocalSlug] = useState("");
+  const [localAttrs, setLocalAttrs] = useState<Record<string, unknown>>({});
+  function selectLocal(slug: string) {
+    setLocalSlug(slug);
+    setLocalAttrs({});
+  }
   const [domainKind, setDomainKind] = useState<"local" | "digital">("local");
   const [priceType, setPriceType] = useState<"fixed" | "starting" | "quote" | "hourly">("quote");
   const [serviceLocation, setServiceLocation] = useState<
@@ -109,6 +118,9 @@ export default function ServicesCenterServicesScreen() {
     }
     setError(null);
     const data = await fetchMyServicesBusiness(businessId, { token });
+    const assigned = (data.business.categories ?? []).filter(c => (SERVICES_FORM_LOCAL_SLUGS as readonly string[]).includes(c.slug));
+    setLocalCategories(assigned);
+    setLocalSlug(prev => assigned.some(c => c.slug === prev) ? prev : assigned[0]?.slug ?? "");
     setServices((data.services || []).filter((s) => s.status !== "deleted"));
     const country = data.business.country || "Haiti";
     setBusinessCountry(country);
@@ -291,6 +303,14 @@ export default function ServicesCenterServicesScreen() {
       const created = await createServicesOffering(
         businessId,
         {
+          ...(domainKind === "local" && localSlug ? {
+            categorySlug: localSlug,
+            requireCategoryForm: true,
+            categoryAttributes: {
+              ...localAttrs, title: name.trim(), description: localAttrs.description,
+              pricingModel: priceType, currency, priceMinor: priceType === "quote" ? 0 : Math.round(dollars * 100),
+            },
+          } : {}),
           name: name.trim(),
           priceType: domainKind === "digital" ? "fixed" : priceType,
           priceMinor:
@@ -317,6 +337,7 @@ export default function ServicesCenterServicesScreen() {
         { token },
       );
       setServices((prev) => [...prev, created]);
+      setLocalAttrs({});
       setName("");
       setPrice("");
       setDuration("60");
@@ -398,7 +419,7 @@ export default function ServicesCenterServicesScreen() {
               ? priceNum
               : undefined,
           serviceLocation: editServiceLocation,
-          status: "active",
+
         },
         { token },
       );
@@ -531,6 +552,19 @@ export default function ServicesCenterServicesScreen() {
               </Text>
             </>
           ) : null}
+          {domainKind === "local" && localSlug ? <>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {localCategories.map(c => <Pressable key={c.slug} accessibilityRole="radio"
+                accessibilityState={{ checked: c.slug === localSlug }}
+                onPress={() => { if (localSlug !== c.slug) selectLocal(c.slug); }}
+                style={{ padding: 12, borderRadius: 16, backgroundColor: c.slug === localSlug ? "#005942" : "#eef2f1" }}>
+                <Text style={{ color: c.slug === localSlug ? "white" : "#123429" }}>{c.nameEn}</Text>
+              </Pressable>)}
+            </View>
+            <ServicesDynamicForm purpose="publish" categorySlug={localSlug}
+              hiddenKeys={["title", "pricingModel", "priceMinor", "currency"]}
+              values={{ ...localAttrs, pricingModel: priceType }} onChange={setLocalAttrs} />
+          </> : null}
           <Text style={styles.fieldLabel}>
             {domainKind === "digital"
               ? t("services_gigTitleLabel") || t("services_gigTitle") || "Offer title"

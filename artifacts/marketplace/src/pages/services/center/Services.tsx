@@ -1,3 +1,5 @@
+import { ServicesDynamicForm } from "@/components/services/ServicesDynamicForm";
+import { SERVICES_FORM_LOCAL_SLUGS } from "@/lib/servicesFormSchemas";
 import { useEffect, useState } from "react";
 import { useParams } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -36,6 +38,13 @@ function Body({ id }: { id: number }) {
   const [price, setPrice] = useState("");
   const [duration, setDuration] = useState("60");
   const [description, setDescription] = useState("");
+  const [localCategories, setLocalCategories] = useState<Array<{slug: string; nameEn: string}>>([]);
+  const [localSlug, setLocalSlug] = useState("");
+  const [localAttrs, setLocalAttrs] = useState<Record<string, unknown>>({});
+  function selectLocal(slug: string) {
+    setLocalSlug(slug);
+    setLocalAttrs({});
+  }
   const [domainKind, setDomainKind] = useState<"local" | "digital">("local");
   const [priceType, setPriceType] = useState<"fixed" | "starting" | "quote" | "hourly">("quote");
   const [serviceLocation, setServiceLocation] = useState<
@@ -63,6 +72,9 @@ function Body({ id }: { id: number }) {
     setLoading(true);
     fetchMyServicesBusiness(id)
       .then((d) => {
+        const assigned = (d.business.categories ?? []).filter(c => (SERVICES_FORM_LOCAL_SLUGS as readonly string[]).includes(c.slug));
+        setLocalCategories(assigned);
+        setLocalSlug(prev => assigned.some(c => c.slug === prev) ? prev : assigned[0]?.slug ?? "");
         setServices(d.services ?? []);
         setCurrency(d.business?.currency || "USD");
       })
@@ -132,7 +144,15 @@ function Body({ id }: { id: number }) {
         if (deliveryDays.trim()) descParts.push(`Delivery: ${deliveryDays.trim()} day(s)`);
       }
       await createServicesOffering(id, {
-        name: name.trim(),
+        ...(domainKind === "local" && localSlug ? {
+            categorySlug: localSlug,
+            requireCategoryForm: true,
+            categoryAttributes: {
+              ...localAttrs, title: name.trim(), description: description.trim(),
+              pricingModel: priceType, currency, priceMinor: priceType === "quote" ? 0 : Math.round((Number(price) || 0) * 100),
+            },
+          } : {}),
+          name: name.trim(),
         priceType,
         priceMinor: priceType === "quote" ? 0 : Math.round((Number(price) || 0) * 100),
         durationMinutes: Number(duration) || 60,
@@ -142,6 +162,7 @@ function Body({ id }: { id: number }) {
         serviceLocation: domainKind === "digital" ? "remote" : serviceLocation,
         status: "active",
       });
+      setLocalAttrs({});
       setName("");
       setPrice("");
       setDuration("60");
@@ -206,7 +227,7 @@ function Body({ id }: { id: number }) {
         durationMinutes: Number(duration) || 60,
         imageUrl,
         serviceLocation: domainKind === "digital" ? "remote" : serviceLocation,
-        status: "active",
+
       });
       setEditingId(null);
       setName("");
@@ -350,6 +371,15 @@ function Body({ id }: { id: number }) {
           primaryClassName="bg-[hsl(152,45%,38%)] text-white"
           outlineClassName="border border-[hsl(152,20%,88%)] bg-white text-[hsl(152,45%,28%)]"
         />
+        {!editingId && domainKind === "local" && localSlug && <>
+          <select aria-label={t("services.category", {defaultValue: "Category"})}
+            className="w-full rounded-lg border p-3" value={localSlug} onChange={e => selectLocal(e.target.value)}>
+            {localCategories.map(c => <option key={c.slug} value={c.slug}>{c.nameEn}</option>)}
+          </select>
+          <ServicesDynamicForm purpose="publish" categorySlug={localSlug}
+            hiddenKeys={["title", "description", "pricingModel", "priceMinor", "currency"]}
+            values={{ ...localAttrs, pricingModel: priceType }} onChange={setLocalAttrs} />
+        </>}
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}

@@ -1194,7 +1194,7 @@ export function AdminActionList({
                     <Text style={styles.meta}>
                       {status} · {it.country || it.city || "—"} · #{it.id ?? "—"}
                     </Text>
-                    {decidePath ? (
+                    {decidePath && (kind === "beauty" ? isAdmin : isSuperAdmin) ? (
                       <View style={styles.actions}>
                         <ActionChip
                           label="Approve"

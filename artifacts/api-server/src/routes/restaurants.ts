@@ -2637,6 +2637,35 @@ router.patch("/restaurants/:id/dish-models/:dishId", requireAuth, async (req, re
     patch.price = nextPrice;
     patch.priceMinor = toMinorUnits(nextPrice, currencyForMinor);
   }
+  if (body.category != null || body.categoryAttributes != null) {
+    const category = String(body.category ?? existingDish.category ?? "").trim().toLowerCase();
+    const changed = category !== existingDish.category;
+    if (!changed && !isOfficialRestaurantMenuCategory(category)) {
+      delete patch.category; // Keep legacy categories readable until explicitly replaced.
+    } else {
+      if (!isOfficialRestaurantMenuCategory(category)) {
+        res.status(400).json({ error: "Unknown menu category", code: "UNKNOWN_CATEGORY" }); return;
+      }
+      const attrs = body.categoryAttributes ?? (changed ? {} : existingDish.categoryAttributes);
+      const dish = { ...existingDish, ...patch };
+      const validated = validateMarketplaceCategoryForm({
+        module: "restaurant", purpose: "menu_item", categorySlug: category,
+        attributes: {
+          ...attrs, name: dish.name, description: dish.description ?? "",
+          currency: dish.currency, priceMinor: dish.priceMinor, defaultAvailable: dish.defaultAvailable,
+          allergens: dish.allergens ?? "", prepMinutes: attrs?.prepMinutes ?? 20,
+        },
+        allowedCurrencies: ["USD", "HTG", "DOP", "CAD", "EUR"],
+      });
+      if (!validated.ok) {
+        res.status(400).json({ error: "Invalid menu category form", code: "CATEGORY_FORM_INVALID", details: validated.errors }); return;
+      }
+      patch.category = category;
+      patch.categoryAttributes = validated.attributes;
+      patch.formSchemaVersion = validated.schemaVersion;
+    }
+  }
+
   if (body.prepMinutes != null) {
     const prep = Number(body.prepMinutes);
     if (!Number.isFinite(prep) || prep < 1) {

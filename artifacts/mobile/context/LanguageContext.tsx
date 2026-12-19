@@ -1,3 +1,4 @@
+import { CATALOG_FR, CATALOG_HT, CATALOG_EN, CATALOG_ES } from "@/locales/catalog";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { EXTRA_EN } from "@/locales/extraEn";
@@ -1043,6 +1044,11 @@ Object.assign(T.en, BOOST_EN);
 Object.assign(T.ht, BOOST_HT);
 Object.assign(T.fr, BOOST_FR);
 Object.assign(T.es, BOOST_ES);
+
+Object.assign(T.fr, CATALOG_FR);
+Object.assign(T.en, CATALOG_EN);
+Object.assign(T.ht, CATALOG_HT);
+Object.assign(T.es, CATALOG_ES);
 
 const ALL_LANGS = new Set<string>(["en","ht","fr","es","pt","de","hi","fil","ha","zu","af"]);
 

@@ -372,6 +372,8 @@ function shapeProduct(
     images: row.images ?? [],
     videos: (row as { videos?: string[] | null }).videos ?? [],
     category: row.category,
+    categorySlug: row.categorySlug,
+    categoryAttributes: hideStock ? undefined : row.categoryAttributes,
     country: row.country,
     city: row.city,
     warehouseId: row.warehouseId,
@@ -1737,7 +1739,7 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, requireSellerModu
       },
       allowedCurrencies: ["USD", "HTG", "DOP", "CAD", "EUR"],
     });
-    if (!validated.ok && (body.requireCategoryForm === true || Object.keys(attrsRaw).length > 0)) {
+    if (!validated.ok && status !== "draft" && (body.requireCategoryForm === true || Object.keys(attrsRaw).length > 0)) {
       res.status(400).json({
         error: "Invalid wholesale category form",
         code: "CATEGORY_FORM_INVALID",
@@ -1745,6 +1747,7 @@ router.post("/wholesale/products", requireWholesaleAuthAccess, requireSellerModu
       });
       return;
     }
+    if (!validated.ok && status === "draft") categoryAttributes = attrsRaw;
     if (validated.ok) {
       categoryAttributes = validated.attributes;
       formSchemaVersion = validated.schemaVersion;
@@ -2051,6 +2054,30 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
   }
   if (body.wholesaleUnitType != null && patch.wholesaleUnitType == null) {
     patch.wholesaleUnitType = String(body.wholesaleUnitType).slice(0, 40);
+  }
+  if (body.category != null || body.categoryAttributes != null) {
+    const next = findWholesaleCategory(String(patch.category ?? existing.category ?? "").split(">")[0].trim());
+    if (!next) { res.status(400).json({error:"Unknown category"}); return; }
+    const prev = existing.categorySlug || findWholesaleCategory((existing.category || "").split(">")[0].trim())?.slug;
+    const attrs = body.categoryAttributes ?? (prev === next.slug ? existing.categoryAttributes : {});
+    if (!attrs || typeof attrs !== "object" || Array.isArray(attrs)) {
+      res.status(400).json({error:"Invalid attributes"}); return;
+    }
+    patch.categorySlug = next.slug;
+    patch.categoryAttributes = attrs;
+    if ((patch.status ?? existing.status) === "active" && (prev !== next.slug || Object.keys(attrs).length)) {
+      const data = {...existing, ...patch};
+      const checked = validateMarketplaceCategoryForm({
+        module:"wholesale", categorySlug:next.slug, purpose:"publish",
+        attributes:{...attrs, title:data.title, description:data.description, sku:data.sku,
+          stockQuantity:data.stockQuantity, minOrderQty:data.minOrderQty, wholesaleUnitType:data.wholesaleUnitType,
+          itemsPerPackage:data.itemsPerPackage, currency:data.currency, priceMinor:Math.round(Number(data.unitPrice)*100)},
+        allowedCurrencies:["USD","HTG","DOP","CAD","EUR"],
+      });
+      if (!checked.ok) {res.status(400).json({error:"Invalid wholesale category form",details:checked.errors});return;}
+      patch.categoryAttributes = checked.attributes;
+      patch.formSchemaVersion = checked.schemaVersion;
+    }
   }
   if (Array.isArray(body.images)) {
     patch.images = body.images.map((x: unknown) => String(x).trim()).filter(Boolean).slice(0, 8);

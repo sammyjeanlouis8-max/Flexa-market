@@ -8,6 +8,7 @@ import {
 import { cn } from "@/lib/utils";
 
 type Props = {
+  hiddenKeys?: string[];
   categorySlug: string;
   purpose: ServicesFormPurpose;
   values: Record<string, unknown>;
@@ -23,7 +24,7 @@ function isVisible(field: ServicesFormField, values: Record<string, unknown>): b
   return raw === equals || String(raw) === String(equals);
 }
 
-export function ServicesDynamicForm({ categorySlug, purpose, values, onChange, className }: Props) {
+export function ServicesDynamicForm({ hiddenKeys, categorySlug, purpose, values, onChange, className }: Props) {
   const { t } = useTranslation();
   const schema = useMemo(
     () => (categorySlug ? getServicesFormSchema(categorySlug, purpose) : null),
@@ -49,7 +50,7 @@ export function ServicesDynamicForm({ categorySlug, purpose, values, onChange, c
       <p className="text-sm font-semibold text-[hsl(152,45%,28%)]">
         {t(schema.titleKey, { defaultValue: `${purpose} · ${categorySlug}` })}
       </p>
-      {schema.fields.filter((f) => isVisible(f, values)).map((field) => (
+      {schema.fields.filter((f) => !hiddenKeys?.includes(f.key) && isVisible(f, values)).map((field) => (
         <FieldControl
           key={field.key}
           field={field}

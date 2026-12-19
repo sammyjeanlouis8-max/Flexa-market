@@ -1,3 +1,4 @@
+import { MarketplaceDynamicForm } from "@/components/marketplace/MarketplaceDynamicForm";
 /**
  * Native Add Wholesale Product — high priority.
  * Photos via NativePhotoField (Android Photo Picker / iOS PHPicker). Optional video via
@@ -369,6 +370,8 @@ export default function WholesaleSellerNewScreen() {
       itemsPerPackage: Math.max(1, Math.floor(Number(draft.itemsPerPackage) || 1)),
       quantityIncrement: Math.max(1, Math.floor(Number(draft.quantityIncrement) || 1)),
       category: draft.category.trim() || null,
+      categoryAttributes: draft.categoryAttributes,
+      requireCategoryForm: status === "active",
       subcategory: draft.subcategory.trim() || undefined,
       warehouseId: draft.warehouseId || (verifiedWarehouses.length === 1 ? verifiedWarehouses[0].id : null),
       sku: draft.sku || null,
@@ -618,7 +621,7 @@ export default function WholesaleSellerNewScreen() {
                 key={c.slug}
                 testID={`wholesale-category-chip-${c.slug}`}
                 style={[styles.currencyChip, on && styles.currencyChipOn]}
-                onPress={() => updateDraft({ category: c.slug, subcategory: "" })}
+                onPress={() => !on && updateDraft({ category: c.slug, subcategory: "", categoryAttributes: {} })}
               >
                 <Text style={[styles.currencyText, on && styles.currencyTextOn]} numberOfLines={1}>
                   {c.name}
@@ -646,6 +649,12 @@ export default function WholesaleSellerNewScreen() {
             </View>
           </>
         ) : null}
+        {findWholesaleCategory(draft.category) && (
+          <MarketplaceDynamicForm module="wholesale" purpose="publish"
+            categorySlug={findWholesaleCategory(draft.category)!.slug}
+            values={draft.categoryAttributes ?? {}}
+            onChange={categoryAttributes => updateDraft({categoryAttributes})} />
+        )}
         <Field label="SKU (optional)" value={draft.sku} onChange={(v) => updateDraft({ sku: v })} placeholder="WH-RICE-50" />
 
         <Text style={styles.section}>Volume pricing (optional)</Text>

@@ -276,7 +276,7 @@ function Body({ id }: { id: number }) {
       depositRequired: true,
       depositType: "percent",
       depositMinor: 20,
-      status: "active" as const,
+      ...(editingId == null ? {status: "active" as const} : {}),
     };
     if (imageUrl) {
       payload.imageUrl = imageUrl;

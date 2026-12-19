@@ -788,29 +788,13 @@ async function purgeServicesDemoSamplesOnce(): Promise<void> {
 /* ─── Category seed ──────────────────────────────────────────────────────── */
 
 async function ensureDefaultCategories() {
-  // Upsert the 20 primary marketplace categories (safe on existing installs).
+  // Only seed missing entries. Preserve administrator edits and inactive categories.
   for (const cat of SERVICES_PRIMARY_CATEGORIES) {
     const [row] = await db.select({ id: servicesCategoriesTable.id })
       .from(servicesCategoriesTable)
       .where(eq(servicesCategoriesTable.slug, cat.slug))
       .limit(1);
-    if (row) {
-      await db.update(servicesCategoriesTable).set({
-        kind: cat.kind,
-        nameEn: cat.nameEn,
-        nameFr: cat.nameFr,
-        nameHt: cat.nameHt,
-        nameEs: cat.nameEs,
-        descriptionEn: cat.descriptionEn,
-        imageUrl: cat.imageUrl,
-        glyph: cat.glyph,
-        color: cat.color,
-        requiresLicense: cat.requiresLicense,
-        sortOrder: cat.sortOrder,
-        isActive: true,
-        updatedAt: new Date(),
-      }).where(eq(servicesCategoriesTable.id, row.id));
-    } else {
+    if (!row) {
       await db.insert(servicesCategoriesTable).values({
         kind: cat.kind,
         slug: cat.slug,
@@ -825,7 +809,7 @@ async function ensureDefaultCategories() {
         requiresLicense: cat.requiresLicense,
         sortOrder: cat.sortOrder,
         isActive: true,
-      });
+      }).onConflictDoNothing();
     }
   }
 }
@@ -1993,7 +1977,13 @@ router.get("/services/my-businesses/:id", requireServicesAuthAccess, async (req,
   const access = await canAccessServicesCenter(req.userId!, id, req.user);
   if (!access.ok || !access.business) { res.status(404).json({ error: "Not found" }); return; }
   const biz = access.business;
-  const [hours, offerings, staffMembers, portfolio] = await Promise.all([
+  const [categories, hours, offerings, staffMembers, portfolio] = await Promise.all([
+    db.select({ id: servicesCategoriesTable.id, slug: servicesCategoriesTable.slug,
+      nameEn: servicesCategoriesTable.nameEn, kind: servicesCategoriesTable.kind })
+      .from(servicesBusinessCategoriesTable)
+      .innerJoin(servicesCategoriesTable, eq(servicesCategoriesTable.id, servicesBusinessCategoriesTable.categoryId))
+      .where(and(eq(servicesBusinessCategoriesTable.businessId, id), eq(servicesCategoriesTable.isActive, true)))
+      .orderBy(asc(servicesCategoriesTable.nameEn)),
     db.select().from(servicesWorkingHoursTable).where(eq(servicesWorkingHoursTable.businessId, id)),
     db.select().from(servicesOfferingsTable).where(eq(servicesOfferingsTable.businessId, id))
       .orderBy(asc(servicesOfferingsTable.sortOrder)),
@@ -2004,7 +1994,7 @@ router.get("/services/my-businesses/:id", requireServicesAuthAccess, async (req,
   const shapedOfferings = offerings.map(shapePublicOffering);
   const shapedStaff = staffMembers.map(shapePublicStaff);
   res.json({
-    business: shapeOwnerBusiness(biz),
+    business: { ...shapeOwnerBusiness(biz), categories },
     hours,
     offerings: shapedOfferings,
     services: shapedOfferings,
@@ -2267,13 +2257,16 @@ router.post("/services/my-businesses/:id/offerings", requireServicesAuthAccess, 
     return;
   }
   let resolvedCategoryId = body.categoryId != null ? Number(body.categoryId) : null;
-  if ((!resolvedCategoryId || !Number.isFinite(resolvedCategoryId)) && offeringCategorySlug) {
+  if (offeringCategorySlug) {
     await ensureDefaultCategories();
     const [catRow] = await db.select({ id: servicesCategoriesTable.id })
       .from(servicesCategoriesTable)
-      .where(eq(servicesCategoriesTable.slug, offeringCategorySlug))
+      .where(and(eq(servicesCategoriesTable.slug, offeringCategorySlug), eq(servicesCategoriesTable.isActive, true)))
       .limit(1);
-    resolvedCategoryId = catRow?.id ?? null;
+    if (!catRow || (resolvedCategoryId != null && resolvedCategoryId !== catRow.id)) {
+      res.status(400).json({ error: "Invalid or inactive category", code: "UNKNOWN_CATEGORY" }); return;
+    }
+    resolvedCategoryId = catRow.id;
   }
   const [created] = await db.insert(servicesOfferingsTable).values({
     businessId: id,

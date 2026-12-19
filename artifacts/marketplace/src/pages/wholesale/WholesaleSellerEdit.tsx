@@ -1,3 +1,4 @@
+import { MarketplaceDynamicForm } from "@/components/marketplace/MarketplaceDynamicForm";
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRoute } from "wouter";
@@ -14,6 +15,7 @@ function ProductEditor({ id }: { id: number }) {
   const { user } = useAuth();
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
+  const [attributes, setAttributes] = useState<Record<string, unknown>>({});
   const [category, setCategory] = useState("");
   const [subcategory, setSubcategory] = useState("");
   const [packaging, setPackaging] = useState("carton");
@@ -32,6 +34,7 @@ function ProductEditor({ id }: { id: number }) {
     const sub = String(item.category || "").includes(">")
       ? String(item.category).split(">")[1]?.trim() ?? ""
       : "";
+    setAttributes((item as {categoryAttributes?: Record<string, unknown>}).categoryAttributes ?? {});
     setCategory(findWholesaleCategory(main)?.slug ?? "");
     setSubcategory(sub);
     setPackaging(item.wholesaleUnitType || "carton");
@@ -61,6 +64,7 @@ function ProductEditor({ id }: { id: number }) {
         quantityIncrement: Number(data.get("increment")),
         wholesaleUnitType: packaging,
         category: category || undefined,
+        categoryAttributes: attributes,
         subcategory: subcategory || undefined,
         status: String(data.get("status") || "active"),
       });
@@ -106,6 +110,7 @@ function ProductEditor({ id }: { id: number }) {
                 value={category}
                 onChange={(e) => {
                   setCategory(e.target.value);
+                  setAttributes({});
                   setSubcategory("");
                 }}
                 required
@@ -118,6 +123,7 @@ function ProductEditor({ id }: { id: number }) {
                 ))}
               </select>
             </label>
+            {selected && <MarketplaceDynamicForm module="wholesale" categorySlug={selected.slug} purpose="publish" values={attributes} onChange={setAttributes}/>}
             {selected ? (
               <label className="block">
                 Subcategory

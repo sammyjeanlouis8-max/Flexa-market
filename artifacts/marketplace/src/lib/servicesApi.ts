@@ -620,7 +620,7 @@ export async function createServicesOffering(
   businessId: number,
   body: Record<string, unknown>,
 ): Promise<ServicesOffering> {
-  const res = await fetch(`/api/services/my-businesses/${businessId}/services`, {
+  const res = await fetch(`/api/services/my-businesses/${businessId}/${body.categorySlug ? "offerings" : "services"}`, {
     method: "POST",
     headers: authHeaders(),
     body: JSON.stringify(body),

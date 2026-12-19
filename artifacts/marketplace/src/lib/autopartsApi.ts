@@ -60,6 +60,7 @@ export type AutopartsListing = {
   id: number;
   storeId: number;
   categoryId?: number | null;
+  categoryAttributes?: Record<string, unknown>;
   title: string;
   description: string;
   imageUrls?: string[];

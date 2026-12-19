@@ -163,6 +163,7 @@ export default function AutopartsAddProductScreen() {
           oemNumber: listing.oem || listing.oemNumber || f.oemNumber,
           brand: listing.brand || f.brand,
           stockQuantity: listing.stockQuantity != null ? String(listing.stockQuantity) : f.stockQuantity,
+          categoryAttributes: listing.categoryAttributes ?? {},
           categoryId: listing.categoryId != null ? String(listing.categoryId) : f.categoryId,
           photos: Array.isArray(listing.photos) ? listing.photos : f.photos,
           storeId: listing.storeId || f.storeId,

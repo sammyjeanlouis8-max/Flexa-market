@@ -474,7 +474,7 @@ export async function createServicesOffering(
   body: Record<string, unknown>,
   opts: AuthOpts,
 ): Promise<ServicesOffering> {
-  const res = await fetch(`${getApiBase()}/services/my-businesses/${businessId}/services`, {
+  const res = await fetch(`${getApiBase()}/services/my-businesses/${businessId}/${body.categorySlug ? "offerings" : "services"}`, {
     method: "POST",
     headers: headers(opts.token),
     body: JSON.stringify(body),

@@ -1,3 +1,4 @@
+import { MarketplaceDynamicForm } from "@/components/marketplace/MarketplaceDynamicForm";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
@@ -42,6 +43,7 @@ export default function EditProductScreen() {
   const [currency, setCurrency] = useState("USD");
   const [minOrderQty, setMinOrderQty] = useState("5");
   const [stockQuantity, setStockQuantity] = useState("0");
+  const [attributes, setAttributes] = useState<Record<string, unknown>>({});
   const [category, setCategory] = useState("");
   const [subcategory, setSubcategory] = useState("");
   const [sku, setSku] = useState("");
@@ -68,6 +70,7 @@ export default function EditProductScreen() {
       setCurrency(product.currency || "USD");
       setMinOrderQty(String(product.minOrderQty));
       setStockQuantity(String(product.stockQuantity));
+      setAttributes((product as {categoryAttributes?: Record<string, unknown>}).categoryAttributes ?? {});
       const catRaw = String(product.category || "");
       const matched = findWholesaleCategory(catRaw);
       setCategory(matched?.slug || catRaw);
@@ -129,6 +132,7 @@ export default function EditProductScreen() {
           currency,
           minOrderQty: Math.max(2, Math.floor(Number(minOrderQty) || 5)),
           stockQuantity: Math.max(0, Math.floor(Number(stockQuantity) || 0)),
+          categoryAttributes: attributes,
           category: category.trim() || null,
           subcategory: subcategory.trim() || null,
           sku: sku.trim() || null,
@@ -213,6 +217,8 @@ export default function EditProductScreen() {
                     testID={`wholesale-edit-category-${c.slug}`}
                     style={[styles.chip, on && styles.chipOn]}
                     onPress={() => {
+                      if (on) return;
+                      setAttributes({});
                       setCategory(c.slug);
                       setSubcategory("");
                     }}
@@ -244,6 +250,7 @@ export default function EditProductScreen() {
                 </View>
               </>
             ) : null}
+            {selectedCategory && <MarketplaceDynamicForm module="wholesale" categorySlug={selectedCategory.slug} purpose="publish" values={attributes} onChange={setAttributes} />}
             <Field label="SKU" value={sku} onChange={setSku} />
             <Text style={styles.label}>Warehouse</Text>
             {verified.map((w) => (
@@ -279,7 +286,7 @@ export default function EditProductScreen() {
               disabled={saving}
             >
               <Text style={[styles.btnText, { color: "#B91C1C" }]}>
-                {saving ? "Saving…" : "Archive / Delete"}
+                {saving ? "Saving…" : "Archive"}
               </Text>
             </Pressable>
           </View>

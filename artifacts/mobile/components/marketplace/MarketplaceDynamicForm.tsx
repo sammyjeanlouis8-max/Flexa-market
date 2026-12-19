@@ -35,7 +35,11 @@ export function MarketplaceDynamicForm({
   onChange,
   hideCommonFields = true,
 }: Props) {
-  const { t } = useLanguage();
+  const { t: lookup } = useLanguage();
+  const t = (key: string) => {
+    const text = lookup(key);
+    return text === key ? "" : text;
+  };
   const schema = useMemo(
     () => (categorySlug ? getMarketplaceFormSchema({ module, categorySlug, purpose }) : null),
     [module, categorySlug, purpose],

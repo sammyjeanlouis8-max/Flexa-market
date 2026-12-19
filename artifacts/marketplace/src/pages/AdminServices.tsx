@@ -1,3 +1,5 @@
+import CatalogCategories from "@/components/admin/CatalogCategories";
+import { saveServicesAdminCategories } from "@/lib/servicesApi";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -270,21 +272,8 @@ export default function AdminServices() {
             </>
           )}
 
-          {tab === "categories" && (
-            <div className="space-y-2">
-              {categories.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No categories.</p>
-              ) : (
-                categories.map((c) => (
-                  <div key={c.id} className="rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-2.5 text-sm">
-                    <p className="font-bold">{c.nameEn}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {c.slug} · {c.kind} · {c.isActive === false ? "inactive" : "active"}
-                    </p>
-                  </div>
-                ))
-              )}
-            </div>
+          {isSa && tab === "categories" && (
+            <CatalogCategories rows={categories} save={saveServicesAdminCategories} reload={load} />
           )}
 
           {tab === "countries" && (

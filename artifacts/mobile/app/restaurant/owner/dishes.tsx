@@ -1,3 +1,4 @@
+import { DishCategoryFields } from "@/components/marketplace/DishCategoryFields";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
@@ -47,6 +48,8 @@ export default function OwnerDishesScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [menuCategory, setMenuCategory] = useState("food");
+  const [attributes, setAttributes] = useState<Record<string, unknown>>({});
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
@@ -63,6 +66,7 @@ export default function OwnerDishesScreen() {
   const [editDescription, setEditDescription] = useState("");
   const [editPrice, setEditPrice] = useState("");
   const [editCurrency, setEditCurrency] = useState("HTG");
+  const [editAttrs, setEditAttrs] = useState<Record<string, unknown>>({});
   const [editCategory, setEditCategory] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
   const [expanded, setExpanded] = useState<number | null>(null);
@@ -124,10 +128,15 @@ export default function OwnerDishesScreen() {
           currency,
           photos: validPhotos.slice(0, 8),
           allergens: allergens.trim(),
+          category: menuCategory,
+          categorySlug: menuCategory,
+          categoryAttributes: attributes,
+          requireCategoryForm: true,
           defaultAvailable: true,
         },
         { token },
       );
+      setAttributes({});
       setName("");
       setDescription("");
       setPrice("");
@@ -162,6 +171,7 @@ export default function OwnerDishesScreen() {
     setEditDescription(dish.description || "");
     setEditPrice(String(dish.price ?? ""));
     setEditCurrency(dish.currency || defaultCurrencyForCountry(publicationCountry));
+    setEditAttrs((dish as any).categoryAttributes ?? {});
     setEditCategory(String((dish as any).category || (dish as any).foodCategory || ""));
     setError(null);
   }
@@ -185,7 +195,7 @@ export default function OwnerDishesScreen() {
         price: Number(editPrice) || 0,
         currency: editCurrency,
       };
-      if (editCategory.trim()) body.category = editCategory.trim();
+      if (editCategory.trim()) Object.assign(body, { category: editCategory.trim(), categoryAttributes: editAttrs });
       await updateDishModel(restaurantId, editingId, body, { token });
       setEditingId(null);
       setEditPhotos([]);
@@ -297,6 +307,7 @@ export default function OwnerDishesScreen() {
         <View style={styles.card} testID="restaurant-dishes-create-form">
           <Text style={styles.section}>{t("restaurant_addFood") || "Add food"}</Text>
           <Text style={styles.fieldLabel}>{t("restaurant_dishName") || "Name"}</Text>
+          <DishCategoryFields slug={menuCategory} select={setMenuCategory} values={attributes} onChange={setAttributes} />
           <TextInput
             value={name}
             onChangeText={setName}
@@ -404,13 +415,7 @@ export default function OwnerDishesScreen() {
                     placeholder={t("restaurant_price") || "Price"}
                     testID="restaurant-dish-edit-price"
                   />
-                  <TextInput
-                    value={editCategory}
-                    onChangeText={setEditCategory}
-                    placeholder="Category"
-                    placeholderTextColor={T.muted}
-                    style={styles.input}
-                  />
+                  <DishCategoryFields slug={editCategory} select={setEditCategory} values={editAttrs} onChange={setEditAttrs} />
                   <NativePhotoField
                     token={token}
                     value={editPhotos}

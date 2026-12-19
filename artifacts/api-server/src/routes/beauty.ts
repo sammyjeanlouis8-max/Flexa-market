@@ -1,3 +1,4 @@
+import { catalogCountries, catalogFilter, mayManageCatalog } from "../lib/catalogScope";
 /**
  * Séduire Beauty API — studios, barbershops, independents, and mobile beauty.
  * Prices are always recomputed from DB. Private residential addresses never go public.
@@ -32,7 +33,7 @@ import {
   beautyRecentlyViewedTable,
   beautyIdentityVerificationsTable,
 } from "@workspace/db";
-import { hasRole, optionalAuth, requireAuth, requireModerator, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
+import { hasRole, optionalAuth, requireAuth, requireAdmin, requireModerator, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
 import { requireSellerModule } from "../middlewares/sellerModules";
 import { publicDisplayName } from "../lib/publicDisplayName";
 import {
@@ -801,26 +802,13 @@ const BARBER_SERVICES = [
 ] as const;
 
 async function ensureDefaultCategories() {
-  // Upsert the 12 primary marketplace categories (safe on existing installs).
+  // Only seed missing entries. Preserve administrator edits and inactive categories.
   for (const cat of BEAUTY_PRIMARY_CATEGORIES) {
     const [row] = await db.select({ id: beautyCategoriesTable.id })
       .from(beautyCategoriesTable)
       .where(eq(beautyCategoriesTable.slug, cat.slug))
       .limit(1);
-    if (row) {
-      await db.update(beautyCategoriesTable).set({
-        kind: cat.kind,
-        nameEn: cat.nameEn,
-        nameFr: cat.nameFr,
-        nameHt: cat.nameHt,
-        nameEs: cat.nameEs,
-        descriptionEn: cat.descriptionEn,
-        imageUrl: cat.imageUrl,
-        sortOrder: cat.sortOrder,
-        isActive: true,
-        updatedAt: new Date(),
-      }).where(eq(beautyCategoriesTable.id, row.id));
-    } else {
+    if (!row) {
       await db.insert(beautyCategoriesTable).values({
         kind: cat.kind,
         slug: cat.slug,
@@ -832,7 +820,7 @@ async function ensureDefaultCategories() {
         imageUrl: cat.imageUrl,
         sortOrder: cat.sortOrder,
         isActive: true,
-      });
+      }).onConflictDoNothing();
     }
   }
 
@@ -4255,14 +4243,17 @@ router.get("/beauty/admin/businesses", requireAuth, requireModerator, async (req
     conds.push(marketplaceCountrySqlCondition(beautyBusinessesTable.country, canonical));
   }
   const rows = await db.select().from(beautyBusinessesTable)
-    .where(conds.length ? and(...conds) : sql`true`)
+    .where(and(catalogFilter("beauty_businesses", catalogCountries(req.user!)), ...conds))
     .orderBy(desc(beautyBusinessesTable.updatedAt))
     .limit(200);
   res.json({ businesses: rows.map(shapeOwnerBusiness) });
 });
 
-router.post("/beauty/admin/businesses/:id/decide", requireAuth, requireModerator, async (req, res): Promise<void> => {
+router.post("/beauty/admin/businesses/:id/decide", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
+  if (!await mayManageCatalog(req.user!, "beauty", "beauty_businesses", id)) {
+    res.status(403).json({error:"Outside authorized catalog"}); return;
+  }
   const [biz] = await db.select().from(beautyBusinessesTable)
     .where(eq(beautyBusinessesTable.id, id)).limit(1);
   if (!biz) { res.status(404).json({ error: "Not found" }); return; }
@@ -4372,7 +4363,7 @@ router.get("/beauty/admin/services", requireAuth, requireModerator, async (req, 
     conds.push(eq(beautyServicesTable.status, "deleted"));
   }
   const rows = await db.select().from(beautyServicesTable)
-    .where(conds.length ? and(...conds) : sql`true`)
+    .where(and(catalogFilter("beauty_services", catalogCountries(req.user!)), ...conds))
     .orderBy(desc(beautyServicesTable.updatedAt))
     .limit(300);
   res.json({
@@ -4380,16 +4371,14 @@ router.get("/beauty/admin/services", requireAuth, requireModerator, async (req, 
   });
 });
 
-router.post("/beauty/admin/services/reject-all", requireAuth, requireModerator, async (req, res): Promise<void> => {
-  const reason = String(req.body?.reason || req.body?.notes || "").trim().slice(0, 2000);
-  if (!reason) {
-    res.status(400).json({ error: "Rejection reason is required" }); return;
+router.post("/beauty/admin/services/reject-all", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 2000) : "";
+  const scope = "under_review";
+  if (!reason || req.body?.scope !== scope) {
+    res.status(400).json({ error: "Reason and explicit under_review scope required" });
+    return;
   }
-  const scope = String(req.body?.scope || "all").trim().toLowerCase();
-  const statuses =
-    scope === "under_review"
-      ? (["under_review"] as const)
-      : (["under_review", "approved"] as const);
+  const statuses = ["under_review"] as const;
   const targets = await db.select({ id: beautyServicesTable.id })
     .from(beautyServicesTable)
     .where(and(
@@ -4427,21 +4416,21 @@ router.post("/beauty/admin/services/reject-all", requireAuth, requireModerator, 
   res.json({ ok: true, rejected, attempted: targets.length, errors });
 });
 
-router.post("/beauty/admin/services/delete-all", requireAuth, requireModerator, async (req, res): Promise<void> => {
-  const reason = String(req.body?.reason || req.body?.notes || "Deleted by admin").trim().slice(0, 2000);
-  const scope = String(req.body?.scope || "all").trim().toLowerCase();
-  // Default scope=all erases every non-deleted model. scope=rejected only erases rejected.
-  const conds = [sql`${beautyServicesTable.status} <> 'deleted'`];
-  if (scope === "rejected") {
-    conds.push(eq(beautyServicesTable.reviewStatus, "rejected"));
+router.post("/beauty/admin/services/delete-all", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 2000) : "";
+  const scope = "rejected";
+  if (!reason || req.body?.scope !== scope) {
+    res.status(400).json({ error: "Reason and explicit rejected scope required" });
+    return;
   }
+  const conds = [sql`${beautyServicesTable.status} <> 'deleted'`, eq(beautyServicesTable.reviewStatus, "rejected")];
   const targets = await db.select({ id: beautyServicesTable.id })
     .from(beautyServicesTable)
     .where(and(...conds))
     .limit(500);
   let deleted = 0;
   for (const t of targets) {
-    await db.update(beautyServicesTable)
+    const changed = await db.update(beautyServicesTable)
       .set({
         status: "deleted",
         updatedAt: new Date(),
@@ -4450,8 +4439,9 @@ router.post("/beauty/admin/services/delete-all", requireAuth, requireModerator, 
         rejectedBy: req.userId!,
         autoApproveAt: null,
       } as any)
-      .where(eq(beautyServicesTable.id, t.id));
-    deleted += 1;
+      .where(and(eq(beautyServicesTable.id, t.id), ...conds))
+      .returning({id: beautyServicesTable.id});
+    deleted += changed.length;
   }
   await writeAudit({
     actorId: req.userId!,
@@ -4473,6 +4463,9 @@ router.post("/beauty/admin/services/delete-all", requireAuth, requireModerator, 
 
 router.post("/beauty/admin/services/:id/reject", requireAuth, requireModerator, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
+  if (!await mayManageCatalog(req.user!, "beauty", "beauty_services", id)) {
+    res.status(403).json({error:"Outside authorized catalog"}); return;
+  }
   if (!Number.isFinite(id)) {
     res.status(400).json({ error: "Invalid id" }); return;
   }
@@ -4513,8 +4506,11 @@ router.post("/beauty/admin/services/:id/reject", requireAuth, requireModerator, 
   res.json({ ok: true, service: row ? shapePublicService(row) : null });
 });
 
-router.post("/beauty/admin/services/:id/delete", requireAuth, requireModerator, async (req, res): Promise<void> => {
+router.post("/beauty/admin/services/:id/delete", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
+  if (!await mayManageCatalog(req.user!, "beauty", "beauty_services", id)) {
+    res.status(403).json({error:"Outside authorized catalog"}); return;
+  }
   if (!Number.isFinite(id)) {
     res.status(400).json({ error: "Invalid id" }); return;
   }

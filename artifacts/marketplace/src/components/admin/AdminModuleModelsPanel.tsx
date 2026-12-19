@@ -1,3 +1,5 @@
+import { useAuth } from "@/contexts/auth";
+import { isSuperAdminUser } from "@/lib/adminCountryAccess";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -21,6 +23,7 @@ type Props = {
  */
 export default function AdminModuleModelsPanel({ module, itemLabel = "models" }: Props) {
   const { t } = useTranslation();
+  const isSa = isSuperAdminUser(useAuth().user);
   const [items, setItems] = useState<ModuleCatalogItem[]>([]);
   const [filter, setFilter] = useState("under_review");
   const [loading, setLoading] = useState(true);
@@ -73,12 +76,12 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
   }
 
   async function rejectAll() {
-    const reason = window.prompt(`Reject ALL ${itemLabel} — reason (required):`)?.trim();
+    const reason = window.prompt(`Reject pending ${itemLabel} — reason (required):`)?.trim();
     if (!reason) return;
-    if (!window.confirm(`Reject every under_review and approved ${itemLabel} in ${module}?`)) return;
+    if (!window.confirm(`Reject up to 500 pending per catalog — all countries — ${itemLabel} in ${module}?`)) return;
     setBusy("reject-all");
     try {
-      const result = await rejectAllModuleCatalogItems(module, { reason, scope: "all" });
+      const result = await rejectAllModuleCatalogItems(module, { reason, scope: "under_review" });
       window.alert(`Rejected ${result.rejected} of ${result.attempted}.`);
       await load();
     } catch (e) {
@@ -89,11 +92,12 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
   }
 
   async function deleteAll() {
-    if (!window.confirm(`Delete ALL ${itemLabel} in ${module}?`)) return;
-    const reason = window.prompt("Delete-all reason (optional):")?.trim() || "Deleted by admin";
+    if (!window.confirm(`Archive up to 500 rejected ${itemLabel} per catalog across all countries in ${module}?`)) return;
+    const reason = window.prompt("Reason for archiving rejected items (required)")?.trim();
+    if (!reason) return;
     setBusy("delete-all");
     try {
-      const result = await deleteAllModuleCatalogItems(module, { reason, scope: "all" });
+      const result = await deleteAllModuleCatalogItems(module, { reason, scope: "rejected" });
       window.alert(`Deleted ${result.deleted} of ${result.attempted}.`);
       await load();
     } catch (e) {
@@ -116,22 +120,22 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
           <option value="approved">Approved</option>
           <option value="rejected">Rejected</option>
         </select>
-        <button
+        {isSa && <><button
           type="button"
-          disabled={busy === "reject-all"}
+          disabled={!!busy}
           onClick={() => void rejectAll()}
           className="rounded-lg border border-[hsl(0,40%,80%)] px-2.5 py-1.5 text-[11px] font-bold text-[hsl(0,50%,40%)]"
         >
-          {t("admin.rejectAll", { defaultValue: "Reject all" })}
+          {t("admin.rejectPending", { defaultValue: "Reject pending" })}
         </button>
         <button
           type="button"
-          disabled={busy === "delete-all"}
+          disabled={!!busy}
           onClick={() => void deleteAll()}
           className="rounded-lg bg-[hsl(0,55%,42%)] px-2.5 py-1.5 text-[11px] font-bold text-white"
         >
-          {t("admin.deleteAll", { defaultValue: "Delete all" })}
-        </button>
+          {t("admin.archiveRejected", { defaultValue: "Archive rejected" })}
+        </button></>}
       </div>
 
       {error ? (

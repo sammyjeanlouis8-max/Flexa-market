@@ -1,9 +1,10 @@
+import { catalogCountries, mayManageCatalog } from "../lib/catalogScope";
 /**
  * Admin APIs for 5-minute module publication review queues + catalog model
  * reject/delete (admin + super admin).
  */
 import { Router } from "express";
-import { requireAdmin, requireModerator } from "../middlewares/auth";
+import { requireAdmin, requireModerator, requireSuperAdmin } from "../middlewares/auth";
 import {
   getModuleReviewCounters,
   getModuleUnderReviewBadges,
@@ -25,8 +26,8 @@ import {
 
 const router = Router();
 
-router.get("/admin/module-reviews/badges", requireModerator, async (_req, res) => {
-  const badges = await getModuleUnderReviewBadges();
+router.get("/admin/module-reviews/badges", requireModerator, async (req, res) => {
+  const badges = await getModuleUnderReviewBadges(catalogCountries(req.user!));
   res.json({ badges });
 });
 
@@ -37,6 +38,7 @@ router.get("/admin/module-reviews/counters", requireModerator, async (req, res):
   const to = typeof req.query.to === "string" ? req.query.to : null;
 
   const counters = await getModuleReviewCounters({
+    countries: catalogCountries(req.user!),
     module: moduleKey,
     country: country || null,
     from,
@@ -53,24 +55,22 @@ router.get("/admin/module-reviews/:module/items", requireAdmin, async (req, res)
   }
   const reviewStatus = typeof req.query.reviewStatus === "string" ? req.query.reviewStatus : "";
   const limit = Math.min(300, Math.max(1, Math.floor(Number(req.query.limit) || 200)));
-  const items = await listModuleCatalogItems(module as ModulePublicationKey, { reviewStatus, limit });
+  const items = await listModuleCatalogItems(module as ModulePublicationKey, { reviewStatus, limit, countries: catalogCountries(req.user!) });
   res.json({ module, items });
 });
 
-router.post("/admin/module-reviews/:module/items/reject-all", requireAdmin, async (req, res): Promise<void> => {
+router.post("/admin/module-reviews/:module/items/reject-all", requireSuperAdmin, async (req, res): Promise<void> => {
   const module = normalizeModulePublicationKey(req.params.module);
   if (!module) {
     res.status(400).json({ error: "Invalid module" });
     return;
   }
-  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
-  if (!reason) {
-    res.status(400).json({ error: "reason is required" });
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 2000) : "";
+  if (!reason || req.body?.scope !== "under_review") {
+    res.status(400).json({ error: "Reason and explicit under_review scope required" });
     return;
   }
-  const scope = String(req.body?.scope || "all").trim().toLowerCase();
-  const reviewStatuses =
-    scope === "under_review" ? ["under_review"] : ["under_review", "approved"];
+  const reviewStatuses = ["under_review"];
   const tables = catalogItemTablesForModule(module);
   let rejected = 0;
   let attempted = 0;
@@ -92,21 +92,18 @@ router.post("/admin/module-reviews/:module/items/reject-all", requireAdmin, asyn
   res.json({ ok: true, module, rejected, attempted, errors });
 });
 
-router.post("/admin/module-reviews/:module/items/delete-all", requireAdmin, async (req, res): Promise<void> => {
+router.post("/admin/module-reviews/:module/items/delete-all", requireSuperAdmin, async (req, res): Promise<void> => {
   const module = normalizeModulePublicationKey(req.params.module);
   if (!module) {
     res.status(400).json({ error: "Invalid module" });
     return;
   }
-  const reason =
-    typeof req.body?.reason === "string" && req.body.reason.trim()
-      ? req.body.reason.trim()
-      : "Deleted by admin";
-  const scope = String(req.body?.scope || "all").trim().toLowerCase();
-  const reviewStatuses =
-    scope === "rejected"
-      ? ["rejected"]
-      : ["under_review", "approved", "rejected"];
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 2000) : "";
+  if (!reason || req.body?.scope !== "rejected") {
+    res.status(400).json({ error: "Reason and explicit rejected scope required" });
+    return;
+  }
+  const reviewStatuses = ["rejected"];
   const tables = catalogItemTablesForModule(module);
   let deleted = 0;
   let attempted = 0;
@@ -135,7 +132,7 @@ router.get("/admin/module-reviews/:module", requireModerator, async (req, res): 
     return;
   }
   const limit = Math.min(200, Math.max(1, Math.floor(Number(req.query.limit) || 100)));
-  const items = await listModuleUnderReview(module as ModulePublicationKey, limit);
+  const items = await listModuleUnderReview(module as ModulePublicationKey, limit, catalogCountries(req.user!));
   res.json({ module, items });
 });
 
@@ -150,6 +147,10 @@ router.post(
     }
     const entityTable = String(req.params.entityTable || "").trim().toLowerCase();
     const entityId = Number(req.params.entityId);
+    if (!await mayManageCatalog(req.user!, module, entityTable, entityId)) {
+      res.status(403).json({ error: "Outside authorized catalog" });
+      return;
+    }
     const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
     if (!reason) {
       res.status(400).json({ error: "reason is required" });
@@ -185,6 +186,10 @@ router.post(
       return;
     }
     const entityId = Number(req.params.entityId);
+    if (!await mayManageCatalog(req.user!, module, entityTable, entityId)) {
+      res.status(403).json({ error: "Outside authorized catalog" });
+      return;
+    }
     const reason =
       typeof req.body?.reason === "string" && req.body.reason.trim()
         ? req.body.reason.trim()
@@ -204,7 +209,7 @@ router.post(
   },
 );
 
-router.post("/admin/module-reviews/sweep", requireModerator, async (_req, res) => {
+router.post("/admin/module-reviews/sweep", requireSuperAdmin, async (_req, res) => {
   const result = await sweepModulePublicationReviews();
   res.json(result);
 });

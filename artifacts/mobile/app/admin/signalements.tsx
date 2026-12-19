@@ -1,4 +1,5 @@
 import { useAdminControl } from "@/context/AdminControlContext";
+import { useMusicEnabled } from "@/lib/musicFeature";
 /**
  * Moderator Signalements — mockup parity (Annonces / Vidéos / Avis).
  * Approuver · Refuser · Transférer. No wallet / payment tooling.
@@ -58,6 +59,7 @@ export default function AdminSignalementsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const {isAdmin, isModerator, phase} = useAdminControl();
+  const musicOn = useMusicEnabled();
   const { section } = useLocalSearchParams<{section?: string}>();
   const tab: TabKey = section === "videos" || section === "avis" ? section : "annonces";
   const [items, setItems] = useState<SignalItem[]>([]);
@@ -165,16 +167,16 @@ export default function AdminSignalementsScreen() {
         (i) =>
           (i.kind === "listing" && i.hasVideo) ||
           i.kind === "boost" ||
-          (i.kind === "report" && i.targetType === "music_track"),
+          (musicOn && i.kind === "report" && i.targetType === "music_track"),
       );
     }
     // avis = comments / reviews
     return items.filter(
       (i) =>
         i.kind === "report" &&
-        ["comment", "music_comment", "listing_comment"].includes(String(i.targetType || "")),
+        (musicOn ? ["comment", "music_comment", "listing_comment"] : ["comment", "listing_comment"]).includes(String(i.targetType || "")),
     );
-  }, [items, tab]);
+  }, [items, tab, musicOn]);
 
   const active = useMemo(() => {
     if (selected && filtered.some((f) => f.kind === selected.kind && f.id === selected.id)) {
@@ -326,6 +328,17 @@ export default function AdminSignalementsScreen() {
     active?.reason?.trim() ||
     tx(t, "admin_signal_defaultWarning", "Signalement en attente de revue");
 
+  if (phase === "allowed" && !isAdmin && !isModerator) {
+    return (
+      <FlexaControlShell activeTab="more">
+        <View style={{ padding: 20, gap: 8 }}>
+          <Text style={{ fontSize: 20, fontWeight: "900", color: "#0F172A" }}>Access denied</Text>
+          <Text style={{ color: "#475569", lineHeight: 20 }}>Signalements are available to moderators and admins.</Text>
+        </View>
+      </FlexaControlShell>
+    );
+  }
+
   return (
     <FlexaControlShell activeTab="more">
       <View style={[styles.root, { paddingBottom: Math.max(insets.bottom, 8) }]} testID="admin-signalements">
@@ -360,7 +373,7 @@ export default function AdminSignalementsScreen() {
                 return (
                   (i.kind === "listing" && i.hasVideo) ||
                   i.kind === "boost" ||
-                  (i.kind === "report" && i.targetType === "music_track")
+                  (musicOn && i.kind === "report" && i.targetType === "music_track")
                 );
               return (
                 i.kind === "report" &&

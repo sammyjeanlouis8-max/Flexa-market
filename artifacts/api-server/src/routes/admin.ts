@@ -4342,7 +4342,13 @@ router.get("/admin/orders-overview", requireAdmin, async (req, res): Promise<voi
     LEFT JOIN users b  ON b.id  = t.user_id
     LEFT JOIN users s  ON s.id  = t.seller_user_id
     LEFT JOIN listings l ON l.id = t.listing_id
-    LEFT JOIN deliveries d ON d.transaction_id = t.id
+    LEFT JOIN LATERAL (
+      SELECT id, status, verification_code, driver_user_id
+      FROM deliveries
+      WHERE transaction_id = t.id
+      ORDER BY id DESC
+      LIMIT 1
+    ) d ON true
     LEFT JOIN users du ON du.id = d.driver_user_id
     WHERE ${whereClause}
     ORDER BY t.id DESC

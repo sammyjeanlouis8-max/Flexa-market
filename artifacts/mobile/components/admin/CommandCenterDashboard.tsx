@@ -13,6 +13,9 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useAdminControl, type PeriodKey } from "@/context/AdminControlContext";
 import { COMMAND_MODULES, moduleVisible, adminPathAllowed } from "@/lib/adminModules";
+import { adminSurface } from "@/lib/adminTheme";
+import { useMusicEnabled } from "@/lib/musicFeature";
+import { useTheme } from "@/context/ThemeContext";
 import { COUNTRY_FLAGS } from "@/lib/countries";
 
 import { fetchAdminOnlineCount } from "@/lib/adminApi";
@@ -81,18 +84,22 @@ function KpiTile({
   onPress?: () => void;
   unavailable?: boolean;
 }) {
+  const { isDark } = useTheme();
   const tones = {
     green: { bg: "#ECFDF5", border: "#A7F3D0", fg: "#064E3B", iconBg: "#059669" },
     blue: { bg: "#F0F9FF", border: "#BAE6FD", fg: "#0C4A6E", iconBg: "#0284C7" },
     orange: { bg: "#FFF7ED", border: "#FED7AA", fg: "#7C2D12", iconBg: "#F97316" },
     purple: { bg: "#F5F3FF", border: "#DDD6FE", fg: "#4C1D95", iconBg: "#7C3AED" },
   }[tone];
-  const display = unavailable ? "Unavailable" : value;
+  const display = unavailable ? "N/A" : value;
+  const tileBg = isDark ? "#111827" : tones.bg;
+  const tileBorder = isDark ? "#1F2937" : tones.border;
+  const tileFg = isDark ? "#F8FAFC" : tones.fg;
   const Inner = (
     <>
       <View style={{ flex: 1 }}>
-        <Text style={[styles.kpiLabel, { color: tones.fg }]}>{label}</Text>
-        <Text style={[styles.kpiValue, { color: unavailable ? "#94A3B8" : tones.fg }]}>{display}</Text>
+        <Text style={[styles.kpiLabel, { color: isDark ? "#CBD5E1" : tones.fg }]}>{label}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.kpiValue, { color: unavailable ? "#94A3B8" : tileFg, fontSize: unavailable ? 18 : undefined }]}>{display}</Text>
         {delta != null && !unavailable ? (
           <Text style={styles.kpiDelta}>
             ↗ {delta >= 0 ? "+" : ""}
@@ -108,7 +115,7 @@ function KpiTile({
   if (onPress) {
     return (
       <Pressable
-        style={[styles.kpi, { backgroundColor: tones.bg, borderColor: tones.border }]}
+        style={[styles.kpi, { backgroundColor: tileBg, borderColor: tileBorder }]}
         onPress={onPress}
       >
         {Inner}
@@ -116,7 +123,7 @@ function KpiTile({
     );
   }
   return (
-    <View style={[styles.kpi, { backgroundColor: tones.bg, borderColor: tones.border }]}>
+    <View style={[styles.kpi, { backgroundColor: tileBg, borderColor: tileBorder }]}>
       {Inner}
     </View>
   );
@@ -174,6 +181,12 @@ export function CommandCenterDashboard() {
   const [countryOpen, setCountryOpen] = useState(false);
   const [syncedAt, setSyncedAt] = useState<string | null>(null);
   const [onlineUsers, setOnlineUsers] = useState<number | null>(null);
+  const [deliveryCount, setDeliveryCount] = useState<number | null>(null);
+  const [supportCount, setSupportCount] = useState<number | null>(null);
+  const [appealCount, setAppealCount] = useState<number | null>(null);
+  const { isDark } = useTheme();
+  const surface = adminSurface(isDark);
+  const musicOn = useMusicEnabled();
 
   const periodDays = period === "today" ? 1 : period === "7d" ? 7 : period === "30d" ? 30 : 365;
 
@@ -215,6 +228,34 @@ export function CommandCenterDashboard() {
           );
         } else {
           setRevenue(null);
+        }
+        if (!isModerator) {
+          const deliveryPath = effectiveCountry
+            ? `/admin/delivery/list?limit=50&country=${encodeURIComponent(effectiveCountry)}`
+            : "/admin/delivery/list?limit=50";
+          tasks.push(
+            apiRequest<any>(deliveryPath, { token })
+              .then((res) => {
+                const rows = Array.isArray(res) ? res : res?.deliveries ?? [];
+                setDeliveryCount(Array.isArray(rows) ? rows.length : null);
+              })
+              .catch(() => setDeliveryCount(null)),
+          );
+          tasks.push(
+            apiRequest<any>("/support/threads?all=1", { token })
+              .then((res) => setSupportCount(Array.isArray(res) ? res.length : null))
+              .catch(() => setSupportCount(null)),
+          );
+        }
+        if (!isModerator) {
+          tasks.push(
+            apiRequest<any>("/admin/appeals", { token })
+              .then((res) => {
+                const rows = Array.isArray(res) ? res : res?.appeals ?? [];
+                setAppealCount(Array.isArray(rows) ? rows.length : null);
+              })
+              .catch(() => setAppealCount(null)),
+          );
         }
         await Promise.all(tasks);
         setError(null);
@@ -286,9 +327,12 @@ export function CommandCenterDashboard() {
   const statsUnavailable = statsFailed && !stats;
 
   const modules = useMemo(
-    () => COMMAND_MODULES.filter((m) => moduleVisible(m, role, can, isSuperAdmin)),
-    [role, can, isSuperAdmin],
+    () => COMMAND_MODULES.filter((m) => moduleVisible(m, role, can, isSuperAdmin) && (m.slug !== "music" || musicOn)),
+    [role, can, isSuperAdmin, musicOn],
   );
+  const registeredUsers = stats?.filteredActive || effectiveCountry
+    ? stats?.totalUsers
+    : (stats?.globalTotalRegisteredUsers ?? stats?.totalUsers);
 
   const todayLabel = new Date().toLocaleDateString(undefined, {
     day: "numeric",
@@ -312,6 +356,7 @@ export function CommandCenterDashboard() {
   );
   return (
     <ScrollView
+      style={{ backgroundColor: surface.bg }}
       contentContainerStyle={styles.pad}
       refreshControl={
         <RefreshControl
@@ -321,20 +366,20 @@ export function CommandCenterDashboard() {
         />
       }
     >
-      <Text style={styles.pageTitle}>{isSuperAdmin ? "Global overview" : isModerator ? "Moderation" : "Operations"}</Text>
-      <Text style={styles.pageSub}>
+      <Text style={[styles.pageTitle, { color: surface.text }]}>{isSuperAdmin ? "Global overview" : isModerator ? "Moderation" : "Operations"}</Text>
+      <Text style={[styles.pageSub, { color: surface.muted }]}>
         {roleLabel} — {isSuperAdmin ? "full access" : scopeCaption}
       </Text>
 
-      <View style={styles.contextBar}>
+      <View style={[styles.contextBar, { backgroundColor: surface.card, borderColor: surface.border }]}>
         <View style={styles.rolePill}>
           <Feather name="shield" size={12} color="#fff" />
           <Text style={styles.rolePillText}>{roleLabel}</Text>
         </View>
         {canSelectAll ? (
-          <Pressable style={styles.countryPill} onPress={() => setCountryOpen((v) => !v)}>
+          <Pressable style={[styles.countryPill, { backgroundColor: surface.chip, borderColor: surface.border }]} onPress={() => setCountryOpen((v) => !v)}>
             <Feather name="globe" size={14} color="#0F172A" />
-            <Text style={styles.countryPillText}>
+            <Text style={[styles.countryPillText, { color: surface.text }]}>
               {selectedCountry
                 ? `${COUNTRY_FLAGS[selectedCountry] ?? ""} ${selectedCountry}`
                 : "🌍 All Countries"}
@@ -378,12 +423,8 @@ export function CommandCenterDashboard() {
       ) : null}
 
       <Text style={styles.hint}>
-        Live and delayed metrics from instrumented Flexa Market services. Missing analytics are
-        labeled — never estimated.
+        Live metrics from Flexa Market. A dash means the service did not return that figure.
       </Text>
-      <View style={styles.realBadge}>
-        <Text style={styles.realBadgeText}>REAL DATA ONLY</Text>
-      </View>
 
       <View style={styles.periodRow}>
         {(
@@ -396,10 +437,10 @@ export function CommandCenterDashboard() {
         ).map(([id, label]) => (
           <Pressable
             key={id}
-            style={[styles.periodChip, period === id && styles.periodChipOn]}
+            style={[styles.periodChip, { backgroundColor: period === id ? colors.flexaGreen : surface.card, borderColor: surface.border }, period === id && styles.periodChipOn]}
             onPress={() => setPeriod(id)}
           >
-            <Text style={[styles.periodText, period === id && styles.periodTextOn]}>{label}</Text>
+            <Text style={[styles.periodText, { color: period === id ? "#fff" : surface.text }, period === id && styles.periodTextOn]}>{label}</Text>
           </Pressable>
         ))}
       </View>
@@ -424,15 +465,16 @@ export function CommandCenterDashboard() {
             accessibilityRole="button"
             testID="admin-global-registered-users-card"
           >
-            <Text style={styles.heroEyebrow}>Total registered users</Text>
+            <Text style={styles.heroEyebrow}>
+              {effectiveCountry ? `Registered users · ${effectiveCountry}` : "Total registered users"}
+            </Text>
             <Text style={styles.heroValue} testID="admin-global-registered-users-value">
-              {fmtInt(
-                stats?.globalTotalRegisteredUsers ?? stats?.totalUsers,
-              )}
+              {fmtInt(registeredUsers)}
             </Text>
             <Text style={styles.heroHint}>
-              Unique accounts across modules · tap to open Users
+              {effectiveCountry ? "Accounts in the selected country" : "Unique accounts across the platform"} · tap to open Users
             </Text>
+            {(onlineUsers ?? summary?.activeNow ?? summary?.activeSessions ?? summary?.onlineUsers ?? stats?.onlineUsers) != null ? (
             <View style={styles.heroOnlineRow}>
               <Feather name="wifi" size={14} color="#D1FAE5" />
               <Text style={styles.heroOnline}>
@@ -446,12 +488,15 @@ export function CommandCenterDashboard() {
                 online now
               </Text>
             </View>
+            ) : (
+            <Text style={styles.heroHint}>Online count is not available for this country view.</Text>
+            )}
           </Pressable>
 
           <View style={styles.kpiGrid}>
             {adminPathAllowed("/admin/users", role, can) && (<KpiTile
               label="USERS"
-              value={fmtInt(stats?.globalTotalRegisteredUsers ?? stats?.totalUsers)}
+              value={fmtInt(registeredUsers)}
               unavailable={statsUnavailable}
               tone="green"
               icon="users"
@@ -472,24 +517,24 @@ export function CommandCenterDashboard() {
               onPress={() => router.push("/admin/activity" as any)}
             />)}
             {adminPathAllowed("/admin/users", role, can) && (<KpiTile
-              label="DAU"
-              value={fmtInt(stats?.dailyActiveUsers)}
+              label="ACTIVE 30D"
+              value={fmtInt(stats?.activeUsers)}
               unavailable={statsUnavailable}
               tone="green"
               icon="activity"
               onPress={() => router.push("/admin/users" as any)}
             />)}
             {adminPathAllowed("/admin/users", role, can) && (<KpiTile
-              label="WAU"
-              value={fmtInt(stats?.weeklyActiveUsers)}
+              label="NEW THIS WEEK"
+              value={fmtInt(stats?.newRegistrationsThisWeek)}
               unavailable={statsUnavailable}
               tone="blue"
               icon="trending-up"
               onPress={() => router.push("/admin/users" as any)}
             />)}
             {adminPathAllowed("/admin/users", role, can) && (<KpiTile
-              label="MAU"
-              value={fmtInt(stats?.monthlyActiveUsers)}
+              label="NEW THIS MONTH"
+              value={fmtInt(stats?.newRegistrationsThisMonth)}
               unavailable={statsUnavailable}
               tone="purple"
               icon="bar-chart-2"
@@ -497,7 +542,7 @@ export function CommandCenterDashboard() {
             />)}
             {adminPathAllowed("/admin/users", role, can) && (<KpiTile
               label="NEW TODAY"
-              value={fmtInt(stats?.newUsersToday)}
+              value={fmtInt(stats?.newRegistrationsToday)}
               unavailable={statsUnavailable}
               tone="orange"
               icon="user"
@@ -505,7 +550,7 @@ export function CommandCenterDashboard() {
             />)}
             {adminPathAllowed("/admin/users", role, can) && (<KpiTile
               label="SELLERS"
-              value={fmtInt(stats?.sellers)}
+              value={fmtInt(stats?.registeredSellers)}
               unavailable={statsUnavailable}
               tone="green"
               icon="shopping-bag"
@@ -528,17 +573,17 @@ export function CommandCenterDashboard() {
               onPress={() => router.push("/admin/signalements" as any)}
             />)}
             {adminPathAllowed("/admin/orders", role, can) && (<KpiTile
-              label="ACTIVE ORDERS"
-              value={fmtInt(revenue?.summary?.orderCount ?? stats?.activeOrders)}
-              unavailable={statsUnavailable && !revenue}
+              label="ORDERS"
+              value={fmtInt(stats?.totalOrders)}
+              unavailable={statsUnavailable}
               tone="orange"
               icon="box"
               onPress={() => router.push("/admin/orders" as any)}
             />)}
             {adminPathAllowed("/admin/deliveries", role, can) && (<KpiTile
               label="DELIVERIES"
-              value={fmtInt(stats?.activeDeliveries)}
-              unavailable={statsUnavailable}
+              value={fmtInt(deliveryCount)}
+              unavailable={deliveryCount == null}
               tone="blue"
               icon="truck"
               onPress={() => router.push("/admin/deliveries" as any)}
@@ -552,12 +597,12 @@ export function CommandCenterDashboard() {
               onPress={() => router.push("/admin/boosts" as any)}
             />)}
             {adminPathAllowed("/admin/promo-videos", role, can) && (<KpiTile
-              label="PROMO VIDEOS"
-              value={fmtInt(stats?.activePromotionalVideos)}
+              label="FEATURED"
+              value={fmtInt(stats?.featuredListings)}
               unavailable={statsUnavailable}
               tone="purple"
-              icon="film"
-              onPress={() => router.push("/admin/promo-videos" as any)}
+              icon="star"
+              onPress={() => router.push("/admin/listings" as any)}
             />)}
             {adminPathAllowed("/admin/vip-subscriptions", role, can) && (<KpiTile
               label="SUBSCRIPTIONS"
@@ -569,16 +614,16 @@ export function CommandCenterDashboard() {
             />)}
             {adminPathAllowed("/admin/support", role, can) && (<KpiTile
               label="SUPPORT"
-              value={fmtInt(stats?.openSupportTickets)}
-              unavailable={statsUnavailable}
+              value={fmtInt(supportCount)}
+              unavailable={supportCount == null}
               tone="blue"
               icon="headphones"
               onPress={() => router.push("/admin/support" as any)}
             />)}
             {adminPathAllowed("/admin/appeals", role, can) && (<KpiTile
               label="APPEALS"
-              value={fmtInt(stats?.pendingAppeals)}
-              unavailable={statsUnavailable}
+              value={fmtInt(appealCount)}
+              unavailable={appealCount == null}
               tone="orange"
               icon="alert-circle"
               onPress={() => router.push("/admin/appeals" as any)}
@@ -610,7 +655,7 @@ export function CommandCenterDashboard() {
             />)}
           </View>
 
-          {!isModerator && trafficRestricted && <Text style={styles.muted}>Estatistik trafik yo pa disponib pou zòn sa a.</Text>}
+          {!isModerator && trafficRestricted && <Text style={styles.muted}>Traffic statistics are not available for this country view.</Text>}
           {syncedAt ? (
             <Text style={styles.muted}>
               Last sync · {new Date(syncedAt).toLocaleString()} · pull to refresh
@@ -728,14 +773,14 @@ export function CommandCenterDashboard() {
           {modules.map((m) => (
             <Pressable
               key={m.slug}
-              style={styles.moduleRow}
+              style={[styles.moduleRow, { backgroundColor: surface.card, borderColor: surface.border }]}
               onPress={() => router.push(m.href as any)}
             >
               <View style={[styles.moduleIcon, { backgroundColor: m.color }]}>
                 <Feather name={m.icon} size={18} color="#fff" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.moduleTitle}>{m.title}</Text>
+                <Text style={[styles.moduleTitle, { color: surface.text }]}>{m.title}</Text>
                 <Text style={styles.muted}>{m.desc}</Text>
               </View>
               <Feather name="chevron-right" size={18} color="#94A3B8" />

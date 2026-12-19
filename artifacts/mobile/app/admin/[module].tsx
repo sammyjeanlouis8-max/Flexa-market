@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { FlexaControlShell } from "@/components/admin/FlexaControlShell";
 import { AdminActionList, type ModuleKind } from "@/components/admin/AdminActionList";
 import { MORE_MODULES, adminPathAllowed } from "@/lib/adminModules";
+import { useMusicEnabled } from "@/lib/musicFeature";
 
 const KIND_BY_SLUG: Record<string, ModuleKind> = {
   users: "users",
@@ -69,6 +70,7 @@ const STORE_BLOCKED_KINDS = new Set<ModuleKind>([
 export default function AdminModuleRoute() {
   const router = useRouter();
   const {role, can, phase} = useAdminControl();
+  const musicOn = useMusicEnabled();
   const { module: slug } = useLocalSearchParams<{ module: string }>();
   const key = String(slug || "");
   const def = MORE_MODULES.find((m) => m.slug === key || m.href.endsWith(`/${key}`));
@@ -98,9 +100,22 @@ export default function AdminModuleRoute() {
   if (phase === "allowed" && (!def || !adminPathAllowed(def.href, role, can))) {
     return <Redirect href="/admin" />;
   }
+  if (phase === "allowed" && key === "music" && !musicOn) {
+    return (
+      <FlexaControlShell activeTab="more">
+        <View style={styles.wrap} testID="admin-music-disabled">
+          <Text style={styles.title}>Flexa Music</Text>
+          <Text style={styles.body}>Flexa Music is temporarily disabled.</Text>
+          <Pressable style={styles.btn} onPress={() => router.replace("/admin" as any)}>
+            <Text style={styles.btnText}>Back to Command Center</Text>
+          </Pressable>
+        </View>
+      </FlexaControlShell>
+    );
+  }
   return (
     <FlexaControlShell activeTab="more">
-      <AdminActionList kind={kind} title={title} emptyHint={def?.desc} />
+      <AdminActionList kind={kind} title={title} emptyHint={kind === "moderation" ? "No pending listings in this review queue." : def?.desc} />
     </FlexaControlShell>
   );
 }

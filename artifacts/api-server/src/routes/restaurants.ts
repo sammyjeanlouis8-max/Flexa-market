@@ -3817,7 +3817,7 @@ router.get("/admin/restaurants/dashboard", requireAuth, requireSuperAdmin, async
     newRegistrations: sql<number>`count(*) filter (where ${restaurantsTable.createdAt} > now() - interval '7 days')::int`,
     identityApproved: sql<number>`count(*) filter (where ${restaurantsTable.identityStatus} = 'verified')::int`,
     pendingVerification: sql<number>`count(*) filter (where ${restaurantsTable.identityStatus} = 'pending_review')::int`,
-    rejected: sql<number>`count(*) filter (where ${restaurantsTable.identityStatus} = 'rejected')::int`,
+    rejected: sql<number>`count(*) filter (where ${restaurantsTable.status} = 'rejected' OR ${restaurantsTable.identityStatus} = 'rejected')::int`,
     suspended: sql<number>`count(*) filter (where ${restaurantsTable.status} = 'suspended')::int`,
   }).from(restaurantsTable);
   const [menuCounts] = await db.select({

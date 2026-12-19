@@ -98,20 +98,23 @@ export function evaluateWarehouse(evidence: VerificationEvidence): EvaluationRes
 }
 
 /**
- * Instant depot publish gate for complete warehouses.
- * Fraud / duplicate still go to manual review; otherwise a complete depot
- * verifies immediately so sellers can add products without waiting for the sweep.
+ * Depot create/update gate. Form completeness never self-verifies.
+ * Identity + complete form → auto_review (sweep / admin). Otherwise manual_review.
  */
 export function decideWarehouseCreateStatus(input: {
   complete: boolean;
+  identityVerified?: boolean;
   fraudDetected?: boolean;
   duplicateConflict?: boolean;
 }): EvaluationResult {
   if (input.fraudDetected || input.duplicateConflict) {
     return { status: "manual_review", method: "manual", reason: "RISK_DETECTED" };
   }
+  if (input.complete && input.identityVerified) {
+    return { status: "auto_review", method: "automatic", reason: "COMPLETE_PENDING_SWEEP" };
+  }
   if (input.complete) {
-    return { status: "verified", method: "automatic", reason: "COMPLETE_AUTO_APPROVED" };
+    return { status: "manual_review", method: "manual", reason: "IDENTITY_OR_ADMIN_REQUIRED" };
   }
   return { status: "manual_review", method: "manual", reason: "INCOMPLETE_WAREHOUSE" };
 }
@@ -428,13 +431,24 @@ export function serializeMapPin(
       : null;
   let approx = false;
 
-  if (lat == null || lng == null) {
+  const privatePin =
+    String(warehouse.warehouseType || "").toLowerCase() === "private"
+    || String(warehouse.addressVisibility || "").toLowerCase() !== "public";
+
+  if (privatePin || lat == null || lng == null) {
     const centroid = CITY_CENTROIDS[canonMapKey(warehouse.country, warehouse.city)];
-    if (!centroid) return null;
-    const j = jitterFromId(warehouse.id);
-    lat = centroid.lat + j.dLat;
-    lng = centroid.lng + j.dLng;
-    approx = true;
+    if (!centroid) {
+      if (lat == null || lng == null) return null;
+      const j = jitterFromId(warehouse.id);
+      lat = lat + j.dLat;
+      lng = lng + j.dLng;
+      approx = true;
+    } else {
+      const j = jitterFromId(warehouse.id);
+      lat = centroid.lat + j.dLat;
+      lng = centroid.lng + j.dLng;
+      approx = true;
+    }
   }
 
   return {

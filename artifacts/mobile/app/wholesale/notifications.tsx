@@ -6,6 +6,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
 import {
+  acceptSellerTeamInvite,
   fetchWholesaleNotifications,
   markWholesaleNotificationsRead,
 } from "@/lib/wholesaleApi";
@@ -63,14 +64,26 @@ export default function WholesaleNotificationsScreen() {
         ) : (
           <View style={styles.list}>
             {rows.map((n) => (
-              <Pressable testID="auto-notifications-0a7ac559"
-                key={n.id}
-                style={[styles.row, !n.readAt && styles.unread]}
-                onPress={() => n.href && router.push(n.href as any)}
-              >
-                <Text style={styles.title}>{n.title}</Text>
-                <Text style={styles.meta}>{n.body}</Text>
-              </Pressable>
+              <View key={n.id} style={[styles.row, !n.readAt && styles.unread]}>
+                <Pressable testID="auto-notifications-0a7ac559"
+                  onPress={() => n.href && router.push(n.href as any)}
+                >
+                  <Text style={styles.title}>{n.title}</Text>
+                  <Text style={styles.meta}>{n.body}</Text>
+                </Pressable>
+                {n.kind === "wholesale_team_invite" && !n.readAt ? (
+                  <Pressable
+                    onPress={() =>
+                      token
+                        && void acceptSellerTeamInvite({ token, inviteId: n.id })
+                          .then(load)
+                          .catch((e: any) => setError(e?.message || "Could not accept invite"))
+                    }
+                  >
+                    <Text style={styles.mark}>Accept invite</Text>
+                  </Pressable>
+                ) : null}
+              </View>
             ))}
           </View>
         )}

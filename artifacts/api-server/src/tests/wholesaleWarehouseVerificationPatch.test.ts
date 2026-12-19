@@ -264,15 +264,16 @@ describe("wholesale warehouse patch wiring contracts", () => {
     expect(mobileAdmin).toContain("Need info");
   });
 
-  it("complete depots auto-verify instantly for product publish", () => {
+  it("complete depots enter review instead of instant verify", () => {
     const helper = read("src/lib/wholesaleWarehouseVerification.ts");
     expect(helper).toContain("decideWarehouseCreateStatus");
-    expect(helper).toContain("COMPLETE_AUTO_APPROVED");
-    expect(decideWarehouseCreateStatus({ complete: true })).toEqual({
-      status: "verified",
+    expect(helper).toContain("COMPLETE_PENDING_SWEEP");
+    expect(decideWarehouseCreateStatus({ complete: true, identityVerified: true })).toEqual({
+      status: "auto_review",
       method: "automatic",
-      reason: "COMPLETE_AUTO_APPROVED",
+      reason: "COMPLETE_PENDING_SWEEP",
     });
+    expect(decideWarehouseCreateStatus({ complete: true }).status).toBe("manual_review");
     expect(
       decideWarehouseCreateStatus({ complete: true, duplicateConflict: true }).status,
     ).toBe("manual_review");

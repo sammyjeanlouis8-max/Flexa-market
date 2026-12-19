@@ -83,8 +83,8 @@ export default function WholesaleSellerHours() {
             )}
             {DAYS.map((d) => (
               <label key={d} className="flex items-center gap-3">
-                <span className="w-10 text-xs font-bold uppercase tracking-wide text-muted-foreground">
-                  {d}
+                <span className="w-24 text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                  {t(`wholesale.day.${d}`, { defaultValue: d })}
                 </span>
                 <input
                   value={hours[d] || ""}

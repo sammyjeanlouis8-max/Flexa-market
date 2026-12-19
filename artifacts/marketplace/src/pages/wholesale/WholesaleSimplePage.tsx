@@ -29,6 +29,7 @@ export function WholesaleSimplePage({
   emptyBody,
   emptyAction,
   requireAuth = false,
+  requireAdmin = false,
 }: {
   title?: string;
   titleKey?: string;
@@ -42,6 +43,7 @@ export function WholesaleSimplePage({
   emptyBody?: string;
   emptyAction?: ReactNode;
   requireAuth?: boolean;
+  requireAdmin?: boolean;
 }) {
   const { t } = useTranslation();
   const resolvedTitle = titleKey ? t(titleKey, { defaultValue: title || titleKey }) : title || "";
@@ -52,7 +54,7 @@ export function WholesaleSimplePage({
   const showEmpty = !hasItems && !children;
 
   return (
-    <WholesalePageGate requireAuth={requireAuth}>
+    <WholesalePageGate requireAuth={requireAuth || requireAdmin} requireAdmin={requireAdmin}>
       <WholesaleShell title={resolvedTitle} subtitle={resolvedSubtitle} actions={actions}>
         {stats && stats.length > 0 && (
           <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">

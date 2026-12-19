@@ -26,6 +26,7 @@ export default function WholesaleAdminSellers() {
       titleKey="wholesale.adminSellers"
       title="Admin · sellers"
       requireAuth
+      requireAdmin
       items={items}
       emptyTitle="No seller queue"
       emptyBody={error || "Verified wholesale sellers from live warehouse review will appear here. Demo seller cards are not shown."}

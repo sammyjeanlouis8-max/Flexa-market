@@ -1134,6 +1134,19 @@ export async function fetchSellerTeam(opts: AuthOpts): Promise<
   return data.members ?? [];
 }
 
+export async function acceptSellerTeamInvite(
+  opts: AuthOpts & { inviteId?: number },
+): Promise<void> {
+  const res = await fetch(`${getApiBase()}/wholesale/seller/team/accept`, {
+    method: "POST",
+    headers: headers(opts.token),
+    body: JSON.stringify({ inviteId: opts.inviteId }),
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok) throw new Error(data.error || "Could not accept team invite");
+}
+
 export async function inviteSellerTeamMember(
   body: { email: string; role?: string },
   opts: AuthOpts,

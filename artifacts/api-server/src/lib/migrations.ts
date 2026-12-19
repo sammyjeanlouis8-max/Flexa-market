@@ -7864,6 +7864,61 @@ ALTER TABLE music_tracks
     logger.warn({ err: err?.message }, "Migration: wholesale seller hours failed (non-fatal)");
   }
 
+  try {
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS wholesale_team_members (
+        id SERIAL PRIMARY KEY,
+        seller_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        member_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        role TEXT NOT NULL DEFAULT 'staff',
+        status TEXT NOT NULL DEFAULT 'pending',
+        invite_notification_id INTEGER,
+        accepted_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS wholesale_team_members_seller_member_uidx
+        ON wholesale_team_members(seller_id, member_user_id);
+      CREATE INDEX IF NOT EXISTS wholesale_team_members_seller_idx
+        ON wholesale_team_members(seller_id);
+      CREATE INDEX IF NOT EXISTS wholesale_team_members_member_idx
+        ON wholesale_team_members(member_user_id);
+      INSERT INTO wholesale_team_members (seller_id, member_user_id, role, status, invite_notification_id, accepted_at)
+      SELECT actor_id, user_id,
+        COALESCE(NULLIF(split_part(COALESCE(message, ''), '|', 2), ''), 'staff'),
+        CASE WHEN is_read THEN 'active' ELSE 'pending' END,
+        id,
+        CASE WHEN is_read THEN created_at ELSE NULL END
+      FROM notifications
+      WHERE type = 'wholesale_team_invite'
+      ON CONFLICT (seller_id, member_user_id) DO NOTHING;
+    `));
+    applied += 1;
+    logger.info("Migration: wholesale_team_members");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: wholesale_team_members failed (non-fatal)");
+  }
+
+  try {
+    await db.execute(sql.raw(`
+      CREATE TABLE IF NOT EXISTS wholesale_compare (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        product_id INTEGER NOT NULL REFERENCES wholesale_products(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS wholesale_compare_user_product_uidx
+        ON wholesale_compare(user_id, product_id);
+      CREATE INDEX IF NOT EXISTS wholesale_compare_user_idx
+        ON wholesale_compare(user_id);
+    `));
+    applied += 1;
+    logger.info("Migration: wholesale_compare");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: wholesale_compare failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

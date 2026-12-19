@@ -25,6 +25,7 @@ export default function WholesaleAdminCountries() {
       titleKey="wholesale.adminCountries"
       subtitleKey="wholesale.adminCountriesSub"
       requireAuth
+      requireAdmin
       items={items}
       emptyTitle="No country metrics yet"
       emptyBody={error || "Country availability is managed from live warehouse verification — not demo numbers."}

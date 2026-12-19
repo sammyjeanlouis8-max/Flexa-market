@@ -283,6 +283,7 @@ async function autoApproveWholesaleWarehouses(now: Date): Promise<number> {
       sql`char_length(trim(coalesce(${wholesaleWarehousesTable.address}, ''))) > 0`,
       sql`coalesce(${wholesaleWarehousesTable.email}, '') ~* '^[^\s@]+@[^\s@]+\.[^\s@]+$'`,
       sql`coalesce(${wholesaleWarehousesTable.phone}, '') ~ '^\\+[1-9]\\d{7,14}$'`,
+      sql`coalesce((${wholesaleWarehousesTable.verificationEvidence} ->> 'identityVerified'), 'false') = 'true'`,
     ))
     .returning({ id: wholesaleWarehousesTable.id });
   return rows.length;

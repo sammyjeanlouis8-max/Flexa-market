@@ -26,6 +26,7 @@ import {
   wholesaleShareUrl,
 } from "@/lib/openNativeApp";
 import { cn } from "@/lib/utils";
+import { clampWholesaleQty } from "@/lib/wholesalePackaging";
 
 export default function WholesaleProductPage() {
   const { t, i18n } = useTranslation();
@@ -81,7 +82,7 @@ export default function WholesaleProductPage() {
         if (cancelled) return;
         setProduct(p);
         setImgIndex(0);
-        setQty(Math.max(1, p.minOrderQty || 1));
+        setQty(Math.max(2, p.minOrderQty || 2));
         setError(null);
         setActionError(null);
         try {
@@ -467,21 +468,46 @@ export default function WholesaleProductPage() {
                 <button
                   type="button"
                   className="h-10 w-10 rounded-lg border border-border text-lg font-bold"
-                  onClick={() => setQty((v) => Math.max(product.minOrderQty, v - 1))}
+                  onClick={() =>
+                    setQty((v) =>
+                      clampWholesaleQty(v - Math.max(1, product.quantityIncrement || 1), {
+                        minOrderQty: product.minOrderQty,
+                        quantityIncrement: product.quantityIncrement || 1,
+                        stockQuantity: product.stockQuantity,
+                      }),
+                    )
+                  }
                 >
                   −
                 </button>
                 <input
                   type="number"
                   min={product.minOrderQty}
+                  step={Math.max(1, product.quantityIncrement || 1)}
                   value={qty}
-                  onChange={(e) => setQty(Math.max(product.minOrderQty, Number(e.target.value) || product.minOrderQty))}
+                  onChange={(e) =>
+                    setQty(
+                      clampWholesaleQty(Number(e.target.value) || product.minOrderQty, {
+                        minOrderQty: product.minOrderQty,
+                        quantityIncrement: product.quantityIncrement || 1,
+                        stockQuantity: product.stockQuantity,
+                      }),
+                    )
+                  }
                   className="h-10 w-24 rounded-lg border border-border bg-background px-3 text-center text-sm font-semibold"
                 />
                 <button
                   type="button"
                   className="h-10 w-10 rounded-lg border border-border text-lg font-bold"
-                  onClick={() => setQty((v) => v + 1)}
+                  onClick={() =>
+                    setQty((v) =>
+                      clampWholesaleQty(v + Math.max(1, product.quantityIncrement || 1), {
+                        minOrderQty: product.minOrderQty,
+                        quantityIncrement: product.quantityIncrement || 1,
+                        stockQuantity: product.stockQuantity,
+                      }),
+                    )
+                  }
                 >
                   +
                 </button>

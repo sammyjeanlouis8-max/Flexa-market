@@ -8,6 +8,7 @@ import {
   WholesaleShell,
 } from "@/components/wholesale/WholesaleShell";
 import {
+  acceptWholesaleTeamInvite,
   fetchWholesaleNotifications,
   markWholesaleNotificationsRead,
 } from "@/lib/wholesaleApi";
@@ -92,13 +93,29 @@ export default function WholesaleNotifications() {
         ) : (
           <div className="space-y-2">
             {rows.map((n) => (
-              <WholesaleListCard
-                key={n.id}
-                href={n.href || "/wholesale/notifications"}
-                title={n.title}
-                meta={[n.body, n.readAt ? "Read" : "Unread"].filter(Boolean).join(" · ")}
-                badge={n.kind}
-              />
+              <div key={n.id} className="space-y-2">
+                <WholesaleListCard
+                  href={n.href || "/wholesale/notifications"}
+                  title={n.title}
+                  meta={[n.body, n.readAt ? "Read" : "Unread"].filter(Boolean).join(" · ")}
+                  badge={n.kind}
+                />
+                {n.kind === "wholesale_team_invite" && !n.readAt ? (
+                  <button
+                    type="button"
+                    className="rounded-xl bg-[#005C40] px-3 py-2 text-sm font-semibold text-white"
+                    onClick={() =>
+                      void acceptWholesaleTeamInvite(n.id)
+                        .then(load)
+                        .catch((e: unknown) =>
+                          setError(e instanceof Error ? e.message : "Could not accept invite"),
+                        )
+                    }
+                  >
+                    {t("wholesale.acceptTeamInvite", { defaultValue: "Accept team invite" })}
+                  </button>
+                ) : null}
+              </div>
             ))}
           </div>
         )}

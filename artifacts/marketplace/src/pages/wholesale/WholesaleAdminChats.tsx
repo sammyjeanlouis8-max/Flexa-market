@@ -25,6 +25,7 @@ export default function WholesaleAdminChats() {
       titleKey="wholesale.adminChats"
       subtitleKey="wholesale.adminSubtitle"
       requireAuth
+      requireAdmin
       items={items}
       emptyTitle="No wholesale chats"
       emptyBody={error || "Live wholesale conversations appear here. Fake chat samples are not shown."}

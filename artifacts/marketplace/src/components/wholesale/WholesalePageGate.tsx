@@ -4,7 +4,7 @@ import { useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/auth";
 import { authPathWithNext } from "@/lib/authIntent";
-import { canAccessWholesale, WHOLESALE_PUBLIC_LAUNCH } from "@/lib/wholesaleAccess";
+import { canAccessWholesale, canAccessWholesaleAdmin, WHOLESALE_PUBLIC_LAUNCH } from "@/lib/wholesaleAccess";
 
 /**
  * Flexa Wholesale access gate.
@@ -14,16 +14,18 @@ import { canAccessWholesale, WHOLESALE_PUBLIC_LAUNCH } from "@/lib/wholesaleAcce
 export function WholesalePageGate({
   children,
   requireAuth = false,
+  requireAdmin = false,
 }: {
   children: ReactNode;
   requireAuth?: boolean;
+  requireAdmin?: boolean;
 }) {
   const { t } = useTranslation();
   const { user, isLoading } = useAuth();
   const [pathname, setLocation] = useLocation();
   const redirected = useRef(false);
-  const needsAuth = requireAuth || !WHOLESALE_PUBLIC_LAUNCH;
-  const allowed = canAccessWholesale(user);
+  const needsAuth = requireAuth || requireAdmin || !WHOLESALE_PUBLIC_LAUNCH;
+  const allowed = requireAdmin ? canAccessWholesaleAdmin(user) : canAccessWholesale(user);
 
   useEffect(() => {
     if (isLoading || redirected.current) return;

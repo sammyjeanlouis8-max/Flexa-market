@@ -19,6 +19,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/shell/AppHeader";
 import { useAuth } from "@/context/AuthContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
+import { listingDetailCountryParam } from "@/lib/listingDetailCountry";
 import type { Listing } from "@/lib/api";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { formatMoney } from "@/lib/orderUi";
@@ -41,6 +43,8 @@ export default function ShopScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { token, user } = useAuth();
+  const { country, isReady: marketReady } = useMarketplace();
+  const shopCountry = listingDetailCountryParam(country, user?.country);
   const [shop, setShop] = useState<PublicShop | null>(null);
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,13 +54,13 @@ export default function ShopScreen() {
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
-      if (!id) return;
+      if (!id || !marketReady) return;
       if (mode === "refresh") setRefreshing(true);
       else setLoading(true);
       try {
         const [profile, rows] = await Promise.all([
           fetchShopProfile(id, { token }),
-          fetchShopListings(id, { token }),
+          fetchShopListings(id, { token, country: shopCountry }),
         ]);
         setShop(profile);
         setListings(rows);
@@ -68,7 +72,7 @@ export default function ShopScreen() {
         setRefreshing(false);
       }
     },
-    [id, token],
+    [id, token, marketReady, shopCountry],
   );
 
   useEffect(() => {

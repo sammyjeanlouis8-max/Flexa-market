@@ -19,6 +19,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchListing } from "@/lib/api";
+import { listingDetailCountryParam } from "@/lib/listingDetailCountry";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { estimateBoost, fetchBoostMethods, type BoostEstimate, type BoostPlan } from "@/lib/boostApi";
 
@@ -72,7 +73,7 @@ export default function BoostScreen() {
         if (hasListing) {
           const listing = await fetchListing(listingId, {
             token,
-            country: marketplaceCountry || user?.country || "Haiti",
+            country: listingDetailCountryParam(marketplaceCountry, user?.country),
           });
           if (!cancelled) {
             setListingTitle(listing.title);

@@ -28,6 +28,7 @@ import { isDominicanListingCountry } from "@/lib/checkoutApi";
 import { formatCompactAmount } from "@/lib/flexaCurrency";
 import { beginOtaBusy, endOtaBusy } from "@/lib/otaBusyGate";
 import { fetchListing, type Listing } from "@/lib/api";
+import { listingDetailCountryParam } from "@/lib/listingDetailCountry";
 import { presentMarketPayment } from "@/lib/marketStripePay";
 import {
   createMarketPaymentIntent,
@@ -123,7 +124,7 @@ export default function StripeCheckoutScreen() {
     (async () => {
       try {
         const row = await fetchListing(listingId, {
-          country: marketplaceCountry || user?.country || "Haiti",
+          country: listingDetailCountryParam(marketplaceCountry, user?.country),
         });
         if (cancelled) return;
         if (row.stockQuantity == null && quantity !== 1) {

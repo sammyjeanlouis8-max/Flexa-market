@@ -27,6 +27,7 @@ import { useCart } from "@/context/CartContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchListing, getApiBase, type Listing } from "@/lib/api";
+import { listingDetailCountryParam } from "@/lib/listingDetailCountry";
 import { isDominicanListingCountry } from "@/lib/checkoutApi";
 import { createOffer } from "@/lib/offersApi";
 import {
@@ -237,8 +238,8 @@ export default function PremiumListingDetail() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useWindowDimensions();
-  const { token, user } = useAuth();
-  const { country, isReady: marketReady } = useMarketplace();
+  const { token, user, isLoading: authLoading } = useAuth();
+  const { country, isReady: marketReady, setCountry } = useMarketplace();
   const { addItem, isInCart, totalUnits } = useCart();
   const { t } = useLanguage();
 
@@ -247,6 +248,8 @@ export default function PremiumListingDetail() {
   const [listing, setListing] = useState<Listing | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [mismatchCountry, setMismatchCountry] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   const [imageIndex, setImageIndex] = useState(0);
   const [qty, setQty] = useState(1);
@@ -567,7 +570,14 @@ export default function PremiumListingDetail() {
   const availability = getStockStatus(listing);
 
   useEffect(() => {
-    if (!listingId || !marketReady) return;
+    if (!listingId) {
+      setLoading(false);
+      setListing(null);
+      setMismatchCountry(null);
+      setError("This product link is incomplete.");
+      return;
+    }
+    if (!marketReady || authLoading) return;
     const controller = new AbortController();
     let timedOut = false;
     let cancelled = false;
@@ -577,11 +587,12 @@ export default function PremiumListingDetail() {
     }, 20_000);
     setLoading(true);
     setError(null);
+    setMismatchCountry(null);
     setImageIndex(0);
     setQty(1);
     (async () => {
       try {
-        const countryParam = country || user?.country || "Haiti";
+        const countryParam = listingDetailCountryParam(country, user?.country);
         const data = await fetchListing(listingId, {
           token,
           country: countryParam,
@@ -598,15 +609,30 @@ export default function PremiumListingDetail() {
       } catch (e) {
         if (cancelled && !timedOut) return;
         const msg = e instanceof Error ? e.message : "Could not load listing";
-        setError(
-          timedOut
-            ? "Product details took too long to load. Check your connection and try again."
-            : /country|required/i.test(msg)
-              ? "Select a marketplace country to view this product, then try again."
-              : /not found/i.test(msg)
-                ? "This product is unavailable or was removed."
-                : msg,
-        );
+        const status = (e as { status?: number })?.status;
+        const code = (e as { code?: string })?.code;
+        const listingCountry = (e as { listingCountry?: string })?.listingCountry ?? null;
+        if (!cancelled) setListing(null);
+        if (timedOut) {
+          setError("Product details took too long to load. Check your connection and try again.");
+        } else if (code === "LISTING_COUNTRY_MISMATCH" || status === 403) {
+          setMismatchCountry(listingCountry);
+          setError(
+            listingCountry
+              ? `This product is listed for ${listingCountry}.`
+              : "This product is not available in your selected marketplace country.",
+          );
+        } else if (code === "COUNTRY_REQUIRED" || status === 400) {
+          setError("Select a marketplace country to view this product, then try again.");
+        } else if (status === 404 || /not found/i.test(msg)) {
+          setError("This product is unavailable or was removed.");
+        } else if (!status) {
+          setError("Network error. Check your connection and retry.");
+        } else if (status >= 500) {
+          setError("Something went wrong on our side. Please retry.");
+        } else {
+          setError(msg || "Could not load this product. Please retry.");
+        }
       } finally {
         clearTimeout(timeout);
         if (!cancelled || timedOut) setLoading(false);
@@ -617,13 +643,14 @@ export default function PremiumListingDetail() {
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [listingId, marketReady, token, country, user?.country]);
+  }, [listingId, marketReady, authLoading, token, country, user?.country, reloadNonce]);
 
   const loadSellerAndExtras = useCallback(async () => {
     if (!listing || !listing.sellerId) return;
     try {
       const sellerId = listing.sellerId!;
-      const countryForShipping = country || user?.country || listing.country || "Haiti";
+      const countryForShipping =
+        listing.country || listingDetailCountryParam(country, user?.country);
 
       const weightLbs = Number((listing as any).weightLbs ?? 1);
       const weightKg = weightLbs / 2.20462;
@@ -1089,6 +1116,20 @@ export default function PremiumListingDetail() {
         <View style={styles.centeredError}>
           <Feather name="alert-circle" size={40} color="#94A3B8" />
           <Text style={styles.errorText}>{error ?? "This product is unavailable."}</Text>
+          {mismatchCountry ? (
+            <Pressable
+              style={styles.retryBtn}
+              onPress={() => {
+                void setCountry(mismatchCountry).then(() => setReloadNonce((n) => n + 1));
+              }}
+            >
+              <Text style={styles.retryBtnText}>View in {mismatchCountry}</Text>
+            </Pressable>
+          ) : (
+            <Pressable style={styles.retryBtn} onPress={() => setReloadNonce((n) => n + 1)}>
+              <Text style={styles.retryBtnText}>Retry</Text>
+            </Pressable>
+          )}
           <Pressable style={styles.retryBtn} onPress={() => router.replace("/")}>
             <Text style={styles.retryBtnText}>Back to home</Text>
           </Pressable>

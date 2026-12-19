@@ -4232,9 +4232,13 @@ router.get("/beauty/admin/overview", requireAuth, requireModerator, async (_req,
 
 router.get("/beauty/admin/businesses", requireAuth, requireModerator, async (req, res): Promise<void> => {
   const status = String(req.query.status || "").trim();
-  const conds = status
-    ? [eq(beautyBusinessesTable.status, status)]
-    : [];
+  const countryRaw = String(req.query.country || "").trim();
+  const conds = [];
+  if (status) conds.push(eq(beautyBusinessesTable.status, status));
+  if (countryRaw && countryRaw !== "all") {
+    const canonical = canonicalizeMarketplaceCountry(countryRaw) || countryRaw;
+    conds.push(marketplaceCountrySqlCondition(beautyBusinessesTable.country, canonical));
+  }
   const rows = await db.select().from(beautyBusinessesTable)
     .where(conds.length ? and(...conds) : sql`true`)
     .orderBy(desc(beautyBusinessesTable.updatedAt))

@@ -4,7 +4,7 @@ import { useMusicEnabled } from "@/lib/musicFeature";
  */
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -19,6 +19,8 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useAdminControl } from "@/context/AdminControlContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { useTheme } from "@/context/ThemeContext";
+import { adminSurface } from "@/lib/adminTheme";
 import { AdminPushNotificationsPanel } from "@/components/admin/AdminPushNotificationsPanel";
 import { apiRequest, formatWhen, money } from "@/lib/request";
 import colors from "@/constants/colors";
@@ -108,6 +110,8 @@ export function AdminActionList({
   emptyHint?: string;
 }) {
   const enabled = useMusicEnabled();
+  const { isDark } = useTheme();
+  const surface = adminSurface(isDark);
   const router = useRouter();
   const { token } = useAuth();
   const { t } = useLanguage();
@@ -126,6 +130,8 @@ export function AdminActionList({
     posterUrl?: string | null;
   } | null>(null);
   const [searchQ, setSearchQ] = useState("");
+  const [listQuery, setListQuery] = useState("");
+  const [listPage, setListPage] = useState(1);
   const [mfaCode, setMfaCode] = useState("");
   const [emergencyConfirm, setEmergencyConfirm] = useState("");
   const [importQ, setImportQ] = useState("");
@@ -205,7 +211,7 @@ export function AdminActionList({
             break;
           }
           case "moderation": {
-            const res = await apiRequest<any>(join("/admin/moderation?limit=50"), { token });
+            const res = await apiRequest<any>(join("/admin/moderation?status=pending&limit=50"), { token });
             next = Array.isArray(res) ? res : res.items ?? res.reports ?? [];
             break;
           }
@@ -237,7 +243,8 @@ export function AdminActionList({
           case "promo-videos": {
             // Admin promo video moderation uses /admin/boosts (same as web AdminModerationCenter).
             const res = await apiRequest<any>(join("/admin/boosts?limit=50"), { token });
-            next = Array.isArray(res) ? res : res.boosts ?? res.items ?? [];
+            const rows = Array.isArray(res) ? res : res.boosts ?? res.items ?? [];
+            next = rows.filter((row: any) => row.hasVideo || row.boostVideoUrl || row.playUrl || row.videoUrl || row.listingBoostVideoUrl);
             break;
           }
           case "operations": {
@@ -252,10 +259,10 @@ export function AdminActionList({
             break;
           }
           case "team": {
-            const res = await apiRequest<any>("/admin/users?limit=100&admins=1", { token }).catch(
+            const res = await apiRequest<any>("/admin/admins", { token }).catch(
               () => apiRequest<any>("/admin/users?limit=100", { token }),
             );
-            const all = Array.isArray(res) ? res : res.users ?? res.items ?? [];
+            const all = Array.isArray(res) ? res : res.users ?? res.items ?? res.admins ?? [];
             next = all.filter(
               (u: any) => u.isAdmin || u.isSuperAdmin || ["admin", "superadmin", "moderator", "support"].includes(String(u.role || "").toLowerCase()),
             );
@@ -329,6 +336,12 @@ export function AdminActionList({
             break;
           }
           case "music": {
+            if (!enabled) {
+              next = [];
+              extraData = null;
+              setNote("Flexa Music is temporarily disabled.");
+              break;
+            }
 
             const [res, stats, storage, musicReports, artists, playlists, providers] = await Promise.all([
               apiRequest<any>("/admin/music?limit=100", { token }),
@@ -529,13 +542,20 @@ export function AdminActionList({
               apiRequest<any>(join("/beauty/admin/businesses?limit=50"), { token }).catch(() => missing("businesses")),
               apiRequest<any>(join("/beauty/admin/overview"), { token }).catch(() => missing("overview")),
               apiRequest<any>(join("/beauty/admin/reports?limit=20"), { token }).catch(() => missing("reports")),
-              apiRequest<any>(join("/beauty/admin/categories"), { token }).catch(() => missing("categories")),
-              apiRequest<any>(join("/beauty/admin/countries"), { token }).catch(() => missing("countries")),
-              apiRequest<any>(join("/beauty/admin/identity/pending"), { token }).catch(() => missing("pending")),
+              isSuperAdmin ? apiRequest<any>(join("/beauty/admin/categories"), { token }).catch(() => missing("categories")) : Promise.resolve(null),
+              isSuperAdmin ? apiRequest<any>(join("/beauty/admin/countries"), { token }).catch(() => missing("countries")) : Promise.resolve(null),
+              isSuperAdmin ? apiRequest<any>(join("/beauty/admin/identity/pending"), { token }).catch(() => missing("pending")) : Promise.resolve(null),
             ]);
-            const businesses = Array.isArray(bizRes)
+            const businessesRaw = Array.isArray(bizRes)
               ? bizRes
               : bizRes?.businesses ?? bizRes?.items ?? [];
+            const businesses = effectiveCountry
+              ? businessesRaw.filter((b: any) => {
+                  const country = String(b.country || "").toLowerCase();
+                  const code = String(b.countryCode || b.country_code || "").toUpperCase();
+                  return country === effectiveCountry.toLowerCase() || (effectiveCountry === "Haiti" && (country === "ht" || code === "HT"));
+                })
+              : businessesRaw;
             const reportRows = Array.isArray(reports) ? reports : reports?.reports ?? [];
             const categoryRows = Array.isArray(categories) ? categories : categories?.categories ?? [];
             const countryRows = Array.isArray(countries) ? countries : countries?.countries ?? [];
@@ -701,7 +721,10 @@ export function AdminActionList({
           case "mfa": {
             const res = await apiRequest<any>("/admin/mfa/status", { token });
             extraData = res;
-            next = [{ id: "status", label: res?.enabled ? "MFA enabled" : "MFA not enrolled" }];
+            next = [{
+              id: "status",
+              label: res?.enabled ? "MFA enabled" : res?.enrolled ? "MFA enrolled, not enabled" : "MFA not enrolled",
+            }];
             break;
           }
           case "finance": {
@@ -738,7 +761,7 @@ export function AdminActionList({
         setRefreshing(false);
       }
     },
-    [token, kind, countryQs, effectiveCountry, isSuperAdmin, period, page, activityId],
+    [token, kind, countryQs, effectiveCountry, isSuperAdmin, period, page, activityId, enabled],
   );
 
   useEffect(() => {
@@ -752,6 +775,30 @@ export function AdminActionList({
     setImportQ("");
     setPlaylistTitle("");
   }, [kind]);
+
+  useEffect(() => {
+    setListQuery("");
+    setListPage(1);
+  }, [kind, effectiveCountry]);
+
+  const listKinds = useMemo(() => new Set([
+    "users", "listings", "moderation", "boosts", "support", "promo-videos", "deliveries",
+    "driver-applications", "reports", "appeals", "flagged", "live-support", "security",
+    "audit-logs", "activity", "team", "vip", "delivery-live",
+  ]), []);
+  const filteredItems = useMemo(() => {
+    if (!listKinds.has(kind)) return items;
+    const q = listQuery.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter((row) => JSON.stringify(row).toLowerCase().includes(q));
+  }, [items, kind, listKinds, listQuery]);
+  const pageSize = 25;
+  const visibleItems = useMemo(() => {
+    if (!listKinds.has(kind)) return items;
+    const start = (listPage - 1) * pageSize;
+    return filteredItems.slice(start, start + pageSize);
+  }, [filteredItems, items, kind, listKinds, listPage]);
+  const listPageCount = Math.max(1, Math.ceil(filteredItems.length / pageSize));
 
   const [review, setReview] = useState<{id:number; refund:boolean} | null>(null);
   const [reference, setReference] = useState("");
@@ -903,9 +950,9 @@ export function AdminActionList({
   }
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: surface.bg }]}>
       <View style={styles.head}>
-        <Text style={styles.title}>{title}</Text>
+        <Text style={[styles.title, { color: surface.text }]}>{title}</Text>
         {["ai","stripe"].includes(kind) ? <Text style={styles.scope}>Global</Text> : effectiveCountry ? (
           <Text style={styles.scope}>Scope: {effectiveCountry}</Text>
         ) : me ? (
@@ -943,6 +990,22 @@ export function AdminActionList({
             <ActionChip label="Retry" onPress={() => void load()} />
           </View>}
           {note ? <Text style={styles.note}>{note}</Text> : null}
+          {listKinds.has(kind) ? (
+            <View style={{ gap: 8, marginBottom: 10 }}>
+              <TextInput
+                value={listQuery}
+                onChangeText={(value) => { setListQuery(value); setListPage(1); }}
+                placeholder="Search this list"
+                placeholderTextColor={surface.faint}
+                style={[styles.input, { backgroundColor: surface.input, color: surface.text, borderColor: surface.border }]}
+                autoCapitalize="none"
+              />
+              <Text style={[styles.meta, { color: surface.muted }]}>
+                {filteredItems.length} record{filteredItems.length === 1 ? "" : "s"}
+                {filteredItems.length > pageSize ? ` · page ${listPage} of ${listPageCount}` : ""}
+              </Text>
+            </View>
+          ) : null}
 
           {kind === "analytics" && <View style={styles.actions}>
             {(["today","7d","30d","year"] as const).map(value =>
@@ -961,7 +1024,7 @@ export function AdminActionList({
           ) : null}
 
           {kind === "operations"
-            ? items.map((it) => (
+            ? visibleItems.map((it) => (
                 <View key={it.id} style={styles.card}>
                   <Text style={styles.statLabel}>{it.label}</Text>
                   <Text style={styles.statValue}>{String(it.value)}</Text>
@@ -1073,7 +1136,7 @@ export function AdminActionList({
           kind === "services" ||
           kind === "restaurants" ||
           kind === "autoparts"
-            ? items.map((it, i) => {
+            ? visibleItems.map((it, i) => {
                 if (it.label != null && it.value != null && !it.name && !it.businessName && !it.email) {
                   return (
                     <View key={it.id ?? i} style={styles.card}>
@@ -1171,7 +1234,7 @@ export function AdminActionList({
             : null}
 
           {kind === "users"
-            ? items.map((u) => (
+            ? visibleItems.map((u) => (
                 <View key={u.id} style={styles.card}>
                   <Text style={styles.rowTitle}>{u.name || u.email}</Text>
                   <Text style={styles.meta}>
@@ -1232,7 +1295,7 @@ export function AdminActionList({
             : null}
 
           {kind === "listings"
-            ? items.map((l) => (
+            ? visibleItems.map((l) => (
                 <View key={l.id} style={styles.card} testID={`admin-listings-card-${l.id}`}>
                   <Text style={styles.rowTitle}>{l.title || `Listing #${l.id}`}</Text>
                   <Text style={styles.meta}>
@@ -1348,7 +1411,7 @@ export function AdminActionList({
                   />
                 </View>
               </View>
-              {items.map((m, i) => {
+              {visibleItems.map((m, i) => {
                 const id = m.listingId ?? m.id;
                 return (
                   <View key={m.id ?? i} style={styles.card}>
@@ -1410,17 +1473,17 @@ export function AdminActionList({
             </>
           ) : null}
 
-          {kind === "orders" && items.map(order => (
+          {kind === "orders" && visibleItems.map(order => (
             <View key={order.id} style={styles.card}>
               <Text style={styles.rowTitle}>{order.orderRef} · {order.orderStatus}</Text>
               <Text style={styles.meta}>{order.listingTitle} · {order.listingCountry}</Text>
               <Text style={styles.meta}>{order.paymentMethod} · {formatWhen(order.createdAt)}</Text>
             </View>
           ))}
-          {["payments","refunds","stripe"].includes(kind) && items.map(p => (
+          {["payments","refunds","stripe"].includes(kind) && visibleItems.map(p => (
             <View key={p.id} style={styles.card}>
-              <Text style={styles.rowTitle}>#{p.id} · {p.type} · {p.status}</Text>
-              <Text style={styles.meta}>{p.currency} {Number(kind === "stripe" ? p.amountCents / 100 : p.amount).toFixed(2)} · {formatWhen(p.createdAt)}</Text>
+              <Text style={styles.rowTitle}>{p.listingTitle || `Payment #${p.id}`} · {p.paymentStatus || p.status || "—"}</Text>
+              <Text style={styles.meta}>{p.currency || "USD"} {Number(kind === "stripe" ? p.amountCents / 100 : p.amount).toFixed(2)} · {p.paymentMethod || p.type || "—"} · {formatWhen(p.createdAt)}</Text>
               {kind === "payments" && isAdmin && p.status === "pending" &&
                 <ActionChip label={p.stripeManaged ? "Check with Stripe" : "Review receipt"} onPress={() => reviewPayment(p.id,false)} />}
               {kind === "payments" && isSuperAdmin && p.status === "completed" && p.stripeManaged === false && Number(p.amount) > 0 &&
@@ -1460,14 +1523,14 @@ export function AdminActionList({
           {kind === "activity" && <>
             {activityId != null && <ActionChip label="All users" onPress={() => setActivityId(null)} />}
             {extra && <Text style={styles.meta}>Recent listings {extra.listings} · Purchases {extra.purchases} · Sales {extra.sales}</Text>}
-            {items.map((row,i) => <View key={row.id ?? i} style={styles.card}>
+            {visibleItems.map((row,i) => <View key={row.id ?? i} style={styles.card}>
               {activityId == null ? <ActionChip label={row.name || `User #${row.id}`} onPress={() => setActivityId(row.id)} /> :
                 <Text style={styles.meta}>{formatWhen(row.createdAt)} · {row.browser || row.device || "Sign-in"}</Text>}
             </View>)}
           </>}
 
           {kind === "boosts"
-            ? items.map((b) => (
+            ? visibleItems.map((b) => (
                 <View key={b.id} style={styles.card}>
                   <Text style={styles.rowTitle}>
                     Boost #{b.id} · listing {b.listingId ?? "—"}
@@ -1498,7 +1561,7 @@ export function AdminActionList({
             : null}
 
           {kind === "support" || kind === "live-support"
-            ? items.map((t) => (
+            ? visibleItems.map((t) => (
                 <Pressable
                   key={t.id}
                   style={styles.row}
@@ -1518,7 +1581,7 @@ export function AdminActionList({
             : null}
 
           {kind === "promo-videos"
-            ? items.map((v, i) => {
+            ? visibleItems.map((v, i) => {
                 const id = v.id ?? v.boostId;
                 const playUrl =
                   v.boostVideoUrl || v.playUrl || v.videoUrl || v.listingBoostVideoUrl || null;
@@ -1593,7 +1656,7 @@ export function AdminActionList({
           ) : null}
 
           {kind === "team"
-            ? items.map((u) => (
+            ? visibleItems.map((u) => (
                 <View key={u.id} style={styles.card}>
                   <Text style={styles.rowTitle}>{u.name || u.email}</Text>
                   <Text style={styles.meta}>
@@ -1605,7 +1668,7 @@ export function AdminActionList({
             : null}
 
           {kind === "security"
-            ? items.map((log, i) => (
+            ? visibleItems.map((log, i) => (
                 <View key={log.id ?? i} style={styles.card}>
                   <Text style={styles.rowTitle}>{log.action || log.type || "Action"}</Text>
                   <Text style={styles.meta}>
@@ -1616,7 +1679,7 @@ export function AdminActionList({
             : null}
 
           {kind === "deliveries"
-            ? items.map((d, i) => (
+            ? visibleItems.map((d, i) => (
                 <View key={d.id ?? i} style={styles.card}>
                   <Text style={styles.rowTitle}>
                     Delivery #{d.id} · {d.status || "—"}
@@ -1656,7 +1719,7 @@ export function AdminActionList({
             : null}
 
           {kind === "loans"
-            ? items.map((loan) => (
+            ? visibleItems.map((loan) => (
                 <View key={loan.id} style={styles.card}>
                   <Text style={styles.rowTitle}>
                     Loan #{loan.id} · {loan.userName || loan.email || `user ${loan.userId}`}
@@ -1703,7 +1766,7 @@ export function AdminActionList({
                   <Text style={styles.statValue}>{money(extra.totalOutstandingUsd)}</Text>
                 </View>
               ) : null}
-              {items.map((u) => (
+              {visibleItems.map((u) => (
                 <View key={u.userId ?? u.id} style={styles.card}>
                   <Text style={styles.rowTitle}>{u.name || u.email || `User ${u.userId ?? u.id}`}</Text>
                   <Text style={styles.meta}>
@@ -1766,7 +1829,7 @@ export function AdminActionList({
                   ) : null}
                 </View>
               ) : null}
-              {items.map((tx, i) => (
+              {visibleItems.map((tx, i) => (
                 <View key={tx.id ?? i} style={styles.card}>
                   <Text style={styles.rowTitle}>
                     {tx.type || tx.direction || "Tx"} · {money(tx.amountUsd ?? tx.amount ?? 0)}
@@ -1780,7 +1843,7 @@ export function AdminActionList({
           ) : null}
 
           {kind === "driver-applications"
-            ? items.map((app) => (
+            ? visibleItems.map((app) => (
                 <View key={app.id} style={styles.card}>
                   <Text style={styles.rowTitle}>
                     {app.name || app.fullName || app.email || `Driver #${app.id}`}
@@ -1819,7 +1882,7 @@ export function AdminActionList({
             : null}
 
           {kind === "agent-applications"
-            ? items.map((app) => (
+            ? visibleItems.map((app) => (
                 <View key={app.id} style={styles.card}>
                   <Text style={styles.rowTitle}>
                     {app.name || app.businessName || app.email || `Agent #${app.id}`}
@@ -2022,7 +2085,7 @@ export function AdminActionList({
                   ))}
                 </View>
               ) : null}
-              {items.map((p, i) => (
+              {visibleItems.map((p, i) => (
                 <View key={p.id ?? i} style={styles.card}>
                   <Text style={styles.rowTitle}>{p.title || p.name || `Program #${p.id}`}</Text>
                   <Text style={styles.meta}>
@@ -2361,7 +2424,7 @@ export function AdminActionList({
                   ))}
                 </View>
               ) : null}
-              {items.map((t, i) => (
+              {visibleItems.map((t, i) => (
                 <View key={t.id ?? i} style={styles.card}>
                   <Text style={styles.rowTitle}>{t.title || t.name || `Track #${t.id}`}</Text>
                   <Text style={styles.meta}>
@@ -2473,7 +2536,7 @@ export function AdminActionList({
           ) : null}
 
           {kind === "audit-logs"
-            ? items.map((l, i) => (
+            ? visibleItems.map((l, i) => (
                 <View key={l.id ?? i} style={styles.card}>
                   <Text style={styles.rowTitle}>{l.action || "Action"}</Text>
                   <Text style={styles.meta}>
@@ -2486,7 +2549,7 @@ export function AdminActionList({
             : null}
 
           {kind === "vip"
-            ? items.map((s, i) => (
+            ? visibleItems.map((s, i) => (
                 <View key={s.id ?? s.userId ?? i} style={styles.card}>
                   <Text style={styles.rowTitle}>
                     {s.userName || s.email || `User ${s.userId}`} · {s.plan || s.status || "VIP"}
@@ -2515,7 +2578,7 @@ export function AdminActionList({
 
           {kind === "rates" ? (
             <>
-              {items.map((row) => (
+              {visibleItems.map((row) => (
                 <View key={row.id} style={styles.card}>
                   <Text style={styles.statLabel}>{row.label}</Text>
                   <Text style={styles.statValue}>{String(row.value)}</Text>
@@ -2550,7 +2613,7 @@ export function AdminActionList({
           ) : null}
 
           {kind === "reports"
-            ? items.map((r, i) => (
+            ? visibleItems.map((r, i) => (
                 <View key={r.id ?? i} style={styles.card}>
                   <Text style={styles.rowTitle}>
                     {r.reason || r.type || `Report #${r.id}`} · {r.status || "open"}
@@ -2592,7 +2655,7 @@ export function AdminActionList({
             : null}
 
           {kind === "appeals"
-            ? items.map((a, i) => (
+            ? visibleItems.map((a, i) => (
                 <View key={a.id ?? i} style={styles.card}>
                   <Text style={styles.rowTitle}>
                     Appeal #{a.id} · {a.status || "open"}
@@ -2637,7 +2700,7 @@ export function AdminActionList({
             : null}
 
           {kind === "flagged"
-            ? items.map((u) => (
+            ? visibleItems.map((u) => (
                 <View key={u.id} style={styles.card}>
                   <Text style={styles.rowTitle}>{u.name || u.email}</Text>
                   <Text style={styles.meta}>
@@ -2740,7 +2803,7 @@ export function AdminActionList({
                   Online {extra?.onlineUsers ?? "—"} · Sockets {extra?.activeSockets ?? "—"}
                 </Text>
               </View>
-              {items.map((c) => (
+              {visibleItems.map((c) => (
                 <View key={c.id} style={styles.card}>
                   <Text style={styles.rowTitle}>
                     {c.ok ? "OK" : "DOWN"} · {c.label}
@@ -2765,7 +2828,7 @@ export function AdminActionList({
                   autoCapitalize="characters"
                 />
               </View>
-              {items.map((row) => (
+              {visibleItems.map((row) => (
                 <View key={row.id} style={styles.card}>
                   <Text style={styles.rowTitle}>{row.label}</Text>
                   <Text style={styles.meta}>{row.on ? "ON" : "OFF"}</Text>
@@ -2827,7 +2890,7 @@ export function AdminActionList({
                   />
                 </View>
               </View>
-              {items.map((h, i) => (
+              {visibleItems.map((h, i) => (
                 <Pressable
                   key={`${h.bucket}-${h.id}-${i}`}
                   style={styles.card}
@@ -2847,7 +2910,7 @@ export function AdminActionList({
           {kind === "mfa" ? (
             <View style={styles.card}>
               <Text style={styles.rowTitle}>
-                {extra?.enabled ? "MFA enabled" : "MFA not enrolled"}
+                {extra?.enabled ? "MFA enabled" : extra?.enrolled ? "MFA enrolled, not enabled" : "MFA not enrolled"}
               </Text>
               {extra?.note ? <Text style={styles.meta}>{extra.note}</Text> : null}
               {!extra?.enabled ? (
@@ -2912,7 +2975,7 @@ export function AdminActionList({
                 <Text style={styles.statValue}>{extra?.pendingEscrowReleases ?? "—"}</Text>
                 <Text style={styles.meta}>{extra?.note || "30-day native currency buckets"}</Text>
               </View>
-              {items.map((b, i) => (
+              {visibleItems.map((b, i) => (
                 <View key={`${b.paymentMethod}-${b.paymentStatus}-${b.currency}-${i}`} style={styles.card}>
                   <Text style={styles.rowTitle}>
                     {b.paymentMethod || "—"} · {b.paymentStatus || "—"}
@@ -2933,7 +2996,7 @@ export function AdminActionList({
                   Waiting {extra?.waiting ?? "—"} · In progress {extra?.inProgress ?? "—"}
                 </Text>
               </View>
-              {items.map((d, i) => (
+              {visibleItems.map((d, i) => (
                 <View key={d.id ?? i} style={styles.card}>
                   <Text style={styles.rowTitle}>
                     #{d.id} · {d.status || "—"}
@@ -2994,6 +3057,12 @@ export function AdminActionList({
           kind !== "audit-logs" &&
           kind !== "generic" ? (
             <Text style={styles.empty}>{emptyHint || "No records for this module."}</Text>
+          ) : null}
+          {listKinds.has(kind) && filteredItems.length > pageSize ? (
+            <View style={styles.actions}>
+              <ActionChip label="Previous" disabled={listPage <= 1} onPress={() => setListPage((p) => Math.max(1, p - 1))} />
+              <ActionChip label="Next" disabled={listPage >= listPageCount} onPress={() => setListPage((p) => Math.min(listPageCount, p + 1))} />
+            </View>
           ) : null}
         </ScrollView>
       )}

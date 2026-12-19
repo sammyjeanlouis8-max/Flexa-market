@@ -172,7 +172,8 @@ export const COMMAND_MODULES: AdminModuleDef[] = [
     icon: "box",
     color: "#0F766E",
     perm: "listings",
-    minRole: "moderator",
+    minRole: "admin",
+    hideFromModerator: true,
     hideFromSupport: true,
   },
   {
@@ -194,7 +195,7 @@ export const COMMAND_MODULES: AdminModuleDef[] = [
     icon: "layout",
     color: "#0284C7",
     perm: "listings",
-    minRole: "moderator",
+    superAdminOnly: true,
     hideFromSupport: true,
   },
   {
@@ -325,7 +326,7 @@ export const MORE_MODULES: AdminModuleDef[] = [
   {
     slug: "moderation",
     title: "Moderation",
-    desc: "Reports & review queue",
+    desc: "Pending listing review queue",
     href: "/admin/moderation",
     icon: "shield",
     color: "#DC2626",
@@ -433,7 +434,8 @@ export const MORE_MODULES: AdminModuleDef[] = [
     href: "/admin/vip-subscriptions",
     icon: "star",
     color: "#D97706",
-    minRole: "admin",
+    minRole: "superadmin",
+    superAdminOnly: true,
     hideFromModerator: true,
     hideFromSupport: true,
   },

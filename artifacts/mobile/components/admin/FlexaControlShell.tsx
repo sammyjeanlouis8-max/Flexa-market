@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAdminControl } from "@/context/AdminControlContext";
 import { useTheme } from "@/context/ThemeContext";
 import { BOTTOM_TABS, adminPathAllowed } from "@/lib/adminModules";
+import { adminSurface } from "@/lib/adminTheme";
 import colors from "@/constants/colors";
 
 function GateState({
@@ -54,6 +55,7 @@ export function FlexaControlShell({
   const currentReport = section === "videos" || section === "avis" ? section : "annonces";
   const insets = useSafeAreaInsets();
   const { toggleDark, isDark } = useTheme();
+  const surface = adminSurface(isDark);
   const {
     phase,
     errorMessage,
@@ -152,18 +154,10 @@ export function FlexaControlShell({
   }
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
+    <View style={[styles.root, { paddingTop: insets.top, backgroundColor: surface.bg }]}>
+      <View style={[styles.header, { backgroundColor: surface.header }]}>
         <Pressable onPress={() => router.back()} hitSlop={12} style={styles.iconBtn}>
           <Feather name="arrow-left" size={22} color="#fff" />
-        </Pressable>
-        <Pressable
-          onPress={() => router.push("/admin/more")}
-          hitSlop={12}
-          style={styles.iconBtn}
-          accessibilityLabel="Open modules menu"
-        >
-          <Feather name="layout" size={20} color="#fff" />
         </Pressable>
         <View style={{ flex: 1, paddingHorizontal: 8 }}>
           <Text style={styles.headerTitle}>Flexa Control</Text>
@@ -196,7 +190,7 @@ export function FlexaControlShell({
           : children}
       </View>
 
-      <View style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+      <View style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, 8), backgroundColor: surface.tab, borderTopColor: surface.border }]}>
         {[...BOTTOM_TABS.slice(0,-1),
           ...(role === "moderator" ? [
             {id:"more", label:"Rapports", icon:"flag", href:"/admin/signalements?section=annonces"},

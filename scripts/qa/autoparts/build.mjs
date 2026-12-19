@@ -1,0 +1,36 @@
+import fs from "node:fs";
+const read=p=>fs.readFileSync(p,"utf8");
+const routes=read("artifacts/api-server/src/routes/autoparts.ts");
+const stripe=read("artifacts/api-server/src/lib/autopartsStripe.ts");
+const schema=read("lib/db/src/schema/autoparts.ts").replace('import { usersTable } from "./users";','const usersTable = pgTable("users", { id: serial("id").primaryKey() });');
+const cut=(from,to)=>routes.slice(routes.indexOf(from),routes.indexOf(to,routes.indexOf(from)));
+fs.writeFileSync(new URL("./fixture.ts", import.meta.url),[
+schema,
+`import { and, eq, inArray, sql, desc } from "drizzle-orm";
+import { getTableConfig } from "drizzle-orm/pg-core";
+import { PGlite } from "@electric-sql/pglite";
+import { drizzle } from "drizzle-orm/pglite";
+import type Stripe from "stripe";
+export const client=new PGlite();
+export const db=drizzle(client);
+export const handlers:Record<string,Function>={};
+const router={post(path:string,...args:((req:any,res:any)=>any)[]){ handlers[path]=args.at(-1)!; }};
+const requireAutopartsAuthAccess=()=>{}, requireNotRestricted=()=>{};
+const writeAudit=async(...args:any[])=>{}, normalizeCountry=(s:any)=>s, allowedAutopartsCurrencies=(s:any)=>["USD","HTG"];
+const isPublicAutopartsListing=(l:any,s:any)=>l.status==="published" && s.status==="approved", shapeAutopartsOrder=(o:any)=>o;
+const currencyForAutopartsCountry=(s:any)=>"USD"; const logger=console;
+export const api:any={};
+const getStripeClient=async()=>({paymentIntents:api} as Stripe);
+const ensureAutopartsLivrezonDelivery=async(id:number)=>null;
+export async function setup(){
+ for (const t of [autopartsOrdersTable,autopartsStoresTable,autopartsListingsTable,autopartsPartOffersTable,autopartsPartRequestsTable]){
+ const cfg=getTableConfig(t);
+ const defs=cfg.columns.map(c=>'"'+c.name+'" '+c.getSQLType()+(c.primary?' primary key':c.name==='updated_at'?' default now()':''));
+ await client.exec('CREATE TABLE '+cfg.name+' ('+defs.join(',')+')');
+ }
+}`,
+stripe.slice(stripe.indexOf("export function isAutoparts"),stripe.indexOf("/** Haiti-only")),
+stripe.slice(stripe.indexOf("export async function markAutopartsOrderPaidFromStripe")),
+cut('router.post("/autoparts/orders",','router.post("/autoparts/orders/:id/pay"'),
+cut('router.post("/autoparts/part-offers/:id/accept"','router.post("/autoparts/part-offers/:id/decline"')
+].join("\n"));

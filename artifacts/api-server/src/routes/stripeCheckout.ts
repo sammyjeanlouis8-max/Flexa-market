@@ -2108,7 +2108,7 @@ async function handlePaymentIntentSucceeded(pi: Stripe.PaymentIntent): Promise<v
   // Flexa Autoparts orders (Haiti Livrezon / carrier / pickup)
   if (pi.metadata?.flexaModule === "autoparts") {
     const { markAutopartsOrderPaidFromStripe } = await import("../lib/autopartsStripe");
-    await markAutopartsOrderPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
+    await markAutopartsOrderPaidFromStripe(pi.id, pi.amount_received, pi.currency);
     return;
   }
   // Flexa Services bookings

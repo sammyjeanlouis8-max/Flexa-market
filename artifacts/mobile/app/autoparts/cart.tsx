@@ -60,8 +60,7 @@ export default function AutopartsCartScreen() {
   const [shipPhone, setShipPhone] = useState("");
   const [paidOrderIds, setPaidOrderIds] = useState<number[]>([]);
   const checkoutLock = useRef(false);
-  /** Reuse the same attempt key per listing while a checkout session is open. */
-  const attemptKeys = useRef<Map<number, string>>(new Map());
+  const attemptKeys = useRef<Map<number, { details: string; key: string; replaces?: string }>>(new Map());
 
   const load = useCallback(async () => {
     setRows(await readAutopartsCart());
@@ -85,16 +84,19 @@ export default function AutopartsCartScreen() {
   async function getOrCreatePendingAutopartsOrder(
     row: AutopartsCartItem,
   ): Promise<AutopartsOrder> {
-    let key = attemptKeys.current.get(row.listingId);
-    if (!key) {
-      key = newCheckoutAttemptId(row.listingId, row.quantity);
-      attemptKeys.current.set(row.listingId, key);
-    }
+    // Keep delivery details in memory only. Never embed them in the server key.
+    const details = JSON.stringify([user?.id, row.quantity, row.price, row.currency, fulfillmentMode,
+      ...(fulfillmentMode === "delivery" ? [shipAddress.trim(), shipCity.trim(), shipPhone.trim(), user?.name] : [])]);
+    const previous = attemptKeys.current.get(row.listingId);
+    const key = previous?.details === details ? previous.key : newCheckoutAttemptId(row.listingId, row.quantity);
+    const replaces = previous?.details === details ? previous.replaces : previous?.key;
+    attemptKeys.current.set(row.listingId, { details, key, replaces });
     const body: Record<string, unknown> = {
       listingId: row.listingId,
       quantity: row.quantity,
       fulfillmentMode,
       checkoutKey: key,
+      replacesCheckoutKey: replaces,
     };
     if (fulfillmentMode === "delivery") {
       body.shippingAddress = shipAddress.trim();
@@ -145,7 +147,7 @@ export default function AutopartsCartScreen() {
         setCheckoutStatus("awaiting_payment");
         const payment = await payAutopartsOrder(
           order.id,
-          { idempotencyKey: attemptKeys.current.get(row.listingId) || String(order.id) },
+          {},
           { token },
         );
 

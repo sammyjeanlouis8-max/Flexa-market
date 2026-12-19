@@ -11,6 +11,7 @@ import { runBoostExpiryJob } from "./routes/boost";
 import { runMusicMonthlyReminder } from "./routes/music";
 import { runStaleDriverAssignmentJob } from "./routes/delivery";
 import { runListingMediaCleanup } from "./lib/listingMedia";
+import { runPublicCatalogCleanup } from "./lib/publicCatalogCleanup";
 
 
 import { ensureBoostVideoUploadSchema, runStartupMigrations } from "./lib/migrations";
@@ -129,6 +130,8 @@ httpServer.listen(port, () => {
           if (count > 0) logger.warn({ count }, "Legacy listings without images were removed");
         })
         .catch((err) => logger.error({ err }, "Listing media cleanup failed"));
+      runPublicCatalogCleanup()
+        .catch((err) => logger.error({ err }, "Public catalog cleanup failed"));
     });
     // Run loan repayment job every hour
     setInterval(() => { runLoanRepaymentJob().catch(() => {}); }, 60 * 60 * 1000);

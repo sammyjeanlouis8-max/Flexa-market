@@ -7,6 +7,7 @@ import { UpdateUserBody } from "@workspace/api-zod";
 import { verifyPassword } from "../lib/auth";
 import { sendEmail } from "../lib/email";
 import { cleanListingImages, listingHasUsableImageSql } from "../lib/listingMedia";
+import { publicListingNotQaSql, trimListingText } from "../lib/publicListingHygiene";
 import {
   canonicalizeMarketplaceCountry,
   marketplaceCountrySqlCondition,
@@ -66,7 +67,7 @@ function formatPublicUser(user: typeof usersTable.$inferSelect) {
 function formatListing(listing: typeof listingsTable.$inferSelect, seller: typeof usersTable.$inferSelect, catName: string, catSlug: string) {
   return {
     id: listing.id,
-    title: listing.title,
+    title: trimListingText(listing.title),
     description: listing.description,
     price: listing.price,
     category: catName,
@@ -512,6 +513,7 @@ async function respondWithUserListings(req: any, res: any, id: number): Promise<
     conditions.push(
       or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any,
     );
+    conditions.push(publicListingNotQaSql() as any);
     // Prefer the shopper's selected storefront country (?country=), then profile.
     // Exact profile equality used to miss aliases (HT vs Haiti) and guests saw
     // every country, so tapping a card produced 403/404 on the product page.

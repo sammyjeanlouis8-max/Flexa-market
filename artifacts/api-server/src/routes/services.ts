@@ -36,6 +36,10 @@ import {
 import { hasRole, optionalAuth, requireAuth, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
 import { requireSellerModule } from "../middlewares/sellerModules";
 import { publicDisplayName } from "../lib/publicDisplayName";
+import {
+  canonicalizeMarketplaceCountry,
+  marketplaceCountrySqlCondition,
+} from "../lib/marketplaceCountryEligibility";
 import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
 import { normalizeServicesDomain, servicesRequiresCity } from "../lib/servicesDomain";
 import { isValidBusinessPhone, normalizeDialablePhone } from "../lib/restaurantPhone";
@@ -1008,7 +1012,8 @@ router.get("/services/businesses", optionalAuth, requireServicesAccess, async (r
     ];
     // matchesServiceGeography: digital skips country/area; local requires match.
     if (!isDigitalDomain && country) {
-      conds.push(sql`lower(${servicesBusinessesTable.country}) = lower(${country})`);
+      const canonical = canonicalizeMarketplaceCountry(country) || country;
+      conds.push(marketplaceCountrySqlCondition(servicesBusinessesTable.country, canonical));
     }
     if (!isDigitalDomain && city) conds.push(ilike(servicesBusinessesTable.city, city));
     if (!isDigitalDomain && region) conds.push(ilike(servicesBusinessesTable.region, region));

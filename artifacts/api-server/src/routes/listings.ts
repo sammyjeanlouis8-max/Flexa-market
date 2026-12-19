@@ -29,6 +29,12 @@ import { sendExpoPushToUser, sendNewOrderAlertsForSeller } from "../lib/expo-pus
 import { emitListingEngagement } from "../lib/socketServer";
 import { queueNewListingPush } from "../lib/listing-notifications";
 import { cleanListingImages, hasUsableListingImage, keepPublicListingsWithPhotos, listingHasUsableImageSql } from "../lib/listingMedia";
+import {
+  isQaListing,
+  publicListingNotQaSql,
+  publicSellerPhone,
+  trimListingText,
+} from "../lib/publicListingHygiene";
 import { enqueueListingHeroImageEval } from "../lib/marketHeroImageEval";
 import { getEmergencyBlock } from "../lib/emergencyControls";
 import {
@@ -131,6 +137,7 @@ async function pinSameCountryFreshOnDiscoveryPage<T extends { id: number }>(
         eq(listingsTable.status, "available"),
         eq(listingsTable.moderationStatus, "approved"),
         listingHasUsableImageSql(),
+        publicListingNotQaSql(),
         or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0))!,
         marketplaceCountrySqlCondition(listingsTable.country, opts.marketCountry) as any,
         sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended','archived','deleted','rejected','sold','draft')`,
@@ -402,7 +409,7 @@ async function formatListing(
   }
       return {
     id: listing.id,
-    title: listing.title,
+    title: trimListingText(listing.title),
     description: listing.description,
     price: listing.price,
     currency: (listing.currency ?? "USD") as "USD" | "HTG" | "DOP",
@@ -455,7 +462,14 @@ async function formatListing(
     sellerAvatar: sellerAvatarOut,
     sellerRating: seller.rating,
     sellerIsVerified: seller.isVerified,
-    sellerPhone: seller.phone ?? null,
+    sellerPhone: publicSellerPhone(seller.phone, {
+      listing: {
+        subcategorySlug: subcat?.slug ?? null,
+        subcategory: subcat?.name ?? null,
+        categorySlug: cat?.slug ?? null,
+        category: cat?.name ?? null,
+      },
+    }),
     sellerSubscriptionPlan: (() => {
       const plan = seller.subscriptionPlan ?? "basic";
       const expired = seller.subscriptionExpiresAt && new Date(seller.subscriptionExpiresAt) < new Date();
@@ -494,6 +508,7 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
     eq(listingsTable.moderationStatus, "approved"),
     sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`,
     listingHasUsableImageSql(),
+    publicListingNotQaSql(),
     or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any,
   ];
   excludeBlockedSellers(baseConditions, req.userId);
@@ -868,7 +883,7 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
 
 router.get("/listings/trending", optionalAuth, async (req, res): Promise<void> => {
   try {
-  const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.moderationStatus, "approved"), sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`, listingHasUsableImageSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
+  const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.moderationStatus, "approved"), sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`, listingHasUsableImageSql(), publicListingNotQaSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
   excludeBlockedSellers(conditions, req.userId);
   const isAdmin = hasRole(req.user, "admin");
   const requestedCountry =
@@ -924,7 +939,7 @@ router.get("/listings/trending", optionalAuth, async (req, res): Promise<void> =
 
 router.get("/listings/foryou", optionalAuth, async (req, res): Promise<void> => {
   try {
-  const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.moderationStatus, "approved"), sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`, listingHasUsableImageSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
+  const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.moderationStatus, "approved"), sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`, listingHasUsableImageSql(), publicListingNotQaSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
   excludeBlockedSellers(conditions, req.userId);
   const isAdmin = hasRole(req.user, "admin");
   const requestedCountry =
@@ -989,7 +1004,7 @@ router.get("/listings/foryou", optionalAuth, async (req, res): Promise<void> => 
 
 router.get("/listings/featured", optionalAuth, async (req, res): Promise<void> => {
   try {
-  const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.isBoosted, true), eq(listingsTable.moderationStatus, "approved"), listingHasUsableImageSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
+  const conditions = [eq(listingsTable.status, "available"), eq(listingsTable.isBoosted, true), eq(listingsTable.moderationStatus, "approved"), listingHasUsableImageSql(), publicListingNotQaSql(), or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any];
   excludeBlockedSellers(conditions, req.userId);
   const isAdmin = hasRole(req.user, "admin");
   const requestedCountry =
@@ -1063,6 +1078,7 @@ router.get("/listings/boosted-feed", optionalAuth, async (req, res): Promise<voi
     eq(listingsTable.status, "available"),
     eq(listingsTable.moderationStatus, "approved"),
     listingHasUsableImageSql(),
+    publicListingNotQaSql(),
     or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any,
     sql`${listingsTable.boostExpiresAt} > NOW()` as any,
     sql`${listingsTable.sellerId} != ${req.userId}` as any,
@@ -1495,6 +1511,8 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
         moderationStatus === "pending" ? startListingAiReviewClock() : { autoApproveAt: null };
       const [row] = await tx.insert(listingsTable).values({
         ...parsed.data,
+        title: trimListingText(parsed.data.title),
+        description: String(parsed.data.description ?? "").trim(),
         currency: listingCurrency,
         ...(canonicalListingVideoUrl ? { listingVideoUrl: canonicalListingVideoUrl } : {}),
         images: imageUrls,
@@ -2009,6 +2027,7 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
       eq(listingsTable.status, "available"),
       eq(listingsTable.moderationStatus, "approved"),
       listingHasUsableImageSql(),
+      publicListingNotQaSql(),
       or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0))!,
       marketplaceCountrySqlCondition(listingsTable.country, market) as any,
       sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('deleted','suspended','archived','rejected','sold')`,
@@ -2441,6 +2460,10 @@ router.get("/listings/:id", optionalAuth, async (req, res): Promise<void> => {
     res.status(404).json({ error: "Listing not found" });
     return;
   }
+   if (isQaListing(row.listings) && !isAdminD && !isOwnerD) {
+    res.status(404).json({ error: "Listing not found" });
+    return;
+  }
 
   // Country isolation: explicit storefront browsing country (query ?country=) takes
   // precedence when provided; otherwise fall back to profile country for signed-in shoppers.
@@ -2518,7 +2541,17 @@ router.get("/listings/:id", optionalAuth, async (req, res): Promise<void> => {
   const base = await formatListing(row.listings, row.users!, row.categories, row.subcategories, geoUserD, {
     includeUnapprovedMedia: isOwnerDetail || isStaffDetail,
   });
-  res.json({ ...base, isFavorited, isOwner: isOwnerDetail, sellerMonCashNumber });
+  res.json({
+    ...base,
+    sellerPhone: publicSellerPhone(row.users?.phone, {
+      isOwner: isOwnerDetail,
+      isStaff: isStaffDetail,
+      listing: base,
+    }),
+    isFavorited,
+    isOwner: isOwnerDetail,
+    sellerMonCashNumber,
+  });
   } catch (err: any) {
     req.log.error({ err }, "GET LISTING BY ID ERROR");
     if (!res.headersSent) res.status(500).json({ error: "Failed to load listing. Please try again." });
@@ -2620,8 +2653,8 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
     return;
   }
 
-  const nextTitle = parsed.data.title ?? existing.title;
-  const nextDescription = parsed.data.description ?? existing.description;
+  const nextTitle = trimListingText(parsed.data.title ?? existing.title);
+  const nextDescription = String(parsed.data.description ?? existing.description ?? "").trim();
   const taxonomyPatch = parsed.data as typeof parsed.data & {
     categoryId?: number;
     subcategoryId?: number | null;
@@ -2718,6 +2751,8 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
   try {
     [listing] = await db.update(listingsTable).set({
       ...parsed.data,
+      ...(parsed.data.title !== undefined ? { title: nextTitle } : {}),
+      ...(parsed.data.description !== undefined ? { description: nextDescription } : {}),
       ...(parsed.data.images !== undefined ? { images: updatedImages } : {}),
       ...(canonicalListingVideoUrl !== undefined ? { listingVideoUrl: canonicalListingVideoUrl } : {}),
       country: updatedCountry || null,

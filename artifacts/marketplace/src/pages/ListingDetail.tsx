@@ -2900,7 +2900,7 @@ export default function ListingDetail() {
               <MessageCircle className="h-3.5 w-3.5 mr-1.5" />
               {createConv.isPending ? t("buttons.openingChat") : t("buttons.messageSeller")}
             </Button>
-            {!contactOnly && isHaitiListingCountry && (
+            {!contactOnly && isHaitiListingCountry && sellerPhone && (
               <Button variant="outline" size="sm" className="flex-1" onClick={handleCallSeller} data-testid="button-call-seller">
                 <Phone className="h-3.5 w-3.5 mr-1.5" /> {t("buttons.callSeller")}
               </Button>

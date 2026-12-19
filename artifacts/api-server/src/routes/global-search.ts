@@ -23,6 +23,8 @@ import {
 } from "@workspace/db";
 import { optionalAuth } from "../middlewares/auth";
 import { isPubliclyDiscoverable } from "../lib/productEligibility";
+import { listingHasUsableImageSql } from "../lib/listingMedia";
+import { publicListingNotQaSql } from "../lib/publicListingHygiene";
 import { logger } from "../lib/logger";
 import {
   canonicalizeMarketplaceCountry,
@@ -105,6 +107,9 @@ async function searchMarket(q: string, country: string, limit: number): Promise<
   const pat = `%${escapeIlike(q)}%`;
   const conditions = [
     eq(listingsTable.status, "available"),
+    eq(listingsTable.moderationStatus, "approved"),
+    listingHasUsableImageSql(),
+    publicListingNotQaSql(),
     or(ilike(listingsTable.title, pat), ilike(listingsTable.description, pat))!,
     marketplaceCountrySqlCondition(listingsTable.country, country) as any,
   ];
@@ -514,6 +519,9 @@ async function handleGlobalSearch(req: Request, res: Response): Promise<void> {
             .leftJoin(usersTable, eq(listingsTable.sellerId, usersTable.id))
             .where(and(
               eq(listingsTable.status, "available"),
+              eq(listingsTable.moderationStatus, "approved"),
+              listingHasUsableImageSql(),
+              publicListingNotQaSql(),
               or(ilike(listingsTable.title, pat), ilike(listingsTable.description, pat))!,
             ))
             .orderBy(desc(listingsTable.isBoosted), desc(listingsTable.createdAt))

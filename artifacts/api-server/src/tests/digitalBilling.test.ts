@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+import { digitalAmounts, digitalInvoiceText } from "../lib/digitalBilling";
+
+describe("digital gig accounting", () => {
+  it("deducts 15% from the gross without adding a customer surcharge", () => {
+    expect(digitalAmounts(2500)).toEqual({ commissionCents: 375, sellerNetCents: 2125 });
+  });
+
+  it("rounds half cents up once and preserves every cent", () => {
+    expect(digitalAmounts(10).commissionCents).toBe(2);
+    for (const cents of [1, 3, 4, 10, 99, 2501, 50000000, 2147483647]) {
+      const amounts = digitalAmounts(cents);
+      expect(amounts.commissionCents + amounts.sellerNetCents).toBe(cents);
+      expect(amounts.commissionCents).toBe(Math.round(cents * 0.15));
+    }
+  });
+
+  it("rejects invalid amounts", () => {
+    for (const n of [0, -1, NaN, Infinity, 0.5, 2147483648]) {
+      expect(() => digitalAmounts(n)).toThrow(RangeError);
+    }
+  });
+
+  it("shows the original total and expiry without claiming payment", () => {
+    const text = digitalInvoiceText(31, 2500, "USD", new Date("2026-07-15T18:00:00Z"));
+    expect(text).toContain("FS-31");
+    expect(text).toContain("25.00 USD");
+    expect(text).toContain("2026-07-15 18:00 UTC");
+    expect(text).toContain("Aucun débit");
+    expect(text).not.toContain("21.25");
+  });
+});

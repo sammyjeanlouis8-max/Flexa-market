@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
 import { Loader2, Sparkles } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
@@ -12,8 +12,18 @@ import { Textarea } from "@/components/ui/textarea";
 const DRAFT_KEY = "flexa_digital_gig_draft_v1";
 
 export default function DigitalServiceSell() {
+  const { user } = useAuth();
+  const rawId = new URLSearchParams(useSearch()).get("id");
+  return <GigForm key={`${user?.id}:${rawId ?? "new"}`} editId={rawId == null ? null : Number(rawId)} />;
+}
+
+function GigForm({ editId }: { editId: number | null }) {
   const { t, i18n } = useTranslation();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const [loaded, setLoaded] = useState(editId === null);
+  const [currency, setCurrency] = useState("USD");
+  const [status, setStatus] = useState("draft");
+  const editing = editId !== null;
   const [, setLocation] = useLocation();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -29,6 +39,36 @@ export default function DigitalServiceSell() {
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
+    if (editId !== null) {
+      if (!token || !user?.id) return;
+      if (!Number.isSafeInteger(editId) || editId < 1) {
+        setError("Identifiant invalide");
+        return;
+      }
+      const controller = new AbortController();
+      apiFetch<{
+        listing: { title: string; description?: string; category?: string; status: string; sellerId: number;
+          cover_image?: string; coverImage?: string; gallery?: string[] };
+        packages: { tier: string; features?: string[]; delivery_days: number; price_cents: number; currency: string }[];
+      }>(`/api/services/digital/listings/${editId}`, { signal: controller.signal }).then(({ listing, packages }) => {
+        if (controller.signal.aborted) return;
+        if (Number(listing.sellerId) !== Number(user.id)) throw new Error("Accès refusé");
+        const basic = packages.find(pkg => pkg.tier === "basic");
+        setTitle(listing.title);
+        setDescription(listing.description || "");
+        setCategory(listing.category || "");
+        setStatus(listing.status);
+        setPhotos([listing.coverImage || listing.cover_image || "", ...(listing.gallery || [])].filter(Boolean));
+        if (basic) {
+          setPrice((basic.price_cents / 100).toFixed(2));
+          setDeliveryDays(String(basic.delivery_days));
+          setCurrency(basic.currency);
+          setIncludesText((basic.features || []).join("\n"));
+        }
+        setLoaded(true);
+      }).catch(err => { if (!controller.signal.aborted) setError(err.message); });
+      return () => controller.abort();
+    }
     try {
       const raw = localStorage.getItem(DRAFT_KEY);
       if (!raw) return;
@@ -51,9 +91,10 @@ export default function DigitalServiceSell() {
     } catch {
       /* ignore */
     }
-  }, []);
+  }, [editId, token, user?.id]);
 
   useEffect(() => {
+    if (editing) return;
     const timer = window.setTimeout(() => {
       try {
         localStorage.setItem(
@@ -65,7 +106,7 @@ export default function DigitalServiceSell() {
       }
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [title, description, category, includesText, price, deliveryDays, photos]);
+  }, [editing, title, description, category, includesText, price, deliveryDays, photos]);
 
   const gated = !token;
 
@@ -79,7 +120,12 @@ export default function DigitalServiceSell() {
       return;
     }
     const priceCents = Math.round((Number(price) || 0) * 100);
-    if (publish && priceCents <= 0) {
+    if (!loaded || saving || publishing) return;
+    if (!Number.isInteger(Number(deliveryDays)) || Number(deliveryDays) < 1 || Number(deliveryDays) > 90) {
+      setError(t("services.deliveryDays", { defaultValue: "Delivery days" }) + " (1–90)");
+      return;
+    }
+    if (!Number.isSafeInteger(priceCents) || priceCents < 1 || priceCents > 50_000_000) {
       setError(t("services.invalidPrice", { defaultValue: "Fixed-price offers need a price greater than 0." }));
       return;
     }
@@ -87,57 +133,32 @@ export default function DigitalServiceSell() {
     else setSaving(true);
     setError(null);
     try {
-      const descParts = [description.trim()];
-      if (includesText.trim()) descParts.push(`Includes: ${includesText.trim()}`);
-      if (deliveryDays.trim()) descParts.push(`Delivery: ${deliveryDays.trim()} day(s)`);
-      const data = await apiFetch<{
-        id?: number;
-        listing?: { id: number; status?: string };
-        status?: string;
-      }>("/api/services/digital/listings", {
-        method: "POST",
-        body: JSON.stringify({
-          title,
-          description: descParts.filter(Boolean).join("\n\n"),
-          category,
-          language: (i18n.language || "en").slice(0, 2),
-          coverImage: photos[0],
-          gallery: photos.slice(1),
-        }),
-      });
-      const id = data.listing?.id ?? data.id;
-      if (!id) throw new Error("Could not create listing");
-
-      await apiFetch(`/api/services/digital/listings/${id}/packages`, {
-        method: "PUT",
-        body: JSON.stringify({
-          packages: [
-            {
-              tier: "basic",
-              title: title.trim() || "Basic",
-              description: includesText.trim() || description.trim() || "Digital deliverable",
-              priceCents: Math.max(100, priceCents || 2500),
-              currency: "USD",
-              deliveryDays: Math.max(1, Math.min(90, Math.floor(Number(deliveryDays) || 3))),
-              revisions: 1,
-              features: includesText
-                .split(/[\n,]/)
-                .map((s) => s.trim())
-                .filter(Boolean)
-                .slice(0, 8),
-            },
-          ],
-        }),
-      });
-
-      if (publish) {
+      const basicPackage = {
+        priceCents, deliveryDays: Number(deliveryDays),
+        features: includesText.split(editing ? /\n/ : /[\n,]/).map(s => s.trim()).filter(Boolean).slice(0, 20),
+      };
+      const changes = {
+        title: title.trim(), description: description.trim(), category,
+        coverImage: photos[0], gallery: photos.slice(1),
+        status: publish ? "published" : "draft",
+      };
+      let id = editId;
+      if (id !== null) {
         await apiFetch(`/api/services/digital/listings/${id}`, {
-          method: "PATCH",
-          body: JSON.stringify({ status: "published" }),
+          method: "PATCH", body: JSON.stringify({ ...changes, basicPackage }),
         });
+      } else {
+        const data = await apiFetch<{id: number}>("/api/services/digital/listings", {
+          method: "POST",
+          body: JSON.stringify({
+            ...changes, language: (i18n.language || "en").slice(0, 2),
+            packages: [{ ...basicPackage, tier: "basic", title: title.trim(), currency: "USD", revisions: 1 }],
+          }),
+        });
+        id = data.id;
+        if (!id) throw new Error("Could not create listing");
+        localStorage.removeItem(DRAFT_KEY);
       }
-
-      localStorage.removeItem(DRAFT_KEY);
       setNotice(
         publish
           ? t("services.digitalPublished", {
@@ -150,20 +171,26 @@ export default function DigitalServiceSell() {
       );
       setLocation(`/services/digital/${id}`);
     } catch (err: any) {
-      setError(err?.message || "Could not create listing");
+      setError(err?.message || "Could not save listing");
     } finally {
       setSaving(false);
       setPublishing(false);
     }
   }
 
+  if (editing && !loaded) return (
+    <div className="mx-auto max-w-xl px-4 py-6">
+      {gated ? <Link href={`/auth/login?next=${encodeURIComponent(`/services/digital/sell?id=${editId}`)}`}>Log in</Link>
+        : error ? <p role="alert">{error}</p> : <Loader2 className="animate-spin" />}
+    </div>
+  );
   return (
     <div className="mx-auto max-w-xl space-y-4 px-4 py-6" data-testid="digital-service-sell">
       <Link href="/services/digital" className="text-sm text-muted-foreground">
         ← Digital Services
       </Link>
       <h1 className="text-2xl font-black tracking-tight">
-        {t("services.createGig", { defaultValue: "Create gig" })}
+        {editing ? t("common.edit", { defaultValue: "Modifier" }) : t("services.createGig", { defaultValue: "Create gig" })}
       </h1>
       <p className="rounded-xl border border-[hsl(152,35%,88%)] bg-[hsl(152,40%,97%)] px-3 py-2 text-sm text-[hsl(152,30%,28%)]">
         {t("services.digitalWorldwideHint", {
@@ -180,7 +207,7 @@ export default function DigitalServiceSell() {
       <WasabiPhotoField
         value={photos}
         onChange={setPhotos}
-        max={6}
+        max={editing ? 13 : 6}
         required
         label={t("services.coverImage", { defaultValue: "Cover & portfolio photos" })}
       />
@@ -257,12 +284,13 @@ export default function DigitalServiceSell() {
           defaultValue: "What the client receives (files, revisions…)",
         })}
       />
+      <p className="text-sm font-bold">Basic · {currency} · {t("services.deliveryDays", { defaultValue: "Delivery days" })}</p>
       <div className="grid grid-cols-2 gap-2">
         <Input
           value={price}
           onChange={(e) => setPrice(e.target.value)}
           type="number"
-          min="1"
+          min="0.01"
           step="0.01"
           placeholder={t("services.price", { defaultValue: "Fixed price (USD)" })}
         />
@@ -292,7 +320,7 @@ export default function DigitalServiceSell() {
       ) : (
         <div className="flex flex-wrap gap-2">
           <Button
-            disabled={saving || publishing || !title.trim()}
+            disabled={saving || publishing || title.trim().length < 3}
             variant="outline"
             onClick={() => void createListing(false)}
           >
@@ -300,12 +328,12 @@ export default function DigitalServiceSell() {
             {t("services.saveDigitalDraft", { defaultValue: "Save draft" })}
           </Button>
           <Button
-            disabled={saving || publishing || !title.trim()}
+            disabled={saving || publishing || title.trim().length < 3}
             onClick={() => void createListing(true)}
             data-testid="digital-publish-gig"
           >
             {publishing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            {t("services.publishGig", { defaultValue: "Publish gig" })}
+            {editing && status === "published" ? t("common.save", { defaultValue: "Enregistrer" }) : t("services.publishGig", { defaultValue: "Publish gig" })}
           </Button>
         </div>
       )}

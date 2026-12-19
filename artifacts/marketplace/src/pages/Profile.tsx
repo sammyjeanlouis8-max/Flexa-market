@@ -7,9 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useGetUser, useGetUserListings, useGetUserReviews, useFollowUser, useUnfollowUser, getGetUserQueryKey } from "@workspace/api-client-react";
+import { useGetUser, useGetUserReviews, useFollowUser, useUnfollowUser, getGetUserQueryKey } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/auth";
-import { useQueryClient } from "@tanstack/react-query";
+import { useShoppingLocation } from "@/contexts/shopping-location";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import ListingCard from "@/components/ListingCard";
 import { AdminBlockButton } from "@/components/AdminBlockModal";
 
@@ -67,6 +68,7 @@ export default function ProfilePage() {
   const [, params] = useRoute("/profile/:id");
   const id = parseInt(params?.id ?? "0", 10);
   const { user: me, token } = useAuth();
+  const { country: shoppingCountry } = useShoppingLocation();
   const [, setLocation] = useLocation();
   const search = useSearch();
   const queryClient = useQueryClient();
@@ -90,7 +92,24 @@ export default function ProfilePage() {
   }, [search, id]);
 
   const { data: profile, isLoading } = useGetUser(id, { query: { enabled: !!id, queryKey: getGetUserQueryKey(id) } });
-  const { data: listings } = useGetUserListings(id, { query: { enabled: !!id, queryKey: ["user-listings", id] } });
+  const { data: listings } = useQuery({
+    queryKey: ["user-listings", id, shoppingCountry ?? "", token ?? ""],
+    enabled: !!id,
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      const country = (shoppingCountry || me?.country || "").trim();
+      if (country && country !== "__ALL__" && country.toLowerCase() !== "all") {
+        params.set("country", country);
+      }
+      const qs = params.toString() ? `?${params}` : "";
+      const headers: Record<string, string> = { Accept: "application/json" };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const res = await fetch(`/api/users/${id}/listings${qs}`, { headers, credentials: "include" });
+      if (!res.ok) throw new Error("Could not load listings");
+      const data = await res.json();
+      return Array.isArray(data) ? data : [];
+    },
+  });
   const { data: reviews } = useGetUserReviews(id, { query: { enabled: !!id, queryKey: ["user-reviews", id] } });
 
   const profileAny = profile as any;

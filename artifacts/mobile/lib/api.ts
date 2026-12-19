@@ -143,19 +143,29 @@ export async function fetchListing(
   const res = await apiFetch(`/listings/${id}${q}`, opts);
   if (!res.ok) {
     let detail = "";
+    let code: string | undefined;
+    let listingCountry: string | undefined;
     try {
-      const body = (await res.json()) as { error?: string; code?: string };
+      const body = (await res.json()) as {
+        error?: string;
+        code?: string;
+        listingCountry?: string;
+      };
       detail = body.error || body.code || "";
+      code = body.code;
+      listingCountry = body.listingCountry;
     } catch {
       /* ignore */
     }
     const err = new Error(
       detail || `Listing ${id} failed (${res.status})`,
-    ) as Error & { status?: number; code?: string };
+    ) as Error & { status?: number; code?: string; listingCountry?: string };
     err.status = res.status;
-    if (detail.includes("COUNTRY") || detail.toLowerCase().includes("country")) {
+    if (code) err.code = code;
+    else if (detail.includes("COUNTRY") || detail.toLowerCase().includes("country")) {
       err.code = "COUNTRY_REQUIRED";
     }
+    if (listingCountry) err.listingCountry = listingCountry;
     throw err;
   }
   const data = await res.json();

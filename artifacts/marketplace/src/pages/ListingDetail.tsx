@@ -345,7 +345,11 @@ export default function ListingDetail() {
 
   // Production GET /api/listings/:id requires ?country= (COUNTRY_REQUIRED).
   // Never fetch without a country — that yields 400 and used to render as "Listing not found".
-  const pdpCountry = (shoppingCountry || user?.country || "").trim();
+  const rawPdpCountry = (shoppingCountry || user?.country || "").trim();
+  const pdpCountry =
+    !rawPdpCountry || rawPdpCountry === "__ALL__" || rawPdpCountry.toLowerCase() === "all"
+      ? (user?.country || "").trim()
+      : rawPdpCountry;
   const waitingForCountry = !pdpCountry && !user && shoppingDetecting;
   const {
     data: listing,

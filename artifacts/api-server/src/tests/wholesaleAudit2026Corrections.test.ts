@@ -84,8 +84,11 @@ describe("wholesale audit 2026 corrections", () => {
   });
 
   it("admin countries aggregates live product counts", () => {
-    expect(routes).toContain("productsByCountry");
-    expect(routes).not.toMatch(/products:\s*0,/);
+    const countries = routes.split('router.get("/wholesale/admin/countries"')[1].split("router.get(")[0];
+    expect(countries).toContain('catalogFilter("wholesale_products", catalogCountries(req.user!))');
+    expect(countries).toContain('eq(wholesaleProductsTable.status, "active")');
+    expect(countries).toContain('reviewStatus, "approved"');
+    expect(countries).toContain("group.products += Number(row.products)");
   });
 
   it("store profile verificationStatus derives from verified depots", () => {
@@ -105,9 +108,16 @@ describe("wholesale audit 2026 corrections", () => {
   });
 
   it("commerce mutates exclude moderators", () => {
-    expect(quotes).toContain("function isCommerceAdmin");
-    expect(quotes).toMatch(/quote\.sellerId !== userId && !isCommerceAdmin/);
-    expect(quotes).toMatch(/Only the seller can ship[\s\S]*!isCommerceAdmin/);
+    for (const [path, record] of [
+      ["quotations/:id/payment-request", "quote"],
+      ["orders/:id/ship", "order"],
+    ]) {
+      const handler = quotes.split(`router.post("/wholesale/${path}"`)[1].split("router.")[0];
+      expect(handler).toContain(
+        `${record}.sellerId !== userId && !(isCommerceAdmin(req.user) && await inCommerceScope(req.user!, "${record}", id))`,
+      );
+      expect(handler).toContain("res.status(403)");
+    }
   });
 
   it("web city and notifications load live APIs", () => {

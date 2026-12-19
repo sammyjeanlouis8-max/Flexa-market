@@ -102,6 +102,13 @@ it.runIf(process.env.CATALOG_DB_TEST === "1")(
           sql`insert into pg_temp.${sql.identifier(table)}(id,country) values (1,'HT'),(2,'Canada'),(3,' hAiTi ')`,
         );
       }
+      await tx.execute(sql`update pg_temp.wholesale_warehouses
+        set is_active = true, verification_status = case when id = 1 then 'verified' else 'pending' end`);
+      await tx.execute(sql`update pg_temp.wholesale_products set status = 'active', review_status = 'approved'`);
+      await tx.execute(sql`insert into pg_temp.wholesale_products(id,country,status,review_status)
+        values (4,'HT','draft','approved'),(5,'Haiti','active','under_review')`);
+      await tx.execute(sql`insert into pg_temp.wholesale_quotations(id,seller_id,buyer_id,status)
+        values (2,12,11,'draft')`);
       await tx.execute(sql`insert into pg_temp.beauty_services(id,business_id) values(1,1),(2,2)`);
       await tx.execute(
         sql`insert into pg_temp.beauty_reports(id,business_id,status) values(1,1,'open'),(2,2,'open')`,
@@ -186,7 +193,24 @@ it.runIf(process.env.CATALOG_DB_TEST === "1")(
         });
         expect((await request(auto, "/autoparts/admin/catalog")).data.products.map((r: any) => r.id)).toEqual([1]);
         expect((await request(auto, "/autoparts/admin/stores")).data.stores).toHaveLength(2);
-        expect((await request(wholesale, "/wholesale/admin/overview")).data.products.total).toBe(2);
+        expect((await request(wholesale, "/wholesale/admin/overview")).data.products.total).toBe(4);
+        expect((await request(wholesale, "/wholesale/admin/countries")).data.countries).toEqual([
+          { country: "Haiti", warehouses: 2, verified: 1, products: 2 },
+        ]);
+        // Record 2 belongs to Canada. Only authorized staff reach the business-state checks.
+        for (const [route, allowedStatus] of [
+          ["/wholesale/orders/:id/ship", 400],
+          ["/wholesale/quotations/:id/payment-request", 409],
+        ] as const) {
+          const local = { role: "admin", adminScopeCountry: "Canada" };
+          expect((await request(commerce, route, regional, "post")).status).toBe(403);
+          expect((await request(commerce, route, { ...local, role: "moderator" }, "post")).status).toBe(403);
+          for (const role of ["moderator", "support"]) {
+            const legacy = { ...local, role, isAdmin: true };
+            expect((await request(commerce, route, legacy, "post")).status).toBe(403);
+          }
+          expect((await request(commerce, route, local, "post")).status).toBe(allowedStatus);
+        }
         expect((await request(wholesale, "/wholesale/admin/reports")).data.overview.totalReports).toBe(1);
         expect(
           (await request(wholesale, "/wholesale/admin/chats")).data.conversations.map((c: any) => c.id),

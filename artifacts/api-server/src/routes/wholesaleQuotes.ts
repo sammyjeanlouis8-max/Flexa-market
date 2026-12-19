@@ -89,10 +89,9 @@ function isAdmin(user: { isSuperAdmin?: boolean; isAdmin?: boolean; role?: strin
 }
 
 /** Commerce mutate (pay / ship / refund / quote edit as staff) — admin+ only. */
-function isCommerceAdmin(user: { isSuperAdmin?: boolean; isAdmin?: boolean; role?: string | null } | null | undefined) {
-  if (!user) return false;
-  if (user.isSuperAdmin || user.isAdmin) return true;
-  const role = String(getRole(user as any) || user.role || "").trim().toLowerCase();
+function isCommerceAdmin(user: Parameters<typeof getRole>[0]) {
+  // Use the canonical role so legacy flags cannot override moderator or support assignments.
+  const role = getRole(user);
   return role === "superadmin" || role === "admin";
 }
 

@@ -188,11 +188,11 @@ describe("wholesale seller settings isolation", () => {
           "content-type": "application/json",
           "x-test-user": String(sellerA),
         },
-        body: JSON.stringify({ company: "Caribbean Bulk Co", chatAuto: true, showStock: false }),
+        body: JSON.stringify({ company: "Caribbean Bulk Co", chatAuto: true, showStock: false, hours: { mon: "09:00-17:00" } }),
       });
       expect(putA.status).toBe(200);
       expect(await putA.json()).toEqual({
-        settings: { logoUrl: null, coverUrl: null, company: "Caribbean Bulk Co", chatAuto: true, showStock: false },
+        settings: { logoUrl: null, coverUrl: null, company: "Caribbean Bulk Co", chatAuto: true, showStock: false, hours: { mon: "09:00-17:00" } },
       });
 
       const putB = await fetch(`${baseUrl}/api/wholesale/seller/settings`, {
@@ -205,17 +205,26 @@ describe("wholesale seller settings isolation", () => {
       });
       expect(putB.status).toBe(200);
 
+      // Settings-only clients omit hours. Saving again must preserve the depot schedule.
+      const update = await fetch(`${baseUrl}/api/wholesale/seller/settings`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", "x-test-user": String(sellerA) },
+        body: JSON.stringify({ company: "Caribbean Bulk Co", chatAuto: false, showStock: false }),
+      });
+      expect(update.status).toBe(200);
       const getA = await fetch(`${baseUrl}/api/wholesale/seller/settings`, {
         headers: { "x-test-user": String(sellerA) },
       });
       const getB = await fetch(`${baseUrl}/api/wholesale/seller/settings`, {
         headers: { "x-test-user": String(sellerB) },
       });
+      expect(getA.status).toBe(200);
+      expect(getB.status).toBe(200);
       expect(await getA.json()).toEqual({
-        settings: { logoUrl: null, coverUrl: null, company: "Caribbean Bulk Co", chatAuto: true, showStock: false, sellerId: sellerA },
+        settings: { logoUrl: null, coverUrl: null, company: "Caribbean Bulk Co", chatAuto: false, showStock: false, hours: { mon: "09:00-17:00" } },
       });
       expect(await getB.json()).toEqual({
-        settings: { logoUrl: null, coverUrl: null, company: "Nord Supply", chatAuto: false, showStock: true, sellerId: sellerB },
+        settings: { logoUrl: null, coverUrl: null, company: "Nord Supply", chatAuto: false, showStock: true, hours: {} },
       });
     });
   });
@@ -283,4 +292,22 @@ it("filters active wholesale flags before pagination and returns disjoint pages"
     await db.delete(wholesaleProductsTable).where(sql`${wholesaleProductsTable.sellerId} = ${sellerA}
       AND ${wholesaleProductsTable.title} LIKE ${'flag-check-' + stamp + '-%'}`);
   }
+});
+
+it("reports payout readiness only for an active seller with a Connect account", async () => {
+  await withServer(async base => {
+    for (const [account, status, ready] of [
+      [null, "active", false],
+      ["acct_test", "pending", false],
+      ["acct_test", "active", true],
+    ] as const) {
+      await db.update(usersTable).set({ stripeAccountId: account, stripeAccountStatus: status })
+        .where(eq(usersTable.id, sellerA));
+      const response = await fetch(`${base}/api/wholesale/seller/earnings`, {
+        headers: { "x-test-user": String(sellerA) },
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ connectReady: ready, payoutsClaimed: ready });
+    }
+  });
 });

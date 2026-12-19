@@ -3827,11 +3827,18 @@ router.get("/wholesale/seller/earnings", requireWholesaleAuthAccess, async (req,
   });
 });
 
+function adminListPage(value: unknown) {
+  const page = Number(value);
+  return Number.isSafeInteger(page) && page > 0 && page <= 1_000_000 ? page : 1;
+}
+
 router.get("/wholesale/admin/categories", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
   if (!req.user?.isSuperAdmin && !req.user?.isAdmin) {
     res.status(403).json({ error: "Admin only" });
     return;
   }
+  const page = adminListPage(req.query.page);
+  const pageSize = 50;
   const rows = await db
     .select({
       category: wholesaleProductsTable.category,
@@ -3840,10 +3847,12 @@ router.get("/wholesale/admin/categories", requireWholesaleAuthAccess, async (req
     .from(wholesaleProductsTable)
     .where(and(catalogFilter("wholesale_products", catalogCountries(req.user!)), eq(wholesaleProductsTable.status, "active")))
     .groupBy(wholesaleProductsTable.category)
-    .orderBy(desc(sql`count(*)`))
-    .limit(50);
+    .orderBy(desc(sql`count(*)`), wholesaleProductsTable.category)
+    .limit(pageSize + 1)
+    .offset((page - 1) * pageSize);
   res.json({
-    categories: rows.map((r) => ({
+    page, pageSize, hasMore: rows.length > pageSize,
+    categories: rows.slice(0, pageSize).map((r) => ({
       category: r.category || "Uncategorized",
       count: Number(r.count ?? 0),
       active: Number(r.count ?? 0),
@@ -3898,6 +3907,8 @@ router.get("/wholesale/admin/sellers", requireWholesaleAuthAccess, async (req, r
     res.status(403).json({ error: "Admin only" });
     return;
   }
+  const page = adminListPage(req.query.page);
+  const pageSize = 100;
   const rows = await db
     .select({
       sellerId: wholesaleWarehousesTable.sellerId,
@@ -3910,10 +3921,12 @@ router.get("/wholesale/admin/sellers", requireWholesaleAuthAccess, async (req, r
     .leftJoin(usersTable, eq(wholesaleWarehousesTable.sellerId, usersTable.id))
     .where(catalogFilter("wholesale_warehouses", catalogCountries(req.user!)))
     .groupBy(wholesaleWarehousesTable.sellerId, usersTable.name, usersTable.avatar)
-    .orderBy(desc(sql`count(*)`))
-    .limit(100);
+    .orderBy(desc(sql`count(*)`), wholesaleWarehousesTable.sellerId)
+    .limit(pageSize + 1)
+    .offset((page - 1) * pageSize);
   res.json({
-    sellers: rows.map((r) => ({
+    page, pageSize, hasMore: rows.length > pageSize,
+    sellers: rows.slice(0, pageSize).map((r) => ({
       sellerId: r.sellerId,
       sellerName: r.sellerName ?? null,
       sellerAvatar: r.sellerAvatar ?? null,
@@ -3931,6 +3944,8 @@ router.get("/wholesale/admin/chats", requireWholesaleAuthAccess, async (req, res
     res.status(403).json({ error: "Admin only" });
     return;
   }
+  const page = adminListPage(req.query.page);
+  const pageSize = 50;
   const rows = await db
     .select({
       id: conversationsTable.id,
@@ -3942,10 +3957,12 @@ router.get("/wholesale/admin/chats", requireWholesaleAuthAccess, async (req, res
     })
     .from(conversationsTable)
     .where(and(eq(conversationsTable.conversationType, "wholesale"), wholesaleRecordFilter("chat", catalogCountries(req.user!))))
-    .orderBy(desc(conversationsTable.lastMessageAt))
-    .limit(50);
+    .orderBy(desc(conversationsTable.lastMessageAt), desc(conversationsTable.id))
+    .limit(pageSize + 1)
+    .offset((page - 1) * pageSize);
   res.json({
-    conversations: rows.map((r) => ({
+    page, pageSize, hasMore: rows.length > pageSize,
+    conversations: rows.slice(0, pageSize).map((r) => ({
       id: r.id,
       buyerId: r.buyerId,
       sellerId: r.sellerId,

@@ -88,24 +88,33 @@ export default function WholesaleOrderDetail() {
   const { user } = useAuth();
   const [, params] = useRoute("/wholesale/orders/:id");
   const id = Number(params?.id);
-  const [data, setData] = useState<any>(null);
+  const validId = Number.isSafeInteger(id) && id > 0;
+  const detail = useQuery({
+    queryKey: ["wholesale-order", user?.id, id],
+    enabled: validId && !!user,
+    retry: false,
+    gcTime: 0,
+    queryFn: async () => {
+      const result = await fetchWholesaleOrder(id);
+      if (result?.order?.id !== id) throw new Error("Order not found");
+      return result;
+    },
+  });
+  const data = detail.data;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
 
   const load = async () => {
-    if (!Number.isFinite(id)) return;
-    try {
-      setData(await fetchWholesaleOrder(id));
-      setError(null);
-    } catch (e: any) {
-      setError(e?.message || "Not found");
-    }
+    setError(null);
+    await detail.refetch();
   };
 
   useEffect(() => {
-    void load();
+    setError(null);
+    setComment("");
+    setRating(5);
   }, [id]);
 
   const order = data?.order;
@@ -162,9 +171,16 @@ export default function WholesaleOrderDetail() {
   return (
     <WholesalePageGate requireAuth>
       <WholesaleShell title={order?.publicRef || "Order"} subtitle="Fulfillment, Livrezon / carrier, reviews">
-        {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
-        {!order ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+        {error && !detail.isError && <p role="alert" className="mb-3 text-sm text-red-600">{error}</p>}
+        {!validId || detail.isError ? (
+          <div role="alert" className="space-y-2 text-sm text-red-600">
+            <p>{detail.error?.message || t("wholesale.orderNotFound", "Order not found")}</p>
+            {validId && <button className="min-h-11 underline" onClick={() => void load()}>
+              {t("common.retry", "Retry")}
+            </button>}
+          </div>
+        ) : !order ? (
+          <p role="status" className="text-sm text-muted-foreground">{t("common.loading", "Loading…")}</p>
         ) : (
           <div className="space-y-4">
             <div className="rounded-2xl border border-border/70 bg-white p-4 dark:bg-[hsl(152,16%,12%)]">

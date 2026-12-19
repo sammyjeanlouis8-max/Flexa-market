@@ -31,6 +31,24 @@ describe("wholesale pro max client smoke", () => {
   const mobileReviews = readFileSync(resolve(root, "mobile/app/wholesale/seller/reviews.tsx"), "utf8");
   const mobileSettings = readFileSync(resolve(root, "mobile/app/wholesale/seller/settings.tsx"), "utf8");
 
+  it("separates order load failures from loading and provides a retry", () => {
+    expect(orders).toContain("!validId || detail.isError ?");
+    expect(orders).toContain('t("common.retry"');
+    expect(orders).toContain("await detail.refetch()");
+    expect(orders).toContain('role="status"');
+  });
+
+  it("wires page navigation for all three wholesale admin directories", () => {
+    for (const [route, screen] of [["categories", adminCats], ["sellers", adminSellers], ["chats", adminChats]]) {
+      expect(screen).toContain("pagination={{");
+      expect(marketApi).toContain(`/wholesale/admin/${route}?page=`);
+      expect(mobileApi).toContain(`/wholesale/admin/${route}?page=`);
+      const native = readFileSync(resolve(root, `mobile/app/wholesale/admin/${route}.tsx`), "utf8");
+      expect(native).toContain("useAdminPage(");
+      expect(native).toContain("<AdminPager");
+    }
+  });
+
   it("wires map GPS, order ship/review, earnings, Connect panel", () => {
     expect(map).toContain("fetchWarehouses");
     expect(map).toContain("latitude");

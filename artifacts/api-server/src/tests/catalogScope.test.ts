@@ -143,6 +143,7 @@ it.runIf(process.env.CATALOG_DB_TEST === "1")(
         path: string,
         user: object = { ...regional, isAdmin: true },
         method = "get",
+        query: Record<string, string> = {},
       ) {
         const stack = router.stack.find(
           (layer) =>
@@ -153,7 +154,7 @@ it.runIf(process.env.CATALOG_DB_TEST === "1")(
           {
             user,
             userId: 99,
-            query: {},
+            query,
             params: { id: 2 },
             body: { verificationStatus: "suspend", decision: "resolved" },
           },
@@ -223,6 +224,35 @@ it.runIf(process.env.CATALOG_DB_TEST === "1")(
         expect((await request(wholesale, "/wholesale/warehouses/:id")).status).toBe(403);
         for (const route of ["countries", "sellers", "categories", "flags"]) {
           expect((await request(wholesale, "/wholesale/admin/" + route)).status).toBe(200);
+        }
+
+        // Tied counts and timestamps must not duplicate or skip rows at page boundaries.
+        await tx.execute(sql`insert into pg_temp.wholesale_warehouses(id,seller_id,country)
+          select n,n,'HT' from generate_series(10,110) n`);
+        await tx.execute(sql`insert into pg_temp.wholesale_products(id,category,country,status)
+          select n,'group-' || n,'HT','active' from generate_series(10,60) n`);
+        await tx.execute(sql`insert into pg_temp.conversations(id,conversation_type,last_message_at)
+          select n,'wholesale',now() from generate_series(10,60) n`);
+        await tx.execute(sql`insert into pg_temp.wholesale_inquiries(conversation_id,product_id)
+          select n,1 from generate_series(10,60) n`);
+        for (const [path, key, field, size] of [
+          ["sellers", "sellers", "sellerId", 100],
+          ["categories", "categories", "category", 50],
+          ["chats", "conversations", "id", 50],
+        ] as const) {
+          const read = async (page: string) => (await request(
+            wholesale, "/wholesale/admin/" + path, undefined, "get", { page },
+          )).data;
+          const first = await read("1");
+          const second = await read("2");
+          expect(first.hasMore).toBe(true);
+          expect(first[key]).toHaveLength(size);
+          expect(second.hasMore).toBe(false);
+          expect(second[key]).toHaveLength(2);
+          const ids = [...first[key], ...second[key]].map(row => row[field]);
+          expect(new Set(ids).size).toBe(size + 2);
+          expect((await read("0"))[key]).toEqual(first[key]);
+          expect((await read("3"))[key]).toEqual([]);
         }
       } finally {
         spies.forEach((spy) => spy.mockRestore());

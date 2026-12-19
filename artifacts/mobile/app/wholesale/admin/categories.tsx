@@ -1,6 +1,6 @@
-import { useFocusEffect } from "expo-router";
-import React, { useCallback, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { useAdminPage, AdminPager } from "@/components/wholesale/AdminPager";
+import React from "react";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
@@ -11,24 +11,7 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 export default function AdminCategoriesScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
-  const [rows, setRows] = useState<Awaited<ReturnType<typeof fetchAdminCategories>>>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    if (!token) return;
-    setLoading(true);
-    setError(null);
-    try {
-      setRows(await fetchAdminCategories({ token }));
-    } catch (e: any) {
-      setError(e?.message || "Failed to load categories");
-    } finally {
-      setLoading(false);
-    }
-  }, [token]);
-
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  const { rows, loading, error, retry, pager } = useAdminPage(fetchAdminCategories, token);
 
   return (
     <WholesaleGate>
@@ -36,7 +19,9 @@ export default function AdminCategoriesScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <Pressable accessibilityRole="button" onPress={retry} style={styles.row}>
+            <Text style={styles.error}>{error} · {t("wholesale_retry")}</Text>
+          </Pressable>
         ) : rows.length === 0 ? (
           <Text style={styles.empty}>No categorized products.</Text>
         ) : (
@@ -49,6 +34,7 @@ export default function AdminCategoriesScreen() {
             ))}
           </View>
         )}
+        {!loading && !error && <AdminPager {...pager} />}
       </WholesaleShell>
     </WholesaleGate>
   );

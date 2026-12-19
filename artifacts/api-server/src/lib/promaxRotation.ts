@@ -6,6 +6,7 @@ import {
   usersTable,
 } from "@workspace/db";
 import { listingHasUsableImageSql } from "./listingMedia";
+import { publicListingNotQaSql } from "./publicListingHygiene";
 import { logger } from "./logger";
 
 export const PROMAX_GROUPS = [
@@ -250,6 +251,17 @@ export function orderPromaxItems<T extends {
   );
 }
 
+/** Keep rotation metadata aligned with the listings this request can actually show. */
+export function scopePromaxSnapshotGroups(
+  groups: PromaxSnapshotGroup[],
+  eligibleIds: ReadonlySet<number>,
+): PromaxSnapshotGroup[] {
+  return groups.map((group) => ({
+    key: group.key,
+    listingIds: group.listingIds.filter((id) => eligibleIds.has(id)),
+  }));
+}
+
 export function pinPromaxFreshItems<T extends { id: number }>(
   items: T[],
   snapshot: PromaxSnapshot,
@@ -397,7 +409,9 @@ export async function generatePromaxSnapshot(now: Date = new Date()): Promise<Pr
         .where(and(
           eq(listingsTable.status, "available"),
           eq(listingsTable.moderationStatus, "approved"),
+          sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`,
           listingHasUsableImageSql(),
+          publicListingNotQaSql(),
           or(isNull(listingsTable.stockQuantity), sql`${listingsTable.stockQuantity} > 0`),
         ));
 

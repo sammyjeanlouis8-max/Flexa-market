@@ -37,7 +37,7 @@ export default function AdminMore() {
         <Text style={[styles.title, { color: surface.text }]}>Modules</Text>
         <Text style={[styles.sub, { color: surface.muted }]}>
           {roleLabel}
-          {me?.scopeLevel ? ` · ${me.scopeLevel}` : ""}
+          {me?.scopeLevel && me.scopeLevel !== roleLabel ? ` · ${me.scopeLevel}` : ""}
           {` · ${modules.length} available`}
         </Text>
         {grouped.map((group) => (

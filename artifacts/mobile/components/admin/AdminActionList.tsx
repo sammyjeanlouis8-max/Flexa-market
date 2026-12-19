@@ -276,7 +276,13 @@ export function AdminActionList({
           case "orders": {
             const rows = await apiRequest<any>(join(`/admin/orders-overview?limit=50&offset=${(page-1)*50}`), {token});
             if (!Array.isArray(rows) || rows.some(row => !row.orderRef)) throw new Error("Invalid order response");
-            next = rows;
+            const seen = new Set<number>();
+            next = rows.filter((row) => {
+              const id = Number(row.id);
+              if (!Number.isFinite(id) || seen.has(id)) return false;
+              seen.add(id);
+              return true;
+            });
             break;
           }
           case "analytics": {
@@ -1373,7 +1379,7 @@ export function AdminActionList({
               ))
             : null}
 
-          {kind === "moderation" ? (
+          {kind === "moderation" && items.length > 0 ? (
             <>
               <View style={styles.card}>
                 <Text style={styles.rowTitle}>Bulk actions (visible queue)</Text>
@@ -1476,7 +1482,7 @@ export function AdminActionList({
           {kind === "orders" && visibleItems.map(order => (
             <View key={order.id} style={styles.card}>
               <Text style={styles.rowTitle}>{order.orderRef} · {order.orderStatus}</Text>
-              <Text style={styles.meta}>{order.listingTitle} · {order.listingCountry}</Text>
+              <Text style={styles.meta}>{order.listingTitle || "Listing title unavailable"} · {order.listingCountry || "—"}</Text>
               <Text style={styles.meta}>{order.paymentMethod} · {formatWhen(order.createdAt)}</Text>
             </View>
           ))}
@@ -3269,5 +3275,5 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
     color: "#0F172A",
   },
-  empty: { color: "#94A3B8", marginTop: 12 },
+  empty: { color: "#475569", marginTop: 12, fontSize: 14, lineHeight: 20 },
 });

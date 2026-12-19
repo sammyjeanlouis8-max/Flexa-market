@@ -90,12 +90,12 @@ function KpiTile({
     orange: { bg: "#FFF7ED", border: "#FED7AA", fg: "#7C2D12", iconBg: "#F97316" },
     purple: { bg: "#F5F3FF", border: "#DDD6FE", fg: "#4C1D95", iconBg: "#7C3AED" },
   }[tone];
-  const display = unavailable ? "Unavailable" : value;
+  const display = unavailable ? "N/A" : value;
   const Inner = (
     <>
       <View style={{ flex: 1 }}>
         <Text style={[styles.kpiLabel, { color: tones.fg }]}>{label}</Text>
-        <Text style={[styles.kpiValue, { color: unavailable ? "#94A3B8" : tones.fg }]}>{display}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.kpiValue, { color: unavailable ? "#94A3B8" : tones.fg, fontSize: unavailable ? 18 : undefined }]}>{display}</Text>
         {delta != null && !unavailable ? (
           <Text style={styles.kpiDelta}>
             ↗ {delta >= 0 ? "+" : ""}
@@ -470,6 +470,7 @@ export function CommandCenterDashboard() {
             <Text style={styles.heroHint}>
               {effectiveCountry ? "Accounts in the selected country" : "Unique accounts across the platform"} · tap to open Users
             </Text>
+            {(onlineUsers ?? summary?.activeNow ?? summary?.activeSessions ?? summary?.onlineUsers ?? stats?.onlineUsers) != null ? (
             <View style={styles.heroOnlineRow}>
               <Feather name="wifi" size={14} color="#D1FAE5" />
               <Text style={styles.heroOnline}>
@@ -483,6 +484,9 @@ export function CommandCenterDashboard() {
                 online now
               </Text>
             </View>
+            ) : (
+            <Text style={styles.heroHint}>Online count is not available for this country view.</Text>
+            )}
           </Pressable>
 
           <View style={styles.kpiGrid}>

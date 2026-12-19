@@ -97,19 +97,19 @@ function KpiTile({
   const tileFg = isDark ? "#F8FAFC" : tones.fg;
   const Inner = (
     <>
-      <View style={{ flex: 1 }}>
-        <Text style={[styles.kpiLabel, { color: isDark ? "#CBD5E1" : tones.fg }]}>{label}</Text>
-        <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.kpiValue, { color: unavailable ? "#94A3B8" : tileFg, fontSize: unavailable ? 18 : undefined }]}>{display}</Text>
-        {delta != null && !unavailable ? (
-          <Text style={styles.kpiDelta}>
-            ↗ {delta >= 0 ? "+" : ""}
-            {delta}%
-          </Text>
-        ) : null}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <Text style={[styles.kpiLabel, { flex: 1 }, { color: isDark ? "#CBD5E1" : tones.fg }]}>{label}</Text>
+        <View style={[styles.kpiIcon, { backgroundColor: tones.iconBg }]}>
+          <Feather name={icon} size={16} color="#fff" />
+        </View>
       </View>
-      <View style={[styles.kpiIcon, { backgroundColor: tones.iconBg }]}>
-        <Feather name={icon} size={16} color="#fff" />
-      </View>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.kpiValue, { color: unavailable ? "#94A3B8" : tileFg, fontSize: unavailable ? 18 : 24 }]}>{display}</Text>
+      {delta != null && !unavailable ? (
+        <Text style={[styles.kpiDelta, { color: delta < 0 ? (isDark ? "#FDA4AF" : "#A31938") : (isDark ? "#86EFAC" : "#065F46") }]}>
+          {delta < 0 ? "↘ " : delta > 0 ? "↗ +" : ""}
+          {delta}%
+        </Text>
+      ) : null}
     </>
   );
   if (onPress) {
@@ -795,7 +795,7 @@ export function CommandCenterDashboard() {
 }
 
 const styles = StyleSheet.create({
-  pad: { padding: 16, paddingBottom: 40, gap: 10 },
+  pad: { width: "100%", maxWidth: 820, alignSelf: "center", padding: 16, paddingBottom: 40, gap: 10 },
   pageTitle: { fontSize: 22, fontWeight: "900", color: "#0F172A" },
   pageSub: { color: "#64748B", marginTop: -4, marginBottom: 4 },
   contextBar: {
@@ -887,14 +887,13 @@ const styles = StyleSheet.create({
   retry: { color: colors.flexaGreen, fontWeight: "800", marginTop: 6 },
   kpiGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   kpi: {
-    width: "47%",
+    flexBasis: 138, flexGrow: 1, flexShrink: 1,
     borderRadius: 16,
     borderWidth: 1,
     padding: 12,
-    flexDirection: "row",
-    gap: 8,
+    gap: 4,
   },
-  kpiLabel: { fontSize: 11, fontWeight: "800", opacity: 0.7 },
+  kpiLabel: { fontSize: 13, fontWeight: "700" },
   kpiValue: { fontSize: 24, fontWeight: "900", marginTop: 4 },
   kpiDelta: { marginTop: 6, fontSize: 11, fontWeight: "800", color: "#047857" },
   kpiIcon: {
@@ -930,14 +929,14 @@ const styles = StyleSheet.create({
   chartTick: { fontSize: 8, color: "#94A3B8", marginTop: 4 },
   statPills: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
   statPill: {
-    width: "47%",
+    flexBasis: 138, flexGrow: 1, flexShrink: 1,
     backgroundColor: "#F8FAFC",
     borderRadius: 12,
     borderWidth: 1,
     borderColor: "#E2E8F0",
     padding: 10,
   },
-  statPillLabel: { fontSize: 10, fontWeight: "800", color: "#94A3B8" },
+  statPillLabel: { fontSize: 12, fontWeight: "800", color: "#94A3B8" },
   statPillValue: { fontSize: 16, fontWeight: "900", color: "#0F172A", marginTop: 2 },
   breakRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 4 },
   breakLabel: { fontWeight: "700", color: "#0F172A" },

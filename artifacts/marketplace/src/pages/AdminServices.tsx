@@ -42,6 +42,7 @@ export default function AdminServices() {
   const [statusFilter, setStatusFilter] = useState("submitted");
   const [reports, setReports] = useState<unknown[]>([]);
 
+  const [unavailable, setUnavailable] = useState<string[]>([]);
   const load = useCallback(async () => {
     if (!isSa) {
       setLoading(false);
@@ -49,20 +50,27 @@ export default function AdminServices() {
     }
     setLoading(true);
     setError(null);
+    const failed = new Set<string>();
+    const unavailableList = (section: string) => {
+      failed.add(section);
+      return [];
+    };
     try {
       const [ov, biz, cats, countriesRows, reportsRows] = await Promise.all([
         fetchServicesAdminOverview(),
         fetchServicesAdminBusinesses(statusFilter || undefined),
         fetchServicesAdminCategories(),
         fetchServicesAdminCountries(),
-        fetchServicesAdminReports().catch(() => []),
+        fetchServicesAdminReports().catch(() => unavailableList("reports")),
       ]);
       setOverview(ov);
       setBusinesses(biz);
       setCategories(cats);
       setCountries(countriesRows);
       setReports(reportsRows);
+      setUnavailable([...failed]);
     } catch (e) {
+      setUnavailable(["overview"]);
       setError(e instanceof Error ? e.message : "Error");
     } finally {
       setLoading(false);
@@ -173,6 +181,12 @@ export default function AdminServices() {
         ))}
       </div>
 
+      {!loading && unavailable.length > 0 && (
+        <div role="alert" className="my-3 rounded-xl border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
+          Could not refresh {unavailable.join(", ")}. Data may be incomplete.
+          <button type="button" className="ml-3 font-semibold underline" onClick={() => void load()}>Retry</button>
+        </div>
+      )}
       {error && (
         <p className="mt-3 text-sm font-semibold text-[hsl(0,55%,40%)]">{error}</p>
       )}
@@ -181,7 +195,7 @@ export default function AdminServices() {
         <div className="mt-4">
           <AdminModuleModelsPanel module="services" itemLabel="offerings" />
         </div>
-      ) : loading ? (
+      ) : unavailable.includes(tab) || unavailable.includes("overview") ? null : loading ? (
         <p className="mt-6 text-sm text-muted-foreground">{t("services.loading")}</p>
       ) : (
         <div className="mt-4 space-y-3">

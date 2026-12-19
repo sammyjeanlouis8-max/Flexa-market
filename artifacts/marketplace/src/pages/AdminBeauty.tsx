@@ -72,9 +72,15 @@ export default function AdminBeauty() {
   const [statusFilter, setStatusFilter] = useState("submitted");
   const [modelFilter, setModelFilter] = useState("under_review");
 
+  const [unavailable, setUnavailable] = useState<string[]>([]);
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const failed = new Set<string>();
+    const unavailableList = (section: string) => {
+      failed.add(section);
+      return [];
+    };
     try {
       const [ov, biz, svc] = await Promise.all([
         fetchBeautyAdminOverview(),
@@ -88,11 +94,11 @@ export default function AdminBeauty() {
       // Identity / countries / categories stay Super Admin–gated on the API.
       if (isSa) {
         const [cats, countriesRows, idv, reps, logs] = await Promise.all([
-          fetchBeautyAdminCategories().catch(() => []),
-          fetchBeautyAdminCountries().catch(() => []),
-          fetchBeautyAdminIdentityPending().catch(() => []),
-          fetchBeautyAdminReports().catch(() => []),
-          fetchBeautyAdminAudit().catch(() => []),
+          fetchBeautyAdminCategories().catch(() => unavailableList("categories")),
+          fetchBeautyAdminCountries().catch(() => unavailableList("countries")),
+          fetchBeautyAdminIdentityPending().catch(() => unavailableList("identity")),
+          fetchBeautyAdminReports().catch(() => unavailableList("reports")),
+          fetchBeautyAdminAudit().catch(() => unavailableList("audit")),
         ]);
         setCategories(cats);
         setCountries(countriesRows);
@@ -101,13 +107,15 @@ export default function AdminBeauty() {
         setAudit(logs);
       } else {
         const [reps, logs] = await Promise.all([
-          fetchBeautyAdminReports().catch(() => []),
-          fetchBeautyAdminAudit().catch(() => []),
+          fetchBeautyAdminReports().catch(() => unavailableList("reports")),
+          fetchBeautyAdminAudit().catch(() => unavailableList("audit")),
         ]);
         setReports(reps);
         setAudit(logs);
       }
+      setUnavailable([...failed]);
     } catch (e) {
+      setUnavailable(["overview"]);
       setError(e instanceof Error ? e.message : "Error");
     } finally {
       setLoading(false);
@@ -303,11 +311,17 @@ export default function AdminBeauty() {
         ))}
       </div>
 
+      {!loading && unavailable.length > 0 && (
+        <div role="alert" className="my-3 rounded-xl border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
+          Could not refresh {unavailable.join(", ")}. Data may be incomplete.
+          <button type="button" className="ml-3 font-semibold underline" onClick={() => void load()}>Retry</button>
+        </div>
+      )}
       {error && (
         <p className="mt-3 text-sm font-semibold text-[hsl(0,55%,40%)]">{error}</p>
       )}
 
-      {loading ? (
+      {unavailable.includes(tab) || unavailable.includes("overview") ? null : loading ? (
         <p className="mt-6 text-sm text-muted-foreground">{t("beauty.loading")}</p>
       ) : (
         <div className="mt-4 space-y-3">

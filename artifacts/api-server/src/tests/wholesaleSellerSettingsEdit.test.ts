@@ -20,6 +20,7 @@ vi.mock("../middlewares/auth", async (original) => ({
       id,
       isAdmin: true,
       isSuperAdmin: false,
+      adminScopeCountry: req.headers["x-test-country"] ?? null,
       role: "admin",
     } as any;
     next();
@@ -248,4 +249,38 @@ describe("wholesale free plans + search empty UX (source)", () => {
     expect(search).toMatch(/hasMore=\{hasMore\}/);
     expect(search).not.toMatch(/No matches in/);
   });
+});
+
+it("filters active wholesale flags before pagination and returns disjoint pages", async () => {
+  const rows = await db.insert(wholesaleProductsTable).values(
+    Array.from({ length: 228 }, (_, i) => ({
+      sellerId: sellerA,
+      country: i === 27 ? "Canada" : "Haiti",
+      warehouseId: i === 0 || i === 27 ? null : warehouseId,
+      title: `flag-check-${stamp}-${i}`,
+      unitPrice: 10,
+      status: i === 26 ? "draft" : "active",
+      images: i >= 1 && i <= 26 ? [] : ["https://example.com/product.jpg"],
+    })),
+  ).returning({ id: wholesaleProductsTable.id });
+  try {
+    await withServer(async base => {
+      async function read(page: number) {
+        const response = await fetch(`${base}/api/wholesale/admin/flags?page=${page}`, {
+          headers: { "x-test-user": String(sellerA), "x-test-country": "Haiti" },
+        });
+        expect(response.status).toBe(200);
+        return await response.json() as { products: Array<{ id: number }>; hasMore: boolean };
+      }
+      const first = await read(1);
+      const second = await read(2);
+      expect(first.hasMore).toBe(true);
+      expect(first.products).toHaveLength(25);
+      expect(first.products.map(p => p.id)).toEqual(rows.slice(1, 26).reverse().map(p => p.id));
+      expect(second.products[0].id).toBe(rows[0].id);
+    });
+  } finally {
+    await db.delete(wholesaleProductsTable).where(sql`${wholesaleProductsTable.sellerId} = ${sellerA}
+      AND ${wholesaleProductsTable.title} LIKE ${'flag-check-' + stamp + '-%'}`);
+  }
 });

@@ -201,8 +201,16 @@ function UserActionModal({ userId, userName, onClose, onSuccess }: {
 type FraudTab = "dashboard" | "alerts" | "users" | "events";
 
 export default function AdminFraudPanel() {
-  const [, setLocation] = useLocation();
   const { user } = useAuth();
+  if (!user?.isAdmin && !user?.isSuperAdmin) {
+    return <div className="p-8 text-center text-muted-foreground">Admin access required.</div>;
+  }
+
+  return <FraudContent />;
+}
+
+function FraudContent() {
+  const [, setLocation] = useLocation();
   const { toast } = useToast();
 
   const [activeTab, setActiveTab] = useState<FraudTab>("dashboard");
@@ -242,18 +250,21 @@ export default function AdminFraudPanel() {
   const [userDetail, setUserDetail] = useState<any>(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
-  if (!user?.isAdmin && !user?.isSuperAdmin) {
-    return <div className="p-8 text-center text-muted-foreground">Admin access required.</div>;
-  }
-
+  const [failed, setFailed] = useState<Partial<Record<FraudTab, boolean>>>({});
+  const requests = React.useRef({ dashboard: 0, alerts: 0, users: 0, events: 0 });
   const loadDashboard = useCallback(async () => {
+    const version = ++requests.current.dashboard;
     try {
       setLoading(true);
       const data = await fraudFetch("/api/admin/fraud/dashboard");
+      if (version !== requests.current.dashboard) return;
+      setFailed(prev => ({ ...prev, dashboard: false }));
       setStats(data.stats);
       setRecentAlerts(data.recentAlerts ?? []);
       setTopRiskUsers(data.topRiskUsers ?? []);
     } catch (err: any) {
+      if (version !== requests.current.dashboard) return;
+      setFailed(prev => ({ ...prev, dashboard: true }));
       toast({ title: "Error loading fraud dashboard", description: err.message, variant: "destructive" });
     } finally {
       setLoading(false);
@@ -261,31 +272,46 @@ export default function AdminFraudPanel() {
   }, []);
 
   const loadAlerts = useCallback(async () => {
+    const version = ++requests.current.alerts;
     try {
       const sev = alertSeverityFilter !== "all" ? `&severity=${alertSeverityFilter}` : "";
       const data = await fraudFetch(`/api/admin/fraud/alerts?page=${alertsPage}&resolved=${showResolved}${sev}`);
+      if (version !== requests.current.alerts) return;
+      setFailed(prev => ({ ...prev, alerts: false }));
       setAlerts(data.alerts ?? []);
       setAlertsTotal(data.total ?? 0);
-    } catch {}
+    } catch {
+      if (version === requests.current.alerts) setFailed(prev => ({ ...prev, alerts: true }));
+    }
   }, [alertsPage, alertSeverityFilter, showResolved]);
 
   const loadUsers = useCallback(async () => {
+    const version = ++requests.current.users;
     try {
       const lvl = userLevelFilter !== "all" ? `&level=${userLevelFilter}` : "";
       const q = userSearch ? `&q=${encodeURIComponent(userSearch)}` : "";
       const data = await fraudFetch(`/api/admin/fraud/users?page=${usersPage}${lvl}${q}`);
+      if (version !== requests.current.users) return;
+      setFailed(prev => ({ ...prev, users: false }));
       setFraudUsers(data.users ?? []);
       setUsersTotal(data.total ?? 0);
-    } catch {}
+    } catch {
+      if (version === requests.current.users) setFailed(prev => ({ ...prev, users: true }));
+    }
   }, [usersPage, userLevelFilter, userSearch]);
 
   const loadEvents = useCallback(async () => {
+    const version = ++requests.current.events;
     try {
       const sev = eventSeverityFilter !== "all" ? `&severity=${eventSeverityFilter}` : "";
       const data = await fraudFetch(`/api/admin/fraud/events?page=${eventsPage}${sev}`);
+      if (version !== requests.current.events) return;
+      setFailed(prev => ({ ...prev, events: false }));
       setEvents(data.events ?? []);
       setEventsTotal(data.total ?? 0);
-    } catch {}
+    } catch {
+      if (version === requests.current.events) setFailed(prev => ({ ...prev, events: true }));
+    }
   }, [eventsPage, eventSeverityFilter]);
 
   const loadUserDetail = useCallback(async (id: number) => {
@@ -518,6 +544,9 @@ export default function AdminFraudPanel() {
         </Button>
       </div>
 
+      {failed[activeTab] && <p role="alert" className="bg-amber-50 p-4 text-amber-950">
+        Could not load {activeTab}. Use Refresh to try again.
+      </p>}
       {/* Tab Nav */}
       <div className="border-b bg-card/50 px-4 overflow-x-auto">
         <div className="flex gap-1 py-1 w-max">
@@ -535,7 +564,7 @@ export default function AdminFraudPanel() {
       <div className="max-w-6xl mx-auto p-4">
 
         {/* ── DASHBOARD TAB ──────────────────────────────────────────────── */}
-        {activeTab === "dashboard" && (
+        {!failed[activeTab] && activeTab === "dashboard" && (
           <div className="space-y-6">
             {loading ? (
               <div className="flex items-center justify-center py-16">
@@ -657,7 +686,7 @@ export default function AdminFraudPanel() {
         )}
 
         {/* ── ALERTS TAB ─────────────────────────────────────────────────── */}
-        {activeTab === "alerts" && (
+        {!failed[activeTab] && activeTab === "alerts" && (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2 items-center">
               <Select value={alertSeverityFilter} onValueChange={setAlertSeverityFilter}>
@@ -740,7 +769,7 @@ export default function AdminFraudPanel() {
         )}
 
         {/* ── USERS TAB ──────────────────────────────────────────────────── */}
-        {activeTab === "users" && (
+        {!failed[activeTab] && activeTab === "users" && (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2 items-center">
               <div className="relative">
@@ -821,7 +850,7 @@ export default function AdminFraudPanel() {
         )}
 
         {/* ── EVENTS TAB ─────────────────────────────────────────────────── */}
-        {activeTab === "events" && (
+        {!failed[activeTab] && activeTab === "events" && (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2 items-center">
               <Select value={eventSeverityFilter} onValueChange={setEventSeverityFilter}>

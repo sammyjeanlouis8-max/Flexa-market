@@ -1500,14 +1500,15 @@ export async function fetchAdminChats(opts: AuthOpts): Promise<
   return data.conversations ?? [];
 }
 
-export async function fetchAdminFlags(opts: AuthOpts): Promise<WholesaleProduct[]> {
-  const res = await fetch(`${getApiBase()}/wholesale/admin/flags`, {
+export async function fetchAdminFlags(opts: AuthOpts & { page: number }): Promise<{ products: WholesaleProduct[]; hasMore: boolean }> {
+  const res = await fetch(`${getApiBase()}/wholesale/admin/flags?page=${opts.page}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || "Failed to load flagged products");
-  return data.products ?? [];
+  if (!Array.isArray(data.products)) throw new Error("Invalid flagged products response");
+  return { products: data.products, hasMore: !!data.hasMore };
 }
 
 export async function fetchAdminReports(opts: AuthOpts): Promise<{

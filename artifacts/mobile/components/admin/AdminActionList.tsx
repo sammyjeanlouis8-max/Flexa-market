@@ -1,3 +1,4 @@
+import { moderationSummary, visibleListingIds } from "@/lib/adminModeration";
 import { useMusicEnabled } from "@/lib/musicFeature";
 /**
  * Shared Flexa Control module list with real /api/admin/* reads & writes.
@@ -50,11 +51,12 @@ function ActionChip({
     : tone === "danger" ? "#B91C1C" : tone === "ok" ? "#166534" : "#334155";
   return (
     <Pressable
-      style={[styles.chip, { backgroundColor: bg }, disabled && { opacity: 0.45 }]}
+      accessibilityRole="button" accessibilityState={{ disabled: !!disabled }}
+      style={[baseStyles.chip, { backgroundColor: bg }, disabled && { opacity: 0.45 }]}
       onPress={onPress}
       disabled={disabled}
     >
-      <Text style={[styles.chipText, { color: fg }]}>{label}</Text>
+      <Text style={[baseStyles.chipText, { color: fg }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -105,7 +107,13 @@ export type ModuleKind =
   | "stripe" | "activity" | "ai"
   | "generic";
 
-export function AdminActionList({
+export function AdminActionList(props: { kind: ModuleKind; title: string; emptyHint?: string }) {
+  const { effectiveCountry } = useAdminControl();
+  // Scope changes invalidate page offsets, pending reviews and the previous result set.
+  return <ScopedActionList key={JSON.stringify([props.kind, effectiveCountry])} {...props} />;
+}
+
+function ScopedActionList({
   kind,
   title,
   emptyHint,
@@ -117,6 +125,17 @@ export function AdminActionList({
   const enabled = useMusicEnabled();
   const { isDark } = useTheme();
   const surface = adminSurface(isDark);
+  const styles = useMemo(() => ({
+    ...baseStyles,
+    ...StyleSheet.create({
+      meta: { ...baseStyles.meta, color: surface.muted },
+      scope: { ...baseStyles.scope, color: surface.muted },
+      empty: { ...baseStyles.empty, color: surface.muted },
+      note: { ...baseStyles.note, color: surface.muted },
+      sectionHeading: { ...baseStyles.sectionHeading, color: surface.text },
+      input: { ...baseStyles.input, color: surface.text, backgroundColor: surface.input, borderColor: surface.border },
+    }),
+  }), [surface.muted, surface.text, surface.border, surface.input]);
   const router = useRouter();
   const { token } = useAuth();
   const { t } = useLanguage();
@@ -154,6 +173,7 @@ export function AdminActionList({
   const revision = useRef(0);
   const [activityId, setActivityId] = useState<number | null>(null);
   const [page, setPage] = useState(1);
+  const serverList = kind === "moderation" || kind === "audit-logs";
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
       const version = ++revision.current;
@@ -216,8 +236,10 @@ export function AdminActionList({
             break;
           }
           case "moderation": {
-            const res = await apiRequest<any>(join("/admin/moderation?status=pending&limit=50"), { token });
-            next = Array.isArray(res) ? res : res.items ?? res.reports ?? [];
+            const res = await apiRequest<any>(join(`/admin/moderation?status=pending&limit=25&page=${page}`), { token });
+            if (!Array.isArray(res.items)) throw new Error("Invalid moderation response");
+            next = res.items;
+            extraData = { total: res.total };
             break;
           }
           case "stripe": {
@@ -389,8 +411,10 @@ export function AdminActionList({
             break;
           }
           case "audit-logs": {
-            const res = await apiRequest<any>("/admin/audit-logs?limit=50", { token });
-            next = Array.isArray(res) ? res : res.logs ?? res.items ?? [];
+            const res = await apiRequest<any>(`/admin/audit-logs?limit=25&page=${page}`, { token });
+            if (!Array.isArray(res.logs)) throw new Error("Invalid audit response");
+            extraData = { total: res.total };
+            next = res.logs;
             break;
           }
           case "vip": {
@@ -811,6 +835,12 @@ export function AdminActionList({
   }, [filteredItems, items, kind, listKinds, listPage]);
   const listPageCount = Math.max(1, Math.ceil(filteredItems.length / pageSize));
 
+  const visibleIds = kind === "moderation" ? visibleListingIds(visibleItems) : [];
+  const pages = Math.max(1, Math.ceil((extra?.total ?? 0) / pageSize));
+  useEffect(() => {
+    if (serverList && extra?.total != null && page > pages) setPage(pages);
+  }, [serverList, extra, page, pages]);
+
   const [review, setReview] = useState<{id:number; refund:boolean} | null>(null);
   const [reference, setReference] = useState("");
   const [reason, setReason] = useState("");
@@ -834,7 +864,7 @@ export function AdminActionList({
         actionPending.current = true;
         setBusyId(key);
         try {
-          await apiRequest(path, {
+          const result = await apiRequest(path, {
             token,
             method: opts.method || "POST",
             body: opts.body,
@@ -844,7 +874,12 @@ export function AdminActionList({
             setCode("");
           }
           await load("refresh");
-          Alert.alert("Saved", "Action completed.");
+          if (key === "bulk-mod") {
+            const summary = moderationSummary(result, (opts.body as { ids: number[] }).ids.length);
+            Alert.alert(summary.title, summary.message);
+          } else {
+            Alert.alert("Saved", "Action completed.");
+          }
         } catch (e) {
           Alert.alert("Action failed", e instanceof Error ? e.message : "Try again");
         } finally {
@@ -964,7 +999,7 @@ export function AdminActionList({
     <View style={[styles.root, { backgroundColor: surface.bg }]}>
       <View style={styles.head}>
         <Text style={[styles.title, { color: surface.text }]}>{title}</Text>
-        {["ai","stripe"].includes(kind) ? <Text style={styles.scope}>Global</Text> : effectiveCountry ? (
+        {["ai","stripe","audit-logs"].includes(kind) ? <Text style={styles.scope}>Global</Text> : effectiveCountry ? (
           <Text style={styles.scope}>Scope: {effectiveCountry}</Text>
         ) : me ? (
           <Text style={styles.scope}>
@@ -979,7 +1014,8 @@ export function AdminActionList({
         </View>
       ) : (
         <ScrollView
-          contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.content}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -1006,13 +1042,14 @@ export function AdminActionList({
               <TextInput
                 value={listQuery}
                 onChangeText={(value) => { setListQuery(value); setListPage(1); }}
-                placeholder="Search this list"
+                placeholder={serverList ? "Search this page" : "Search this list"}
                 placeholderTextColor={surface.faint}
                 style={[styles.input, { backgroundColor: surface.input, color: surface.text, borderColor: surface.border }]}
                 autoCapitalize="none"
               />
-              <Text style={[styles.meta, { color: surface.muted }]}>
+              <Text style={styles.meta}>
                 {filteredItems.length} record{filteredItems.length === 1 ? "" : "s"}
+                {serverList && extra ? ` on this page · ${extra.total} total` : null}
                 {filteredItems.length > pageSize ? ` · page ${listPage} of ${listPageCount}` : ""}
               </Text>
             </View>
@@ -1387,36 +1424,36 @@ export function AdminActionList({
           {kind === "moderation" && items.length > 0 ? (
             <>
               <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                <Text style={[styles.rowTitle, { color: surface.text }]}>Bulk actions (visible queue)</Text>
+                <Text style={[styles.rowTitle, { color: surface.text }]}>Review visible listings · {visibleIds.length}</Text>
                 <View style={styles.actions}>
                   <ActionChip
                     label="Approve all shown"
                     tone="ok"
-                    disabled={busyId === "bulk-mod" || items.length === 0}
+                    disabled={!!busyId || refreshing || !visibleIds.length}
                     onPress={() =>
                       void runAction("bulk-mod", "/admin/moderation/bulk", {
                         method: "POST",
                         body: {
                           action: "approve",
-                          ids: items.map((m) => m.listingId ?? m.id).filter(Boolean).slice(0, 100),
+                          ids: visibleIds,
                         },
-                        confirm: `Approve ${Math.min(items.length, 100)} listings?`,
+                        confirm: `Approve ${visibleIds.length} visible ${visibleIds.length === 1 ? "listing" : "listings"}?`,
                       })
                     }
                   />
                   <ActionChip
                     label="Reject all shown"
                     tone="danger"
-                    disabled={busyId === "bulk-mod" || items.length === 0}
+                    disabled={!!busyId || refreshing || !visibleIds.length}
                     onPress={() =>
                       void runAction("bulk-mod", "/admin/moderation/bulk", {
                         method: "POST",
                         body: {
                           action: "reject",
-                          ids: items.map((m) => m.listingId ?? m.id).filter(Boolean).slice(0, 100),
+                          ids: visibleIds,
                           reason: "Bulk rejected from native Flexa Control",
                         },
-                        confirm: `Reject ${Math.min(items.length, 100)} listings?`,
+                        confirm: `Reject ${visibleIds.length} visible ${visibleIds.length === 1 ? "listing" : "listings"}?`,
                       })
                     }
                   />
@@ -2549,7 +2586,7 @@ export function AdminActionList({
           {kind === "audit-logs"
             ? visibleItems.map((l, i) => (
                 <View key={l.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>{l.action || "Action"}</Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{l.actionType || l.action || "Action"}</Text>
                   <Text style={styles.meta}>
                     {l.actorName || l.adminName || `admin #${l.actorId ?? l.adminId ?? "—"}`} · {l.targetType || "—"}{" "}
                     {l.targetId != null ? `#${l.targetId}` : ""} · {formatWhen(l.createdAt)}
@@ -3065,9 +3102,18 @@ export function AdminActionList({
           kind !== "mfa" &&
           kind !== "finance" &&
           kind !== "delivery-live" &&
-          kind !== "audit-logs" &&
           kind !== "generic" ? (
             <Text style={styles.empty}>{emptyHint || "No records for this module."}</Text>
+          ) : null}
+          {listKinds.has(kind) && !!items.length && !filteredItems.length && (
+            <Text style={styles.empty}>No matches. Try a different search.</Text>
+          )}
+          {serverList && extra && pages > 1 ? (
+            <View style={styles.pager}>
+              <ActionChip label="Previous" disabled={page <= 1 || !!busyId} onPress={() => setPage(page - 1)} />
+              <Text style={{ color: surface.text }}>{page} / {pages}</Text>
+              <ActionChip label="Next" disabled={page >= pages || !!busyId} onPress={() => setPage(page + 1)} />
+            </View>
           ) : null}
           {listKinds.has(kind) && filteredItems.length > pageSize ? (
             <View style={styles.actions}>
@@ -3097,7 +3143,7 @@ function RatesCompose({
   return (
     <View style={{ gap: 8 }}>
       <TextInput
-        style={styles.input}
+        style={baseStyles.input}
         value={rate}
         onChangeText={setRate}
         placeholder="HTG → USD rate"
@@ -3135,14 +3181,14 @@ function BroadcastEmailCompose({
   return (
     <View style={{ gap: 8 }}>
       <TextInput
-        style={styles.input}
+        style={baseStyles.input}
         value={subject}
         onChangeText={setSubject}
         placeholder="Subject"
         editable={!disabled}
       />
       <TextInput
-        style={[styles.input, { minHeight: 88, textAlignVertical: "top" }]}
+        style={[baseStyles.input, { minHeight: 88, textAlignVertical: "top" }]}
         value={htmlBody}
         onChangeText={setHtmlBody}
         placeholder="HTML / message body"
@@ -3150,7 +3196,7 @@ function BroadcastEmailCompose({
         editable={!disabled}
       />
       <TextInput
-        style={styles.input}
+        style={baseStyles.input}
         value={testEmail}
         onChangeText={setTestEmail}
         placeholder="Optional test email (sends only there)"
@@ -3188,7 +3234,7 @@ function BroadcastSmsCompose({
   return (
     <View style={{ gap: 8 }}>
       <TextInput
-        style={[styles.input, { minHeight: 72, textAlignVertical: "top" }]}
+        style={[baseStyles.input, { minHeight: 72, textAlignVertical: "top" }]}
         value={message}
         onChangeText={setMessage}
         placeholder="SMS message"
@@ -3196,7 +3242,7 @@ function BroadcastSmsCompose({
         editable={!disabled}
       />
       <TextInput
-        style={styles.input}
+        style={baseStyles.input}
         value={testPhone}
         onChangeText={setTestPhone}
         placeholder="Optional test phone"
@@ -3218,9 +3264,11 @@ function BroadcastSmsCompose({
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   root: { flex: 1 },
-  head: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
+  head: { width: "100%", maxWidth: 820, alignSelf: "center", paddingHorizontal: 16, paddingVertical: 12 },
+  content: { width: "100%", maxWidth: 820, alignSelf: "center", paddingHorizontal: 16, paddingBottom: 40 },
+  pager: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "space-between", alignItems: "center", marginVertical: 12 },
   title: { fontSize: 20, fontWeight: "900", color: "#0F172A" },
   scope: { color: "#64748B", fontSize: 12, marginTop: 2 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
@@ -3252,9 +3300,9 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: "#E2E8F0",
-    padding: 12,
-    marginBottom: 8,
-    gap: 6,
+    padding: 15,
+    marginBottom: 12,
+    gap: 8,
   },
   row: {
     flexDirection: "row",
@@ -3266,11 +3314,11 @@ const styles = StyleSheet.create({
     padding: 12,
     marginBottom: 8,
   },
-  rowTitle: { fontWeight: "700", color: "#0F172A" },
-  meta: { color: "#64748B", fontSize: 12, marginTop: 2 },
+  rowTitle: { fontSize: 16, lineHeight: 22, flexShrink: 1, fontWeight: "700", color: "#0F172A" },
+  meta: { color: "#64748B", fontSize: 13, lineHeight: 19, marginTop: 2 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 },
-  chip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
-  chipText: { fontSize: 12, fontWeight: "700" },
+  chip: { minHeight: 44, minWidth: 44, maxWidth: "100%", justifyContent: "center", alignItems: "center", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12 },
+  chipText: { textAlign: "center", fontSize: 13, fontWeight: "700" },
   input: {
     borderWidth: 1,
     borderColor: "#E2E8F0",

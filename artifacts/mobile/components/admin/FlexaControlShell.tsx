@@ -73,7 +73,7 @@ export function FlexaControlShell({
       <View style={[styles.root, { paddingTop: insets.top }]}>
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Flexa Control</Text>
-          <Text style={styles.headerSub}>Restoring session…</Text>
+          <Text numberOfLines={1} style={styles.headerSub}>Restoring session…</Text>
         </View>
         <View style={styles.gate}>
           <ActivityIndicator size="large" color={colors.flexaGreen} />
@@ -87,7 +87,7 @@ export function FlexaControlShell({
     return (
       <View style={[styles.root, { paddingTop: insets.top }]}>
         <View style={styles.header}>
-          <Pressable onPress={() => router.back()} hitSlop={12} style={styles.iconBtn}>
+          <Pressable onPress={() => router.back()} hitSlop={2} style={styles.iconBtn}>
             <Feather name="arrow-left" size={22} color="#fff" />
           </Pressable>
           <View style={{ flex: 1 }}>
@@ -113,7 +113,7 @@ export function FlexaControlShell({
     return (
       <View style={[styles.root, { paddingTop: insets.top }]}>
         <View style={styles.header}>
-          <Pressable onPress={() => router.back()} hitSlop={12} style={styles.iconBtn}>
+          <Pressable onPress={() => router.back()} hitSlop={2} style={styles.iconBtn}>
             <Feather name="arrow-left" size={22} color="#fff" />
           </Pressable>
           <View style={{ flex: 1 }}>
@@ -135,7 +135,7 @@ export function FlexaControlShell({
     return (
       <View style={[styles.root, { paddingTop: insets.top }]}>
         <View style={styles.header}>
-          <Pressable onPress={() => router.back()} hitSlop={12} style={styles.iconBtn}>
+          <Pressable onPress={() => router.back()} hitSlop={2} style={styles.iconBtn}>
             <Feather name="arrow-left" size={22} color="#fff" />
           </Pressable>
           <View style={{ flex: 1 }}>
@@ -156,16 +156,16 @@ export function FlexaControlShell({
   return (
     <View style={[styles.root, { paddingTop: insets.top, backgroundColor: surface.bg }]}>
       <View style={[styles.header, { backgroundColor: surface.header }]}>
-        <Pressable onPress={() => router.back()} hitSlop={12} style={styles.iconBtn}>
+        <Pressable onPress={() => router.back()} hitSlop={2} style={styles.iconBtn}>
           <Feather name="arrow-left" size={22} color="#fff" />
         </Pressable>
         <View style={{ flex: 1, paddingHorizontal: 8 }}>
           <Text style={styles.headerTitle}>Flexa Control</Text>
-          <Text style={styles.headerSub}>Command Center · {roleLabel}</Text>
+          <Text numberOfLines={1} style={styles.headerSub}>{roleLabel}</Text>
         </View>
         <Pressable
           onPress={() => router.push("/admin/more")}
-          hitSlop={12}
+          hitSlop={2}
           style={styles.iconBtn}
           accessibilityLabel="All modules"
         >
@@ -173,13 +173,13 @@ export function FlexaControlShell({
         </Pressable>
         <Pressable
           onPress={() => router.push("/notifications")}
-          hitSlop={12}
+          hitSlop={2}
           style={styles.iconBtn}
           accessibilityLabel="Notifications"
         >
           <Feather name="bell" size={20} color="#fff" />
         </Pressable>
-        <Pressable onPress={toggleDark} hitSlop={12} style={styles.iconBtn} accessibilityLabel="Toggle theme">
+        <Pressable onPress={toggleDark} hitSlop={2} style={styles.iconBtn} accessibilityLabel="Toggle theme">
           <Feather name={isDark ? "sun" : "moon"} size={20} color="#fff" />
         </Pressable>
       </View>
@@ -206,7 +206,10 @@ export function FlexaControlShell({
           return (
             <Pressable
               key={t.href}
-              style={styles.tabItem}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={t.label}
+              style={[styles.tabItem, on && { backgroundColor: isDark ? "#134536" : "#E5F5ED" }]}
               onPress={() => {
                 if (t.href === "/admin") router.replace("/admin");
                 else if (pathname === "/admin/signalements" && t.href.startsWith("/admin/signalements?"))
@@ -214,8 +217,8 @@ export function FlexaControlShell({
                 else router.push(t.href as any);
               }}
             >
-              <Feather name={t.icon} size={20} color={on ? colors.flexaGreen : "#94A3B8"} />
-              <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.tabLabel, on && styles.tabLabelOn]}>{t.label}</Text>
+              <Feather name={t.icon} size={20} color={on ? (isDark ? "#86EFAC" : "#11643F") : surface.muted} />
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.tabLabel, { color: surface.muted }, on && styles.tabLabelOn, on && isDark && { color: "#86EFAC" }]}>{t.label}</Text>
             </Pressable>
           );
         })}
@@ -231,10 +234,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 8,
-    paddingVertical: 10,
+    paddingVertical: 6,
     gap: 2,
   },
-  iconBtn: { padding: 8 },
+  iconBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   headerTitle: { color: "#fff", fontWeight: "800", fontSize: 16 },
   headerSub: { color: "rgba(255,255,255,0.85)", fontSize: 11, marginTop: 1 },
   body: { flex: 1 },
@@ -245,9 +248,9 @@ const styles = StyleSheet.create({
     borderTopColor: "#E2E8F0",
     paddingTop: 8,
   },
-  tabItem: { flex: 1, alignItems: "center", gap: 2 },
-  tabLabel: { fontSize: 10, color: "#94A3B8", fontWeight: "600" },
-  tabLabelOn: { color: colors.flexaGreen, fontWeight: "800" },
+  tabItem: { flex: 1, minWidth: 0, minHeight: 52, justifyContent: "center", alignItems: "center", gap: 4, borderRadius: 12, marginHorizontal: 2, paddingVertical: 6 },
+  tabLabel: { maxWidth: "100%", fontSize: 11, color: "#94A3B8", fontWeight: "600" },
+  tabLabelOn: { color: "#11643F", fontWeight: "800" },
   gate: {
     flex: 1,
     alignItems: "center",

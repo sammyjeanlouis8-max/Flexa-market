@@ -3960,21 +3960,22 @@ router.get("/wholesale/admin/flags", requireWholesaleAuthAccess, async (req, res
     res.status(403).json({ error: "Admin only" });
     return;
   }
+  const page = Math.max(1, Math.min(1000000, parseInt(String(req.query.page), 10) || 1));
+  // Older clients do not pass a page and expect up to 200 results.
+  const limit = req.query.page == null ? 200 : 25;
+  const p = wholesaleProductsTable;
   const rows = await db
-    .select()
-    .from(wholesaleProductsTable)
-    .where(and(catalogFilter("wholesale_products", catalogCountries(req.user!)), eq(wholesaleProductsTable.status, "active")))
-    .limit(200);
-  const products = rows
-    .filter((product) => !(product.images ?? []).length || !product.warehouseId)
-    .map((product) => ({
-      id: product.id,
-      title: product.title,
-      images: product.images ?? [],
-      warehouseId: product.warehouseId,
-      status: product.status,
-    }));
-  res.json({ products });
+    .select({ id: p.id, title: p.title, images: p.images, warehouseId: p.warehouseId, status: p.status })
+    .from(p)
+    .where(and(
+      catalogFilter("wholesale_products", catalogCountries(req.user!)),
+      eq(p.status, "active"),
+      or(sql`cardinality(${p.images}) = 0`, sql`${p.warehouseId} IS NULL`),
+    ))
+    .orderBy(desc(p.id))
+    .offset((page - 1) * limit)
+    .limit(limit + 1);
+  res.json({ products: rows.slice(0, limit), page, hasMore: rows.length > limit });
 });
 
 router.get("/wholesale/admin/reports", requireWholesaleAuthAccess, async (req, res): Promise<void> => {

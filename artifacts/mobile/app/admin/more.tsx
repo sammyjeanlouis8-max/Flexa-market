@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useMemo } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { FlexaControlShell } from "@/components/admin/FlexaControlShell";
 import { useAdminControl } from "@/context/AdminControlContext";
 import { MORE_MODULES, moduleVisible } from "@/lib/adminModules";
@@ -19,27 +19,41 @@ export default function AdminMore() {
     () => MORE_MODULES.filter((m) => moduleVisible(m, role, can, isSuperAdmin) && (m.slug !== "music" || musicOn)),
     [role, can, isSuperAdmin, musicOn],
   );
+  const [search, setSearch] = React.useState("");
   const grouped = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const matches = modules.filter(m => (m.title + " " + m.desc).toLowerCase().includes(query));
     const used = new Set<string>();
     const sections = ADMIN_MODULE_GROUPS.map((group) => {
-      const rows = modules.filter((m) => group.slugs.includes(m.slug));
+      const rows = matches.filter((m) => group.slugs.includes(m.slug));
       rows.forEach((m) => used.add(m.slug));
       return { title: group.title, rows };
     }).filter((group) => group.rows.length > 0);
-    const rest = modules.filter((m) => !used.has(m.slug));
+    const rest = matches.filter((m) => !used.has(m.slug));
     if (rest.length) sections.push({ title: "Other", rows: rest });
     return sections;
-  }, [modules]);
+  }, [modules, search]);
 
   return (
     <FlexaControlShell activeTab="more">
-      <ScrollView contentContainerStyle={styles.pad} style={{ backgroundColor: surface.bg }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.pad} style={{ backgroundColor: surface.bg }}>
         <Text style={[styles.title, { color: surface.text }]}>Modules</Text>
         <Text style={[styles.sub, { color: surface.muted }]}>
           {roleLabel}
           {me?.scopeLevel && me.scopeLevel !== roleLabel ? ` · ${me.scopeLevel}` : ""}
           {` · ${modules.length} available`}
         </Text>
+        <View style={[styles.search, { backgroundColor: surface.input, borderColor: surface.border }]}>
+          <Feather name="search" size={18} color={surface.muted} />
+          <TextInput accessibilityLabel="Search modules" placeholder="Search modules" value={search}
+            onChangeText={setSearch} autoCapitalize="none" autoCorrect={false} placeholderTextColor={surface.muted}
+            style={{ flex: 1, minHeight: 48, fontSize: 16, color: surface.text }} />
+          {!!search && <Pressable accessibilityRole="button" accessibilityLabel="Clear search"
+            onPress={() => setSearch("")} style={styles.clear}>
+            <Feather name="x" size={18} color={surface.muted} />
+          </Pressable>}
+        </View>
+        {!grouped.length && <Text style={{ color: surface.muted }}>No matching modules.</Text>}
         {grouped.map((group) => (
           <View key={group.title} style={styles.group}>
             <Text style={[styles.groupTitle, { color: surface.muted }]}>{group.title}</Text>
@@ -67,7 +81,9 @@ export default function AdminMore() {
 }
 
 const styles = StyleSheet.create({
-  pad: { padding: 16, paddingBottom: 40, gap: 8 },
+  search: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 14, paddingLeft: 14 },
+  clear: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  pad: { width: "100%", maxWidth: 720, alignSelf: "center", padding: 16, paddingBottom: 40, gap: 8 },
   title: { fontSize: 22, fontWeight: "900", color: "#0F172A" },
   sub: { color: "#64748B", marginBottom: 8 },
   group: { gap: 8, marginTop: 8 },
@@ -89,6 +105,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  rowTitle: { fontWeight: "800", color: "#0F172A" },
-  desc: { fontSize: 11, color: "#64748B", marginTop: 2 },
+  rowTitle: { fontSize: 16, fontWeight: "700", color: "#0F172A" },
+  desc: { fontSize: 13, lineHeight: 18, color: "#64748B", marginTop: 2 },
 });

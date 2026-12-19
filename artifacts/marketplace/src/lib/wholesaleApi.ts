@@ -930,3 +930,14 @@ export async function wholesaleFavoriteIds(country: string): Promise<number[]> {
     offset += Number(pagination.limit);
   }
 }
+
+export async function fetchWholesaleAdminFlags(page: number, signal: AbortSignal): Promise<{
+  products: Array<{ id: number; title: string; images: string[]; warehouseId: number | null }>;
+  hasMore: boolean;
+}> {
+  const res = await fetch(`/api/wholesale/admin/flags?page=${page}`, { headers: authHeaders(), signal });
+  if (!res.ok) throw new Error("Could not load flagged products");
+  const data = await res.json();
+  if (!Array.isArray(data.products)) throw new Error("Invalid flagged products response");
+  return data;
+}

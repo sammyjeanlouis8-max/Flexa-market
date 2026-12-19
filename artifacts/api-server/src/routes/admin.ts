@@ -2834,7 +2834,7 @@ router.get("/admin/moderation", requireRole("moderator"), async (req, res): Prom
     .leftJoin(usersTable, eq(listingsTable.sellerId, usersTable.id))
     .leftJoin(categoriesTable, eq(listingsTable.categoryId, categoriesTable.id))
     .where(whereClause)
-    .orderBy(desc(listingsTable.createdAt))
+    .orderBy(desc(listingsTable.createdAt), desc(listingsTable.id))
     .limit(limit)
     .offset(offset);
 

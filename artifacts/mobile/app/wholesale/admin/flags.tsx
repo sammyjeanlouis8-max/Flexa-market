@@ -12,6 +12,8 @@ export default function AdminFlaggedProductsScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
   const [rows, setRows] = useState<WholesaleProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -21,13 +23,15 @@ export default function AdminFlaggedProductsScreen() {
     setLoading(true);
     setError(null);
     try {
-      setRows(await fetchAdminFlags({ token }));
+      const data = await fetchAdminFlags({ token, page });
+      setRows(data.products);
+      setHasMore(data.hasMore);
     } catch (e: any) {
       setError(e?.message || "Failed to load flagged products");
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, page]);
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
@@ -37,7 +41,7 @@ export default function AdminFlaggedProductsScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <Pressable onPress={load} style={styles.row}><Text style={styles.error}>{error} · Retry</Text></Pressable>
         ) : rows.length === 0 ? (
           <Text style={styles.empty}>No integrity flags.</Text>
         ) : (
@@ -53,12 +57,24 @@ export default function AdminFlaggedProductsScreen() {
             ))}
           </View>
         )}
+        {!loading && (page > 1 || hasMore) && (
+          <View style={styles.pager}>
+            <Pressable disabled={page <= 1} onPress={() => setPage(page - 1)} style={styles.row}>
+              <Text style={[styles.title, page <= 1 && { opacity: 0.4 }]}>Previous</Text>
+            </Pressable>
+            <Text style={styles.title}>{page}</Text>
+            <Pressable disabled={!hasMore || !!error} onPress={() => setPage(page + 1)} style={styles.row}>
+              <Text style={[styles.title, (!hasMore || !!error) && { opacity: 0.4 }]}>Next</Text>
+            </Pressable>
+          </View>
+        )}
       </WholesaleShell>
     </WholesaleGate>
   );
 }
 
 const styles = StyleSheet.create({
+  pager: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16, flexWrap: "wrap" },
   list: { gap: 8 },
   row: {
     backgroundColor: T.white,

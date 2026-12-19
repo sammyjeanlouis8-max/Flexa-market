@@ -48,7 +48,7 @@ router.get("/admin/audit-logs", requireAuth, requireAdmin, async (req, res): Pro
   const [logs, countResult] = await Promise.all([
     db.select().from(adminAuditLogsTable)
       .where(where)
-      .orderBy(desc(adminAuditLogsTable.createdAt))
+      .orderBy(desc(adminAuditLogsTable.createdAt), desc(adminAuditLogsTable.id))
       .limit(limit)
       .offset(offset),
     db.select({ count: sql<number>`count(*)` })

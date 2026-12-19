@@ -61,6 +61,8 @@ export default function AutopartsCategoriesScreen() {
     vehicleMake?: string;
     vehicleModel?: string;
     vehicleYear?: string;
+    vehicleEngine?: string;
+    vehicleTrim?: string;
   }>();
 
   const [categories, setCategories] = useState<AutopartsCategory[]>([]);
@@ -90,6 +92,8 @@ export default function AutopartsCategoriesScreen() {
       vehicleMake: params.vehicleMake,
       vehicleModel: params.vehicleModel,
       vehicleYear: params.vehicleYear,
+      vehicleEngine: params.vehicleEngine,
+      vehicleTrim: params.vehicleTrim,
       country: browseCountry || undefined,
       limit: PAGE_SIZE,
       offset: nextOffset,
@@ -100,6 +104,8 @@ export default function AutopartsCategoriesScreen() {
       params.vehicleMake,
       params.vehicleModel,
       params.vehicleYear,
+      params.vehicleEngine,
+      params.vehicleTrim,
       browseCountry,
     ],
   );
@@ -112,9 +118,7 @@ export default function AutopartsCategoriesScreen() {
     setOffset(0);
     setHasMore(true);
     try {
-      const cats = await fetchAutopartsCategories({ token }).catch(
-        () => [] as AutopartsCategory[],
-      );
+      const cats = await fetchAutopartsCategories({ token });
       if (version !== requestVersion.current) return;
       setCategories(cats);
       if (!hasQuery) {
@@ -196,7 +200,7 @@ export default function AutopartsCategoriesScreen() {
     params.q ? `"${params.q}"` : null,
     params.c ? localizedName(categories.find((c) => c.slug === params.c), params.c, lang) : null,
     params.vehicleMake
-      ? [params.vehicleYear, params.vehicleMake, params.vehicleModel].filter(Boolean).join(" ")
+      ? [params.vehicleYear, params.vehicleMake, params.vehicleModel, params.vehicleEngine, params.vehicleTrim].filter(Boolean).join(" ")
       : null,
   ]
     .filter(Boolean)

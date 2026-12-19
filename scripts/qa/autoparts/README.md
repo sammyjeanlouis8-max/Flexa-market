@@ -12,4 +12,4 @@ npm install --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.3 dri
 node check.mjs
 ```
 
-The amount and currency mismatch cases intentionally log errors. Expect five PASS lines. This single-connection fixture checks rollback, state transitions and sequential replay. Test concurrent sessions on PostgreSQL and asynchronous Stripe events in staging before rollout.
+The amount and currency mismatch cases intentionally log errors. Expect nine PASS lines. This single-connection fixture checks rollback, state transitions and sequential replay. Test concurrent sessions on PostgreSQL and asynchronous Stripe events in staging before rollout.

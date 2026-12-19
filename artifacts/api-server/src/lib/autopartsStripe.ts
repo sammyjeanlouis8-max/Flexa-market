@@ -2,11 +2,13 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   db,
   autopartsOrdersTable,
+  autopartsAdminAuditLogsTable,
   autopartsListingsTable,
   autopartsStoresTable,
   deliveriesTable,
 } from "@workspace/db";
 import { getStripeClient } from "./stripeClient";
+import { safeNotify } from "./safeNotify";
 import { logger } from "./logger";
 import { snapshotModuleLivrezonFees } from "./moduleLivrezonFees";
 
@@ -43,28 +45,41 @@ export async function reservedAutopartsUnits(tx: Pick<typeof db, "select">, list
 // Reclaim abandoned checkouts on demand. Never release processing or successful intents on a timer.
 async function expireAutopartsHolds(listingId: number, stripe: Awaited<ReturnType<typeof getStripeClient>>) {
   const o = autopartsOrdersTable;
-  const stale = await db.select().from(o).where(and(eq(o.listingId, listingId),
-    sql`${o.stripePaymentIntentId} is not null and ${o.updatedAt} < now() - interval '30 minutes'`,
-    inArray(o.paymentStatus, ["unpaid", "failed", "processing"]))).orderBy(o.updatedAt).limit(3);
-  for (const candidate of stale) {
-    const piId = candidate.stripePaymentIntentId!;
-    const pi = await stripe.paymentIntents.retrieve(piId);
-    if (pi.status === "succeeded") {
-      await markAutopartsOrderPaidFromStripe(pi.id, pi.amount_received, pi.currency);
-      continue;
-    }
-    if (pi.status !== "canceled" && !["requires_payment_method", "requires_confirmation", "requires_action"].includes(pi.status)) continue;
-    await db.transaction(async (tx) => {
-      const [current] = await tx.select().from(o).where(and(eq(o.id, candidate.id),
-        eq(o.stripePaymentIntentId, piId), inArray(o.paymentStatus, ["unpaid", "failed", "processing"]),
-        sql`${o.updatedAt} < now() - interval '30 minutes'`)).for("update");
-      if (!current) return;
-      if (pi.status !== "canceled") {
-        const canceled = await stripe.paymentIntents.cancel(piId, { cancellation_reason: "abandoned" });
-        if (canceled.status !== "canceled") return;
+  let cursor = 0;
+  const cutoff = new Date(Date.now() - 30 * 60_000).toISOString();
+  for (;;) {
+    // Keyset pagination keeps still-processing rows from starving later reservations.
+    const stale = await db.select({ id: o.id, intent: o.stripePaymentIntentId }).from(o)
+      .where(and(eq(o.listingId, listingId), sql`${o.id} > ${cursor}`,
+        sql`${o.stripePaymentIntentId} is not null and ${o.updatedAt} < ${cutoff}::timestamptz`,
+        inArray(o.paymentStatus, ["unpaid", "failed", "processing"]))).orderBy(o.id).limit(8);
+    if (!stale.length) break;
+    cursor = Number(stale[stale.length - 1].id);
+    await Promise.all(stale.map(async (candidate) => {
+      const piId = candidate.intent!;
+      try {
+        const pi = await stripe.paymentIntents.retrieve(piId);
+        if (pi.status === "succeeded") {
+          await markAutopartsOrderPaidFromStripe(pi.id, pi.amount_received, pi.currency);
+          return;
+        }
+        if (pi.status !== "canceled" && !["requires_payment_method", "requires_confirmation", "requires_action"].includes(pi.status)) return;
+        await db.transaction(async (tx) => {
+          const [current] = await tx.select().from(o).where(and(eq(o.id, candidate.id),
+            eq(o.stripePaymentIntentId, piId), inArray(o.paymentStatus, ["unpaid", "failed", "processing"]),
+            sql`${o.updatedAt} < now() - interval '30 minutes'`)).for("update");
+          if (!current) return;
+          if (pi.status !== "canceled") {
+            const canceled = await stripe.paymentIntents.cancel(piId, { cancellation_reason: "abandoned" });
+            if (canceled.status !== "canceled") return;
+          }
+          await tx.update(o).set({ paymentStatus: "canceled", updatedAt: new Date() }).where(eq(o.id, current.id));
+        });
+      } catch (err) {
+        logger.warn({ err, orderId: candidate.id }, "Retaining unresolved Auto Parts reservation");
       }
-      await tx.update(o).set({ paymentStatus: "canceled", updatedAt: new Date() }).where(eq(o.id, current.id));
-    });
+    }));
+    if (stale.length < 8) break;
   }
 }
 
@@ -157,69 +172,72 @@ export async function createAutopartsPaymentIntent(input: {
 
 /** Haiti-only Livrezon delivery row for a paid autoparts order. */
 export async function ensureAutopartsLivrezonDelivery(orderId: number): Promise<number | null> {
-  const [order] = await db.select().from(autopartsOrdersTable)
-    .where(eq(autopartsOrdersTable.id, orderId))
-    .limit(1);
-  if (!order) return null;
-  if (order.fulfillmentMode !== "livrezon") return order.deliveryId ?? null;
-  if (!isAutopartsHaitiCountry(order.listingCountry)) return order.deliveryId ?? null;
-  if (order.deliveryId) return order.deliveryId;
+  return db.transaction(async (tx) => {
+    const [order] = await tx.select().from(autopartsOrdersTable)
+      .where(eq(autopartsOrdersTable.id, orderId))
+      .limit(1).for("update");
+    if (!order || order.paymentStatus !== "paid") return null;
+    if (order.fulfillmentMode !== "livrezon") return order.deliveryId ?? null;
+    if (!isAutopartsHaitiCountry(order.listingCountry)) return order.deliveryId ?? null;
+    if (order.deliveryId) return order.deliveryId;
 
-  const [store] = await db.select().from(autopartsStoresTable)
-    .where(eq(autopartsStoresTable.id, order.storeId))
-    .limit(1);
+    const [store] = await tx.select().from(autopartsStoresTable)
+      .where(eq(autopartsStoresTable.id, order.storeId))
+      .limit(1);
 
-  const pickupAddress = [
-    store?.streetAddress,
-    store?.city,
-    store?.region,
-  ].filter(Boolean).join(", ") || store?.city || "Pickup";
+    const pickupAddress = [
+      store?.streetAddress,
+      store?.city,
+      store?.region,
+    ].filter(Boolean).join(", ") || store?.city || "Pickup";
 
-  const deliveryAddress = [
-    order.shippingAddress,
-    order.shippingCity,
-    order.shippingRegion,
-    order.shippingPostal,
-  ].filter(Boolean).join(", ") || order.shippingCity || "Delivery";
+    const deliveryAddress = [
+      order.shippingAddress,
+      order.shippingCity,
+      order.shippingRegion,
+      order.shippingPostal,
+    ].filter(Boolean).join(", ") || order.shippingCity || "Delivery";
 
-  const listingPriceUsd = Math.max(0, Number(order.totalMinor || 0) / 100);
-  const fees = snapshotModuleLivrezonFees({
-    pickupCity: store?.city || null,
-    deliveryCity: order.shippingCity || null,
-    listingPriceUsd,
+    const listingAmount = Math.max(0, Number(order.totalMinor || 0) / 100);
+    const fees = snapshotModuleLivrezonFees({
+      pickupCity: store?.city || null,
+      deliveryCity: order.shippingCity || null,
+      listingPriceUsd: order.currency === "USD" ? listingAmount : undefined,
+      listingPriceHtg: order.currency === "HTG" ? listingAmount : undefined,
+    });
+
+    const [delivery] = await tx.insert(deliveriesTable).values({
+      transactionId: null,
+      autopartsOrderId: order.id,
+      listingId: null,
+      sellerId: order.sellerId,
+      buyerId: order.buyerId,
+      deliveryMethod: "motorcycle",
+      pickupAddress,
+      pickupCity: store?.city || null,
+      deliveryAddress,
+      deliveryCity: order.shippingCity || null,
+      country: "Haiti",
+      status: "waiting",
+      currency: fees.currency || order.currency || "HTG",
+      feeLocal: fees.feeLocal,
+      feeUsd: fees.feeUsd,
+      totalAmount: fees.totalAmount,
+      driverEarnings: fees.driverEarnings,
+      commissionAmount: fees.commissionAmount,
+      distanceKm: fees.distanceKm,
+      packageReady: false,
+    }).returning({ id: deliveriesTable.id });
+
+    if (!delivery) return null;
+
+    await tx.update(autopartsOrdersTable).set({
+      deliveryId: delivery.id,
+      updatedAt: new Date(),
+    }).where(eq(autopartsOrdersTable.id, order.id));
+
+    return delivery.id;
   });
-
-  const [delivery] = await db.insert(deliveriesTable).values({
-    transactionId: null,
-    autopartsOrderId: order.id,
-    listingId: null,
-    sellerId: order.sellerId,
-    buyerId: order.buyerId,
-    deliveryMethod: "motorcycle",
-    pickupAddress,
-    pickupCity: store?.city || null,
-    deliveryAddress,
-    deliveryCity: order.shippingCity || null,
-    country: "Haiti",
-    status: "waiting",
-    currency: fees.currency || order.currency || "HTG",
-    feeLocal: fees.feeLocal,
-    feeUsd: fees.feeUsd,
-    totalAmount: fees.totalAmount,
-    driverEarnings: fees.driverEarnings,
-    commissionAmount: fees.commissionAmount,
-    distanceKm: fees.distanceKm,
-    packageReady: false,
-  }).returning({ id: deliveriesTable.id });
-
-  if (!delivery) return null;
-
-  await db.update(autopartsOrdersTable).set({
-    deliveryId: delivery.id,
-    updatedAt: new Date(),
-  }).where(eq(autopartsOrdersTable.id, order.id));
-
-  return delivery.id;
 }
 
 export async function markAutopartsOrderPaidFromStripe(
@@ -227,7 +245,7 @@ export async function markAutopartsOrderPaidFromStripe(
   amountReceived: number,
   currency: string,
 ): Promise<void> {
-  await db.transaction(async (tx) => {
+  const settled = await db.transaction(async (tx) => {
     await tx.execute(sql`
       SELECT id FROM autoparts_orders
       WHERE stripe_payment_intent_id = ${piId}
@@ -281,7 +299,16 @@ export async function markAutopartsOrderPaidFromStripe(
     }).where(and(eq(autopartsListingsTable.id, order.listingId),
       sql`${autopartsListingsTable.quantity} >= ${order.quantity}`)).returning({ id: autopartsListingsTable.id });
     if (!stock) throw new Error("Paid Auto Parts order requires inventory reconciliation");
+    return order;
   });
+  if (settled) {
+    await Promise.all([
+      safeNotify({ userId: settled.sellerId, actorId: settled.buyerId, type: "autoparts_sale",
+        referenceId: settled.id, message: `Auto Parts · Kòmand #${settled.id} peye. Prepare pyès la.` }, logger),
+      safeNotify({ userId: settled.buyerId, actorId: settled.sellerId, type: "autoparts_paid",
+        referenceId: settled.id, message: `Auto Parts · Peman pou kòmand #${settled.id} konfime.` }, logger),
+    ]);
+  }
   // Livrezon Haiti: create deliveries row outside the lock so drivers can pick it up.
   const [fresh] = await db.select().from(autopartsOrdersTable)
     .where(eq(autopartsOrdersTable.stripePaymentIntentId, piId))
@@ -385,4 +412,38 @@ export async function reconcileAutopartsOrderPayment(
     stripeStatus: pi.status,
     reconciled: pi.status === "succeeded" || pi.status === "canceled",
   };
+}
+
+// Stripe may send the same succeeded refund through several webhook types.
+// Serialize on the order and retain one event per refund, including partial refunds.
+export async function recordAutopartsRefund(piId: string, refundId: string, amountMinor: number, currency: string) {
+  if (!refundId || !Number.isSafeInteger(amountMinor) || amountMinor < 1) return;
+  const o = autopartsOrdersTable;
+  const log = autopartsAdminAuditLogsTable;
+  const [target] = await db.select().from(o).where(eq(o.stripePaymentIntentId, piId)).limit(1);
+  if (!target || target.paymentStatus === "refunded") return;
+  if (target.paymentStatus !== "paid") await reconcileAutopartsOrderPayment(target.id);
+  const changed = await db.transaction(async (tx) => {
+    const [order] = await tx.select().from(o).where(and(eq(o.id, target.id),
+      eq(o.stripePaymentIntentId, piId))).for("update");
+    if (!order || order.paymentStatus === "refunded") return;
+    if (order.paymentStatus !== "paid" || order.currency.toLowerCase() !== currency.toLowerCase()) {
+      throw new Error("Auto Parts refund needs payment reconciliation");
+    }
+    const events = await tx.select({ meta: log.meta }).from(log).where(and(
+      eq(log.entityType, "order"), eq(log.entityId, order.id), eq(log.action, "autoparts_refund_succeeded")));
+    if (events.some((event) => event.meta.refundId === refundId)) return;
+    const previous = events.reduce((sum, event) => sum + Number(event.meta.amountMinor), 0);
+    if (previous + amountMinor > order.totalMinor) throw new Error("Auto Parts refund exceeds order total");
+    await tx.insert(log).values({ action: "autoparts_refund_succeeded", entityType: "order",
+      entityId: order.id, meta: { refundId, amountMinor, currency: order.currency } });
+    if (previous + amountMinor === order.totalMinor) {
+      await tx.update(o).set({ paymentStatus: "refunded", status: "refunded", updatedAt: new Date() })
+        .where(eq(o.id, order.id));
+    }
+    return order;
+  });
+  if (changed) await safeNotify({ actorId: changed.sellerId, userId: changed.buyerId,
+    type: "autoparts_refund", referenceId: changed.id,
+    message: `Auto Parts · Stripe konfime yon ranbousman pou kòmand #${changed.id}.` }, logger);
 }

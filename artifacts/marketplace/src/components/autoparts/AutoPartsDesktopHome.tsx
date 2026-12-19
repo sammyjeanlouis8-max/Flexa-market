@@ -46,6 +46,7 @@ type Props = {
   onFavorite: (id: number) => void;
   formatPrice: (listing: AutopartsListing) => string;
   loadingProducts?: boolean;
+  retryProducts?: () => void;
   /** Parent loads dependent model options when make changes. */
   onVehicleMakeChange?: (make: string) => void;
 };
@@ -69,6 +70,7 @@ export function AutoPartsDesktopHome({
   onFavorite,
   formatPrice,
   loadingProducts,
+  retryProducts,
   onVehicleMakeChange,
 }: Props) {
   const { t } = useTranslation();
@@ -270,15 +272,15 @@ export function AutoPartsDesktopHome({
             </section>
 
             <div className="ap-smart-tools" data-testid="autoparts-scan-actions">
-              <Link href="/smart-scan?mode=photo">
+              <Link href="/smart-scan?mode=photo&module=autoparts">
                 <Camera size={24} />
                 {t("autoparts.searchByPhoto", { defaultValue: "Photo Search" })}
               </Link>
-              <Link href="/smart-scan?mode=code">
+              <Link href="/smart-scan?mode=code&module=autoparts">
                 <ScanBarcode size={24} />
                 {t("autoparts.scanBarcodeQr", { defaultValue: "Barcode/QR" })}
               </Link>
-              <Link href="/smart-scan?mode=manual">
+              <Link href="/smart-scan?mode=manual&module=autoparts">
                 <ScanSearch size={24} />
                 {t("autoparts.oemSearch", { defaultValue: "OEM Search" })}
               </Link>
@@ -311,6 +313,11 @@ export function AutoPartsDesktopHome({
             </div>
             {loadingProducts ? (
               <div className="ap-empty">{t("common.loading", { defaultValue: "Loading…" })}</div>
+            ) : retryProducts ? (
+              <div className="ap-empty" role="alert">
+                {t("autoparts.loadError", { defaultValue: "Could not load parts." })}{" "}
+                <button type="button" onClick={retryProducts}>{t("common.retry", { defaultValue: "Retry" })}</button>
+              </div>
             ) : products.length === 0 ? (
               <div className="ap-empty" data-testid="autoparts-products-empty">
                 {t("autoparts.emptyProductsBody", { defaultValue: "No parts available." })}

@@ -1091,12 +1091,20 @@ export async function replyToAutopartsReview(id: number, reply: string, opts: Au
   return data.review;
 }
 
+export type AutopartsCurrencyRevenue = {
+  currency: string;
+  total: number;
+  breakdown?: { collected?: number; outstanding?: number; refunded?: number };
+  series: Array<{ day: string; total: number; count: number }>;
+};
+
 export async function fetchAutopartsCenterRevenue(storeId: number, opts: AuthOpts = {}) {
   const res = await fetch(`${getApiBase()}/autoparts/center/${storeId}/revenue`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
   return parseJson<{
+    byCurrency?: AutopartsCurrencyRevenue[];
     currency: string;
     total: number;
     breakdown?: { collected?: number; outstanding?: number; refunded?: number };

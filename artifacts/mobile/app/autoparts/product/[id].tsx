@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -88,6 +88,7 @@ export default function AutopartsProductScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [chatting, setChatting] = useState(false);
+  const attempt = useRef<{ details: string; key: string; replaces?: string } | null>(null);
   const [buying, setBuying] = useState(false);
   const [fulfillmentMode, setFulfillmentMode] = useState<"pickup" | "delivery">("pickup");
   const [shipAddress, setShipAddress] = useState("");
@@ -196,13 +197,13 @@ export default function AutopartsProductScreen() {
     }
     setBuying(true);
     setError(null);
-    const checkoutKey = `ap-buy-${item.id}-q${quantity}-${Date.now()}`;
+
     try {
       const body: Record<string, unknown> = {
         listingId: item.id,
         quantity,
         fulfillmentMode,
-        checkoutKey,
+
       };
       if (fulfillmentMode === "delivery") {
         body.shippingAddress = shipAddress.trim();
@@ -210,6 +211,13 @@ export default function AutopartsProductScreen() {
         body.shippingName = user?.name || undefined;
         body.shippingPhone = shipPhone.trim() || (user as any)?.phone || undefined;
       }
+      const details = JSON.stringify([user?.id, body]);
+      const previous = attempt.current;
+      const checkoutKey = previous?.details === details ? previous.key : `ap-buy-${item.id}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const replaces = previous?.details === details ? previous.replaces : previous?.key;
+      attempt.current = { details, key: checkoutKey, replaces };
+      body.checkoutKey = checkoutKey;
+      body.replacesCheckoutKey = replaces;
       const order = await createAutopartsOrder(body, { token });
       const paid = await payAutopartsOrder(
         order.id,
@@ -217,6 +225,7 @@ export default function AutopartsProductScreen() {
         { token },
       );
       if (paid.payment?.alreadyPaid || isAutopartsPaymentConfirmed({ order: paid.order })) {
+        attempt.current = null;
         router.replace(`/autoparts/order/${order.id}` as any);
         return;
       }
@@ -248,6 +257,7 @@ export default function AutopartsProductScreen() {
       }
       const verification = await verifyAutopartsOrderPayment(order.id, { token });
       if (isAutopartsPaymentConfirmed(verification)) {
+        attempt.current = null;
         router.replace(`/autoparts/order/${order.id}` as any);
         return;
       }

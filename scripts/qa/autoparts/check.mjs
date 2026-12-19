@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {setup,client,handlers,api,createAutopartsPaymentIntent as pay,markAutopartsOrderPaidFromStripe as paid,markAutopartsOrderPaymentFailed as failed} from "./fixture.ts";
+import {recordAutopartsRefund as refund,setup,client,handlers,api,createAutopartsPaymentIntent as pay,markAutopartsOrderPaidFromStripe as paid,markAutopartsOrderPaymentFailed as failed} from "./fixture.ts";
 await setup();
 const exec=s=>client.exec(s), one=async s=>(await client.query(s)).rows[0];
 await exec(`insert into autoparts_stores(id,owner_id,country,status) values (1,8,'HT','approved');
@@ -64,6 +64,9 @@ assert.equal((await one("select payment_status from autoparts_orders where strip
 assert.equal((await pay(a)).error,"INSUFFICIENT_STOCK");
 assert.equal(intents.length,2);
 console.log("PASS currency/amount mismatch, settlement, duplicate webhook, late failure, stock");
+assert.equal((await buy()).data.order.id,order.id);
+assert.equal((await buy({checkoutKey:"empty"})).code,400);
+console.log("PASS paid last-unit retry and stock rejection for a new purchase");
 await exec("update autoparts_listings set quantity=1");
 const old=(await buy({checkoutKey:"first"})).data.order;
 const oldPay={orderId:old.id,listingId:1,buyerId:3};
@@ -80,4 +83,56 @@ assert.equal(intents[2].status,"canceled");
 assert.equal((await pay(oldPay)).error,"ORDER_NOT_PAYABLE");
 assert.equal((await pay({...oldPay,orderId:next.data.order.id})).paymentIntentId,"pi_3");
 console.log("PASS replacing a reserved order, processing refusal, replay");
+
+
+const action=(name,userId,body={})=>call("orders/:id/"+name,body,order.id,userId);
+assert.equal((await action("confirm-delivered",8)).code,403);
+assert.equal((await action("confirm-delivered",3)).code,409);
+assert.equal((await action("review",3,{overallRating:5})).code,400);
+await exec("update autoparts_orders set fulfillment_mode='carrier' where stripe_payment_intent_id='pi_1'");
+assert.equal((await action("ship",8)).code,400);
+assert.equal((await action("ship",8,{carrier:"test",trackingNumber:"ABC"})).code,200);
+assert.equal((await action("confirm-delivered",3)).code,200);
+assert.equal((await action("ship",8,{carrier:"test",trackingNumber:"ABC"})).code,409);
+assert.equal((await action("review",3,{overallRating:7})).code,400);
+assert.equal((await action("review",3,{overallRating:5})).code,201);
+assert.equal((await action("review",3,{overallRating:5})).code,409);
+console.log("PASS delivery authority, tracking, terminal state and review eligibility");
+
+await exec(`update autoparts_orders set created_at='2025-01-31',paid_at='2025-02-01' where stripe_payment_intent_id='pi_1';
+insert into autoparts_orders(store_id,currency,total_minor,status,payment_status,paid_at)
+values(1,'HTG',55000,'delivered','paid','2025-02-02');`);
+async function report(from="2025-02-01"){
+  const res={status(n){this.code=n;return this},json(data){this.data=data},code:200};
+  await handlers["/autoparts/center/:storeId/revenue"]({params:{storeId:1},userId:8,query:{from,to:"2025-03-01"}},res);
+  return res;
+}
+assert.equal((await report("invalid")).code,400);
+const revenue=(await report()).data;
+assert.equal(revenue.byCurrency.length,2);
+assert.equal(revenue.byCurrency.find(x=>x.currency==="HTG").totalMinor,55000);
+assert.equal(revenue.totalMinor,1000);
+assert.equal(revenue.breakdown.collectedMinor,1000);
+assert.equal(revenue.series[0].day,"2025-02-01");
+await refund("pi_1","re_1",300,"usd");
+await refund("pi_1","re_1",300,"usd");
+const partial=(await report()).data;
+assert.equal(partial.breakdown.refundedMinor,300);
+assert.equal(partial.totalMinor,700);
+assert.equal(partial.series[0].totalMinor,700);
+await refund("pi_1","re_2",700,"usd");
+const full=(await report()).data;
+assert.equal(full.totalMinor,0);
+assert.equal(full.breakdown.refundedMinor,1000);
+assert.equal((await pay(b)).error,"ORDER_NOT_PAYABLE");
+console.log("PASS UTC payment period, per-currency totals, partial and full refunds, duplicate events");
+
+for(let i=0;i<12;i++){
+  const id="hold_"+i;
+  intents.push({id,status:i<9?"processing":"requires_payment_method"});
+  await client.query("insert into autoparts_orders(listing_id,quantity,payment_status,stripe_payment_intent_id,updated_at) values(1,1,'unpaid',$1,now()-interval '2 hours')",[id]);
+}
+await pay(a);
+assert.equal((await one("select count(*)::int as n from autoparts_orders where stripe_payment_intent_id like 'hold_%' and payment_status='canceled'")).n,3);
+console.log("PASS stale reservation pagination past protected processing intents");
 await client.close();

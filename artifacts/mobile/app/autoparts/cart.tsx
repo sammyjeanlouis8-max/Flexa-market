@@ -310,8 +310,8 @@ export default function AutopartsCartScreen() {
             </View>
           ))}
           <Text style={styles.summaryHint}>
-            {t("autoparts_deliveryFeeAtCheckout") ||
-              "Delivery fees (if any) are confirmed at payment."}
+            {t("autoparts_partsSubtotalOnly") ||
+              "Parts subtotal only. Delivery charges are separate."}
           </Text>
         </View>
       ) : null}

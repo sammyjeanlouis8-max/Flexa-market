@@ -26,7 +26,6 @@ import {
   distanceKmBetween,
   fetchAutopartsCategories,
   fetchAutopartsFitmentVehicles,
-  fetchAutopartsGarage,
   fetchAutopartsStores,
   type AutopartsCategory,
   type AutopartsStore,
@@ -117,7 +116,7 @@ export default function AutopartsHubScreen() {
       : String(browse.country || user?.country || marketCountry || locLabel || "").trim();
     setNeedsCountry(!country && !browse.allCountries);
     try {
-      const [storeRows, cats, fitment, garage] = await Promise.all([
+      const [storeRows, cats, fitment] = await Promise.all([
         country || browse.allCountries
           ? fetchAutopartsStores(
               {
@@ -131,15 +130,8 @@ export default function AutopartsHubScreen() {
               { token },
             )
           : Promise.resolve([] as AutopartsStore[]),
-        fetchAutopartsCategories({ token }).catch(() => [] as AutopartsCategory[]),
-        fetchAutopartsFitmentVehicles({ token }).catch(() => ({
-          makes: [] as string[],
-          modelsByMake: {} as Record<string, string[]>,
-          yearsByMakeModel: {} as Record<string, number[]>,
-        })),
-        token
-          ? fetchAutopartsGarage({ token }).catch(() => [])
-          : Promise.resolve([]),
+        fetchAutopartsCategories({ token }),
+        fetchAutopartsFitmentVehicles({ token }),
       ]);
 
       let withDist = storeRows.map((s) => ({ ...s }));
@@ -165,19 +157,6 @@ export default function AutopartsHubScreen() {
       setModelsByMake(fitment.modelsByMake);
       setYearsByMakeModel(fitment.yearsByMakeModel);
       setFitmentEmpty(fitment.makes.length === 0);
-
-      setMake((prev) => {
-        if (prev) return prev;
-        return garage[0]?.make || "";
-      });
-      setModel((prev) => {
-        if (prev) return prev;
-        return garage[0]?.model || "";
-      });
-      setYear((prev) => {
-        if (prev) return prev;
-        return garage[0]?.year ? String(garage[0].year) : "";
-      });
     } catch (e: any) {
       setError(e?.message || t("autoparts_loadError") || "Could not load stores");
       setStores([]);
@@ -369,7 +348,7 @@ export default function AutopartsHubScreen() {
           <Pressable
             testID="auto-index-f561a3df"
             style={[styles.scanCard, { backgroundColor: T.photoCard }]}
-            onPress={() => router.push("/smart-scan?mode=photo" as any)}
+            onPress={() => router.push("/smart-scan?mode=photo&module=autoparts" as any)}
           >
             <View style={[styles.scanIconWrap, { backgroundColor: "rgba(40,122,85,0.12)" }]}>
               <Feather name="camera" size={18} color={T.greenSoft} />
@@ -382,7 +361,7 @@ export default function AutopartsHubScreen() {
           <Pressable
             testID="auto-index-91d850d5"
             style={[styles.scanCard, { backgroundColor: T.barcodeCard }]}
-            onPress={() => router.push("/smart-scan?mode=code" as any)}
+            onPress={() => router.push("/smart-scan?mode=code&module=autoparts" as any)}
           >
             <View style={[styles.scanIconWrap, { backgroundColor: "rgba(15,23,42,0.08)" }]}>
               <Feather name="maximize" size={18} color={T.ink} />

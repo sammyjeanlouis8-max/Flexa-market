@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -30,6 +31,7 @@ import { autopartsTheme as T } from "@/lib/autopartsTheme";
 type PickerKind = "make" | "model" | "year" | null;
 
 export default function AutopartsGarageScreen() {
+  const router = useRouter();
   const { t } = useLanguage();
   const { token } = useAuth();
   const [rows, setRows] = useState<AutopartsGarageVehicle[]>([]);
@@ -266,6 +268,12 @@ export default function AutopartsGarageScreen() {
                   {[v.trim, v.engine].filter(Boolean).join(" · ")}
                 </Text>
               ) : null}
+              <Pressable onPress={() => router.push({ pathname: "/autoparts/categories", params: {
+                vehicleMake: v.make, vehicleModel: v.model, vehicleYear: String(v.year),
+                vehicleEngine: v.engine || "", vehicleTrim: v.trim || "",
+              } } as any)}>
+                <Text style={styles.title}>{t("autoparts_search") || "Search parts"}</Text>
+              </Pressable>
             </View>
             <Pressable
               testID={`autoparts-garage-remove-${v.id}`}

@@ -24,9 +24,11 @@ export default function AutopartsCategoriesPage() {
   const params = useMemo(() => new URLSearchParams(search), [search]);
   const q = params.get("q") || "";
   const c = params.get("c") || "";
-  const make = params.get("make") || "";
-  const model = params.get("model") || "";
-  const year = params.get("year") || "";
+  const make = params.get("make") || params.get("vehicleMake") || "";
+  const model = params.get("model") || params.get("vehicleModel") || "";
+  const year = params.get("year") || params.get("vehicleYear") || "";
+  const engine = params.get("engine") || params.get("vehicleEngine") || "";
+  const trim = params.get("trim") || params.get("vehicleTrim") || "";
 
   const [categories, setCategories] = useState<AutopartsCategory[]>([]);
   const [listings, setListings] = useState<AutopartsListing[]>([]);
@@ -36,20 +38,22 @@ export default function AutopartsCategoriesPage() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    const hasFilter = Boolean(q || c || make || model || year);
+    const hasFilter = Boolean(q || c || make || model || year || engine || trim);
     Promise.all([
-      fetchAutopartsCategories().catch(() => [] as AutopartsCategory[]),
+      fetchAutopartsCategories(),
       hasFilter
         ? fetchAutopartsSearch({
             q: q || undefined,
             category: c || undefined,
             vehicleMake: make || undefined,
             vehicleModel: model || undefined,
-            vehicleYear: year ? Number(year) : undefined,
+            vehicleEngine: engine || undefined,
+          vehicleTrim: trim || undefined,
+          vehicleYear: year ? Number(year) : undefined,
             country: browseCountry,
             limit: 48,
-          }).catch(() => ({ listings: [] as AutopartsListing[] }))
-        : fetchAutopartsSearch({ country: browseCountry, limit: 24 }).catch(() => ({ listings: [] as AutopartsListing[] })),
+          })
+        : fetchAutopartsSearch({ country: browseCountry, limit: 24 }),
     ])
       .then(([cats, searchRes]) => {
         if (cancelled) return;
@@ -69,7 +73,7 @@ export default function AutopartsCategoriesPage() {
     return () => {
       cancelled = true;
     };
-  }, [q, c, make, model, year, browseCountry]);
+  }, [q, c, make, model, year, engine, trim, browseCountry]);
 
   const lang = (i18n.language || "en").slice(0, 2).toLowerCase();
   const tiles =
@@ -93,7 +97,7 @@ export default function AutopartsCategoriesPage() {
           photo: cat.photo,
         }));
 
-  const filtered = Boolean(q || c || make || model || year);
+  const filtered = Boolean(q || c || make || model || year || engine || trim);
 
   return (
     <AutopartsPageGate>

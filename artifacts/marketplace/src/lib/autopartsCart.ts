@@ -8,6 +8,7 @@ export type AutopartsCartItem = {
   quantity: number;
   imageUrl?: string | null;
   storeId?: number;
+  checkout?: { buyerId: number; key: string; quantity: number; replaces?: string };
 };
 
 export function readAutopartsCart(): AutopartsCartItem[] {
@@ -48,4 +49,35 @@ export function removeAutopartsCartItem(listingId: number) {
 
 export function clearAutopartsCart() {
   localStorage.removeItem(KEY);
+}
+
+// Persist only the opaque checkout reference. A redirect or a refresh must reuse the same order.
+export function beginCartCheckout(row: AutopartsCartItem, buyerId: number) {
+  const items = readAutopartsCart();
+  const current = items.find((item) => item.listingId === row.listingId);
+  if (!current || current.quantity !== row.quantity) throw new Error("Cart changed. Please retry.");
+  const prior = current.checkout;
+  if (prior?.buyerId === buyerId && prior.quantity === row.quantity) return prior;
+  const checkout = {
+    buyerId, key: crypto.randomUUID(), quantity: row.quantity,
+    replaces: prior?.buyerId === buyerId ? prior.key : undefined,
+  };
+  current.checkout = checkout;
+  write(items);
+  return checkout;
+}
+
+export function settleCartCheckout(order: {
+  listingId: number; buyerId: number; quantity: number; buyerNote?: string | null; paymentStatus: string;
+}) {
+  if (order.paymentStatus !== "paid") return;
+  const items = readAutopartsCart();
+  const row = items.find((item) => item.listingId === order.listingId);
+  const checkout = row?.checkout;
+  if (!row || !checkout || checkout.buyerId !== order.buyerId || checkout.quantity !== order.quantity ||
+      !order.buyerNote?.startsWith(`[ck:${checkout.key}]`)) return;
+  // Preserve items added while the payment page was open.
+  row.quantity = Math.max(0, row.quantity - order.quantity);
+  delete row.checkout;
+  write(items.filter((item) => item.quantity > 0));
 }

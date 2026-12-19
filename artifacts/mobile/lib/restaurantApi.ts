@@ -140,11 +140,11 @@ export type Order = {
   items?: Array<{ id: number; name: string; quantity: number; unitPrice: number; lineTotal: number }>;
 };
 
-export function deliveryMethodCustomerLabel(method?: string | null, fulfillment?: string | null): string {
+export function deliveryMethodCustomerLabel(method?: string | null, fulfillment?: string | null, t?: (key: string) => string): string {
   const m = String(method || (fulfillment === "delivery" ? "merchant" : "pickup")).toLowerCase();
-  if (m === "merchant" || m === "restaurant") return "Delivered by Restaurant";
-  if (m === "flexa") return "Delivered by Flexa";
-  return "Customer Pickup";
+  if (m === "merchant" || m === "restaurant") return t?.("restaurant_merchantDeliveryLabel") || "Delivered by Restaurant";
+  if (m === "flexa") return t?.("restaurant_flexaDeliveryLabel") || "Delivered by Flexa";
+  return t?.("restaurant_pickup") || "Customer Pickup";
 }
 
 export type DishModel = {
@@ -974,7 +974,11 @@ export async function fetchAdminCountries(opts: AuthOpts) {
   );
 }
 
-export function statusLabel(status: string): string {
+export function statusLabel(status: string, t?: (key: string) => string): string {
+  const code = String(status || "").toLowerCase();
+  const key = "restaurant_state_" + (code === "cancelled" ? "canceled" : code);
+  const label = t?.(key);
+  if (label && label !== key) return label;
   return String(status || "").replace(/_/g, " ");
 }
 

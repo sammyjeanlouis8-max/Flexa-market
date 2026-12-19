@@ -37,6 +37,11 @@ export function MarketplaceDynamicForm({
 }: Props) {
   const { t: lookup } = useLanguage();
   const t = (key: string) => {
+    if (module === "restaurant") {
+      const scoped = "restaurant_" + key;
+      const label = lookup(scoped);
+      if (label && label !== scoped) return label;
+    }
     const text = lookup(key);
     return text === key ? "" : text;
   };
@@ -82,6 +87,7 @@ export function MarketplaceDynamicForm({
       {fields.map((field) => (
         <FieldControl
           key={field.key}
+          t={t}
           field={field}
           value={values[field.key]}
           onChange={(v) => setField(field.key, v)}
@@ -92,15 +98,16 @@ export function MarketplaceDynamicForm({
 }
 
 function FieldControl({
+  t,
   field,
   value,
   onChange,
 }: {
+  t: (key: string) => string;
   field: MarketplaceFormField;
   value: unknown;
   onChange: (v: unknown) => void;
 }) {
-  const { t } = useLanguage();
   const label = formLabel(t, field.labelKey, field.key);
   const required = !!field.required;
 

@@ -59,11 +59,11 @@ export default function OwnerReservationsScreen() {
         body: JSON.stringify({ status }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Update failed");
+      if (!res.ok) throw new Error(data.error || t("restaurant_updateErrorLabel"));
       await load();
     } catch (e: any) {
       await load();
-      setError(e?.message || "Update failed");
+      setError(e?.message || t("restaurant_updateErrorLabel"));
     } finally { setBusy(false); }
   }
 
@@ -91,7 +91,7 @@ export default function OwnerReservationsScreen() {
             <View key={String(r.id)} style={styles.card}>
               <View style={styles.rowBetween}>
                 <Text style={styles.title}>#{r.id}</Text>
-                <Text style={styles.badge}>{statusLabel(String(r.status || ""))}</Text>
+                <Text style={styles.badge}>{statusLabel(String(r.status || ""), t)}</Text>
               </View>
               <Text style={styles.muted}>
                 {r.quantity} × {r.dishName}

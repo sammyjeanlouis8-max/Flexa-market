@@ -12,8 +12,11 @@ test("boost-video uses real store products and never simulates a purchase", () =
   const src = read("app/boost-video.tsx");
   const products = read("lib/videoBoostStoreProducts.ts");
   assert.match(src, /Video Boost/);
-  assert.match(src, /Promote your video and reach more customers/);
-  assert.match(src, /One-time purchase/);
+  const english = read("locales/boostEn.ts");
+  assert.match(src, /t\("videoDraft_promote"\)/);
+  assert.match(src, /t\("videoDraft_once"\)/);
+  assert.match(english, /videoDraft_promote: "Promote your video and reach more customers/);
+  assert.match(english, /videoDraft_once: "One-time purchase/);
   assert.match(src, /loadVideoBoostProducts/);
   assert.match(src, /purchaseVideoBoostProduct/);
   assert.match(src, /activateNativeVideoBoost/);
@@ -26,7 +29,9 @@ test("boost-video uses real store products and never simulates a purchase", () =
   assert.equal(/openBrowserAsync/.test(src), false);
   assert.equal(/Manage on web/.test(src), false);
   assert.equal(/flexamarket\.com\/my-boosts/.test(src), false);
-  const purchaseBlock = src.slice(src.indexOf('step === "purchase"'), src.indexOf("promoDraftTitle"));
+  const start = src.indexOf('step === "purchase" ?');
+  const purchaseBlock = src.slice(start, src.indexOf("promoDraftTitle", start));
+  assert.match(purchaseBlock, /boost-purchase/);
   assert.equal(/Save draft|promoSaveDraft|Audience targeting|Ad title/.test(purchaseBlock), false);
 });
 

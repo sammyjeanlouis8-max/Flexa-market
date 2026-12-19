@@ -261,7 +261,7 @@ export default function RestaurantOwnerScreen() {
       const updated = await setDishAvailability(active.id, dish.id, next, { token });
       setDishes((prev) => prev.map((d) => (d.id === dish.id ? { ...d, ...updated, defaultAvailable: next } : d)));
     } catch (e: any) {
-      Alert.alert(t("common_error") || "Error", e?.message || "Update failed");
+      Alert.alert(t("common_error") || "Error", e?.message || t("restaurant_updateErrorLabel"));
     } finally {
       setBusyDishId(null);
     }
@@ -474,12 +474,12 @@ export default function RestaurantOwnerScreen() {
                     {active.name}
                   </Text>
                   <Text style={styles.muted}>
-                    {active.city}, {active.country} · {active.businessType || "restaurant"}
+                    {active.city}, {active.country} · {statusLabel(active.businessType || "restaurant", t)}
                   </Text>
                   <View style={styles.badgeRow}>
                     <StatusBadge
                       active={isPublished}
-                      label={isPublished ? "Published" : isSubmitted ? "Under review" : active.status}
+                      label={statusLabel(isSubmitted ? "submitted" : active.status, t)}
                     />
                     <StatusBadge
                       active={
@@ -511,8 +511,8 @@ export default function RestaurantOwnerScreen() {
 
               <View style={styles.openRow}>
                 <View>
-                  <Text style={styles.openLabel}>{openNow ? "Open for orders" : "Temporarily closed"}</Text>
-                  <Text style={styles.muted}>Customers see live open/closed status</Text>
+                  <Text style={styles.openLabel}>{t(openNow ? "restaurant_ownerOpenLabel" : "restaurant_ownerClosedLabel")}</Text>
+                  <Text style={styles.muted}>{t("restaurant_ownerOpenHint")}</Text>
                 </View>
                 <Switch
                   value={openNow}
@@ -555,7 +555,7 @@ export default function RestaurantOwnerScreen() {
                   }}
                 >
                   <Ionicons name={item.icon} size={20} color={C.primary} />
-                  <Text style={styles.shortcutText} numberOfLines={1}>{item.label}</Text>
+                  <Text style={styles.shortcutText} numberOfLines={2} adjustsFontSizeToFit>{item.label}</Text>
                 </Pressable>
               ))}
             </View>
@@ -754,7 +754,7 @@ export default function RestaurantOwnerScreen() {
                           }
                         }}
                       >
-                        <Text style={styles.linkText}>Fix</Text>
+                        <Text style={styles.linkText}>{t("restaurant_fixLabel")}</Text>
                       </Pressable>
                     ) : null}
                     {!c.ok && c.key === "image" ? (
@@ -766,7 +766,7 @@ export default function RestaurantOwnerScreen() {
                           } as any)
                         }
                       >
-                        <Text style={styles.linkText}>Fix</Text>
+                        <Text style={styles.linkText}>{t("restaurant_fixLabel")}</Text>
                       </Pressable>
                     ) : null}
                   </View>
@@ -870,15 +870,15 @@ export default function RestaurantOwnerScreen() {
                 <View key={o.id} style={styles.card}>
                   <View style={styles.rowBetween}>
                     <Text style={styles.title}>#{o.id}</Text>
-                    <Text style={styles.badge}>{statusLabel(o.status)}</Text>
+                    <Text style={styles.badge}>{statusLabel(o.status, t)}</Text>
                   </View>
                   <Text style={styles.muted}>
-                    {formatMoney(o.total, o.currency)} · {o.fulfillment}
+                    {formatMoney(o.total, o.currency)} · {t(o.fulfillment === "delivery" ? "restaurant_delivery" : "restaurant_pickup")}
                   </Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
                     {["confirmed", "preparing", "ready_for_pickup", "out_for_delivery", "completed"].map((s) => (
                       <Pressable key={s} style={styles.mini} onPress={() => void setStatus(o.id, s)}>
-                        <Text style={styles.miniText}>{statusLabel(s)}</Text>
+                        <Text style={styles.miniText}>{t("restaurant_action_" + s)}</Text>
                       </Pressable>
                     ))}
                   </ScrollView>
@@ -1111,9 +1111,10 @@ const styles = StyleSheet.create({
   },
   ownerIntroTitle: { color: C.white, fontSize: 18, fontWeight: "800" },
   ownerIntroSub: { color: "#E1F3E7", fontSize: 12, marginTop: 2 },
-  shortcuts: { flexDirection: "row", gap: 6, marginBottom: 12 },
+  shortcuts: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 12 },
   shortcut: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: "30%",
     minHeight: 64,
     borderRadius: 12,
     backgroundColor: C.white,

@@ -84,6 +84,7 @@ function KpiTile({
   onPress?: () => void;
   unavailable?: boolean;
 }) {
+  const { isDark } = useTheme();
   const tones = {
     green: { bg: "#ECFDF5", border: "#A7F3D0", fg: "#064E3B", iconBg: "#059669" },
     blue: { bg: "#F0F9FF", border: "#BAE6FD", fg: "#0C4A6E", iconBg: "#0284C7" },
@@ -91,11 +92,14 @@ function KpiTile({
     purple: { bg: "#F5F3FF", border: "#DDD6FE", fg: "#4C1D95", iconBg: "#7C3AED" },
   }[tone];
   const display = unavailable ? "N/A" : value;
+  const tileBg = isDark ? "#111827" : tones.bg;
+  const tileBorder = isDark ? "#1F2937" : tones.border;
+  const tileFg = isDark ? "#F8FAFC" : tones.fg;
   const Inner = (
     <>
       <View style={{ flex: 1 }}>
-        <Text style={[styles.kpiLabel, { color: tones.fg }]}>{label}</Text>
-        <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.kpiValue, { color: unavailable ? "#94A3B8" : tones.fg, fontSize: unavailable ? 18 : undefined }]}>{display}</Text>
+        <Text style={[styles.kpiLabel, { color: isDark ? "#CBD5E1" : tones.fg }]}>{label}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.kpiValue, { color: unavailable ? "#94A3B8" : tileFg, fontSize: unavailable ? 18 : undefined }]}>{display}</Text>
         {delta != null && !unavailable ? (
           <Text style={styles.kpiDelta}>
             ↗ {delta >= 0 ? "+" : ""}
@@ -111,7 +115,7 @@ function KpiTile({
   if (onPress) {
     return (
       <Pressable
-        style={[styles.kpi, { backgroundColor: tones.bg, borderColor: tones.border }]}
+        style={[styles.kpi, { backgroundColor: tileBg, borderColor: tileBorder }]}
         onPress={onPress}
       >
         {Inner}
@@ -119,7 +123,7 @@ function KpiTile({
     );
   }
   return (
-    <View style={[styles.kpi, { backgroundColor: tones.bg, borderColor: tones.border }]}>
+    <View style={[styles.kpi, { backgroundColor: tileBg, borderColor: tileBorder }]}>
       {Inner}
     </View>
   );
@@ -367,15 +371,15 @@ export function CommandCenterDashboard() {
         {roleLabel} — {isSuperAdmin ? "full access" : scopeCaption}
       </Text>
 
-      <View style={styles.contextBar}>
+      <View style={[styles.contextBar, { backgroundColor: surface.card, borderColor: surface.border }]}>
         <View style={styles.rolePill}>
           <Feather name="shield" size={12} color="#fff" />
           <Text style={styles.rolePillText}>{roleLabel}</Text>
         </View>
         {canSelectAll ? (
-          <Pressable style={styles.countryPill} onPress={() => setCountryOpen((v) => !v)}>
+          <Pressable style={[styles.countryPill, { backgroundColor: surface.chip, borderColor: surface.border }]} onPress={() => setCountryOpen((v) => !v)}>
             <Feather name="globe" size={14} color="#0F172A" />
-            <Text style={styles.countryPillText}>
+            <Text style={[styles.countryPillText, { color: surface.text }]}>
               {selectedCountry
                 ? `${COUNTRY_FLAGS[selectedCountry] ?? ""} ${selectedCountry}`
                 : "🌍 All Countries"}
@@ -433,10 +437,10 @@ export function CommandCenterDashboard() {
         ).map(([id, label]) => (
           <Pressable
             key={id}
-            style={[styles.periodChip, period === id && styles.periodChipOn]}
+            style={[styles.periodChip, { backgroundColor: period === id ? colors.flexaGreen : surface.card, borderColor: surface.border }, period === id && styles.periodChipOn]}
             onPress={() => setPeriod(id)}
           >
-            <Text style={[styles.periodText, period === id && styles.periodTextOn]}>{label}</Text>
+            <Text style={[styles.periodText, { color: period === id ? "#fff" : surface.text }, period === id && styles.periodTextOn]}>{label}</Text>
           </Pressable>
         ))}
       </View>
@@ -769,14 +773,14 @@ export function CommandCenterDashboard() {
           {modules.map((m) => (
             <Pressable
               key={m.slug}
-              style={styles.moduleRow}
+              style={[styles.moduleRow, { backgroundColor: surface.card, borderColor: surface.border }]}
               onPress={() => router.push(m.href as any)}
             >
               <View style={[styles.moduleIcon, { backgroundColor: m.color }]}>
                 <Feather name={m.icon} size={18} color="#fff" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.moduleTitle}>{m.title}</Text>
+                <Text style={[styles.moduleTitle, { color: surface.text }]}>{m.title}</Text>
                 <Text style={styles.muted}>{m.desc}</Text>
               </View>
               <Feather name="chevron-right" size={18} color="#94A3B8" />

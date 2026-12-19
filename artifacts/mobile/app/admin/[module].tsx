@@ -115,7 +115,7 @@ export default function AdminModuleRoute() {
   }
   return (
     <FlexaControlShell activeTab="more">
-      <AdminActionList kind={kind} title={title} emptyHint={def?.desc} />
+      <AdminActionList kind={kind} title={title} emptyHint={kind === "moderation" ? "No pending listings in this review queue." : def?.desc} />
     </FlexaControlShell>
   );
 }

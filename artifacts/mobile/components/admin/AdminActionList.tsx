@@ -1031,7 +1031,7 @@ export function AdminActionList({
 
           {kind === "operations"
             ? visibleItems.map((it) => (
-                <View key={it.id} style={styles.card}>
+                <View key={it.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                   <Text style={styles.statLabel}>{it.label}</Text>
                   <Text style={styles.statValue}>{String(it.value)}</Text>
                 </View>
@@ -1058,15 +1058,15 @@ export function AdminActionList({
 
                     <Text style={styles.sectionHeading}>Pending depots</Text>
                     {depots.length === 0 ? (
-                      <View style={styles.card} testID="admin-wholesale-depots-empty">
+                      <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID="admin-wholesale-depots-empty">
                         <Text style={styles.meta}>
                           Pending seller warehouses will appear here for verification.
                         </Text>
                       </View>
                     ) : (
                       depots.map((w) => (
-                        <View key={`depot-${w.id}`} style={styles.card} testID={`admin-wholesale-depot-${w.id}`}>
-                          <Text style={styles.rowTitle}>{w.name}</Text>
+                        <View key={`depot-${w.id}`} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID={`admin-wholesale-depot-${w.id}`}>
+                          <Text style={[styles.rowTitle, { color: surface.text }]}>{w.name}</Text>
                           <Text style={styles.meta}>
                             {w.sellerName || "—"} · {[w.city, w.country].filter(Boolean).join(", ") || "—"} ·{" "}
                             {w.status}
@@ -1107,7 +1107,7 @@ export function AdminActionList({
 
                     <Text style={styles.sectionHeading}>Sellers</Text>
                     {sellers.length === 0 ? (
-                      <View style={styles.card} testID="admin-wholesale-sellers-empty">
+                      <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID="admin-wholesale-sellers-empty">
                         <Text style={styles.meta}>
                           No seller queue — verified wholesale sellers from live warehouse review will
                           appear here.
@@ -1117,10 +1117,10 @@ export function AdminActionList({
                       sellers.map((s) => (
                         <View
                           key={`seller-${s.id ?? s.sellerId}`}
-                          style={styles.card}
+                          style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}
                           testID={`admin-wholesale-seller-${s.id ?? s.sellerId}`}
                         >
-                          <Text style={styles.rowTitle}>
+                          <Text style={[styles.rowTitle, { color: surface.text }]}>
                             {s.name || s.sellerName || `Seller #${s.sellerId ?? s.id}`}
                           </Text>
                           <Text style={styles.meta}>
@@ -1145,7 +1145,7 @@ export function AdminActionList({
             ? visibleItems.map((it, i) => {
                 if (it.label != null && it.value != null && !it.name && !it.businessName && !it.email) {
                   return (
-                    <View key={it.id ?? i} style={styles.card}>
+                    <View key={it.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                       <Text style={styles.statLabel}>{it.label}</Text>
                       <Text style={styles.statValue}>{String(it.value)}</Text>
                     </View>
@@ -1175,17 +1175,17 @@ export function AdminActionList({
                   return (
                     <Pressable
                       key={it.id ?? i}
-                      style={styles.card}
+                      style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}
                       onPress={() => router.push("/admin/restaurants" as any)}
                     >
-                      <Text style={styles.rowTitle}>Open Restaurant Management</Text>
+                      <Text style={[styles.rowTitle, { color: surface.text }]}>Open Restaurant Management</Text>
                       <Text style={styles.meta}>Native Super Admin · identity · moderation</Text>
                     </Pressable>
                   );
                 }
                 return (
-                  <View key={it.id ?? i} style={styles.card}>
-                    <Text style={styles.rowTitle}>{title}</Text>
+                  <View key={it.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                    <Text style={[styles.rowTitle, { color: surface.text }]}>{title}</Text>
                     <Text style={styles.meta}>
                       {status} · {it.country || it.city || "—"} · #{it.id ?? "—"}
                     </Text>
@@ -1241,8 +1241,8 @@ export function AdminActionList({
 
           {kind === "users"
             ? visibleItems.map((u) => (
-                <View key={u.id} style={styles.card}>
-                  <Text style={styles.rowTitle}>{u.name || u.email}</Text>
+                <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{u.name || u.email}</Text>
                   <Text style={styles.meta}>
                     {u.email} · {u.country || "—"} · {u.role || "user"}
                     {u.isBanned ? " · banned" : ""}
@@ -1302,8 +1302,8 @@ export function AdminActionList({
 
           {kind === "listings"
             ? visibleItems.map((l) => (
-                <View key={l.id} style={styles.card} testID={`admin-listings-card-${l.id}`}>
-                  <Text style={styles.rowTitle}>{l.title || `Listing #${l.id}`}</Text>
+                <View key={l.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID={`admin-listings-card-${l.id}`}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{l.title || `Listing #${l.id}`}</Text>
                   <Text style={styles.meta}>
                     #{l.id} · {l.country || "—"} · {l.status || "—"} · {money(l.price)}
                     {l.isBoosted ? " · boosted" : ""}
@@ -1381,8 +1381,8 @@ export function AdminActionList({
 
           {kind === "moderation" && items.length > 0 ? (
             <>
-              <View style={styles.card}>
-                <Text style={styles.rowTitle}>Bulk actions (visible queue)</Text>
+              <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                <Text style={[styles.rowTitle, { color: surface.text }]}>Bulk actions (visible queue)</Text>
                 <View style={styles.actions}>
                   <ActionChip
                     label="Approve all shown"
@@ -1420,8 +1420,8 @@ export function AdminActionList({
               {visibleItems.map((m, i) => {
                 const id = m.listingId ?? m.id;
                 return (
-                  <View key={m.id ?? i} style={styles.card}>
-                    <Text style={styles.rowTitle}>
+                  <View key={m.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                    <Text style={[styles.rowTitle, { color: surface.text }]}>
                       {m.title || m.reason || `Listing #${id}`}
                     </Text>
                     <Text style={styles.meta}>
@@ -1480,21 +1480,21 @@ export function AdminActionList({
           ) : null}
 
           {kind === "orders" && visibleItems.map(order => (
-            <View key={order.id} style={styles.card}>
-              <Text style={styles.rowTitle}>{order.orderRef} · {order.orderStatus}</Text>
+            <View key={order.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+              <Text style={[styles.rowTitle, { color: surface.text }]}>{order.orderRef} · {order.orderStatus}</Text>
               <Text style={styles.meta}>{order.listingTitle || "Listing title unavailable"} · {order.listingCountry || "—"}</Text>
               <Text style={styles.meta}>{order.paymentMethod} · {formatWhen(order.createdAt)}</Text>
             </View>
           ))}
           {["payments","refunds","stripe"].includes(kind) && visibleItems.map(p => (
-            <View key={p.id} style={styles.card}>
-              <Text style={styles.rowTitle}>{p.listingTitle || `Payment #${p.id}`} · {p.paymentStatus || p.status || "—"}</Text>
+            <View key={p.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+              <Text style={[styles.rowTitle, { color: surface.text }]}>{p.listingTitle || `Payment #${p.id}`} · {p.paymentStatus || p.status || "—"}</Text>
               <Text style={styles.meta}>{p.currency || "USD"} {Number(kind === "stripe" ? p.amountCents / 100 : p.amount).toFixed(2)} · {p.paymentMethod || p.type || "—"} · {formatWhen(p.createdAt)}</Text>
               {kind === "payments" && isAdmin && p.status === "pending" &&
                 <ActionChip label={p.stripeManaged ? "Check with Stripe" : "Review receipt"} onPress={() => reviewPayment(p.id,false)} />}
               {kind === "payments" && isSuperAdmin && p.status === "completed" && p.stripeManaged === false && Number(p.amount) > 0 &&
                 <ActionChip label="Record offline refund" tone="danger" onPress={() => reviewPayment(p.id,true)} />}
-              {kind === "payments" && review?.id === p.id && <View style={styles.card}>
+              {kind === "payments" && review?.id === p.id && <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                 {review?.refund && <Text style={styles.meta}>Only record funds already returned. This action does not transfer money.</Text>}
                 {!p.stripeManaged && <>
                   <TextInput style={styles.input} placeholder="Receipt reference" value={reference} onChangeText={setReference} maxLength={100} />
@@ -1521,15 +1521,15 @@ export function AdminActionList({
             <Text style={styles.meta}>{page}</Text>
             <ActionChip label="Next" disabled={kind === "stripe" ? !(page < extra?.totalPages) : items.length < 50} onPress={() => setPage(page + 1)} />
           </View>}
-          {kind === "ai" && extra && <View style={styles.card}>
-            <Text style={styles.rowTitle}>{extra.primaryProvider} · {extra.activeModel}</Text>
+          {kind === "ai" && extra && <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+            <Text style={[styles.rowTitle, { color: surface.text }]}>{extra.primaryProvider} · {extra.activeModel}</Text>
             <Text style={styles.meta}>AI {extra.masterEnabled ? "enabled" : "disabled"}</Text>
             <Text style={styles.meta}>Gemini · {extra.geminiConfigured ? "configured" : "unavailable"}</Text>
           </View>}
           {kind === "activity" && <>
             {activityId != null && <ActionChip label="All users" onPress={() => setActivityId(null)} />}
             {extra && <Text style={styles.meta}>Recent listings {extra.listings} · Purchases {extra.purchases} · Sales {extra.sales}</Text>}
-            {visibleItems.map((row,i) => <View key={row.id ?? i} style={styles.card}>
+            {visibleItems.map((row,i) => <View key={row.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
               {activityId == null ? <ActionChip label={row.name || `User #${row.id}`} onPress={() => setActivityId(row.id)} /> :
                 <Text style={styles.meta}>{formatWhen(row.createdAt)} · {row.browser || row.device || "Sign-in"}</Text>}
             </View>)}
@@ -1537,8 +1537,8 @@ export function AdminActionList({
 
           {kind === "boosts"
             ? visibleItems.map((b) => (
-                <View key={b.id} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+                <View key={b.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     Boost #{b.id} · listing {b.listingId ?? "—"}
                   </Text>
                   <Text style={styles.meta}>
@@ -1574,7 +1574,7 @@ export function AdminActionList({
                   onPress={() => router.push(`/admin/support/${t.id}` as any)}
                 >
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.rowTitle}>
+                    <Text style={[styles.rowTitle, { color: surface.text }]}>
                       #{t.ticketRef || t.id} · {t.subject}
                     </Text>
                     <Text style={styles.meta}>
@@ -1594,8 +1594,8 @@ export function AdminActionList({
                 const hasVideo = !!(v.hasVideo || playUrl);
                 const poster = v.posterUrl || v.listingImage || (Array.isArray(v.images) ? v.images[0] : null);
                 return (
-                  <View key={id ?? i} style={styles.card} testID={`admin-promo-card-${id}`}>
-                    <Text style={styles.rowTitle}>
+                  <View key={id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID={`admin-promo-card-${id}`}>
+                    <Text style={[styles.rowTitle, { color: surface.text }]}>
                       {v.title || v.listingTitle || `Boost campaign #${id}`}
                     </Text>
                     <Text style={styles.meta}>
@@ -1663,8 +1663,8 @@ export function AdminActionList({
 
           {kind === "team"
             ? visibleItems.map((u) => (
-                <View key={u.id} style={styles.card}>
-                  <Text style={styles.rowTitle}>{u.name || u.email}</Text>
+                <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{u.name || u.email}</Text>
                   <Text style={styles.meta}>
                     {u.role || (u.isSuperAdmin ? "superadmin" : "admin")} ·{" "}
                     {u.adminScopeCountry || u.country || "global"}
@@ -1675,8 +1675,8 @@ export function AdminActionList({
 
           {kind === "security"
             ? visibleItems.map((log, i) => (
-                <View key={log.id ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>{log.action || log.type || "Action"}</Text>
+                <View key={log.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{log.action || log.type || "Action"}</Text>
                   <Text style={styles.meta}>
                     {log.actorEmail || log.userId || "—"} · {formatWhen(log.createdAt)}
                   </Text>
@@ -1686,8 +1686,8 @@ export function AdminActionList({
 
           {kind === "deliveries"
             ? visibleItems.map((d, i) => (
-                <View key={d.id ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+                <View key={d.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     Delivery #{d.id} · {d.status || "—"}
                   </Text>
                   <Text style={styles.meta}>
@@ -1726,8 +1726,8 @@ export function AdminActionList({
 
           {kind === "loans"
             ? visibleItems.map((loan) => (
-                <View key={loan.id} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+                <View key={loan.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     Loan #{loan.id} · {loan.userName || loan.email || `user ${loan.userId}`}
                   </Text>
                   <Text style={styles.meta}>
@@ -1767,14 +1767,14 @@ export function AdminActionList({
           {kind === "flex-card" ? (
             <>
               {extra?.totalOutstandingUsd != null ? (
-                <View style={styles.card}>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                   <Text style={styles.statLabel}>Total outstanding</Text>
                   <Text style={styles.statValue}>{money(extra.totalOutstandingUsd)}</Text>
                 </View>
               ) : null}
               {visibleItems.map((u) => (
-                <View key={u.userId ?? u.id} style={styles.card}>
-                  <Text style={styles.rowTitle}>{u.name || u.email || `User ${u.userId ?? u.id}`}</Text>
+                <View key={u.userId ?? u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{u.name || u.email || `User ${u.userId ?? u.id}`}</Text>
                   <Text style={styles.meta}>
                     Debt {money(u.debtUsd ?? u.outstandingUsd ?? u.balance ?? 0)}
                     {u.isBlocked ? " · blocked" : ""}
@@ -1836,8 +1836,8 @@ export function AdminActionList({
                 </View>
               ) : null}
               {visibleItems.map((tx, i) => (
-                <View key={tx.id ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+                <View key={tx.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     {tx.type || tx.direction || "Tx"} · {money(tx.amountUsd ?? tx.amount ?? 0)}
                   </Text>
                   <Text style={styles.meta}>
@@ -1850,8 +1850,8 @@ export function AdminActionList({
 
           {kind === "driver-applications"
             ? visibleItems.map((app) => (
-                <View key={app.id} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+                <View key={app.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     {app.name || app.fullName || app.email || `Driver #${app.id}`}
                   </Text>
                   <Text style={styles.meta}>
@@ -1889,8 +1889,8 @@ export function AdminActionList({
 
           {kind === "agent-applications"
             ? visibleItems.map((app) => (
-                <View key={app.id} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+                <View key={app.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     {app.name || app.businessName || app.email || `Agent #${app.id}`}
                   </Text>
                   <Text style={styles.meta}>
@@ -1928,8 +1928,8 @@ export function AdminActionList({
           {kind === "tv" ? (
             <>
               {(isAdmin || isSuperAdmin) ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Import CMS</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Import CMS</Text>
                   <TextInput
                     value={importQ}
                     onChangeText={setImportQ}
@@ -2011,8 +2011,8 @@ export function AdminActionList({
                 </View>
               ) : null}
               {(isAdmin || isSuperAdmin) ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Broadcast control</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Broadcast control</Text>
                   <Text style={styles.meta}>
                     State {extra?.viewers?.state || "—"} · viewers {extra?.viewers?.viewerCount ?? "—"}
                   </Text>
@@ -2054,8 +2054,8 @@ export function AdminActionList({
                 </View>
               ) : null}
               {(extra?.series as any[] | undefined)?.length ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Series</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Series</Text>
                   {(extra.series as any[]).slice(0, 12).map((s) => (
                     <View key={s.id} style={{ marginTop: 8, gap: 6 }}>
                       <Text style={styles.meta}>
@@ -2092,8 +2092,8 @@ export function AdminActionList({
                 </View>
               ) : null}
               {visibleItems.map((p, i) => (
-                <View key={p.id ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>{p.title || p.name || `Program #${p.id}`}</Text>
+                <View key={p.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{p.title || p.name || `Program #${p.id}`}</Text>
                   <Text style={styles.meta}>
                     {p.type || p.category || "—"} · {p.isActive === false ? "inactive" : "active"}
                     {p.isFeatured ? " · featured" : ""} · {formatWhen(p.createdAt)}
@@ -2169,10 +2169,10 @@ export function AdminActionList({
 
           {kind === "music" ? (
             <>
-              {!enabled && <Text style={styles.rowTitle}>Flexa Music is temporarily disabled.</Text>}
+              {!enabled && <Text style={[styles.rowTitle, { color: surface.text }]}>Flexa Music is temporarily disabled.</Text>}
               {extra?.stats || extra?.storage || extra?.providers ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Music KPIs</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Music KPIs</Text>
                   <Text style={styles.meta}>
                     Impressions {extra?.stats?.total_valid_impressions ?? "—"}
                     {" · "}Pending storage {extra?.storage?.pending_count ?? extra?.storage?.pendingCount ?? "—"}
@@ -2190,8 +2190,8 @@ export function AdminActionList({
                 </View>
               ) : null}
               {enabled && (isAdmin || isSuperAdmin) ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Import CMS</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Import CMS</Text>
                   <TextInput
                     value={importQ}
                     onChangeText={setImportQ}
@@ -2263,8 +2263,8 @@ export function AdminActionList({
                 </View>
               ) : null}
               {enabled && (isAdmin || isSuperAdmin) ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Create playlist</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Create playlist</Text>
                   <TextInput
                     value={playlistTitle}
                     onChangeText={setPlaylistTitle}
@@ -2288,8 +2288,8 @@ export function AdminActionList({
                 </View>
               ) : null}
               {enabled && (isAdmin || isSuperAdmin) ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Bulk queue</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Bulk queue</Text>
                   <View style={styles.actions}>
                     <ActionChip
                       label="Approve all pending"
@@ -2315,8 +2315,8 @@ export function AdminActionList({
                 </View>
               ) : null}
               {(extra?.playlists as any[] | undefined)?.length ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Playlists</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Playlists</Text>
                   {(extra.playlists as any[]).slice(0, 10).map((pl) => (
                     <View key={pl.id} style={{ marginTop: 8, gap: 6 }}>
                       <Text style={styles.meta}>
@@ -2353,8 +2353,8 @@ export function AdminActionList({
                 </View>
               ) : null}
               {(extra?.artists as any[] | undefined)?.length ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Artists</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Artists</Text>
                   {(extra.artists as any[]).slice(0, 12).map((a, i) => {
                     const name = a.artist || a.name || a.artistName || `Artist ${i}`;
                     const verified = !!(a.is_verified || a.isVerified || a.is_artist_verified);
@@ -2384,8 +2384,8 @@ export function AdminActionList({
                 </View>
               ) : null}
               {(extra?.reports as any[] | undefined)?.length ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Music reports</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Music reports</Text>
                   {(extra.reports as any[]).slice(0, 8).map((r) => (
                     <View key={r.id} style={{ marginTop: 8, gap: 6 }}>
                       <Text style={styles.meta}>
@@ -2431,8 +2431,8 @@ export function AdminActionList({
                 </View>
               ) : null}
               {visibleItems.map((t, i) => (
-                <View key={t.id ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>{t.title || t.name || `Track #${t.id}`}</Text>
+                <View key={t.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{t.title || t.name || `Track #${t.id}`}</Text>
                   <Text style={styles.meta}>
                     {t.artist || "—"} ·{" "}
                     {t.is_active === false || t.isActive === false ? "pending/inactive" : "active"}
@@ -2543,8 +2543,8 @@ export function AdminActionList({
 
           {kind === "audit-logs"
             ? visibleItems.map((l, i) => (
-                <View key={l.id ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>{l.action || "Action"}</Text>
+                <View key={l.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{l.action || "Action"}</Text>
                   <Text style={styles.meta}>
                     {l.actorName || l.adminName || `admin #${l.actorId ?? l.adminId ?? "—"}`} · {l.targetType || "—"}{" "}
                     {l.targetId != null ? `#${l.targetId}` : ""} · {formatWhen(l.createdAt)}
@@ -2556,8 +2556,8 @@ export function AdminActionList({
 
           {kind === "vip"
             ? visibleItems.map((s, i) => (
-                <View key={s.id ?? s.userId ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+                <View key={s.id ?? s.userId ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     {s.userName || s.email || `User ${s.userId}`} · {s.plan || s.status || "VIP"}
                   </Text>
                   <Text style={styles.meta}>
@@ -2585,14 +2585,14 @@ export function AdminActionList({
           {kind === "rates" ? (
             <>
               {visibleItems.map((row) => (
-                <View key={row.id} style={styles.card}>
+                <View key={row.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                   <Text style={styles.statLabel}>{row.label}</Text>
                   <Text style={styles.statValue}>{String(row.value)}</Text>
                 </View>
               ))}
               {isSuperAdmin ? (
-                <View style={styles.card}>
-                  <Text style={styles.rowTitle}>Update HTG rate</Text>
+                <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>Update HTG rate</Text>
                   <RatesCompose
                     busy={busyId === "rates"}
                     initialRate={extra?.rateHtgToUsd}
@@ -2620,8 +2620,8 @@ export function AdminActionList({
 
           {kind === "reports"
             ? visibleItems.map((r, i) => (
-                <View key={r.id ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+                <View key={r.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     {r.reason || r.type || `Report #${r.id}`} · {r.status || "open"}
                   </Text>
                   <Text style={styles.meta}>
@@ -2662,8 +2662,8 @@ export function AdminActionList({
 
           {kind === "appeals"
             ? visibleItems.map((a, i) => (
-                <View key={a.id ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+                <View key={a.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     Appeal #{a.id} · {a.status || "open"}
                   </Text>
                   <Text style={styles.meta}>
@@ -2707,8 +2707,8 @@ export function AdminActionList({
 
           {kind === "flagged"
             ? visibleItems.map((u) => (
-                <View key={u.id} style={styles.card}>
-                  <Text style={styles.rowTitle}>{u.name || u.email}</Text>
+                <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{u.name || u.email}</Text>
                   <Text style={styles.meta}>
                     {u.email} · {u.isBanned ? "banned" : ""} {u.isRestricted ? "restricted" : ""}{" "}
                     {u.isFlagged || u.flagged ? "flagged" : ""}
@@ -2741,8 +2741,8 @@ export function AdminActionList({
             : null}
 
           {kind === "broadcast-email" ? (
-            <View style={styles.card}>
-              <Text style={styles.rowTitle}>Compose broadcast email</Text>
+            <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+              <Text style={[styles.rowTitle, { color: surface.text }]}>Compose broadcast email</Text>
               <BroadcastEmailCompose
                 disabled={!isSuperAdmin}
                 busy={busyId === "bemail"}
@@ -2771,8 +2771,8 @@ export function AdminActionList({
           ) : null}
 
           {kind === "broadcast-sms" ? (
-            <View style={styles.card}>
-              <Text style={styles.rowTitle}>Compose broadcast SMS</Text>
+            <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+              <Text style={[styles.rowTitle, { color: surface.text }]}>Compose broadcast SMS</Text>
               <BroadcastSmsCompose
                 disabled={!isSuperAdmin}
                 busy={busyId === "bsms"}
@@ -2802,7 +2802,7 @@ export function AdminActionList({
 
           {kind === "system-health" ? (
             <>
-              <View style={styles.card}>
+              <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                 <Text style={styles.statLabel}>Status</Text>
                 <Text style={styles.statValue}>{String(extra?.status || "—").toUpperCase()}</Text>
                 <Text style={styles.meta}>
@@ -2810,8 +2810,8 @@ export function AdminActionList({
                 </Text>
               </View>
               {visibleItems.map((c) => (
-                <View key={c.id} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+                <View key={c.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     {c.ok ? "OK" : "DOWN"} · {c.label}
                   </Text>
                   <Text style={styles.meta}>
@@ -2824,8 +2824,8 @@ export function AdminActionList({
 
           {kind === "emergency" ? (
             <>
-              <View style={styles.card}>
-                <Text style={styles.rowTitle}>Confirm phrase</Text>
+              <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                <Text style={[styles.rowTitle, { color: surface.text }]}>Confirm phrase</Text>
                 <TextInput
                   style={styles.input}
                   value={emergencyConfirm}
@@ -2835,8 +2835,8 @@ export function AdminActionList({
                 />
               </View>
               {visibleItems.map((row) => (
-                <View key={row.id} style={styles.card}>
-                  <Text style={styles.rowTitle}>{row.label}</Text>
+                <View key={row.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{row.label}</Text>
                   <Text style={styles.meta}>{row.on ? "ON" : "OFF"}</Text>
                   <View style={styles.actions}>
                     <ActionChip
@@ -2863,7 +2863,7 @@ export function AdminActionList({
 
           {kind === "global-search" ? (
             <>
-              <View style={styles.card}>
+              <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                 <TextInput
                   style={styles.input}
                   value={searchQ}
@@ -2899,14 +2899,14 @@ export function AdminActionList({
               {visibleItems.map((h, i) => (
                 <Pressable
                   key={`${h.bucket}-${h.id}-${i}`}
-                  style={styles.card}
+                  style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}
                   onPress={() => {
                     const href = String(h.href || "");
                     if (href.startsWith("/admin/")) router.push(href as any);
                   }}
                 >
                   <Text style={styles.meta}>{String(h.bucket || "").toUpperCase()}</Text>
-                  <Text style={styles.rowTitle}>{h.title}</Text>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>{h.title}</Text>
                   {h.subtitle ? <Text style={styles.meta}>{h.subtitle}</Text> : null}
                 </Pressable>
               ))}
@@ -2914,8 +2914,8 @@ export function AdminActionList({
           ) : null}
 
           {kind === "mfa" ? (
-            <View style={styles.card}>
-              <Text style={styles.rowTitle}>
+            <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+              <Text style={[styles.rowTitle, { color: surface.text }]}>
                 {extra?.enabled ? "MFA enabled" : extra?.enrolled ? "MFA enrolled, not enabled" : "MFA not enrolled"}
               </Text>
               {extra?.note ? <Text style={styles.meta}>{extra.note}</Text> : null}
@@ -2976,14 +2976,14 @@ export function AdminActionList({
 
           {kind === "finance" ? (
             <>
-              <View style={styles.card}>
+              <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                 <Text style={styles.statLabel}>Pending escrow releases</Text>
                 <Text style={styles.statValue}>{extra?.pendingEscrowReleases ?? "—"}</Text>
                 <Text style={styles.meta}>{extra?.note || "30-day native currency buckets"}</Text>
               </View>
               {visibleItems.map((b, i) => (
-                <View key={`${b.paymentMethod}-${b.paymentStatus}-${b.currency}-${i}`} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+                <View key={`${b.paymentMethod}-${b.paymentStatus}-${b.currency}-${i}`} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     {b.paymentMethod || "—"} · {b.paymentStatus || "—"}
                   </Text>
                   <Text style={styles.meta}>
@@ -2996,15 +2996,15 @@ export function AdminActionList({
 
           {kind === "delivery-live" ? (
             <>
-              <View style={styles.card}>
-                <Text style={styles.rowTitle}>Live ops</Text>
+              <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                <Text style={[styles.rowTitle, { color: surface.text }]}>Live ops</Text>
                 <Text style={styles.meta}>
                   Waiting {extra?.waiting ?? "—"} · In progress {extra?.inProgress ?? "—"}
                 </Text>
               </View>
               {visibleItems.map((d, i) => (
-                <View key={d.id ?? i} style={styles.card}>
-                  <Text style={styles.rowTitle}>
+                <View key={d.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                  <Text style={[styles.rowTitle, { color: surface.text }]}>
                     #{d.id} · {d.status || "—"}
                   </Text>
                   <Text style={styles.meta}>

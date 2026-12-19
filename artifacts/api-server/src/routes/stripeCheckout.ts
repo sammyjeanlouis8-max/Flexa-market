@@ -1289,6 +1289,7 @@ async function handleStripeEvent(event: Stripe.Event): Promise<void> {
       const refunds = charge.refunds?.data ?? [];
       for (const refund of refunds) await reconcileStripeRefund(refund);
       await reconcileRestaurantRefundFromCharge(charge);
+      await reconcileBookingRefundFromCharge(charge);
       break;
     }
     case "refund.created":
@@ -2154,6 +2155,18 @@ async function handlePaymentIntentProcessing(pi: Stripe.PaymentIntent): Promise<
     const { markRestaurantOrderPaymentProcessing } = await import("../lib/restaurantStripe");
     await markRestaurantOrderPaymentProcessing(pi.id);
   }
+}
+
+async function reconcileBookingRefundFromCharge(charge: Stripe.Charge): Promise<void> {
+  if (!charge.refunded) return;
+  const piId = typeof charge.payment_intent === "string"
+    ? charge.payment_intent
+    : charge.payment_intent?.id ?? null;
+  if (!piId) return;
+  const { markBeautyAppointmentRefundedFromStripe } = await import("../lib/beautyStripe");
+  const { markServicesBookingRefundedFromStripe } = await import("../lib/servicesStripe");
+  await markBeautyAppointmentRefundedFromStripe(piId);
+  await markServicesBookingRefundedFromStripe(piId);
 }
 
 async function reconcileRestaurantRefundFromCharge(charge: Stripe.Charge): Promise<void> {

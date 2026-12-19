@@ -91,7 +91,11 @@ import {
   primaryCtaForPriceType,
   mapFormPricingModelToPriceType,
 } from "../lib/servicesOfferingCta";
-import { createServicesPaymentIntent } from "../lib/servicesStripe";
+import {
+  createServicesPaymentIntent,
+  refundServicesBooking,
+  servicesBusinessCancelRequiresRefund,
+} from "../lib/servicesStripe";
 import {
   assertOwnedServicesIdvKey,
   servicesDocUpload,
@@ -3525,6 +3529,17 @@ router.post("/services/bookings/:id/cancel", requireServicesAuthAccess, async (r
     res.status(400).json({ error: `Cannot cancel from status ${appt.status}` }); return;
   }
 
+  const businessCancel = access.ok && !isCustomer;
+  let refundStatus: string | null = null;
+  if (businessCancel && servicesBusinessCancelRequiresRefund(appt.paymentStatus)) {
+    const refund = await refundServicesBooking(id, req.userId!, String(req.body?.reason || "Professional cancelled"));
+    if (!refund.ok) {
+      res.status(502).json({ error: refund.error || "Refund failed", code: "REFUND_FAILED" });
+      return;
+    }
+    refundStatus = refund.refundStatus ?? "pending";
+  }
+
   const cancelNote = isCustomer && !access.ok
     ? "cancelled_by_customer"
     : (access.ok && !isCustomer ? "cancelled_by_business" : String(req.body?.by || "customer"));
@@ -3553,7 +3568,7 @@ router.post("/services/bookings/:id/cancel", requireServicesAuthAccess, async (r
     href: "/services/my-bookings",
   });
 
-  res.json({ booking: shapeBooking(updated, { includePrivateAddress: true }) });
+  res.json({ booking: shapeBooking(updated, { includePrivateAddress: true }), refundStatus });
 });
 
 router.post("/services/bookings/:id/pay", requireServicesAuthAccess, async (req, res): Promise<void> => {

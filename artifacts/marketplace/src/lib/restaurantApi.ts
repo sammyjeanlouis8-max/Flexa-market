@@ -374,7 +374,7 @@ function restaurantBrowseCountry(): string {
   } catch {
     /* ignore */
   }
-  return "";
+  return "Haiti";
 }
 
 function restaurantDetailQuery(): string {

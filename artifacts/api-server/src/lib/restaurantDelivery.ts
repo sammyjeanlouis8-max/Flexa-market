@@ -119,15 +119,48 @@ export function isWithinDeliveryRadius(opts: {
   return { ok: true, distanceKm };
 }
 
+function foldZoneText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .trim()
+    .toLowerCase();
+}
+
+function adjacentSwapMatch(left: string, right: string): boolean {
+  if (left.length !== right.length || left.length < 5) return false;
+  let swaps = 0;
+  for (let i = 0; i < left.length; i += 1) {
+    if (left[i] === right[i]) continue;
+    if (
+      swaps === 0
+      && i + 1 < left.length
+      && left[i] === right[i + 1]
+      && left[i + 1] === right[i]
+    ) {
+      swaps += 1;
+      i += 1;
+      continue;
+    }
+    return false;
+  }
+  return swaps === 1;
+}
+
 export function zoneAllowsAddress(
   zones: string[] | null | undefined,
   address: string | null | undefined,
 ): boolean {
-  const list = (zones || []).map((z) => String(z).trim().toLowerCase()).filter(Boolean);
+  const list = (zones || []).map((z) => foldZoneText(String(z))).filter(Boolean);
   if (!list.length) return true;
-  const hay = String(address || "").trim().toLowerCase();
+  const hay = foldZoneText(String(address || ""));
   if (!hay) return false;
-  return list.some((z) => hay.includes(z));
+  const words = hay.split(/[^a-z0-9]+/).filter(Boolean);
+  return list.some((zone) => {
+    if (hay.includes(zone)) return true;
+    // A single adjacent-letter typo (delams / delmas) must not block delivery.
+    return words.some((word) => adjacentSwapMatch(word, zone));
+  });
 }
 
 export function computeMerchantDeliveryFeeMinor(opts: {

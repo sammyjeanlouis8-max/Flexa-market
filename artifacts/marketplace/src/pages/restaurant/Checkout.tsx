@@ -108,6 +108,16 @@ export default function RestaurantCheckoutPage() {
         messages.push(
           `${t("restaurant.serverOrderId", { defaultValue: "Order ID" })} #${result.order.id}`,
         );
+        for (const line of reserveLines) {
+          const reservation = await createRestaurantReservation(cart.restaurantId, {
+            dailyMenuItemId: line.dailyMenuItemId,
+            quantity: line.quantity,
+            fulfillment: cart.fulfillment,
+            specialInstructions: cart.specialInstructions,
+            reservationTime: line.availableFrom,
+          });
+          messages.push(`${t("restaurant.reserve")} #${reservation.id}`);
+        }
         if (result.payment?.clientSecret) {
           const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
           const cfg = await fetchStripeConfig({
@@ -168,6 +178,35 @@ export default function RestaurantCheckoutPage() {
       setSubmitting(false);
     }
   }
+
+  const methods = (restaurant as any)?.deliveryMethods as { pickup?: boolean; merchant?: boolean; flexa?: boolean } | undefined;
+  const canDelivery =
+    methods?.merchant
+    ?? (
+      (restaurant?.fulfillment === "delivery" || restaurant?.fulfillment === "both")
+      && (restaurant as any)?.deliveryAvailable !== false
+      && !(restaurant as any)?.deliverySuspended
+    );
+  const canPickup =
+    methods?.pickup
+    ?? (
+      restaurant?.fulfillment === "pickup"
+      || restaurant?.fulfillment === "both"
+      || !restaurant?.fulfillment
+      || (restaurant as any)?.pickupAvailable !== false
+    );
+
+  // Auto-align fulfillment when a restaurant only supports Delivery Only or Pickup Only.
+  useEffect(() => {
+    if (!cart || !restaurant) return;
+    if (cart.fulfillment === "pickup" && !canPickup && canDelivery) {
+      const next = setCartMeta({ fulfillment: "delivery" });
+      if (next) setCart(next);
+    } else if (cart.fulfillment === "delivery" && !canDelivery && canPickup) {
+      const next = setCartMeta({ fulfillment: "pickup" });
+      if (next) setCart(next);
+    }
+  }, [cart, restaurant, canPickup, canDelivery]);
 
   if (doneMsg) {
     return (
@@ -251,35 +290,6 @@ export default function RestaurantCheckoutPage() {
       </RestaurantPageGate>
     );
   }
-
-  const methods = (restaurant as any)?.deliveryMethods as { pickup?: boolean; merchant?: boolean; flexa?: boolean } | undefined;
-  const canDelivery =
-    methods?.merchant
-    ?? (
-      (restaurant?.fulfillment === "delivery" || restaurant?.fulfillment === "both")
-      && (restaurant as any)?.deliveryAvailable !== false
-      && !(restaurant as any)?.deliverySuspended
-    );
-  const canPickup =
-    methods?.pickup
-    ?? (
-      restaurant?.fulfillment === "pickup"
-      || restaurant?.fulfillment === "both"
-      || !restaurant?.fulfillment
-      || (restaurant as any)?.pickupAvailable !== false
-    );
-
-  // Auto-align fulfillment when a restaurant only supports Delivery Only or Pickup Only.
-  useEffect(() => {
-    if (!cart || !restaurant) return;
-    if (cart.fulfillment === "pickup" && !canPickup && canDelivery) {
-      const next = setCartMeta({ fulfillment: "delivery" });
-      if (next) setCart(next);
-    } else if (cart.fulfillment === "delivery" && !canDelivery && canPickup) {
-      const next = setCartMeta({ fulfillment: "pickup" });
-      if (next) setCart(next);
-    }
-  }, [cart, restaurant, canPickup, canDelivery]);
 
   return (
     <RestaurantPageGate requireAuth>

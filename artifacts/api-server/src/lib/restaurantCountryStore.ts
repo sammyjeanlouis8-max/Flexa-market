@@ -340,6 +340,6 @@ export async function hasBlockingExpiredOrMissingPermits(restaurantId: number, c
     }
     return false;
   } catch {
-    return false;
+    return true;
   }
 }

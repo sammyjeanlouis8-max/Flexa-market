@@ -157,18 +157,14 @@ export default function RestaurantOrders() {
                       <Action onClick={() => setStatus(o.id, "rejected")} label={t("restaurant.reject", { defaultValue: "Reject" })} danger />
                     </>
                   )}
-                  {["confirmed", "preparing", "ready_for_pickup"].includes(o.status) && (
-                    <>
-                      {["confirmed", "preparing"].includes(o.status) && (
-                        <Action onClick={() => setStatus(o.id, "preparing")} label={t("restaurant.orderPreparing")} />
-                      )}
-                      {o.fulfillment === "pickup" && o.status !== "ready_for_pickup" && (
-                        <Action onClick={() => setStatus(o.id, "ready_for_pickup")} label={t("restaurant.orderReadyPickup")} primary />
-                      )}
-                      {o.fulfillment === "delivery" && (
-                        <Action onClick={() => setStatus(o.id, "out_for_delivery")} label={t("restaurant.orderOutForDelivery")} primary />
-                      )}
-                    </>
+                  {o.status === "confirmed" && (
+                    <Action onClick={() => setStatus(o.id, "preparing")} label={t("restaurant.orderPreparing")} primary />
+                  )}
+                  {o.status === "preparing" && o.fulfillment === "pickup" && (
+                    <Action onClick={() => setStatus(o.id, "ready_for_pickup")} label={t("restaurant.orderReadyPickup")} primary />
+                  )}
+                  {o.status === "preparing" && o.fulfillment === "delivery" && (
+                    <Action onClick={() => setStatus(o.id, "out_for_delivery")} label={t("restaurant.orderOutForDelivery")} primary />
                   )}
                   {["confirmed", "preparing", "ready_for_pickup", "out_for_delivery"].includes(o.status)
                     && (o.fulfillment === "delivery" || o.deliveryMethod === "merchant")

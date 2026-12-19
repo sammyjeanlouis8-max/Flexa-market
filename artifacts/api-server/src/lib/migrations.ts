@@ -4214,6 +4214,22 @@ ALTER TABLE restaurant_daily_menu_items ADD COLUMN IF NOT EXISTS paused BOOLEAN 
 `,
   });
 
+  migrations.push({
+    name: "restaurant_audit_fixes.v1",
+    sql: `
+ALTER TABLE restaurant_orders ADD COLUMN IF NOT EXISTS stripe_charge_currency TEXT;
+ALTER TABLE restaurant_orders ADD COLUMN IF NOT EXISTS stripe_charge_minor INTEGER;
+ALTER TABLE restaurant_orders ADD COLUMN IF NOT EXISTS stripe_fx_rate REAL;
+ALTER TABLE restaurant_orders ADD COLUMN IF NOT EXISTS stock_released BOOLEAN NOT NULL DEFAULT FALSE;
+UPDATE restaurant_delivery_settings
+   SET delivery_zones = array_replace(delivery_zones, 'delams', 'delmas')
+ WHERE 'delams' = ANY(delivery_zones);
+UPDATE restaurants
+   SET country = 'Haiti'
+ WHERE lower(btrim(country)) IN ('ht', 'hti', 'haiti', 'haïti', 'ayiti');
+`,
+  });
+
   // ── Séduire Beauty module ───────────────────────────────────────────────
   migrations.push({
     name: "beauty_categories.create",

@@ -3,6 +3,8 @@ import crypto from "node:crypto";
 import { db, restaurantOrdersTable, restaurantNotificationsTable } from "@workspace/db";
 import { getStripeClient } from "./stripeClient";
 import { logger } from "./logger";
+import { restaurantStripeCharge } from "./restaurantStripeCharge";
+import { releaseRestaurantOrderStock } from "./restaurantOrderStock";
 
 function randomPin(): string {
   return String(crypto.randomInt(100000, 1000000));
@@ -19,21 +21,51 @@ export async function createRestaurantPaymentIntent(input: {
   restaurantId: number;
   idempotencyKey?: string | null;
 }): Promise<{ clientSecret: string | null; paymentIntentId: string | null; confirmationPin: string }> {
-  const confirmationPin = randomPin();
+  const [existing] = await db.select().from(restaurantOrdersTable)
+    .where(eq(restaurantOrdersTable.id, input.orderId))
+    .limit(1);
+  if (existing?.paymentStatus === "paid") {
+    return {
+      clientSecret: null,
+      paymentIntentId: existing.stripePaymentIntentId,
+      confirmationPin: existing.confirmationPin || "",
+    };
+  }
+  const confirmationPin = existing?.confirmationPin || randomPin();
+  const charge = restaurantStripeCharge(input.totalMinor, input.currency);
   await db.update(restaurantOrdersTable).set({
     confirmationPin,
     paymentStatus: "requires_payment",
-    status: "pending_payment",
+    status: existing?.status === "pending_payment" || !existing ? "pending_payment" : existing.status,
+    stripeChargeCurrency: charge.currency,
+    stripeChargeMinor: charge.amountMinor,
+    stripeFxRate: charge.fxRate,
     usesFlexaDrivers: false,
     updatedAt: new Date(),
   }).where(eq(restaurantOrdersTable.id, input.orderId));
+
+  if (existing?.stripePaymentIntentId && existing.paymentStatus === "requires_payment") {
+    try {
+      const stripe = await getStripeClient();
+      const current = await stripe.paymentIntents.retrieve(existing.stripePaymentIntentId);
+      if (current.client_secret && current.status !== "canceled" && current.status !== "succeeded") {
+        return {
+          clientSecret: current.client_secret,
+          paymentIntentId: current.id,
+          confirmationPin,
+        };
+      }
+    } catch (err) {
+      logger.warn({ err, orderId: input.orderId }, "Restaurant PaymentIntent reuse failed");
+    }
+  }
 
   try {
     const stripe = await getStripeClient();
     const pi = await stripe.paymentIntents.create(
       {
-        amount: input.totalMinor,
-        currency: input.currency.toLowerCase(),
+        amount: charge.amountMinor,
+        currency: charge.currency.toLowerCase(),
         metadata: {
           flexaModule: "restaurant",
           restaurantOrderId: String(input.orderId),
@@ -71,7 +103,22 @@ export async function markRestaurantOrderPaidFromStripe(piId: string, amountRece
   if (!order) return;
   if (order.paymentStatus === "paid") return;
   if (TERMINAL_PAID.has(order.paymentStatus) && order.paymentStatus !== "paid") return;
-  if (order.totalMinor > 0 && amountReceived !== order.totalMinor) {
+  if (["canceled", "cancelled", "rejected", "refunded", "refund_pending"].includes(order.status)) {
+    try {
+      const stripe = await getStripeClient();
+      await stripe.refunds.create({ payment_intent: piId, reason: "requested_by_customer" });
+    } catch (err) {
+      logger.error({ err, orderId: order.id }, "Restaurant late payment refund failed");
+    }
+    return;
+  }
+  const expectedMinor = order.stripeChargeMinor ?? order.totalMinor;
+  const expectedCurrency = String(order.stripeChargeCurrency || order.currency || "").toLowerCase();
+  if (currency && expectedCurrency && currency.toLowerCase() !== expectedCurrency) {
+    logger.error({ orderId: order.id, expectedCurrency, currency }, "Restaurant Stripe currency mismatch");
+    return;
+  }
+  if (expectedMinor > 0 && amountReceived !== expectedMinor) {
     logger.error({
       orderId: order.id,
       expected: order.totalMinor,
@@ -117,6 +164,7 @@ export async function markRestaurantOrderPaymentFailed(piId: string): Promise<vo
     paymentStatus: "failed",
     updatedAt: new Date(),
   }).where(eq(restaurantOrdersTable.id, order.id));
+  await releaseRestaurantOrderStock(order.id);
 }
 
 export async function markRestaurantOrderPaymentCanceled(piId: string): Promise<void> {
@@ -129,6 +177,7 @@ export async function markRestaurantOrderPaymentCanceled(piId: string): Promise<
     status: "canceled",
     updatedAt: new Date(),
   }).where(eq(restaurantOrdersTable.id, order.id));
+  await releaseRestaurantOrderStock(order.id);
 }
 
 export async function markRestaurantOrderPaymentExpired(piId: string): Promise<void> {
@@ -141,6 +190,7 @@ export async function markRestaurantOrderPaymentExpired(piId: string): Promise<v
     status: "canceled",
     updatedAt: new Date(),
   }).where(eq(restaurantOrdersTable.id, order.id));
+  await releaseRestaurantOrderStock(order.id);
 }
 
 export async function markRestaurantOrderPaymentProcessing(piId: string): Promise<void> {
@@ -215,6 +265,10 @@ export async function refundRestaurantOrder(orderId: number, actorId: number, re
       });
     } catch (err: any) {
       logger.error({ err, orderId }, "Restaurant Stripe refund failed");
+      await db.update(restaurantOrdersTable).set({
+        status: order.status,
+        updatedAt: new Date(),
+      }).where(eq(restaurantOrdersTable.id, orderId));
       return { ok: false, error: err?.message || "Refund failed" };
     }
   }

@@ -466,6 +466,17 @@ export const restaurantHt: RestaurantLocale = {
   heroListTitle: "Kwit. Lis.",
   heroListSubtitle: "Grandi sou entènèt.",
   heroListBody: "Kreye paj restoran ou, pibliye meni ou, epi resevwa kòmand san komisyon Flexa.",
+  myOrdersTitle: "Kòmand mwen",
+  completePayment: "Fini peman an",
+  placeOrder: "Pase kòmand",
+  placeOrderTitle: "Pase kòmand",
+  cartEmpty: "Panye restoran ou vid",
+  cartEmptyBody: "Ajoute manje nan meni yon restoran pou kòmanse.",
+  checkout: "Peye",
+  subtotal: "Sou-total",
+  clearCart: "Efase",
+  reserve: "Rezève",
+  paymentNote: "Livrezon jere dirèkteman pa biznis sa a.",
 };
 
 export const restaurantFr: RestaurantLocale = {

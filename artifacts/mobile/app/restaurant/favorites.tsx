@@ -29,7 +29,7 @@ export default function RestaurantFavoritesScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry } = useMarketplace();
-  const browseCountry = user?.country || marketCountry || "";
+  const browseCountry = user?.country || marketCountry || "Haiti";
   const router = useRouter();
   const [rows, setRows] = useState<Restaurant[]>([]);
   const [loading, setLoading] = useState(true);

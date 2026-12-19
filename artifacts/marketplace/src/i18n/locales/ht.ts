@@ -6380,6 +6380,8 @@ moduleReview: {
     countryMismatch: "Peyi livrezon an dwe menm ak peyi pwodwi a.",
     quoteChanged: "Total la chanje. Verifye panye w anvan w peye.",
     stripeSequentialNote: "Ou peye chak pwodwi apa sou Stripe. Bouton an montre pwochen peman an. Chak pwodwi ka gen frè livrezon pa li.",
+    storageRequired: "Pèmèt navigatè a konsève done sesyon an pou w ka kontinye.",
+    finishRemaining: "Kontinye ak pwodwi ki rete yo",
     deliveryFeePending: "Frè livrezon an ap tann",
     addCityForEstimate: "Ajoute vil nan peman pou estime livrezon",
     cityFee: "{{city}} · ${{amount}}",

@@ -25,6 +25,7 @@ export async function quoteCart(
       }),
       signal,
     });
+    if (response.status === 401) throw new Error("AUTH_REQUIRED");
     const data = await response.json();
     if (!response.ok) throw new Error(`${item.title} · ${data.error || response.statusText}`);
     if (data.paymentCurrency !== "USD" || data.listingId !== item.listingId ||

@@ -6,9 +6,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useTranslation } from "react-i18next";
 import {
   advanceCartStripeQueue,
-  clearCartStripeQueue,
+  saveCartStripeQueue,
   readCartStripeQueue,
 } from "@/lib/cartStripeQueue";
+
+import { useAuth } from "@/contexts/auth";
+import { useCart } from "@/contexts/cart";
 
 interface SessionResult {
   status: string;
@@ -30,6 +33,11 @@ export default function CheckoutSuccess() {
   const params = new URLSearchParams(window.location.search);
   const sessionId = params.get("session_id");
 
+  const { user, token, logout, isLoading } = useAuth();
+  const { consumePaid } = useCart();
+  const queue = readCartStripeQueue();
+  const hasRemaining = !!queue && queue.buyerId === user?.id;
+  const resumePath = "/cart?checkout=1&remaining=1";
   const [loading, setLoading] = useState(true);
   const [timedOut, setTimedOut] = useState(false);
   const [result, setResult] = useState<SessionResult | null>(null);
@@ -40,47 +48,47 @@ export default function CheckoutSuccess() {
   useEffect(() => {
     if (!sessionId) { setError("Invalid session"); setLoading(false); return; }
 
+    if (isLoading) return;
+    const signIn = (next: string) => {
+      if (token) logout();
+      setLocation("/auth/login?next=" + encodeURIComponent(next));
+    };
+    const returnPath = "/checkout/success?session_id=" + encodeURIComponent(sessionId);
+    if (!token || !user) { signIn(returnPath); return; }
+    setLoading(true);
+    setResumeBusy(false);
+    setResumeNote(null);
+    setError(null);
     const controller = new AbortController();
     // Soft timeout: show retry UI but keep waiting — never treat abort as unpaid
     const timer = setTimeout(() => {
       setTimedOut(true);
     }, 8000);
 
-    const tk = localStorage.getItem("flexamarket_token");
+    const tk = token;
     fetch(`/api/stripe/checkout/session?session_id=${encodeURIComponent(sessionId)}`, {
       headers: tk ? { Authorization: `Bearer ${tk}` } : {},
       signal: controller.signal,
     })
-      .then(r => r.json())
+      .then(r => {
+        if (controller.signal.aborted) return;
+        if (r.status === 401) { signIn(returnPath); return; }
+        return r.json();
+      })
       .then(async (data) => {
         clearTimeout(timer);
+        if (controller.signal.aborted || !data) return;
         if (data.error) throw new Error(data.error);
         setResult(data);
         setTimedOut(false);
 
-        const paid =
-          (data.paymentState === "paid" || data.status === "paid") && !!data.transaction?.id;
-        if (!paid) return;
-
-        // Multi-item cart: only resume when this session matches the queued listing.
-        const queued = readCartStripeQueue();
-        const paidListingId = data.transaction?.listingId;
-        if (
-          !queued ||
-          paidListingId == null ||
-          Number(queued.items[queued.index]?.listingId) !== Number(paidListingId)
-        ) {
-          // Stale or unrelated checkout — do not hijack single-listing success.
-          if (queued && paidListingId != null) clearCartStripeQueue();
-          return;
-        }
-
-        const remaining = advanceCartStripeQueue();
+        const remaining = advanceCartStripeQueue(sessionId, user.id, data, consumePaid);
         if (!remaining) return;
         const next = remaining.items[remaining.index];
         if (!next || !tk) return;
 
         setResumeBusy(true);
+        const nextTimer = setTimeout(() => { if (!controller.signal.aborted) setTimedOut(true); }, 10000);
         setResumeNote(
           t("cart.stripeResumeNext", {
             defaultValue: `Continuing card checkout ${remaining.index + 1}/${remaining.items.length}: ${next.title.slice(0, 40)}`,
@@ -105,12 +113,22 @@ export default function CheckoutSuccess() {
             }),
             signal: controller.signal,
           });
+          if (controller.signal.aborted) return;
+          if (res.status === 401) { signIn(resumePath); return; }
           const nextData = await res.json();
-          if (!res.ok || !nextData.url) {
+          if (controller.signal.aborted) return;
+          if (!res.ok || !nextData.url || !nextData.sessionId) {
             throw new Error(nextData.error || "Next Stripe checkout failed");
+          }
+          const current = readCartStripeQueue();
+          if (!current || current.savedAt !== remaining.savedAt || current.index !== remaining.index ||
+              current.buyerId !== user.id || current.sessionId ||
+              !saveCartStripeQueue({ ...remaining, sessionId: nextData.sessionId })) {
+            throw new Error(t("cart.storageRequired"));
           }
           window.location.assign(nextData.url as string);
         } catch (e) {
+          if (controller.signal.aborted) return;
           setResumeBusy(false);
           setResumeNote(
             e instanceof Error
@@ -119,16 +137,18 @@ export default function CheckoutSuccess() {
                   defaultValue: "Could not start the next cart item. Return to cart to finish.",
                 }),
           );
+        } finally {
+          clearTimeout(nextTimer);
         }
       })
       .catch(err => {
         clearTimeout(timer);
         if (err.name !== "AbortError") setError(err.message);
       })
-      .finally(() => setLoading(false));
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
 
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [sessionId, t]);
+  }, [sessionId, user?.id, token, isLoading, consumePaid]);
 
   if (loading || resumeBusy) {
     return (
@@ -177,7 +197,7 @@ export default function CheckoutSuccess() {
   const isProcessing =
     paymentState === "processing" ||
     paymentState === "pending" ||
-    (result != null && result.status !== "paid" && !error && (paymentState === "unpaid" || !result.transaction?.id));
+    paymentState === "unpaid" || (paymentState === "paid" && !result?.transaction?.id);
 
   // Only show failure when we have a definitive non-paid status or a real error —
   // not when verification is still pending after a soft timeout.
@@ -201,6 +221,7 @@ export default function CheckoutSuccess() {
         </div>
         <div className="flex gap-2 justify-center flex-wrap">
           <Link href="/orders"><Button variant="outline" className="h-10">{t("payment.myOrders")}</Button></Link>
+          {hasRemaining && isCancelled && <Link href={resumePath}><Button>{t("cart.finishRemaining")}</Button></Link>}
           <Link href="/"><Button className="h-10">{t("errors.goHome")}</Button></Link>
         </div>
       </div>
@@ -300,16 +321,13 @@ export default function CheckoutSuccess() {
             {t("payment.trackOrder")} <ArrowRight className="ml-2 h-4 w-4" />
           </Button>
         </Link>
-        <Link href={readCartStripeQueue() ? "/cart" : "/"} className="flex-1">
+        <Link href={hasRemaining ? resumePath : "/"} className="flex-1">
           <Button
             variant="outline"
             className="w-full h-11"
             size="default"
-            onClick={() => {
-              if (!readCartStripeQueue()) clearCartStripeQueue();
-            }}
           >
-            {readCartStripeQueue()
+            {hasRemaining
               ? t("cart.finishRemaining", { defaultValue: "Finish remaining cart items" })
               : t("payment.continueShopping")}
           </Button>

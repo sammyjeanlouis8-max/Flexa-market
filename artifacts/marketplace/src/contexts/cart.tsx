@@ -15,6 +15,7 @@ interface CartContextType {
   items: CartItem[];
   addItem: (item: CartItem) => void;
   removeItem: (listingId: number) => void;
+  consumePaid: (listingId: number, quantity: number) => void;
   clearCart: () => void;
   isInCart: (listingId: number) => boolean;
   updateQuantity: (listingId: number, qty: number) => void;
@@ -28,6 +29,7 @@ const CartContext = createContext<CartContextType>({
   items: [],
   addItem: () => {},
   removeItem: () => {},
+  consumePaid: () => {},
   clearCart: () => {},
   isInCart: () => false,
   updateQuantity: () => {},
@@ -110,6 +112,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setItems(prev => prev.filter(i => i.listingId !== listingId));
   }, []);
 
+  // Persist before the next Stripe redirect, which can precede React's effect.
+  const consumePaid = useCallback((listingId: number, quantity: number) => {
+    const remaining = readStorage().flatMap(item => {
+      if (item.listingId !== listingId) return [item];
+      const left = normalizeQty(item.quantity) - quantity;
+      return left > 0 ? [{ ...item, quantity: left }] : [];
+    });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(remaining));
+    setItems(remaining);
+  }, []);
+
   const clearCart = useCallback(() => {
     setItems([]);
   }, []);
@@ -130,7 +143,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <CartContext.Provider value={{ items, addItem, removeItem, clearCart, isInCart, updateQuantity, count, lineCount: items.length }}>
+    <CartContext.Provider value={{ items, addItem, removeItem, consumePaid, clearCart, isInCart, updateQuantity, count, lineCount: items.length }}>
       {children}
     </CartContext.Provider>
   );

@@ -568,10 +568,12 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       sessionParams.return_url = `${BASE_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
     } else {
       sessionParams.success_url = `${BASE_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
-      sessionParams.cancel_url = `${BASE_URL}/listings/${listing.id}`;
+      sessionParams.cancel_url = expected !== undefined
+        ? `${BASE_URL}/cart?checkout=1&remaining=1`
+        : `${BASE_URL}/listings/${listing.id}`;
     }
 
-    const idempotencyKey = `listing-checkout-${listing.id}-buyer-${req.userId}-q${quantity}-${buyerTotalCents}-${embedded ? "emb" : "host"}`;
+    const idempotencyKey = `listing-checkout-${listing.id}-buyer-${req.userId}-q${quantity}-${buyerTotalCents}-${embedded ? "emb" : expected !== undefined ? "cart" : "host"}`;
     const session = await stripe.checkout.sessions.create(sessionParams, {
       idempotencyKey,
     });

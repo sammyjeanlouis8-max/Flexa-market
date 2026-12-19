@@ -5574,6 +5574,8 @@ moduleReview: {
     countryMismatch: "El país de entrega debe coincidir con el del anuncio.",
     quoteChanged: "El total cambió. Revisa tu carrito antes de pagar.",
     stripeSequentialNote: "Paga cada artículo por separado con Stripe. El botón muestra el próximo pago. Cada artículo puede tener gastos de envío.",
+    storageRequired: "Activa el almacenamiento de sesión para continuar.",
+    finishRemaining: "Continuar con los artículos restantes",
     deliveryFeePending: "Tarifa de entrega pendiente",
     addCityForEstimate: "Agrega tu ciudad en checkout para estimar entrega",
     cityFee: "{{city}} · ${{amount}}",

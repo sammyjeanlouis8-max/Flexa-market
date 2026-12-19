@@ -6439,6 +6439,8 @@ moduleReview: {
     countryMismatch: "Delivery country must match the listing country.",
     quoteChanged: "Total changed. Review your cart before paying.",
     stripeSequentialNote: "Pay each listing separately through Stripe. The button shows the next payment. Delivery fees may apply to each listing.",
+    storageRequired: "Enable session storage to continue checkout.",
+    finishRemaining: "Finish remaining cart items",
     deliveryFeePending: "Delivery fee pending",
     addCityForEstimate: "Add city at checkout for delivery estimate",
     cityFee: "{{city}} · ${{amount}}",

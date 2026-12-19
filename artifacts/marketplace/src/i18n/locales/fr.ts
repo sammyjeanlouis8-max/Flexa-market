@@ -6384,6 +6384,8 @@ moduleReview: {
     countryMismatch: "Le pays de livraison doit correspondre à celui de l’annonce.",
     quoteChanged: "Le total a changé. Vérifiez votre panier avant de payer.",
     stripeSequentialNote: "Chaque article se paie séparément sur Stripe. Le bouton indique le prochain paiement. Des frais de livraison peuvent s’appliquer à chaque article.",
+    storageRequired: "Activez le stockage de session pour continuer.",
+    finishRemaining: "Continuer avec les articles restants",
     deliveryFeePending: "Frais de livraison en attente",
     addCityForEstimate: "Ajoutez la ville au paiement pour estimer la livraison",
     cityFee: "{{city}} · ${{amount}}",

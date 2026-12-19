@@ -346,6 +346,15 @@
   container-type: inline-size;
 }
 .fw-product-grid > * { min-width: 0; }
+.fw-store-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(8rem, calc((100% - 12px) / 2))), 1fr));
+}
+.fw-store-grid > :only-child {
+  grid-column: 1 / -1;
+  width: min(100%, 16rem);
+  justify-self: center;
+}
+.fw-store-grid p { overflow-wrap: anywhere; }
 @media (min-width: 768px) {
   .fw-product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

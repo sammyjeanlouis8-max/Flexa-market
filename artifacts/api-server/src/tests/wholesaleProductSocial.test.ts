@@ -9,19 +9,6 @@ import {
   parseWholesaleSocialAction,
 } from "../lib/wholesaleProductSocial";
 
-/** Mirror of mobile store column helpers (keep api-server tests self-contained). */
-function wholesaleStoreColumns(
-  _availableWidth: number,
-  _productCount: number,
-  _fontScale = 1,
-): number {
-  return 2;
-}
-function wholesaleStoreCardWidth(availableWidth: number, columns: number, gap = 12): number {
-  const safeColumns = Math.max(1, columns);
-  return Math.max(1, Math.floor((availableWidth - gap * (safeColumns - 1)) / safeColumns));
-}
-
 const here = dirname(fileURLToPath(import.meta.url));
 const apiRoot = join(here, "../..");
 const mobileRoot = join(here, "../../../mobile");
@@ -52,39 +39,6 @@ describe("wholesale product social helpers", () => {
     expect(isWholesaleCommentSpam("https://spam.example/buy")).toBe(true);
     expect(isWholesaleCommentSpam("aaaaaaaaaa")).toBe(true);
     expect(isWholesaleCommentSpam("Ce produit est-il disponible ?")).toBe(false);
-  });
-});
-
-describe("wholesale storefront column math", () => {
-  it("keeps a single listing the same width as a pair card", () => {
-    const available = 343;
-    const cols = wholesaleStoreColumns(available, 1, 1);
-    expect(cols).toBe(2);
-    expect(wholesaleStoreCardWidth(available, cols)).toBe(
-      Math.floor((available - 12) / 2),
-    );
-  });
-
-  it("uses two columns on standard mobile widths", () => {
-    for (const w of [320, 375, 390, 430]) {
-      const available = w - 32;
-      const cols = wholesaleStoreColumns(available, 6, 1);
-      expect(cols).toBe(2);
-      const card = wholesaleStoreCardWidth(available, cols);
-      expect(card * cols + 12 * (cols - 1)).toBeLessThanOrEqual(available);
-    }
-  });
-
-  it("stays two columns on tablet/wide and large fontScale", () => {
-    expect(wholesaleStoreColumns(736, 8, 1)).toBe(2);
-    expect(wholesaleStoreColumns(992, 8, 1)).toBe(2);
-    expect(wholesaleStoreColumns(343, 6, 1.6)).toBe(2);
-  });
-
-  it("source locks store columns to 2", () => {
-    const layout = readFileSync(join(mobileRoot, "lib/wholesaleHomeLayout.ts"), "utf8");
-    expect(layout).toContain("Keep a single listing the same size as either card of a pair");
-    expect(layout).toMatch(/return 2;/);
   });
 });
 

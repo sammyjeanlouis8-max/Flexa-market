@@ -18,9 +18,13 @@ test("guest wholesale product, store, and warehouse requests carry a browse coun
     "utf8",
   );
 
-  assert.match(product, /user\?\.country \|\| country/);
+  for (const page of [product, store]) {
+    assert.ok(page.includes("resolveStaffBrowseCountry({ user, marketCountry: country })"));
+    assert.ok(page.includes("browse.allCountries ? undefined : browse.country"));
+  }
+  assert.ok(product.includes("fetchWholesaleProduct(productId, { token, country: buyerCountry })"));
   assert.doesNotMatch(product, /if \(!token \|\| !Number\.isFinite\(productId\)\) return;/);
-  assert.match(store, /country: isOwner \? undefined : \(user\?\.country \|\| country/);
+  assert.ok(store.includes("country: isOwner ? undefined : browseCountry"));
   assert.match(warehouse, /country: browseCountry/);
   assert.match(api, /wholesale\/warehouses\/\$\{id\}\$\{suffix\}/);
   assert.match(routes, /resolveBuyerCountry\(\{/);

@@ -690,7 +690,7 @@ export default function WholesaleProductScreen() {
                     )
                   : tx(
                       "wholesale_buyerInfoNote",
-                      "Request a formal quotation or message the supplier directly in chat. Native apps use Stripe card only after acceptance — no Wallet or FM Card.",
+                      "Request a formal quotation or message the supplier directly in chat. Pay by Stripe card only after acceptance.",
                     )}
               </Text>
 

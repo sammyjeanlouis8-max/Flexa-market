@@ -45,6 +45,7 @@ const PREFLIGHT_TESTS = [
   "ownerPdpActionsCompactOta.test.js",
   "messageSystemFlexaLogoOta.test.js",
   "wholesaleB2bQuantities.test.js",
+  "wholesaleStoreLayout.test.ts",
   "wholesaleNativeBackButton.test.js",
   "storeComplianceGaps.test.js",
   "storeReviewRegression.test.js",

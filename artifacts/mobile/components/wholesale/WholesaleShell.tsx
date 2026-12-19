@@ -208,7 +208,7 @@ export function WholesaleShell({
             accessibilityRole="header"
             testID="wholesale-brand"
           >
-            <Text style={styles.headerTitle} numberOfLines={1}>
+            <Text style={styles.headerTitle} numberOfLines={2}>
               {t("wholesale_brand") || "Flexa Wholesale"}
             </Text>
             {showSubtitle ? (
@@ -297,9 +297,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: "rgba(255,255,255,0.12)",
     alignItems: "center",
     justifyContent: "center",
@@ -311,7 +311,7 @@ const styles = StyleSheet.create({
     fontSize: 21,
     fontWeight: "800",
   },
-  brandLine: { color: "rgba(255,255,255,0.78)", fontSize: 9, fontWeight: "600", marginTop: 1 },
+  brandLine: { color: "rgba(255,255,255,0.78)", fontSize: 11, fontWeight: "600", marginTop: 1 },
   marketButton: {
     flexDirection: "row",
     alignItems: "center",
@@ -321,7 +321,7 @@ const styles = StyleSheet.create({
     borderColor: WHOLESALE_COLORS.white,
     borderRadius: 24,
     paddingHorizontal: 12,
-    minHeight: 36,
+    minHeight: 44,
     flexShrink: 0,
   },
   marketButtonText: {
@@ -337,7 +337,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: WHOLESALE_COLORS.white,
     paddingHorizontal: 10,
-    minHeight: 36,
+    minHeight: 44,
     borderRadius: 18,
     flexShrink: 0,
   },

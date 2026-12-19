@@ -325,7 +325,7 @@ const styles = StyleSheet.create({
   },
   compactOutlineText: { flexShrink: 1, fontSize: 12, fontWeight: "800", color: T.forest },
   compactPrimary: {
-    height: 36,
+    minHeight: 44,
     paddingHorizontal: 10,
     borderRadius: 10,
     backgroundColor: T.yellow,
@@ -333,7 +333,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
   },
-  compactPrimaryText: { fontSize: 10, fontWeight: "800", color: T.ink },
+  compactPrimaryText: { fontSize: 12, fontWeight: "800", color: T.ink },
   quickRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
   quickPrimary: {
     flexGrow: 0,
@@ -370,7 +370,7 @@ const styles = StyleSheet.create({
     borderColor: T.line,
   },
   statValue: { fontSize: 18, fontWeight: "800", color: T.forest },
-  statLabel: { marginTop: 2, fontSize: 10, fontWeight: "700", color: T.muted },
+  statLabel: { marginTop: 2, fontSize: 12, fontWeight: "700", color: T.muted },
   list: { gap: 8 },
   row: {
     flexDirection: "row",

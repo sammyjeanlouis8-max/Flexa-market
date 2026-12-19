@@ -107,12 +107,7 @@ export default function WarehousePublicStorefrontScreen() {
               formattedPrice: formatMoney(p.unitPrice, p.currency),
               minimumOrder: p.minOrderQty,
               category: p.category,
-              stockLabel:
-                p.stockVisible === false
-                  ? null
-                  : p.stockQuantity > 0
-                    ? t("wholesale_inStock") || "In stock"
-                    : t("wholesale_outOfStock") || "Out of stock",
+              stockQuantity: p.stockVisible === false ? null : p.stockQuantity,
             }))}
             orange={ORANGE}
             t={(key) => t(key) || key}

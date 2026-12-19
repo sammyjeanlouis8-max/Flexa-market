@@ -10,7 +10,11 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
 test("native wholesale PDP shows Edit for owner, not Message/Quote", () => {
   const pdp = read("app/wholesale/products/[id].tsx");
-  assert.match(pdp, /Number\(user\.id\) === Number\(product\.sellerId\)/);
+  assert.ok(pdp.includes("viewerId = Number(user?.id ?? 0)"));
+  assert.ok(pdp.includes("productSellerId = Number(product?.sellerId ?? 0)"));
+  assert.ok(pdp.includes("viewerId === productSellerId"));
+  assert.ok(pdp.includes("product.viewerIsOwner === true"));
+  assert.ok(pdp.includes("managedSellerId === productSellerId"));
   assert.match(pdp, /wholesale-pdp-edit/);
   assert.match(pdp, /wholesale-pdp-my-store/);
   assert.match(pdp, /isOwner \? \(/);

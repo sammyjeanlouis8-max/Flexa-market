@@ -218,7 +218,7 @@ export default function WholesaleStore() {
               <h2 className="text-xl font-extrabold text-slate-900">
                 {owner ? t("wholesale.myProducts") : t("wholesale.products")}
               </h2>
-              {owner && <Link href="/wholesale/seller" className="rounded-full bg-[#005C40] px-4 py-2 text-sm font-bold text-white">+ {t("wholesale.addProduct")}</Link>}
+              {owner && products.length > 0 && <Link href="/wholesale/seller" className="inline-flex min-h-11 items-center rounded-full bg-[#005C40] px-4 py-2 text-sm font-bold text-white">+ {t("wholesale.addProduct")}</Link>}
               </div>
               {products.length === 0 ? (
                 <WholesaleEmpty
@@ -246,7 +246,7 @@ export default function WholesaleStore() {
                     owner ? (
                       <Link
                         href="/wholesale/seller"
-                        className="inline-flex rounded-full bg-[#005C40] px-4 py-2 text-sm font-bold text-white"
+                        className="inline-flex min-h-11 items-center rounded-full bg-[#005C40] px-4 py-2 text-sm font-bold text-white"
                         data-testid="wholesale-store-empty-add"
                       >
                         + {t("wholesale.addProduct")}
@@ -256,7 +256,7 @@ export default function WholesaleStore() {
                 />
               ) : (
                 <div
-                  className="fw-product-grid"
+                  className="fw-product-grid fw-store-grid"
                   data-testid="wholesale-store-products"
                 >
                   {products.map((p) => (
@@ -266,7 +266,7 @@ export default function WholesaleStore() {
                         <Link
                           href={`/wholesale/seller/products/${p.id}/edit`}
                           aria-label={t("wholesale.wholesale_editProduct")}
-                          className="absolute left-2 top-2 z-10 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1.5 text-xs font-bold text-emerald-800 shadow-sm"
+                          className="absolute left-2 top-2 z-10 inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-2.5 py-1.5 text-xs font-bold text-emerald-800 shadow-sm"
                           data-testid={`wholesale-store-edit-${p.id}`}
                         >
                           <Pencil size={14} />

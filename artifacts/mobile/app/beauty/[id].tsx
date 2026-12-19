@@ -443,6 +443,7 @@ export default function BeautyBusinessProfileScreen() {
                 {coverUrls.length > 1 ? (
                   <View style={styles.coverNav}>
                     <Pressable
+                      hitSlop={6}
                       style={styles.coverNavBtn}
                       onPress={() =>
                         setCoverIndex((i) => (i - 1 + coverUrls.length) % coverUrls.length)
@@ -451,6 +452,7 @@ export default function BeautyBusinessProfileScreen() {
                       <Ionicons name="chevron-back" size={18} color="#fff" />
                     </Pressable>
                     <Pressable
+                      hitSlop={6}
                       style={styles.coverNavBtn}
                       onPress={() => setCoverIndex((i) => (i + 1) % coverUrls.length)}
                     >

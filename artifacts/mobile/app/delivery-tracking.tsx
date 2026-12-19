@@ -480,7 +480,7 @@ export default function DeliveryTrackingScreen() {
     <View style={styles.screen}>
       {/* ── Header ── */}
       <View style={styles.header}>
-        <TouchableOpacity testID="auto-delivery-tracking-ae753c59" onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity hitSlop={6} testID="auto-delivery-tracking-ae753c59" onPress={() => router.back()} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={22} color="#f1f5f9" />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>

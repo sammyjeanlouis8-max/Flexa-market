@@ -742,7 +742,7 @@ const styles = StyleSheet.create({
   methods: { flexDirection: "row", gap: 8 },
   method: {
     flex: 1,
-    height: 44,
+    minHeight: 48,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.light.border,

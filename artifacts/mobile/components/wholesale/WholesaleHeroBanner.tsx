@@ -74,9 +74,13 @@ export function WholesaleHeroBanner() {
             <Pressable
               key={s.id}
               onPress={() => setIdx(i)}
-              style={[styles.dot, i === idx && styles.dotOn]}
+              style={styles.dotTarget}
+              accessibilityRole="button"
+              accessibilityState={{ selected: i === idx }}
               accessibilityLabel={`Slide ${i + 1}`}
-            />
+            >
+              <View style={[styles.dot, i === idx && styles.dotOn]} />
+            </Pressable>
           ))}
         </View>
       ) : (
@@ -92,7 +96,7 @@ export function WholesaleHeroBanner() {
 
 const styles = StyleSheet.create({
   root: {
-    height: 210,
+    minHeight: 210,
     borderRadius: 14,
     overflow: "hidden",
     marginBottom: 12,
@@ -104,10 +108,10 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(10,61,34,0.72)",
   },
   copy: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: "flex-end",
     padding: 14,
-    paddingBottom: 22,
+    paddingBottom: 4,
   },
   title: { color: T.white, fontSize: 20, fontWeight: "900", letterSpacing: -0.3, lineHeight: 26 },
   titleAccent: { color: T.yellow },
@@ -130,18 +134,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     backgroundColor: T.yellow,
-    height: 40,
+    minHeight: 48,
     paddingHorizontal: 14,
     borderRadius: 10,
   },
   ctaText: { color: T.ink, fontSize: 12, fontWeight: "800" },
-  dots: {
-    position: "absolute",
-    right: 12,
-    bottom: 10,
-    flexDirection: "row",
-    gap: 5,
-  },
+  dots: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: 5, paddingBottom: 4 },
+  dotTarget: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   dot: {
     width: 6,
     height: 6,

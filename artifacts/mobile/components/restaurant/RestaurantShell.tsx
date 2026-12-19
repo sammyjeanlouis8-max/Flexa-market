@@ -160,6 +160,7 @@ export function RestaurantShell({
         <View style={styles.headerRow}>
           {!atHome ? (
             <Pressable
+              hitSlop={6}
               onPress={() => router.push("/restaurant")}
               style={styles.iconBtn}
               accessibilityLabel="Back to restaurant home"
@@ -187,6 +188,7 @@ export function RestaurantShell({
             </View>
           </Pressable>
           <Pressable
+            hitSlop={6}
             onPress={() => router.push("/notifications" as any)}
             style={styles.iconBtn}
             accessibilityLabel={t("restaurant_notifications") || "Notifications"}

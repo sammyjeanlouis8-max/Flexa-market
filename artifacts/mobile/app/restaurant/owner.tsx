@@ -634,6 +634,7 @@ export default function RestaurantOwnerScreen() {
                   </View>
                   <View style={{ flexDirection: "row", justifyContent: "flex-end", width: "100%" }}>
                   <Pressable
+                    hitSlop={2}
                     accessibilityRole="button"
                     style={styles.iconBtn}
                     disabled={busyDishId === dish.id}
@@ -643,6 +644,7 @@ export default function RestaurantOwnerScreen() {
                     <Ionicons name="create-outline" size={18} color={C.primary} />
                   </Pressable>
                   <Pressable
+                    hitSlop={2}
                     accessibilityRole="button"
                     style={styles.iconBtn}
                     disabled={busyDishId === dish.id}
@@ -656,6 +658,7 @@ export default function RestaurantOwnerScreen() {
                     />
                   </Pressable>
                   <Pressable
+                    hitSlop={2}
                     accessibilityRole="button"
                     style={styles.iconBtn}
                     disabled={busyDishId === dish.id}
@@ -944,7 +947,7 @@ export default function RestaurantOwnerScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.background },
-  touchTarget: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  touchTarget: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   note: { fontSize: 12, color: C.muted, marginBottom: 6, lineHeight: 17 },
   policy: { fontSize: 12, color: C.primary, marginBottom: 12, lineHeight: 17, fontWeight: "600" },
   card: {

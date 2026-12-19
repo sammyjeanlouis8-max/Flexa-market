@@ -307,10 +307,10 @@ export default function WholesaleStoreScreen() {
                       {t("wholesale_requestQuote") || "Request a quote"}
                     </Text>
                   </Pressable>
-                  <Pressable style={styles.iconAction} onPress={() => requireAuth() && router.push("/wholesale/favorites")} testID="wholesale-store-favorite">
+                  <Pressable hitSlop={6} style={styles.iconAction} onPress={() => requireAuth() && router.push("/wholesale/favorites")} testID="wholesale-store-favorite">
                     <Feather name="heart" size={16} color={WHOLESALE_COLORS.primary} />
                   </Pressable>
-                  <Pressable style={styles.iconAction} onPress={() => void onShare()} testID="wholesale-store-share">
+                  <Pressable hitSlop={6} style={styles.iconAction} onPress={() => void onShare()} testID="wholesale-store-share">
                     <Feather name="share-2" size={16} color={WHOLESALE_COLORS.primary} />
                   </Pressable>
                 </View>

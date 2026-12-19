@@ -244,12 +244,13 @@ export default function RestaurantHubScreen() {
           testID="restaurant-home-search"
         />
       </View>
-      <Pressable testID="restaurant-home-map" accessibilityRole="button"
+      <Pressable hitSlop={1} testID="restaurant-home-map" accessibilityRole="button"
         accessibilityLabel={tx("restaurant_viewMap", "Map")} style={styles.filterBtn}
         onPress={() => router.push("/restaurant/map" as any)}>
         <Feather name="map" size={18} color={T.forest} />
       </Pressable>
       <Pressable
+        hitSlop={1}
         style={[styles.filterBtn, showFilters && styles.filterBtnOn]}
         onPress={() => setShowFilters((v) => !v)}
         testID="restaurant-home-filter"

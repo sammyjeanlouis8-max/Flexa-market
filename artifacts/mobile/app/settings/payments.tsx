@@ -146,7 +146,7 @@ export default function SettingsPaymentsScreen() {
           end={{ x: 1, y: 1 }}
           style={[styles.hero, { paddingTop: insets.top + 10 }]}
         >
-          <Pressable style={styles.heroBack} onPress={goBack}>
+          <Pressable hitSlop={4} style={styles.heroBack} onPress={goBack}>
             <Feather name="arrow-left" size={22} color="#FFFFFF" />
           </Pressable>
           <Text style={styles.heroEyebrow}>{t("market_paymentsTitle")}</Text>
@@ -180,7 +180,7 @@ export default function SettingsPaymentsScreen() {
             </View>
           </View>
 
-          <Text style={styles.sectionLabel}>Quick actions</Text>
+          <Text style={styles.sectionLabel}>{t("uiQuick")}</Text>
           <View style={styles.quickGrid} testID="payments-stripe-connect">
             {quickActions.map((qa) => {
               const disabled = Boolean(qa.disabled);
@@ -211,7 +211,6 @@ export default function SettingsPaymentsScreen() {
                       qa.filled && styles.quickLabelFilled,
                       disabled && styles.quickLabelDisabled,
                     ]}
-                    numberOfLines={2}
                   >
                     {qa.label}
                   </Text>
@@ -312,10 +311,11 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   quickTile: {
+    flexDirection: "row",
     width: "47%",
     flexGrow: 1,
-    minHeight: 84,
-    borderRadius: 16,
+    minHeight: 60,
+    borderRadius: 12,
     backgroundColor: MINT,
     borderWidth: 1,
     borderColor: "#A7F3D0",
@@ -323,7 +323,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
     paddingHorizontal: 8,
-    paddingVertical: 12,
+    paddingVertical: 8,
   },
   quickTileFilled: {
     backgroundColor: FOREST_DARK,
@@ -335,8 +335,9 @@ const styles = StyleSheet.create({
     opacity: 0.85,
   },
   quickLabel: {
-    fontSize: 11,
-    fontWeight: "800",
+    flexShrink: 1,
+    fontSize: 13,
+    fontWeight: "700",
     color: FOREST_DARK,
     textAlign: "center",
   },

@@ -759,7 +759,7 @@ const styles = StyleSheet.create({
   safetyText: { fontSize: 12, fontWeight: "800", color: "#0F172A" },
   btn: {
     marginTop: 12,
-    height: 44,
+    minHeight: 48,
     borderRadius: 14,
     backgroundColor: colors.flexaGreen,
     alignItems: "center",
@@ -790,7 +790,7 @@ const styles = StyleSheet.create({
   modalActions: { flexDirection: "row", gap: 10, marginTop: 4 },
   btnGhost: {
     flex: 1,
-    height: 44,
+    minHeight: 48,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.light.border,

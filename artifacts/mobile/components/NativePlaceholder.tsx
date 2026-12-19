@@ -29,6 +29,7 @@ export default function NativePlaceholder({
     <View style={[styles.root, { paddingTop: insets.top + 12, backgroundColor: c.background }]}>
       {showBack ? (
         <Pressable
+          hitSlop={4}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
           style={styles.back}
           accessibilityRole="button"

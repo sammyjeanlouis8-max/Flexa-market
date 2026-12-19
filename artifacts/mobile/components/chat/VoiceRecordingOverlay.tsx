@@ -102,6 +102,7 @@ export function VoiceRecordingOverlay({
 
       <View style={styles.bar} {...pan.panHandlers}>
         <Pressable
+          hitSlop={3}
           testID="chat-voice-delete"
           accessibilityRole="button"
           accessibilityLabel="Delete recording"

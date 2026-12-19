@@ -1106,10 +1106,10 @@ export default function PremiumListingDetail() {
             style={StyleSheet.absoluteFillObject}
           />
           <View style={[styles.headerRow, { paddingTop: 0 }]}>
-            <Pressable onPress={() => router.back()} style={styles.headerIconBtn}>
+            <Pressable onPress={() => router.back()} style={styles.headerIconBtn} accessibilityLabel={t("back")}>
               <Feather name="arrow-left" size={22} color="#FFFFFF" />
             </Pressable>
-            <Text style={styles.headerLogo}>Flexa Market</Text>
+            <Text style={styles.headerLogo} numberOfLines={1} adjustsFontSizeToFit>Flexa Market</Text>
             <View style={{ width: 38 }} />
           </View>
         </View>
@@ -1151,11 +1151,12 @@ export default function PremiumListingDetail() {
           <Pressable
             onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
             style={styles.headerIconBtn}
+            accessibilityLabel={t("back")}
           >
             <Feather name="arrow-left" size={22} color="#FFFFFF" />
           </Pressable>
 
-          <Text style={styles.headerLogo}>
+          <Text style={styles.headerLogo} numberOfLines={1} adjustsFontSizeToFit>
             <Text style={{ color: "#F97316" }}>Flexa</Text> Market
           </Text>
 
@@ -1182,7 +1183,8 @@ export default function PremiumListingDetail() {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: Math.max(108, insets.bottom + 96) }}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 12 }}
       >
         <View style={styles.mediaCard}>
           <View
@@ -1288,6 +1290,7 @@ export default function PremiumListingDetail() {
                         ) : null}
                         {galleryVideoError ? (
                           <Pressable
+                            hitSlop={2}
                             style={styles.videoPlayOverlay}
                             onPress={(e) => {
                               e?.stopPropagation?.();
@@ -2004,7 +2007,7 @@ export default function PremiumListingDetail() {
                     style={[styles.qtyBtn, qty <= 1 && styles.qtyBtnDisabled]}
                     disabled={qty <= 1}
                     onPress={() => setQty((q) => Math.max(1, q - 1))}
-                    accessibilityLabel="Decrease quantity"
+                    accessibilityLabel={t("uiMinus")}
                   >
                     <Text style={styles.qtyGlyph}>−</Text>
                   </Pressable>
@@ -2013,12 +2016,23 @@ export default function PremiumListingDetail() {
                     style={[styles.qtyBtn, qty >= maxQty && styles.qtyBtnDisabled]}
                     disabled={qty >= maxQty || soldOut}
                     onPress={() => setQty((q) => Math.min(maxQty, q + 1))}
-                    accessibilityLabel="Increase quantity"
+                    accessibilityLabel={t("uiPlus")}
                   >
                     <Text style={styles.qtyGlyph}>+</Text>
                   </Pressable>
                 </View>
 
+                <Pressable
+                  style={[styles.offerBtn, soldOut && styles.btnDisabled]}
+                  onPress={() => onOpenOffer()}
+                  disabled={soldOut}
+                  testID="pdp-make-offer"
+                >
+                  <Feather name="tag" size={16} color="#0F172A" />
+                  <Text style={styles.offerBtnText}>{t("listingOffer") || t("market_makeOffer")}</Text>
+                </Pressable>
+              </View>
+              <View style={styles.purchaseBar}>
                 <Pressable
                   style={[styles.addCartBtn, inCart ? styles.addCartBtnInCart : null, soldOut && styles.btnDisabled]}
                   onPress={() => onAddToCart()}
@@ -2039,15 +2053,6 @@ export default function PremiumListingDetail() {
                   <Text style={styles.buyNowPrice}>{lineTotalMoney}</Text>
                 </Pressable>
               </View>
-              <Pressable
-                style={[styles.offerBtn, soldOut && styles.btnDisabled]}
-                onPress={() => onOpenOffer()}
-                disabled={soldOut}
-                testID="pdp-make-offer"
-              >
-                <Feather name="tag" size={16} color="#0F172A" />
-                <Text style={styles.offerBtnText}>{t("listingOffer") || t("market_makeOffer")}</Text>
-              </Pressable>
             </>
           )}
         </View>
@@ -2097,7 +2102,7 @@ export default function PremiumListingDetail() {
 
       <Modal visible={fullscreen} transparent animationType="fade" onRequestClose={() => setFullscreen(false)}>
         <View style={styles.fullscreenRoot}>
-          <Pressable style={styles.fullscreenClose} onPress={() => setFullscreen(false)} accessibilityLabel="Close">
+          <Pressable hitSlop={2} style={styles.fullscreenClose} onPress={() => setFullscreen(false)} accessibilityLabel="Close">
             <Feather name="x" size={24} color="#FFFFFF" />
           </Pressable>
           {media.length > 1 ? (
@@ -2212,6 +2217,7 @@ export default function PremiumListingDetail() {
                 ) : (
                   <View style={styles.fullscreenVideoChrome} pointerEvents="box-none">
                     <Pressable
+                      hitSlop={6}
                       style={styles.videoCtrlBtn}
                       onPress={(e) => {
                         e?.stopPropagation?.();
@@ -2370,8 +2376,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   headerIconBtn: {
-    width: 38,
-    height: 38,
+    width: 48,
+    height: 48,
     borderRadius: 999,
     backgroundColor: "rgba(255,255,255,0.12)",
     alignItems: "center",
@@ -2379,7 +2385,7 @@ const styles = StyleSheet.create({
     position: "relative",
   },
   headerLogo: { color: "#FFFFFF", fontWeight: "900", fontSize: 18, flex: 1 },
-  headerRight: { flexDirection: "row", alignItems: "center", gap: 10 },
+  headerRight: { flexDirection: "row", alignItems: "center", gap: 2},
   cartBadge: {
     position: "absolute",
     right: -6,
@@ -2871,10 +2877,6 @@ const styles = StyleSheet.create({
   reviewDate: { color: "#94A3B8", fontWeight: "500", fontSize: 11 },
 
   purchaseBarWrap: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
     backgroundColor: "#FFFFFF",
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: "#E5E7EB",
@@ -2921,8 +2923,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   messageBtn: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: 999,
     borderWidth: 2,
     borderColor: colors.flexaEmerald,
@@ -2935,8 +2937,8 @@ const styles = StyleSheet.create({
   qtyBox: {
     flexDirection: "row",
     alignItems: "center",
-    height: 44,
-    width: 96,
+    height: 50,
+    width: "auto",
     borderRadius: 999,
     borderWidth: 1,
     borderColor: "#E5E7EB",
@@ -2944,7 +2946,7 @@ const styles = StyleSheet.create({
     flexGrow: 0,
     flexShrink: 0,
   },
-  qtyBtn: { width: 34, height: 44, alignItems: "center", justifyContent: "center" },
+  qtyBtn: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   qtyBtnDisabled: { opacity: 0.4 },
   qtyGlyph: { fontSize: 18, fontWeight: "600", color: "#0F172A", lineHeight: 20 },
   qtyNum: {
@@ -2958,9 +2960,9 @@ const styles = StyleSheet.create({
 
   addCartBtn: {
     flex: 1,
-    height: 44,
+    minHeight: 48,
     borderRadius: 999,
-    backgroundColor: "#F97316",
+    backgroundColor: "#C2410C",
     alignItems: "center",
     justifyContent: "center",
     flexDirection: "row",
@@ -2968,11 +2970,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   addCartBtnInCart: { backgroundColor: colors.flexaGreen },
-  addCartText: { color: "#FFFFFF", fontWeight: "700", fontSize: 13 },
+  addCartText: {
+    textAlign: "center",
+    flexShrink: 1, color: "#FFFFFF", fontWeight: "700", fontSize: 13 },
 
   buyNowBtn: {
     flex: 1,
-    height: 44,
+    minHeight: 48,
     borderRadius: 999,
     backgroundColor: colors.flexaGreen,
     alignItems: "center",
@@ -2980,11 +2984,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   buyNowText: { color: "#FFFFFF", fontWeight: "700", fontSize: 12 },
-  buyNowPrice: { color: "#FFFFFF", fontWeight: "600", fontSize: 11, opacity: 0.95, marginTop: 1 },
+  buyNowPrice: {
+    textAlign: "center",
+    flexShrink: 1, color: "#FFFFFF", fontWeight: "600", fontSize: 11, opacity: 0.95, marginTop: 1 },
   btnDisabled: { opacity: 0.45 },
   offerBtn: {
-    width: "100%",
-    height: 44,
+    flex: 1,
+    minHeight: 48,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: "#E2E8F0",
@@ -2993,9 +2999,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexDirection: "row",
     gap: 8,
-    marginTop: 4,
   },
-  offerBtnText: { color: "#0F172A", fontWeight: "800", fontSize: 13 },
+  offerBtnText: {
+    textAlign: "center",
+    flexShrink: 1, color: "#0F172A", fontWeight: "800", fontSize: 13 },
   offerModalRoot: {
     flex: 1,
     backgroundColor: "rgba(15,23,42,0.45)",

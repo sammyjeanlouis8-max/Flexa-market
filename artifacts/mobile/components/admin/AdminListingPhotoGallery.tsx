@@ -117,7 +117,7 @@ export function AdminListingPhotoGallery({ listingId, images, testID }: Props) {
                 total: urls.length,
               }) || `${active + 1}/${urls.length}`}
             </Text>
-            <Pressable onPress={close} style={styles.lbClose} testID="admin-listing-lightbox-close">
+            <Pressable hitSlop={6} onPress={close} style={styles.lbClose} testID="admin-listing-lightbox-close">
               <Feather name="x" size={22} color="#FFF" />
             </Pressable>
           </View>

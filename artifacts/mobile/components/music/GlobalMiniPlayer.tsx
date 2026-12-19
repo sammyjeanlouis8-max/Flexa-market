@@ -189,6 +189,7 @@ export function GlobalMiniPlayer() {
       <View style={styles.bar}>
         <View style={styles.artCluster}>
           <Pressable
+            hitSlop={2}
             onPress={openFull}
             accessibilityRole="button"
             accessibilityLabel={t("music_expand") || "Open full player"}
@@ -238,6 +239,7 @@ export function GlobalMiniPlayer() {
         </Pressable>
 
         <Pressable
+          hitSlop={2}
           onPress={() => void previous()}
           accessibilityRole="button"
           testID="music-mini-prev"
@@ -248,6 +250,7 @@ export function GlobalMiniPlayer() {
           <Feather name="skip-back" size={18} color={musicTheme.text} />
         </Pressable>
         <Pressable
+          hitSlop={2}
           style={[styles.play, state.loading ? { opacity: 0.7 } : null]}
           onPress={() => void togglePlayPause()}
           accessibilityRole="button"
@@ -271,6 +274,7 @@ export function GlobalMiniPlayer() {
           />
         </Pressable>
         <Pressable
+          hitSlop={2}
           onPress={() => void next()}
           accessibilityRole="button"
           testID="music-mini-next"
@@ -281,6 +285,7 @@ export function GlobalMiniPlayer() {
           <Feather name="skip-forward" size={18} color={musicTheme.text} />
         </Pressable>
         <Pressable
+          hitSlop={2}
           onPress={onMinimize}
           style={styles.control}
           accessibilityRole="button"

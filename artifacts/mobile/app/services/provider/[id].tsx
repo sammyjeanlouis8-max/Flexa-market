@@ -326,6 +326,7 @@ export default function DigitalProviderProfileScreen() {
             </Pressable>
             {isOwner ? (
               <Pressable
+                hitSlop={6}
                 style={styles.coverCam}
                 onPress={() => router.push("/services/provider/edit" as any)}
                 testID="provider-cover-edit"
@@ -350,13 +351,14 @@ export default function DigitalProviderProfileScreen() {
             {!isOwner ? (
               <View style={styles.actionBtns}>
                 <Pressable
+                  hitSlop={2}
                   style={[styles.iconBtn, favorited && styles.iconBtnOn]}
                   onPress={() => providerId > 0 && toggleProviderFavorite(providerId)}
                   testID="provider-favorite"
                 >
                   <Feather name="heart" size={20} color={favorited ? C.white : C.green} />
                 </Pressable>
-                <Pressable style={styles.iconBtn} onPress={() => void onShare()} testID="provider-share">
+                <Pressable hitSlop={2} style={styles.iconBtn} onPress={() => void onShare()} testID="provider-share">
                   <Feather name="share" size={20} color={C.green} />
                 </Pressable>
               </View>

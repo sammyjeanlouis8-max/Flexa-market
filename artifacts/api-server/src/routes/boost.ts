@@ -14,7 +14,7 @@ import {
   nativeVideoBoostPlanIdForProduct,
   type Plan, type PayMethod,
 } from "../lib/boostTargeting";
-import { verifyNativeVideoBoostPurchase } from "../lib/nativeVideoBoostPurchase";
+import { verifyNativeVideoBoostPurchase, isVideoDraft } from "../lib/nativeVideoBoostPurchase";
 import { getStripeClient } from "../lib/stripeClient";
 import { handleCheckoutCompleted } from "./stripeCheckout";
 import { logger } from "../lib/logger";
@@ -121,8 +121,9 @@ router.post("/boost/native-video/activate", requireAuth, requireNotRestricted, a
   const userId = req.user!.id;
   const boostId = Number(req.body?.boostId);
   const productId = typeof req.body?.productId === "string" ? req.body.productId.trim() : "";
+  const transactionId = typeof req.body?.transactionId === "string" ? req.body.transactionId.trim() : "";
   const planId = nativeVideoBoostPlanIdForProduct(productId);
-  if (!Number.isSafeInteger(boostId) || boostId <= 0 || !planId) {
+  if (!Number.isSafeInteger(boostId) || boostId <= 0 || !planId || !transactionId) {
     res.status(400).json({ error: "A draft campaign and Video Boost product are required." });
     return;
   }
@@ -133,14 +134,18 @@ router.post("/boost/native-video/activate", requireAuth, requireNotRestricted, a
     return;
   }
   if (boost.paymentStatus === "paid" && boost.campaignStatus === "active") {
+    if (boost.paymentRef !== transactionId || boost.plan !== planId) {
+      res.status(409).json({ error: "Campaign already paid with another transaction." });
+      return;
+    }
     res.json({ boostId: boost.id, listingId: boost.listingId, status: "active" });
     return;
   }
-  if (boost.paymentStatus !== "draft" && boost.campaignStatus !== "draft") {
+  if (!isVideoDraft(boost, planId)) {
     res.status(409).json({ error: "Only a draft Video Boost can be activated." });
     return;
   }
-  const verified = await verifyNativeVideoBoostPurchase({ userId, productId });
+  const verified = await verifyNativeVideoBoostPurchase({ userId, productId, transactionId });
   if (!verified.ok) {
     const status = verified.reason === "unconfigured" ? 503 : verified.reason === "upstream" ? 502 : 402;
     res.status(status).json({ error: verified.error, code: verified.reason });
@@ -176,8 +181,8 @@ router.post("/boost/native-video/activate", requireAuth, requireNotRestricted, a
   const expiresAt = new Date(startsAt.getTime() + NATIVE_VIDEO_BOOST_PLANS[planId].days * 86_400_000);
   const audienceFields = listingAudienceFieldsForActivation(boost);
 
-  await db.transaction(async (tx) => {
-    await tx
+  const activated = await db.transaction(async (tx) => {
+    const [updated] = await tx
       .update(boostsTable)
       .set({
         plan: planId,
@@ -191,7 +196,12 @@ router.post("/boost/native-video/activate", requireAuth, requireNotRestricted, a
         startsAt,
         expiresAt,
       })
-      .where(eq(boostsTable.id, boost.id));
+      .where(and(eq(boostsTable.id, boost.id), eq(boostsTable.userId, userId),
+        eq(boostsTable.paymentStatus, "draft"), eq(boostsTable.campaignStatus, "draft"),
+        eq(boostsTable.plan, planId), eq(boostsTable.videoUrl, boost.videoUrl!),
+        eq(boostsTable.adFormat, "video"), isNull(boostsTable.paymentRef)))
+      .returning({ id: boostsTable.id });
+    if (!updated) return false;
     if (boost.listingId) {
       await tx
         .update(listingsTable)
@@ -205,7 +215,15 @@ router.post("/boost/native-video/activate", requireAuth, requireNotRestricted, a
         })
         .where(eq(listingsTable.id, boost.listingId));
     }
+    return true;
+  }).catch(err => {
+    if ((err?.cause ?? err)?.constraint === "boosts_payment_ref_unique_idx") return false;
+    throw err;
   });
+  if (!activated) {
+    res.status(409).json({ error: "Campaign or payment changed. Refresh and retry." });
+    return;
+  }
 
   res.json({ boostId: boost.id, listingId: boost.listingId, status: "active" });
 });

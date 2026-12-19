@@ -26,6 +26,8 @@ export const BOOST_FR: Record<string, string> = {
   boost_emptyHint: "Créez une campagne pour booster vos annonces.",
   common_keep: "Garder",
   videoDraft_activate: "Réessayer l’activation",
+  videoDraft_support: "Contacter le support",
+  videoDraft_unknown: "Paiement à vérifier. Contactez le support avec le numéro de campagne avant tout nouvel achat.",
   videoDraft_pending: "Activation en attente. Réessayez sans payer à nouveau.",
   videoDraft_uploadError: "Échec de l’envoi de la vidéo. Réessayez.",
   videoDraft_more: "Voir plus de produits",

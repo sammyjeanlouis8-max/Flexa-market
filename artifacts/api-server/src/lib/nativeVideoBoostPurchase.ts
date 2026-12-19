@@ -3,6 +3,7 @@ import { nativeVideoBoostPlanIdForProduct, type NativeVideoBoostPlanId } from ".
 type RevenueCatNonSubscription = {
   id?: string;
   purchase_date?: string;
+  refunded_at?: string | null;
   store_transaction_id?: string;
 };
 
@@ -13,7 +14,7 @@ type RevenueCatSubscriberResponse = {
 };
 
 export type VideoBoostPurchaseVerification =
-  | { ok: true; planId: NativeVideoBoostPlanId; transactionId: string | null }
+  | { ok: true; planId: NativeVideoBoostPlanId; transactionId: string }
   | { ok: false; reason: "unconfigured" | "not_found" | "upstream"; error: string };
 
 function revenueCatSecret(): string | null {
@@ -26,9 +27,10 @@ function revenueCatSecret(): string | null {
 export async function verifyNativeVideoBoostPurchase(input: {
   userId: number;
   productId: string;
+  transactionId: string;
 }): Promise<VideoBoostPurchaseVerification> {
   const planId = nativeVideoBoostPlanIdForProduct(input.productId);
-  if (!planId) {
+  if (!planId || !input.transactionId?.trim()) {
     return { ok: false, reason: "not_found", error: "Unknown Video Boost product." };
   }
   const secret = revenueCatSecret();
@@ -61,17 +63,21 @@ export async function verifyNativeVideoBoostPurchase(input: {
 
   const body = (await response.json()) as RevenueCatSubscriberResponse;
   const purchases = body.subscriber?.non_subscriptions ?? {};
-  const matches = Object.entries(purchases).flatMap(([productId, rows]) => {
-    if (nativeVideoBoostPlanIdForProduct(productId) !== planId) return [];
-    return Array.isArray(rows) ? rows : [];
-  });
-  if (!matches.length) {
-    return { ok: false, reason: "not_found", error: "No matching Video Boost purchase was found." };
+  const rows = purchases[input.productId];
+  const transactionId = input.transactionId.trim();
+  const match = Array.isArray(rows) && rows.find(row =>
+    !row?.refunded_at && row?.store_transaction_id === transactionId
+  );
+  if (!match) {
+    return { ok: false, reason: "not_found", error: "No matching Video Boost transaction was found." };
   }
-  const latest = matches[matches.length - 1];
-  return {
-    ok: true,
-    planId,
-    transactionId: latest.store_transaction_id || latest.id || null,
-  };
+  return { ok: true, planId, transactionId };
+}
+
+export function isVideoDraft(boost: {
+  paymentStatus: string | null; campaignStatus: string | null; plan: string;
+  videoUrl: string | null; adFormat: string | null; paymentRef: string | null;
+}, plan: string) {
+  return boost.paymentStatus === "draft" && boost.campaignStatus === "draft" &&
+    boost.plan === plan && boost.adFormat === "video" && !!boost.videoUrl && boost.paymentRef === null;
 }

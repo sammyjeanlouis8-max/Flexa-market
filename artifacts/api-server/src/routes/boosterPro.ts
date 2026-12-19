@@ -359,6 +359,12 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
   let plan: Plan = planFromDays(days);
   let budget: number;
 
+  // Legacy clients open the store immediately after saving a native draft.
+  // Stop before payment if the client cannot return a store transaction ID.
+  if (isNativeVideoPricing && mode === "draft" && req.body?.receiptVersion !== 1) {
+    res.status(409).json({ code: "VIDEO_BOOST_UPDATE_REQUIRED", error: "Update Flexa Market to use Video Boost." });
+    return;
+  }
   if (isNativeVideoPricing) {
     const nativeCheck = validateNativeVideoBoostPricing({
       planId: req.body?.planId ?? req.body?.plan,

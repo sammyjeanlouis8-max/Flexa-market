@@ -43,7 +43,7 @@ type PurchasesModule = {
     priceString: string;
     title?: string;
   }>>;
-  purchaseStoreProduct?: (product: unknown) => Promise<{ customerInfo: unknown }>;
+  purchaseStoreProduct?: (product: unknown) => Promise<{ customerInfo: unknown; transaction?: { transactionIdentifier?: string } }>;
   restorePurchases: () => Promise<{ customerInfo: unknown }>;
   setLogLevel?: (level: unknown) => void;
 };
@@ -225,14 +225,14 @@ export async function loadVideoBoostProducts(userId: number): Promise<{
 export async function purchaseVideoBoostProduct(
   userId: number,
   product: VideoBoostStoreProduct,
-): Promise<"purchased" | "cancelled"> {
+): Promise<{ transactionId: string } | "cancelled"> {
   const Purchases = await ensureConfigured(String(userId));
   if (!Purchases.purchaseStoreProduct) {
     throw new Error("This app build cannot complete Video Boost purchases.");
   }
   try {
-    await Purchases.purchaseStoreProduct(product.storeProduct);
-    return "purchased";
+    const result = await Purchases.purchaseStoreProduct(product.storeProduct);
+    return { transactionId: result.transaction?.transactionIdentifier?.trim() ?? "" };
   } catch (e) {
     if (purchaseCancelled(e)) return "cancelled";
     throw e instanceof Error ? e : new Error(String(e));

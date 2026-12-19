@@ -162,7 +162,7 @@ export async function estimateBoost(
 }
 
 export async function activateNativeVideoBoost(
-  body: { boostId: number; productId: string },
+  body: { boostId: number; productId: string; transactionId: string },
   opts: AuthOpts,
 ): Promise<{ boostId: number; listingId: number; status: string }> {
   const res = await authed("/boost/native-video/activate", { ...opts, method: "POST", body });

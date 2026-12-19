@@ -367,6 +367,7 @@ export default function BoostVideoScreen() {
         listingId: mode === "existing" ? listingId : null,
         audience: audiencePayload,
         pricingChannel: "native_video",
+        receiptVersion: 1,
         planId: selectedPlan.id,
         plan: selectedPlan.id,
         budget: selectedPlan.amountUsd,
@@ -461,6 +462,7 @@ export default function BoostVideoScreen() {
             listingId: mode === "existing" ? listingId : null,
             audience: audiencePayload,
             pricingChannel: "native_video",
+            receiptVersion: 1,
             planId: selectedPlan.id,
             plan: selectedPlan.id,
             budget: selectedPlan.amountUsd,
@@ -471,8 +473,8 @@ export default function BoostVideoScreen() {
           { token },
         );
         if (!Number.isSafeInteger(saved.boostId) || saved.boostId <= 0) throw new Error(t("videoDraft_saveFirst"));
-        const result = await purchaseVideoBoostProduct(user.id, product);
-        return result === "cancelled" ? null : { boostId: saved.boostId, productId: product.productId };
+        return { boostId: saved.boostId, productId: product.productId,
+          buy: () => purchaseVideoBoostProduct(user.id, product) };
       }, record => activateNativeVideoBoost(record, { token }));
       if (!activated) return;
       setPending(null);
@@ -484,7 +486,7 @@ export default function BoostVideoScreen() {
     } catch (e) {
       const record = await pendingActivation(AsyncStorage, user.id).catch(() => null);
       setPending(record);
-      Alert.alert("Video Boost", record ? t("videoDraft_pending") : t("videoDraft_error"));
+      Alert.alert("Video Boost", record ? t(record.transactionId ? "videoDraft_pending" : "videoDraft_unknown") : t("videoDraft_error"));
     } finally {
       setUploadPct(null);
       setPurchaseBusy(false);
@@ -518,9 +520,14 @@ export default function BoostVideoScreen() {
         {pending ? (
           <View>
             <Text style={styles.title}>Video Boost #{pending.boostId}</Text>
-            <Text style={styles.sub}>{t("videoDraft_pending")}</Text>
-            <Pressable style={styles.primaryBtn} disabled={purchaseBusy} onPress={onPurchase}>
-              <Text style={styles.primaryText}>{t("videoDraft_activate")}</Text>
+            <Text style={styles.sub}>{t(pending.transactionId ? "videoDraft_pending" : "videoDraft_unknown")}</Text>
+            {pending.transactionId ? (
+              <Pressable style={styles.primaryBtn} disabled={purchaseBusy} onPress={onPurchase}>
+                <Text style={styles.primaryText}>{t("videoDraft_activate")}</Text>
+              </Pressable>
+            ) : null}
+            <Pressable style={styles.listingRow} onPress={() => router.push("/support" as any)}>
+              <Text style={styles.retryText}>{t("videoDraft_support")}</Text>
             </Pressable>
           </View>
         ) : step === "purchase" ? (
@@ -668,7 +675,14 @@ export default function BoostVideoScreen() {
                   <Pressable
                     key={m.id}
                     style={[styles.modeCard, active && styles.modeCardActive]}
-                    onPress={() => setMode(m.id)}
+                    onPress={() => {
+                      if (m.id === mode) return;
+                      setListingId(null);
+                      setAdTitle("");
+                      setVideoUri(null);
+                      setRemoteVideoUrl(null);
+                      setMode(m.id);
+                    }}
                     testID={`boost-mode-${m.id}`}
                   >
                     <Feather

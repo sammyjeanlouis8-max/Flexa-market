@@ -26,6 +26,8 @@ export const BOOST_EN: Record<string, string> = {
   boost_emptyHint: "Create a campaign to boost your listings.",
   common_keep: "Keep",
   videoDraft_activate: "Retry activation",
+  videoDraft_support: "Contact support",
+  videoDraft_unknown: "Payment status unknown. Contact support with your campaign number before paying again.",
   videoDraft_pending: "Activation pending. Retry without paying again.",
   videoDraft_uploadError: "Video upload failed. Please try again.",
   videoDraft_more: "Show more products",

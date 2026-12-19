@@ -1,4 +1,4 @@
-export type Activation = { boostId: number; productId: string };
+export type Activation = { boostId: number; productId: string; transactionId?: string };
 type Storage = {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
@@ -24,18 +24,32 @@ export async function pendingActivation(storage: Storage, id: number): Promise<A
 export async function checkoutVideoBoost(
   storage: Storage,
   id: number,
-  purchase: () => Promise<Activation | null>,
-  activate: (record: Activation) => Promise<unknown>,
+  prepare: () => Promise<(Activation & { buy: () => Promise<"cancelled" | { transactionId: string }> }) | null>,
+  activate: (record: Required<Activation>) => Promise<unknown>,
 ) {
   if (busy.has(id)) return null;
   busy.add(id);
   try {
-    const record = await pendingActivation(storage, id) ?? await purchase();
-    if (!record) return null;
-    pending.set(id, record);
-    // Keep a memory fallback if the device is out of storage.
-    await storage.setItem(key(id), JSON.stringify(record)).catch(() => undefined);
-    await activate(record);
+    let record = await pendingActivation(storage, id);
+    if (!record) {
+      const draft = await prepare();
+      if (!draft) return null;
+      record = { boostId: draft.boostId, productId: draft.productId };
+      // Never open the store unless an interrupted purchase can be detected on restart.
+      await storage.setItem(key(id), JSON.stringify(record));
+      pending.set(id, record);
+      const receipt = await draft.buy();
+      if (receipt === "cancelled") {
+        await storage.removeItem(key(id));
+        pending.delete(id);
+        return null;
+      }
+      record = { ...record, transactionId: receipt.transactionId };
+      pending.set(id, record);
+      await storage.setItem(key(id), JSON.stringify(record)).catch(() => undefined);
+    }
+    if (!record.transactionId) throw new Error("Purchase requires reconciliation");
+    await activate({ ...record, transactionId: record.transactionId });
     await storage.removeItem(key(id));
     pending.delete(id);
     return record;

@@ -26,6 +26,8 @@ export const BOOST_HT: Record<string, string> = {
   boost_emptyHint: "Kreye yon kanpay pou boost anons ou yo.",
   common_keep: "Kenbe",
   videoDraft_activate: "Reeseye aktivasyon an",
+  videoDraft_support: "Kontakte sipò",
+  videoDraft_unknown: "Nou poko ka verifye peman an. Bay sipò nimewo kanpay la anvan w peye ankò.",
   videoDraft_pending: "Aktivasyon an poko fini. Eseye ankò san w pa peye ankò.",
   videoDraft_uploadError: "Videyo a pa monte. Eseye ankò.",
   videoDraft_more: "Montre plis pwodwi",

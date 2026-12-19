@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { useTranslation } from "react-i18next";
 import { Loader2, MessageCircle } from "lucide-react";
@@ -18,7 +18,17 @@ type Pkg = {
 };
 
 export default function DigitalServiceDetail() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const language = i18n.language?.split("-")[0];
+  const copy = {
+    fr: ["Commander maintenant", "Envoyer un message", "Confirmer la commande", "La commande démarre sans paiement dans l’application.", "À propos du service", "Annuler"],
+    ht: ["Kòmande kounye a", "Voye yon mesaj", "Konfime kòmand lan", "Kòmand lan kòmanse san peman nan aplikasyon an.", "Sou sèvis la", "Anile"],
+    es: ["Pedir ahora", "Enviar mensaje", "Confirmar pedido", "El pedido comienza sin pago en la aplicación.", "Sobre el servicio", "Cancelar"],
+    en: ["Order now", "Send message", "Confirm order", "The order starts without an in-app payment.", "About this service", "Cancel"],
+  }[language === "fr" || language === "ht" || language === "es" ? language : "en"];
+  const review = useRef<HTMLDialogElement>(null);
+  const submitting = useRef(false);
+  const [photo, setPhoto] = useState(0);
   const { token, user } = useAuth();
   const [, setLocation] = useLocation();
   const params = useParams<{ id: string }>();
@@ -37,7 +47,12 @@ export default function DigitalServiceDetail() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    fetch(`/api/services/digital/listings/${params.id}`)
+    setPhoto(0);
+    setError(null);
+    setOrderMsg(null);
+    setPackageId(null);
+    setRequirements("");
+    fetch(`/api/services/digital/listings/${params.id}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
       .then(async (r) => {
         const json = await r.json();
         if (!r.ok) throw new Error(json.error || "Not found");
@@ -59,7 +74,7 @@ export default function DigitalServiceDetail() {
     return () => {
       cancelled = true;
     };
-  }, [params.id]);
+  }, [params.id, token]);
 
   async function startChat() {
     if (!token) {
@@ -96,6 +111,7 @@ export default function DigitalServiceDetail() {
   }
 
   async function placeOrder() {
+    if (isOwner || submitting.current || !requirements.trim()) return;
     if (!token) {
       setLocation(`/auth/login?next=/services/digital/${params.id}`);
       return;
@@ -104,6 +120,7 @@ export default function DigitalServiceDetail() {
       setOrderMsg(t("services.selectPackage", { defaultValue: "Select a package." }));
       return;
     }
+    submitting.current = true;
     setBusy(true);
     setOrderMsg(null);
     try {
@@ -120,11 +137,13 @@ export default function DigitalServiceDetail() {
         }),
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || "Order failed");
+      if (!res.ok || !json.id) throw new Error(json.error || "Order failed");
       setLocation(`/services/digital/orders/${json.id}`);
     } catch (e) {
+      review.current?.close();
       setOrderMsg(e instanceof Error ? e.message : "Order failed");
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -154,7 +173,9 @@ export default function DigitalServiceDetail() {
     : Array.isArray(listing.galleryUrls)
       ? listing.galleryUrls
       : [];
-  const cover = listing.coverImage || listing.cover_image || gallery[0];
+  const images = Array.from(new Set<string>([listing.coverImage || listing.cover_image, ...gallery]
+    .filter((url): url is string => typeof url === "string" && !!url.trim())));
+  const selected = packages.find((pkg) => Number(pkg.id) === packageId);
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 px-4 py-6" data-testid="digital-service-detail">
@@ -162,28 +183,26 @@ export default function DigitalServiceDetail() {
         ← {t("services.digitalServices", { defaultValue: "Digital Services" })}
       </Link>
 
-      {cover ? (
-        <img src={cover} alt="" className="h-48 w-full rounded-2xl object-cover" />
-      ) : null}
-
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {listing.category}
-        </p>
-        <h1 className="mt-1 text-2xl font-black tracking-tight">{listing.title}</h1>
-        <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
-          {listing.description ||
-            t("services.noDescription", { defaultValue: "No description provided." })}
-        </p>
+      <div className="space-y-2">
+        <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">{listing.category}</p>
+        <h1 className="break-words text-2xl font-black leading-tight tracking-tight">{listing.title}</h1>
+        <p className="text-sm font-semibold">{[listing.sellerName, listing.country].filter(Boolean).join(" · ")}</p>
       </div>
-
-      {gallery.length > 1 ? (
-        <div className="grid grid-cols-3 gap-2">
-          {gallery.slice(0, 6).map((url) => (
-            <img key={url} src={url} alt="" className="aspect-square rounded-lg object-cover" />
-          ))}
+      {images.length > 0 && (
+        <div className="space-y-2">
+          <img src={images[photo]} alt={listing.title} className="aspect-video w-full rounded-2xl bg-muted object-contain" />
+          {images.length > 1 && (
+            <div className="flex gap-2 overflow-x-auto py-1">
+              {images.map((url, index) => (
+                <button key={url} type="button" aria-pressed={photo === index} onClick={() => setPhoto(index)}
+                  className="shrink-0 rounded-xl border-2 border-transparent p-0.5 aria-pressed:border-emerald-700">
+                  <img src={url} alt={`${listing.title} · ${index + 1}`} className="h-14 w-20 rounded-lg object-cover" />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-      ) : null}
+      )}
 
       <section className="space-y-3">
         <h2 className="text-sm font-bold">{t("services.packages", { defaultValue: "Packages" })}</h2>
@@ -245,20 +264,21 @@ export default function DigitalServiceDetail() {
         )}
       </section>
 
-      <label className="block space-y-1.5">
+      {!isOwner && selected && <label className="block space-y-1.5">
         <span className="text-xs font-bold text-muted-foreground">
           {t("services.orderRequirements", { defaultValue: "Project details" })}
         </span>
         <textarea
           value={requirements}
           onChange={(e) => setRequirements(e.target.value)}
+          maxLength={4000}
           rows={3}
           placeholder={t("services.orderRequirementsHint", {
             defaultValue: "Describe what you need (no address required).",
           })}
           className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm outline-none"
         />
-      </label>
+      </label>}
 
       {orderMsg ? <p className="text-sm font-semibold text-[hsl(0,55%,40%)]">{orderMsg}</p> : null}
 
@@ -311,17 +331,25 @@ export default function DigitalServiceDetail() {
           </button>
         </div>
       ) : (
-        <div className="flex gap-2">
+        <div className="grid gap-2 sm:grid-cols-2">
           <button
             type="button"
-            disabled={busy || !packages.length}
-            onClick={() => void placeOrder()}
+            disabled={busy || !selected}
+            onClick={() => {
+              if (!token) return setLocation(`/auth/login?next=/services/digital/${params.id}`);
+              if (!requirements.trim()) {
+                setOrderMsg(t("services.orderRequirementsHint", { defaultValue: "Describe what you need." }));
+                return;
+              }
+              setOrderMsg(null);
+              review.current?.showModal();
+            }}
             className="flex-1 rounded-xl bg-[hsl(152,45%,38%)] px-4 py-3 text-sm font-bold text-white disabled:opacity-50"
             data-testid="digital-place-order"
           >
             {busy
               ? t("common.loading", { defaultValue: "…" })
-              : t("services.placeOrder", { defaultValue: "Place order" })}
+              : copy[0]}
           </button>
           <button
             type="button"
@@ -331,17 +359,32 @@ export default function DigitalServiceDetail() {
             data-testid="digital-chat"
           >
             <MessageCircle className="h-4 w-4" />
-            {t("services.chat", { defaultValue: "Chat" })}
+            {copy[1]}
           </button>
         </div>
       )}
 
-      <p className="text-[11px] text-muted-foreground">
-        {t("services.checkoutDeferredNote", {
-          defaultValue:
-            "In-app checkout is deferred for store policy. Your order starts so the pro can deliver files.",
-        })}
-      </p>
+      {!isOwner && selected && (
+        <dialog ref={review} onCancel={(e) => { if (busy) e.preventDefault(); }}
+          className="m-auto w-[92%] max-w-md space-y-4 rounded-2xl bg-card p-6 text-foreground backdrop:bg-black/45">
+          <h2 className="text-xl font-bold">{copy[2]}</h2>
+          <div className="rounded-xl bg-emerald-50 p-4 text-emerald-950">
+            <p className="break-words font-semibold">{selected.title || listing.title}</p>
+            <strong>{(Number(selected.price_cents ?? selected.priceCents ?? 0) / 100).toFixed(2)} {selected.currency || "USD"}</strong>
+          </div>
+          <p className="max-h-40 overflow-auto whitespace-pre-wrap break-words text-sm">{requirements}</p>
+          <p className="text-sm">{copy[3]}</p>
+          <button type="button" className="w-full rounded-xl bg-emerald-800 p-3 font-bold text-white" disabled={busy}
+            onClick={() => void placeOrder()}>{busy ? "…" : copy[2]}</button>
+          <button type="button" className="w-full p-2 font-semibold" disabled={busy} onClick={() => review.current?.close()}>{copy[5]}</button>
+        </dialog>
+      )}
+      <section className="space-y-2 border-t pt-5">
+        <h2 className="text-lg font-bold">{copy[4]}</h2>
+        <p className="whitespace-pre-wrap break-words text-[15px] leading-7">
+          {listing.description || t("services.noDescription", { defaultValue: "No description provided." })}
+        </p>
+      </section>
 
       <Link href="/services/digital/orders" className="block text-center text-xs font-bold text-[hsl(152,45%,36%)]">
         {t("services.myDigitalOrders", { defaultValue: "My digital orders" })}

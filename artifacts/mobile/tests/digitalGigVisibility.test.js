@@ -19,14 +19,17 @@ test("digital create can publish for discovery (not draft-only)", () => {
   assert.match(sell, /services_publishDigitalGig|Publish for discovery/);
 });
 
-test("digital home shows mine=1 My gigs section", () => {
+test("digital catalog links to My gigs and the hub renders the shared digital feed", () => {
   const index = read("app/services/digital/index.tsx");
   assert.match(index, /mine:\s*true/);
   assert.match(index, /digital-my-gigs/);
   assert.match(index, /services_myDigitalGigs/);
+  assert.ok(index.includes("/services/digital/my-gigs"));
+  const mine = read("app/services/digital/my-gigs.tsx");
+  assert.match(mine, /fetchDigitalListings\(\{ mine: true/);
   const hub = read("app/services/index.tsx");
-  assert.match(hub, /mine:\s*true/);
-  assert.match(hub, /services-my-digital-gigs/);
+  assert.match(hub, /<DigitalServicesHomeContent/);
+  assert.match(hub, /listings=\{digitalListings\}/);
 });
 
 test("draft owner can publish from detail", () => {

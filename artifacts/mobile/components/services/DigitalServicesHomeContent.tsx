@@ -182,13 +182,15 @@ export function DigitalServicesHomeContent({
           seeAllLabel={t("services_seeAll") || "Voir tout"}
         >
           <ScrollView
-            horizontal
+            horizontal={inspired.length > 1}
+            scrollEnabled={inspired.length > 1}
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.carouselPad}
             testID="services-digital-inspired"
           >
             {inspired.map((g) => (
               <DigitalMarketplaceCard
+                fullWidth={inspired.length === 1}
                 key={`inspired-${g.id}`}
                 id={g.id}
                 title={g.title}
@@ -210,13 +212,15 @@ export function DigitalServicesHomeContent({
           seeAllLabel={t("services_seeAll") || "Voir tout"}
         >
           <ScrollView
-            horizontal
+            horizontal={trending.length > 1}
+            scrollEnabled={trending.length > 1}
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.carouselPad}
             testID="services-digital-trending"
           >
             {trending.map((g) => (
               <DigitalMarketplaceCard
+                fullWidth={trending.length === 1}
                 key={`trend-${g.id}`}
                 id={g.id}
                 title={g.title}

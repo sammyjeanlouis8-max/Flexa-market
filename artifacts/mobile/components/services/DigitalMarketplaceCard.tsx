@@ -63,7 +63,7 @@ export function DigitalMarketplaceCard({
           <Image
             source={{ uri }}
             style={styles.image}
-            contentFit="cover"
+            contentFit="contain"
             cachePolicy="memory-disk"
             transition={120}
             recyclingKey={`digital-mkt-${id}`}
@@ -102,7 +102,7 @@ export function DigitalMarketplaceCard({
           </Pressable>
         </View>
 
-        <Text style={styles.title} numberOfLines={2}>
+        <Text style={styles.title} numberOfLines={fullWidth ? 4 : 2}>
           {title}
         </Text>
 
@@ -130,7 +130,7 @@ const styles = StyleSheet.create({
   cardStretch: { width: "100%", alignSelf: "stretch" },
   media: {
     width: "100%",
-    aspectRatio: 1.35,
+    aspectRatio: 16 / 9,
     backgroundColor: C.soft,
   },
   image: { width: "100%", height: "100%" },

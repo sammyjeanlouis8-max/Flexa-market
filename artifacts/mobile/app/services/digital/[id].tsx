@@ -5,6 +5,10 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Modal,
+  KeyboardAvoidingView,
+  Platform,
+  TextInput,
   Pressable,
   ScrollView,
   Share,
@@ -18,6 +22,7 @@ import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
+  createDigitalOrder,
   deleteDigitalListing,
   fetchDigitalListing,
   fetchDigitalProviderPortfolio,
@@ -41,7 +46,7 @@ const TIER_LABEL: Record<string, string> = {
 };
 
 export default function DigitalServiceDetailScreen() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -55,13 +60,17 @@ export default function DigitalServiceDetailScreen() {
   const [portfolio, setPortfolio] = useState<DigitalPortfolioProject[]>([]);
   const [selectedPkgId, setSelectedPkgId] = useState<number | null>(null);
   const [galleryIndex, setGalleryIndex] = useState(0);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [requirements, setRequirements] = useState("");
+  const [ordering, setOrdering] = useState(false);
+  const submitting = React.useRef(false);
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
   const [messaging, setMessaging] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!Number.isFinite(id) || id < 1) {
+    if (!Number.isInteger(id) || id < 1) {
       setError("Not found");
       setListing(null);
       return;
@@ -108,6 +117,8 @@ export default function DigitalServiceDetailScreen() {
   useEffect(() => {
     setLoading(true);
     setGalleryIndex(0);
+    setReviewOpen(false);
+    setRequirements("");
     void load().finally(() => setLoading(false));
   }, [load]);
 
@@ -176,12 +187,36 @@ export default function DigitalServiceDetailScreen() {
     );
   }
 
-  function onOrderBlocked() {
-    Alert.alert(
-      t("services_orderUnavailable") || "Direct ordering unavailable",
-      t("services_orderUnavailableBody") ||
-        "Contact the service provider directly in chat to discuss requirements and next steps.",
-    );
+  const copy = {
+    fr: ["Votre projet", "Décrivez vos besoins", "Confirmer la commande", "La commande démarre sans paiement dans l’application.", "Vérifiez vos commandes avant de réessayer."],
+    ht: ["Pwojè w la", "Dekri sa ou bezwen", "Konfime kòmand lan", "Kòmand lan kòmanse san peman nan aplikasyon an.", "Verifye kòmand ou yo anvan w eseye ankò."],
+    es: ["Tu proyecto", "Describe tus necesidades", "Confirmar pedido", "El pedido comienza sin pago en la aplicación.", "Revisa tus pedidos antes de volver a intentarlo."],
+    en: ["Your project", "Describe what you need", "Confirm order", "The order starts without an in-app payment.", "Check your orders before trying again."],
+  }[lang === "ht" || lang === "fr" || lang === "es" ? lang : "en"];
+
+  function reviewOrder() {
+    if (!token) return router.push("/auth/login" as any);
+    if (selected && !isOwner && !submitting.current) setReviewOpen(true);
+  }
+
+  async function submitOrder() {
+    if (!token || !selected || isOwner || submitting.current || !requirements.trim()) return;
+    submitting.current = true;
+    setOrdering(true);
+    try {
+      const order = await createDigitalOrder(
+        { listingId: id, packageId: selected.id, requirements: requirements.trim() },
+        { token },
+      );
+      if (!order.id) throw new Error("Missing order ID");
+      setReviewOpen(false);
+      router.replace(`/services/digital/orders/${order.id}` as any);
+    } catch {
+      Alert.alert(t("common_error") || "Error", copy[4]);
+    } finally {
+      submitting.current = false;
+      setOrdering(false);
+    }
   }
 
   async function onChat() {
@@ -235,7 +270,7 @@ export default function DigitalServiceDetailScreen() {
       showBottomNav={false}
     >
       <View style={{ flex: 1 }} testID="digital-service-detail">
-        <ScrollView contentContainerStyle={{ paddingBottom: 110 + stickyPad }}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 28 }}>
           {loading ? (
             <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
           ) : error || !listing ? (
@@ -300,6 +335,7 @@ export default function DigitalServiceDetailScreen() {
                 <View style={styles.galleryBlock}>
                   <Image
                     source={{ uri: gallery[Math.min(galleryIndex, gallery.length - 1)] }}
+                    resizeMode="contain"
                     style={styles.hero}
                   />
                   {gallery.length > 1 ? (
@@ -355,33 +391,9 @@ export default function DigitalServiceDetailScreen() {
                       .filter(Boolean)
                       .join(" · ")}
                   </Text>
-                  <Text style={styles.online}>
-                    ● {t("services_onlineNow") || "En ligne maintenant"}
-                  </Text>
                 </View>
-                <Pressable
-                  style={styles.followBtn}
-                  onPress={(e) => {
-                    e.stopPropagation?.();
-                    const sid = Number(listing.sellerId);
-                    if (Number.isFinite(sid) && sid > 0) {
-                      router.push(`/services/provider/${sid}` as any);
-                    }
-                  }}
-                >
-                  <Feather name="user-plus" size={14} color={T.green} />
-                  <Text style={styles.followText}>{t("services_follow") || "Suivre"}</Text>
-                </Pressable>
+                <Feather name="chevron-right" size={20} color={T.green} />
               </Pressable>
-
-              <Text style={styles.section}>
-                {t("services_aboutThisService") || "À propos de ce service"}
-              </Text>
-              <Text style={styles.body}>
-                {listing.description ||
-                  t("services_noDescription") ||
-                  "No description provided."}
-              </Text>
 
               {packages.length > 0 ? (
                 <View style={styles.pkgWrap} testID="digital-package-tiers">
@@ -444,7 +456,7 @@ export default function DigitalServiceDetailScreen() {
                         <View style={styles.pkgActions}>
                           <Pressable
                             style={styles.orderBtnPrimary}
-                            onPress={onOrderBlocked}
+                            onPress={reviewOrder}
                             testID="digital-order-now"
                           >
                             <Feather name="shopping-cart" size={16} color={T.white} />
@@ -483,25 +495,12 @@ export default function DigitalServiceDetailScreen() {
                 </>
               )}
 
-              <View style={styles.trustGrid}>
-                {[
-                  { icon: "zap" as const, label: t("services_trustFast") || "Livraison rapide" },
-                  { icon: "shield" as const, label: t("services_trustSecure") || "Paiement sécurisé" },
-                  {
-                    icon: "refresh-cw" as const,
-                    label: t("services_trustRevisions") || "Révisions incluses",
-                  },
-                  {
-                    icon: "life-buoy" as const,
-                    label: t("services_trustSupport") || "Support après livraison",
-                  },
-                ].map((item) => (
-                  <View key={item.label} style={styles.trustItem}>
-                    <Feather name={item.icon} size={18} color={T.green} />
-                    <Text style={styles.trustLabel}>{item.label}</Text>
-                  </View>
-                ))}
-              </View>
+              <Text style={styles.section}>
+                {t("services_aboutThisService") || "À propos de ce service"}
+              </Text>
+              <Text style={styles.body}>
+                {listing.description?.trim() || t("services_noDescription") || "No description provided."}
+              </Text>
 
               <View style={styles.sectionHead}>
                 <Text style={styles.section}>
@@ -629,16 +628,39 @@ export default function DigitalServiceDetailScreen() {
                 </Pressable>
               ) : null}
 
-              <View style={styles.banner}>
-                <Text style={styles.bannerText}>
-                  {t("services_checkoutDisabledBanner") ||
-                    "Checkout is disabled in this view. Browse digital services and contact providers directly in chat."}
-                </Text>
-              </View>
             </>
           )}
         </ScrollView>
 
+        <Modal visible={reviewOpen && !!selected} transparent animationType="slide"
+          onRequestClose={() => { if (!ordering) setReviewOpen(false); }}>
+          <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+            <ScrollView keyboardShouldPersistTaps="handled" style={styles.sheet}
+              contentContainerStyle={{ padding: 20, paddingBottom: 20 + stickyPad, gap: 14 }}>
+              <View style={styles.pkgHead}>
+                <Text style={styles.section}>{copy[0]}</Text>
+                <Pressable hitSlop={12} disabled={ordering} onPress={() => setReviewOpen(false)}
+                  accessibilityLabel={t("common_cancel") || "Cancel"}>
+                  <Feather name="x" size={22} color={T.ink} />
+                </Pressable>
+              </View>
+              {selected && <View style={styles.pkgCard}>
+                <Text style={styles.body}>{selected.title}</Text>
+                <Text style={styles.pkgPrice}>{formatDigitalPackagePrice(selected)}</Text>
+                <Text style={styles.meta}>{selected.delivery_days} {t("services_days") || "jours"}</Text>
+              </View>}
+              <TextInput multiline maxLength={4000} value={requirements} editable={!ordering}
+                placeholder={copy[1]} accessibilityLabel={copy[1]} onChangeText={setRequirements}
+                style={styles.brief} placeholderTextColor={T.muted} />
+              <Text style={styles.muted}>{copy[3]}</Text>
+              <Pressable testID="digital-confirm-order" disabled={ordering || !requirements.trim()}
+                style={[styles.orderBtnPrimary, (ordering || !requirements.trim()) && { opacity: 0.55 }]}
+                onPress={submitOrder}>
+                {ordering ? <ActivityIndicator color={T.white} /> : <Text style={styles.orderBtnText}>{copy[2]}</Text>}
+              </Pressable>
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </Modal>
         {!loading && listing ? (
           isOwner ? (
             <View
@@ -681,8 +703,8 @@ export default function DigitalServiceDetailScreen() {
                   </Text>
                 ) : null}
               </View>
-              <Pressable style={styles.stickyCta} onPress={onOrderBlocked} testID="digital-sticky-cta">
-                <Text style={styles.orderBtnText}>{t("services_orderNow") || "Commander"}</Text>
+              <Pressable style={styles.stickyCta} onPress={selected ? reviewOrder : onChat} disabled={messaging} testID="digital-sticky-cta">
+                <Text style={[styles.orderBtnText, { textAlign: "center" }]}>{selected ? t("services_orderNow") || "Commander" : t("services_chatSeller") || "Chat"}</Text>
               </Pressable>
             </View>
           )
@@ -719,7 +741,7 @@ const styles = StyleSheet.create({
   galleryBlock: { marginBottom: 16 },
   hero: {
     width: "100%",
-    height: 220,
+    aspectRatio: 16 / 9,
     borderRadius: 16,
     backgroundColor: T.blushSoft,
   },
@@ -763,7 +785,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   followText: { color: T.green, fontWeight: "800", fontSize: 12 },
-  section: { marginTop: 8, marginBottom: 8, fontSize: 16, fontWeight: "900", color: T.ink },
+  section: { marginTop: 16, marginBottom: 8, fontSize: 18, fontWeight: "900", color: T.ink },
   sectionHead: {
     flexDirection: "row",
     alignItems: "center",
@@ -771,7 +793,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   seeAll: { color: T.green, fontWeight: "800", fontSize: 13 },
-  body: { fontSize: 14, lineHeight: 21, color: T.ink, marginBottom: 8 },
+  body: { fontSize: 15, lineHeight: 24, color: T.ink, marginBottom: 8 },
   muted: { color: T.muted, fontSize: 13, lineHeight: 18 },
   pkgWrap: { marginTop: 12, marginBottom: 8 },
   tierRow: {
@@ -890,11 +912,10 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   bannerText: { color: T.ink, fontSize: 12, lineHeight: 17 },
+  overlay: { flex: 1, backgroundColor: "rgba(0,24,18,0.46)", justifyContent: "flex-end" },
+  sheet: { flexGrow: 0, maxHeight: "90%", borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: T.white },
+  brief: { borderWidth: 1, borderColor: T.line, borderRadius: 12, padding: 14, minHeight: 112, color: T.ink, textAlignVertical: "top" },
   stickyBar: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
     paddingHorizontal: 14,
     paddingTop: 10,
     backgroundColor: T.white,
@@ -908,6 +929,7 @@ const styles = StyleSheet.create({
   stickyPrice: { fontSize: 16, color: T.ink, fontWeight: "900" },
   stickyMeta: { fontSize: 11, color: T.muted, marginTop: 2 },
   stickyCta: {
+    maxWidth: "58%",
     backgroundColor: T.green,
     borderRadius: 12,
     paddingHorizontal: 16,

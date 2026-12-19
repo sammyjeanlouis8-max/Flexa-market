@@ -60,6 +60,8 @@ export default function OwnerMenuCreateScreen() {
   const [availableFrom, setAvailableFrom] = useState("08:00");
   const [availableUntil, setAvailableUntil] = useState("20:00");
   const [publicationCountry, setPublicationCountry] = useState("Haiti");
+  const submitting = React.useRef(false);
+  const savedModel = React.useRef<{ key: string; dish: Awaited<ReturnType<typeof createDishModel>> } | null>(null);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -125,13 +127,13 @@ export default function OwnerMenuCreateScreen() {
       return;
     }
 
+    if (submitting.current) return;
+    submitting.current = true;
     setCreating(true);
     setError(null);
     setFormPhotoError(false);
     try {
-      const dish = await createDishModel(
-        restaurantId,
-        {
+      const payload = {
           name: formName.trim(),
           description: formDescription.trim(),
           price: formPriceAmount,
@@ -143,9 +145,12 @@ export default function OwnerMenuCreateScreen() {
           categoryAttributes: attributes,
           requireCategoryForm: true,
           defaultAvailable: true,
-        },
-        { token },
-      );
+        };
+      const key = JSON.stringify([restaurantId, payload]);
+      const dish = savedModel.current?.key === key
+        ? savedModel.current.dish
+        : await createDishModel(restaurantId, payload, { token });
+      savedModel.current = {key, dish};
       await addDailyMenuItem(
         restaurantId,
         {
@@ -168,7 +173,7 @@ export default function OwnerMenuCreateScreen() {
         [{ text: "OK", onPress: () => router.back() }],
       );
     } catch (e: any) {
-      if (e?.code === "DUPLICATE_DAILY_MENU_ITEM" || e?.status === 409) {
+      if (e?.code === "DUPLICATE_DAILY_MENU_ITEM") {
         setError(
           tx(
             "restaurant_duplicateOnMenu",
@@ -182,6 +187,7 @@ export default function OwnerMenuCreateScreen() {
         );
       }
     } finally {
+      submitting.current = false;
       setCreating(false);
     }
   }

@@ -2,6 +2,7 @@ import { useLocalSearchParams } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -54,6 +55,7 @@ export default function OwnerOrdersScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const actionLock = React.useRef(false);
   const [pinByOrder, setPinByOrder] = useState<Record<number, string>>({});
   const [staff, setStaff] = useState<Array<{ id: number; displayName: string; phone: string; active: boolean }>>([]);
 
@@ -76,30 +78,45 @@ export default function OwnerOrdersScreen() {
   );
 
   async function setStatus(id: number, status: string) {
+    if (!token || actionLock.current) return;
+    actionLock.current = true;
+    setError(null);
     try {
       const updated = await patchOrderStatus(id, status, { token: token! });
       setOrders((prev) => prev.map((o) => (o.id === id ? updated : o)));
     } catch (e: any) {
       setError(e?.message || "Update failed");
+    } finally {
+      actionLock.current = false;
     }
   }
 
   async function confirmPin(id: number) {
     const pin = pinByOrder[id] || "";
+    if (!token || actionLock.current) return;
+    actionLock.current = true;
+    setError(null);
     try {
       const updated = await confirmRestaurantOrderPin(id, pin, { token: token! });
       setOrders((prev) => prev.map((o) => (o.id === id ? updated : o)));
     } catch (e: any) {
       setError(e?.message || "Invalid PIN");
+    } finally {
+      actionLock.current = false;
     }
   }
 
   async function refund(id: number) {
+    if (!token || actionLock.current) return;
+    actionLock.current = true;
+    setError(null);
     try {
       const updated = await refundRestaurantOrder(id, { token: token! }, "Owner refund");
       setOrders((prev) => prev.map((o) => (o.id === id ? updated : o)));
     } catch (e: any) {
       setError(e?.message || "Refund failed");
+    } finally {
+      actionLock.current = false;
     }
   }
 
@@ -118,10 +135,9 @@ export default function OwnerOrdersScreen() {
         }
       >
         <Text style={styles.note}>{t("restaurant_deliveryManagedByBusiness")}</Text>
+        {error && <Text style={styles.err}>{error}</Text>}
         {loading ? (
           <ActivityIndicator color={T.accent} />
-        ) : error ? (
-          <Text style={styles.err}>{error}</Text>
         ) : orders.length === 0 ? (
           <Text style={styles.muted}>{t("restaurant_noOrders")}</Text>
         ) : (
@@ -203,9 +219,13 @@ export default function OwnerOrdersScreen() {
                   ) : null}
                 </View>
               ) : null}
-              {["completed", "delivered", "order_placed", "confirmed"].includes(o.status) ? (
-                <Pressable testID="auto-orders-66e2a8fb" onPress={() => void refund(o.id)}>
-                  <Text style={styles.refund}>{t("restaurant_refund") || "Refund"}</Text>
+              {o.paymentStatus === "paid" && ["completed", "delivered", "order_placed", "confirmed", "rejected", "canceled"].includes(o.status) ? (
+                <Pressable testID="auto-orders-66e2a8fb" accessibilityRole="button" style={{minHeight:44}} onPress={() => Alert.alert(
+                  t("restaurant_refundQuestion"), "#" + o.id, [
+                    {text:t("restaurant_action_cancelled"),style:"cancel"},
+                    {text:t("restaurant_refundAction"),style:"destructive",onPress:() => void refund(o.id)},
+                  ])}>
+                  <Text style={styles.refund}>{t("restaurant_refundAction")}</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -229,7 +249,7 @@ const styles = StyleSheet.create({
   rowBetween: { flexDirection: "row", justifyContent: "space-between" },
   title: { fontWeight: "900", color: T.ink },
   badge: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: "800",
     textTransform: "uppercase",
     color: T.accent,
@@ -242,12 +262,13 @@ const styles = StyleSheet.create({
   muted: { marginTop: 4, fontSize: 12, color: T.muted },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 },
   mini: {
+    minHeight: 44, justifyContent: "center",
     backgroundColor: "rgba(26,107,71,0.08)",
     borderRadius: 10,
     paddingHorizontal: 8,
     paddingVertical: 6,
   },
-  miniText: { fontSize: 10, fontWeight: "800", color: T.accent },
+  miniText: { fontSize: 12, fontWeight: "800", color: T.accent },
   pinRow: { flexDirection: "row", gap: 8, marginTop: 10, alignItems: "center" },
   input: {
     flex: 1,

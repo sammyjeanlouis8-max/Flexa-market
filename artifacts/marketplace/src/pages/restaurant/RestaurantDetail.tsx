@@ -58,6 +58,7 @@ export default function RestaurantDetail() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [cart, setCart] = useState<RestaurantCartState | null>(null);
+  const [customizeMode, setCustomizeMode] = useState<"order" | "reserve">("order");
   const [customizeItem, setCustomizeItem] = useState<DailyMenuItem | null>(null);
   const [optionGroups, setOptionGroups] = useState<DishOptionGroup[]>([]);
   const [selectedOptions, setSelectedOptions] = useState<Record<number, number[]>>({});
@@ -144,20 +145,22 @@ export default function RestaurantDetail() {
       return;
     }
     try {
-      const groups = await fetchDishOptions(restaurant.id, item.dishModelId);
+      const groups = (await fetchDishOptions(restaurant.id, item.dishModelId)).filter(group => group.options.length > 0);
       if (!groups.length) {
         addToCart(item, mode);
         return;
       }
+      setCustomizeMode(mode);
+      setCustomizeNotes("");
       setCustomizeItem(item);
       setOptionGroups(groups);
       const initial: Record<number, number[]> = {};
       for (const g of groups) {
-        initial[g.id] = g.required && g.options[0] && !g.options[0].soldOut ? [g.options[0].id] : [];
+        initial[g.id] = g.required ? g.options.filter(o => !o.soldOut && !o.priceDelta).slice(0, Math.max(1,g.minSelect)).map(o => o.id) : [];
       }
       setSelectedOptions(initial);
     } catch {
-      addToCart(item, mode);
+      setActionMsg(t("restaurant.optionsFailed"));
     }
   }
 
@@ -237,7 +240,7 @@ export default function RestaurantDetail() {
         priceDelta += Number(opt.priceDelta) || 0;
       }
     }
-    addToCart(customizeItem, "order", { optionIds, optionLabels, priceDelta, notes: customizeNotes.trim() || undefined });
+    addToCart(customizeItem, customizeMode, { optionIds, optionLabels, priceDelta, notes: customizeNotes.trim() || undefined });
   }
 
   async function quickReserve(item: DailyMenuItem) {

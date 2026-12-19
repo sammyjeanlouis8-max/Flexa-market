@@ -1,3 +1,4 @@
+import { canMoveReservation } from "../lib/restaurantReservationFlow";
 /**
  * Flexa Restaurant API — free launch (no commission / no mandatory subscription).
  * Restaurant delivery is owner-managed — never Flexa Market drivers.
@@ -18,6 +19,8 @@ import {
   restaurantDeliverySettingsTable,
   restaurantFoodSafetyAssessmentsTable,
   restaurantDishModelsTable,
+  restaurantDishOptionGroupsTable,
+  restaurantDishOptionsTable,
   restaurantDailyMenusTable,
   restaurantDailyMenuItemsTable,
   restaurantOrdersTable,
@@ -1193,17 +1196,15 @@ router.patch("/restaurants/me/reservations/:reservationId", requireAuth, async (
   if (!isOwner && !isCustomer && !isStaff(req.user)) {
     res.status(403).json({ error: "Forbidden" }); return;
   }
-  const status = String(req.body?.status || "");
-  const ownerAllowed = ["confirmed", "rejected", "preparing", "ready", "completed", "cancelled"];
-  const customerAllowed = ["cancelled"];
-  const allowed = isOwner || isStaff(req.user) ? ownerAllowed : customerAllowed;
-  if (!allowed.includes(status)) { res.status(400).json({ error: "Invalid status" }); return; }
-  if (isCustomer && !isOwner && row.status !== "pending") {
-    res.status(409).json({ error: "Only a pending reservation can be cancelled" }); return;
+  const status = req.body?.status === "canceled" ? "cancelled" : String(req.body?.status || "");
+  if (!canMoveReservation(row.status, status, isOwner || isStaff(req.user))) {
+    res.status(409).json({ error: "Invalid reservation transition", code: "RESERVATION_STATE_CONFLICT" });
+    return;
   }
   const [updated] = await db.update(restaurantReservationsTable).set({ status, updatedAt: new Date() })
-    .where(eq(restaurantReservationsTable.id, reservationId)).returning();
-  const notifyUser = isOwner ? row.customerId : restaurant!.ownerId;
+    .where(and(eq(restaurantReservationsTable.id, reservationId), eq(restaurantReservationsTable.status, row.status))).returning();
+  if (!updated) { res.status(409).json({ error: "Reservation already updated" }); return; }
+  const notifyUser = isOwner || isStaff(req.user) ? row.customerId : restaurant!.ownerId;
   await notify(notifyUser, {
     restaurantId: row.restaurantId,
     type: "reservation_status",
@@ -1881,8 +1882,8 @@ router.get("/restaurants/:id/owner-stats", requireAuth, async (req, res): Promis
       total: orders.length,
     },
     reservations: {
-      pending: countStatus(reservations, ["pending"]),
-      confirmed: countStatus(reservations, ["confirmed", "preparing", "ready"]),
+      pending: reservations.filter(r => r.status === "pending").length,
+      confirmed: reservations.filter(r => ["confirmed", "preparing", "ready"].includes(r.status)).length,
       total: reservations.length,
     },
     avgRating: restaurant?.avgRating ?? 0,
@@ -2575,24 +2576,41 @@ router.patch("/restaurants/:id/dish-models/:dishId", requireAuth, async (req, re
   if (body.duplicate === true) {
     const [src] = await db.select().from(restaurantDishModelsTable)
       .where(and(eq(restaurantDishModelsTable.id, dishId), eq(restaurantDishModelsTable.restaurantId, id))).limit(1);
-    if (!src) { res.status(404).json({ error: "Dish not found" }); return; }
+    if (!src || src.isDeleted) { res.status(404).json({ error: "Dish not found" }); return; }
     const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = src;
     const copyAvailable = src.defaultAvailable && (src.photos ?? []).length > 0;
-    const [copy] = await db.insert(restaurantDishModelsTable).values({
-      ...rest,
-      name: `${src.name} (copy)`,
-      isDeleted: false,
-      ...(copyAvailable
-        ? startRestaurantItemReviewClockFields()
-        : {
-          reviewStatus: "approved",
-          reviewSubmittedAt: null,
-          autoApproveAt: null,
-          rejectionReason: null,
-          rejectedAt: null,
-          rejectedBy: null,
-        }),
-    }).returning();
+    const copy = await db.transaction(async tx => {
+      const [created] = await tx.insert(restaurantDishModelsTable).values({
+        ...rest,
+        name: `${src.name} (copy)`,
+        isDeleted: false,
+        ...(copyAvailable
+          ? startRestaurantItemReviewClockFields()
+          : {
+            reviewStatus: "approved",
+            reviewSubmittedAt: null,
+            autoApproveAt: null,
+            rejectionReason: null,
+            rejectedAt: null,
+            rejectedBy: null,
+          }),
+      }).returning();
+      const groups = await tx.select().from(restaurantDishOptionGroupsTable).where(and(
+        eq(restaurantDishOptionGroupsTable.dishModelId, dishId),
+        eq(restaurantDishOptionGroupsTable.restaurantId, id),
+      ));
+      for (const {id: groupId, createdAt: _createdAt, ...group} of groups) {
+        const [newGroup] = await tx.insert(restaurantDishOptionGroupsTable)
+          .values({...group, dishModelId: created.id}).returning();
+        const options = await tx.select().from(restaurantDishOptionsTable).where(and(
+          eq(restaurantDishOptionsTable.groupId, groupId), eq(restaurantDishOptionsTable.isDeleted, false),
+        ));
+        if (options.length) await tx.insert(restaurantDishOptionsTable).values(
+          options.map(({id: _optionId, ...o}) => ({...o, groupId: newGroup.id})),
+        );
+      }
+      return created;
+    });
     res.status(201).json({ dish: shapeDishModel(copy) }); return;
   }
   if (body.delete === true) {
@@ -2608,7 +2626,7 @@ router.patch("/restaurants/:id/dish-models/:dishId", requireAuth, async (req, re
   }
   const [existingDish] = await db.select().from(restaurantDishModelsTable)
     .where(and(eq(restaurantDishModelsTable.id, dishId), eq(restaurantDishModelsTable.restaurantId, id))).limit(1);
-  if (!existingDish) { res.status(404).json({ error: "Dish not found" }); return; }
+  if (!existingDish || existingDish.isDeleted) { res.status(404).json({ error: "Dish not found" }); return; }
   if (body.currency != null) {
     try {
       // Explicit seller update is treated as verified (UI sent a new currency choice).
@@ -2749,6 +2767,9 @@ router.post("/restaurants/:id/daily-menu/items", requireAuth, requireSellerModul
     if (dishModelId) {
       const [model] = await db.select().from(restaurantDishModelsTable)
         .where(and(eq(restaurantDishModelsTable.id, dishModelId), eq(restaurantDishModelsTable.restaurantId, id))).limit(1);
+      if (!model || model.isDeleted || !model.defaultAvailable || model.reviewStatus === "rejected") {
+        res.status(409).json({ error: "Dish unavailable", code: "DISH_UNAVAILABLE" }); return;
+      }
       if (model) {
         name = name || model.name;
         description = description || model.description;
@@ -3143,15 +3164,18 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
         let unitMinor = item.priceMinor || toMinorUnits(item.price, item.currency || currency);
         const customizations: Array<Record<string, unknown>> = [];
         const selected = Array.isArray(line.optionIds) ? line.optionIds.map(Number) : [];
+        if (selected.length && (!item.dishModelId || selected.some((v: number) => !Number.isSafeInteger(v) || v <= 0)
+            || new Set(selected).size !== selected.length)) throw new Error("OPTION_REQUIRED");
         if (selected.length && item.dishModelId) {
           const { rows: optRows } = await tx.execute(sql`
             SELECT o.id, o.name, o.price_delta_minor, o.sold_out, g.id AS group_id, g.name AS group_name
             FROM restaurant_dish_options o
             JOIN restaurant_dish_option_groups g ON g.id = o.group_id
-            WHERE o.id = ANY(${selected})
+            WHERE o.id IN (${sql.join(selected.map((v: number) => sql`${v}`), sql`, `)})
               AND g.dish_model_id = ${item.dishModelId}
               AND o.is_deleted = FALSE
           `);
+          if (optRows.length !== selected.length) throw new Error("OPTION_REQUIRED");
           for (const o of optRows as any[]) {
             if (o.sold_out) throw new Error("OPTION_SOLD_OUT");
             const delta = Number(o.price_delta_minor) || 0;
@@ -3168,8 +3192,9 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
         if (item.dishModelId) {
           const { rows: groups } = await tx.execute(sql`
             SELECT id, required, min_select, max_select
-            FROM restaurant_dish_option_groups
+            FROM restaurant_dish_option_groups g
             WHERE dish_model_id = ${item.dishModelId} AND restaurant_id = ${id}
+              AND EXISTS (SELECT 1 FROM restaurant_dish_options o WHERE o.group_id = g.id AND NOT o.is_deleted)
           `);
           for (const group of groups as Array<{ id: number; required: boolean; min_select: number; max_select: number }>) {
             const count = customizations.filter((c) => Number(c.groupId) === Number(group.id)).length;
@@ -3442,7 +3467,7 @@ router.get("/restaurants/:id/dish-models/:dishId/options", requireRestaurantAcce
     const { rows } = await db.execute(sql`
       SELECT id, group_id, name, price_delta, price_delta_minor, sold_out, allergens, sort_order
       FROM restaurant_dish_options
-      WHERE group_id = ANY(${groupIds}) AND is_deleted = FALSE
+      WHERE group_id IN (${sql.join(groupIds.map(v => sql`${v}`), sql`, `)}) AND is_deleted = FALSE
       ORDER BY sort_order ASC, id ASC
     `);
     options = rows as any[];
@@ -3508,19 +3533,48 @@ router.post("/restaurants/:id/dish-models/:dishId/option-groups", requireRestaur
   });
 });
 
+router.patch("/restaurants/:id/option-groups/:groupId/options/:optionId", requireRestaurantAuthAccess, async (req, res): Promise<void> => {
+  const restaurantId = Number(req.params.id);
+  const groupId = Number(req.params.groupId);
+  const optionId = Number(req.params.optionId);
+  if (![restaurantId, groupId, optionId].every(v => Number.isSafeInteger(v) && v > 0)
+    || typeof req.body?.soldOut !== "boolean") {
+    res.status(400).json({error:"Invalid option availability"}); return;
+  }
+  if (!await loadOwnerRestaurant(req.userId!, restaurantId)) {
+    res.status(404).json({error:"Restaurant not found"}); return;
+  }
+  const {rows} = await db.execute(sql`
+    UPDATE restaurant_dish_options o SET sold_out = ${req.body.soldOut}
+    FROM restaurant_dish_option_groups g
+    WHERE o.group_id = g.id AND g.restaurant_id = ${restaurantId}
+      AND g.id = ${groupId} AND o.id = ${optionId} AND o.is_deleted = FALSE
+    RETURNING o.id`);
+  if (!rows.length) { res.status(404).json({error:"Option not found"}); return; }
+  res.json({ok:true});
+});
+
 router.post("/restaurants/:id/option-groups/:groupId/options", requireRestaurantAuthAccess, async (req, res): Promise<void> => {
   const restaurantId = Number(req.params.id);
   const groupId = Number(req.params.groupId);
   const restaurant = await loadOwnerRestaurant(req.userId!, restaurantId);
   if (!restaurant) { res.status(404).json({ error: "Not found" }); return; }
   const { rows: groups } = await db.execute(sql`
-    SELECT id FROM restaurant_dish_option_groups WHERE id = ${groupId} AND restaurant_id = ${restaurantId} LIMIT 1
+    SELECT d.currency FROM restaurant_dish_option_groups g
+    JOIN restaurant_dish_models d ON d.id = g.dish_model_id AND d.restaurant_id = g.restaurant_id
+    WHERE g.id = ${groupId} AND g.restaurant_id = ${restaurantId} AND d.is_deleted = FALSE LIMIT 1
   `);
   if (!(groups as any[]).length) { res.status(404).json({ error: "Group not found" }); return; }
   const body = req.body ?? {};
   const name = String(body.name || "").trim();
-  const delta = Number(body.priceDelta) || 0;
-  const deltaMinor = body.priceDeltaMinor != null ? Math.floor(Number(body.priceDeltaMinor)) : toMinorUnits(delta);
+  const delta = Number(body.priceDelta ?? 0);
+  if (!Number.isFinite(delta) || delta < 0 || delta > 21474836.47) {
+    res.status(400).json({ error: "Invalid option price" }); return;
+  }
+  const deltaMinor = toMinorUnits(delta, String(groups[0].currency));
+  if (!Number.isSafeInteger(deltaMinor) || deltaMinor > 2147483647) {
+    res.status(400).json({ error: "Invalid option price" }); return;
+  }
   if (!name) { res.status(400).json({ error: "Name required" }); return; }
   const { rows } = await db.execute(sql`
     INSERT INTO restaurant_dish_options (group_id, name, price_delta, price_delta_minor, sold_out, allergens, sort_order)

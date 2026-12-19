@@ -246,7 +246,7 @@ export default function RestaurantDetailScreen() {
     }
     setPending(item.id);
     try {
-      const g = await fetchDishOptions(row.id, item.dishModelId, { token });
+      const g = (await fetchDishOptions(row.id, item.dishModelId, { token })).filter(group => group.options.length > 0);
       if (!g.length) {
         await addLine(item);
         return;
@@ -256,12 +256,12 @@ export default function RestaurantDetailScreen() {
       const initial: Record<number, number[]> = {};
       for (const group of g) {
         initial[group.id] =
-          group.required && group.options[0] && !group.options[0].soldOut ? [group.options[0].id] : [];
+          group.required ? group.options.filter(o => !o.soldOut && !o.priceDelta).slice(0, Math.max(1,group.minSelect)).map(o => o.id) : [];
       }
       setSelected(initial);
       setNotes("");
     } catch {
-      await addLine(item);
+      Alert.alert(t("restaurant_optionsFailed"));
     } finally {
       setPending(null);
     }
@@ -271,8 +271,8 @@ export default function RestaurantDetailScreen() {
     if (!customize) return;
     for (const g of groups) {
       const picked = selected[g.id] || [];
-      if (g.required && picked.length < Math.max(1, g.minSelect)) {
-        Alert.alert("Options", `Select required options for ${g.name}`);
+      if (picked.length < Math.max(g.required ? 1 : 0, g.minSelect)) {
+        Alert.alert(g.name, t("restaurant_requiredChoice"));
         return;
       }
     }

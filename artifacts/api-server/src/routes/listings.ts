@@ -2460,7 +2460,7 @@ router.get("/listings/:id", optionalAuth, async (req, res): Promise<void> => {
     res.status(404).json({ error: "Listing not found" });
     return;
   }
-   if (isQaListing(row.listings) && !isAdminD && !isOwnerD) {
+   if (isQaListing({ ...row.listings, sellerName: row.users?.name }) && !isAdminD && !isOwnerD) {
     res.status(404).json({ error: "Listing not found" });
     return;
   }

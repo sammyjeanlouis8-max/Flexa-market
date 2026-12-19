@@ -11,6 +11,12 @@ describe("public listing hygiene", () => {
     expect(isQaListing({ title: "Audit84 QA Tee", description: "QA audit listing — do not purchase." })).toBe(true);
     expect(isQaListing({ title: "Batch6 test listing — Fanfan edit", description: "Temporary listing for Android edit-listing parity capture. Safe to ignore." })).toBe(true);
     expect(isQaListing({ title: "PlayStation 4 (PS4) 500GB", description: "Konsole Gaming" })).toBe(false);
+    expect(isQaListing({
+      title: "Apple MacBook Air M2 — Sealed in Box",
+      description: "Brand new",
+      sellerName: "Apple Reviewer",
+      images: ["https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=800"],
+    })).toBe(true);
   });
 
   it("hides seller phones unless the listing is contact-only or the viewer owns it", () => {

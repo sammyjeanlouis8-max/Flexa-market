@@ -21,12 +21,22 @@ export function trimListingText(value: string | null | undefined): string {
   return String(value ?? "").replace(/\s+/g, " ").trim();
 }
 
-export function isQaListing(listing: { title?: string | null; description?: string | null }): boolean {
+export function isQaListing(listing: {
+  title?: string | null;
+  description?: string | null;
+  images?: unknown;
+  sellerName?: string | null;
+}): boolean {
   const title = String(listing.title ?? "");
   const description = String(listing.description ?? "");
+  const seller = String(listing.sellerName ?? "");
+  const images = Array.isArray(listing.images) ? listing.images.map(String) : [];
+  const unsplashOnly = images.length > 0 && images.every((url) => /images\.unsplash\.com/i.test(url));
   return (
     QA_TITLE_PATTERNS.some((pattern) => pattern.test(title))
     || QA_DESCRIPTION_PATTERNS.some((pattern) => pattern.test(description))
+    || /reviewer/i.test(seller)
+    || unsplashOnly
   );
 }
 
@@ -35,6 +45,11 @@ export function publicListingNotQaSql() {
   return sql`(
     ${listingsTable.title} !~* '(^|[^[:alnum:]])(qa|audit[0-9]*|test listing|batch[0-9]+[[:space:]]+test)([^[:alnum:]]|$)'
     AND coalesce(${listingsTable.description}, '') !~* '(do not purchase|parity capture|safe to ignore|qa audit listing|temporary listing for android)'
+    AND NOT EXISTS (
+      SELECT 1
+      FROM unnest(${listingsTable.images}) AS listing_image
+      WHERE listing_image ILIKE '%images.unsplash.com%'
+    )
   )`;
 }
 

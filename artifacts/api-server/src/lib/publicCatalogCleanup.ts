@@ -65,6 +65,63 @@ export async function runPublicCatalogCleanup(): Promise<void> {
       AND description ILIKE '%Depo 500GB pou jwèt%'
   `);
 
+  await db.execute(sql`
+    UPDATE listings
+    SET
+      status = 'removed',
+      moderation_status = 'rejected',
+      moderation_reason = 'Retired demo listing with stock photo',
+      moderation_source = 'system',
+      moderated_at = NOW(),
+      is_boosted = false,
+      lifecycle_status = 'archived'
+    WHERE status = 'available'
+      AND EXISTS (
+        SELECT 1 FROM unnest(images) AS listing_image
+        WHERE listing_image ILIKE '%images.unsplash.com%'
+      )
+  `);
+
+  await db.execute(sql`
+    UPDATE listings AS l
+    SET category_id = shoes.id, subcategory_id = womens.id
+    FROM categories AS shoes, categories AS womens
+    WHERE l.id = 50
+      AND shoes.slug = 'shoes'
+      AND womens.slug = 'womens-shoes'
+      AND l.title ILIKE '%soulier%'
+  `);
+
+  await db.execute(sql`
+    UPDATE listings AS l
+    SET category_id = fashion.id, subcategory_id = jewelry.id
+    FROM categories AS fashion, categories AS jewelry
+    WHERE l.id = 44
+      AND fashion.slug = 'fashion'
+      AND jewelry.slug = 'jewelry'
+      AND l.title ILIKE '%boucle%'
+  `);
+
+  await db.execute(sql`
+    UPDATE listings AS l
+    SET category_id = fashion.id, subcategory_id = bags.id
+    FROM categories AS fashion, categories AS bags
+    WHERE l.id = 19
+      AND fashion.slug = 'fashion'
+      AND bags.slug = 'bags'
+      AND l.title ILIKE '%valiz%'
+  `);
+
+  await db.execute(sql`
+    UPDATE listings AS l
+    SET category_id = appliances.id, subcategory_id = fans.id
+    FROM categories AS appliances, categories AS fans
+    WHERE l.id = 73
+      AND appliances.slug = 'appliances'
+      AND fans.slug = 'fans'
+      AND l.title ILIKE '%ventilateur%'
+  `);
+
   const hidden = Number((qa as { rowCount?: number }).rowCount ?? 0);
   if (hidden > 0) {
     logger.warn({ hidden }, "Public catalog cleanup retired QA listings");

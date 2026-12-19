@@ -95,7 +95,8 @@ function normalize(data: any, mode: SmartScanMode): SmartScanResult {
   }
   return {
     mode,
-    query: data.query || data.keywords || data.ai?.keywords,
+    query: (typeof data.query === "string" ? data.query : data.query?.q || data.query?.oem)
+      || data.keywords || data.ai?.keywords,
     decodedValue: data.decodedValue || data.identifier?.value || null,
     matches,
     matchType: data.matchType,

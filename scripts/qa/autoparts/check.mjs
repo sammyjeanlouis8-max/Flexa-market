@@ -135,4 +135,41 @@ for(let i=0;i<12;i++){
 await pay(a);
 assert.equal((await one("select count(*)::int as n from autoparts_orders where stripe_payment_intent_id like 'hold_%' and payment_status='canceled'")).n,3);
 console.log("PASS stale reservation pagination past protected processing intents");
+await exec(`update autoparts_listings set review_status='approved', catalog_product_id=42 where id=1;
+insert into autoparts_listings(id,catalog_product_id,store_id,status,review_status) values(2,43,1,'published','approved');
+insert into autoparts_fitment(catalog_product_id,make,model,year_from,year_to,engine,trim,status) values
+(42,'Toyota','Camry',2018,2021,'V6','SE','verified'),
+(42,'Toyota','Camry',2018,2021,'I4','LE','verified'),
+(43,'Toyota','Camry',2018,2021,'V6','LE','possible');`);
+async function find(params){
+  const res={json(v){this.data=v}};
+  await handlers["/autoparts/products/search"]({query:{vehicleMake:"toyota",vehicleModel:"CAMRY",vehicleYear:2019,...params}},res);
+  return res.data.listings.map(x=>x.id);
+}
+assert.deepEqual(await find({vehicleEngine:"v6",vehicleTrim:"se"}),[1]);
+assert.deepEqual(await find({vehicleEngine:"V6",vehicleTrim:"LE"}),[]);
+assert.deepEqual(await find({listingId:2}),[]);
+assert.deepEqual(await find({vehicleYear:2022}),[]);
+assert.deepEqual(await find({}),[1]);
+console.log("PASS engine and trim on one verified record, listing selection and year");
 await client.close();
+
+const cart=await import("./fixture.ts");
+const map=new Map();
+Object.defineProperty(globalThis,"localStorage",{value:{getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)},configurable:true});
+const row={listingId:1,quantity:2},other={listingId:2,quantity:1};
+cart.addAutopartsCartItem(row);
+cart.addAutopartsCartItem(other);
+const attempt=cart.beginCartCheckout(row,17);
+assert.equal(cart.beginCartCheckout(row,17).key,attempt.key);
+const cartOrder={...row,buyerId:17,buyerNote:"[ck:"+attempt.key+"]",paymentStatus:"unpaid"};
+cart.settleCartCheckout(cartOrder);
+assert.equal(cart.readAutopartsCart().length,2);
+cartOrder.paymentStatus="paid";
+cart.settleCartCheckout({...cartOrder,buyerId:18});
+assert.equal(cart.readAutopartsCart().length,2);
+cart.addAutopartsCartItem({...row,quantity:1});
+cart.settleCartCheckout(cartOrder);
+cart.settleCartCheckout(cartOrder);
+assert.deepEqual(cart.readAutopartsCart(),[{listingId:1,quantity:1},other]);
+console.log("PASS web cart confirmation, buyer isolation, replay and additional units");

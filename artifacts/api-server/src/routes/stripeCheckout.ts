@@ -920,7 +920,7 @@ router.get("/stripe/checkout/order-status/:id", requireAuth, async (req: any, re
     eq(transactionsTable.paymentMethod, "stripe"),
   )).limit(1);
   if (!row?.listingId) return res.status(404).json({ error: "Order not found" });
-  res.set("Cache-Control", "no-store").json(row);
+  return res.set("Cache-Control", "no-store").json(row);
 });
 
 /**

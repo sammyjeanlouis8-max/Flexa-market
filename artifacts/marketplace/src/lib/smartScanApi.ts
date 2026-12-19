@@ -144,7 +144,8 @@ function normalizeResult(data: any, mode: SmartScanMode, query?: string): SmartS
 
   return {
     mode,
-    query: query || data.query || data.keywords || undefined,
+    query: query || (typeof data.query === "string" ? data.query : data.query?.q || data.query?.oem)
+      || data.keywords || data.ai?.keywords || undefined,
     decodedValue: data.decodedValue || data.identifier?.value || query || null,
     matches,
     message: data.message || data.note,

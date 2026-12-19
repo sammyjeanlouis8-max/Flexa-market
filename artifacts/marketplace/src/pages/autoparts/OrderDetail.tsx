@@ -91,7 +91,7 @@ function Body({ id }: { id: number }) {
     return () => {
       cancelled = true;
     };
-  }, [id, reload, search, user?.country, wantsPay]);
+  }, [id, reload, search, t, user?.country, wantsPay]);
 
   async function onPay() {
     if (!order || busy) return;

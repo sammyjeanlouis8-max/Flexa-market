@@ -472,6 +472,12 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
     const deliveryCents = Math.round(quote.deliveryFeeUsd * 100);
     const buyerTotalCents = productCents + buyerFeeCents + deliveryCents;
     const productTitle = quantity > 1 ? `${listing.title} (×${quantity})` : listing.title;
+    const expected = req.body.expectedTotalCents;
+    if (expected !== undefined && expected !== buyerTotalCents) {
+      return res.status(409).json({
+        code: "QUOTE_CHANGED", error: "Total changed. Review your cart before paying.",
+      });
+    }
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [{
       quantity: 1,
       price_data: {

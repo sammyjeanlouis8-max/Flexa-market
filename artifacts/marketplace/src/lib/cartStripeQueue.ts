@@ -11,6 +11,7 @@ export type CartStripeQueueItem = {
   quantity: number;
   title: string;
   price: number;
+  expectedTotalCents?: number;
 };
 
 export type CartStripeQueuePayload = {

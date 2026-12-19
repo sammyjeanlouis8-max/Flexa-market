@@ -99,6 +99,7 @@ export default function CheckoutSuccess() {
             body: JSON.stringify({
               listingId: next.listingId,
               quantity: next.quantity,
+              expectedTotalCents: next.expectedTotalCents,
               ...remaining.shipping,
               deliveryMethod: remaining.deliveryMethod,
             }),

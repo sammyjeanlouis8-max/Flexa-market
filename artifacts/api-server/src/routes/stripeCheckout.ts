@@ -1,4 +1,4 @@
-import { listingPaymentKey } from "../lib/listingPaymentKey";
+import { listingPaymentKey, resolveListingAttempt } from "../lib/listingPaymentKey";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import {
   parseCheckoutQuantity,
@@ -49,6 +49,23 @@ import { resolveDominicanCheckout } from "../lib/dominicanFulfillment";
 const FM_DELIVERY_COUNTRIES = new Set(["Haiti", "Dominican Republic"]);
 
 const router = Router();
+
+function checkoutAttempt(supplied: unknown, buyerId: number, listingId: number) {
+  return resolveListingAttempt(supplied, async () => {
+    const [last] = await db.select({ id: transactionsTable.id }).from(transactionsTable)
+      .where(and(
+        eq(transactionsTable.userId, buyerId),
+        eq(transactionsTable.listingId, listingId),
+        eq(transactionsTable.type, "purchase"),
+        eq(transactionsTable.paymentMethod, "stripe"),
+        inArray(transactionsTable.paymentStatus, [
+          "completed", "paid", "refunded", "disputed", "failed", "canceled", "expired", "amount_mismatch",
+        ]),
+      ))
+      .orderBy(desc(transactionsTable.id)).limit(1);
+    return last?.id;
+  });
+}
 
 /**
  * GET /api/stripe/config
@@ -574,13 +591,14 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
         : `${BASE_URL}/listings/${listing.id}`;
     }
 
-    const idempotencyKey = listingPaymentKey("checkout", req.userId, req.body.checkoutAttemptId, sessionParams);
+    const idempotencyKey = listingPaymentKey("checkout", req.userId,
+      await checkoutAttempt(req.body.checkoutAttemptId, req.userId, listing.id), sessionParams);
     const session = await stripe.checkout.sessions.create(sessionParams, {
       idempotencyKey,
     });
 
     // Create a pending transaction record — amount = listing price × quantity (seller side)
-    await recordListingCheckout(session.id, {
+    const orderId = await recordListingCheckout(session.id, {
       userId: req.userId,
       listingId: listing.id,
       requiresStripePayout,
@@ -628,6 +646,7 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
     return res.json({
       url: session.url,
       sessionId: session.id,
+      orderId,
       publishableKey,
       uiMode: "hosted",
       capabilities,
@@ -826,7 +845,8 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
     };
     const payment = await createMarketPaymentIntent({
       ...intentParams,
-      idempotencyKey: listingPaymentKey("intent", req.userId, req.body.checkoutAttemptId, intentParams),
+      idempotencyKey: listingPaymentKey("intent", req.userId,
+        await checkoutAttempt(req.body.checkoutAttemptId, req.userId, listing.id), intentParams),
     });
 
     if (!payment.clientSecret || !payment.paymentIntentId) {
@@ -882,6 +902,25 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
     logger.error({ err }, "stripe/payment-intent error");
     return res.status(500).json({ error: "Failed to create payment intent" });
   }
+});
+
+// Order details may be unavailable before settlement. Expose just the
+// authenticated buyer's own listing payment state, without shipping details.
+router.get("/stripe/checkout/order-status/:id", requireAuth, async (req: any, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid order" });
+  const [row] = await db.select({
+    orderId: transactionsTable.id,
+    listingId: transactionsTable.listingId,
+    paymentStatus: transactionsTable.paymentStatus,
+  }).from(transactionsTable).where(and(
+    eq(transactionsTable.id, id),
+    eq(transactionsTable.userId, req.userId),
+    eq(transactionsTable.type, "purchase"),
+    eq(transactionsTable.paymentMethod, "stripe"),
+  )).limit(1);
+  if (!row?.listingId) return res.status(404).json({ error: "Order not found" });
+  res.set("Cache-Control", "no-store").json(row);
 });
 
 /**

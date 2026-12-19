@@ -9,6 +9,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -32,6 +33,8 @@ type CartContextType = {
   items: CartItem[];
   ready: boolean;
   addItem: (item: Omit<CartItem, "quantity"> & { quantity?: number }) => void;
+  trackCheckout: (orderId: number, listingId: number, quantity: number) => void;
+  settleCheckout: (orderId: number, listingId: number) => void;
   removeItem: (listingId: number) => void;
   clearCart: () => void;
   isInCart: (listingId: number) => boolean;
@@ -58,6 +61,8 @@ const CartContext = createContext<CartContextType>({
   items: [],
   ready: false,
   addItem: () => {},
+  trackCheckout: () => {},
+  settleCheckout: () => {},
   removeItem: () => {},
   clearCart: () => {},
   isInCart: () => false,
@@ -151,6 +156,22 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  const pending = useRef(new Map<number, { listingId: number; quantity: number }>());
+  const trackCheckout = useCallback((orderId: number, listingId: number, quantity: number) => {
+    if (isValidCartQuantity(quantity)) pending.current.set(orderId, { listingId, quantity });
+  }, []);
+
+  const settleCheckout = useCallback((orderId: number, listingId: number) => {
+    const line = pending.current.get(orderId);
+    if (!line || line.listingId !== listingId) return;
+    pending.current.delete(orderId);
+    setItems(prev => prev.flatMap(item => {
+      if (item.listingId !== listingId) return [item];
+      const left = item.quantity - line.quantity;
+      return left > 0 ? [{ ...item, quantity: left }] : [];
+    }));
+  }, []);
+
   const removeItem = useCallback((listingId: number) => {
     setItems((prev) => prev.filter((i) => i.listingId !== listingId));
   }, []);
@@ -191,6 +212,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       items,
       ready,
       addItem,
+      trackCheckout,
+      settleCheckout,
       removeItem,
       clearCart,
       isInCart,
@@ -206,6 +229,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     items,
     ready,
     addItem,
+    trackCheckout,
+    settleCheckout,
     removeItem,
     clearCart,
     isInCart,

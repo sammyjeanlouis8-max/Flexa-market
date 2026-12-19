@@ -15,6 +15,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useCart } from "@/context/CartContext";
+import { fetchListingPaymentStatus } from "@/lib/stripeCheckoutApi";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import type { CheckoutOrder } from "@/lib/checkoutApi";
@@ -65,6 +67,7 @@ export default function CheckoutSuccessScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token } = useAuth();
+  const { settleCheckout } = useCart();
   const { t } = useLanguage();
   const {
     orders: ordersRaw,
@@ -73,6 +76,7 @@ export default function CheckoutSuccessScreen() {
     quantity: quantityParam,
     orderId: orderIdParam,
     status: statusParam,
+    stripe,
   } = useLocalSearchParams<{
     orders?: string;
     deliveryTotal?: string;
@@ -80,6 +84,7 @@ export default function CheckoutSuccessScreen() {
     quantity?: string;
     orderId?: string;
     status?: string;
+    stripe?: string;
   }>();
 
   const legacyOrders: CheckoutOrder[] = useMemo(() => {
@@ -118,6 +123,24 @@ export default function CheckoutSuccessScreen() {
 
     setViewState("loading");
     try {
+      if (orderIdHint > 0 && stripe === "1") {
+        const status = await fetchListingPaymentStatus(orderIdHint, { token });
+        if (status.listingId !== listingId) {
+          setViewState("unavailable");
+          return;
+        }
+        if (isPaidStatus(status.paymentStatus)) {
+          settleCheckout(orderIdHint, status.listingId);
+          const detail = await fetchOrderDetail(orderIdHint, { token });
+          setOrder(detail);
+          setViewState("confirmed");
+        } else if (isFailedStatus(status.paymentStatus) || ["expired", "amount_mismatch"].includes(status.paymentStatus)) {
+          setViewState("failed");
+        } else {
+          setViewState("pending");
+        }
+        return;
+      }
       if (orderIdHint > 0) {
         const detail = await fetchOrderDetail(orderIdHint, { token });
         setOrder(detail);
@@ -168,7 +191,7 @@ export default function CheckoutSuccessScreen() {
           || "Network unavailable. Retry to verify payment status.",
       );
     }
-  }, [legacyOrders.length, token, orderIdHint, listingId, statusParam, t]);
+  }, [legacyOrders.length, token, orderIdHint, listingId, statusParam, stripe, settleCheckout, t]);
 
   useEffect(() => {
     checks.current = 0;
@@ -177,7 +200,7 @@ export default function CheckoutSuccessScreen() {
 
   useEffect(() => {
     // Recheck the same order only. A listing may have several purchases.
-    if (!orderIdHint || (viewState !== "pending" && viewState !== "processing") || checks.current >= 12) return;
+    if (!orderIdHint || !["pending", "processing", "network"].includes(viewState) || checks.current >= 12) return;
     const timer = setTimeout(() => {
       checks.current++;
       void verify();
@@ -290,9 +313,11 @@ export default function CheckoutSuccessScreen() {
           {error ? <Text style={styles.heroSub}>{error}</Text> : null}
           {viewState === "confirmed" || viewState === "pending" || viewState === "processing" ? (
             <View style={styles.heroStat}>
-              <Text style={styles.heroStatValue}>
-                {formatCompactAmount(Number(displayAmount) || 0, displayCurrency)}
-              </Text>
+              {stripe !== "1" || order ? (
+                <Text style={styles.heroStatValue}>
+                  {formatCompactAmount(Number(displayAmount) || 0, displayCurrency)}
+                </Text>
+              ) : null}
               <Text style={styles.heroStatLabel}>
                 {t("market_status") || "Status"}: {paymentStatusLabel}
               </Text>

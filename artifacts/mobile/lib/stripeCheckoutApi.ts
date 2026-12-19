@@ -43,6 +43,7 @@ export type MarketCheckoutQuote = {
 };
 
 export type StripeCheckoutSession = {
+  orderId?: number;
   sessionId: string;
   url: string | null;
   publishableKey?: string | null;
@@ -102,6 +103,7 @@ export async function createStripeCheckoutSession(
     throw err;
   }
   return {
+    orderId: Number(data.orderId) || undefined,
     sessionId: String(data.sessionId ?? ""),
     url: data.url ?? null,
     publishableKey: data.publishableKey ?? null,
@@ -227,4 +229,16 @@ export async function fetchMarketCheckoutQuote(
     total: Number(data.total) || 0,
     expiresAt: data.expiresAt ?? null,
   };
+}
+
+export async function fetchListingPaymentStatus(orderId: number, opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/stripe/checkout/order-status/${orderId}`, {
+    headers: { Accept: "application/json", Authorization: `Bearer ${opts.token}` },
+    signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok || data.orderId !== orderId || !Number.isSafeInteger(data.listingId)) {
+    throw new Error("Cannot verify this order");
+  }
+  return data as { listingId: number; orderId: number; paymentStatus: string };
 }

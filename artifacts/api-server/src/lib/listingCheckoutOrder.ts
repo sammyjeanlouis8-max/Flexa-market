@@ -38,12 +38,16 @@ export function validateCheckoutQuantity(raw: unknown): number | null {
 }
 
 export async function recordListingCheckout(sessionId: string, order: typeof transactionsTable.$inferInsert) {
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     // Concurrent checkout retries can resolve to the same Stripe session.
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${sessionId}, 0))`);
     const [existing] = await tx.select({ id: transactionsTable.id }).from(transactionsTable)
       .where(eq(transactionsTable.stripeCheckoutSessionId, sessionId)).limit(1);
-    if (!existing) await tx.insert(transactionsTable).values({ ...order, stripeCheckoutSessionId: sessionId });
+    if (existing) return existing.id;
+    const [created] = await tx.insert(transactionsTable)
+      .values({ ...order, stripeCheckoutSessionId: sessionId })
+      .returning({ id: transactionsTable.id });
+    return created!.id;
   });
 }
 

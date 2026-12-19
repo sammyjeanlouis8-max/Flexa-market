@@ -59,7 +59,7 @@ export default function StripeCheckoutScreen() {
 
   const { token, user, isLoading: authLoading } = useAuth();
   const { country: marketplaceCountry } = useMarketplace();
-  const { removeItem } = useCart();
+  const { trackCheckout } = useCart();
   const { t } = useLanguage();
 
   const [listing, setListing] = useState<Listing | null>(null);
@@ -330,6 +330,19 @@ export default function StripeCheckoutScreen() {
       setConfirmedQuote(latest);
       setDeliveryFee(Number(latest.deliveryFee));
 
+      const verifyOrder = (id?: number) => {
+        if (!id) {
+          Alert.alert(t("market_paymentPending"), t("market_paymentPendingBody"), [
+            { text: t("market_viewOrders"), onPress: () => router.replace("/orders") },
+          ]);
+          return;
+        }
+        trackCheckout(id, listing.id, quantity);
+        router.replace({
+          pathname: "/checkout-success",
+          params: { orderId: String(id), listingId: String(listing.id), quantity: String(quantity), stripe: "1" },
+        } as any);
+      };
       const body = shippingBody();
       let orderId: number | undefined;
       let clientSecret: string | null = null;
@@ -349,28 +362,12 @@ export default function StripeCheckoutScreen() {
           merchantDisplayName: "Flexa Market",
           listingId: listing.id,
         });
-        if (result.status === "completed") {
-          // Remove purchased qty only after confirmed payment.
-          removeItem(listing.id);
-          router.replace({
-            pathname: "/checkout-success",
-            params: {
-              ...(orderId ? { orderId: String(orderId) } : {}),
-              listingId: String(listing.id),
-              quantity: String(quantity),
-            },
-          } as any);
+        if (result.status === "completed" || result.status === "pending_verification") {
+          verifyOrder(orderId);
           return;
         }
         if (result.status === "canceled") {
           Alert.alert(t("market_paymentCanceled"), t("market_paymentCanceledBody"));
-          return;
-        }
-        if (result.status === "pending_verification") {
-          Alert.alert(t("market_paymentPending"), result.message, [
-            { text: t("market_viewOrders"), onPress: () => router.replace("/orders") },
-            { text: "OK" },
-          ]);
           return;
         }
         if (result.status === "failed") {
@@ -382,16 +379,11 @@ export default function StripeCheckoutScreen() {
       const session = await createStripeCheckoutSession(body, { token });
       if (!session.url) throw new Error(t("market_checkoutNoUrl"));
       const { default: WebBrowser } = await import("expo-web-browser");
-      const browser = await WebBrowser.openBrowserAsync(session.url, {
+      await WebBrowser.openBrowserAsync(session.url, {
         enableBarCollapsing: true,
         showInRecents: true,
       });
-      if (browser.type === "cancel" || browser.type === "dismiss") {
-        Alert.alert(t("market_paymentPending"), t("market_paymentPendingBody"), [
-          { text: t("market_viewOrders"), onPress: () => router.replace("/orders") },
-          { text: "OK" },
-        ]);
-      }
+      verifyOrder(session.orderId);
     } catch (e) {
       const err = e as Error & { code?: string };
       if (err.code === "PAYMENT_METHOD_UNAVAILABLE") {

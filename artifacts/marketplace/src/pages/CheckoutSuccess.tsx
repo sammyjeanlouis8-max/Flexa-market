@@ -57,6 +57,8 @@ export default function CheckoutSuccess() {
     const returnPath = "/checkout/success?session_id=" + encodeURIComponent(sessionId);
     if (!token || !user) { signIn(returnPath); return; }
     setLoading(true);
+    setResult(null);
+    setTimedOut(false);
     setResumeBusy(false);
     setResumeNote(null);
     setError(null);
@@ -69,14 +71,29 @@ export default function CheckoutSuccess() {
     const tk = token;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let retries = 0;
-    const verify = () => fetch(`/api/stripe/checkout/session?session_id=${encodeURIComponent(sessionId)}`, {
+    // Retry only the status GET. A dropped response must never re-submit a charge.
+    const retryVerification = () => {
+      const delay = verificationDelay({ status: "pending" }, retries);
+      if (controller.signal.aborted || delay === null) return false;
+      retries++;
+      retryTimer = setTimeout(verify, delay);
+      setResult(previous => previous ?? { status: "pending", transaction: null, amount: 0, currency: "USD" });
+      setTimedOut(false);
+      return true;
+    };
+    const verify = (): Promise<void> => fetch(`/api/stripe/checkout/session?session_id=${encodeURIComponent(sessionId)}`, {
       headers: tk ? { Authorization: `Bearer ${tk}` } : {},
       signal: controller.signal,
     })
       .then(r => {
         if (controller.signal.aborted) return;
         if (r.status === 401) { signIn(returnPath); return; }
+        if ((r.status === 408 || r.status === 429 || r.status >= 500) && retryVerification()) return;
         return r.json();
+      })
+      .catch(err => {
+        if (err.name !== "AbortError" && retryVerification()) return;
+        throw err;
       })
       .then(async (data) => {
         clearTimeout(timer);
@@ -152,7 +169,7 @@ export default function CheckoutSuccess() {
       })
       .catch(err => {
         clearTimeout(timer);
-        if (err.name !== "AbortError") setError(err.message);
+        if (!controller.signal.aborted && err.name !== "AbortError") setError(err.message);
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
 

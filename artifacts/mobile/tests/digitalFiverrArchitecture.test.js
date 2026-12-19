@@ -28,18 +28,15 @@ test("Services hub Accueil is Market-style unified feed (text chips, no category
   assert.doesNotMatch(hub, /services-sell-service/);
 });
 
-test("digital PDP has selectable packages, Order now, and Chat FAB", () => {
+test("digital PDP has selectable packages and chat while native ordering stays blocked", () => {
   const detail = fs.readFileSync(path.join(root, "app/services/digital/[id].tsx"), "utf8");
   assert.match(detail, /digital-package-tiers/);
   assert.match(detail, /digital-order-now/);
   assert.match(detail, /digital-chat-fab/);
   assert.match(detail, /setSelectedPkgId/);
-  assert.match(detail, /await createDigitalOrder\(/);
-  assert.match(detail, /packageId: selected.id/);
-  assert.match(detail, /digital-confirm-order/);
-  assert.match(detail, /onPress=\{submitOrder\}/);
-  assert.ok(detail.includes("/services/digital/orders/${order.id}"));
-  assert.doesNotMatch(detail, /onOrderBlocked/);
+  assert.match(detail, /onPress=\{onOrderBlocked\}/);
+  assert.match(detail, /await startDigitalServicesConversation\(/);
+  assert.doesNotMatch(detail, /createDigitalOrder\(/);
   assert.match(detail, /sellerLevel|levelBadge/);
   assert.match(detail, /T\.accent|T\.green|servicesTheme/);
 });

@@ -5,10 +5,6 @@ import {
   ActivityIndicator,
   Alert,
   Image,
-  Modal,
-  KeyboardAvoidingView,
-  Platform,
-  TextInput,
   Pressable,
   ScrollView,
   Share,
@@ -22,7 +18,6 @@ import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
-  createDigitalOrder,
   deleteDigitalListing,
   fetchDigitalListing,
   fetchDigitalProviderPortfolio,
@@ -60,10 +55,6 @@ export default function DigitalServiceDetailScreen() {
   const [portfolio, setPortfolio] = useState<DigitalPortfolioProject[]>([]);
   const [selectedPkgId, setSelectedPkgId] = useState<number | null>(null);
   const [galleryIndex, setGalleryIndex] = useState(0);
-  const [reviewOpen, setReviewOpen] = useState(false);
-  const [requirements, setRequirements] = useState("");
-  const [ordering, setOrdering] = useState(false);
-  const submitting = React.useRef(false);
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
   const [messaging, setMessaging] = useState(false);
@@ -117,8 +108,6 @@ export default function DigitalServiceDetailScreen() {
   useEffect(() => {
     setLoading(true);
     setGalleryIndex(0);
-    setReviewOpen(false);
-    setRequirements("");
     void load().finally(() => setLoading(false));
   }, [load]);
 
@@ -187,36 +176,15 @@ export default function DigitalServiceDetailScreen() {
     );
   }
 
-  const copy = {
-    fr: ["Votre projet", "Décrivez vos besoins", "Confirmer la commande", "La commande démarre sans paiement dans l’application.", "Vérifiez vos commandes avant de réessayer."],
-    ht: ["Pwojè w la", "Dekri sa ou bezwen", "Konfime kòmand lan", "Kòmand lan kòmanse san peman nan aplikasyon an.", "Verifye kòmand ou yo anvan w eseye ankò."],
-    es: ["Tu proyecto", "Describe tus necesidades", "Confirmar pedido", "El pedido comienza sin pago en la aplicación.", "Revisa tus pedidos antes de volver a intentarlo."],
-    en: ["Your project", "Describe what you need", "Confirm order", "The order starts without an in-app payment.", "Check your orders before trying again."],
+  const orderNotice = {
+    fr: ["Commande indisponible", "Les commandes et paiements numériques sont désactivés dans l’application. Vous pouvez poser vos questions au prestataire."],
+    ht: ["Kòmand pa disponib", "Kòmand ak peman pou sèvis dijital yo dezaktive nan aplikasyon an. Ou ka poze founisè a kesyon."],
+    es: ["Pedido no disponible", "Los pedidos y pagos digitales están desactivados en la aplicación. Puedes consultar al proveedor."],
+    en: ["Ordering unavailable", "Checkout is disabled for digital services in the app. You can ask the provider about the service."],
   }[lang === "ht" || lang === "fr" || lang === "es" ? lang : "en"];
 
-  function reviewOrder() {
-    if (!token) return router.push("/auth/login" as any);
-    if (selected && !isOwner && !submitting.current) setReviewOpen(true);
-  }
-
-  async function submitOrder() {
-    if (!token || !selected || isOwner || submitting.current || !requirements.trim()) return;
-    submitting.current = true;
-    setOrdering(true);
-    try {
-      const order = await createDigitalOrder(
-        { listingId: id, packageId: selected.id, requirements: requirements.trim() },
-        { token },
-      );
-      if (!order.id) throw new Error("Missing order ID");
-      setReviewOpen(false);
-      router.replace(`/services/digital/orders/${order.id}` as any);
-    } catch {
-      Alert.alert(t("common_error") || "Error", copy[4]);
-    } finally {
-      submitting.current = false;
-      setOrdering(false);
-    }
+  function onOrderBlocked() {
+    Alert.alert(orderNotice[0], orderNotice[1]);
   }
 
   async function onChat() {
@@ -455,31 +423,25 @@ export default function DigitalServiceDetailScreen() {
                       {!isOwner ? (
                         <View style={styles.pkgActions}>
                           <Pressable
-                            style={styles.orderBtnPrimary}
-                            onPress={reviewOrder}
-                            testID="digital-order-now"
-                          >
-                            <Feather name="shopping-cart" size={16} color={T.white} />
-                            <Text style={styles.orderBtnText}>
-                              {t("services_orderNow") || "Commander maintenant"}
-                            </Text>
-                          </Pressable>
-                          <Pressable
-                            style={[styles.contactBtn, messaging && { opacity: 0.7 }]}
+                            style={[styles.orderBtnPrimary, messaging && { opacity: 0.7 }]}
                             onPress={() => void onChat()}
                             disabled={messaging}
                             testID="digital-chat-fab"
                           >
                             {messaging ? (
-                              <ActivityIndicator color={T.green} />
+                              <ActivityIndicator color={T.white} />
                             ) : (
                               <>
-                                <Feather name="message-circle" size={16} color={T.green} />
-                                <Text style={styles.contactBtnText}>
+                                <Feather name="message-circle" size={16} color={T.white} />
+                                <Text style={styles.orderBtnText}>
                                   {t("services_contactProvider") || "Contacter le prestataire"}
                                 </Text>
                               </>
                             )}
+                          </Pressable>
+                          <Pressable style={styles.orderInfo} onPress={onOrderBlocked} testID="digital-order-now">
+                            <Feather name="info" size={15} color={T.muted} />
+                            <Text style={styles.muted}>{orderNotice[0]}</Text>
                           </Pressable>
                         </View>
                       ) : null}
@@ -632,35 +594,6 @@ export default function DigitalServiceDetailScreen() {
           )}
         </ScrollView>
 
-        <Modal visible={reviewOpen && !!selected} transparent animationType="slide"
-          onRequestClose={() => { if (!ordering) setReviewOpen(false); }}>
-          <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-            <ScrollView keyboardShouldPersistTaps="handled" style={styles.sheet}
-              contentContainerStyle={{ padding: 20, paddingBottom: 20 + stickyPad, gap: 14 }}>
-              <View style={styles.pkgHead}>
-                <Text style={styles.section}>{copy[0]}</Text>
-                <Pressable hitSlop={12} disabled={ordering} onPress={() => setReviewOpen(false)}
-                  accessibilityLabel={t("common_cancel") || "Cancel"}>
-                  <Feather name="x" size={22} color={T.ink} />
-                </Pressable>
-              </View>
-              {selected && <View style={styles.pkgCard}>
-                <Text style={styles.body}>{selected.title}</Text>
-                <Text style={styles.pkgPrice}>{formatDigitalPackagePrice(selected)}</Text>
-                <Text style={styles.meta}>{selected.delivery_days} {t("services_days") || "jours"}</Text>
-              </View>}
-              <TextInput multiline maxLength={4000} value={requirements} editable={!ordering}
-                placeholder={copy[1]} accessibilityLabel={copy[1]} onChangeText={setRequirements}
-                style={styles.brief} placeholderTextColor={T.muted} />
-              <Text style={styles.muted}>{copy[3]}</Text>
-              <Pressable testID="digital-confirm-order" disabled={ordering || !requirements.trim()}
-                style={[styles.orderBtnPrimary, (ordering || !requirements.trim()) && { opacity: 0.55 }]}
-                onPress={submitOrder}>
-                {ordering ? <ActivityIndicator color={T.white} /> : <Text style={styles.orderBtnText}>{copy[2]}</Text>}
-              </Pressable>
-            </ScrollView>
-          </KeyboardAvoidingView>
-        </Modal>
         {!loading && listing ? (
           isOwner ? (
             <View
@@ -703,8 +636,8 @@ export default function DigitalServiceDetailScreen() {
                   </Text>
                 ) : null}
               </View>
-              <Pressable style={styles.stickyCta} onPress={selected ? reviewOrder : onChat} disabled={messaging} testID="digital-sticky-cta">
-                <Text style={[styles.orderBtnText, { textAlign: "center" }]}>{selected ? t("services_orderNow") || "Commander" : t("services_chatSeller") || "Chat"}</Text>
+              <Pressable style={styles.stickyCta} onPress={onChat} disabled={messaging} testID="digital-sticky-cta">
+                <Text style={[styles.orderBtnText, { textAlign: "center" }]}>{t("services_contactProvider") || "Chat"}</Text>
               </Pressable>
             </View>
           )
@@ -912,9 +845,7 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   bannerText: { color: T.ink, fontSize: 12, lineHeight: 17 },
-  overlay: { flex: 1, backgroundColor: "rgba(0,24,18,0.46)", justifyContent: "flex-end" },
-  sheet: { flexGrow: 0, maxHeight: "90%", borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: T.white },
-  brief: { borderWidth: 1, borderColor: T.line, borderRadius: 12, padding: 14, minHeight: 112, color: T.ink, textAlignVertical: "top" },
+  orderInfo: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 6, paddingVertical: 8 },
   stickyBar: {
     paddingHorizontal: 14,
     paddingTop: 10,

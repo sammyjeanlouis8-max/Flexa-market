@@ -959,7 +959,7 @@ export const EXTRA_FR: Record<string, string> = {
   services_exploreTileWebContent: "Contenu de site web",
   services_exploreTileEmail: "E-mail marketing",
   services_fromPrice: "À partir de",
-  services_orderNow: "Commander maintenant",
+  services_orderNow: "Commander",
   services_chatSeller: "Chat",
   services_sellerProfileUnavailable: "Profil vendeur indisponible.",
   services_unlimitedRevisions: "Révisions illimitées",

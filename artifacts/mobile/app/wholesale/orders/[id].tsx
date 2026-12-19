@@ -56,7 +56,7 @@ export default function WholesaleOrderDetailScreen() {
   const order = data?.order;
   const isBuyer = user && Number(user.id) === order?.buyerId;
   const isSeller = user && Number(user.id) === order?.sellerId;
-  const isPaid = !!(order?.paidAt || (order && order.status !== "awaiting_payment" && order.status !== "cancelled"));
+  const actions = order?.actions;
 
   const onShip = async () => {
     if (!token || !order || busy) return;
@@ -184,7 +184,7 @@ export default function WholesaleOrderDetailScreen() {
 
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
-            {isSeller && isPaid && order.status !== "delivered" && order.fulfillmentMode === "carrier" ? (
+            {isSeller && actions?.ship && order.fulfillmentMode === "carrier" ? (
               <View style={styles.card}>
                 <TextInput
                   style={styles.input}
@@ -206,7 +206,7 @@ export default function WholesaleOrderDetailScreen() {
               </View>
             ) : null}
 
-            {isSeller && isPaid && !["delivered", "shipped", "cancelled"].includes(order.status) ? (
+            {isSeller && actions?.ship ? (
               <Pressable
                 style={styles.secondary}
                 disabled={busy}
@@ -223,7 +223,7 @@ export default function WholesaleOrderDetailScreen() {
               </Pressable>
             ) : null}
 
-            {(isBuyer || isSeller) && isPaid && order.status !== "delivered" ? (
+            {(isBuyer || isSeller) && actions?.confirm ? (
               <Pressable style={styles.secondary} disabled={busy} onPress={() => void onConfirm()}>
                 <Text style={styles.secondaryText}>
                   {t("wholesale_confirmDelivered") || "Confirm delivered"}
@@ -231,7 +231,7 @@ export default function WholesaleOrderDetailScreen() {
               </Pressable>
             ) : null}
 
-            {isBuyer && isPaid && !data?.review ? (
+            {isBuyer && actions?.review && !data?.review ? (
               <View style={styles.card}>
                 <Text style={styles.title}>{t("wholesale_leaveReview") || "Leave a review"}</Text>
                 <TextInput
@@ -256,7 +256,7 @@ export default function WholesaleOrderDetailScreen() {
               </View>
             ) : null}
 
-            {(isBuyer || isSeller) && order.status !== "cancelled" ? (
+            {(isBuyer || isSeller) && actions?.dispute ? (
               <View style={styles.card}>
                 <Text style={styles.title}>Open a dispute</Text>
                 <TextInput

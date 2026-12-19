@@ -534,10 +534,6 @@ function ScopedActionList({
               sellers,
               pendingDepots,
               reports: reportsRes,
-              openReports:
-                reportsRes?.overview?.openReports ??
-                reportsRes?.overview?.openDisputes ??
-                0,
             };
             next = [
               {
@@ -1098,6 +1094,14 @@ function ScopedActionList({
                       ))}
                     </View>
 
+                    <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+                      <Text style={[styles.rowTitle, { color: surface.text }]}>{t("wholesale_subtitleAdminReports")}</Text>
+                      <Text style={styles.meta}>
+                        {t("wholesale_openReports")} · {extra?.reports?.overview?.openReports ?? "—"}{"  "}
+                        {t("wholesale_openDisputes")} · {extra?.reports?.overview?.openDisputes ?? "—"}
+                      </Text>
+                      <ActionChip label={t("wholesale_titleAdminReports")} onPress={() => router.push("/wholesale/admin/reports")} />
+                    </View>
                     <Text style={styles.sectionHeading}>Pending depots</Text>
                     {depots.length === 0 ? (
                       <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID="admin-wholesale-depots-empty">

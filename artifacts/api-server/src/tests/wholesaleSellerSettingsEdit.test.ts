@@ -18,24 +18,27 @@ vi.mock("../middlewares/auth", async (original) => ({
     req.userId = id;
     req.user = {
       id,
-      isAdmin: true,
+      isAdmin: !req.headers["x-test-member"],
       isSuperAdmin: false,
       adminScopeCountry: req.headers["x-test-country"] ?? null,
-      role: "admin",
+      role: req.headers["x-test-member"] ? "user" : "admin",
     } as any;
     next();
   },
 }));
 
-const { db, usersTable, wholesaleProductsTable, wholesaleWarehousesTable, wholesaleSellerSettingsTable, wholesaleInventoryTable } =
+const { db, usersTable, wholesalePaymentRequestsTable, wholesaleOrdersTable, wholesaleQuotationsTable, wholesaleReportsTable, wholesaleProductsTable, wholesaleWarehousesTable, wholesaleSellerSettingsTable, wholesaleInventoryTable } =
   await import("@workspace/db");
 const { eq, sql } = await import("drizzle-orm");
 const { default: wholesaleRouter } = await import("../routes/wholesale");
+
+const { default: commerceRouter } = await import("../routes/wholesaleQuotes");
 
 async function withServer<T>(run: (baseUrl: string) => Promise<T>): Promise<T> {
   const app = express();
   app.use(express.json());
   app.use("/api", wholesaleRouter);
+  app.use("/api", commerceRouter);
   const server: Server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });
@@ -125,6 +128,9 @@ afterAll(async () => {
   }
   if (warehouseId) {
     await db.delete(wholesaleWarehousesTable).where(eq(wholesaleWarehousesTable.id, warehouseId));
+  }
+  if (sellerA && sellerB) {
+    await db.execute(sql`delete from notifications where user_id = ${sellerA} and actor_id = ${sellerB} and type = 'wholesale_dispute'`);
   }
   if (sellerA) await db.delete(usersTable).where(eq(usersTable.id, sellerA));
   if (sellerB) await db.delete(usersTable).where(eq(usersTable.id, sellerB));
@@ -294,7 +300,7 @@ it("filters active wholesale flags before pagination and returns disjoint pages"
   }
 });
 
-it("reports payout readiness only for an active seller with a Connect account", async () => {
+it("separates Connect eligibility from actual payout confirmation", async () => {
   await withServer(async base => {
     for (const [account, status, ready] of [
       [null, "active", false],
@@ -307,7 +313,165 @@ it("reports payout readiness only for an active seller with a Connect account", 
         headers: { "x-test-user": String(sellerA) },
       });
       expect(response.status).toBe(200);
-      expect(await response.json()).toMatchObject({ connectReady: ready, payoutsClaimed: ready });
+      expect(await response.json()).toMatchObject({ connectReady: ready, payoutsClaimed: null });
     }
   });
+});
+
+it("counts every paid order per currency while bounding only recent seller details", async () => {
+  const [quote] = await db.insert(wholesaleQuotationsTable).values({
+    publicRef: `earnings-quote-${stamp}`, buyerId: sellerB, sellerId: sellerA,
+  }).returning({ id: wholesaleQuotationsTable.id });
+  try {
+    const paidAt = new Date();
+    await db.insert(wholesaleOrdersTable).values(Array.from({ length: 206 }, (_, i) => ({
+      publicRef: `earnings-${stamp}-${i}`,
+      quotationId: quote.id,
+      buyerId: i === 203 ? sellerA : sellerB,
+      sellerId: i === 203 ? sellerB : sellerA,
+      status: i === 204 ? "refunded" : i === 205 ? "cancelled" : i === 202 ? "awaiting_payment" : "delivered",
+      paidAt: i === 202 ? null : paidAt,
+      currency: i === 0 ? "HTG" : "USD",
+      totalMinor: i === 0 ? 12345 : 101,
+    })));
+    await withServer(async base => {
+      const response = await fetch(`${base}/api/wholesale/seller/earnings`, {
+        headers: { "x-test-user": String(sellerA) },
+      });
+      expect(response.status).toBe(200);
+      const data = await response.json() as {
+        closedDeals: number; totals: unknown[]; deals: { publicRef: string; currency: string }[];
+      };
+      expect(data.closedDeals).toBe(202);
+      expect(data.deals).toHaveLength(200);
+      expect(data.deals[0].publicRef).toBe(`earnings-${stamp}-201`);
+      expect(data.deals.every(row => row.currency === "USD")).toBe(true);
+      expect(data.totals).toEqual([
+        { currency: "HTG", totalMinor: 12345, total: 123.45, orderCount: 1 },
+        { currency: "USD", totalMinor: 20301, total: 203.01, orderCount: 201 },
+      ]);
+      const pages = await Promise.all([1, 2, 3].map(async page => {
+        const response = await fetch(`${base}/api/wholesale/orders?role=seller&page=${page}`, {
+          headers: { "x-test-user": String(sellerA) },
+        });
+        expect(response.status).toBe(200);
+        return await response.json() as { orders: { id: number }[]; hasMore: boolean };
+      }));
+      expect(pages.map(page => page.orders.length)).toEqual([80, 80, 45]);
+      expect(pages.map(page => page.hasMore)).toEqual([true, true, false]);
+      expect(new Set(pages.flatMap(page => page.orders.map(order => order.id))).size).toBe(205);
+    });
+  } finally {
+    await db.delete(wholesaleOrdersTable).where(eq(wholesaleOrdersTable.quotationId, quote.id));
+    await db.delete(wholesaleQuotationsTable).where(eq(wholesaleQuotationsTable.id, quote.id));
+  }
+});
+
+it("paginates reports independently of disputes and keeps the same regional counts", async () => {
+  const rows = await db.insert(wholesaleReportsTable).values(Array.from({ length: 101 }, (_, i) => ({
+    reporterId: sellerB, productId, sellerId: sellerA, reason: `case-${i}`,
+    details: "Test report", status: i === 0 ? "resolved" : "open",
+  }))).returning({ id: wholesaleReportsTable.id });
+  try {
+    await withServer(async base => {
+      async function read(page: number) {
+        const response = await fetch(`${base}/api/wholesale/admin/reports?page=${page}`, {
+          headers: { "x-test-user": String(sellerA), "x-test-country": "Haiti" },
+        });
+        expect(response.status).toBe(200);
+        return await response.json() as {
+          overview: { openReports: number; totalReports: number }; reports: { id: number }[];
+        };
+      }
+      const first = await read(1);
+      const second = await read(2);
+      expect(first.overview.totalReports).toBeGreaterThanOrEqual(101);
+      expect(first.overview.openReports).toBeGreaterThanOrEqual(100);
+      expect(first.overview).toEqual(second.overview);
+      expect(first.reports).toHaveLength(100);
+      expect(second.reports[0]).toMatchObject({
+        id: rows[0].id, reason: "case-0", details: "Test report", status: "resolved", productId, sellerId: sellerA,
+      });
+      expect(first.reports.some(row => row.id === rows[0].id)).toBe(false);
+    });
+  } finally {
+    await db.delete(wholesaleReportsTable).where(eq(wholesaleReportsTable.productId, productId));
+  }
+});
+
+it("prevents stale shipping, delivery and dispute actions across order endpoints", async () => {
+  const [quote] = await db.insert(wholesaleQuotationsTable).values({
+    publicRef: `state-quote-${stamp}`, buyerId: sellerB, sellerId: sellerA,
+  }).returning({ id: wholesaleQuotationsTable.id });
+  try {
+    const [order] = await db.insert(wholesaleOrdersTable).values({
+      publicRef: `state-${stamp}`, quotationId: quote.id, buyerId: sellerB, sellerId: sellerA,
+      status: "processing", paidAt: new Date(), fulfillmentMode: "carrier", totalMinor: 100,
+    }).returning();
+    await withServer(async base => {
+      const send = async (action: string, user: number, body: object = {}, admin = false) => {
+        const response = await fetch(`${base}/api/wholesale/orders/${order.id}/${action}`, {
+          method: action === "status" ? "PATCH" : "POST",
+          headers: { "content-type": "application/json", "x-test-user": String(user),
+            ...(!admin ? { "x-test-member": "1" } : {}) },
+          body: JSON.stringify(body),
+        });
+        return response.status;
+      };
+      const race = async (action: string, user: number, body: object) =>
+        (await Promise.all([send(action, user, body), send(action, user, body)])).sort();
+      const tracking = { carrier: "Parcel", trackingNumber: "123" };
+      expect(await send("confirm-delivered", sellerB)).toBe(409);
+      expect(await send("review", sellerB, { overallRating: 5 })).toBe(400);
+      expect(await race("ship", sellerA, tracking)).toEqual([200, 409]);
+      expect(await send("status", sellerB, { status: "out_for_delivery" })).toBe(403);
+      expect(await race("confirm-delivered", sellerB, {})).toEqual([200, 409]);
+      expect(await race("disputes", sellerB, { reason: "Broken" })).toEqual([201, 409]);
+      expect(await send("status", sellerB, { status: "delivered" })).toBe(403);
+      expect(await send("status", sellerA, { status: "refunded" }, true)).toBe(200);
+      expect(await send("ship", sellerA, tracking)).toBe(409);
+      expect(await send("confirm-delivered", sellerB)).toBe(409);
+      expect(await send("disputes", sellerB, { reason: "Again" })).toBe(409);
+      const events = await db.execute(sql`select to_status from wholesale_order_events where order_id = ${order.id} order by id`);
+      expect(events.rows.map(row => row.to_status)).toEqual(["shipped", "delivered", "disputed", "refunded"]);
+      const disputes = await db.execute(sql`select status from wholesale_disputes where order_id = ${order.id}`);
+      expect(disputes.rows).toEqual([{ status: "resolved" }]);
+    });
+  } finally {
+    await db.delete(wholesaleOrdersTable).where(eq(wholesaleOrdersTable.quotationId, quote.id));
+    await db.delete(wholesaleQuotationsTable).where(eq(wholesaleQuotationsTable.id, quote.id));
+  }
+});
+
+it("cancels only untouched pending payment requests with their buyer order", async () => {
+  const [quote] = await db.insert(wholesaleQuotationsTable).values({
+    publicRef: `cancel-quote-${stamp}`, buyerId: sellerB, sellerId: sellerA,
+  }).returning({ id: wholesaleQuotationsTable.id });
+  try {
+    await withServer(async base => {
+      for (const started of [false, true]) {
+        const common = { quotationId: quote.id, sellerId: sellerA, buyerId: sellerB };
+        const [payment] = await db.insert(wholesalePaymentRequestsTable).values({
+          ...common, publicRef: `payment-${stamp}-${started}`, amountMinor: 100,
+          termsAcceptedAt: started ? new Date() : null,
+        }).returning();
+        const [order] = await db.insert(wholesaleOrdersTable).values({
+          ...common, publicRef: `cancel-${stamp}-${started}`, paymentRequestId: payment.id, totalMinor: 100,
+        }).returning();
+        const response = await fetch(`${base}/api/wholesale/orders/${order.id}/status`, {
+          method: "PATCH", body: JSON.stringify({ status: "cancelled" }),
+          headers: { "content-type": "application/json", "x-test-user": String(sellerB), "x-test-member": "1" },
+        });
+        expect(response.status).toBe(started ? 409 : 200);
+        const [result] = await db.select().from(wholesalePaymentRequestsTable).where(eq(wholesalePaymentRequestsTable.id, payment.id));
+        const [updated] = await db.select().from(wholesaleOrdersTable).where(eq(wholesaleOrdersTable.id, order.id));
+        expect(result.status).toBe(started ? "pending" : "cancelled");
+        expect(updated.status).toBe(started ? "awaiting_payment" : "cancelled");
+      }
+    });
+  } finally {
+    await db.delete(wholesaleOrdersTable).where(eq(wholesaleOrdersTable.quotationId, quote.id));
+    await db.delete(wholesalePaymentRequestsTable).where(eq(wholesalePaymentRequestsTable.quotationId, quote.id));
+    await db.delete(wholesaleQuotationsTable).where(eq(wholesaleQuotationsTable.id, quote.id));
+  }
 });

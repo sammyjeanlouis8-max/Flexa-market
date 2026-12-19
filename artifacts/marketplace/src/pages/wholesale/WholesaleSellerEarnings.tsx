@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/contexts/auth";
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
@@ -8,14 +9,15 @@ import { fetchWholesaleSellerEarnings, formatMoney } from "@/lib/wholesaleApi";
 /** Paid-order revenue only — never invent chat GMV. */
 export default function WholesaleSellerEarnings() {
   const { t } = useTranslation();
-  const [data, setData] = useState<Awaited<ReturnType<typeof fetchWholesaleSellerEarnings>> | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    void fetchWholesaleSellerEarnings()
-      .then(setData)
-      .catch((e) => setError(e?.message || "Failed"));
-  }, []);
+  const { user } = useAuth();
+  const { data, isError, refetch } = useQuery({
+    queryKey: ["wholesale-seller-earnings", user?.id],
+    enabled: !!user,
+    queryFn: () => fetchWholesaleSellerEarnings(),
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+  });
 
   return (
     <WholesalePageGate requireAuth>
@@ -25,13 +27,17 @@ export default function WholesaleSellerEarnings() {
           defaultValue: "Totals from verified paid wholesale orders only — not chat estimates.",
         })}
       >
-        {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
-        {!data ? (
+        {isError ? (
+          <p role="alert" className="text-sm text-red-600">
+            {t("wholesale.adminLoadFailed")}{" "}
+            <button className="underline" onClick={() => void refetch()}>{t("common.retry", "Retry")}</button>
+          </p>
+        ) : !data ? (
           <p className="text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
         ) : data.deals.length === 0 ? (
           <WholesaleEmpty
             title={t("wholesale.paidOrders", { defaultValue: "Paid orders" })}
-            body={data.note || t("wholesale.adminLiveEmpty", { defaultValue: "No rows from live APIs yet." })}
+            body={t("wholesale.noPaidSales")}
             action={
               <Link href="/wholesale/orders" className="text-sm font-semibold underline">
                 {t("wholesale.openLabel", { defaultValue: "Open" })} orders
@@ -45,16 +51,22 @@ export default function WholesaleSellerEarnings() {
                 label={t("wholesale.paidOrders", { defaultValue: "Paid orders" })}
                 value={data.closedDeals}
               />
+              {data.totals.map(group => (
+                <WholesaleStat
+                  key={group.currency}
+                  label={`${group.currency} · ${group.orderCount} ${t("wholesale.paidOrders")}`}
+                  value={formatMoney(group.total, group.currency)}
+                />
+              ))}
               <WholesaleStat
-                label={t("wholesale.value", { defaultValue: "Value" })}
-                value={formatMoney(data.estimatedTotal, data.currency || "USD")}
-              />
-              <WholesaleStat
-                label={t("wholesale.connectPayouts", { defaultValue: "Connect payouts" })}
-                value={data.payoutsClaimed ? "Claimed" : "Not claimed"}
+                label="Stripe Connect"
+                value={t(data.connectReady ? "wholesale.connectActive" : "wholesale.connectInactive")}
               />
             </div>
-            <p className="text-xs text-muted-foreground">{data.note}</p>
+            <p className="text-sm text-muted-foreground">{t("wholesale.earningsBasis")}</p>
+            {data.closedDeals > data.deals.length && (
+              <p className="text-sm font-semibold">{t("wholesale.recentOrders")} · {data.deals.length} / {data.closedDeals}</p>
+            )}
             <div className="space-y-2">
               {data.deals.map((d) => (
                 <Link

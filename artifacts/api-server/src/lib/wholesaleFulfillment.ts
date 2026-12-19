@@ -119,101 +119,103 @@ export async function resolveWholesaleFulfillmentFromQuotation(quotationId: numb
 
 /** Haiti-only Livrezon delivery row for a paid wholesale order. */
 export async function ensureWholesaleLivrezonDelivery(orderId: number): Promise<number | null> {
-  const [order] = await db.select().from(wholesaleOrdersTable)
-    .where(eq(wholesaleOrdersTable.id, orderId))
-    .limit(1);
-  if (!order) return null;
-  if (order.fulfillmentMode !== "livrezon") return order.deliveryId ?? null;
-  if (!isWholesaleHaitiCountry(order.listingCountry)) return order.deliveryId ?? null;
-  if (order.deliveryId) return order.deliveryId;
+  return db.transaction(async tx => {
+    const [order] = await tx.select().from(wholesaleOrdersTable)
+      .where(eq(wholesaleOrdersTable.id, orderId))
+      .limit(1).for("update");
+    if (!order?.paidAt || ["cancelled", "refunded", "disputed"].includes(order.status)) return null;
+    if (order.fulfillmentMode !== "livrezon") return order.deliveryId ?? null;
+    if (!isWholesaleHaitiCountry(order.listingCountry)) return order.deliveryId ?? null;
+    if (order.deliveryId) return order.deliveryId;
 
-  // Prefer warehouse tied to first product on the quotation.
-  const items = await db
-    .select()
-    .from(wholesaleQuotationItemsTable)
-    .where(eq(wholesaleQuotationItemsTable.quotationId, order.quotationId));
-
-  let warehouse: typeof wholesaleWarehousesTable.$inferSelect | null = null;
-  for (const item of items) {
-    if (!item.productId) continue;
-    const [product] = await db
+    // Prefer warehouse tied to first product on the quotation.
+    const items = await tx
       .select()
-      .from(wholesaleProductsTable)
-      .where(eq(wholesaleProductsTable.id, item.productId))
-      .limit(1);
-    if (product?.warehouseId) {
-      const [wh] = await db
+      .from(wholesaleQuotationItemsTable)
+      .where(eq(wholesaleQuotationItemsTable.quotationId, order.quotationId));
+
+    let warehouse: typeof wholesaleWarehousesTable.$inferSelect | null = null;
+    for (const item of items) {
+      if (!item.productId) continue;
+      const [product] = await tx
         .select()
-        .from(wholesaleWarehousesTable)
-        .where(eq(wholesaleWarehousesTable.id, product.warehouseId))
+        .from(wholesaleProductsTable)
+        .where(eq(wholesaleProductsTable.id, item.productId))
         .limit(1);
-      if (wh) {
-        warehouse = wh;
-        break;
+      if (product?.warehouseId) {
+        const [wh] = await tx
+          .select()
+          .from(wholesaleWarehousesTable)
+          .where(eq(wholesaleWarehousesTable.id, product.warehouseId))
+          .limit(1);
+        if (wh) {
+          warehouse = wh;
+          break;
+        }
       }
     }
-  }
 
-  if (!warehouse) {
-    const [fallback] = await db
-      .select()
-      .from(wholesaleWarehousesTable)
-      .where(eq(wholesaleWarehousesTable.sellerId, order.sellerId))
-      .limit(1);
-    warehouse = fallback ?? null;
-  }
+    if (!warehouse) {
+      const [fallback] = await tx
+        .select()
+        .from(wholesaleWarehousesTable)
+        .where(eq(wholesaleWarehousesTable.sellerId, order.sellerId))
+        .limit(1);
+      warehouse = fallback ?? null;
+    }
 
-  const pickupAddress = [
-    warehouse?.address,
-    warehouse?.city,
-    warehouse?.region,
-  ].filter(Boolean).join(", ") || warehouse?.city || "Depot pickup";
+    const pickupAddress = [
+      warehouse?.address,
+      warehouse?.city,
+      warehouse?.region,
+    ].filter(Boolean).join(", ") || warehouse?.city || "Depot pickup";
 
-  const deliveryAddress = [
-    order.shippingAddress,
-    order.shippingCity,
-    order.shippingRegion,
-    order.shippingPostal,
-  ].filter(Boolean).join(", ") || order.shippingCity || "Delivery";
+    const deliveryAddress = [
+      order.shippingAddress,
+      order.shippingCity,
+      order.shippingRegion,
+      order.shippingPostal,
+    ].filter(Boolean).join(", ") || order.shippingCity || "Delivery";
 
-  const listingPriceUsd = Math.max(0, Number(order.totalMinor || 0) / 100);
-  const fees = snapshotModuleLivrezonFees({
-    pickupCity: warehouse?.city || null,
-    deliveryCity: order.shippingCity || null,
-    listingPriceUsd,
+    const listingPriceUsd = Math.max(0, Number(order.totalMinor || 0) / 100);
+    const fees = snapshotModuleLivrezonFees({
+      pickupCity: warehouse?.city || null,
+      deliveryCity: order.shippingCity || null,
+      listingPriceUsd,
+    });
+
+    const [delivery] = await tx.insert(deliveriesTable).values({
+      transactionId: null,
+      wholesaleOrderId: order.id,
+      listingId: null,
+      sellerId: order.sellerId,
+      buyerId: order.buyerId,
+      deliveryMethod: "motorcycle",
+      pickupAddress,
+      pickupCity: warehouse?.city || null,
+      deliveryAddress,
+      deliveryCity: order.shippingCity || null,
+      country: "Haiti",
+      status: "waiting",
+      currency: fees.currency || order.currency || "HTG",
+      feeLocal: fees.feeLocal,
+      feeUsd: fees.feeUsd,
+      totalAmount: fees.totalAmount,
+      driverEarnings: fees.driverEarnings,
+      commissionAmount: fees.commissionAmount,
+      distanceKm: fees.distanceKm,
+      packageReady: false,
+    }).returning({ id: deliveriesTable.id });
+
+    if (!delivery) return null;
+
+    await tx.update(wholesaleOrdersTable).set({
+      deliveryId: delivery.id,
+      updatedAt: new Date(),
+    }).where(eq(wholesaleOrdersTable.id, order.id));
+
+    return delivery.id;
   });
-
-  const [delivery] = await db.insert(deliveriesTable).values({
-    transactionId: null,
-    wholesaleOrderId: order.id,
-    listingId: null,
-    sellerId: order.sellerId,
-    buyerId: order.buyerId,
-    deliveryMethod: "motorcycle",
-    pickupAddress,
-    pickupCity: warehouse?.city || null,
-    deliveryAddress,
-    deliveryCity: order.shippingCity || null,
-    country: "Haiti",
-    status: "waiting",
-    currency: fees.currency || order.currency || "HTG",
-    feeLocal: fees.feeLocal,
-    feeUsd: fees.feeUsd,
-    totalAmount: fees.totalAmount,
-    driverEarnings: fees.driverEarnings,
-    commissionAmount: fees.commissionAmount,
-    distanceKm: fees.distanceKm,
-    packageReady: false,
-  }).returning({ id: deliveriesTable.id });
-
-  if (!delivery) return null;
-
-  await db.update(wholesaleOrdersTable).set({
-    deliveryId: delivery.id,
-    updatedAt: new Date(),
-  }).where(eq(wholesaleOrdersTable.id, order.id));
-
-  return delivery.id;
 }
 
 /** After markWholesalePaymentPaid — create Haiti Livrezon row when applicable. */

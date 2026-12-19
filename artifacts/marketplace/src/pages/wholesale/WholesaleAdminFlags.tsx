@@ -1,6 +1,6 @@
 import { useAuth } from "@/contexts/auth";
 import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { WholesaleSimplePage } from "@/pages/wholesale/WholesaleSimplePage";
@@ -18,6 +18,10 @@ export default function WholesaleAdminFlags() {
     queryFn: ({ signal }) => fetchWholesaleAdminFlags(page, signal),
     retry: false,
   });
+  const goBack = flags.isSuccess && page > 1 && flags.data.products.length === 0;
+  useEffect(() => {
+    if (goBack) setPage(page - 1);
+  }, [goBack, page]);
   return (
     <WholesaleSimplePage
       titleKey="wholesale.adminFlags"
@@ -38,7 +42,7 @@ export default function WholesaleAdminFlags() {
         </div>
       )}
     >
-      {flags.isLoading ? <p role="status">{t("common.loading", "Loading…")}</p> : flags.isError ? (
+      {flags.isPending || goBack ? <p role="status">{t("common.loading", "Loading…")}</p> : flags.isError ? (
         <p role="alert">{t("wholesale.flagsError", "Could not load flagged products.")}{" "}
           <button className="underline" onClick={() => void flags.refetch()}>{t("common.retry", "Retry")}</button>
         </p>

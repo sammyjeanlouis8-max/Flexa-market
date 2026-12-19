@@ -18,22 +18,30 @@ export default function AdminFlaggedProductsScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const [attempt, retry] = React.useReducer(n => n + 1, 0);
+  useFocusEffect(useCallback(() => {
     if (!token) return;
+    const controller = new AbortController();
+    const { signal } = controller;
     setLoading(true);
     setError(null);
-    try {
-      const data = await fetchAdminFlags({ token, page });
+    fetchAdminFlags({ token, page, signal }).then(data => {
+      if (signal.aborted) return;
+      if (page > 1 && !data.products.length) {
+        setPage(page - 1);
+        return;
+      }
       setRows(data.products);
       setHasMore(data.hasMore);
-    } catch (e: any) {
-      setError(e?.message || "Failed to load flagged products");
-    } finally {
       setLoading(false);
-    }
-  }, [token, page]);
-
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+    }).catch(() => {
+      if (!signal.aborted) {
+        setError(t("wholesale_adminLoadFailed"));
+        setLoading(false);
+      }
+    });
+    return () => controller.abort();
+  }, [token, page, attempt, t]));
 
   return (
     <WholesaleGate>
@@ -41,7 +49,7 @@ export default function AdminFlaggedProductsScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Pressable onPress={load} style={styles.row}><Text style={styles.error}>{error} · Retry</Text></Pressable>
+          <Pressable onPress={() => retry()} style={styles.row}><Text style={styles.error}>{error} · {t("wholesale_retry")}</Text></Pressable>
         ) : rows.length === 0 ? (
           <Text style={styles.empty}>No integrity flags.</Text>
         ) : (
@@ -60,11 +68,11 @@ export default function AdminFlaggedProductsScreen() {
         {!loading && (page > 1 || hasMore) && (
           <View style={styles.pager}>
             <Pressable disabled={page <= 1} onPress={() => setPage(page - 1)} style={styles.row}>
-              <Text style={[styles.title, page <= 1 && { opacity: 0.4 }]}>Previous</Text>
+              <Text style={[styles.title, page <= 1 && { opacity: 0.4 }]}>{t("wholesale_prevPage")}</Text>
             </Pressable>
             <Text style={styles.title}>{page}</Text>
             <Pressable disabled={!hasMore || !!error} onPress={() => setPage(page + 1)} style={styles.row}>
-              <Text style={[styles.title, (!hasMore || !!error) && { opacity: 0.4 }]}>Next</Text>
+              <Text style={[styles.title, (!hasMore || !!error) && { opacity: 0.4 }]}>{t("wholesale_nextPage")}</Text>
             </Pressable>
           </View>
         )}

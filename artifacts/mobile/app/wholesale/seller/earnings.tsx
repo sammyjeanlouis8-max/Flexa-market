@@ -41,11 +41,13 @@ export default function SellerEarningsScreen() {
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <Pressable accessibilityRole="button" onPress={load} style={styles.row}>
+            <Text style={styles.error}>{error} · {t("wholesale_retry")}</Text>
+          </Pressable>
         ) : !data || data.deals.length === 0 ? (
           <View style={styles.hero}>
             <Text style={styles.value}>{t("wholesale_paidOrders") || "Paid orders"}</Text>
-            <Text style={styles.meta}>{data?.note || "No paid orders yet."}</Text>
+            <Text style={styles.meta}>{t("wholesale_noPaidSales")}</Text>
             <Pressable
               testID="auto-earnings-9d7ea742"
               style={styles.row}
@@ -59,11 +61,18 @@ export default function SellerEarningsScreen() {
             <View style={styles.hero}>
               <Text style={styles.label}>{t("wholesale_paidOrders") || "Paid orders"}</Text>
               <Text style={styles.value}>{data.closedDeals}</Text>
-              <Text style={styles.meta}>
-                {formatMoney(data.estimatedTotal, (data as any).currency || "USD")}
-              </Text>
-              <Text style={styles.meta}>{data.note}</Text>
+              {data.totals.map(group => (
+                <View key={group.currency} style={styles.totalRow}>
+                  <Text style={styles.label}>{group.currency} · {group.orderCount}</Text>
+                  <Text style={styles.amount}>{formatMoney(group.total, group.currency)}</Text>
+                </View>
+              ))}
+              <Text style={styles.meta}>Stripe Connect · {t(data.connectReady ? "wholesale_connectActive" : "wholesale_connectInactive")}</Text>
+              <Text style={styles.meta}>{t("wholesale_earningsBasis")}</Text>
             </View>
+            {data.closedDeals > data.deals.length && (
+              <Text style={styles.meta}>{t("wholesale_recentOrders")} · {data.deals.length} / {data.closedDeals}</Text>
+            )}
             <View style={styles.list}>
               {data.deals.map((d: any) => (
                 <Pressable
@@ -86,6 +95,8 @@ export default function SellerEarningsScreen() {
 }
 
 const styles = StyleSheet.create({
+  totalRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, marginVertical: 6 },
+  amount: { fontSize: 18, fontWeight: "800", color: T.accent },
   wrap: { gap: 12 },
   hero: {
     backgroundColor: T.white,

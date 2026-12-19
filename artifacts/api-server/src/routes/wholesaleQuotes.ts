@@ -1,3 +1,4 @@
+import { transitionWholesaleOrder, wholesaleOrderActions } from "../lib/wholesaleOrderState";
 import { catalogCountries, wholesaleRecordFilter } from "../lib/catalogScope";
 import { Router } from "express";
 import { and, desc, eq, or, sql } from "drizzle-orm";
@@ -6,7 +7,6 @@ import {
   usersTable,
   conversationsTable,
   messagesTable,
-  deliveriesTable,
   wholesaleProductsTable,
   wholesaleInquiriesTable,
   wholesaleQuotationsTable,
@@ -112,6 +112,7 @@ function serializeWholesaleOrder(o: typeof wholesaleOrdersTable.$inferSelect) {
   return {
     id: o.id,
     publicRef: o.publicRef,
+    actions: wholesaleOrderActions(o),
     quotationId: o.quotationId,
     paymentRequestId: o.paymentRequestId,
     buyerId: o.buyerId,
@@ -1406,10 +1407,14 @@ router.post("/wholesale/payment-requests/:id/checkout", requireAuth, async (req,
     return;
   }
 
-  await db
-    .update(wholesalePaymentRequestsTable)
+  const [pending] = await db.update(wholesalePaymentRequestsTable)
     .set({ termsAcceptedAt: new Date(), updatedAt: new Date() })
-    .where(eq(wholesalePaymentRequestsTable.id, id));
+    .where(and(eq(wholesalePaymentRequestsTable.id, id), eq(wholesalePaymentRequestsTable.status, "pending")))
+    .returning({ id: wholesalePaymentRequestsTable.id });
+  if (!pending) {
+    res.status(409).json({ error: "Payment request is no longer pending" });
+    return;
+  }
 
   if (method === "fm_card" || method === "wallet" || method === "fm_wallet") {
     if (isStoreNativeApp(req.get("user-agent"))) {
@@ -1476,14 +1481,16 @@ router.get("/wholesale/orders", requireAuth, async (req, res): Promise<void> => 
   } else {
     conds.push(wholesaleRecordFilter("order", catalogCountries(req.user!)));
   }
+  const page = Math.max(1, Math.min(1000000, Math.floor(Number(req.query.page)) || 1));
   const rows = await db
     .select()
     .from(wholesaleOrdersTable)
     .where(conds.length ? and(...conds) : undefined)
-    .orderBy(desc(wholesaleOrdersTable.updatedAt))
-    .limit(80);
+    .orderBy(desc(wholesaleOrdersTable.updatedAt), desc(wholesaleOrdersTable.id))
+    .limit(81).offset((page - 1) * 80);
   res.json({
-    orders: rows.map(serializeWholesaleOrder),
+    hasMore: rows.length > 80,
+    orders: rows.slice(0, 80).map(serializeWholesaleOrder),
   });
 });
 
@@ -1565,22 +1572,23 @@ router.post("/wholesale/orders/:id/ship", requireAuth, async (req, res): Promise
     return;
   }
 
+  if (!wholesaleOrderActions(order).ship) {
+    res.status(409).json({ error: "This order cannot be shipped" });
+    return;
+  }
   const body = req.body ?? {};
   let patch: Partial<typeof wholesaleOrdersTable.$inferInsert> = { updatedAt: new Date() };
   let eventNote = "";
 
   if (order.fulfillmentMode === "livrezon") {
     const deliveryId = await ensureWholesaleLivrezonDelivery(order.id);
-    if (deliveryId) {
-      await db.update(deliveriesTable).set({
-        packageReady: true,
-        packageReadyAt: new Date(),
-        updatedAt: new Date(),
-      }).where(eq(deliveriesTable.id, deliveryId));
+    if (!deliveryId) {
+      res.status(409).json({ error: "Livrezon delivery unavailable" });
+      return;
     }
     patch = {
       ...patch,
-      deliveryId: deliveryId ?? order.deliveryId,
+      deliveryId,
       status: "ready_for_shipment",
     };
     eventNote = "Package marked ready for Flexa Livrezon (Haiti)";
@@ -1608,19 +1616,12 @@ router.post("/wholesale/orders/:id/ship", requireAuth, async (req, res): Promise
     eventNote = "Marked ready for warehouse pickup";
   }
 
-  const [updated] = await db.update(wholesaleOrdersTable).set(patch)
-    .where(eq(wholesaleOrdersTable.id, id))
-    .returning();
-
-  await db.insert(wholesaleOrderEventsTable).values({
-    orderId: id,
-    actorId: userId,
-    fromStatus: order.status,
-    toStatus: updated!.status,
-    note: eventNote,
-  });
-
-  res.json({ order: serializeWholesaleOrder(updated!) });
+  const result = await transitionWholesaleOrder(order, userId, { ...patch, status: patch.status! }, eventNote);
+  if (!result) {
+    res.status(409).json({ error: "Order changed or payment in progress" });
+    return;
+  }
+  res.json({ order: serializeWholesaleOrder(result.updated) });
 });
 
 router.post("/wholesale/orders/:id/confirm-delivered", requireAuth, async (req, res): Promise<void> => {
@@ -1633,7 +1634,7 @@ router.post("/wholesale/orders/:id/confirm-delivered", requireAuth, async (req, 
   }
   const isBuyer = order.buyerId === userId;
   const isSeller = order.sellerId === userId;
-  if (!isBuyer && !isSeller && !(isAdmin(req.user) && await inCommerceScope(req.user!, "order", id))) {
+  if (!isBuyer && !isSeller && !(isCommerceAdmin(req.user) && await inCommerceScope(req.user!, "order", id))) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }
@@ -1642,21 +1643,17 @@ router.post("/wholesale/orders/:id/confirm-delivered", requireAuth, async (req, 
     return;
   }
 
-  const [updated] = await db.update(wholesaleOrdersTable).set({
-    status: "delivered",
-    deliveredAt: new Date(),
-    updatedAt: new Date(),
-  }).where(eq(wholesaleOrdersTable.id, id)).returning();
-
-  await db.insert(wholesaleOrderEventsTable).values({
-    orderId: id,
-    actorId: userId,
-    fromStatus: order.status,
-    toStatus: "delivered",
-    note: "Confirmed delivered",
-  });
-
-  res.json({ order: serializeWholesaleOrder(updated!) });
+  if (!wholesaleOrderActions(order).confirm) {
+    res.status(409).json({ error: "Order is not ready for delivery confirmation" });
+    return;
+  }
+  const result = await transitionWholesaleOrder(order, userId,
+    { status: "delivered", deliveredAt: new Date() }, "Confirmed delivered");
+  if (!result) {
+    res.status(409).json({ error: "Order changed or payment in progress" });
+    return;
+  }
+  res.json({ order: serializeWholesaleOrder(result.updated) });
 });
 
 router.post("/wholesale/orders/:id/review", requireAuth, async (req, res): Promise<void> => {
@@ -1671,8 +1668,8 @@ router.post("/wholesale/orders/:id/review", requireAuth, async (req, res): Promi
     res.status(403).json({ error: "Only the buyer can review" });
     return;
   }
-  if (order.status !== "delivered" && !isWholesaleOrderPaid(order)) {
-    res.status(400).json({ error: "Order must be paid/delivered to review" });
+  if (!wholesaleOrderActions(order).review) {
+    res.status(400).json({ error: "Order must be paid and delivered to review" });
     return;
   }
 
@@ -1784,8 +1781,16 @@ router.patch("/wholesale/orders/:id/status", requireAuth, async (req, res): Prom
   const staffAccess = isCommerceAdmin(req.user) && await inCommerceScope(req.user!, "order", id);
   const isSeller = order.sellerId === userId || staffAccess;
   const isBuyer = order.buyerId === userId;
-  const sellerTransitions = ["processing", "ready_for_shipment", "shipped", "cancelled"];
-  const buyerTransitions = ["delivered", "disputed", "cancelled"];
+  if (!isSeller && !isBuyer) {
+    res.status(403).json({ error: "Not allowed" });
+    return;
+  }
+  if (order.status === "disputed" && !staffAccess) {
+    res.status(403).json({ error: "Only admin can resolve disputes" });
+    return;
+  }
+  const sellerTransitions = ["processing", "ready_for_shipment", "shipped", "out_for_delivery"];
+  const buyerTransitions = ["delivered", "disputed"];
   if (sellerTransitions.includes(next) && !isSeller) {
     res.status(403).json({ error: "Only supplier can set this status" });
     return;
@@ -1799,7 +1804,7 @@ router.patch("/wholesale/orders/:id/status", requireAuth, async (req, res): Prom
     return;
   }
   const allowedNext = ORDER_TRANSITIONS[order.status] ?? [];
-  if (!allowedNext.includes(next) && !(next === "refunded" && staffAccess)) {
+  if (!allowedNext.includes(next) && !(next === "refunded" && staffAccess && !!order.paidAt && !["refunded", "cancelled"].includes(order.status))) {
     res.status(409).json({ error: `Cannot change order from ${order.status} to ${next}` });
     return;
   }
@@ -1807,27 +1812,31 @@ router.patch("/wholesale/orders/:id/status", requireAuth, async (req, res): Prom
     res.status(400).json({ error: "Order must be paid before this status" });
     return;
   }
-  if (next === "cancelled" && isWholesaleOrderPaid(order) && !staffAccess && order.status !== "awaiting_payment") {
+  if (next === "cancelled" && isWholesaleOrderPaid(order) && !staffAccess) {
     res.status(400).json({ error: "Paid orders require a dispute or admin refund" });
     return;
   }
 
-  await db
-    .update(wholesaleOrdersTable)
-    .set({
-      status: next,
-      shippingNote: req.body?.shippingNote != null ? String(req.body.shippingNote).slice(0, 500) : order.shippingNote,
-      trackingRef: req.body?.trackingRef != null ? String(req.body.trackingRef).slice(0, 120) : order.trackingRef,
-      updatedAt: new Date(),
-    })
-    .where(eq(wholesaleOrdersTable.id, id));
-  await db.insert(wholesaleOrderEventsTable).values({
-    orderId: id,
-    actorId: userId,
-    fromStatus: order.status,
-    toStatus: next,
-    note,
-  });
+  if ((next === "shipped" && order.fulfillmentMode === "carrier") ||
+      (next === "ready_for_shipment" && order.fulfillmentMode === "livrezon")) {
+    res.status(409).json({ error: "Use the shipping action for this order" });
+    return;
+  }
+  if (next === "disputed" && !note.trim()) {
+    res.status(400).json({ error: "Reason required" });
+    return;
+  }
+  const result = await transitionWholesaleOrder(order, userId, {
+    status: next,
+    ...(next === "delivered" ? { deliveredAt: new Date() } : {}),
+    ...(next === "shipped" ? { shippedAt: new Date() } : {}),
+    ...(isSeller && req.body?.shippingNote != null ? { shippingNote: String(req.body.shippingNote).slice(0, 500) } : {}),
+    ...(isSeller && req.body?.trackingRef != null ? { trackingRef: String(req.body.trackingRef).slice(0, 120) } : {}),
+  }, note);
+  if (!result) {
+    res.status(409).json({ error: "Order changed or payment in progress" });
+    return;
+  }
 
   if (order.conversationId) {
     const text = `Order ${order.publicRef} → ${next}${note ? `: ${note}` : ""}`;
@@ -1850,8 +1859,7 @@ router.patch("/wholesale/orders/:id/status", requireAuth, async (req, res): Prom
     }
   }
 
-  const [updated] = await db.select().from(wholesaleOrdersTable).where(eq(wholesaleOrdersTable.id, id)).limit(1);
-  res.json({ order: updated });
+  res.json({ order: result.updated });
 });
 
 router.post("/wholesale/orders/:id/disputes", requireAuth, async (req, res): Promise<void> => {
@@ -1867,26 +1875,16 @@ router.post("/wholesale/orders/:id/disputes", requireAuth, async (req, res): Pro
     res.status(404).json({ error: "Order not found" });
     return;
   }
-  if (order.buyerId !== userId && order.sellerId !== userId && !(isAdmin(req.user) && await inCommerceScope(req.user!, "order", id))) {
+  if (order.buyerId !== userId && order.sellerId !== userId && !(isCommerceAdmin(req.user) && await inCommerceScope(req.user!, "order", id))) {
     res.status(403).json({ error: "Not allowed" });
     return;
   }
-  const [dispute] = await db
-    .insert(wholesaleDisputesTable)
-    .values({ orderId: id, raisedBy: userId, reason, status: "open" })
-    .returning();
-  await db
-    .update(wholesaleOrdersTable)
-    .set({ status: "disputed", updatedAt: new Date() })
-    .where(eq(wholesaleOrdersTable.id, id));
-  await db.insert(wholesaleOrderEventsTable).values({
-    orderId: id,
-    actorId: userId,
-    fromStatus: order.status,
-    toStatus: "disputed",
-    note: reason,
-  });
-  res.status(201).json({ dispute });
+  const result = await transitionWholesaleOrder(order, userId, { status: "disputed" }, reason);
+  if (!result) {
+    res.status(409).json({ error: "This order cannot be disputed" });
+    return;
+  }
+  res.status(201).json({ dispute: result.dispute });
 });
 
 /* ─── Admin monitor ─────────────────────────────────────────────────────── */

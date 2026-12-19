@@ -39,7 +39,7 @@ describe("wholesale pro max api smoke", () => {
     expect(routes).toContain("paidAt");
     expect(routes).toContain("getWholesaleSellerSettlementStatus(userId)");
     expect(routes).toContain("payoutsClaimed: settlement.payoutsClaimed");
-    expect(stripe).toContain("payoutsClaimed: connectReady");
+    expect(stripe).toContain("payoutsClaimed: null");
     expect(stripe).toContain("transfer_data");
     expect(stripe).toContain("application_fee_amount");
     expect(fulfillment).toContain("snapshotModuleLivrezonFees");

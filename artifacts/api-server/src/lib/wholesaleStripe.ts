@@ -134,7 +134,8 @@ export async function getWholesaleSellerSettlementStatus(sellerId: number): Prom
   connectReady: boolean;
   stripeAccountId: string | null;
   stripeAccountStatus: string | null;
-  payoutsClaimed: boolean;
+  /** No per-payout confirmation is available from the Connect account record. */
+  payoutsClaimed: null;
   note: string;
 }> {
   const [seller] = await db
@@ -152,7 +153,7 @@ export async function getWholesaleSellerSettlementStatus(sellerId: number): Prom
     connectReady,
     stripeAccountId: seller?.stripeAccountId ?? null,
     stripeAccountStatus: seller?.stripeAccountStatus ?? null,
-    payoutsClaimed: connectReady,
+    payoutsClaimed: null,
     note: connectReady
       ? "Seller Stripe Connect is active. New wholesale PaymentIntents use destination charges (transfer_data + application_fee_amount) when amount allows."
       : "Seller Stripe Connect is not active. Payment can be collected to the platform account until Connect onboarding completes.",

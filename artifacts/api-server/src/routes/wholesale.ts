@@ -1,3 +1,4 @@
+import { transitionWholesaleOrder } from "../lib/wholesaleOrderState";
 import { catalogCountries, catalogFilter, matchesCatalogCountry, mayManageCatalog, wholesaleRecordFilter } from "../lib/catalogScope";
 import { canonicalizeMarketplaceCountry } from "../lib/marketplaceCountryEligibility";
 import { Router } from "express";
@@ -3777,38 +3778,38 @@ router.get("/wholesale/seller/customers", requireWholesaleAuthAccess, async (req
 
 router.get("/wholesale/seller/earnings", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
   const userId = req.userId!;
-  const paidOrders = await db
-    .select()
-    .from(wholesaleOrdersTable)
-    .where(and(
-      eq(wholesaleOrdersTable.sellerId, userId),
-      sql`${wholesaleOrdersTable.paidAt} IS NOT NULL`,
-    ))
-    .orderBy(desc(wholesaleOrdersTable.paidAt))
-    .limit(200);
-
-  const byCurrency = new Map<string, { totalMinor: number; count: number }>();
-  for (const o of paidOrders) {
-    const cur = o.currency || "USD";
-    const prev = byCurrency.get(cur) || { totalMinor: 0, count: 0 };
-    prev.totalMinor += o.totalMinor;
-    prev.count += 1;
-    byCurrency.set(cur, prev);
-  }
-
-  const totals = [...byCurrency.entries()].map(([currency, v]) => ({
-    currency,
-    total: v.totalMinor / 100,
-    totalMinor: v.totalMinor,
-    orderCount: v.count,
-  }));
+  const orders = wholesaleOrdersTable;
+  // Paid order value before fees, not a bank settlement or a Stripe balance.
+  const paid = and(
+    eq(orders.sellerId, userId),
+    sql`${wholesaleOrdersTable.paidAt} IS NOT NULL`,
+    sql`${orders.status} NOT IN ('cancelled', 'refunded')`,
+  );
+  // Keep both reads on the same snapshot. Only the detail list is bounded.
+  const { totals, paidOrders } = await db.transaction(async tx => {
+    const groups = await tx.select({
+      currency: orders.currency,
+      totalMinor: sql<string>`sum(${orders.totalMinor})`,
+      orderCount: sql<string>`count(*)`,
+    }).from(orders).where(paid).groupBy(orders.currency)
+      .orderBy(desc(sql`max(${orders.paidAt})`), orders.currency);
+    const paidOrders = await tx.select().from(orders).where(paid)
+      .orderBy(desc(orders.paidAt), desc(orders.id)).limit(200);
+    const totals = groups.map(group => ({
+      currency: group.currency,
+      total: Number(group.totalMinor) / 100,
+      totalMinor: Number(group.totalMinor),
+      orderCount: Number(group.orderCount),
+    }));
+    return { totals, paidOrders };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 
   const settlement = await getWholesaleSellerSettlementStatus(userId);
   res.json({
     estimatedTotal: totals[0]?.total ?? 0,
     currency: totals[0]?.currency ?? "USD",
     totals,
-    closedDeals: paidOrders.length,
+    closedDeals: totals.reduce((sum, group) => sum + group.orderCount, 0),
     deals: paidOrders.map((o) => ({
       id: o.id,
       publicRef: o.publicRef,
@@ -3984,11 +3985,13 @@ router.get("/wholesale/admin/reports", requireWholesaleAuthAccess, async (req, r
     return;
   }
 
+  const page = Math.max(1, Math.min(1000000, parseInt(String(req.query.page), 10) || 1));
+  const pageSize = 100;
   const disputes = await db
     .select()
     .from(wholesaleDisputesTable).where(wholesaleRecordFilter("dispute", catalogCountries(req.user!)))
-    .orderBy(desc(wholesaleDisputesTable.createdAt))
-    .limit(100);
+    .orderBy(desc(wholesaleDisputesTable.createdAt), desc(wholesaleDisputesTable.id))
+    .limit(pageSize).offset((page - 1) * pageSize);
 
   const [disputeCounts] = await db
     .select({
@@ -4000,8 +4003,8 @@ router.get("/wholesale/admin/reports", requireWholesaleAuthAccess, async (req, r
   const reports = await db
     .select()
     .from(wholesaleReportsTable).where(wholesaleRecordFilter("report", catalogCountries(req.user!)))
-    .orderBy(desc(wholesaleReportsTable.createdAt))
-    .limit(100);
+    .orderBy(desc(wholesaleReportsTable.createdAt), desc(wholesaleReportsTable.id))
+    .limit(pageSize).offset((page - 1) * pageSize);
 
   const [reportCounts] = await db
     .select({
@@ -4011,6 +4014,8 @@ router.get("/wholesale/admin/reports", requireWholesaleAuthAccess, async (req, r
     .from(wholesaleReportsTable).where(wholesaleRecordFilter("report", catalogCountries(req.user!)));
 
   res.json({
+    page,
+    pageSize,
     overview: {
       openDisputes: Number(disputeCounts?.open ?? 0),
       totalDisputes: Number(disputeCounts?.total ?? 0),
@@ -4038,7 +4043,7 @@ router.get("/wholesale/admin/reports", requireWholesaleAuthAccess, async (req, r
       status: r.status,
       createdAt: r.createdAt.toISOString(),
     })),
-    note: reports.length === 0 && disputes.length === 0
+    note: !Number(reportCounts?.total) && !Number(disputeCounts?.total)
       ? "No open wholesale disputes or reports yet."
       : undefined,
   });
@@ -4293,23 +4298,12 @@ router.post("/wholesale/disputes", requireWholesaleAuthAccess, async (req, res):
     res.status(403).json({ error: "Not allowed" });
     return;
   }
-  const [dispute] = await db
-    .insert(wholesaleDisputesTable)
-    .values({ orderId: order.id, raisedBy: userId, reason, status: "open" })
-    .returning();
-  await db
-    .update(wholesaleOrdersTable)
-    .set({ status: "disputed", updatedAt: new Date() })
-    .where(eq(wholesaleOrdersTable.id, order.id));
-  const otherId = order.buyerId === userId ? order.sellerId : order.buyerId;
-  await db.insert(notificationsTable).values({
-    userId: otherId,
-    actorId: userId,
-    type: "wholesale_dispute",
-    referenceId: dispute.id,
-    message: reason.slice(0, 180),
-  });
-  res.status(201).json({ dispute });
+  const result = await transitionWholesaleOrder(order, userId, { status: "disputed" }, reason);
+  if (!result) {
+    res.status(409).json({ error: "This order cannot be disputed" });
+    return;
+  }
+  res.status(201).json({ dispute: result.dispute });
 });
 
 router.get("/wholesale/notifications", requireWholesaleAuthAccess, async (req, res): Promise<void> => {

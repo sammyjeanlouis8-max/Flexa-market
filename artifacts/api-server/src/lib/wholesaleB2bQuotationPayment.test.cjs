@@ -234,7 +234,7 @@ test("FM Card debit and order confirmation share one PostgreSQL transaction", ()
   assert.match(wh, /rolls back wallet debit/);
   // Stripe path also uses transactional inventory+order completion.
   assert.match(wh, /completeWholesalePaymentInTx/);
-  assert.match(wh, /payoutsClaimed: connectReady/);
+  assert.match(wh, /payoutsClaimed: null/);
   assert.match(wh, /transfer_data/);
   assert.match(wh, /application_fee_amount/);
 });

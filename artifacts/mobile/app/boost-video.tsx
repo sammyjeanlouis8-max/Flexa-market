@@ -25,6 +25,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import {
+  activateNativeVideoBoost,
   estimateBoost,
   fetchBoostMethods,
   fetchBoosterMeta,
@@ -32,10 +33,16 @@ import {
   saveBoosterCampaign,
   type BoostEstimate,
 } from "@/lib/boostApi";
+import {
+  loadVideoBoostProducts,
+  purchaseVideoBoostProduct,
+  purchasesAvailability,
+  type VideoBoostStoreProduct,
+} from "@/lib/revenueCat";
+import { VIDEO_BOOST_STORE_PRODUCTS, type VideoBoostPlanId } from "@/lib/videoBoostStoreProducts";
 import { getApiBase } from "@/lib/api";
 import { blobToArrayBuffer, readLocalUriAsBlob } from "@/lib/blobToArrayBuffer";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
-import { formatMoney } from "@/lib/orderUi";
 import { apiRequest } from "@/lib/request";
 import { fetchSellerListings } from "@/lib/sellerListingsApi";
 import { BoostAudienceTargeting } from "@/components/boost/BoostAudienceTargeting";
@@ -85,6 +92,12 @@ export default function BoostVideoScreen() {
   const [nationwide, setNationwide] = useState(true);
   const [busy, setBusy] = useState(false);
   const [uploadPct, setUploadPct] = useState<number | null>(null);
+  const [step, setStep] = useState<"configure" | "purchase">("configure");
+  const [draftBoostId, setDraftBoostId] = useState<number | null>(null);
+  const [storeProducts, setStoreProducts] = useState<Partial<Record<VideoBoostPlanId, VideoBoostStoreProduct>>>({});
+  const [productsLoading, setProductsLoading] = useState(false);
+  const [productsError, setProductsError] = useState<string | null>(null);
+  const [purchaseBusy, setPurchaseBusy] = useState(false);
   useFocusEffect(
     useCallback(() => {
       if (!authLoading && !token) router.replace("/auth/login");
@@ -354,27 +367,120 @@ export default function BoostVideoScreen() {
     }
   };
 
-  const onContinue = async () => {
-    if (!token) return;
-    // Digital boost purchase is not available in store binaries. Draft only — no web pay steer.
-    Alert.alert(
-      t("promoPaymentInfo") || "Boost purchase unavailable",
-      t("promoDraftHint"),
-      [
-        { text: "OK" },
+  const loadPurchaseProducts = useCallback(async () => {
+    if (!user?.id) return;
+    const avail = purchasesAvailability();
+    if (!avail.ok) {
+      setStoreProducts({});
+      setProductsError(avail.message);
+      return;
+    }
+    setProductsLoading(true);
+    setProductsError(null);
+    try {
+      const loaded = await loadVideoBoostProducts(user.id);
+      setStoreProducts(loaded.products);
+      if (!loaded.products["1day"] && !loaded.products["7day"]) {
+        setProductsError("Video Boost products are unavailable in the store right now.");
+      }
+    } catch (e) {
+      setStoreProducts({});
+      setProductsError(e instanceof Error ? e.message : "Could not load store prices.");
+    } finally {
+      setProductsLoading(false);
+    }
+  }, [user?.id]);
+
+  const onContinueToPurchase = async () => {
+    if (!token || busy) return;
+    if (mode === "existing" && !listingId) {
+      Alert.alert("Video Boost", t("promoChooseProduct") || "Select a product first.");
+      return;
+    }
+    if (mode !== "new" && !videoUri && !remoteVideoUrl) {
+      Alert.alert("Video Boost", "Add a promotional video before continuing.");
+      return;
+    }
+    if (mode === "new") {
+      router.push("/sell" as any);
+      return;
+    }
+    setBusy(true);
+    try {
+      const url = await uploadLocalVideo();
+      const start = new Date();
+      const end = new Date(start.getTime() + selectedPlan.days * 86400000);
+      const saved = await saveBoosterCampaign(
         {
-          text: "My Videos",
-          onPress: () => router.push("/my-videos" as any),
+          mode: "draft",
+          adFormat: "video",
+          adTitle: adTitle.trim() || "Boost Video draft",
+          videoUrl: url,
+          listingId: mode === "existing" ? listingId : null,
+          audience: audiencePayload,
+          pricingChannel: "native_video",
+          planId: selectedPlan.id,
+          plan: selectedPlan.id,
+          budget: selectedPlan.amountUsd,
+          startDate: start.toISOString(),
+          endDate: end.toISOString(),
+          ctaType: mode === "video_only" ? "message" : "buy_now",
         },
-      ],
-    );
+        { token },
+      );
+      setDraftBoostId(saved.boostId);
+      setStep("purchase");
+      await loadPurchaseProducts();
+    } catch (e) {
+      Alert.alert("Video Boost", e instanceof Error ? e.message : t("pvRetry") || "Could not prepare this campaign.");
+    } finally {
+      setBusy(false);
+      setUploadPct(null);
+    }
+  };
+
+  const onPurchase = async () => {
+    if (!token || !user?.id || purchaseBusy) return;
+    const product = storeProducts[plan];
+    if (!product?.priceString) {
+      Alert.alert("Unavailable", productsError || "This Video Boost is unavailable in the store right now.");
+      return;
+    }
+    if (!draftBoostId) {
+      Alert.alert("Video Boost", "Save the campaign before purchasing.");
+      return;
+    }
+    setPurchaseBusy(true);
+    try {
+      const result = await purchaseVideoBoostProduct(user.id, product);
+      if (result === "cancelled") return;
+      const activated = await activateNativeVideoBoost(
+        { boostId: draftBoostId, productId: product.productId },
+        { token },
+      );
+      Alert.alert("Purchase complete", `Video Boost is active. Campaign #${activated.boostId}.`, [
+        { text: "My Videos", onPress: () => router.push("/my-videos" as any) },
+        { text: "OK" },
+      ]);
+    } catch (e) {
+      Alert.alert("Purchase failed", e instanceof Error ? e.message : String(e));
+    } finally {
+      setPurchaseBusy(false);
+    }
   };
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <Pressable testID="auto-boost-video-8baf4a08"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/videos"))}
+          onPress={() => {
+            if (step === "purchase") {
+              setStep("configure");
+              return;
+            }
+            if (router.canGoBack()) router.back();
+            else router.replace("/videos");
+          }}
           style={styles.iconBtn}
         >
           <Feather name="arrow-left" size={20} color="#FFFFFF" />
@@ -386,6 +492,81 @@ export default function BoostVideoScreen() {
       </View>
 
       <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 40 }}>
+        {step === "purchase" ? (
+          <View>
+            <Text style={styles.title}>Video Boost</Text>
+            <Text style={styles.sub}>Promote your video and reach more customers.</Text>
+
+            <View style={styles.planRow}>
+              {(["1day", "7day"] as const).map((planId) => {
+                const meta = VIDEO_BOOST_STORE_PRODUCTS[planId];
+                const store = storeProducts[planId];
+                const on = plan === planId;
+                return (
+                  <Pressable
+                    key={planId}
+                    testID={`boost-plan-${planId}`}
+                    style={[styles.planCard, on && styles.planCardOn]}
+                    onPress={() => setPlan(planId)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: on }}
+                  >
+                    <Text style={[styles.planDays, on && styles.planDaysOn]}>{meta.title}</Text>
+                    <Text style={styles.planMeta}>{meta.durationLabel}</Text>
+                    {productsLoading ? (
+                      <ActivityIndicator color={colors.flexaGreen} />
+                    ) : (
+                      <Text style={[styles.planPrice, on && styles.planPriceOn]}>
+                        {store?.priceString || "Unavailable"}
+                      </Text>
+                    )}
+                    <View style={[styles.planRadio, on && styles.planRadioOn]}>
+                      {on ? <View style={styles.planRadioDot} /> : null}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <View style={styles.payableBox} testID="boost-payable-total">
+              <Text style={styles.payableLabel}>Selected plan</Text>
+              <Text style={styles.payableValue}>{VIDEO_BOOST_STORE_PRODUCTS[plan].title}</Text>
+              <Text style={styles.payableHint}>
+                {VIDEO_BOOST_STORE_PRODUCTS[plan].durationLabel}
+                {storeProducts[plan]?.priceString ? ` · ${storeProducts[plan]?.priceString}` : ""}
+              </Text>
+              <Text style={styles.oneTime}>One-time purchase. This is not a subscription.</Text>
+            </View>
+
+            {productsError ? (
+              <View style={styles.errorBox}>
+                <Text style={styles.errorText}>{productsError}</Text>
+                <Pressable onPress={() => void loadPurchaseProducts()} testID="boost-retry-products">
+                  <Text style={styles.retryText}>Try again</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            <Pressable
+              style={[styles.primaryBtn, (purchaseBusy || productsLoading || !storeProducts[plan]?.priceString) && styles.disabled]}
+              disabled={purchaseBusy || productsLoading || !storeProducts[plan]?.priceString}
+              onPress={() => void onPurchase()}
+              accessibilityRole="button"
+              testID="boost-purchase"
+            >
+              {purchaseBusy ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.primaryText}>
+                  {storeProducts[plan]?.priceString
+                    ? `Purchase · ${storeProducts[plan]?.priceString}`
+                    : "Purchase unavailable"}
+                </Text>
+              )}
+            </Pressable>
+          </View>
+        ) : (
+          <>
         <Text style={styles.title}>{t("promoDraftTitle")}</Text>
         <Text style={styles.sub}>
           {t("promoDraftHint")}
@@ -525,56 +706,27 @@ export default function BoostVideoScreen() {
           onNationwideChange={setNationwide}
         />
 
-        <Text style={styles.section}>Plan</Text>
-        <View style={styles.planRow}>
-          {NATIVE_VIDEO_BOOST_PLANS.map((p) => {
-            const on = plan === p.id;
-            return (
-              <Pressable
-                testID={`boost-plan-${p.id}`}
-                key={p.id}
-                style={[styles.planCard, on && styles.planCardOn]}
-                onPress={() => setPlan(p.id)}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: on }}
-              >
-                <Text style={[styles.planDays, on && styles.planDaysOn]}>{p.label}</Text>
-                <Text style={[styles.planPrice, on && styles.planPriceOn]}>
-                  {formatMoney(p.amountUsd, "USD")}
-                </Text>
-                <Text style={styles.planMeta}>USD · reference pricing</Text>
-                <View style={[styles.planRadio, on && styles.planRadioOn]}>
-                  {on ? <View style={styles.planRadioDot} /> : null}
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
-        <View style={styles.payableBox} testID="boost-payable-total">
-          <Text style={styles.payableLabel}>Draft plan reference</Text>
-          <Text style={styles.payableValue}>{formatMoney(selectedPlan.amountUsd, "USD")}</Text>
-          <Text style={styles.payableHint}>
-            {selectedPlan.days} day{selectedPlan.days === 1 ? "" : "s"} · draft reference only · not for purchase
-            unavailable in app
+        {estimate ? (
+          <Text style={styles.hint}>
+            Est. reach {estimate.estimatedReach.toLocaleString()}
           </Text>
-          {estimate ? (
-            <Text style={styles.hint}>
-              Est. reach {estimate.estimatedReach.toLocaleString()}
-            </Text>
-          ) : null}
-        </View>
+        ) : null}
 
         <Pressable style={[styles.primaryBtn, busy && styles.disabled]} disabled={busy}
-          onPress={() => mode === "new" ? router.push("/sell" as any) : void onSaveDraft()}
-          accessibilityRole="button" testID="boost-save-draft">
+          onPress={() => void onContinueToPurchase()}
+          accessibilityRole="button" testID="boost-continue-purchase">
           {busy ? <ActivityIndicator color="#fff" /> : (
-            <Text style={styles.primaryText}>{mode === "new" ? t("promoCreateProduct") : t("promoSaveDraft")}</Text>
+            <Text style={styles.primaryText}>{mode === "new" ? t("promoCreateProduct") : "Continue"}</Text>
           )}
         </Pressable>
-        <Pressable style={styles.secondaryBtn} onPress={() => void onContinue()}
-          accessibilityRole="button" testID="boost-purchase-info">
-          <Text style={styles.secondaryText}>{t("promoPaymentInfo") || "Purchase unavailable in app"}</Text>
-        </Pressable>
+        {mode !== "new" ? (
+          <Pressable style={styles.secondaryBtn} disabled={busy} onPress={() => void onSaveDraft()}
+            accessibilityRole="button" testID="boost-save-draft">
+            <Text style={styles.secondaryText}>{t("promoSaveDraft")}</Text>
+          </Pressable>
+        ) : null}
+          </>
+        )}
       </ScrollView>
     </View>
   );
@@ -745,6 +897,17 @@ const styles = StyleSheet.create({
   payableLabel: { fontSize: 11, fontWeight: "700", color: "#64748B", textTransform: "uppercase", letterSpacing: 0.4 },
   payableValue: { marginTop: 2, fontSize: 20, fontWeight: "800", color: "#0F172A" },
   payableHint: { marginTop: 2, fontSize: 11, color: "#94A3B8", fontWeight: "500" },
+  oneTime: { marginTop: 8, fontSize: 12, color: "#0F172A", fontWeight: "600" },
+  errorBox: {
+    marginTop: 12,
+    borderRadius: 12,
+    backgroundColor: "#FEF2F2",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 6,
+  },
+  errorText: { color: "#991B1B", fontSize: 12, fontWeight: "600" },
+  retryText: { color: colors.flexaGreen, fontSize: 12, fontWeight: "800" },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 },
   chip: {
     borderWidth: 1,

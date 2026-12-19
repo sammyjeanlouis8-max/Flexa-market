@@ -1,3 +1,4 @@
+import { newCheckoutAttempt } from "@/lib/checkoutAttempt";
 import { quoteCart, shippingStreet } from "@/lib/cartQuote";
 import { useQuery } from "@tanstack/react-query";
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -149,6 +150,7 @@ function CheckoutModal({
   const payMethod = "stripe" as const;
   const [stripeProgress, setStripeProgress] = useState<string | null>(null);
   const submitLock = useRef(false);
+  const [checkoutAttemptId] = useState(newCheckoutAttempt);
 
   const groups = groupBySeller(selectedItems);
 
@@ -187,6 +189,7 @@ function CheckoutModal({
       body: JSON.stringify({
         listingId: item.listingId,
         quantity: item.quantity ?? 1,
+        checkoutAttemptId,
         expectedTotalCents: quote.lines[0]!.total,
         ...shipping,
         deliveryMethod: "motorcycle",

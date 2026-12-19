@@ -5,7 +5,7 @@
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -100,6 +100,7 @@ export default function CheckoutSuccessScreen() {
   const [purchase, setPurchase] = useState<PurchaseOrder | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const checks = useRef(0);
   const verify = useCallback(async () => {
     setError(null);
 
@@ -170,8 +171,19 @@ export default function CheckoutSuccessScreen() {
   }, [legacyOrders.length, token, orderIdHint, listingId, statusParam, t]);
 
   useEffect(() => {
+    checks.current = 0;
     void verify();
   }, [verify]);
+
+  useEffect(() => {
+    // Recheck the same order only. A listing may have several purchases.
+    if (!orderIdHint || (viewState !== "pending" && viewState !== "processing") || checks.current >= 12) return;
+    const timer = setTimeout(() => {
+      checks.current++;
+      void verify();
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [viewState, orderIdHint, verify]);
 
   const deliveryTotal = Number(deliveryRaw || 0) || 0;
   const productTotal = legacyOrders.reduce((s, o) => s + Number(o.amount || 0), 0);
@@ -286,7 +298,7 @@ export default function CheckoutSuccessScreen() {
               </Text>
             </View>
           ) : null}
-          {(viewState === "network" || viewState === "processing") ? (
+          {(viewState === "network" || viewState === "processing" || viewState === "pending") ? (
             <Pressable
               style={styles.retryBtn}
               onPress={() => void verify()}

@@ -1,3 +1,4 @@
+import { listingPaymentKey } from "../lib/listingPaymentKey";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import {
   parseCheckoutQuantity,
@@ -573,7 +574,7 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
         : `${BASE_URL}/listings/${listing.id}`;
     }
 
-    const idempotencyKey = `listing-checkout-${listing.id}-buyer-${req.userId}-q${quantity}-${buyerTotalCents}-${embedded ? "emb" : expected !== undefined ? "cart" : "host"}`;
+    const idempotencyKey = listingPaymentKey("checkout", req.userId, req.body.checkoutAttemptId, sessionParams);
     const session = await stripe.checkout.sessions.create(sessionParams, {
       idempotencyKey,
     });
@@ -797,8 +798,7 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
       stripeCustomerId: buyer.stripeCustomerId,
     });
 
-    const idempotencyKey = `pi-${listing.id}-buyer-${req.userId}-q${quantity}-${buyerTotalCents}`;
-    const payment = await createMarketPaymentIntent({
+    const intentParams = {
       amountMinor: buyerTotalCents,
       currency: "usd",
       buyerId: req.userId,
@@ -806,7 +806,6 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
       listingId: listing.id,
       quantity,
       customerId,
-      idempotencyKey,
       metadata: {
         commissionRate: String(quote.rate),
         buyerFeeRate: String(quote.buyerFeeRate),
@@ -824,13 +823,17 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
         shippingCountry: marketplaceCountry,
         saveCard: saveCard === false || saveCard === "false" ? "0" : "1",
       },
+    };
+    const payment = await createMarketPaymentIntent({
+      ...intentParams,
+      idempotencyKey: listingPaymentKey("intent", req.userId, req.body.checkoutAttemptId, intentParams),
     });
 
     if (!payment.clientSecret || !payment.paymentIntentId) {
       return res.status(503).json({ error: "PaymentIntent unavailable" });
     }
 
-    await recordListingPaymentIntent(payment.paymentIntentId, {
+    const orderId = await recordListingPaymentIntent(payment.paymentIntentId, {
       userId: req.userId,
       listingId: listing.id,
       requiresStripePayout,
@@ -869,6 +872,7 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
     return res.json({
       clientSecret: payment.clientSecret,
       paymentIntentId: payment.paymentIntentId,
+      orderId,
       publishableKey,
       uiMode: "payment_sheet",
       capabilities,

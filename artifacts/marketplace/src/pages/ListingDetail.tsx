@@ -1,3 +1,4 @@
+import { newCheckoutAttempt } from "@/lib/checkoutAttempt";
 import { isContactOnlyListing } from "../../../../lib/marketplace-policy/contact-only.mjs";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
@@ -162,6 +163,10 @@ export default function ListingDetail() {
   const [friendRequestSent, setFriendRequestSent] = useState(false);
   const [payDone, setPayDone] = useState(false);
   const [payLoading, setPayLoading] = useState(false);
+  const stripeAttempt = useRef<string | null>(null);
+  useEffect(() => {
+    if (!buyNowOpen) stripeAttempt.current = null;
+  }, [buyNowOpen]);
   const [stripeLoading, setStripeLoading] = useState(false);
   const [bnplLoading, setBnplLoading] = useState<string | null>(null);
   const [bnplEligible, setBnplEligible] = useState<boolean | null>(null);
@@ -1662,8 +1667,10 @@ export default function ListingDetail() {
       // Prefer embedded Checkout (Apple Pay / Google Pay / card + optional save).
       // Native WebViews may fall back to hosted Checkout URL.
       const preferEmbedded = !(window as any).ReactNativeWebView;
+      stripeAttempt.current ??= newCheckoutAttempt();
       const checkoutBody = {
         listingId: id,
+        checkoutAttemptId: stripeAttempt.current,
         uiMode: preferEmbedded ? "embedded" : "hosted",
         // Offer price override — server validates ownership and uses agreed price
         ...(offerIdForPurchase !== null ? { offerId: offerIdForPurchase } : {}),

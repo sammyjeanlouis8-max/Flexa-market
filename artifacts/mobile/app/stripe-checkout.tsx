@@ -82,6 +82,8 @@ export default function StripeCheckoutScreen() {
   const [addresses, setAddresses] = useState<UserAddress[]>([]);
   const deliveryRequestId = useRef(0);
   const paymentInProgress = useRef(false);
+  // A correlation ID for this screen, independent of customer or address data.
+  const [checkoutAttemptId] = useState(() => `${Date.now()}-${Math.random().toString(36).slice(2)}`);
   const cityDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [debouncedCity, setDebouncedCity] = useState(city);
 
@@ -266,6 +268,7 @@ export default function StripeCheckoutScreen() {
   );
 
   const shippingBody = () => ({
+    checkoutAttemptId,
     listingId: listing!.id,
     quantity,
     shippingName: name.trim(),
@@ -328,10 +331,12 @@ export default function StripeCheckoutScreen() {
       setDeliveryFee(Number(latest.deliveryFee));
 
       const body = shippingBody();
+      let orderId: number | undefined;
       let clientSecret: string | null = null;
       try {
         const pi = await createMarketPaymentIntent(body, { token });
         clientSecret = pi.clientSecret;
+        orderId = pi.orderId;
       } catch {
         clientSecret = null;
       }
@@ -350,6 +355,7 @@ export default function StripeCheckoutScreen() {
           router.replace({
             pathname: "/checkout-success",
             params: {
+              ...(orderId ? { orderId: String(orderId) } : {}),
               listingId: String(listing.id),
               quantity: String(quantity),
             },

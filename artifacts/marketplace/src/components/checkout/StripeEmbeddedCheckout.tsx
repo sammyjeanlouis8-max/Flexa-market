@@ -1,3 +1,4 @@
+import { newCheckoutAttempt } from "@/lib/checkoutAttempt";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from "@stripe/react-stripe-js";
 import { useTranslation } from "react-i18next";
@@ -106,6 +107,7 @@ export function StripeEmbeddedCheckoutLauncher({
   const [publishableKey, setPublishableKey] = useState<string | null>(null);
   const [capabilities, setCapabilities] = useState<StripeCapabilities | null>(null);
 
+  const [checkoutAttemptId] = useState(newCheckoutAttempt);
   const start = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -126,6 +128,7 @@ export function StripeEmbeddedCheckoutLauncher({
         },
         body: JSON.stringify({
           ...body,
+          checkoutAttemptId,
           listingId,
           uiMode: "embedded",
         }),
@@ -149,7 +152,7 @@ export function StripeEmbeddedCheckoutLauncher({
     } finally {
       setLoading(false);
     }
-  }, [body, country, listingId, onHostedFallback, t, token]);
+  }, [body, checkoutAttemptId, country, listingId, onHostedFallback, t, token]);
 
   useEffect(() => {
     void start();

@@ -14,19 +14,19 @@ export async function recordListingPaymentIntent(
   paymentIntentId: string,
   order: typeof transactionsTable.$inferInsert,
 ) {
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${paymentIntentId}, 0))`);
     const [existing] = await tx
       .select({ id: transactionsTable.id })
       .from(transactionsTable)
       .where(eq(transactionsTable.stripePaymentIntentId, paymentIntentId))
       .limit(1);
-    if (!existing) {
-      await tx.insert(transactionsTable).values({
-        ...order,
-        stripePaymentIntentId: paymentIntentId,
-      });
-    }
+    if (existing) return existing.id;
+    const [created] = await tx.insert(transactionsTable).values({
+      ...order,
+      stripePaymentIntentId: paymentIntentId,
+    }).returning({ id: transactionsTable.id });
+    return created!.id;
   });
 }
 

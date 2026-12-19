@@ -8,6 +8,7 @@
 import { getApiBase } from "./api";
 
 export type StripeCheckoutBody = {
+  checkoutAttemptId?: string;
   listingId: number;
   quantity?: number;
   shippingName: string;
@@ -86,6 +87,7 @@ export async function createStripeCheckoutSession(
       deliveryFeeUsd: body.deliveryFeeUsd,
       deliveryMethod: body.deliveryMethod,
       deliveryPickupCity: body.deliveryPickupCity,
+      checkoutAttemptId: body.checkoutAttemptId,
       uiMode: body.uiMode === "embedded" ? "embedded" : undefined,
       saveCard: body.saveCard,
     }),
@@ -109,6 +111,7 @@ export async function createStripeCheckoutSession(
 }
 
 export type MarketPaymentIntentResult = {
+  orderId?: number;
   clientSecret: string;
   paymentIntentId: string;
   publishableKey?: string | null;
@@ -144,6 +147,7 @@ export async function createMarketPaymentIntent(
       deliveryFeeUsd: body.deliveryFeeUsd,
       deliveryMethod: body.deliveryMethod,
       deliveryPickupCity: body.deliveryPickupCity,
+      checkoutAttemptId: body.checkoutAttemptId,
       saveCard: body.saveCard,
     }),
     signal: opts.signal,
@@ -162,6 +166,7 @@ export async function createMarketPaymentIntent(
   }
   return {
     clientSecret,
+    orderId: Number(data.orderId) || undefined,
     paymentIntentId: String(data.paymentIntentId ?? ""),
     publishableKey: data.publishableKey ?? null,
     uiMode: data.uiMode,

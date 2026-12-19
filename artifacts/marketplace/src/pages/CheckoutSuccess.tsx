@@ -10,6 +10,7 @@ import {
   readCartStripeQueue,
 } from "@/lib/cartStripeQueue";
 
+import { needsVerification, verificationDelay } from "@/lib/paymentPolling";
 import { useAuth } from "@/contexts/auth";
 import { useCart } from "@/contexts/cart";
 
@@ -66,7 +67,9 @@ export default function CheckoutSuccess() {
     }, 8000);
 
     const tk = token;
-    fetch(`/api/stripe/checkout/session?session_id=${encodeURIComponent(sessionId)}`, {
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let retries = 0;
+    const verify = () => fetch(`/api/stripe/checkout/session?session_id=${encodeURIComponent(sessionId)}`, {
       headers: tk ? { Authorization: `Bearer ${tk}` } : {},
       signal: controller.signal,
     })
@@ -79,6 +82,11 @@ export default function CheckoutSuccess() {
         clearTimeout(timer);
         if (controller.signal.aborted || !data) return;
         if (data.error) throw new Error(data.error);
+        const delay = verificationDelay(data, retries);
+        if (delay !== null) {
+          retries++;
+          retryTimer = setTimeout(verify, delay);
+        }
         setResult(data);
         setTimedOut(false);
 
@@ -105,6 +113,7 @@ export default function CheckoutSuccess() {
               Authorization: `Bearer ${tk}`,
             },
             body: JSON.stringify({
+              checkoutAttemptId: `after-${data.transaction.id}`,
               listingId: next.listingId,
               quantity: next.quantity,
               expectedTotalCents: next.expectedTotalCents,
@@ -147,7 +156,12 @@ export default function CheckoutSuccess() {
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
 
-    return () => { clearTimeout(timer); controller.abort(); };
+    void verify();
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(retryTimer);
+      controller.abort();
+    };
   }, [sessionId, user?.id, token, isLoading, consumePaid]);
 
   if (loading || resumeBusy) {
@@ -194,10 +208,7 @@ export default function CheckoutSuccess() {
 
   const paymentState = result?.paymentState || (result?.status === "paid" ? "paid" : result?.status);
   const isPaid = paymentState === "paid" && !!result?.transaction?.id;
-  const isProcessing =
-    paymentState === "processing" ||
-    paymentState === "pending" ||
-    paymentState === "unpaid" || (paymentState === "paid" && !result?.transaction?.id);
+  const isProcessing = result != null && needsVerification(result);
 
   // Only show failure when we have a definitive non-paid status or a real error —
   // not when verification is still pending after a soft timeout.

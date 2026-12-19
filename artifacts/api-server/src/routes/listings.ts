@@ -52,6 +52,7 @@ import {
   paginateLegacyPage,
   pinPromaxFreshItems,
   orderPromaxItems,
+  scopePromaxSnapshotGroups,
   type PromaxGroup,
 } from "../lib/promaxRotation";
 import {
@@ -740,6 +741,11 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
   // Same-country fresh pin: profile country when admin browses "All Countries".
   const freshPinCountry =
     effectiveCountry || canonicalizeMarketplaceCountry(req.user?.country) || null;
+  // Fresh discovery pins belong on the open Home feed only. A category, search,
+  // or other browse filter must not pull in products from outside that filter.
+  const pinFreshDiscovery = !(
+    q || category || subcategory || minPrice || maxPrice || condition || location || city || boosted === "true"
+  );
 
   if (!promaxSnapshot) {
     const legacyPage = paginateLegacyPage(rows, pageNum, limitNum);
@@ -753,7 +759,7 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
         }),
       )),
     );
-    listings = await pinSameCountryFreshOnDiscoveryPage(listings, {
+    if (pinFreshDiscovery) listings = await pinSameCountryFreshOnDiscoveryPage(listings, {
       pageNum,
       limitNum,
       marketCountry: freshPinCountry,
@@ -810,6 +816,7 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
     );
     return { id: row.listings.id, group, legacyPosition, row };
   }), promaxSnapshot);
+  const eligibleListingIds = new Set(rows.map((row) => row.listings.id));
   rows = ordered.map((entry, position) => {
     promaxDisplayPositions.set(entry.id, position);
     return entry.row;
@@ -838,7 +845,7 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
       })()
     )),
   );
-  listings = await pinSameCountryFreshOnDiscoveryPage(listings, {
+  if (pinFreshDiscovery) listings = await pinSameCountryFreshOnDiscoveryPage(listings, {
     pageNum,
     limitNum,
     marketCountry: freshPinCountry,
@@ -862,15 +869,12 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
       return snapshot
         ? {
             hourKey: snapshot.hourKey,
-            demotedListingIds: [...demotedListingIds],
+            demotedListingIds: [...demotedListingIds].filter((id) => eligibleListingIds.has(id)),
             demotionsPinned: true,
-            freshListingIds: pinnedFresh.freshIds,
+            freshListingIds: pinnedFresh.freshIds.filter((id) => eligibleListingIds.has(id)),
             freshIdsPinned: true,
             resolvedScope: effectiveScope,
-            groups: snapshot.groups.map((group) => ({
-              key: group.key,
-              listingIds: group.listingIds,
-            })),
+            groups: scopePromaxSnapshotGroups(snapshot.groups, eligibleListingIds),
           }
         : null;
     })(),

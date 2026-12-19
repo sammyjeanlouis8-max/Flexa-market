@@ -147,28 +147,36 @@ export async function markServicesBookingPaymentFailed(piId: string): Promise<vo
   }).where(eq(servicesBookingsTable.id, booking.id));
 }
 
+export function servicesBusinessCancelRequiresRefund(paymentStatus: string): boolean {
+  return paymentStatus === "paid" || paymentStatus === "deposit_paid";
+}
+
+export async function markServicesBookingRefundedFromStripe(paymentIntentId: string): Promise<void> {
+  await db.update(servicesBookingsTable).set({
+    paymentStatus: "refunded",
+    updatedAt: new Date(),
+  }).where(eq(servicesBookingsTable.stripePaymentIntentId, paymentIntentId));
+}
+
 export async function refundServicesBooking(
   bookingId: number,
   _actorId: number,
   reason?: string,
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; refundStatus?: string }> {
   const [booking] = await db.select().from(servicesBookingsTable)
     .where(eq(servicesBookingsTable.id, bookingId))
     .limit(1);
   if (!booking) return { ok: false, error: "Booking not found" };
-  if (!["paid", "deposit_paid"].includes(booking.paymentStatus)) {
+  if (booking.paymentStatus === "refunded") return { ok: true, refundStatus: "succeeded" };
+  if (!servicesBusinessCancelRequiresRefund(booking.paymentStatus)) {
     return { ok: false, error: "No paid amount to refund" };
   }
   if (!booking.stripePaymentIntentId) {
-    await db.update(servicesBookingsTable).set({
-      paymentStatus: "refunded",
-      updatedAt: new Date(),
-    }).where(eq(servicesBookingsTable.id, bookingId));
-    return { ok: true };
+    return { ok: false, error: "Paid booking has no Stripe payment to refund" };
   }
   try {
     const stripe = await getStripeClient();
-    await stripe.refunds.create({
+    const refund = await stripe.refunds.create({
       payment_intent: booking.stripePaymentIntentId,
       reason: "requested_by_customer",
       metadata: {
@@ -176,12 +184,14 @@ export async function refundServicesBooking(
         servicesBookingId: String(bookingId),
         note: reason || "",
       },
-    });
-    await db.update(servicesBookingsTable).set({
-      paymentStatus: "refunded",
-      updatedAt: new Date(),
-    }).where(eq(servicesBookingsTable.id, bookingId));
-    return { ok: true };
+    }, { idempotencyKey: `services-refund-${bookingId}` });
+    if (refund.status === "succeeded") {
+      await db.update(servicesBookingsTable).set({
+        paymentStatus: "refunded",
+        updatedAt: new Date(),
+      }).where(eq(servicesBookingsTable.id, bookingId));
+    }
+    return { ok: true, refundStatus: refund.status ?? "pending" };
   } catch (err: any) {
     logger.error({ err, bookingId }, "Services refund failed");
     return { ok: false, error: err?.message || "Refund failed" };

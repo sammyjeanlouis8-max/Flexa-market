@@ -75,6 +75,8 @@ import {
   createBeautyPaymentIntent,
   reconcileBeautyAppointmentPayment,
   retrieveBeautyPaymentClientSecret,
+  refundBeautyAppointment,
+  beautyBusinessCancelRequiresRefund,
 } from "../lib/beautyStripe";
 import {
   acquireBeautySlotLock,
@@ -3293,6 +3295,16 @@ router.post("/beauty/appointments/:id/cancel", requireBeautyAuthAccess, async (r
     res.status(400).json({ error: `Cannot cancel from status ${appt.status}` }); return;
   }
 
+  let refundStatus: string | null = null;
+  if (toStatus === "cancelled_by_business" && beautyBusinessCancelRequiresRefund(appt.paymentStatus)) {
+    const refund = await refundBeautyAppointment(id, req.userId!, String(req.body?.reason || "Professional cancelled"));
+    if (!refund.ok) {
+      res.status(502).json({ error: refund.error || "Refund failed", code: "REFUND_FAILED" });
+      return;
+    }
+    refundStatus = refund.refundStatus ?? "pending";
+  }
+
   const [updated] = await db.update(beautyAppointmentsTable).set({
     status: toStatus,
     cancelledAt: new Date(),
@@ -3317,7 +3329,10 @@ router.post("/beauty/appointments/:id/cancel", requireBeautyAuthAccess, async (r
     href: "/beauty/my-appointments",
   });
 
-  res.json({ appointment: shapeAppointment(updated, { includePrivateAddress: true }) });
+  res.json({
+    appointment: shapeAppointment(updated, { includePrivateAddress: true }),
+    refundStatus,
+  });
 });
 
 router.post("/beauty/appointments/:id/pay", requireBeautyAuthAccess, async (req, res): Promise<void> => {

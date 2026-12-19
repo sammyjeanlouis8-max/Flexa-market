@@ -28,12 +28,17 @@ import {
   formatDigitalStartingPrice,
   startDigitalServicesConversation,
   updateDigitalListing,
+  upsertDigitalProviderProfile,
   type DigitalListing,
   type DigitalPortfolioProject,
   type DigitalProviderProfile,
   type DigitalReview,
 } from "@/lib/digitalServicesApi";
 import { reportContent } from "@/lib/engagementApi";
+import {
+  presentPhotoSourceMenu,
+  uploadPickedPhoto,
+} from "@/lib/nativePhotoPicker";
 
 const C = {
   green: "#00583B",
@@ -82,6 +87,7 @@ export default function DigitalProviderProfileScreen() {
   const [messaging, setMessaging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [coverPreview, setCoverPreview] = useState(false);
+  const [coverUploading, setCoverUploading] = useState(false);
   const [lightboxUri, setLightboxUri] = useState<string | null>(null);
 
   const providerId = Number(profile?.userId) || Number(routeKey) || 0;
@@ -172,6 +178,68 @@ export default function DigitalProviderProfileScreen() {
       Alert.alert(t("common_error") || "Error", e?.message || "Could not start chat");
     } finally {
       setMessaging(false);
+    }
+  }
+
+  async function onPickCover() {
+    if (!token) {
+      router.push("/auth/login" as any);
+      return;
+    }
+    if (!isOwner || !profile || coverUploading) return;
+    const picked = await presentPhotoSourceMenu({
+      multiple: false,
+      selectionLimit: 1,
+      allowsEditing: true,
+      aspect: [16, 9],
+      copy: {
+        title: t("services_coverPhotoOnly") || "Cover photo",
+        gallery: t("nativePhoto_gallery") || "Choose from Photos",
+        camera: t("nativePhoto_camera") || "Take Photo",
+        cancel: t("nativePhoto_cancel") || "Cancel",
+        permPhotos: t("nativePhoto_permPhotos") || "Allow photo access to continue.",
+        permCamera: t("nativePhoto_permCamera") || "Camera access is required.",
+      },
+    });
+    if (!picked[0]) return;
+    setCoverUploading(true);
+    try {
+      const uploaded = await uploadPickedPhoto(picked[0], { token });
+      // Send current profile fields too so older API builds do not wipe bio/skills.
+      await upsertDigitalProviderProfile(
+        {
+          displayName: profile.displayName || user?.name || "Provider",
+          headline: profile.headline || undefined,
+          bio: profile.bio || "",
+          skills: profile.skills || [],
+          languages: profile.languages || [],
+          country: profile.country || undefined,
+          professionalCategory: profile.professionalCategory || undefined,
+          locationPublic: profile.locationPublic || undefined,
+          availability: profile.availability || undefined,
+          experienceText: profile.experienceText || undefined,
+          portfolioUrls: profile.portfolioUrls || [],
+          avatarUrl: profile.avatarUrl ?? null,
+          coverPhotoUrl: uploaded.url,
+          coverPosition:
+            typeof profile.coverPosition === "number" && Number.isFinite(profile.coverPosition)
+              ? profile.coverPosition
+              : 0.5,
+          ...(profile.username
+            ? { username: String(profile.username).replace(/^@/, "") }
+            : {}),
+          isPublic: profile.isPublic !== false,
+        },
+        { token },
+      );
+      await load();
+    } catch (e: any) {
+      Alert.alert(
+        t("common_error") || "Error",
+        e?.message || t("nativePhoto_uploadFailed") || "Could not update cover",
+      );
+    } finally {
+      setCoverUploading(false);
     }
   }
 
@@ -327,10 +395,17 @@ export default function DigitalProviderProfileScreen() {
             {isOwner ? (
               <Pressable
                 style={styles.coverCam}
-                onPress={() => router.push("/services/provider/edit" as any)}
+                onPress={() => void onPickCover()}
+                onLongPress={() => router.push("/services/provider/edit" as any)}
+                disabled={coverUploading}
                 testID="provider-cover-edit"
+                accessibilityLabel={t("services_coverPhotoOnly") || "Cover photo"}
               >
-                <Feather name="camera" size={14} color={C.white} />
+                {coverUploading ? (
+                  <ActivityIndicator color={C.white} size="small" />
+                ) : (
+                  <Feather name="camera" size={14} color={C.white} />
+                )}
               </Pressable>
             ) : null}
           </View>

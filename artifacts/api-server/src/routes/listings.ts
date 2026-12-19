@@ -2436,7 +2436,8 @@ router.get("/listings/:id", optionalAuth, async (req, res): Promise<void> => {
      res.status(404).json({ error: "Listing not found" });
      return;
    }
-   if (!hasUsableListingImage(row.listings.images) && !isAdminD) {
+   // Owners must still open their own listing to replace a missing photo.
+   if (!hasUsableListingImage(row.listings.images) && !isAdminD && !isOwnerD) {
     res.status(404).json({ error: "Listing not found" });
     return;
   }

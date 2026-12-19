@@ -340,6 +340,12 @@ export const restaurantOrdersTable = pgTable("restaurant_orders", {
   idempotencyKey: text("idempotency_key"),
   /** Stripe PaymentIntent id when checkout is used. */
   stripePaymentIntentId: text("stripe_payment_intent_id"),
+  /** Currency actually sent to Stripe. HTG orders are charged in USD. */
+  stripeChargeCurrency: text("stripe_charge_currency"),
+  stripeChargeMinor: integer("stripe_charge_minor"),
+  stripeFxRate: real("stripe_fx_rate"),
+  /** Portions reserved at checkout are returned once on cancel / failed payment. */
+  stockReleased: boolean("stock_released").notNull().default(false),
   /**
    * pending | requires_payment | processing | paid | failed | canceled |
    * expired | refunded | partially_refunded

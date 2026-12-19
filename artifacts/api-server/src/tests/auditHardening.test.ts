@@ -113,7 +113,7 @@ describe("Production audit security & correctness hardening", () => {
     expect(webSettings).toContain("fulfillmentRequired");
 
     const webOrders = read("../../../marketplace/src/pages/restaurant/Orders.tsx");
-    expect(webOrders).toContain('o.fulfillment === "pickup" && o.status !== "ready_for_pickup"');
+    expect(webOrders).toContain('o.status === "preparing" && o.fulfillment === "pickup"');
 
     const mobCheckout = read("../../../mobile/app/restaurant/checkout.tsx");
     expect(mobCheckout).toContain('setCartMeta({ fulfillment: "delivery" })');

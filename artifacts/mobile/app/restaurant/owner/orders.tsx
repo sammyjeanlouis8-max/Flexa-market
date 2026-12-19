@@ -30,10 +30,10 @@ import {
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
 
 const NEXT: Record<string, string[]> = {
-  pending_payment: ["canceled"],
-  order_placed: ["confirmed", "rejected", "canceled"],
-  pending: ["confirmed", "rejected", "canceled"],
-  confirmed: ["preparing", "canceled"],
+  pending_payment: [],
+  order_placed: ["confirmed", "rejected"],
+  pending: ["confirmed", "rejected"],
+  confirmed: ["preparing"],
   preparing: ["ready_for_pickup", "out_for_delivery"],
   ready_for_pickup: ["out_for_delivery"],
   out_for_delivery: [],

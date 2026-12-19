@@ -3,6 +3,9 @@
  * Restaurant delivery is owner-managed — never Flexa Market drivers.
  */
 import { matchesRestaurantCheckout } from "../lib/restaurantCheckoutScope";
+import { restaurantCountryEqualsSql, sameRestaurantCountryValue } from "../lib/restaurantCountryMatch";
+import { shapeRestaurantOrderForViewer } from "../lib/restaurantOrderView";
+import { releaseRestaurantOrderStock } from "../lib/restaurantOrderStock";
 import { Router } from "express";
 import { logAdminAction } from "../lib/auditLogger";
 import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
@@ -219,6 +222,11 @@ const PRIVACY_NOTICE =
   "Your identification documents and selfie are strictly confidential. They are used to verify your identity and protect the Flexa Market community. Only authorized Flexa Market security and verification personnel can access this information. Your documents and selfie will never appear on your public restaurant profile.";
 
 /** Accept absolute https(s) or same-origin Wasabi proxy paths; reject data/blob/file. */
+function sanitizeRestaurantMediaUrl(raw: unknown): string | null {
+  const [url] = sanitizeRestaurantMediaUrls(raw == null || raw === "" ? [] : [raw], 1);
+  return url ?? null;
+}
+
 function sanitizeRestaurantMediaUrls(raw: unknown, max = 8): string[] {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -387,8 +395,8 @@ function shapePublicRestaurant(
     addressPrivacyNote: homeKitchen
       ? "Home Kitchen — Fresh, homemade meals prepared in a clean and safe kitchen. Address kept private for your safety."
       : null,
-    latitude: allowPublicAddress || row.businessType === "food_truck" ? row.latitude : (homeKitchen ? null : row.latitude),
-    longitude: allowPublicAddress || row.businessType === "food_truck" ? row.longitude : (homeKitchen ? null : row.longitude),
+    latitude: allowPublicAddress || row.businessType === "food_truck" ? row.latitude : null,
+    longitude: allowPublicAddress || row.businessType === "food_truck" ? row.longitude : null,
     timezone: row.timezone,
     status: row.status,
     identityStatus: row.identityStatus,
@@ -604,7 +612,7 @@ router.get("/restaurants/home-feed", optionalAuth, requireRestaurantAccess, asyn
       });
       return;
     }
-    if (queryCountry && profileCountry && !staffBrowse && queryCountry.toLowerCase() !== profileCountry.toLowerCase()) {
+    if (queryCountry && profileCountry && !staffBrowse && !sameRestaurantCountryValue(queryCountry, profileCountry)) {
       res.status(403).json({ error: "Cannot browse restaurants outside your selected country" });
       return;
     }
@@ -628,7 +636,7 @@ router.get("/restaurants/home-feed", optionalAuth, requireRestaurantAccess, asyn
       sql`coalesce(${restaurantsTable.temporarilyClosed}, false) = false`,
       sql`coalesce(${restaurantsTable.vacationMode}, false) = false`,
     ];
-    if (country) conds.push(sql`lower(${restaurantsTable.country}) = lower(${country})`);
+    if (country) conds.push(restaurantCountryEqualsSql(restaurantsTable.country, country));
     if (cuisine) conds.push(sql`${cuisine} = ANY(${restaurantsTable.cuisineTags})`);
     if (q) {
       conds.push(or(
@@ -843,7 +851,7 @@ router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, re
       });
       return;
     }
-    if (queryCountry && profileCountry && !staffOps && queryCountry.toLowerCase() !== profileCountry.toLowerCase()) {
+    if (queryCountry && profileCountry && !staffOps && !sameRestaurantCountryValue(queryCountry, profileCountry)) {
       res.status(403).json({ error: "Cannot browse restaurants outside your selected country" });
       return;
     }
@@ -881,7 +889,7 @@ router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, re
     if (!allowQaIso) {
       conds.push(sql`trim(${restaurantsTable.name}) !~* '^QA-ISO-[0-9]+([[:space:]]|$)'`);
     }
-    if (country) conds.push(sql`lower(${restaurantsTable.country}) = lower(${country})`);
+    if (country) conds.push(restaurantCountryEqualsSql(restaurantsTable.country, country));
     if (businessType && businessType !== "all") {
       conds.push(sql`lower(replace(${restaurantsTable.businessType}, '-', '_')) = ${businessType}`);
     }
@@ -1019,7 +1027,12 @@ router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, re
 
 router.get("/restaurants/mine", requireRestaurantAuthAccess, async (req, res): Promise<void> => {
   const rows = await db.select().from(restaurantsTable).where(eq(restaurantsTable.ownerId, req.userId!)).orderBy(desc(restaurantsTable.updatedAt));
-  res.json({ restaurants: rows.map((r: typeof restaurantsTable.$inferSelect) => shapePublicRestaurant(r)) });
+  res.json({
+    restaurants: rows.map((r: typeof restaurantsTable.$inferSelect) => ({
+      ...shapePublicRestaurant(r),
+      privateResidentialAddress: r.privateResidentialAddress,
+    })),
+  });
 });
 
 router.get("/restaurants/me/orders", requireRestaurantAuthAccess, async (req, res): Promise<void> => {
@@ -1027,7 +1040,7 @@ router.get("/restaurants/me/orders", requireRestaurantAuthAccess, async (req, re
     .where(eq(restaurantOrdersTable.customerId, req.userId!))
     .orderBy(desc(restaurantOrdersTable.createdAt))
     .limit(100);
-  res.json({ orders });
+  res.json({ orders: orders.map((order) => shapeRestaurantOrderForViewer(order, "customer")) });
 });
 
 router.patch("/restaurants/me/orders/:orderId", requireRestaurantAuthAccess, async (req, res): Promise<void> => {
@@ -1036,7 +1049,7 @@ router.patch("/restaurants/me/orders/:orderId", requireRestaurantAuthAccess, asy
   if (!order) { res.status(404).json({ error: "Not found" }); return; }
   const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, order.restaurantId)).limit(1);
   const isOwner = Number(restaurant?.ownerId) === Number(req.userId);
-  const isCustomer = order.customerId === req.userId;
+  const isCustomer = Number(order.customerId) === Number(req.userId);
   if (!isOwner && !isCustomer && !isStaff(req.user)) { res.status(403).json({ error: "Forbidden" }); return; }
 
   const status = normalizeRestaurantOrderStatus(String(req.body?.status || ""));
@@ -1087,6 +1100,19 @@ router.patch("/restaurants/me/orders/:orderId", requireRestaurantAuthAccess, asy
     rejectionReason: status === "rejected" ? String(req.body?.rejectionReason || "") : order.rejectionReason,
     updatedAt: new Date(),
   }).where(eq(restaurantOrdersTable.id, orderId)).returning();
+  if (status === "canceled" || status === "cancelled" || status === "rejected") {
+    await releaseRestaurantOrderStock(orderId);
+    if (order.paymentStatus === "paid" || order.paymentStatus === "partially_refunded") {
+      const refund = await refundRestaurantOrder(orderId, req.userId!, status === "rejected" ? "Order rejected" : "Order canceled");
+      if (!refund.ok) {
+        res.status(502).json({ error: refund.error || "Refund failed", order: updated });
+        return;
+      }
+      const [refunded] = await db.select().from(restaurantOrdersTable).where(eq(restaurantOrdersTable.id, orderId)).limit(1);
+      res.json({ order: shapeRestaurantOrderForViewer(refunded ?? updated, isCustomer && !isOwner ? "customer" : "owner") });
+      return;
+    }
+  }
   await appendOrderStatusHistory({
     orderId,
     fromStatus: order.status,
@@ -1105,7 +1131,9 @@ router.patch("/restaurants/me/orders/:orderId", requireRestaurantAuthAccess, asy
       href: isOwner ? "/restaurant/my-orders" : "/restaurant/owner/orders",
     });
   }
-  res.json({ order: updated });
+  res.json({
+    order: shapeRestaurantOrderForViewer(updated, isCustomer && !isOwner ? "customer" : isStaff(req.user) ? "staff" : "owner"),
+  });
 });
 
 router.get("/restaurants/orders/:orderId/status-history", requireAuth, async (req, res): Promise<void> => {
@@ -1159,12 +1187,18 @@ router.patch("/restaurants/me/reservations/:reservationId", requireAuth, async (
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
   const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, row.restaurantId)).limit(1);
   const isOwner = Number(restaurant?.ownerId) === Number(req.userId);
-  if (!isOwner && row.customerId !== req.userId && !isStaff(req.user)) {
+  const isCustomer = Number(row.customerId) === Number(req.userId);
+  if (!isOwner && !isCustomer && !isStaff(req.user)) {
     res.status(403).json({ error: "Forbidden" }); return;
   }
   const status = String(req.body?.status || "");
-  const allowed = ["confirmed", "rejected", "preparing", "ready", "completed", "cancelled"];
+  const ownerAllowed = ["confirmed", "rejected", "preparing", "ready", "completed", "cancelled"];
+  const customerAllowed = ["cancelled"];
+  const allowed = isOwner || isStaff(req.user) ? ownerAllowed : customerAllowed;
   if (!allowed.includes(status)) { res.status(400).json({ error: "Invalid status" }); return; }
+  if (isCustomer && !isOwner && row.status !== "pending") {
+    res.status(409).json({ error: "Only a pending reservation can be cancelled" }); return;
+  }
   const [updated] = await db.update(restaurantReservationsTable).set({ status, updatedAt: new Date() })
     .where(eq(restaurantReservationsTable.id, reservationId)).returning();
   const notifyUser = isOwner ? row.customerId : restaurant!.ownerId;
@@ -1527,8 +1561,8 @@ router.post("/restaurants", requireRestaurantAuthAccess, requireSellerModule, as
     businessType,
     name,
     description,
-    logoUrl: body.logoUrl ? String(body.logoUrl) : null,
-    coverUrl: body.coverUrl ? String(body.coverUrl) : null,
+    logoUrl: sanitizeRestaurantMediaUrl(body.logoUrl),
+    coverUrl: sanitizeRestaurantMediaUrl(body.coverUrl),
     galleryPhotos: sanitizeRestaurantMediaUrls(body.galleryPhotos, 20),
     cuisineTags,
     phone: normalizeDialablePhone(phone).slice(0, 40) || null,
@@ -1591,6 +1625,8 @@ router.patch("/restaurants/:id", requireRestaurantAuthAccess, async (req, res): 
   ] as const) {
     if (body[key] != null) (patch as any)[key] = String(body[key]);
   }
+  if (body.logoUrl != null) patch.logoUrl = sanitizeRestaurantMediaUrl(body.logoUrl);
+  if (body.coverUrl != null) patch.coverUrl = sanitizeRestaurantMediaUrl(body.coverUrl);
   if (Array.isArray(body.galleryPhotos)) {
     (patch as any).galleryPhotos = sanitizeRestaurantMediaUrls(body.galleryPhotos, 20);
   }
@@ -1762,7 +1798,6 @@ router.put("/restaurants/:id/hours", requireRestaurantAuthAccess, async (req, re
   const restaurant = await loadOwnerRestaurant(req.userId!, id);
   if (!restaurant) { res.status(404).json({ error: "Not found" }); return; }
   const hours = Array.isArray(req.body?.hours) ? req.body.hours : [];
-  await db.delete(restaurantOpeningHoursTable).where(eq(restaurantOpeningHoursTable.restaurantId, id));
   const rows = hours.slice(0, 7).map((h: any) => ({
     restaurantId: id,
     weekday: Number(h.weekday),
@@ -1771,7 +1806,16 @@ router.put("/restaurants/:id/hours", requireRestaurantAuthAccess, async (req, re
     closeTime: h.closeTime ? String(h.closeTime) : null,
     overnight: !!h.overnight,
   })).filter((h: { weekday: number }) => h.weekday >= 0 && h.weekday <= 6);
-  if (rows.length) await db.insert(restaurantOpeningHoursTable).values(rows);
+  const seen = new Set<number>();
+  const uniqueRows = rows.filter((h: { weekday: number }) => {
+    if (seen.has(h.weekday)) return false;
+    seen.add(h.weekday);
+    return true;
+  });
+  await db.transaction(async (tx: any) => {
+    await tx.delete(restaurantOpeningHoursTable).where(eq(restaurantOpeningHoursTable.restaurantId, id));
+    if (uniqueRows.length) await tx.insert(restaurantOpeningHoursTable).values(uniqueRows);
+  });
   const saved = await db.select().from(restaurantOpeningHoursTable).where(eq(restaurantOpeningHoursTable.restaurantId, id));
   res.json({ hours: saved });
 });
@@ -1964,7 +2008,7 @@ router.post("/restaurants/:id/delivery-quote", requireRestaurantAccess, async (r
   if (!isDeliveryWindowOpen(delivery?.deliveryHours as any, new Date(), restaurant.timezone || "America/Port-au-Prince")) {
     res.status(409).json({ error: "Outside delivery hours" }); return;
   }
-  const address = String(req.body?.deliveryAddress || "");
+  const address = String(req.body?.deliveryAddress || req.body?.address || "");
   if (!zoneAllowsAddress(delivery?.deliveryZones, address)) {
     res.status(400).json({ error: "Address outside configured delivery zones" }); return;
   }
@@ -2381,7 +2425,9 @@ router.post("/restaurants/:id/food-safety", requireAuth, async (req, res): Promi
   if (graded.passed) {
     let nextStatus = restaurant.status;
     if (restaurant.status !== "published" && restaurant.status !== "suspended") {
-      if (restaurant.identityStatus !== "verified") nextStatus = "pending_verification";
+      const inReview = ["submitted", "under_review", "approved", "additional_info_required"].includes(restaurant.status);
+      if (inReview) nextStatus = restaurant.status;
+      else if (restaurant.identityStatus !== "verified") nextStatus = "pending_verification";
       else nextStatus = "draft"; // ready to publish (IDV + safety complete)
     }
     await db.update(restaurantsTable).set({
@@ -2480,7 +2526,7 @@ router.post("/restaurants/:id/dish-models", requireRestaurantAuthAccess, require
         allergens: String(body.allergens || ""),
         prepMinutes: Math.max(1, Number(body.prepMinutes) || 20),
         currency,
-        priceMinor: body.priceMinor != null ? Math.max(0, Math.floor(Number(body.priceMinor))) : toMinorUnits(price, currency),
+        priceMinor: toMinorUnits(price, currency),
         defaultAvailable: availableForCustomers,
         ...attrsRaw,
       },
@@ -2499,7 +2545,7 @@ router.post("/restaurants/:id/dish-models", requireRestaurantAuthAccess, require
     description: String(body.description || ""),
     photos,
     price,
-    priceMinor: body.priceMinor != null ? Math.max(0, Math.floor(Number(body.priceMinor))) : toMinorUnits(price, currency),
+    priceMinor: toMinorUnits(price, currency),
     currency,
     category: menuCategorySlug || (body.category ? String(body.category) : null),
     ingredients: String(body.ingredients || ""),
@@ -2660,7 +2706,7 @@ router.post("/restaurants/:id/daily-menu/items", requireAuth, requireSellerModul
   for (const raw of itemsIn.slice(0, 40)) {
     let name = String(raw.name || "").trim();
     let description = String(raw.description || "");
-    let photos: string[] = Array.isArray(raw.photos) ? raw.photos.map(String) : [];
+    let photos: string[] = sanitizeRestaurantMediaUrls(raw.photos, 8);
     let price = Number(raw.price);
     let dishModelId: number | null = raw.dishModelId != null ? Number(raw.dishModelId) : null;
     let ingredients = String(raw.ingredients || "");
@@ -3003,11 +3049,12 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
 
   const lines = Array.isArray(body.items) ? body.items : [];
   if (!lines.length) { res.status(400).json({ error: "Cart is empty" }); return; }
-  const currency = defaultCurrencyForCountry(restaurant.country);
+  let currency = defaultCurrencyForCountry(restaurant.country);
 
   try {
     const order = await db.transaction(async (tx: any) => {
       let subtotalMinor = 0;
+      const seenCurrencies = new Set<string>();
       const prepared: Array<{
         dailyMenuItemId: number;
         dishModelId: number | null;
@@ -3023,7 +3070,7 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
 
       for (const line of lines.slice(0, 30)) {
         const itemId = Number(line.dailyMenuItemId);
-        const qty = Math.max(1, Math.floor(Number(line.quantity) || 1));
+        const qty = Math.min(20, Math.max(1, Math.floor(Number(line.quantity) || 1)));
         const [item] = await tx.select().from(restaurantDailyMenuItemsTable)
           .where(eq(restaurantDailyMenuItemsTable.id, itemId)).limit(1);
         if (!item || item.restaurantId !== id) throw new Error("INVALID_ITEM");
@@ -3038,6 +3085,10 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
         if (item.soldOut) throw new Error("SOLD_OUT");
         if (item.paused) throw new Error("PAUSED");
         if (!(item.photos ?? []).length) throw new Error("NO_PHOTO");
+        const itemCurrency = String(item.currency || currency).toUpperCase();
+        seenCurrencies.add(itemCurrency);
+        if (seenCurrencies.size > 1) throw new Error("MIXED_CURRENCY");
+        currency = itemCurrency;
         if (item.availablePortions != null) {
           // Atomic stock check — prevents concurrent oversell.
           const { rows: stockRows } = await tx.execute(sql`
@@ -3078,6 +3129,19 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
               groupName: o.group_name,
               priceDeltaMinor: delta,
             });
+          }
+        }
+        if (item.dishModelId) {
+          const { rows: groups } = await tx.execute(sql`
+            SELECT id, required, min_select, max_select
+            FROM restaurant_dish_option_groups
+            WHERE dish_model_id = ${item.dishModelId} AND restaurant_id = ${id}
+          `);
+          for (const group of groups as Array<{ id: number; required: boolean; min_select: number; max_select: number }>) {
+            const count = customizations.filter((c) => Number(c.groupId) === Number(group.id)).length;
+            const min = Math.max(group.required ? 1 : 0, Number(group.min_select) || 0);
+            const max = Math.max(min, Number(group.max_select) || 1);
+            if (count < min || count > max) throw new Error("OPTION_REQUIRED");
           }
         }
         const lineTotalMinor = unitMinor * qty;
@@ -3197,6 +3261,8 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
       MIN_ORDER: [400, "Below minimum order for delivery"],
       NO_PHOTO: [409, "Dish is missing a required food photo"],
       OPTION_SOLD_OUT: [409, "A selected option is sold out"],
+      OPTION_REQUIRED: [400, "Choose the required dish options"],
+      MIXED_CURRENCY: [409, "Cart items must use one currency"],
     };
     const hit = map[code];
     if (hit) { res.status(hit[0]).json({ error: hit[1] }); return; }
@@ -3213,7 +3279,7 @@ router.get("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, r
     .orderBy(desc(restaurantOrdersTable.createdAt))
     .limit(100);
   res.json({
-    orders,
+    orders: orders.map((order) => shapeRestaurantOrderForViewer(order, "owner")),
     usesFlexaDrivers: false,
     disclaimer: RESTAURANT_FULFILLMENT_DISCLAIMER,
   });
@@ -3226,10 +3292,12 @@ router.post("/restaurants/me/orders/:orderId/confirm-pin", requireRestaurantAuth
   const [order] = await db.select().from(restaurantOrdersTable).where(eq(restaurantOrdersTable.id, orderId)).limit(1);
   if (!order) { res.status(404).json({ error: "Not found" }); return; }
   const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, order.restaurantId)).limit(1);
-  const isOwner = Number(restaurant?.ownerId) === Number(req.userId);
-  const isCustomer = order.customerId === req.userId;
-  if (!isOwner && !isCustomer && !isStaff(req.user)) {
-    res.status(403).json({ error: "Forbidden" }); return;
+  const isCustomer = Number(order.customerId) === Number(req.userId);
+  if (!isCustomer && !isStaff(req.user)) {
+    res.status(403).json({ error: "Only the customer can confirm this PIN" }); return;
+  }
+  if (order.paymentStatus !== "paid") {
+    res.status(409).json({ error: "Order is not paid" }); return;
   }
   if (!order.confirmationPin || order.confirmationPin !== pin) {
     res.status(403).json({ error: "Invalid confirmation PIN" }); return;
@@ -3237,7 +3305,7 @@ router.post("/restaurants/me/orders/:orderId/confirm-pin", requireRestaurantAuth
   if (order.pinConfirmedAt) {
     res.status(409).json({ error: "PIN already used for this order" }); return;
   }
-  if (!["ready_for_pickup", "out_for_delivery", "delivered"].includes(order.status) && !isOwner) {
+  if (!["ready_for_pickup", "out_for_delivery", "delivered"].includes(order.status)) {
     res.status(409).json({ error: "Order is not ready for confirmation" }); return;
   }
   const nextStatus = order.fulfillment === "delivery" || order.deliveryMethod === "merchant" || order.deliveryMethod === "flexa"
@@ -3273,7 +3341,37 @@ router.post("/restaurants/me/orders/:orderId/confirm-pin", requireRestaurantAuth
       href: "/restaurant/owner/orders",
     });
   }
-  res.json({ order: updated, disclaimer: RESTAURANT_FULFILLMENT_DISCLAIMER });
+  res.json({
+    order: shapeRestaurantOrderForViewer(updated, "customer"),
+    disclaimer: RESTAURANT_FULFILLMENT_DISCLAIMER,
+  });
+});
+
+router.post("/restaurants/me/orders/:orderId/pay", requireRestaurantAuthAccess, async (req, res): Promise<void> => {
+  const orderId = Number(req.params.orderId);
+  const [order] = await db.select().from(restaurantOrdersTable).where(eq(restaurantOrdersTable.id, orderId)).limit(1);
+  if (!order) { res.status(404).json({ error: "Not found" }); return; }
+  if (Number(order.customerId) !== Number(req.userId)) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (order.paymentStatus === "paid") {
+    res.json({ order: shapeRestaurantOrderForViewer(order, "customer"), payment: { clientSecret: null } });
+    return;
+  }
+  if (["canceled", "cancelled", "rejected", "refunded"].includes(order.status)) {
+    res.status(409).json({ error: "Order closed", code: "ORDER_CLOSED" }); return;
+  }
+  const payment = await createRestaurantPaymentIntent({
+    orderId: order.id,
+    totalMinor: order.totalMinor,
+    currency: order.currency || "USD",
+    customerId: req.userId!,
+    restaurantId: order.restaurantId,
+    idempotencyKey: order.idempotencyKey,
+  });
+  const [fresh] = await db.select().from(restaurantOrdersTable).where(eq(restaurantOrdersTable.id, orderId)).limit(1);
+  res.json({
+    order: shapeRestaurantOrderForViewer(fresh ?? order, "customer"),
+    payment: { clientSecret: payment.clientSecret, paymentIntentId: payment.paymentIntentId },
+  });
 });
 
 router.post("/restaurants/me/orders/:orderId/refund", requireRestaurantAuthAccess, async (req, res): Promise<void> => {
@@ -3419,6 +3517,14 @@ router.post("/restaurants/:id/reservations", requireRestaurantAuthAccess, async 
   if (!restaurant || !RESTAURANT_PUBLIC_LISTING_STATUSES.has(restaurant.status)) {
     res.status(404).json({ error: "Restaurant not found" }); return;
   }
+  if (restaurant.vacationMode || restaurant.temporarilyClosed) {
+    res.status(409).json({ error: "Restaurant is closed" }); return;
+  }
+  const reservationCountry = await getRestaurantCountry(restaurant.country);
+  const reservationGate = assertCountryAllowsPublicOps(reservationCountry, { businessType: restaurant.businessType });
+  if (!reservationGate.ok) {
+    res.status(403).json({ error: reservationGate.error, code: reservationGate.code }); return;
+  }
   if (!restaurant.acceptsReservations || !restaurant.acceptsNextDayReservations) {
     res.status(400).json({ error: "This restaurant does not accept advance reservations" }); return;
   }
@@ -3433,7 +3539,14 @@ router.post("/restaurants/:id/reservations", requireRestaurantAuthAccess, async 
   if (!item || item.restaurantId !== id || !item.acceptsReservations) {
     res.status(400).json({ error: "Dish is not reservable" }); return;
   }
-  const qty = Math.max(1, Math.floor(Number(body.quantity) || 1));
+  const qty = Math.min(20, Math.max(1, Math.floor(Number(body.quantity) || 1)));
+  const deadlineHours = Number(restaurant.reservationDeadlineHours) || 0;
+  if (deadlineHours > 0) {
+    const slot = new Date(`${reservationDate}T${String(body.reservationTime || item.availableFrom || "12:00")}:00`);
+    if (Number.isFinite(slot.getTime()) && slot.getTime() - Date.now() < deadlineHours * 3600_000) {
+      res.status(409).json({ error: "Reservation deadline has passed" }); return;
+    }
+  }
   const [created] = await db.insert(restaurantReservationsTable).values({
     restaurantId: id,
     customerId: req.userId!,
@@ -3479,7 +3592,7 @@ router.post("/restaurants/:id/ratings", requireAuth, async (req, res): Promise<v
     res.status(400).json({ error: "Stars must be 1–5" }); return;
   }
   const [order] = await db.select().from(restaurantOrdersTable).where(eq(restaurantOrdersTable.id, orderId)).limit(1);
-  if (!order || order.restaurantId !== id || order.customerId !== req.userId || order.status !== "completed") {
+  if (!order || order.restaurantId !== id || Number(order.customerId) !== Number(req.userId) || !["completed", "delivered"].includes(order.status)) {
     res.status(400).json({ error: "Completed order required for rating" }); return;
   }
   const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
@@ -3511,7 +3624,7 @@ router.post("/restaurants/:id/dish-comments", requireAuth, async (req, res): Pro
   const orderId = Number(req.body?.orderId);
   if (body.length < 2) { res.status(400).json({ error: "Comment too short" }); return; }
   const [order] = await db.select().from(restaurantOrdersTable).where(eq(restaurantOrdersTable.id, orderId)).limit(1);
-  if (!order || order.restaurantId !== id || order.customerId !== req.userId || order.status !== "completed") {
+  if (!order || order.restaurantId !== id || Number(order.customerId) !== Number(req.userId) || !["completed", "delivered"].includes(order.status)) {
     res.status(400).json({ error: "Completed order required for dish comments" }); return;
   }
   const [comment] = await db.insert(restaurantDishCommentsTable).values({
@@ -3531,7 +3644,18 @@ router.get("/restaurants/:id/dish-comments", async (req, res): Promise<void> => 
     .where(and(eq(restaurantDishCommentsTable.restaurantId, id), eq(restaurantDishCommentsTable.isHidden, false)))
     .orderBy(desc(restaurantDishCommentsTable.createdAt))
     .limit(100);
-  res.json({ comments: rows });
+  res.json({
+    comments: rows.map((row) => ({
+      id: row.id,
+      restaurantId: row.restaurantId,
+      dishModelId: row.dishModelId,
+      dailyMenuItemId: row.dailyMenuItemId,
+      body: row.body,
+      ownerReply: row.ownerReply,
+      ownerRepliedAt: row.ownerRepliedAt,
+      createdAt: row.createdAt,
+    })),
+  });
 });
 
 router.post("/restaurants/:id/dish-comments/:commentId/reply", requireAuth, async (req, res): Promise<void> => {
@@ -3730,7 +3854,7 @@ router.get("/admin/restaurants", requireAuth, requireSuperAdmin, async (req, res
   }
   if (status) conds.push(sql`lower(${restaurantsTable.status}) = ${status}`);
   if (identityStatus) conds.push(eq(restaurantsTable.identityStatus, identityStatus));
-  if (country) conds.push(sql`lower(${restaurantsTable.country}) = lower(${country})`);
+  if (country) conds.push(restaurantCountryEqualsSql(restaurantsTable.country, country));
   if (businessType && businessType !== "all") {
     conds.push(sql`lower(replace(${restaurantsTable.businessType}, '-', '_')) = ${businessType}`);
   }
@@ -4085,6 +4209,7 @@ router.patch("/admin/restaurants/:id/menu-items/:itemId", requireAuth, requireSu
     if (req.body?.description != null) patch.description = String(req.body.description).slice(0, 2000);
     if (req.body?.price != null || req.body?.basePrice != null) {
       patch.price = Number(req.body.price ?? req.body.basePrice);
+      patch.priceMinor = toMinorUnits(patch.price, dish.currency || "USD");
     }
   }
   const [updated] = await db.update(restaurantDishModelsTable).set(patch)

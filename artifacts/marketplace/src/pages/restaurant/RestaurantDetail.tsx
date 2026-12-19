@@ -606,7 +606,6 @@ export default function RestaurantDetail() {
                               disabled={busyId === item.id}
                               onClick={() => {
                                 void openCustomize(item, "reserve");
-                                void quickReserve(item);
                               }}
                               className="inline-flex items-center gap-1 rounded-full border border-[hsl(152,40%,70%)] bg-[hsl(152,45%,96%)] px-3 py-1.5 text-[11px] font-bold text-[hsl(152,55%,28%)] disabled:opacity-60"
                             >
@@ -681,7 +680,9 @@ export default function RestaurantDetail() {
               className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[hsl(152,55%,28%)] py-3 text-sm font-extrabold text-white"
             >
               <CalendarClock className="h-4 w-4" />
-              {t("restaurant.reserveFood", { defaultValue: "Reserve Food" })}
+              {totals.itemCount
+                ? t("restaurant.checkout", { defaultValue: "Checkout" })
+                : t("restaurant.reserveFood", { defaultValue: "Reserve Food" })}
             </button>
           </div>
         </div>

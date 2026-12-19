@@ -88,7 +88,7 @@ export default function RestaurantDetailScreen() {
   };
   const { token, user } = useAuth();
   const { country: marketCountry } = useMarketplace();
-  const browseCountry = user?.country || marketCountry || "";
+  const browseCountry = user?.country || marketCountry || "Haiti";
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();

@@ -1,4 +1,4 @@
-import { catalogFilter, type CatalogTable } from "./catalogScope";
+import { matchesCatalogCountry, catalogFilter, type CatalogTable } from "./catalogScope";
 /**
  * Persistent auto-approve worker for module publications.
  * Safe under retries / multi-worker: only rows still `under_review` with
@@ -450,7 +450,7 @@ export async function getModuleReviewCounters(opts: {
 }): Promise<ModuleReviewCounters[]> {
   const bounds = dateBounds(opts.from, opts.to);
   const countries = opts.country
-    ? opts.countries?.filter(c => c === opts.country) ?? [opts.country]
+    ? (matchesCatalogCountry(opts.countries ?? null, opts.country) ? [opts.country] : [])
     : opts.countries;
   const filter = { ...bounds, countries };
   const modules: ModulePublicationKey[] = opts.module ? [opts.module] : [

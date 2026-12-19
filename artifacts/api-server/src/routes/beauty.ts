@@ -1,4 +1,4 @@
-import { catalogCountries, catalogFilter, mayManageCatalog } from "../lib/catalogScope";
+import { beautyReportFilter, catalogCountries, catalogFilter, mayManageCatalog } from "../lib/catalogScope";
 /**
  * Séduire Beauty API — studios, barbershops, independents, and mobile beauty.
  * Prices are always recomputed from DB. Private residential addresses never go public.
@@ -1502,7 +1502,7 @@ router.get("/beauty/availability", requireBeautyAccess, async (req, res): Promis
 router.post("/beauty/businesses", requireBeautyAuthAccess, requireNotRestricted, requireSellerModule, async (req, res): Promise<void> => {
   const body = req.body ?? {};
   const name = String(body.name || "").trim().slice(0, 120);
-  const country = String(body.country || "").trim();
+  const country = canonicalizeMarketplaceCountry(body.country) || "";
   const city = String(body.city || "").trim();
   const businessType = normalizeBusinessType(String(body.businessType || "beauty_studio"));
   if (name.length < 2 || !country || !city) {
@@ -4207,23 +4207,27 @@ router.patch("/beauty/admin/identity/:idvId/decide", requireAuth, requireSuperAd
   res.json({ ok: true, identityStatus: decision });
 });
 
-router.get("/beauty/admin/overview", requireAuth, requireModerator, async (_req, res) => {
+router.get("/beauty/admin/overview", requireAuth, requireModerator, async (req, res) => {
+  const countries = catalogCountries(req.user!);
   const [bizCounts] = await db.select({
     total: sql<number>`count(*)::int`,
     approved: sql<number>`count(*) FILTER (WHERE status = 'approved')::int`,
     submitted: sql<number>`count(*) FILTER (WHERE status IN ('submitted', 'under_review'))::int`,
     suspended: sql<number>`count(*) FILTER (WHERE status = 'suspended')::int`,
-  }).from(beautyBusinessesTable);
+  }).from(beautyBusinessesTable).where(catalogFilter("beauty_businesses", countries));
 
   const [apptCounts] = await db.select({
     total: sql<number>`count(*)::int`,
     completed: sql<number>`count(*) FILTER (WHERE status = 'completed')::int`,
     pending: sql<number>`count(*) FILTER (WHERE status = 'pending_confirmation')::int`,
-  }).from(beautyAppointmentsTable);
+  }).from(beautyAppointmentsTable).where(countries ? sql`exists (
+    select 1 from beauty_businesses where id = beauty_appointments.business_id
+      and ${catalogFilter("beauty_businesses", countries)}
+  )` : undefined);
 
   const [reportCounts] = await db.select({
     open: sql<number>`count(*) FILTER (WHERE status = 'open')::int`,
-  }).from(beautyReportsTable);
+  }).from(beautyReportsTable).where(beautyReportFilter(countries));
 
   res.json({
     businesses: bizCounts,
@@ -4311,8 +4315,8 @@ router.post("/beauty/admin/businesses/:id/decide", requireAuth, requireAdmin, as
   }
 
   const [updated] = await db.update(beautyBusinessesTable).set(patch)
-    .where(eq(beautyBusinessesTable.id, id)).returning();
-
+    .where(and(eq(beautyBusinessesTable.id, id), catalogFilter("beauty_businesses", catalogCountries(req.user!)))).returning();
+  if (!updated) { res.status(403).json({ error: "Outside authorized catalog" }); return; }
   await writeAudit({
     actorId: req.userId!,
     businessId: id,
@@ -4532,8 +4536,9 @@ router.post("/beauty/admin/services/:id/delete", requireAuth, requireAdmin, asyn
       rejectedBy: existing.rejectedBy || req.userId!,
       autoApproveAt: null,
     } as any)
-    .where(eq(beautyServicesTable.id, id))
+    .where(and(eq(beautyServicesTable.id, id), catalogFilter("beauty_services", catalogCountries(req.user!))))
     .returning();
+  if (!updated) { res.status(403).json({ error: "Outside authorized catalog" }); return; }
   await writeAudit({
     actorId: req.userId!,
     businessId: existing.businessId,
@@ -4656,7 +4661,7 @@ router.get("/beauty/admin/reports", requireAuth, requireModerator, async (req, r
   const status = String(req.query.status || "").trim();
   const conds = status ? [eq(beautyReportsTable.status, status)] : [];
   const rows = await db.select().from(beautyReportsTable)
-    .where(conds.length ? and(...conds) : sql`true`)
+    .where(and(beautyReportFilter(catalogCountries(req.user!)), ...conds))
     .orderBy(desc(beautyReportsTable.createdAt))
     .limit(200);
   res.json({ reports: rows });
@@ -4669,11 +4674,13 @@ router.patch("/beauty/admin/reports/:id/decide", requireAuth, requireModerator, 
     res.status(400).json({ error: "decision must be resolved|dismissed|reviewing|open" });
     return;
   }
+  const scope = beautyReportFilter(catalogCountries(req.user!));
   const [updated] = await db.update(beautyReportsTable).set({
     status: decision,
     resolvedBy: ["resolved", "dismissed"].includes(decision) ? req.userId! : null,
     resolvedAt: ["resolved", "dismissed"].includes(decision) ? new Date() : null,
-  }).where(eq(beautyReportsTable.id, id)).returning();
+  }).where(and(eq(beautyReportsTable.id, id), scope)).returning();
+  if (!updated && scope) { res.status(403).json({ error: "Forbidden" }); return; }
   if (!updated) {
     res.status(404).json({ error: "Not found" });
     return;
@@ -4703,6 +4710,8 @@ router.get("/beauty/admin/audit", requireAuth, requireModerator, async (req, res
   const conds = businessId != null && Number.isFinite(businessId)
     ? [eq(beautyAuditLogsTable.businessId, businessId)]
     : [];
+  const countries = catalogCountries(req.user!);
+  if (countries) conds.push(sql`exists (select 1 from beauty_businesses where id = beauty_audit_logs.business_id and ${catalogFilter("beauty_businesses", countries)})`);
   const rows = await db.select().from(beautyAuditLogsTable)
     .where(conds.length ? and(...conds) : sql`true`)
     .orderBy(desc(beautyAuditLogsTable.createdAt))

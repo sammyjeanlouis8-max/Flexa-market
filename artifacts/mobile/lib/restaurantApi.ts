@@ -475,6 +475,16 @@ export async function patchDailyMenuItem(
   return data.item;
 }
 
+export async function cancelMyReservation(id: number, opts: AuthOpts) {
+  const res = await fetch(`${getApiBase()}/restaurants/me/reservations/${id}`, {
+    method: "PATCH",
+    headers: headers(opts.token),
+    body: JSON.stringify({ status: "cancelled" }),
+    signal: opts.signal,
+  });
+  return parseJson<{ reservation: { id: number; status: string } }>(res, "Could not cancel reservation");
+}
+
 export async function fetchMyReservations(opts: AuthOpts) {
   const res = await fetch(`${getApiBase()}/restaurants/me/reservations`, {
     headers: headers(opts.token),

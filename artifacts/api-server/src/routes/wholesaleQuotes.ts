@@ -1,3 +1,4 @@
+import { catalogCountries, wholesaleRecordFilter } from "../lib/catalogScope";
 import { Router } from "express";
 import { and, desc, eq, or, sql } from "drizzle-orm";
 import {
@@ -93,6 +94,15 @@ function isCommerceAdmin(user: { isSuperAdmin?: boolean; isAdmin?: boolean; role
   if (user.isSuperAdmin || user.isAdmin) return true;
   const role = String(getRole(user as any) || user.role || "").trim().toLowerCase();
   return role === "superadmin" || role === "admin";
+}
+
+// Check staff overrides separately from the buyer's and seller's own access.
+async function inCommerceScope(user: Parameters<typeof catalogCountries>[0], kind: "quote" | "order" | "payment", id: number) {
+  const filter = wholesaleRecordFilter(kind, catalogCountries(user));
+  if (!filter) return true;
+  const table = {quote: wholesaleQuotationsTable, order: wholesaleOrdersTable, payment: wholesalePaymentRequestsTable}[kind];
+  const result = await db.execute(sql`select 1 from ${table} where ${table.id} = ${id} and ${filter}`);
+  return result.rows.length > 0;
 }
 
 function isExpired(expiresAt: Date | null | undefined): boolean {
@@ -603,6 +613,8 @@ router.get("/wholesale/quotations", requireAuth, async (req, res): Promise<void>
         eq(wholesaleQuotationsTable.sellerId, userId),
       )!,
     );
+  } else {
+    conds.push(wholesaleRecordFilter("quote", catalogCountries(req.user!)));
   }
   if (status) conds.push(eq(wholesaleQuotationsTable.status, status));
 
@@ -632,7 +644,7 @@ router.get("/wholesale/quotations/:id", requireAuth, async (req, res): Promise<v
   const party =
     bundle.quote.buyerId === userId ||
     bundle.quote.sellerId === userId ||
-    isAdmin(req.user);
+    (isAdmin(req.user) && await inCommerceScope(req.user!, "quote", id));
   if (!party) {
     res.status(404).json({ error: "Quotation not found" });
     return;
@@ -799,7 +811,7 @@ router.patch("/wholesale/quotations/:id", requireAuth, async (req, res): Promise
     return;
   }
   const { quote } = bundle;
-  const isSeller = quote.sellerId === userId || isCommerceAdmin(req.user);
+  const isSeller = quote.sellerId === userId || (isCommerceAdmin(req.user) && await inCommerceScope(req.user!, "quote", id));
   if (!isSeller) {
     res.status(403).json({ error: "Only the supplier can edit quotations" });
     return;
@@ -904,7 +916,7 @@ router.post("/wholesale/quotations/:id/duplicate", requireAuth, async (req, res)
     res.status(404).json({ error: "Quotation not found" });
     return;
   }
-  if (bundle.quote.sellerId !== userId && !isCommerceAdmin(req.user)) {
+  if (bundle.quote.sellerId !== userId && !(isCommerceAdmin(req.user) && await inCommerceScope(req.user!, "quote", id))) {
     res.status(403).json({ error: "Only the supplier can duplicate quotations" });
     return;
   }
@@ -1009,7 +1021,7 @@ router.post("/wholesale/quotations/:id/respond", requireAuth, async (req, res): 
     return;
   }
   const { quote } = bundle;
-  if (quote.buyerId !== userId && !isAdmin(req.user)) {
+  if (quote.buyerId !== userId && !(isAdmin(req.user) && await inCommerceScope(req.user!, "quote", id))) {
     res.status(403).json({ error: "Only the buyer can respond to this quotation" });
     return;
   }
@@ -1106,7 +1118,7 @@ router.post("/wholesale/quotations/:id/payment-request", requireAuth, async (req
     return;
   }
   const { quote, seller, buyer } = bundle;
-  if (quote.sellerId !== userId && !isCommerceAdmin(req.user)) {
+  if (quote.sellerId !== userId && !(isCommerceAdmin(req.user) && await inCommerceScope(req.user!, "quote", id))) {
     res.status(403).json({ error: "Only the supplier can send a payment request" });
     return;
   }
@@ -1305,7 +1317,7 @@ router.get("/wholesale/payment-requests/:id", requireAuth, async (req, res): Pro
     res.status(404).json({ error: "Payment request not found" });
     return;
   }
-  if (pr.buyerId !== userId && pr.sellerId !== userId && !isAdmin(req.user)) {
+  if (pr.buyerId !== userId && pr.sellerId !== userId && !(isAdmin(req.user) && await inCommerceScope(req.user!, "payment", id))) {
     res.status(404).json({ error: "Payment request not found" });
     return;
   }
@@ -1462,6 +1474,8 @@ router.get("/wholesale/orders", requireAuth, async (req, res): Promise<void> => 
     conds.push(
       or(eq(wholesaleOrdersTable.buyerId, userId), eq(wholesaleOrdersTable.sellerId, userId))!,
     );
+  } else {
+    conds.push(wholesaleRecordFilter("order", catalogCountries(req.user!)));
   }
   const rows = await db
     .select()
@@ -1482,7 +1496,7 @@ router.get("/wholesale/orders/:id", requireAuth, async (req, res): Promise<void>
     res.status(404).json({ error: "Order not found" });
     return;
   }
-  if (order.buyerId !== userId && order.sellerId !== userId && !isAdmin(req.user)) {
+  if (order.buyerId !== userId && order.sellerId !== userId && !(isAdmin(req.user) && await inCommerceScope(req.user!, "order", id))) {
     res.status(404).json({ error: "Order not found" });
     return;
   }
@@ -1543,7 +1557,7 @@ router.post("/wholesale/orders/:id/ship", requireAuth, async (req, res): Promise
     res.status(404).json({ error: "Order not found" });
     return;
   }
-  if (order.sellerId !== userId && !isCommerceAdmin(req.user)) {
+  if (order.sellerId !== userId && !(isCommerceAdmin(req.user) && await inCommerceScope(req.user!, "order", id))) {
     res.status(403).json({ error: "Only the seller can ship" });
     return;
   }
@@ -1620,7 +1634,7 @@ router.post("/wholesale/orders/:id/confirm-delivered", requireAuth, async (req, 
   }
   const isBuyer = order.buyerId === userId;
   const isSeller = order.sellerId === userId;
-  if (!isBuyer && !isSeller && !isAdmin(req.user)) {
+  if (!isBuyer && !isSeller && !(isAdmin(req.user) && await inCommerceScope(req.user!, "order", id))) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }
@@ -1737,7 +1751,7 @@ router.post("/wholesale/reviews/:id/reply", requireAuth, async (req, res): Promi
     res.status(404).json({ error: "Not found" });
     return;
   }
-  if (review.sellerId !== userId && !isCommerceAdmin(req.user)) {
+  if (review.sellerId !== userId && !(isCommerceAdmin(req.user) && await inCommerceScope(req.user!, "order", review.orderId))) {
     res.status(403).json({ error: "Only the seller can reply" });
     return;
   }
@@ -1768,7 +1782,8 @@ router.patch("/wholesale/orders/:id/status", requireAuth, async (req, res): Prom
     res.status(404).json({ error: "Order not found" });
     return;
   }
-  const isSeller = order.sellerId === userId || isCommerceAdmin(req.user);
+  const staffAccess = isCommerceAdmin(req.user) && await inCommerceScope(req.user!, "order", id);
+  const isSeller = order.sellerId === userId || staffAccess;
   const isBuyer = order.buyerId === userId;
   const sellerTransitions = ["processing", "ready_for_shipment", "shipped", "cancelled"];
   const buyerTransitions = ["delivered", "disputed", "cancelled"];
@@ -1776,16 +1791,16 @@ router.patch("/wholesale/orders/:id/status", requireAuth, async (req, res): Prom
     res.status(403).json({ error: "Only supplier can set this status" });
     return;
   }
-  if (buyerTransitions.includes(next) && !isBuyer && !isCommerceAdmin(req.user)) {
+  if (buyerTransitions.includes(next) && !isBuyer && !staffAccess) {
     res.status(403).json({ error: "Only buyer can set this status" });
     return;
   }
-  if (next === "refunded" && !isCommerceAdmin(req.user)) {
+  if (next === "refunded" && !staffAccess) {
     res.status(403).json({ error: "Only admin can mark refunded" });
     return;
   }
   const allowedNext = ORDER_TRANSITIONS[order.status] ?? [];
-  if (!allowedNext.includes(next) && !(next === "refunded" && isCommerceAdmin(req.user))) {
+  if (!allowedNext.includes(next) && !(next === "refunded" && staffAccess)) {
     res.status(409).json({ error: `Cannot change order from ${order.status} to ${next}` });
     return;
   }
@@ -1793,7 +1808,7 @@ router.patch("/wholesale/orders/:id/status", requireAuth, async (req, res): Prom
     res.status(400).json({ error: "Order must be paid before this status" });
     return;
   }
-  if (next === "cancelled" && isWholesaleOrderPaid(order) && !isCommerceAdmin(req.user) && order.status !== "awaiting_payment") {
+  if (next === "cancelled" && isWholesaleOrderPaid(order) && !staffAccess && order.status !== "awaiting_payment") {
     res.status(400).json({ error: "Paid orders require a dispute or admin refund" });
     return;
   }
@@ -1853,7 +1868,7 @@ router.post("/wholesale/orders/:id/disputes", requireAuth, async (req, res): Pro
     res.status(404).json({ error: "Order not found" });
     return;
   }
-  if (order.buyerId !== userId && order.sellerId !== userId && !isAdmin(req.user)) {
+  if (order.buyerId !== userId && order.sellerId !== userId && !(isAdmin(req.user) && await inCommerceScope(req.user!, "order", id))) {
     res.status(403).json({ error: "Not allowed" });
     return;
   }
@@ -1890,7 +1905,7 @@ router.get("/wholesale/admin/commerce", requireAuth, async (req, res): Promise<v
       paid: sql<number>`count(*) filter (where status = 'paid')::int`,
       expired: sql<number>`count(*) filter (where status = 'expired')::int`,
     })
-    .from(wholesaleQuotationsTable);
+    .from(wholesaleQuotationsTable).where(wholesaleRecordFilter("quote", catalogCountries(req.user!)));
   const [payCounts] = await db
     .select({
       total: sql<number>`count(*)::int`,
@@ -1898,7 +1913,7 @@ router.get("/wholesale/admin/commerce", requireAuth, async (req, res): Promise<v
       paid: sql<number>`count(*) filter (where status = 'paid')::int`,
       failed: sql<number>`count(*) filter (where status = 'failed')::int`,
     })
-    .from(wholesalePaymentRequestsTable);
+    .from(wholesalePaymentRequestsTable).where(wholesaleRecordFilter("payment", catalogCountries(req.user!)));
   const [orderCounts] = await db
     .select({
       total: sql<number>`count(*)::int`,
@@ -1906,17 +1921,17 @@ router.get("/wholesale/admin/commerce", requireAuth, async (req, res): Promise<v
       refunded: sql<number>`count(*) filter (where status = 'refunded')::int`,
       delivered: sql<number>`count(*) filter (where status = 'delivered')::int`,
     })
-    .from(wholesaleOrdersTable);
+    .from(wholesaleOrdersTable).where(wholesaleRecordFilter("order", catalogCountries(req.user!)));
   const [disputeCounts] = await db
     .select({
       open: sql<number>`count(*) filter (where status = 'open')::int`,
       total: sql<number>`count(*)::int`,
     })
-    .from(wholesaleDisputesTable);
+    .from(wholesaleDisputesTable).where(wholesaleRecordFilter("dispute", catalogCountries(req.user!)));
 
   const recentPayments = await db
     .select()
-    .from(wholesalePaymentRequestsTable)
+    .from(wholesalePaymentRequestsTable).where(wholesaleRecordFilter("payment", catalogCountries(req.user!)))
     .orderBy(desc(wholesalePaymentRequestsTable.createdAt))
     .limit(30);
 

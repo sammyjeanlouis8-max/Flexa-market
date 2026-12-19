@@ -1720,7 +1720,7 @@ router.post("/services/businesses", requireServicesAuthAccess, requireNotRestric
   }
   const body = req.body ?? {};
   const name = String(body.name || "").trim().slice(0, 120);
-  const country = String(body.country || "").trim();
+  const country = canonicalizeMarketplaceCountry(body.country) || "";
   const serviceDomain = normalizeServicesDomain(body.serviceDomain || body.domain || "local");
   const city = String(body.city || "").trim();
   const businessType = normalizeBusinessType(String(body.businessType || "independent_professional"));

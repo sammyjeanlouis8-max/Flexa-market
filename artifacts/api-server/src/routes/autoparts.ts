@@ -1,3 +1,4 @@
+import { autoCatalogFilter, catalogCountries, catalogFilter } from "../lib/catalogScope";
 /**
  * Flexa Auto Parts API — stores, listings, garage, part requests, admin review.
  * Never invents stores/products for public lists; categories only are seeded.
@@ -314,6 +315,10 @@ function shapeListing(row: typeof autopartsListingsTable.$inferSelect) {
 
 function normalizeCountry(raw: string | null | undefined): string {
   return String(raw || "").trim().slice(0, 80);
+}
+
+function storeCountry(raw: string | null | undefined): string {
+  return canonicalizeMarketplaceCountry(normalizeCountry(raw)) || "";
 }
 
 /* ─── Launch + categories ────────────────────────────────────────────────── */
@@ -930,8 +935,8 @@ router.post("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestri
 
   const body = req.body || {};
   const name = String(body.name || "").trim().slice(0, 120);
-  const accountCountry = normalizeCountry(req.user?.country);
-  const requestedCountry = body.country != null ? normalizeCountry(body.country) : accountCountry;
+  const accountCountry = storeCountry(req.user?.country);
+  const requestedCountry = body.country != null ? storeCountry(body.country) : accountCountry;
   if (requestedCountry && accountCountry && requestedCountry.toLowerCase() !== accountCountry.toLowerCase()) {
     res.status(403).json({ error: "Auto Parts stores must use the authenticated account country" });
     return;
@@ -1078,8 +1083,8 @@ router.patch("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestr
   if (body.email != null) patch.email = String(body.email).slice(0, 120);
   if (body.whatsapp != null) patch.whatsapp = String(body.whatsapp).slice(0, 40);
   if (body.country != null) {
-    const accountCountry = normalizeCountry(req.user?.country);
-    const nextCountry = normalizeCountry(body.country);
+    const accountCountry = storeCountry(req.user?.country);
+    const nextCountry = storeCountry(body.country);
     if (accountCountry && nextCountry && nextCountry.toLowerCase() !== accountCountry.toLowerCase()) {
       res.status(403).json({ error: "Auto Parts store country cannot be changed away from the account country" });
       return;
@@ -1238,8 +1243,8 @@ router.post("/autoparts/stores/:id/submit", requireAutopartsAuthAccess, requireN
     res.status(400).json({ error: "Complete business address is required before submit" });
     return;
   }
-  const accountCountry = normalizeCountry(req.user?.country);
-  if (accountCountry && store.country && accountCountry.toLowerCase() !== String(store.country).toLowerCase()) {
+  const accountCountry = storeCountry(req.user?.country);
+  if (accountCountry && store.country && accountCountry.toLowerCase() !== storeCountry(store.country).toLowerCase()) {
     res.status(403).json({ error: "Auto Parts stores must stay in the authenticated account country" });
     return;
   }
@@ -1749,7 +1754,7 @@ router.get("/autoparts/listings/:id", requireAutopartsAccess, async (req, res): 
       });
       return;
     }
-    if (listing.country && String(listing.country).toLowerCase() !== country.toLowerCase()) {
+    if (listing.country && storeCountry(listing.country).toLowerCase() !== storeCountry(country).toLowerCase()) {
       res.status(404).json({ error: "Listing not found" });
       return;
     }
@@ -2212,7 +2217,8 @@ router.get("/autoparts/part-requests/:id/offers", requireAutopartsAuthAccess, as
 
 /* ─── Admin ──────────────────────────────────────────────────────────────── */
 
-router.get("/autoparts/admin/metrics", requireAdminOrModerator, async (_req, res): Promise<void> => {
+router.get("/autoparts/admin/metrics", requireAdminOrModerator, async (req, res): Promise<void> => {
+  const countries = catalogCountries(req.user!);
   const [storeCounts] = await db
     .select({
       total: sql<number>`count(*)::int`,
@@ -2220,21 +2226,21 @@ router.get("/autoparts/admin/metrics", requireAdminOrModerator, async (_req, res
       submitted: sql<number>`count(*) FILTER (WHERE status IN ('submitted', 'under_review'))::int`,
       suspended: sql<number>`count(*) FILTER (WHERE status = 'suspended')::int`,
     })
-    .from(autopartsStoresTable);
+    .from(autopartsStoresTable).where(catalogFilter("autoparts_stores", countries));
 
   const [listingCounts] = await db
     .select({
       total: sql<number>`count(*)::int`,
       published: sql<number>`count(*) FILTER (WHERE status = 'published')::int`,
     })
-    .from(autopartsListingsTable);
+    .from(autopartsListingsTable).where(catalogFilter("autoparts_listings", countries));
 
   const [catalogCounts] = await db
     .select({
       total: sql<number>`count(*)::int`,
       unverified: sql<number>`count(*) FILTER (WHERE verification_status = 'unverified')::int`,
     })
-    .from(autopartsCatalogProductsTable);
+    .from(autopartsCatalogProductsTable).where(autoCatalogFilter(countries));
 
   res.json({
     stores: storeCounts,
@@ -2255,7 +2261,7 @@ router.get("/autoparts/admin/stores", requireAdminOrModerator, async (req, res):
   const rows = await db
     .select()
     .from(autopartsStoresTable)
-    .where(conds.length ? and(...conds) : sql`true`)
+    .where(and(catalogFilter("autoparts_stores", catalogCountries(req.user!)), ...conds))
     .orderBy(desc(autopartsStoresTable.updatedAt))
     .limit(200);
 
@@ -2476,7 +2482,7 @@ router.get("/autoparts/admin/catalog", requireAdminOrModerator, async (req, res)
   const rows = await db
     .select()
     .from(autopartsCatalogProductsTable)
-    .where(conds.length ? and(...conds) : sql`true`)
+    .where(and(autoCatalogFilter(catalogCountries(req.user!)), ...conds))
     .orderBy(desc(autopartsCatalogProductsTable.updatedAt))
     .limit(200);
   res.json({ products: rows });
@@ -2624,8 +2630,8 @@ router.post(
       return;
     }
 
-    const buyerCountry = normalizeCountry(req.user?.country ?? null);
-    const listingCountry = normalizeCountry(listing.country || store.country);
+    const buyerCountry = storeCountry(req.user?.country ?? null);
+    const listingCountry = storeCountry(listing.country || store.country);
     if (
       !isStaff &&
       buyerCountry &&

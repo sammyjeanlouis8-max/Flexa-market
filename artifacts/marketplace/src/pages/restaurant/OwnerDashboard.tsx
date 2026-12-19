@@ -86,7 +86,8 @@ export default function OwnerDashboard() {
   async function publish() {
     if (!active) return;
     setMsg(null);
-    const identityOk = String(active.identityStatus || "").toLowerCase() === "verified";
+    const identity = String(active.identityStatus || "").toLowerCase();
+    const identityOk = identity === "verified" || identity === "pending_review";
     const safetyOk = !!active.foodSafetyCompleted;
     if (!identityOk || !safetyOk) {
       setMsg(
@@ -129,7 +130,7 @@ export default function OwnerDashboard() {
 
   function isIncoming(status: string) {
     const s = String(status || "").toLowerCase();
-    return ["order_placed", "pending", "placed", "pending_payment"].includes(s);
+    return ["order_placed", "pending", "placed"].includes(s);
   }
 
   async function publishTruckLocation(opts?: { withGps?: boolean }) {

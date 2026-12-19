@@ -24,6 +24,8 @@ import {
   type ModulePublicationKey,
 } from "./modulePublicationReview";
 import { notifyRestaurantReview } from "./restaurantReviewNotify";
+import { assertCountryAllowsPublicOps } from "./restaurantCountryPolicy";
+import { getRestaurantCountry } from "./restaurantCountryStore";
 
 export type ModuleReviewQueueItem = {
   module: ModulePublicationKey;
@@ -135,30 +137,49 @@ async function autoApproveServicesOfferings(now: Date): Promise<number> {
 
 async function autoApproveRestaurants(now: Date): Promise<number> {
   const approved = approveModuleReviewFields({ approvedAt: now, bySystem: true });
-  // Match admin approve hard gates: never auto-publish without IDV + food safety.
-  const rows = await db
-    .update(restaurantsTable)
-    .set({
-      status: "published",
-      publishedAt: approved.publishedAt,
-      rejectionReason: null,
-      rejectedAt: null,
-      rejectedBy: null,
-      autoApproveAt: null,
-      updatedAt: now,
-    } as any)
+  // Match admin approve hard gates: never auto-publish without IDV + food safety + open country.
+  const due = await db
+    .select({
+      id: restaurantsTable.id,
+      name: restaurantsTable.name,
+      ownerId: restaurantsTable.ownerId,
+      country: restaurantsTable.country,
+    })
+    .from(restaurantsTable)
     .where(and(
       inArray(restaurantsTable.status, ["under_review", "submitted"]),
       isNotNull(restaurantsTable.autoApproveAt),
       lte(restaurantsTable.autoApproveAt, now),
       eq(restaurantsTable.identityStatus, "verified"),
       eq(restaurantsTable.foodSafetyCompleted, true),
-    ))
-    .returning({
-      id: restaurantsTable.id,
-      name: restaurantsTable.name,
-      ownerId: restaurantsTable.ownerId,
-    });
+    ));
+
+  const rows: Array<{ id: number; name: string; ownerId: number }> = [];
+  for (const candidate of due) {
+    const countryRow = await getRestaurantCountry(candidate.country);
+    if (!assertCountryAllowsPublicOps(countryRow).ok) continue;
+    const [updated] = await db
+      .update(restaurantsTable)
+      .set({
+        status: "published",
+        publishedAt: approved.publishedAt,
+        rejectionReason: null,
+        rejectedAt: null,
+        rejectedBy: null,
+        autoApproveAt: null,
+        updatedAt: now,
+      } as any)
+      .where(and(
+        eq(restaurantsTable.id, candidate.id),
+        inArray(restaurantsTable.status, ["under_review", "submitted"]),
+      ))
+      .returning({
+        id: restaurantsTable.id,
+        name: restaurantsTable.name,
+        ownerId: restaurantsTable.ownerId,
+      });
+    if (updated) rows.push(updated);
+  }
 
   for (const row of rows) {
     void notifyRestaurantReview({

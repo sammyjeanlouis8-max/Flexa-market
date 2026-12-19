@@ -63,7 +63,11 @@ export default function DailyMenu() {
   }
 
   useEffect(() => {
-    if (!restaurantId) return;
+    if (!restaurantId) {
+      setLoading(false);
+      setError("Missing restaurant id");
+      return;
+    }
     setLoading(true);
     void reload()
       .catch((e) => setError(e instanceof Error ? e.message : "Could not load menu"))

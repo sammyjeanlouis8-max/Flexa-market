@@ -36,8 +36,12 @@ function PayForm({
       return;
     }
     const status = paymentIntent?.status;
-    if (status === "succeeded" || status === "processing") {
+    if (status === "succeeded") {
       onPaid();
+      return;
+    }
+    if (status === "processing") {
+      setError(t("restaurant.paymentProcessing", { defaultValue: "Payment is processing. Your cart is kept until it is confirmed." }));
       return;
     }
     const message = t("restaurant.paymentIncomplete", {

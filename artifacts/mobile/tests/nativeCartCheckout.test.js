@@ -73,3 +73,24 @@ test("cart screen is no longer a placeholder", () => {
   assert.match(cart, /Checkout/);
   assert.match(cart, /updateQuantity|Qty/);
 });
+
+test("recovery consumes only the verified buyer's paid quantity once", async () => {
+  const { restorePending, finishCartOrder } = await import("../lib/cartSettlement.ts");
+  const order = { buyerId: 7, orderId: 41, quantity: 1 };
+  const raw = JSON.parse(JSON.stringify([{ listingId: 1, quantity: 3, pending: [order] }]));
+  const restored = raw.map(item => ({ ...item, pending: restorePending(item.pending) }));
+  assert.equal(finishCartOrder(restored, 8, 41, 1, true), restored);
+  assert.equal(finishCartOrder(restored, 7, 41, 2, true), restored);
+  const paid = finishCartOrder(restored, 7, 41, 1, true);
+  assert.equal(paid[0].quantity, 2);
+  assert.equal(finishCartOrder(paid, 7, 41, 1, true), paid);
+  const canceled = finishCartOrder(restored, 7, 41, 1, false);
+  assert.equal(canceled[0].quantity, 3);
+  assert.deepEqual(canceled[0].pending, []);
+});
+
+test("an old receipt cannot change the same product added again", async () => {
+  const { finishCartOrder, restorePending } = await import("../lib/cartSettlement.ts");
+  const replacement = [{ listingId: 1, quantity: 1, pending: restorePending(undefined) }];
+  assert.equal(finishCartOrder(replacement, 7, 41, 1, true), replacement);
+});

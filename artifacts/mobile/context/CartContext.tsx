@@ -1,7 +1,11 @@
 /**
  * Native shopping cart — mirrors marketplace local cart persistence.
- * Synced to AsyncStorage; checkout settles via POST /api/cart/checkout.
+ * Persist each pending Stripe order together with its original cart line.
  */
+import { finishCartOrder, restorePending, type PendingOrder } from "@/lib/cartSettlement";
+import { AppState } from "react-native";
+import { useAuth } from "@/context/AuthContext";
+import { fetchListingPaymentStatus } from "@/lib/stripeCheckoutApi";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, {
   createContext,
@@ -29,11 +33,17 @@ export type CartItem = {
   quantity: number;
 };
 
+// A new in-memory identity on every add protects against a delayed checkout
+// response arriving after removal and re-addition. Symbols are not serialized.
+const identity = Symbol("cartLine");
+type StoredLine = CartItem & { [identity]: symbol; pending?: PendingOrder[] };
+
 type CartContextType = {
   items: CartItem[];
   ready: boolean;
   addItem: (item: Omit<CartItem, "quantity"> & { quantity?: number }) => void;
-  trackCheckout: (orderId: number, listingId: number, quantity: number) => void;
+  trackCheckout: (orderId: number, listingId: number, quantity: number) => Promise<void>;
+  forgetCheckout: (orderId: number, listingId: number) => void;
   settleCheckout: (orderId: number, listingId: number) => void;
   removeItem: (listingId: number) => void;
   clearCart: () => void;
@@ -61,7 +71,8 @@ const CartContext = createContext<CartContextType>({
   items: [],
   ready: false,
   addItem: () => {},
-  trackCheckout: () => {},
+  trackCheckout: async () => {},
+  forgetCheckout: () => {},
   settleCheckout: () => {},
   removeItem: () => {},
   clearCart: () => {},
@@ -79,7 +90,7 @@ export function isValidCartQuantity(quantity: number): boolean {
   return Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= 30;
 }
 
-function normalize(raw: unknown): CartItem[] {
+function normalize(raw: unknown): StoredLine[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .map((row: any) => {
@@ -90,6 +101,8 @@ function normalize(raw: unknown): CartItem[] {
       const qtyRaw = Number(row?.quantity);
       const quantity = isValidCartQuantity(qtyRaw) ? qtyRaw : 1;
       return {
+        [identity]: Symbol(),
+        pending: restorePending(row.pending),
         listingId,
         title: String(row?.title ?? "Listing"),
         price,
@@ -99,13 +112,27 @@ function normalize(raw: unknown): CartItem[] {
         city: row?.city ?? null,
         sellerId,
         quantity,
-      } as CartItem;
+      } as StoredLine;
     })
-    .filter(Boolean) as CartItem[];
+    .filter(Boolean) as StoredLine[];
 }
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>([]);
+  const { token, user } = useAuth();
+  const buyerId = user?.id;
+  const [items, renderItems] = useState<StoredLine[]>([]);
+  const current = useRef<StoredLine[]>([]);
+  const writes = useRef(Promise.resolve());
+  // Serialize snapshots so a delayed save cannot resurrect a cleared line.
+  const setItems = useCallback((change: (prev: StoredLine[]) => StoredLine[]) => {
+    const next = change(current.current);
+    if (next === current.current) return writes.current;
+    current.current = next;
+    renderItems(next);
+    const write = writes.current.then(() => AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)));
+    writes.current = write.catch(() => {});
+    return write;
+  }, []);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -113,7 +140,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       try {
         const raw = await AsyncStorage.getItem(STORAGE_KEY);
-        if (!cancelled && raw) setItems(normalize(JSON.parse(raw)));
+        if (!cancelled && raw) {
+          current.current = normalize(JSON.parse(raw));
+          renderItems(current.current);
+        }
       } catch {
         /* empty cart */
       } finally {
@@ -125,11 +155,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  useEffect(() => {
-    if (!ready) return;
-    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(items)).catch(() => {});
-  }, [items, ready]);
-
   const addItem = useCallback(
     (item: Omit<CartItem, "quantity"> & { quantity?: number }) => {
       // Match website cart: adding an existing listing is a no-op (qty via updateQuantity).
@@ -138,6 +163,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         return [
           ...prev,
           {
+            [identity]: Symbol(),
             listingId: item.listingId,
             title: item.title,
             price: item.price,
@@ -153,30 +179,72 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         ];
       });
     },
-    [],
+    [setItems],
   );
 
-  const pending = useRef(new Map<number, { listingId: number; quantity: number }>());
-  const trackCheckout = useCallback((orderId: number, listingId: number, quantity: number) => {
-    if (isValidCartQuantity(quantity)) pending.current.set(orderId, { listingId, quantity });
-  }, []);
-
-  const settleCheckout = useCallback((orderId: number, listingId: number) => {
-    const line = pending.current.get(orderId);
-    if (!line || line.listingId !== listingId) return;
-    pending.current.delete(orderId);
-    setItems(prev => prev.flatMap(item => {
-      if (item.listingId !== listingId) return [item];
-      const left = item.quantity - line.quantity;
-      return left > 0 ? [{ ...item, quantity: left }] : [];
+  const trackCheckout = useCallback(async (orderId: number, listingId: number, quantity: number) => {
+    const original = items.find(item => item.listingId === listingId);
+    if (!original) return; // Direct purchase outside the cart.
+    if (!buyerId || !Number.isSafeInteger(orderId) || orderId <= 0 || !isValidCartQuantity(quantity)) {
+      throw new Error("Invalid checkout");
+    }
+    await setItems(prev => prev.map(item => {
+      if (item[identity] !== original[identity]) return item;
+      const pending = (item.pending ?? []).filter(o => o.orderId !== orderId);
+      return { ...item, pending: [...pending, { orderId, buyerId, quantity }] };
     }));
-  }, []);
+  }, [buyerId, items, setItems]);
+
+  const finishCheckout = useCallback((orderId: number, listingId: number, paid: boolean) => {
+    void setItems(prev => finishCartOrder(prev, buyerId, orderId, listingId, paid));
+  }, [buyerId, setItems]);
+  const settleCheckout = useCallback((id: number, listingId: number) =>
+    finishCheckout(id, listingId, true), [finishCheckout]);
+  const forgetCheckout = useCallback((id: number, listingId: number) =>
+    finishCheckout(id, listingId, false), [finishCheckout]);
+
+  // The confirmation screen may never remount after Android kills the app.
+  useEffect(() => {
+    if (!ready || !token || !buyerId) return;
+    let controller: AbortController | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stop = () => { controller?.abort(); clearTimeout(timer); };
+    const resume = () => {
+      stop();
+      controller = new AbortController();
+      const { signal } = controller;
+      const check = async (remaining: number) => {
+        let retry = false;
+        for (const item of current.current) {
+          for (const order of item.pending ?? []) {
+            if (signal.aborted) return;
+            if (order.buyerId !== buyerId) continue;
+            try {
+              const status = await fetchListingPaymentStatus(order.orderId, { token, signal });
+              if (signal.aborted) return;
+              if (status.listingId !== item.listingId) continue;
+              if (["completed", "paid", "succeeded"].includes(status.paymentStatus)) {
+                settleCheckout(order.orderId, item.listingId);
+              } else if (["failed", "canceled", "cancelled", "expired", "refunded", "amount_mismatch"].includes(status.paymentStatus)) {
+                forgetCheckout(order.orderId, item.listingId);
+              } else retry = true;
+            } catch { retry = true; }
+          }
+        }
+        if (!signal.aborted && retry && remaining > 0) timer = setTimeout(() => void check(remaining - 1), 5000);
+      };
+      void check(12);
+    };
+    resume();
+    const subscription = AppState.addEventListener("change", state => state === "active" ? resume() : stop());
+    return () => { stop(); subscription.remove(); };
+  }, [ready, token, buyerId, settleCheckout, forgetCheckout]);
 
   const removeItem = useCallback((listingId: number) => {
     setItems((prev) => prev.filter((i) => i.listingId !== listingId));
-  }, []);
+  }, [setItems]);
 
-  const clearCart = useCallback(() => setItems([]), []);
+  const clearCart = useCallback(() => { void setItems(() => []); }, [setItems]);
 
   const isInCart = useCallback(
     (listingId: number) => items.some((i) => i.listingId === listingId),
@@ -194,14 +262,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         i.listingId === listingId ? { ...i, quantity: qty } : i,
       ),
     );
-  }, []);
+  }, [setItems]);
 
+  // Expose products only, never other accounts' pending order IDs.
+  const products = useMemo<CartItem[]>(() => items.map(({ pending: _pending, [identity]: _key, ...item }) => item), [items]);
   const itemsForCountry = useCallback(
     (country: string) =>
-      items.filter(
+      products.filter(
         (i) => !i.country || i.country.toLowerCase() === country.toLowerCase(),
       ),
-    [items],
+    [products],
   );
 
   const value = useMemo<CartContextType>(() => {
@@ -209,10 +279,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     const subtotal = items.reduce((s, i) => s + i.price * i.quantity, 0);
     const totalUnits = items.reduce((s, i) => s + i.quantity, 0);
     return {
-      items,
+      items: products,
       ready,
       addItem,
       trackCheckout,
+      forgetCheckout,
       settleCheckout,
       removeItem,
       clearCart,
@@ -226,10 +297,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       itemsForCountry,
     };
   }, [
+    products,
     items,
     ready,
     addItem,
     trackCheckout,
+    forgetCheckout,
     settleCheckout,
     removeItem,
     clearCart,

@@ -59,7 +59,7 @@ export default function StripeCheckoutScreen() {
 
   const { token, user, isLoading: authLoading } = useAuth();
   const { country: marketplaceCountry } = useMarketplace();
-  const { trackCheckout } = useCart();
+  const { trackCheckout, forgetCheckout, ready: cartReady } = useCart();
   const { t } = useLanguage();
 
   const [listing, setListing] = useState<Listing | null>(null);
@@ -255,7 +255,7 @@ export default function StripeCheckoutScreen() {
   );
 
   const canPay = Boolean(
-    token
+    cartReady && token
     && listing
     && validQuantity
     && !submitting
@@ -337,7 +337,6 @@ export default function StripeCheckoutScreen() {
           ]);
           return;
         }
-        trackCheckout(id, listing.id, quantity);
         router.replace({
           pathname: "/checkout-success",
           params: { orderId: String(id), listingId: String(listing.id), quantity: String(quantity), stripe: "1" },
@@ -355,6 +354,7 @@ export default function StripeCheckoutScreen() {
       }
 
       if (clientSecret) {
+        if (orderId) await trackCheckout(orderId, listing.id, quantity);
         const result = await presentMarketPayment({
           clientSecret,
           token,
@@ -366,6 +366,7 @@ export default function StripeCheckoutScreen() {
           verifyOrder(orderId);
           return;
         }
+        if (orderId) forgetCheckout(orderId, listing.id);
         if (result.status === "canceled") {
           Alert.alert(t("market_paymentCanceled"), t("market_paymentCanceledBody"));
           return;
@@ -379,6 +380,7 @@ export default function StripeCheckoutScreen() {
       const session = await createStripeCheckoutSession(body, { token });
       if (!session.url) throw new Error(t("market_checkoutNoUrl"));
       const { default: WebBrowser } = await import("expo-web-browser");
+      if (session.orderId) await trackCheckout(session.orderId, listing.id, quantity);
       await WebBrowser.openBrowserAsync(session.url, {
         enableBarCollapsing: true,
         showInRecents: true,

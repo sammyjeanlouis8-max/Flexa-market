@@ -308,16 +308,11 @@ export default function RestaurantOwnerScreen() {
   const isSuperAdmin = getCanonicalRole(user as any) === "superadmin";
   const openNow = !!(active && !active.temporarilyClosed);
 
-  const orderCount =
-    Number((stats as any)?.orders?.new || 0) +
-    Number((stats as any)?.orders?.preparing || 0) +
-    Number((stats as any)?.orders?.ready || 0) +
-    Number((stats as any)?.openOrders || 0) +
-    Number((stats as any)?.ordersToday || 0);
-  const revenue =
-    Number((stats as any)?.revenueToday || 0) ||
-    Number((stats as any)?.revenue || 0) ||
-    0;
+  const currentStats = stats?.restaurantId === active?.id ? stats : null;
+  const counts = currentStats?.orders;
+  const orderCount = counts
+    ? counts.new + counts.preparing + counts.ready + counts.outForDelivery
+    : null;
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
@@ -574,21 +569,19 @@ export default function RestaurantOwnerScreen() {
             <View style={styles.statsRow}>
               <View style={styles.stat}>
                 <Ionicons name="bag-handle-outline" size={18} color={C.gold} />
-                <Text style={styles.statVal}>{String(orderCount || 0)}</Text>
+                <Text style={styles.statVal}>{orderCount ?? "—"}</Text>
                 <Text style={styles.statLabel}>{t("restaurant_orders") || "Orders"}</Text>
               </View>
               <View style={styles.stat}>
-                <Ionicons name="cash-outline" size={18} color={C.primary} />
-                <Text style={styles.statVal}>
-                  {formatMoney(revenue, dishes[0]?.currency || "USD")}
-                </Text>
-                <Text style={styles.statLabel}>{t("restaurant_revenue") || "Revenue"}</Text>
+                <Ionicons name="calendar-outline" size={18} color={C.primary} />
+                <Text style={styles.statVal}>{currentStats?.reservations?.pending ?? "—"}</Text>
+                <Text style={styles.statLabel}>{t("restaurant_pendingBookings")}</Text>
               </View>
               <View style={styles.stat}>
                 <Ionicons name="star-outline" size={18} color={C.gold} />
                 <Text style={styles.statVal}>
-                  {(stats as any)?.avgRating
-                    ? Number((stats as any).avgRating).toFixed(1)
+                  {currentStats?.avgRating
+                    ? Number(currentStats?.avgRating).toFixed(1)
                     : (active.avgRating ? Number(active.avgRating).toFixed(1) : "—")}
                 </Text>
                 <Text style={styles.statLabel}>{t("restaurant_rating") || "Rating"}</Text>
@@ -639,16 +632,21 @@ export default function RestaurantOwnerScreen() {
                       }
                     />
                   </View>
+                  <View style={{ flexDirection: "row", justifyContent: "flex-end", width: "100%" }}>
                   <Pressable
+                    accessibilityRole="button"
                     style={styles.iconBtn}
                     disabled={busyDishId === dish.id}
-                    onPress={() => router.push(`/restaurant/owner/dishes?rid=${active.id}` as any)}
+                    accessibilityLabel={t("restaurant_editTemplate")}
+                    onPress={() => router.push(`/restaurant/owner/dishes?rid=${active.id}&edit=${dish.id}` as any)}
                   >
                     <Ionicons name="create-outline" size={18} color={C.primary} />
                   </Pressable>
                   <Pressable
+                    accessibilityRole="button"
                     style={styles.iconBtn}
                     disabled={busyDishId === dish.id}
+                    accessibilityLabel={t(dish.defaultAvailable ? "restaurant_archiveDish" : "restaurant_restoreDish")}
                     onPress={() => void toggleDishAvailable(dish)}
                   >
                     <Ionicons
@@ -658,8 +656,10 @@ export default function RestaurantOwnerScreen() {
                     />
                   </Pressable>
                   <Pressable
+                    accessibilityRole="button"
                     style={styles.iconBtn}
                     disabled={busyDishId === dish.id}
+                    accessibilityLabel={t("restaurant_deleteTemplate")}
                     onPress={() => confirmDeleteDish(dish)}
                   >
                     {busyDishId === dish.id ? (
@@ -668,6 +668,7 @@ export default function RestaurantOwnerScreen() {
                       <Ionicons name="trash-outline" size={18} color={C.danger} />
                     )}
                   </Pressable>
+                  </View>
                 </View>
               ))
             )}
@@ -1019,7 +1020,7 @@ const styles = StyleSheet.create({
     borderColor: C.border,
   },
   statVal: { fontWeight: "900", color: C.primary, fontSize: 16 },
-  statLabel: { fontSize: 10, color: C.muted, marginTop: 2, fontWeight: "700" },
+  statLabel: { fontSize: 12, color: C.muted, marginTop: 2, fontWeight: "700" },
   checkRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 },
   checkText: { flex: 1, fontSize: 13, fontWeight: "600", color: C.text },
   linkText: { color: C.primary, fontWeight: "800", fontSize: 13 },
@@ -1158,6 +1159,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   dishCard: {
+    flexWrap: "wrap",
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
@@ -1171,8 +1173,8 @@ const styles = StyleSheet.create({
   dishImg: { width: 72, height: 72, borderRadius: 10 },
   dishPrice: { fontSize: 14, fontWeight: "800", color: C.primary },
   iconBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
   },

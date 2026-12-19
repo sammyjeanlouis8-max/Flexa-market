@@ -11,8 +11,10 @@ import {
   getAllowedMethods, validateAudience, validateBudget, countEligibleAudienceUsers,
   dailyBudgetFromTotal, LARGE_BOOST_BUDGET_USD,
   NATIVE_VIDEO_BOOST_PLANS, validateNativeVideoBoostPricing,
+  nativeVideoBoostPlanIdForProduct,
   type Plan, type PayMethod,
 } from "../lib/boostTargeting";
+import { verifyNativeVideoBoostPurchase } from "../lib/nativeVideoBoostPurchase";
 import { getStripeClient } from "../lib/stripeClient";
 import { handleCheckoutCompleted } from "./stripeCheckout";
 import { logger } from "../lib/logger";
@@ -112,6 +114,100 @@ router.post("/boost/native-video/quote", requireAuth, async (req, res): Promise<
     paymentRequirement: "apple_or_google_iap",
     note: "Native video boosts must use App Store / Google Play in-app purchase for the matched SKU. Wallet checkout is not permitted on store builds.",
   });
+});
+
+/** Activate a draft Video Boost after a verified StoreKit / Play purchase. */
+router.post("/boost/native-video/activate", requireAuth, requireNotRestricted, async (req, res): Promise<void> => {
+  const userId = req.user!.id;
+  const boostId = Number(req.body?.boostId);
+  const productId = typeof req.body?.productId === "string" ? req.body.productId.trim() : "";
+  const planId = nativeVideoBoostPlanIdForProduct(productId);
+  if (!Number.isSafeInteger(boostId) || boostId <= 0 || !planId) {
+    res.status(400).json({ error: "A draft campaign and Video Boost product are required." });
+    return;
+  }
+
+  const [boost] = await db.select().from(boostsTable).where(eq(boostsTable.id, boostId));
+  if (!boost || boost.userId !== userId) {
+    res.status(404).json({ error: "Campaign not found" });
+    return;
+  }
+  if (boost.paymentStatus === "paid" && boost.campaignStatus === "active") {
+    res.json({ boostId: boost.id, listingId: boost.listingId, status: "active" });
+    return;
+  }
+  if (boost.paymentStatus !== "draft" && boost.campaignStatus !== "draft") {
+    res.status(409).json({ error: "Only a draft Video Boost can be activated." });
+    return;
+  }
+  const verified = await verifyNativeVideoBoostPurchase({ userId, productId });
+  if (!verified.ok) {
+    const status = verified.reason === "unconfigured" ? 503 : verified.reason === "upstream" ? 502 : 402;
+    res.status(status).json({ error: verified.error, code: verified.reason });
+    return;
+  }
+
+  if (verified.transactionId) {
+    const [used] = await db
+      .select({ id: boostsTable.id })
+      .from(boostsTable)
+      .where(eq(boostsTable.paymentRef, verified.transactionId));
+    if (used && used.id !== boost.id) {
+      res.status(409).json({ error: "This store purchase was already used for another campaign." });
+      return;
+    }
+  }
+
+  if (boost.videoUrl && boost.listingId) {
+    const review = await enqueueMediaReview({
+      ownerId: userId,
+      entityId: boost.listingId,
+      scope: "boost_video",
+      assetUrl: boost.videoUrl,
+      mediaType: "video",
+    });
+    if (review.status === "rejected") {
+      res.status(409).json({ error: "Video rejected" });
+      return;
+    }
+  }
+
+  const startsAt = new Date();
+  const expiresAt = new Date(startsAt.getTime() + NATIVE_VIDEO_BOOST_PLANS[planId].days * 86_400_000);
+  const audienceFields = listingAudienceFieldsForActivation(boost);
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(boostsTable)
+      .set({
+        plan: planId,
+        price: NATIVE_VIDEO_BOOST_PLANS[planId].amountUsd,
+        budget: NATIVE_VIDEO_BOOST_PLANS[planId].amountUsd,
+        durationDays: NATIVE_VIDEO_BOOST_PLANS[planId].days,
+        paymentMethod: "apple_or_google_iap",
+        paymentStatus: "paid",
+        paymentRef: verified.transactionId,
+        campaignStatus: "active",
+        startsAt,
+        expiresAt,
+      })
+      .where(eq(boostsTable.id, boost.id));
+    if (boost.listingId) {
+      await tx
+        .update(listingsTable)
+        .set({
+          isBoosted: true,
+          boostStartAt: startsAt,
+          boostExpiresAt: expiresAt,
+          boostVideoUrl: boost.videoUrl,
+          ...audienceFields,
+          boostDurationDays: NATIVE_VIDEO_BOOST_PLANS[planId].days,
+        })
+        .where(eq(listingsTable.id, boost.listingId));
+    }
+  });
+
+  res.json({ boostId: boost.id, listingId: boost.listingId, status: "active" });
 });
 
 router.post("/boost/estimate", requireAuth, async (req, res): Promise<void> => {

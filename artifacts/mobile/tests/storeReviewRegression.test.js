@@ -34,6 +34,7 @@ test("store products accept only known plan IDs and nonempty localized prices", 
   };
   const rc = adapter("lib/revenueCat.ts", {
     "./sellerPlanIds": plans,
+    "./videoBoostStoreProducts": adapter("lib/videoBoostStoreProducts.ts"),
     "react-native": { Platform: { OS: "android" } },
     "react-native-purchases": sdk,
   });

@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
 import { RestaurantPageGate } from "@/components/restaurant/RestaurantPageGate";
 import { RestaurantEmpty, RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import {
   createDishModel,
+  updateDishModel,
   createDishOption,
+  setDishOptionSoldOut,
   createDishOptionGroup,
   fetchDishModels,
   fetchDishOptions,
@@ -50,25 +52,71 @@ export default function DishModels() {
   const [optionDelta, setOptionDelta] = useState("0");
   const [activeGroupId, setActiveGroupId] = useState<number | null>(null);
 
+  const [target, setTarget] = useState<DishModel | null>(null);
+  const [archived, setArchived] = useState(false);
+  const optionRequest = useRef(0);
+  const [changing, setChanging] = useState(false);
+  const requested = Number(new URLSearchParams(search).get("edit"));
+
+  function startEdit(d: DishModel | null) {
+    setTarget(d);
+    setName(d?.name ?? "");
+    setDescription(d?.description ?? "");
+    setPrice(d ? String(d.price) : "");
+    setAllergens(d?.allergens ?? "");
+    setCurrency(d?.currency ?? defaultCurrencyForCountry(publicationCountry));
+    setPhotoUrl(d?.photos?.[0] ?? null);
+    setMenuCategorySlug(d?.category ?? "");
+    setCategoryAttributes(d?.categoryAttributes ?? {});
+    setError(null);
+    setAiNotes([]);
+    document.getElementById("dish-editor")?.scrollIntoView({block:"start"});
+  }
+
+  async function changeDish(d: DishModel, copy = false) {
+    if (changing) return;
+    setChanging(true);
+    setError(null);
+    try {
+      const result = await updateDishModel(restaurantId, d.id, copy ? {duplicate:true} : {defaultAvailable: !d.defaultAvailable});
+      setDishes(prev => copy ? [result, ...prev] : prev.map(row => row.id === result.id ? result : row));
+    } catch (e) { setError(e instanceof Error ? e.message : "Update failed"); }
+    finally { setChanging(false); }
+  }
+
   useEffect(() => {
     if (!restaurantId) return;
+    let live = true;
+    setLoading(true);
     Promise.all([
       fetchDishModels(restaurantId),
       fetchRestaurant(restaurantId).catch(() => null),
     ])
       .then(([dishRows, restaurant]) => {
+        if (!live) return;
         setDishes(dishRows);
         if (restaurant?.country) {
           setPublicationCountry(restaurant.country);
           setCurrency(defaultCurrencyForCountry(restaurant.country));
         }
+        if (requested) {
+          const dish = dishRows.find(row => row.id === requested);
+          if (dish) startEdit(dish);
+          else setError(t("restaurant.dishMissing"));
+        }
       })
-      .finally(() => setLoading(false));
-  }, [restaurantId]);
+      .catch(e => { if (live) setError(e.message); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [restaurantId, requested]);
 
   async function loadOptions(dishId: number) {
     setEditingDishId(dishId);
+    const request = ++optionRequest.current;
+    setGroups([]); setActiveGroupId(null);
+    setOptionName(""); setOptionDelta("0");
     const g = await fetchDishOptions(restaurantId, dishId);
+    if (request !== optionRequest.current) return;
     setGroups(g);
     setActiveGroupId(g[0]?.id ?? null);
   }
@@ -139,19 +187,24 @@ export default function DishModels() {
     setSaving(true);
     setError(null);
     try {
-      const dish = await createDishModel(restaurantId, {
+      const payload = {
         name: name.trim(),
         price: parsedPrice,
         currency,
         description: description.trim(),
-        photos: [photoUrl],
+        photos: [photoUrl, ...(target?.photos?.slice(1) ?? [])],
         allergens: allergens.trim(),
-        defaultAvailable: true,
+        ...(target ? {} : { defaultAvailable: true }),
+        category: menuCategorySlug,
         categorySlug: menuCategorySlug,
         categoryAttributes,
         requireCategoryForm: true,
-      } as any);
-      setDishes((d) => [dish, ...d]);
+      };
+      const dish = target
+        ? await updateDishModel(restaurantId, target.id, payload)
+        : await createDishModel(restaurantId, payload);
+      setDishes(prev => target ? prev.map(d => d.id === dish.id ? dish : d) : [dish, ...prev]);
+      setTarget(null);
       setName("");
       setPrice("");
       setDescription("");
@@ -165,6 +218,15 @@ export default function DishModels() {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function runOption(action: () => Promise<void>) {
+    if (changing) return;
+    setChanging(true);
+    setError(null);
+    try { await action(); }
+    catch (e) { setError(e instanceof Error ? e.message : "Update failed"); }
+    finally { setChanging(false); }
   }
 
   async function onAddGroup() {
@@ -183,14 +245,18 @@ export default function DishModels() {
 
   async function onAddOption() {
     if (!activeGroupId || !optionName.trim() || !editingDishId) return;
+    const delta = Number(optionDelta.trim().replace(",", "."));
+    if (!Number.isFinite(delta) || delta < 0) { setError(t("restaurant.priceError")); return; }
     await createDishOption(restaurantId, activeGroupId, {
       name: optionName.trim(),
-      priceDelta: Number(optionDelta) || 0,
+      priceDelta: delta,
       allergens: "",
     });
     setOptionName("");
     setOptionDelta("0");
+    const currentGroup = activeGroupId;
     await loadOptions(editingDishId);
+    setActiveGroupId(currentGroup);
   }
 
   return (
@@ -200,9 +266,9 @@ export default function DishModels() {
           <p className="text-sm text-destructive">Missing restaurant</p>
         ) : (
           <>
-            <div className="mb-4 space-y-2 rounded-2xl border bg-white p-3 dark:bg-[hsl(152,16%,12%)]">
+            <div id="dish-editor" className="mb-4 scroll-mt-24 space-y-3 rounded-2xl border bg-white p-3 dark:bg-[hsl(152,16%,12%)]">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("restaurant.createDish")} className="flex-1 rounded-xl border px-3 py-2 text-sm" />
+                <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("restaurant.createDish")} className="min-w-0 min-h-11 flex-1 rounded-xl border px-3 py-2 text-sm" />
                 <CurrencyPriceField
                   country={publicationCountry}
                   currency={currency}
@@ -324,8 +390,9 @@ export default function DishModels() {
                     ? t("common.loading")
                     : t("restaurant.aiSuggest", { defaultValue: "Flexa AI suggest" })}
                 </button>
+                {target && <button type="button" disabled={saving || uploading} onClick={() => startEdit(null)} className="min-h-11 rounded-full border px-4">{t("restaurant.cancelEdit")}</button>}
                 <button type="button" disabled={saving || uploading} onClick={() => void onAdd()} className="rounded-full bg-[hsl(152,55%,28%)] px-4 py-2 text-sm font-bold text-white disabled:opacity-60">
-                  {t("restaurant.createDish")}
+                  {target ? t("restaurant.saveDish") : t("restaurant.createDish")}
                 </button>
               </div>
               {aiNotes.length > 0 && (
@@ -343,7 +410,13 @@ export default function DishModels() {
               <RestaurantEmpty title={t("restaurant.dishModels")} body={t("restaurant.emptyBody")} />
             ) : (
               <ul className="space-y-2">
-                {dishes.map((d) => (
+                <li className="text-sm text-slate-600">{t("restaurant.dailyHint")}</li>
+                <li className="flex flex-wrap gap-2">
+                  {[false,true].map(value => <button type="button" key={String(value)} aria-pressed={archived === value}
+                    className="min-h-11 rounded-full border px-4 aria-pressed:bg-emerald-800 aria-pressed:text-white"
+                    onClick={() => setArchived(value)}>{t(value ? "restaurant.archivesTab" : "restaurant.activeTab")} ({dishes.filter(d => !d.defaultAvailable === value).length})</button>)}
+                </li>
+                {dishes.filter(d => !d.defaultAvailable === archived).map((d) => (
                   <li key={d.id} className="rounded-xl border bg-white p-3 dark:bg-[hsl(152,16%,12%)]">
                     <div className="flex items-center gap-3">
                       <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-[hsl(152,25%,92%)]">
@@ -361,13 +434,12 @@ export default function DishModels() {
                           </p>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void loadOptions(d.id)}
-                        className="rounded-full border px-3 py-1.5 text-xs font-bold"
-                      >
-                        {t("restaurant.customize", { defaultValue: "Sizes & toppings" })}
-                      </button>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2 text-sm font-semibold [&>button]:min-h-11 [&>button]:rounded-xl [&>button]:border [&>button]:px-3">
+                      <button type="button" disabled={saving || uploading} onClick={() => startEdit(d)}>{t("restaurant.editTemplate")}</button>
+                      <button type="button" disabled={changing} onClick={() => void runOption(() => loadOptions(d.id))}>{t("restaurant.customize", {defaultValue:"Sizes & toppings"})}</button>
+                      <button type="button" disabled={changing} onClick={() => void changeDish(d,true)}>{t("restaurant.copyDish")}</button>
+                      <button type="button" disabled={changing} onClick={() => void changeDish(d)}>{t(archived ? "restaurant.restoreDish" : "restaurant.archiveDish")}</button>
                     </div>
                     {editingDishId === d.id && (
                       <div className="mt-3 space-y-3 border-t pt-3">
@@ -376,21 +448,21 @@ export default function DishModels() {
                             value={groupName}
                             onChange={(e) => setGroupName(e.target.value)}
                             placeholder={t("restaurant.optionGroup", { defaultValue: "Group name (e.g. Size)" })}
-                            className="flex-1 rounded-xl border px-3 py-2 text-sm"
+                            className="min-w-0 min-h-11 flex-1 rounded-xl border px-3 py-2 text-sm"
                           />
                           <select value={groupKind} onChange={(e) => setGroupKind(e.target.value)} className="rounded-xl border px-2 py-2 text-sm">
-                            <option value="size">Size</option>
-                            <option value="variant">Variant</option>
-                            <option value="topping">Topping</option>
-                            <option value="extra">Extra</option>
+                            <option value="size">{t("restaurant.kind_size")}</option>
+                            <option value="variant">{t("restaurant.kind_variant")}</option>
+                            <option value="topping">{t("restaurant.kind_topping")}</option>
+                            <option value="extra">{t("restaurant.kind_extra")}</option>
                           </select>
-                          <button type="button" onClick={() => void onAddGroup()} className="rounded-full bg-[hsl(152,55%,28%)] px-3 py-1.5 text-xs font-bold text-white">
+                          <button type="button" disabled={changing} onClick={() => void runOption(onAddGroup)} className="rounded-full bg-[hsl(152,55%,28%)] px-3 py-1.5 text-xs font-bold text-white">
                             {t("restaurant.addGroup", { defaultValue: "Add group" })}
                           </button>
                         </div>
                         {groups.map((g) => (
                           <div key={g.id} className="rounded-lg border p-2">
-                            <button type="button" onClick={() => setActiveGroupId(g.id)} className="text-sm font-bold">
+                            <button type="button" onClick={() => { setOptionName(""); setOptionDelta("0"); setActiveGroupId(g.id); }} className="text-sm font-bold">
                               {g.name} · {g.kind}{g.required ? " *" : ""}
                             </button>
                             <ul className="mt-1 space-y-1 text-xs text-muted-foreground">
@@ -398,15 +470,22 @@ export default function DishModels() {
                                 <li key={o.id}>
                                   {o.name}
                                   {o.priceDelta ? ` (+${formatMoney(o.priceDelta, d.currency)})` : ""}
-                                  {o.soldOut ? " — sold out" : ""}
+                                  <button type="button" disabled={changing} className="ml-2 min-h-11 rounded-xl border px-3 font-semibold"
+                                    onClick={() => void runOption(async () => {
+                                      await setDishOptionSoldOut(restaurantId, g.id, o.id, !o.soldOut);
+                                      setGroups(prev => prev.map(group => group.id !== g.id ? group : {...group,
+                                        options:group.options.map(opt => opt.id === o.id ? {...opt,soldOut:!o.soldOut} : opt)}));
+                                    })}>
+                                    {t(o.soldOut ? "restaurant.restoreAvailability" : "restaurant.markSoldOut")}
+                                  </button>
                                 </li>
                               ))}
                             </ul>
                             {activeGroupId === g.id && (
                               <div className="mt-2 flex flex-wrap gap-2">
-                                <input value={optionName} onChange={(e) => setOptionName(e.target.value)} placeholder="Option" className="flex-1 rounded-xl border px-2 py-1.5 text-sm" />
-                                <input value={optionDelta} onChange={(e) => setOptionDelta(e.target.value)} placeholder="+0.00" className="w-20 rounded-xl border px-2 py-1.5 text-sm" />
-                                <button type="button" onClick={() => void onAddOption()} className="rounded-full border px-3 py-1 text-xs font-bold">
+                                <input value={optionName} onChange={(e) => setOptionName(e.target.value)} placeholder={t("restaurant.optionNameLabel")} className="min-w-0 min-h-11 flex-1 rounded-xl border px-2 py-1.5 text-sm" />
+                                <input value={optionDelta} onChange={(e) => setOptionDelta(e.target.value)} aria-label={t("restaurant.extraCost")} placeholder={d.currency} className="min-h-11 w-24 rounded-xl border px-2 py-1.5 text-sm" />
+                                <button type="button" disabled={changing} onClick={() => void runOption(onAddOption)} className="rounded-full border px-3 py-1 text-xs font-bold">
                                   {t("restaurant.addOption", { defaultValue: "Add option" })}
                                 </button>
                               </div>

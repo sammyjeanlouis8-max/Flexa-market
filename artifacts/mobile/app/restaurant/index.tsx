@@ -244,6 +244,11 @@ export default function RestaurantHubScreen() {
           testID="restaurant-home-search"
         />
       </View>
+      <Pressable testID="restaurant-home-map" accessibilityRole="button"
+        accessibilityLabel={tx("restaurant_viewMap", "Map")} style={styles.filterBtn}
+        onPress={() => router.push("/restaurant/map" as any)}>
+        <Feather name="map" size={18} color={T.forest} />
+      </Pressable>
       <Pressable
         style={[styles.filterBtn, showFilters && styles.filterBtnOn]}
         onPress={() => setShowFilters((v) => !v)}
@@ -586,7 +591,7 @@ const styles = StyleSheet.create({
     backgroundColor: T.white,
   },
   cuisineLabel: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: "700",
     color: T.ink,
     textAlign: "center",

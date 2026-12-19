@@ -34,19 +34,32 @@ export const NATIVE_VIDEO_BOOST_PLANS: Record<
   "1day": {
     days: 1,
     amountUsd: 5.0,
-    iapProductId: "com.flexamarket.boost.video.1day",
+    iapProductId: "com.flexamarket.mobile.boost.video.1day",
     label: "1 day",
   },
   "7day": {
     days: 7,
     amountUsd: 15.0,
-    iapProductId: "com.flexamarket.boost.video.7day",
+    iapProductId: "com.flexamarket.mobile.boost.video.7day",
     label: "7 days",
   },
 };
 
 export function isNativeVideoBoostPlanId(raw: unknown): raw is NativeVideoBoostPlanId {
   return raw === "1day" || raw === "7day";
+}
+
+const LEGACY_NATIVE_VIDEO_BOOST_PRODUCTS: Record<string, NativeVideoBoostPlanId> = {
+  "com.flexamarket.boost.video.1day": "1day",
+  "com.flexamarket.boost.video.7day": "7day",
+};
+
+export function nativeVideoBoostPlanIdForProduct(productId: unknown): NativeVideoBoostPlanId | null {
+  if (typeof productId !== "string") return null;
+  const id = productId.trim();
+  if (id === NATIVE_VIDEO_BOOST_PLANS["1day"].iapProductId) return "1day";
+  if (id === NATIVE_VIDEO_BOOST_PLANS["7day"].iapProductId) return "7day";
+  return LEGACY_NATIVE_VIDEO_BOOST_PRODUCTS[id] ?? null;
 }
 
 /** Strict fixed-price validation for native video boosts (no custom budget). */

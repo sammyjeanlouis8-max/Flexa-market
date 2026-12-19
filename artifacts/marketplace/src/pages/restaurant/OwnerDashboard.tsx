@@ -346,13 +346,15 @@ export default function OwnerDashboard() {
                   </div>
                 )}
 
+                {stats && <a className="flex min-h-11 items-center justify-between rounded-xl border p-3 text-sm font-semibold"
+                  href={`/restaurant/owner/reservations${ridQ}`}>
+                  {t("restaurant.pendingBookings")}
+                  <span className="rounded-full bg-emerald-100 px-3 py-1 text-emerald-900">{stats.reservations.pending}</span>
+                </a>}
                 {stats && (stats.avgRating > 0 || stats.ratingCount > 0) ? (
                   <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#334155]">
                     <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
                     {stats.avgRating.toFixed(1)} ({stats.ratingCount} reviews)
-                    {stats.reservations.pending > 0
-                      ? ` · ${stats.reservations.pending} pending reservations`
-                      : null}
                   </p>
                 ) : null}
 

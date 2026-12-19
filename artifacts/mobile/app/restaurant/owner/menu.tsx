@@ -85,7 +85,7 @@ export default function OwnerMenuScreen() {
       ]);
       setItems(menu.items || []);
       setMenuDate(menu.menuDate || "");
-      setDishes(models);
+      setDishes(models.filter(d => d.defaultAvailable !== false));
     } catch (e: any) {
       setError(e?.message || tx("restaurant_loadError", "Could not load menu."));
     }

@@ -5,27 +5,42 @@ import { RestaurantPageGate } from "@/components/restaurant/RestaurantPageGate";
 import { RestaurantEmpty, RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { fetchReservations, patchReservationStatus, statusLabelKey, type Reservation } from "@/lib/restaurantApi";
 
+const reservationActions: Record<string, string[]> = {
+  pending: ["confirmed", "rejected"],
+  confirmed: ["completed", "cancelled"],
+  preparing: ["ready", "cancelled"],
+  ready: ["completed", "cancelled"],
+};
+
 export default function RestaurantReservations() {
   const { t } = useTranslation();
   const search = useSearch();
   const restaurantId = Number(new URLSearchParams(search).get("rid"));
   const [rows, setRows] = useState<Reservation[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     fetchReservations({ restaurantId: restaurantId || undefined })
       .then(setRows)
+      .catch(e => setError(e.message))
       .finally(() => setLoading(false));
   }, [restaurantId]);
 
   async function setStatus(id: number, status: string) {
+    if (busy) return;
+    setBusy(true); setError("");
+    try {
     const updated = await patchReservationStatus(id, status);
     setRows((prev) => prev.map((r) => (r.id === id ? updated : r)));
+    } catch (e) { setError(e instanceof Error ? e.message : "Update failed"); } finally { setBusy(false); }
   }
 
   return (
     <RestaurantPageGate requireAuth>
       <RestaurantShell title={t("restaurant.reservations")} subtitle={t("restaurant.myReservationsSubtitle")}>
+        {error && <p role="alert" className="text-destructive">{error}</p>}
         {loading ? (
           <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
         ) : rows.length === 0 ? (
@@ -37,12 +52,14 @@ export default function RestaurantReservations() {
                 <p className="font-semibold">{r.dishName} × {r.quantity}</p>
                 <p className="text-xs text-muted-foreground">{r.reservationDate} {r.reservationTime}</p>
                 <p className="text-xs font-bold uppercase">{t(`restaurant.${statusLabelKey("reservation", r.status)}`)}</p>
-                {r.status === "pending" && (
-                  <div className="mt-2 flex gap-2">
-                    <button type="button" onClick={() => setStatus(r.id, "confirmed")} className="text-xs font-bold text-[hsl(152,55%,28%)]">Confirm</button>
-                    <button type="button" onClick={() => setStatus(r.id, "rejected")} className="text-xs font-bold text-destructive">Reject</button>
-                  </div>
-                )}
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {(reservationActions[r.status] ?? []).map(next => (
+                    <button key={next} type="button" disabled={busy} onClick={() => void setStatus(r.id, next)}
+                      className="min-h-11 rounded-lg border px-3 text-sm font-bold disabled:opacity-50">
+                      {t("restaurant.action_" + next, { defaultValue: next })}
+                    </button>
+                  ))}
+                </div>
               </li>
             ))}
           </ul>

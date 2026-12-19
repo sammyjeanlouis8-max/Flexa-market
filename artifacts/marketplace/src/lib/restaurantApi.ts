@@ -81,6 +81,7 @@ export type Restaurant = {
 };
 
 export type DishModel = {
+  categoryAttributes?: Record<string, unknown>;
   id: number;
   restaurantId: number;
   name: string;
@@ -133,6 +134,7 @@ export type RestaurantOrderItem = {
 };
 
 export type Order = {
+  paymentStatus?: string;
   id: number;
   restaurantId: number;
   customerId: number;
@@ -704,6 +706,17 @@ export async function fetchDishOptions(restaurantId: number, dishId: number): Pr
   return data.groups ?? [];
 }
 
+export async function setDishOptionSoldOut(
+  restaurantId: number, groupId: number, optionId: number, soldOut: boolean
+) {
+  const res = await fetch(`/api/restaurants/${restaurantId}/option-groups/${groupId}/options/${optionId}`, {
+    method: "PATCH",
+    headers: authHeaders(),
+    body: JSON.stringify({soldOut}),
+  });
+  return parseJson<{ok: boolean}>(res, "Could not update option");
+}
+
 export async function createDishOptionGroup(
   restaurantId: number,
   dishId: number,
@@ -720,7 +733,8 @@ export async function createDishOptionGroup(
     headers: authHeaders(),
     body: JSON.stringify(body),
   });
-  return parseJson(res, "Could not create option group");
+  const data = await parseJson<{ group: { id: number } }>(res, "Could not create option group");
+  return data.group;
 }
 
 export async function createDishOption(

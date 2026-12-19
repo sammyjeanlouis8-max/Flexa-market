@@ -70,11 +70,9 @@ export default function MyReservationsScreen() {
               </View>
               <Text style={styles.muted}>
                 {r.restaurantName || `Restaurant #${r.restaurantId}`}
-                {r.partySize ? ` · ${r.partySize} guests` : ""}
               </Text>
-              {r.reservedFor ? (
-                <Text style={styles.muted}>{new Date(String(r.reservedFor)).toLocaleString()}</Text>
-              ) : null}
+              <Text style={styles.title}>{r.quantity} × {r.dishName}</Text>
+              <Text style={styles.muted}>{r.reservationDate} · {r.reservationTime}</Text>
             </View>
           ))
         )}

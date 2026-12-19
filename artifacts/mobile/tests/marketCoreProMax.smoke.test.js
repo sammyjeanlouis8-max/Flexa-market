@@ -76,8 +76,8 @@ test("admin suspend + boost days; IAP still blocked", () => {
   assert.match(admin, /\/admin\/moderation\//);
   assert.match(admin, /suspend/);
   assert.match(admin, /days: 7/);
-  assert.match(boostVideo, /Purchase unavailable in app/);
+  assert.match(boostVideo, /purchaseVideoBoostProduct|loadVideoBoostProducts/);
   assert.equal(/Pay with App Store \/ Google Play/.test(boostVideo), false);
-  assert.match(boost, /Purchase unavailable in app/);
-  assert.match(boost, /boost-manage-web/);
+  assert.match(boost, /Boost purchase unavailable in app|boost_payBlockedTitle|boost-pay-blocked/);
+  assert.match(boost, /boost-manage-web|boost-manage-in-app/);
 });

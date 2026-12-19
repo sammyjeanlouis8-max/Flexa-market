@@ -50,6 +50,10 @@ export default function WholesalePaymentCheckout() {
 
   const onPay = async () => {
     if (!payment || busy) return;
+    if (!acceptTerms) {
+      setError("Accept the Wholesale Terms & Conditions first.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -132,7 +136,7 @@ export default function WholesalePaymentCheckout() {
 
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || !acceptTerms}
                   onClick={() => void onPay()}
                   className="h-12 w-full rounded-xl bg-[hsl(24,95%,45%)] text-sm font-bold text-white disabled:opacity-60"
                   data-testid="wholesale-pay-now"

@@ -93,7 +93,8 @@ describe("wholesale audit 2026 corrections", () => {
   });
 
   it("team invites require accept before managed access", () => {
-    expect(routes).toContain("eq(notificationsTable.isRead, true)");
+    expect(routes).toContain("wholesaleTeamMembersTable");
+    expect(routes).toContain('eq(wholesaleTeamMembersTable.status, "active")');
     expect(routes).toContain("/wholesale/seller/team/accept");
     expect(routes).toContain("Verify a depot before inviting team members");
   });

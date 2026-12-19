@@ -1,5 +1,44 @@
+import { sql, type SQL } from "drizzle-orm";
+
 const DEFAULT_PAGE_LIMIT = 20;
 const MAX_PAGE_LIMIT = 50;
+
+export function canonicalizeWholesaleCountry(value: string | null | undefined): string | null {
+  const raw = normalizeWholesaleCountry(value);
+  if (!raw) return null;
+  const input = raw.toLowerCase();
+  if (["us", "usa", "united states", "united states of america"].includes(input)) return "usa";
+  if (["uk", "gb", "united kingdom"].includes(input)) return "united kingdom";
+  if (["ht", "haiti", "haïti"].includes(input)) return "haiti";
+  if (["do", "dominican republic"].includes(input)) return "dominican republic";
+  if (["ca", "canada"].includes(input)) return "canada";
+  return input;
+}
+
+/** SQL canonical country so HT / Haiti / Haïti match the same catalog. */
+export function sqlCountryCanon(column: unknown): SQL {
+  return sql`(CASE lower(trim(coalesce(${column as any}, '')))
+    WHEN 'ht' THEN 'haiti'
+    WHEN 'haïti' THEN 'haiti'
+    WHEN 'us' THEN 'usa'
+    WHEN 'united states' THEN 'usa'
+    WHEN 'united states of america' THEN 'usa'
+    WHEN 'do' THEN 'dominican republic'
+    WHEN 'uk' THEN 'united kingdom'
+    WHEN 'gb' THEN 'united kingdom'
+    WHEN 'ca' THEN 'canada'
+    ELSE lower(trim(coalesce(${column as any}, '')))
+  END)`;
+}
+
+export function countryColumnMatches(column: unknown, country: string): SQL {
+  const canon = canonicalizeWholesaleCountry(country) ?? country.trim().toLowerCase();
+  return sql`${sqlCountryCanon(column)} = ${canon}`;
+}
+
+export function escapeIlikePattern(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
+}
 
 /** Normalize country labels for strict marketplace matching (Haiti === haiti). */
 export function normalizeWholesaleCountry(value: string | null | undefined): string | null {
@@ -13,16 +52,7 @@ export function countriesMatch(a: string | null | undefined, b: string | null | 
   const right = normalizeWholesaleCountry(b);
   if (!left || !right) return false;
   if (left.toLowerCase() === right.toLowerCase()) return true;
-  const canon = (value: string) => {
-    const input = value.trim().toLowerCase();
-    if (["us", "usa", "united states", "united states of america"].includes(input)) return "usa";
-    if (["uk", "gb", "united kingdom"].includes(input)) return "united kingdom";
-    if (["ht", "haiti", "haïti"].includes(input)) return "haiti";
-    if (["do", "dominican republic"].includes(input)) return "dominican republic";
-    if (["ca", "canada"].includes(input)) return "canada";
-    return input;
-  };
-  return canon(left) === canon(right);
+  return canonicalizeWholesaleCountry(left) === canonicalizeWholesaleCountry(right);
 }
 
 /**

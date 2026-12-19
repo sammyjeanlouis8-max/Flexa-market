@@ -186,9 +186,14 @@ async function reserveInventoryForQuotation(
       return { ok: false, error: `Product missing for quotation item ${item.id}` };
     }
     if (product.stockQuantity < item.quantity) {
+      console.warn("[wholesale] insufficient stock", {
+        productId: product.id,
+        need: item.quantity,
+        have: product.stockQuantity,
+      });
       return {
         ok: false,
-        error: `Insufficient inventory for "${product.title}" (need ${item.quantity}, have ${product.stockQuantity})`,
+        error: "INSUFFICIENT_WHOLESALE_STOCK",
       };
     }
 

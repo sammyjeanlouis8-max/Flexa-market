@@ -39,6 +39,7 @@ export default function WholesaleAdminReports() {
       titleKey="wholesale.adminReports"
       subtitleKey="wholesale.adminReportsSub"
       requireAuth
+      requireAdmin
       stats={stats}
       items={items}
       emptyTitle="No admin reports yet"

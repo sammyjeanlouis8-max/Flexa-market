@@ -42,6 +42,10 @@ export default function WholesaleQuoteDetail() {
 
   const onRespond = async (action: "accept" | "decline" | "request_changes") => {
     if (!quote || busy) return;
+    if (action === "accept" && !acceptTerms) {
+      setError("Accept the Wholesale Terms & Conditions first.");
+      return;
+    }
     setBusy(true);
     try {
       await respondWholesaleQuotation(quote.id, {
@@ -164,7 +168,7 @@ export default function WholesaleQuoteDetail() {
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || !acceptTerms}
                     onClick={() => void onRespond("accept")}
                     className="h-11 rounded-xl bg-[hsl(152,55%,28%)] px-4 text-sm font-bold text-white disabled:opacity-60"
                   >

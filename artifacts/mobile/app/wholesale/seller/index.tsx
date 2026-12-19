@@ -92,6 +92,36 @@ export default function SellerHomeScreen() {
       href: "/wholesale/verification",
       icon: "shield" as const,
     },
+    {
+      title: t("wholesale_titleMedia") || "Media",
+      meta: "Photos and videos",
+      href: "/wholesale/seller/media",
+      icon: "image" as const,
+    },
+    {
+      title: t("wholesale_titleHours") || "Hours",
+      meta: "Depot pickup windows",
+      href: "/wholesale/seller/hours",
+      icon: "clock" as const,
+    },
+    {
+      title: "Boost",
+      meta: "Feature a listing",
+      href: "/wholesale/seller/boost",
+      icon: "trending-up" as const,
+    },
+    {
+      title: "Availability",
+      meta: "Stock by depot",
+      href: "/wholesale/seller/availability",
+      icon: "check-circle" as const,
+    },
+    {
+      title: t("wholesale_titleTeam") || "Team",
+      meta: "Invite staff after they accept",
+      href: "/wholesale/seller/team",
+      icon: "users" as const,
+    },
   ];
 
   return (

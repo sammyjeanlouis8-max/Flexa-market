@@ -3,7 +3,7 @@ import React, { useEffect, type ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { canAccessWholesale, WHOLESALE_PUBLIC_LAUNCH } from "@/lib/wholesaleAccess";
+import { canAccessWholesale, canAccessWholesaleAdmin, WHOLESALE_PUBLIC_LAUNCH } from "@/lib/wholesaleAccess";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 import { WholesaleShell } from "./WholesaleShell";
 
@@ -23,7 +23,8 @@ export function WholesaleGate({
   const { t } = useLanguage();
   const router = useRouter();
   const pathname = usePathname() || "";
-  const allowed = canAccessWholesale(user);
+  const adminPath = pathname.includes("/wholesale/admin");
+  const allowed = adminPath ? canAccessWholesaleAdmin(user) : canAccessWholesale(user);
 
   const pathNeedsAuth =
     requireAuth ||

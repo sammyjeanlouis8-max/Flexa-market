@@ -21,6 +21,9 @@ import {
   wholesaleDisputesTable,
   wholesaleReviewsTable,
   wholesaleReportsTable,
+  wholesaleTeamMembersTable,
+  wholesaleCompareTable,
+  sellerIdentityProfilesTable,
 } from "@workspace/db";
 import { getRole, hasRole, requireAuth, optionalAuth, requireNotRestricted } from "../middlewares/auth";
 import {
@@ -33,10 +36,13 @@ import {
 import { requireSellerModule } from "../middlewares/sellerModules";
 import {
   countriesMatch,
+  countryColumnMatches,
+  escapeIlikePattern,
   isWarehouseBuyerVisible,
   normalizeWholesaleCountry,
   parsePagination,
   resolveBuyerCountry,
+  sqlCountryCanon,
 } from "../lib/wholesaleCountry";
 import {
   WHOLESALE_CARD_MESSAGE_TYPE,
@@ -146,7 +152,7 @@ function buyerVerifiedWarehouseConds() {
     eq(wholesaleWarehousesTable.verificationStatus, "verified"),
     eq(wholesaleWarehousesTable.isActive, true),
     sql`${wholesaleWarehousesTable.sellerId} = ${wholesaleProductsTable.sellerId}`,
-    sql`lower(${wholesaleWarehousesTable.country}) = lower(${wholesaleProductsTable.country})`,
+    sql`${sqlCountryCanon(wholesaleWarehousesTable.country)} = ${sqlCountryCanon(wholesaleProductsTable.country)}`,
   ];
 }
 
@@ -154,7 +160,7 @@ function buyerVerifiedWarehouseConds() {
 function buyerVisibleWarehouseConds(buyerCountry: string) {
   return [
     ...buyerVerifiedWarehouseConds(),
-    sql`lower(${wholesaleProductsTable.country}) = lower(${buyerCountry})`,
+    countryColumnMatches(wholesaleProductsTable.country, buyerCountry),
   ];
 }
 
@@ -497,7 +503,7 @@ router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Pr
         res.status(400).json({ error: "COUNTRY_REQUIRED" });
         return;
       }
-      conds.push(sql`lower(${wholesaleWarehousesTable.country}) = lower(${country})`);
+      conds.push(countryColumnMatches(wholesaleWarehousesTable.country, country));
     }
   }
 
@@ -552,6 +558,14 @@ const warehouseAddressLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many address searches. Please wait a moment." },
+});
+
+const wholesaleWriteLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many wholesale requests. Please wait a moment." },
 });
 
 async function applyWarehouseAddress(body: Record<string, unknown>, country: string, address: string, postalCode: string | null) {
@@ -748,7 +762,7 @@ router.post("/wholesale/warehouses", requireWholesaleAuthAccess, requireSellerMo
     fraudDetected: false,
     automatedChecksAvailable: false,
   });
-  // Instant auto-verify when the depot form is complete (same bar as the sweep).
+  // Complete depots enter review; identity + sweep/admin required before verified.
   const decision = decideWarehouseCreateStatus({
     complete: isWarehouseCompleteForAutoApprove({
       name: validation.data.name,
@@ -758,6 +772,7 @@ router.post("/wholesale/warehouses", requireWholesaleAuthAccess, requireSellerMo
       email: validation.data.email,
       phone: validation.data.phone,
     }),
+    identityVerified,
     duplicateConflict,
     fraudDetected: false,
   });
@@ -830,7 +845,7 @@ router.get("/wholesale/warehouses/map-pins", requireWholesaleAccess, async (req,
       res.status(400).json({ error: "COUNTRY_REQUIRED" });
       return;
     }
-    conds.push(sql`lower(${wholesaleWarehousesTable.country}) = lower(${country})`);
+    conds.push(countryColumnMatches(wholesaleWarehousesTable.country, country));
   }
 
   const rows = await db
@@ -909,7 +924,11 @@ router.get("/wholesale/warehouses/:id", requireWholesaleAccess, async (req, res)
     }
   }
 
-  res.json({ warehouse: shapeWarehouse(row.warehouse, row.sellerName) });
+  res.json({
+    warehouse: shapeWarehouse(row.warehouse, row.sellerName, {
+      confidential: isOwner || isAdmin,
+    }),
+  });
 });
 
 router.patch("/wholesale/warehouses/:id", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
@@ -1177,6 +1196,7 @@ router.patch("/wholesale/warehouses/:id", requireWholesaleAuthAccess, async (req
     };
     const decision = decideWarehouseCreateStatus({
       complete: isWarehouseCompleteForAutoApprove(mergedForComplete),
+      identityVerified,
       duplicateConflict,
       fraudDetected: false,
     });
@@ -1268,7 +1288,7 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
     // client explicitly asked via ?country= (not the resolved shopping default alone).
     const explicitCountry = String(req.query.country ?? "").trim();
     if (explicitCountry) {
-      conds.push(sql`lower(${wholesaleProductsTable.country}) = lower(${explicitCountry})`);
+      conds.push(countryColumnMatches(wholesaleProductsTable.country, explicitCountry));
     }
   } else {
     const approvedPublic = and(
@@ -1337,23 +1357,23 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
   }
   if (q) {
     // Product · supplier · warehouse search (B2B catalog).
-    const like = `%${q}%`;
+    const like = `%${escapeIlikePattern(q)}%`;
     conds.push(sql`(
-      ${wholesaleProductsTable.title} ILIKE ${like}
-      OR ${wholesaleProductsTable.description} ILIKE ${like}
-      OR ${wholesaleProductsTable.warehouseName} ILIKE ${like}
+      ${wholesaleProductsTable.title} ILIKE ${like} ESCAPE '\\'
+      OR ${wholesaleProductsTable.description} ILIKE ${like} ESCAPE '\\'
+      OR ${wholesaleProductsTable.warehouseName} ILIKE ${like} ESCAPE '\\'
       OR EXISTS (
         SELECT 1 FROM ${usersTable}
         WHERE ${usersTable.id} = ${wholesaleProductsTable.sellerId}
-          AND ${usersTable.name} ILIKE ${like}
+          AND ${usersTable.name} ILIKE ${like} ESCAPE '\\'
       )
       OR EXISTS (
         SELECT 1 FROM ${wholesaleWarehousesTable}
         WHERE ${wholesaleWarehousesTable.id} = ${wholesaleProductsTable.warehouseId}
           AND (
-            ${wholesaleWarehousesTable.name} ILIKE ${like}
-            OR ${wholesaleWarehousesTable.city} ILIKE ${like}
-            OR ${wholesaleWarehousesTable.country} ILIKE ${like}
+            ${wholesaleWarehousesTable.name} ILIKE ${like} ESCAPE '\\'
+            OR ${wholesaleWarehousesTable.city} ILIKE ${like} ESCAPE '\\'
+            OR ${wholesaleWarehousesTable.country} ILIKE ${like} ESCAPE '\\'
           )
       )
     )`);
@@ -1502,7 +1522,7 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
     products: visibleRows.map((r) => {
       const isOwner = r.product.sellerId === userId;
       const hideStock =
-        !mine && !isOwner && !staffBrowse && showStockBySeller.get(r.product.sellerId) === false;
+        !mine && !isOwner && !isWholesaleSuperAdmin(req.user) && showStockBySeller.get(r.product.sellerId) === false;
       return {
         ...shapeProduct(
           r.product,
@@ -1636,7 +1656,7 @@ router.get("/wholesale/products/:id", requireWholesaleAccess, async (req, res): 
     .where(eq(wholesalePriceTiersTable.productId, id));
 
   const showStockBySeller = await loadShowStockBySellerIds([row.product.sellerId]);
-  const staffBrowseStock = canWholesaleStaffBrowseCountry(req.user);
+  const staffBrowseStock = isWholesaleSuperAdmin(req.user);
   const hideStock =
     !isOwner && !staffBrowseStock && showStockBySeller.get(row.product.sellerId) === false;
 
@@ -1918,7 +1938,8 @@ router.patch("/wholesale/products/:id", requireWholesaleAuthAccess, async (req, 
     res.status(404).json({ error: "Product not found" });
     return;
   }
-  if (existing.sellerId !== userId && !req.user?.isSuperAdmin) {
+  const managedSellerIds = await wholesaleManagedSellerIds(userId);
+  if (!managedSellerIds.includes(existing.sellerId) && !req.user?.isSuperAdmin) {
     res.status(403).json({ error: "Not allowed" });
     return;
   }
@@ -2312,7 +2333,7 @@ router.get("/wholesale/favorites", requireWholesaleAuthAccess, async (req, res):
     favorites: visibleFavs.map((r) => {
       const isOwner = r.product.sellerId === userId;
       const hideStock =
-        !isOwner && !staffBrowse && showStockBySeller.get(r.product.sellerId) === false;
+        !isOwner && !isWholesaleSuperAdmin(req.user) && showStockBySeller.get(r.product.sellerId) === false;
       return {
         id: r.favorite.id,
         createdAt: r.favorite.createdAt.toISOString(),
@@ -2750,7 +2771,7 @@ router.get("/wholesale/inquiries", requireWholesaleAuthAccess, async (req, res):
       return;
     }
     conds.push(
-      sql`(${wholesaleInquiriesTable.productId} IS NULL OR lower(${wholesaleProductsTable.country}) = lower(${buyerCountry}))`,
+      sql`(${wholesaleInquiriesTable.productId} IS NULL OR ${countryColumnMatches(wholesaleProductsTable.country, buyerCountry)})`,
     );
   }
 
@@ -2783,7 +2804,7 @@ router.get("/wholesale/inquiries", requireWholesaleAuthAccess, async (req, res):
   });
 });
 
-router.post("/wholesale/inquiries", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+router.post("/wholesale/inquiries", requireWholesaleAuthAccess, wholesaleWriteLimiter, async (req, res): Promise<void> => {
   const buyerId = req.userId!;
   const sellerId = Number(req.body?.sellerId);
   const productId = req.body?.productId != null ? Number(req.body.productId) : null;
@@ -3050,7 +3071,7 @@ router.get("/wholesale/seller/stats", requireWholesaleAuthAccess, async (req, re
  * and seeds a durable product card (visible to buyer + seller). Dedupes by
  * clientMessageId so reopening Chat does not spam duplicate cards.
  */
-router.post("/wholesale/conversations", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+router.post("/wholesale/conversations", requireWholesaleAuthAccess, wholesaleWriteLimiter, async (req, res): Promise<void> => {
   const buyerId = req.userId!;
   const sellerId = Number(req.body?.sellerId);
   const productId = Number(req.body?.productId);
@@ -3494,7 +3515,7 @@ router.get("/wholesale/stores/:sellerId", requireWholesaleAccess, async (req, re
 
   const showStockBySeller = await loadShowStockBySellerIds([sellerId]);
   const hideStockDefault =
-    !isStoreOwner && !staffBrowse && showStockBySeller.get(sellerId) === false;
+    !isStoreOwner && !isWholesaleSuperAdmin(req.user) && showStockBySeller.get(sellerId) === false;
 
   const warehouseConds = [
     eq(wholesaleWarehousesTable.sellerId, sellerId),
@@ -3505,7 +3526,7 @@ router.get("/wholesale/stores/:sellerId", requireWholesaleAccess, async (req, re
   } else {
     warehouseConds.push(eq(wholesaleWarehousesTable.verificationStatus, "verified"));
     if (buyerCountry) {
-      warehouseConds.push(sql`lower(${wholesaleWarehousesTable.country}) = lower(${buyerCountry})`);
+      warehouseConds.push(countryColumnMatches(wholesaleWarehousesTable.country, buyerCountry));
     }
   }
 
@@ -4000,14 +4021,13 @@ async function setWholesaleProductFeatured(productId: number, sellerId: number, 
 }
 
 async function wholesaleManagedSellerIds(userId: number): Promise<number[]> {
-  // Only accepted team invites grant inventory/catalog write (isRead = accepted).
-  const invites = await db
-    .select({ actorId: notificationsTable.actorId })
-    .from(notificationsTable)
+  // Catalog write requires an accepted membership row — never notification isRead.
+  const memberships = await db
+    .select({ sellerId: wholesaleTeamMembersTable.sellerId })
+    .from(wholesaleTeamMembersTable)
     .where(and(
-      eq(notificationsTable.userId, userId),
-      eq(notificationsTable.type, WHOLESALE_TEAM_INVITE),
-      eq(notificationsTable.isRead, true),
+      eq(wholesaleTeamMembersTable.memberUserId, userId),
+      eq(wholesaleTeamMembersTable.status, "active"),
     ));
   // Store managers (users.managed_seller_id) must manage that seller’s catalog too.
   const [me] = await db
@@ -4021,7 +4041,7 @@ async function wholesaleManagedSellerIds(userId: number): Promise<number[]> {
       [
         userId,
         ...(managed > 0 ? [managed] : []),
-        ...invites.map((row) => row.actorId).filter((id) => id > 0),
+        ...memberships.map((row) => row.sellerId).filter((id) => id > 0),
       ].filter((id) => Number.isFinite(id) && id > 0),
     ),
   ];
@@ -4043,9 +4063,24 @@ async function viewerOwnsWholesaleProduct(opts: {
   return false;
 }
 
-/** Compare stays client-local. The API still validates the product id. */
-router.get("/wholesale/compare", requireWholesaleAuthAccess, async (_req, res) => {
-  res.json({ products: [] });
+router.get("/wholesale/compare", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const rows = await db
+    .select({
+      product: wholesaleProductsTable,
+      warehouse: wholesaleWarehousesTable,
+      sellerName: usersTable.name,
+    })
+    .from(wholesaleCompareTable)
+    .innerJoin(wholesaleProductsTable, eq(wholesaleCompareTable.productId, wholesaleProductsTable.id))
+    .leftJoin(wholesaleWarehousesTable, eq(wholesaleProductsTable.warehouseId, wholesaleWarehousesTable.id))
+    .leftJoin(usersTable, eq(wholesaleProductsTable.sellerId, usersTable.id))
+    .where(eq(wholesaleCompareTable.userId, req.userId!))
+    .orderBy(desc(wholesaleCompareTable.createdAt))
+    .limit(4);
+  const products = rows
+    .filter((row) => row.product.status === "active")
+    .map((row) => shapeProduct(row.product, { id: row.product.sellerId, name: row.sellerName ?? "", avatar: null }, [], row.warehouse));
+  res.json({ products, productIds: products.map((p) => p.id) });
 });
 router.post("/wholesale/compare", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
   const productId = Number(req.body?.productId);
@@ -4053,9 +4088,41 @@ router.post("/wholesale/compare", requireWholesaleAuthAccess, async (req, res): 
     res.status(400).json({ error: "Invalid product id" });
     return;
   }
-  res.json({ ok: true, productId, note: "Compare list is session-local on clients; use favorites for durable saves." });
+  const [product] = await db
+    .select({ id: wholesaleProductsTable.id })
+    .from(wholesaleProductsTable)
+    .where(eq(wholesaleProductsTable.id, productId))
+    .limit(1);
+  if (!product) {
+    res.status(404).json({ error: "Product not found" });
+    return;
+  }
+  const existing = await db
+    .select({ id: wholesaleCompareTable.id })
+    .from(wholesaleCompareTable)
+    .where(eq(wholesaleCompareTable.userId, req.userId!));
+  if (existing.length >= 4) {
+    res.status(400).json({ error: "Compare list is limited to 4 products" });
+    return;
+  }
+  await db
+    .insert(wholesaleCompareTable)
+    .values({ userId: req.userId!, productId })
+    .onConflictDoNothing();
+  res.json({ ok: true, productId });
 });
-router.delete("/wholesale/compare/:productId", requireWholesaleAuthAccess, async (_req, res) => {
+router.delete("/wholesale/compare/:productId", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const productId = Number(req.params.productId);
+  if (!Number.isFinite(productId) || productId <= 0) {
+    res.status(400).json({ error: "Invalid product id" });
+    return;
+  }
+  await db
+    .delete(wholesaleCompareTable)
+    .where(and(
+      eq(wholesaleCompareTable.userId, req.userId!),
+      eq(wholesaleCompareTable.productId, productId),
+    ));
   res.json({ ok: true });
 });
 
@@ -4219,7 +4286,13 @@ router.get("/wholesale/notifications", requireWholesaleAuthAccess, async (req, r
       title: row.type === WHOLESALE_TEAM_INVITE ? "Team invite" : "Wholesale update",
       body: row.message || row.type,
       kind: row.type,
-      href: row.type === "wholesale_dispute" ? "/wholesale/disputes" : "/wholesale/notifications",
+      href:
+        row.type === "wholesale_dispute"
+          ? "/wholesale/disputes"
+          : row.type === WHOLESALE_TEAM_INVITE
+            ? `/wholesale/notifications?invite=${row.id}`
+            : "/wholesale/notifications",
+      inviteId: row.type === WHOLESALE_TEAM_INVITE ? row.id : undefined,
       readAt: row.isRead ? row.createdAt.toISOString() : null,
       createdAt: row.createdAt.toISOString(),
     })),
@@ -4267,6 +4340,7 @@ router.post("/wholesale/notifications/read", requireWholesaleAuthAccess, async (
   const conds = [
     eq(notificationsTable.userId, req.userId!),
     sql`${notificationsTable.type} LIKE 'wholesale%'`,
+    sql`${notificationsTable.type} <> ${WHOLESALE_TEAM_INVITE}`,
   ];
   if (ids.length) conds.push(inArray(notificationsTable.id, ids));
   await db.update(notificationsTable).set({ isRead: true }).where(and(...conds));
@@ -4276,33 +4350,61 @@ router.post("/wholesale/notifications/read", requireWholesaleAuthAccess, async (
 router.get("/wholesale/seller/team", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
   const rows = await db
     .select({
-      id: notificationsTable.id,
-      message: notificationsTable.message,
-      memberUserId: notificationsTable.userId,
-      isRead: notificationsTable.isRead,
-      createdAt: notificationsTable.createdAt,
+      id: wholesaleTeamMembersTable.id,
+      role: wholesaleTeamMembersTable.role,
+      status: wholesaleTeamMembersTable.status,
+      memberUserId: wholesaleTeamMembersTable.memberUserId,
+      createdAt: wholesaleTeamMembersTable.createdAt,
       email: usersTable.email,
     })
-    .from(notificationsTable)
-    .innerJoin(usersTable, eq(usersTable.id, notificationsTable.userId))
-    .where(and(eq(notificationsTable.actorId, req.userId!), eq(notificationsTable.type, WHOLESALE_TEAM_INVITE)))
-    .orderBy(desc(notificationsTable.createdAt));
+    .from(wholesaleTeamMembersTable)
+    .innerJoin(usersTable, eq(usersTable.id, wholesaleTeamMembersTable.memberUserId))
+    .where(eq(wholesaleTeamMembersTable.sellerId, req.userId!))
+    .orderBy(desc(wholesaleTeamMembersTable.createdAt));
   res.json({
-    members: rows.map((row) => {
-      const [storedEmail, role] = String(row.message || "").split("|");
-      return {
-        id: row.id,
-        email: storedEmail || row.email,
-        role: role || "staff",
-        status: row.isRead ? "active" : "pending",
-        memberUserId: row.memberUserId,
-        createdAt: row.createdAt.toISOString(),
-      };
-    }),
+    members: rows.map((row) => ({
+      id: row.id,
+      email: row.email,
+      role: row.role || "staff",
+      status: row.status === "active" ? "active" : "pending",
+      memberUserId: row.memberUserId,
+      createdAt: row.createdAt.toISOString(),
+    })),
   });
 });
 
-router.post("/wholesale/seller/team", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+router.get("/wholesale/seller/team/invites", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const rows = await db
+    .select({
+      id: wholesaleTeamMembersTable.id,
+      sellerId: wholesaleTeamMembersTable.sellerId,
+      role: wholesaleTeamMembersTable.role,
+      status: wholesaleTeamMembersTable.status,
+      inviteNotificationId: wholesaleTeamMembersTable.inviteNotificationId,
+      createdAt: wholesaleTeamMembersTable.createdAt,
+      sellerName: usersTable.name,
+    })
+    .from(wholesaleTeamMembersTable)
+    .innerJoin(usersTable, eq(usersTable.id, wholesaleTeamMembersTable.sellerId))
+    .where(and(
+      eq(wholesaleTeamMembersTable.memberUserId, req.userId!),
+      eq(wholesaleTeamMembersTable.status, "pending"),
+    ))
+    .orderBy(desc(wholesaleTeamMembersTable.createdAt));
+  res.json({
+    invites: rows.map((row) => ({
+      id: row.id,
+      sellerId: row.sellerId,
+      sellerName: row.sellerName,
+      role: row.role,
+      status: row.status,
+      inviteId: row.inviteNotificationId,
+      createdAt: row.createdAt.toISOString(),
+    })),
+  });
+});
+
+router.post("/wholesale/seller/team", requireWholesaleAuthAccess, wholesaleWriteLimiter, async (req, res): Promise<void> => {
   const email = String(req.body?.email || "").trim().toLowerCase();
   const role = String(req.body?.role || "staff").trim().slice(0, 40) || "staff";
   if (!email.includes("@")) {
@@ -4348,44 +4450,64 @@ router.post("/wholesale/seller/team", requireWholesaleAuthAccess, async (req, re
       eq(notificationsTable.type, WHOLESALE_TEAM_INVITE),
     ))
     .limit(1);
+  let inviteId = existing?.id ?? null;
   if (!existing) {
-    await db.insert(notificationsTable).values({
+    const [createdInvite] = await db.insert(notificationsTable).values({
       userId: member.id,
       actorId: req.userId!,
       type: WHOLESALE_TEAM_INVITE,
       message: `${member.email}|${role}`,
       isRead: false,
-    });
+    }).returning({ id: notificationsTable.id });
+    inviteId = createdInvite?.id ?? null;
   }
+  await db
+    .insert(wholesaleTeamMembersTable)
+    .values({
+      sellerId: req.userId!,
+      memberUserId: member.id,
+      role,
+      status: "pending",
+      inviteNotificationId: inviteId,
+    })
+    .onConflictDoNothing();
   res.status(201).json({ ok: true, status: "pending" });
 });
 
 /** Invitee accepts a pending wholesale team invite — grants managed catalog access. */
 router.post("/wholesale/seller/team/accept", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
   const inviteId = Number(req.body?.inviteId);
+  const membershipId = Number(req.body?.membershipId);
   const conds = [
-    eq(notificationsTable.userId, req.userId!),
-    eq(notificationsTable.type, WHOLESALE_TEAM_INVITE),
-    eq(notificationsTable.isRead, false),
+    eq(wholesaleTeamMembersTable.memberUserId, req.userId!),
+    eq(wholesaleTeamMembersTable.status, "pending"),
   ];
-  if (Number.isFinite(inviteId) && inviteId > 0) {
-    conds.push(eq(notificationsTable.id, inviteId));
+  if (Number.isFinite(membershipId) && membershipId > 0) {
+    conds.push(eq(wholesaleTeamMembersTable.id, membershipId));
+  } else if (Number.isFinite(inviteId) && inviteId > 0) {
+    conds.push(eq(wholesaleTeamMembersTable.inviteNotificationId, inviteId));
   }
-  const [invite] = await db
-    .select({ id: notificationsTable.id, actorId: notificationsTable.actorId })
-    .from(notificationsTable)
+  const [membership] = await db
+    .select()
+    .from(wholesaleTeamMembersTable)
     .where(and(...conds))
-    .orderBy(desc(notificationsTable.createdAt))
+    .orderBy(desc(wholesaleTeamMembersTable.createdAt))
     .limit(1);
-  if (!invite) {
+  if (!membership) {
     res.status(404).json({ error: "No pending team invite" });
     return;
   }
   await db
-    .update(notificationsTable)
-    .set({ isRead: true })
-    .where(eq(notificationsTable.id, invite.id));
-  res.json({ ok: true, sellerId: invite.actorId, status: "active" });
+    .update(wholesaleTeamMembersTable)
+    .set({ status: "active", acceptedAt: new Date() })
+    .where(eq(wholesaleTeamMembersTable.id, membership.id));
+  if (membership.inviteNotificationId) {
+    await db
+      .update(notificationsTable)
+      .set({ isRead: true })
+      .where(eq(notificationsTable.id, membership.inviteNotificationId));
+  }
+  res.json({ ok: true, sellerId: membership.sellerId, status: "active" });
 });
 
 router.delete("/wholesale/seller/team/:id", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
@@ -4394,13 +4516,20 @@ router.delete("/wholesale/seller/team/:id", requireWholesaleAuthAccess, async (r
     res.status(400).json({ error: "Invalid member id" });
     return;
   }
-  await db
-    .delete(notificationsTable)
+  const [membership] = await db
+    .select()
+    .from(wholesaleTeamMembersTable)
     .where(and(
-      eq(notificationsTable.id, id),
-      eq(notificationsTable.actorId, req.userId!),
-      eq(notificationsTable.type, WHOLESALE_TEAM_INVITE),
-    ));
+      eq(wholesaleTeamMembersTable.id, id),
+      eq(wholesaleTeamMembersTable.sellerId, req.userId!),
+    ))
+    .limit(1);
+  if (membership) {
+    await db.delete(wholesaleTeamMembersTable).where(eq(wholesaleTeamMembersTable.id, membership.id));
+    if (membership.inviteNotificationId) {
+      await db.delete(notificationsTable).where(eq(notificationsTable.id, membership.inviteNotificationId));
+    }
+  }
   res.json({ ok: true });
 });
 
@@ -4427,19 +4556,43 @@ router.get("/wholesale/seller/media", requireWholesaleAuthAccess, async (req, re
   res.json({ photos, videos, media: photos });
 });
 
-router.get("/wholesale/seller/documents", requireWholesaleAuthAccess, async (_req, res) => {
+router.get("/wholesale/seller/documents", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const [profile] = await db
+    .select({
+      id: sellerIdentityProfilesTable.id,
+      identityStatus: sellerIdentityProfilesTable.identityStatus,
+      businessStatus: sellerIdentityProfilesTable.businessStatus,
+      idDocumentType: sellerIdentityProfilesTable.idDocumentType,
+      updatedAt: sellerIdentityProfilesTable.updatedAt,
+    })
+    .from(sellerIdentityProfilesTable)
+    .where(eq(sellerIdentityProfilesTable.userId, req.userId!))
+    .limit(1);
   res.json({
-    documents: [],
-    note: "Use Seller Identity verification (module=wholesale) for KYC documents.",
+    documents: profile
+      ? [{
+          id: profile.id,
+          kind: "identity",
+          status: profile.identityStatus,
+          businessStatus: profile.businessStatus,
+          idDocumentType: profile.idDocumentType,
+          updatedAt: profile.updatedAt.toISOString(),
+        }]
+      : [],
+    verificationHref: "/wholesale/verification",
   });
 });
 router.post("/wholesale/seller/documents", requireWholesaleAuthAccess, async (_req, res) => {
-  res.status(501).json({
-    error: "Upload KYC via /wholesale/verification (Seller Identity) — not a separate docs dump.",
+  res.status(409).json({
+    error: "Upload identity documents on /wholesale/verification.",
+    verificationHref: "/wholesale/verification",
   });
 });
 router.delete("/wholesale/seller/documents/:id", requireWholesaleAuthAccess, async (_req, res) => {
-  res.json({ ok: true });
+  res.status(409).json({
+    error: "Manage identity documents on /wholesale/verification.",
+    verificationHref: "/wholesale/verification",
+  });
 });
 
 export default router;

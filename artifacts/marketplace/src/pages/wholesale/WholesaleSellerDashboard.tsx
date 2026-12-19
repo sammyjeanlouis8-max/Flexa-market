@@ -32,6 +32,11 @@ export default function WholesaleSellerDashboard() {
     { href: "/wholesale/seller/earnings", label: t("wholesale.earnings", { defaultValue: "Earnings" }) },
     { href: "/wholesale/seller/plans", label: t("wholesale.plans", { defaultValue: "Plans" }) },
     { href: "/wholesale/seller/settings", label: t("wholesale.settings", { defaultValue: "Settings" }) },
+    { href: "/wholesale/seller/media", label: t("wholesale.media", { defaultValue: "Media" }) },
+    { href: "/wholesale/seller/hours", label: t("wholesale.hours", { defaultValue: "Hours" }) },
+    { href: "/wholesale/seller/boost", label: t("wholesale.boost", { defaultValue: "Boost" }) },
+    { href: "/wholesale/seller/availability", label: t("wholesale.availability", { defaultValue: "Availability" }) },
+    { href: "/wholesale/seller/team", label: t("wholesale.team", { defaultValue: "Team" }) },
   ];
   const [stats, setStats] = useState<WholesaleSellerStats | null>(null);
   const [recent, setRecent] = useState<WholesaleInquiry[]>([]);

@@ -16,7 +16,13 @@ import {
   wholesaleOrderEventsTable,
   wholesaleDisputesTable,
   wholesaleReviewsTable,
+  wholesaleWarehousesTable,
 } from "@workspace/db";
+import {
+  isWarehouseBuyerVisible,
+  normalizeWholesaleCountry,
+} from "../lib/wholesaleCountry";
+import rateLimit from "express-rate-limit";
 import { getRole, requireAuth } from "../middlewares/auth";
 import { isStoreNativeApp } from "../middlewares/androidDigitalPurchaseGuard";
 import { calculateWholesaleQuoteTotals, makeWholesalePublicRef } from "../lib/wholesalePricing";
@@ -66,6 +72,7 @@ const ORDER_STATUSES = [
   "processing",
   "ready_for_shipment",
   "shipped",
+  "out_for_delivery",
   "delivered",
   "cancelled",
   "disputed",
@@ -127,9 +134,29 @@ function serializeWholesaleOrder(o: typeof wholesaleOrdersTable.$inferSelect) {
 }
 
 function isWholesaleOrderPaid(order: typeof wholesaleOrdersTable.$inferSelect): boolean {
-  if (order.paidAt) return true;
-  return !["awaiting_payment", "cancelled"].includes(order.status);
+  return order.paidAt != null;
 }
+
+const ORDER_TRANSITIONS: Record<string, string[]> = {
+  awaiting_payment: ["cancelled"],
+  payment_confirmed: ["processing", "cancelled"],
+  processing: ["ready_for_shipment", "cancelled"],
+  ready_for_shipment: ["shipped", "cancelled"],
+  shipped: ["out_for_delivery", "delivered", "disputed"],
+  out_for_delivery: ["delivered", "disputed"],
+  delivered: ["disputed"],
+  disputed: ["refunded", "delivered"],
+  cancelled: [],
+  refunded: [],
+};
+
+const wholesaleQuoteWriteLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many wholesale requests. Please wait a moment." },
+});
 
 async function loadQuoteBundle(quotationId: number) {
   const [quote] = await db
@@ -232,6 +259,13 @@ async function ensureConversation(buyerId: number, sellerId: number, conversatio
           status: 400,
           code: "SELF_INTERACTION_NOT_ALLOWED",
         });
+      }
+      const sameParties =
+        Number(existing.buyerId) === Number(buyerId)
+        && Number(existing.sellerId) === Number(sellerId)
+        && String(existing.conversationType || "") === "wholesale";
+      if (!sameParties) {
+        throw Object.assign(new Error("Conversation not found"), { status: 404 });
       }
       return existing.id;
     }
@@ -430,7 +464,7 @@ async function resolveLineItems(rawItems: any[], sellerId: number) {
 
 /* ─── Buyer: request quote from PDP ─────────────────────────────────────── */
 
-router.post("/wholesale/quote-requests", requireAuth, async (req, res): Promise<void> => {
+router.post("/wholesale/quote-requests", requireAuth, wholesaleQuoteWriteLimiter, async (req, res): Promise<void> => {
   const buyerId = req.userId!;
   const sellerId = Number(req.body?.sellerId);
   const productId = Number(req.body?.productId);
@@ -454,13 +488,40 @@ router.post("/wholesale/quote-requests", requireAuth, async (req, res): Promise<
     return;
   }
 
-  const [product] = await db
-    .select()
+  const [row] = await db
+    .select({
+      product: wholesaleProductsTable,
+      warehouse: wholesaleWarehousesTable,
+    })
     .from(wholesaleProductsTable)
+    .leftJoin(wholesaleWarehousesTable, eq(wholesaleProductsTable.warehouseId, wholesaleWarehousesTable.id))
     .where(eq(wholesaleProductsTable.id, productId))
     .limit(1);
-  if (!product || product.sellerId !== sellerId) {
+  if (!row?.product || row.product.sellerId !== sellerId) {
     res.status(404).json({ error: "Product not found" });
+    return;
+  }
+  const product = row.product;
+  const [buyer] = await db
+    .select({ country: usersTable.country, isSuperAdmin: usersTable.isSuperAdmin })
+    .from(usersTable)
+    .where(eq(usersTable.id, buyerId))
+    .limit(1);
+  const buyerCountry = normalizeWholesaleCountry(buyer?.country ?? null);
+  if (
+    !buyer?.isSuperAdmin
+    && (
+      !buyerCountry
+      || !isWarehouseBuyerVisible({
+        warehouse: row.warehouse,
+        product,
+        buyerCountry,
+      })
+    )
+  ) {
+    res.status(400).json({
+      error: "Quote request blocked: product must be in your account country with an active verified warehouse",
+    });
     return;
   }
 
@@ -637,11 +698,20 @@ router.post("/wholesale/quotations", requireAuth, async (req, res): Promise<void
     taxPercent: req.body?.taxPercent,
   });
 
-  const conversationId = await ensureConversation(
-    buyerId,
-    sellerId,
-    req.body?.conversationId != null ? Number(req.body.conversationId) : null,
-  );
+  let conversationId: number;
+  try {
+    conversationId = await ensureConversation(
+      buyerId,
+      sellerId,
+      req.body?.conversationId != null ? Number(req.body.conversationId) : null,
+    );
+  } catch (err: any) {
+    res.status(Number(err?.status) || 400).json({
+      error: err?.message || "Could not open wholesale conversation",
+      ...(err?.code ? { code: err.code } : {}),
+    });
+    return;
+  }
 
   const expiresAt = req.body?.expiresAt ? new Date(String(req.body.expiresAt)) : null;
   const sendNow = !!req.body?.send;
@@ -1712,6 +1782,19 @@ router.patch("/wholesale/orders/:id/status", requireAuth, async (req, res): Prom
   }
   if (next === "refunded" && !isCommerceAdmin(req.user)) {
     res.status(403).json({ error: "Only admin can mark refunded" });
+    return;
+  }
+  const allowedNext = ORDER_TRANSITIONS[order.status] ?? [];
+  if (!allowedNext.includes(next) && !(next === "refunded" && isCommerceAdmin(req.user))) {
+    res.status(409).json({ error: `Cannot change order from ${order.status} to ${next}` });
+    return;
+  }
+  if (["processing", "ready_for_shipment", "shipped", "out_for_delivery", "delivered"].includes(next) && !isWholesaleOrderPaid(order)) {
+    res.status(400).json({ error: "Order must be paid before this status" });
+    return;
+  }
+  if (next === "cancelled" && isWholesaleOrderPaid(order) && !isCommerceAdmin(req.user) && order.status !== "awaiting_payment") {
+    res.status(400).json({ error: "Paid orders require a dispute or admin refund" });
     return;
   }
 

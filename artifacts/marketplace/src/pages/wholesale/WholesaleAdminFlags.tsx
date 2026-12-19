@@ -8,6 +8,7 @@ export default function WholesaleAdminFlags() {
       titleKey="wholesale.adminFlags"
       subtitleKey="wholesale.adminFlagsSub"
       badge={t("wholesale.badgeReview", { defaultValue: "Review" })}
+      requireAdmin
     />
   );
 }

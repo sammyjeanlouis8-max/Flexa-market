@@ -29,7 +29,7 @@ export default function WholesaleAdminCommerce() {
   }, []);
 
   return (
-    <WholesalePageGate requireAuth>
+    <WholesalePageGate requireAuth requireAdmin>
       <WholesaleShell title="Admin commerce control" subtitle="Quotations, payments, orders, disputes">
         {error && <p className="text-sm text-red-600">{error}</p>}
         {data && (

@@ -185,6 +185,16 @@ export async function fetchWholesaleDisputes(): Promise<
   return data.disputes ?? [];
 }
 
+export async function acceptWholesaleTeamInvite(inviteId?: number): Promise<void> {
+  const res = await fetch("/api/wholesale/seller/team/accept", {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ inviteId }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not accept team invite");
+}
+
 export async function fetchWholesaleSellerTeam(): Promise<
   Array<{
     id: number;

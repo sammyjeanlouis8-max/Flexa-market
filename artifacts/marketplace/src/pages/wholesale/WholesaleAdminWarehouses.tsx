@@ -86,7 +86,7 @@ export default function WholesaleAdminWarehouses() {
   };
 
   return (
-    <WholesalePageGate requireAuth>
+    <WholesalePageGate requireAuth requireAdmin>
       <WholesaleShell
         title={t("wholesale.adminDepots", { defaultValue: "Admin · depots" })}
         subtitle={t("wholesale.adminDepotsSubtitle", {

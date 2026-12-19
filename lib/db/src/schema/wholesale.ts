@@ -445,6 +445,34 @@ export const wholesaleReportsTable = pgTable("wholesale_reports", {
   reporterIdx: index("wholesale_reports_reporter_idx").on(t.reporterId),
 }));
 
+/** Accepted team membership is independent of notification isRead. */
+export const wholesaleTeamMembersTable = pgTable("wholesale_team_members", {
+  id: serial("id").primaryKey(),
+  sellerId: integer("seller_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
+  memberUserId: integer("member_user_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
+  role: text("role").notNull().default("staff"),
+  /** pending | active */
+  status: text("status").notNull().default("pending"),
+  inviteNotificationId: integer("invite_notification_id"),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  sellerIdx: index("wholesale_team_members_seller_idx").on(t.sellerId),
+  memberIdx: index("wholesale_team_members_member_idx").on(t.memberUserId),
+  uniq: uniqueIndex("wholesale_team_members_seller_member_uidx").on(t.sellerId, t.memberUserId),
+}));
+
+/** Durable buyer compare list (max 4 products enforced in API). */
+export const wholesaleCompareTable = pgTable("wholesale_compare", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
+  productId: integer("product_id").notNull().references(() => wholesaleProductsTable.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  userIdx: index("wholesale_compare_user_idx").on(t.userId),
+  uniq: uniqueIndex("wholesale_compare_user_product_uidx").on(t.userId, t.productId),
+}));
+
 export type InsertWholesaleWarehouse = z.infer<typeof insertWholesaleWarehouseSchema>;
 export type WholesaleWarehouse = typeof wholesaleWarehousesTable.$inferSelect;
 export type InsertWholesaleProduct = z.infer<typeof insertWholesaleProductSchema>;
@@ -461,3 +489,5 @@ export type WholesalePaymentRequest = typeof wholesalePaymentRequestsTable.$infe
 export type WholesaleOrder = typeof wholesaleOrdersTable.$inferSelect;
 export type WholesaleReview = typeof wholesaleReviewsTable.$inferSelect;
 export type WholesaleReport = typeof wholesaleReportsTable.$inferSelect;
+export type WholesaleTeamMember = typeof wholesaleTeamMembersTable.$inferSelect;
+export type WholesaleCompare = typeof wholesaleCompareTable.$inferSelect;

@@ -63,6 +63,14 @@ describe("wholesale map pins", () => {
     expect(pin?.approximate).toBeFalsy();
   });
 
+  it("uses approximate city pins for private depots", () => {
+    const pin = serializeMapPin(
+      fakeWarehouse({ warehouseType: "private", addressVisibility: "private", city: "Delmas" }),
+    );
+    expect(pin?.approximate).toBe(true);
+    expect(pin?.latitude).not.toBe(18.544);
+  });
+
   it("falls back to city centroid when GPS missing", () => {
     const pin = serializeMapPin(
       fakeWarehouse({ latitude: null, longitude: null, city: "Port-au-Prince" }),

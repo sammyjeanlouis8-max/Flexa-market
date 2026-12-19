@@ -27,6 +27,7 @@ export function WholesaleLiveProductsPage({
   emptyTitle,
   emptyBody,
   badge,
+  requireAdmin = false,
 }: {
   title?: string;
   titleKey?: string;
@@ -39,6 +40,7 @@ export function WholesaleLiveProductsPage({
   emptyTitle?: string;
   emptyBody?: string;
   badge?: string | ((p: WholesaleProduct) => string | undefined);
+  requireAdmin?: boolean;
 }) {
   const { t } = useTranslation();
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
@@ -76,7 +78,7 @@ export function WholesaleLiveProductsPage({
   }, [category, country, city]);
 
   return (
-    <WholesalePageGate>
+    <WholesalePageGate requireAuth={requireAdmin} requireAdmin={requireAdmin}>
       <WholesaleShell title={resolvedTitle} subtitle={resolvedSubtitle}>
         {stats && stats.length > 0 && (
           <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">

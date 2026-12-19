@@ -3,7 +3,7 @@ import { ArrowLeft, Shield, Mail } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 const CONTACT_EMAIL = "support@flexamarket.com";
-const EFFECTIVE_DATE = "May 1, 2025";
+const EFFECTIVE_DATE = "December 19, 2026";
 const APP_NAME = "FLEXA MARKET";
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
@@ -112,11 +112,12 @@ export default function PrivacyPolicy() {
               <Li><strong className="text-foreground">Contact data:</strong> email address, phone number, country.</Li>
               <Li><strong className="text-foreground">Location data:</strong> city, region, country; optional precise GPS coordinates for nearby listings.</Li>
               <Li><strong className="text-foreground">Listing data:</strong> product titles, descriptions, images, videos, prices, and categories you post.</Li>
-              <Li><strong className="text-foreground">Transaction data:</strong> purchase history, payment status, escrow records.</Li>
-              <Li><strong className="text-foreground">Communication data:</strong> messages exchanged between buyers and sellers on the platform.</Li>
-              <Li><strong className="text-foreground">Device & technical data:</strong> IP address, browser type, device fingerprint, operating system, language preference.</Li>
-              <Li><strong className="text-foreground">Usage data:</strong> pages viewed, search queries, listing clicks, boost impressions, time on site.</Li>
-              <Li><strong className="text-foreground">Verification data:</strong> OTP-verified phone number; government ID if identity verification is requested.</Li>
+              <Li><strong className="text-foreground">Transaction data:</strong> purchase history, payment status, delivery status, and payout records.</Li>
+              <Li><strong className="text-foreground">Communication data:</strong> messages, photos, videos, and voice notes exchanged between buyers and sellers, plus support conversations.</Li>
+              <Li><strong className="text-foreground">Photos, camera, and microphone:</strong> listing photos and videos, profile photos, chat media, and identity photos when verification is requested.</Li>
+              <Li><strong className="text-foreground">Device & technical data:</strong> IP address, browser or app type, device identifiers, operating system, language preference, and push notification tokens.</Li>
+              <Li><strong className="text-foreground">Usage data:</strong> pages viewed, search queries, listing clicks, boost impressions, and approximate visit analytics.</Li>
+              <Li><strong className="text-foreground">Verification data:</strong> OTP-verified phone number; government ID and selfie if identity verification is requested.</Li>
             </ul>
           </Section>
 
@@ -138,7 +139,7 @@ export default function PrivacyPolicy() {
           <Section id="seller-accounts" title="3. Seller Accounts">
             <p>Sellers have access to additional features and share additional data:</p>
             <ul className="space-y-1.5 mt-2">
-              <Li><strong className="text-foreground">Payout information:</strong> FM Card or bank account details for receiving earnings. This data is encrypted at rest and visible only to verified administrators.</Li>
+              <Li><strong className="text-foreground">Payout information:</strong> Stripe Connect or bank payout details used to pay sellers. Card numbers are handled by Stripe. We do not store full card numbers.</Li>
               <Li><strong className="text-foreground">Listing analytics:</strong> view count, favorite count, share count, and boost impression data.</Li>
               <Li><strong className="text-foreground">Subscription plan:</strong> Basic, Standard, Premium, or VIP — linked to Stripe for recurring billing.</Li>
               <Li><strong className="text-foreground">Vendor identity:</strong> store name, verified badge status, seller rating and reviews submitted by buyers.</Li>
@@ -152,15 +153,14 @@ export default function PrivacyPolicy() {
           <Section id="payments" title="4. Payments & Transactions">
             <p>We process payments through the following providers:</p>
             <ul className="space-y-1.5 mt-2">
-              <Li><strong className="text-foreground">Stripe:</strong> card payments, subscription billing, and Stripe Checkout. Stripe stores and processes card data directly — we never receive or store raw card numbers. Stripe's privacy policy applies.</Li>
-              <Li><strong className="text-foreground">FM Card:</strong> virtual card for Haiti and Dominican Republic users, managed through authorized agents within the app.</Li>
-              <Li><strong className="text-foreground">USDT (crypto):</strong> we record the transaction hash submitted by the buyer for admin verification.</Li>
-              <Li><strong className="text-foreground">Escrow:</strong> funds are held in our platform wallet until delivery is confirmed. We store transaction records for accounting and dispute resolution.</Li>
-              <Li><strong className="text-foreground">Promo wallet:</strong> referral bonuses and loyalty credits are recorded in our internal ledger.</Li>
+              <Li><strong className="text-foreground">Stripe:</strong> card payments for physical goods and on-site services, seller payouts, and subscription billing where offered. Stripe stores and processes card data directly. We never receive or store raw card numbers. Stripe's privacy policy applies.</Li>
+              <Li><strong className="text-foreground">Store apps:</strong> the iOS and Android apps do not offer wallet balance, MonCash checkout, FM Card, loans, or cash-agent tools.</Li>
+              <Li><strong className="text-foreground">Website:</strong> flexamarket.com may offer additional payment methods that are not available inside the store apps. Those website payments are covered by this policy when you use them.</Li>
+              <Li><strong className="text-foreground">Order records:</strong> we store payment status, amounts, and delivery confirmation for accounting, fraud prevention, and dispute resolution.</Li>
             </ul>
             <p className="mt-2">
               All financial transactions are logged for fraud prevention, regulatory compliance, and dispute resolution.
-              We retain payment records for a minimum of 5 years as required by applicable law.
+              We retain payment records for up to 7 years where tax or accounting rules require it.
             </p>
           </Section>
 
@@ -175,7 +175,7 @@ export default function PrivacyPolicy() {
               <Li>Administrators may access messages when investigating reported abuse, fraud, or safety violations.</Li>
               <Li>You may send text messages, images, short videos, and voice messages between buyers and sellers.</Li>
               <Li>Do not share sensitive personal information (passwords, full payment card numbers) via messages.</Li>
-              <Li>AI-powered ZenoBot support chat is available; conversations with ZenoBot are used to improve support quality.</Li>
+              <Li>AI support chat is available. Conversation text may be sent to our AI provider to generate a reply.</Li>
             </ul>
           </Section>
 
@@ -201,21 +201,24 @@ export default function PrivacyPolicy() {
               <Li><strong className="text-foreground">Session tokens:</strong> JWT tokens stored in <code className="bg-muted px-1 py-0.5 rounded text-xs">localStorage</code> to keep you signed in.</Li>
               <Li><strong className="text-foreground">Theme preference:</strong> dark/light mode is saved locally in <code className="bg-muted px-1 py-0.5 rounded text-xs">localStorage</code>.</Li>
               <Li><strong className="text-foreground">Language preference:</strong> stored in your account and locally for fast rendering.</Li>
-              <Li><strong className="text-foreground">Analytics:</strong> we may collect aggregated, anonymized usage statistics to improve the platform.</Li>
+              <Li><strong className="text-foreground">Analytics:</strong> we collect visit and usage statistics, including approximate location from IP address, to operate and improve the platform.</Li>
+              <Li><strong className="text-foreground">Push notifications:</strong> if you allow notifications, we store a device push token so we can send order, message, and account alerts.</Li>
               <Li><strong className="text-foreground">Stripe:</strong> Stripe may set cookies for fraud detection when you complete a payment.</Li>
             </ul>
             <p className="mt-2">
-              We do not use third-party advertising cookies. We do not sell data to ad networks.
+              We do not use third-party advertising cookies. We do not sell personal information. We do not use data for cross-app advertising tracking.
             </p>
           </Section>
 
           <Section id="data-sharing" title="8. Data Sharing">
             <p>We do not sell your personal information. We may share data with:</p>
             <ul className="space-y-1.5 mt-2">
-              <Li><strong className="text-foreground">Payment processors:</strong> Stripe, solely for processing payments.</Li>
+              <Li><strong className="text-foreground">Payment processors:</strong> Stripe, for card payments and seller payouts.</Li>
               <Li><strong className="text-foreground">SMS providers:</strong> Twilio, for OTP verification messages.</Li>
-              <Li><strong className="text-foreground">Cloud infrastructure:</strong> Replit and Neon (PostgreSQL), for hosting and database services. These providers process data under data processing agreements.</Li>
-              <Li><strong className="text-foreground">AI services:</strong> Anthropic (Claude), for powering ZenoBot customer support. Conversation snippets may be sent to Anthropic's API.</Li>
+              <Li><strong className="text-foreground">Hosting and database:</strong> DigitalOcean App Platform and DigitalOcean PostgreSQL.</Li>
+              <Li><strong className="text-foreground">File storage:</strong> Wasabi, for listing photos, videos, and private verification documents.</Li>
+              <Li><strong className="text-foreground">Push delivery:</strong> Expo push notification service, using the device token needed to deliver alerts.</Li>
+              <Li><strong className="text-foreground">AI services:</strong> Google Gemini, for support replies, translation, listing assistance, and image understanding. Conversation or listing text needed for that request may be sent to Google.</Li>
               <Li><strong className="text-foreground">Law enforcement:</strong> if required by valid legal process, court order, or to protect the safety of our users.</Li>
               <Li><strong className="text-foreground">Business transfers:</strong> in the event of a merger, acquisition, or sale of assets, your data may be transferred to the acquiring entity.</Li>
             </ul>
@@ -242,7 +245,7 @@ export default function PrivacyPolicy() {
           <Section id="data-retention" title="10. Data Retention">
             <ul className="space-y-1.5">
               <Li>Active account data is retained for as long as your account is open.</Li>
-              <Li>Transaction and payment records are retained for a minimum of 5 years.</Li>
+              <Li>Transaction and payment records are retained for up to 7 years where tax or accounting rules require it.</Li>
               <Li>Messages are retained until you or the other party deletes the conversation, or until your account is deleted.</Li>
               <Li>Logs and analytics data are retained for up to 12 months.</Li>
               <Li>After account deletion, backups may retain your data for up to 90 days before purging.</Li>
@@ -252,20 +255,21 @@ export default function PrivacyPolicy() {
           <Section id="account-deletion" title="11. Account Deletion">
             <p>You may delete your account at any time:</p>
             <ul className="space-y-1.5 mt-2">
-              <Li>Go to <strong className="text-foreground">Settings → Security → Delete Account</strong>.</Li>
+              <Li>Go to <strong className="text-foreground">Settings → Security → Delete Account</strong> in the app or on the website.</Li>
+              <Li>Or use the public deletion page at <Link href="/delete-account" className="text-primary underline underline-offset-2">flexamarket.com/delete-account</Link>.</Li>
               <Li>Or email us at <a href={`mailto:${CONTACT_EMAIL}`} className="text-primary underline underline-offset-2">{CONTACT_EMAIL}</a> with subject "Account Deletion Request."</Li>
             </ul>
             <p className="mt-2">
-              Upon deletion: your profile becomes invisible, your active listings are unpublished, and your
-              personal data is permanently removed from our live database within 30 days.
-              Financial records required by law are retained separately for the legally mandated period.
-              Any pending escrow funds will be processed before deletion is finalized.
+              Upon deletion: your profile is anonymized, your active listings are unpublished, and personal
+              profile data is removed from the live database. Financial and anti-fraud records required by law
+              are retained separately for the legally mandated period. Open orders must be completed or cancelled
+              before deletion is finalized.
             </p>
           </Section>
 
           <Section id="children" title="12. Children's Privacy">
             <p>
-              {APP_NAME} is not directed at children under the age of 13 (or 16 in the European Economic Area).
+              {APP_NAME} accounts are for adults 18 and older. The service is not directed at children.
               We do not knowingly collect personal information from children. If you believe a child has
               provided us with their information, please contact us immediately and we will delete it promptly.
             </p>

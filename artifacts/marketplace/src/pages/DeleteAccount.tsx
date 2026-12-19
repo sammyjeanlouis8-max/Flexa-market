@@ -234,7 +234,7 @@ export default function DeleteAccount() {
       badge="Account Management"
       title="Delete Your Account"
       subtitle="We respect your right to control your personal data."
-      lastUpdated="Last updated: May 2026"
+      lastUpdated="Last updated: December 19, 2026"
       sections={sections}
     />
   );

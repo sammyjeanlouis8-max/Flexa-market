@@ -12,13 +12,14 @@ const DATE = "May 1, 2025";
 export const LEGAL_DOCS: Record<string, LegalDoc> = {
   privacy: {
     title: "Privacy Policy",
-    effectiveDate: DATE,
+    effectiveDate: "December 19, 2026",
     sections: [
       {
         heading: "Data we collect",
         body: [
-          "Account data (name, email, phone, country), listings, messages, orders, device and usage diagnostics needed to operate Flexa Market.",
-          "In this App Store / Play app, payment for physical goods and on-site services is handled by Stripe. We do not store full card numbers. Website-only rails (such as MonCash or wallet cashout) are not offered inside this store binary.",
+          "Account data (name, email, phone, country), listings, photos, videos, messages, orders, approximate or precise location if you allow it, device identifiers, push tokens, and usage diagnostics needed to operate Flexa Market.",
+          "If identity verification is requested, we also collect government ID and selfie photos. Those documents stay private and are not shown on your public profile.",
+          "In this App Store / Play app, payment for physical goods and on-site services is handled by Stripe. We do not store full card numbers. Wallet, MonCash, FM Card, loans, and cash-agent tools are not offered inside this store app.",
         ],
       },
       {
@@ -26,19 +27,20 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
         body: [
           "To provide marketplace, delivery, support, fraud prevention, and account security features.",
           "To send transactional notices (orders, OTP, support). Marketing emails are optional and can be disabled in Settings → Notifications.",
+          "We do not sell personal information and we do not use it for cross-app advertising tracking.",
         ],
       },
       {
         heading: "Sharing",
         body: [
-          "We share data with service providers (hosting, payments, SMS/email) only as needed to run the platform.",
+          "We share data with service providers only as needed to run the platform: DigitalOcean for hosting and the database, Wasabi for file storage, Stripe for payments, Twilio for SMS codes, Expo for push notifications, and Google Gemini for support, translation, and listing assistance.",
           "We may disclose information when required by law or to protect users from fraud or abuse.",
         ],
       },
       {
         heading: "Your rights",
         body: [
-          "You may access or update profile data, export limited account info via support, or delete your account at /delete-account.",
+          "You may access or update profile data, or delete your account in Settings or at flexamarket.com/delete-account. Accounts are for adults 18 and older.",
           `Questions: ${CONTACT}`,
         ],
       },

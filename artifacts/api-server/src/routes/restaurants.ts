@@ -1,3 +1,4 @@
+import { canonicalizeMarketplaceCountry } from "../lib/marketplaceCountryEligibility";
 import { canMoveReservation } from "../lib/restaurantReservationFlow";
 /**
  * Flexa Restaurant API — free launch (no commission / no mandatory subscription).
@@ -1477,7 +1478,7 @@ const ALLOWED_BUSINESS_TYPES = new Set([
 router.post("/restaurants", requireRestaurantAuthAccess, requireSellerModule, async (req, res): Promise<void> => {
   const body = req.body ?? {};
   const name = String(body.name || "").trim().slice(0, 120);
-  const country = String(body.country || "").trim();
+  const country = canonicalizeMarketplaceCountry(body.country) || "";
   const city = String(body.city || "").trim();
   const region = body.region != null ? String(body.region).trim() : "";
   const streetAddress = String(body.streetAddress || "").trim();

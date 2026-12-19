@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, T
 import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { fetchMyReservations, statusLabel } from "@/lib/restaurantApi";
+import { cancelMyReservation, fetchMyReservations, statusLabel } from "@/lib/restaurantApi";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
 
 export default function MyReservationsScreen() {
@@ -16,6 +16,15 @@ export default function MyReservationsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [cancelling, setCancelling] = useState<number | null>(null);
+  const [cancelError, setCancelError] = useState(false);
+
+  function reservationStatus(status: string) {
+    const key = "restaurant_reservation" + status.replace(/^./, (c) => c.toUpperCase());
+    const label = t(key);
+    return label === key ? statusLabel(status) : label;
+  }
+
   const load = useCallback(async () => {
     setError(null);
     try {
@@ -24,6 +33,21 @@ export default function MyReservationsScreen() {
       setError(e?.message || t("restaurant_loadError"));
     }
   }, [token, t]);
+
+  async function cancel(id: number) {
+    if (cancelling !== null || !rows.some((r) => r.id === id && r.status === "pending")) return;
+    setCancelling(id);
+    setCancelError(false);
+    try {
+      const { reservation } = await cancelMyReservation(id, { token });
+      setRows((current) => current.map((r) => (r.id === id ? { ...r, status: reservation.status } : r)));
+    } catch {
+      setCancelError(true);
+    } finally {
+      await load();
+      setCancelling(null);
+    }
+  }
 
   useFocusEffect(
     useCallback(() => {
@@ -43,6 +67,7 @@ export default function MyReservationsScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => {
+              setCancelError(false);
               setRefreshing(true);
               void load().finally(() => setRefreshing(false));
             }}
@@ -50,6 +75,11 @@ export default function MyReservationsScreen() {
           />
         }
       >
+        {cancelError && (
+          <Text accessibilityRole="alert" style={styles.err}>
+            {t("restaurant_cancelReservationError")}
+          </Text>
+        )}
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
@@ -57,7 +87,11 @@ export default function MyReservationsScreen() {
         ) : rows.length === 0 ? (
           <>
             <Text style={styles.muted}>{t("restaurant_noReservations") || "No reservations yet."}</Text>
-            <Pressable testID="auto-my-reservations-dc92437a" style={styles.btn} onPress={() => router.push("/restaurant/discover" as any)}>
+            <Pressable
+              testID="auto-my-reservations-dc92437a"
+              style={styles.btn}
+              onPress={() => router.push("/restaurant/discover" as any)}
+            >
               <Text style={styles.btnText}>{t("restaurant_discoverTitle")}</Text>
             </Pressable>
           </>
@@ -66,13 +100,30 @@ export default function MyReservationsScreen() {
             <View key={String(r.id)} style={styles.card}>
               <View style={styles.rowBetween}>
                 <Text style={styles.title}>#{r.id}</Text>
-                <Text style={styles.badge}>{statusLabel(String(r.status || ""))}</Text>
+                <Text style={styles.badge}>{reservationStatus(String(r.status ?? ""))}</Text>
               </View>
-              <Text style={styles.muted}>
-                {r.restaurantName || `Restaurant #${r.restaurantId}`}
+              <Text style={styles.muted}>{r.restaurantName || `Restaurant #${r.restaurantId}`}</Text>
+              <Text style={styles.title}>
+                {r.quantity} × {r.dishName}
               </Text>
-              <Text style={styles.title}>{r.quantity} × {r.dishName}</Text>
-              <Text style={styles.muted}>{r.reservationDate} · {r.reservationTime}</Text>
+              <Text style={styles.muted}>
+                {r.reservationDate} · {r.reservationTime}
+              </Text>
+              {r.status === "pending" && (
+                <Pressable
+                  accessibilityRole="button"
+                  testID={`cancel-reservation-${r.id}`}
+                  disabled={cancelling !== null}
+                  style={styles.btn}
+                  onPress={() => void cancel(r.id)}
+                >
+                  {cancelling === r.id ? (
+                    <ActivityIndicator color={T.white} />
+                  ) : (
+                    <Text style={styles.btnText}>{t("restaurant_cancelReservation")}</Text>
+                  )}
+                </Pressable>
+              )}
             </View>
           ))
         )}

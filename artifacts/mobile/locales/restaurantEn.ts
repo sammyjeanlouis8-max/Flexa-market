@@ -384,4 +384,13 @@ export const RESTAURANT_EN: Record<string, string> = {
   restaurant_categoryPlaceholder: "e.g. Main, Side, Drink",
   restaurant_currency: "Currency",
   common_success: "Success",
+  restaurant_cancelReservation: "Cancel reservation",
+  restaurant_cancelReservationError: "Could not cancel the reservation. Check its status and try again.",
+  restaurant_reservationPending: "Pending",
+  restaurant_reservationConfirmed: "Confirmed",
+  restaurant_reservationPreparing: "Preparing",
+  restaurant_reservationReady: "Ready",
+  restaurant_reservationCompleted: "Completed",
+  restaurant_reservationRejected: "Rejected",
+  restaurant_reservationCancelled: "Cancelled",
 };

@@ -387,4 +387,13 @@ export const RESTAURANT_FR: Record<string, string> = {
   restaurant_categoryPlaceholder: "ex. Plat, Accompagnement, Boisson",
   restaurant_currency: "Devise",
   common_success: "Succès",
+  restaurant_cancelReservation: "Annuler la réservation",
+  restaurant_cancelReservationError: "Annulation impossible. Vérifiez le statut de la réservation et réessayez.",
+  restaurant_reservationPending: "En attente",
+  restaurant_reservationConfirmed: "Confirmée",
+  restaurant_reservationPreparing: "En préparation",
+  restaurant_reservationReady: "Prête",
+  restaurant_reservationCompleted: "Terminée",
+  restaurant_reservationRejected: "Refusée",
+  restaurant_reservationCancelled: "Annulée",
 };

@@ -6,6 +6,8 @@
 export type RestaurantLocale = Record<string, string>;
 
 export const restaurantEn: RestaurantLocale = {
+  cancelReservation: "Cancel reservation",
+  cancelReservationError: "Could not cancel the reservation. Check its status and try again.",
   refundAction: "Refund",
   refundQuestion: "Refund this order?",
   pendingBookings: "Pending reservations",
@@ -422,6 +424,15 @@ export const restaurantEn: RestaurantLocale = {
 
 export const restaurantHt: RestaurantLocale = {
   ...restaurantEn,
+  cancelReservation: "Anile rezèvasyon an",
+  cancelReservationError: "Nou pa t ka anile rezèvasyon an. Verifye estati li epi eseye ankò.",
+  reservationPending: "Annatant",
+  reservationConfirmed: "Konfime",
+  reservationPreparing: "An preparasyon",
+  reservationReady: "Pare",
+  reservationCompleted: "Fini",
+  reservationRejected: "Refize",
+  reservationCancelled: "Anile",
   refundAction: "Ranbouse",
   refundQuestion: "Ranbouse kòmand sa a?",
   pendingBookings: "Rezèvasyon annatant",
@@ -544,6 +555,15 @@ export const restaurantHt: RestaurantLocale = {
 
 export const restaurantFr: RestaurantLocale = {
   ...restaurantEn,
+  cancelReservation: "Annuler la réservation",
+  cancelReservationError: "Annulation impossible. Vérifiez le statut de la réservation et réessayez.",
+  reservationPending: "En attente",
+  reservationConfirmed: "Confirmée",
+  reservationPreparing: "En préparation",
+  reservationReady: "Prête",
+  reservationCompleted: "Terminée",
+  reservationRejected: "Refusée",
+  reservationCancelled: "Annulée",
   refundAction: "Rembourser",
   refundQuestion: "Rembourser cette commande ?",
   pendingBookings: "Réservations en attente",
@@ -650,6 +670,15 @@ export const restaurantFr: RestaurantLocale = {
 
 export const restaurantEs: RestaurantLocale = {
   ...restaurantEn,
+  cancelReservation: "Cancelar reserva",
+  cancelReservationError: "No se pudo cancelar la reserva. Comprueba su estado e inténtalo de nuevo.",
+  reservationPending: "Pendiente",
+  reservationConfirmed: "Confirmada",
+  reservationPreparing: "En preparación",
+  reservationReady: "Lista",
+  reservationCompleted: "Completada",
+  reservationRejected: "Rechazada",
+  reservationCancelled: "Cancelada",
   refundAction: "Reembolsar",
   refundQuestion: "¿Reembolsar este pedido?",
   pendingBookings: "Reservas pendientes",

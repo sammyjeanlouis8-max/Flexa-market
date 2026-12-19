@@ -383,4 +383,13 @@ export const RESTAURANT_HT: Record<string, string> = {
   restaurant_categoryPlaceholder: "egzanp: Plat, Akòde, Bwason",
   restaurant_currency: "Lajan",
   common_success: "Siksè",
+  restaurant_cancelReservation: "Anile rezèvasyon an",
+  restaurant_cancelReservationError: "Nou pa t ka anile rezèvasyon an. Verifye estati li epi eseye ankò.",
+  restaurant_reservationPending: "Annatant",
+  restaurant_reservationConfirmed: "Konfime",
+  restaurant_reservationPreparing: "An preparasyon",
+  restaurant_reservationReady: "Pare",
+  restaurant_reservationCompleted: "Fini",
+  restaurant_reservationRejected: "Refize",
+  restaurant_reservationCancelled: "Anile",
 };

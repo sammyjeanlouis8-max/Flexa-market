@@ -1045,10 +1045,13 @@ Object.assign(T.ht, BOOST_HT);
 Object.assign(T.fr, BOOST_FR);
 Object.assign(T.es, BOOST_ES);
 
-Object.assign(T.fr, CATALOG_FR);
-Object.assign(T.en, CATALOG_EN);
-Object.assign(T.ht, CATALOG_HT);
-Object.assign(T.es, CATALOG_ES);
+// Catalog copy only fills gaps. Feature dictionaries own their existing text.
+for (const [lang, catalog] of Object.entries({fr: CATALOG_FR, en: CATALOG_EN, ht: CATALOG_HT, es: CATALOG_ES})) {
+  const dictionary = T[lang as Lang];
+  for (const [key, value] of Object.entries(catalog)) {
+    dictionary[key] ??= value;
+  }
+}
 
 const ALL_LANGS = new Set<string>(["en","ht","fr","es","pt","de","hi","fil","ha","zu","af"]);
 

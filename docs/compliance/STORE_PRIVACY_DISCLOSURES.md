@@ -21,7 +21,7 @@ Use the same data inventory for the current Android package and the iOS app. Do 
 
 Data is collected. Data is encrypted in transit over HTTPS. Users can request deletion in the app and at https://flexamarket.com/delete-account.
 
-Google treats transfer to a service provider processing data on the developer's behalf as collection, and not as "sharing", when the provider is limited to that processing. Stripe, Twilio, DigitalOcean, Wasabi, Expo, Resend, Google Gemini, RevenueCat, Apple, and Google Play Billing are declared here as service providers. Confirm each processor contract before submitting. Do not declare "No data shared" until that service-provider review is done. The current public legacy listing's "No data shared" answer is still wrong if any non-provider disclosure exists, and it is already wrong because collection is declared as none.
+Google treats transfer to a service provider processing data on the developer's behalf as collection, and not as "sharing", when the provider is limited to that processing. Stripe, Twilio, DigitalOcean, Wasabi, Cloudinary, Expo, Resend, Google Gemini, RevenueCat, Apple, and Google Play Billing are declared here as service providers. Wasabi stores new uploads. Cloudinary still serves some older listing and video URLs. Confirm each processor contract before submitting. Do not declare "No data shared" until that service-provider review is done. The current public legacy listing's "No data shared" answer is still wrong if any non-provider disclosure exists, and it is already wrong because collection is declared as none.
 
 | Play data type | Collected | Required | Purpose | Linked to user |
 |---|---|---|---|---|

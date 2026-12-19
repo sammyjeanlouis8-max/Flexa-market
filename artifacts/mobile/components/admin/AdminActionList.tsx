@@ -41,8 +41,13 @@ function ActionChip({
   onPress: () => void;
   disabled?: boolean;
 }) {
-  const bg = tone === "danger" ? "#FEE2E2" : tone === "ok" ? "#DCFCE7" : "#F1F5F9";
-  const fg = tone === "danger" ? "#B91C1C" : tone === "ok" ? "#166534" : "#334155";
+  const { isDark } = useTheme();
+  const bg = isDark
+    ? tone === "danger" ? "#3F1D1D" : tone === "ok" ? "#143024" : "#1F2937"
+    : tone === "danger" ? "#FEE2E2" : tone === "ok" ? "#DCFCE7" : "#F1F5F9";
+  const fg = isDark
+    ? tone === "danger" ? "#FECACA" : tone === "ok" ? "#BBF7D0" : "#E2E8F0"
+    : tone === "danger" ? "#B91C1C" : tone === "ok" ? "#166534" : "#334155";
   return (
     <Pressable
       style={[styles.chip, { backgroundColor: bg }, disabled && { opacity: 0.45 }]}
@@ -946,7 +951,7 @@ export function AdminActionList({
             <Text style={styles.scope}>Scope: {effectiveCountry}</Text>
           ) : me ? (
             <Text style={styles.scope}>
-              Scope: {me.scopeLevel || "global"} · {me.role}
+              Scope: {me.scopeLevel || "All countries"}
             </Text>
           ) : null}
         </View>
@@ -963,7 +968,7 @@ export function AdminActionList({
           <Text style={styles.scope}>Scope: {effectiveCountry}</Text>
         ) : me ? (
           <Text style={styles.scope}>
-            Scope: {me.scopeLevel || "global"} · {me.role}
+            Scope: {me.scopeLevel || "All countries"}
           </Text>
         ) : null}
       </View>

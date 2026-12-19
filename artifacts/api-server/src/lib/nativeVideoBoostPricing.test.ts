@@ -20,11 +20,11 @@ describe("native video boost pricing", () => {
     assert.equal(NATIVE_VIDEO_BOOST_PLANS["7day"].days, 7);
     assert.equal(
       NATIVE_VIDEO_BOOST_PLANS["1day"].iapProductId,
-      "com.flexamarket.boost.video.1day",
+      "com.flexamarket.mobile.boost.video.1day",
     );
     assert.equal(
       NATIVE_VIDEO_BOOST_PLANS["7day"].iapProductId,
-      "com.flexamarket.boost.video.7day",
+      "com.flexamarket.mobile.boost.video.7day",
     );
   });
 
@@ -42,7 +42,7 @@ describe("native video boost pricing", () => {
     assert.equal(ok.ok, true);
     if (ok.ok) {
       assert.equal(ok.amountUsd, 15);
-      assert.equal(ok.iapProductId, "com.flexamarket.boost.video.7day");
+      assert.equal(ok.iapProductId, "com.flexamarket.mobile.boost.video.7day");
     }
   });
 });

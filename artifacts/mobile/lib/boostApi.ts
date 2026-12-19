@@ -161,6 +161,20 @@ export async function estimateBoost(
   return data as BoostEstimate;
 }
 
+export async function activateNativeVideoBoost(
+  body: { boostId: number; productId: string },
+  opts: AuthOpts,
+): Promise<{ boostId: number; listingId: number; status: string }> {
+  const res = await authed("/boost/native-video/activate", { ...opts, method: "POST", body });
+  const data = await readJson(res);
+  if (!res.ok) throw new ApiError(data.error || `Video Boost activation failed (${res.status})`, res.status, data);
+  return {
+    boostId: Number(data.boostId),
+    listingId: Number(data.listingId),
+    status: String(data.status || "active"),
+  };
+}
+
 export async function quoteNativeVideoBoost(
   body: { planId: "1day" | "7day"; budget?: number; durationDays?: number },
   opts: AuthOpts,

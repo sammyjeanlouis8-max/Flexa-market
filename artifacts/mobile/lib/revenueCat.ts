@@ -8,6 +8,11 @@
  */
 import { Platform } from "react-native";
 import { NATIVE_PLAN_STORE_PRODUCTS } from "./sellerPlanIds";
+import {
+  VIDEO_BOOST_PRODUCT_IDS,
+  videoBoostPlanIdForProduct,
+  type VideoBoostPlanId,
+} from "./videoBoostStoreProducts";
 
 export type StoreProductInfo = {
   planId: "native_basic" | "native_business" | "native_professional";
@@ -33,8 +38,22 @@ type PurchasesModule = {
     } | null;
   }>;
   purchasePackage: (pkg: unknown) => Promise<{ customerInfo: unknown }>;
+  getProducts?: (productIds: string[]) => Promise<Array<{
+    identifier: string;
+    priceString: string;
+    title?: string;
+  }>>;
+  purchaseStoreProduct?: (product: unknown) => Promise<{ customerInfo: unknown }>;
   restorePurchases: () => Promise<{ customerInfo: unknown }>;
   setLogLevel?: (level: unknown) => void;
+};
+
+export type VideoBoostStoreProduct = {
+  planId: VideoBoostPlanId;
+  productId: string;
+  priceString: string;
+  title?: string;
+  storeProduct: unknown;
 };
 
 let configuredUserId: string | null = null;
@@ -169,6 +188,53 @@ export async function purchaseNativePlan(
     if (e?.userCancelled || e?.code === "1" || /cancel/i.test(String(e?.message || ""))) {
       return "cancelled";
     }
+    throw e instanceof Error ? e : new Error(String(e));
+  }
+}
+
+function purchaseCancelled(error: unknown): boolean {
+  const e = error as { userCancelled?: boolean; code?: string | number; message?: string };
+  return !!e?.userCancelled || e?.code === "1" || e?.code === 1 || /cancel/i.test(String(e?.message || ""));
+}
+
+/** Load Video Boost consumables from StoreKit / Play through RevenueCat. Never invents a price. */
+export async function loadVideoBoostProducts(userId: number): Promise<{
+  products: Partial<Record<VideoBoostPlanId, VideoBoostStoreProduct>>;
+}> {
+  const Purchases = await ensureConfigured(String(userId));
+  if (!Purchases.getProducts) {
+    throw new Error("This app build cannot load Video Boost store products.");
+  }
+  const rows = await Purchases.getProducts([...VIDEO_BOOST_PRODUCT_IDS]);
+  const products: Partial<Record<VideoBoostPlanId, VideoBoostStoreProduct>> = {};
+  for (const product of rows ?? []) {
+    const planId = videoBoostPlanIdForProduct(product.identifier);
+    const priceString = product.priceString?.trim();
+    if (!planId || !priceString) continue;
+    products[planId] = {
+      planId,
+      productId: product.identifier,
+      priceString,
+      title: product.title,
+      storeProduct: product,
+    };
+  }
+  return { products };
+}
+
+export async function purchaseVideoBoostProduct(
+  userId: number,
+  product: VideoBoostStoreProduct,
+): Promise<"purchased" | "cancelled"> {
+  const Purchases = await ensureConfigured(String(userId));
+  if (!Purchases.purchaseStoreProduct) {
+    throw new Error("This app build cannot complete Video Boost purchases.");
+  }
+  try {
+    await Purchases.purchaseStoreProduct(product.storeProduct);
+    return "purchased";
+  } catch (e) {
+    if (purchaseCancelled(e)) return "cancelled";
     throw e instanceof Error ? e : new Error(String(e));
   }
 }

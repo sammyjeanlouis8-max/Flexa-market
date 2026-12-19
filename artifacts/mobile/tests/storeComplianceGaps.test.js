@@ -8,16 +8,26 @@ const test = require("node:test");
 const root = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-test("boost-video does not teaser fake App Store / Play IAP checkout", () => {
+test("boost-video uses real store products and never simulates a purchase", () => {
   const src = read("app/boost-video.tsx");
-  assert.match(src, /Boost purchase unavailable/);
-  assert.match(src, /Purchase unavailable in app/);
-  assert.equal(/Pay with App Store \/ Google Play/.test(src), false);
-  assert.equal(/Continue to store billing/.test(src), false);
-  assert.equal(/iapProductId/.test(src), false);
+  const products = read("lib/videoBoostStoreProducts.ts");
+  assert.match(src, /Video Boost/);
+  assert.match(src, /Promote your video and reach more customers/);
+  assert.match(src, /One-time purchase/);
+  assert.match(src, /loadVideoBoostProducts/);
+  assert.match(src, /purchaseVideoBoostProduct/);
+  assert.match(src, /activateNativeVideoBoost/);
+  assert.match(src, /priceString/);
+  assert.match(products, /com\.flexamarket\.mobile\.boost\.video\.1day/);
+  assert.match(products, /com\.flexamarket\.mobile\.boost\.video\.7day/);
+  assert.equal(/Purchase unavailable in app/.test(src), false);
+  assert.equal(/USD · reference pricing/.test(src), false);
+  assert.equal(/fakePurchase|mockSuccess|pretendPurchase/i.test(src), false);
   assert.equal(/openBrowserAsync/.test(src), false);
   assert.equal(/Manage on web/.test(src), false);
   assert.equal(/flexamarket\.com\/my-boosts/.test(src), false);
+  const purchaseBlock = src.slice(src.indexOf('step === "purchase"'), src.indexOf("promoDraftTitle"));
+  assert.equal(/Save draft|promoSaveDraft|Audience targeting|Ad title/.test(purchaseBlock), false);
 });
 
 test("boost keeps digital checkout blocked with in-app manage only", () => {
@@ -30,12 +40,14 @@ test("boost keeps digital checkout blocked with in-app manage only", () => {
   assert.equal(/Manage boosts on web/.test(src), false);
 });
 
-test("boostApi has no client IAP product IDs and quarantines wallet initiate", () => {
+test("boostApi quarantines wallet initiate and activates only after store purchase", () => {
   const src = read("lib/boostApi.ts");
   assert.equal(/iapProductId/.test(src), false);
   assert.match(src, /Quarantined/);
   assert.match(src, /initiateBoostWallet/);
   assert.match(src, /ANDROID_DIGITAL_PURCHASE_UNAVAILABLE/);
+  assert.match(src, /activateNativeVideoBoost/);
+  assert.match(src, /\/boost\/native-video\/activate/);
 });
 
 test("subscription seller plans use store IAP only (no Stripe / web checkout steer)", () => {

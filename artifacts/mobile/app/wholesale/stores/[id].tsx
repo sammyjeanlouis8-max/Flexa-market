@@ -73,7 +73,7 @@ export default function WholesaleStoreScreen() {
   const primaryWarehouse = warehouses[0] || null;
   const city = primaryWarehouse?.city || null;
   const verified = warehouses.some((w) => w.verificationStatus === "verified");
-  const showAddProduct = isOwner && tab === "products";
+  const showAddProduct = isOwner && tab === "products" && products.length > 0;
 
   const currentRequest = useRef<AbortController | null>(null);
   const load = useCallback(async (nextOffset = 0, append = false) => {
@@ -417,7 +417,7 @@ export default function WholesaleStoreScreen() {
                   {showAddProduct ? (
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="Ajouter un produit"
+                      accessibilityLabel={t("wholesale_addProduct")}
                       hitSlop={6}
                       onPress={() => router.push("/wholesale/seller/new")}
                       style={styles.addProductButton}
@@ -450,8 +450,9 @@ export default function WholesaleStoreScreen() {
                 />
                 {isOwner && products.length === 0 && !loading ? (
                   <Pressable
-                    style={styles.addProductButton}
+                    style={[styles.addProductButton, { alignSelf: "center", marginTop: 16 }]}
                     onPress={() => router.push("/wholesale/seller/new")}
+                    accessibilityRole="button"
                     testID="wholesale-store-empty-add"
                   >
                     <Feather name="plus" size={16} color="#FFFFFF" />
@@ -647,7 +648,7 @@ const styles = StyleSheet.create({
     backgroundColor: WHOLESALE_COLORS.primary,
     borderRadius: 24,
     paddingHorizontal: 14,
-    minHeight: 36,
+    minHeight: 44,
   },
   primaryBtnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
   outlineBtn: {
@@ -658,7 +659,7 @@ const styles = StyleSheet.create({
     borderColor: WHOLESALE_COLORS.primary,
     borderRadius: 24,
     paddingHorizontal: 14,
-    minHeight: 36,
+    minHeight: 44,
     backgroundColor: WHOLESALE_COLORS.white,
   },
   outlineBtnText: { color: WHOLESALE_COLORS.primary, fontWeight: "700", fontSize: 13 },
@@ -695,7 +696,7 @@ const styles = StyleSheet.create({
   },
   tabChip: {
     paddingHorizontal: 14,
-    minHeight: 36,
+    minHeight: 44,
     borderRadius: 18,
     borderWidth: 1,
     borderColor: WHOLESALE_COLORS.border,
@@ -710,6 +711,8 @@ const styles = StyleSheet.create({
   tabChipText: { fontSize: 13, fontWeight: "600", color: "#344054" },
   tabChipTextOn: { color: "#fff", fontWeight: "700" },
   productsHeader: {
+    flexWrap: "wrap",
+    gap: 8,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
@@ -728,7 +731,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 5,
     paddingHorizontal: 14,
-    minHeight: 36,
+    minHeight: 44,
     alignSelf: "flex-start",
   },
   addProductLabel: {

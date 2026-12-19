@@ -9,11 +9,14 @@ function availabilityLabel(
   product: WholesaleProduct,
   t: (key: string, opts?: Record<string, unknown>) => string,
 ): string | null {
-  if (product.stockVisible === false || product.stockQuantity == null) {
+  if (product.stockVisible === false || product.stockQuantity == null || !Number.isFinite(product.stockQuantity)) {
     return null;
   }
   if (product.stockQuantity <= 0) {
     return t("wholesale.stockEmpty");
+  }
+  if (product.stockQuantity < product.minOrderQty) {
+    return t("wholesale.stockBelowMinimum");
   }
   return `${product.stockQuantity} ${t("wholesale.wholesale_socialInStock").toLowerCase()}`;
 }
@@ -117,7 +120,9 @@ export function WholesaleProductCard({
               "text-xs font-semibold",
               product.stockQuantity != null && product.stockQuantity <= 0
                 ? "text-red-600"
-                : "text-[#005C40]",
+                : product.stockQuantity != null && product.stockQuantity < product.minOrderQty
+                  ? "text-amber-800"
+                  : "text-[#005C40]",
             )}
           >
             {avail}

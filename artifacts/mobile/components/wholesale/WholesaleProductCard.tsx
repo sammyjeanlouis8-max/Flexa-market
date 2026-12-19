@@ -17,6 +17,7 @@ import {
   formatWholesaleMoney,
   WHOLESALE_UI,
   wholesaleUnitLabel,
+  wholesaleStockState,
 } from "@/lib/wholesaleHomeLayout";
 import { WHOLESALE_COLORS, wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
@@ -90,11 +91,7 @@ export function WholesaleProductCard({
       ? `${money(minTier, product.currency)} – ${money(maxTier, product.currency)}`
       : money(effectiveUnitPrice, product.currency);
   const hasMoq = Number.isFinite(product.minOrderQty) && product.minOrderQty > 0;
-  const showStock =
-    product.stockVisible !== false
-    && product.stockQuantity != null
-    && Number.isFinite(product.stockQuantity);
-
+  const stockState = wholesaleStockState(product.stockQuantity, product.minOrderQty, product.stockVisible);
   const titleSize = store
     ? width >= 280
       ? 17
@@ -207,7 +204,7 @@ export function WholesaleProductCard({
           </Pressable>
         ) : null}
         <Pressable
-          style={styles.favoriteButton}
+          style={[styles.favoriteButton, store && styles.storeTouch]}
           onPress={(e) => {
             e?.stopPropagation?.();
             void onFavorite();
@@ -240,9 +237,9 @@ export function WholesaleProductCard({
             {product.minOrderQty} {moqUnit}
           </Text>
         ) : null}
-        {store && showStock ? (
-          <Text style={styles.stockLine} numberOfLines={1}>
-            {product.stockQuantity} {lang === "fr" ? "en stock" : t("wholesale_socialInStock") || t("wholesale_inStock") || "In stock"}
+        {store && stockState ? (
+          <Text style={[styles.stockLine, { color: stockState.color }]}>
+            {stockState.key === "wholesale_inStock" ? `${product.stockQuantity} ` : ""}{t(stockState.key)}
           </Text>
         ) : null}
 
@@ -403,13 +400,14 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: WHOLESALE_COLORS.primary,
   },
+  storeTouch: { width: 44, height: 44, borderRadius: 22 },
   storeEdit: {
     position: "absolute",
     top: 8,
     left: 8,
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: WHOLESALE_COLORS.border,
     backgroundColor: WHOLESALE_COLORS.white,

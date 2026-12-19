@@ -32,7 +32,8 @@ test("wholesale packaging helpers reject retail unit and clamp MOQ", async () =>
 
 test("seller new form requires depot first + packaging chips", () => {
   const src = read("app/wholesale/seller/new.tsx");
-  assert.match(src, /Verified depot \(required first\)/);
+  assert.match(src, /wholesale_formVerifiedDepot/);
+  assert.match(read("locales/wholesaleEn.ts"), /wholesale_formVerifiedDepot: "1 · Verified depot \(required first\)"/);
   assert.match(src, /WHOLESALE_PACKAGING_TYPES/);
   assert.match(src, /itemsPerPackage/);
   assert.match(src, /quantityIncrement/);

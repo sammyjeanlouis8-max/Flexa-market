@@ -186,11 +186,11 @@ export default function EditProductScreen() {
               max={8}
               multiple
               required
-              label="Product photos"
+              label={t("wholesale_formProductPhotos")}
               addLabel="Photo Picker"
               testID="wholesale-edit-photos"
             />
-            <Text style={styles.label}>Videos</Text>
+            <Text style={styles.label}>{t("wholesale_formVideos")}</Text>
             <View style={styles.mediaRow}>
               {videos.map((url) => (
                 <View key={url} style={[styles.thumb, styles.videoThumb]}>
@@ -201,13 +201,13 @@ export default function EditProductScreen() {
                 <Feather name="video" size={18} color={T.forest} />
               </Pressable>
             </View>
-            <Field label="Title" value={title} onChange={setTitle} />
-            <Field label="Description" value={description} onChange={setDescription} multiline />
-            <Field label="Unit price" value={unitPrice} onChange={setUnitPrice} keyboard="decimal-pad" />
-            <Field label="Currency" value={currency} onChange={setCurrency} />
-            <Field label="Min order qty" value={minOrderQty} onChange={setMinOrderQty} keyboard="number-pad" />
-            <Field label="Stock" value={stockQuantity} onChange={setStockQuantity} keyboard="number-pad" />
-            <Text style={styles.label}>B2B category</Text>
+            <Field label={t("wholesale_formTitle")} value={title} onChange={setTitle} />
+            <Field label={t("wholesale_formDescription")} value={description} onChange={setDescription} multiline />
+            <Field label={t("wholesale_formUnitPrice")} value={unitPrice} onChange={setUnitPrice} keyboard="decimal-pad" />
+            <Field label={t("wholesale_formCurrency")} value={currency} onChange={setCurrency} />
+            <Field label={t("wholesale_formMinOrderQty")} value={minOrderQty} onChange={setMinOrderQty} keyboard="number-pad" />
+            <Field label={t("wholesale_formStock")} value={stockQuantity} onChange={setStockQuantity} keyboard="number-pad" />
+            <Text style={styles.label}>{t("wholesale_formB2BCategory")}</Text>
             <View style={styles.chipRow}>
               {WHOLESALE_CATEGORIES.map((c) => {
                 const on = category === c.slug || category === c.name;
@@ -232,7 +232,7 @@ export default function EditProductScreen() {
             </View>
             {selectedCategory ? (
               <>
-                <Text style={styles.label}>Subcategory (optional)</Text>
+                <Text style={styles.label}>{t("wholesale_formSubcategoryOptional")}</Text>
                 <View style={styles.chipRow}>
                   {selectedCategory.subcategories.map((s) => {
                     const on = subcategory === s;
@@ -252,7 +252,7 @@ export default function EditProductScreen() {
             ) : null}
             {selectedCategory && <MarketplaceDynamicForm module="wholesale" categorySlug={selectedCategory.slug} purpose="publish" values={attributes} onChange={setAttributes} />}
             <Field label="SKU" value={sku} onChange={setSku} />
-            <Text style={styles.label}>Warehouse</Text>
+            <Text style={styles.label}>{t("wholesale_formWarehouse")}</Text>
             {verified.map((w) => (
               <Pressable testID="auto-edit-3ea8bf96"
                 key={w.id}
@@ -263,22 +263,22 @@ export default function EditProductScreen() {
               </Pressable>
             ))}
             <View style={styles.switchRow}>
-              <Text style={styles.label}>Featured</Text>
+              <Text style={styles.label}>{t("wholesale_formFeatured")}</Text>
               <Switch value={featured} onValueChange={setFeatured} />
             </View>
             <View style={styles.switchRow}>
-              <Text style={styles.label}>Local delivery</Text>
+              <Text style={styles.label}>{t("wholesale_formLocalDelivery")}</Text>
               <Switch value={offersLocalDelivery} onValueChange={setOffersLocalDelivery} />
             </View>
             <View style={styles.switchRow}>
-              <Text style={styles.label}>Warehouse pickup</Text>
+              <Text style={styles.label}>{t("wholesale_formWarehousePickup")}</Text>
               <Switch value={offersWarehousePickup} onValueChange={setOffersWarehousePickup} />
             </View>
             <Pressable testID="auto-edit-d50d92ba" style={styles.btn} onPress={() => void save("draft")} disabled={saving}>
               <Text style={styles.btnText}>{saving ? "Saving…" : "Save draft / Unpublish"}</Text>
             </Pressable>
             <Pressable testID="auto-edit-ab8466dd" style={[styles.btn, styles.btnPrimary]} onPress={() => void save("active")} disabled={saving}>
-              <Text style={styles.btnText}>Publish</Text>
+              <Text style={styles.btnText}>{t("wholesale_formPublish")}</Text>
             </Pressable>
             <Pressable testID="auto-edit-f525011c"
               style={[styles.btn, { backgroundColor: "#FEE2E2" }]}
@@ -329,6 +329,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 12, fontWeight: "800", color: T.muted, textTransform: "uppercase" },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
+    minHeight: 44, justifyContent: "center",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
     borderRadius: 999,
@@ -340,6 +341,7 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 12, fontWeight: "700", color: T.ink },
   chipTextOn: { color: "#fff" },
   input: {
+    minHeight: 46,
     backgroundColor: T.white,
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,

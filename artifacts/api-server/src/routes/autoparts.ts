@@ -36,6 +36,10 @@ import {
 } from "../lib/autopartsStripe";
 import { optionalAuth, requireAuth, requireNotRestricted, requireSuperAdmin, hasRole } from "../middlewares/auth";
 import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
+import {
+  canonicalizeMarketplaceCountry,
+  marketplaceCountrySqlCondition,
+} from "../lib/marketplaceCountryEligibility";
 import { requireSellerModule } from "../middlewares/sellerModules";
 import {
   AUTOPARTS_PUBLIC_LAUNCH,
@@ -874,7 +878,7 @@ router.get("/autoparts/stores", optionalAuth, requireAutopartsAccess, async (req
 
   const conds = [
     sql`lower(${autopartsStoresTable.status}) = 'approved'`,
-    ...(country ? [sql`lower(${autopartsStoresTable.country}) = lower(${country})`] : []),
+    ...(country ? [marketplaceCountrySqlCondition(autopartsStoresTable.country, canonicalizeMarketplaceCountry(country) || country)] : []),
   ];
   if (city) {
     conds.push(sql`lower(${autopartsStoresTable.city}) = lower(${city})`);
@@ -1854,7 +1858,7 @@ router.get("/autoparts/products/search", optionalAuth, requireAutopartsAccess, a
     sql`lower(${autopartsStoresTable.status}) = 'approved'`,
   ];
   if (country) {
-    listingConds.push(sql`lower(${autopartsListingsTable.country}) = lower(${country})`);
+    listingConds.push(marketplaceCountrySqlCondition(autopartsListingsTable.country, canonicalizeMarketplaceCountry(country) || country));
   }
   if (q) {
     listingConds.push(
@@ -2224,7 +2228,7 @@ router.get("/autoparts/admin/stores", requireAdminOrModerator, async (req, res):
   const country = normalizeCountry(String(req.query.country || ""));
   const conds = [];
   if (status) conds.push(eq(autopartsStoresTable.status, status));
-  if (country) conds.push(sql`lower(${autopartsStoresTable.country}) = lower(${country})`);
+  if (country) conds.push(marketplaceCountrySqlCondition(autopartsStoresTable.country, canonicalizeMarketplaceCountry(country) || country));
 
   const rows = await db
     .select()

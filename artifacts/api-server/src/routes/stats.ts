@@ -9,6 +9,8 @@ import {
   listingCountryMatchesViewer,
   marketplaceCountrySqlCondition,
 } from "../lib/marketplaceCountryEligibility";
+import { listingHasUsableImageSql } from "../lib/listingMedia";
+import { publicListingNotQaSql, trimListingText } from "../lib/publicListingHygiene";
 
 const router = Router();
 
@@ -22,7 +24,7 @@ function formatListing(
 ) {
   return {
     id: listing.id,
-    title: listing.title,
+    title: trimListingText(listing.title),
     description: listing.description,
     price: listing.price,
     currency: listing.currency ?? "USD",
@@ -86,6 +88,8 @@ router.get("/stats/home", optionalAuth, async (req, res): Promise<void> => {
   const baseWhere = and(
     eq(listingsTable.status, "available"),
     eq(listingsTable.moderationStatus, "approved"),
+    listingHasUsableImageSql(),
+    publicListingNotQaSql(),
     // Hide zero-stock listings from Home feeds
     or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)),
     ...(countryFilterSql ? [countryFilterSql] : []),
@@ -94,8 +98,28 @@ router.get("/stats/home", optionalAuth, async (req, res): Promise<void> => {
   const [totalListingsResult] = await db.select({ count: count() }).from(listingsTable).where(baseWhere);
   const [totalUsersResult] = await db.select({ count: count() }).from(usersTable);
 
-  const cats = await db.select({ name: categoriesTable.name, count: categoriesTable.listingCount }).from(categoriesTable);
-  const categoryCounts = cats.map(c => ({ category: c.name, count: c.count }));
+  const categoryCountRows = await db
+    .select({
+      category: categoriesTable.name,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(listingsTable)
+    .innerJoin(categoriesTable, eq(listingsTable.categoryId, categoriesTable.id))
+    .where(baseWhere)
+    .groupBy(categoriesTable.name);
+  const subcategoryCountRows = await db
+    .select({
+      category: subcategoriesTable.name,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(listingsTable)
+    .innerJoin(subcategoriesTable, eq(listingsTable.subcategoryId, subcategoriesTable.id))
+    .where(baseWhere)
+    .groupBy(subcategoriesTable.name);
+  const categoryCounts = [...categoryCountRows, ...subcategoryCountRows].map((row) => ({
+    category: row.category,
+    count: Number(row.count) || 0,
+  }));
 
   const recentRows = await db.select().from(listingsTable)
     .leftJoin(usersTable, eq(listingsTable.sellerId, usersTable.id))
@@ -123,6 +147,8 @@ router.get("/stats/home", optionalAuth, async (req, res): Promise<void> => {
   const familyOnlyWhere = and(
     eq(listingsTable.status, "available"),
     eq(listingsTable.moderationStatus, "approved"),
+    listingHasUsableImageSql(),
+    publicListingNotQaSql(),
     or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)),
     inArray(usersTable.subscriptionPlan, ['standard', 'premium', 'vip']),
     gt(usersTable.subscriptionExpiresAt, new Date()),

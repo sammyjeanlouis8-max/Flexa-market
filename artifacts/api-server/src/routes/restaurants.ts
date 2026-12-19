@@ -114,6 +114,7 @@ import {
   zoneAllowsAddress,
   type RestaurantDeliveryMethod,
 } from "../lib/restaurantDelivery";
+import { ensureTodayMenuFromAvailableDishes } from "../lib/restaurantDailyMenuFill";
 import {
   toMinorUnits,
   fromMinorUnits,
@@ -713,6 +714,7 @@ router.get("/restaurants/home-feed", optionalAuth, requireRestaurantAccess, asyn
       }
 
       const today = localYmd(row.timezone);
+      await ensureTodayMenuFromAvailableDishes(row, today);
       const [menu] = await db.select().from(restaurantDailyMenusTable)
         .where(and(eq(restaurantDailyMenusTable.restaurantId, row.id), eq(restaurantDailyMenusTable.menuDate, today)))
         .limit(1);
@@ -1425,6 +1427,9 @@ router.get("/restaurants/:id/daily-menu", optionalAuth, requireRestaurantAccess,
     res.status(404).json({ error: "Restaurant not found" }); return;
   }
   const date = String(req.query.date || localYmd(restaurant.timezone));
+  if (publiclyListed) {
+    await ensureTodayMenuFromAvailableDishes(restaurant, date);
+  }
   const [menu] = await db.select().from(restaurantDailyMenusTable)
     .where(and(eq(restaurantDailyMenusTable.restaurantId, id), eq(restaurantDailyMenusTable.menuDate, date)))
     .limit(1);

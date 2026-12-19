@@ -18,7 +18,7 @@ export type PublicShop = {
   totalSales?: number;
 };
 
-type AuthOpts = { token?: string | null; signal?: AbortSignal };
+type AuthOpts = { token?: string | null; signal?: AbortSignal; country?: string | null };
 
 async function readJson(res: Response): Promise<any> {
   try {
@@ -51,7 +51,12 @@ export async function fetchShopListings(
   userId: number | string,
   opts: AuthOpts = {},
 ): Promise<Listing[]> {
-  const res = await fetch(`${getApiBase()}/users/${userId}/listings`, {
+  const country = String(opts.country || "").trim();
+  const qs =
+    country && country !== "__ALL__" && country.toLowerCase() !== "all"
+      ? `?${new URLSearchParams({ country }).toString()}`
+      : "";
+  const res = await fetch(`${getApiBase()}/users/${userId}/listings${qs}`, {
     headers: headers(opts),
     signal: opts.signal,
   });

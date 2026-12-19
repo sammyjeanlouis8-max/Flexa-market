@@ -345,7 +345,11 @@ export default function ListingDetail() {
 
   // Production GET /api/listings/:id requires ?country= (COUNTRY_REQUIRED).
   // Never fetch without a country — that yields 400 and used to render as "Listing not found".
-  const pdpCountry = (shoppingCountry || user?.country || "").trim();
+  const rawPdpCountry = (shoppingCountry || user?.country || "").trim();
+  const pdpCountry =
+    !rawPdpCountry || rawPdpCountry === "__ALL__" || rawPdpCountry.toLowerCase() === "all"
+      ? (user?.country || "").trim()
+      : rawPdpCountry;
   const waitingForCountry = !pdpCountry && !user && shoppingDetecting;
   const {
     data: listing,
@@ -2896,7 +2900,7 @@ export default function ListingDetail() {
               <MessageCircle className="h-3.5 w-3.5 mr-1.5" />
               {createConv.isPending ? t("buttons.openingChat") : t("buttons.messageSeller")}
             </Button>
-            {!contactOnly && isHaitiListingCountry && (
+            {!contactOnly && isHaitiListingCountry && sellerPhone && (
               <Button variant="outline" size="sm" className="flex-1" onClick={handleCallSeller} data-testid="button-call-seller">
                 <Phone className="h-3.5 w-3.5 mr-1.5" /> {t("buttons.callSeller")}
               </Button>

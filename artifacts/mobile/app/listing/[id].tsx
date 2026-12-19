@@ -28,6 +28,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchListing, type Listing } from "@/lib/api";
+import { listingDetailCountryParam } from "@/lib/listingDetailCountry";
 import { isDominicanListingCountry } from "@/lib/checkoutApi";
 import { createConversation } from "@/lib/chatApi";
 import {
@@ -115,7 +116,7 @@ export default function ListingDetailScreen() {
       try {
         const data = await fetchListing(id, {
           token,
-          country: country || user?.country || "Haiti",
+          country: listingDetailCountryParam(country, user?.country),
         });
         if (!cancelled) {
           setListing(data);
@@ -397,7 +398,7 @@ export default function ListingDetailScreen() {
                 // retrigger effect by toggling via same deps — remount load
                 void fetchListing(id!, {
                   token,
-                  country: country || user?.country || "Haiti",
+                  country: listingDetailCountryParam(country, user?.country),
                 })
                   .then((data) => {
                     setListing(data);

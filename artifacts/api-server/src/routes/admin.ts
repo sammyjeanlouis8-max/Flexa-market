@@ -2377,13 +2377,15 @@ router.put("/admin/listings/:id", requireRole("moderator"), async (req, res): Pr
   if (!existing) { res.status(404).json({ error: "Listing not found" }); return; }
   const scopeErr = assertListingInScope(req.user!, existing);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-  const { title, description, price, condition, status, reason } = req.body;
+  const { title, description, price, condition, status, reason, categoryId, subcategoryId } = req.body;
   const updates: Record<string, unknown> = {};
-  if (title) updates.title = title;
+  if (title) updates.title = String(title).replace(/\s+/g, " ").trim();
   if (description) updates.description = description;
   if (price !== undefined) updates.price = parseFloat(price);
   if (condition) updates.condition = condition;
   if (status) updates.status = status;
+  if (categoryId !== undefined) updates.categoryId = Number(categoryId);
+  if (subcategoryId !== undefined) updates.subcategoryId = subcategoryId == null ? null : Number(subcategoryId);
   if (status === "available" && !hasUsableListingImage(existing.images)) {
     res.status(400).json({ error: "A listing must have at least one real product image before it can be published." });
     return;

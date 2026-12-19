@@ -1,12 +1,17 @@
 import { Router } from "express";
 import crypto from "node:crypto";
 import { db, usersTable, followsTable, listingsTable, categoriesTable, reviewsTable, transactionsTable, notificationsTable } from "@workspace/db";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc, sql, or, isNull, gt } from "drizzle-orm";
 import { requireAuth, optionalAuth } from "../middlewares/auth";
 import { UpdateUserBody } from "@workspace/api-zod";
 import { verifyPassword } from "../lib/auth";
 import { sendEmail } from "../lib/email";
 import { cleanListingImages, listingHasUsableImageSql } from "../lib/listingMedia";
+import { publicListingNotQaSql, trimListingText } from "../lib/publicListingHygiene";
+import {
+  canonicalizeMarketplaceCountry,
+  marketplaceCountrySqlCondition,
+} from "../lib/marketplaceCountryEligibility";
 
 // ── In-memory phone-change OTP store ─────────────────────────────────────────
 // { userId → { code, phone, expiresAt } }
@@ -62,7 +67,7 @@ function formatPublicUser(user: typeof usersTable.$inferSelect) {
 function formatListing(listing: typeof listingsTable.$inferSelect, seller: typeof usersTable.$inferSelect, catName: string, catSlug: string) {
   return {
     id: listing.id,
-    title: listing.title,
+    title: trimListingText(listing.title),
     description: listing.description,
     price: listing.price,
     category: catName,
@@ -498,12 +503,30 @@ async function respondWithUserListings(req: any, res: any, id: number): Promise<
     )` as any);
   }
   if (!isOwner && !isAdmin) {
+    // Public shop cards must open. Sold, removed, unapproved, and out-of-stock
+    // rows currently 404 on GET /listings/:id and render as "unavailable".
+    conditions.push(eq(listingsTable.status, "available"));
     conditions.push(eq(listingsTable.moderationStatus, "approved"));
-    // Mirror the detail-endpoint's country isolation: a logged-in user with a
-    // known country must only see listings whose country matches their own,
-    // so clicking a listing card never produces a "Listing not found" 404.
-    if (req.userId && req.user?.country) {
-      conditions.push(eq(listingsTable.country!, req.user.country));
+    conditions.push(
+      sql`coalesce(${listingsTable.lifecycleStatus}, 'published') NOT IN ('suspended', 'archived')`,
+    );
+    conditions.push(
+      or(isNull(listingsTable.stockQuantity), gt(listingsTable.stockQuantity, 0)) as any,
+    );
+    conditions.push(publicListingNotQaSql() as any);
+    // Prefer the shopper's selected storefront country (?country=), then profile.
+    // Exact profile equality used to miss aliases (HT vs Haiti) and guests saw
+    // every country, so tapping a card produced 403/404 on the product page.
+    const requestedCountry = canonicalizeMarketplaceCountry(
+      typeof req.query?.country === "string" ? req.query.country : "",
+    );
+    const profileCountry = canonicalizeMarketplaceCountry(req.user?.country);
+    const shopCountry =
+      requestedCountry && requestedCountry !== "__ALL__" && requestedCountry.toLowerCase() !== "all"
+        ? requestedCountry
+        : profileCountry;
+    if (shopCountry && shopCountry !== "__ALL__" && shopCountry.toLowerCase() !== "all") {
+      conditions.push(marketplaceCountrySqlCondition(listingsTable.country, shopCountry) as any);
     }
   }
   const rows = await db.select().from(listingsTable)

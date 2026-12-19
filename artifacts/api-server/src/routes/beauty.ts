@@ -35,6 +35,10 @@ import {
 import { hasRole, optionalAuth, requireAuth, requireModerator, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
 import { requireSellerModule } from "../middlewares/sellerModules";
 import { publicDisplayName } from "../lib/publicDisplayName";
+import {
+  canonicalizeMarketplaceCountry,
+  marketplaceCountrySqlCondition,
+} from "../lib/marketplaceCountryEligibility";
 import { isValidBusinessPhone, normalizeDialablePhone } from "../lib/restaurantPhone";
 import {
   BEAUTY_PUBLIC_LAUNCH,
@@ -1063,7 +1067,10 @@ router.get("/beauty/businesses", optionalAuth, requireBeautyAccess, async (req, 
     const conds = [
       sql`lower(${beautyBusinessesTable.status}) = 'approved'`,
     ];
-    if (country) conds.push(sql`lower(${beautyBusinessesTable.country}) = lower(${country})`);
+    if (country) {
+      const canonical = canonicalizeMarketplaceCountry(country) || country;
+      conds.push(marketplaceCountrySqlCondition(beautyBusinessesTable.country, canonical));
+    }
     if (city) conds.push(ilike(beautyBusinessesTable.city, city));
     if (region) conds.push(ilike(beautyBusinessesTable.region, region));
     if (businessType && businessType !== "all") {

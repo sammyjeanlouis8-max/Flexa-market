@@ -1,5 +1,5 @@
 import {clearRestaurantCart} from "@/lib/restaurantCart";
-import { createContext, useContext, useState, useEffect, useRef, ReactNode } from "react";
+import { createContext, useCallback, useContext, useState, useEffect, useRef, ReactNode } from "react";
 import { useGetMe } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { setLanguage, SUPPORTED_LANGUAGES, type SupportedLanguage } from "@/i18n";
@@ -113,7 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const sessionGenerationRef = useRef(0);
   const redirectingRef = useRef(false);
 
-  const setToken = (t: string | null, nextUser?: User | null) => {
+  const setToken = useCallback((t: string | null, nextUser?: User | null) => {
     const previousToken = tokenRef.current;
     const nextGeneration = sessionGenerationRef.current + 1;
     sessionGenerationRef.current = nextGeneration;
@@ -165,7 +165,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setRequiresPasswordUpgradeState(false);
       setShowLanguageModal(false);
     }
-  };
+  }, []);
 
   const setRequiresPasswordUpgrade = (value: boolean) => {
     if (value) {
@@ -186,7 +186,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setShowLanguageModal(false);
   };
 
-  const logout = () => {
+  const logout = useCallback(() => {
     // Capture JWT before clearing so server ownership DELETE can succeed.
     const previous = tokenRef.current;
     // Kick off cleanup with the still-valid JWT, then clear session.
@@ -206,9 +206,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     })();
     setToken(null);
-  };
+  }, [setToken]);
 
-  const redirectToLogin = () => {
+  const redirectToLogin = useCallback(() => {
     if (redirectingRef.current) return;
     redirectingRef.current = true;
     logout();
@@ -219,7 +219,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       : "";
     // Soft SPA nav on desktop; hard replace inside native WebView shells.
     spaNavigate(`${appPath("/auth/login")}${nextParam}`, { replace: true });
-  };
+  }, [logout]);
 
   const redirectToSuspended = () => {
     const suspendedPath = appPath("/auth/suspended");
@@ -298,7 +298,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     currentAuthQueryToken,
     currentAuthQueryGeneration,
     authQueryGeneration,
-  ]); // eslint-disable-line react-hooks/exhaustive-deps
+    redirectToLogin,
+  ]);
 
   // Start auth timeout whenever a token-gated fetch is in-flight.
   useEffect(() => {

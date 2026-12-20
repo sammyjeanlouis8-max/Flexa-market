@@ -127,10 +127,11 @@ function DishEditor({owner}:{owner:number}) {
   const source=dishes.find(d=>d.id===editingId);
   const key=dishDraftKey(owner,restaurantId,source);
   const [hydrated,setHydrated]=useState("");
+  const hasSource = source !== undefined;
   const revision=source?.updatedAt;
   const scope=key+":"+(revision??"");
   React.useEffect(()=>{
-    if(!authorized || (editingId && !source))return;
+    if(!authorized || (editingId && !hasSource))return;
     let active=true;
     setHydrated("");
     void AsyncStorage.getItem(key).then(raw=>{
@@ -148,7 +149,7 @@ function DishEditor({owner}:{owner:number}) {
       }
     }).catch(()=>{}).finally(()=>{if(active)setHydrated(scope)});
     return ()=>{active=false};
-  },[key,scope,authorized,editingId,revision]);
+  },[key,scope,authorized,editingId,revision,hasSource]);
 
   React.useEffect(()=>{
     if(!authorized || hydrated!==scope || saving || saveLock.current || (editingId && !source))return;

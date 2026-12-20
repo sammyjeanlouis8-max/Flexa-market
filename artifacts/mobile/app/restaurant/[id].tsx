@@ -183,7 +183,7 @@ function AccountView() {
     if(Number.isFinite(restaurantId))void isFavorite(restaurantId).then(value=>{
       if (session === account.current) setFav(value);
     });
-    return () => { account.current++; };
+    return () => { account.current = session + 1; };
   },[restaurantId,token,browseCountry]);
 
   useFocusEffect(useCallback(()=>{

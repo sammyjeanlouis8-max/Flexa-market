@@ -252,7 +252,7 @@ export default function Sell() {
 
   const validationMessages = useMemo(
     () => defaultSellValidationMessages((key, opts) => String(t(key, opts as any))),
-    [t, i18n.language],
+    [t],
   );
   const sellSchema = useMemo(() => buildSellSchema(validationMessages), [validationMessages]);
 
@@ -280,7 +280,7 @@ export default function Sell() {
 
   useEffect(() => {
     if (!authLoading && !user) setLocation("/auth/login");
-  }, [user, authLoading]);
+  }, [user, authLoading, setLocation]);
 
   // Suggest seller shipping origin from saved ship_from address (never buyer delivery addresses).
   useEffect(() => {
@@ -384,7 +384,7 @@ export default function Sell() {
     } finally {
       setSavingPayoutMethod(false);
     }
-  }, [stripeAccountActive, toast, isStripeOnlySeller]);
+  }, [stripeAccountActive, toast, isStripeOnlySeller, t]);
 
   // Regular sellers must always post from their registered profile country.
   // Admins and super admins may select another country.
@@ -529,7 +529,7 @@ export default function Sell() {
     } finally {
       if (requestId === assistAbortRef.current) setAssistLoading(false);
     }
-  }, [token, categories, selectedCategoryId, uploadedImages.length, form, t]);
+  }, [token, categories, selectedCategoryId, uploadedImages.length, form]);
 
   const acceptRecommendedCategory = useCallback((slug?: string, name?: string) => {
     if (!slug || !categories?.length) return;
@@ -952,7 +952,7 @@ export default function Sell() {
   const autoFillState = useCallback((pickedCity: string) => {
     const derived = stateForCity(pickedCity);
     if (derived) form.setValue("state", derived, { shouldDirty: true });
-  }, [form]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [form]);
 
   // ── Video upload ──────────────────────────────────────────────────────────
   const [listingVideoUrl, setListingVideoUrl] = useState<string | null>(null);
@@ -1004,7 +1004,7 @@ export default function Sell() {
   }, [
     showValidationBanner,
     form.formState.errors,
-    uploadedImages.length,
+    uploadedImages,
     isEditMode,
     intlCarriers,
     dominicanDeliveryChoice,

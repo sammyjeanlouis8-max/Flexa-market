@@ -148,10 +148,11 @@ function HomePromoVideoCell({
   }, [video.id, onImpressed, visibleMsRef, impressionsEnabled]);
 
   useEffect(() => {
+    const player = videoRef.current;
     return () => {
-      void videoRef.current?.unloadAsync().catch(() => {});
+      void player?.unloadAsync().catch(() => {});
     };
-  }, []);
+  }, [useVideoFrame]);
 
   return (
     <View ref={cellRef} style={promoStyles.cell} collapsable={false}>
@@ -900,7 +901,7 @@ export default function HomeTab() {
       }, 7000);
 
       return () => clearInterval(timer);
-    }, [count, country]),
+    }, [count]),
   );
 
   useEffect(() => {

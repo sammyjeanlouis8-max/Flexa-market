@@ -13,6 +13,8 @@ import { resolveBuyerCountry } from "../lib/wholesaleCountry";
 import { emitNewMessage, emitConvUpdate } from "../lib/socketServer";
 import { digitalAmounts, digitalInvoiceText } from "../lib/digitalBilling";
 import { logger } from "../lib/logger";
+import { canonicalDigitalCategory, digitalCategoryAliases } from "../lib/servicesCategoryIntegrity";
+import { isValidDigitalSubcategory } from "../lib/servicesFormSchemas/digitalSubcategories";
 import { publicDisplayName } from "../lib/publicDisplayName";
 import {
   DIGITAL_SERVICES_CARD_MESSAGE_TYPE,
@@ -677,7 +679,11 @@ router.delete("/services/digital/providers/:userId/favorite", requireAuth, async
 
 router.get("/services/digital/listings", optionalAuth, async (req, res): Promise<void> => {
   const q = clampText(req.query.q, 200);
-  const category = clampText(req.query.category, 120);
+  const categoryInput = clampText(req.query.category, 120);
+  const category = canonicalDigitalCategory(categoryInput);
+  if (categoryInput && !category) {
+    res.status(400).json({ error: "Invalid digital category", code: "INVALID_CATEGORY" }); return;
+  }
   // Digital (Fiverr) gigs are worldwide — no country gate on browse (matchesServiceGeography).
   const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 20));
   const offset = Math.max(0, Number(req.query.offset) || 0);
@@ -686,9 +692,7 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
 
   try {
     const pat = q ? `%${q.replace(/[%_\\]/g, "\\$&")}%` : null;
-    const catPat = category
-      ? `%${category.replace(/[%_\\]/g, "\\$&").replace(/-/g, " ")}%`
-      : null;
+    const aliases = category ? digitalCategoryAliases(category) : [];
     const rows = rowsOf(await db.execute(sql`
       SELECT l.*, u.name AS seller_name, u.avatar AS seller_avatar,
         (
@@ -726,7 +730,7 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
           ? sql`l.seller_id = ${req.userId!} AND COALESCE(l.status, '') <> 'deleted'`
           : sql`l.status = 'published'`}
         ${pat ? sql`AND (l.title ILIKE ${pat} OR COALESCE(l.description, '') ILIKE ${pat} OR COALESCE(l.category, '') ILIKE ${pat})` : sql``}
-        ${catPat ? sql`AND COALESCE(l.category, '') ILIKE ${catPat}` : sql``}
+        ${aliases.length ? sql`AND lower(btrim(COALESCE(l.category, ''))) = ANY(${pgTextArray(aliases)})` : sql``}
         ${Number.isFinite(sellerId) && sellerId > 0 ? sql`AND l.seller_id = ${sellerId}` : sql``}
       ORDER BY l.updated_at DESC
       LIMIT ${limit}
@@ -740,7 +744,7 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
         sellerAvatar: l.seller_avatar,
         title: l.title,
         description: l.description,
-        category: l.category,
+        category: canonicalDigitalCategory(l.category) ?? l.category,
         subcategory: l.subcategory,
         keywords: l.keywords ?? [],
         coverImage: l.cover_image,
@@ -859,6 +863,7 @@ router.get("/services/digital/listings/:id", optionalAuth, async (req, res): Pro
     res.json({
       listing: {
         ...listing,
+        category: canonicalDigitalCategory(listing.category) ?? listing.category,
         sellerId: listing.seller_id,
         sellerName: listing.seller_name,
         sellerAvatar: listing.seller_avatar,
@@ -899,8 +904,12 @@ router.post("/services/digital/listings", requireAuth, async (req, res): Promise
     return;
   }
   const description = clampText(req.body?.description, 8000);
-  const category = clampText(req.body?.category, 120) || null;
+  const category = canonicalDigitalCategory(req.body?.category);
   const subcategory = clampText(req.body?.subcategory, 120) || null;
+  if ((req.body?.category != null && req.body.category !== "" && !category)
+      || (subcategory && (!category || !isValidDigitalSubcategory(category, subcategory)))) {
+    res.status(400).json({ error: "Choose an official digital category and its matching subcategory", code: "INVALID_CATEGORY" }); return;
+  }
   const keywords = clampStringArray(req.body?.keywords, 20, 80);
   const coverImage = clampText(req.body?.coverImage, 500) || null;
   const gallery = clampStringArray(req.body?.gallery, 12, 500);
@@ -918,6 +927,9 @@ router.post("/services/digital/listings", requireAuth, async (req, res): Promise
       status = requested;
     } else if (coverImage && title.length >= 3) {
       status = "published";
+    }
+    if (status === "published" && !category) {
+      res.status(400).json({ error: "Choose a digital category before publishing", code: "CATEGORY_REQUIRED" }); return;
     }
     const row = await db.transaction(async (tx) => {
       const row = rowOne<{ id: number }>(await tx.execute(sql`
@@ -949,8 +961,8 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
     res.status(400).json({ error: "Invalid id" });
     return;
   }
-  const owner = rowOne<{ seller_id: number }>(await db.execute(sql`
-    SELECT seller_id FROM digital_service_listings WHERE id = ${id} LIMIT 1
+  const owner = rowOne<{ seller_id: number; category: string | null; subcategory: string | null; status: string }>(await db.execute(sql`
+    SELECT seller_id, category, subcategory, status FROM digital_service_listings WHERE id = ${id} LIMIT 1
   `));
   if (!owner || owner.seller_id !== userId) {
     res.status(404).json({ error: "Listing not found" });
@@ -963,8 +975,11 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
   const subcategoryProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "subcategory");
   const coverProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "coverImage");
   const countryProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "country");
-  const category = categoryProvided ? clampText(req.body.category, 120) || null : null;
-  const subcategory = subcategoryProvided ? clampText(req.body.subcategory, 120) || null : null;
+  const oldCategory = canonicalDigitalCategory(owner.category);
+  const category = categoryProvided ? canonicalDigitalCategory(req.body.category) : oldCategory;
+  const categoryChanged = categoryProvided && category !== oldCategory;
+  const subcategory = subcategoryProvided ? clampText(req.body.subcategory, 120) || null
+    : categoryChanged ? null : owner.subcategory;
   const keywords = req.body?.keywords != null ? clampStringArray(req.body.keywords, 20, 80) : null;
   const coverImage = coverProvided ? clampText(req.body.coverImage, 500) || null : null;
   const gallery = req.body?.gallery != null ? clampStringArray(req.body.gallery, 12, 500) : null;
@@ -976,6 +991,12 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
     return;
   }
 
+  if ((categoryProvided && req.body.category != null && req.body.category !== "" && !category)
+      || (subcategoryProvided && subcategory && (!category || !isValidDigitalSubcategory(category, subcategory)))
+      || ((status === "published" || categoryProvided && owner.status === "published" && !status) && !category)) {
+    res.status(400).json({ error: "Choose an official digital category and its matching subcategory", code: "INVALID_CATEGORY" }); return;
+  }
+
   try {
     const keywordsArr = keywords != null ? pgTextArray(keywords) : null;
     const galleryArr = gallery != null ? pgTextArray(gallery) : null;
@@ -984,7 +1005,7 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
     if (title != null) sets.push(sql`title = ${title}`);
     if (description != null) sets.push(sql`description = ${description}`);
     if (categoryProvided) sets.push(sql`category = ${category}`);
-    if (subcategoryProvided) sets.push(sql`subcategory = ${subcategory}`);
+    if (subcategoryProvided || categoryChanged) sets.push(sql`subcategory = ${subcategory}`);
     if (keywordsArr != null) sets.push(sql`keywords = ${keywordsArr}`);
     if (coverProvided) sets.push(sql`cover_image = ${coverImage}`);
     if (galleryArr != null) sets.push(sql`gallery = ${galleryArr}`);

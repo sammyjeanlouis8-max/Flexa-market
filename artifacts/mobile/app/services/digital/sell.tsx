@@ -1,3 +1,6 @@
+import { SERVICES_DIGITAL_CATEGORIES } from "@/lib/servicesCategoriesCatalog";
+import { digitalSubcategoryOptions } from "@/lib/servicesFormSchemas/digitalSubcategories";
+import { formOptionLabel } from "@/lib/i18nLabel";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -47,12 +50,15 @@ export default function DigitalServiceSellScreen() {
   const scrollRef = useRef<ScrollView>(null);
   const contentRef = useRef<View>(null);
   const titleRef = useRef<TextInput>(null);
-  const categoryRef = useRef<TextInput>(null);
   const descriptionRef = useRef<TextInput>(null);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
+  const [subcategory, setSubcategory] = useState("");
+  const subcategories = digitalSubcategoryOptions(category);
+  const validCategory = SERVICES_DIGITAL_CATEGORIES.some(c => c.slug === category);
+  function selectCategory(value: string) { setCategory(value); setSubcategory(""); }
   const [price, setPrice] = useState("25");
   const [deliveryDays, setDeliveryDays] = useState("3");
   const [revisions, setRevisions] = useState("1");
@@ -76,11 +82,13 @@ export default function DigitalServiceSellScreen() {
           title?: string;
           description?: string;
           category?: string;
+          subcategory?: string;
           photos?: string[];
         };
         if (d.title) setTitle(d.title);
         if (d.description) setDescription(d.description);
         if (d.category) setCategory(d.category);
+        if (d.subcategory) setSubcategory(d.subcategory);
         if (d.photos?.length) setPhotos(d.photos);
       } catch {
         /* ignore */
@@ -106,6 +114,7 @@ export default function DigitalServiceSellScreen() {
         setTitle(listing.title || "");
         setDescription(listing.description || "");
         setCategory(listing.category || "");
+        setSubcategory(String(listing.subcategory || ""));
         const gallery = Array.isArray(listing.gallery) ? listing.gallery : [];
         const cover = listing.coverImage ? [listing.coverImage] : [];
         setPhotos([...cover, ...gallery.filter((u) => u && u !== listing.coverImage)]);
@@ -137,11 +146,11 @@ export default function DigitalServiceSellScreen() {
     const timer = setTimeout(() => {
       void AsyncStorage.setItem(
         DRAFT_KEY,
-        JSON.stringify({ title, description, category, photos }),
+        JSON.stringify({ title, description, category, subcategory, photos }),
       ).catch(() => undefined);
     }, 400);
     return () => clearTimeout(timer);
-  }, [title, description, category, photos, draftReady, isEdit]);
+  }, [title, description, category, subcategory, photos, draftReady, isEdit]);
 
   const gated = !token;
 
@@ -218,7 +227,7 @@ export default function DigitalServiceSellScreen() {
                   const s = data.suggestion || data;
                   if (s.title) setTitle((prev) => prev || String(s.title));
                   if (s.description && !description.trim()) setDescription(String(s.description));
-                  if (s.category && !category.trim()) setCategory(String(s.category));
+                  // AI can suggest text, but the seller must choose the official category.
                   setNotice(
                     t("services_aiEditableNote") ||
                       "AI suggestions filled empty fields only. Review before saving.",
@@ -246,19 +255,38 @@ export default function DigitalServiceSellScreen() {
               placeholder={t("services_serviceTitle") || "Service title"}
               placeholderTextColor={T.muted}
               returnKeyType="next"
-              onSubmitEditing={() => categoryRef.current?.focus()}
-            />
-            <TextInput
-              ref={categoryRef}
-              style={styles.input}
-              value={category}
-              onChangeText={setCategory}
-              onFocus={() => focusField(categoryRef)}
-              placeholder={t("services_categoryOptional") || "Category (optional)"}
-              placeholderTextColor={T.muted}
-              returnKeyType="next"
               onSubmitEditing={() => descriptionRef.current?.focus()}
             />
+            <Text style={styles.hint}>{t("services_digitalCategoryLabel") || "Digital category"} *</Text>
+            <View style={styles.categoryGrid} accessibilityRole="radiogroup">
+              {SERVICES_DIGITAL_CATEGORIES.map(cat => (
+                <Pressable key={cat.slug} accessibilityRole="radio"
+                  accessibilityState={{ checked: category === cat.slug }}
+                  onPress={() => selectCategory(cat.slug)}
+                  style={[styles.categoryChip, category === cat.slug && styles.categoryChipActive]}>
+                  <Text style={{ color: category === cat.slug ? T.white : T.ink }}>
+                    {t(cat.labelKey) || cat.slug}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            {subcategories.length > 0 && (
+              <>
+                <Text style={styles.hint}>{t("services_subcategory") || "Service subtype"}</Text>
+                <View style={styles.categoryGrid}>
+                  {subcategories.map(opt => (
+                    <Pressable key={opt.value} accessibilityRole="radio"
+                      accessibilityState={{ checked: subcategory === opt.value }}
+                      onPress={() => setSubcategory(subcategory === opt.value ? "" : opt.value)}
+                      style={[styles.categoryChip, subcategory === opt.value && styles.categoryChipActive]}>
+                      <Text style={{ color: subcategory === opt.value ? T.white : T.ink }}>
+                        {formOptionLabel(t, opt.labelKey, opt.value)}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </>
+            )}
             <TextInput
               ref={descriptionRef}
               style={[styles.input, styles.textarea]}
@@ -338,6 +366,9 @@ export default function DigitalServiceSellScreen() {
                 style={[styles.btn, (saving || !title.trim()) && styles.disabled]}
                 disabled={saving || !title.trim()}
                 onPress={async () => {
+                  if (!validCategory) {
+                    setError(t("services_digitalCategoryRequired") || "Choose a digital category."); return;
+                  }
                   if (!photos.length) {
                     setError(
                       t("services_coverRequired") ||
@@ -362,6 +393,7 @@ export default function DigitalServiceSellScreen() {
                           title,
                           description,
                           category,
+                          subcategory: subcategories.some(o => o.value === subcategory) ? subcategory : null,
                           coverImage: photos[0],
                           gallery: photos.slice(1),
                         },
@@ -406,6 +438,7 @@ export default function DigitalServiceSellScreen() {
                         title,
                         description,
                         category,
+                        subcategory: subcategories.some(o => o.value === subcategory) ? subcategory : undefined,
                         language: (lang || "en").slice(0, 2),
                         coverImage: photos[0],
                         gallery: photos.slice(1),
@@ -489,6 +522,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   textarea: { minHeight: 110 },
+  categoryGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
+  categoryChip: { borderWidth: 1, borderColor: T.line, borderRadius: 16, padding: 10 },
+  categoryChipActive: { backgroundColor: T.accent, borderColor: T.accent },
   row2: { flexDirection: "row", gap: 10 },
   half: { flex: 1 },
   hint: { color: T.muted, fontSize: 11, marginBottom: 10, lineHeight: 15 },

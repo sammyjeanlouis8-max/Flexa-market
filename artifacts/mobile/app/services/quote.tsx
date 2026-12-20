@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Alert,
   Pressable,
@@ -14,7 +14,7 @@ import { ServicesDynamicForm } from "@/components/services/ServicesDynamicForm";
 import { NativePhotoField } from "@/components/media/NativePhotoField";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { createServicesQuote } from "@/lib/servicesApi";
+import { createServicesQuote, fetchServicesBusiness } from "@/lib/servicesApi";
 import { SERVICES_PRIMARY_CATEGORIES } from "@/lib/servicesCategoriesCatalog";
 import { isHttpsImageUrl } from "@/lib/nativePhotoPicker";
 import { servicesTheme as T } from "@/lib/servicesTheme";
@@ -42,9 +42,35 @@ export default function ServicesQuoteScreen() {
   const [idemKey] = useState(
     () => `quote-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
   );
-  const isRemote = String(params.serviceLocation || "").toLowerCase() === "remote";
+  const [allowedSlugs, setAllowedSlugs] = useState<string[]>([]);
+  const [resolvedLocation, setResolvedLocation] = useState(String(params.serviceLocation || "at_customer"));
+  const isRemote = resolvedLocation === "remote";
+
+  useEffect(() => {
+    let cancelled = false;
+    const id = Number(params.businessId);
+    if (!Number.isSafeInteger(id) || id <= 0) return;
+    setAllowedSlugs([]);
+    void fetchServicesBusiness(id, { token }).then(business => {
+      if (cancelled) return;
+      const offering = params.serviceId ? business.services?.find(s => s.id === Number(params.serviceId)) : undefined;
+      if (params.serviceId && !offering) { setError(t("services_loadError") || "Service not found"); return; }
+      const location = offering?.serviceLocation || String(params.serviceLocation || "at_customer");
+      setResolvedLocation(location);
+      const matching = (business.categories || []).filter(c => c.kind === (location === "remote" ? "digital" : "local") &&
+        (!offering?.categorySlug || c.slug === offering.categorySlug) &&
+        (offering?.categoryId == null || c.id === offering.categoryId)).map(c => c.slug);
+      setAllowedSlugs(matching);
+      setCategorySlug(prev => matching.includes(prev) ? prev : matching.length === 1 ? matching[0]! : "");
+      setRequestAttributes({});
+    }).catch(err => { if (!cancelled) setError(err.message || "Could not load categories"); });
+    return () => { cancelled = true; };
+  }, [params.businessId, params.serviceId, params.serviceLocation, token, t]);
 
   async function submit() {
+    if (!allowedSlugs.includes(categorySlug)) {
+      setError(t("services_category") || "Choose a service category"); return;
+    }
     if (!description.trim()) {
       setError(t("services_quoteRequired") || "Please describe what you need.");
       return;
@@ -75,7 +101,7 @@ export default function ServicesQuoteScreen() {
           title: title.trim() || undefined,
           description: notes,
           customerNotes: notes,
-          serviceLocation: isRemote ? "remote" : "at_customer",
+          serviceLocation: resolvedLocation,
           customerAddress: isRemote ? undefined : address.trim() || undefined,
           idempotencyKey: idemKey,
           categorySlug: categorySlug || undefined,
@@ -103,7 +129,7 @@ export default function ServicesQuoteScreen() {
       <View style={styles.card}>
         <Text style={styles.label}>{t("services_category") || "Category"}</Text>
         <View style={styles.chips}>
-          {SERVICES_PRIMARY_CATEGORIES.slice(0, 37).map((c) => {
+          {SERVICES_PRIMARY_CATEGORIES.filter(c => allowedSlugs.includes(c.slug)).map((c) => {
             const active = categorySlug === c.slug;
             return (
               <Pressable

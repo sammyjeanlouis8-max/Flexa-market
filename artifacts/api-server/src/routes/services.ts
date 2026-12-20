@@ -42,6 +42,7 @@ import {
 } from "../lib/marketplaceCountryEligibility";
 import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
 import { normalizeServicesDomain, servicesRequiresCity } from "../lib/servicesDomain";
+import { categoryDomain, resolveLinkedCategory, type LinkedCategory } from "../lib/servicesCategoryIntegrity";
 import { isValidBusinessPhone, normalizeDialablePhone } from "../lib/restaurantPhone";
 import {
   SERVICES_PUBLIC_LAUNCH,
@@ -452,22 +453,35 @@ function formatOfferingMoney(amount: number, currency: string): string {
 }
 
 
-function resolveOfficialCategorySlug(raw: unknown): string | null {
-  const slug = String(raw || "").trim();
-  if (!slug) return null;
-  return isOfficialServicesCategorySlug(slug) ? slug : null;
+async function linkedBusinessCategories(businessId: number): Promise<LinkedCategory[]> {
+  return db.select({
+    id: servicesCategoriesTable.id, slug: servicesCategoriesTable.slug,
+    kind: servicesCategoriesTable.kind, isActive: servicesCategoriesTable.isActive,
+  }).from(servicesBusinessCategoriesTable)
+    .innerJoin(servicesCategoriesTable, eq(servicesBusinessCategoriesTable.categoryId, servicesCategoriesTable.id))
+    .where(eq(servicesBusinessCategoriesTable.businessId, businessId));
 }
 
-function validateOfficialCategorySlugs(slugs: string[]): { ok: true; slugs: string[] } | { ok: false; error: string; unknown: string[] } {
-  const cleaned = [...new Set(slugs.map((s) => String(s || "").trim()).filter(Boolean))].slice(0, 12);
-  if (!cleaned.length) {
-    return { ok: false, error: "At least one official category is required", unknown: [] };
-  }
-  const unknown = cleaned.filter((s) => !isOfficialServicesCategorySlug(s));
-  if (unknown.length) {
-    return { ok: false, error: "Unknown or unofficial category names are not allowed", unknown };
-  }
-  return { ok: true, slugs: cleaned };
+async function resolveBusinessCategorySelection(body: { categorySlugs?: unknown; categoryIds?: unknown }) {
+  await ensureDefaultCategories();
+  const rows = await db.select({
+    id: servicesCategoriesTable.id, slug: servicesCategoriesTable.slug,
+    kind: servicesCategoriesTable.kind, isActive: servicesCategoriesTable.isActive,
+  }).from(servicesCategoriesTable);
+  const rawSlugs = body.categorySlugs;
+  const rawIds = body.categoryIds;
+  if (rawSlugs !== undefined && !Array.isArray(rawSlugs)) return null;
+  if (rawIds !== undefined && !Array.isArray(rawIds)) return null;
+  const bySlugs = Array.isArray(rawSlugs) ? rawSlugs.map(slug => resolveLinkedCategory(rows, { slug })) : null;
+  const byIds = Array.isArray(rawIds) ? rawIds.map(id => id == null || id === "" ? null : resolveLinkedCategory(rows, { id })) : null;
+  if (bySlugs?.some(row => !row) || byIds?.some(row => !row)) return null;
+  const chosen = bySlugs ?? byIds ?? [];
+  const unique = [...new Map(chosen.filter((row): row is LinkedCategory => row != null).map(row => [row.id, row])).values()];
+  if (!unique.length || unique.length > 12) return null;
+  if (bySlugs && byIds && (new Set(byIds.map(r => r?.id)).size !== unique.length ||
+      unique.some(row => !byIds.some(r => r?.id === row.id)))) return null;
+  const domain = categoryDomain(unique.map(row => row.slug));
+  return domain ? { rows: unique, domain } : null;
 }
 
 function shapePublicOffering(row: typeof servicesOfferingsTable.$inferSelect) {
@@ -921,8 +935,12 @@ router.get("/services/businesses", optionalAuth, requireServicesAccess, async (r
     const businessType = businessTypeRaw ? normalizeBusinessType(businessTypeRaw) : "";
     const categorySlug = String(req.query.categorySlug || "").trim();
     const domainRaw = String(req.query.domain || "").trim().toLowerCase();
-    const domain =
-      domainRaw === "digital" || domainRaw === "local" || domainRaw === "both" ? domainRaw : "";
+    const categoryDef = categorySlug ? servicesCategoryBySlug(categorySlug) : undefined;
+    if (categorySlug && (!categoryDef || (domainRaw && domainRaw !== "both" && domainRaw !== categoryDef.kind))) {
+      res.status(400).json({ error: "Invalid category or category domain", code: "INVALID_CATEGORY" }); return;
+    }
+    const domain = categoryDef?.kind ??
+      (domainRaw === "digital" || domainRaw === "local" || domainRaw === "both" ? domainRaw : "");
     const openNowOnly = req.query.openNow === "1" || req.query.openNow === "true";
     const homeService = req.query.homeService === "1" || req.query.homeService === "true";
     const featuredOnly = req.query.featured === "1" || req.query.featured === "true";
@@ -1037,32 +1055,14 @@ router.get("/services/businesses", optionalAuth, requireServicesAccess, async (r
       )!);
     }
     if (categorySlug) {
-      const catDef = servicesCategoryBySlug(categorySlug);
-      const typeFallbacks = (catDef?.businessTypes || [])
-        .map((t) => t.toLowerCase().replace(/-/g, "_"));
-      const linkMatch = sql`EXISTS (
+      // A home visit or generic business type is not proof of a specific trade.
+      conds.push(sql`EXISTS (
         SELECT 1 FROM services_business_categories bbc
         JOIN services_categories bc ON bc.id = bbc.category_id
         WHERE bbc.business_id = ${servicesBusinessesTable.id}
-          AND bc.slug = ${categorySlug}
+          AND bc.slug = ${categorySlug} AND bc.kind = ${categoryDef!.kind}
           AND bc.is_active = TRUE
-      )`;
-      if (catDef?.mobileDelivery) {
-        conds.push(or(
-          linkMatch,
-          eq(servicesBusinessesTable.homeServiceAvailable, true),
-          sql`lower(replace(${servicesBusinessesTable.businessType}, '-', '_')) IN ('mobile')`,
-          sql`lower(${servicesBusinessesTable.serviceLocationMode}) IN ('at_customer', 'both')`,
-        )!);
-      } else if (typeFallbacks.length) {
-        const inList = typeFallbacks.map((t) => `'${t.replace(/'/g, "")}'`).join(", ");
-        conds.push(or(
-          linkMatch,
-          sql`lower(replace(${servicesBusinessesTable.businessType}, '-', '_')) IN (${sql.raw(inList)})`,
-        )!);
-      } else {
-        conds.push(linkMatch);
-      }
+      )`);
     }
     if (maxPriceMinor != null && Number.isFinite(maxPriceMinor)) {
       conds.push(sql`EXISTS (
@@ -1721,7 +1721,12 @@ router.post("/services/businesses", requireServicesAuthAccess, requireNotRestric
   const body = req.body ?? {};
   const name = String(body.name || "").trim().slice(0, 120);
   const country = canonicalizeMarketplaceCountry(body.country) || "";
-  const serviceDomain = normalizeServicesDomain(body.serviceDomain || body.domain || "local");
+  const requestedDomain = body.serviceDomain ?? body.domain;
+  const categorySelection = await resolveBusinessCategorySelection(body);
+  if (!categorySelection || (requestedDomain != null && normalizeServicesDomain(requestedDomain) !== categorySelection.domain)) {
+    res.status(400).json({ error: "Select active official categories matching the provider domain", code: "INVALID_CATEGORY" }); return;
+  }
+  const serviceDomain = categorySelection.domain;
   const city = String(body.city || "").trim();
   const businessType = normalizeBusinessType(String(body.businessType || "independent_professional"));
   if (name.length < 2 || !country) {
@@ -1749,19 +1754,7 @@ router.post("/services/businesses", requireServicesAuthAccess, requireNotRestric
     });
     return;
   }
-  const categorySlugCheck = Array.isArray(body.categorySlugs)
-    ? validateOfficialCategorySlugs(body.categorySlugs.map(String))
-    : { ok: false as const, error: "At least one official category is required", unknown: [] as string[] };
-  if (!categorySlugCheck.ok) {
-    res.status(400).json({
-      error: categorySlugCheck.error,
-      code: "INVALID_CATEGORY",
-      unknown: "unknown" in categorySlugCheck ? categorySlugCheck.unknown : [],
-    });
-    return;
-  }
-  // Reject free-text / invented category names — only official catalog slugs.
-  const primaryProviderSlug = categorySlugCheck.slugs[0];
+  const primaryProviderSlug = categorySelection.rows[0]!.slug;
   const providerAttrsRaw =
     (body.categoryAttributes && typeof body.categoryAttributes === "object" && !Array.isArray(body.categoryAttributes))
       ? body.categoryAttributes as Record<string, unknown>
@@ -1904,30 +1897,11 @@ router.post("/services/businesses", requireServicesAuthAccess, requireNotRestric
     if (updated) businessRow = updated;
   }
 
-  // Link one or more primary marketplace categories (max 12).
-  let categoryIds = Array.isArray(body.categoryIds)
-    ? body.categoryIds.map(Number).filter(Number.isFinite).slice(0, 12)
-    : [];
-  if (!categoryIds.length && Array.isArray(body.categorySlugs)) {
-    await ensureDefaultCategories();
-    const slugs = categorySlugCheck.ok ? categorySlugCheck.slugs : [];
-    if (slugs.length) {
-      const rows = await db.select({ id: servicesCategoriesTable.id, slug: servicesCategoriesTable.slug })
-        .from(servicesCategoriesTable)
-        .where(inArray(servicesCategoriesTable.slug, slugs));
-      if (rows.length !== slugs.length) {
-        res.status(400).json({ error: "One or more categories could not be resolved", code: "CATEGORY_RESOLVE_FAILED" });
-        return;
-      }
-      categoryIds = rows.map((r) => r.id);
-    }
-  }
-  if (categoryIds.length) {
-    await db.insert(servicesBusinessCategoriesTable).values(
-      categoryIds.map((categoryId: number) => ({ businessId: created.id, categoryId })),
-    );
-  }
-
+  // Only validated catalog IDs can be linked.
+  await db.insert(servicesBusinessCategoriesTable).values(
+    categorySelection.rows.map(category => ({ businessId: created.id, categoryId: category.id })),
+  );
+ 
   await writeAudit({
     actorId: req.userId!,
     businessId: created.id,
@@ -2099,34 +2073,42 @@ router.patch("/services/my-businesses/:id", requireServicesAuthAccess, async (re
     Object.assign(patch, startModuleReviewClock());
   }
 
-  const [updated] = await db.update(servicesBusinessesTable).set(patch)
-    .where(eq(servicesBusinessesTable.id, id)).returning();
-
-  let patchCategoryIds: number[] | null = null;
-  if (Array.isArray(body.categoryIds)) {
-    patchCategoryIds = body.categoryIds.map(Number).filter(Number.isFinite).slice(0, 12);
-  } else if (Array.isArray(body.categorySlugs)) {
-    await ensureDefaultCategories();
-    const slugs = body.categorySlugs.map(String).filter(Boolean).slice(0, 12);
-    if (slugs.length) {
-      const rows = await db.select({ id: servicesCategoriesTable.id })
-        .from(servicesCategoriesTable)
-        .where(inArray(servicesCategoriesTable.slug, slugs));
-      patchCategoryIds = rows.map((r) => r.id);
-    } else {
-      patchCategoryIds = [];
+  const changesCategories = body.categoryIds !== undefined || body.categorySlugs !== undefined;
+  const selection = changesCategories ? await resolveBusinessCategorySelection(body) : null;
+  if (changesCategories && !selection) {
+    res.status(400).json({ error: "Select active official provider categories", code: "INVALID_CATEGORY" }); return;
+  }
+  if (body.serviceDomain != null || body.domain != null) {
+    const expected = selection?.domain ?? row.serviceDomain;
+    if (normalizeServicesDomain(body.serviceDomain ?? body.domain) !== expected) {
+      res.status(400).json({ error: "Provider domain must match its categories", code: "INVALID_CATEGORY" }); return;
     }
   }
-  if (patchCategoryIds) {
-    await db.delete(servicesBusinessCategoriesTable)
-      .where(eq(servicesBusinessCategoriesTable.businessId, id));
-    const ids = patchCategoryIds;
-    if (ids.length) {
-      await db.insert(servicesBusinessCategoriesTable).values(
-        ids.map((categoryId: number) => ({ businessId: id, categoryId })),
-      );
+  if (selection) {
+    const nextCity = patch.city ?? row.city;
+    if (servicesRequiresCity(selection.domain) && !nextCity) {
+      res.status(400).json({ error: "City is required for local providers", code: "CITY_REQUIRED_FOR_LOCAL" }); return;
     }
+    const existingOfferings = await db.select({
+      categoryId: servicesOfferingsTable.categoryId, categorySlug: servicesOfferingsTable.categorySlug,
+    }).from(servicesOfferingsTable).where(and(
+      eq(servicesOfferingsTable.businessId, id), eq(servicesOfferingsTable.status, "active"),
+    ));
+    if (existingOfferings.some(offering => (offering.categoryId != null || offering.categorySlug != null) &&
+        !resolveLinkedCategory(selection.rows, { id: offering.categoryId, slug: offering.categorySlug }))) {
+      res.status(400).json({ error: "Deactivate services in removed categories before changing provider categories", code: "CATEGORY_IN_USE" }); return;
+    }
+    patch.serviceDomain = selection.domain;
   }
+  const [updated] = await db.transaction(async tx => {
+    const updated = await tx.update(servicesBusinessesTable).set(patch)
+      .where(eq(servicesBusinessesTable.id, id)).returning();
+    if (selection) {
+      await tx.delete(servicesBusinessCategoriesTable).where(eq(servicesBusinessCategoriesTable.businessId, id));
+      await tx.insert(servicesBusinessCategoriesTable).values(selection.rows.map(category => ({ businessId: id, categoryId: category.id })));
+    }
+    return updated;
+  });
 
   await writeAudit({
     actorId: req.userId!,
@@ -2189,17 +2171,26 @@ function isValidPublicImageUrl(raw: unknown): boolean {
   return true;
 }
 
-router.post("/services/my-businesses/:id/offerings", requireServicesAuthAccess, requireSellerModule, async (req, res): Promise<void> => {
+router.post(["/services/my-businesses/:id/offerings", "/services/my-businesses/:id/services"], requireServicesAuthAccess, requireSellerModule, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const business = await loadOwnerBusiness(req.userId!, id);
   if (!business) { res.status(404).json({ error: "Not found" }); return; }
   const body = req.body ?? {};
   const name = String(body.name || "").trim().slice(0, 160);
-  const offeringCategorySlug = resolveOfficialCategorySlug(body.categorySlug)
-    || resolveOfficialCategorySlug(body.primaryCategorySlug);
-  if (body.categorySlug != null && body.categorySlug !== "" && !offeringCategorySlug) {
-    res.status(400).json({ error: "Unknown category", code: "UNKNOWN_CATEGORY" }); return;
+  const delivery = normalizeOfferingDelivery(body.serviceLocation || "at_customer");
+  if (!delivery.ok) { res.status(400).json({ error: delivery.error }); return; }
+  if (body.categorySlug && body.primaryCategorySlug && body.categorySlug !== body.primaryCategorySlug) {
+    res.status(400).json({ error: "Category identifiers disagree", code: "INVALID_CATEGORY" }); return;
   }
+  const selectedCategory = resolveLinkedCategory(await linkedBusinessCategories(id), {
+    slug: body.categorySlug ?? body.primaryCategorySlug, id: body.categoryId,
+    domain: delivery.serviceLocation === "remote" ? "digital" : "local",
+    businessDomain: business.serviceDomain,
+  });
+  if (!selectedCategory) {
+    res.status(400).json({ error: "Choose an active provider category matching service delivery", code: "INVALID_CATEGORY" }); return;
+  }
+  const offeringCategorySlug = selectedCategory.slug;
   let offeringAttributes: Record<string, unknown> = {};
   let offeringSchemaVersion = SERVICES_FORM_SCHEMA_VERSION;
   const attrsRaw = (body.categoryAttributes && typeof body.categoryAttributes === "object" && !Array.isArray(body.categoryAttributes))
@@ -2233,17 +2224,13 @@ router.post("/services/my-businesses/:id/offerings", requireServicesAuthAccess, 
     ? Number(offeringAttributes.priceMinor)
     : offeringAttributes.packageBasicMinor != null
       ? Number(offeringAttributes.packageBasicMinor)
-      : body.priceMinor != null ? Number(body.priceMinor) : 0;
+      : body.priceMinor != null ? Number(body.priceMinor) : body.price != null ? Math.round(Number(body.price) * 100) : 0;
   const pricing = normalizeOfferingPricing({
     priceType: mappedPriceType,
     priceMinor: priceMinorFromAttrs,
   });
   if (!pricing.ok) {
     res.status(400).json({ error: pricing.error }); return;
-  }
-  const delivery = normalizeOfferingDelivery(body.serviceLocation || "at_customer");
-  if (!delivery.ok) {
-    res.status(400).json({ error: delivery.error }); return;
   }
   const priceType = pricing.priceType;
   const priceMinor = pricing.priceMinor;
@@ -2256,21 +2243,9 @@ router.post("/services/my-businesses/:id/offerings", requireServicesAuthAccess, 
     res.status(400).json({ error: "A valid service image is required before publishing" });
     return;
   }
-  let resolvedCategoryId = body.categoryId != null ? Number(body.categoryId) : null;
-  if (offeringCategorySlug) {
-    await ensureDefaultCategories();
-    const [catRow] = await db.select({ id: servicesCategoriesTable.id })
-      .from(servicesCategoriesTable)
-      .where(and(eq(servicesCategoriesTable.slug, offeringCategorySlug), eq(servicesCategoriesTable.isActive, true)))
-      .limit(1);
-    if (!catRow || (resolvedCategoryId != null && resolvedCategoryId !== catRow.id)) {
-      res.status(400).json({ error: "Invalid or inactive category", code: "UNKNOWN_CATEGORY" }); return;
-    }
-    resolvedCategoryId = catRow.id;
-  }
   const [created] = await db.insert(servicesOfferingsTable).values({
     businessId: id,
-    categoryId: resolvedCategoryId != null && Number.isFinite(resolvedCategoryId) ? resolvedCategoryId : null,
+    categoryId: selectedCategory.id,
     name: String(offeringAttributes.title || name).slice(0, 160),
     description: String(body.description || offeringAttributes.description || "").slice(0, 4000),
     imageUrl: imageUrl || null,
@@ -2313,7 +2288,7 @@ router.post("/services/my-businesses/:id/offerings", requireServicesAuthAccess, 
   res.status(201).json({ offering: shaped, service: shaped });
 });
 
-router.patch("/services/my-businesses/:id/offerings/:offeringId", requireServicesAuthAccess, async (req, res): Promise<void> => {
+router.patch(["/services/my-businesses/:id/offerings/:offeringId", "/services/my-businesses/:id/services/:offeringId"], requireServicesAuthAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const offeringId = Number(req.params.offeringId);
   const business = await loadOwnerBusiness(req.userId!, id);
@@ -2336,10 +2311,10 @@ router.patch("/services/my-businesses/:id/offerings/:offeringId", requireService
     }
     patch.imageUrl = nextImage || null;
   }
-  if (body.priceType != null || body.priceMinor != null) {
+  if (body.priceType != null || body.priceMinor != null || body.price != null) {
     const pricing = normalizeOfferingPricing({
       priceType: body.priceType != null ? String(body.priceType) : svc.priceType,
-      priceMinor: body.priceMinor != null ? Number(body.priceMinor) : svc.priceMinor,
+      priceMinor: body.priceMinor != null ? Number(body.priceMinor) : body.price != null ? Math.round(Number(body.price) * 100) : svc.priceMinor,
     });
     if (!pricing.ok) {
       res.status(400).json({ error: pricing.error }); return;
@@ -2366,9 +2341,41 @@ router.patch("/services/my-businesses/:id/offerings/:offeringId", requireService
   if (body.cancellationPolicy != null) patch.cancellationPolicy = String(body.cancellationPolicy);
   if (body.status != null) patch.status = String(body.status);
   if (body.sortOrder != null) patch.sortOrder = Math.floor(Number(body.sortOrder));
-  if (body.categoryId !== undefined) patch.categoryId = body.categoryId != null ? Number(body.categoryId) : null;
-
   const nextStatus = patch.status ?? svc.status;
+  const categoryProvided = body.categoryId !== undefined || body.categorySlug !== undefined || body.primaryCategorySlug !== undefined;
+  const deliveryChanged = patch.serviceLocation != null && patch.serviceLocation !== svc.serviceLocation;
+  if (categoryProvided || deliveryChanged || (nextStatus === "active" && svc.status !== "active") ||
+      body.categoryAttributes !== undefined) {
+    if (body.categorySlug && body.primaryCategorySlug && body.categorySlug !== body.primaryCategorySlug) {
+      res.status(400).json({ error: "Category identifiers disagree", code: "INVALID_CATEGORY" }); return;
+    }
+    const selected = resolveLinkedCategory(await linkedBusinessCategories(id), {
+      slug: categoryProvided ? body.categorySlug ?? body.primaryCategorySlug : svc.categorySlug,
+      id: categoryProvided ? body.categoryId : svc.categoryId,
+      domain: (patch.serviceLocation ?? svc.serviceLocation) === "remote" ? "digital" : "local",
+      businessDomain: business.serviceDomain,
+    });
+    if (!selected) {
+      res.status(400).json({ error: "Choose an active provider category matching service delivery", code: "INVALID_CATEGORY" }); return;
+    }
+    patch.categoryId = selected.id;
+    patch.categorySlug = selected.slug;
+    const changed = selected.slug !== svc.categorySlug;
+    if (body.categoryAttributes !== undefined || body.requireCategoryForm === true) {
+      const attrs = body.categoryAttributes ?? (changed ? {} : svc.categoryAttributes);
+      const validated = validateCategoryFormPayload({
+        categorySlug: selected.slug, purpose: "publish", attributes: attrs,
+        allowedCurrencies: allowedCurrenciesForCountry(business.country),
+      });
+      if (!validated.ok) {
+        res.status(400).json({ error: "Invalid service category form", code: "CATEGORY_FORM_INVALID", details: validated.errors }); return;
+      }
+      patch.categoryAttributes = validated.attributes;
+      patch.formSchemaVersion = validated.schemaVersion;
+    } else if (changed) {
+      patch.categoryAttributes = {};
+    }
+  }
   const nextImage = patch.imageUrl !== undefined ? patch.imageUrl : svc.imageUrl;
   if (nextStatus === "active" && !isValidPublicImageUrl(nextImage)) {
     res.status(400).json({ error: "A valid service image is required before activating" });
@@ -2463,143 +2470,7 @@ router.patch("/services/my-businesses/:id/staff/:staffId", requireServicesAuthAc
 });
 
 /** Client aliases for offering/staff CRUD (web/mobile still call /services and /professionals). */
-router.post("/services/my-businesses/:id/services", requireServicesAuthAccess, requireSellerModule, async (req, res): Promise<void> => {
-  req.url = req.url.replace(/\/services(\?|$)/, "/offerings$1");
-  // Delegate by manually invoking offerings create logic through a shared call is complex;
-  // instead rewrite body and reuse by calling the offerings handler path via app — use inline proxy:
-  const id = Number(req.params.id);
-  const business = await loadOwnerBusiness(req.userId!, id);
-  if (!business) { res.status(404).json({ error: "Not found" }); return; }
-  const body = req.body ?? {};
-  const name = String(body.name || "").trim().slice(0, 160);
-  const rawPriceMinor = body.priceMinor != null
-    ? Number(body.priceMinor)
-    : body.price != null
-      ? Math.round(Number(body.price) * 100)
-      : 0;
-  const pricing = normalizeOfferingPricing({
-    priceType: String(body.priceType || "fixed"),
-    priceMinor: rawPriceMinor,
-  });
-  if (!pricing.ok) {
-    res.status(400).json({ error: pricing.error }); return;
-  }
-  const delivery = normalizeOfferingDelivery(body.serviceLocation || "at_customer");
-  if (!delivery.ok) {
-    res.status(400).json({ error: delivery.error }); return;
-  }
-  if (!name) {
-    res.status(400).json({ error: "name is required" }); return;
-  }
-  const status = String(body.status || "active");
-  const imageUrl = body.imageUrl ? String(body.imageUrl).trim() : "";
-  if (status === "active" && !isValidPublicImageUrl(imageUrl)) {
-    res.status(400).json({ error: "A valid service image is required before publishing" });
-    return;
-  }
-  const [created] = await db.insert(servicesOfferingsTable).values({
-    businessId: id,
-    categoryId: body.categoryId != null ? Number(body.categoryId) : null,
-    name,
-    description: String(body.description || "").slice(0, 4000),
-    imageUrl: imageUrl || null,
-    priceType: pricing.priceType,
-    priceMinor: pricing.priceMinor,
-    currency: String(body.currency || business.currency || "USD").toUpperCase().slice(0, 3),
-    durationMinutes: Math.max(5, Math.floor(Number(body.durationMinutes) || 60)),
-    prepMinutes: Math.max(0, Math.floor(Number(body.prepMinutes) || 0)),
-    cleanupMinutes: Math.max(0, Math.floor(Number(body.cleanupMinutes) || 0)),
-    serviceLocation: delivery.serviceLocation,
-    travelFeeMinor: Math.max(0, Math.floor(Number(body.travelFeeMinor) || 0)),
-    depositRequired: !!body.depositRequired,
-    depositMinor: Math.max(0, Math.floor(Number(body.depositMinor) || 0)),
-    depositType: String(body.depositType || "fixed"),
-    preparationInstructions: String(body.preparationInstructions || ""),
-    cancellationPolicy: String(body.cancellationPolicy || ""),
-    status,
-    sortOrder: Math.floor(Number(body.sortOrder) || 0),
-    ...(status === "active" ? moduleItemReviewClockFields() : {}),
-  }).returning();
-  const assignIds = Array.isArray(body.staffIds)
-    ? body.staffIds
-    : Array.isArray(body.professionalIds)
-      ? body.professionalIds
-      : [];
-  if (assignIds.length) {
-    const proIds = assignIds.map(Number).filter(Number.isFinite);
-    if (proIds.length) {
-      await db.insert(servicesOfferingAssignmentsTable).values(
-        proIds.map((staffId: number) => ({ offeringId: created.id, staffId })),
-      );
-    }
-  }
-  const shaped = shapePublicOffering(created);
-  res.status(201).json({ offering: shaped, service: shaped });
-});
-
-router.patch("/services/my-businesses/:id/services/:serviceId", requireServicesAuthAccess, async (req, res): Promise<void> => {
-  req.params.offeringId = req.params.serviceId;
-  const id = Number(req.params.id);
-  const offeringId = Number(req.params.serviceId);
-  const business = await loadOwnerBusiness(req.userId!, id);
-  if (!business) { res.status(404).json({ error: "Not found" }); return; }
-  const [svc] = await db.select().from(servicesOfferingsTable).where(and(
-    eq(servicesOfferingsTable.id, offeringId),
-    eq(servicesOfferingsTable.businessId, id),
-  )).limit(1);
-  if (!svc) { res.status(404).json({ error: "Service not found" }); return; }
-  const body = req.body ?? {};
-  const patch: Partial<typeof servicesOfferingsTable.$inferInsert> = { updatedAt: new Date() };
-  if (body.name != null) patch.name = String(body.name).slice(0, 160);
-  if (body.description != null) patch.description = String(body.description).slice(0, 4000);
-  if (body.imageUrl !== undefined) {
-    const nextImage = body.imageUrl ? String(body.imageUrl).trim() : "";
-    if (nextImage && !isValidPublicImageUrl(nextImage)) {
-      res.status(400).json({ error: "Invalid service image URL" });
-      return;
-    }
-    patch.imageUrl = nextImage || null;
-  }
-  if (body.priceType != null || body.priceMinor != null || body.price != null) {
-    const rawMinor = body.priceMinor != null
-      ? Number(body.priceMinor)
-      : body.price != null
-        ? Math.round(Number(body.price) * 100)
-        : svc.priceMinor;
-    const pricing = normalizeOfferingPricing({
-      priceType: body.priceType != null ? String(body.priceType) : svc.priceType,
-      priceMinor: rawMinor,
-    });
-    if (!pricing.ok) {
-      res.status(400).json({ error: pricing.error }); return;
-    }
-    patch.priceType = pricing.priceType;
-    patch.priceMinor = pricing.priceMinor;
-  }
-  if (body.currency != null) patch.currency = String(body.currency).toUpperCase().slice(0, 3);
-  if (body.durationMinutes != null) patch.durationMinutes = Math.max(5, Math.floor(Number(body.durationMinutes)));
-  if (body.serviceLocation != null) {
-    const delivery = normalizeOfferingDelivery(body.serviceLocation);
-    if (!delivery.ok) {
-      res.status(400).json({ error: delivery.error }); return;
-    }
-    patch.serviceLocation = delivery.serviceLocation;
-  }
-  if (body.status != null) patch.status = String(body.status);
-  const nextStatus = patch.status ?? svc.status;
-  const nextImage = patch.imageUrl !== undefined ? patch.imageUrl : svc.imageUrl;
-  if (nextStatus === "active" && !isValidPublicImageUrl(nextImage)) {
-    res.status(400).json({ error: "A valid service image is required before activating" });
-    return;
-  }
-  if (nextStatus === "active" && svc.status !== "active") {
-    Object.assign(patch, moduleItemReviewClockFields());
-  }
-  const [updated] = await db.update(servicesOfferingsTable).set(patch)
-    .where(eq(servicesOfferingsTable.id, offeringId)).returning();
-  const shaped = shapePublicOffering(updated);
-  res.json({ offering: shaped, service: shaped });
-});
+// Legacy /services writes are registered with the same handlers as /offerings above.
 
 router.post("/services/my-businesses/:id/professionals", requireServicesAuthAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
@@ -4743,6 +4614,10 @@ router.post("/services/quotes", requireServicesAuthAccess, requireNotRestricted,
     : null;
   let offeringPriceType = String(body.priceType || "quote");
   let offeringLocation = String(body.serviceLocation || "at_customer");
+  let offeringCategory: { id?: number | null; slug?: string | null } | null = null;
+  if (offeringId != null && (!Number.isSafeInteger(offeringId) || offeringId <= 0)) {
+    res.status(400).json({ error: "Invalid offering" }); return;
+  }
   if (offeringId != null && Number.isFinite(offeringId)) {
     const [offering] = await db.select().from(servicesOfferingsTable).where(and(
       eq(servicesOfferingsTable.id, offeringId),
@@ -4752,6 +4627,7 @@ router.post("/services/quotes", requireServicesAuthAccess, requireNotRestricted,
     if (!offering) { res.status(404).json({ error: "Offering not found" }); return; }
     offeringPriceType = offering.priceType || offeringPriceType;
     offeringLocation = offering.serviceLocation || offeringLocation;
+    offeringCategory = { id: offering.categoryId, slug: offering.categorySlug };
   }
 
   if (isHomeServiceLocation(offeringLocation) || isHomeServiceLocation(body.serviceLocation)) {
@@ -4785,11 +4661,22 @@ router.post("/services/quotes", requireServicesAuthAccess, requireNotRestricted,
     }
   }
 
-  const requestCategorySlug = resolveOfficialCategorySlug(body.categorySlug)
-    || resolveOfficialCategorySlug(body.primaryCategorySlug);
-  if (body.categorySlug != null && body.categorySlug !== "" && !requestCategorySlug) {
-    res.status(400).json({ error: "Unknown category", code: "UNKNOWN_CATEGORY" }); return;
+  const assigned = await linkedBusinessCategories(businessId);
+  const expectedDomain = offeringLocation === "remote" ? "digital" : "local";
+  const requestedSlug = body.categorySlug ?? body.primaryCategorySlug;
+  if (body.categorySlug && body.primaryCategorySlug && body.categorySlug !== body.primaryCategorySlug) {
+    res.status(400).json({ error: "Category identifiers disagree", code: "INVALID_CATEGORY" }); return;
   }
+  const selected = resolveLinkedCategory(assigned, {
+    slug: offeringCategory?.slug ?? requestedSlug,
+    id: offeringCategory?.id,
+    domain: expectedDomain,
+    businessDomain: biz.serviceDomain,
+  });
+  if (!selected || (requestedSlug != null && requestedSlug !== "" && requestedSlug !== selected.slug)) {
+    res.status(400).json({ error: "Choose the exact service category offered by this provider", code: "INVALID_CATEGORY" }); return;
+  }
+  const requestCategorySlug = selected.slug;
   const requestAttrsRaw = (body.requestAttributes && typeof body.requestAttributes === "object" && !Array.isArray(body.requestAttributes))
     ? body.requestAttributes as Record<string, unknown>
     : (body.categoryAttributes && typeof body.categoryAttributes === "object" && !Array.isArray(body.categoryAttributes))

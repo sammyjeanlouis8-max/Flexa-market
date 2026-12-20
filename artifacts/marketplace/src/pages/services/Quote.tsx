@@ -90,8 +90,19 @@ function Body() {
   }, [params.businessId, params.serviceId]);
 
   const isRemote = service?.serviceLocation === "remote";
+  const allowedSlugs = (params.serviceId && !service ? [] : business?.categories ?? [])
+    .filter(c => c.kind === (isRemote ? "digital" : "local") &&
+      (!service?.categorySlug || c.slug === service.categorySlug) &&
+      (service?.categoryId == null || c.id === service.categoryId)).map(c => c.slug);
+  useEffect(() => {
+    setCategorySlug(prev => allowedSlugs.includes(prev) ? prev : allowedSlugs.length === 1 ? allowedSlugs[0]! : "");
+    setRequestAttributes({});
+  }, [allowedSlugs.join("|")]);
 
   async function submit() {
+    if (!allowedSlugs.includes(categorySlug)) {
+      setError(t("services.category", { defaultValue: "Choose a service category" })); return;
+    }
     if (!description.trim()) {
       setError(t("services.quoteRequired", { defaultValue: "Please describe what you need." }));
       return;
@@ -193,7 +204,7 @@ function Body() {
           data-testid="services-quote-category"
         >
           <option value="">—</option>
-          {SERVICES_PRIMARY_CATEGORIES.map((c) => (
+          {SERVICES_PRIMARY_CATEGORIES.filter(c => allowedSlugs.includes(c.slug)).map((c) => (
             <option key={c.slug} value={c.slug}>
               {t(c.labelKey, { defaultValue: c.slug })}
             </option>

@@ -9,6 +9,7 @@ export function ServicesCategoryBySlugPage() {
   const [, params] = useRoute("/services/c/:slug");
   const slug = String(params?.slug || "").trim();
   const cat = servicesCategoryBySlug(slug);
+  if (cat?.domain === "digital") return <Redirect to={`/services/digital?category=${encodeURIComponent(cat.slug)}`} />;
   const title = cat
     ? t(cat.labelKey, { defaultValue: cat.slug })
     : t("services.discoverTitle", { defaultValue: "Discover" });

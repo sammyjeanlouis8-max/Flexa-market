@@ -1,3 +1,4 @@
+import { legacyCheckoutMigration } from "../src/lib/legacyCheckoutMigration.ts";
 // Run with Node 24 from artifacts/api-server. Never accepts a target DB URL.
 import { execFileSync } from "node:child_process";
 import { chmodSync, cpSync, mkdtempSync, rmSync } from "node:fs";
@@ -52,10 +53,14 @@ async function verify(initial) {
     );
     if (initial) {
       await query(`CREATE TABLE users(id int primary key);
+        CREATE TABLE listings(id int primary key);
         CREATE TABLE transactions(id int primary key, amount numeric(12,2));
         INSERT INTO users VALUES (1);
         INSERT INTO transactions VALUES(1, 4.25);`);
-      const migration = commissionMigration + marketFulfillmentMigration;
+      const migration =
+        commissionMigration +
+        marketFulfillmentMigration +
+        legacyCheckoutMigration;
       await query("BEGIN");
       await query(migration);
       await query("ROLLBACK");
@@ -116,6 +121,7 @@ try {
       "run",
       "--maxWorkers=1",
       "src/tests/marketSafety.test.ts",
+      "src/tests/legacyCheckout.test.ts",
       "src/tests/marketFulfillment.test.ts",
       "src/tests/commissionWebhook.test.ts",
       "src/tests/usSellerPayoutPolicy.test.ts",

@@ -1,4 +1,4 @@
-import marketFulfillment, { legacyCheckoutGate } from "./marketFulfillment";
+import marketFulfillment from "./marketFulfillment";
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import rateLimit from "express-rate-limit";
 import healthRouter from "./health";
@@ -222,7 +222,6 @@ router.use(profileCompletionGuard);
 
 router.use(generalLimiter);
 router.use("/fulfillment", marketFulfillment);
-router.post(["/stripe/checkout", "/stripe/payment-intent", "/listings/:id/purchase", "/cart/checkout", "/bnpl/checkout"], legacyCheckoutGate);
 router.use("/auth/register", registerLimiter);
 router.use("/auth/setup", registerLimiter);
 router.use("/auth/send-otp", otpLimiter);

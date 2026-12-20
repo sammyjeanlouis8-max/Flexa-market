@@ -23,6 +23,7 @@ function config() {
 export function proofReady() {
   try {
     config();
+    getClient();
     return true;
   } catch {
     return false;

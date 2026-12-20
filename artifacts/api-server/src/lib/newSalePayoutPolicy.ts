@@ -7,6 +7,7 @@ export const NEW_SALE_PAYOUT_ERROR = "Vandè a poko gen yon kont Stripe ki pare 
 /** Call before payment/session creation or wallet debit, and freeze the result on the new order. */
 export async function requireNewSalePayout(
   listing: { sellerId: number; country?: string | null; requiresStripePayout?: boolean | null },
+  verifyOwner = false,
 ): Promise<boolean> {
   const [seller] = await db.select({
     country: usersTable.country,
@@ -14,7 +15,11 @@ export async function requireNewSalePayout(
   }).from(usersTable).where(eq(usersTable.id, listing.sellerId));
   if (!seller) throw new Error("SELLER_NOT_FOUND");
   const required = !!listing.requiresStripePayout || isStripeOnlySale(seller.country, listing.country);
-  if (required) await requireActiveStripeDestination(seller.stripeAccountId, getNewSaleStripeCountry(seller.country, listing.country) ?? null);
+  if (required) {
+    const country = getNewSaleStripeCountry(seller.country, listing.country) ?? null;
+    if (verifyOwner) await requireActiveStripeDestination(seller.stripeAccountId, country, listing.sellerId);
+    else await requireActiveStripeDestination(seller.stripeAccountId, country);
+  }
   return required;
 }
 

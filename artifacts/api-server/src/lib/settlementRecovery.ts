@@ -10,7 +10,7 @@ import {
 } from "@workspace/db";
 import { getStripeClient } from "./stripeClient";
 import { verifySettlementDestination } from "./newSalePayoutPolicy";
-import { escrowTransferGroup, escrowTransferIdempotencyKey } from "./escrowSettlement";
+import { guardedTransfer } from "./transferGuard";
 import { isPayoutBlocked } from "./settlementEligibility";
 import { logger } from "./logger";
 
@@ -189,7 +189,7 @@ async function reconcileOne(transactionId: number, staleBefore: Date): Promise<v
       eq(transactionsTable.settlementStatus, "processing"),
       or(isNull(transactionsTable.settlementAttemptedAt), lt(transactionsTable.settlementAttemptedAt, staleBefore)),
     ));
-  if (!candidate) return;
+  if (!candidate || candidate.type === "market_direct" || candidate.settlementMethod === "direct") return;
 
   let existingTransferId = candidate.stripeTransferId;
   // A mandatory Stripe order must never be recovered as a wallet credit.
@@ -197,7 +197,7 @@ async function reconcileOne(transactionId: number, staleBefore: Date): Promise<v
     logger.error({ transactionId }, "Required Stripe settlement has inconsistent recovery method; held for review");
     return;
   }
-  if (candidate.settlementMethod === "stripe_connect" && !existingTransferId) {
+  if (candidate.settlementMethod === "stripe_connect") {
     const [seller] = candidate.sellerUserId
       ? await db.select({ stripeAccountId: usersTable.stripeAccountId })
         .from(usersTable).where(eq(usersTable.id, candidate.sellerUserId))
@@ -208,8 +208,10 @@ async function reconcileOne(transactionId: number, staleBefore: Date): Promise<v
     }
     try {
       const stripe = await getStripeClient();
-      const transfers = await stripe.transfers.list({ transfer_group: escrowTransferGroup(transactionId), limit: 1 });
-      existingTransferId = transfers.data[0]?.id ?? null;
+      existingTransferId = await guardedTransfer(stripe, {
+        transaction:transactionId,seller:candidate.sellerUserId!,destination:seller.stripeAccountId,
+        amount:Math.round((candidate.sellerEarnings ?? candidate.amount)*100)
+      },"lookup",existingTransferId);
     } catch (error) {
       logger.warn({ error, transactionId }, "Stale settlement Stripe lookup failed");
       return;
@@ -268,15 +270,12 @@ async function reconcileOne(transactionId: number, staleBefore: Date): Promise<v
         providerTransferId: existingTransferId,
         payoutEligibilityBlocked: false,
         createTransfer: async () => {
-          const transfer = await stripe.transfers.create({
-            amount: Math.round((candidate.sellerEarnings ?? candidate.amount) * 100),
-            currency: "usd",
-            destination: seller.stripeAccountId!,
-            description: `FlexaMarket escrow recovery — order #${transactionId}`,
-            transfer_group: escrowTransferGroup(transactionId),
-            metadata: { transactionId: String(transactionId), triggeredBy: "settlement_recovery" },
-          }, { idempotencyKey: escrowTransferIdempotencyKey(transactionId) });
-          return transfer.id;
+          const transferId = await guardedTransfer(stripe, {
+            transaction:transactionId,seller:candidate.sellerUserId!,destination:seller.stripeAccountId!,
+            amount:Math.round((candidate.sellerEarnings ?? candidate.amount)*100)
+          }, "retry");
+          if (!transferId) throw Error("UNCONFIRMED_TRANSFER");
+          return transferId;
         },
       });
       existingTransferId = resolution.transferId;

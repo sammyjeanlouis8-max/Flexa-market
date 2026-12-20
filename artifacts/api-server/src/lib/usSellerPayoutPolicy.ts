@@ -56,7 +56,7 @@ export async function requireSupportedStripeSellerCountry(country?: string | nul
 }
 
 /** Check provider readiness, not just the cached "connected" label. Fail closed. */
-export async function requireActiveStripeDestination(stripeAccountId?: string | null, sellerCountry?: string | null): Promise<void> {
+export async function requireActiveStripeDestination(stripeAccountId?: string | null, sellerCountry?: string | null, ownerId?: number): Promise<void> {
   if (!stripeAccountId) throw new Error("STRIPE_SETUP_REQUIRED");
   if (sellerCountry !== undefined && !getStripeOnlySellerCountryCode(sellerCountry)) {
     throw new Error("STRIPE_COUNTRY_UNSUPPORTED");
@@ -64,6 +64,7 @@ export async function requireActiveStripeDestination(stripeAccountId?: string | 
   const stripe = await getStripeClient();
   const account = await stripe.accounts.retrieve(stripeAccountId);
   if ("deleted" in account && account.deleted) throw new Error("STRIPE_SETUP_REQUIRED");
+  if (ownerId !== undefined && account.metadata?.flexaUserId !== String(ownerId)) throw new Error("STRIPE_ACCOUNT_OWNER_MISMATCH");
   const countryCode = getStripeOnlySellerCountryCode(sellerCountry);
   if (countryCode && account.country !== countryCode) throw new Error("STRIPE_ACCOUNT_COUNTRY_MISMATCH");
   if (deriveStripeConnectStatus(account) !== "active") throw new Error("STRIPE_SETUP_REQUIRED");

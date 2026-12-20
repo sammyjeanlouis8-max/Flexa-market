@@ -73,14 +73,7 @@ function run(
     }
   };
 }
-// Old clients cannot prove consent, location, tax or the reviewed total.
-// Existing orders, callbacks, subscription and store purchase routes stay intact.
-export const legacyCheckoutGate: RequestHandler = (_req, res) => {
-  res.status(409).json({
-    code: "FULFILLMENT_REQUIRED",
-    error: "Select pickup or delivery and review taxes before paying.",
-  });
-};
+export { legacyCheckoutGate } from "../lib/legacyCheckout";
 function adminScope(req: Request) {
   const user = req.user!;
   if (getRole(user) === "superadmin") return [];

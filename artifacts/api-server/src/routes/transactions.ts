@@ -1,3 +1,5 @@
+import { guardedTransfer } from "../lib/transferGuard";
+import { legacyCheckoutGate, claimLegacy, finishLegacy, voidLocalClaim } from "../lib/legacyCheckout";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import crypto from "node:crypto";
 import { Router } from "express";
@@ -17,7 +19,7 @@ import { notifyBuyerHaitiDeliveryPin } from "../lib/haitiDeliveryPinNotify";
 import { isDomesticHaitiPinDelivery } from "../lib/deliveryConfirmationPolicy";
 import { getStripeClient } from "../lib/stripeClient";
 import { verifySettlementDestination, requireNewSalePayout, NEW_SALE_PAYOUT_ERROR } from "../lib/newSalePayoutPolicy";
-import { escrowTransferGroup, escrowTransferIdempotencyKey, resolveSettlementRoute } from "../lib/escrowSettlement";
+import { resolveSettlementRoute } from "../lib/escrowSettlement";
 import {
   getDefaultCommissionRate, setDefaultCommissionRate,
   getMoncashRate, setMoncashRate, getStripeRate, setStripeRate,
@@ -287,19 +289,11 @@ export async function releaseEscrow(
   if (!isLegacyPrepaid && route === "stripe_connect") {
     try {
       const stripe = await getStripeClient();
-      const transferGroup = escrowTransferGroup(txId);
-      const existing = await stripe.transfers.list({ transfer_group: transferGroup, limit: 1 });
-      const transfer = existing.data[0] ?? await stripe.transfers.create({
-          amount: Math.round(sellerEarnings * 100),
-          currency: "usd",
-          destination: sellerRecord!.stripeAccountId!,
-          description: `FlexaMarket escrow release — order #${txId}`,
-          transfer_group: transferGroup,
-          metadata: { transactionId: String(txId), triggeredBy },
-        }, {
-          idempotencyKey: escrowTransferIdempotencyKey(txId),
-        });
-      stripeTransferId = transfer.id;
+      stripeTransferId = await guardedTransfer(stripe, {
+        transaction:txId, seller:sellerUserId, destination:sellerRecord!.stripeAccountId!,
+        amount:Math.round(sellerEarnings*100),
+      }, "release",tx.stripeTransferId);
+      if (!stripeTransferId) throw new Error("UNCONFIRMED_TRANSFER");
     } catch (err: any) {
       await db.update(transactionsTable)
         .set({ settlementStatus: "failed", settlementError: String(err?.message ?? err).slice(0, 500) })
@@ -2768,7 +2762,7 @@ router.post("/orders/:id/seller-reject", requireAuth, async (req, res): Promise<
 // ─── Multi-seller cart checkout ────────────────────────────────────────────────
 // Website-only wallet / Card FM cart payment. Native store apps must use Stripe
 // hosted checkout (POST /stripe/checkout) for physical goods.
-router.post("/cart/checkout", requireAuth, requireCardNotBlocked, async (req, res): Promise<void> => {
+router.post("/cart/checkout", requireAuth, requireCardNotBlocked, legacyCheckoutGate, async (req, res): Promise<void> => {
   const userId = req.userId!;
   const {
     items: rawItems,
@@ -2815,7 +2809,7 @@ router.post("/cart/checkout", requireAuth, requireCardNotBlocked, async (req, re
   const payoutRequirements = new Map<number, boolean>();
   try {
     for (const listing of listings) {
-      payoutRequirements.set(listing.id, await requireNewSalePayout(listing));
+      payoutRequirements.set(listing.id, await requireNewSalePayout(listing, true));
     }
   } catch {
     res.status(409).json({ code: "STRIPE_SETUP_REQUIRED", error: NEW_SALE_PAYOUT_ERROR });
@@ -2866,7 +2860,7 @@ router.post("/cart/checkout", requireAuth, requireCardNotBlocked, async (req, re
     let lPriceForDelivery = l.price;
     if (lCurr === "HTG") lPriceForDelivery = parseFloat((lPriceForDelivery / cartDisplayRate).toFixed(2));
     else if (lCurr === "DOP") lPriceForDelivery = parseFloat((lPriceForDelivery / cartDopRate).toFixed(2));
-    const result = calculateDeliveryPrice(
+    const result = deliveryMethod === "pickup" ? {feeUsd: 0} : calculateDeliveryPrice(
       sellerCity, shippingCityForDelivery || sellerCity,
       lCountry, req.body?.deliveryMethod ?? "motorcycle",
       cartDisplayRate, undefined, false, lPriceForDelivery,
@@ -2891,14 +2885,122 @@ router.post("/cart/checkout", requireAuth, requireCardNotBlocked, async (req, re
   const { deductWalletHybrid } = await import("./wallet");
   const now = new Date();
   const cartDebitNote = `Panye — ${rawItems.length} atik — pwodwi $${grandTotal.toFixed(2)} + livrezon $${totalDeliveryFees.toFixed(2)}${cartReferralFee > 0 ? ` + frè referans $${cartReferralFee.toFixed(2)}` : ""}`;
-  const debit = await deductWalletHybrid(
-    userId,
-    grandTotalFinal,
-    cartDebitNote,
-    "purchase_debit",
-    userId,
-  );
+  const orders: { listingId: number; txId: number; sellerId: number; amount: number; deliveryFee: number; title: string }[] = [];
+  const charges = rawItems.map((item: {listingId:number; quantity?: number}) => {
+    const listing = listings.find(l=>l.id===Number(item.listingId))!;
+    const fee = Math.round(itemDeliveryFees.find(d=>d.listingId===listing.id)!.feeUsd*100);
+    return {id:listing.id,seller:listing.sellerId,price:listing.price,fee,amount:Math.round(listing.price * Number(item.quantity??1) * 100)+fee};
+  });
+  const quotes = new Map(await Promise.all(listings.map(async listing => {
+    const line = charges.find((l:{id:number})=>l.id===listing.id)!;
+    return [listing.id, await quoteForListing({sellerId:listing.sellerId,categoryId:listing.categoryId,price:(line.amount-line.fee)/100},"wallet",null)] as const;
+  })));
+  if (!await claimLegacy(res, charges, grandTotalFinal)) return;
+  let debit: Awaited<ReturnType<typeof deductWalletHybrid>>;
+  try {
+    debit = await deductWalletHybrid(userId, grandTotalFinal, cartDebitNote, "purchase_debit", userId, async tx => {
+        for (const item of rawItems) {
+          const listing = listings.find(x => x.id === Number(item.listingId))!;
+          const qty = Number(item.quantity) || 1;
+          const itemCurrency = (listing as any).currency ?? "USD";
+          let itemPriceUsd = listing.price;
+          if (itemCurrency === "HTG") itemPriceUsd = parseFloat((itemPriceUsd / cartDisplayRate).toFixed(2));
+          else if (itemCurrency === "DOP") itemPriceUsd = parseFloat((itemPriceUsd / cartDopRate).toFixed(2));
+          const itemTotal = Math.round(itemPriceUsd * qty * 100) / 100;
+          const listingCountry = listing.country ?? "Haiti";
+          const autoReleaseDays = listingCountry === "Haiti" ? AUTO_RELEASE_DAYS_HAITI : AUTO_RELEASE_DAYS_OTHER;
+
+          // Commit every line with the debit or roll back the whole cart.
+          const [updated] = await tx.update(listingsTable)
+            .set({
+              stockQuantity: sql`CASE WHEN stock_quantity IS NULL THEN NULL ELSE stock_quantity - ${qty} END`,
+              status: sql`CASE WHEN coalesce(stock_quantity,1) <= ${qty} THEN 'sold' ELSE 'available' END`,
+            })
+            .where(and(eq(listingsTable.id, listing.id), eq(listingsTable.status, "available"),
+              eq(listingsTable.sellerId,listing.sellerId), eq(listingsTable.price,listing.price),
+              eq(listingsTable.currency,"USD"), eq(listingsTable.moderationStatus,"approved"), eq(listingsTable.country,listingCountry),
+              sql`coalesce(stock_quantity,1) >= ${qty}`))
+            .returning({ id: listingsTable.id });
+
+          if (!updated) throw new Error("CART_STOCK_CHANGED");
+          const commission = quotes.get(listing.id)!;
+          const paymentRef = `CART-${Date.now()}-${listing.id}`;
+
+          const [txRow] = await tx.insert(transactionsTable).values({
+            userId,
+            listingId: listing.id,
+            requiresStripePayout: payoutRequirements.get(listing.id)!,
+            sellerUserId: listing.sellerId,
+            type: "purchase",
+            amount: itemTotal,
+            currency: listing.currency ?? (listingCountry === "Haiti" ? "HTG" : "USD"),
+            paymentMethod: "wallet",
+            paymentStatus: "completed",
+            paymentRef,
+            description: `Purchase of "${listing.title}" (panye)`,
+            shippingName: shippingName.trim(),
+            shippingPhone: shippingPhone.trim(),
+            shippingEmail: shippingEmail?.trim() ?? null,
+            shippingStreet: shippingStreet?.trim() ?? null,
+            shippingCity: shippingCity.trim(),
+            shippingRegion: shippingRegion?.trim() ?? null,
+            commissionRate: commission.rate,
+            commissionAmount: commission.commissionAmount,
+            sellerEarnings: commission.sellerEarnings,
+            buyerFeeRate: 0,
+            buyerFeeAmount: 0,
+            buyerTotal: itemTotal + (itemDeliveryFees.find(d=>d.listingId===listing.id)?.feeUsd ?? 0),
+            listingCurrency: listing.currency ?? "USD",
+            listingPriceOriginal: listing.price,
+            deliveryMethod,
+            deliveryType: deliveryMethod === "pickup" ? "pickup" : "delivery",
+            autoReleaseAt: new Date(now.getTime() + autoReleaseDays * 86400000),
+            listingCountry,
+          } as any).returning({ id: transactionsTable.id });
+
+          // Create delivery record for each item (one driver per item/seller city)
+          const deliveryFeeEntry = itemDeliveryFees.find(d => d.listingId === listing.id);
+          const itemDeliveryFeeUsd = deliveryFeeEntry?.feeUsd ?? 0;
+          const [sellerUser] = await tx.select({ location: usersTable.location, name: usersTable.name })
+            .from(usersTable).where(eq(usersTable.id, listing.sellerId)).limit(1);
+          const pickupCity = deliveryFeeEntry?.pickupCity ?? sellerUser?.location ?? (listing as any).city ?? null;
+          if (deliveryMethod !== "pickup") await tx.insert(deliveriesTable).values({
+            transactionId: txRow.id,
+            listingId: listing.id,
+            sellerId: listing.sellerId,
+            buyerId: userId,
+            driverUserId: null,
+            deliveryMethod: deliveryMethod === "car" ? "car" : "motorcycle",
+            pickupCity,
+            deliveryCity: shippingCity.trim(),
+            deliveryAddress: [shippingStreet, shippingCity, shippingRegion].filter(Boolean).join(", ") || shippingCity.trim(),
+            country: listingCountry,
+            status: "waiting",
+            sellerNote: `Panye — ${listing.title}`,
+            currency: "USD",
+            feeUsd: itemDeliveryFeeUsd,
+            feeLocal: Math.round(itemDeliveryFeeUsd * cartDisplayRate),
+          } as any);
+
+          orders.push({ listingId: listing.id, txId: txRow.id, sellerId: listing.sellerId, amount: itemTotal, deliveryFee: itemDeliveryFeeUsd, title: listing.title });
+        }
+
+      // Do not commit a multi-line purchase with a missing or overdrawn wallet.
+      const db = tx;
+      const [balanced] = await db.update(promoWalletTable).set({updatedAt:new Date()})
+        .where(and(eq(promoWalletTable.userId,userId),sql`${promoWalletTable.balanceUsd} >= 0 AND ${promoWalletTable.promoBalance} >= 0`))
+        .returning({id:promoWalletTable.id});
+      if (!balanced) throw new Error("WALLET_RECONCILIATION_REQUIRED");
+    });
+  } catch (err) {
+    if (err instanceof Error && err.message==="CART_STOCK_CHANGED") {
+      await voidLocalClaim(res);
+      res.status(409).json({error:"Review stock before checking out."}); return;
+    }
+    throw err;
+  }
   if (!debit.ok) {
+    await voidLocalClaim(res);
     const available = Math.round(((debit.promoBalance ?? 0) + (debit.realBalance ?? 0)) * 100) / 100;
     res.status(402).json({
       error: `Balans ensifizan. Ou bezwen $${grandTotalFinal.toFixed(2)} (atik $${grandTotal.toFixed(2)} + livrezon $${totalDeliveryFees.toFixed(2)}${cartReferralFee > 0 ? ` + frè referans $${cartReferralFee.toFixed(2)}` : ""}), ou gen $${available.toFixed(2)}`,
@@ -2906,94 +3008,10 @@ router.post("/cart/checkout", requireAuth, requireCardNotBlocked, async (req, re
     return;
   }
 
-  const orders: { txId: number; sellerId: number; amount: number; deliveryFee: number; title: string }[] = [];
-  let refundTotal = 0;
-
-  for (const item of rawItems) {
-    const listing = listings.find(x => x.id === Number(item.listingId))!;
-    const qty = Number(item.quantity) || 1;
-    const itemCurrency = (listing as any).currency ?? "USD";
-    let itemPriceUsd = listing.price;
-    if (itemCurrency === "HTG") itemPriceUsd = parseFloat((itemPriceUsd / cartDisplayRate).toFixed(2));
-    else if (itemCurrency === "DOP") itemPriceUsd = parseFloat((itemPriceUsd / cartDopRate).toFixed(2));
-    const itemTotal = Math.round(itemPriceUsd * qty * 100) / 100;
-    const listingCountry = listing.country ?? "Haiti";
-    const autoReleaseDays = listingCountry === "Haiti" ? AUTO_RELEASE_DAYS_HAITI : AUTO_RELEASE_DAYS_OTHER;
-
-    // Mark listing sold (skip if already gone)
-    const [updated] = await db.update(listingsTable)
-      .set({ status: "sold" } as any)
-      .where(and(eq(listingsTable.id, listing.id), eq(listingsTable.status, "available")))
-      .returning({ id: listingsTable.id });
-
-    if (!updated) {
-      // Already sold — refund this item
-      refundTotal += itemTotal;
-      continue;
-    }
-
-    const commission = await quoteForListing(
-      { sellerId: listing.sellerId, categoryId: listing.categoryId, price: itemTotal },
-      "wallet", null,
-    );
-    const paymentRef = `CART-${Date.now()}-${listing.id}`;
-
-    const [txRow] = await db.insert(transactionsTable).values({
-      userId,
-      listingId: listing.id,
-      requiresStripePayout: payoutRequirements.get(listing.id)!,
-      sellerUserId: listing.sellerId,
-      type: "purchase",
-      amount: itemTotal,
-      currency: listing.currency ?? (listingCountry === "Haiti" ? "HTG" : "USD"),
-      paymentMethod: "wallet",
-      paymentStatus: "completed",
-      paymentRef,
-      description: `Purchase of "${listing.title}" (panye)`,
-      shippingName: shippingName.trim(),
-      shippingPhone: shippingPhone.trim(),
-      shippingEmail: shippingEmail?.trim() ?? null,
-      shippingStreet: shippingStreet?.trim() ?? null,
-      shippingCity: shippingCity.trim(),
-      shippingRegion: shippingRegion?.trim() ?? null,
-      commissionRate: commission.rate,
-      commissionAmount: commission.commissionAmount,
-      sellerEarnings: commission.sellerEarnings,
-      buyerFeeRate: 0,
-      buyerFeeAmount: 0,
-      buyerTotal: itemTotal,
-      listingCurrency: listing.currency ?? "USD",
-      listingPriceOriginal: listing.price,
-      deliveryMethod,
-      deliveryType: "delivery",
-      autoReleaseAt: new Date(now.getTime() + autoReleaseDays * 86400000),
-      listingCountry,
-    } as any).returning({ id: transactionsTable.id });
-
-    // Create delivery record for each item (one driver per item/seller city)
-    const deliveryFeeEntry = itemDeliveryFees.find(d => d.listingId === listing.id);
-    const itemDeliveryFeeUsd = deliveryFeeEntry?.feeUsd ?? 0;
-    const [sellerUser] = await db.select({ location: usersTable.location, name: usersTable.name })
-      .from(usersTable).where(eq(usersTable.id, listing.sellerId)).limit(1);
-    const pickupCity = deliveryFeeEntry?.pickupCity ?? sellerUser?.location ?? (listing as any).city ?? null;
-    await db.insert(deliveriesTable).values({
-      transactionId: txRow.id,
-      listingId: listing.id,
-      sellerId: listing.sellerId,
-      buyerId: userId,
-      driverUserId: null,
-      deliveryMethod: deliveryMethod === "car" ? "car" : "motorcycle",
-      pickupCity,
-      deliveryCity: shippingCity.trim(),
-      deliveryAddress: [shippingStreet, shippingCity, shippingRegion].filter(Boolean).join(", ") || shippingCity.trim(),
-      country: listingCountry,
-      status: "waiting",
-      sellerNote: `Panye — ${listing.title}`,
-      currency: "USD",
-      feeUsd: itemDeliveryFeeUsd,
-      feeLocal: Math.round(itemDeliveryFeeUsd * cartDisplayRate),
-    } as any).catch(() => {});
-
+  for (const order of orders) {
+    await finishLegacy(res, order.listingId, order.txId);
+    const listing=listings.find(l=>l.id===order.listingId)!;
+    const txRow={id:order.txId}, itemTotal=order.amount, itemDeliveryFeeUsd=order.deliveryFee;
     // Notify seller — DB record + urgent mobile push
     await db.insert(notificationsTable).values({
       userId: listing.sellerId,
@@ -3019,23 +3037,9 @@ router.post("/cart/checkout", requireAuth, requireCardNotBlocked, async (req, re
       ttl: 300,
     });
 
-    orders.push({ txId: txRow.id, sellerId: listing.sellerId, amount: itemTotal, deliveryFee: itemDeliveryFeeUsd, title: listing.title });
   }
-
-  // Refund items that were already sold (credit real balance — CAS-safe add)
-  if (refundTotal > 0) {
-    await db.update(promoWalletTable)
-      .set({ balanceUsd: sql`${promoWalletTable.balanceUsd} + ${refundTotal}`, updatedAt: now })
-      .where(eq(promoWalletTable.userId, userId));
-    await db.insert(walletTransactionsTable).values({
-      userId, type: "refund", amountUsd: refundTotal, status: "completed",
-      paymentRef: `CART-REFUND-${Date.now()}`,
-      note: `Ranbousman — atik ki deja vann nan panye a`,
-    }).catch(() => {});
-  }
-
-  req.log.info({ userId, orders: orders.length, grandTotal, totalDeliveryFees, refundTotal }, "Cart checkout completed");
-  res.json({ ok: true, orders, total: grandTotal - refundTotal, deliveryTotal: totalDeliveryFees, grandTotal: grandTotalWithDelivery - refundTotal, refundedCount: refundTotal > 0 ? 1 : 0 });
+  req.log.info({userId,orders:orders.length,grandTotal,totalDeliveryFees},"Cart checkout completed");
+  res.json({ok:true,orders,total:grandTotal,deliveryTotal:totalDeliveryFees,grandTotal:grandTotalFinal,refundedCount:0});
 });
 
 export default router;

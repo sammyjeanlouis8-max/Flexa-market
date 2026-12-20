@@ -1,3 +1,4 @@
+import { legacyCheckoutMigration } from "./legacyCheckoutMigration";
 import { marketFulfillmentMigration } from "./marketFulfillmentMigration";
 import { commissionMigration } from "./commissionMigration";
 import { db } from "@workspace/db";
@@ -1742,6 +1743,7 @@ export async function runStartupMigrations(): Promise<void> {
 
   migrations.push({ name: "commission_revisions.create", sql: commissionMigration });
   migrations.push({ name: "market_fulfillment.v1", sql: marketFulfillmentMigration });
+  migrations.push({ name: "market_legacy.v1", sql: legacyCheckoutMigration });
 
   // ── Super Admin Stripe refund operations ledger ─────────────────────────────
   // This is deliberately separate from order_returns: one payment can have

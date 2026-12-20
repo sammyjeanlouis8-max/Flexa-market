@@ -1,3 +1,6 @@
+import { recordListingCheckout } from "../lib/listingCheckoutOrder";
+import { listingPaymentKey } from "../lib/listingPaymentKey";
+import { legacyCheckoutGate, claimLegacy, finishLegacy } from "../lib/legacyCheckout";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import { Router } from "express";
 import { requireNewSalePayout, NEW_SALE_PAYOUT_ERROR } from "../lib/newSalePayoutPolicy";
@@ -107,7 +110,7 @@ router.get("/bnpl/eligibility", requireAuth, async (req: any, res: Response): Pr
 });
 
 // ── POST /api/bnpl/checkout — create Stripe session with BNPL methods ─────────
-router.post("/bnpl/checkout", requireAuth, async (req: any, res: Response): Promise<void> => {
+router.post("/bnpl/checkout", requireAuth, legacyCheckoutGate, async (req: any, res: Response): Promise<void> => {
   try {
     const { listingId, shippingName, shippingEmail, shippingPhone, shippingStreet, shippingCity, shippingRegion, shippingZip, shippingCountry, deliveryFeeUsd, deliveryMethod, deliveryPickupCity, bnplMethod } = req.body;
 
@@ -131,7 +134,7 @@ router.post("/bnpl/checkout", requireAuth, async (req: any, res: Response): Prom
 
     let requiresStripePayout: boolean;
     try {
-      requiresStripePayout = await requireNewSalePayout(listing);
+      requiresStripePayout = await requireNewSalePayout(listing, true);
     } catch {
       res.status(409).json({ code: "STRIPE_SETUP_REQUIRED", error: NEW_SALE_PAYOUT_ERROR });
       return;
@@ -185,20 +188,15 @@ router.post("/bnpl/checkout", requireAuth, async (req: any, res: Response): Prom
     const quote = await quoteForListing(listing, "stripe", safeDeliveryFee);
     const buyerTotalCents = Math.round(quote.buyerTotal * 100);
 
-    // Build BNPL payment method types based on what's requested
-    const bnplMethods: string[] = ["card"];
-    const validBnpl = ["klarna", "affirm", "afterpay_clearpay"];
-    if (bnplMethod && validBnpl.includes(bnplMethod)) {
-      bnplMethods.push(bnplMethod);
-    } else {
-      // All enabled BNPL methods
-      bnplMethods.push("klarna", "afterpay_clearpay");
+    const settings = (await db.execute(sql`SELECT * FROM bnpl_settings WHERE id=1`)).rows[0];
+    const enabled = bnplMethod==="affirm"?settings?.affirm_enabled:bnplMethod==="klarna"?settings?.klarna_enabled:settings?.afterpay_enabled;
+    if (!settings || enabled!==true || !(buyerTotalCents>=Number(settings.min_amount_usd)*100 && buyerTotalCents<=Number(settings.max_amount_usd)*100)) {
+      res.status(409).json({code:"BNPL_UNAVAILABLE",error:"Payment plan unavailable for this total."});return;
     }
-
+    // Do not let Stripe substitute a different, unreviewed payment rail or address.
     const stripe = await getStripeClient();
-
-    const session = await stripe.checkout.sessions.create({
-      payment_method_types: bnplMethods as any,
+    const sessionParams: import("stripe").default.Checkout.SessionCreateParams = {
+      payment_method_types: [bnplMethod],
       mode: "payment",
       line_items: [{
         quantity: 1,
@@ -211,9 +209,6 @@ router.post("/bnpl/checkout", requireAuth, async (req: any, res: Response): Prom
           },
         },
       }],
-      shipping_address_collection: {
-        allowed_countries: ["US", "HT", "DO", "CA", "GB", "FR", "AU"],
-      },
       billing_address_collection: "required",
       customer_email: shippingEmail ?? undefined,
       success_url: `${BASE_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}&bnpl=1`,
@@ -239,10 +234,12 @@ router.post("/bnpl/checkout", requireAuth, async (req: any, res: Response): Prom
         type: "bnpl",
         bnplMethod: bnplMethod ?? "any",
       },
-    });
-
-    // Create pending transaction
-    await db.insert(transactionsTable).values({
+    };
+    const idempotencyKey = listingPaymentKey("checkout", req.userId, res.locals.legacy.attempt, sessionParams);
+    if (!await claimLegacy(res, [{id: listing.id, seller: listing.sellerId, price: listing.price,
+      fee: Math.round(safeDeliveryFee * 100), amount: buyerTotalCents}], idempotencyKey)) return;
+    const session = await stripe.checkout.sessions.create(sessionParams, {idempotencyKey});
+    const orderId = await recordListingCheckout(session.id, {
       userId: req.userId,
       listingId: listing.id,
       requiresStripePayout,
@@ -258,6 +255,10 @@ router.post("/bnpl/checkout", requireAuth, async (req: any, res: Response): Prom
       sellerEarnings: quote.sellerEarnings,
       buyerFeeRate: quote.buyerFeeRate,
       buyerFeeAmount: quote.buyerFeeAmount,
+      buyerTotal:quote.buyerTotal,
+      deliveryFeeUsd:safeDeliveryFee,
+      deliveryMethod:safeDeliveryMethod,
+      shippingCountry:listing.country,
       stripeSessionId: session.id,
       // Must mirror stripeCheckoutSessionId so the shared Stripe completion
       // handler (handleCheckoutCompleted / /stripe/checkout/activate) can
@@ -265,6 +266,7 @@ router.post("/bnpl/checkout", requireAuth, async (req: any, res: Response): Prom
       stripeCheckoutSessionId: session.id,
     } as any);
 
+    await finishLegacy(res, listing.id, orderId);
     res.json({ sessionUrl: session.url, sessionId: session.id });
   } catch (err: any) {
     logger.error({ err }, "bnpl checkout failed");

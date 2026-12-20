@@ -299,6 +299,13 @@ export async function startPayment(buyer: number, id: string) {
       // Lock every listing in deterministic order and reject any overlapping
       // unpaid Checkout session even when a second device uses a new quote.
       await c.query("SELECT pg_advisory_xact_lock($1,$2)", [buyer, r.seller]);
+      const legacy = await c.query(
+        `SELECT 1 FROM market_legacy_attempts a LEFT JOIN transactions t ON a.transaction_id=t.id
+         WHERE a.buyer=$1 AND a.voided_at IS NULL AND a.listing_id=ANY($2::int[]) AND
+         (a.transaction_id IS NULL OR t.payment_status IN ('pending','pending_review','processing')) LIMIT 1`,
+        [buyer, r.snapshot.items.map((i: { id: number }) => i.id)],
+      );
+      check(!legacy.rowCount, "DUPLICATE");
       const open = await c.query(
         `SELECT 1 FROM market_fulfillments f,
         jsonb_array_elements(f.snapshot->'items') item WHERE f.buyer=$1 AND f.seller=$2

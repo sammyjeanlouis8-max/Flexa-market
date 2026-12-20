@@ -1,3 +1,4 @@
+import { legacyCheckoutMigration } from "../lib/legacyCheckoutMigration";
 import { execFileSync } from "node:child_process";
 import { expect, it, vi, afterEach } from "vitest";
 import { randomUUID, randomBytes } from "node:crypto";
@@ -55,7 +56,16 @@ vi.mock("../lib/stripeClient", () => ({
     },
   }),
 }));
-vi.mock("../lib/wasabi", () => ({ getClient: () => ({ send: upload }) }));
+vi.mock("../lib/wasabi", async () => {
+  const { S3Client } = await import("@aws-sdk/client-s3");
+  const client = new S3Client({
+    endpoint: "https://storage.invalid",
+    region: "us-east-1",
+    forcePathStyle: true,
+    credentials: { accessKeyId: "fixture", secretAccessKey: "fixture" },
+  });
+  return { getClient: () => Object.assign(client, { send: upload }) };
+});
 const location = {
   country: "US",
   region: "FL",
@@ -280,7 +290,7 @@ it("runs authenticated checkout, proof, dispute and tax reversal on temporary Po
  CREATE TEMP TABLE commission_revisions(scope text,version int,bps int,enabled bool);
  CREATE TEMP TABLE transactions(id serial primary key,user_id int,seller_user_id int,type text,amount real,currency text,payment_method text,payment_status text,commission_rate real,commission_amount real,buyer_fee_amount real,buyer_total real,delivery_fee_usd real,order_status text,settlement_method text,settlement_status text,stripe_payment_intent_id text);
  CREATE TEMP TABLE notifications(user_id int,actor_id int,type text,message text);`);
-    const migration = marketFulfillmentMigration.replaceAll(
+    const migration = (marketFulfillmentMigration + legacyCheckoutMigration).replaceAll(
       "CREATE TABLE IF NOT EXISTS",
       "CREATE TEMP TABLE IF NOT EXISTS",
     );
@@ -631,6 +641,13 @@ it("runs authenticated checkout, proof, dispute and tax reversal on temporary Po
     });
     expect((await send(2, "/" + other + "/photo", photo())).status).toBe(403);
     expect((await send(3, "/" + other + "/evidence")).status).toBe(403);
+    const evidence = await send(1, "/" + other + "/evidence");
+    expect(evidence.status).toBe(200);
+    const signed = new URL(evidence.data.url);
+    expect(signed.searchParams.get("X-Amz-Expires")).toBe("60");
+    expect(signed.searchParams.has("X-Amz-Signature")).toBe(true);
+    expect(signed.pathname.endsWith(upload.mock.calls[0][0].input.Key)).toBe(true);
+    expect(signed.searchParams.get("response-cache-control")).toBe("private, no-store");
     expect(
       (
         await send(1, "/" + other + "/action", {

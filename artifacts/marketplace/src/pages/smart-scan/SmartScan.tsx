@@ -304,7 +304,7 @@ export default function SmartScanPage() {
     setError(null);
     setResult(null);
     try {
-      const scan = await smartScanPhoto(blob, filename);
+      const scan = await smartScanPhoto(blob, filename, new URLSearchParams(search).get("module") === "autoparts");
       applyResult(scan);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Scan failed");
@@ -591,6 +591,9 @@ export default function SmartScanPage() {
               {t("autoparts.scanResultsTitle", { defaultValue: "AI identification & matches" })}
             </h3>
 
+            {!busy && result && ["ai_unverified", "fuzzy", "external"].includes(result.matchType || "") && (
+              <p role="note">{t("autoparts.scanVerifyFit", { defaultValue: "Possible match. Confirm the OEM number and vehicle fit before buying." })}</p>
+            )}
             {busy && (
               <div className="ap-scan-loading">
                 {t("autoparts.scanning", { defaultValue: "Identifying part…" })}

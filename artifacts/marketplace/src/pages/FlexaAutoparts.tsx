@@ -53,6 +53,8 @@ function HubBody() {
   const [apiCategories, setApiCategories] = useState<AutopartsCategory[]>([]);
   const [garage, setGarage] = useState<AutopartsGarageVehicle[]>([]);
   const [products, setProducts] = useState<AutopartsListing[]>([]);
+  const [productsFailed, setProductsFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [selectedMake, setSelectedMake] = useState("");
   const [makes, setMakes] = useState<string[]>([]);
@@ -87,13 +89,14 @@ function HubBody() {
 
   useEffect(() => {
     let cancelled = false;
+    setProductsFailed(false);
     setLoadingProducts(true);
     fetchAutopartsSearch({ country: browseCountry, limit: 18 })
       .then((res) => {
         if (!cancelled) setProducts(res.listings || []);
       })
       .catch(() => {
-        if (!cancelled) setProducts([]);
+        if (!cancelled) setProductsFailed(true);
       })
       .finally(() => {
         if (!cancelled) setLoadingProducts(false);
@@ -101,7 +104,7 @@ function HubBody() {
     return () => {
       cancelled = true;
     };
-  }, [browseCountry]);
+  }, [browseCountry, retry]);
 
   useEffect(() => {
     let cancelled = false;
@@ -190,6 +193,7 @@ function HubBody() {
       }}
       formatPrice={(listing) => formatAutopartsPrice(Number(listing.price ?? 0), listing.currency || "USD")}
       loadingProducts={loadingProducts}
+      retryProducts={productsFailed ? () => setRetry((n) => n + 1) : undefined}
       onVehicleMakeChange={setSelectedMake}
     />
   );

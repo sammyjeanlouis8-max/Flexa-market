@@ -79,7 +79,7 @@ export default function SmartScanScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
-  const params = useLocalSearchParams<{ mode?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; module?: string }>();
   const initialMode = useMemo<SmartScanMode>(() => {
     const m = String(params.mode || "").toLowerCase();
     if (m === "photo" || m === "code" || m === "manual") return m;
@@ -110,13 +110,21 @@ export default function SmartScanScreen() {
 
   async function pickAndUpload() {
     setError(null);
-    const assets = await pickAutoPartsPhotos(false);
+    let assets: ImagePicker.ImagePickerAsset[];
+    try {
+      assets = await pickAutoPartsPhotos(false);
+    } catch (e: any) {
+      setError(e?.message || "Photo selection failed");
+      return;
+    }
     const picked = { canceled: assets.length === 0, assets };
     if (picked.canceled || !picked.assets?.[0]?.uri) return;
+    setResult(null);
     setBusy(true);
     try {
       const scan = await smartScanPhotoUri(picked.assets[0].uri, {
         token,
+        autoParts: params.module === "autoparts",
         mimeType: picked.assets[0].mimeType || "image/jpeg",
       });
       await handleResult(scan);
@@ -138,10 +146,12 @@ export default function SmartScanScreen() {
     }
     const cam = { canceled: camAssets.length === 0, assets: camAssets };
     if (cam.canceled || !cam.assets?.[0]?.uri) return;
+    setResult(null);
     setBusy(true);
     try {
       const scan = await smartScanPhotoUri(cam.assets[0].uri, {
         token,
+        autoParts: params.module === "autoparts",
         mimeType: cam.assets[0].mimeType || "image/jpeg",
       });
       await handleResult(scan);
@@ -154,6 +164,7 @@ export default function SmartScanScreen() {
 
   async function runCodeLookup() {
     if (!code.trim()) return;
+    setResult(null);
     setBusy(true);
     setError(null);
     try {
@@ -167,6 +178,7 @@ export default function SmartScanScreen() {
   }
 
   async function runManual() {
+    setResult(null);
     setBusy(true);
     setError(null);
     try {
@@ -233,6 +245,8 @@ export default function SmartScanScreen() {
                         setScannedOnce(true);
                         setCode(data);
                         void (async () => {
+                          setResult(null);
+                          setError(null);
                           setBusy(true);
                           try {
                             const scan = await lookupScannedCode(data, {
@@ -271,6 +285,16 @@ export default function SmartScanScreen() {
             <Text style={styles.hint}>
               {t("autoparts_scanCodeHint") || "Point at a barcode or QR — detection is automatic."}
             </Text>
+            {scannedOnce && !busy && (
+              <Pressable style={styles.btnSecondary} onPress={() => {
+                setScannedOnce(false);
+                setCode("");
+                setResult(null);
+                setError(null);
+              }}>
+                <Text style={styles.btnSecondaryText}>{t("autoparts_scanAgain") || "Scan again"}</Text>
+              </Pressable>
+            )}
             <TextInput
               style={styles.input}
               value={code}
@@ -304,10 +328,16 @@ export default function SmartScanScreen() {
 
         {busy && <ActivityIndicator color={T.accent} style={{ marginTop: 16 }} />}
         {error && <Text style={styles.err}>{error}</Text>}
-        {result && result.matches.length === 0 && !busy && (
+        {result && result.matches.length === 0 && !busy && !error && (
           <Text style={styles.empty}>{t("autoparts_noScanMatchesBody") || "Aucun résultat."}</Text>
         )}
-        {result && result.matches.length > 0 && (
+        {result && !busy && (result.matchType === "ai_unverified" || result.matchType === "fuzzy" || result.matchType === "external") && (
+          <Text style={styles.empty}>
+            {t("autoparts_scanVerifyFit") || "Possible match. Confirm the OEM number and vehicle fit before buying."}
+            {result.confidence ? ` · ${result.confidence}` : ""}
+          </Text>
+        )}
+        {result && result.matches.length > 0 && !busy && (
           <View style={{ marginTop: 12, gap: 8 }}>
             {result.matches.map((m, idx) => {
               const href =

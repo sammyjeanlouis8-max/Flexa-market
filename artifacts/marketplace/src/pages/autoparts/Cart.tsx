@@ -6,7 +6,9 @@ import { AutopartsEmpty, AutopartsShell } from "@/components/autoparts/Autoparts
 import { useAuth } from "@/contexts/auth";
 import { createAutopartsOrder, formatAutopartsPrice } from "@/lib/autopartsApi";
 import {
-  clearAutopartsCart,
+  acknowledgeCartCheckout,
+  beginCartCheckout,
+  settleCartCheckout,
   readAutopartsCart,
   removeAutopartsCartItem,
   updateAutopartsCartQty,
@@ -15,33 +17,35 @@ import {
 
 export default function AutopartsCartPage() {
   const { t } = useTranslation();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const [, setLocation] = useLocation();
   const [rows, setRows] = useState<AutopartsCartItem[]>(() => readAutopartsCart());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function checkout() {
-    if (!token) {
+    if (!token || !user) {
       setLocation(`/login?next=${encodeURIComponent("/autoparts/cart")}`);
       return;
     }
     setBusy(true);
     setError(null);
-    const created: number[] = [];
     try {
       for (const row of rows) {
+        const attempt = beginCartCheckout(row, Number(user.id));
         const order = await createAutopartsOrder({
-          listingId: row.listingId,
-          quantity: row.quantity,
-          fulfillmentMode: "pickup",
+          listingId: row.listingId, quantity: row.quantity, fulfillmentMode: "pickup",
+          checkoutKey: attempt.key, replacesCheckoutKey: attempt.replaces,
         });
-        created.push(order.id);
-        setRows(removeAutopartsCartItem(row.listingId));
+        acknowledgeCartCheckout(row.listingId, attempt.key);
+        if (order.paymentStatus === "paid") {
+          settleCartCheckout(order);
+          setRows(readAutopartsCart());
+          continue;
+        }
+        setLocation(`/autoparts/orders/${order.id}?pay=1`);
+        return;
       }
-      clearAutopartsCart();
-      if (created.length === 1) setLocation(`/autoparts/orders/${created[0]}?pay=1`);
-      else if (created.length) setLocation(`/autoparts/orders/${created[0]}?pay=1`);
     } catch (e: any) {
       setError(e?.message || "Checkout failed");
       setRows(readAutopartsCart());
@@ -72,14 +76,14 @@ export default function AutopartsCartPage() {
                   {formatAutopartsPrice(row.price * row.quantity, row.currency)}
                 </p>
                 <div className="mt-2 flex items-center gap-2">
-                  <button type="button" className="h-8 w-8 rounded border" onClick={() => setRows(updateAutopartsCartQty(row.listingId, row.quantity - 1))}>
+                  <button type="button" disabled={busy} className="h-8 w-8 rounded border" onClick={() => setRows(updateAutopartsCartQty(row.listingId, row.quantity - 1))}>
                     −
                   </button>
                   <span className="text-sm font-bold">{row.quantity}</span>
-                  <button type="button" className="h-8 w-8 rounded border" onClick={() => setRows(updateAutopartsCartQty(row.listingId, row.quantity + 1))}>
+                  <button type="button" disabled={busy} className="h-8 w-8 rounded border" onClick={() => setRows(updateAutopartsCartQty(row.listingId, row.quantity + 1))}>
                     +
                   </button>
-                  <button type="button" className="ml-auto text-xs font-bold text-red-600" onClick={() => setRows(removeAutopartsCartItem(row.listingId))}>
+                  <button type="button" disabled={busy} className="ml-auto text-xs font-bold text-red-600" onClick={() => setRows(removeAutopartsCartItem(row.listingId))}>
                     {t("autoparts.remove", { defaultValue: "Remove" })}
                   </button>
                 </div>
@@ -96,8 +100,8 @@ export default function AutopartsCartPage() {
               {busy ? t("common.loading", { defaultValue: "Loading…" }) : t("autoparts.checkout", { defaultValue: "Checkout" })}
             </button>
             <p className="text-xs text-muted-foreground">
-              {t("autoparts.cartPayHint", {
-                defaultValue: "Checkout creates an order for each part. Pay the first order now, then pay any remaining unpaid orders from My Orders.",
+              {t("autoparts.cartPayOne", {
+                defaultValue: "Pay for one part at a time. Unpaid parts stay in your cart.",
               })}
             </p>
           </div>

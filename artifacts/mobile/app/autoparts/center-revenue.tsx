@@ -11,12 +11,7 @@ export default function AutopartsCenterRevenueScreen() {
   const { storeId } = useLocalSearchParams<{ storeId?: string }>();
   const { t } = useLanguage();
   const { token } = useAuth();
-  const [data, setData] = useState<{
-    currency: string;
-    total: number;
-    breakdown?: { collected?: number };
-    series: Array<{ day: string; total: number; count: number }>;
-  } | null>(null);
+  const [report, setData] = useState<Awaited<ReturnType<typeof fetchAutopartsCenterRevenue>> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,25 +22,30 @@ export default function AutopartsCenterRevenueScreen() {
       setError("Missing storeId");
       return;
     }
+    setLoading(true);
+    let active = true;
     fetchAutopartsCenterRevenue(id, { token })
       .then((d) => {
+        if (!active) return;
         setData(d);
         setError(null);
       })
-      .catch((e) => setError(e?.message || "Error"))
-      .finally(() => setLoading(false));
+      .catch((e) => { if (active) setError(e?.message || "Error"); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [storeId, token]);
 
   return (
     <AutopartsShell title={t("autoparts_revenue") || "Revenue"}>
       {loading ? (
         <ActivityIndicator color={T.accent} />
-      ) : error || !data ? (
+      ) : error || !report ? (
         <Text style={styles.err}>{error || t("autoparts_loadError") || "Error"}</Text>
       ) : (
-        <>
+        (report.byCurrency ?? [report]).map((data) => (
+        <View key={data.currency}>
           <View style={styles.card}>
-            <Text style={styles.label}>{t("autoparts_collectedRevenue") || "Collected revenue"}</Text>
+            <Text style={styles.label}>{t("autoparts_collectedRevenue") || "Collected revenue"} · {data.currency}</Text>
             <Text style={styles.total}>
               {formatAutopartsMoney(data.breakdown?.collected ?? data.total, data.currency)}
             </Text>
@@ -58,7 +58,8 @@ export default function AutopartsCenterRevenueScreen() {
               </Text>
             </View>
           ))}
-        </>
+        </View>
+        ))
       )}
     </AutopartsShell>
   );

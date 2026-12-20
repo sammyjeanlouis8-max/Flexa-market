@@ -23,6 +23,8 @@ export type SmartScanResult = {
   query?: string;
   decodedValue?: string | null;
   matches: SmartScanMatch[];
+  matchType?: string;
+  confidence?: string;
   message?: string;
 };
 
@@ -93,9 +95,12 @@ function normalize(data: any, mode: SmartScanMode): SmartScanResult {
   }
   return {
     mode,
-    query: data.query || data.keywords,
+    query: (typeof data.query === "string" ? data.query : data.query?.q || data.query?.oem)
+      || data.keywords || data.ai?.keywords,
     decodedValue: data.decodedValue || data.identifier?.value || null,
     matches,
+    matchType: data.matchType,
+    confidence: data.ai?.confidence,
     message: data.message || data.note,
   };
 }
@@ -136,9 +141,10 @@ export async function smartScanManual(
 /** Upload a local photo URI via multipart form (ImagePicker / Camera capture). */
 export async function smartScanPhotoUri(
   uri: string,
-  opts: AuthOpts & { filename?: string; mimeType?: string } = {},
+  opts: AuthOpts & { filename?: string; mimeType?: string; autoParts?: boolean } = {},
 ) {
   const form = new FormData();
+  if (opts.autoParts) form.append("module", "autoparts");
   form.append("image", {
     uri,
     name: opts.filename || "scan.jpg",

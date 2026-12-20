@@ -18,35 +18,40 @@ export default function AutopartsCompatibilityPage() {
   const [listing, setListing] = useState<AutopartsListing | null>(null);
   const [vehicles, setVehicles] = useState<AutopartsGarageVehicle[]>([]);
   const [matches, setMatches] = useState<AutopartsListing[]>([]);
+  const [vehicleId, setVehicleId] = useState("");
+  const [retry, setRetry] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setError(null);
+    setMatches([]);
     Promise.all([
-      listingId ? fetchAutopartsListing(listingId).catch(() => null) : Promise.resolve(null),
-      fetchAutopartsGarage().catch(() => [] as AutopartsGarageVehicle[]),
+      listingId ? fetchAutopartsListing(listingId) : Promise.resolve(null),
+      fetchAutopartsGarage(),
     ])
       .then(async ([item, garage]) => {
         if (cancelled) return;
         setListing(item);
         setVehicles(garage);
-        const primary = garage[0];
+        const primary = garage.find((v) => String(v.id) === vehicleId);
         if (primary) {
           const res = await fetchAutopartsSearch({
-            oem: item?.oemNumber || undefined,
-            q: item?.title || undefined,
+            listingId: listingId ? Number(listingId) : undefined,
+            vehicleEngine: primary.engine || undefined,
+            vehicleTrim: primary.trim || undefined,
             vehicleMake: primary.make,
             vehicleModel: primary.model,
             vehicleYear: primary.year,
             limit: 20,
-          }).catch(() => ({ listings: [] as AutopartsListing[] }));
+          });
           if (!cancelled) setMatches(res.listings);
         } else {
           setMatches([]);
         }
-        setError(null);
+        if (!cancelled) setError(null);
       })
       .catch((e: Error) => {
         if (!cancelled) setError(e.message || "Error");
@@ -57,7 +62,7 @@ export default function AutopartsCompatibilityPage() {
     return () => {
       cancelled = true;
     };
-  }, [listingId]);
+  }, [listingId, vehicleId, retry]);
 
   return (
     <AutopartsPageGate>
@@ -70,7 +75,8 @@ export default function AutopartsCompatibilityPage() {
         {loading ? (
           <p className="text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
         ) : error ? (
-          <AutopartsEmpty title={t("autoparts.loadError", { defaultValue: "Could not load" })} body={error} />
+          <AutopartsEmpty title={t("autoparts.loadError", { defaultValue: "Could not load" })} body={error}
+            action={<button type="button" onClick={() => setRetry((n) => n + 1)}>{t("common.retry", { defaultValue: "Retry" })}</button>} />
         ) : vehicles.length === 0 ? (
           <AutopartsEmpty
             title={t("autoparts.emptyGarageTitle", { defaultValue: "Garage vide" })}
@@ -85,11 +91,16 @@ export default function AutopartsCompatibilityPage() {
                 {t("autoparts.checkingFor", { defaultValue: "Produit :" })} <strong>{listing.title}</strong>
               </p>
             )}
-            <p className="text-xs text-muted-foreground">
-              {t("autoparts.usingVehicle", { defaultValue: "Véhicule :" })}{" "}
-              {vehicles[0].year} {vehicles[0].make} {vehicles[0].model}
-            </p>
-            {matches.length === 0 ? (
+            <label className="block text-sm font-medium">
+              {t("autoparts.usingVehicle", { defaultValue: "Véhicule" })}
+              <select className="mt-2 block w-full rounded-lg border p-3" value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
+                <option value="">{t("autoparts.chooseVehicle", { defaultValue: "Select a vehicle" })}</option>
+                {vehicles.map((v) => <option key={v.id} value={v.id}>
+                  {[v.nickname, v.year, v.make, v.model, v.engine, v.trim].filter(Boolean).join(" ")}
+                </option>)}
+              </select>
+            </label>
+            {!vehicleId ? null : matches.length === 0 ? (
               <AutopartsEmpty
                 title={t("autoparts.noCompatible", { defaultValue: "Aucun résultat compatible" })}
                 body={t("autoparts.noCompatibleBody", {

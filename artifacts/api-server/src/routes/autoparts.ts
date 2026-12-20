@@ -3,10 +3,11 @@ import { autoCatalogFilter, catalogCountries, catalogFilter } from "../lib/catal
  * Flexa Auto Parts API — stores, listings, garage, part requests, admin review.
  * Never invents stores/products for public lists; categories only are seeded.
  */
+import { safeNotify } from "../lib/safeNotify";
 import { Router } from "express";
 import { logAdminAction } from "../lib/auditLogger";
 import { validateMarketplaceCategoryForm, isOfficialMarketplaceCategory } from "../lib/marketplaceFormSchemas";
-import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import {
   db,
   autopartsCategoriesTable,
@@ -34,6 +35,8 @@ import {
   ensureAutopartsLivrezonDelivery,
   reconcileAutopartsOrderPayment,
   resolveAutopartsFulfillmentMode,
+  reservedAutopartsUnits,
+  cancelReplacedAutopartsIntent,
 } from "../lib/autopartsStripe";
 import { optionalAuth, requireAuth, requireNotRestricted, requireSuperAdmin, hasRole } from "../middlewares/auth";
 import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
@@ -1623,11 +1626,20 @@ router.patch("/autoparts/listings/me/:id", requireAutopartsAuthAccess, requireNo
     }
   }
 
-  const [updatedRaw] = await db
-    .update(autopartsListingsTable)
-    .set(patch)
-    .where(eq(autopartsListingsTable.id, listing.id))
-    .returning();
+  const updatedRaw = await db.transaction(async (tx) => {
+    if (patch.quantity != null) {
+      await tx.select({ id: autopartsListingsTable.id }).from(autopartsListingsTable)
+        .where(eq(autopartsListingsTable.id, listing.id)).for("update");
+      if (patch.quantity < await reservedAutopartsUnits(tx, listing.id)) return null;
+    }
+    const [updated] = await tx.update(autopartsListingsTable).set(patch)
+      .where(eq(autopartsListingsTable.id, listing.id)).returning();
+    return updated;
+  });
+  if (!updatedRaw) {
+    res.status(409).json({ error: "STOCK_RESERVED" });
+    return;
+  }
   const updated = await rememberListingIdentifiers(updatedRaw, req.userId!, {
     barcode: body.barcode || body.gtin || body.upc || body.ean,
     oem: body.oem ?? body.oemNumber ?? updatedRaw.oem,
@@ -1909,9 +1921,19 @@ router.get("/autoparts/products/search", optionalAuth, requireAutopartsAccess, a
   if (categoryId != null) {
     listingConds.push(eq(autopartsListingsTable.categoryId, categoryId));
   }
-  // Vehicle filter: only seller-verified fitment (exact make/model + year range).
+  // Require all supplied vehicle fields on the same seller-verified record.
   // Correlated EXISTS — no artificial 80-row prefilter that drops eligible parts.
-  const vehicleFilter = Boolean(vehicleMake || vehicleModel || vehicleYear != null);
+  const engine = String(req.query.vehicleEngine ?? req.query.engine ?? "").trim().slice(0, 120);
+  const trim = String(req.query.vehicleTrim ?? req.query.trim ?? "").trim().slice(0, 120);
+  if (req.query.listingId != null) {
+    const targetId = Number(req.query.listingId);
+    if (!Number.isSafeInteger(targetId) || targetId < 1) {
+      res.status(400).json({ error: "Invalid listing" });
+      return;
+    }
+    listingConds.push(eq(autopartsListingsTable.id, targetId));
+  }
+  const vehicleFilter = Boolean(vehicleMake || vehicleModel || vehicleYear != null || engine || trim);
   if (vehicleFilter) {
     const fitConds = [
       eq(autopartsFitmentTable.status, "verified"),
@@ -1935,6 +1957,8 @@ router.get("/autoparts/products/search", optionalAuth, requireAutopartsAccess, a
         )!,
       );
     }
+    if (engine) fitConds.push(sql`lower(trim(${autopartsFitmentTable.engine})) = lower(${engine}::text)`);
+    if (trim) fitConds.push(sql`lower(trim(${autopartsFitmentTable.trim})) = lower(${trim}::text)`);
     listingConds.push(
       sql`exists (${db
         .select({ id: autopartsFitmentTable.id })
@@ -2170,21 +2194,45 @@ router.post("/autoparts/part-requests/:id/offers", requireAutopartsAuthAccess, r
       : body.price != null
         ? toMinorUnits(Number(body.price), currency)
         : null;
+  if (!allowedAutopartsCurrencies(store.country).includes(currency)
+      || (priceMinor != null && (!Number.isSafeInteger(priceMinor) || priceMinor < 1 || priceMinor > 2147483647))) {
+    res.status(422).json({ error: "Invalid offer currency or price" });
+    return;
+  }
+  if (body.listingId != null) {
+    const [item] = await db.select().from(autopartsListingsTable)
+      .where(eq(autopartsListingsTable.id, Number(body.listingId)));
+    if (!item || item.storeId !== store.id || item.currency !== currency || !isPublicAutopartsListing(item, store)) {
+      res.status(422).json({ error: "Invalid offer listing or currency" });
+      return;
+    }
+  }
+  const offer = await db.transaction(async (tx) => {
+    const [open] = await tx.select().from(autopartsPartRequestsTable)
+      .where(eq(autopartsPartRequestsTable.id, requestId)).for("update");
+    if (!open || open.status !== "open" || open.userId === store.ownerId) return null;
+    const [offer] = await tx
+      .insert(autopartsPartOffersTable)
+      .values({
+        requestId,
+        storeId: store.id,
+        merchantId: req.userId!,
+        listingId: body.listingId ? Number(body.listingId) : null,
+        message: String(body.message || "").slice(0, 2000),
+        priceMinor,
+        currency,
+        status: "pending",
+      })
+      .returning();
+    return offer;
+  });
+  if (!offer) {
+    res.status(409).json({ error: "Request unavailable" });
+    return;
+  }
 
-  const [offer] = await db
-    .insert(autopartsPartOffersTable)
-    .values({
-      requestId,
-      storeId: store.id,
-      merchantId: req.userId!,
-      listingId: body.listingId ? Number(body.listingId) : null,
-      message: String(body.message || "").slice(0, 2000),
-      priceMinor,
-      currency,
-      status: "pending",
-    })
-    .returning();
-
+  await safeNotify({ userId: request.userId, actorId: store.ownerId, type: "autoparts_offer",
+    referenceId: request.id, message: `Auto Parts · Ou resevwa yon òf pou demann #${request.id}.` }, req.log);
   res.status(201).json({ offer });
 });
 
@@ -2892,24 +2940,21 @@ router.post("/autoparts/orders", requireAutopartsAuthAccess, requireNotRestricte
   }
 
   const checkoutKey = String(body.checkoutKey || "").trim().slice(0, 80);
+  if (checkoutKey && !/^[a-zA-Z0-9_.:-]+$/.test(checkoutKey)) {
+    res.status(400).json({ error: "INVALID_CHECKOUT_KEY" });
+    return;
+  }
+
+  // A settled purchase is a historical receipt, independent of today's catalog.
   if (checkoutKey) {
-    const notePrefix = `[ck:${checkoutKey}]`;
-    const [existing] = await db
-      .select()
-      .from(autopartsOrdersTable)
-      .where(
-        and(
-          eq(autopartsOrdersTable.buyerId, req.userId!),
-          eq(autopartsOrdersTable.listingId, listingId),
-          eq(autopartsOrdersTable.quantity, quantity),
-          inArray(autopartsOrdersTable.paymentStatus, ["unpaid", "processing"]),
-          sql`${autopartsOrdersTable.buyerNote} like ${`${notePrefix}%`}`,
-        ),
-      )
-      .orderBy(desc(autopartsOrdersTable.createdAt))
-      .limit(1);
-    if (existing) {
-      res.status(200).json({ order: shapeAutopartsOrder(existing), reused: true });
+    const o = autopartsOrdersTable;
+    const prefix = `[ck:${checkoutKey}]`;
+    const [receipt] = await db.select().from(o).where(and(
+      eq(o.buyerId, req.userId!), eq(o.listingId, listingId), eq(o.quantity, quantity),
+      eq(o.paymentStatus, "paid"), sql`starts_with(${o.buyerNote}, ${prefix})`,
+    )).orderBy(desc(o.id)).limit(1);
+    if (receipt) {
+      res.json({ order: shapeAutopartsOrder(receipt), reused: true });
       return;
     }
   }
@@ -2921,10 +2966,7 @@ router.post("/autoparts/orders", requireAutopartsAuthAccess, requireNotRestricte
     res.status(404).json({ error: "Listing not found" });
     return;
   }
-  if (listing.quantity < quantity) {
-    res.status(400).json({ error: "Insufficient stock" });
-    return;
-  }
+
 
   const [store] = await db.select().from(autopartsStoresTable)
     .where(eq(autopartsStoresTable.id, listing.storeId))
@@ -2957,7 +2999,7 @@ router.post("/autoparts/orders", requireAutopartsAuthAccess, requireNotRestricte
     ? `[ck:${checkoutKey}]${noteBody}`.slice(0, 2000)
     : (noteBody || null);
 
-  const [order] = await db.insert(autopartsOrdersTable).values({
+  const values = {
     buyerId: req.userId!,
     sellerId: store.ownerId,
     storeId: store.id,
@@ -2986,7 +3028,58 @@ router.post("/autoparts/orders", requireAutopartsAuthAccess, requireNotRestricte
       : null,
     listingCountry,
     buyerNote,
-  }).returning();
+  };
+  const result = await db.transaction(async (tx) => {
+    if (checkoutKey) {
+      const prefix = `[ck:${checkoutKey}]`;
+      await tx.execute(sql`select pg_advisory_xact_lock(${req.userId!}::int, hashtext(${prefix}))`);
+      const [existing] = await tx.select().from(autopartsOrdersTable)
+        .where(and(
+          eq(autopartsOrdersTable.buyerId, req.userId!),
+          sql`starts_with(${autopartsOrdersTable.buyerNote}, ${prefix})`,
+        )).orderBy(desc(autopartsOrdersTable.createdAt)).limit(1);
+      if (existing) {
+        if (existing.paymentStatus === "paid" && existing.listingId === listingId && existing.quantity === quantity) {
+          return { order: existing, reused: true };
+        }
+        const same = Object.entries(values).every(([key, value]) =>
+          key === "status" || key === "paymentStatus" || existing[key as keyof typeof values] === value);
+        if (!same || existing.status === "cancelled" || existing.paymentStatus === "refunded") return null;
+        return { order: existing, reused: true };
+      }
+      if (listing.quantity < quantity) return "stock" as const;
+      const replaces = String(body.replacesCheckoutKey ?? "").trim();
+      if (replaces && replaces !== checkoutKey) {
+        if (!/^[a-zA-Z0-9_.:-]{1,80}$/.test(replaces)) return null;
+        const o = autopartsOrdersTable;
+        const [prior] = await tx.select().from(o).where(and(eq(o.buyerId, req.userId!),
+          eq(o.listingId, listingId), sql`starts_with(${o.buyerNote}, ${`[ck:${replaces}]`})`))
+          .orderBy(desc(o.id)).limit(1).for("update");
+        // A rejected intermediate attempt must never become a new payment chain.
+        if (!prior) return null;
+        if (prior.status !== "awaiting_payment" || ["paid", "refunded"].includes(prior.paymentStatus)) return null;
+        if (prior.stripePaymentIntentId && !(await cancelReplacedAutopartsIntent(prior.stripePaymentIntentId))) return null;
+        await tx.update(o).set({ status: "cancelled", paymentStatus: "canceled", updatedAt: new Date() })
+          .where(eq(o.id, prior.id));
+      }
+    }
+    if (!checkoutKey && listing.quantity < quantity) return "stock" as const;
+    const [order] = await tx.insert(autopartsOrdersTable).values(values).returning();
+    return { order, reused: false };
+  });
+  if (result === "stock") {
+    res.status(400).json({ error: "Insufficient stock" });
+    return;
+  }
+  if (!result) {
+    res.status(409).json({ error: "CHECKOUT_DETAILS_CHANGED" });
+    return;
+  }
+  const { order, reused } = result;
+  if (reused) {
+    res.json({ order: shapeAutopartsOrder(order), reused });
+    return;
+  }
 
   await writeAudit({
     actorId: req.userId!,
@@ -3027,8 +3120,11 @@ router.post("/autoparts/orders/:id/pay", requireAutopartsAuthAccess, requireNotR
     sellerId: order.sellerId,
     storeId: order.storeId,
     listingId: order.listingId,
-    idempotencyKey: String(req.body?.idempotencyKey || order.id).slice(0, 80),
   });
+  if (payment.error) {
+    res.status(409).json({ error: payment.error });
+    return;
+  }
 
   const [fresh] = await db.select().from(autopartsOrdersTable)
     .where(eq(autopartsOrdersTable.id, order.id))
@@ -3039,7 +3135,7 @@ router.post("/autoparts/orders/:id/pay", requireAutopartsAuthAccess, requireNotR
     payment: {
       clientSecret: payment.clientSecret,
       paymentIntentId: payment.paymentIntentId,
-      alreadyPaid: false,
+      alreadyPaid: fresh?.paymentStatus === "paid",
     },
   });
 });
@@ -3114,22 +3210,23 @@ router.post("/autoparts/orders/:id/ship", requireAutopartsAuthAccess, requireNot
     res.status(400).json({ error: "Order must be paid before shipping" });
     return;
   }
-
+  if (!["paid", "preparing"].includes(order.status)) {
+    res.status(409).json({ error: "Order already dispatched or closed" });
+    return;
+  }
   const body = req.body ?? {};
   let patch: Partial<typeof autopartsOrdersTable.$inferInsert> = { updatedAt: new Date() };
 
   if (order.fulfillmentMode === "livrezon") {
     const deliveryId = await ensureAutopartsLivrezonDelivery(order.id);
-    if (deliveryId) {
-      await db.update(deliveriesTable).set({
-        packageReady: true,
-        packageReadyAt: new Date(),
-        updatedAt: new Date(),
-      }).where(eq(deliveriesTable.id, deliveryId));
+    if (!deliveryId) {
+      res.status(409).json({ error: "Livrezon unavailable" });
+      return;
     }
+
     patch = {
       ...patch,
-      deliveryId: deliveryId ?? order.deliveryId,
+      deliveryId,
       status: "ready_for_fulfillment",
     };
   } else if (order.fulfillmentMode === "carrier") {
@@ -3154,9 +3251,23 @@ router.post("/autoparts/orders/:id/ship", requireAutopartsAuthAccess, requireNot
     };
   }
 
-  const [updated] = await db.update(autopartsOrdersTable).set(patch)
-    .where(eq(autopartsOrdersTable.id, id))
-    .returning();
+  const updated = await db.transaction(async (tx) => {
+    const [next] = await tx.update(autopartsOrdersTable).set(patch)
+      .where(and(eq(autopartsOrdersTable.id, id), eq(autopartsOrdersTable.status, order.status),
+        eq(autopartsOrdersTable.paymentStatus, "paid"))).returning();
+    if (next && patch.deliveryId) {
+      const [ready] = await tx.update(deliveriesTable).set({
+        status: "waiting", packageReady: true, packageReadyAt: new Date(), updatedAt: new Date(),
+      }).where(and(eq(deliveriesTable.id, patch.deliveryId), eq(deliveriesTable.autopartsOrderId, id),
+        inArray(deliveriesTable.status, ["preparing", "waiting"]))).returning({ id: deliveriesTable.id });
+      if (!ready) throw new Error("Auto Parts delivery no longer available");
+    }
+    return next;
+  });
+  if (!updated) {
+    res.status(409).json({ error: "Order changed. Refresh and try again." });
+    return;
+  }
 
   await writeAudit({
     actorId: req.userId!,
@@ -3166,7 +3277,10 @@ router.post("/autoparts/orders/:id/ship", requireAutopartsAuthAccess, requireNot
     meta: { fulfillmentMode: order.fulfillmentMode, status: updated?.status },
   });
 
-  res.json({ order: shapeAutopartsOrder(updated!) });
+  await safeNotify({ userId: order.buyerId, actorId: order.sellerId, type: "autoparts_shipped",
+    referenceId: id, message: updated.status === "shipped"
+      ? `Auto Parts · Yo voye kòmand #${id}.` : `Auto Parts · Kòmand #${id} pare pou livrezon.` }, req.log);
+  res.json({ order: shapeAutopartsOrder(updated) });
 });
 
 router.post("/autoparts/orders/:id/confirm-delivered", requireAutopartsAuthAccess, async (req, res): Promise<void> => {
@@ -3178,18 +3292,17 @@ router.post("/autoparts/orders/:id/confirm-delivered", requireAutopartsAuthAcces
     res.status(404).json({ error: "Not found" });
     return;
   }
-  const isBuyer = order.buyerId === req.userId;
-  const isSeller = order.sellerId === req.userId;
-  if (!isBuyer && !isSeller && !canAccessAutopartsStaff(req.user)) {
-    res.status(403).json({ error: "Forbidden" });
+  if (order.buyerId !== req.userId) {
+    res.status(403).json({ error: "Only the buyer can confirm receipt" });
     return;
   }
-  if (order.paymentStatus !== "paid") {
-    res.status(400).json({ error: "Order is not paid" });
-    return;
-  }
-  if (order.fulfillmentMode === "pickup" && !isBuyer && !isSeller) {
-    res.status(403).json({ error: "Buyer or seller must confirm pickup delivery" });
+  const ready = order.fulfillmentMode === "carrier"
+    ? order.status === "shipped" && order.trackingNumber && order.carrier
+    : order.fulfillmentMode === "pickup"
+      ? order.status === "ready_for_fulfillment"
+      : false; // Livrezon is confirmed via the delivery PIN workflow.
+  if (order.paymentStatus !== "paid" || !ready) {
+    res.status(409).json({ error: "Order not ready for receipt" });
     return;
   }
 
@@ -3197,7 +3310,12 @@ router.post("/autoparts/orders/:id/confirm-delivered", requireAutopartsAuthAcces
     status: "delivered",
     deliveredAt: new Date(),
     updatedAt: new Date(),
-  }).where(eq(autopartsOrdersTable.id, id)).returning();
+  }).where(and(eq(autopartsOrdersTable.id, id), eq(autopartsOrdersTable.status, order.status),
+    eq(autopartsOrdersTable.paymentStatus, "paid"))).returning();
+  if (!updated) {
+    res.status(409).json({ error: "Order already confirmed or changed" });
+    return;
+  }
 
   await writeAudit({
     actorId: req.userId!,
@@ -3222,8 +3340,8 @@ router.post("/autoparts/orders/:id/review", requireAutopartsAuthAccess, requireN
     res.status(403).json({ error: "Only the buyer can review" });
     return;
   }
-  if (order.status !== "delivered" && order.paymentStatus !== "paid") {
-    res.status(400).json({ error: "Order must be paid/delivered to review" });
+  if (order.status !== "delivered" || order.paymentStatus !== "paid") {
+    res.status(400).json({ error: "Only paid and delivered orders can be reviewed" });
     return;
   }
 
@@ -3236,8 +3354,8 @@ router.post("/autoparts/orders/:id/review", requireAutopartsAuthAccess, requireN
   }
 
   const body = req.body ?? {};
-  const overallRating = Math.min(5, Math.max(1, Math.floor(Number(body.overallRating) || 0)));
-  if (!overallRating) {
+  const overallRating = Number(body.overallRating);
+  if (!Number.isInteger(overallRating) || overallRating < 1 || overallRating > 5) {
     res.status(400).json({ error: "overallRating (1-5) is required" });
     return;
   }
@@ -3250,7 +3368,11 @@ router.post("/autoparts/orders/:id/review", requireAutopartsAuthAccess, requireN
     overallRating,
     comment: String(body.comment || "").slice(0, 4000),
     status: "published",
-  }).returning();
+  }).onConflictDoNothing().returning();
+  if (!created) {
+    res.status(409).json({ error: "This order already has a review" });
+    return;
+  }
 
   const [agg] = await db.select({
     avg: sql<number>`coalesce(avg(${autopartsReviewsTable.overallRating}), 0)::float`,
@@ -3271,93 +3393,7 @@ router.post("/autoparts/orders/:id/review", requireAutopartsAuthAccess, requireN
 
 router.post("/autoparts/part-offers/:id/accept", requireAutopartsAuthAccess, requireNotRestricted, async (req, res): Promise<void> => {
   const offerId = Number(req.params.id);
-  const [offer] = await db.select().from(autopartsPartOffersTable)
-    .where(eq(autopartsPartOffersTable.id, offerId))
-    .limit(1);
-  if (!offer || offer.status !== "pending") {
-    res.status(404).json({ error: "Pending offer not found" });
-    return;
-  }
-  const [request] = await db.select().from(autopartsPartRequestsTable)
-    .where(eq(autopartsPartRequestsTable.id, offer.requestId))
-    .limit(1);
-  if (!request || request.userId !== req.userId) {
-    res.status(403).json({ error: "Only the request owner can accept" });
-    return;
-  }
-  if (offer.priceMinor == null || offer.priceMinor <= 0) {
-    res.status(400).json({ error: "Offer has no price" });
-    return;
-  }
-
-  const [store] = await db.select().from(autopartsStoresTable)
-    .where(eq(autopartsStoresTable.id, offer.storeId))
-    .limit(1);
-  if (!store) {
-    res.status(404).json({ error: "Store not found" });
-    return;
-  }
-
-  let listingId = offer.listingId;
-  let listingCountry = normalizeCountry(store.country);
-  let currency = offer.currency || "USD";
-  if (listingId) {
-    const [listing] = await db.select().from(autopartsListingsTable)
-      .where(eq(autopartsListingsTable.id, listingId))
-      .limit(1);
-    if (listing) {
-      listingCountry = normalizeCountry(listing.country || store.country);
-      currency = listing.currency || currency;
-    }
-  } else {
-    const [createdListing] = await db.insert(autopartsListingsTable).values({
-      storeId: store.id,
-      title: String(request.title || "Requested part").slice(0, 200),
-      description: String(offer.message || request.description || "").slice(0, 4000),
-      oem: request.oem || null,
-      categoryId: request.categoryId || null,
-      priceMinor: offer.priceMinor,
-      currency,
-      quantity: 1,
-      condition: "new",
-      photos: Array.isArray(request.photos) ? request.photos.map(String).slice(0, 8) : [],
-      status: "published",
-      country: store.country,
-      city: store.city,
-      publishedAt: new Date(),
-    }).returning();
-    listingId = createdListing.id;
-    await db.update(autopartsPartOffersTable).set({
-      listingId,
-      updatedAt: new Date(),
-    }).where(eq(autopartsPartOffersTable.id, offerId));
-  }
-
   const body = req.body ?? {};
-  const fulfillmentMode = resolveAutopartsFulfillmentMode(
-    body.fulfillmentMode || "pickup",
-    listingCountry,
-  );
-
-  await db.update(autopartsPartOffersTable).set({
-    status: "accepted",
-    updatedAt: new Date(),
-  }).where(eq(autopartsPartOffersTable.id, offerId));
-
-  await db.update(autopartsPartRequestsTable).set({
-    status: "matched",
-    updatedAt: new Date(),
-  }).where(eq(autopartsPartRequestsTable.id, request.id));
-
-  // Decline sibling pending offers on same request.
-  await db.update(autopartsPartOffersTable).set({
-    status: "declined",
-    updatedAt: new Date(),
-  }).where(and(
-    eq(autopartsPartOffersTable.requestId, request.id),
-    eq(autopartsPartOffersTable.status, "pending"),
-  ));
-
   const rawOfferQty = body.quantity;
   const quantity =
     rawOfferQty === undefined || rawOfferQty === null || rawOfferQty === ""
@@ -3376,28 +3412,120 @@ router.post("/autoparts/part-offers/:id/accept", requireAutopartsAuthAccess, req
     res.status(400).json({ error: "INVALID_AUTOPARTS_QUANTITY" });
     return;
   }
-  const [order] = await db.insert(autopartsOrdersTable).values({
-    buyerId: req.userId!,
-    sellerId: store.ownerId,
-    storeId: store.id,
-    listingId: listingId!,
-    offerId: offer.id,
-    quantity,
-    unitPriceMinor: offer.priceMinor,
-    totalMinor: offer.priceMinor * quantity,
-    currency,
-    paymentStatus: "unpaid",
-    status: "awaiting_payment",
-    fulfillmentMode,
-    shippingName: body.shippingName != null ? String(body.shippingName).slice(0, 120) : null,
-    shippingPhone: body.shippingPhone != null ? String(body.shippingPhone).slice(0, 40) : null,
-    shippingCity: body.shippingCity != null ? String(body.shippingCity).slice(0, 120) : null,
-    shippingAddress: body.shippingAddress != null ? String(body.shippingAddress).slice(0, 500) : null,
-    shippingRegion: body.shippingRegion != null ? String(body.shippingRegion).slice(0, 120) : null,
-    shippingPostal: body.shippingPostal != null ? String(body.shippingPostal).slice(0, 40) : null,
-    listingCountry,
-    buyerNote: body.buyerNote != null ? String(body.buyerNote).slice(0, 2000) : null,
-  }).returning();
+  const result = await db.transaction(async (tx) => {
+    // Lock the parent before any sibling offer so concurrent acceptances serialize.
+    const [ref] = await tx.select({ requestId: autopartsPartOffersTable.requestId })
+      .from(autopartsPartOffersTable).where(eq(autopartsPartOffersTable.id, offerId));
+    if (!ref) return { error: "Offer not found", code: 404 };
+    const [request] = await tx.select().from(autopartsPartRequestsTable)
+      .where(eq(autopartsPartRequestsTable.id, ref.requestId)).for("update");
+    if (!request || request.userId !== req.userId) return { error: "Forbidden", code: 403 };
+    if (request.status !== "open") return { error: "Request closed", code: 409 };
+    const [offer] = await tx.select().from(autopartsPartOffersTable)
+      .where(eq(autopartsPartOffersTable.id, offerId)).for("update");
+    if (!offer || offer.status !== "pending" || offer.requestId !== request.id) {
+      return { error: "Offer unavailable", code: 409 };
+    }
+    if (!offer.priceMinor || offer.priceMinor < 1 || offer.priceMinor * quantity > 2147483647) {
+      return { error: "Invalid offer price", code: 422 };
+    }
+    const [store] = await tx.select().from(autopartsStoresTable)
+      .where(eq(autopartsStoresTable.id, offer.storeId)).for("share");
+    if (!store || store.status !== "approved" || store.ownerId !== offer.merchantId || store.ownerId === request.userId) {
+      return { error: "Store unavailable", code: 409 };
+    }
+    const currency = offer.currency;
+    if (!currency || !allowedAutopartsCurrencies(store.country).includes(currency)) {
+      return { error: "INVALID_CURRENCY", code: 422 };
+    }
+    let listingId = offer.listingId;
+    let listingCountry = normalizeCountry(store.country);
+    if (listingId != null) {
+      const [listing] = await tx.select().from(autopartsListingsTable)
+        .where(eq(autopartsListingsTable.id, listingId)).for("update");
+      if (!listing || listing.storeId !== store.id || !isPublicAutopartsListing(listing, store)
+          || listing.quantity < quantity || listing.currency !== currency) {
+        return { error: "Offer no longer matches available listing", code: 409 };
+      }
+      listingCountry = normalizeCountry(listing.country || store.country);
+    } else if (quantity !== 1) {
+      return { error: "Only one unit offered", code: 409 };
+    }
+    const fulfillmentMode = resolveAutopartsFulfillmentMode(body.fulfillmentMode, listingCountry);
+    if (fulfillmentMode !== "pickup" && (!String(body.shippingAddress ?? "").trim() || !String(body.shippingCity ?? "").trim())) {
+      return { error: "Delivery address and city required", code: 400 };
+    }
+
+    if (listingId == null) {
+      const [createdListing] = await tx.insert(autopartsListingsTable).values({
+        storeId: store.id,
+        title: String(request.title || "Requested part").slice(0, 200),
+        description: String(offer.message || request.description || "").slice(0, 4000),
+        oem: request.oem || null,
+        categoryId: request.categoryId || null,
+        priceMinor: offer.priceMinor,
+        currency,
+        quantity: 1,
+        condition: "new",
+        photos: Array.isArray(request.photos) ? request.photos.map(String).slice(0, 8) : [],
+        status: "published",
+        country: store.country,
+        city: store.city,
+        publishedAt: new Date(),
+      }).returning();
+      listingId = createdListing.id;
+      await tx.update(autopartsPartOffersTable).set({
+        listingId,
+        updatedAt: new Date(),
+      }).where(eq(autopartsPartOffersTable.id, offerId));
+    }
+    await tx.update(autopartsPartOffersTable).set({
+      status: "accepted",
+      updatedAt: new Date(),
+    }).where(eq(autopartsPartOffersTable.id, offerId));
+
+    await tx.update(autopartsPartRequestsTable).set({
+      status: "matched",
+      updatedAt: new Date(),
+    }).where(eq(autopartsPartRequestsTable.id, request.id));
+
+    // Decline sibling pending offers on same request.
+    await tx.update(autopartsPartOffersTable).set({
+      status: "declined",
+      updatedAt: new Date(),
+    }).where(and(
+      eq(autopartsPartOffersTable.requestId, request.id),
+      eq(autopartsPartOffersTable.status, "pending"),
+    ));
+    const [order] = await tx.insert(autopartsOrdersTable).values({
+      buyerId: req.userId!,
+      sellerId: store.ownerId,
+      storeId: store.id,
+      listingId: listingId!,
+      offerId: offer.id,
+      quantity,
+      unitPriceMinor: offer.priceMinor,
+      totalMinor: offer.priceMinor * quantity,
+      currency,
+      paymentStatus: "unpaid",
+      status: "awaiting_payment",
+      fulfillmentMode,
+      shippingName: body.shippingName != null ? String(body.shippingName).slice(0, 120) : null,
+      shippingPhone: body.shippingPhone != null ? String(body.shippingPhone).slice(0, 40) : null,
+      shippingCity: body.shippingCity != null ? String(body.shippingCity).slice(0, 120) : null,
+      shippingAddress: body.shippingAddress != null ? String(body.shippingAddress).slice(0, 500) : null,
+      shippingRegion: body.shippingRegion != null ? String(body.shippingRegion).slice(0, 120) : null,
+      shippingPostal: body.shippingPostal != null ? String(body.shippingPostal).slice(0, 40) : null,
+      listingCountry,
+      buyerNote: body.buyerNote != null ? String(body.buyerNote).slice(0, 2000) : null,
+    }).returning();
+    return { order, offer };
+  });
+  if (result.error) {
+    res.status(result.code!).json({ error: result.error });
+    return;
+  }
+  const { order, offer } = result;
 
   await writeAudit({
     actorId: req.userId!,
@@ -3430,7 +3558,11 @@ router.post("/autoparts/part-offers/:id/decline", requireAutopartsAuthAccess, re
   const [updated] = await db.update(autopartsPartOffersTable).set({
     status: "declined",
     updatedAt: new Date(),
-  }).where(eq(autopartsPartOffersTable.id, offerId)).returning();
+  }).where(and(eq(autopartsPartOffersTable.id, offerId), eq(autopartsPartOffersTable.status, "pending"))).returning();
+  if (!updated) {
+    res.status(409).json({ error: "Offer already resolved" });
+    return;
+  }
 
   res.json({ offer: updated });
 });
@@ -3536,53 +3668,61 @@ router.get("/autoparts/center/:storeId/revenue", requireAutopartsAuthAccess, asy
 
   const from = req.query.from ? new Date(String(req.query.from)) : new Date(Date.now() - 30 * 86400_000);
   const to = req.query.to ? new Date(String(req.query.to)) : new Date();
-  const currency = currencyForAutopartsCountry(biz.country) || "USD";
-
+  if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime()) || from > to) {
+    res.status(400).json({ error: "Invalid revenue date range" });
+    return;
+  }
+  const o = autopartsOrdersTable;
+  // Attribute settled orders (including later refunds) to the original UTC payment day.
+  // Outstanding orders have no payment date and use creation time.
+  const effectiveAt = sql`case when ${o.paymentStatus} in ('paid','refunded') then ${o.paidAt} else ${o.createdAt} end`;
+  const audit = autopartsAdminAuditLogsTable;
+  const refunds = db.select({
+    orderId: audit.entityId,
+    amount: sql<string>`sum((${audit.meta}->>'amountMinor')::bigint)`.as("refund_minor"),
+  }).from(audit).where(and(eq(audit.entityType, "order"), eq(audit.action, "autoparts_refund_succeeded")))
+    .groupBy(audit.entityId).as("ap_refunds");
   const rows = await db.select({
-    day: sql<string>`to_char(${autopartsOrdersTable.paidAt}, 'YYYY-MM-DD')`,
-    totalMinor: sql<number>`coalesce(sum(${autopartsOrdersTable.totalMinor}), 0)::int`,
+    currency: o.currency,
+    day: sql<string>`to_char(${effectiveAt} at time zone 'UTC', 'YYYY-MM-DD')`,
+    state: o.paymentStatus,
+    amount: sql<string>`sum(${o.totalMinor})`,
+    partial: sql<string>`coalesce(sum(${refunds.amount}), 0)`,
     count: sql<number>`count(*)::int`,
-  }).from(autopartsOrdersTable).where(and(
-    eq(autopartsOrdersTable.storeId, storeId),
-    eq(autopartsOrdersTable.paymentStatus, "paid"),
-    gte(autopartsOrdersTable.paidAt, from),
-    lte(autopartsOrdersTable.paidAt, to),
-  )).groupBy(sql`1`).orderBy(sql`1`);
+  }).from(o).leftJoin(refunds, eq(refunds.orderId, o.id)).where(and(
+    eq(o.storeId, storeId),
+    inArray(o.paymentStatus, ["paid", "refunded", "unpaid", "processing", "failed"]),
+    sql`${o.status} not in ('cancelled', 'canceled')`,
+    sql`${effectiveAt} between ${from.toISOString()}::timestamptz and ${to.toISOString()}::timestamptz`,
+  )).groupBy(sql`1, 2, 3`).orderBy(sql`1, 2`);
 
-  const [breakdown] = await db.select({
-    collectedMinor: sql<number>`coalesce(sum(case when ${autopartsOrdersTable.paymentStatus} = 'paid' then ${autopartsOrdersTable.totalMinor} else 0 end), 0)::int`,
-    outstandingMinor: sql<number>`coalesce(sum(case when ${autopartsOrdersTable.paymentStatus} in ('unpaid', 'failed', 'processing') then ${autopartsOrdersTable.totalMinor} else 0 end), 0)::int`,
-    refundedMinor: sql<number>`coalesce(sum(case when ${autopartsOrdersTable.paymentStatus} = 'refunded' then ${autopartsOrdersTable.totalMinor} else 0 end), 0)::int`,
-  }).from(autopartsOrdersTable).where(and(
-    eq(autopartsOrdersTable.storeId, storeId),
-    gte(autopartsOrdersTable.createdAt, from),
-    lte(autopartsOrdersTable.createdAt, to),
-  ));
-
-  const grand = rows.reduce((s, r) => s + (r.totalMinor || 0), 0);
-  const collectedMinor = breakdown?.collectedMinor ?? 0;
-
-  res.json({
-    currency,
-    from: from.toISOString(),
-    to: to.toISOString(),
-    totalMinor: grand,
-    total: fromMinorUnits(grand, currency),
-    breakdown: {
-      collectedMinor,
-      collected: fromMinorUnits(collectedMinor, currency),
-      outstandingMinor: breakdown?.outstandingMinor ?? 0,
-      outstanding: fromMinorUnits(breakdown?.outstandingMinor ?? 0, currency),
-      refundedMinor: breakdown?.refundedMinor ?? 0,
-      refunded: fromMinorUnits(breakdown?.refundedMinor ?? 0, currency),
-    },
-    series: rows.map((r) => ({
-      day: r.day,
-      totalMinor: r.totalMinor,
-      total: fromMinorUnits(r.totalMinor, currency),
-      count: r.count,
-    })),
+  const local = currencyForAutopartsCountry(biz.country) || "USD";
+  const currencies = [...new Set(rows.map((row) => row.currency))];
+  if (!currencies.length) currencies.push(local);
+  const byCurrency = currencies.map((currency) => {
+    const bucket = rows.filter((r) => r.currency === currency);
+    const sum = (...states: string[]) => bucket.reduce((n, row) =>
+      states.includes(row.state) ? n + Number(row.amount) : n, 0);
+    const partial = bucket.reduce((sum, row) => sum + (row.state === "paid" ? Number(row.partial) : 0), 0);
+    const collectedMinor = sum("paid") - partial;
+    const outstandingMinor = sum("unpaid", "processing", "failed");
+    const refundedMinor = sum("refunded") + partial;
+    return {
+      currency, totalMinor: collectedMinor, total: fromMinorUnits(collectedMinor, currency),
+      breakdown: {
+        collectedMinor, collected: fromMinorUnits(collectedMinor, currency),
+        outstandingMinor, outstanding: fromMinorUnits(outstandingMinor, currency),
+        refundedMinor, refunded: fromMinorUnits(refundedMinor, currency),
+      },
+      series: bucket.filter((row) => row.state === "paid").map((row) => ({
+        day: row.day, count: row.count, totalMinor: Number(row.amount) - Number(row.partial),
+        total: fromMinorUnits(Number(row.amount) - Number(row.partial), currency),
+      })),
+    };
   });
+  // Old clients receive one currency, never a mixed total.
+  const primary = byCurrency.find((group) => group.currency === local) ?? byCurrency[0];
+  res.json({ ...primary, byCurrency, from: from.toISOString(), to: to.toISOString() });
 });
 
 router.get("/autoparts/admin/audit", requireAuth, requireSuperAdmin, async (req, res) => {

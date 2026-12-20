@@ -275,6 +275,9 @@ export async function fetchAutopartsSearch(params: {
   vehicleMake?: string;
   vehicleModel?: string;
   vehicleYear?: number;
+  vehicleTrim?: string;
+  vehicleEngine?: string;
+  listingId?: number;
   limit?: number;
 }): Promise<{ listings: AutopartsListing[]; stores?: AutopartsStore[] }> {
   const qs = new URLSearchParams();
@@ -864,10 +867,18 @@ export async function replyToAutopartsReview(id: number, reply: string): Promise
   return data.review;
 }
 
+export type AutopartsCurrencyRevenue = {
+  currency: string;
+  total: number;
+  breakdown?: { collected?: number; outstanding?: number; refunded?: number };
+  series: Array<{ day: string; total: number; count: number }>;
+};
+
 export async function fetchAutopartsCenterRevenue(
   storeId: number,
   params?: { from?: string; to?: string },
 ): Promise<{
+  byCurrency?: AutopartsCurrencyRevenue[];
   currency: string;
   total: number;
   totalMinor?: number;

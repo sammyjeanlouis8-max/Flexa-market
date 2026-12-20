@@ -230,6 +230,9 @@ export default function AutopartsGaragePage() {
                       {[v.trim, v.engine].filter(Boolean).join(" · ")}
                     </p>
                   )}
+                  <a className="mt-2 inline-block text-sm font-bold text-[#287A55]" href={`/autoparts/categories?${new URLSearchParams({
+                    make: v.make, model: v.model, year: String(v.year), engine: v.engine || "", trim: v.trim || "",
+                  })}`}>{t("autoparts.search", { defaultValue: "Search parts" })}</a>
                 </div>
                 <button
                   type="button"

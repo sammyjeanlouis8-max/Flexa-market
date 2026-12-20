@@ -1,6 +1,6 @@
 import { satellitePreview } from "../lib/driverSatellite";
 import { Router } from "express";
-import { db, driverApplicationsTable, driversTable, deliveriesTable, usersTable, notificationsTable, promoWalletTable, walletTransactionsTable, transactionsTable, listingsTable, conversationsTable } from "@workspace/db";
+import { db, autopartsOrdersTable, driverApplicationsTable, driversTable, deliveriesTable, usersTable, notificationsTable, promoWalletTable, walletTransactionsTable, transactionsTable, listingsTable, conversationsTable } from "@workspace/db";
 import { eq, and, desc, or, sql, inArray, isNull, isNotNull, notInArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { releaseEscrow } from "./transactions";
@@ -1025,6 +1025,7 @@ router.get("/delivery/browse", requireAuth, async (req, res): Promise<void> => {
     }
 
     const conditions: any[] = [
+      or(sql`${deliveriesTable.status} <> 'waiting'`, autoPartsDispatchable()),
       inArray(deliveriesTable.status, ["waiting", "driver_assigned", "arrived_pickup", "picked_up", "on_the_way", "arrived", "seller_delivering", "seller_arrived"]),
       or(
         and(
@@ -1191,6 +1192,7 @@ router.get("/delivery/browse", requireAuth, async (req, res): Promise<void> => {
     .leftJoin(listingsTable, sql`${listingsTable.id} = COALESCE(${deliveriesTable.listingId}, ${transactionsTable.listingId})`)
     .where(and(
       eq(deliveriesTable.status, "waiting"),
+      autoPartsDispatchable(),
       or(
         and(
           isNull(deliveriesTable.transactionId),
@@ -1293,6 +1295,7 @@ router.get("/delivery/available", requireAuth, async (req, res): Promise<void> =
       .leftJoin(transactionsTable, eq(deliveriesTable.transactionId, transactionsTable.id))
       .where(and(
         eq(deliveriesTable.status, "waiting"),
+        autoPartsDispatchable(),
         eq(deliveriesTable.country, "Haiti"),
         or(
         and(
@@ -1381,6 +1384,7 @@ router.get("/delivery/available", requireAuth, async (req, res): Promise<void> =
 
   const baseWhere = and(
     eq(deliveriesTable.status, "waiting"),
+    autoPartsDispatchable(),
     or(
         and(
           isNull(deliveriesTable.transactionId),
@@ -1817,6 +1821,7 @@ router.post("/delivery/:id/accept", requireAuth, async (req, res): Promise<void>
         and(
           eq(deliveriesTable.id, deliveryId),
           eq(deliveriesTable.status, "waiting"),
+          autoPartsDispatchable(),
           eq(deliveriesTable.country, locked.country),
           zoneFilter,
         ),
@@ -1983,6 +1988,7 @@ router.post("/delivery/:id/seller-accept", requireAuth, async (req, res): Promis
     .where(and(
       eq(deliveriesTable.id, deliveryId),
       eq(deliveriesTable.status, "waiting"),
+      autoPartsDispatchable(),
       eq(deliveriesTable.sellerId, userId),
       isNull(deliveriesTable.driverUserId),
     ))
@@ -2170,25 +2176,29 @@ router.post("/delivery/:id/seller-verify-code", requireAuth, async (req, res): P
 
   // Idempotency guard: WHERE sellerPaymentReleased=false prevents concurrent calls
   // from double-crediting the seller if two requests race (e.g. network retry).
-  const [marked] = await db.update(deliveriesTable).set({
-    codeVerifiedAt: now,
-    status: "delivered",
-    deliveredAt: now,
-    paymentHeldUntil: now,
-    sellerPaymentReleased: true,
-    sellerPaymentReleasedAt: now,
-    verificationCode: null,
-    pinAttemptCount: 0,
-    pinLockedUntil: null,
-    updatedAt: now,
-  }).where(and(
-    eq(deliveriesTable.id, deliveryId),
-    eq(deliveriesTable.sellerId, userId),
-    eq(deliveriesTable.driverUserId, userId),
-    eq(deliveriesTable.status, "seller_arrived"),
-    eq(deliveriesTable.verificationCode, String(code)),
-    eq(deliveriesTable.sellerPaymentReleased, false),
-  )).returning({ id: deliveriesTable.id });
+  const [marked] = await db.transaction(async (tx) => {
+    const rows = await tx.update(deliveriesTable).set({
+      codeVerifiedAt: now,
+      status: "delivered",
+      deliveredAt: now,
+      paymentHeldUntil: now,
+      sellerPaymentReleased: true,
+      sellerPaymentReleasedAt: now,
+      verificationCode: null,
+      pinAttemptCount: 0,
+      pinLockedUntil: null,
+      updatedAt: now,
+    }).where(and(
+      eq(deliveriesTable.id, deliveryId),
+      eq(deliveriesTable.sellerId, userId),
+      eq(deliveriesTable.driverUserId, userId),
+      eq(deliveriesTable.status, "seller_arrived"),
+      eq(deliveriesTable.verificationCode, String(code)),
+      eq(deliveriesTable.sellerPaymentReleased, false),
+    )).returning({ id: deliveriesTable.id });
+    if (rows.length) await syncAutoPartsDelivery(tx, delivery, "delivered");
+    return rows;
+  });
 
   if (!marked) {
     // Already processed — return success so client doesn't retry
@@ -2465,33 +2475,37 @@ router.post("/delivery/:id/verify-code", requireAuth, async (req, res): Promise<
   const now = new Date();
 
   // Atomic PIN consumption — conditional update prevents double settlement races.
-  const [marked] = await db
-    .update(deliveriesTable)
-    .set({
-      codeVerifiedAt: now,
-      status: "delivered",
-      deliveredAt: now,
-      paymentHeldUntil: now,
-      sellerPaymentReleased: true,
-      sellerPaymentReleasedAt: now,
-      verificationCode: null,
-      pinAttemptCount: 0,
-      pinLockedUntil: null,
-      updatedAt: now,
-    })
-    .where(and(
-      eq(deliveriesTable.id, deliveryId),
-      eq(deliveriesTable.driverUserId, userId),
-      eq(deliveriesTable.status, "arrived"),
-      eq(deliveriesTable.verificationCode, String(code)),
-      isNull(deliveriesTable.codeVerifiedAt),
-      eq(deliveriesTable.sellerPaymentReleased, false),
-    ))
-    .returning({
-      id: deliveriesTable.id,
-      trackingNumber: deliveriesTable.trackingNumber,
-      deliveryCity: deliveriesTable.deliveryCity,
-    });
+  const [marked] = await db.transaction(async (tx) => {
+    const rows = await tx
+      .update(deliveriesTable)
+      .set({
+        codeVerifiedAt: now,
+        status: "delivered",
+        deliveredAt: now,
+        paymentHeldUntil: now,
+        sellerPaymentReleased: true,
+        sellerPaymentReleasedAt: now,
+        verificationCode: null,
+        pinAttemptCount: 0,
+        pinLockedUntil: null,
+        updatedAt: now,
+      })
+      .where(and(
+        eq(deliveriesTable.id, deliveryId),
+        eq(deliveriesTable.driverUserId, userId),
+        eq(deliveriesTable.status, "arrived"),
+        eq(deliveriesTable.verificationCode, String(code)),
+        isNull(deliveriesTable.codeVerifiedAt),
+        eq(deliveriesTable.sellerPaymentReleased, false),
+      ))
+      .returning({
+        id: deliveriesTable.id,
+        trackingNumber: deliveriesTable.trackingNumber,
+        deliveryCity: deliveriesTable.deliveryCity,
+      });
+    if (rows.length) await syncAutoPartsDelivery(tx, delivery, "delivered");
+    return rows;
+  });
 
   if (!marked) {
     res.status(409).json({ error: "Delivery already confirmed", alreadyProcessed: true });
@@ -3040,23 +3054,27 @@ router.post("/delivery/:id/confirm-buyer-return", requireAuth, async (req, res):
   const feeUsd = delivery.feeUsd ?? (driverFeePerTrip > 0 ? Math.round(driverFeePerTrip / 0.80 * 100) / 100 : 0);
 
   // Atomic return confirmation — prevent duplicate refunds / driver credits
-  const [markedBuyerReturn] = await db.update(deliveriesTable)
-    .set({
-      status: "returned",
-      returnConfirmedAt: now,
-      returnCode: null,
-      returnCodeAttemptCount: 0,
-      returnCodeLockedUntil: null,
-      updatedAt: now,
-    })
-    .where(and(
-      eq(deliveriesTable.id, deliveryId),
-      eq(deliveriesTable.status, "returning"),
-      eq(deliveriesTable.driverUserId, userId),
-      eq(deliveriesTable.returnCode, String(code)),
-      isNull(deliveriesTable.returnConfirmedAt),
-    ))
-    .returning({ id: deliveriesTable.id });
+  const [markedBuyerReturn] = await db.transaction(async (tx) => {
+    const rows = await tx.update(deliveriesTable)
+      .set({
+        status: "returned",
+        returnConfirmedAt: now,
+        returnCode: null,
+        returnCodeAttemptCount: 0,
+        returnCodeLockedUntil: null,
+        updatedAt: now,
+      })
+      .where(and(
+        eq(deliveriesTable.id, deliveryId),
+        eq(deliveriesTable.status, "returning"),
+        eq(deliveriesTable.driverUserId, userId),
+        eq(deliveriesTable.returnCode, String(code)),
+        isNull(deliveriesTable.returnConfirmedAt),
+      ))
+      .returning({ id: deliveriesTable.id });
+    if (rows.length) await syncAutoPartsDelivery(tx, delivery, "returned");
+    return rows;
+  });
 
   if (!markedBuyerReturn) {
     res.status(409).json({ error: "Return already confirmed", alreadyProcessed: true });
@@ -3392,24 +3410,28 @@ router.post("/delivery/:id/confirm-return", requireAuth, async (req, res): Promi
   const driverReturnEarnings = Math.round(returnFeeUsd * DRIVER_COMMISSION_PCT * 100) / 100;
 
   // Atomic consumption — prevent duplicate return settlements
-  const [markedReturn] = await db
-    .update(deliveriesTable)
-    .set({
-      status: "returned",
-      returnConfirmedAt: now,
-      returnCode: null,
-      returnCodeAttemptCount: 0,
-      returnCodeLockedUntil: null,
-      updatedAt: now,
-    })
-    .where(and(
-      eq(deliveriesTable.id, deliveryId),
-      eq(deliveriesTable.status, "failed_pickup"),
-      eq(deliveriesTable.driverUserId, userId),
-      eq(deliveriesTable.returnCode, String(code)),
-      isNull(deliveriesTable.returnConfirmedAt),
-    ))
-    .returning({ id: deliveriesTable.id });
+  const [markedReturn] = await db.transaction(async (tx) => {
+    const rows = await tx
+      .update(deliveriesTable)
+      .set({
+        status: "returned",
+        returnConfirmedAt: now,
+        returnCode: null,
+        returnCodeAttemptCount: 0,
+        returnCodeLockedUntil: null,
+        updatedAt: now,
+      })
+      .where(and(
+        eq(deliveriesTable.id, deliveryId),
+        eq(deliveriesTable.status, "failed_pickup"),
+        eq(deliveriesTable.driverUserId, userId),
+        eq(deliveriesTable.returnCode, String(code)),
+        isNull(deliveriesTable.returnConfirmedAt),
+      ))
+      .returning({ id: deliveriesTable.id });
+    if (rows.length) await syncAutoPartsDelivery(tx, delivery, "returned");
+    return rows;
+  });
 
   if (!markedReturn) {
     res.status(409).json({ error: "Return already confirmed", alreadyProcessed: true });
@@ -3828,15 +3850,19 @@ router.post("/admin/deliveries/:id/force-complete", requireAdmin, async (req, re
   const now = new Date();
 
   // 1. Mark delivery complete
-  await db.update(deliveriesTable).set({
-    status: "delivered",
-    deliveredAt: now,
-    codeVerifiedAt: now,
-    paymentHeldUntil: now,
-    sellerPaymentReleased: true,
-    sellerPaymentReleasedAt: now,
-    updatedAt: now,
-  }).where(eq(deliveriesTable.id, deliveryId));
+  await db.transaction(async (tx) => {
+    const rows = await tx.update(deliveriesTable).set({
+      status: "delivered",
+      deliveredAt: now,
+      codeVerifiedAt: now,
+      paymentHeldUntil: now,
+      sellerPaymentReleased: true,
+      sellerPaymentReleasedAt: now,
+      updatedAt: now,
+    }).where(eq(deliveriesTable.id, deliveryId)).returning({ id: deliveriesTable.id });
+    if (rows.length) await syncAutoPartsDelivery(tx, delivery, "delivered");
+    return rows;
+  });
 
   // 2. Release product escrow to seller
   if (delivery.transactionId) {
@@ -4123,6 +4149,7 @@ router.get("/delivery/driver/stats", requireAuth, async (req, res): Promise<void
         .leftJoin(transactionsTable, eq(deliveriesTable.transactionId, transactionsTable.id))
         .where(and(
           eq(deliveriesTable.status, "waiting"),
+          autoPartsDispatchable(),
           or(
         and(
           isNull(deliveriesTable.transactionId),
@@ -4730,6 +4757,7 @@ router.get("/delivery/buyer/active", requireAuth, async (req, res): Promise<void
         ),
         notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
       ),
+      or(sql`${deliveriesTable.status} <> 'waiting'`, autoPartsDispatchable()),
       sql`${deliveriesTable.status} IN ('waiting', 'accepted', 'picked_up', 'on_the_way')`,
     ))
     .orderBy(desc(deliveriesTable.createdAt))
@@ -4796,7 +4824,7 @@ router.post("/delivery/:id/driver-cancel", requireAuth, async (req, res): Promis
   const now = new Date();
 
   // Reset delivery to waiting pool
-  await db
+  const [released] = await db
     .update(deliveriesTable)
     .set({
       status: "waiting",
@@ -4806,7 +4834,12 @@ router.post("/delivery/:id/driver-cancel", requireAuth, async (req, res): Promis
       acceptedAt: null,
       updatedAt: now,
     } as any)
-    .where(eq(deliveriesTable.id, deliveryId));
+    .where(and(eq(deliveriesTable.id, deliveryId), eq(deliveriesTable.status, "driver_assigned"),
+      eq(deliveriesTable.driverUserId, userId))).returning({ id: deliveriesTable.id });
+  if (!released) {
+    res.status(409).json({ error: "Delivery assignment already changed" });
+    return;
+  }
 
   // Notify buyer that the driver cancelled and order is back in the pool
   if (delivery.buyerId) {
@@ -4830,3 +4863,30 @@ router.post("/delivery/:id/driver-cancel", requireAuth, async (req, res): Promis
 });
 
 export default router;
+
+// Mirror a verified delivery/return without releasing escrow or initiating a refund here.
+async function syncAutoPartsDelivery(tx: Pick<typeof db, "update">, delivery: typeof deliveriesTable.$inferSelect, status: "delivered" | "returned") {
+  if (!delivery.autopartsOrderId) return;
+  const o = autopartsOrdersTable;
+  await tx.update(o).set({
+    status, updatedAt: new Date(),
+    ...(status === "delivered" ? { deliveredAt: new Date() } : {}),
+  }).where(and(eq(o.id, delivery.autopartsOrderId), eq(o.deliveryId, delivery.id),
+    eq(o.fulfillmentMode, "livrezon"), eq(o.paymentStatus, "paid"),
+    inArray(o.status, ["preparing", "ready_for_fulfillment", "out_for_delivery"])));
+}
+
+
+// Apply the same rule to offer lists and the conditional assignment UPDATE.
+// The pair check also protects old waiting rows created before package readiness.
+function autoPartsDispatchable() {
+  const d = deliveriesTable;
+  const o = autopartsOrdersTable;
+  return sql`(${d.autopartsOrderId} is null or (
+    ${d.packageReady} is true and (${d.autopartsOrderId}, ${d.id}) in (
+      select ${o.id}, ${o.deliveryId} from ${o}
+      where ${o.paymentStatus} = 'paid' and ${o.status} = 'ready_for_fulfillment'
+        and ${o.fulfillmentMode} = 'livrezon'
+    )
+  ))`;
+}

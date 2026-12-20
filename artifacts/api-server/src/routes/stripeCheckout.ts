@@ -922,7 +922,7 @@ router.get("/stripe/checkout/order-status/:id", requireAuth, async (req: any, re
     eq(transactionsTable.paymentMethod, "stripe"),
   )).limit(1);
   if (!row?.listingId) return res.status(404).json({ error: "Order not found" });
-  res.set("Cache-Control", "no-store").json(row);
+  return res.set("Cache-Control", "no-store").json(row);
 });
 
 /**
@@ -1340,7 +1340,10 @@ async function handleStripeEvent(event: Stripe.Event): Promise<void> {
     case "charge.refunded": {
       const charge = event.data.object as Stripe.Charge;
       const refunds = charge.refunds?.data ?? [];
-      for (const refund of refunds) await reconcileStripeRefund(refund);
+      for (const refund of refunds) {
+        await reconcileStripeRefund(refund);
+        await reconcileAutoPartsRefund(refund);
+      }
       await reconcileRestaurantRefundFromCharge(charge);
       await reconcileBookingRefundFromCharge(charge);
       break;
@@ -1355,6 +1358,7 @@ async function handleStripeEvent(event: Stripe.Event): Promise<void> {
       await reconcileStripeRefund(refund);
       if (event.type !== "refund.failed") {
         await reconcileRestaurantRefundFromRefund(refund);
+        await reconcileAutoPartsRefund(refund);
       }
       break;
     }
@@ -2110,7 +2114,7 @@ async function handlePaymentIntentSucceeded(pi: Stripe.PaymentIntent): Promise<v
   // Flexa Autoparts orders (Haiti Livrezon / carrier / pickup)
   if (pi.metadata?.flexaModule === "autoparts") {
     const { markAutopartsOrderPaidFromStripe } = await import("../lib/autopartsStripe");
-    await markAutopartsOrderPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
+    await markAutopartsOrderPaidFromStripe(pi.id, pi.amount_received, pi.currency);
     return;
   }
   // Flexa Services bookings
@@ -2208,6 +2212,13 @@ async function handlePaymentIntentProcessing(pi: Stripe.PaymentIntent): Promise<
     const { markRestaurantOrderPaymentProcessing } = await import("../lib/restaurantStripe");
     await markRestaurantOrderPaymentProcessing(pi.id);
   }
+}
+
+async function reconcileAutoPartsRefund(refund: Stripe.Refund) {
+  const piId = typeof refund.payment_intent === "string" ? refund.payment_intent : refund.payment_intent?.id;
+  if (!piId || refund.status !== "succeeded") return;
+  const { recordAutopartsRefund } = await import("../lib/autopartsStripe");
+  await recordAutopartsRefund(piId, refund.id, refund.amount, refund.currency);
 }
 
 async function reconcileBookingRefundFromCharge(charge: Stripe.Charge): Promise<void> {

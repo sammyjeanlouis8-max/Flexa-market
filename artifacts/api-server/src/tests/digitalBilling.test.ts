@@ -22,11 +22,19 @@ describe("digital gig accounting", () => {
   });
 
   it("shows the original total and expiry without claiming payment", () => {
-    const text = digitalInvoiceText(31, 2500, "USD", new Date("2026-07-15T18:00:00Z"));
+    const text = digitalInvoiceText(31, 2500, "USD", new Date("2026-07-15T18:00:00Z"), "fr");
     expect(text).toContain("FS-31");
     expect(text).toContain("25.00 USD");
     expect(text).toContain("2026-07-15 18:00 UTC");
     expect(text).toContain("Aucun débit");
     expect(text).not.toContain("21.25");
+  });
+
+  it("writes the invoice in the buyer language", () => {
+    const expiry = new Date("2026-07-15T18:00:00Z");
+    expect(digitalInvoiceText(31, 2500, "USD", expiry, "ht")).toContain("Pa gen okenn peman");
+    expect(digitalInvoiceText(31, 2500, "USD", expiry, "en")).toContain("No charge was made");
+    expect(digitalInvoiceText(31, 2500, "USD", expiry, "es")).toContain("No se realizó ningún cargo");
+    expect(digitalInvoiceText(31, 2500, "USD", expiry, null)).toContain("No charge was made");
   });
 });

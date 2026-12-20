@@ -11,7 +11,12 @@ import { completeChat, isCapabilityEnabled, type ChatTurn } from "../lib/flexaAi
 import { assertWithinDailyQuota, recordAiUsage } from "../lib/flexaAiUsage";
 import { resolveBuyerCountry } from "../lib/wholesaleCountry";
 import { emitNewMessage, emitConvUpdate } from "../lib/socketServer";
-import { digitalAmounts, digitalInvoiceText } from "../lib/digitalBilling";
+import {
+  DIGITAL_KEYLESS_RETRY_SECONDS,
+  digitalAmounts,
+  digitalInvoiceText,
+  digitalOrderReplayMode,
+} from "../lib/digitalBilling";
 import { logger } from "../lib/logger";
 import { publicDisplayName } from "../lib/publicDisplayName";
 import {
@@ -1160,16 +1165,22 @@ router.post("/services/digital/orders", requireAuth, requireNotRestricted, async
   const result = await db.transaction(async (tx) => {
     // Serialize retries across API replicas, including legacy clients without a key.
     await tx.execute(sql`SELECT pg_advisory_xact_lock(40215, ${buyerId}::int)`);
+    const replay = digitalOrderReplayMode(key, offerId);
     const prior = rowOne<{
       id: number; package_id: number | null; offer_id: number | null; listing_id: number | null;
       requirements: string | null; status: string; amount_cents: number; currency: string;
     }>(await tx.execute(sql`
       SELECT * FROM digital_service_orders WHERE buyer_id = ${buyerId} AND (
-        request_key = ${key} OR offer_id = ${offerId} OR (
-          package_id = ${packageId} AND requirements IS NOT DISTINCT FROM ${requirements}
-          AND status <> 'cancelled' AND created_at > NOW() - INTERVAL '60 seconds'
+        (${replay.matchRequestKey} AND request_key = ${key})
+        OR (${replay.matchOffer} AND offer_id = ${offerId})
+        OR (
+          ${replay.matchRecentKeylessPackage}
+          AND package_id = ${packageId}
+          AND requirements IS NOT DISTINCT FROM ${requirements}
+          AND status <> 'cancelled'
+          AND created_at > NOW() - (${DIGITAL_KEYLESS_RETRY_SECONDS} * INTERVAL '1 second')
         )
-      ) ORDER BY (request_key = ${key}) DESC NULLS LAST, id DESC LIMIT 1
+      ) ORDER BY id DESC LIMIT 1
     `));
     if (prior) {
       if (prior.package_id !== packageId || prior.offer_id !== offerId ||
@@ -1295,7 +1306,11 @@ router.post("/services/digital/orders/:id/invoice", requireAuth, requireNotRestr
     if (!conv) throw new Error("Missing conversation");
     const conversationId = conv.id;
     const expires = new Date(Date.now() + 72 * 3600000);
-    const content = digitalInvoiceText(id, order.amount_cents, order.currency, expires);
+    const [buyer] = await tx.select({ preferredLanguage: usersTable.preferredLanguage })
+      .from(usersTable).where(eq(usersTable.id, buyerId)).limit(1);
+    const content = digitalInvoiceText(
+      id, order.amount_cents, order.currency, expires, buyer?.preferredLanguage,
+    );
     const [message] = await tx.insert(messagesTable).values({
       senderId: sellerId, conversationId, content, messageType: "text",
     }).returning();

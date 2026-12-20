@@ -1193,11 +1193,18 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
     return;
   }
 
+  // Express accepts case variants and a trailing slash. Use the registered
+  // route for both signature verification and scope checks before deduplication.
+  const path = String(req.route?.path ?? req.path).toLowerCase().replace(/\/$/, "");
+  const connected = path === "/api/stripe/connect/webhook";
+  if (!connected && path !== "/api/stripe/webhook") {
+    res.status(400).json({ error: "Unexpected webhook route" });
+    return;
+  }
   let event: Stripe.Event;
 
   try {
     const stripe = await getStripeClient();
-    const connected = req.path === "/api/stripe/connect/webhook";
     const webhookSecret = connected ? process.env.STRIPE_CONNECT_WEBHOOK_SECRET : await getStripeWebhookSecret();
 
     if (!webhookSecret) {
@@ -1217,7 +1224,14 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
   }
 
   try {
-    if (req.path === "/api/stripe/connect/webhook" && (
+    // Preserve legacy account and payout notifications. Direct payments
+    // require the dedicated Connect signing secret and matching mode.
+    const legacyNotification = event.type === "account.updated" || event.type.startsWith("payout.");
+    if (!connected && event.account && !legacyNotification) {
+      res.status(400).json({ error: "Unexpected platform scope" });
+      return;
+    }
+    if (connected && (
       !event.account || !["test", "live"].includes(process.env.STRIPE_CONNECT_MODE ?? "") ||
       event.livemode !== (process.env.STRIPE_CONNECT_MODE === "live")
     )) {

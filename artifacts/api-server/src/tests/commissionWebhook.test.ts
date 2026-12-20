@@ -182,7 +182,19 @@ it("rejects forged charges and records a signed test event once across retries",
     expect(
       (await send(payload, signature, connected)).status,
     ).toHaveBeenCalledWith(400);
-    const scoped = async (account?: string, livemode = false) => {
+    for (const alias of [connected + "/", connected.toUpperCase()]) {
+      expect((await send(payload, signature, alias)).status).toHaveBeenCalledWith(400);
+    }
+    const misplaced = JSON.stringify({ ...event, id: "evt_scoped", account: "acct_local" });
+    const platformHeader = sdk.webhooks.generateTestHeaderString({
+      payload: misplaced,
+      secret: "whsec_local_fixture",
+    });
+    expect((await send(misplaced, platformHeader)).status).toHaveBeenCalledWith(400);
+    expect((await client.query(
+      "SELECT id FROM stripe_webhook_events WHERE stripe_event_id='evt_scoped'",
+    )).rowCount).toBe(0);
+    const scoped = async (account?: string, livemode = false, path = connected) => {
       const raw = JSON.stringify({
         ...event,
         account,
@@ -193,7 +205,7 @@ it("rejects forged charges and records a signed test event once across retries",
         payload: raw,
         secret,
       });
-      return send(raw, header, connected);
+      return send(raw, header, path);
     };
     expect((await scoped()).status).toHaveBeenCalledWith(400);
     expect((await scoped("acct_local", true)).status).toHaveBeenCalledWith(400);
@@ -204,6 +216,12 @@ it("rejects forged charges and records a signed test event once across retries",
       received: true,
       duplicate: true,
     });
+    for (const alias of [connected + "/", connected.toUpperCase()]) {
+      expect((await scoped("acct_local", false, alias)).json).toHaveBeenCalledWith({
+        received: true,
+        duplicate: true,
+      });
+    }
     expect(
       (await client.query("SELECT fee FROM stripe_charge_fees")).rows,
     ).toEqual([{ fee: 39 }]);

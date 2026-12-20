@@ -19,10 +19,6 @@
       "appleTeamId": "D782MM56VY",
       "bundleIdentifier": "com.flexamarket.mobile",
       "buildNumber": "112",
-      "associatedDomains": [
-        "applinks:flexamarket.com",
-        "applinks:www.flexamarket.com"
-      ],
       "privacyManifests": {
         "NSPrivacyAccessedAPITypes": [
           {

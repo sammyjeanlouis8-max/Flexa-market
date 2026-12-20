@@ -14,6 +14,7 @@ const testsDir = path.join(mobileDir, "tests");
 const PREFLIGHT_TESTS = [
   "walletRemovalNative.test.js",
   "permissionsNative.test.js",
+  "wholesaleRelease.test.mjs",
   "i18nCoverage.test.js",
   "supportChatNoVoice.test.js",
   "voiceMessagingNative.test.js",

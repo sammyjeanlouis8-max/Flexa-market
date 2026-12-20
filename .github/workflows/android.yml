@@ -1,50 +1,92 @@
-name: Android — EAS Build
-
+name: Android standalone test APK
 on:
   workflow_dispatch:
-    inputs:
-      eas_profile:
-        description: "EAS profile (preview = internal APK + preview OTA channel; preview-testflight / production = store binaries)"
-        required: false
-        default: "preview"
-        type: choice
-        options:
-          - preview
-          - preview-testflight
-          - production
+
+permissions:
+  contents: read
 
 jobs:
-  build:
-    name: Build Android (EAS cloud)
+  apk:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 55
+    env:
+      EXPO_PUBLIC_DOMAIN: flexamarket.com
+      EXPO_PUBLIC_OTA_CHANNEL: preview
+      CI: "1"
+      EXPO_NO_TELEMETRY: "1"
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
         with:
-          node-version: 20
-
-      - name: Enable corepack & install pnpm
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install dependencies and verify mobile
         run: |
-          corepack enable
-          corepack prepare pnpm@10.26.1 --activate
-
-      - name: Install dependencies
-        run: pnpm install --no-frozen-lockfile
-
-      # Builds on EAS cloud. preview → APK on preview channel.
-      # production / preview-testflight → AAB for Play Console.
-      - name: EAS Build (Android)
+          pnpm install --frozen-lockfile
+          pnpm --filter @workspace/mobile run release:check
+          pnpm --filter @workspace/mobile run typecheck
+      - name: Generate isolated Android test project
         working-directory: artifacts/mobile
         env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          NODE_ENV: production
         run: |
-          PROFILE="${{ inputs.eas_profile }}"
-          if [ -z "${PROFILE}" ]; then PROFILE="preview"; fi
-          npx eas-cli build \
-            --platform android \
-            --profile "${PROFILE}" \
-            --non-interactive
+          set -euo pipefail
+          df -h .
+          node <<'JS'
+          const fs = require('node:fs');
+          const config = require('./app.json');
+          const app = config.expo;
+          app.name = 'Flexa Test';
+          app.android.package = 'com.flexamarket.app.preview';
+          app.android.versionCode = Number(process.env.GITHUB_RUN_NUMBER);
+          delete app.android.googleServicesFile;
+          delete app.android.intentFilters;
+          app.scheme = 'flexatest';
+          app.updates = { enabled: false };
+          const props = app.plugins.find(p => p[0] === 'expo-build-properties')[1].android;
+          props.enableMinifyInReleaseBuilds = false;
+          props.enableShrinkResourcesInReleaseBuilds = false;
+          fs.writeFileSync('app.json', JSON.stringify(config, null, 2));
+          JS
+          pnpm exec expo prebuild --platform android --no-install
+          # Use an ephemeral signing key only for this test APK.
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.jks" -storetype JKS -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Flexa Test"
+          cp "$RUNNER_TEMP/test.jks" android/app/debug.keystore
+      - name: Compile standalone release APK with Gradle
+        working-directory: artifacts/mobile/android
+        env:
+          NODE_ENV: production
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          bash gradlew :app:assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" --stacktrace
+      - name: Check package, bundled JavaScript and signature
+        working-directory: artifacts/mobile/android
+        run: |
+          set -euo pipefail
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/Flexa-Test.apk"
+          cd "$GITHUB_WORKSPACE"
+          "$tools/apksigner" verify --verbose --print-certs Flexa-Test.apk
+          "$tools/aapt" dump badging Flexa-Test.apk > "$RUNNER_TEMP/package.txt"
+          grep -F "package: name='com.flexamarket.app.preview'" "$RUNNER_TEMP/package.txt"
+          grep 'native-code:' "$RUNNER_TEMP/package.txt"
+          unzip -Z1 Flexa-Test.apk | grep -Fx 'assets/index.android.bundle'
+          sha256sum Flexa-Test.apk | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Flexa-Test-Android
+          path: |
+            Flexa-Test.apk
+            SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

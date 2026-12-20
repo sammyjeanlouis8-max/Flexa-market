@@ -52,6 +52,7 @@ import { fetchWholesaleProducts, type WholesaleProduct } from "@/lib/wholesaleAp
 import {
   readWholesaleNavContext,
   restoreWholesaleScroll,
+  wholesaleScrollOffset,
   saveWholesaleNavContext,
 } from "@/lib/wholesaleNavContext";
 
@@ -91,7 +92,7 @@ function FlexaWholesaleCatalog() {
       }`,
       q,
       country,
-      scrollY: typeof window !== "undefined" ? window.scrollY : 0,
+      scrollY: wholesaleScrollOffset(),
     });
   }, [q, country]);
 

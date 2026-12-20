@@ -162,7 +162,8 @@ export default function WholesaleProductPage() {
     );
 
   const onChatSeller = async () => {
-    if (!product || chatting) return;
+    if (!product || chatting || unavailable) return;
+    if (!user) return setLocation("/auth/login");
     if (isOwner) {
       setActionError(t("wholesale.ownListing", { defaultValue: "That's your listing — open Seller Center to edit it." }));
       return;
@@ -195,7 +196,8 @@ export default function WholesaleProductPage() {
   };
 
   const onRequestQuote = async () => {
-    if (!product || quoting) return;
+    if (!product || quoting || unavailable) return;
+    if (!user) return setLocation("/auth/login");
     if (isOwner) {
       setActionError(t("wholesale.ownListing", { defaultValue: "That's your listing — open Seller Center to edit it." }));
       return;

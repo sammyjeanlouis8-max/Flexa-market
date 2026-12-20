@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { it, expect, vi } from "vitest";
 import { pool } from "@workspace/db";
 import Stripe from "stripe";
@@ -59,11 +60,11 @@ it("rejects forged charges and records a signed test event once across retries",
       payload,
       secret: "whsec_local_fixture",
     });
-    const send = async (raw: string) => {
+    const send = async (raw: string, header = signature) => {
       const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
       await stripeWebhookHandler(
         {
-          headers: { "stripe-signature": signature },
+          headers: { "stripe-signature": header },
           body: Buffer.from(raw),
         } as Request,
         res as unknown as Response,
@@ -82,6 +83,45 @@ it("rejects forged charges and records a signed test event once across retries",
     expect(
       (await client.query("SELECT fee FROM stripe_charge_fees")).rows,
     ).toEqual([{ fee: 39 }]);
+
+    const sdk = new Stripe("sk_test_offline_fixture");
+    const deliver = async (id: string, type: string, object: object, account?: string) => {
+      const raw = JSON.stringify({ ...event, id, type, account, data: { object } });
+      const header = sdk.webhooks.generateTestHeaderString({
+        payload: raw,
+        secret: "whsec_local_fixture",
+      });
+      expect((await send(raw, header)).json).toHaveBeenCalledWith({ received: true });
+      expect((await send(raw, header)).json).toHaveBeenCalledWith({
+        received: true,
+        duplicate: true,
+      });
+    };
+    const payout = { id: "po_local", currency: "usd", amount: 425 };
+    await deliver("evt_failed", "payout.failed", payout, "acct_local");
+    await deliver("evt_paid", "payout.paid", payout, "acct_local");
+    const transfer = { id: "tr_local", currency: "usd", amount: 500, destination: "acct_local" };
+    await deliver("evt_transfer", "transfer.created", { ...transfer, amount_reversed: 0 });
+    const query = readFileSync(
+      new URL("../../../../scripts/qa/connect-reconciliation.sql", import.meta.url),
+      "utf8",
+    );
+    await deliver("evt_partial", "transfer.reversed", { ...transfer, amount_reversed: 75 });
+    expect((await client.query(query)).rows).toContainEqual(expect.objectContaining({
+      object_reference: "tr_local", observed_status: "partially_reversed", reversed_minor: "75",
+    }));
+    await deliver("evt_full", "transfer.reversed", { ...transfer, amount_reversed: 500 });
+    await deliver("evt_late", "transfer.reversed", { ...transfer, amount_reversed: 75 });
+    const summary = await client.query(query);
+    expect(summary.rows).toHaveLength(2);
+    expect(summary.rows).toContainEqual(expect.objectContaining({
+      origin: "acct_local", object_reference: "po_local", currency: "USD",
+      observed_status: "failed", amount_minor: "425", livemode: false,
+    }));
+    expect(summary.rows).toContainEqual(expect.objectContaining({
+      seller_account: "acct_local", object_reference: "tr_local",
+      observed_status: "reversed", reversed_minor: "500",
+    }));
   } finally {
     vi.restoreAllMocks();
     await client.query("ROLLBACK");

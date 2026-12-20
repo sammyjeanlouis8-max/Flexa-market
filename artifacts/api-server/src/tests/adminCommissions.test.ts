@@ -43,6 +43,13 @@ it("authorizes, snapshots, rejects stale saves and deduplicates charge fees", as
       "CREATE TABLE IF NOT EXISTS",
       "CREATE TEMP TABLE IF NOT EXISTS",
     );
+    await client.query("SAVEPOINT before_finance");
+    await client.query(migration);
+    await client.query("ROLLBACK TO before_finance");
+    const rolledBack = await client.query(
+      "SELECT to_regclass('pg_temp.commission_revisions') AS revisions, to_regclass('pg_temp.stripe_charge_fees') AS fees",
+    );
+    expect(rolledBack.rows[0]).toEqual({ revisions: null, fees: null });
     await client.query(migration);
     await client.query(migration);
     vi.spyOn(pool, "query").mockImplementation(
@@ -133,6 +140,13 @@ it("authorizes, snapshots, rejects stale saves and deduplicates charge fees", as
       bps: 1250,
     });
     expect(report.history).toHaveLength(3);
+    const revisions = await client.query(
+      "SELECT version,actor,bps,enabled FROM commission_revisions WHERE scope='market_pro' ORDER BY version",
+    );
+    expect(revisions.rows).toEqual([
+      { version: 1, actor: 1, bps: 1250, enabled: true },
+      { version: 2, actor: 1, bps: 1250, enabled: false },
+    ]);
     await client.query(`INSERT INTO stripe_refund_ledger VALUES (1,'succeeded','USD',900),(1,'pending','USD',500);
       UPDATE transactions SET payment_status='refunded' WHERE id=1`);
     const full = await (await request("superadmin")).json();

@@ -16,8 +16,7 @@ import { escrowReleasedSellerEmail } from "../lib/emailTemplates";
 import { notifyBuyerHaitiDeliveryPin } from "../lib/haitiDeliveryPinNotify";
 import { isDomesticHaitiPinDelivery } from "../lib/deliveryConfirmationPolicy";
 import { getStripeClient } from "../lib/stripeClient";
-import { requireActiveStripeDestination } from "../lib/usSellerPayoutPolicy";
-import { requireNewSalePayout, NEW_SALE_PAYOUT_ERROR } from "../lib/newSalePayoutPolicy";
+import { verifySettlementDestination, requireNewSalePayout, NEW_SALE_PAYOUT_ERROR } from "../lib/newSalePayoutPolicy";
 import { escrowTransferGroup, escrowTransferIdempotencyKey, resolveSettlementRoute } from "../lib/escrowSettlement";
 import {
   getDefaultCommissionRate, setDefaultCommissionRate,
@@ -140,6 +139,7 @@ export async function releaseEscrow(
   const sellerEarnings = tx.sellerEarnings ?? tx.amount;
   const [sellerRecord] = await db
     .select({
+      country: usersTable.country,
       stripeAccountId: usersTable.stripeAccountId,
       stripeAccountStatus: usersTable.stripeAccountStatus,
     })
@@ -152,7 +152,7 @@ export async function releaseEscrow(
 
   if (tx.requiresStripePayout) {
     try {
-      await requireActiveStripeDestination(sellerRecord?.stripeAccountId);
+      await verifySettlementDestination(sellerRecord, tx.listingId);
     } catch (err) {
       logger.warn({ err, txId }, "Required Stripe seller destination is not ready; holding escrow");
       await db.update(transactionsTable).set({

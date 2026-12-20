@@ -82,7 +82,42 @@ describe("Stripe onboarding country without wallet mutation", () => {
     }
   });
 
+  it.each(["Haiti", "Ayiti", "Haïti", "HT", "DO", "Dominican Republic", "", null])(
+    "does not default %s to the platform country", async country => {
+      rows.mockResolvedValue([{ id: 1, country, stripeAccountId: null }]);
+      const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+      await onboardingHandler({ userId: 1 } as any, res as any, vi.fn());
+      expect(res.status).toHaveBeenCalledWith(409);
+      expect(res.json).toHaveBeenCalledOnce();
+      expect(getClient).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
+      expect(insert).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["onboard", "refresh", "dashboard"])("checks country and account binding before %s", async path => {
+    const handle = connectRouter.stack.find(layer => layer.route?.path === `/stripe/connect/${path}`)!.route!.stack.at(-1)!.handle;
+    for (const [country, account] of [
+      ["Haiti", { country: "US" }],
+      ["Dominican Republic", { country: "US" }],
+      ["US", { country: "DO" }],
+      ["US", { country: "US", metadata: { flexaUserId: "2" } }],
+    ] as const) {
+      rows.mockResolvedValue([{ id: 1, country, stripeAccountId: "acct_existing", stripeAccountStatus: "active" }]);
+      retrieveAccount.mockResolvedValue(account);
+      const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+      await handle({ userId: 1 } as any, res as any, vi.fn());
+      expect(res.status).toHaveBeenCalledWith(409);
+      expect(res.json).toHaveBeenCalledOnce();
+      expect(createLink).not.toHaveBeenCalled();
+      expect(createAccount).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
+      expect(insert).not.toHaveBeenCalled();
+    }
+  });
+
   it("keeps existing connected accounts instead of replacing them", async () => {
+    retrieveAccount.mockResolvedValue({ country: "CA", metadata: { flexaUserId: "999001" } });
     rows.mockResolvedValue([{ id: 999001, country: "Canada", stripeAccountId: "acct_existing" }]);
     createLink.mockResolvedValue({ url: "https://connect.stripe.com/test-onboarding" });
     const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };

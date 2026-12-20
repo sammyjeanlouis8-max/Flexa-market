@@ -9,7 +9,7 @@ import {
   walletTransactionsTable,
 } from "@workspace/db";
 import { getStripeClient } from "./stripeClient";
-import { requireActiveStripeDestination } from "./usSellerPayoutPolicy";
+import { verifySettlementDestination } from "./newSalePayoutPolicy";
 import { escrowTransferGroup, escrowTransferIdempotencyKey } from "./escrowSettlement";
 import { isPayoutBlocked } from "./settlementEligibility";
 import { logger } from "./logger";
@@ -252,7 +252,7 @@ async function reconcileOne(transactionId: number, staleBefore: Date): Promise<v
 
   if (!existingTransferId && candidate.settlementMethod === "stripe_connect") {
     const [seller] = candidate.sellerUserId
-      ? await db.select({ stripeAccountId: usersTable.stripeAccountId })
+      ? await db.select({ country: usersTable.country, stripeAccountId: usersTable.stripeAccountId })
         .from(usersTable).where(eq(usersTable.id, candidate.sellerUserId))
       : [];
     if (!seller?.stripeAccountId) {
@@ -261,7 +261,7 @@ async function reconcileOne(transactionId: number, staleBefore: Date): Promise<v
     }
     try {
       if (candidate.requiresStripePayout) {
-        await requireActiveStripeDestination(seller.stripeAccountId);
+        await verifySettlementDestination(seller, candidate.listingId);
       }
       const stripe = await getStripeClient();
       const resolution = await resolveRecoveryProviderTransfer({

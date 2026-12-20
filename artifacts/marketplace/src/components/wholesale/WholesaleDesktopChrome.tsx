@@ -1,3 +1,4 @@
+import { catalogText } from "../../../../../lib/wholesale/catalog";
 /**
  * Flexa Wholesale desktop chrome — Flexa green B2B header.
  */
@@ -17,7 +18,6 @@ import {
   Search,
   Store,
   User,
-  Warehouse,
 } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
 import { useSocket } from "@/hooks/useSocket";
@@ -69,12 +69,11 @@ function useUnreadMessageCount(): number {
 }
 
 const NAV_LINKS = [
-  { href: "/wholesale/categories", label: "All Categories" },
-  { href: "/wholesale/deals", label: "Wholesale Deals" },
-  { href: "/wholesale/warehouses", label: "Manufacturers" },
-  { href: "/wholesale/map", label: "Global" },
-  { href: "/wholesale/recent", label: "New Arrivals" },
-  { href: "/wholesale/deals?mode=quote", label: "Bulk Request" },
+  { href: "/wholesale/deals", key:"deals", label: "Wholesale Deals" },
+  { href: "/wholesale/warehouses", key:"suppliers", label: "Manufacturers" },
+  { href: "/wholesale/map", key:"map", label: "Global" },
+  { href: "/wholesale/recent", key:"recent", label: "New Arrivals" },
+  { href: "/wholesale/deals?mode=quote", key:"requests", label: "Bulk Request" },
 ] as const;
 
 export function WholesaleDesktopChrome({
@@ -106,6 +105,7 @@ export function WholesaleDesktopChrome({
   }, [searchValue]);
 
   const activeCountry = country || shopping.country || user?.country || "Haiti";
+  const copy = catalogText(i18n.language);
   const langCode = (i18n.language || "en").slice(0, 2).toUpperCase();
 
   const submitSearch = (e?: FormEvent) => {
@@ -126,14 +126,9 @@ export function WholesaleDesktopChrome({
             className="flex shrink-0 items-center gap-2.5"
             data-testid="wholesale-brand"
           >
-            <span
-              className="flex h-11 w-11 items-center justify-center rounded-xl text-white shadow-sm"
-              style={{ background: ALIBABA.orange }}
-            >
-              <Warehouse className="h-5 w-5" />
-            </span>
+            <img src="/flexa-logo-v2.png" alt="" className="size-10 object-contain" />
             <span className="leading-tight">
-              <span className="block text-[18px] font-extrabold tracking-tight text-[#222]">
+              <span className="block text-[18px] font-semibold tracking-tight text-[#222]">
                 Flexa Wholesale
               </span>
               <span className="block text-[11px] font-semibold" style={{ color: ALIBABA.orange }}>
@@ -312,7 +307,7 @@ export function WholesaleDesktopChrome({
             data-testid="wholesale-nav-all-categories"
           >
             <Menu className="h-4 w-4" />
-            All Categories
+            {copy("categories")}
           </Link>
           {NAV_LINKS.map((l) => (
             <Link
@@ -321,13 +316,13 @@ export function WholesaleDesktopChrome({
               className="rounded-md px-3 py-2 text-[13px] font-semibold text-white/95 hover:bg-white/10"
               data-testid={`wholesale-nav-${l.label.toLowerCase().replace(/\s+/g, "-")}`}
             >
-              {l.label}
+              {copy(l.key)}
             </Link>
           ))}
           <div className="flex-1" />
           <Link
             href="/wholesale/seller"
-            className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-[13px] font-extrabold text-[#222] hover:bg-[#FFF8F2]"
+            className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-[13px] font-semibold text-[#222] hover:bg-[#FFF8F2]"
             data-testid="wholesale-nav-sell"
           >
             <Plus className="h-4 w-4" style={{ color: ALIBABA.orange }} />
@@ -350,11 +345,9 @@ export function WholesaleMobileTopBar({ actions }: { actions?: ReactNode }) {
     >
       <div className="mx-auto flex max-w-5xl items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4">
         <Link href="/wholesale" className="flex min-w-0 flex-1 items-center gap-2">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white shadow-sm">
-            <Warehouse className="h-5 w-5" style={{ color: ALIBABA.orange }} />
-          </span>
+          <img src="/flexa-logo-v2.png" alt="" className="size-9 shrink-0 object-contain" />
           <div className="min-w-0">
-            <h1 className="truncate text-[16px] font-extrabold leading-tight tracking-tight">
+            <h1 className="truncate text-[16px] font-semibold leading-tight tracking-tight">
               {brand}
             </h1>
             <p className="truncate text-[11px] text-white/80">

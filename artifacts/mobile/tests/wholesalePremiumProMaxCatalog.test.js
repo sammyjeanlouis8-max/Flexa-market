@@ -39,7 +39,8 @@ test("creation CTA lives on seller profile, not homepage", () => {
   assert.doesNotMatch(home, /wholesale-sell-cta/);
   assert.match(shell, /showHeaderSell = false/);
   assert.match(seller, /wholesale-seller-add-product/);
-  assert.match(seller, /Mes produits|wholesale_myProducts/);
+  assert.ok(seller.includes('copy("products")'));
+  assert.match(read("../../lib/wholesale/catalog.ts"), /Mes produits en gros/);
   assert.match(store, /wholesale-store-add-product/);
   assert.match(store, /isOwner/);
 });

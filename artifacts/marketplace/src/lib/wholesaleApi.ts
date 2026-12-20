@@ -211,9 +211,9 @@ export async function fetchWholesaleSellerTeam(): Promise<
   return data.members ?? [];
 }
 
-export async function fetchWholesaleProduct(id: number): Promise<WholesaleProduct> {
+export async function fetchWholesaleProduct(id: number, admin = false): Promise<WholesaleProduct> {
   const country = guestShoppingCountry();
-  const qs = country ? `?country=${encodeURIComponent(country)}` : "";
+  const qs = admin ? "?admin=1" : country ? `?country=${encodeURIComponent(country)}` : "";
   const res = await fetch(`/api/wholesale/products/${id}${qs}`, { headers: authHeaders() });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "Product not found");

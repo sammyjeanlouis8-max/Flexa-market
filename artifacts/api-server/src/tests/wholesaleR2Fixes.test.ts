@@ -50,8 +50,11 @@ describe("wholesale round 2 fixes", () => {
 
   it("blocks quote conversation IDOR and ungated quote requests", () => {
     expect(quotes).toContain('String(existing.conversationType || "") === "wholesale"');
-    expect(quotes).toContain("isWarehouseBuyerVisible");
-    expect(quotes).toContain("Quote request blocked");
+    expect(quotes).toContain("wholesaleChatDenial(req.user!, row)");
+    expect(quotes).toContain("viewerOwnsWholesaleProduct");
+    expect(quotes).toContain("validateWholesaleQuantity(qty, product.minOrderQty");
+    const scope = readFileSync(join(__dirname, "../lib/wholesaleChatAccess.ts"), "utf8");
+    expect(scope).toContain("isWarehouseBuyerVisible({ warehouse, product, buyerCountry })");
   });
 
   it("defines paid orders only by paidAt and blocks unpaid ship states", () => {

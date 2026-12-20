@@ -10,6 +10,7 @@
  *   EXPO_TOKEN — required to query EAS builds (optional with --allow-missing-binary for dry docs runs)
  *   OTA_BASE_SHA — optional git SHA to diff against (default: origin/main)
  */
+import { buildChannel, buildRuntime, matchingBuilds } from "./ota-build-match.mjs";
 import { createFingerprintAsync } from "expo/fingerprint.js";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -128,32 +129,37 @@ if (!process.env.EXPO_TOKEN) {
 let builds = [];
 try {
   const json = run("npx", [
-    "eas-cli",
+    "--yes",
+    "eas-cli@28.5.0",
     "build:list",
     "--non-interactive",
     "--json",
     "--status=finished",
-    "--limit=20",
+    "--limit=50",
     `--channel=${channel}`,
   ]);
   builds = JSON.parse(json);
-  if (!Array.isArray(builds)) builds = [];
+  if (!Array.isArray(builds)) throw new Error("Invalid build list");
 } catch (e) {
   console.warn(`Could not list EAS builds: ${e.message || e}`);
   if (!allowMissingBinary) process.exit(1);
   process.exit(0);
 }
 
-for (const [platform, hash] of [["ios", iosFp], ["android", androidFp]]) {
-  const match = builds.find((build) => {
-    if (String(build.platform).toLowerCase() !== platform) return false;
-    const runtime = build.runtimeVersion ?? build.fingerprint?.hash ?? build.fingerprintHash;
-    return runtime === hash;
-  });
-  if (!match) {
-    console.error(`No matching finished ${platform} binary on ${channel} in the last 20 builds.`);
-    process.exit(allowMissingBinary ? 0 : 3);
+const matches = matchingBuilds(builds, channel, { ios: iosFp, android: androidFp });
+for (const { platform, hash, build } of matches) {
+  if (build) {
+    console.log(`Compatible binary found: id=${build.id} platform=${platform} runtimeVersion=${hash} build=${build.appBuildVersion}`);
+  } else {
+    console.error(`No finished ${platform} build on ${channel} matches ${hash}.`);
+    for (const b of builds.filter((item) => item.platform?.toLowerCase() === platform).slice(0, 3)) {
+      console.log(`${platform} candidate: id=${b.id} build=${b.appBuildVersion} channel=${buildChannel(b)} runtime=${buildRuntime(b) || "unknown"}`);
+    }
   }
-  console.log(`Compatible ${platform} binary found for ${hash}.`);
 }
-console.log("Both runtime versions match.");
+if (matches.some(({ build }) => !build)) {
+  if (allowMissingBinary) console.warn("Dry run only. Compatibility unverified.");
+  else process.exit(3);
+} else {
+  console.log("Both platforms have matching finished builds.");
+}

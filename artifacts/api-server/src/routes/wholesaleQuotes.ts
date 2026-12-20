@@ -19,10 +19,9 @@ import {
   wholesaleReviewsTable,
   wholesaleWarehousesTable,
 } from "@workspace/db";
-import {
-  isWarehouseBuyerVisible,
-  normalizeWholesaleCountry,
-} from "../lib/wholesaleCountry";
+import { wholesaleChatDenial } from "../lib/wholesaleChatAccess";
+import { validCount } from "../lib/wholesaleInput";
+import { loadShowStockBySellerIds, viewerOwnsWholesaleProduct } from "../lib/wholesaleViewer";
 import rateLimit from "express-rate-limit";
 import { getRole, requireAuth } from "../middlewares/auth";
 import { isStoreNativeApp } from "../middlewares/androidDigitalPurchaseGuard";
@@ -398,6 +397,12 @@ async function resolveLineItems(rawItems: any[], sellerId: number) {
   const stockByProduct = new Map<number, { title: string; stock: number }>();
 
   for (const raw of rawItems) {
+    if (raw?.productId != null && !validCount(raw.productId)) {
+      return { error: "Invalid product id" as const };
+    }
+    if (raw?.quantity != null && !validCount(raw.quantity)) {
+      return { error: "INVALID_WHOLESALE_QUANTITY" as const };
+    }
     const productId = raw?.productId != null ? Number(raw.productId) : null;
     let title = String(raw?.title || "").trim().slice(0, 200);
     let imageUrl = raw?.imageUrl ? String(raw.imageUrl).slice(0, 500) : null;
@@ -453,7 +458,11 @@ async function resolveLineItems(rawItems: any[], sellerId: number) {
         stock: Math.max(0, Math.floor(Number(product.stockQuantity) || 0)),
       });
     } else {
-      quantity = Math.max(1, Math.floor(Number(raw?.quantity) || 1));
+      if (raw?.minOrderQty != null && !validCount(raw.minOrderQty)) {
+        return { error: "INVALID_WHOLESALE_QUANTITY" as const };
+      }
+      quantity = Number(raw?.quantity ?? minOrderQty);
+      if (quantity < minOrderQty) return { error: "INVALID_WHOLESALE_QUANTITY" as const };
     }
     if (!title) return { error: "Each line needs a title" as const };
     if (!Number.isFinite(unitPrice) || unitPrice < 0) {
@@ -478,7 +487,7 @@ router.post("/wholesale/quote-requests", requireAuth, wholesaleQuoteWriteLimiter
   const buyerId = req.userId!;
   const sellerId = Number(req.body?.sellerId);
   const productId = Number(req.body?.productId);
-  const qty = Math.max(1, Math.floor(Number(req.body?.qty) || 1));
+  const qty = Number(req.body?.qty);
   const deliveryLocation = String(req.body?.deliveryLocation ?? "").trim().slice(0, 300);
   const preferredDeliveryDate = String(req.body?.preferredDeliveryDate ?? "").trim().slice(0, 40) || null;
   const buyerRequirements = String(req.body?.additionalRequirements ?? req.body?.buyerRequirements ?? "")
@@ -512,26 +521,22 @@ router.post("/wholesale/quote-requests", requireAuth, wholesaleQuoteWriteLimiter
     return;
   }
   const product = row.product;
-  const [buyer] = await db
-    .select({ country: usersTable.country, isSuperAdmin: usersTable.isSuperAdmin })
-    .from(usersTable)
-    .where(eq(usersTable.id, buyerId))
-    .limit(1);
-  const buyerCountry = normalizeWholesaleCountry(buyer?.country ?? null);
-  if (
-    !buyer?.isSuperAdmin
-    && (
-      !buyerCountry
-      || !isWarehouseBuyerVisible({
-        warehouse: row.warehouse,
-        product,
-        buyerCountry,
-      })
-    )
-  ) {
-    res.status(400).json({
-      error: "Quote request blocked: product must be in your account country with an active verified warehouse",
-    });
+  if (await viewerOwnsWholesaleProduct({
+    userId: buyerId, productSellerId: sellerId, warehouseSellerId: row.warehouse?.sellerId,
+  })) {
+    res.status(400).json({ error: "Cannot request a quote from yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
+    return;
+  }
+  const denial = wholesaleChatDenial(req.user!, row);
+  if (denial) {
+    res.status(denial.status).json({ error: denial.error });
+    return;
+  }
+  // A request reserves no stock. As in chat, never disclose private counts via a rejection threshold.
+  const visibility = await loadShowStockBySellerIds([sellerId]);
+  const cap = visibility.get(sellerId) === false ? 2147483647 : product.stockQuantity;
+  if (!validCount(req.body?.qty) || !validateWholesaleQuantity(qty, product.minOrderQty, product.quantityIncrement, cap)) {
+    res.status(400).json({ error: "INVALID_WHOLESALE_QUANTITY" });
     return;
   }
 
@@ -1021,6 +1026,10 @@ router.post("/wholesale/quotations/:id/respond", requireAuth, async (req, res): 
     return;
   }
   const { quote } = bundle;
+  if (quote.sellerId === userId || quote.sellerId === quote.buyerId) {
+    res.status(403).json({ error: "Cannot transact with yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
+    return;
+  }
   if (quote.buyerId !== userId && !(isAdmin(req.user) && await inCommerceScope(req.user!, "quote", id))) {
     res.status(403).json({ error: "Only the buyer can respond to this quotation" });
     return;
@@ -1120,6 +1129,10 @@ router.post("/wholesale/quotations/:id/payment-request", requireAuth, async (req
   const { quote, seller, buyer } = bundle;
   if (quote.sellerId !== userId && !(isCommerceAdmin(req.user) && await inCommerceScope(req.user!, "quote", id))) {
     res.status(403).json({ error: "Only the supplier can send a payment request" });
+    return;
+  }
+  if (quote.buyerId === userId || quote.sellerId === quote.buyerId) {
+    res.status(403).json({ error: "Cannot transact with yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
     return;
   }
   if (quote.status !== "accepted") {
@@ -1373,6 +1386,10 @@ router.post("/wholesale/payment-requests/:id/checkout", requireAuth, async (req,
   }
   if (pr.buyerId !== userId) {
     res.status(403).json({ error: "Only the buyer can pay" });
+    return;
+  }
+  if (pr.sellerId === userId) {
+    res.status(403).json({ error: "Cannot transact with yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
     return;
   }
   if (pr.status === "paid") {

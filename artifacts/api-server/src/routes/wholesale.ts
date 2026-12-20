@@ -3286,7 +3286,7 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, wholesaleWri
   });
   const cardContent = serializeWholesaleCard(card);
   const preview = wholesaleCardPreview(card);
-  const clientMessageId = wholesaleCardClientMessageId(productId);
+  const cardKey = wholesaleCardClientMessageId(productId);
   const legacyMarker = `[wholesale:${productId}]`;
 
   const [open] = await db
@@ -3321,27 +3321,29 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, wholesaleWri
     createdConversation = true;
   }
 
-  // Deduplicate: same product card already in this conversation (or legacy opener).
+  // A changed quantity or price is a new request. Only deduplicate the latest
+  // matching card, so buyers can also change back to an earlier quantity.
   const [existingCard] = await db
-    .select({ id: messagesTable.id })
+    .select({ id: messagesTable.id, content: messagesTable.content, deleted: messagesTable.isDeleted })
     .from(messagesTable)
     .where(
       and(
         eq(messagesTable.conversationId, conversationId),
-        eq(messagesTable.isDeleted, false),
+        eq(messagesTable.senderId, buyerId),
         sql`(
-          ${messagesTable.clientMessageId} = ${clientMessageId}
+          ${messagesTable.clientMessageId} = ${cardKey}
           OR ${messagesTable.content} ILIKE ${`%${legacyMarker}%`}
           OR (
             ${messagesTable.messageType} = ${WHOLESALE_CARD_MESSAGE_TYPE}
-            AND ${messagesTable.content} ILIKE ${`%"productId":${productId}%`}
+            AND ${messagesTable.content} LIKE ${`%"productId":${productId},%`}
           )
         )`,
       ),
     )
+    .orderBy(desc(messagesTable.id))
     .limit(1);
 
-  if (existingCard) {
+  if (existingCard && !existingCard.deleted && (!qtyProvided || existingCard.content === cardContent)) {
     res.json({
       id: conversationId,
       conversationType: "wholesale",
@@ -3351,6 +3353,9 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, wholesaleWri
     return;
   }
 
+  const clientMessageId = existingCard
+    ? `${cardKey}-after-${existingCard.id}-qty-${clampedQty}`
+    : cardKey;
   const [msg] = await db
     .insert(messagesTable)
     .values({

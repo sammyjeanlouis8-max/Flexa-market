@@ -590,7 +590,7 @@ export default function WholesaleSeller() {
             </div>
             <div>
               <label className="text-xs font-semibold text-muted-foreground">
-                {t("wholesale.unitType", { defaultValue: "Packaging" })}
+                {t("wholesale.packagingType")}
               </label>
               <select
                 value={wholesaleUnitType}
@@ -599,7 +599,7 @@ export default function WholesaleSeller() {
               >
                 {packagingTypes.map((p) => (
                   <option key={p} value={p}>
-                    {p}
+                    {copy(p)}
                   </option>
                 ))}
               </select>
@@ -607,7 +607,7 @@ export default function WholesaleSeller() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-semibold text-muted-foreground">Items per package</label>
+              <label className="text-xs font-semibold text-muted-foreground">{t("wholesale.itemsPerPackage")}</label>
               <input
                 type="number"
                 min="1"
@@ -617,7 +617,7 @@ export default function WholesaleSeller() {
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-muted-foreground">Qty increment</label>
+              <label className="text-xs font-semibold text-muted-foreground">{t("wholesale.quantityStep")}</label>
               <input
                 type="number"
                 min="1"
@@ -635,7 +635,8 @@ export default function WholesaleSeller() {
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
               <input
                 type="number"
-                placeholder="Qty 2"
+                aria-label={t("wholesale.quantity") + " 2"}
+                placeholder={t("wholesale.quantity") + " 2"}
                 value={tier2Qty}
                 onChange={(e) => setTier2Qty(e.target.value)}
                 className="h-10 rounded-lg border border-border bg-background px-2 text-sm"
@@ -643,14 +644,16 @@ export default function WholesaleSeller() {
               <input
                 type="number"
                 step="0.01"
-                placeholder="Price 2"
+                aria-label={t("wholesale.unitPrice") + " 2"}
+                placeholder={t("wholesale.unitPrice") + " 2"}
                 value={tier2Price}
                 onChange={(e) => setTier2Price(e.target.value)}
                 className="h-10 rounded-lg border border-border bg-background px-2 text-sm"
               />
               <input
                 type="number"
-                placeholder="Qty 3"
+                aria-label={t("wholesale.quantity") + " 3"}
+                placeholder={t("wholesale.quantity") + " 3"}
                 value={tier3Qty}
                 onChange={(e) => setTier3Qty(e.target.value)}
                 className="h-10 rounded-lg border border-border bg-background px-2 text-sm"
@@ -658,7 +661,8 @@ export default function WholesaleSeller() {
               <input
                 type="number"
                 step="0.01"
-                placeholder="Price 3"
+                aria-label={t("wholesale.unitPrice") + " 3"}
+                placeholder={t("wholesale.unitPrice") + " 3"}
                 value={tier3Price}
                 onChange={(e) => setTier3Price(e.target.value)}
                 className="h-10 rounded-lg border border-border bg-background px-2 text-sm"
@@ -764,7 +768,7 @@ export default function WholesaleSeller() {
                     {formatMoney(p.unitPrice, p.currency)} / {copy(p.wholesaleUnitType)}
                   </p>
                   <p className="text-xs text-slate-600">
-                    Min. {p.minOrderQty} · {copy("stock")} {p.stockQuantity} · {p.warehouseName || p.country}
+                    {t("wholesale.minOrder")} {p.minOrderQty} · {copy("stock")} {p.stockQuantity} · {p.warehouseName || p.country}
                   </p>
                 </div>
               </Link>

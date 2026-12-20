@@ -401,8 +401,13 @@ export default function BoostVideoScreen() {
     try {
       const loaded = await loadVideoBoostProducts(user.id);
       setStoreProducts(loaded.products);
-      if (!loaded.products["1day"] && !loaded.products["7day"]) {
+      const day = loaded.products["1day"]?.priceString;
+      const week = loaded.products["7day"]?.priceString;
+      if (!day && !week) {
         setProductsError(t("videoDraft_noProducts"));
+      } else if (!day || !week) {
+        const missing = t(day ? "videoDraft_week" : "videoDraft_day");
+        setProductsError(`${missing} · ${t("videoDraft_unavailable")}`);
       }
     } catch (e) {
       setStoreProducts({});
@@ -493,6 +498,9 @@ export default function BoostVideoScreen() {
     }
   };
 
+  const reviewing = !pending && step === "purchase";
+  const reviewUri = videoUri || remoteVideoUrl;
+
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
@@ -516,7 +524,13 @@ export default function BoostVideoScreen() {
         </Pressable>
       </View>
 
-      <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 40 }}>
+      <ScrollView
+        key={reviewing ? "purchase" : "setup"}
+        style={styles.body}
+        contentContainerStyle={reviewing
+          ? { flexGrow: 1, paddingBottom: Math.max(16, insets.bottom) }
+          : { paddingBottom: 40 }}
+      >
         {pending ? (
           <View>
             <Text style={styles.title}>Video Boost #{pending.boostId}</Text>
@@ -531,14 +545,40 @@ export default function BoostVideoScreen() {
             </Pressable>
           </View>
         ) : step === "purchase" ? (
-          <View>
-            <Text style={styles.title}>Video Boost</Text>
+          <View style={styles.review}>
+            <Text style={styles.reviewTitle}>Video Boost</Text>
             <Text style={styles.sub}>{t("videoDraft_promote")}</Text>
+
+            {reviewUri ? (
+              <View style={styles.campaign}>
+                <View style={styles.reviewMedia}>
+                  <Video
+                    style={StyleSheet.absoluteFill}
+                    source={{ uri: reviewUri }}
+                    resizeMode={ResizeMode.CONTAIN}
+                    useNativeControls
+                    shouldPlay={false}
+                  />
+                </View>
+                <View style={styles.campaignDetails}>
+                  <Text numberOfLines={2} style={styles.campaignTitle}>{adTitle.trim() || t("videoDraft_only")}</Text>
+                  <View style={styles.audienceRow}>
+                    <Feather name="map-pin" size={14} color={colors.flexaGreen} />
+                    <Text numberOfLines={2} style={styles.audienceText}>
+                      {nationwide
+                        ? `${t("videoDraft_national")} · ${accountCountry}`
+                        : `${places.map((place) => place.name).join(", ")} · ${radiusKm} km`}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            ) : null}
 
             <View style={styles.planRow}>
               {(["1day", "7day"] as const).map((planId) => {
                 const store = storeProducts[planId];
                 const on = plan === planId;
+                const disabled = purchaseBusy || productsLoading || !store?.priceString;
                 return (
                   <Pressable
                     key={planId}
@@ -546,14 +586,14 @@ export default function BoostVideoScreen() {
                     style={[styles.planCard, on && styles.planCardOn]}
                     onPress={() => setPlan(planId)}
                     accessibilityRole="radio"
-                    accessibilityState={{ checked: on, disabled: purchaseBusy }}
-                    disabled={purchaseBusy}
+                    accessibilityState={{ checked: on, disabled }}
+                    disabled={disabled}
                   >
                     <Text style={[styles.planDays, on && styles.planDaysOn]}>{t(planId === "1day" ? "videoDraft_day" : "videoDraft_week")}</Text>
                     {productsLoading ? (
                       <ActivityIndicator color={colors.flexaGreen} />
                     ) : (
-                      <Text style={[styles.planPrice, on && styles.planPriceOn]}>
+                      <Text style={[styles.planPrice, on && styles.planPriceOn, !store?.priceString && styles.missingPrice]}>
                         {store?.priceString || t("videoDraft_unavailable")}
                       </Text>
                     )}
@@ -577,14 +617,14 @@ export default function BoostVideoScreen() {
             {productsError ? (
               <View style={styles.errorBox}>
                 <Text style={styles.errorText}>{productsError}</Text>
-                <Pressable onPress={() => void loadPurchaseProducts()} testID="boost-retry-products">
+                <Pressable disabled={purchaseBusy || productsLoading} hitSlop={6} onPress={() => void loadPurchaseProducts()} testID="boost-retry-products">
                   <Text style={styles.retryText}>{t("videoDraft_retry")}</Text>
                 </Pressable>
               </View>
             ) : null}
 
             <Pressable
-              style={[styles.primaryBtn, (purchaseBusy || productsLoading || !storeProducts[plan]?.priceString) && styles.disabled]}
+              style={[styles.primaryBtn, styles.purchaseButton, (purchaseBusy || productsLoading || !storeProducts[plan]?.priceString) && styles.disabled]}
               disabled={purchaseBusy || productsLoading || !storeProducts[plan]?.priceString}
               onPress={() => void onPurchase()}
               accessibilityRole="button"
@@ -906,6 +946,21 @@ const styles = StyleSheet.create({
   audienceRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   audienceCountry: { fontSize: 13, fontWeight: "700", color: "#0F172A" },
   audienceLabel: { marginTop: 10, fontSize: 11, fontWeight: "700", color: "#64748B" },
+  review: { flexGrow: 1 },
+  reviewTitle: { marginTop: 16, fontSize: 24, fontWeight: "800", color: "#0F172A" },
+  reviewMedia: { flexGrow: 1, minHeight: 150, backgroundColor: "#0F172A" },
+  campaign: {
+    flexGrow: 1,
+    overflow: "hidden",
+    borderRadius: 14,
+    backgroundColor: "#F1F5F9",
+    marginBottom: 16,
+  },
+  campaignDetails: { paddingHorizontal: 14, paddingVertical: 12, gap: 5 },
+  campaignTitle: { fontSize: 16, fontWeight: "700", color: "#0F172A" },
+  audienceText: { flex: 1, fontSize: 13, color: "#475569" },
+  missingPrice: { fontSize: 14, color: "#64748B" },
+  purchaseButton: { minHeight: 54, padding: 12 },
   planRow: { flexDirection: "row", gap: 10 },
   planCard: {
     flex: 1,
@@ -916,7 +971,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     backgroundColor: "#FFFFFF",
     gap: 4,
-    minHeight: 108,
+    minHeight: 92,
   },
   planCardOn: {
     borderColor: colors.flexaGreen,
@@ -940,7 +995,7 @@ const styles = StyleSheet.create({
   planRadioOn: { borderColor: colors.flexaGreen },
   planRadioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.flexaGreen },
   payableBox: {
-    marginTop: 10,
+    marginTop: 16,
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "#E2E8F0",

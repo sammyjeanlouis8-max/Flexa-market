@@ -348,13 +348,14 @@ export function parseCart(value: string) {
 export type Field = {
   kind: "text" | "input" | "switch" | "button" | "photo" | "choice";
   label: string;
+  key?: string;
   name?: string;
   value?: string | boolean;
   press?: () => void;
   set?: (v: string | boolean) => void;
   upload?: { id: string; version: number };
 };
-export type Section = { title: string; fields: Field[] };
+export type Section = { key: string; title: string; fields: Field[] };
 export type Transport = (
   path: string,
   method?: string,
@@ -430,8 +431,9 @@ export function controller(
     const result: Section[] = [];
     function card(title: string, key: string, initial: Values = {}) {
       const fields: Field[] = [];
-      result.push({ title, fields });
-      const v = values[key] ?? (values[key] = initial);
+      result.push({ key, title, fields });
+      values[key] ??= initial;
+      const v = values[key];
       function set(name: string, value: string | boolean) {
         if (loading) return;
         if (name === "method" || locations.includes(name)) v.unattended = false;
@@ -576,7 +578,7 @@ export function controller(
         if (v.method === "pickup") show(t("private"));
         else {
           show(group.country + " · " + group.areas.join(", "));
-          locations.forEach((n) => input(n));
+          for (const n of locations) input(n);
           input("instructions");
           if (v.method === "personal" && group.proof)
             input("unattended", "switch");
@@ -893,6 +895,15 @@ export function controller(
             action("report", { reason: v.reason, note: v.note }),
           );
         }
+      }
+    }
+    for (const section of result) {
+      const counts = new Map<string, number>();
+      for (const f of section.fields) {
+        const key = f.kind + "-" + (f.name ?? f.label);
+        const n = counts.get(key) ?? 0;
+        counts.set(key, n + 1);
+        f.key = key + "-" + n;
       }
     }
     return result;

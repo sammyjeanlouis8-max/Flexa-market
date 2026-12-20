@@ -64,6 +64,7 @@ export default function Fulfillment() {
           <h1 className="text-2xl font-bold mt-2">{t(mode)}</h1>
         </div>
         <button
+          type="button"
           aria-label={t("reload")}
           className="p-3"
           disabled={state.loading}
@@ -101,9 +102,9 @@ export default function Fulfillment() {
         </p>
       )}
       <div className="grid gap-4 items-start grid-cols-[repeat(auto-fit,minmax(min(100%,21rem),1fr))]">
-        {state.sections().map((s, n) => (
+        {state.sections().map((s) => (
           <section
-            key={n}
+            key={s.key}
             className="min-w-0 rounded-2xl border bg-card p-5 shadow-sm space-y-3 break-words"
           >
             <h2 className="flex gap-2 font-bold text-lg">
@@ -111,13 +112,13 @@ export default function Fulfillment() {
               {s.title}
             </h2>
             <fieldset disabled={state.loading} className="space-y-3 min-w-0">
-              {s.fields.map((f, i) =>
+              {s.fields.map((f) =>
                 f.kind === "text" ? (
-                  <p className="text-sm leading-relaxed" key={i}>
+                  <p className="text-sm leading-relaxed" key={f.key}>
                     {f.label}
                   </p>
                 ) : f.kind === "input" ? (
-                  <label key={i} className="block font-medium text-sm">
+                  <label key={f.key} className="block font-medium text-sm">
                     {f.label}
                     <input
                       className="mt-1 block w-full rounded-lg bg-background p-3 border"
@@ -126,7 +127,7 @@ export default function Fulfillment() {
                     />
                   </label>
                 ) : f.kind === "switch" ? (
-                  <label key={i} className="flex gap-3 py-3">
+                  <label key={f.key} className="flex gap-3 py-3">
                     <input
                       type="checkbox"
                       className="accent-green-700 w-5 shrink-0"
@@ -136,7 +137,7 @@ export default function Fulfillment() {
                     {f.label}
                   </label>
                 ) : f.kind === "photo" ? (
-                  <label key={i} className="block">
+                  <label key={f.key} className="block">
                     {f.label}
                     <input
                       type="file"
@@ -170,7 +171,8 @@ export default function Fulfillment() {
                   </label>
                 ) : (
                   <button
-                    key={i}
+                    type="button"
+                    key={f.key}
                     aria-pressed={f.kind === "choice" ? !!f.value : undefined}
                     onClick={f.press}
                     className={

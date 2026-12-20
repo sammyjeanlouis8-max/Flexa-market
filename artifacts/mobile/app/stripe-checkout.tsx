@@ -164,7 +164,7 @@ export default function StripeCheckoutScreen() {
     return () => {
       cancelled = true;
     };
-  }, [listingId, offerId, marketplaceCountry, user?.country, quantity, validQuantity, t]);
+  }, [listingId, offerId, marketplaceCountry, user?.country, quantity, validQuantity, t, router]);
 
   useEffect(() => {
     if (!token) return;

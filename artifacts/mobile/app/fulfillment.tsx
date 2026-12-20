@@ -96,18 +96,18 @@ export default function Fulfillment() {
             {!token ? t("unavailable") : state.error || state.notice}
           </Text>
         ) : null}
-        {state.sections().map((section, n) => (
-          <View key={n} style={styles.card}>
+        {state.sections().map((section) => (
+          <View key={section.key} style={styles.card}>
             <Text accessibilityRole="header" style={styles.heading}>
               {section.title}
             </Text>
-            {section.fields.map((f, i) =>
+            {section.fields.map((f) =>
               f.kind === "text" ? (
-                <Text key={i} style={styles.text}>
+                <Text key={f.key} style={styles.text}>
                   {f.label}
                 </Text>
               ) : f.kind === "input" ? (
-                <View key={i}>
+                <View key={f.key}>
                   <Text style={styles.label}>{f.label}</Text>
                   <TextInput
                     editable={!state.loading}
@@ -119,7 +119,7 @@ export default function Fulfillment() {
                 </View>
               ) : f.kind === "switch" ? (
                 <View
-                  key={i}
+                  key={f.key}
                   style={{
                     flexDirection: "row",
                     alignItems: "center",
@@ -136,7 +136,7 @@ export default function Fulfillment() {
                 </View>
               ) : (
                 <Pressable
-                  key={i}
+                  key={f.key}
                   disabled={state.loading}
                   accessibilityRole="button"
                   accessibilityState={{ selected: !!f.value }}

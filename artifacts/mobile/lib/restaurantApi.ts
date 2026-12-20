@@ -329,7 +329,8 @@ export async function fetchRestaurants(
   const path = params.mine ? `/restaurants/mine` : `/restaurants?${qs.toString()}`;
   const res = await fetch(`${getApiBase()}${path}`, { headers: headers(opts.token), signal: opts.signal });
   const data = await parseJson<{ restaurants?: Restaurant[] }>(res, "Failed to load restaurants");
-  const rows = data.restaurants ?? [];
+  if (!Array.isArray(data.restaurants)) throw new Error("Invalid restaurants response");
+  const rows = data.restaurants;
   // Never show QA-ISO / E2E seed fixtures on Accueil / Découvrir (admin screens use /admin).
   if (params.mine) return rows;
   return rows.filter((r) => {
@@ -583,7 +584,8 @@ export async function fetchRestaurantOrders(
     signal: opts.signal,
   });
   const data = await parseJson<{ orders?: Order[] }>(res, "Failed to load orders");
-  return data.orders ?? [];
+  if (!Array.isArray(data.orders)) throw new Error("Invalid orders response");
+  return data.orders;
 }
 
 /** Customer-side order lookup for payment verification after Stripe / hosted checkout. */

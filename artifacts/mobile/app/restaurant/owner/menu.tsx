@@ -1,8 +1,9 @@
+import { accessRevoked } from "../../../../../lib/restaurant/menuSafety";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -50,10 +51,10 @@ export default function OwnerMenuScreen() {
 
 function AccountView() {
   const { t } = useLanguage();
-  const tx = (key: string, fallback: string) => {
+  const tx = useCallback((key: string, fallback: string) => {
     const value = t(key);
     return !value || value === key ? fallback : value;
-  };
+  }, [t]);
   const { token } = useAuth();
   const router = useRouter();
   const { rid } = useLocalSearchParams<{ rid?: string }>();
@@ -81,25 +82,36 @@ function AccountView() {
   const [editFrom, setEditFrom] = useState("08:00");
   const [editUntil, setEditUntil] = useState("20:00");
 
+  const latest = useRef(0);
   const load = useCallback(async () => {
-    if (!restaurantId) return;
+    const request = ++latest.current;
+    if (!restaurantId || !token) {
+      setMenuDate(""); setItems([]); setDishes([]);
+      setError(tx("restaurant_loadError", "Could not load menu."));
+      return;
+    }
     setError(null);
     try {
       const [menu, models] = await Promise.all([
         fetchDailyMenu(restaurantId, undefined, { token }),
         fetchDishModels(restaurantId, { token }),
       ]);
+      if (request !== latest.current) return;
       setItems(menu.items);
       setMenuDate(menu.menuDate || "");
       setDishes(models.filter(d => d.defaultAvailable !== false));
     } catch (e: any) {
-      setError(e?.message || tx("restaurant_loadError", "Could not load menu."));
+      if (request !== latest.current) return;
+      if (accessRevoked(e)) {
+        setItems([]); setDishes([]); setMenuDate("");
+        setEditItem(null); setConfirmDish(null); setMenuTarget(null);
+      }
+      setError(tx("restaurant_dishRetry", "Could not refresh menu."));
     }
-  }, [restaurantId, token, t]);
+  }, [restaurantId, token, tx]);
 
   useFocusEffect(
     useCallback(() => {
-      setLoading(true);
       void load().finally(() => setLoading(false));
     }, [load]),
   );
@@ -128,7 +140,7 @@ function AccountView() {
         kind: "templates" as const,
       },
     ],
-    [items, dishes, t],
+    [items, dishes, tx],
   );
 
   function openCreate() {

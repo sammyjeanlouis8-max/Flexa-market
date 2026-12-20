@@ -72,6 +72,7 @@ function DishEditor({owner}:{owner:number}){
   const requested = Number(new URLSearchParams(search).get("edit"));
 
   const saveLock=useRef(false);
+  const [attempt,retry]=useState(0);
   const [authorized,setAuthorized]=useState(false);
   const draftKey=dishDraftKey(owner,restaurantId,target);
   const dirty = menuCategorySlug!==(target?.category??"") ||
@@ -139,16 +140,26 @@ function DishEditor({owner}:{owner:number}){
     finally { setChanging(false); }
   }
 
+  // The editor is keyed by owner and query. Capture its initial hydration
+  // callbacks once so typing or switching languages cannot reload the draft.
+  const initial = useRef({ startEdit, restoreDraft, t });
   useEffect(() => {
-    if (!restaurantId) return;
+    const { startEdit, restoreDraft, t } = initial.current;
+    if (!restaurantId) {
+      setError(t("restaurant.notFound"));
+      setLoading(false);
+      return;
+    }
     let live = true;
+    setError(null);
     setLoading(true);
     Promise.all([
       fetchDishModels(restaurantId),
-      fetchRestaurant(restaurantId).catch(() => null),
+      fetchRestaurant(restaurantId),
     ])
       .then(([dishRows, restaurant]) => {
         if (!live) return;
+        if (!restaurant?.country || Number(restaurant.id) !== restaurantId) throw new Error("Invalid restaurant");
         setAuthorized(true);
         setDishes(dishRows);
         if (restaurant?.country) {
@@ -161,10 +172,10 @@ function DishEditor({owner}:{owner:number}){
           else setError(t("restaurant.dishMissing"));
         }else restoreDraft(null);
       })
-      .catch(e => { if (live) setError(e.message); })
+      .catch(() => { if (live) setError(t("restaurant.dishRetry")); })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
-  }, [restaurantId, requested]);
+  }, [restaurantId, requested, attempt]);
 
   async function loadOptions(dishId: number) {
     setEditingDishId(dishId);
@@ -325,7 +336,9 @@ function DishEditor({owner}:{owner:number}){
     <RestaurantPageGate requireAuth>
       <RestaurantShell title={t("restaurant.dishModels")} subtitle={t("restaurant.dishModelsSubtitle")}>
         {!restaurantId ? (
-          <p className="text-sm text-destructive">Missing restaurant</p>
+          <p className="text-sm text-destructive">{t("restaurant.notFound")}</p>
+        ) : !loading && !authorized ? (
+          <button className="min-h-11 rounded-xl border px-4" onClick={() => retry(n => n + 1)}>{t("restaurant.dishRetry")}</button>
         ) : (
           <div className="grid items-start gap-5 lg:grid-cols-2">
             <fieldset disabled={!authorized||loading||saving} id="dish-editor" className="mb-4 scroll-mt-24 space-y-3 rounded-2xl border bg-white p-3 dark:bg-[hsl(152,16%,12%)]">

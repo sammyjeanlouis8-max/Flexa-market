@@ -1,5 +1,5 @@
 import { resolveMediaUrl } from "@/lib/mediaUrl";
-import {movePhoto} from "../../../../../lib/restaurant/menuSafety";
+import {accessRevoked,movePhoto} from "../../../../../lib/restaurant/menuSafety";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {dishDraftKey,encodeDraft,decodeDraft,type DishDraft} from "../../../../../lib/restaurant/dishDraft";
 import { DishCategoryFields } from "@/components/marketplace/DishCategoryFields";
@@ -160,21 +160,43 @@ function DishEditor({owner}:{owner:number}) {
     void (empty?AsyncStorage.removeItem(key):AsyncStorage.setItem(key,encodeDraft(data,revision))).catch(()=>{});
   },[authorized,hydrated,scope,key,revision,saving,editingId,source,editName,editDescription,editIngredients,editAllergens,editPrice,editCurrency,editPrep,editPhotos,editCategory,editAttrs,name,description,ingredients,allergens,price,currency,prep,photos,menuCategory,attributes,publish]);
 
+  const startEdit = useCallback((dish: DishModel, country: string) => {
+    setEditingId(dish.id);setEditIngredients(dish.ingredients??"");setEditPrep(dish.prepMinutes?String(dish.prepMinutes):"");
+    setEditPhotos((dish.photos || []).filter(isHttpsImageUrl));
+    setEditPhotoError(false);
+    setEditName(dish.name || "");
+    setEditDescription(dish.description || "");
+    setEditAllergens(dish.allergens || "");
+    setEditPrice(String(dish.price ?? ""));
+    setEditCurrency(dish.currency || defaultCurrencyForCountry(country));
+    setEditAttrs((dish as any).categoryAttributes ?? {});
+    setEditCategory(String((dish as any).category || (dish as any).foodCategory || ""));
+    setError(null);
+  }, []);
+
+  const latest = React.useRef(0);
   const load = useCallback(async () => {
-    if (!restaurantId) return;
+    const request = ++latest.current;
+    if (!restaurantId || !token) {
+      setAuthorized(false);
+      setError(t("restaurant_loadError"));
+      return;
+    }
     setError(null);
     setPhotoError(false);
     setEditPhotoError(false);
     try {
       const [dishRows, restaurant] = await Promise.all([
         fetchDishModels(restaurantId, { token }),
-        fetchRestaurant(restaurantId, { token }).catch(() => null),
+        fetchRestaurant(restaurantId, { token }),
       ]);
+      if (latest.current !== request) return;
+      if (!restaurant?.country || Number(restaurant.id) !== restaurantId) throw new Error("Invalid restaurant");
       setDishes(dishRows);setAuthorized(true);
       if (edit && edit !== opened.current) {
         const target = dishRows.find(row => row.id === Number(edit));
         opened.current = edit;
-        if (target) { setArchives(!target.defaultAvailable); startEdit(target); }
+        if (target) { setArchives(!target.defaultAvailable); startEdit(target, restaurant.country); }
         else setError(t("restaurant_dishMissing"));
       }
       if (restaurant?.country) {
@@ -183,14 +205,22 @@ function DishEditor({owner}:{owner:number}) {
         if(!loaded.current)setCurrency(local);
         loaded.current=true;
       }
-    } catch (e: any) {
-      setError(e?.message || t("restaurant_loadError"));
+    } catch (e) {
+      if (latest.current !== request) return;
+      if (accessRevoked(e)) {
+        setAuthorized(false);
+        setHydrated("");
+        setDishes([]);
+        setEditingId(null);
+        setExpanded(null);
+        opened.current = undefined;
+      }
+      setError(t("restaurant_dishRetry"));
     }
-  }, [restaurantId, token, t, edit]);
+  }, [restaurantId, token, t, edit, startEdit]);
 
   useFocusEffect(
     useCallback(() => {
-      setLoading(true);
       void load().finally(() => setLoading(false));
     }, [load]),
   );
@@ -260,20 +290,6 @@ function DishEditor({owner}:{owner:number}) {
       saveLock.current=false;
       setSaving(false);
     }
-  }
-
-  function startEdit(dish: DishModel) {
-    setEditingId(dish.id);setEditIngredients(dish.ingredients??"");setEditPrep(dish.prepMinutes?String(dish.prepMinutes):"");
-    setEditPhotos((dish.photos || []).filter(isHttpsImageUrl));
-    setEditPhotoError(false);
-    setEditName(dish.name || "");
-    setEditDescription(dish.description || "");
-    setEditAllergens(dish.allergens || "");
-    setEditPrice(String(dish.price ?? ""));
-    setEditCurrency(dish.currency || defaultCurrencyForCountry(publicationCountry));
-    setEditAttrs((dish as any).categoryAttributes ?? {});
-    setEditCategory(String((dish as any).category || (dish as any).foodCategory || ""));
-    setError(null);
   }
 
   async function saveEdit() {
@@ -423,6 +439,21 @@ function DishEditor({owner}:{owner:number}) {
       await openOptions(expanded, groupId);
     } catch (e: any) { Alert.alert(e.message); }
     finally { setOptionBusy(false); }
+  }
+
+  if (!authorized) {
+    return (
+      <RestaurantShell title={t("restaurant_dishModels")}>
+        {loading ? <ActivityIndicator color={T.accent} /> : (
+          <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => {
+            setLoading(true);
+            void load().finally(() => setLoading(false));
+          }}>
+            <Text style={styles.secondaryText}>{t("restaurant_dishRetry")}</Text>
+          </Pressable>
+        )}
+      </RestaurantShell>
+    );
   }
 
   return (
@@ -606,7 +637,7 @@ function DishEditor({owner}:{owner:number}) {
                   busy={busyId === d.id}
                   accent={T.accent}
                   actions={[
-                    { key: "edit", onPress: () => startEdit(d) },
+                    { key: "edit", onPress: () => startEdit(d, publicationCountry) },
                     {
                       key: d.defaultAvailable ? "unpublish" : "publish",
                       label: t(d.defaultAvailable ? "restaurant_dishUnpublish" : "restaurant_dishPublish"),

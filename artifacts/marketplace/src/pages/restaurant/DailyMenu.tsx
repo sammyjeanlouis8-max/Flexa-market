@@ -1,5 +1,5 @@
 import { useAuth } from "@/contexts/auth";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
 import { CheckCircle2, MoreVertical, Plus } from "lucide-react";
@@ -57,7 +57,7 @@ function AccountView() {
   const [confirmUntil, setConfirmUntil] = useState("20:00");
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
-  async function reload() {
+  const reload = useCallback(async () => {
     if (!restaurantId) return;
     const [m, d] = await Promise.all([
       fetchDailyMenu(restaurantId),
@@ -66,19 +66,19 @@ function AccountView() {
     setItems(m.items);
     setMenuDate(m.menuDate);
     setDishes(d.filter(item => item.defaultAvailable !== false));
-  }
+  }, [restaurantId]);
 
   useEffect(() => {
     if (!restaurantId) {
       setLoading(false);
-      setError("Missing restaurant id");
+      setError(t("restaurant.notFound"));
       return;
     }
     setLoading(true);
     void reload()
-      .catch((e) => setError(e instanceof Error ? e.message : "Could not load menu"))
+      .catch(() => setError(t("restaurant.dishRetry")))
       .finally(() => setLoading(false));
-  }, [restaurantId]);
+  }, [restaurantId, reload, t]);
 
   const onMenuIds = useMemo(() => {
     const ids = new Set<number>();

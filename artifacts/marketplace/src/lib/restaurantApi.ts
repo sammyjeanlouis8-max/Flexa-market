@@ -253,7 +253,8 @@ export async function fetchRestaurants(params?: {
   const path = params?.mine ? "/api/restaurants/mine" : `/api/restaurants?${qs.toString()}`;
   const res = await fetch(path, { headers: authHeaders() });
   const data = await parseJson<{ restaurants?: Restaurant[] }>(res, "Failed to load restaurants");
-  return data.restaurants ?? [];
+  if (!Array.isArray(data.restaurants)) throw new Error("Invalid restaurants response");
+  return data.restaurants;
 }
 
 export async function fetchRestaurantHomeFeed(params?: {
@@ -526,7 +527,8 @@ export async function fetchRestaurantOrders(params?: {
       : `/api/restaurants/${params.restaurantId}/orders`;
   const res = await fetch(`${path}?${qs.toString()}`, { headers: authHeaders() });
   const data = await parseJson<{ orders?: Order[] }>(res, "Failed to load orders");
-  return data.orders ?? [];
+  if (!Array.isArray(data.orders)) throw new Error("Invalid orders response");
+  return data.orders;
 }
 
 export async function patchOrderStatus(orderId: number, status: string, rejectionReason?: string): Promise<Order> {

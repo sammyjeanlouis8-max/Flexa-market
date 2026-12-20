@@ -49,14 +49,14 @@ const OWNER_CTA =
 
 export default function OwnerDashboard() {
   const { user } = useAuth();
-  return <AccountView key={user?.id ?? "guest"} />;
+  return <AccountView key={[user?.id, useSearch()].join(":")} />;
 }
 
 function AccountView() {
   const { t } = useTranslation();
   const search = useSearch();
   const [, setLocation] = useLocation();
-  const rid = Number(new URLSearchParams(search).get("rid"));
+  const rid = new URLSearchParams(search).get("rid");
   const [mine, setMine] = useState<Restaurant[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [stats, setStats] = useState<{
@@ -70,20 +70,44 @@ function AccountView() {
   const [truckLabel, setTruckLabel] = useState("");
   const path = typeof window !== "undefined" ? window.location.pathname : "/restaurant/owner";
 
-  useEffect(() => {
-    fetchRestaurants({ mine: true })
-      .then(setMine)
-      .finally(() => setLoading(false));
-  }, []);
+  const [attempt, retry] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [ordersState, setOrdersState] = useState<"loading" | "ready" | "error">("loading");
 
-  const active = mine.find((r) => (rid ? r.id === rid : true)) ?? mine[0];
+  useEffect(() => {
+    let live = true;
+    setLoading(true);
+    setFailed(false);
+    fetchRestaurants({ mine: true })
+      .then(rows => { if (live) setMine(rows); })
+      .catch(() => { if (live) setFailed(true); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [attempt]);
+
+  // An explicit selection must never fall back to another business.
+  const active = rid === null
+    ? (mine.length === 1 ? mine[0] : undefined)
+    : mine.find(r => String(r.id) === rid);
+  const activeId = active?.id;
   const ridQ = active ? `?rid=${active.id}` : "";
 
   useEffect(() => {
-    if (!active) return;
-    fetchOwnerStats(active.id).then(setStats).catch(() => setStats(null));
-    fetchRestaurantOrders({ restaurantId: active.id }).then(setOrders).catch(() => setOrders([]));
-  }, [active?.id]);
+    if (!activeId) return;
+    let live = true;
+    fetchOwnerStats(activeId)
+      .then(value => { if (live) setStats(value); })
+      .catch(() => { if (live) setStats(null); });
+    setOrdersState("loading");
+    fetchRestaurantOrders({ restaurantId: activeId })
+      .then(rows => {
+        if (!live) return;
+        setOrders(rows);
+        setOrdersState("ready");
+      })
+      .catch(() => { if (live) setOrdersState("error"); });
+    return () => { live = false; };
+  }, [activeId, attempt]);
 
   async function publish() {
     if (!active) return;
@@ -175,10 +199,10 @@ function AccountView() {
         dense
         title={t("restaurant.ownerDashboard")}
         subtitle={t("restaurant.ownerDashboardSubtitle")}
-        actions={
+        actions={active && (
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Link
-              href={active ? `/restaurant/owner/dishes${ridQ}` : "/restaurant/add"}
+              href={`/restaurant/owner/dishes${ridQ}`}
               className={cn(OWNER_CTA, "border border-[#105D33]/25 bg-white text-[#105D33] hover:bg-[#ECFDF5]")}
               data-testid="restaurant-owner-add-dish"
             >
@@ -187,7 +211,7 @@ function AccountView() {
             </Link>
 
           </div>
-        }
+        )}
       >
         <RestaurantNotice>{t("restaurant.freeLaunchNote")}</RestaurantNotice>
 
@@ -228,6 +252,19 @@ function AccountView() {
           <div className="min-w-0">
             {loading ? (
               <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
+            ) : failed ? (
+              <button className="min-h-11 font-bold" onClick={() => retry(n => n + 1)}>
+                {t("restaurant.retryLoad")}
+              </button>
+            ) : !active && (mine.length > 0 || rid !== null) ? (
+              <div className="grid gap-2">
+                {rid !== null && <p role="alert">{t("restaurant.notFound")}</p>}
+                {mine.map(row => (
+                  <Link className="rounded-xl border bg-white p-4 font-semibold" key={row.id}
+                    href={`/restaurant/owner?rid=${row.id}`}>{row.name}</Link>
+                ))}
+                {mine.length === 0 && <Link href="/restaurant/owner">{t("restaurant.ownerDashboard")}</Link>}
+              </div>
             ) : !active ? (
               <RestaurantEmpty
                 title={t("restaurant.myRestaurant")}
@@ -417,7 +454,13 @@ function AccountView() {
                       {t("restaurant.seeAll", { defaultValue: "See all" })}
                     </Link>
                   </div>
-                  {orders.filter((o) => isIncoming(o.status)).length === 0 ? (
+                  {ordersState === "loading" ? (
+                    <p>{t("common.loading")}</p>
+                  ) : ordersState === "error" ? (
+                    <button className="min-h-11 font-bold" onClick={() => retry(n => n + 1)}>
+                      {t("restaurant.retryLoad")}
+                    </button>
+                  ) : orders.filter((o) => isIncoming(o.status)).length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t("restaurant.noOrders")}</p>
                   ) : (
                     <ul className="space-y-2">

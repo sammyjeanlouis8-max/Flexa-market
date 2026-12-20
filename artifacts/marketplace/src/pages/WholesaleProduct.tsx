@@ -355,7 +355,7 @@ export default function WholesaleProductPage() {
                   ))}
                 </div>
               ) : null}
-              <div className="relative h-[clamp(10rem,27dvh,18rem)] min-w-0 flex-1 overflow-hidden rounded-lg bg-slate-50 lg:h-[min(55dvh,28rem)]">
+              <div className="relative h-[clamp(10rem,27dvh,18rem)] min-w-0 flex-1 overflow-hidden rounded-lg bg-slate-50 lg:h-[360px] lg:max-h-[55dvh] xl:h-[min(55dvh,28rem)]">
                 {product.images?.[imgIndex] ? (
                   <img
                     src={product.images[imgIndex]}

@@ -1,5 +1,15 @@
 /** Séduire Beauty — barbershop i18n (FR). */
 export const BEAUTY_BARBERSHOP_FR: Record<string, string> = {
+  beauty_noMenu: "Ce salon n’a pas encore de service réservable en ligne.",
+  beauty_noLooks: "Aucun modèle publié pour le moment.",
+  beauty_searchServiceMenu: "Rechercher un service",
+  beauty_sendReference: "Envoyer une photo par message",
+  beauty_checkModel: "Champ à vérifier",
+  beauty_savedLook: "Modèle enregistré",
+  beauty_savedLookBody: "Les modèles actifs sont visibles après validation.",
+  beauty_manageMenu: "Gérer les services",
+  beauty_signInBook: "Se connecter pour réserver",
+  beauty_noMatches: "Aucun service ne correspond à votre recherche.",
   beauty_addModel: "Ajouter un modèle",
   beauty_addService: "Ajouter un service",
   beauty_addProfessional: "Ajouter un professionnel",

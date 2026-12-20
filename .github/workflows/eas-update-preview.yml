@@ -50,7 +50,11 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Release preflight + unit tests
-        run: pnpm --filter @workspace/mobile run release:check
+        run: |
+          pnpm --filter @workspace/mobile run release:check
+          cd artifacts/mobile
+          node --test tests/*.test.js
+          node --experimental-strip-types --test tests/*.test.ts
 
       - name: Type-check mobile
         run: pnpm --filter @workspace/mobile run typecheck
@@ -100,11 +104,12 @@ jobs:
         working-directory: artifacts/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          OTA_BASE_SHA: origin/main
+          OTA_BASE_SHA: 5e9d474632f5271d91728cfe61fdb287e67d2a21
+          EXPO_PUBLIC_DOMAIN: flexamarket.com
+          EXPO_PUBLIC_OTA_CHANNEL: preview
+          NODE_ENV: production
         run: |
           set -euo pipefail
-          MSG="${{ github.event.inputs.message }}"
-          if [ -z "${MSG}" ]; then
-            MSG="preview OTA ${GITHUB_SHA::7}"
-          fi
-          node scripts/ota-publish.mjs --channel preview --message "$MSG"
+          node scripts/ota-native-compat-gate.mjs --channel preview | tee "$RUNNER_TEMP/compat.log"
+          grep -Fxq 'iOS fingerprint: 6c835cdacad14255fd6ecebb64cbd4f60429f59f' "$RUNNER_TEMP/compat.log"
+          npx --yes eas-cli@28.5.0 update --platform ios --channel preview --environment production --non-interactive --message "Beauty profiles, model validation and booking availability for TestFlight 137"

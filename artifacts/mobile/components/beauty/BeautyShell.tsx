@@ -52,7 +52,7 @@ export function BeautyShell({
       {children}
     </ScrollView>
   ) : (
-    <View style={[styles.body, { flex: 1, paddingBottom: hideTabs ? bottomPad + 8 : bottomPad + 64 }]}>{children}</View>
+    <View style={[styles.body, { flex: 1, paddingBottom: hideTabs ? bottomPad + 8 : 0 }]}>{children}</View>
   );
 
   return (
@@ -61,7 +61,7 @@ export function BeautyShell({
         <View style={styles.brandRow}>
           {!atHome ? (
             <Pressable
-              onPress={() => router.push("/beauty" as any)}
+              onPress={() => router.canGoBack() ? router.back() : router.replace("/beauty" as any)}
               style={styles.backBtn}
               accessibilityRole="button"
               hitSlop={8}

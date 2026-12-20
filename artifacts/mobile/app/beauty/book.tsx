@@ -15,6 +15,7 @@ import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
+  bookableServices,
   createBeautyAppointment,
   fetchBeautyAppointment,
   fetchBeautyAvailability,
@@ -110,9 +111,9 @@ export default function BeautyBookScreen() {
     "idle" | "creating" | "awaiting_payment" | "processing" | "pending_verification" | "deposit_paid" | "paid" | "failed" | "canceled"
   >("idle");
 
-  const services = biz?.services || [];
+  const services = useMemo(() => bookableServices(biz), [biz]);
   const selectedService: BeautyService | undefined = useMemo(
-    () => services.find((s) => s.id === serviceId) || services[0],
+    () => serviceId ? services.find((s) => s.id === serviceId) : services[0],
     [services, serviceId],
   );
   const isOwner = !!user?.id && !!biz?.ownerId && Number(user.id) === Number(biz.ownerId);
@@ -125,11 +126,11 @@ export default function BeautyBookScreen() {
     setError(null);
     const row = await fetchBeautyBusiness(businessId, { token });
     setBiz(row);
-    if (!serviceId && row.services?.[0]) setServiceId(row.services[0].id);
+    setServiceId(initialServiceId || bookableServices(row)[0]?.id || 0);
     if (row.homeServiceAvailable && row.serviceLocationMode === "at_customer") {
       setServiceLocation("at_customer");
     }
-  }, [businessId, token, serviceId]);
+  }, [businessId, token, initialServiceId]);
 
   useEffect(() => {
     setLoading(true);
@@ -295,7 +296,8 @@ export default function BeautyBookScreen() {
   }
 
   async function messageSeller() {
-    if (!selectedService || !token || !Number.isFinite(businessId)) return;
+    if (!Number.isFinite(businessId) || isOwner) return;
+    if (!token) return router.push("/auth/login" as any);
     setSubmitting(true);
     setError(null);
     try {
@@ -303,14 +305,14 @@ export default function BeautyBookScreen() {
         {
           path: `/beauty/${businessId}`,
           businessId,
-          serviceId: selectedService.id,
+          serviceId: selectedService?.id,
         },
         { markChatReturn: true },
       );
       const conv = await startBeautyConversation(
         {
           businessId,
-          serviceId: selectedService.id,
+          serviceId: selectedService?.id,
           professionalId: professionalId || undefined,
         },
         { token },
@@ -471,8 +473,32 @@ export default function BeautyBookScreen() {
           <ActivityIndicator color={FOREST} style={{ marginTop: 24 }} />
         ) : error && !biz ? (
           <Text style={styles.err}>{error}</Text>
-        ) : !biz || !selectedService ? (
+        ) : !biz ? (
           <Text style={styles.muted}>{t("beauty_notFound")}</Text>
+        ) : !selectedService || isOwner || !token ? (
+          <View style={styles.section} testID="beauty-book-help">
+            <Text style={styles.label}>{biz.name}</Text>
+            {!selectedService ? (
+              <Text style={styles.muted}>{t(services.length ? "beauty_noMatches" : "beauty_noMenu")}</Text>
+            ) : null}
+            <Pressable style={styles.messageSellerBtn} disabled={submitting} onPress={() => {
+              if (isOwner) {
+                router.push({ pathname: services.length ? "/beauty/center-services" : "/beauty/center-add-model",
+                  params: { businessId: String(businessId) } } as any);
+              } else if (!token) {
+                router.push("/auth/login" as any);
+              } else if (services.length) {
+                router.replace(("/beauty/" + businessId) as any);
+              } else {
+                void messageSeller();
+              }
+            }}>
+              <Text style={styles.messageSellerText}>{t(isOwner
+                ? services.length ? "beauty_manageMenu" : "beauty_addModel"
+                : !token ? "beauty_signInBook" : services.length ? "beauty_services" : "beauty_message")}</Text>
+            </Pressable>
+            {error ? <Text style={styles.err}>{error}</Text> : null}
+          </View>
         ) : (
           <>
             <LinearGradient
@@ -523,7 +549,7 @@ export default function BeautyBookScreen() {
                   <Pressable testID="auto-book-a74639ba"
                     key={svc.id}
                     style={[styles.chip, active && styles.chipActive]}
-                    onPress={() => setServiceId(svc.id)}
+                    onPress={() => { setSlot(null); setServiceId(svc.id); }}
                   >
                     <Text style={[styles.chipText, active && styles.chipTextActive]}>
                       {svc.name} · {formatBeautyMoney(svc.price, svc.currency)}

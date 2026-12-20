@@ -1,5 +1,15 @@
 /** Séduire Beauty — barbershop i18n (HT). */
 export const BEAUTY_BARBERSHOP_HT: Record<string, string> = {
+  beauty_noMenu: "Salon sa a poko gen sèvis ou ka rezève sou entènèt.",
+  beauty_noLooks: "Poko gen modèl ki pibliye.",
+  beauty_searchServiceMenu: "Chèche yon sèvis",
+  beauty_sendReference: "Voye yon foto nan mesaj",
+  beauty_checkModel: "Verifye chan sa a",
+  beauty_savedLook: "Modèl la anrejistre",
+  beauty_savedLookBody: "Modèl aktif yo ap parèt apre verifikasyon.",
+  beauty_manageMenu: "Jere sèvis yo",
+  beauty_signInBook: "Konekte pou pran randevou",
+  beauty_noMatches: "Pa gen sèvis ki koresponn ak rechèch ou a.",
   beauty_addModel: "Ajoute yon Modèl",
   beauty_addService: "Ajoute Sèvis",
   beauty_addProfessional: "Ajoute Pwofesyonèl",

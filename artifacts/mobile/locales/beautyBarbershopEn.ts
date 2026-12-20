@@ -1,5 +1,15 @@
 /** Séduire Beauty — barbershop category / Add Model i18n (EN). */
 export const BEAUTY_BARBERSHOP_EN: Record<string, string> = {
+  beauty_noMenu: "This salon has no services available for online booking yet.",
+  beauty_noLooks: "No styles published yet.",
+  beauty_searchServiceMenu: "Search services",
+  beauty_sendReference: "Send a photo in chat",
+  beauty_checkModel: "Check this field",
+  beauty_savedLook: "Style saved",
+  beauty_savedLookBody: "Active styles appear after approval.",
+  beauty_manageMenu: "Manage services",
+  beauty_signInBook: "Sign in to book",
+  beauty_noMatches: "No services match your search.",
   beauty_addModel: "Add a Model",
   beauty_addService: "Add Service",
   beauty_addProfessional: "Add Professional",

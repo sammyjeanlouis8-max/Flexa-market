@@ -1,4 +1,6 @@
 import { resolveBeautyPrimarySlug } from "@/lib/beautyServiceStylesCatalog";
+import { validateMarketplaceCategoryForm } from "@/lib/marketplaceFormSchemas";
+import { formLabel } from "@/lib/i18nLabel";
 import { MarketplaceDynamicForm } from "@/components/marketplace/MarketplaceDynamicForm";
 /**
  * Séduire Beauty — Add Model (3-step Pro Max wizard).
@@ -164,6 +166,18 @@ export default function BeautyCenterAddModelScreen() {
       if (name.trim().length < 2) {
         return tx("beauty_modelNameRequired", "Enter a model or service name (at least 2 characters).");
       }
+      const checked = validateMarketplaceCategoryForm({
+        module: "beauty", categorySlug: primarySlug, purpose: "publish",
+        attributes: { ...attributes, description: description.trim(), serviceName: name.trim() },
+      });
+      const issue = checked.errors.find(({ field }) =>
+        !["priceMinor", "durationMinutes", "currency", "serviceLocation"].includes(field)
+      );
+      if (issue) {
+        const label = issue.field === "description" ? tx("common_description", "Description")
+          : formLabel(t, "form." + issue.field, issue.field);
+        return t("beauty_checkModel") + " · " + label;
+      }
       if (!categoryId) {
         return tx("beauty_modelCategoryRequired", "Select a category.");
       }
@@ -257,8 +271,8 @@ export default function BeautyCenterAddModelScreen() {
         await createBeautyService(businessId, payload, { token });
       }
       Alert.alert(
-        tx("beauty_modelPublished", "Model published"),
-        tx("beauty_modelPublishedBody", "Your model is now on your service menu."),
+        t("beauty_savedLook"),
+        t("beauty_savedLookBody"),
         [
           {
             text: "OK",
@@ -271,6 +285,7 @@ export default function BeautyCenterAddModelScreen() {
         ],
       );
     } catch (e: unknown) {
+      if ((e as { code?: string })?.code === "CATEGORY_FORM_INVALID") setStep(1);
       const message = e instanceof Error ? e.message : tx("beauty_publishFailed", "Publish failed");
       setStepError(message);
       Alert.alert(tx("common_error", "Error"), message);
@@ -351,6 +366,7 @@ export default function BeautyCenterAddModelScreen() {
         keyboardVerticalOffset={Platform.OS === "ios" ? 12 : 0}
       >
       <ScrollView
+        key={step}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -422,7 +438,7 @@ export default function BeautyCenterAddModelScreen() {
               placeholderTextColor={MUTED}
             />
 
-            <Text style={styles.label}>{t("common_description") || "Description"}</Text>
+            <Text style={styles.label}>{t("common_description") || "Description"} *</Text>
             <TextInput
               style={[styles.input, styles.multiline]}
               value={description}

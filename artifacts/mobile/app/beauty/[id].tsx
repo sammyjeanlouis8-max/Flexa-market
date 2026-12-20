@@ -3,8 +3,8 @@
  * Matches reference: cover, verified badge, action pills, tabs, category chips, service cards.
  */
 import { Ionicons } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -20,7 +20,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+
 import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { CustomerHomeIdentityGate } from "@/components/CustomerHomeIdentityGate";
 import { useAuth } from "@/context/AuthContext";
@@ -39,6 +39,7 @@ import {
   removeBeautyFavorite,
   startBeautyConversation,
   type BeautyBusiness,
+  bookableServices,
   type BeautyService,
 } from "@/lib/beautyApi";
 import { saveBeautyNavContext } from "@/lib/beautyNavContext";
@@ -69,7 +70,7 @@ export default function BeautyBusinessProfileScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
+
   const { id } = useLocalSearchParams<{ id: string }>();
   const businessId = Number(id);
 
@@ -111,12 +112,11 @@ export default function BeautyBusinessProfileScreen() {
     }
   }, [businessId, token]);
 
-  useEffect(() => {
-    setLoading(true);
+  useFocusEffect(useCallback(() => {
     void load()
       .catch((e: Error) => setError(e.message || t("beauty_notFound")))
       .finally(() => setLoading(false));
-  }, [load, t]);
+  }, [load, t]));
 
   const canCall = isValidPublicPhone(row?.phone);
   const isOwner = !!(user?.id && row?.ownerId && Number(user.id) === Number(row.ownerId));
@@ -145,8 +145,9 @@ export default function BeautyBusinessProfileScreen() {
       });
   }, [row?.hours, t]);
 
+  const menu = useMemo(() => bookableServices(row), [row]);
   const filteredServices = useMemo(() => {
-    let list = (row?.services || []).filter((s) => s.status !== "deleted" && s.status !== "inactive");
+    let list = menu;
     if (filter !== "all") {
       list = list.filter((s) => {
         const slug = (s as any).categorySlug as string | undefined;
@@ -166,34 +167,32 @@ export default function BeautyBusinessProfileScreen() {
       );
     }
     return list;
-  }, [row?.services, filter, search]);
+  }, [menu, filter, search]);
 
   /** Public models = services with a photo (Booksy-style book-from-photo). */
-  const models = useMemo(
-    () =>
-      (row?.services || []).filter((s) => {
-        if (!s.imageUrl) return false;
-        if (s.status === "deleted" || s.status === "inactive") return false;
-        const review = String((s as { reviewStatus?: string }).reviewStatus || "").toLowerCase();
-        if (review === "under_review" || review === "rejected" || review === "pending_review") {
-          return false;
-        }
-        return true;
-      }),
-    [row?.services],
-  );
+  const models = useMemo(() => menu.filter(s => !!s.imageUrl), [menu]);
 
   function selectService(service: BeautyService) {
     setSelectedServiceId(service.id);
   }
 
-  function bookService(service?: BeautyService) {
-    if (service) setSelectedServiceId(service.id);
+  function openMenu(add: boolean) {
+    if (!isOwner) return;
+    router.push({
+      pathname: add ? "/beauty/center-add-model" : "/beauty/center-services",
+      params: { businessId: String(businessId) },
+    } as any);
+  }
+
+  function bookService(service: BeautyService) {
+    if (isOwner) return openMenu(false);
+    if (!token) return router.push("/auth/login" as any);
+    setSelectedServiceId(service.id);
     router.push({
       pathname: "/beauty/book",
       params: {
         businessId: String(businessId),
-        ...(service ? { serviceId: String(service.id) } : {}),
+        serviceId: String(service.id),
       },
     } as any);
   }
@@ -415,7 +414,8 @@ export default function BeautyBusinessProfileScreen() {
               tintColor={GREEN}
             />
           }
-          contentContainerStyle={{ paddingBottom: 100 + insets.bottom }}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingBottom: 22 }}
         >
           {loading ? (
             <ActivityIndicator color={GREEN} style={{ marginTop: 24 }} />
@@ -557,7 +557,7 @@ export default function BeautyBusinessProfileScreen() {
 
                 {error ? <Text style={styles.err}>{error}</Text> : null}
 
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll}>
+                <View style={styles.tabScroll}>
                   {tabs.map((item) => {
                     const active = tab === item.id;
                     return (
@@ -570,15 +570,22 @@ export default function BeautyBusinessProfileScreen() {
                       </Pressable>
                     );
                   })}
-                </ScrollView>
+                </View>
+                {isOwner && (tab === "services" || tab === "models") ? (
+                  <Pressable style={styles.actionPill} onPress={() => openMenu(false)}>
+                    <Text style={styles.actionText}>{t("beauty_manageMenu")}</Text>
+                  </Pressable>
+                ) : null}
 
-                {tab === "services" ? (
+                {tab === "services" && !menu.length ? (
+                  <Text style={styles.muted}>{t("beauty_noMenu")}</Text>
+                ) : tab === "services" ? (
                   <>
                     <TextInput
                       style={styles.search}
                       value={search}
                       onChangeText={setSearch}
-                      placeholder={t("beauty_searchModels") || "Search models…"}
+                      placeholder={t("beauty_searchServiceMenu")}
                       placeholderTextColor={MUTED}
                     />
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
@@ -605,7 +612,7 @@ export default function BeautyBusinessProfileScreen() {
                       {t("beauty_popularServices") || "Popular Services"} ({filteredServices.length})
                     </Text>
                     {filteredServices.length === 0 ? (
-                      <Text style={styles.muted}>{t("beauty_noServices")}</Text>
+                      <Text style={styles.muted}>{t("beauty_noMatches")}</Text>
                     ) : (
                       filteredServices.map((svc) => (
                         <View
@@ -639,6 +646,7 @@ export default function BeautyBusinessProfileScreen() {
                             <Text style={styles.price}>
                               {formatBeautyMoney(svc.price, svc.currency)}
                             </Text>
+                            {!isOwner ? <>
                             <Pressable
                               style={styles.messageBtnSmall}
                               onPress={() => void onMessage(svc.id)}
@@ -651,6 +659,7 @@ export default function BeautyBusinessProfileScreen() {
                             <Pressable style={styles.bookBtn} onPress={() => bookService(svc)}>
                               <Text style={styles.bookBtnText}>{t("beauty_book") || "Book"}</Text>
                             </Pressable>
+                            </> : null}
                           </View>
                         </View>
                       ))
@@ -661,7 +670,7 @@ export default function BeautyBusinessProfileScreen() {
                 {tab === "models" ? (
                   models.length === 0 ? (
                     <Text style={styles.muted}>
-                      {t("beauty_emptyModels") || "No models yet."}
+                      {t("beauty_noLooks")}
                     </Text>
                   ) : (
                     <View style={styles.portfolioGrid} testID="beauty-models-grid">
@@ -695,6 +704,7 @@ export default function BeautyBusinessProfileScreen() {
                             </Text>
                           </Pressable>
                           <View style={styles.modelActions}>
+                            {!isOwner ? <>
                             <Pressable
                               style={styles.modelMsgPill}
                               onPress={() => void onMessage(svc.id)}
@@ -713,6 +723,7 @@ export default function BeautyBusinessProfileScreen() {
                                 {t("beauty_book") || "Book"}
                               </Text>
                             </Pressable>
+                            </> : null}
                           </View>
                         </View>
                       ))}
@@ -752,7 +763,7 @@ export default function BeautyBusinessProfileScreen() {
                       {portfolio.map((item) => {
                         const title = String(item.title || "").trim().toLowerCase();
                         const matched = title
-                          ? (row.services || []).find(
+                          ? menu.find(
                               (s) =>
                                 s.name.toLowerCase() === title
                                 || title.includes(s.name.toLowerCase())
@@ -898,14 +909,31 @@ export default function BeautyBusinessProfileScreen() {
         </ScrollView>
 
         {row && !loading ? (
-          <View style={[styles.stickyFooter, { paddingBottom: Math.max(12, insets.bottom) }]}>
+          <View style={styles.stickyFooter}>
             <Pressable
               style={styles.stickyBook}
-              onPress={() => bookService(filteredServices[0] || row.services?.[0])}
+              testID={isOwner ? "beauty-profile-add-model" : "beauty-profile-action"}
+              disabled={busy === "msg"}
+              onPress={() => {
+                if (isOwner) return openMenu(true);
+                const choices = tab === "services" ? filteredServices : tab === "models" ? models : menu;
+                const service = choices.find(s => s.id === selectedServiceId) ?? choices[0];
+                if (service) return bookService(service);
+                if (tab === "services" && menu.length) {
+                  setSearch("");
+                  setFilter("all");
+                  return;
+                }
+                void onMessage();
+              }}
             >
-              <Ionicons name="calendar-outline" size={18} color="#fff" />
+              <Ionicons name={isOwner ? "add-circle-outline" : !menu.length || (tab === "models" && !models.length) ? "chatbubble-outline" : "calendar-outline"} size={18} color="#fff" />
               <Text style={styles.stickyBookText}>
-                {t("beauty_bookAppointment") || "Book Appointment"}
+                {isOwner ? t("beauty_addModel")
+                  : tab === "models" && !models.length ? t("beauty_sendReference")
+                  : !menu.length ? t("beauty_message")
+                  : tab === "services" && !filteredServices.length ? t("beauty_services")
+                  : t("beauty_bookAppointment")}
               </Text>
             </Pressable>
           </View>
@@ -1006,7 +1034,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
   },
   actionText: { fontSize: 12, fontWeight: "700", color: DARK },
-  tabScroll: { marginHorizontal: -4 },
+  tabScroll: { flexDirection: "row", flexWrap: "wrap", rowGap: 4 },
   tab: {
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -1137,10 +1165,7 @@ const styles = StyleSheet.create({
   modelBookText: { color: "#fff", fontWeight: "800", fontSize: 12 },
   hoursLine: { fontSize: 13, color: DARK, marginBottom: 4 },
   stickyFooter: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
+    paddingBottom: 10,
     backgroundColor: "#fff",
     borderTopWidth: 1,
     borderColor: BORDER,

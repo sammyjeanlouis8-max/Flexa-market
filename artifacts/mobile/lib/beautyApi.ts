@@ -26,7 +26,14 @@ export function isBeautyQaFixture(input: {
   return false;
 }
 
+export function bookableServices(business: BeautyBusiness | null): BeautyService[] {
+  return (business?.services ?? []).filter((s) =>
+    s.status === "active" && (!s.reviewStatus || s.reviewStatus === "approved")
+  );
+}
+
 export type BeautyService = {
+  reviewStatus?: string;
   id: number;
   businessId: number;
   categoryId?: number | null;

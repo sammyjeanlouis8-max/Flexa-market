@@ -384,6 +384,9 @@ it("runs authenticated checkout, proof, dispute and tax reversal on temporary Po
     const id = quote.data.id;
     expect((await send(1, "/quote", body)).data.id).toBe(id);
     expect(calculate).toHaveBeenCalledOnce();
+    expect(calculate.mock.calls[0][0]).toMatchObject({
+      expand: ["line_items.data.tax_breakdown"],
+    });
     create.mockResolvedValue({
       id: "cs_mock",
       url: "https://checkout.stripe.com/mock",

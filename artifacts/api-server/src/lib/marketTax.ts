@@ -148,7 +148,7 @@ export async function calculateTax(
         ...l,
         tax_behavior: pricing === "inclusive" ? "inclusive" : "exclusive",
       })),
-      expand: ["line_items"],
+      expand: ["line_items.data.tax_breakdown"],
     },
     { stripeAccount: a.account },
   );

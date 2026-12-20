@@ -166,6 +166,7 @@ const FlexaMusic                     = lazy(() => import("@/pages/FlexaMusic"));
 const MusicPublicPlayer              = lazy(() => import("@/pages/MusicPublicPlayer"));
 const AdminMusic                     = lazy(() => import("@/pages/AdminMusic"));
 const AdminTransactions              = lazy(() => import("@/pages/AdminTransactions"));
+const Fulfillment = lazy(() => import("@/pages/Fulfillment"));
 const AdminCommissions = lazy(() => import("@/pages/AdminCommissions"));
 const AdminStripeTransactions        = lazy(() => import("@/pages/AdminStripeTransactions"));
 const AdminHaitiTransactions         = lazy(() => import("@/pages/AdminHaitiTransactions"));
@@ -636,6 +637,7 @@ function LayoutRoutes() {
           <Route path="/music/earnings" component={FlexaMusicEarnings} />
           <Route path="/admin/music" component={AdminMusic} />
           <Route path="/admin/transactions" component={AdminTransactions} />
+          <Route path="/fulfillment" component={Fulfillment} />
           <Route path="/admin/commissions" component={AdminCommissions} />
           <Route path="/admin/stripe-transactions" component={AdminStripeTransactions} />
           <Route path="/admin/moncash-transactions" component={AdminHaitiTransactions} />

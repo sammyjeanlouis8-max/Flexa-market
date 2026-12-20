@@ -34,6 +34,7 @@ app.post(
   express.raw({ type: "application/json" }),
   stripeWebhookHandler,
 );
+app.post("/api/stripe/connect/webhook", express.raw({ type: "application/json" }), stripeWebhookHandler);
 app.post(
   "/api/shipping/aftership/webhook",
   express.raw({ type: "application/json", limit: "256kb" }),

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
+import { label } from "../../../../lib/finance/fulfillment";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -216,6 +217,7 @@ export default function Sales() {
             </div>
             <div className="min-w-0">
               <h1 className="text-xl sm:text-2xl font-black tracking-tight text-foreground">{t("salesDashboard.title")}</h1>
+            <a className="inline-block py-3 font-bold underline" href="/fulfillment?view=settings">{label(i18n.language,"settings")} · {label(i18n.language,"delivery")}</a>
               <p className="text-sm text-muted-foreground">{t("salesDashboard.subtitle")}</p>
             </div>
           </div>

@@ -79,6 +79,11 @@ export const COMMAND_MODULES: AdminModuleDef[] = [
     hideFromSupport: true,
   },
   {
+    slug: "market-tax", title: "Tax configuration", desc: "Flexa Market",
+    href: "/fulfillment?view=admin", icon: "file-text", color: "#146C43",
+    minRole: "admin", hideFromModerator: true, hideFromSupport: true,
+  },
+  {
     slug: "commissions", title: "Komisyon ak frè", desc: "Lavant, pousantaj ak ranbousman",
     href: "/admin/commissions", icon: "dollar-sign", color: "#146C43",
     superAdminOnly: true, minRole: "admin", hideFromModerator: true, hideFromSupport: true,

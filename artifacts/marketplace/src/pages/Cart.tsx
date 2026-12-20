@@ -1,3 +1,4 @@
+import { cartParam } from "../../../../lib/finance/fulfillment";
 import { newCheckoutAttempt } from "@/lib/checkoutAttempt";
 import { quoteCart, shippingStreet } from "@/lib/cartQuote";
 import { useQuery } from "@tanstack/react-query";
@@ -445,6 +446,7 @@ export default function Cart() {
     const sp = new URLSearchParams(window.location.search);
     if (sp.get("checkout") === "1" && items.length > 0) {
       if (!token) { onExpired(); return; }
+      let checkoutLines = items;
       if (sp.get("remaining") === "1" || sp.has("ids")) {
         const requested = sp.get("remaining") === "1"
           ? remainingCartIds(user.id)
@@ -452,11 +454,12 @@ export default function Cart() {
         const ids = requested.filter(id => items.some(i => i.listingId === id));
         window.history.replaceState(null, "", "/cart");
         setSelected(new Set(ids));
+        checkoutLines = items.filter(i => ids.includes(i.listingId));
         if (!ids.length) return;
       } else {
         window.history.replaceState(null, "", "/cart");
       }
-      setShowCheckout(true);
+      setLocation("/fulfillment?lines=" + cartParam(checkoutLines));
     }
   }, [user, isLoading, items.length, token]);
 
@@ -817,7 +820,7 @@ export default function Cart() {
                   return;
                 }
                 if (!token) { onExpired(); return; }
-                setShowCheckout(true);
+                setLocation("/fulfillment?lines=" + cartParam(selectedItems));
               }}
               disabled={selectedItems.length === 0}
               data-testid="button-proceed-checkout"

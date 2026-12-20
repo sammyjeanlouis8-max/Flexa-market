@@ -16,6 +16,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { label } from "../../../lib/finance/fulfillment";
+import { useLanguage } from "@/context/LanguageContext";
 import { AppHeader } from "@/components/shell/AppHeader";
 import { useAuth } from "@/context/AuthContext";
 import { formatMoney } from "@/lib/orderUi";
@@ -37,6 +39,7 @@ const PERIOD_LABELS: Record<Period, string> = {
 
 export default function SalesScreen() {
   const router = useRouter();
+  const { lang } = useLanguage();
   const insets = useSafeAreaInsets();
   const { token, isLoading: authLoading } = useAuth();
   const [period, setPeriod] = useState<Period>("overview");
@@ -82,6 +85,7 @@ export default function SalesScreen() {
   return (
     <View style={styles.root}>
       <AppHeader title="Sales" showBrand={false} showBack showCart={false} />
+      <Pressable accessibilityRole="button" style={{padding:16,backgroundColor:"#e3f6ec"}} onPress={()=>router.push({pathname:"/fulfillment",params:{view:"settings"}})}><Text style={{fontWeight:"700",color:"#146c43"}}>{label(lang,"settings")} · {label(lang,"delivery")}</Text></Pressable>
       {!data && !error ? (
         <View style={styles.center}>
           <ActivityIndicator color={FOREST} />

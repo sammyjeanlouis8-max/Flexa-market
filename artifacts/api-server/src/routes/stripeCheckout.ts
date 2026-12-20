@@ -1188,7 +1188,8 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
 
   try {
     const stripe = await getStripeClient();
-    const webhookSecret = await getStripeWebhookSecret();
+    const connected = req.path === "/api/stripe/connect/webhook";
+    const webhookSecret = connected ? process.env.STRIPE_CONNECT_WEBHOOK_SECRET : await getStripeWebhookSecret();
 
     if (!webhookSecret) {
       logger.error("Stripe webhook secret is not configured — rejecting webhook");
@@ -1200,13 +1201,20 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
       Array.isArray(sig) ? sig[0] : sig,
       webhookSecret
     );
-  } catch (err: any) {
-    logger.error({ err }, "Stripe webhook signature validation failed");
-    res.status(400).json({ error: `Webhook error: ${err.message}` });
+  } catch {
+    logger.warn("Stripe webhook signature validation failed");
+    res.status(400).json({ error: "Invalid webhook signature" });
     return;
   }
 
   try {
+    if (req.path === "/api/stripe/connect/webhook" && (
+      !event.account || !["test", "live"].includes(process.env.STRIPE_CONNECT_MODE ?? "") ||
+      event.livemode !== (process.env.STRIPE_CONNECT_MODE === "live")
+    )) {
+      res.status(400).json({ error: "Unexpected Connect scope" });
+      return;
+    }
     const object = event.data.object as Record<string, any>;
     const relatedReferences = Array.from(new Set([
       object?.id,
@@ -1289,6 +1297,12 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
 async function handleStripeEvent(event: Stripe.Event): Promise<void> {
   logger.info({ type: event.type }, "Processing Stripe event");
 
+  if (event.account && event.type !== "account.updated" && !event.type.startsWith("payout.")) {
+    const { directEvent } = await import("../lib/marketCheckout");
+    await directEvent(event);
+    // Connected-account metadata must never activate platform orders or digital products.
+    return;
+  }
   if (await syncWebPlan(event)) return;
   switch (event.type) {
     case "charge.succeeded":

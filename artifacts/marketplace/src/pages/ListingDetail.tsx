@@ -634,7 +634,7 @@ export default function ListingDetail() {
     }
     setPayStep("promo");
     setPayDone(false);
-    setBuyNowOpen(true);
+    setLocation(`/fulfillment?lines=${listing.sellerId}.${listing.id}.${buyQty}`);
   }, [listing?.id, user, isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-open checkout with agreed offer price when arriving from an accepted offer
@@ -659,7 +659,7 @@ export default function ListingDetail() {
     setOfferPriceOverride(parsedAmt);
     setPayStep("promo");
     setPayDone(false);
-    setBuyNowOpen(true);
+    toast({ title: t("checkout.unavailable", {defaultValue: "Offer checkout unavailable"}), variant: "destructive" });
   }, [listing?.id, user, isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fetch commission quote when the buy dialog opens — buyer sees the
@@ -1985,7 +1985,7 @@ export default function ListingDetail() {
       }
       return;
     }
-    setPayStep("promo"); setPayDone(false); setBuyNowOpen(true);
+    setLocation(`/fulfillment?lines=${listing.sellerId}.${listing.id}.${buyQty}`);
   };
 
   const renderThumb = (item: (typeof mediaItems)[number], i: number, sizeClass: string) => (

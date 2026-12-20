@@ -5099,6 +5099,7 @@ moduleReview: {
     underReviewBody: "Customers cannot see this until review finishes (about 5 minutes).",
   },
   adminNav: {
+    taxConfig: "Tax configuration",
     commissions: "Commissions and fees",
     consoleTitle: "Administration console",
     roleSuper: "Super Admin",

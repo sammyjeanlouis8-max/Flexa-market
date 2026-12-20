@@ -4,6 +4,7 @@ import { ChevronRight, Loader2, ShoppingBag, AlertTriangle, XCircle, Package } f
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/auth";
 import { cn } from "@/lib/utils";
+import { label } from "../../../../lib/finance/fulfillment";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/hooks/use-toast";
 import OrderStatusBadge from "@/components/orders/OrderStatusBadge";
@@ -48,7 +49,7 @@ function filterLabelKey(filter: OrderFilterKey): string {
 export default function Orders() {
   const { user, token } = useAuth();
   const [, setLocation] = useLocation();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { toast } = useToast();
 
   const [orders, setOrders] = useState<Order[] | null>(null);
@@ -157,6 +158,7 @@ export default function Orders() {
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight mt-1">
               {t("orderTracking.myOrders", { defaultValue: "My Orders" })}
             </h1>
+            <a className="inline-block py-3 font-bold underline" href="/fulfillment?view=orders">{label(i18n.language,"orders")} · {label(i18n.language,"delivery")}</a>
             <p className="text-sm text-white/85 mt-2 max-w-md leading-relaxed">
               {t("orderTracking.heroHint", {
                 defaultValue: "Track shipping, delivery, and refunds for your Flexa purchases.",

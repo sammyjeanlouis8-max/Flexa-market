@@ -5047,6 +5047,7 @@ moduleReview: {
     underReviewBody: "Kliyan yo pa ka wè sa a jiskaske revizyon an fini (anviwon 5 minit).",
   },
   adminNav: {
+    taxConfig: "Konfigirasyon taks",
     commissions: "Komisyon ak frè",
     consoleTitle: "Konsòl administrasyon",
     roleSuper: "Super Admin",

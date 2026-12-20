@@ -149,6 +149,10 @@ export default function StripeCheckoutScreen() {
           setListing(null);
           return;
         }
+        if (!offerId && row.sellerId) {
+          router.replace({ pathname: "/fulfillment", params: {lines: [row.sellerId,listingId,quantity].join(".")} });
+          return;
+        }
         setListing(row);
         setLoadError(null);
       } catch (e) {

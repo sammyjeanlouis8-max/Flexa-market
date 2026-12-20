@@ -74,6 +74,7 @@ export async function releaseEscrow(
     .where(eq(transactionsTable.id, txId));
 
   if (!tx || tx.escrowReleased || !tx.sellerUserId) return;
+  if (tx.type === "market_direct" || tx.settlementMethod === "direct") return;
   const sellerUserId = tx.sellerUserId;
   // Carrier delivery is evidence of movement, not permission to pay. These
   // guards run before every payment-method-specific settlement branch.

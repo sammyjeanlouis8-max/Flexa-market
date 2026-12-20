@@ -1,3 +1,7 @@
+import { wholesaleFormLabel } from "../../../../lib/wholesale/formLabels";
+import { MARKETPLACE_MODULE_SCHEMAS } from "../lib/marketplaceFormSchemas";
+import * as webForms from "../../../marketplace/src/lib/marketplaceFormSchemas";
+import * as nativeForms from "../../../mobile/lib/marketplaceFormSchemas";
 import { describe, expect, it } from "vitest";
 import { validCount, validListingCounts } from "../lib/wholesaleInput";
 import { clampWholesaleQty, validateWholesaleQuantity } from "../lib/wholesalePackaging";
@@ -73,5 +77,28 @@ describe("Wholesale catalog and quotation boundaries", () => {
   });
   it("localizes the primary action in all four locales", () => {
     expect(new Set(["en-US", "ht", "fr", "es"].map((lang) => catalogText(lang)("quote"))).size).toBe(4);
+  });
+});
+
+describe("Wholesale dynamic form labels", () => {
+  it.each(["en", "ht", "fr", "es"])("covers the web and native form keys in %s", (language) => {
+    const schemas = MARKETPLACE_MODULE_SCHEMAS.filter((s) => s.module === "wholesale");
+    expect(schemas).toHaveLength(13);
+    for (const schema of schemas) {
+      for (const client of [webForms, nativeForms]) {
+        const mirror = client.getMarketplaceFormSchema(schema);
+        expect(mirror?.fields.map((field) => field.key)).toEqual(schema.fields.map((field) => field.key));
+      }
+      expect(wholesaleFormLabel(language, schema.titleKey)).toBe(catalogText(language)(schema.categorySlug));
+      for (const field of schema.fields) {
+        if (webForms.MARKETPLACE_COMMON_FIELD_KEYS.has(field.key) && nativeForms.MARKETPLACE_COMMON_FIELD_KEYS.has(field.key)) continue;
+        const keys = [field.labelKey, ...(field.options ?? []).map((o) => o.labelKey)];
+        for (const key of keys) {
+          const label = wholesaleFormLabel(language, key);
+          expect(wholesaleFormLabel(language, key.replaceAll(".", "_"))).toBe(label);
+          expect(label, key).toBeTruthy();
+        }
+      }
+    }
   });
 });

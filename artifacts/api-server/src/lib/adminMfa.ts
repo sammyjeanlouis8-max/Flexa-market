@@ -116,7 +116,7 @@ export async function getAdminMfaStatus(userId: number): Promise<{
 export async function requireAdminMfaIfEnrolled(
   userId: number,
   code: string | undefined | null,
-  options: { failClosed?: boolean } = {},
+  options: { failClosed?: boolean; requireEnrolled?: boolean } = {},
 ): Promise<string | null> {
   try {
     const result = await db.execute(sql`
@@ -126,7 +126,7 @@ export async function requireAdminMfaIfEnrolled(
       LIMIT 1
     `);
     const row = ((result as any).rows ?? result)?.[0];
-    if (!row || !row.enabled) return null; // soft migration — not enrolled ⇒ pass
+    if (!row?.enabled) return options.requireEnrolled ? "MFA enrollment required" : null;
     if (!code || !verifyTotp(String(row.secret_encrypted), String(code))) {
       // Try recovery codes
       if (code) {

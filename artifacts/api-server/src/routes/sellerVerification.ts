@@ -56,15 +56,11 @@ async function ensureIntlDocSeeds(): Promise<void> {
 async function marketKycApproved(userId: number): Promise<{
   approved: boolean;
   documentType: string | null;
-  documentUrl: string | null;
-  selfieUrl: string | null;
 }> {
   const [row] = await db
     .select({
-      kycStatus: sql<string>`CASE WHEN kyc_status='approved' AND kyc_expires_at<=now() THEN 'expired' ELSE kyc_status END`,
+      kycStatus: sql<string>`CASE WHEN kyc_status='approved' AND (kyc_expires_at<=now() OR (kyc_country IS NOT NULL AND kyc_country IS DISTINCT FROM country)) THEN 'expired' ELSE kyc_status END`,
       kycDocumentType: sql<string>`kyc_document_type`,
-      kycDocumentUrl: sql<string>`kyc_document_url`,
-      kycSelfieUrl: sql<string>`kyc_selfie_url`,
     })
     .from(usersTable)
     .where(eq(usersTable.id, userId))
@@ -72,8 +68,6 @@ async function marketKycApproved(userId: number): Promise<{
   return {
     approved: (row?.kycStatus || "") === "approved",
     documentType: row?.kycDocumentType || null,
-    documentUrl: row?.kycDocumentUrl || null,
-    selfieUrl: row?.kycSelfieUrl || null,
   };
 }
 
@@ -464,8 +458,8 @@ router.post(
       latitude: latNum,
       longitude: lngNum,
       idDocumentType: reused ? kyc.documentType || idDocumentType : idDocumentType,
-      hasId: !!idKey || (reused && (!!kyc.documentUrl || prior.ok)),
-      hasSelfie: !!selfieKey || (reused && (!!kyc.selfieUrl || prior.ok)),
+      hasId: !!idKey || (reused && (prior.ok)),
+      hasSelfie: !!selfieKey || (reused && (prior.ok)),
       termsAccepted,
       commercialConfirmed,
       phoneVerified: !!user.isPhoneVerified,

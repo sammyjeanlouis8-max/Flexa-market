@@ -1,3 +1,4 @@
+import {identityCopy} from "../../../../lib/identityCopy";
 import { useState, useEffect, useRef } from "react";
 import { useRoute, useLocation } from "wouter";
 import { useAuth } from "@/contexts/auth";
@@ -17,7 +18,7 @@ import { useSocket } from "@/hooks/useSocket";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 interface DeliveryData {
-  id: number; status: string; deliveryMethod: string;
+  id: number; status: string; deliveryMethod: string; delegationEnabled?:boolean;
   pickupAddress: string | null; pickupCity: string | null;
   deliveryAddress: string | null; deliveryCity: string | null;
   verificationCode: string | null; country: string;
@@ -990,7 +991,8 @@ export default function DeliveryTracking() {
   const [showRatingModal, setShowRatingModal] = useState(false);
   const [ratingShownFor, setRatingShownFor]   = useState<number | null>(null);
   const { toast }       = useToast();
-  const { t }           = useTranslation();
+  const { i18n } = useTranslation();
+  const deliveryLabel=identityCopy(i18n.language);
   const socket          = useSocket();
 
   const [delivery, setDelivery]               = useState<DeliveryData | null>(null);
@@ -1205,9 +1207,9 @@ export default function DeliveryTracking() {
       {/* Floating bottom card */}
       <div className="relative z-20 -mt-8 flex-shrink-0 max-h-[72vh] overflow-y-auto">
         {user.id===delivery.sellerId&&((["motorcycle","car","self_delivery"].includes(delivery.deliveryMethod)&&["waiting","seller_arrived","seller_delivering"].includes(delivery.status))||(delivery.deliveryMethod==="self_delivery"&&delivery.status==="on_the_way"))&&<div className="rounded-xl bg-card p-4">
-          <label>Verified representative ID (leave blank to deliver yourself)
-          <input className="block w-full rounded border bg-background p-3" inputMode="numeric" value={delegate} onChange={e=>setDelegate(e.target.value.replace(/[^0-9]/g,""))}/></label>
-          {(delivery.status!=="waiting"||delegate)&&<button className="mt-2 rounded-lg bg-green-700 p-3 text-white" disabled={sellerAccepting} onClick={handleSellerAccept}>{delivery.status==="waiting"?"Assign representative":"Reassign and reset PIN"}</button>}
+          {delivery.delegationEnabled&&<label>{deliveryLabel("representative")}
+          <input className="block w-full rounded border bg-background p-3" inputMode="numeric" value={delegate} onChange={e=>setDelegate(e.target.value.replace(/[^0-9]/g,""))}/></label>}
+          {(delivery.status!=="waiting"?(delivery.delegationEnabled||user.id!==delivery.driverUserId):!!delegate)&&<button type="button" className="mt-2 rounded-lg bg-green-700 p-3 text-white" disabled={sellerAccepting} onClick={handleSellerAccept}>{deliveryLabel(delivery.status==="waiting"?"assign":"reassign")}</button>}
         </div>}
         <DriverTrackingCard
           driver={driver}

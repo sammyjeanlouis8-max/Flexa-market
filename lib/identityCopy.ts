@@ -1,4 +1,62 @@
 const copy = {
+  representative: [
+    "Verified representative ID • Leave blank to deliver yourself",
+    "ID reprezantan verifye • Kite vid pou livre ou menm",
+    "Identifiant du représentant vérifié • Laissez vide pour livrer vous-même",
+    "ID del representante verificado • Deja en blanco para entregar tú mismo",
+  ],
+  assign: [
+    "Assign representative",
+    "Chwazi reprezantan",
+    "Désigner un représentant",
+    "Asignar representante",
+  ],
+  reassign: [
+    "Reassign and reset PIN",
+    "Chanje moun ak kòd",
+    "Réattribuer et changer le code",
+    "Reasignar y cambiar el código",
+  ],
+  myself: [
+    "Deliver myself",
+    "Livre mwen menm",
+    "Livrer moi-même",
+    "Entregar personalmente",
+  ],
+  arrived: ["I have arrived", "Mwen rive", "Je suis sur place", "Ya llegué"],
+  pin: [
+    "Buyer confirmation code",
+    "Kòd konfimasyon achtè a",
+    "Code de confirmation de l’acheteur",
+    "Código de confirmación del comprador",
+  ],
+  handoff: [
+    "Confirm handoff",
+    "Konfime livrezon an",
+    "Confirmer la remise",
+    "Confirmar la entrega",
+  ],
+
+  privacy: [
+    "Privacy and retention policy",
+    "Politik sou vi prive ak konsèvasyon",
+    "Confidentialité et conservation",
+    "Privacidad y conservación",
+  ],
+  erase: [
+    "Delete evidence",
+    "Efase prèv yo",
+    "Supprimer les justificatifs",
+    "Eliminar las pruebas",
+  ],
+  confirmErase: [
+    "Delete your evidence and cancel any pending review?",
+    "Efase prèv ou yo epi anile revizyon k ap fèt la?",
+    "Supprimer les justificatifs et annuler tout examen en cours ?",
+    "¿Eliminar las pruebas y cancelar cualquier revisión pendiente?",
+  ],
+  cancel: ["Cancel", "Anile", "Annuler", "Cancelar"],
+  saving: ["Uploading", "Ap telechaje", "Envoi", "Subiendo"],
   title: [
     "Verify your identity",
     "Konfime idantite w",
@@ -144,6 +202,10 @@ export function identityCopy(lang: string) {
     copy[key as keyof typeof copy]?.[i] ?? key.replaceAll("_", " ");
 }
 export type IdentityInfo = {
+  draftType: "national_id" | "passport" | "driving_license" | null;
+  hasEvidence: boolean;
+  delegation: boolean;
+  policy: { noticeUrl: string; version: string; retentionDays: number } | null;
   identityEligible: boolean;
   identityStatus: string;
   country: string;
@@ -152,5 +214,5 @@ export type IdentityInfo = {
   suspended: boolean;
   representativeFor: number | null;
   rejectionReason: string | null;
-  history: { event: string; occurred_at: string }[];
+  history: { id: string; event: string; occurred_at: string }[];
 };

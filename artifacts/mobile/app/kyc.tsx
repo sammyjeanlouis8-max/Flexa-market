@@ -1,33 +1,36 @@
-import { identityCopy } from "../../../lib/identityCopy";
-import { getApiBase } from "@/lib/api";
-import { TextInput, Linking, Switch, AppState } from "react-native";
 /**
  * Native KYC — GET /api/kyc/status + POST /api/kyc/submit (multipart).
  */
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { useFocusEffect, useRouter } from "expo-router";
+import { type Href, useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  AppState,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { getApiBase } from "@/lib/api";
+import { startBeautyConversation } from "@/lib/beautyApi";
 import {
   clearHomeServiceResume,
   loadHomeServiceResume,
 } from "@/lib/customerHomeServiceAccess";
-import { fetchKycStatus, submitKyc, type KycStatus } from "@/lib/kycApi";
-import { startBeautyConversation } from "@/lib/beautyApi";
+import { fetchKycStatus, type KycStatus, submitKyc } from "@/lib/kycApi";
 import { startServicesConversation } from "@/lib/servicesApi";
+import { identityCopy } from "../../../lib/identityCopy";
 
 const DOC_TYPES = [
   { id: "national_id" as const, label: "National ID" },
@@ -60,6 +63,7 @@ export default function KycScreen() {
   const [documentUri, setDocumentUri] = useState<string | null>(null);
   const [selfieUri, setSelfieUri] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [progress, report] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,6 +73,7 @@ export default function KycScreen() {
     try {
       const s = await fetchKycStatus({ token });
       setStatus(s);
+      if (s.draftType) setDocType(s.draftType);
       setError(null);
       // After approval, resume home-service chat if a context was saved.
       const approved = s.identityEligible;
@@ -86,7 +91,7 @@ export default function KycScreen() {
                 },
                 { token },
               );
-              router.replace(`/chat/${conv.id}` as any);
+              router.replace(`/chat/${conv.id}` as Href);
               return;
             }
             const conv = await startServicesConversation(
@@ -97,10 +102,10 @@ export default function KycScreen() {
               },
               { token },
             );
-            router.replace(`/chat/${conv.id}` as any);
+            router.replace(`/chat/${conv.id}` as Href);
             return;
           } catch {
-            if (resume.returnPath) router.replace(resume.returnPath as any);
+            if (resume.returnPath) router.replace(resume.returnPath as Href);
           }
         }
       }
@@ -126,7 +131,7 @@ export default function KycScreen() {
     const [photo] = await presentPhotoSourceMenu({
       cameraOnly: kind === "selfie",
       frontCamera: kind === "selfie",
-      copy: { title: kind === "selfie" ? "Selfie" : "ID document" },
+      copy: { title: label(kind) },
       quality: 0.85,
     });
     if (!photo) return;
@@ -138,7 +143,7 @@ export default function KycScreen() {
   const onSubmit = async () => {
     if (!token || !status || !consent) return;
     if (!documentUri || !selfieUri) {
-      Alert.alert("Photos required", "Upload both ID document and selfie.");
+      Alert.alert(label("title"), label("error"));
       return;
     }
     setBusy(true);
@@ -150,6 +155,8 @@ export default function KycScreen() {
           selfieUri,
           backUri,
           country: status.country,
+          version: status.policy?.version ?? "",
+          progress: report,
           consent,
         },
         { token },
@@ -160,12 +167,10 @@ export default function KycScreen() {
       setConsent(false);
       await refreshUser();
       await load();
-    } catch (e) {
-      Alert.alert(
-        "Submit failed",
-        e instanceof Error ? e.message : "Try again",
-      );
+    } catch {
+      Alert.alert(label("title"), label("error"));
     } finally {
+      report(null);
       setBusy(false);
     }
   };
@@ -184,7 +189,12 @@ export default function KycScreen() {
     setBusy(true);
     try {
       const r = await fetch(getApiBase() + "/kyc/" + path, {
-        method: path === "representative" ? "PUT" : "POST",
+        method:
+          path === "evidence"
+            ? "DELETE"
+            : path === "representative"
+              ? "PUT"
+              : "POST",
         headers: {
           Authorization: "Bearer " + token,
           "Content-Type": "application/json",
@@ -255,22 +265,26 @@ export default function KycScreen() {
                   <Text>{label("suspended")}</Text>
                 ) : (
                   <>
-                    {button("delivery", () => router.push("/sell" as any))}
-                    <Text style={styles.label}>{label("merchant")}</Text>
-                    <TextInput
-                      style={styles.chip}
-                      keyboardType="number-pad"
-                      value={merchant}
-                      placeholder={String(status.representativeFor ?? "")}
-                      onChangeText={enter}
-                    />
-                    {button(
-                      "save",
-                      () =>
-                        action("representative", {
-                          merchantId: Number(merchant),
-                        }),
-                      !merchant,
+                    {button("delivery", () => router.push("/sell" as Href))}
+                    {status.delegation && (
+                      <>
+                        <Text style={styles.label}>{label("merchant")}</Text>
+                        <TextInput
+                          style={styles.chip}
+                          keyboardType="number-pad"
+                          value={merchant}
+                          placeholder={String(status.representativeFor ?? "")}
+                          onChangeText={enter}
+                        />
+                        {button(
+                          "save",
+                          () =>
+                            action("representative", {
+                              merchantId: Number(merchant),
+                            }),
+                          !merchant,
+                        )}
+                      </>
                     )}
                     {!!status.representativeFor &&
                       button("remove", () =>
@@ -286,6 +300,19 @@ export default function KycScreen() {
               <Text>{label("unavailable")}</Text>
             ) : (
               <>
+                {status.policy && (
+                  <Text
+                    accessibilityRole="link"
+                    style={styles.label}
+                    onPress={() =>
+                      void Linking.openURL(
+                        status.policy?.noticeUrl ?? "",
+                      ).catch(() => setError(label("error")))
+                    }
+                  >
+                    {label("privacy")}
+                  </Text>
+                )}
                 <Text style={styles.hint}>{label("consent")}</Text>
                 <Switch
                   accessibilityLabel={label("consent")}
@@ -296,7 +323,11 @@ export default function KycScreen() {
                   button(
                     "continue",
                     () =>
-                      action("session", { country: status.country, consent }),
+                      action("session", {
+                        country: status.country,
+                        consent,
+                        version: status.policy?.version,
+                      }),
                     !consent,
                   )}
                 {status.manual && state !== "IN_PROGRESS" && (
@@ -309,6 +340,18 @@ export default function KycScreen() {
                           style={[styles.chip, id === docType && styles.chipOn]}
                           onPress={() => {
                             setDocType(id);
+                            void fetch(getApiBase() + "/kyc/draft", {
+                              method: "PUT",
+                              headers: {
+                                Authorization: "Bearer " + token,
+                                "Content-Type": "application/json",
+                              },
+                              body: JSON.stringify({ docType: id }),
+                            })
+                              .then((r) => {
+                                if (!r.ok) setError(label("error"));
+                              })
+                              .catch(() => setError(label("error")));
                             setDocumentUri(null);
                             setBack(null);
                           }}
@@ -345,6 +388,7 @@ export default function KycScreen() {
                           <Text style={styles.uploadText}>{label(kind)}</Text>
                           {uri && (
                             <Image
+                              cachePolicy="none"
                               source={{ uri }}
                               contentFit="contain"
                               style={styles.preview}
@@ -366,11 +410,27 @@ export default function KycScreen() {
               </>
             ))}
           {button("retry", load)}
+          {progress !== null && (
+            <Text accessibilityLiveRegion="polite">
+              {label("saving")} {progress}%
+            </Text>
+          )}
+          {status?.hasEvidence &&
+            button("erase", () =>
+              Alert.alert(label("erase"), label("confirmErase"), [
+                { text: label("cancel"), style: "cancel" },
+                {
+                  text: label("erase"),
+                  style: "destructive",
+                  onPress: () => void action("evidence", {}),
+                },
+              ]),
+            )}
           {!!status?.history?.length && (
             <Text style={styles.label}>{label("history")}</Text>
           )}
-          {status?.history?.map((h, i) => (
-            <Text key={i} style={styles.meta}>
+          {status?.history?.map((h) => (
+            <Text key={h.id} style={styles.meta}>
               {new Date(h.occurred_at).toLocaleString()} · {label(h.event)}
             </Text>
           ))}

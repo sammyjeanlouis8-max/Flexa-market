@@ -428,8 +428,9 @@ if (isConfigured()) {
 }
 
 // Explicit private storage only. Never route identity evidence through media fallbacks.
+export function privateIdentityStorage(){return !!process.env.WASABI_BUCKET_NAME?.trim() && WASABI_ENDPOINT.startsWith("https://") && process.env.WASABI_PUBLIC==="false" && isConfigured()}
 export async function storeIdentityImage(buffer:Buffer,mime:string){
-  if(process.env.WASABI_PUBLIC!=="false"||!isConfigured()) throw new Error("Private storage unavailable");
+  if(!privateIdentityStorage()) throw new Error("Private storage unavailable");
   const Key="kyc/"+randomUUID()+(mime==="image/png"?".png":".jpg");
   await getClient().send(new PutObjectCommand({Bucket:WASABI_BUCKET,Key,Body:buffer,ContentType:mime,ServerSideEncryption:"AES256",CacheControl:"private, no-store"}));
   return Key;

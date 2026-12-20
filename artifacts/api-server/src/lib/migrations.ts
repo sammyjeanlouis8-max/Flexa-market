@@ -1,3 +1,4 @@
+import {identityMigrations} from "./identityRetention";
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
 import { logger } from "./logger";
@@ -2125,6 +2126,7 @@ export async function runStartupMigrations(): Promise<void> {
     name: "users.identity_history_index_v2",
     sql: `CREATE INDEX IF NOT EXISTS identity_subject_history ON identity_history(subject,id DESC)`,
   });
+  migrations.push(...identityMigrations);
 
   migrations.push({
     name: "users.kyc_status_idx_v1",

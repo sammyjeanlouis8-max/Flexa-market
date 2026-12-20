@@ -203,7 +203,7 @@ export default function BeautyOnboardingScreen() {
     if (categoryLocked) return beautyBusinessTypesForLockedCategory(seedSlug);
     return BUSINESS_TYPES.map((t) => t.id);
   }, [categoryLocked, seedSlug]);
-  const defaultCountry = resolveStaffBrowseCountry({ user, marketCountry }).country || user?.country || "Haiti";
+  const defaultCountry = resolveStaffBrowseCountry({ user, marketCountry }).country || user?.country?.trim() || "";
 
   const [draft, setDraft] = useState<Draft>(() => applyCategorySeed(emptyDraft(defaultCountry), seedSlug));
   const [draftReady, setDraftReady] = useState(false);

@@ -1255,7 +1255,7 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
     res.status(400).json({ error: "This order is delivered by the seller, not an FM driver or bus." }); return;
   }
   if (dominicanMode === "seller") {
-    if (!await authorizeCourier(res,req.userId!,"Dominican Republic")) return;
+    if (!await authorizeCourier(res,Number(req.userId),"Dominican Republic")) return;
     if (!body.deliveryDescription?.trim() || !body.driverPhone?.trim()) {
       res.status(400).json({ error: "Provide a delivery description and the seller's phone." }); return;
     }
@@ -1268,7 +1268,7 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
       }
       await lockedDb.insert(deliveriesTable).values({
         transactionId: orderId, listingId: listing.id, sellerId: listing.sellerId, buyerId: tx.userId,
-        driverUserId: req.userId!, status: "on_the_way", verificationCode: code, deliveryMethod: "self_delivery",
+        driverUserId: Number(req.userId), status: "on_the_way", verificationCode: code, deliveryMethod: "self_delivery",
         pickupCity: listing.city ?? null, deliveryCity: tx.shippingCity ?? null,
         deliveryAddress: [tx.shippingStreet, tx.shippingCity, tx.shippingRegion].filter(Boolean).join(", "),
         country: "Dominican Republic", currency: "USD",
@@ -1301,7 +1301,7 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
   if (isHaiti) {
     // Haiti: delivery info required
     const { deliveryDescription, driverPhone, driverName, deliveryNote, useFmDriver, fmVehicleType, useBus, busDestCity, busTrackingLink } = body as any;
-    if (!useFmDriver && !useBus && !await authorizeCourier(res,req.userId!,listingCountry)) return;
+    if (!useFmDriver && !useBus && !await authorizeCourier(res,Number(req.userId),listingCountry)) return;
     if (!deliveryDescription?.trim()) {
       res.status(400).json({ error: "Delivery description is required" }); return;
     }
@@ -1448,7 +1448,7 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
         buyerId: tx.userId,
         status: "on_the_way",
         verificationCode: personalCode,
-        driverUserId: req.userId!, deliveryMethod: "self_delivery",
+        driverUserId: Number(req.userId), deliveryMethod: "self_delivery",
         pickupCity: listing.city ?? null,
         deliveryCity: tx.shippingCity ?? null,
         deliveryAddress: deliveryAddr,
@@ -1457,7 +1457,7 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
         sellerNote: deliveryDescription.trim(),
         feeUsd: personalFeeUsd,
         driverEarnings: personalDriverEarnings,
-      } as any).returning({ id: deliveriesTable.id });
+      }).returning({ id: deliveriesTable.id });
 
       // Notify buyer with the secret code
       await db.insert(notificationsTable).values({
@@ -1597,7 +1597,7 @@ router.post("/orders/:id/seller-confirm-bus-code", requireAuth, sellerDeliveryCo
     if (delivery.status!=="on_the_way" || delivery.sellerId !== req.userId || (delivery.driverUserId != null && delivery.driverUserId !== req.userId)) {
       res.sendStatus(403); return;
     }
-    if (!await authorizeCourier(res,req.userId!,delivery.country)) return;
+    if (!await authorizeCourier(res,Number(req.userId),delivery.country)) return;
   }
   if (delivery.status === "delivered" || delivery.codeVerifiedAt !== null || tx.escrowReleased) {
     res.status(409).json({ error: "Delivery already confirmed", alreadyProcessed: true }); return;

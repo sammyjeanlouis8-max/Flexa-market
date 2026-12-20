@@ -1,6 +1,10 @@
 import { createHmac } from "node:crypto";
-import { describe, it, expect } from "vitest";
-import { automaticApproval, validSignature } from "../lib/identityProvider";
+import { describe, expect, it } from "vitest";
+import {
+  automaticApproval,
+  validatedAutomation,
+  validSignature,
+} from "../lib/identityProvider";
 
 describe("provider result controls", () => {
   const good = {
@@ -15,6 +19,9 @@ describe("provider result controls", () => {
     confidence: 0.97,
     expiresAt: "2099-01-01T00:00:00.000Z",
   };
+  it("does not trust a provider without live validation", () => {
+    expect(validatedAutomation("https://capture.invalid")).toBe(false);
+  });
   it("requires validated threshold and all evidence", () => {
     expect(automaticApproval(good, 0.97, "Haiti")).toBe(true);
     for (const field of Object.keys(good))

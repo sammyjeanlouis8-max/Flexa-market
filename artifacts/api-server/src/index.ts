@@ -1,3 +1,4 @@
+import {startEvidenceCleanup} from "./lib/identityRetention";
 import { musicEnabled } from "./lib/musicFeature";
 import { createServer } from "http";
 import app from "./app";
@@ -105,6 +106,7 @@ httpServer.listen(port, () => {
       await startPromaxRotationWorker();
       logger.info("DB initialisation complete — API server fully ready");
       // Run jobs only after migrations complete so all columns exist
+      startEvidenceCleanup();
       // security deposit system removed — no longer charged or refunded
       // Run subscription expiry check every 30 minutes
       setInterval(() => { runSubscriptionExpiryJob().catch(() => {}); }, 30 * 60 * 1000);

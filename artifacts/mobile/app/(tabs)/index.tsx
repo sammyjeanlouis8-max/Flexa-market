@@ -95,13 +95,17 @@ function HomePromoVideoCell({
   const cellRef = useRef<View>(null);
   const firedRef = useRef(alreadyImpressed);
   const videoRef = useRef<Video>(null);
-  const [posterFailed, setPosterFailed] = useState(false);
+  const [failedPoster, markFailedPoster] = useState<string>();
   const [inView, setInView] = useState(false);
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
   const posterUri = resolvePromoVideoPoster(video);
   const playableUrl = toPlayableVideoUrl(video.videoUrl) || video.videoUrl?.trim() || "";
   // Always keep the Video Promo tile — muted loop when URL exists; poster otherwise.
   const shouldPlay = Boolean(playableUrl) && inView && appActive && impressionsEnabled;
+  const posterKey = `${video.id}:${posterUri}`;
+  const posterFailed = failedPoster === posterKey;
+  const setPosterFailed = (failed: boolean) => markFailedPoster(failed ? posterKey : undefined);
+  const useVideoFrame = Boolean(playableUrl) && (!posterUri || posterFailed || shouldPlay);
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (next) => {
@@ -157,7 +161,7 @@ function HomePromoVideoCell({
         onPress={onOpen}
         testID={`home-promo-video-${video.id}`}
       >
-        {playableUrl ? (
+        {useVideoFrame ? (
           <Video
             ref={videoRef}
             source={{ uri: playableUrl }}
@@ -469,8 +473,7 @@ export default function HomeTab() {
       feedActiveRequest.current?.abort();
     };
     // Reload when account, marketplace country, or feed mode changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadPersonalizedPage closes over feedMode/token
-  }, [usePersonalizedFeed, feedMode, country, user?.id]);
+  }, [usePersonalizedFeed, feedMode, country, user?.id, loadPersonalizedPage]);
 
   const { slides, rows } = useMemo(
     () =>

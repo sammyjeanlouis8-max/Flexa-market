@@ -206,16 +206,16 @@ export async function notifySellerListingModeration(input: {
       ? `${copy.body}\n\n${String(input.reason).trim()}`
       : copy.body;
 
+    const systemUserId = await ensureSystemNotificationsUserId();
     await db.insert(notificationsTable).values({
       userId: input.sellerId,
-      actorId: input.actorId ?? null,
+      actorId: input.actorId ?? systemUserId,
       type: copy.bellType,
       listingId: input.listingId,
       message: body,
       isRead: false,
     } as any);
 
-    const systemUserId = await ensureSystemNotificationsUserId();
     const conversationId = await ensureSystemConversation(input.sellerId, systemUserId);
     await db.insert(messagesTable).values({
       conversationId,

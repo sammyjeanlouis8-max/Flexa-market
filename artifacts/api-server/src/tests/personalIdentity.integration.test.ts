@@ -1,13 +1,25 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import express from "express";
+import { execFileSync } from "node:child_process";
+import { createHmac, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { randomUUID, createHmac } from "node:crypto";
 import { pool } from "@workspace/db";
+import express from "express";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  generateRecoveryCodes,
+  generateTotpSecret,
+  hashRecoveryCode,
+} from "../lib/adminMfa";
 import { generateToken } from "../lib/auth";
+import {
+  countryPolicy,
+  expireEvidence,
+  identityMigrations,
+} from "../lib/identityRetention";
 import { eligibleCourier } from "../lib/personalDelivery";
-import listings from "../routes/listings";
+import * as storage from "../lib/wasabi";
 import delivery from "../routes/delivery";
 import kyc from "../routes/kyc";
+import listings from "../routes/listings";
 
 vi.mock("../lib/push", () => ({ sendPushToUser: vi.fn(async () => {}) }));
 vi.mock("../lib/expo-push", () => ({
@@ -50,8 +62,26 @@ describe.runIf(process.env.FLEXA_IDENTITY_TEST_DB === "1")(
         ),
       ];
       expect(migrations).toHaveLength(4);
+      const mfa = source.match(
+        /CREATE TABLE IF NOT EXISTS admin_mfa_secrets [\s\S]*?ON admin_mfa_recovery_codes\(user_id\);/,
+      );
+      if (!mfa) throw Error("MFA migration missing");
+      await pool.query(mfa[0]);
       for (let i = 0; i < 2; i++)
         for (const m of migrations) await pool.query(m[2]);
+      for (let i = 0; i < 2; i++)
+        for (const migration of identityMigrations)
+          await pool.query(migration.sql);
+      vi.stubEnv(
+        "IDV_COUNTRY_POLICIES",
+        JSON.stringify({
+          Haiti: {
+            noticeUrl: "https://example.invalid/privacy",
+            version: "v1",
+            retentionDays: 7,
+          },
+        }),
+      );
       const ids = [];
       for (const role of ["user", "user", "superadmin"]) {
         const {
@@ -72,6 +102,14 @@ describe.runIf(process.env.FLEXA_IDENTITY_TEST_DB === "1")(
       vi.unstubAllEnvs();
       await pool.query("DELETE FROM notifications WHERE user_id=ANY($1)", [
         [merchant, rep, admin],
+      ]);
+      // Automatic moderation now creates the seller's system conversation.
+      await pool.query(
+        "DELETE FROM messages WHERE conversation_id IN (SELECT id FROM conversations WHERE buyer_id=$1)",
+        [merchant],
+      );
+      await pool.query("DELETE FROM conversations WHERE buyer_id=$1", [
+        merchant,
       ]);
       await pool.query("DELETE FROM users WHERE id=ANY($1)", [
         [merchant, rep, admin],
@@ -223,6 +261,7 @@ describe.runIf(process.env.FLEXA_IDENTITY_TEST_DB === "1")(
         [merchant, admin],
       );
       try {
+        vi.stubEnv("IDV_DELEGATION_ENABLED", "true");
         const path = "/delivery/" + order.id;
         const assign = () =>
           call(merchant, path + "/reassign", "POST", { representativeId: rep });
@@ -238,6 +277,9 @@ describe.runIf(process.env.FLEXA_IDENTITY_TEST_DB === "1")(
             })
           ).status,
         ).toBe(204);
+        vi.stubEnv("IDV_DELEGATION_ENABLED", "false");
+        expect((await assign()).status).toBe(403);
+        vi.stubEnv("IDV_DELEGATION_ENABLED", "true");
         expect((await assign()).status).toBe(204);
         const {
           rows: [d],
@@ -247,6 +289,13 @@ describe.runIf(process.env.FLEXA_IDENTITY_TEST_DB === "1")(
         );
         expect(d.driver_user_id).toBe(rep);
         expect(d.verification_code).not.toBe("old");
+        const arrival = await call(rep, path + "/seller-status", "PATCH", {
+          status: "seller_arrived",
+        });
+        expect(arrival.status).toBe(200);
+        expect((await arrival.json()).delivery).not.toHaveProperty(
+          "verificationCode",
+        );
         expect(
           (
             await call(merchant, path + "/seller-verify-code", "POST", {
@@ -285,8 +334,238 @@ describe.runIf(process.env.FLEXA_IDENTITY_TEST_DB === "1")(
         ]);
       }
     });
+    it("rolls back the identity migrations and preserves existing accounts", async () => {
+      const c = await pool.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query("CREATE SCHEMA test_identity_upgrade");
+        await c.query("SET LOCAL search_path TO test_identity_upgrade");
+        await c.query("CREATE TABLE users(id integer primary key)");
+        await c.query("INSERT INTO users VALUES(1)");
+        await c.query("SAVEPOINT upgrade");
+        const source = readFileSync(
+          new URL("../lib/migrations.ts", import.meta.url),
+          "utf8",
+        );
+        const statements = [
+          ...source.matchAll(
+            /name: "users\.(kyc_columns_v1|identity_\w+_v2)",\s*sql: `([^`]+)`/g,
+          ),
+        ].map((m) => m[2]);
+        for (const statement of [
+          ...statements,
+          ...identityMigrations.map((m) => m.sql),
+        ]) {
+          await c.query(statement);
+        }
+        expect(
+          (await c.query("SELECT kyc_status FROM users")).rows[0].kyc_status,
+        ).toBe("not_submitted");
+        await c.query("ROLLBACK TO upgrade");
+        expect((await c.query("SELECT * FROM users")).rows).toEqual([
+          { id: 1 },
+        ]);
+      } finally {
+        await c.query("ROLLBACK");
+        c.release();
+      }
+    });
+    it("denies missing country policy, unenrolled MFA and non-reviewer roles", async () => {
+      expect(countryPolicy("Canada")).toBeNull();
+      expect(
+        (await call(admin, "/admin/kyc/" + rep + "/documents")).status,
+      ).toBe(403);
+      try {
+        for (const role of ["support", "finance", "admin"]) {
+          await pool.query("UPDATE users SET role=$1 WHERE id=$2", [
+            role,
+            admin,
+          ]);
+          expect((await call(admin, "/admin/kyc")).status).toBe(403);
+        }
+      } finally {
+        await pool.query("UPDATE users SET role='superadmin' WHERE id=$1", [
+          admin,
+        ]);
+      }
+    });
+    it("rejects corrupt, duplicate and cross-account evidence before review and purges withdrawals", async () => {
+      const users: number[] = [];
+      const sign = vi
+        .spyOn(storage, "getSignedStreamUrl")
+        .mockResolvedValue("https://storage.invalid/test-only");
+      const configured = vi
+        .spyOn(storage, "privateIdentityStorage")
+        .mockReturnValue(true);
+      const put = vi
+        .spyOn(storage, "storeIdentityImage")
+        .mockImplementation(async () => "kyc/" + randomUUID() + ".jpg");
+      const remove = vi
+        .spyOn(storage, "removeIdentityImage")
+        .mockResolvedValue(undefined);
+      vi.stubEnv("IDV_EVIDENCE_SECRET", randomUUID());
+      vi.stubEnv("IDV_MANUAL_COUNTRIES", "Haiti");
+      try {
+        for (let i = 0; i < 2; i++) {
+          const {
+            rows: [u],
+          } = await pool.query(
+            "INSERT INTO users(name,email,password_hash,country) VALUES('upload',$1,'disabled','Haiti') RETURNING id",
+            [randomUUID() + "@example.invalid"],
+          );
+          users.push(u.id);
+        }
+        const fixture = (color: string) =>
+          new Blob(
+            [
+              new Uint8Array(
+                execFileSync("ffmpeg", [
+                  "-v",
+                  "error",
+                  "-f",
+                  "lavfi",
+                  "-i",
+                  "color=" + color + ":s=128x128",
+                  "-threads",
+                  "1",
+                  "-frames:v",
+                  "1",
+                  "-f",
+                  "image2pipe",
+                  "-c:v",
+                  "png",
+                  "pipe:1",
+                ]),
+              ),
+            ],
+            { type: "image/png" },
+          );
+        const front = fixture("blue"),
+          selfie = fixture("red");
+        const submit = (id: number, face: Blob, version = "v1") => {
+          const form = new FormData();
+          for (const [k, v] of Object.entries({
+            country: "Haiti",
+            docType: "passport",
+            consent: "true",
+            version,
+          }))
+            form.append(k, v);
+          form.append("document", front, "front.png");
+          form.append("selfie", face, "selfie.png");
+          return fetch(base + "/kyc/submit", {
+            method: "POST",
+            headers: { Authorization: "Bearer " + generateToken(id) },
+            body: form,
+          });
+        };
+        expect((await submit(users[0], selfie, "old")).status).toBe(403);
+        expect(
+          (await submit(users[0], front.slice(0, 33, "image/png"))).status,
+        ).toBe(400);
+        expect((await submit(users[0], front)).status).toBe(409);
+        expect(put).not.toHaveBeenCalled();
+        expect(
+          (await call(users[0], "/kyc/draft", "PUT", { docType: "passport" }))
+            .status,
+        ).toBe(204);
+        expect(
+          (await (await call(users[0], "/kyc/status")).json()).draftType,
+        ).toBe("passport");
+        expect((await submit(users[0], selfie)).status).toBe(200);
+        expect((await submit(users[0], selfie)).status).toBe(409);
+        expect((await submit(users[1], selfie)).status).toBe(409);
+        expect(put).toHaveBeenCalledTimes(2);
+        const codes = generateRecoveryCodes(5);
+        await pool.query(
+          "INSERT INTO admin_mfa_secrets(user_id,secret_encrypted,enabled) VALUES($1,$2,true)",
+          [admin, generateTotpSecret()],
+        );
+        for (const code of codes)
+          await pool.query(
+            "INSERT INTO admin_mfa_recovery_codes(user_id,code_hash) VALUES($1,$2)",
+            [admin, hashRecoveryCode(code)],
+          );
+        const review = (code: string, body?: object) =>
+          fetch(
+            base + "/admin/kyc/" + users[0] + (body ? "/decide" : "/documents"),
+            {
+              method: body ? "PATCH" : "GET",
+              headers: {
+                Authorization: "Bearer " + generateToken(admin),
+                "x-admin-mfa-code": code,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify(body),
+            },
+          );
+        expect((await review("invalid")).status).toBe(403);
+        expect(sign).not.toHaveBeenCalled();
+        expect((await review(codes[0])).status).toBe(200);
+        expect(sign).toHaveBeenCalledTimes(2);
+        expect(sign).toHaveBeenCalledWith(expect.stringMatching(/^kyc\//), 90);
+        expect((await review(codes[0])).status).toBe(403);
+        const { submittedAt } = await (
+          await call(users[0], "/kyc/status")
+        ).json();
+        expect(
+          (await review(codes[1], { decision: "reject", submittedAt })).status,
+        ).toBe(400);
+        const rejection = {
+          decision: "reject",
+          rejectionReason: "Unreadable evidence",
+          submittedAt,
+        };
+        expect(
+          (await review(codes[2], { ...rejection, submittedAt: "2001-01-01" }))
+            .status,
+        ).toBe(409);
+        expect((await review(codes[3], rejection)).status).toBe(200);
+        const audit = await (
+          await call(admin, "/admin/kyc/" + users[0] + "/history")
+        ).json();
+        expect(audit.history.map((h: { event: string }) => h.event)).toEqual([
+          "reject",
+          "kyc_document_access",
+          "pending",
+        ]);
+        expect((await call(users[0], "/kyc/appeal", "POST", {})).status).toBe(
+          204,
+        );
+        expect((await call(users[0], "/kyc/appeal", "POST", {})).status).toBe(
+          409,
+        );
+        expect((await call(users[0], "/kyc/evidence", "DELETE")).status).toBe(
+          204,
+        );
+        await expireEvidence();
+        expect(remove).toHaveBeenCalledTimes(2);
+        expect(
+          (
+            await pool.query(
+              "SELECT * FROM identity_evidence WHERE subject=ANY($1)",
+              [users],
+            )
+          ).rowCount,
+        ).toBe(0);
+      } finally {
+        sign.mockRestore();
+        configured.mockRestore();
+        put.mockRestore();
+        remove.mockRestore();
+        await pool.query(
+          "DELETE FROM identity_evidence WHERE subject=ANY($1)",
+          [users],
+        );
+        await pool.query("DELETE FROM notifications WHERE user_id=ANY($1)", [
+          users,
+        ]);
+        await pool.query("DELETE FROM users WHERE id=ANY($1)", [users]);
+      }
+    });
     it("resumes the same hosted attempt, rejects forged callbacks, consumes one signed final event", async () => {
       for (const [k, v] of Object.entries({
+        IDV_HOSTED_ENABLED: "true",
         IDV_APPROVED_COUNTRIES: "Haiti",
         IDV_PROVIDER_TOKEN: "test",
         IDV_WEBHOOK_SECRET: secret,
@@ -316,6 +595,7 @@ describe.runIf(process.env.FLEXA_IDENTITY_TEST_DB === "1")(
               await call(rep, "/kyc/session", "POST", {
                 country: "Haiti",
                 consent: true,
+                version: "v1",
               })
             ).status,
           ).toBe(200);
@@ -354,12 +634,22 @@ describe.runIf(process.env.FLEXA_IDENTITY_TEST_DB === "1")(
             await call(rep, "/kyc/session", "POST", {
               country: "Haiti",
               consent: true,
+              version: "v1",
             })
           ).status,
         ).toBe(409);
         const status = await (await call(rep, "/kyc/status")).json();
         expect(status.identityStatus).toBe("PENDING_REVIEW");
         expect(status.history).toHaveLength(2);
+        await pool.query(
+          "UPDATE users SET kyc_delete_after=now()-interval '1 hour' WHERE id=$1",
+          [rep],
+        );
+        await expireEvidence();
+        expect(
+          (await (await call(rep, "/kyc/status")).json()).identityStatus,
+        ).toBe("ADDITIONAL_INFORMATION_REQUIRED");
+        expect((await call(rep, "/kyc/evidence", "DELETE")).status).toBe(204);
         expect(await eligibleCourier(rep, "Haiti")).toBe(false);
       } finally {
         spy.mockRestore();

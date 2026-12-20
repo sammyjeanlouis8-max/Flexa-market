@@ -1,7 +1,50 @@
-import { useAuth } from "@/contexts/auth";
 import { useTranslation } from "react-i18next";
+import { useAuth } from "@/contexts/auth";
 import { identityCopy } from "../../../../lib/identityCopy";
+
 const labels: Record<string, string[]> = {
+  submitted: ["Submitted", "Dat soumisyon", "Date de dépôt", "Fecha de envío"],
+  module: ["Module", "Modil", "Module", "Módulo"],
+  manual: [
+    "Manual review",
+    "Revizyon manyèl",
+    "Examen manuel",
+    "Revisión manual",
+  ],
+  reviewed: ["Reviewed", "Revize", "Examiné", "Revisado"],
+  delivery: [
+    "Personal delivery",
+    "Livrezon pèsonèl",
+    "Livraison personnelle",
+    "Entrega personal",
+  ],
+  suspended: ["Suspended", "Sispann", "Suspendue", "Suspendida"],
+  unavailable: [
+    "No eligible identity",
+    "Pa gen idantite valab",
+    "Aucune identité valide",
+    "Sin identidad válida",
+  ],
+  access: [
+    "Administrator access required",
+    "Aksè administratè obligatwa",
+    "Accès administrateur requis",
+    "Se requiere acceso de administrador",
+  ],
+  error: [
+    "Review unavailable. Check access and MFA.",
+    "Revizyon pa disponib. Tcheke aksè ak MFA.",
+    "Examen indisponible. Vérifiez les droits et la MFA.",
+    "Revisión no disponible. Compruebe el acceso y MFA.",
+  ],
+  retry: ["Retry", "Eseye ankò", "Réessayer", "Reintentar"],
+  loading: ["Loading…", "Ap chaje…", "Chargement…", "Cargando…"],
+  evidence: [
+    "Private evidence",
+    "Prèv prive",
+    "Justificatif privé",
+    "Prueba privada",
+  ],
   title: [
     "Identity verification",
     "Verifikasyon idantite",
@@ -97,8 +140,9 @@ function useLabels() {
   return (k: string) =>
     labels[k]?.[i] ?? identityCopy(lang)(status[k] ?? k.toUpperCase());
 }
-import { useEffect, useState } from "react";
+
 import { ShieldCheck } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -126,6 +170,7 @@ type Results = {
 };
 type History = {
   history: {
+    id: string;
     occurred_at: string;
     actor: number;
     event: string;
@@ -187,7 +232,7 @@ function Review({
     request("/" + row.id + "/history", c.signal)
       .then(set)
       .catch(() => {
-        if (!c.signal.aborted) fail("History unavailable");
+        if (!c.signal.aborted) fail("error");
       });
     return () => c.abort();
   }, [row.id]);
@@ -208,12 +253,13 @@ function Review({
         await request("/" + row.id + "/decide", undefined, mfa, {
           decision,
           rejectionReason: reason,
+          submittedAt: row.kyc_submitted_at,
           expiresAt,
         });
         reload();
       }
-    } catch (e) {
-      fail((e as Error).message);
+    } catch {
+      fail("error");
     } finally {
       wait(false);
     }
@@ -230,24 +276,24 @@ function Review({
         {row.role} · {row.country} · {label(row.kyc_status)}
       </p>
       <p>
-        {row.kyc_document_type} · {row.kyc_provider_result || "Manual evidence"}{" "}
-        · {row.kyc_decision_mode}
+        {row.kyc_document_type} · {row.kyc_provider_result || label("manual")} ·{" "}
+        {row.kyc_decision_mode}
       </p>
       <p>
-        Reviewed{" "}
+        {label("reviewed")}{" "}
         {row.kyc_reviewed_at
           ? new Date(row.kyc_reviewed_at).toLocaleString()
           : "—"}
       </p>
       <p>
-        Delivery ·{" "}
+        {label("delivery")} ·{" "}
         {row.personal_delivery_suspended
-          ? "Suspended"
+          ? label("suspended")
           : history?.identity.ok
             ? history.identity.source
-            : "No eligible identity"}
+            : label("unavailable")}
       </p>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{label(error)}</p>}
       <Input
         type="password"
         autoComplete="one-time-code"
@@ -263,8 +309,8 @@ function Review({
       )}
       {images.map((url, i) => (
         <img
-          key={i}
-          alt={"Private evidence " + (i + 1)}
+          key={url}
+          alt={label("evidence") + " " + (i + 1)}
           className="max-h-80 w-full object-contain"
           src={url}
           referrerPolicy="no-referrer"
@@ -277,9 +323,10 @@ function Review({
         placeholder={label("reason")}
       />
       {row.kyc_status === "pending" && (
-        <label>
+        <label htmlFor="identity-expiry">
           {label("expiry")}
           <Input
+            id="identity-expiry"
             type="date"
             value={expiresAt}
             onChange={(e) => expiry(e.target.value)}
@@ -299,7 +346,8 @@ function Review({
             disabled={
               busy ||
               !mfa ||
-              (a === "approve" ? !expiresAt || !images.length : !reason.trim())
+              !reason.trim() ||
+              (a === "approve" && (!expiresAt || !images.length))
             }
             variant={a === "approve" ? "default" : "outline"}
             onClick={() => act(a)}
@@ -309,8 +357,8 @@ function Review({
         ))}
       </div>
       <h4 className="font-bold">{label("audit")}</h4>
-      {history?.history.map((h, i) => (
-        <p key={i} className="text-sm">
+      {history?.history.map((h) => (
+        <p key={h.id} className="text-sm">
           {new Date(h.occurred_at).toLocaleString()} · {h.event} ·{" "}
           {h.actor ?? "Provider"} {h.reason}
         </p>
@@ -320,6 +368,7 @@ function Review({
 }
 
 export default function IdentityReview() {
+  const label = useLabels();
   const { user, isLoading } = useAuth();
   if (isLoading) return null;
   if (
@@ -328,7 +377,7 @@ export default function IdentityReview() {
       !user.isAdmin &&
       !["superadmin", "admin"].includes(user.role))
   )
-    return <p role="alert">Administrator access required</p>;
+    return <p role="alert">{label("access")}</p>;
   return (
     <div className="mx-auto max-w-7xl p-5">
       <Queue />
@@ -397,6 +446,7 @@ function Queue() {
         {data &&
           states.slice(0, 5).map((state) => (
             <button
+              type="button"
               key={state}
               aria-pressed={state === filters.status}
               className={
@@ -424,7 +474,7 @@ function Queue() {
           onChange={(e) => update("q", e.target.value)}
         />
         <select
-          aria-label="Merchant module"
+          aria-label={label("module")}
           className="rounded border bg-background"
           onChange={(e) => update("module", e.target.value)}
         >
@@ -438,7 +488,16 @@ function Queue() {
             "autoparts",
           ].map((m) => (
             <option key={m} value={m}>
-              {m} merchants
+              {
+                {
+                  market: "Flexa Market",
+                  restaurant: "Flexa Restaurant",
+                  wholesale: "Flexa Wholesale",
+                  beauty: "Séduire Beauty",
+                  services: "Flexa Services",
+                  autoparts: "Flexa Auto Parts",
+                }[m]
+              }
             </option>
           ))}
         </select>
@@ -447,7 +506,7 @@ function Queue() {
           onChange={(e) => update("country", e.target.value)}
         />
         <Input
-          aria-label="Submitted"
+          aria-label={label("submitted")}
           type="date"
           onChange={(e) => update("date", e.target.value)}
         />
@@ -473,9 +532,11 @@ function Queue() {
         </Button>
       </div>
       {error ? (
-        <Button onClick={reload}>Unable to load · Retry</Button>
+        <Button onClick={reload}>
+          {label("error")} · {label("retry")}
+        </Button>
       ) : !data ? (
-        <p>Loading…</p>
+        <p role="status">{label("loading")}</p>
       ) : !data.applications.length ? (
         <p>{label("empty")}</p>
       ) : null}
@@ -483,6 +544,7 @@ function Queue() {
         <div>
           {data?.applications.map((row) => (
             <button
+              type="button"
               key={row.id}
               className="flex w-full flex-wrap justify-between gap-2 border-b p-4 text-left hover:bg-muted"
               onClick={() => data.documentsVisible && select(row)}

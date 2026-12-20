@@ -3551,8 +3551,8 @@ router.post("/admin/users/:id/verify", requireSuperAdmin, async (req, res): Prom
       adminScopeCity: usersTable.adminScopeCity,
       adminScopeCountries: usersTable.adminScopeCountries,
       kycStatus: sql<string>`kyc_status`,
-      kycDocumentUrl: sql<string>`kyc_document_url`,
-      kycSelfieUrl: sql<string>`kyc_selfie_url`,
+      hasDocument: sql<boolean>`kyc_document_url IS NOT NULL`,
+      hasSelfie: sql<boolean>`kyc_selfie_url IS NOT NULL`,
       kycSubmittedAt: sql<string>`kyc_submitted_at`,
     })
     .from(usersTable)
@@ -3570,7 +3570,7 @@ router.post("/admin/users/:id/verify", requireSuperAdmin, async (req, res): Prom
     });
     return;
   }
-  if (!target.kycDocumentUrl || !target.kycSelfieUrl) {
+  if (!target.hasDocument || !target.hasSelfie) {
     res.status(409).json({
       error: "KYC application is missing identity document or selfie evidence",
       code: "kyc_evidence_missing",

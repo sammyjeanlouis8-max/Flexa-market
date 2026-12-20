@@ -1,3 +1,5 @@
+import { identityCopy } from "../../../lib/identityCopy";
+import { useLanguage } from "@/context/LanguageContext";
 /**
  * Native delivery tracking screen — UPS-level professional experience.
  * Polls every 10 seconds for live status updates.
@@ -19,6 +21,7 @@ import { parseDeliveryId } from "@/lib/shipmentTrackingModel";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface Delivery {
+  delegationEnabled?:boolean;
   deliveryMethod:string;
   id: number;
   trackingNumber: string | null;
@@ -334,6 +337,7 @@ function DriverCard({ driver, isMoto }: { driver: Driver; isMoto: boolean }) {
 
 // ── Main Screen ───────────────────────────────────────────────────────────────
 export default function DeliveryTrackingScreen() {
+  const label = identityCopy(useLanguage().lang);
   const params = useLocalSearchParams<{ id?: string; deliveryId?: string }>();
   const deliveryId = parseDeliveryId(params.id ?? params.deliveryId);
   const { token, user } = useAuth();
@@ -522,14 +526,14 @@ export default function DeliveryTrackingScreen() {
         showsVerticalScrollIndicator={false}
       >
         {user?.id===delivery.sellerId&&(["waiting","seller_delivering","seller_arrived"].includes(delivery.status)&&["motorcycle","car","self_delivery"].includes(delivery.deliveryMethod)||delivery.deliveryMethod==="self_delivery"&&delivery.status==="on_the_way")&&<View style={{padding:16,gap:12,backgroundColor:"white"}}>
-          <Text>Verified representative ID · Leave blank to deliver yourself</Text>
-          <TextInput keyboardType="number-pad" accessibilityLabel="Representative ID" style={{borderWidth:1,padding:12,borderRadius:10}} value={delegate} onChangeText={setDelegate}/>
-          {delivery.status==="waiting"?actionButton(delegate?"Assign representative":"Deliver myself","seller-accept"):actionButton("Reassign and reset PIN","reassign")}
+          {delivery.delegationEnabled && <><Text>{label("representative")}</Text>
+          <TextInput keyboardType="number-pad" accessibilityLabel={label("representative")} style={{borderWidth:1,padding:12,borderRadius:10}} value={delegate} onChangeText={value=>setDelegate(value.replace(/[^0-9]/g,""))}/></>}
+          {delivery.status==="waiting"?actionButton(delegate?label("assign"):label("myself"),"seller-accept"):(delivery.delegationEnabled||delivery.driverUserId!==user.id)&&actionButton(label("reassign"),"reassign")}
         </View>}
-        {user?.id===delivery.driverUserId&&delivery.status==="seller_delivering"&&actionButton("I have arrived","seller-status")}
+        {user?.id===delivery.driverUserId&&delivery.status==="seller_delivering"&&actionButton(label("arrived"),"seller-status")}
         {user?.id===delivery.driverUserId&&delivery.status==="seller_arrived"&&<View style={{padding:16,backgroundColor:"white"}}>
-          <TextInput value={pin} onChangeText={setPin} keyboardType="number-pad" placeholder="Buyer confirmation code" style={{padding:12}}/>
-          {actionButton("Confirm handoff","seller-verify-code")}
+          <TextInput value={pin} onChangeText={setPin} keyboardType="number-pad" accessibilityLabel={label("pin")} placeholder={label("pin")} style={{padding:12}}/>
+          {actionButton(label("handoff"),"seller-verify-code")}
         </View>}
         {/* ── Route animation ── */}
         <ProgressRoute status={delivery.status} isMoto={isMoto} />

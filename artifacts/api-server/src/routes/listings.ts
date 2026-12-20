@@ -1358,7 +1358,7 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     return;
   }
 
-  if (listingDeliveryMethod === "self_delivery" && !await authorizeCourier(res,req.userId!,listingCountry)) return;
+  if (listingDeliveryMethod === "self_delivery" && !await authorizeCourier(res,Number(req.userId),listingCountry)) return;
 
   const rawCity = (parsed.data.city ?? "").trim();
   if (rawCity === "__other__") { res.status(400).json({ error: "Invalid city" }); return; }
@@ -2604,7 +2604,7 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
     return;
   }
 
-  if (listingDeliveryMethod === "self_delivery" && !await authorizeCourier(res,req.userId!,updatedCountry)) return;
+  if (listingDeliveryMethod === "self_delivery" && !await authorizeCourier(res,Number(req.userId),updatedCountry)) return;
 
   // Defense in depth — the OpenAPI-generated schema currently allows any
   // string for `status`, but only three values are meaningful in our state

@@ -1,11 +1,12 @@
-import { useState, useEffect, useCallback } from "react";
+import { Clock, Loader2, ShieldCheck } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ShieldCheck, Clock, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useAuth } from "@/contexts/auth";
 import { useSEO } from "@/hooks/useSEO";
-import { identityCopy, type IdentityInfo } from "../../../../lib/identityCopy";
+import { type IdentityInfo, identityCopy } from "../../../../lib/identityCopy";
+import { uploadIdentity } from "../../../../lib/identityUpload";
 
 function Evidence({ name, label }: { name: string; label: string }) {
   const [preview, setPreview] = useState("");
@@ -44,6 +45,7 @@ export default function KYCVerification() {
     t = identityCopy(i18n.language);
   useSEO({ title: t("title"), path: "/kyc", noindex: true });
   const [info, set] = useState<IdentityInfo>(),
+    [progress, report] = useState<number | null>(null),
     [busy, wait] = useState(false),
     [error, fail] = useState(false),
     [consent, agree] = useState(false),
@@ -51,18 +53,31 @@ export default function KYCVerification() {
     [merchant, enter] = useState("");
   const run = useCallback(
     async (path = "status", body?: FormData | object) => {
+      if (!token) return;
       wait(true);
       fail(false);
       try {
         const call = async (path: string, body?: FormData | object) => {
           const file = body instanceof FormData;
+          if (file) {
+            report(0);
+            await uploadIdentity("/api/kyc/submit", token, body, report);
+            return null;
+          }
           const r = await fetch("/api/kyc/" + path, {
-            method: path === "representative" ? "PUT" : body ? "POST" : "GET",
+            method:
+              path === "evidence"
+                ? "DELETE"
+                : path === "representative"
+                  ? "PUT"
+                  : body
+                    ? "POST"
+                    : "GET",
             headers: {
               Authorization: "Bearer " + token,
-              ...(file ? {} : { "Content-Type": "application/json" }),
+              "Content-Type": "application/json",
             },
-            body: file ? body : JSON.stringify(body),
+            body: JSON.stringify(body),
             cache: "no-store",
           });
           if (!r.ok) throw Error();
@@ -73,11 +88,14 @@ export default function KYCVerification() {
           window.location.assign(data.url);
           return;
         }
-        set(path === "status" ? data : await call("status"));
+        const current = path === "status" ? data : await call("status");
+        set(current);
+        if (current.draftType) choose(current.draftType);
         agree(false);
       } catch {
         fail(true);
       } finally {
+        report(null);
         wait(false);
       }
     },
@@ -138,24 +156,30 @@ export default function KYCVerification() {
                     <a className="block text-green-700 underline" href="/sell">
                       {t("delivery")} →
                     </a>
-                    <label className="block">
-                      {t("merchant")}
-                      <input
-                        className="mt-2 block w-full rounded-lg border bg-transparent p-3"
-                        inputMode="numeric"
-                        placeholder={String(info.representativeFor ?? "")}
-                        value={merchant}
-                        onChange={(e) => enter(e.target.value)}
-                      />
-                    </label>
-                    <Button
-                      disabled={busy || !merchant}
-                      onClick={() =>
-                        run("representative", { merchantId: Number(merchant) })
-                      }
-                    >
-                      {t("save")}
-                    </Button>
+                    {info.delegation && (
+                      <>
+                        <label className="block">
+                          {t("merchant")}
+                          <input
+                            className="mt-2 block w-full rounded-lg border bg-transparent p-3"
+                            inputMode="numeric"
+                            placeholder={String(info.representativeFor ?? "")}
+                            value={merchant}
+                            onChange={(e) => enter(e.target.value)}
+                          />
+                        </label>
+                        <Button
+                          disabled={busy || !merchant}
+                          onClick={() =>
+                            run("representative", {
+                              merchantId: Number(merchant),
+                            })
+                          }
+                        >
+                          {t("save")}
+                        </Button>
+                      </>
+                    )}
                     {info.representativeFor && (
                       <Button
                         variant="outline"
@@ -174,6 +198,16 @@ export default function KYCVerification() {
                   <p>{t("unavailable")}</p>
                 ) : (
                   <>
+                    {info.policy && (
+                      <a
+                        className="block underline text-green-700"
+                        href={info.policy.noticeUrl}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        {t("privacy")}
+                      </a>
+                    )}
                     <label className="flex gap-3 text-sm">
                       <input
                         type="checkbox"
@@ -187,7 +221,11 @@ export default function KYCVerification() {
                         className="w-full bg-green-700"
                         disabled={busy || !consent}
                         onClick={() =>
-                          run("session", { consent, country: info.country })
+                          run("session", {
+                            consent,
+                            country: info.country,
+                            version: info.policy?.version,
+                          })
                         }
                       >
                         {t("continue")}
@@ -205,6 +243,7 @@ export default function KYCVerification() {
                             const data = new FormData(e.currentTarget);
                             data.set("country", info.country);
                             data.set("consent", String(consent));
+                            data.set("version", info.policy?.version ?? "");
                             void run("submit", data);
                           }}
                         >
@@ -213,7 +252,22 @@ export default function KYCVerification() {
                             className="rounded-lg border bg-background p-3"
                             aria-label={t("document")}
                             value={type}
-                            onChange={(e) => choose(e.target.value)}
+                            onChange={(e) => {
+                              const docType = e.target.value;
+                              choose(docType);
+                              void fetch("/api/kyc/draft", {
+                                method: "PUT",
+                                headers: {
+                                  Authorization: "Bearer " + token,
+                                  "Content-Type": "application/json",
+                                },
+                                body: JSON.stringify({ docType }),
+                              })
+                                .then((r) => {
+                                  if (!r.ok) fail(true);
+                                })
+                                .catch(() => fail(true));
+                            }}
                           >
                             {["national_id", "passport", "driving_license"].map(
                               (d) => (
@@ -253,6 +307,22 @@ export default function KYCVerification() {
             {busy && <Loader2 className="animate-spin" />}
             {t("retry")}
           </Button>
+          {progress !== null && (
+            <p role="status">
+              {t("saving")} {progress}%
+            </p>
+          )}
+          {info?.hasEvidence && (
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm(t("confirmErase"))) void run("evidence");
+              }}
+            >
+              {t("erase")}
+            </Button>
+          )}
           {!!info?.history.length && (
             <details>
               <summary>{t("history")}</summary>

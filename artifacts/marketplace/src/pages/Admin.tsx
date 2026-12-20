@@ -918,7 +918,6 @@ export default function Admin() {
       loadPaymentProviders();
       loadUsdtWallet();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, hasAdminPanelAccess, isModerator]);
 
   // Load password hash stats and keep them live (poll every 30 s).
@@ -1555,14 +1554,12 @@ export default function Admin() {
       if (Number.isFinite(tid)) loadSupportThread(tid);
     }
     if (initialTab === "jobs") loadAdminJobs();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Load jobs whenever the user switches *into* the Travay tab (deep links
   // already handled above on mount, this covers in-page tab clicks too).
   useEffect(() => {
     if (adminTab === "jobs" && adminJobs.length === 0) loadAdminJobs();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [adminTab]);
 
   const loadSupportThread = async (id: number) => {
@@ -2105,10 +2102,10 @@ export default function Admin() {
     return true;
   });
   // reset page when filters change
-  useEffect(() => { setUsersPage(0); }, [userCountryFilter, riskFilter, userSearch]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setUsersPage(0); }, [userCountryFilter, riskFilter, userSearch]);
   const pagedUsers = filteredUsers.slice(usersPage * ADMIN_PAGE_SIZE, (usersPage + 1) * ADMIN_PAGE_SIZE);
   const filteredListings = listingCountryFilter === "all" ? allListings : allListings.filter((l: any) => l.country === listingCountryFilter);
-  useEffect(() => { setListingsPage(0); }, [listingCountryFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setListingsPage(0); }, [listingCountryFilter]);
   const pagedListings = filteredListings.slice(listingsPage * ADMIN_PAGE_SIZE, (listingsPage + 1) * ADMIN_PAGE_SIZE);
   const filteredBoostedListings = filteredListings.filter((l: any) => l.isBoosted);
 
@@ -2629,7 +2626,6 @@ export default function Admin() {
       .then((d: any) => setPickerLoanStatus(d))
       .catch(() => setPickerLoanStatus(null))
       .finally(() => setPickerLoanLoading(false));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [adminPickerUserId]);
 
   const handlePromoteUser = async () => {

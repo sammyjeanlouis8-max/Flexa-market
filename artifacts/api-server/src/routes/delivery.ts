@@ -1,4 +1,4 @@
-import { authorizeCourier, eligibleCourier } from "../lib/personalDelivery";
+import { authorizeCourier, delegationEnabled, eligibleCourier } from "../lib/personalDelivery";
 import { satellitePreview } from "../lib/driverSatellite";
 import { Router } from "express";
 import { db, autopartsOrdersTable, driverApplicationsTable, driversTable, deliveriesTable, usersTable, notificationsTable, promoWalletTable, walletTransactionsTable, transactionsTable, listingsTable, conversationsTable } from "@workspace/db";
@@ -1935,14 +1935,16 @@ router.get("/delivery/seller-self", requireAuth, async (req, res): Promise<void>
 
 // POST /api/delivery/:id/seller-accept — seller accepts their own delivery (self-deliver)
 router.post("/delivery/:id/reassign",requireAuth,async(req,res)=>{
-  const id=Number(req.params.id), merchant=req.userId!, courier=req.body?.representativeId??merchant;
+  const id=Number(req.params.id), merchant=Number(req.userId), courier=req.body?.representativeId??merchant;
   if(!Number.isSafeInteger(id)){res.sendStatus(400);return}
   const [d]=await db.select().from(deliveriesTable).where(and(eq(deliveriesTable.id,id),eq(deliveriesTable.sellerId,merchant)));
-  if(!d||!d.driverUserId||!(["seller_delivering","seller_arrived"].includes(d.status)||d.deliveryMethod==="self_delivery"&&d.status==="on_the_way")||courier===d.buyerId||courier===d.driverUserId){res.sendStatus(409);return}
+  if(!d?.driverUserId||!(["seller_delivering","seller_arrived"].includes(d.status)||d.deliveryMethod==="self_delivery"&&d.status==="on_the_way")||courier===d.buyerId||courier===d.driverUserId){res.sendStatus(409);return}
   if(!await authorizeCourier(res,courier,d.country,merchant))return;
   const changed=await db.transaction(async tx=>{
+    await tx.execute(sql`SELECT id FROM users WHERE id IN (${courier},${merchant}) ORDER BY id FOR UPDATE`);
+    if(!await eligibleCourier(courier,d.country,merchant,tx))return false;
     const [updated]=await tx.update(deliveriesTable).set({driverUserId:courier,status:"seller_delivering",arrivedAt:null,verificationCode:genCode(),...freshPinSecurityFields(),updatedAt:new Date()})
-      .where(and(eq(deliveriesTable.id,id),eq(deliveriesTable.driverUserId,d.driverUserId!),eq(deliveriesTable.status,d.status),isNull(deliveriesTable.codeVerifiedAt))).returning({id:deliveriesTable.id});
+      .where(and(eq(deliveriesTable.id,id),eq(deliveriesTable.driverUserId,Number(d.driverUserId)),eq(deliveriesTable.status,d.status),isNull(deliveriesTable.codeVerifiedAt))).returning({id:deliveriesTable.id});
     if(!updated)return false;
     await tx.insert(notificationsTable).values({userId:d.buyerId,actorId:merchant,type:"driver_assigned",referenceId:id,message:"Courier changed. Check tracking for your new delivery code."});
     await tx.execute(sql`INSERT INTO identity_history(subject,actor,event,reason) VALUES(${courier},${merchant},'reassigned',${"delivery "+id+" from "+d.driverUserId})`);
@@ -2006,7 +2008,10 @@ router.post("/delivery/:id/seller-accept", requireAuth, async (req, res): Promis
   const code = genCode();
   const pinSecurity = freshPinSecurityFields();
 
-  const [updated] = await db
+  const [updated] = await db.transaction(async tx => {
+    await tx.execute(sql`SELECT id FROM users WHERE id=${courier} FOR UPDATE`);
+    if (!await eligibleCourier(courier, delivery.country, userId, tx)) return [];
+    return tx
     .update(deliveriesTable)
     .set({
       driverUserId: courier,
@@ -2024,6 +2029,7 @@ router.post("/delivery/:id/seller-accept", requireAuth, async (req, res): Promis
       isNull(deliveriesTable.driverUserId),
     ))
     .returning();
+  });
 
   if (!updated) { res.status(409).json({ error: "Delivery already taken" }); return; }
 
@@ -2114,7 +2120,10 @@ router.patch("/delivery/:id/seller-status", requireAuth, async (req, res): Promi
     res.status(400).json({ error: "Invalid transition", from: delivery.status, to: status }); return;
   }
 
-  const [updated] = await db
+  const [updated] = await db.transaction(async tx => {
+    await tx.execute(sql`SELECT id FROM users WHERE id=${userId} FOR UPDATE`);
+    if (!await eligibleCourier(userId, delivery.country, delivery.sellerId, tx)) return [];
+    return tx
     .update(deliveriesTable)
     .set({ status, updatedAt: new Date(), ...(status === "seller_arrived" ? { arrivedAt: new Date() } : {}) })
     .where(and(
@@ -2124,6 +2133,7 @@ router.patch("/delivery/:id/seller-status", requireAuth, async (req, res): Promi
       eq(deliveriesTable.status, "seller_delivering"),
     ))
     .returning();
+  });
   if (!updated) {
     res.status(409).json({ error: "Delivery status changed. Refresh and try again." });
     return;
@@ -2144,7 +2154,7 @@ router.patch("/delivery/:id/seller-status", requireAuth, async (req, res): Promi
     }, req.log);
   }
 
-  res.json({ delivery: updated });
+  res.json({ delivery: { ...updated, verificationCode: undefined } });
 });
 
 // POST /api/delivery/:id/seller-verify-code — seller enters buyer's code → release payment + delivery fee to seller
@@ -2211,6 +2221,8 @@ router.post("/delivery/:id/seller-verify-code", requireAuth, async (req, res): P
   // Idempotency guard: WHERE sellerPaymentReleased=false prevents concurrent calls
   // from double-crediting the seller if two requests race (e.g. network retry).
   const [marked] = await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT id FROM users WHERE id=${userId} FOR UPDATE`);
+    if (!await eligibleCourier(userId, delivery.country, delivery.sellerId, tx)) return [];
     const rows = await tx.update(deliveriesTable).set({
       codeVerifiedAt: now,
       status: "delivered",
@@ -2449,7 +2461,7 @@ router.patch("/delivery/:id/status", requireAuth, async (req, res): Promise<void
       }).catch(() => {});
   }
 
-  res.json({ delivery: updated });
+  res.json({ delivery: { ...updated, verificationCode: undefined } });
 });
 
 // POST /api/delivery/:id/verify-code — driver confirms delivery with buyer code
@@ -3703,6 +3715,7 @@ router.get("/delivery/tracking/:id", requireAuth, async (req, res): Promise<void
   // Buyer-only PIN; seller-only return code. Drivers never receive either via API.
   const responseDelivery = {
     ...delivery,
+    delegationEnabled: delegationEnabled(),
     deliveryAddress: delivery.status.startsWith("seller_") && userId===delivery.sellerId && delivery.driverUserId!==userId ? undefined : delivery.deliveryAddress,
     verificationCode: userId === delivery.buyerId ? delivery.verificationCode : undefined,
     returnCode: userId === delivery.sellerId ? delivery.returnCode : undefined,

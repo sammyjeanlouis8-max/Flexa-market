@@ -1,11 +1,22 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+// A vetted adapter and jurisdiction-specific validation must be checked in
+// before any live session or automated decision can be enabled.
+const validatedOrigins = new Set<string>();
+export function validatedAutomation(origin: string) {
+  return (
+    process.env.IDV_AUTOMATION_ENABLED === "true" &&
+    validatedOrigins.has(origin)
+  );
+}
 export function providerPolicy(country: string) {
   const endpoint = process.env.RESTAURANT_IDV_PROVIDER_URL;
   const secret = process.env.IDV_WEBHOOK_SECRET;
   const token = process.env.IDV_PROVIDER_TOKEN;
   const origin = process.env.IDV_CAPTURE_ORIGIN;
   if (
+    process.env.IDV_HOSTED_ENABLED !== "true" ||
+    (process.env.NODE_ENV !== "test" && !validatedOrigins.has(origin ?? "")) ||
     !endpoint?.startsWith("https://") ||
     !origin?.startsWith("https://") ||
     !secret ||

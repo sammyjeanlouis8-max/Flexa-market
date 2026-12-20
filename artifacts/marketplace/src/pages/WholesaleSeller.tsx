@@ -1,3 +1,4 @@
+import { catalogText, filters, listingState, matchesListing, sellerListings } from "../../../../lib/wholesale/catalog";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -18,6 +19,7 @@ import {
   createWholesaleProduct,
   fetchWarehouses,
   fetchWholesaleProducts,
+  updateWholesaleProduct,
   formatMoney,
   type WholesaleProduct,
   type WholesaleWarehouse,
@@ -27,11 +29,35 @@ import { MarketplaceDynamicForm } from "@/components/marketplace/MarketplaceDyna
 const DRAFT_KEY = "flexa_wholesale_web_product_draft_v1";
 
 export default function WholesaleSeller() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user, isLoading: authLoading } = useAuth();
   const [, setLocation] = useLocation();
   const allowed = canAccessWholesale(user);
   const [mine, setMine] = useState<WholesaleProduct[]>([]);
+  const copy = catalogText(i18n.language);
+  const [filter, setFilter] = useState("all");
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const visible = mine.filter((p) => matchesListing(p, query, filter));
+  async function change(id: number, status: "active" | "archived" | "hidden") {
+    if (busy) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const updated = await updateWholesaleProduct(id, { status });
+      setMine((rows) =>
+        status === "archived"
+          ? rows.filter((row) => row.id !== id)
+          : rows.map((row) => (row.id === id ? updated : row)),
+      );
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const [warehouses, setWarehouses] = useState<WholesaleWarehouse[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -43,10 +69,10 @@ export default function WholesaleSeller() {
   const [subcategory, setSubcategory] = useState("");
   const [categoryAttributes, setCategoryAttributes] = useState<Record<string, unknown>>({});
   const [unitPrice, setUnitPrice] = useState("");
-  const [minOrderQty, setMinOrderQty] = useState("10");
+  const [minOrderQty, setMinOrderQty] = useState("");
   const [stockQuantity, setStockQuantity] = useState("");
   const [wholesaleUnitType, setWholesaleUnitType] = useState("carton");
-  const [itemsPerPackage, setItemsPerPackage] = useState("12");
+  const [itemsPerPackage, setItemsPerPackage] = useState("");
   const [quantityIncrement, setQuantityIncrement] = useState("1");
   const packagingTypes = WHOLESALE_PACKAGING_TYPES;
   const selectedCategory = findWholesaleCategory(category);
@@ -54,9 +80,9 @@ export default function WholesaleSeller() {
   const [city, setCity] = useState("");
   const [warehouseId, setWarehouseId] = useState<number | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
-  const [tier2Qty, setTier2Qty] = useState("50");
+  const [tier2Qty, setTier2Qty] = useState("");
   const [tier2Price, setTier2Price] = useState("");
-  const [tier3Qty, setTier3Qty] = useState("100");
+  const [tier3Qty, setTier3Qty] = useState("");
   const [tier3Price, setTier3Price] = useState("");
 
   const cities = citiesFor(country);
@@ -67,7 +93,7 @@ export default function WholesaleSeller() {
   const reload = () => {
     setLoading(true);
     Promise.all([
-      fetchWholesaleProducts({ mine: true }),
+      sellerListings(fetchWholesaleProducts),
       fetchWarehouses({ mine: true, verified: false }).catch(() => [] as WholesaleWarehouse[]),
     ])
       .then(([list, wh]) => {
@@ -115,6 +141,13 @@ export default function WholesaleSeller() {
       if (typeof d.minOrderQty === "string") setMinOrderQty(d.minOrderQty);
       if (typeof d.stockQuantity === "string") setStockQuantity(d.stockQuantity);
       if (typeof d.wholesaleUnitType === "string") setWholesaleUnitType(d.wholesaleUnitType);
+      if (typeof d.itemsPerPackage === "string") setItemsPerPackage(d.itemsPerPackage);
+      if (typeof d.quantityIncrement === "string") setQuantityIncrement(d.quantityIncrement);
+      if (typeof d.tier2Price === "string") setTier2Price(d.tier2Price);
+      if (typeof d.tier2Qty === "string") setTier2Qty(d.tier2Qty);
+      if (typeof d.tier3Qty === "string") setTier3Qty(d.tier3Qty);
+      if (typeof d.tier3Price === "string") setTier3Price(d.tier3Price);
+      if (d.categoryAttributes && typeof d.categoryAttributes === "object") setCategoryAttributes(d.categoryAttributes as Record<string,unknown>);
       if (typeof d.country === "string") setCountry(d.country);
       if (typeof d.city === "string") setCity(d.city);
       if (typeof d.warehouseId === "number") setWarehouseId(d.warehouseId);
@@ -141,6 +174,7 @@ export default function WholesaleSeller() {
             country,
             city,
             warehouseId,
+            itemsPerPackage, quantityIncrement, tier2Price, tier2Qty, tier3Qty, tier3Price, categoryAttributes,
             photos,
           }),
         );
@@ -161,6 +195,7 @@ export default function WholesaleSeller() {
     country,
     city,
     warehouseId,
+    itemsPerPackage, quantityIncrement, tier2Price, tier2Qty, tier3Qty, tier3Price, categoryAttributes,
     photos,
   ]);
 
@@ -198,22 +233,18 @@ export default function WholesaleSeller() {
     setError(null);
     try {
       const price = Number(unitPrice);
-      const tiers = [
-        { minQuantity: Number(minOrderQty) || 1, maxQuantity: null, unitPrice: price },
-      ];
-      if (tier2Price && Number(tier2Price) > 0) {
-        tiers.push({
-          minQuantity: Number(tier2Qty) || 50,
-          maxQuantity: null,
-          unitPrice: Number(tier2Price),
-        });
-      }
-      if (tier3Price && Number(tier3Price) > 0) {
-        tiers.push({
-          minQuantity: Number(tier3Qty) || 100,
-          maxQuantity: null,
-          unitPrice: Number(tier3Price),
-        });
+      const tiers: {minQuantity:number;maxQuantity:number|null;unitPrice:number}[] = [];
+      for (const [threshold,amount] of [[tier2Qty,tier2Price],[tier3Qty,tier3Price]]) {
+        if (!threshold && !amount) continue;
+        const minQuantity=Number(threshold), unitPrice=Number(amount);
+        const prior=tiers.at(-1);
+        if (!Number.isSafeInteger(minQuantity) || minQuantity <= (prior?.minQuantity ?? Number(minOrderQty))
+          || !(unitPrice>0 && unitPrice<(prior?.unitPrice ?? price))) {
+          setError(copy("tiers"));
+          return;
+        }
+        if (prior) prior.maxQuantity=minQuantity-1;
+        tiers.push({minQuantity,maxQuantity:null,unitPrice});
       }
 
       const selected = warehouses.find((w) => w.id === warehouseId);
@@ -225,11 +256,11 @@ export default function WholesaleSeller() {
         categoryAttributes,
         requireCategoryForm: true,
         unitPrice: price,
-        minOrderQty: Number(minOrderQty) || 1,
-        stockQuantity: Math.max(0, Math.floor(Number(stockQuantity))),
+        minOrderQty: Number(minOrderQty),
+        stockQuantity: Number(stockQuantity),
         wholesaleUnitType,
-        itemsPerPackage: Math.max(1, Math.floor(Number(itemsPerPackage) || 1)),
-        quantityIncrement: Math.max(1, Math.floor(Number(quantityIncrement) || 1)),
+        itemsPerPackage: Number(itemsPerPackage),
+        quantityIncrement: Number(quantityIncrement),
         country: selected?.country || country,
         city: city || selected?.city || null,
         warehouseId,
@@ -248,6 +279,8 @@ export default function WholesaleSeller() {
       setUnitPrice("");
       setStockQuantity("");
       setPhotos([]);
+      setTier2Qty("");
+      setTier3Qty("");
       setTier2Price("");
       setTier3Price("");
       setLocation(`/wholesale/products/${created.id}`);
@@ -301,7 +334,8 @@ export default function WholesaleSeller() {
     >
       <p className="mb-3 rounded-xl border border-[hsl(152,30%,80%)] bg-[hsl(152,40%,96%)] px-3 py-2 text-[12px] text-[hsl(152,40%,24%)] dark:border-[hsl(152,20%,28%)] dark:bg-[hsl(152,18%,14%)] dark:text-[hsl(152,30%,78%)]">
         {t("wholesale.sellerModelNote", {
-          defaultValue: "Sell wholesale in your country from your warehouse. Deals close in Market chat only.",
+          defaultValue:
+            "Sell wholesale in your country from your warehouse. Deals close in Market chat only.",
         })}
       </p>
 
@@ -335,7 +369,9 @@ export default function WholesaleSeller() {
       ) : null}
 
       {error && (
-        <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+        <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
+        </p>
       )}
 
       {showForm && verifiedWarehouses.length > 0 && (
@@ -381,8 +417,7 @@ export default function WholesaleSeller() {
                   Object.keys(categoryAttributes).length > 0 &&
                   !window.confirm(
                     t("form.categoryChangeWarn", {
-                      defaultValue:
-                        "Changing category clears incompatible category fields. Continue?",
+                      defaultValue: "Changing category clears incompatible category fields. Continue?",
                     }),
                   )
                 ) {
@@ -395,10 +430,12 @@ export default function WholesaleSeller() {
               className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
               data-testid="wholesale-seller-category"
             >
-              <option value="">{t("wholesale.categoryPlaceholder", { defaultValue: "Select B2B category" })}</option>
+              <option value="">
+                {t("wholesale.categoryPlaceholder", { defaultValue: "Select B2B category" })}
+              </option>
               {WHOLESALE_CATEGORIES.map((c) => (
                 <option key={c.slug} value={c.slug}>
-                  {c.name}
+                  {copy(c.slug)}
                 </option>
               ))}
             </select>
@@ -467,9 +504,7 @@ export default function WholesaleSeller() {
               className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
               data-testid="wholesale-warehouse-select"
             >
-              <option value="">
-                {t("wholesale.selectWarehouse", { defaultValue: "Select warehouse" })}
-              </option>
+              <option value="">{t("wholesale.selectWarehouse", { defaultValue: "Select warehouse" })}</option>
               {verifiedWarehouses.map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.name} · {w.city}, {w.country}
@@ -680,41 +715,89 @@ export default function WholesaleSeller() {
         />
       ) : (
         <div className="space-y-2" data-testid="wholesale-seller-my-products">
-          {mine.map((p) => {
-            const review = String((p as { reviewStatus?: string }).reviewStatus || "");
-            const badge =
-              review === "under_review"
-                ? t("wholesale.underReview", { defaultValue: "Under review" })
-                : p.status;
-            return (
-              <div
-                key={p.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-white px-3 py-3 dark:bg-[hsl(152,16%,12%)]"
+          <h2 className="text-lg font-semibold">{copy("products")}</h2>
+          <input
+            type="search"
+            className="min-h-11 w-full rounded-xl border bg-slate-50 px-4 text-sm"
+            value={query}
+            aria-label={copy("search")}
+            placeholder={copy("search")}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <div className="flex overflow-x-auto border-b">
+            {filters.map((f) => (
+              <button
+                key={f}
+                onClick={() => setFilter(f)}
+                aria-pressed={filter === f}
+                className="min-h-11 shrink-0 border-b-2 border-transparent px-3 text-sm aria-pressed:border-emerald-700 aria-pressed:font-semibold aria-pressed:text-emerald-800"
               >
-                <Link href={`/wholesale/products/${p.id}`} className="min-w-0 flex-1">
-                  <p className="text-sm font-bold">{p.title}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {formatMoney(p.unitPrice, p.currency)} · min {p.minOrderQty} · stock{" "}
-                    {p.stockQuantity}
-                    {p.warehouseName ? ` · ${p.warehouseName}` : ""}
-                    {p.country ? ` · ${p.country}` : ""}
-                  </p>
-                </Link>
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-semibold uppercase text-[hsl(152,45%,32%)]">
-                    {badge}
+                {copy(f)} ({mine.filter((row) => matchesListing(row, query, f)).length})
+              </button>
+            ))}
+          </div>
+          {failed && (
+            <p role="alert" className="text-red-700">
+              {copy("failed")}
+            </p>
+          )}
+          {!visible.length && <p role="status">{copy("none")}</p>}
+          {visible.map((p) => (
+            <article
+              key={p.id}
+              className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-3 sm:grid-cols-[1fr_auto] sm:items-center"
+            >
+              <Link href={`/wholesale/products/${p.id}`} className="flex min-w-0 items-center gap-3">
+                {p.images?.[0] && (
+                  <img
+                    alt=""
+                    loading="lazy"
+                    className="size-20 shrink-0 rounded-xl bg-slate-50 object-contain"
+                    src={p.images[0]}
+                  />
+                )}
+                <div className="min-w-0 text-sm">
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-900">
+                    {copy(listingState(p))}
                   </span>
-                  <Link
-                    href={`/wholesale/seller/products/${p.id}/edit`}
-                    className="inline-flex items-center gap-1 rounded-full border border-[hsl(152,30%,78%)] bg-[hsl(152,35%,96%)] px-3 py-1.5 text-xs font-bold text-[hsl(152,45%,28%)]"
-                    data-testid={`wholesale-seller-edit-${p.id}`}
-                  >
-                    {t("common.edit", { defaultValue: "Edit" })}
-                  </Link>
+                  <h3 className="mt-1 break-words font-semibold">{p.title}</h3>
+                  <p className="font-semibold text-[#005C40]">
+                    {formatMoney(p.unitPrice, p.currency)} / {copy(p.wholesaleUnitType)}
+                  </p>
+                  <p className="text-xs text-slate-600">
+                    Min. {p.minOrderQty} · {copy("stock")} {p.stockQuantity} · {p.warehouseName || p.country}
+                  </p>
                 </div>
+              </Link>
+              <div className="flex flex-wrap gap-2 text-sm font-medium">
+                <Link
+                  href={`/wholesale/seller/products/${p.id}/edit`}
+                  className="flex min-h-11 flex-1 items-center justify-center rounded-xl bg-emerald-50 px-3 text-emerald-900"
+                  data-testid={`wholesale-seller-edit-${p.id}`}
+                >
+                  {copy("edit")}
+                </Link>
+                {p.reviewStatus !== "rejected" && (
+                  <button
+                    disabled={busy}
+                    className="min-h-11 flex-1 rounded-xl bg-slate-100 px-3"
+                    onClick={() => void change(p.id, p.status === "active" ? "hidden" : "active")}
+                  >
+                    {copy(p.status === "active" ? "hide" : p.status === "hidden" ? "show" : "publish")}
+                  </button>
+                )}
+                <button
+                  disabled={busy}
+                  className="min-h-11 flex-1 rounded-xl bg-red-50 px-3 text-red-800"
+                  onClick={() => {
+                    if (window.confirm(p.title + " — " + copy("confirm"))) void change(p.id, "archived");
+                  }}
+                >
+                  {copy("remove")}
+                </button>
               </div>
-            );
-          })}
+            </article>
+          ))}
         </div>
       )}
     </WholesaleShell>

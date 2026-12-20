@@ -1,3 +1,5 @@
+import { catalogText } from "../../../../../lib/wholesale/catalog";
+import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
@@ -13,15 +15,17 @@ import {
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function AdminProductsScreen() {
-  const { t } = useLanguage();
-  const { token } = useAuth();
+  const { t,lang } = useLanguage();
+  const copy=catalogText(lang);
+  const { token,user } = useAuth();
+  const allowed=canAccessWholesaleAdmin(user);
   const router = useRouter();
   const [rows, setRows] = useState<WholesaleProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!token) return;
+    if (!token || !allowed) return;
     setLoading(true);
     setError(null);
     try {
@@ -31,7 +35,7 @@ export default function AdminProductsScreen() {
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token,allowed]);
 
   useFocusEffect(
     useCallback(() => {
@@ -39,6 +43,7 @@ export default function AdminProductsScreen() {
     }, [load]),
   );
 
+  if (!allowed) return null;
   return (
     <WholesaleGate>
       <WholesaleShell title={t("wholesale_titleAdminProducts") || "Admin · products"} subtitle={t("wholesale_subtitleAdminProducts") || "Active wholesale catalog"}>
@@ -51,8 +56,7 @@ export default function AdminProductsScreen() {
         ) : (
           <View style={styles.list}>
             {rows.map((p) => (
-              <Pressable testID="auto-products-c28959d0"
-                key={p.id}
+              <View key={p.id}><Pressable testID="auto-products-c28959d0"
                 style={styles.row}
                 onPress={() => router.push(`/wholesale/products/${p.id}`)}
               >
@@ -62,6 +66,9 @@ export default function AdminProductsScreen() {
                   {p.country || "—"}
                 </Text>
               </Pressable>
+              <Pressable accessibilityRole="button" style={{padding:12}} onPress={()=>router.push(`/wholesale/seller/products/${p.id}/edit`)}>
+                <Text style={{color:T.forest}}>{copy("edit")}</Text>
+              </Pressable></View>
             ))}
           </View>
         )}

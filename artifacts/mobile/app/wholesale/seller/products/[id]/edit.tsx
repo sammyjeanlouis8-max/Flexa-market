@@ -1,8 +1,12 @@
+import { catalogText } from "../../../../../../../lib/wholesale/catalog";
+import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
+import { WHOLESALE_PACKAGING_TYPES } from "@/lib/wholesalePackaging";
+import { wholesaleUnitLabel } from "@/lib/wholesaleHomeLayout";
 import { MarketplaceDynamicForm } from "@/components/marketplace/MarketplaceDynamicForm";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useState } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
+  ActivityIndicator, Alert,
   Pressable,
   StyleSheet,
   Switch,
@@ -28,10 +32,12 @@ import { WHOLESALE_CATEGORIES, findWholesaleCategory } from "@/lib/wholesaleTaxo
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function EditProductScreen() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const copy = catalogText(lang);
   const { id } = useLocalSearchParams<{ id: string }>();
   const productId = Number(id);
-  const { token } = useAuth();
+  const { token,user } = useAuth();
+  const admin=canAccessWholesaleAdmin(user);
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -41,7 +47,10 @@ export default function EditProductScreen() {
   const [description, setDescription] = useState("");
   const [unitPrice, setUnitPrice] = useState("");
   const [currency, setCurrency] = useState("USD");
-  const [minOrderQty, setMinOrderQty] = useState("5");
+  const [minOrderQty, setMinOrderQty] = useState("");
+  const [pack,setPack] = useState("");
+  const [items,setItems] = useState("");
+  const [step,setStep] = useState("");
   const [stockQuantity, setStockQuantity] = useState("0");
   const [attributes, setAttributes] = useState<Record<string, unknown>>({});
   const [category, setCategory] = useState("");
@@ -61,7 +70,7 @@ export default function EditProductScreen() {
     setError(null);
     try {
       const [product, wh] = await Promise.all([
-        fetchWholesaleProduct(productId, { token }),
+        fetchWholesaleProduct(productId, { token,admin }),
         fetchWarehouses({ mine: true, limit: 50 }, { token }),
       ]);
       setTitle(product.title);
@@ -69,12 +78,15 @@ export default function EditProductScreen() {
       setUnitPrice(String(product.unitPrice));
       setCurrency(product.currency || "USD");
       setMinOrderQty(String(product.minOrderQty));
+      setPack(product.wholesaleUnitType);
+      setStep(String(product.quantityIncrement || 1));
+      setItems(String(product.itemsPerPackage || 1));
       setStockQuantity(String(product.stockQuantity));
       setAttributes((product as {categoryAttributes?: Record<string, unknown>}).categoryAttributes ?? {});
       const catRaw = String(product.category || "");
-      const matched = findWholesaleCategory(catRaw);
+      const matched = findWholesaleCategory(catRaw.split(">")[0].trim());
       setCategory(matched?.slug || catRaw);
-      setSubcategory(String((product as { subcategory?: string }).subcategory || ""));
+      setSubcategory(String((product as { subcategory?: string }).subcategory || catRaw.split(">")[1]?.trim() || ""));
       setSku(product.sku || "");
       setStatus(product.status);
       setWarehouseId(product.warehouseId);
@@ -89,9 +101,9 @@ export default function EditProductScreen() {
     } finally {
       setLoading(false);
     }
-  }, [token, productId]);
+  }, [token, productId, admin]);
 
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useEffect(() => { void load(); }, [load]);
 
   const pickVideo = async () => {
     if (!token) return;
@@ -130,8 +142,11 @@ export default function EditProductScreen() {
           description: description.trim(),
           unitPrice: Number(unitPrice),
           currency,
-          minOrderQty: Math.max(2, Math.floor(Number(minOrderQty) || 5)),
-          stockQuantity: Math.max(0, Math.floor(Number(stockQuantity) || 0)),
+          minOrderQty: Number(minOrderQty),
+          stockQuantity: Number(stockQuantity),
+          wholesaleUnitType: pack,
+          itemsPerPackage: Number(items),
+          quantityIncrement: Number(step),
           categoryAttributes: attributes,
           category: category.trim() || null,
           subcategory: subcategory.trim() || null,
@@ -146,7 +161,7 @@ export default function EditProductScreen() {
         },
         { token },
       );
-      router.replace(`/wholesale/products/${productId}`);
+      router.back();
     } catch (e: any) {
       if (Number(e?.status) === 409 && publishStatus === "archived") {
         setError(
@@ -202,11 +217,57 @@ export default function EditProductScreen() {
               </Pressable>
             </View>
             <Field label={t("wholesale_formTitle")} value={title} onChange={setTitle} />
-            <Field label={t("wholesale_formDescription")} value={description} onChange={setDescription} multiline />
-            <Field label={t("wholesale_formUnitPrice")} value={unitPrice} onChange={setUnitPrice} keyboard="decimal-pad" />
+            <Field
+              label={t("wholesale_formDescription")}
+              value={description}
+              onChange={setDescription}
+              multiline
+            />
+            <Field
+              label={t("wholesale_formUnitPrice")}
+              value={unitPrice}
+              onChange={setUnitPrice}
+              keyboard="decimal-pad"
+            />
             <Field label={t("wholesale_formCurrency")} value={currency} onChange={setCurrency} />
-            <Field label={t("wholesale_formMinOrderQty")} value={minOrderQty} onChange={setMinOrderQty} keyboard="number-pad" />
-            <Field label={t("wholesale_formStock")} value={stockQuantity} onChange={setStockQuantity} keyboard="number-pad" />
+            <Text style={styles.label}>{t("wholesale_formWholesalePackagingType")}</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              {WHOLESALE_PACKAGING_TYPES.map((value) => (
+                <Pressable
+                  key={value}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: pack === value }}
+                  onPress={() => setPack(value)}
+                  style={[styles.wh, pack === value && styles.whOn]}
+                >
+                  <Text>{wholesaleUnitLabel(value, t, 1) || value}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Field
+              label={t("wholesale_formItemsPerPackage")}
+              value={items}
+              onChange={setItems}
+              keyboard="number-pad"
+            />
+            <Field
+              label={t("wholesale_formQtyIncrement")}
+              value={step}
+              onChange={setStep}
+              keyboard="number-pad"
+            />
+            <Field
+              label={t("wholesale_formMinOrderQty")}
+              value={minOrderQty}
+              onChange={setMinOrderQty}
+              keyboard="number-pad"
+            />
+            <Field
+              label={t("wholesale_formStock")}
+              value={stockQuantity}
+              onChange={setStockQuantity}
+              keyboard="number-pad"
+            />
             <Text style={styles.label}>{t("wholesale_formB2BCategory")}</Text>
             <View style={styles.chipRow}>
               {WHOLESALE_CATEGORIES.map((c) => {
@@ -224,7 +285,7 @@ export default function EditProductScreen() {
                     }}
                   >
                     <Text style={[styles.chipText, on && styles.chipTextOn]} numberOfLines={1}>
-                      {c.name}
+                      {copy(c.slug)}
                     </Text>
                   </Pressable>
                 );
@@ -250,16 +311,27 @@ export default function EditProductScreen() {
                 </View>
               </>
             ) : null}
-            {selectedCategory && <MarketplaceDynamicForm module="wholesale" categorySlug={selectedCategory.slug} purpose="publish" values={attributes} onChange={setAttributes} />}
+            {selectedCategory && (
+              <MarketplaceDynamicForm
+                module="wholesale"
+                categorySlug={selectedCategory.slug}
+                purpose="publish"
+                values={attributes}
+                onChange={setAttributes}
+              />
+            )}
             <Field label="SKU" value={sku} onChange={setSku} />
             <Text style={styles.label}>{t("wholesale_formWarehouse")}</Text>
             {verified.map((w) => (
-              <Pressable testID="auto-edit-3ea8bf96"
+              <Pressable
+                testID="auto-edit-3ea8bf96"
                 key={w.id}
                 style={[styles.wh, warehouseId === w.id && styles.whOn]}
                 onPress={() => setWarehouseId(w.id)}
               >
-                <Text style={styles.whText}>{w.name} · {w.city}, {w.country}</Text>
+                <Text style={styles.whText}>
+                  {w.name} · {w.city}, {w.country}
+                </Text>
               </Pressable>
             ))}
             <View style={styles.switchRow}>
@@ -274,20 +346,34 @@ export default function EditProductScreen() {
               <Text style={styles.label}>{t("wholesale_formWarehousePickup")}</Text>
               <Switch value={offersWarehousePickup} onValueChange={setOffersWarehousePickup} />
             </View>
-            <Pressable testID="auto-edit-d50d92ba" style={styles.btn} onPress={() => void save("draft")} disabled={saving}>
-              <Text style={styles.btnText}>{saving ? "Saving…" : "Save draft / Unpublish"}</Text>
-            </Pressable>
-            <Pressable testID="auto-edit-ab8466dd" style={[styles.btn, styles.btnPrimary]} onPress={() => void save("active")} disabled={saving}>
-              <Text style={styles.btnText}>{t("wholesale_formPublish")}</Text>
-            </Pressable>
-            <Pressable testID="auto-edit-f525011c"
-              style={[styles.btn, { backgroundColor: "#FEE2E2" }]}
-              onPress={() => void save("archived")}
+            <Pressable
+              testID="auto-edit-d50d92ba"
+              style={styles.btn}
+              onPress={() => void save("draft")}
               disabled={saving}
             >
-              <Text style={[styles.btnText, { color: "#B91C1C" }]}>
-                {saving ? "Saving…" : "Archive"}
-              </Text>
+              <Text style={styles.btnText}>{t("wholesale_formSaveDraft")}</Text>
+            </Pressable>
+            <Pressable
+              testID="auto-edit-ab8466dd"
+              style={[styles.btn, styles.btnPrimary]}
+              onPress={() => void save("active")}
+              disabled={saving}
+            >
+              <Text style={styles.btnText}>{t("wholesale_formPublish")}</Text>
+            </Pressable>
+            <Pressable
+              testID="auto-edit-f525011c"
+              style={[styles.btn, { backgroundColor: "#FEE2E2" }]}
+              onPress={() =>
+                Alert.alert(title, copy("confirm"), [
+                  { text: copy("cancel"), style: "cancel" },
+                  { text: copy("remove"), style: "destructive", onPress: () => void save("archived") },
+                ])
+              }
+              disabled={saving}
+            >
+              <Text style={[styles.btnText, { color: "#B91C1C" }]}>{copy("remove")}</Text>
             </Pressable>
           </View>
         )}

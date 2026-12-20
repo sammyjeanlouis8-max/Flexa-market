@@ -1,3 +1,5 @@
+import { catalogText } from "../../../../../lib/wholesale/catalog";
+import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
 import { MarketplaceDynamicForm } from "@/components/marketplace/MarketplaceDynamicForm";
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -11,7 +13,8 @@ import { WHOLESALE_PACKAGING_TYPES } from "@/lib/wholesalePackaging";
 import { fetchWholesaleProduct, updateWholesaleProduct } from "@/lib/wholesaleApi";
 
 function ProductEditor({ id }: { id: number }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const copy = catalogText(i18n.language);
   const { user } = useAuth();
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
@@ -21,7 +24,9 @@ function ProductEditor({ id }: { id: number }) {
   const [packaging, setPackaging] = useState("carton");
   const product = useQuery({
     queryKey: ["wholesale-edit", user?.id, id],
-    queryFn: () => fetchWholesaleProduct(id),
+    queryFn: () => fetchWholesaleProduct(id, canAccessWholesaleAdmin(user)),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     gcTime: 0,
     enabled: Number.isSafeInteger(id) && id > 0,
   });
@@ -51,6 +56,7 @@ function ProductEditor({ id }: { id: number }) {
       setNotice("wholesale.invalidTitle");
       return;
     }
+    if (data.get("status") === "archived" && !window.confirm(copy("confirm"))) return;
     setSaving(true);
     setNotice("");
     try {
@@ -118,7 +124,7 @@ function ProductEditor({ id }: { id: number }) {
                 <option value="">Select</option>
                 {WHOLESALE_CATEGORIES.map((c) => (
                   <option key={c.slug} value={c.slug}>
-                    {c.name}
+                    {copy(c.slug)}
                   </option>
                 ))}
               </select>
@@ -219,9 +225,10 @@ function ProductEditor({ id }: { id: number }) {
               <label className="block">
                 Status
                 <select className={field} name="status" defaultValue={item.status}>
-                  <option value="active">active</option>
-                  <option value="draft">draft</option>
-                  <option value="archived">archived</option>
+                  <option value="active">{copy("active")}</option>
+                  <option value="hidden">{copy("hidden")}</option>
+                  <option value="draft">{copy("draft")}</option>
+                  <option value="archived">{copy("remove")}</option>
                 </select>
               </label>
             </div>

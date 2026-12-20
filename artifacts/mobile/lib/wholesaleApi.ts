@@ -260,9 +260,10 @@ export async function fetchWholesaleProducts(
 
 export async function fetchWholesaleProduct(
   id: number,
-  opts: AuthOpts & { country?: string },
+  opts: AuthOpts & { country?: string; admin?: boolean },
 ): Promise<WholesaleProduct> {
   const qs = new URLSearchParams();
+  if (opts.admin) qs.set("admin", "1");
   if (opts.country) qs.set("country", opts.country);
   const suffix = qs.toString() ? `?${qs}` : "";
   const res = await fetch(`${getApiBase()}/wholesale/products/${id}${suffix}`, {
@@ -319,7 +320,7 @@ export async function publishWholesaleProduct(id: number, opts: AuthOpts): Promi
 }
 
 export async function unpublishWholesaleProduct(id: number, opts: AuthOpts): Promise<WholesaleProduct> {
-  return patchWholesaleProduct(id, { status: "draft" }, opts);
+  return patchWholesaleProduct(id, { status: "hidden" }, opts);
 }
 
 export async function archiveWholesaleProduct(id: number, opts: AuthOpts): Promise<WholesaleProduct> {

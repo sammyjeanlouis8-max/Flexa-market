@@ -1,7 +1,8 @@
+import { catalogText } from "../../../../../lib/wholesale/catalog";
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
 import { BadgeCheck, MapPin, MessageCircle, Package, Search, Warehouse } from "lucide-react";
-import { formatMoney, type WholesaleProduct } from "@/lib/wholesaleApi";
+import { formatMoney, priceForQty, type WholesaleProduct } from "@/lib/wholesaleApi";
 import { ALIBABA } from "@/lib/alibabaWholesaleTheme";
 import { cn } from "@/lib/utils";
 
@@ -36,9 +37,7 @@ export function WholesaleProductCard({
 }) {
   const { t, i18n } = useTranslation();
   const rawUnit = product.wholesaleUnitType || "";
-  const french = i18n.language.startsWith("fr");
-  const unit = french && /^(bags?|sacks?|sacs?)$/i.test(rawUnit) ? "sac" : rawUnit;
-  const plural = product.minOrderQty > 1 && /^(sac|bag|sack|carton|bidon|palette|pack|bottle|bouteille|pallet|case)$/i.test(unit);
+  const unit = catalogText(i18n.language)(rawUnit);
   const img = product.images?.[0];
   const place = [product.warehouseCity || product.city, product.country].filter(Boolean).join(", ");
   const supplier = product.sellerName || t("wholesale.sellerFallback", { defaultValue: "Supplier" });
@@ -84,7 +83,7 @@ export function WholesaleProductCard({
         </>}
       </div>
       <div className={cn("space-y-1", compact ? "p-2" : "p-2.5")}>
-        <p className="line-clamp-2 text-sm font-bold leading-snug text-slate-900">
+        <p className="line-clamp-2 min-h-[2.75em] break-words text-sm font-semibold leading-snug text-slate-900">
           {product.title}
         </p>
         {product.reviewStatus === "under_review" ? (
@@ -92,12 +91,12 @@ export function WholesaleProductCard({
             {t("wholesale.underReview", { defaultValue: "Under review" })}
           </p>
         ) : null}
-        <p className="text-base font-extrabold text-[#005C40] sm:text-lg">
-          {formatMoney(product.unitPrice, product.currency)}
+        <p className="break-words text-base font-semibold text-[#005C40] sm:text-lg">
+          {formatMoney(priceForQty(product,product.minOrderQty), product.currency)}
           {compact && <span className="text-xs font-medium text-slate-600"> / {unit}</span>}
         </p>
         <p className="text-xs text-slate-600">
-          {t("wholesale.minOrder")}. {product.minOrderQty} {unit}{plural ? "s" : ""}
+          {t("wholesale.minOrder")}. {product.minOrderQty} × {unit}
         </p>
         {!store && <>
         <p className="flex items-center gap-1 text-[10px] text-[#8C8C8C] sm:text-[11px]">

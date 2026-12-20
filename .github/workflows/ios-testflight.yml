@@ -122,6 +122,7 @@ jobs:
         id: eas_build
         working-directory: artifacts/mobile
         env:
+          EXPO_APPLE_TEAM_ID: "D782MM56VY"
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           set -euo pipefail

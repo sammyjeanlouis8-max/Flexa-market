@@ -89,14 +89,14 @@ if (fs.existsSync(publicDir)) {
     // The compiled Admin JS redirects immediately when user===null, but user is null
     // while /auth/me is still loading. Only redirect if localStorage has no token.
     app.get("/assets/Admin-uYH4qvQD.js", function(_req, res) {
-      var chunkPath = path.join(publicDir, "assets", "Admin-uYH4qvQD.js");
+      const chunkPath = path.join(publicDir, "assets", "Admin-uYH4qvQD.js");
       try {
-        var content = fs.readFileSync(chunkPath, "utf8");
+        let content = fs.readFileSync(chunkPath, "utf8");
         // Exact string replacement — avoids regex-literal slash ambiguity in esbuild.
         // Old compiled guard: o&&!o.isAdmin&&!o.isSuperAdmin?u("/"):o||u("/auth/login")
-        var needle = '&&!o.isAdmin&&!o.isSuperAdmin?u("/"):o||u("/auth/login")';
-        var replacement = '&&!o.isAdmin&&!o.isSuperAdmin?u("/"):!o&&!localStorage.getItem("flexamarket_token")&&u("/auth/login")';
-        var idx = content.indexOf(needle);
+        const needle = '&&!o.isAdmin&&!o.isSuperAdmin?u("/"):o||u("/auth/login")';
+        const replacement = '&&!o.isAdmin&&!o.isSuperAdmin?u("/"):!o&&!localStorage.getItem("flexamarket_token")&&u("/auth/login")';
+        const idx = content.indexOf(needle);
         if (idx !== -1) content = content.slice(0, idx) + replacement + content.slice(idx + needle.length);
         res.setHeader("Content-Type", "application/javascript; charset=utf-8");
         res.setHeader("Cache-Control", "no-store");
@@ -114,12 +114,12 @@ if (fs.existsSync(publicDir)) {
 
     // Orders page: useEffect guard "if(!p){b('/auth/login');return}"
     app.get("/assets/Orders-BnDf09yN.js", function(_req, res) {
-      var chunkPath = path.join(publicDir, "assets", "Orders-BnDf09yN.js");
+      const chunkPath = path.join(publicDir, "assets", "Orders-BnDf09yN.js");
       try {
-        var content = fs.readFileSync(chunkPath, "utf8");
-        var needle = 'if(!p){b("/auth/login");return}';
-        var replace = 'if(!p){if(!localStorage.getItem("flexamarket_token"))b("/auth/login");return}';
-        var idx = content.indexOf(needle);
+        let content = fs.readFileSync(chunkPath, "utf8");
+        const needle = 'if(!p){b("/auth/login");return}';
+        const replace = 'if(!p){if(!localStorage.getItem("flexamarket_token"))b("/auth/login");return}';
+        const idx = content.indexOf(needle);
         if (idx !== -1) content = content.slice(0, idx) + replace + content.slice(idx + needle.length);
         res.setHeader("Content-Type", "application/javascript; charset=utf-8");
         res.setHeader("Cache-Control", "no-store");
@@ -129,12 +129,12 @@ if (fs.existsSync(publicDir)) {
 
     // Sales page: useEffect guard "if(!c){d('/auth/login');return}"
     app.get("/assets/Sales-C9nEXzX5.js", function(_req, res) {
-      var chunkPath = path.join(publicDir, "assets", "Sales-C9nEXzX5.js");
+      const chunkPath = path.join(publicDir, "assets", "Sales-C9nEXzX5.js");
       try {
-        var content = fs.readFileSync(chunkPath, "utf8");
-        var needle = 'if(!c){d("/auth/login");return}';
-        var replace = 'if(!c){if(!localStorage.getItem("flexamarket_token"))d("/auth/login");return}';
-        var idx = content.indexOf(needle);
+        let content = fs.readFileSync(chunkPath, "utf8");
+        const needle = 'if(!c){d("/auth/login");return}';
+        const replace = 'if(!c){if(!localStorage.getItem("flexamarket_token"))d("/auth/login");return}';
+        const idx = content.indexOf(needle);
         if (idx !== -1) content = content.slice(0, idx) + replace + content.slice(idx + needle.length);
         res.setHeader("Content-Type", "application/javascript; charset=utf-8");
         res.setHeader("Cache-Control", "no-store");
@@ -144,12 +144,12 @@ if (fs.existsSync(publicDir)) {
 
     // Saved page: useEffect guard "e||o('/auth/login')"
     app.get("/assets/Saved-BeMgiiLI.js", function(_req, res) {
-      var chunkPath = path.join(publicDir, "assets", "Saved-BeMgiiLI.js");
+      const chunkPath = path.join(publicDir, "assets", "Saved-BeMgiiLI.js");
       try {
-        var content = fs.readFileSync(chunkPath, "utf8");
-        var needle = 'e||o("/auth/login")';
-        var replace = '!e&&!localStorage.getItem("flexamarket_token")&&o("/auth/login")';
-        var idx = content.indexOf(needle);
+        let content = fs.readFileSync(chunkPath, "utf8");
+        const needle = 'e||o("/auth/login")';
+        const replace = '!e&&!localStorage.getItem("flexamarket_token")&&o("/auth/login")';
+        const idx = content.indexOf(needle);
         if (idx !== -1) content = content.slice(0, idx) + replace + content.slice(idx + needle.length);
         res.setHeader("Content-Type", "application/javascript; charset=utf-8");
         res.setHeader("Cache-Control", "no-store");
@@ -159,12 +159,12 @@ if (fs.existsSync(publicDir)) {
 
     // Offers page: useEffect guard "s||x('/auth/login')"
     app.get("/assets/Offers-iXcN7-Fi.js", function(_req, res) {
-      var chunkPath = path.join(publicDir, "assets", "Offers-iXcN7-Fi.js");
+      const chunkPath = path.join(publicDir, "assets", "Offers-iXcN7-Fi.js");
       try {
-        var content = fs.readFileSync(chunkPath, "utf8");
-        var needle = 's||x("/auth/login")';
-        var replace = '!s&&!localStorage.getItem("flexamarket_token")&&x("/auth/login")';
-        var idx = content.indexOf(needle);
+        let content = fs.readFileSync(chunkPath, "utf8");
+        const needle = 's||x("/auth/login")';
+        const replace = '!s&&!localStorage.getItem("flexamarket_token")&&x("/auth/login")';
+        const idx = content.indexOf(needle);
         if (idx !== -1) content = content.slice(0, idx) + replace + content.slice(idx + needle.length);
         res.setHeader("Content-Type", "application/javascript; charset=utf-8");
         res.setHeader("Cache-Control", "no-store");
@@ -174,12 +174,12 @@ if (fs.existsSync(publicDir)) {
 
     // Cart page: useEffect guard "a||x('/auth/login')"
     app.get("/assets/Cart-D_xVsvFC.js", function(_req, res) {
-      var chunkPath = path.join(publicDir, "assets", "Cart-D_xVsvFC.js");
+      const chunkPath = path.join(publicDir, "assets", "Cart-D_xVsvFC.js");
       try {
-        var content = fs.readFileSync(chunkPath, "utf8");
-        var needle = 'a||x("/auth/login")';
-        var replace = '!a&&!localStorage.getItem("flexamarket_token")&&x("/auth/login")';
-        var idx = content.indexOf(needle);
+        let content = fs.readFileSync(chunkPath, "utf8");
+        const needle = 'a||x("/auth/login")';
+        const replace = '!a&&!localStorage.getItem("flexamarket_token")&&x("/auth/login")';
+        const idx = content.indexOf(needle);
         if (idx !== -1) content = content.slice(0, idx) + replace + content.slice(idx + needle.length);
         res.setHeader("Content-Type", "application/javascript; charset=utf-8");
         res.setHeader("Cache-Control", "no-store");
@@ -190,9 +190,9 @@ if (fs.existsSync(publicDir)) {
   // Messages auth-fix: intercept before static middleware so no-store header
   // forces Cloudflare to bypass its immutable cache on this specific chunk.
   app.get("/assets/Messages-DGDTDrtQ.js", function(_req, res) {
-    var chunkPath = path.join(publicDir, "assets", "Messages-DGDTDrtQ.js");
+    const chunkPath = path.join(publicDir, "assets", "Messages-DGDTDrtQ.js");
     try {
-      var content = fs.readFileSync(chunkPath, "utf8");
+      let content = fs.readFileSync(chunkPath, "utf8");
       // fix: timeout-based redirect → localStorage check
       content = content.replace(
         /i\.useEffect\(\(\)=>\{const h=setTimeout\(\(\)=>\{t\|\|s\("\/auth\/login"\)\},\d+\);return\(\)=>clearTimeout\(h\)\},\[t\]\)/g,

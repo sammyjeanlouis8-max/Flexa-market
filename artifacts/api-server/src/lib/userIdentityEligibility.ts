@@ -29,12 +29,12 @@ export type VerifiedIdentityResult = {
 
 const VERIFIED = new Set(["verified", "approved"]);
 
-export async function userHasVerifiedIdentity(userId: number): Promise<VerifiedIdentityResult> {
+export async function userHasVerifiedIdentity(userId: number, reader: Pick<typeof db, "select"> = db): Promise<VerifiedIdentityResult> {
   if (!Number.isSafeInteger(userId) || userId <= 0) {
     return { ok: false, source: null };
   }
 
-  const [user] = await db
+  const [user] = await reader
     .select({ kycStatus: sql<string>`kyc_status` })
     .from(usersTable)
     .where(eq(usersTable.id, userId))
@@ -43,7 +43,7 @@ export async function userHasVerifiedIdentity(userId: number): Promise<VerifiedI
     return { ok: true, source: "market_kyc" };
   }
 
-  const [seller] = await db
+  const [seller] = await reader
     .select({ identityStatus: sellerIdentityProfilesTable.identityStatus })
     .from(sellerIdentityProfilesTable)
     .where(eq(sellerIdentityProfilesTable.userId, userId))
@@ -52,7 +52,7 @@ export async function userHasVerifiedIdentity(userId: number): Promise<VerifiedI
     return { ok: true, source: "seller_profile" };
   }
 
-  const [restaurant] = await db
+  const [restaurant] = await reader
     .select({ id: restaurantsTable.id })
     .from(restaurantsTable)
     .where(and(
@@ -64,7 +64,7 @@ export async function userHasVerifiedIdentity(userId: number): Promise<VerifiedI
 
   // Also honor a verified restaurant IDV submission even if the restaurant row
   // status drifted (older admin flows / partial updates).
-  const [restaurantIdv] = await db
+  const [restaurantIdv] = await reader
     .select({ id: restaurantIdentityVerificationsTable.id })
     .from(restaurantIdentityVerificationsTable)
     .where(and(
@@ -74,7 +74,7 @@ export async function userHasVerifiedIdentity(userId: number): Promise<VerifiedI
     .limit(1);
   if (restaurantIdv) return { ok: true, source: "restaurant" };
 
-  const [beauty] = await db
+  const [beauty] = await reader
     .select({ id: beautyBusinessesTable.id })
     .from(beautyBusinessesTable)
     .where(and(
@@ -84,7 +84,7 @@ export async function userHasVerifiedIdentity(userId: number): Promise<VerifiedI
     .limit(1);
   if (beauty) return { ok: true, source: "beauty" };
 
-  const [services] = await db
+  const [services] = await reader
     .select({ id: servicesBusinessesTable.id })
     .from(servicesBusinessesTable)
     .where(and(

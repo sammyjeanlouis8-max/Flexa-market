@@ -114,7 +114,7 @@ export default function ListingDetail() {
   const [panX, setPanX]   = useState(0);
   const [panY, setPanY]   = useState(0);
   const heroRef           = useRef<HTMLDivElement>(null);
-  const thumbRailRef      = useRef<HTMLDivElement>(null);
+  const thumbRailRef      = useRef<HTMLElement>(null);
   const zoomLive          = useRef(1);   // live value during gesture (avoids stale closures)
   const panLive           = useRef({ x: 0, y: 0 });
   const pinchRef          = useRef<{ dist: number; z0: number } | null>(null);
@@ -2142,13 +2142,13 @@ export default function ListingDetail() {
         <div className="flex gap-2 px-2 pt-3 pb-1 md:px-4 md:pt-4 lg:px-0 lg:pt-0">
           {/* Vertical thumbnail rail */}
           {totalMedia > 1 && (
-            <div
+            <section
               ref={thumbRailRef}
               className="flex flex-col gap-1.5 overflow-y-auto max-h-[min(52vh,380px)] md:max-h-[420px] lg:max-h-[min(72vh,560px)] pr-0.5 scrollbar-none shrink-0"
               aria-label="Image thumbnails"
             >
               {mediaItems.map((item, i) => renderThumb(item, i, "w-11 h-11 md:w-14 md:h-14 lg:w-16 lg:h-16"))}
-            </div>
+            </section>
           )}
 
           {/* Main media stage */}
@@ -2539,7 +2539,7 @@ export default function ListingDetail() {
 
           {/* BNPL teaser */}
           {!contactOnly && bnplSettings && (bnplSettings.affirmEnabled || bnplSettings.klarnaEnabled) && (
-            <button
+            <button type="button"
               className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
               onClick={handleBuyNowClick}
             >
@@ -2560,7 +2560,7 @@ export default function ListingDetail() {
               className="flex-1 bg-transparent outline-none text-foreground min-w-0 placeholder:text-muted-foreground"
             />
             {promoCode.length >= 3 && (
-              <button onClick={validatePromoCode} disabled={promoValidating} className="text-[#F97316] font-black flex-shrink-0 disabled:opacity-50">
+              <button type="button" onClick={validatePromoCode} disabled={promoValidating} className="text-[#F97316] font-black flex-shrink-0 disabled:opacity-50">
                 {promoValidating ? "…" : "Aplike"}
               </button>
             )}
@@ -2787,7 +2787,7 @@ export default function ListingDetail() {
               try {
                 const r = await fetch(`/api/users/${listing.sellerId}/block`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
                 if (!r.ok) throw new Error();
-                queryClient.getQueryCache().getAll().forEach((q) => queryClient.setQueryData(q.queryKey, (d: any) => {
+                queryClient.getQueryCache().getAll().forEach((q) => void queryClient.setQueryData(q.queryKey, (d: any) => {
                   if (Array.isArray(d)) return d.filter((x: any) => x?.sellerId !== listing.sellerId);
                   if (d?.listings && Array.isArray(d.listings)) return { ...d, listings: d.listings.filter((x: any) => x?.sellerId !== listing.sellerId) };
                   return d;
@@ -2876,7 +2876,7 @@ export default function ListingDetail() {
 
         {/* ── SELLER CONTACT (always visible) ── */}
         <div className="px-4 py-3 space-y-2.5 border-b border-border/60" data-testid="pdp-seller-card">
-          <button
+          <button type="button"
             onClick={() => setLocation(`/profile/${listing.sellerId}`)}
             className="flex items-center gap-2.5 w-full text-left"
             data-testid="pdp-view-seller"
@@ -3051,7 +3051,7 @@ export default function ListingDetail() {
               <span className="text-sm text-muted-foreground">{t("listing.sellerRating", { defaultValue: "Seller rating" })}</span>
             </div>
             {user && !isOwner && (
-              <button
+              <button type="button"
                 onClick={() => setLocation("/orders")}
                 className="flex items-center gap-2 text-sm text-[#F97316] font-semibold hover:underline"
                 data-testid="button-leave-review"
@@ -3207,7 +3207,7 @@ export default function ListingDetail() {
               </button>
             </div>
             {(listing as any).stockQuantity != null && (
-              <button
+              <button type="button"
                 onClick={() => { setRestockQty("10"); setRestockOpen(true); }}
                 className="w-full flex items-center justify-between px-3 py-2 rounded-[10px] border border-dashed border-orange-400/60 bg-white text-sm hover:bg-orange-50 transition-colors"
                 data-testid="button-restock"
@@ -3378,7 +3378,7 @@ export default function ListingDetail() {
             >
               <Minus className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
             </button>
-            <span
+            <span role="status"
               className="min-w-[1.5rem] sm:min-w-[1.75rem] text-center text-[14px] font-bold tabular-nums text-foreground"
               aria-live="polite"
               aria-label={t("listing.quantity", { defaultValue: "Quantity" })}
@@ -3508,7 +3508,7 @@ export default function ListingDetail() {
               {t("listing.stockCurrent", { count: (listing as any)?.stockQuantity ?? 0 })}
             </p>
             <div className="flex items-center gap-2">
-              <button
+              <button type="button"
                 onClick={() => setRestockQty(q => String(Math.max(1, parseInt(q || "0") - 1)))}
                 className="h-9 w-9 rounded-lg border border-border flex items-center justify-center text-lg font-bold hover:bg-muted transition-colors"
               >−</button>
@@ -3520,14 +3520,14 @@ export default function ListingDetail() {
                 onChange={e => setRestockQty(e.target.value)}
                 className="text-center font-bold text-lg h-9"
               />
-              <button
+              <button type="button"
                 onClick={() => setRestockQty(q => String(Math.min(9999, parseInt(q || "0") + 1)))}
                 className="h-9 w-9 rounded-lg border border-border flex items-center justify-center text-lg font-bold hover:bg-muted transition-colors"
               >+</button>
             </div>
             <div className="flex gap-2">
               {[5, 10, 20, 50].map(n => (
-                <button
+                <button type="button"
                   key={n}
                   onClick={() => setRestockQty(String(n))}
                   className="flex-1 text-xs py-1.5 rounded-lg border border-border hover:bg-muted font-semibold transition-colors"
@@ -3752,7 +3752,7 @@ export default function ListingDetail() {
       {/* Smart Tip Prompt — shown 5 min after purchase if still waiting for driver */}
       {showTipPrompt && purchasedDeliveryId && !tipPromptSent && (
         <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowTipPrompt(false)} />
+          <button type="button" aria-label={t("common.close")} className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowTipPrompt(false)} />
           <div className="relative w-full max-w-sm bg-card rounded-3xl shadow-2xl overflow-hidden animate-in slide-in-from-bottom-4 duration-300">
             <div className="h-1.5 bg-gradient-to-r from-emerald-400 via-teal-400 to-emerald-500 animate-pulse" />
             <div className="p-5 space-y-4">
@@ -4050,25 +4050,25 @@ export default function ListingDetail() {
                     <div className="space-y-3">
                       <GlassCard className="overflow-hidden divide-y divide-white/10 !p-0">
                         <div className="px-4 py-3">
-                          <label className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.fullName")} <span className="text-red-400">*</span></label>
-                          <input type="text" value={shipName} onChange={e => setShipName(e.target.value)} placeholder="ex: Jean Pierre" data-testid="input-ship-name" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
+                          <label htmlFor="input-ship-name" className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.fullName")} <span className="text-red-400">*</span></label>
+                          <input id="input-ship-name" type="text" value={shipName} onChange={e => setShipName(e.target.value)} placeholder="ex: Jean Pierre" data-testid="input-ship-name" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
                         </div>
                         <div className="px-4 py-3">
-                          <label className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.phoneLabel")} <span className="text-red-400">*</span></label>
-                          <input type="tel" value={shipPhone} onChange={e => setShipPhone(e.target.value)} placeholder="ex: +509 1234-5678" data-testid="input-ship-phone" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
+                          <label htmlFor="input-ship-phone" className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.phoneLabel")} <span className="text-red-400">*</span></label>
+                          <input id="input-ship-phone" type="tel" value={shipPhone} onChange={e => setShipPhone(e.target.value)} placeholder="ex: +509 1234-5678" data-testid="input-ship-phone" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
                         </div>
                         <div className="px-4 py-3">
-                          <label className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.streetAddress")} <span className="text-red-400">*</span></label>
-                          <input type="text" value={shipStreet} onChange={e => setShipStreet(e.target.value)} placeholder="ex: 12 Rue des Miracles" data-testid="input-ship-street" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
+                          <label htmlFor="input-ship-street" className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.streetAddress")} <span className="text-red-400">*</span></label>
+                          <input id="input-ship-street" type="text" value={shipStreet} onChange={e => setShipStreet(e.target.value)} placeholder="ex: 12 Rue des Miracles" data-testid="input-ship-street" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
                         </div>
                         <div className="grid grid-cols-2 divide-x divide-white/10">
                           <div className="px-4 py-3">
-                            <label className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.cityLabel")} <span className="text-red-400">*</span></label>
-                            <input type="text" value={shipCity} onChange={e => setShipCity(e.target.value)} data-testid="input-ship-city" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
+                            <label htmlFor="input-ship-city" className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.cityLabel")} <span className="text-red-400">*</span></label>
+                            <input id="input-ship-city" type="text" value={shipCity} onChange={e => setShipCity(e.target.value)} data-testid="input-ship-city" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
                           </div>
                           <div className="px-4 py-3">
-                            <label className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.regionLabel")} <span className="text-red-400">*</span></label>
-                            <input type="text" value={shipRegion} onChange={e => setShipRegion(e.target.value)} data-testid="input-ship-region" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
+                            <label htmlFor="input-ship-region" className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.regionLabel")} <span className="text-red-400">*</span></label>
+                            <input id="input-ship-region" type="text" value={shipRegion} onChange={e => setShipRegion(e.target.value)} data-testid="input-ship-region" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
                           </div>
                         </div>
                       </GlassCard>

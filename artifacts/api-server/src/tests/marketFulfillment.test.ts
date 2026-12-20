@@ -267,10 +267,15 @@ it("runs authenticated checkout, proof, dispute and tax reversal on temporary Po
       const data = await response.json();
       return { status: response.status, data };
     }
-    await c.query(`CREATE TEMP TABLE users(id integer PRIMARY KEY,country text,is_banned boolean default false,stripe_account_id text,subscription_plan text,subscription_expires_at timestamptz);
+    await c.query(`CREATE TEMP TABLE users(id integer PRIMARY KEY,kyc_status text,country text,is_banned boolean default false,stripe_account_id text,subscription_plan text,subscription_expires_at timestamptz);
  INSERT INTO users(id,country,stripe_account_id) VALUES(1,'USA',null),(2,'USA','acct_mock'),(3,'Haiti',null),(4,'USA',null);
  CREATE TEMP TABLE listings(id int primary key,seller_id int,title text,price real,stock_quantity int,country text,currency text,category_id int,subcategory_id int,status text,moderation_status text);
  INSERT INTO listings VALUES(1,2,'Item',10,4,'USA','USD',1,null,'available','approved');
+ CREATE TEMP TABLE seller_identity_profiles(user_id int, identity_status text);
+ CREATE TEMP TABLE restaurants(id int, owner_id int, identity_status text);
+ CREATE TEMP TABLE beauty_businesses(LIKE restaurants);
+ CREATE TEMP TABLE services_businesses(LIKE restaurants);
+ CREATE TEMP TABLE restaurant_identity_verifications(id int, user_id int, status text);
  CREATE TEMP TABLE categories(id int,slug text);INSERT INTO categories VALUES(1,'clothes');
  CREATE TEMP TABLE commission_revisions(scope text,version int,bps int,enabled bool);
  CREATE TEMP TABLE transactions(id serial primary key,user_id int,seller_user_id int,type text,amount real,currency text,payment_method text,payment_status text,commission_rate real,commission_amount real,buyer_fee_amount real,buyer_total real,delivery_fee_usd real,order_status text,settlement_method text,settlement_status text,stripe_payment_intent_id text);
@@ -302,6 +307,25 @@ it("runs authenticated checkout, proof, dispute and tax reversal on temporary Po
     vi.stubEnv("WASABI_PROOF_BUCKET", "private-fixture");
     vi.stubEnv("WASABI_PROOF_PRIVATE_VERIFIED", "true");
     vi.stubEnv("PROOF_RETENTION_DAYS", "1");
+    const denied = await send(2, "/settings", { revision: 0, terms }, "PUT");
+    expect(denied.data.error).toBe("IDENTITY_REQUIRED");
+    expect((await send(2, "/settings")).data.personalEligible).toBe(false);
+    // Exercise the actual shared identity reader on the same disposable connection.
+    for (const statement of [
+      "UPDATE users SET kyc_status='approved' WHERE id=2",
+      "INSERT INTO seller_identity_profiles VALUES(2,'verified')",
+      "INSERT INTO restaurants VALUES(1,2,'verified')",
+      "INSERT INTO restaurant_identity_verifications VALUES(1,2,'verified')",
+      "INSERT INTO services_businesses VALUES(1,2,'verified')",
+      "INSERT INTO beauty_businesses VALUES(1,2,'verified')",
+    ]) {
+      await c.query("BEGIN");
+      await c.query(statement);
+      expect((await send(2, "/settings")).data.personalEligible).toBe(true);
+      expect((await send(1, "/settings")).data.personalEligible).toBe(false);
+      await c.query("ROLLBACK");
+    }
+    await c.query("INSERT INTO beauty_businesses VALUES(1,2,'verified')");
     const termsResult = await send(
       2,
       "/settings",
@@ -359,6 +383,18 @@ it("runs authenticated checkout, proof, dispute and tax reversal on temporary Po
     expect((await send(4, "/admin/jurisdiction", config, "PUT")).status).toBe(
       200,
     );
+    const optionsPath = "/options/2?items=1";
+    expect((await send(1, optionsPath)).data.methods).toEqual([
+      "pickup",
+      "personal",
+    ]);
+    await c.query("UPDATE beauty_businesses SET identity_status='rejected'");
+    expect((await send(1, optionsPath)).data.methods).toEqual(["pickup"]);
+    expect(
+      (await send(1, "/quote", { key: randomUUID(), selection: base })).data
+        .error,
+    ).toBe("IDENTITY_REQUIRED");
+    expect(calculate).not.toHaveBeenCalled();
     calculate.mockResolvedValue({
       id: "taxcalc_fixture",
       expires_at: Date.now() / 1000 + 7200,
@@ -367,7 +403,9 @@ it("runs authenticated checkout, proof, dispute and tax reversal on temporary Po
       tax_amount_exclusive: 70,
       amount_total: 1100,
       line_items: {
-        data: [65, 5].map((amount_tax) => ({
+        data: [65, 5].map((amount_tax, index) => ({
+          reference: index === 0 ? "listing-1" : "buyer-fee",
+          amount: index === 0 ? 1000 : 30,
           amount_tax,
           tax_breakdown: [{ taxability_reason: "standard_rated" }],
         })),
@@ -428,6 +466,20 @@ it("runs authenticated checkout, proof, dispute and tax reversal on temporary Po
     await expect(
       directEvent({ ...event, account: "acct_other" } as never),
     ).rejects.toThrow("MISMATCH");
+    const dispute = {
+      type: "charge.dispute.created",
+      account: "acct_mock",
+      data: {
+        object: {
+          id: "dp_mock",
+          payment_intent: "pi_mock",
+          status: "needs_response",
+        },
+      },
+    };
+    await expect(directEvent(dispute as never)).rejects.toThrow(
+      "ORDER_PENDING",
+    );
     await directEvent(event as never);
     await directEvent(event as never);
     expect((await c.query("select * from transactions")).rowCount).toBe(1);
@@ -565,6 +617,11 @@ it("runs authenticated checkout, proof, dispute and tax reversal on temporary Po
       [other],
     );
     expect((await send(1, "/" + other + "/photo", photo())).status).toBe(403);
+    expect((await send(2, "/" + other + "/photo", photo())).data.error).toBe(
+      "IDENTITY_REQUIRED",
+    );
+    expect(upload).not.toHaveBeenCalled();
+    await c.query("UPDATE users SET kyc_status='approved' WHERE id=2");
     expect((await send(2, "/" + other + "/photo", photo())).status).toBe(200);
     expect(upload).toHaveBeenCalledOnce();
     expect(upload.mock.calls[0][0].input).toMatchObject({
@@ -624,6 +681,45 @@ it("runs authenticated checkout, proof, dispute and tax reversal on temporary Po
         )
       ).rows[0],
     ).toEqual({ status: "cancelled", refund: "pending" });
+    await directEvent(dispute as never);
+    expect(
+      (
+        await c.query("SELECT dispute FROM market_fulfillments WHERE id=$1", [
+          id,
+        ])
+      ).rows[0].dispute,
+    ).toBe("open");
+    const shipment = randomUUID();
+    await c.query(
+      `INSERT INTO market_fulfillments(id,buyer,seller,country,region,currency,method,snapshot,account,request_key,status,payment,tax_calculation,total_minor,tax_minor)
+ SELECT $1,buyer,seller,country,region,currency,'carrier',snapshot,account,'carrier','preparing','paid','calc3',total_minor,tax_minor FROM market_fulfillments WHERE id=$2`,
+      [shipment, id],
+    );
+    const path = "/" + shipment + "/action";
+    expect(
+      (
+        await send(2, path, {
+          version: 1,
+          to: "shipped",
+          number: "1ZA12345",
+          carrier: "UPS",
+          eta: new Date(Date.now() + 86400000).toISOString(),
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await c.query("SELECT status FROM market_fulfillments WHERE id=$1", [
+          shipment,
+        ])
+      ).rows[0].status,
+    ).toBe("shipped");
+    expect((await send(2, path, { version: 2, to: "received" })).status).toBe(
+      403,
+    );
+    expect((await send(1, path, { version: 2, to: "received" })).status).toBe(
+      200,
+    );
   } finally {
     vi.restoreAllMocks();
     server.close();

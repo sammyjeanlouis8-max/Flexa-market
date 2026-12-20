@@ -1491,7 +1491,7 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     }
   }
 
-  let listing;
+  let listing: typeof listingsTable.$inferSelect;
   try {
     // Hold a seller advisory lock across the final count + insert to block
     // concurrent activations from exceeding the verified Market quota.
@@ -2752,7 +2752,7 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
     };
   }
 
-  let listing;
+  let listing: typeof listingsTable.$inferSelect;
   try {
     [listing] = await db.update(listingsTable).set({
       ...parsed.data,
@@ -2909,7 +2909,7 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
     });
     return;
   }
-  let listing;
+  let listing: typeof listingsTable.$inferSelect;
   try {
     [listing] = await db.update(listingsTable).set({
       moderationStatus: eligibility.decision,
@@ -3891,7 +3891,7 @@ router.patch("/listings/:id/restock", requireAuth, requireNotRestricted, async (
   }
   const newStatus = willActivate ? "available" : existing.status;
 
-  let updated;
+  let updated: typeof listingsTable.$inferSelect;
   try {
     [updated] = await db
       .update(listingsTable)

@@ -1,3 +1,5 @@
+import { drizzle } from "drizzle-orm/node-postgres";
+import { userHasVerifiedIdentity } from "./userIdentityEligibility";
 import { randomUUID } from "node:crypto";
 import { pool } from "@workspace/db";
 import type Stripe from "stripe";
@@ -18,6 +20,16 @@ import { proofReady } from "./marketProof";
 
 const connect = () => pool.connect();
 export type Client = Awaited<ReturnType<typeof connect>>;
+// Reuse the order connection so identity reads cannot exhaust the pool
+// while concurrent requests hold row locks.
+export async function requirePersonalIdentity(seller: number, c?: Client) {
+  const identity = await userHasVerifiedIdentity(
+    seller,
+    c ? drizzle(c) : undefined,
+  );
+  check(identity.ok, "IDENTITY_REQUIRED");
+  return identity.source;
+}
 export async function atomic<T>(work: (c: Client) => Promise<T>) {
   const c = await pool.connect();
   try {
@@ -97,7 +109,7 @@ async function jurisdiction(
 }
 async function ready(account: string, country: string, seller: number) {
   const code = await requireSupportedStripeSellerCountry(country);
-  const stripe = await getStripeClient();
+  const stripe = await getStripeClient("connect");
   const acct = await stripe.accounts.retrieve(account);
   check(
     acct.country === code &&
@@ -114,6 +126,7 @@ export async function makeQuote(
   s: Selection,
   requestKey: string,
 ) {
+  if (s.method === "personal") await requirePersonalIdentity(s.seller);
   const existing = await pool.query(
     "SELECT * FROM market_fulfillments WHERE buyer=$1 AND request_key=$2 AND snapshot->'selection'=$3::jsonb",
     [buyer, requestKey, s],
@@ -261,6 +274,7 @@ export async function startPayment(buyer: number, id: string) {
       "QUOTE_EXPIRED",
     );
     const t = await sellerTerms(buyer, r.seller, c);
+    if (r.method === "personal") await requirePersonalIdentity(r.seller, c);
     const { approval } = await jurisdiction(r.country, r.region, r.account, c);
     check(
       t.revision === r.snapshot.revision &&
@@ -393,7 +407,7 @@ export async function directEvent(event: Stripe.Event) {
       const balance =
         typeof charge.balance_transaction === "string"
           ? await (
-              await getStripeClient()
+              await getStripeClient("connect")
             ).balanceTransactions.retrieve(
               charge.balance_transaction,
               {},
@@ -420,7 +434,7 @@ export async function directEvent(event: Stripe.Event) {
         if (!r) {
           // A refund can arrive before Checkout completion. Require retry
           // for a recognized direct intent, ignore other seller business.
-          const stripe = await getStripeClient();
+          const stripe = await getStripeClient("connect");
           const linked = await stripe.paymentIntents.retrieve(
             String(refund.payment_intent),
             {},
@@ -448,7 +462,7 @@ export async function directEvent(event: Stripe.Event) {
         if (sum.refunded === r.total_minor) {
           // No arbitrary proportional allocation of partial refunds. Reverse the
           // entire original calculation once cumulative refunds reach the total.
-          const stripe = await getStripeClient();
+          const stripe = await getStripeClient("connect");
           const reversal = await stripe.tax.transactions.createReversal(
             {
               mode: "full",
@@ -499,11 +513,21 @@ export async function directEvent(event: Stripe.Event) {
           "UPDATE market_fulfillments SET dispute='open',version=version+1 WHERE intent=$1 AND account=$2 RETURNING id",
           [d.payment_intent, event.account],
         );
-        if (r)
-          await audit(c, r.id, null, event.type, {
-            status: d.status,
-            reference: d.id,
-          });
+        if (!r) {
+          // A dispute may arrive before the signed Checkout completion.
+          const stripe = await getStripeClient("connect");
+          const linked = await stripe.paymentIntents.retrieve(
+            String(d.payment_intent),
+            {},
+            { stripeAccount: account },
+          );
+          check(!linked.metadata.marketOrder, "ORDER_PENDING");
+          return;
+        }
+        await audit(c, r.id, null, event.type, {
+          status: d.status,
+          reference: d.id,
+        });
       });
     return true;
   }
@@ -556,7 +580,7 @@ export async function directEvent(event: Stripe.Event) {
         typeof session.payment_intent === "string",
       "MISMATCH",
     );
-    const stripe = await getStripeClient();
+    const stripe = await getStripeClient("connect");
     const opts = { stripeAccount: r.account };
     const pi = await stripe.paymentIntents.retrieve(
       session.payment_intent,

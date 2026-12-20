@@ -357,12 +357,13 @@ export default function WholesaleProductPage() {
               ) : null}
               <div className="relative h-[clamp(10rem,27dvh,18rem)] min-w-0 flex-1 overflow-hidden rounded-lg bg-slate-50 lg:h-[360px] lg:max-h-[55dvh] xl:h-[min(55dvh,28rem)]">
                 {product.images?.[imgIndex] ? (
-                  <img
+                  <button type="button" className="h-full w-full cursor-zoom-in" onClick={() => preview.current?.showModal()}>
+                    <img
                     src={product.images[imgIndex]}
                     alt={product.title}
                     className="h-full w-full cursor-zoom-in object-contain"
-                    onClick={() => preview.current?.showModal()}
                   />
+                  </button>
                 ) : (
                   <div className="flex h-full items-center justify-center text-[hsl(152,35%,40%)]">
                     <Package className="h-12 w-12" />
@@ -443,7 +444,7 @@ export default function WholesaleProductPage() {
 
             {!isOwner && !unavailable && (
             <div className="rounded-xl border border-border/70 bg-white p-3 dark:bg-[hsl(152,16%,12%)]">
-              <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <label htmlFor="wholesale-quantity" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 {t("wholesale.quantity", { defaultValue: "Quantity" })}
               </label>
               <div className="mt-2 flex items-center gap-2">
@@ -463,7 +464,7 @@ export default function WholesaleProductPage() {
                 >
                   −
                 </button>
-                <input
+                <input id="wholesale-quantity"
                   type="number"
                   aria-label={t("wholesale.quantity")}
                   max={product.stockQuantity ?? 2147483647}
@@ -694,7 +695,7 @@ export default function WholesaleProductPage() {
                 <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
                   {expanded ? product.description : product.description.slice(0,240)}
                 </p>
-                {product.description.length>240 && <button className="min-h-11 text-sm font-semibold text-emerald-800" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{copy(expanded?"less":"more")}</button>}
+                {product.description.length>240 && <button type="button" className="min-h-11 text-sm font-semibold text-emerald-800" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{copy(expanded?"less":"more")}</button>}
               </div>
             )}
           </div>

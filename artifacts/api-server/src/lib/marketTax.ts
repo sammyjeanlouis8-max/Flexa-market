@@ -1,3 +1,4 @@
+import { getStripeOnlySellerCountryCode } from "./usSellerPayoutPolicy";
 import type Stripe from "stripe";
 import { z } from "zod";
 import { check, address } from "./marketFulfillment";
@@ -62,6 +63,8 @@ export function configuration(j: Jurisdiction, account?: string) {
       Date.parse(a.validUntil) > Date.now(),
   );
   const errors = [];
+  if (!getStripeOnlySellerCountryCode(j.country))
+    errors.push("COUNTRY_UNSUPPORTED");
   if (!approval) errors.push("APPROVAL_REQUIRED");
   if (j.provider !== "verified" || j.registration !== "verified")
     errors.push("TAX_UNVERIFIED");
@@ -92,6 +95,10 @@ export function checkTax(
   const tax = calc.tax_amount_inclusive + calc.tax_amount_exclusive;
   check(
     calc.currency === "usd" &&
+      Number.isSafeInteger(calc.tax_amount_inclusive) &&
+      Number.isSafeInteger(calc.tax_amount_exclusive) &&
+      calc.tax_amount_inclusive >= 0 &&
+      calc.tax_amount_exclusive >= 0 &&
       Number.isSafeInteger(tax) &&
       (tax > 0 || (tax === 0 && allowZero)) &&
       calc.amount_total === base + calc.tax_amount_exclusive &&
@@ -160,9 +167,15 @@ export async function calculateTax(
       !calc.line_items.has_more,
     "TAX_UNVERIFIED",
   );
+  const expected = new Map(lines.map((line) => [line.reference, line.amount]));
+  let lineTax = 0;
   for (const line of calc.line_items.data) {
     check(
-      line.tax_breakdown?.length &&
+      expected.has(line.reference) &&
+        expected.get(line.reference) === line.amount &&
+        Number.isSafeInteger(line.amount_tax) &&
+        line.amount_tax >= 0 &&
+        line.tax_breakdown?.length &&
         line.tax_breakdown.every(
           (rate) =>
             !["not_collecting", "not_supported"].includes(
@@ -172,11 +185,14 @@ export async function calculateTax(
         (line.amount_tax > 0 || a.allowVerifiedZero),
       "TAX_UNVERIFIED",
     );
+    expected.delete(line.reference);
+    lineTax += line.amount_tax;
   }
   const tax = checkTax(
     calc,
     lines.reduce((s, l) => s + l.amount, 0),
     a.allowVerifiedZero,
   );
+  check(!expected.size && tax === lineTax, "TAX_UNVERIFIED");
   return { id: calc.id, tax, total: calc.amount_total };
 }

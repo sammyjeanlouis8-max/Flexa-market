@@ -1,3 +1,4 @@
+import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
 import { randomUUID } from "node:crypto";
 import { Router, type Request, type RequestHandler } from "express";
 import rateLimit from "express-rate-limit";
@@ -31,6 +32,7 @@ import {
   audit,
   makeQuote,
   notify,
+  requirePersonalIdentity,
   sellerTerms,
   startPayment,
   type Client,
@@ -104,6 +106,7 @@ router.get(
     );
     return {
       country: iso(r.country),
+      personalEligible: (await userHasVerifiedIdentity(actor)).ok,
       terms: r.terms,
       revision: r.revision ?? 0,
     };
@@ -124,6 +127,9 @@ router.put(
         actor,
       ]);
       check(iso(u.country) === terms.location.country, "COUNTRY");
+      const identitySource = terms.personal
+        ? await requirePersonalIdentity(actor, c)
+        : null;
       const result = await c.query(
         `INSERT INTO market_seller_terms(seller,country,terms)
  SELECT $1,$2,$3 WHERE $4::integer=0 OR EXISTS(SELECT 1 FROM market_seller_terms WHERE seller=$1)
@@ -132,7 +138,10 @@ router.put(
         [actor, terms.location.country, terms, revision],
       );
       check(result.rowCount, "STALE");
-      await audit(c, null, actor, "terms", result.rows[0]);
+      await audit(c, null, actor, "terms", {
+        ...result.rows[0],
+        identitySource,
+      });
       return result.rows[0];
     });
   }),
@@ -179,6 +188,9 @@ router.get(
         a && products.every((p) => a.products[String(p.category)]?.unattended)
       );
     });
+    const personalEligible =
+      t.personal &&
+      (await userHasVerifiedIdentity(Number(req.params.seller))).ok;
     const available = rows.flatMap((j) => {
       const { approval, errors } = configuration(j, account);
       return !account ||
@@ -192,6 +204,7 @@ router.get(
         : approval.methods.filter(
             (m) =>
               t[m] &&
+              (m !== "personal" || personalEligible) &&
               (m === "pickup"
                 ? t.location.region === j.region
                 : t.areas.some((a: string) =>
@@ -316,6 +329,7 @@ router.post(
     atomic(async (c) => {
       const r = await locked(c, req, actor);
       const pin = buyerPin(r, actor);
+      if (r.method === "personal") await requirePersonalIdentity(r.seller, c);
       await audit(c, r.id, actor, "pin_view");
       return { pin, expiry: r.pin_expiry };
     }),
@@ -368,6 +382,13 @@ router.post(
         });
         await notify(c, r.id, recipient, actor, "dispute");
         return { ok: true };
+      }
+      if (
+        r.method === "personal" &&
+        actor === r.seller &&
+        !["failed", "returned"].includes(a.to)
+      ) {
+        await requirePersonalIdentity(actor, c);
       }
       let next: string;
       if (a.to === "handover") {
@@ -431,6 +452,7 @@ router.post(
           !r.proof_key,
         "FORBIDDEN",
       );
+      await requirePersonalIdentity(actor, c);
       check(
         req.file?.mimetype === "image/jpeg" &&
           req.body.confirmed === "true" &&

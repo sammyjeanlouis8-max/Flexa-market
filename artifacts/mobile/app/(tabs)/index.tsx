@@ -470,8 +470,7 @@ export default function HomeTab() {
       feedActiveRequest.current?.abort();
     };
     // Reload when account, marketplace country, or feed mode changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadPersonalizedPage closes over feedMode/token
-  }, [usePersonalizedFeed, feedMode, country, user?.id]);
+  }, [usePersonalizedFeed, loadPersonalizedPage, user?.id]);
 
   const { slides, rows } = useMemo(
     () =>
@@ -897,13 +896,17 @@ export default function HomeTab() {
       }, 7000);
 
       return () => clearInterval(timer);
-    }, [count, country]),
+    }, [count]),
   );
 
+  const heroScope = JSON.stringify([country, isAllCountries, filtered]);
+  const lastHeroScope = useRef(heroScope);
   useEffect(() => {
+    if (lastHeroScope.current === heroScope) return;
+    lastHeroScope.current = heroScope;
     setSlide(0);
     impressedBoostIds.current.clear();
-  }, [country, isAllCountries, filtered]);
+  }, [heroScope]);
 
   useEffect(() => {
     if (!hero || hero.isBoosted !== true) return;
@@ -1058,8 +1061,8 @@ export default function HomeTab() {
         <View style={styles.section}>
           <View style={[promoStyles.placeholder, { width: "46%", height: 18 }]} />
           <View style={styles.catGrid}>
-            {Array.from({ length: 8 }, (_, i) => (
-              <View key={i} style={[styles.catTile, (windowWidth < 360 || fontScale > 1.15) && { width: "32%" }]}>
+            {["a","b","c","d","e","f","g","h"].map(slot => (
+              <View key={slot} style={[styles.catTile, (windowWidth < 360 || fontScale > 1.15) && { width: "32%" }]}>
                 <View style={[styles.catTileIconWrap, promoStyles.placeholder]} />
                 <View style={[promoStyles.placeholder, { width: "70%", height: 11 }]} />
               </View>
@@ -1136,8 +1139,8 @@ export default function HomeTab() {
               />
             </View>
           ))}
-          {Array.from({ length: preparingHome ? 3 : Math.max(0, 3 - promoCount) }, (_, i) => (
-            <View key={`promo-space-${i}`} style={promoStyles.cell} pointerEvents="none">
+          {["left", "middle", "right"].slice(0, preparingHome ? 3 : Math.max(0, 3 - promoCount)).map(slot => (
+            <View key={`promo-space-${slot}`} style={promoStyles.cell} pointerEvents="none">
               {preparingHome ? <View style={[promoStyles.poster, promoStyles.placeholder]} /> : null}
             </View>
           ))}

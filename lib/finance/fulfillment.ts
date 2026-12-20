@@ -76,6 +76,12 @@ const words: Record<string, string[]> = {
     "Vin pran sou plas",
     "Recogida local",
   ],
+  identityRequired: [
+    "Seller delivery requires approved identity verification. An existing Flexa approval works here.",
+    "La livraison par le vendeur exige une identité vérifiée. Une approbation Flexa existante est acceptée.",
+    "Pou w livre kòm vandè, Flexa dwe verifye idantite w. Si w deja jwenn apwobasyon, li valab isit la.",
+    "La entrega del vendedor requiere identidad verificada. Se acepta una aprobación previa de Flexa.",
+  ],
   personal: [
     "Seller delivery",
     "Livraison par le vendeur",
@@ -504,7 +510,10 @@ export function controller(
       show(data.country + " · USD");
       show(t("terms"));
       if (v.radiusKm) show(t("radiusNotice"));
-      for (const m of ["pickup", "personal", "carrier"]) input(m, "switch");
+      input("pickup", "switch");
+      if (data.personalEligible) input("personal", "switch");
+      else show(t("identityRequired"));
+      input("carrier", "switch");
       for (const n of [
         ...locations,
         "hours",
@@ -526,7 +535,7 @@ export function controller(
             terms: {
               location: address(data.country),
               pickup: !!v.pickup,
-              personal: !!v.personal,
+              personal: !!data.personalEligible && !!v.personal,
               carrier: !!v.carrier,
               ...Object.fromEntries(
                 [

@@ -314,6 +314,7 @@ it("runs authenticated checkout, proof, dispute and tax reversal on temporary Po
     vi.stubEnv("FRONTEND_URL", "https://example.test");
     vi.stubEnv("STRIPE_CONNECT_WEBHOOK_SECRET", "fixture");
     vi.stubEnv("STRIPE_CONNECT_MODE", "test");
+    vi.stubEnv("MARKET_DIRECT_CHECKOUT_ENABLED", "true");
     vi.stubEnv("WASABI_PROOF_BUCKET", "private-fixture");
     vi.stubEnv("WASABI_PROOF_PRIVATE_VERIFIED", "true");
     vi.stubEnv("PROOF_RETENTION_DAYS", "1");
@@ -435,6 +436,13 @@ it("runs authenticated checkout, proof, dispute and tax reversal on temporary Po
     expect(calculate.mock.calls[0][0]).toMatchObject({
       expand: ["line_items.data.tax_breakdown"],
     });
+    // A pause also covers replay of an already issued quote.
+    vi.stubEnv("MARKET_DIRECT_CHECKOUT_ENABLED", undefined);
+    expect((await send(1, optionsPath)).data.methods).toEqual([]);
+    expect((await send(1, "/quote", body)).data.error).toBe("DIRECT_CHECKOUT_DISABLED");
+    expect((await send(1, "/" + id + "/pay", {})).data.error).toBe("DIRECT_CHECKOUT_DISABLED");
+    expect(create).not.toHaveBeenCalled();
+    vi.stubEnv("MARKET_DIRECT_CHECKOUT_ENABLED", "true");
     create.mockResolvedValue({
       id: "cs_mock",
       url: "https://checkout.stripe.com/mock",

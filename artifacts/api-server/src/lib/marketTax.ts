@@ -51,6 +51,11 @@ export function approvals(): Approval[] {
     return [];
   }
 }
+// Only new marketplace Direct Charges are gated. Keep webhooks, refunds and
+// reconciliation available for existing orders even when checkout is paused.
+export function directCheckoutEnabled() {
+  return process.env.MARKET_DIRECT_CHECKOUT_ENABLED === "true";
+}
 export function configuration(j: Jurisdiction, account?: string) {
   const approval = approvals().find(
     (a) =>
@@ -63,6 +68,7 @@ export function configuration(j: Jurisdiction, account?: string) {
       Date.parse(a.validUntil) > Date.now(),
   );
   const errors = [];
+  if (!directCheckoutEnabled()) errors.push("DIRECT_CHECKOUT_DISABLED");
   if (!getStripeOnlySellerCountryCode(j.country))
     errors.push("COUNTRY_UNSUPPORTED");
   if (!approval) errors.push("APPROVAL_REQUIRED");

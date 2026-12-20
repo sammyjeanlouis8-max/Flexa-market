@@ -10,7 +10,7 @@ import {
   termsSchema,
   type Selection,
 } from "./marketFulfillment";
-import { configuration, calculateTax } from "./marketTax";
+import { configuration, calculateTax, directCheckoutEnabled } from "./marketTax";
 import { quoteStripeMarketplacePurchase } from "./commission";
 import { requireSupportedStripeSellerCountry } from "./usSellerPayoutPolicy";
 import { deriveStripeConnectStatus } from "./stripeConnectStatus";
@@ -126,6 +126,7 @@ export async function makeQuote(
   s: Selection,
   requestKey: string,
 ) {
+  check(directCheckoutEnabled(), "DIRECT_CHECKOUT_DISABLED");
   if (s.method === "personal") await requirePersonalIdentity(s.seller);
   const existing = await pool.query(
     "SELECT * FROM market_fulfillments WHERE buyer=$1 AND request_key=$2 AND snapshot->'selection'=$3::jsonb",
@@ -255,6 +256,7 @@ export async function makeQuote(
 // Reserve inventory before contacting Checkout. A network timeout leaves the
 // reservation intact and retries reuse the same provider key and parameters.
 export async function startPayment(buyer: number, id: string) {
+  check(directCheckoutEnabled(), "DIRECT_CHECKOUT_DISABLED");
   const origin = process.env.FRONTEND_URL;
   check(
     origin && /^https:\/\/[a-z0-9.-]+$/i.test(origin),

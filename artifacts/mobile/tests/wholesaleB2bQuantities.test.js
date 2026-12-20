@@ -46,7 +46,7 @@ test("product detail enforces MOQ / increment / quote and supplier CTAs", () => 
   assert.match(src, /clampWholesaleQty/);
   assert.match(src, /totalItemsForQty/);
   assert.match(src, /Estimated quote/);
-  assert.match(src, /items per/);
+  assert.ok(src.includes('${totalItems} ${copy("pieces")}'));
   assert.match(src, /wholesale-qty-minus/);
   assert.match(src, /wholesale_requestQuote/);
   assert.match(src, /wholesale_messageSupplier/);

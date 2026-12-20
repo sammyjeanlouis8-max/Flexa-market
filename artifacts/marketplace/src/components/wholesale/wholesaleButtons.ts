@@ -1,17 +1,17 @@
 import { cn } from "@/lib/utils";
 
-/** Shared Flexa Wholesale buttons — Alibaba orange primary. */
+/** Shared Flexa Wholesale buttons. */
 export const wholesaleBtnBase =
-  "inline-flex h-10 w-fit max-w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition-colors disabled:opacity-60";
+  "inline-flex min-h-11 py-2 w-fit max-w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition-colors disabled:opacity-60";
 
 export const wholesaleBtnPrimary = cn(
   wholesaleBtnBase,
-  "bg-[#FF6A00] text-white hover:bg-[#E85F00]",
+  "bg-[#006344] text-white hover:bg-[#004833]",
 );
 
 export const wholesaleBtnSecondary = cn(
   wholesaleBtnBase,
-  "border border-[#FF6A00]/35 bg-white text-[#E85F00] hover:bg-[#FFF4EC]",
+  "border border-[#006344]/35 bg-white text-[#004833] hover:bg-[#ECFDF5]",
 );
 
 export const wholesaleBtnAccent = cn(

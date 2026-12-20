@@ -1,3 +1,6 @@
+import { catalogText } from "../../../../lib/wholesale/catalog";
+import { CountryPicker } from "@/components/wholesale/CountryPicker";
+import { warehouseCountryCatalog } from "@/lib/warehouseCountries";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -37,6 +40,23 @@ import {
 import { WHOLESALE_CATEGORIES } from "@/lib/wholesaleTaxonomy";
 import { WHOLESALE_COLORS, wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
+const categoryIcons: Record<string, React.ComponentProps<typeof Feather>["name"]> = {
+  all: "grid",
+  "food-beverages": "coffee",
+  "agriculture-fresh": "sun",
+  "clothing-footwear": "shopping-bag",
+  "beauty-personal-care": "droplet",
+  "electronics-accessories": "smartphone",
+  "household-cleaning": "home",
+  "construction-hardware": "tool",
+  "automotive-parts": "truck",
+  "industrial-equipment": "settings",
+  "packaging-supplies": "box",
+  "office-school": "book",
+  "health-medical": "heart",
+  "restaurant-supplies": "shopping-bag",
+};
+
 const PAGE_SIZE = 20;
 
 /** Survives product/supplier navigation so the home list can restore its offset. */
@@ -44,9 +64,11 @@ let wholesaleHomeScrollOffset = 0;
 
 export default function WholesaleCatalogScreen() {
   const { token, user } = useAuth();
-  const { country, isReady } = useMarketplace();
+  const { country, isReady, setCountry } = useMarketplace();
   const browse = resolveStaffBrowseCountry({ user, marketCountry: country });
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const copy = catalogText(lang);
+  const countries = useMemo(() => warehouseCountryCatalog(t), [t]);
   const router = useRouter();
   const [q, setQ] = useState("");
   const [activeCat, setActiveCat] = useState<string>("all");
@@ -64,9 +86,9 @@ export default function WholesaleCatalogScreen() {
   const marketplaceCountry = browse.allCountries
     ? ""
     : (browse.country || user?.country || country || "Haiti");
-  const { width } = useWindowDimensions();
-  const columns = wholesaleHomeColumns(width);
+  const { width, fontScale } = useWindowDimensions();
   const containerWidth = listWidth > 0 ? listWidth : width;
+  const columns = wholesaleHomeColumns(containerWidth / Math.max(1, fontScale / 1.2));
   const cardWidth = getWholesaleCardWidth(containerWidth, columns);
   const request = useRef(0);
   const loadingMoreRef = useRef(false);
@@ -275,11 +297,11 @@ export default function WholesaleCatalogScreen() {
             value={q}
             onChangeText={setQ}
             placeholder={
-              t("wholesale.home.searchPlaceholder")
-              || t("wholesale_searchProductsOrSuppliers")
-              || "Rechercher un produit"
+              t("wholesale.home.searchPlaceholder") ||
+              t("wholesale_searchProductsOrSuppliers") ||
+              "Rechercher un produit"
             }
-            placeholderTextColor="#98A2B3"
+            placeholderTextColor="#667085"
             style={styles.searchInput}
             returnKeyType="search"
             onSubmitEditing={openWholesaleSearch}
@@ -289,7 +311,7 @@ export default function WholesaleCatalogScreen() {
             <Pressable
               onPress={() => setQ("")}
               hitSlop={8}
-              accessibilityLabel="Clear search"
+              accessibilityLabel={copy("clear")}
               testID="wholesale-search-clear"
             >
               <Feather name="x" size={16} color="#667085" />
@@ -298,7 +320,7 @@ export default function WholesaleCatalogScreen() {
           <Pressable
             onPress={() => void onImageSearch()}
             hitSlop={8}
-            accessibilityLabel="Recherche par image"
+            accessibilityLabel={copy("camera")}
             testID="wholesale-image-search"
           >
             {imageBusy ? (
@@ -338,6 +360,25 @@ export default function WholesaleCatalogScreen() {
         ))}
       </ScrollView>
 
+      {browse.staffBrowse && (
+        <CountryPicker
+          countries={countries}
+          value={marketplaceCountry}
+          onChange={(value) => void setCountry(value)}
+          orange={WHOLESALE_COLORS.primary}
+          t={t}
+        />
+      )}
+      {!q && activeCat === "all" && (
+        <View style={styles.banner}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 18, fontWeight: "700", color: "#fff" }}>{copy("headline")}</Text>
+            <Text style={{ fontSize: 13, color: "#E1F6EB", marginTop: 5 }}>{copy("intro")}</Text>
+          </View>
+          <Feather name="package" size={46} color="#B3EDCB" />
+        </View>
+      )}
+
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -355,11 +396,13 @@ export default function WholesaleCatalogScreen() {
               style={[styles.categoryChip, selected && styles.categoryChipActive]}
               testID={`wholesale-home-cat-${category.slug}`}
             >
-              <Text
-                numberOfLines={1}
-                style={[styles.categoryText, selected && styles.categoryTextActive]}
-              >
-                {category.label}
+              <Feather
+                name={categoryIcons[category.slug] || "box"}
+                color={selected ? "#fff" : "#006047"}
+                size={18}
+              />
+              <Text numberOfLines={1} style={[styles.categoryText, selected && styles.categoryTextActive]}>
+                {copy(category.slug)}
               </Text>
             </Pressable>
           );
@@ -374,8 +417,14 @@ export default function WholesaleCatalogScreen() {
       </ScrollView>
 
       {favoriteError ? (
-        <Pressable accessibilityRole="button" style={styles.retry} onPress={() => setFavoriteRetry(n => n + 1)}>
-          <Text style={styles.retryText}>{t("wholesale_favoritesLoadError")} · {t("wholesale_retry")}</Text>
+        <Pressable
+          accessibilityRole="button"
+          style={styles.retry}
+          onPress={() => setFavoriteRetry((n) => n + 1)}
+        >
+          <Text style={styles.retryText}>
+            {t("wholesale_favoritesLoadError")} · {t("wholesale_retry")}
+          </Text>
         </Pressable>
       ) : null}
       <View style={styles.sectionHead}>
@@ -475,8 +524,8 @@ export default function WholesaleCatalogScreen() {
           }
           contentContainerStyle={styles.content}
           ItemSeparatorComponent={() => <View style={{ height: WHOLESALE_UI.cardGap }} />}
-          ListHeaderComponent={renderListHeader}
-          ListEmptyComponent={renderEmptyState}
+          ListHeaderComponent={renderListHeader()}
+          ListEmptyComponent={renderEmptyState()}
           ListFooterComponent={renderListFooter}
           onEndReached={() => void handleLoadMore()}
           onEndReachedThreshold={0.5}
@@ -589,9 +638,12 @@ const styles = StyleSheet.create({
     gap: 8,
     backgroundColor: WHOLESALE_COLORS.white,
   },
+  banner: {backgroundColor:"#005C40",borderRadius:16,padding:16,gap:14,flexDirection:"row",alignItems:"center",marginVertical:8},
   categoryChip: {
-    paddingHorizontal: 16,
-    minHeight: 38,
+    flexDirection:"row",
+    gap:6,
+    paddingHorizontal: 12,
+    minHeight: 44,
     borderRadius: 22,
     backgroundColor: WHOLESALE_COLORS.white,
     borderWidth: 1,

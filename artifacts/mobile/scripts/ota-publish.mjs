@@ -44,7 +44,7 @@ function run(cmd, argv) {
   if (res.status !== 0) process.exit(res.status || 1);
 }
 
-if (!skipGate) {
+if (!skipGate || channel === "production") {
   run("node", [
     "scripts/ota-native-compat-gate.mjs",
     "--channel",
@@ -59,10 +59,12 @@ if (dryRun) {
 }
 
 run("npx", [
-  "eas-cli",
+  "--yes",
+  "eas-cli@28.5.0",
   "update",
   "--channel",
   channel,
+  ...(channel === "production" ? ["--environment", "production"] : []),
   "--message",
   message,
   "--non-interactive",

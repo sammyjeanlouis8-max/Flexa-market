@@ -23,7 +23,8 @@ test("native wholesale PDP shows Edit for owner, not Message/Quote", () => {
 
 test("native seller hub lists mine products with Edit", () => {
   const seller = read("app/wholesale/seller/index.tsx");
-  assert.match(seller, /mine:\s*true/);
+  assert.match(seller, /sellerListings\(\(params\) => fetchWholesaleProducts/);
+  assert.match(read("../../lib/wholesale/catalog.ts"), /fetchPage\(\{ mine: true, limit, offset \}\)/);
   assert.match(seller, /wholesale-seller-my-products/);
   assert.match(seller, /wholesale-seller-edit-/);
 });

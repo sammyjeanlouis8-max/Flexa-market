@@ -1,3 +1,6 @@
+import { Link } from "wouter";
+import { updateWholesaleProduct } from "@/lib/wholesaleApi";
+import { catalogText } from "../../../../../lib/wholesale/catalog";
 import { useAuth } from "@/contexts/auth";
 import { isSuperAdminUser } from "@/lib/adminCountryAccess";
 import { useCallback, useEffect, useState } from "react";
@@ -22,7 +25,8 @@ type Props = {
  * Shared Admin + Super Admin catalog models queue: list, reject, delete, bulk.
  */
 export default function AdminModuleModelsPanel({ module, itemLabel = "models" }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const copy = catalogText(i18n.language);
   const isSa = isSuperAdminUser(useAuth().user);
   const [items, setItems] = useState<ModuleCatalogItem[]>([]);
   const [filter, setFilter] = useState("under_review");
@@ -120,27 +124,29 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
           <option value="approved">Approved</option>
           <option value="rejected">Rejected</option>
         </select>
-        {isSa && <><button
-          type="button"
-          disabled={!!busy}
-          onClick={() => void rejectAll()}
-          className="rounded-lg border border-[hsl(0,40%,80%)] px-2.5 py-1.5 text-[11px] font-bold text-[hsl(0,50%,40%)]"
-        >
-          {t("admin.rejectPending", { defaultValue: "Reject pending" })}
-        </button>
-        <button
-          type="button"
-          disabled={!!busy}
-          onClick={() => void deleteAll()}
-          className="rounded-lg bg-[hsl(0,55%,42%)] px-2.5 py-1.5 text-[11px] font-bold text-white"
-        >
-          {t("admin.archiveRejected", { defaultValue: "Archive rejected" })}
-        </button></>}
+        {isSa && (
+          <>
+            <button
+              type="button"
+              disabled={!!busy}
+              onClick={() => void rejectAll()}
+              className="rounded-lg border border-[hsl(0,40%,80%)] px-2.5 py-1.5 text-[11px] font-bold text-[hsl(0,50%,40%)]"
+            >
+              {t("admin.rejectPending", { defaultValue: "Reject pending" })}
+            </button>
+            <button
+              type="button"
+              disabled={!!busy}
+              onClick={() => void deleteAll()}
+              className="rounded-lg bg-[hsl(0,55%,42%)] px-2.5 py-1.5 text-[11px] font-bold text-white"
+            >
+              {t("admin.archiveRejected", { defaultValue: "Archive rejected" })}
+            </button>
+          </>
+        )}
       </div>
 
-      {error ? (
-        <p className="text-sm font-semibold text-[hsl(0,55%,40%)]">{error}</p>
-      ) : null}
+      {error ? <p className="text-sm font-semibold text-[hsl(0,55%,40%)]">{error}</p> : null}
 
       {loading ? (
         <p className="text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
@@ -164,12 +170,37 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
               <p className="mt-1 text-[11px] text-[hsl(0,50%,40%)]">{row.rejectionReason}</p>
             ) : null}
             <div className="mt-2 flex flex-wrap gap-1.5">
+              {module === "wholesale" && row.entityTable === "wholesale_products" && (
+                <>
+                  <Link
+                    className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900"
+                    href={`/wholesale/seller/products/${row.entityId}/edit`}
+                  >
+                    {copy("edit")}
+                  </Link>
+                  <button
+                    type="button"
+                    className="rounded-lg bg-slate-100 px-3 py-2 text-sm"
+                    disabled={!!busy}
+                    onClick={async () => {
+                      setBusy(`hide-${row.entityId}`);
+                      try {
+                        await updateWholesaleProduct(row.entityId, { status: "hidden" });
+                        await load();
+                      } catch {
+                        setError(copy("failed"));
+                      } finally {
+                        setBusy(null);
+                      }
+                    }}
+                  >
+                    {copy("hide")}
+                  </button>
+                </>
+              )}
               <button
                 type="button"
-                disabled={
-                  busy === `reject-${row.entityTable}-${row.entityId}` ||
-                  row.status === "rejected"
-                }
+                disabled={busy === `reject-${row.entityTable}-${row.entityId}` || row.status === "rejected"}
                 onClick={() => void rejectOne(row)}
                 className="rounded-lg border border-[hsl(0,40%,80%)] px-2 py-1 text-[11px] font-semibold text-[hsl(0,50%,40%)] disabled:opacity-40"
               >

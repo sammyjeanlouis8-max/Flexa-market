@@ -1,3 +1,4 @@
+import { wholesaleFormLabel } from "../../../../../lib/wholesale/formLabels";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -39,7 +40,8 @@ export function MarketplaceDynamicForm({
   className,
   testId,
 }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const localized = (key: string) => module === "wholesale" ? wholesaleFormLabel(i18n.language, key) : undefined;
   const schema = useMemo(
     () => (categorySlug ? getMarketplaceFormSchema({ module, categorySlug, purpose }) : null),
     [module, categorySlug, purpose],
@@ -78,7 +80,7 @@ export function MarketplaceDynamicForm({
       data-testid={testId || `marketplace-dynamic-form-${module}-${purpose}`}
     >
       <p className="text-sm font-semibold text-[hsl(152,45%,28%)]">
-        {t(schema.titleKey, { defaultValue: `${module} · ${categorySlug}` })}
+        {localized(schema.titleKey) ?? t(schema.titleKey, { defaultValue: `${module} · ${categorySlug}` })}
       </p>
       {fields.length === 0 ? (
         <p className="text-xs text-muted-foreground">
@@ -87,6 +89,7 @@ export function MarketplaceDynamicForm({
       ) : (
         fields.map((field) => (
           <FieldControl
+            localized={localized}
             key={field.key}
             field={field}
             value={values[field.key]}
@@ -99,16 +102,18 @@ export function MarketplaceDynamicForm({
 }
 
 function FieldControl({
+  localized,
   field,
   value,
   onChange,
 }: {
+  localized: (key: string) => string | undefined;
   field: MarketplaceFormField;
   value: unknown;
   onChange: (v: unknown) => void;
 }) {
   const { t } = useTranslation();
-  const label = t(field.labelKey, { defaultValue: field.key });
+  const label = localized(field.labelKey) ?? t(field.labelKey, { defaultValue: field.key });
   const required = !!field.required;
   const base =
     "w-full rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-2.5 text-sm outline-none focus:border-[hsl(152,45%,42%)]";
@@ -152,7 +157,7 @@ function FieldControl({
           <option value="">—</option>
           {options.map((o) => (
             <option key={o.value} value={o.value}>
-              {t(o.labelKey, { defaultValue: o.value })}
+              {localized(o.labelKey) ?? t(o.labelKey, { defaultValue: o.value })}
             </option>
           ))}
         </select>
@@ -192,7 +197,7 @@ function FieldControl({
                     : "border-[hsl(152,20%,88%)] bg-white",
                 )}
               >
-                {t(o.labelKey, { defaultValue: o.value })}
+                {localized(o.labelKey) ?? t(o.labelKey, { defaultValue: o.value })}
               </button>
             );
           })}

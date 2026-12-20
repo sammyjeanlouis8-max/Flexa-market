@@ -1,3 +1,5 @@
+import { catalogText } from "../../../../../lib/wholesale/catalog";
+import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
 import { MarketplaceDynamicForm } from "@/components/marketplace/MarketplaceDynamicForm";
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -11,7 +13,8 @@ import { WHOLESALE_PACKAGING_TYPES } from "@/lib/wholesalePackaging";
 import { fetchWholesaleProduct, updateWholesaleProduct } from "@/lib/wholesaleApi";
 
 function ProductEditor({ id }: { id: number }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const copy = catalogText(i18n.language);
   const { user } = useAuth();
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
@@ -21,7 +24,9 @@ function ProductEditor({ id }: { id: number }) {
   const [packaging, setPackaging] = useState("carton");
   const product = useQuery({
     queryKey: ["wholesale-edit", user?.id, id],
-    queryFn: () => fetchWholesaleProduct(id),
+    queryFn: () => fetchWholesaleProduct(id, canAccessWholesaleAdmin(user)),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     gcTime: 0,
     enabled: Number.isSafeInteger(id) && id > 0,
   });
@@ -51,6 +56,7 @@ function ProductEditor({ id }: { id: number }) {
       setNotice("wholesale.invalidTitle");
       return;
     }
+    if (data.get("status") === "archived" && !window.confirm(copy("confirm"))) return;
     setSaving(true);
     setNotice("");
     try {
@@ -115,10 +121,10 @@ function ProductEditor({ id }: { id: number }) {
                 }}
                 required
               >
-                <option value="">Select</option>
+                <option value="">{t("wholesale.categoryPlaceholder")}</option>
                 {WHOLESALE_CATEGORIES.map((c) => (
                   <option key={c.slug} value={c.slug}>
-                    {c.name}
+                    {copy(c.slug)}
                   </option>
                 ))}
               </select>
@@ -126,13 +132,13 @@ function ProductEditor({ id }: { id: number }) {
             {selected && <MarketplaceDynamicForm module="wholesale" categorySlug={selected.slug} purpose="publish" values={attributes} onChange={setAttributes}/>}
             {selected ? (
               <label className="block">
-                Subcategory
+                {t("wholesale.subcategory")}
                 <select
                   className={field}
                   value={subcategory}
                   onChange={(e) => setSubcategory(e.target.value)}
                 >
-                  <option value="">Optional</option>
+                  <option value="">{t("wholesale.subcategoryOptional")}</option>
                   {selected.subcategories.map((s) => (
                     <option key={s} value={s}>
                       {s}
@@ -142,7 +148,7 @@ function ProductEditor({ id }: { id: number }) {
               </label>
             ) : null}
             <label className="block">
-              Packaging
+              {t("wholesale.packagingType")}
               <select
                 className={field}
                 value={packaging}
@@ -150,7 +156,7 @@ function ProductEditor({ id }: { id: number }) {
               >
                 {WHOLESALE_PACKAGING_TYPES.map((p) => (
                   <option key={p} value={p}>
-                    {p}
+                    {copy(p)}
                   </option>
                 ))}
               </select>
@@ -181,7 +187,7 @@ function ProductEditor({ id }: { id: number }) {
                 />
               </label>
               <label className="block">
-                MOQ (packages)
+                {t("wholesale.minOrder")}
                 <input
                   className={field}
                   name="moq"
@@ -193,7 +199,7 @@ function ProductEditor({ id }: { id: number }) {
                 />
               </label>
               <label className="block">
-                Items per package
+                {t("wholesale.itemsPerPackage")}
                 <input
                   className={field}
                   name="itemsPerPackage"
@@ -205,7 +211,7 @@ function ProductEditor({ id }: { id: number }) {
                 />
               </label>
               <label className="block">
-                Qty increment
+                {t("wholesale.quantityStep")}
                 <input
                   className={field}
                   name="increment"
@@ -217,16 +223,17 @@ function ProductEditor({ id }: { id: number }) {
                 />
               </label>
               <label className="block">
-                Status
+                {t("wholesale.status")}
                 <select className={field} name="status" defaultValue={item.status}>
-                  <option value="active">active</option>
-                  <option value="draft">draft</option>
-                  <option value="archived">archived</option>
+                  <option value="active">{copy("active")}</option>
+                  <option value="hidden">{copy("hidden")}</option>
+                  <option value="draft">{copy("draft")}</option>
+                  <option value="archived">{copy("remove")}</option>
                 </select>
               </label>
             </div>
-            <p className="text-xs text-muted-foreground">
-              {t("wholesale.depot")} · {item.warehouse?.name ?? item.warehouseName ?? "—"} · chat-only
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              {t("wholesale.depot")} · {item.warehouse?.name ?? item.warehouseName ?? "—"} · {t("wholesale.editSubtitle")}
             </p>
             <button className="inline-flex h-11 w-fit items-center justify-center rounded-lg bg-[#105D33] px-4 text-sm font-bold text-white hover:bg-[#0d4c29]">
               {t("wholesale.saveChanges")}

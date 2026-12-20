@@ -475,3 +475,49 @@ it("cancels only untouched pending payment requests with their buyer order", asy
     await db.delete(wholesaleQuotationsTable).where(eq(wholesaleQuotationsTable.id, quote.id));
   }
 });
+
+it("blocks participation on both sides of a quote, including legacy self-payments", async () => {
+  const [quote] = await db.insert(wholesaleQuotationsTable).values({
+    publicRef: `self-quote-${stamp}`, buyerId: sellerA, sellerId: sellerA, status: "accepted",
+  }).returning();
+  try {
+    const [payment] = await db.insert(wholesalePaymentRequestsTable).values({
+      quotationId: quote.id, buyerId: sellerA, sellerId: sellerA,
+      publicRef: `self-payment-${stamp}`, amountMinor: 100,
+    }).returning();
+    await withServer(async base => {
+      for (const path of [
+        `quotations/${quote.id}/respond`,
+        `quotations/${quote.id}/payment-request`,
+        `payment-requests/${payment.id}/checkout`,
+      ]) {
+        const response = await fetch(`${base}/api/wholesale/${path}`, {
+          method: "POST",
+          headers: { "x-test-user": String(sellerA) },
+        });
+        expect(response.status).toBe(403);
+        expect(await response.json()).toMatchObject({ code: "SELF_INTERACTION_NOT_ALLOWED" });
+      }
+    });
+  } finally {
+    await db.delete(wholesalePaymentRequestsTable).where(eq(wholesalePaymentRequestsTable.quotationId, quote.id));
+    await db.delete(wholesaleQuotationsTable).where(eq(wholesaleQuotationsTable.id, quote.id));
+  }
+});
+
+it("rejects fractional, overflowing and below-minimum custom quote lines", async () => {
+  await withServer(async base => {
+    for (const quantity of [2.5, 2147483648, 1]) {
+      const response = await fetch(`${base}/api/wholesale/quotations`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-test-user": String(sellerA) },
+        body: JSON.stringify({
+          buyerId: sellerB,
+          items: [{ title: "Bulk package", quantity, minOrderQty: 2, unitPrice: 3 }],
+        }),
+      });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: "INVALID_WHOLESALE_QUANTITY" });
+    }
+  });
+});

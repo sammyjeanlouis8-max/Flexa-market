@@ -79,17 +79,11 @@ export function clampWholesaleQty(
 ): number {
   const moq = Math.max(WHOLESALE_MIN_MOQ, Math.floor(opts.minOrderQty) || WHOLESALE_MIN_MOQ);
   const inc = Math.max(1, Math.floor(opts.quantityIncrement) || 1);
-  let q = Math.max(moq, Math.floor(Number(qty) || moq));
-  // Snap up to next valid increment step from MOQ
-  const steps = Math.ceil((q - moq) / inc);
-  q = moq + steps * inc;
-  if (opts.stockQuantity != null && Number.isFinite(opts.stockQuantity)) {
-    const stock = Math.max(0, Math.floor(opts.stockQuantity));
-    if (stock < moq) return moq; // seller inventory issue — still show MOQ
-    while (q > stock) q -= inc;
-    if (q < moq) q = moq;
-  }
-  return q;
+  const stock = opts.stockQuantity;
+  const cap = stock != null && Number.isFinite(stock) ? Math.min(stock, 2147483647) : 2147483647;
+  const maxSteps = Math.max(0, Math.floor((cap - moq) / inc));
+  const steps = Math.ceil((Math.floor(Number(qty) || moq) - moq) / inc);
+  return moq + Math.max(0, Math.min(steps, maxSteps)) * inc;
 }
 
 export function totalItemsForQty(qty: number, itemsPerPackage: number): number {

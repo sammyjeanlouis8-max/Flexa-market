@@ -91,6 +91,7 @@ function GigForm({ editId }: { editId: number | null }) {
     } catch {
       /* ignore */
     }
+    return undefined;
   }, [editId, token, user?.id]);
 
   useEffect(() => {

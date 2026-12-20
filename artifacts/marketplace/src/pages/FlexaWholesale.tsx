@@ -1,52 +1,77 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
-import { ArrowRight, Store } from "lucide-react";
+import {
+  Package,
+  Grid2X2,
+  Coffee,
+  Sun,
+  Shirt,
+  Droplet,
+  Smartphone,
+  House,
+  Hammer,
+  Truck,
+  Settings,
+  Box,
+  Book,
+  Heart,
+  Utensils,
+} from "lucide-react";
 import { useAuth } from "@/contexts/auth";
 import { useShoppingLocation } from "@/contexts/shopping-location";
 import { WholesaleProductCard } from "@/components/wholesale/WholesaleProductCard";
 import { FavoriteButton } from "@/components/wholesale/WholesaleProductActions";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
 import { WholesaleEmpty, WholesaleShell } from "@/components/wholesale/WholesaleShell";
-import {
-  AlibabaFilterPills,
-  AlibabaManufacturerCard,
-  AlibabaTopMakers,
-} from "@/components/wholesale/alibaba/AlibabaChrome";
+import { AlibabaManufacturerCard, AlibabaTopMakers } from "@/components/wholesale/alibaba/AlibabaChrome";
 import { partitionWholesaleHomeFeed } from "@/lib/wholesaleHomeFeed";
-import { WHOLESALE_HOME_CATEGORIES } from "@/lib/wholesaleHomepageCatalog";
+import { WHOLESALE_CATEGORIES } from "@/lib/wholesaleCategories";
+import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
+import { SUPPORTED_COUNTRIES } from "@/lib/countries";
+import { catalogText } from "../../../../lib/wholesale/catalog";
+
+const categoryIcons: Record<string, typeof Box> = {
+  all: Grid2X2,
+  "food-beverages": Coffee,
+  "agriculture-fresh": Sun,
+  "clothing-footwear": Shirt,
+  "beauty-personal-care": Droplet,
+  "electronics-accessories": Smartphone,
+  "household-cleaning": House,
+  "construction-hardware": Hammer,
+  "automotive-parts": Truck,
+  "industrial-equipment": Settings,
+  "packaging-supplies": Box,
+  "office-school": Book,
+  "health-medical": Heart,
+  "restaurant-supplies": Utensils,
+};
 import { ALIBABA } from "@/lib/alibabaWholesaleTheme";
-import {
-  fetchWholesaleProducts,
-  type WholesaleProduct,
-} from "@/lib/wholesaleApi";
+import { fetchWholesaleProducts, type WholesaleProduct } from "@/lib/wholesaleApi";
 import {
   readWholesaleNavContext,
   restoreWholesaleScroll,
+  wholesaleScrollOffset,
   saveWholesaleNavContext,
 } from "@/lib/wholesaleNavContext";
 
 function FlexaWholesaleCatalog() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const copy = catalogText(i18n.language);
+  const [category, setCategory] = useState("all");
+  const [retry, setRetry] = useState(0);
   const { user } = useAuth();
   const shopping = useShoppingLocation();
   const [, setLocation] = useLocation();
   const restored = typeof window !== "undefined" ? readWholesaleNavContext() : null;
   const [q, setQ] = useState(restored?.q ?? "");
-  const [country, setCountry] = useState(
-    restored?.country ?? user?.country ?? shopping.country ?? "Haiti",
-  );
+  const staff = canAccessWholesaleAdmin(user) || user?.role === "moderator";
+  const [market, setCountry] = useState(restored?.country || shopping.country || "");
+  const country = (!staff && user?.country) || market || shopping.country || user?.country || "Haiti";
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (user?.country && country !== user.country && !restored?.country) {
-      setCountry(user.country);
-    } else if (!country) {
-      setCountry(shopping.country || "Haiti");
-    }
-  }, [user?.country, country, shopping.country, restored?.country]);
 
   useEffect(() => {
     const ctx = readWholesaleNavContext();
@@ -67,51 +92,61 @@ function FlexaWholesaleCatalog() {
       }`,
       q,
       country,
-      scrollY: typeof window !== "undefined" ? window.scrollY : 0,
+      scrollY: wholesaleScrollOffset(),
     });
   }, [q, country]);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    fetchWholesaleProducts({
-      q: q.trim() || undefined,
-      country: country || undefined,
-      limit: 48,
-    })
-      .then((list) => {
-        if (!cancelled) {
-          const seen = new Set<number>();
-          const unique = list.filter((p) => {
-            if (seen.has(p.id)) return false;
-            seen.add(p.id);
-            return true;
+    setProducts([]);
+    setError(null);
+    const timer = window.setTimeout(
+      () => {
+        fetchWholesaleProducts({
+          category: category === "all" ? undefined : category,
+          q: q.trim() || undefined,
+          country: country || undefined,
+          limit: 48,
+        })
+          .then((list) => {
+            if (!cancelled) {
+              const seen = new Set<number>();
+              const unique = list.filter((p) => {
+                if (seen.has(p.id)) return false;
+                seen.add(p.id);
+                return true;
+              });
+              setProducts(unique);
+              setError(null);
+            }
+          })
+          .catch((err: Error) => {
+            if (!cancelled) {
+              setProducts([]);
+              setError(err.message);
+            }
+          })
+          .finally(() => {
+            if (!cancelled) setLoading(false);
           });
-          setProducts(unique);
-          setError(null);
-        }
-      })
-      .catch((err: Error) => {
-        if (!cancelled) {
-          setProducts([]);
-          setError(err.message);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+      },
+      q.trim() ? 250 : 0,
+    );
     return () => {
+      window.clearTimeout(timer);
       cancelled = true;
     };
-  }, [q, country]);
+  }, [q, country, category, retry, user?.id]);
 
   const { featured, topMakers, feedMakers } = useMemo(
-    () => partitionWholesaleHomeFeed(products),
+    () => partitionWholesaleHomeFeed(products, { featuredLimit: products.length }),
     [products],
   );
 
   return (
     <WholesaleShell
+      hideChips
       dense
       alibabaBrowse
       searchValue={q}
@@ -126,84 +161,87 @@ function FlexaWholesaleCatalog() {
         shopping.setGuestCountry(c);
       }}
     >
-      {/* Desktop supplier banner */}
-      <section
-        className="mb-4 hidden overflow-hidden rounded-xl lg:block"
-        data-testid="wholesale-alibaba-hero"
-        style={{
-          background: `linear-gradient(120deg, ${ALIBABA.orange} 0%, #006948 55%, #107457 100%)`,
-        }}
-      >
-        <div className="flex items-center justify-between gap-6 px-8 py-7 text-white">
-          <div>
-            <p className="text-[13px] font-semibold uppercase tracking-[0.14em] text-white/85">
-              Flexa Wholesale
-            </p>
-            <h2 className="mt-1 max-w-xl text-[28px] font-extrabold leading-tight">
-              {t("wholesale.aliHeroTitle", {
-                defaultValue: "Find manufacturers. Buy in bulk. Ship from verified depots.",
-              })}
-            </h2>
-            <p className="mt-2 max-w-lg text-[14px] text-white/90">
-              {t("wholesale.aliHeroBody", {
-                defaultValue: "Browse suppliers, compare prices and request a quote.",
-              })}
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Link
-                href="/wholesale/warehouses"
-                className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-[13px] font-extrabold text-[#222]"
-              >
-                {t("wholesale.browseMakers", { defaultValue: "Browse manufacturers" })}
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-              <Link
-                href="/wholesale/seller/onboarding"
-                className="inline-flex items-center gap-2 rounded-full border border-white/50 bg-white/15 px-4 py-2 text-[13px] font-bold text-white"
-              >
-                <Store className="h-4 w-4" />
-                {t("wholesale.startSelling", { defaultValue: "Start selling" })}
-              </Link>
-            </div>
-          </div>
-          <div className="hidden grid-cols-3 gap-3 xl:grid">
-            {WHOLESALE_HOME_CATEGORIES.slice(0, 3).map((cat) => (
-              <Link
-                key={cat.slug}
-                href={cat.href}
-                className="w-36 overflow-hidden rounded-lg border border-white/25 bg-white/15"
-              >
-                <img src={cat.image} alt="" className="aspect-square w-full object-cover" />
-                <p className="truncate px-2 py-1.5 text-[11px] font-semibold">{t(`wholesale.category-${cat.slug}`, { defaultValue: cat.label })}</p>
-              </Link>
+      <section className="bg-white px-3 pt-3 lg:rounded-xl">
+        {staff && (
+          <select
+            aria-label={copy("country")}
+            value={country}
+            onChange={(e) => {
+              setCountry(e.target.value);
+              shopping.setGuestCountry(e.target.value);
+            }}
+            className="mb-3 min-h-11 max-w-full rounded-lg border px-3 text-sm lg:hidden"
+          >
+            {SUPPORTED_COUNTRIES.map((name) => (
+              <option key={name}>{name}</option>
             ))}
+          </select>
+        )}
+        {!q && category === "all" && (
+          <div
+            data-testid="wholesale-alibaba-hero"
+            className="flex items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-[#004833] to-[#09784F] p-4 text-white lg:px-7"
+          >
+            <div>
+              <h2 className="text-lg font-semibold leading-tight lg:text-2xl">{copy("headline")}</h2>
+              <p className="mt-1 text-sm text-emerald-50">{copy("intro")}</p>
+            </div>
+            <Package aria-hidden className="size-12 shrink-0 text-emerald-200" strokeWidth={1.4} />
           </div>
+        )}
+        <div className="flex gap-2 overflow-x-auto py-3">
+          {["all", ...WHOLESALE_CATEGORIES.map((c) => c.slug)].map((slug) => {
+            const Icon = categoryIcons[slug] || Box;
+            return (
+              <button
+                key={slug}
+                aria-pressed={category === slug}
+                onClick={() => setCategory(slug)}
+                className="flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-emerald-100 px-3 text-sm font-medium text-[#005C40] aria-pressed:bg-[#005C40] aria-pressed:text-white"
+              >
+                <Icon size={17} />
+                {copy(slug)}
+              </button>
+            );
+          })}
         </div>
       </section>
-
       {error ? (
-        <p className="mx-3 mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 lg:mx-0">
-          {error}
+        <p role="alert" className="mx-3 mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 lg:mx-0">
+          {navigator.onLine ? copy("failed") : copy("offline")}{" "}
+          <button className="min-h-11 underline" onClick={() => setRetry((n) => n + 1)}>
+            {copy("retry")}
+          </button>
         </p>
       ) : null}
 
       {/* Featured product grid (Alibaba top row) */}
-      <section className="border-b border-[#F0F0F0] bg-white px-3 py-4 lg:rounded-xl lg:border" data-testid="wholesale-featured-products">
+      <section
+        className="border-b border-[#F0F0F0] bg-white px-3 py-4 lg:rounded-xl lg:border"
+        aria-busy={loading}
+        data-testid="wholesale-featured-products"
+      >
         <div className="mb-3 flex items-end justify-between gap-3">
-          <h2 className="text-[15px] font-extrabold text-[#222]">
+          <h2 className="text-[15px] font-semibold text-[#222]">
             {t("wholesale.featuredProducts", { defaultValue: "Featured wholesale products" })}
           </h2>
-          <Link href="/wholesale/search" className="rounded-full border border-[#005C40] px-3 py-1.5 text-sm font-bold text-[#005C40]">
+          <Link
+            href="/wholesale/search"
+            className="rounded-full border border-[#005C40] px-3 py-1.5 text-sm font-bold text-[#005C40]"
+          >
             {t("wholesale.catalogFilters")}
           </Link>
         </div>
         {loading ? (
           <div className="fw-product-grid">
             {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className="aspect-square animate-pulse rounded-md bg-[#F0F0F0] md:rounded-[10px]" />
+              <div
+                key={i}
+                className="aspect-square animate-pulse rounded-md bg-[#F0F0F0] md:rounded-[10px]"
+              />
             ))}
           </div>
-        ) : featured.length === 0 ? (
+        ) : error ? null : featured.length === 0 ? (
           <WholesaleEmpty
             title={t("wholesale.noProducts", { defaultValue: "No wholesale products yet" })}
             body={t("wholesale.noProductsBody", {
@@ -224,10 +262,14 @@ function FlexaWholesaleCatalog() {
             {featured.map((p) => (
               <div key={p.id} className="relative flex flex-col rounded-2xl border bg-white">
                 <WholesaleProductCard product={p} compact store className="flex-1 !border-0 !shadow-none" />
-                <div className="absolute right-2 top-2"><FavoriteButton product={p} compact /></div>
-                <Link href={`/wholesale/stores/${p.sellerId}`} className="block px-2 pb-3 text-xs font-semibold text-[#005C40]">
+                <div className="absolute right-2 top-2">
+                  <FavoriteButton product={p} compact />
+                </div>
+                <Link
+                  href={`/wholesale/stores/${p.sellerId}`}
+                  className="block px-2 pb-3 text-xs font-semibold text-[#005C40]"
+                >
                   <span className="block truncate text-slate-600">{p.sellerName}</span>
-                  {t("wholesale.visitSupplier")} →
                 </Link>
               </div>
             ))}
@@ -236,13 +278,12 @@ function FlexaWholesaleCatalog() {
       </section>
 
       <AlibabaTopMakers items={topMakers} />
-      <AlibabaFilterPills />
 
       {/* Manufacturer feed — sellers/products not already shown above */}
       {loading || feedMakers.length > 0 ? (
         <section data-testid="wholesale-manufacturer-feed">
           <div className="flex items-center justify-between bg-white px-3 py-3 lg:rounded-t-xl">
-            <h2 className="text-[15px] font-extrabold text-[#222]">
+            <h2 className="text-[15px] font-semibold text-[#222]">
               {t("wholesale.manufacturersNearYou", {
                 defaultValue: "Manufacturers for you",
               })}

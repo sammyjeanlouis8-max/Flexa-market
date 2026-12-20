@@ -193,6 +193,7 @@ export function WholesaleShell({
         <View style={styles.headerRow}>
           {backVisible ? (
             <Pressable
+              hitSlop={2}
               onPress={onBack}
               style={styles.iconBtn}
               accessibilityLabel={t("wholesale_back") || t("wholesale_backDiscover") || "Back"}

@@ -520,6 +520,7 @@ export default function BeautyOnboardingScreen() {
                 <Text style={[styles.note, { flex: 1, marginBottom: 0 }]}>{t("beauty_freeLaunchNote")}</Text>
                 {draft.name || draft.description || draft.logoUrls.length > 0 ? (
                   <Pressable
+                    hitSlop={6}
                     testID="beauty-onboarding-reset-draft"
                     style={styles.resetBtn}
                     onPress={resetDraft}

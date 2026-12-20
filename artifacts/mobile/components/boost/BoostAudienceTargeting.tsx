@@ -33,7 +33,7 @@ type Props = {
   onNationwideChange: (v: boolean) => void;
 };
 
-const RADIUS_PRESETS = [1, 5, 10, 25, 50] as const;
+const RADIUS_PRESETS = [1, 5, 10, 20, 25, 30, 40, 50] as const;
 
 function mapHtml(places: GeoPlace[], radiusKm: number, country: string): string {
   const pts = places
@@ -368,28 +368,15 @@ export function BoostAudienceTargeting({
             {RADIUS_PRESETS.map((r) => (
               <Pressable
                 key={r}
-                style={[styles.chip, radius === r && styles.chipOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: radius === r }}
+                style={[styles.chip, styles.radiusChoice, radius === r && styles.chipOn]}
                 onPress={() => onRadiusChange(r)}
               >
                 <Text style={[styles.chipText, radius === r && styles.chipTextOn]}>{r} km</Text>
               </Pressable>
             ))}
           </View>
-          <View style={styles.sliderTrack}>
-            {[1, 10, 20, 30, 40, 50].map((tick) => (
-              <Pressable
-                key={tick}
-                style={[styles.sliderTick, radius >= tick && styles.sliderTickOn]}
-                onPress={() => onRadiusChange(tick)}
-              />
-            ))}
-          </View>
-          <View style={styles.sliderLabels}>
-            <Text style={styles.tickLabel}>1 km</Text>
-            <Text style={styles.tickLabel}>25 km</Text>
-            <Text style={styles.tickLabel}>50 km</Text>
-          </View>
-
         </>
       ) : null}
     </View>
@@ -476,6 +463,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
+  radiusChoice: { minHeight: 48, minWidth: 48, justifyContent: "center" },
   chipOn: { backgroundColor: colors.flexaGreen },
   chipText: { fontSize: 12, fontWeight: "700", color: "#166534" },
   chipTextOn: { color: "#fff" },
@@ -493,27 +481,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   radiusValue: { fontSize: 14, fontWeight: "800", color: "#15803D" },
-  sliderTrack: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    height: 10,
-    backgroundColor: "#E2E8F0",
-    borderRadius: 999,
-    paddingHorizontal: 2,
-  },
-  sliderTick: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: "#CBD5E1",
-  },
-  sliderTickOn: { backgroundColor: colors.flexaGreen },
-  sliderLabels: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  tickLabel: { fontSize: 10, color: "#94A3B8" },
   footer: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
   footerText: { fontSize: 13, fontWeight: "700", color: "#166534" },
 });

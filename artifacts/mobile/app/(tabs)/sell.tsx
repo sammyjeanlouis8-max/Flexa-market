@@ -525,8 +525,12 @@ export default function SellTab() {
                   </Pressable>
                 </View>
               ) : null}
-              <Pressable testID="auto-sell-66477295" style={styles.remove} onPress={() => removeImage(img.key)}>
-                <Feather name="x" size={14} color="#fff" />
+              <Pressable testID="auto-sell-66477295"
+                style={styles.removeTarget}
+                accessibilityRole="button"
+                accessibilityLabel={t("uiRemovePhoto") + " " + (idx + 1)}
+                onPress={() => removeImage(img.key)}>
+                <View style={styles.remove}><Feather name="x" size={14} color="#fff" /></View>
               </Pressable>
             </View>
           ))}
@@ -1176,10 +1180,8 @@ const styles = StyleSheet.create({
   progressText: { color: "#fff", fontWeight: "800" },
   cancelText: { color: "#FDBA74", fontWeight: "700", fontSize: 12 },
   retryText: { color: "#fff", fontWeight: "800" },
+  removeTarget: { position: "absolute", top: 0, right: 0, width: 48, height: 48, alignItems: "flex-end", padding: 6 },
   remove: {
-    position: "absolute",
-    top: 4,
-    right: 4,
     width: 22,
     height: 22,
     borderRadius: 11,

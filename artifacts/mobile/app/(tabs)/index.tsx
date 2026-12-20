@@ -209,7 +209,7 @@ export default function HomeTab() {
   const { token, user } = useAuth();
   const { t, lang } = useLanguage();
   const { country, isAllCountries, isReady } = useMarketplace();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   const gridMetrics = useMemo(() => getGridMetrics(windowWidth), [windowWidth]);
 
   const [query, setQuery] = useState("");
@@ -1058,7 +1058,7 @@ export default function HomeTab() {
           <View style={[promoStyles.placeholder, { width: "46%", height: 18 }]} />
           <View style={styles.catGrid}>
             {Array.from({ length: 8 }, (_, i) => (
-              <View key={i} style={styles.catTile}>
+              <View key={i} style={[styles.catTile, (windowWidth < 360 || fontScale > 1.15) && { width: "32%" }]}>
                 <View style={[styles.catTileIconWrap, promoStyles.placeholder]} />
                 <View style={[promoStyles.placeholder, { width: "70%", height: 11 }]} />
               </View>
@@ -1079,7 +1079,7 @@ export default function HomeTab() {
               <Pressable
                 testID={`home-cat-${cat.slug}`}
                 key={String(cat.id)}
-                style={styles.catTile}
+                style={[styles.catTile, (windowWidth < 360 || fontScale > 1.15) && { width: "32%" }]}
                 onPress={() => {
                   router.push({ pathname: "/search", params: { category: cat.slug } } as any);
                 }}
@@ -1600,11 +1600,11 @@ const styles = StyleSheet.create({
   },
   catTileIcon: { fontSize: 18 },
   catTileName: {
-    fontSize: 9,
+    fontSize: 12,
     fontWeight: "600",
     textAlign: "center",
     color: "#334155",
-    lineHeight: 11,
+    lineHeight: 16,
   },
   signInBanner: {
     flexDirection: "row",

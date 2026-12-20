@@ -299,7 +299,7 @@ const styles = StyleSheet.create({
   safetyRow: { flexDirection: "row", gap: 8, marginTop: 12 },
   safetyBtn: {
     flex: 1,
-    height: 40,
+    minHeight: 48,
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",

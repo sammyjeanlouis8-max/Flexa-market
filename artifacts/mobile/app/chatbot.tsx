@@ -235,6 +235,7 @@ export default function ChatbotScreen() {
             maxLength={2000}
           />
           <Pressable
+            hitSlop={2}
             testID="auto-chatbot-f96931d9"
             style={[styles.send, (!draft.trim() || sending) && { opacity: 0.5 }]}
             onPress={() => void send(draft)}

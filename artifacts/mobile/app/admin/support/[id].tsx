@@ -202,7 +202,7 @@ export default function AdminSupportTicketScreen() {
                 placeholderTextColor="#94A3B8"
                 multiline
               />
-              <Pressable testID="auto-id-98f3404d"
+              <Pressable hitSlop={3} testID="auto-id-98f3404d"
                 style={[styles.send, (!draft.trim() || sending || !staffOk) && { opacity: 0.45 }]}
                 disabled={!draft.trim() || sending || !staffOk}
                 onPress={() => void send()}

@@ -129,6 +129,7 @@ export default function BeautyHubScreen() {
           </View>
           <View style={styles.headerActions}>
             <Pressable
+              hitSlop={4}
               style={styles.iconBtn}
               onPress={() => router.push("/beauty/favorites" as any)}
               accessibilityRole="button"
@@ -137,6 +138,7 @@ export default function BeautyHubScreen() {
               <Feather name="heart" size={18} color={T.primary} />
             </Pressable>
             <Pressable
+              hitSlop={4}
               style={styles.iconBtn}
               onPress={() => router.push("/" as any)}
               accessibilityRole="button"
@@ -174,7 +176,7 @@ export default function BeautyHubScreen() {
             returnKeyType="search"
             onSubmitEditing={() => goDiscover()}
           />
-          <Pressable testID="auto-index-b55760fb" style={styles.discoverBtn} onPress={() => goDiscover()}>
+          <Pressable hitSlop={{ top: 0, bottom: 0, left: 1, right: 1 }} testID="auto-index-b55760fb" style={styles.discoverBtn} onPress={() => goDiscover()}>
             <Feather name="search" size={16} color={T.white} />
           </Pressable>
         </View>

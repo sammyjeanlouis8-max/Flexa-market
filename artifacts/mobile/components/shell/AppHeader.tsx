@@ -173,11 +173,11 @@ const styles = StyleSheet.create({
   },
   left: { flexDirection: "row", alignItems: "center", flex: 1, gap: 2, minWidth: 0 },
   right: { flexDirection: "row", alignItems: "center" },
-  // Spec: 44×44 touch target; Feather menu icon stays 22dp
+  // Spec: 48×48 touch target; Feather menu icon stays 22dp
   iconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: "center",
     justifyContent: "center",
   },

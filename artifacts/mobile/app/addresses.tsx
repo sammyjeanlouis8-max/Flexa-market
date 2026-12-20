@@ -210,10 +210,10 @@ export default function AddressesScreen() {
         style={[styles.hero, { paddingTop: insets.top + 10 }]}
       >
         <View style={styles.heroTop}>
-          <Pressable testID="auto-addresses-48dc0538" style={styles.heroBack} onPress={goBack}>
+          <Pressable hitSlop={4} testID="auto-addresses-48dc0538" style={styles.heroBack} onPress={goBack}>
             <Feather name="arrow-left" size={22} color="#FFFFFF" />
           </Pressable>
-          <Pressable testID="auto-addresses-0fd1905d" style={styles.heroAdd} onPress={openCreate}>
+          <Pressable hitSlop={4} testID="auto-addresses-0fd1905d" style={styles.heroAdd} onPress={openCreate}>
             <Feather name="plus" size={20} color="#FFFFFF" />
           </Pressable>
         </View>
@@ -328,7 +328,7 @@ export default function AddressesScreen() {
       <Modal visible={editorOpen} animationType="slide" onRequestClose={() => setEditorOpen(false)}>
         <View style={[styles.modalRoot, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}>
           <View style={styles.topBar}>
-            <Pressable testID="auto-addresses-56a913d4" style={styles.back} onPress={() => setEditorOpen(false)}>
+            <Pressable hitSlop={4} testID="auto-addresses-56a913d4" style={styles.back} onPress={() => setEditorOpen(false)}>
               <Feather name="x" size={22} color="#0F172A" />
             </Pressable>
             <Text style={styles.title}>{editingId ? "Edit address" : "Add address"}</Text>

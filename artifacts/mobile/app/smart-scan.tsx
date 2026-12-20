@@ -182,7 +182,7 @@ export default function SmartScanScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <Pressable testID="auto-smart-scan-e80b98a1" onPress={() => router.back()} style={styles.backBtn}>
+        <Pressable hitSlop={7} testID="auto-smart-scan-e80b98a1" onPress={() => router.back()} style={styles.backBtn}>
           <Feather name="arrow-left" size={18} color={T.white} />
         </Pressable>
         <View style={{ flex: 1 }}>

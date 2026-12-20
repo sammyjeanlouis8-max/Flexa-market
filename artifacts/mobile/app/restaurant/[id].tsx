@@ -980,8 +980,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.background },
   inline: { flexDirection: "row", alignItems: "center" },
   touchTarget: {
-    width: 40,
-    height: 40,
+    width: 48,
+    height: 48,
     alignItems: "center",
     justifyContent: "center",
   },

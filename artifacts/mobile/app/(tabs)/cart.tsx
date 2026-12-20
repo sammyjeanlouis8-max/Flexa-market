@@ -69,6 +69,7 @@ export default function CartScreen() {
   );
   const hiddenCount = items.length - visibleItems.length;
 
+  const [footerHeight, setFooterHeight] = useState(0);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [selectionReady, setSelectionReady] = useState(false);
   const [qtyPickerFor, setQtyPickerFor] = useState<number | null>(null);
@@ -264,7 +265,7 @@ export default function CartScreen() {
           <FlatList
             data={sellerGroups}
             keyExtractor={(g) => String(g.sellerId)}
-            contentContainerStyle={{ paddingBottom: 168, paddingHorizontal: 12, paddingTop: 4 }}
+            contentContainerStyle={{ paddingBottom: footerHeight + 12, paddingHorizontal: 12, paddingTop: 4 }}
             renderItem={({ item: group, index }) => (
               <View style={index > 0 ? styles.sellerBlock : undefined}>
                 <View style={styles.sellerHeader}>
@@ -293,6 +294,7 @@ export default function CartScreen() {
           />
 
           <View
+            onLayout={({ nativeEvent }) => setFooterHeight(Math.ceil(nativeEvent.layout.height))}
             style={[
               styles.footer,
               { paddingBottom: Math.max(insets.bottom, 12) },
@@ -484,6 +486,8 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   qtyBtn: {
+    justifyContent: "center",
+    minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
@@ -557,7 +561,7 @@ const styles = StyleSheet.create({
   qtyGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   qtyChip: {
     width: 48,
-    height: 40,
+    height: 48,
     borderRadius: 10,
     backgroundColor: "#F1F5F9",
     alignItems: "center",

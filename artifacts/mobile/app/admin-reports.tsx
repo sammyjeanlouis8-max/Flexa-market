@@ -118,7 +118,7 @@ export default function AdminReportsScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8, backgroundColor: c.background }]} testID="admin-reports">
       <View style={styles.topBar}>
-        <Pressable testID="auto-admin-reports-11983e33" onPress={() => router.back()} style={styles.back}>
+        <Pressable hitSlop={4} testID="auto-admin-reports-11983e33" onPress={() => router.back()} style={styles.back}>
           <Feather name="arrow-left" size={20} color={c.foreground} />
         </Pressable>
         <View style={{ flex: 1 }}>
@@ -269,7 +269,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: "row", gap: 8, marginTop: 4 },
   btn: {
     flex: 1,
-    height: 40,
+    minHeight: 48,
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",

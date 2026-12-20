@@ -1,4 +1,4 @@
-import { getApiBase } from "./api";
+import { getBaseUrl as getApiBase } from "./apiBase.ts";
 
 /**
  * Resolve listing/media paths to absolute https URLs for native Image.
@@ -10,7 +10,7 @@ export function resolveMediaUrl(uri?: string | null): string | undefined {
   let out = uri.trim();
   if (!out) return undefined;
 
-  if (out.startsWith("data:")) return out;
+  if (/^(?:data:|file:|content:|ph:)/i.test(out)) return out;
 
   const origin = getApiBase().replace(/\/api\/?$/, "");
 

@@ -39,7 +39,7 @@ test("cart context persists with website storage key", () => {
 test("native checkout uses Stripe card path (wallet cart not used in UI)", () => {
   const api = read("lib/checkoutApi.ts");
   const checkout = read("app/checkout.tsx");
-  const listing = read("app/listing/[id].tsx");
+  const listing = read("components/listing/PremiumListingDetail.tsx");
   // Legacy wallet cart helpers may remain in checkoutApi for website parity;
   // native checkout UI must not call them.
   assert.match(api, /\/cart\/checkout/);
@@ -58,10 +58,10 @@ test("root layout wires CartProvider and checkout routes", () => {
 });
 
 test("listing detail supports Add to Cart", () => {
-  const listing = read("app/listing/[id].tsx");
+  const listing = read("components/listing/PremiumListingDetail.tsx");
   assert.match(listing, /useCart/);
   assert.match(listing, /addItem/);
-  assert.match(listing, /Add to Cart/);
+  assert.match(listing, /pdp-add-to-cart/);
   assert.equal(listing.includes("NativePlaceholder"), false);
 });
 

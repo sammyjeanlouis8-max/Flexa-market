@@ -497,38 +497,76 @@ private final class OfflineView: UIView {
     private func setup() {
         backgroundColor = UIColor(red: 0.06, green: 0.09, blue: 0.16, alpha: 1)
 
+        let copy: (title: String, detail: String, retry: String)
+        switch String((Locale.preferredLanguages.first ?? "en").prefix(2)) {
+        case "ht":
+            copy = ("Pa gen koneksyon", "Tcheke koneksyon entènèt ou epi eseye ankò.", "Eseye ankò")
+        case "fr":
+            copy = ("Hors connexion", "Vérifiez votre connexion Internet et réessayez.", "Réessayer")
+        case "es":
+            copy = ("Sin conexión", "Revisa tu conexión a Internet e inténtalo de nuevo.", "Reintentar")
+        default:
+            copy = ("No connection", "Check your internet connection and try again.", "Try again")
+        }
+
         let title = UILabel()
-        title.text = "No connection"
-        title.font = .boldSystemFont(ofSize: 22)
-        title.textColor = .white; title.textAlignment = .center
+        title.text = copy.title
+        title.font = .preferredFont(forTextStyle: .title2)
+        title.textColor = .white
 
         let sub = UILabel()
-        sub.text = "Check your internet connection and try again."
-        sub.font = .systemFont(ofSize: 15)
-        sub.textColor = UIColor.white.withAlphaComponent(0.6)
-        sub.textAlignment = .center; sub.numberOfLines = 0
+        sub.text = copy.detail
+        sub.font = .preferredFont(forTextStyle: .body)
+        sub.textColor = UIColor.white.withAlphaComponent(0.8)
+        for label in [title, sub] {
+            label.textAlignment = .center
+            label.numberOfLines = 0
+            label.adjustsFontForContentSizeCategory = true
+        }
 
         var cfg = UIButton.Configuration.filled()
-        cfg.title = "Try again"
-        cfg.contentInsets = NSDirectionalEdgeInsets(top: 14, leading: 32, bottom: 14, trailing: 32)
-        cfg.cornerStyle = .fixed; cfg.background.cornerRadius = 12
-        cfg.baseBackgroundColor = UIColor(red: 0.98, green: 0.45, blue: 0.09, alpha: 1)
+        cfg.title = copy.retry
+        cfg.contentInsets = NSDirectionalEdgeInsets(top: 14, leading: 24, bottom: 14, trailing: 24)
+        cfg.cornerStyle = .fixed
+        cfg.background.cornerRadius = 12
+        cfg.baseBackgroundColor = UIColor(red: 0.76, green: 0.25, blue: 0.05, alpha: 1)
         cfg.baseForegroundColor = .white
         cfg.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer {
-            var a = $0; a.font = .boldSystemFont(ofSize: 17); return a
+            var attributes = $0
+            attributes.font = .preferredFont(forTextStyle: .headline)
+            return attributes
         }
         let btn = UIButton(configuration: cfg)
+        btn.titleLabel?.adjustsFontForContentSizeCategory = true
+        btn.titleLabel?.numberOfLines = 0
         btn.addTarget(self, action: #selector(retryTapped), for: .touchUpInside)
 
+        let scroll = UIScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(scroll)
         let stack = UIStackView(arrangedSubviews: [title, sub, btn])
-        stack.axis = .vertical; stack.alignment = .center; stack.spacing = 16
+        stack.axis = .vertical
+        stack.alignment = .center
+        stack.spacing = 16
         stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
+        scroll.addSubview(stack)
+        let frame = scroll.frameLayoutGuide
+        let content = scroll.contentLayoutGuide
+        let fit = content.heightAnchor.constraint(equalTo: frame.heightAnchor)
+        fit.priority = .defaultLow
         NSLayoutConstraint.activate([
-            stack.centerXAnchor.constraint(equalTo: centerXAnchor),
-            stack.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -40),
-            stack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 32),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -32),
+            scroll.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
+            content.widthAnchor.constraint(equalTo: frame.widthAnchor),
+            content.heightAnchor.constraint(greaterThanOrEqualTo: frame.heightAnchor),
+            fit,
+            stack.centerYAnchor.constraint(equalTo: content.centerYAnchor),
+            stack.topAnchor.constraint(greaterThanOrEqualTo: content.topAnchor, constant: 20),
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
+            btn.heightAnchor.constraint(greaterThanOrEqualToConstant: 48),
         ])
     }
     @objc private func retryTapped() { retry() }

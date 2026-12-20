@@ -250,6 +250,7 @@ export function MessageBubble({
         ) : isAudio ? (
           <View style={styles.audioBlock} testID={`chat-audio-linear-${message.id}`}>
             <Pressable
+              hitSlop={7}
               testID={`chat-audio-${message.id}`}
               style={styles.playBtnEmerald}
               onPress={onPressAudio}
@@ -529,7 +530,7 @@ const styles = StyleSheet.create({
   },
   audioBody: { flex: 1, minWidth: 0, gap: 6 },
   progressHit: {
-    height: 22,
+    height: 48,
     justifyContent: "center",
     width: "100%",
   },

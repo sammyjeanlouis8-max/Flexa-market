@@ -450,7 +450,7 @@ export default function CoreCommentsSheet({
             style={styles.emojiBarWrap}
           >
             {QUICK_EMOJIS.map((e) => (
-              <Pressable key={e} style={styles.emojiChip} onPress={() => insertEmoji(e)}>
+              <Pressable hitSlop={4} key={e} style={styles.emojiChip} onPress={() => insertEmoji(e)}>
                 <Text style={styles.emojiGlyph}>{e}</Text>
               </Pressable>
             ))}
@@ -497,6 +497,7 @@ export default function CoreCommentsSheet({
               </Pressable>
             </View>
             <Pressable
+              hitSlop={2}
               style={[styles.send, (!text.trim() || sending) && styles.sendDisabled]}
               onPress={() => void submit()}
               disabled={!text.trim() || sending}

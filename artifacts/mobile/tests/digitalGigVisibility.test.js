@@ -30,6 +30,8 @@ test("digital catalog links to My gigs and the hub renders the shared digital fe
   const hub = read("app/services/index.tsx");
   assert.match(hub, /<DigitalServicesHomeContent/);
   assert.match(hub, /listings=\{digitalListings\}/);
+  assert.match(index, /digital-open-my-gigs/);
+  assert.match(read("app/services/digital/my-gigs.tsx"), /fetchDigitalListings\(\{ mine: true/);
 });
 
 test("draft owner can publish from detail", () => {

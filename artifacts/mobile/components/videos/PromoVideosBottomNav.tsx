@@ -59,12 +59,12 @@ export default function PromoVideosBottomNav({ active = "home", onAdd }: Props) 
     router.push("/(tabs)/inbox" as any);
   };
   const goProfile = () => {
-    if (!requireAuth("/(tabs)/account")) return;
+    if (!requireAuth("/(tabs)/profile")) return;
     if (user?.id) {
       router.push(`/shop/${user.id}` as any);
       return;
     }
-    router.push("/(tabs)/account" as any);
+    router.push("/(tabs)/profile" as any);
   };
   const goAdd = () => {
     if (onAdd) {
@@ -109,6 +109,7 @@ export default function PromoVideosBottomNav({ active = "home", onAdd }: Props) 
 
         <View style={styles.addSlot}>
           <Pressable
+            hitSlop={{ top: 8, bottom: 8, left: 0, right: 0 }}
             style={styles.addBtn}
             onPress={goAdd}
             accessibilityLabel={t("pvAddVideo")}
@@ -182,6 +183,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   addSlot: {
+    height: 48,
     width: 64,
     alignItems: "center",
     justifyContent: "center",

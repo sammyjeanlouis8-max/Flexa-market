@@ -227,6 +227,7 @@ export default function MyVideosScreen() {
       >
         <View style={styles.heroNav}>
           <Pressable
+            hitSlop={4}
             testID="auto-my-videos-7a59fd7b"
             onPress={() => (router.canGoBack() ? router.back() : router.replace("/videos"))}
             style={styles.iconBtn}

@@ -385,7 +385,7 @@ const styles = StyleSheet.create({
   },
   btnText: { color: "#fff", fontWeight: "800" },
   btnGhost: {
-    height: 44,
+    minHeight: 48,
     paddingHorizontal: 14,
     borderRadius: 14,
     borderWidth: 1,

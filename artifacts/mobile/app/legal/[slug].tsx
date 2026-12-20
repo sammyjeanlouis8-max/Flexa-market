@@ -61,7 +61,7 @@ const styles = StyleSheet.create({
   sub: { marginTop: 8, textAlign: "center", color: "#64748B", marginBottom: 16 },
   cta: {
     backgroundColor: colors.flexaGreen,
-    height: 44,
+    minHeight: 48,
     paddingHorizontal: 18,
     borderRadius: 12,
     alignItems: "center",

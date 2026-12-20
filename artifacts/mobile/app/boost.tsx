@@ -406,7 +406,7 @@ const styles = StyleSheet.create({
   primaryCtaText: { color: "#fff", fontWeight: "900", fontSize: 15 },
   secondary: {
     marginTop: 10,
-    height: 44,
+    minHeight: 48,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.flexaOrange,

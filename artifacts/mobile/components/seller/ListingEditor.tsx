@@ -1,3 +1,4 @@
+import { useLanguage } from "@/context/LanguageContext";
 /**
  * Create / Edit Listing form — visual spec: purple header chrome + orange accents.
  * Media → Wasabi via uploadListingImage; categories from API; drafts via parent.
@@ -110,6 +111,7 @@ export function ListingEditor({
   hideChrome,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { t } = useLanguage();
   const showDelivery = isLocalDeliveryCountry(initial.country);
   const defaultDelivery: DeliveryMethodOption | null = showDelivery
     ? initial.deliveryMethod || "motorcycle"
@@ -466,8 +468,12 @@ export function ListingEditor({
                     <Text style={styles.mainBadgeText}>Cover</Text>
                   </Pressable>
                 )}
-                <Pressable style={styles.mediaRemove} onPress={() => removeImage(uri)}>
-                  <Feather name="x" size={12} color="#fff" />
+                <Pressable
+                  style={styles.removeTarget}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("uiRemovePhoto") + " " + (idx + 1)}
+                  onPress={() => removeImage(uri)}>
+                  <View style={styles.mediaRemove}><Feather name="x" size={12} color="#fff" /></View>
                 </Pressable>
               </Pressable>
             ))}
@@ -589,7 +595,7 @@ export function ListingEditor({
 
         {/* Price + Stock */}
         <View style={styles.priceStockRow}>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 154 }}>
             <LabelRow icon="dollar-sign" label={`Price (${currency})`} required />
             <CurrencyPriceField
               country={country}
@@ -601,18 +607,18 @@ export function ListingEditor({
               testID="listing-price"
             />
           </View>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 162 }}>
             <LabelRow icon="package" label="Stock Quantity" />
             <View style={styles.stepper}>
               <Pressable
-                style={styles.stepBtn}
+                accessibilityRole="button" accessibilityLabel={t("uiMinus")} style={styles.stepBtn}
                 onPress={() => setStockQuantity((n) => Math.max(1, n - 1))}
               >
                 <Feather name="minus" size={16} color="#64748B" />
               </Pressable>
               <Text style={styles.stepValue}>{stockQuantity}</Text>
               <Pressable
-                style={[styles.stepBtn, styles.stepBtnPlus]}
+                accessibilityRole="button" accessibilityLabel={t("uiPlus")} style={[styles.stepBtn, styles.stepBtnPlus]}
                 onPress={() => setStockQuantity((n) => Math.min(9999, n + 1))}
               >
                 <Feather name="plus" size={16} color="#fff" />
@@ -914,10 +920,8 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   mainBadgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },
+  removeTarget: { position: "absolute", top: 0, right: 0, width: 48, height: 48, alignItems: "flex-end", padding: 6 },
   mediaRemove: {
-    position: "absolute",
-    top: 6,
-    right: 6,
     width: 22,
     height: 22,
     borderRadius: 11,
@@ -1013,7 +1017,7 @@ const styles = StyleSheet.create({
   condPillOn: { backgroundColor: ORANGE, borderColor: ORANGE },
   condText: { fontSize: 12, fontWeight: "700", color: "#475569" },
   condTextOn: { color: "#fff" },
-  priceStockRow: { flexDirection: "row", gap: 12 },
+  priceStockRow: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   priceInputWrap: {
     flexDirection: "row",
     alignItems: "center",
@@ -1035,8 +1039,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   stepBtn: {
-    width: 34,
-    height: 34,
+    width: 48,
+    height: 48,
     borderRadius: 10,
     backgroundColor: "#F3F4F6",
     alignItems: "center",

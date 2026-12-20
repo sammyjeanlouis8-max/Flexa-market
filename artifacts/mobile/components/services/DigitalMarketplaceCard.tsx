@@ -25,6 +25,9 @@ export type DigitalMarketplaceCardProps = {
   /** Carousel width; omit for default 196. Set `fullWidth` for feed rows. */
   width?: number;
   fullWidth?: boolean;
+  providerName?: string | null;
+  providerAvatarUrl?: string | null;
+  onProvider?: () => void;
   onOpen: () => void;
   testID?: string;
 };
@@ -39,6 +42,7 @@ export function DigitalMarketplaceCard({
   reviewCount,
   width = 196,
   fullWidth = false,
+  providerName, providerAvatarUrl, onProvider,
   onOpen,
   testID,
 }: DigitalMarketplaceCardProps) {
@@ -102,6 +106,18 @@ export function DigitalMarketplaceCard({
           </Pressable>
         </View>
 
+        {onProvider && (
+          <Pressable
+            accessibilityRole="button"
+            style={styles.provider}
+            onPress={(event) => { event.stopPropagation(); onProvider(); }}
+          >
+            {providerAvatarUrl ? (
+              <Image source={{ uri: providerAvatarUrl }} style={styles.avatar} contentFit="cover" />
+            ) : <Feather name="user" size={18} color={C.green} />}
+            <Text numberOfLines={1} style={{ flex: 1, color: C.ink }}>{providerName || t("seller")}</Text>
+          </Pressable>
+        )}
         <Text style={styles.title} numberOfLines={fullWidth ? 4 : 2}>
           {title}
         </Text>
@@ -120,6 +136,8 @@ export function DigitalMarketplaceCard({
 }
 
 const styles = StyleSheet.create({
+  provider: { flexDirection: "row", minHeight: 48, alignItems: "center", gap: 6 },
+  avatar: { width: 28, height: 28, borderRadius: 14 },
   card: {
     borderRadius: 14,
     overflow: "hidden",

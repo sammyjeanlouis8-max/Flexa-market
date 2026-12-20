@@ -1,5 +1,6 @@
 # Komisyon ak frè — PR #816
 
+**Mizajou** — Gade [dènye rezilta ak prèv PR #816](pr816/README.md). Rès dokiman sa a konsève premye verifikasyon an.
 **Pa fè merge oswa deplwaye.** Revizyon kòd 7be05fc, baz 4c5cc66. Tès lokal sou done izole. Pa gen lajan ki deplase.
 
 ## Odit entegrasyon an

@@ -2174,7 +2174,7 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
         sellerId: row.listings.sellerId,
         categoryId: row.listings.categoryId,
       });
-      ranked = mixHomePicks(promo.map(wrap), popular.map(wrap), [], offset + limit + 10);
+      ranked = mixHomePicks(promo.map(wrap), popular.map(wrap), [], offset + limit + 10, "discovery");
     } else {
       // for_you — continuous personalized mix (larger recent pool so new posts
       // surface for other accounts whose interests don't match yet).
@@ -2244,6 +2244,7 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
         popular.map(wrap),
         recent.map(wrap),
         offset + limit + 20,
+        "discovery",
       );
     }
 

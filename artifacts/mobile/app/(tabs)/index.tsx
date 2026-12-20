@@ -99,6 +99,7 @@ function HomePromoVideoCell({
   const [inView, setInView] = useState(false);
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
   const posterUri = resolvePromoVideoPoster(video);
+  const useVideoFrame = !posterUri || posterFailed;
   const playableUrl = toPlayableVideoUrl(video.videoUrl) || video.videoUrl?.trim() || "";
   // Always keep the Video Promo tile — muted loop when URL exists; poster otherwise.
   const shouldPlay = Boolean(playableUrl) && inView && appActive && impressionsEnabled;
@@ -168,7 +169,7 @@ function HomePromoVideoCell({
             isLooping
             useNativeControls={false}
             usePoster={Boolean(posterUri) && !posterFailed}
-            posterSource={posterUri && !posterFailed ? { uri: posterUri } : undefined}
+            posterSource={useVideoFrame ? undefined : { uri: posterUri }}
             posterStyle={promoStyles.poster}
             pointerEvents="none"
             onError={() => setPosterFailed(true)}

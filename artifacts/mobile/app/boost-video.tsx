@@ -464,6 +464,12 @@ export default function BoostVideoScreen() {
 
   const onPurchase = async () => {
     if (!token || !user?.id || purchaseBusy) return;
+    // Availability can change after loading the product catalog.
+    if (!purchasesAvailability().ok) {
+      setStoreProducts({});
+      Alert.alert(t("boost_payBlockedTitle"), t("videoDraft_noProducts"));
+      return;
+    }
     setPurchaseBusy(true);
     try {
       const activated = await checkoutVideoBoost(AsyncStorage, user.id, async () => {

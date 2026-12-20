@@ -341,7 +341,7 @@ export default function WholesaleProductPage() {
                   ))}
                 </div>
               ) : null}
-              <div className="relative aspect-square min-w-0 flex-1 overflow-hidden rounded-lg bg-[#F8FAFC] dark:bg-[hsl(152,18%,18%)] lg:max-h-[580px]">
+              <div className="relative aspect-square min-w-0 flex-1 overflow-hidden rounded-lg bg-[#F8FAFC] dark:bg-[hsl(152,18%,18%)] lg:h-[360px]">
                 {product.images?.[imgIndex] ? (
                   <img
                     src={product.images[imgIndex]}

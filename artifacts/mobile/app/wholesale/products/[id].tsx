@@ -750,7 +750,81 @@ export default function WholesaleProductScreen() {
                 </View>
               ) : null}
 
-              {!ownershipPending && !isOwner ? (
+              {ownershipPending ? (
+                <ActivityIndicator
+                  color={C.primary}
+                  style={{ marginVertical: 12 }}
+                  testID="wholesale-pdp-ownership-pending"
+                />
+              ) : isOwner ? (
+                <>
+                  <Pressable
+                    style={styles.cta}
+                    onPress={() =>
+                      router.push(`/wholesale/seller/products/${product.id}/edit` as any)
+                    }
+                    testID="wholesale-pdp-edit"
+                  >
+                    <Text style={styles.ctaText}>
+                      {tx("wholesale_editProduct", "Edit listing")}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.messageCta}
+                    onPress={() => router.push(`/wholesale/stores/${product.sellerId}` as any)}
+                    testID="wholesale-pdp-my-store"
+                  >
+                    <Feather name="home" size={18} color={C.white} />
+                    <Text style={styles.messageCtaText}>
+                      {tx("wholesale_myStore", "My store")}
+                    </Text>
+                  </Pressable>
+                  <View style={styles.secondaryRow}>
+                    <Pressable
+                      testID="wholesale-pdp-seller-center"
+                      style={styles.secondaryBtn}
+                      onPress={() => router.push("/wholesale/seller" as any)}
+                    >
+                      <Text style={styles.secondaryText}>
+                        {t("wholesale_sellerCenter") || "Seller Center"}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      testID="wholesale-pdp-inventory"
+                      style={styles.secondaryBtn}
+                      onPress={() => router.push("/wholesale/seller/inventory" as any)}
+                    >
+                      <Text style={styles.secondaryText}>
+                        {t("wholesale_inventory") || "Inventory"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                  <View style={styles.secondaryRow}>
+                    <Pressable
+                      testID="wholesale-pdp-toggle-visibility"
+                      style={styles.secondaryBtn}
+                      disabled={managingOwner}
+                      onPress={() => void onToggleVisibility()}
+                    >
+                      <Text style={styles.secondaryText}>
+                        {product.status === "active"
+                          ? tx("wholesale_hideListing", "Hide listing")
+                          : tx("wholesale_republishListing", "Republish listing")}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      testID="wholesale-pdp-delete"
+                      style={styles.secondaryBtn}
+                      disabled={managingOwner}
+                      onPress={onDeleteListing}
+                    >
+                      <Text style={[styles.secondaryText, { color: "#B91C1C" }]}>
+                        {tx("wholesale_deleteListing", "Delete listing")}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </>
+              ) : (
                 <>
                   <Pressable
                     style={[styles.messageCta, chatting && { opacity: 0.7 }]}
@@ -758,9 +832,10 @@ export default function WholesaleProductScreen() {
                     disabled={chatting}
                     testID="wholesale-chat-seller"
                   >
-                    {chatting ? (
+                    {chatting && (
                       <ActivityIndicator color={C.white} />
-                    ) : (
+                    )}
+                    {!chatting && (
                       <>
                         <Feather name="message-circle" size={18} color={C.white} />
                         <Text style={styles.messageCtaText}>
@@ -782,9 +857,9 @@ export default function WholesaleProductScreen() {
                     </Text>
                   </Pressable>
                 </>
-              ) : null}
+              )}
 
-              {showQuoteForm && !isOwner ? (
+              {showQuoteForm && !ownershipPending && !isOwner ? (
                 <View style={styles.quoteForm} testID="wholesale-quote-form">
                   <Text style={styles.quoteFormTitle}>
                     {t("wholesale_quoteRequestTitle") || "Quote request"}
@@ -874,81 +949,7 @@ export default function WholesaleProductScreen() {
                 </View>
               ) : null}
 
-              {ownershipPending ? (
-                <ActivityIndicator
-                  color={C.primary}
-                  style={{ marginVertical: 12 }}
-                  testID="wholesale-pdp-ownership-pending"
-                />
-              ) : isOwner ? (
-                <>
-                  <Pressable
-                    style={styles.cta}
-                    onPress={() =>
-                      router.push(`/wholesale/seller/products/${product.id}/edit` as any)
-                    }
-                    testID="wholesale-pdp-edit"
-                  >
-                    <Text style={styles.ctaText}>
-                      {tx("wholesale_editProduct", "Edit listing")}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    style={styles.messageCta}
-                    onPress={() => router.push(`/wholesale/stores/${product.sellerId}` as any)}
-                    testID="wholesale-pdp-my-store"
-                  >
-                    <Feather name="home" size={18} color={C.white} />
-                    <Text style={styles.messageCtaText}>
-                      {tx("wholesale_myStore", "My store")}
-                    </Text>
-                  </Pressable>
-                  <View style={styles.secondaryRow}>
-                    <Pressable
-                      testID="wholesale-pdp-seller-center"
-                      style={styles.secondaryBtn}
-                      onPress={() => router.push("/wholesale/seller" as any)}
-                    >
-                      <Text style={styles.secondaryText}>
-                        {t("wholesale_sellerCenter") || "Seller Center"}
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      testID="wholesale-pdp-inventory"
-                      style={styles.secondaryBtn}
-                      onPress={() => router.push("/wholesale/seller/inventory" as any)}
-                    >
-                      <Text style={styles.secondaryText}>
-                        {t("wholesale_inventory") || "Inventory"}
-                      </Text>
-                    </Pressable>
-                  </View>
-                  <View style={styles.secondaryRow}>
-                    <Pressable
-                      testID="wholesale-pdp-toggle-visibility"
-                      style={styles.secondaryBtn}
-                      disabled={managingOwner}
-                      onPress={() => void onToggleVisibility()}
-                    >
-                      <Text style={styles.secondaryText}>
-                        {product.status === "active"
-                          ? tx("wholesale_hideListing", "Hide listing")
-                          : tx("wholesale_republishListing", "Republish listing")}
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      testID="wholesale-pdp-delete"
-                      style={styles.secondaryBtn}
-                      disabled={managingOwner}
-                      onPress={onDeleteListing}
-                    >
-                      <Text style={[styles.secondaryText, { color: "#B91C1C" }]}>
-                        {tx("wholesale_deleteListing", "Delete listing")}
-                      </Text>
-                    </Pressable>
-                  </View>
-                </>
-              ) : (
+              {!ownershipPending && !isOwner ? (
                 <>
                   <View style={styles.secondaryRow}>
                     <Pressable
@@ -994,7 +995,7 @@ export default function WholesaleProductScreen() {
                     </Pressable>
                   </View>
                 </>
-              )}
+              ) : null}
             </View>
           </View>
         )}

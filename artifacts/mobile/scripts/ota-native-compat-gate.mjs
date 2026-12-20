@@ -10,7 +10,8 @@
  *   EXPO_TOKEN — required to query EAS builds (optional with --allow-missing-binary for dry docs runs)
  *   OTA_BASE_SHA — optional git SHA to diff against (default: origin/main)
  */
-import { execFileSync, spawnSync } from "node:child_process";
+import { createFingerprintAsync } from "expo/fingerprint.js";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,8 +44,7 @@ function run(cmd, argv, opts = {}) {
     env: process.env,
   });
   if (res.status !== 0) {
-    const err = (res.stderr || res.stdout || "").trim();
-    throw new Error(`${cmd} ${argv.join(" ")} failed: ${err.slice(0, 800)}`);
+    throw new Error(`${cmd} ${argv[0]} failed (exit ${res.status})`);
   }
   return (res.stdout || "").trim();
 }
@@ -55,28 +55,25 @@ function gitDiffNative(baseSha) {
     ["diff", "--name-only", `${baseSha}...HEAD`, "--", ...NATIVE_GLOBS],
     { cwd: repoRoot, encoding: "utf8" },
   );
-  if (out.status !== 0) return [];
+  if (out.status !== 0) throw new Error("Cannot compare native inputs");
   return (out.stdout || "")
     .split("\n")
     .map((s) => s.trim())
     .filter(Boolean);
 }
 
-function fingerprint(platform) {
-  const raw = run("npx", [
-    "expo-updates",
-    "fingerprint:generate",
-    "--platform",
-    platform,
-  ]);
-  try {
-    const parsed = JSON.parse(raw);
-    return parsed.hash || parsed.fingerprintHash || parsed.id || raw;
-  } catch {
-    // CLI may print hash alone
-    const line = raw.split("\n").filter(Boolean).pop();
-    return line;
+async function fingerprint(platform) {
+  // Expo managed workflow ignores native folders created by prebuild.
+  const result = await createFingerprintAsync(mobileDir, {
+    silent: true,
+    platforms: [platform],
+    ignorePaths: ["android/**/*", "ios/**/*"],
+  });
+  const hash = result.hash ?? result.fingerprintHash;
+  if (typeof hash !== "string" || !/^[a-f0-9]{40,64}$/i.test(hash)) {
+    throw new Error(`Invalid ${platform} runtime fingerprint`);
   }
+  return hash;
 }
 
 console.log(`OTA native compatibility gate (channel=${channel})`);
@@ -93,7 +90,8 @@ let nativeChanged = [];
 try {
   nativeChanged = gitDiffNative(baseSha);
 } catch {
-  nativeChanged = [];
+  console.error("Unable to verify native changes against the selected base.");
+  process.exit(1);
 }
 if (nativeChanged.length) {
   console.error("Native-sensitive paths changed since base — a new binary build is required before OTA:");
@@ -105,8 +103,8 @@ if (nativeChanged.length) {
 let iosFp;
 let androidFp;
 try {
-  iosFp = fingerprint("ios");
-  androidFp = fingerprint("android");
+  iosFp = await fingerprint("ios");
+  androidFp = await fingerprint("android");
   console.log(`iOS fingerprint: ${iosFp}`);
   console.log(`Android fingerprint: ${androidFp}`);
 } catch (e) {
@@ -146,37 +144,16 @@ try {
   process.exit(0);
 }
 
-const fps = new Set([iosFp, androidFp].filter(Boolean));
-const match = builds.find((b) => {
-  // EAS JSON may put the fingerprint hash on fingerprint.hash while
-  // runtimeVersion is null/undefined for policy=fingerprint builds.
-  const rv =
-    b.runtimeVersion ||
-    b?.fingerprint?.hash ||
-    b?.fingerprintHash ||
-    b?.appVersion ||
-    "";
-  return fps.has(String(rv));
-});
-
-if (!match) {
-  console.error(
-    `No finished EAS build on channel "${channel}" matches the current fingerprint(s).`,
-  );
-  console.error(
-    "Installed store/TestFlight binaries built with runtimeVersion policy=appVersion will NOT receive fingerprint OTAs.",
-  );
-  console.error(
-    "Ship one new iOS + Android binary (preview-testflight or production profile) to activate OTA, then re-run publish.",
-  );
-  if (allowMissingBinary) {
-    console.warn("Continuing due to --allow-missing-binary (documentation / dry-run only).");
-    process.exit(0);
+for (const [platform, hash] of [["ios", iosFp], ["android", androidFp]]) {
+  const match = builds.find((build) => {
+    if (String(build.platform).toLowerCase() !== platform) return false;
+    const runtime = build.runtimeVersion ?? build.fingerprint?.hash ?? build.fingerprintHash;
+    return runtime === hash;
+  });
+  if (!match) {
+    console.error(`No matching finished ${platform} binary on ${channel} in the last 20 builds.`);
+    process.exit(allowMissingBinary ? 0 : 3);
   }
-  process.exit(3);
+  console.log(`Compatible ${platform} binary found for ${hash}.`);
 }
-
-console.log(
-  `Compatible binary found: id=${match.id} platform=${match.platform} runtimeVersion=${match.runtimeVersion}`,
-);
-console.log("OTA publish may proceed for JS-only changes.");
+console.log("Both runtime versions match.");

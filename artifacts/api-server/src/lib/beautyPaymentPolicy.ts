@@ -30,7 +30,7 @@ export type BeautyPaymentQuote = {
   policySnapshot: BeautyPaymentPolicy;
 };
 
-function percentageMinor(amountMinor: number, basisPoints: number): number {
+export function percentageMinor(amountMinor: number, basisPoints: number): number {
   if (
     !Number.isSafeInteger(amountMinor)
     || amountMinor < 0

@@ -46,14 +46,14 @@ describe("Stripe onboarding country without wallet mutation", () => {
         update.mockReturnValue({ set: () => ({ where: vi.fn().mockResolvedValue(undefined) }) });
         const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
         await onboardingHandler({ userId: 999001 } as any, res as any, vi.fn());
-        expect(createAccount).toHaveBeenCalledWith(expect.objectContaining({ country: code, type: "express" }));
+        expect(createAccount).toHaveBeenCalledWith(expect.objectContaining({ country: code, type: "express" }), { idempotencyKey: "flexa-connect-express-999001" });
         expect(createAccount).toHaveBeenCalledWith(expect.objectContaining({
           business_profile: { name: "Marie Boutique", url: "https://flexamarket.com/profile/999001" },
           settings: { payments: { statement_descriptor: "MARIE BOUTIQUE" } },
           email: "seller@example.test",
           metadata: { flexaUserId: "999001" },
           capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
-        }));
+        }), { idempotencyKey: "flexa-connect-express-999001" });
         expect(res.json).toHaveBeenCalledWith({ url: "https://connect.stripe.com/test-onboarding" });
         expect(insert).not.toHaveBeenCalled();
       } finally {

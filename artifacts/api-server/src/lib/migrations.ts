@@ -1,3 +1,4 @@
+import { commissionMigration } from "./commissionMigration";
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
 import { logger } from "./logger";
@@ -1737,6 +1738,8 @@ export async function runStartupMigrations(): Promise<void> {
       ALTER TABLE order_returns ADD COLUMN IF NOT EXISTS return_instructions TEXT;
     `,
   });
+
+  migrations.push({ name: "commission_revisions.create", sql: commissionMigration });
 
   // ── Super Admin Stripe refund operations ledger ─────────────────────────────
   // This is deliberately separate from order_returns: one payment can have

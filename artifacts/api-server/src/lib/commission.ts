@@ -1,3 +1,4 @@
+import { activeRates } from "./commissionRules";
 import { db, platformSettingsTable, categoriesTable, usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 
@@ -136,14 +137,15 @@ export function calculateStripeMarketplaceAmounts(
   subtotalUsd: number,
   deliveryFeeUsd: number,
   sellerIsPro: boolean,
+  overrideBps?: number,
 ) {
   const subtotalCents = Math.max(0, Math.round(subtotalUsd * 100));
   const deliveryCents = Math.max(0, Math.round(deliveryFeeUsd * 100));
   const buyerFeeCents = Math.round(subtotalCents * STRIPE_MARKETPLACE_BUYER_FEE_RATE);
-  const sellerFeeRate = sellerIsPro
+  const sellerFeeRate = overrideBps !== undefined ? overrideBps / 10000 : sellerIsPro
     ? STRIPE_MARKETPLACE_PRO_SELLER_FEE_RATE
     : STRIPE_MARKETPLACE_FREE_SELLER_FEE_RATE;
-  const sellerFeeCents = Math.round(subtotalCents * sellerFeeRate);
+  const sellerFeeCents = Math.round(subtotalCents * Math.round(sellerFeeRate * 10000) / 10000);
 
   return {
     subtotalCents,
@@ -157,7 +159,7 @@ export function calculateStripeMarketplaceAmounts(
 }
 
 /**
- * Fixed split for regular Stripe listing purchases:
+ * Legacy split for regular Stripe listing purchases without an active override:
  * - buyer pays 3% on the product subtotal
  * - active paid-plan seller pays 7%; free/expired seller pays 9%
  * Delivery is passed through and never included in either percentage.
@@ -182,6 +184,7 @@ export async function quoteStripeMarketplacePurchase(
     listing.price,
     deliveryFeeUsd ?? 0,
     sellerIsPro,
+    (await activeRates())[sellerIsPro ? "market_pro" : "market_free"],
   );
 
   return {

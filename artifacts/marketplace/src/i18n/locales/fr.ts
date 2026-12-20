@@ -4900,6 +4900,7 @@ moduleReview: {
     underReviewBody: "Les clients ne verront ceci qu’après la révision (environ 5 minutes).",
   },
   adminNav: {
+    commissions: "Commissions et frais",
     consoleTitle: "Console d'administration",
     roleSuper: "Super Admin",
     roleStaff: "Accès personnel",

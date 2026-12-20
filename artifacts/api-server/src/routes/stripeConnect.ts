@@ -119,7 +119,7 @@ router.post("/stripe/connect/onboard", requireAuth, async (req: any, res) => {
           transfers: { requested: true },
         },
         metadata: { flexaUserId: String(user.id) },
-      });
+      }, { idempotencyKey: `flexa-connect-express-${user.id}` });
       accountId = account.id;
 
       await db

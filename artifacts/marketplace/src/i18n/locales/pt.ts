@@ -2947,6 +2947,7 @@ export default {
     },
   },
   adminNav: {
+    commissions: "Comissões e taxas",
     consoleTitle: "Console de administração",
     roleSuper: "Super Admin",
     roleStaff: "Acesso da equipe",

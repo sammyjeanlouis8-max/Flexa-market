@@ -1,3 +1,4 @@
+import { recordChargeFee } from "../lib/commissionRules";
 import { listingPaymentKey, resolveListingAttempt } from "../lib/listingPaymentKey";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import {
@@ -1222,7 +1223,7 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
       ) VALUES (
         ${event.id}, ${event.type}, ${event.livemode},
         TO_TIMESTAMP(${event.created}), ${object?.id ?? null},
-        ${relatedReferences}, ${JSON.stringify(event)}::jsonb, NOW() + INTERVAL '5 minutes'
+        ${sql.param(relatedReferences)}::text[], ${JSON.stringify(event)}::jsonb, NOW() + INTERVAL '5 minutes'
       )
       ON CONFLICT (stripe_event_id) DO NOTHING
       RETURNING id
@@ -1290,6 +1291,10 @@ async function handleStripeEvent(event: Stripe.Event): Promise<void> {
 
   if (await syncWebPlan(event)) return;
   switch (event.type) {
+    case "charge.succeeded":
+    case "charge.updated":
+      if (!event.account) await recordChargeFee(event.data.object as Stripe.Charge, getStripeClient);
+      break;
     case "checkout.session.async_payment_succeeded":
     case "checkout.session.completed": {
       const session = event.data.object as Stripe.Checkout.Session;

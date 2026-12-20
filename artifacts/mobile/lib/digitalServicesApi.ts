@@ -459,11 +459,14 @@ export async function putDigitalPackages(
 
 export async function createDigitalOrder(
   body: { listingId: number; packageId: number; requirements?: string },
-  opts: AuthOpts,
+  opts: AuthOpts & { idempotencyKey?: string },
 ): Promise<{ id?: number; status?: string }> {
   const res = await fetch(`${getApiBase()}/services/digital/orders`, {
     method: "POST",
-    headers: headers(opts.token),
+    headers: {
+      ...headers(opts.token),
+      ...(opts.idempotencyKey ? { "Idempotency-Key": opts.idempotencyKey } : {}),
+    },
     body: JSON.stringify(body),
     signal: opts.signal,
   });

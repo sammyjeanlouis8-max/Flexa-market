@@ -59,6 +59,7 @@ export default function WholesaleSeller() {
   }
 
   const [warehouses, setWarehouses] = useState<WholesaleWarehouse[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,9 +93,10 @@ export default function WholesaleSeller() {
 
   const reload = () => {
     setLoading(true);
+    setLoadFailed(false);
     Promise.all([
       sellerListings(fetchWholesaleProducts),
-      fetchWarehouses({ mine: true, verified: false }).catch(() => [] as WholesaleWarehouse[]),
+      fetchWarehouses({ mine: true, verified: false }),
     ])
       .then(([list, wh]) => {
         setMine(list);
@@ -102,7 +104,7 @@ export default function WholesaleSeller() {
         setError(null);
         if (wh.length === 1) setWarehouseId(wh[0].id);
       })
-      .catch((err: Error) => setError(err.message))
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
   };
 
@@ -117,12 +119,12 @@ export default function WholesaleSeller() {
   }, [allowed]);
 
   useEffect(() => {
-    if (typeof window === "undefined" || loading) return;
+    if (typeof window === "undefined" || loading || loadFailed) return;
     const params = new URLSearchParams(window.location.search);
     if (params.get("new") !== "1") return;
     if (verifiedWarehouses.length > 0) setShowForm(true);
     else setLocation("/wholesale/seller/warehouse");
-  }, [loading, verifiedWarehouses.length, setLocation]);
+  }, [loading, loadFailed, verifiedWarehouses.length, setLocation]);
 
   useEffect(() => {
     if (user?.country) setCountry(user.country);
@@ -301,10 +303,7 @@ export default function WholesaleSeller() {
 
   return (
     <WholesaleShell
-      title={t("wholesale.sellerTitle", { defaultValue: "My wholesale" })}
-      subtitle={t("wholesale.sellerSubtitle", {
-        defaultValue: "List bulk stock from your depot. Buyers chat you — no buy button.",
-      })}
+      title={copy("products")}
       dense
       actions={
         <button
@@ -321,6 +320,7 @@ export default function WholesaleSeller() {
             setShowForm(true);
           }}
           className={wholesaleBtnPrimary}
+          disabled={loading || loadFailed}
           data-testid="wholesale-toggle-form"
         >
           <Plus className="h-4 w-4" />
@@ -332,16 +332,9 @@ export default function WholesaleSeller() {
         </button>
       }
     >
-      <p className="mb-3 rounded-xl border border-[hsl(152,30%,80%)] bg-[hsl(152,40%,96%)] px-3 py-2 text-[12px] text-[hsl(152,40%,24%)] dark:border-[hsl(152,20%,28%)] dark:bg-[hsl(152,18%,14%)] dark:text-[hsl(152,30%,78%)]">
-        {t("wholesale.sellerModelNote", {
-          defaultValue:
-            "Sell wholesale in your country from your warehouse. Deals close in Market chat only.",
-        })}
-      </p>
+      <WholesaleSellerQuickActions onProductsPage warehouseCount={warehouses.length} />
 
-      <WholesaleSellerQuickActions warehouseCount={warehouses.length} />
-
-      {verifiedWarehouses.length === 0 ? (
+      {!loading && !loadFailed && verifiedWarehouses.length === 0 ? (
         <div
           className="mb-4 rounded-2xl border border-amber-300/80 bg-amber-50 px-4 py-4 dark:border-amber-800 dark:bg-amber-950/30"
           data-testid="wholesale-depot-required-gate"
@@ -687,6 +680,13 @@ export default function WholesaleSeller() {
             <div key={i} className="h-16 animate-pulse rounded-xl bg-muted/70" />
           ))}
         </div>
+      ) : loadFailed ? (
+        <div role="alert" className="rounded-xl border bg-white p-4 text-sm text-slate-800">
+          {navigator.onLine ? copy("failed") : copy("offline")}
+          <button type="button" className="ml-2 min-h-11 underline" onClick={reload}>
+            {copy("retry")}
+          </button>
+        </div>
       ) : mine.length === 0 && !showForm ? (
         <WholesaleEmpty
           title={t("wholesale.emptySellerTitle", { defaultValue: "No wholesale listings yet" })}
@@ -715,7 +715,6 @@ export default function WholesaleSeller() {
         />
       ) : (
         <div className="space-y-2" data-testid="wholesale-seller-my-products">
-          <h2 className="text-lg font-semibold">{copy("products")}</h2>
           <input
             type="search"
             className="min-h-11 w-full rounded-xl border bg-slate-50 px-4 text-sm"

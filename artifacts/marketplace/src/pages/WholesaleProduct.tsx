@@ -405,7 +405,7 @@ export default function WholesaleProductPage() {
                 {t("wholesale.wholesaleOnly", { defaultValue: "Wholesale only" })}
               </p>
               <h2 className="mt-1 break-words text-lg font-semibold lg:text-2xl tracking-tight text-foreground">{product.title}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
                 <Link href={`/wholesale/stores/${product.sellerId}`} className="font-semibold text-emerald-700 underline">
                   {product.sellerName} · {isOwner ? t("wholesale.myStore", { defaultValue: "My store" }) : t("wholesale.visitSupplier")}
                 </Link>
@@ -501,7 +501,7 @@ export default function WholesaleProductPage() {
             </div>)}
             <div className="rounded-xl bg-emerald-50 p-3">
               {unavailable && <p role="status" className="text-sm text-red-800">{copy("unavailable")}</p>}
-              <p className="mt-2 text-sm text-muted-foreground">
+              <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
                 {t("wholesale.minOrder", { defaultValue: "Min" })} {product.minOrderQty}
                 {product.stockVisible !== false && product.stockQuantity != null
                   ? ` · ${t("wholesale.stock", { defaultValue: "Stock" })} ${product.stockQuantity}`

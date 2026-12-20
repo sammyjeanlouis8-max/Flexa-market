@@ -397,6 +397,12 @@ async function resolveLineItems(rawItems: any[], sellerId: number) {
   const stockByProduct = new Map<number, { title: string; stock: number }>();
 
   for (const raw of rawItems) {
+    if (raw?.productId != null && !validCount(raw.productId)) {
+      return { error: "Invalid product id" as const };
+    }
+    if (raw?.quantity != null && !validCount(raw.quantity)) {
+      return { error: "INVALID_WHOLESALE_QUANTITY" as const };
+    }
     const productId = raw?.productId != null ? Number(raw.productId) : null;
     let title = String(raw?.title || "").trim().slice(0, 200);
     let imageUrl = raw?.imageUrl ? String(raw.imageUrl).slice(0, 500) : null;
@@ -452,7 +458,11 @@ async function resolveLineItems(rawItems: any[], sellerId: number) {
         stock: Math.max(0, Math.floor(Number(product.stockQuantity) || 0)),
       });
     } else {
-      quantity = Math.max(1, Math.floor(Number(raw?.quantity) || 1));
+      if (raw?.minOrderQty != null && !validCount(raw.minOrderQty)) {
+        return { error: "INVALID_WHOLESALE_QUANTITY" as const };
+      }
+      quantity = Number(raw?.quantity ?? minOrderQty);
+      if (quantity < minOrderQty) return { error: "INVALID_WHOLESALE_QUANTITY" as const };
     }
     if (!title) return { error: "Each line needs a title" as const };
     if (!Number.isFinite(unitPrice) || unitPrice < 0) {
@@ -1016,6 +1026,10 @@ router.post("/wholesale/quotations/:id/respond", requireAuth, async (req, res): 
     return;
   }
   const { quote } = bundle;
+  if (quote.sellerId === userId || quote.sellerId === quote.buyerId) {
+    res.status(403).json({ error: "Cannot transact with yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
+    return;
+  }
   if (quote.buyerId !== userId && !(isAdmin(req.user) && await inCommerceScope(req.user!, "quote", id))) {
     res.status(403).json({ error: "Only the buyer can respond to this quotation" });
     return;
@@ -1115,6 +1129,10 @@ router.post("/wholesale/quotations/:id/payment-request", requireAuth, async (req
   const { quote, seller, buyer } = bundle;
   if (quote.sellerId !== userId && !(isCommerceAdmin(req.user) && await inCommerceScope(req.user!, "quote", id))) {
     res.status(403).json({ error: "Only the supplier can send a payment request" });
+    return;
+  }
+  if (quote.buyerId === userId || quote.sellerId === quote.buyerId) {
+    res.status(403).json({ error: "Cannot transact with yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
     return;
   }
   if (quote.status !== "accepted") {
@@ -1368,6 +1386,10 @@ router.post("/wholesale/payment-requests/:id/checkout", requireAuth, async (req,
   }
   if (pr.buyerId !== userId) {
     res.status(403).json({ error: "Only the buyer can pay" });
+    return;
+  }
+  if (pr.sellerId === userId) {
+    res.status(403).json({ error: "Cannot transact with yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
     return;
   }
   if (pr.status === "paid") {

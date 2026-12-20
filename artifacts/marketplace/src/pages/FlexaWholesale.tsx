@@ -207,9 +207,9 @@ function FlexaWholesaleCatalog() {
         </div>
       </section>
       {error ? (
-        <p className="mx-3 mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 lg:mx-0">
+        <p role="alert" className="mx-3 mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 lg:mx-0">
           {navigator.onLine ? copy("failed") : copy("offline")}{" "}
-          <button className="underline" onClick={() => setRetry((n) => n + 1)}>
+          <button className="min-h-11 underline" onClick={() => setRetry((n) => n + 1)}>
             {copy("retry")}
           </button>
         </p>
@@ -218,6 +218,7 @@ function FlexaWholesaleCatalog() {
       {/* Featured product grid (Alibaba top row) */}
       <section
         className="border-b border-[#F0F0F0] bg-white px-3 py-4 lg:rounded-xl lg:border"
+        aria-busy={loading}
         data-testid="wholesale-featured-products"
       >
         <div className="mb-3 flex items-end justify-between gap-3">

@@ -227,7 +227,7 @@ export function WholesaleShell({
                   {title}
                 </h2>
               )}
-              {subtitle && <p className="mt-1 text-sm text-[#8C8C8C]">{subtitle}</p>}
+              {subtitle && <p className="mt-1 text-sm text-[#526074]">{subtitle}</p>}
             </div>
           )}
           {children}
@@ -260,7 +260,7 @@ export function WholesaleEmpty({
         <Warehouse className="h-6 w-6" />
       </span>
       <p className="mt-3 text-[15px] font-bold text-[#222]">{title}</p>
-      <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-[#8C8C8C]">{body}</p>
+      <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-[#526074]">{body}</p>
       {action ? <div className="mt-4 flex flex-wrap items-center justify-center gap-2">{action}</div> : null}
     </div>
   );
@@ -269,7 +269,7 @@ export function WholesaleEmpty({
 export function WholesaleStat({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="rounded-xl border border-[#EEE] bg-white p-4 shadow-sm">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8C8C8C]">{label}</p>
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-[#526074]">{label}</p>
       <p className="mt-1 text-2xl font-extrabold" style={{ color: ALIBABA.orange }}>
         {value}
       </p>
@@ -295,7 +295,7 @@ export function WholesaleListCard({
     >
       <div className="min-w-0">
         <p className="truncate text-sm font-semibold text-[#222]">{title}</p>
-        <p className="truncate text-xs text-[#8C8C8C]">{meta}</p>
+        <p className="truncate text-xs text-[#526074]">{meta}</p>
       </div>
       {badge ? (
         <span

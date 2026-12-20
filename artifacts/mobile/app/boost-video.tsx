@@ -5,7 +5,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { checkoutVideoBoost, pendingActivation, type Activation } from "@/lib/videoBoostCheckout";
 import { videoBoostPlanIdForProduct } from "@/lib/videoBoostStoreProducts";
-import { Feather } from "@expo/vector-icons";
+import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Audio, ResizeMode, Video } from "expo-av";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
@@ -555,8 +555,15 @@ export default function BoostVideoScreen() {
           </View>
         ) : step === "purchase" ? (
           <View>
-            <Text style={styles.title}>Video Boost</Text>
-            <Text style={styles.sub}>{t("videoDraft_promote")}</Text>
+            <View style={styles.purchaseHead}>
+              <View style={styles.purchaseMark}>
+                <MaterialCommunityIcons name="bullhorn" size={28} color={colors.flexaGreen} />
+              </View>
+              <View style={styles.purchaseHeadCopy}>
+                <Text style={styles.purchaseTitle}>Video Boost</Text>
+                <Text style={styles.purchaseSub}>{t("videoDraft_promote")}</Text>
+              </View>
+            </View>
 
             <View style={styles.reviewCard} testID="boost-purchase-preview">
               <View
@@ -572,7 +579,7 @@ export default function BoostVideoScreen() {
                     style={styles.reviewVideo}
                     videoStyle={purchasePreviewSize.width ? purchasePreviewSize : styles.reviewVideo}
                     source={{ uri: previewVideo }}
-                    resizeMode={ResizeMode.CONTAIN}
+                    resizeMode={ResizeMode.COVER}
                     shouldPlay={false}
                     isLooping
                     useNativeControls
@@ -593,26 +600,31 @@ export default function BoostVideoScreen() {
                   </View>
                 )}
               </View>
-              <View style={styles.reviewMeta}>
-                {previewPhoto && previewVideo ? (
-                  <Image
-                    testID="boost-purchase-photo"
-                    source={{ uri: previewPhoto }}
-                    style={styles.reviewThumb}
-                    contentFit="cover"
-                    accessibilityLabel={t("videoDraft_photoPreview")}
-                  />
-                ) : null}
-                <View style={styles.reviewCopy}>
-                  <Text style={styles.reviewTitle} numberOfLines={2}>
-                    {previewTitle}
+            </View>
+
+            <View style={styles.reviewMeta}>
+              {previewPhoto ? (
+                <Image
+                  testID="boost-purchase-photo"
+                  source={{ uri: previewPhoto }}
+                  style={styles.reviewThumb}
+                  contentFit="cover"
+                  accessibilityLabel={t("videoDraft_photoPreview")}
+                />
+              ) : (
+                <View style={styles.reviewThumbFallback}>
+                  <Feather name="image" size={16} color="#94A3B8" />
+                </View>
+              )}
+              <View style={styles.reviewCopy}>
+                <Text style={styles.reviewTitle} numberOfLines={2}>
+                  {previewTitle}
+                </Text>
+                <View style={styles.reviewPlace}>
+                  <Feather name="map-pin" size={14} color="#64748B" />
+                  <Text style={styles.reviewPlaceText} numberOfLines={1}>
+                    {audienceLabel}
                   </Text>
-                  <View style={styles.reviewPlace}>
-                    <Feather name="map-pin" size={13} color="#64748B" />
-                    <Text style={styles.reviewPlaceText} numberOfLines={1}>
-                      {audienceLabel}
-                    </Text>
-                  </View>
                 </View>
               </View>
             </View>
@@ -648,12 +660,17 @@ export default function BoostVideoScreen() {
             </View>
 
             <View style={styles.payableBox} testID="boost-payable-total">
-              <Text style={styles.payableLabel}>{t("videoDraft_selected")}</Text>
-              <Text style={styles.payableValue}>
-                {t(plan === "1day" ? "videoDraft_day" : "videoDraft_week")}
-                {storeProducts[plan]?.priceString ? ` · ${storeProducts[plan]?.priceString}` : ""}
-              </Text>
-              <Text style={styles.oneTime}>{t("videoDraft_once")}</Text>
+              <View style={styles.payableCopy}>
+                <Text style={styles.payableLabel}>{t("videoDraft_selected")}</Text>
+                <Text style={styles.payableValue}>
+                  {t(plan === "1day" ? "videoDraft_day" : "videoDraft_week")}
+                  {storeProducts[plan]?.priceString ? ` · ${storeProducts[plan]?.priceString}` : ""}
+                </Text>
+                <Text style={styles.oneTime}>{t("videoDraft_once")}</Text>
+              </View>
+              <View style={styles.payableShield}>
+                <Feather name="shield" size={22} color={colors.flexaGreen} />
+              </View>
             </View>
 
             {productsError ? (
@@ -691,7 +708,11 @@ export default function BoostVideoScreen() {
         </Text>
 
         <View
-          style={[styles.preview, previewVideo || previewPhoto ? styles.previewTall : null]}
+          style={[
+            styles.preview,
+            previewVideo || previewPhoto ? styles.previewTall : null,
+            previewPhoto && !previewVideo ? styles.previewPhotoSurface : null,
+          ]}
           onLayout={(event) => {
             const { width, height } = event.nativeEvent.layout;
             setConfigurePreviewSize({ width, height });
@@ -924,10 +945,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   iconBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  brand: { color: "#fff", fontSize: 14, fontWeight: "700" },
+  brand: { color: "#fff", fontSize: 17, fontWeight: "700" },
   body: { flex: 1, backgroundColor: "#fff", paddingHorizontal: 16 },
   title: { fontSize: 18, fontWeight: "800", color: "#0F172A", marginTop: 12 },
   sub: { fontSize: 12, color: "#64748B", marginTop: 4, marginBottom: 10, lineHeight: 17 },
+  purchaseHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 14,
+    marginBottom: 14,
+  },
+  purchaseMark: {
+    width: 42,
+    height: 42,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  purchaseHeadCopy: { flex: 1 },
+  purchaseTitle: { fontSize: 28, fontWeight: "800", color: "#0F172A", letterSpacing: -0.4 },
+  purchaseSub: { marginTop: 2, fontSize: 13, color: "#64748B", lineHeight: 18 },
   preview: {
     width: "100%",
     minHeight: 132,
@@ -938,8 +975,9 @@ const styles = StyleSheet.create({
     position: "relative",
   },
   previewTall: { aspectRatio: 1, minHeight: 280 },
+  previewPhotoSurface: { backgroundColor: "#F1F5F9" },
   previewVideo: { width: "100%", height: "100%" },
-  previewPhoto: { width: "100%", height: "100%" },
+  previewPhoto: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, width: "100%", height: "100%" },
   previewEmpty: {
     flex: 1,
     alignItems: "center",
@@ -1059,85 +1097,103 @@ const styles = StyleSheet.create({
   audienceCountry: { fontSize: 13, fontWeight: "700", color: "#0F172A" },
   audienceLabel: { marginTop: 10, fontSize: 11, fontWeight: "700", color: "#64748B" },
   reviewCard: {
-    marginTop: 4,
-    marginBottom: 16,
     borderRadius: 18,
     overflow: "hidden",
-    backgroundColor: "#F8FAFC",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
+    backgroundColor: "#0F172A",
   },
   reviewMedia: {
     width: "100%",
-    aspectRatio: 1,
+    aspectRatio: 1.45,
     backgroundColor: "#0F172A",
   },
   reviewVideo: { width: "100%", height: "100%" },
   reviewPhoto: { width: "100%", height: "100%" },
   reviewEmpty: { flex: 1, alignItems: "center", justifyContent: "center" },
   reviewMeta: {
+    marginTop: 10,
+    marginBottom: 14,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 16,
+    backgroundColor: "#F1F5F9",
   },
   reviewThumb: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
+    width: 48,
+    height: 48,
+    borderRadius: 12,
     backgroundColor: "#E2E8F0",
   },
-  reviewCopy: { flex: 1, gap: 4 },
-  reviewTitle: { fontSize: 16, fontWeight: "800", color: "#0F172A" },
+  reviewThumbFallback: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: "#E2E8F0",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  reviewCopy: { flex: 1, gap: 3 },
+  reviewTitle: { fontSize: 18, fontWeight: "800", color: "#0F172A" },
   reviewPlace: { flexDirection: "row", alignItems: "center", gap: 6 },
-  reviewPlaceText: { flex: 1, fontSize: 12, color: "#64748B", fontWeight: "600" },
+  reviewPlaceText: { flex: 1, fontSize: 13, color: "#64748B", fontWeight: "600" },
   planRow: { flexDirection: "row", gap: 10 },
   planCard: {
     flex: 1,
     borderWidth: 1.5,
     borderColor: "#E2E8F0",
-    borderRadius: 14,
-    paddingVertical: 14,
-    paddingHorizontal: 12,
+    borderRadius: 16,
+    paddingVertical: 16,
+    paddingHorizontal: 14,
     backgroundColor: "#FFFFFF",
-    gap: 4,
-    minHeight: 108,
+    gap: 6,
+    minHeight: 104,
   },
   planCardOn: {
     borderColor: colors.flexaGreen,
-    backgroundColor: "rgba(20,108,67,0.06)",
+    backgroundColor: "#F3FBF6",
   },
-  planDays: { paddingRight: 22, fontSize: 15, fontWeight: "700", color: "#0F172A" },
+  planDays: { paddingRight: 24, fontSize: 18, fontWeight: "700", color: "#0F172A" },
   planDaysOn: { color: colors.flexaGreen },
-  planPrice: { fontSize: 22, fontWeight: "800", color: "#0F172A", letterSpacing: -0.3 },
+  planPrice: { fontSize: 28, fontWeight: "800", color: "#0F172A", letterSpacing: -0.4 },
   planPriceOn: { color: colors.flexaGreen },
   planMeta: { fontSize: 10, color: "#94A3B8", fontWeight: "600", marginTop: 2 },
   planRadio: {
     position: "absolute", right: 12, top: 14,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     borderWidth: 1.5,
     borderColor: "#CBD5E1",
     alignItems: "center",
     justifyContent: "center",
   },
   planRadioOn: { borderColor: colors.flexaGreen },
-  planRadioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.flexaGreen },
+  planRadioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.flexaGreen },
   payableBox: {
-    marginTop: 10,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
-    backgroundColor: "#F8FAFC",
+    marginTop: 12,
+    borderRadius: 16,
+    backgroundColor: "#F1F5F9",
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  payableCopy: { flex: 1 },
+  payableShield: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#E7F6EE",
+    alignItems: "center",
+    justifyContent: "center",
   },
   payableLabel: { fontSize: 11, fontWeight: "700", color: "#64748B", textTransform: "uppercase", letterSpacing: 0.4 },
-  payableValue: { marginTop: 2, fontSize: 20, fontWeight: "800", color: "#0F172A" },
+  payableValue: { marginTop: 2, fontSize: 22, fontWeight: "800", color: "#0F172A" },
   payableHint: { marginTop: 2, fontSize: 11, color: "#94A3B8", fontWeight: "500" },
-  oneTime: { marginTop: 8, fontSize: 12, color: "#0F172A", fontWeight: "600" },
+  oneTime: { marginTop: 6, fontSize: 13, color: "#334155", fontWeight: "600" },
   errorBox: {
     marginTop: 12,
     borderRadius: 12,
@@ -1162,14 +1218,14 @@ const styles = StyleSheet.create({
   chipTextOn: { color: colors.flexaGreen },
   hint: { fontSize: 12, color: "#64748B", marginTop: 6 },
   primaryBtn: {
-    marginTop: 18,
+    marginTop: 16,
     backgroundColor: colors.flexaGreen,
-    borderRadius: 12,
-    minHeight: 48,
+    borderRadius: 14,
+    minHeight: 54,
     alignItems: "center",
     justifyContent: "center",
   },
-  primaryText: { color: "#fff", fontWeight: "800", fontSize: 14 },
+  primaryText: { color: "#fff", fontWeight: "800", fontSize: 16 },
   secondaryBtn: {
     marginTop: 10,
     borderWidth: 1.5,

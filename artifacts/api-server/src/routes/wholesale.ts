@@ -1,3 +1,4 @@
+import { wholesaleChatDenial, wholesaleChatScope } from "../lib/wholesaleChatAccess";
 import { transitionWholesaleOrder } from "../lib/wholesaleOrderState";
 import { catalogCountries, catalogFilter, matchesCatalogCountry, mayManageCatalog, wholesaleRecordFilter } from "../lib/catalogScope";
 import { canonicalizeMarketplaceCountry } from "../lib/marketplaceCountryEligibility";
@@ -2813,15 +2814,19 @@ router.get("/wholesale/inquiries", requireWholesaleAuthAccess, async (req, res):
   const userId = req.userId!;
   const role = String(req.query.role ?? "buyer");
   const isSeller = role === "seller";
-  const buyerCountry = normalizeWholesaleCountry(req.user?.country ?? null);
+  const access = wholesaleChatScope(req.user!);
 
   const conds = [
     isSeller
       ? eq(wholesaleInquiriesTable.sellerId, userId)
       : eq(wholesaleInquiriesTable.buyerId, userId),
   ];
-  // Buyer inquiry list stays scoped to account country when product is linked.
-  if (!isSeller && !req.user?.isSuperAdmin) {
+  // Admins can reopen their own chats across their assigned catalog countries.
+  if (!isSeller && access.role !== "buyer") {
+    const scope = catalogFilter("wholesale_products", access.countries);
+    if (scope) conds.push(sql`(${wholesaleInquiriesTable.productId} IS NULL OR ${scope})`);
+  } else if (!isSeller && access.role === "buyer") {
+    const buyerCountry = access.country;
     if (!buyerCountry) {
       res.status(400).json({ error: "Your account country is required" });
       return;
@@ -3170,19 +3175,9 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, wholesaleWri
     res.status(400).json({ error: "Cannot chat with yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
     return;
   }
-  const buyerCountry = normalizeWholesaleCountry(req.user?.country ?? null);
-  if (
-    !req.user?.isSuperAdmin &&
-    (!buyerCountry ||
-      !isWarehouseBuyerVisible({
-        warehouse: loaded.warehouse,
-        product: loaded.product,
-        buyerCountry,
-      }))
-  ) {
-    res.status(400).json({
-      error: "Chat blocked: product must be in your account country with an active verified warehouse",
-    });
+  const denial = wholesaleChatDenial(req.user!, loaded);
+  if (denial) {
+    res.status(denial.status).json({ error: denial.error });
     return;
   }
 
@@ -3364,7 +3359,7 @@ router.post("/wholesale/conversations", requireWholesaleAuthAccess, wholesaleWri
     buyerId,
     sellerId,
     productId,
-    qty,
+    qty: clampedQty,
     message: preview,
     status: "open",
     conversationId,

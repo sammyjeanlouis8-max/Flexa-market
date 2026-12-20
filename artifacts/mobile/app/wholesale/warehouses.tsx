@@ -1,8 +1,10 @@
+import { Feather } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -104,7 +106,7 @@ export default function WholesaleWarehousesBrowseScreen() {
           || "Verified suppliers with warehouse stock and MOQ pricing"
         }
       >
-        <View style={styles.modeTabs}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.modeTabs}>
           {[
             { label: t("wholesale.home.aiMode") || t("wholesale_modeAi") || "AI Mode", href: "/wholesale/search" },
             { label: t("wholesale.home.products") || t("wholesale_modeProducts") || "Products", href: "/wholesale" },
@@ -113,14 +115,16 @@ export default function WholesaleWarehousesBrowseScreen() {
           ].map((tab) => (
             <Pressable
               key={tab.href}
-              onPress={() => router.push(tab.href as any)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: !!tab.on }}
+              onPress={() => !tab.on && router.push(tab.href as any)}
               style={styles.modeTab}
             >
               <Text style={[styles.modeTabText, tab.on && styles.modeTabOn]}>{tab.label}</Text>
               {tab.on ? <View style={styles.modeUnderline} /> : null}
             </Pressable>
           ))}
-        </View>
+        </ScrollView>
 
         <View style={styles.searchRow}>
           <TextInput
@@ -134,10 +138,11 @@ export default function WholesaleWarehousesBrowseScreen() {
           />
           <Pressable
             testID="alibaba-fabricants-search"
+            accessibilityLabel={t("wholesale_searchManufacturers")}
             style={styles.searchBtn}
             onPress={() => void load()}
           >
-            <Text style={styles.searchBtnText}>Go</Text>
+            <Feather name="search" size={20} color={T.white} />
           </Pressable>
         </View>
 
@@ -182,8 +187,8 @@ const styles = StyleSheet.create({
   searchRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
   search: {
     flex: 1,
-    height: 44,
-    borderRadius: 22,
+    height: 48,
+    borderRadius: 12,
     backgroundColor: T.white,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "#E5E5E5",
@@ -199,12 +204,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  searchBtnText: { color: T.white, fontWeight: "800", fontSize: 13 },
-  list: {
-    marginHorizontal: -14,
-    backgroundColor: T.white,
-    borderRadius: 0,
-  },
+  list: { gap: 12 },
   empty: { marginTop: 20, textAlign: "center", color: T.muted, fontSize: 13 },
   error: { marginTop: 12, color: T.danger, fontSize: 13 },
 });

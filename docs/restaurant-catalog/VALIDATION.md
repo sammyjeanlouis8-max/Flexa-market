@@ -1,5 +1,7 @@
 # PR #818 validation and release decision
 
+[Current remediation results](REMEDIATION.md) supersede this historical snapshot.
+
 **Hold release.** Code revision `5793b2185a4118c19aa04334cd405f6dac93bc00` extends `98f12488f29d0334f5a78f0fa3df627b99cf78ac`. Base main was `4c5cc666cee17bf204bd5039240a412f0baf82c8`. See [catalog findings and original test scope](README.md) and [current CI](https://github.com/sammyjeanlouis8-max/Flexa-market/pull/818/checks). No production reads, mutations, deployments, store submissions or OTA publication occurred.
 
 ## Corrections

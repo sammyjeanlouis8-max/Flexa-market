@@ -1,3 +1,4 @@
+import {clearRestaurantCart} from "@/lib/restaurantCart";
 import { createContext, useContext, useState, useEffect, useRef, ReactNode } from "react";
 import { useGetMe } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -117,6 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const nextGeneration = sessionGenerationRef.current + 1;
     sessionGenerationRef.current = nextGeneration;
     tokenRef.current = t;
+    if (previousToken && previousToken !== t) clearRestaurantCart();
     // Account switch without an explicit logout(): drop previous push bindings
     // while the prior JWT is still known. logout() also handles this path.
     if (previousToken && t && previousToken !== t) {

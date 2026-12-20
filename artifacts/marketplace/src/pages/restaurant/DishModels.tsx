@@ -1,3 +1,5 @@
+import {useAuth} from "@/contexts/auth";
+import {dishDraftKey,encodeDraft,decodeDraft} from "../../../../../lib/restaurant/dishDraft";
 import { useEffect, useRef, useState } from "react";
 import { useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -25,6 +27,12 @@ import { MarketplaceDynamicForm } from "@/components/marketplace/MarketplaceDyna
 import { RESTAURANT_MENU_CATEGORIES } from "@/lib/restaurantMenuCategoriesCatalog";
 
 export default function DishModels() {
+  const {user}=useAuth();
+  const search=useSearch();
+  return user ? <DishEditor key={user.id+":"+search} owner={user.id}/> : <RestaurantPageGate requireAuth>{null}</RestaurantPageGate>;
+}
+
+function DishEditor({owner}:{owner:number}){
   const { t,i18n } = useTranslation();
   const search = useSearch();
   const restaurantId = Number(new URLSearchParams(search).get("rid"));
@@ -62,7 +70,12 @@ export default function DishModels() {
   const [changing, setChanging] = useState(false);
   const requested = Number(new URLSearchParams(search).get("edit"));
 
-  const dirty = name !== (target?.name??"") || description !== (target?.description??"") ||
+  const saveLock=useRef(false);
+  const [authorized,setAuthorized]=useState(false);
+  const draftKey=dishDraftKey(owner,restaurantId,target);
+  const dirty = menuCategorySlug!==(target?.category??"") ||
+    JSON.stringify(categoryAttributes)!==JSON.stringify(target?.categoryAttributes??{}) ||
+    currency!==(target?.currency??defaultCurrencyForCountry(publicationCountry)) || name !== (target?.name??"") || description !== (target?.description??"") ||
     ingredients !== (target?.ingredients??"") || price !== (target?String(target.price):"") ||
     photos.join("|") !== (target?.photos??[]).join("|") || allergens !== (target?.allergens??"") ||
     publish !== (target?.defaultAvailable??true) || prep !== (target?.prepMinutes?String(target.prepMinutes):"");
@@ -72,8 +85,30 @@ export default function DishModels() {
     window.addEventListener("beforeunload",warn);
     return ()=>window.removeEventListener("beforeunload",warn);
   },[dirty]);
+  useEffect(()=>{
+    if(!authorized || loading || saving)return;
+    try{
+      if(!dirty)localStorage.removeItem(draftKey);
+      else localStorage.setItem(draftKey,encodeDraft({name,description,ingredients,allergens,price,currency,prep,photos,category:menuCategorySlug,attributes:categoryAttributes,publish},target?.updatedAt));
+    }catch{ /* retain the live editor when browser storage is unavailable */ }
+  },[authorized,loading,saving,draftKey,dirty,target,name,description,ingredients,allergens,price,currency,prep,photos,menuCategorySlug,categoryAttributes,publish]);
+
+  function restoreDraft(dish:DishModel|null){
+    try{
+      const data=decodeDraft(localStorage.getItem(dishDraftKey(owner,restaurantId,dish)),dish?.updatedAt);
+      if(!data)return;
+      setName(data.name);setDescription(data.description);setIngredients(data.ingredients);
+      setAllergens(data.allergens);setPrice(data.price);setCurrency(data.currency);
+      setPrep(data.prep);setPhotos(data.photos);setMenuCategorySlug(data.category);
+      setCategoryAttributes(data.attributes);setPublish(data.publish);
+    }catch{ /* storage unavailable */ }
+  }
+  function clearDraft(){
+    try{localStorage.removeItem(draftKey)}catch{ /* optional storage */ }
+  }
   function startEdit(d: DishModel | null,force=false) {
     if (!force && dirty && !window.confirm(t("restaurant.dishDiscard")))return;
+    if(dirty)clearDraft();
     setTarget(d);
     setName(d?.name ?? "");
     setDescription(d?.description ?? "");
@@ -86,6 +121,7 @@ export default function DishModels() {
     setPublish(d?.defaultAvailable ?? true);
     setMenuCategorySlug(d?.category ?? "");
     setCategoryAttributes(d?.categoryAttributes ?? {});
+    restoreDraft(d);
     setError(null);
     setAiNotes([]);
     document.getElementById("dish-editor")?.scrollIntoView({block:"start"});
@@ -112,6 +148,7 @@ export default function DishModels() {
     ])
       .then(([dishRows, restaurant]) => {
         if (!live) return;
+        setAuthorized(true);
         setDishes(dishRows);
         if (restaurant?.country) {
           setPublicationCountry(restaurant.country);
@@ -119,9 +156,9 @@ export default function DishModels() {
         }
         if (requested) {
           const dish = dishRows.find(row => row.id === requested);
-          if (dish) startEdit(dish);
+          if (dish) startEdit(dish,true);
           else setError(t("restaurant.dishMissing"));
-        }
+        }else restoreDraft(null);
       })
       .catch(e => { if (live) setError(e.message); })
       .finally(() => { if (live) setLoading(false); });
@@ -196,7 +233,7 @@ export default function DishModels() {
       );
       return;
     }
-    if (saving || uploading) return;
+    if (!authorized || saveLock.current || saving || uploading) return;
     if (name.trim().length<2 || (prep && (!Number.isInteger(Number(prep)) || +prep<1 || +prep>1440))) {setError(t("restaurant.dishInvalid"));return}
     if (!photos.length && publish) {
       setError(t("restaurant.photoRequired", { defaultValue: "Add at least one food photo before creating an available dish." }));
@@ -207,6 +244,7 @@ export default function DishModels() {
       setError(t("restaurant.invalidPrice", { defaultValue: "Enter a valid non-negative price." }));
       return;
     }
+    saveLock.current=true;
     setSaving(true);
     setError(null);
     try {
@@ -224,7 +262,9 @@ export default function DishModels() {
         ? await updateDishModel(restaurantId, target.id, payload)
         : await createDishModel(restaurantId, payload);
       setDishes(prev => target ? prev.map(d => d.id === dish.id ? dish : d) : [dish, ...prev]);
+      clearDraft();
       setTarget(null);
+      setCurrency(defaultCurrencyForCountry(publicationCountry));
       setName("");
       setPrice("");
       setDescription("");
@@ -236,6 +276,7 @@ export default function DishModels() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not create dish");
     } finally {
+      saveLock.current=false;
       setSaving(false);
     }
   }
@@ -286,7 +327,7 @@ export default function DishModels() {
           <p className="text-sm text-destructive">Missing restaurant</p>
         ) : (
           <div className="grid items-start gap-5 lg:grid-cols-2">
-            <div id="dish-editor" className="mb-4 scroll-mt-24 space-y-3 rounded-2xl border bg-white p-3 dark:bg-[hsl(152,16%,12%)]">
+            <fieldset disabled={!authorized||loading||saving} id="dish-editor" className="mb-4 scroll-mt-24 space-y-3 rounded-2xl border bg-white p-3 dark:bg-[hsl(152,16%,12%)]">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("restaurant.dishName")} className="min-w-0 min-h-11 flex-1 rounded-xl border px-3 py-2 text-sm" />
                 <CurrencyPriceField
@@ -433,7 +474,7 @@ export default function DishModels() {
                 </ul>
               )}
               {error && <p className="text-sm text-destructive">{error}</p>}
-            </div>
+            </fieldset>
             {loading ? (
               <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
             ) : error && !dishes.length ? null : dishes.length === 0 ? (

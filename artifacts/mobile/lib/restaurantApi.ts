@@ -152,6 +152,7 @@ export function deliveryMethodCustomerLabel(method?: string | null, fulfillment?
 }
 
 export type DishModel = {
+  updatedAt?: string;
   ingredients?: string;
   prepMinutes?: number;
   categoryAttributes?: Record<string, unknown>;

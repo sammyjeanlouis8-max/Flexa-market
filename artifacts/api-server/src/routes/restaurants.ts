@@ -3476,7 +3476,7 @@ router.post("/restaurants/me/orders/:orderId/pay", requireRestaurantAuthAccess, 
     res.json({ order: shapeRestaurantOrderForViewer(order, "customer"), payment: { clientSecret: null } });
     return;
   }
-  if (["canceled", "cancelled", "rejected", "refunded"].includes(order.status)) {
+  if (order.stockReleased || ["canceled", "cancelled", "rejected", "refunded", "refund_pending"].includes(order.status)) {
     res.status(409).json({ error: "Order closed", code: "ORDER_CLOSED" }); return;
   }
   const payment = await createRestaurantPaymentIntent({

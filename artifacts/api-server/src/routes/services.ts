@@ -172,12 +172,15 @@ function canViewUnpublishedServicesBusiness(
   return isPubliclyVisibleModulePublication({ status: row.status });
 }
 
+import { allowsLocalCountry, serviceGallery } from "../lib/serviceMedia";
+
 function canViewServicesOfferingItem(
   svc: typeof servicesOfferingsTable.$inferSelect,
   userId: number | undefined,
   user: Parameters<typeof isStaff>[0],
   businessOwnerId: number,
 ) {
+  if (svc.status === "deleted" || svc.status === "archived") return false;
   const isOwner = userId != null && Number(userId) === Number(businessOwnerId);
   if (isOwner || isServicesModeratorViewer(user)) return true;
   if (svc.status !== "active") return false;
@@ -191,7 +194,7 @@ async function requireServicesAccess(
   next: Parameters<typeof requireAuth>[2],
 ) {
   if (SERVICES_PUBLIC_LAUNCH) {
-    next();
+    await optionalAuth(req,res,next);
     return;
   }
   await requireAuth(req, res, async () => {
@@ -487,6 +490,7 @@ function shapePublicOffering(row: typeof servicesOfferingsTable.$inferSelect) {
     name: row.name,
     description: row.description,
     imageUrl: row.imageUrl,
+    gallery: row.gallery,
     priceType: row.priceType,
     priceMinor: row.priceMinor,
     price,
@@ -910,7 +914,7 @@ router.get("/services/countries", requireServicesAccess, async (_req, res): Prom
 
 /* ─── DISCOVER ───────────────────────────────────────────────────────────── */
 
-router.get("/services/businesses", optionalAuth, requireServicesAccess, async (req, res): Promise<void> => {
+router.get("/services/businesses", requireServicesAccess, async (req, res): Promise<void> => {
   try {
     const q = String(req.query.q || "").trim();
     const city = String(req.query.city || "").trim();
@@ -996,6 +1000,10 @@ router.get("/services/businesses", optionalAuth, requireServicesAccess, async (r
         sql`, `,
       )})`,
       sql`lower(${servicesBusinessesTable.status}) = 'approved'`,
+      sql`EXISTS (SELECT 1 FROM services_offerings so WHERE so.business_id = ${servicesBusinessesTable.id}
+        AND so.status='active' AND so.review_status='approved'
+        ${isDigitalDomain ? sql`AND so.service_location='remote'` : sql`AND so.service_location <> 'remote'`}
+        ${categorySlug ? sql`AND (so.category_slug=${categorySlug} OR (so.category_slug IS NULL AND so.category_id IN (SELECT id FROM services_categories WHERE slug=${categorySlug})))` : sql``})`,
       eq(servicesBusinessesTable.catalogOnly, false),
     ];
     // matchesServiceGeography: digital skips country/area; local requires match.
@@ -1034,6 +1042,8 @@ router.get("/services/businesses", optionalAuth, requireServicesAccess, async (r
         ilike(servicesBusinessesTable.name, `%${q}%`),
         ilike(servicesBusinessesTable.description, `%${q}%`),
         ilike(servicesBusinessesTable.city, `%${q}%`),
+        sql`EXISTS (SELECT 1 FROM services_offerings so WHERE so.business_id=${servicesBusinessesTable.id}
+          AND so.status='active' AND so.review_status='approved' AND so.name ILIKE ${"%"+q+"%"})`,
       )!);
     }
     if (categorySlug) {
@@ -1079,6 +1089,13 @@ router.get("/services/businesses", optionalAuth, requireServicesAccess, async (r
       .orderBy(desc(servicesBusinessesTable.featured), desc(servicesBusinessesTable.avgRating))
       .limit(Math.min(200, limit + offset + 40));
 
+    const previews=rows.length?await db.select().from(servicesOfferingsTable).where(and(
+      inArray(servicesOfferingsTable.businessId,rows.map(r=>r.id)),
+      eq(servicesOfferingsTable.status,"active"),eq(servicesOfferingsTable.reviewStatus,"approved"),
+      isDigitalDomain?eq(servicesOfferingsTable.serviceLocation,"remote"):sql`${servicesOfferingsTable.serviceLocation} <> 'remote'`,
+      categorySlug?or(eq(servicesOfferingsTable.categorySlug,categorySlug),and(isNull(servicesOfferingsTable.categorySlug),sql`${servicesOfferingsTable.categoryId} IN (SELECT id FROM services_categories WHERE slug=${categorySlug})`)):undefined,
+      maxPriceMinor!=null&&Number.isFinite(maxPriceMinor)?lte(servicesOfferingsTable.priceMinor,maxPriceMinor):undefined,
+    )).orderBy(asc(servicesOfferingsTable.sortOrder),asc(servicesOfferingsTable.id)):[];
     const out = [];
     for (const row of rows) {
       try {
@@ -1119,7 +1136,9 @@ router.get("/services/businesses", optionalAuth, requireServicesAccess, async (r
           continue;
         }
 
-        out.push(shapePublicBusiness(row, { openNow, distanceKm, hours }));
+        const matches=previews.filter(s=>s.businessId===row.id);
+        const preview=(q&&matches.find(s=>s.name.toLowerCase().includes(q.toLowerCase())))||matches[0];
+        if(preview)out.push(shapePublicBusiness(row, { openNow, distanceKm, hours,offerings:[shapePublicOffering(preview)] }));
       } catch (rowErr) {
         req.log?.warn?.({ err: rowErr, businessId: row.id }, "GET /services/businesses skipped row");
       }
@@ -1160,7 +1179,7 @@ router.get("/services/businesses/:id", requireServicesAccess, async (req, res): 
   if (!isServicesBusinessPubliclyVisible(row) && !isOwner && !isStaff(req.user)) {
     res.status(404).json({ error: "Business not found" }); return;
   }
-  if (!isOwner && !isStaff(req.user)) {
+  if (!isOwner && !isStaff(req.user) && row.serviceDomain !== "digital") {
     const profileCountry = String(req.user?.country || "").trim();
     const queryCountry = String(req.query.country || "").trim();
     const effective = profileCountry || queryCountry;
@@ -1177,7 +1196,7 @@ router.get("/services/businesses/:id", requireServicesAccess, async (req, res): 
       res.status(403).json({ error: "Cannot browse services outside your selected country" });
       return;
     }
-    if (row.country && String(row.country).toLowerCase() !== effective.toLowerCase()) {
+    if (row.country && !allowsLocalCountry(row.country,effective)) {
       res.status(404).json({ error: "Business not found" });
       return;
     }
@@ -1226,14 +1245,14 @@ router.get("/services/businesses/:id", requireServicesAccess, async (req, res): 
   }).where(eq(servicesBusinessesTable.id, id)).catch(() => undefined);
 
   res.json({
-    business: shapePublicBusiness(row, {
+    business: { isOwner, ...shapePublicBusiness(row, {
       openNow,
       hours,
       offerings: offerings.map(shapePublicOffering),
       staff: staffMembers.map(shapePublicStaff),
       categories,
       reviewsSummary: { avgRating: row.avgRating, ratingCount: row.ratingCount },
-    }),
+    }) },
   });
 });
 
@@ -1372,7 +1391,12 @@ router.get("/services/offerings/:id", requireServicesAccess, async (req, res): P
     ));
     staffMembers = pros.map(shapePublicStaff);
   }
-  const offering = shapePublicOffering(svc);
+  const isOwner = Number(req.userId) === Number(biz.ownerId);
+  if (!isOwner && !isStaff(req.user) && svc.serviceLocation !== "remote" &&
+      !allowsLocalCountry(biz.country, req.user?.country || req.query.country)) {
+    res.status(404).json({ error: "Service not found" }); return;
+  }
+  const offering = { ...shapePublicOffering(svc), isOwner };
   res.json({
     offering,
     service: offering,
@@ -1406,7 +1430,12 @@ router.get("/services/services/:id", requireServicesAccess, async (req, res): Pr
     ));
     staffMembers = pros.map(shapePublicStaff);
   }
-  const offering = shapePublicOffering(svc);
+  const isOwner = Number(req.userId) === Number(biz.ownerId);
+  if (!isOwner && !isStaff(req.user) && svc.serviceLocation !== "remote" &&
+      !allowsLocalCountry(biz.country, req.user?.country || req.query.country)) {
+    res.status(404).json({ error: "Service not found" }); return;
+  }
+  const offering = { ...shapePublicOffering(svc), isOwner };
   res.json({
     offering,
     service: offering,
@@ -1991,10 +2020,10 @@ router.get("/services/my-businesses/:id", requireServicesAuthAccess, async (req,
     db.select().from(servicesPortfolioItemsTable).where(eq(servicesPortfolioItemsTable.businessId, id))
       .orderBy(desc(servicesPortfolioItemsTable.createdAt)),
   ]);
-  const shapedOfferings = offerings.map(shapePublicOffering);
+  const shapedOfferings = offerings.filter(s=>!["deleted","archived"].includes(s.status)).map(shapePublicOffering);
   const shapedStaff = staffMembers.map(shapePublicStaff);
   res.json({
-    business: { ...shapeOwnerBusiness(biz), categories },
+    business: { ...shapeOwnerBusiness(biz), categories, isOwner:Number(req.userId)===Number(biz.ownerId) },
     hours,
     offerings: shapedOfferings,
     services: shapedOfferings,
@@ -2252,6 +2281,10 @@ router.post("/services/my-businesses/:id/offerings", requireServicesAuthAccess, 
   }
   const status = String(body.status || "active");
   const imageUrl = body.imageUrl ? String(body.imageUrl).trim() : "";
+  const gallery = serviceGallery(body.gallery ?? [], imageUrl);
+  if (!gallery || !["active", "inactive", "draft"].includes(status) || (imageUrl && !isValidPublicImageUrl(imageUrl))) {
+    res.status(400).json({error: "Invalid status or media"}); return;
+  }
   if (status === "active" && !isValidPublicImageUrl(imageUrl)) {
     res.status(400).json({ error: "A valid service image is required before publishing" });
     return;
@@ -2274,6 +2307,7 @@ router.post("/services/my-businesses/:id/offerings", requireServicesAuthAccess, 
     name: String(offeringAttributes.title || name).slice(0, 160),
     description: String(body.description || offeringAttributes.description || "").slice(0, 4000),
     imageUrl: imageUrl || null,
+    gallery,
     priceType,
     priceMinor,
     currency: currencyCode,
@@ -2366,20 +2400,42 @@ router.patch("/services/my-businesses/:id/offerings/:offeringId", requireService
   if (body.cancellationPolicy != null) patch.cancellationPolicy = String(body.cancellationPolicy);
   if (body.status != null) patch.status = String(body.status);
   if (body.sortOrder != null) patch.sortOrder = Math.floor(Number(body.sortOrder));
-  if (body.categoryId !== undefined) patch.categoryId = body.categoryId != null ? Number(body.categoryId) : null;
+  if (body.categoryId !== undefined && Number(body.categoryId)!==Number(svc.categoryId)) {
+    res.status(400).json({error:"Category changes require a matching category form"}); return;
+  }
 
+  if (svc.status === "deleted" || svc.status === "archived") { res.status(404).json({error: "Service not found"}); return; }
+  if (patch.status !== undefined && !["active","inactive","draft","deleted"].includes(patch.status)) {
+    res.status(400).json({error:"Invalid service status"}); return;
+  }
+  if (body.gallery !== undefined) {
+    const gallery = serviceGallery(body.gallery, patch.imageUrl === undefined ? svc.imageUrl : patch.imageUrl);
+    if (!gallery) { res.status(400).json({error:"Invalid gallery"}); return; }
+    patch.gallery = gallery;
+  }
+  if (body.categoryAttributes !== undefined && svc.categorySlug) {
+    const result = validateCategoryFormPayload({
+      categorySlug: svc.categorySlug, purpose:"publish", attributes:body.categoryAttributes,
+      allowedCurrencies:allowedCurrenciesForCountry(business.country),
+    });
+    if (!result.ok) { res.status(400).json({error:"Invalid category fields", details:result.errors}); return; }
+    patch.categoryAttributes = result.attributes;
+    patch.formSchemaVersion = result.schemaVersion;
+  }
   const nextStatus = patch.status ?? svc.status;
   const nextImage = patch.imageUrl !== undefined ? patch.imageUrl : svc.imageUrl;
   if (nextStatus === "active" && !isValidPublicImageUrl(nextImage)) {
     res.status(400).json({ error: "A valid service image is required before activating" });
     return;
   }
-  if (nextStatus === "active" && svc.status !== "active") {
+  if (nextStatus === "active" && (svc.status !== "active" || Object.keys(patch).some(k => !["updatedAt","status"].includes(k)))) {
     Object.assign(patch, moduleItemReviewClockFields());
   }
 
   const [updated] = await db.update(servicesOfferingsTable).set(patch)
-    .where(eq(servicesOfferingsTable.id, offeringId)).returning();
+    .where(and(eq(servicesOfferingsTable.id, offeringId), eq(servicesOfferingsTable.businessId,id),
+      eq(servicesOfferingsTable.status,svc.status))).returning();
+  if (!updated) { res.status(409).json({error:"Service status changed"}); return; }
 
   const assignIds = Array.isArray(body.staffIds)
     ? body.staffIds
@@ -2397,6 +2453,7 @@ router.patch("/services/my-businesses/:id/offerings/:offeringId", requireService
     }
   }
 
+  await writeAudit({actorId:req.userId,businessId:id,entityType:"services_offerings",entityId:offeringId,action:"service.update",meta:{before:svc.status,after:updated.status}});
   const shaped = shapePublicOffering(updated);
   res.json({ offering: shaped, service: shaped });
 });
@@ -2493,6 +2550,10 @@ router.post("/services/my-businesses/:id/services", requireServicesAuthAccess, r
   }
   const status = String(body.status || "active");
   const imageUrl = body.imageUrl ? String(body.imageUrl).trim() : "";
+  const gallery = serviceGallery(body.gallery ?? [], imageUrl);
+  if (!gallery || !["active", "inactive", "draft"].includes(status) || (imageUrl && !isValidPublicImageUrl(imageUrl))) {
+    res.status(400).json({error: "Invalid status or media"}); return;
+  }
   if (status === "active" && !isValidPublicImageUrl(imageUrl)) {
     res.status(400).json({ error: "A valid service image is required before publishing" });
     return;
@@ -2503,6 +2564,7 @@ router.post("/services/my-businesses/:id/services", requireServicesAuthAccess, r
     name,
     description: String(body.description || "").slice(0, 4000),
     imageUrl: imageUrl || null,
+    gallery,
     priceType: pricing.priceType,
     priceMinor: pricing.priceMinor,
     currency: String(body.currency || business.currency || "USD").toUpperCase().slice(0, 3),
@@ -2586,17 +2648,38 @@ router.patch("/services/my-businesses/:id/services/:serviceId", requireServicesA
     patch.serviceLocation = delivery.serviceLocation;
   }
   if (body.status != null) patch.status = String(body.status);
+  if (svc.status === "deleted" || svc.status === "archived") { res.status(404).json({error: "Service not found"}); return; }
+  if (patch.status !== undefined && !["active","inactive","draft","deleted"].includes(patch.status)) {
+    res.status(400).json({error:"Invalid service status"}); return;
+  }
+  if (body.gallery !== undefined) {
+    const gallery = serviceGallery(body.gallery, patch.imageUrl === undefined ? svc.imageUrl : patch.imageUrl);
+    if (!gallery) { res.status(400).json({error:"Invalid gallery"}); return; }
+    patch.gallery = gallery;
+  }
+  if (body.categoryAttributes !== undefined && svc.categorySlug) {
+    const result = validateCategoryFormPayload({
+      categorySlug: svc.categorySlug, purpose:"publish", attributes:body.categoryAttributes,
+      allowedCurrencies:allowedCurrenciesForCountry(business.country),
+    });
+    if (!result.ok) { res.status(400).json({error:"Invalid category fields", details:result.errors}); return; }
+    patch.categoryAttributes = result.attributes;
+    patch.formSchemaVersion = result.schemaVersion;
+  }
   const nextStatus = patch.status ?? svc.status;
   const nextImage = patch.imageUrl !== undefined ? patch.imageUrl : svc.imageUrl;
   if (nextStatus === "active" && !isValidPublicImageUrl(nextImage)) {
     res.status(400).json({ error: "A valid service image is required before activating" });
     return;
   }
-  if (nextStatus === "active" && svc.status !== "active") {
+  if (nextStatus === "active" && (svc.status !== "active" || Object.keys(patch).some(k => !["updatedAt","status"].includes(k)))) {
     Object.assign(patch, moduleItemReviewClockFields());
   }
   const [updated] = await db.update(servicesOfferingsTable).set(patch)
-    .where(eq(servicesOfferingsTable.id, offeringId)).returning();
+    .where(and(eq(servicesOfferingsTable.id, offeringId), eq(servicesOfferingsTable.businessId,id),
+      eq(servicesOfferingsTable.status,svc.status))).returning();
+  if (!updated) { res.status(409).json({error:"Service status changed"}); return; }
+  await writeAudit({actorId:req.userId,businessId:id,entityType:"services_offerings",entityId:offeringId,action:"service.update",meta:{before:svc.status,after:updated.status}});
   const shaped = shapePublicOffering(updated);
   res.json({ offering: shaped, service: shaped });
 });
@@ -2763,6 +2846,7 @@ async function createBookingCore(input: {
     const [existing] = await db.select().from(servicesBookingsTable)
       .where(eq(servicesBookingsTable.idempotencyKey, input.idempotencyKey)).limit(1);
     if (existing) {
+      if(existing.customerId!==input.customerId || existing.businessId!==input.businessId || existing.offeringId!==input.offeringId)throw Object.assign(new Error("BOOKING_CONFLICT"),{http:409});
       return {
         booking: existing,
         payment: { clientSecret: null, paymentIntentId: existing.stripePaymentIntentId, mode: input.paymentMode },
@@ -2791,6 +2875,10 @@ async function createBookingCore(input: {
   )).limit(1);
   if (!service) throw Object.assign(new Error("SERVICE_NOT_FOUND"), { http: 404 });
 
+  if(!input.manual && service.serviceLocation!=="remote"){
+    const [customer]=await db.select({country:usersTable.country}).from(usersTable).where(eq(usersTable.id,input.customerId)).limit(1);
+    if(!allowsLocalCountry(biz.country,customer?.country))throw Object.assign(new Error("COUNTRY_RESTRICTED"),{http:403});
+  }
   const requestedLoc = String(input.serviceLocation || "at_business").toLowerCase();
   const loc =
     requestedLoc === "remote"
@@ -2942,6 +3030,12 @@ async function createBookingCore(input: {
       : new Date(Date.now() + 15 * 60_000);
 
     const customerKycRequired = isInPersonServiceLocation(loc);
+    // Serialize with owner/moderator closure so stale availability cannot create a new booking.
+    const [live] = await tx.select({id:servicesOfferingsTable.id}).from(servicesOfferingsTable)
+      .where(and(eq(servicesOfferingsTable.id,service.id),eq(servicesOfferingsTable.status,"active"),
+        eq(servicesOfferingsTable.reviewStatus,"approved"),eq(servicesOfferingsTable.priceMinor,service.priceMinor),eq(servicesOfferingsTable.currency,service.currency),eq(servicesOfferingsTable.durationMinutes,service.durationMinutes)))
+      .for("share");
+    if(!live)throw Object.assign(new Error("SERVICE_NOT_FOUND"),{http:404});
     const [created] = await tx.insert(servicesBookingsTable).values({
       bookingRef: generateBookingRef(),
       businessId: input.businessId,
@@ -3915,9 +4009,10 @@ router.get("/services/favorites", requireServicesAuthAccess, async (req, res): P
   let businesses: Array<ReturnType<typeof shapePublicBusiness>> = [];
   if (bizIds.length) {
     const rows = await db.select().from(servicesBusinessesTable)
-      .where(inArray(servicesBusinessesTable.id, bizIds));
+      .where(and(inArray(servicesBusinessesTable.id, bizIds),
+        sql`EXISTS (SELECT 1 FROM services_offerings so WHERE so.business_id=${servicesBusinessesTable.id} AND so.status='active' AND so.review_status='approved')`));
     businesses = rows
-      .filter((r) => isServicesBusinessPubliclyVisible(r))
+      .filter((r) => isServicesBusinessPubliclyVisible(r)&&(r.serviceDomain==="digital"||allowsLocalCountry(r.country,req.user?.country)))
       .map((r) => shapePublicBusiness(r));
   }
   res.json({ favorites: favs, businesses });
@@ -3947,11 +4042,12 @@ router.get("/services/recently-viewed", requireServicesAuthAccess, async (req, r
   let businesses: Array<ReturnType<typeof shapePublicBusiness>> = [];
   if (bizIds.length) {
     const bizRows = await db.select().from(servicesBusinessesTable)
-      .where(inArray(servicesBusinessesTable.id, bizIds));
+      .where(and(inArray(servicesBusinessesTable.id, bizIds),
+        sql`EXISTS (SELECT 1 FROM services_offerings so WHERE so.business_id=${servicesBusinessesTable.id} AND so.status='active' AND so.review_status='approved')`));
     const map = new Map(bizRows.map((b) => [b.id, b]));
     businesses = bizIds
       .map((id) => map.get(id))
-      .filter((b): b is NonNullable<typeof b> => !!b && isServicesBusinessPubliclyVisible(b))
+      .filter((b): b is NonNullable<typeof b> => !!b && isServicesBusinessPubliclyVisible(b)&&(b.serviceDomain==="digital"||allowsLocalCountry(b.country,req.user?.country)))
       .map((b) => shapePublicBusiness(b));
   }
   res.json({ recentlyViewed: businesses });
@@ -4083,7 +4179,6 @@ router.post("/services/conversations", requireServicesAuthAccess, requireNotRest
   const [business] = await db.select().from(servicesBusinessesTable)
     .where(eq(servicesBusinessesTable.id, businessId)).limit(1);
   if (!business) { res.status(404).json({ error: "Business not found" }); return; }
-  const isOwner = Number(req.userId) === Number(business.ownerId);
   if (!canViewUnpublishedServicesBusiness(business, req.userId, req.user)) {
     res.status(404).json({ error: "Business not found" }); return;
   }
@@ -4104,7 +4199,7 @@ router.post("/services/conversations", requireServicesAuthAccess, requireNotRest
       eq(servicesOfferingsTable.id, offeringId),
       eq(servicesOfferingsTable.businessId, businessId),
     )).limit(1);
-    if (!row || (row.status !== "active" && !isOwner && !isStaff(req.user))) {
+    if (!row || !canViewServicesOfferingItem(row, req.userId, req.user, business.ownerId) || (row.serviceLocation !== "remote" && !allowsLocalCountry(business.country, req.user?.country))) {
       res.status(404).json({ error: "Service offering not found" }); return;
     }
     offering = row;
@@ -4113,10 +4208,6 @@ router.post("/services/conversations", requireServicesAuthAccess, requireNotRest
   // Home-service chat requires approved customer identity (server-side only).
   {
     const selectedLocation = body.serviceLocation != null ? String(body.serviceLocation) : null;
-    const storedLocation =
-      offering?.serviceLocation
-      || (selectedLocation ? null : business.serviceLocationMode)
-      || null;
     // Only gate when the offering/business implies home, or the customer selected home.
     const needsHomeCheck =
       isHomeServiceLocation(selectedLocation)
@@ -4748,8 +4839,9 @@ router.post("/services/quotes", requireServicesAuthAccess, requireNotRestricted,
       eq(servicesOfferingsTable.id, offeringId),
       eq(servicesOfferingsTable.businessId, businessId),
       eq(servicesOfferingsTable.status, "active"),
+      eq(servicesOfferingsTable.reviewStatus,"approved"),
     )).limit(1);
-    if (!offering) { res.status(404).json({ error: "Offering not found" }); return; }
+    if (!offering || (offering.serviceLocation !== "remote" && !allowsLocalCountry(biz.country,req.user?.country))) { res.status(404).json({ error: "Offering not found" }); return; }
     offeringPriceType = offering.priceType || offeringPriceType;
     offeringLocation = offering.serviceLocation || offeringLocation;
   }

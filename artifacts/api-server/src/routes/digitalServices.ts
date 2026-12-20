@@ -9,7 +9,6 @@ import { conversationsTable, db, messagesTable, usersTable } from "@workspace/db
 import { requireAuth, optionalAuth, requireNotRestricted } from "../middlewares/auth";
 import { completeChat, isCapabilityEnabled, type ChatTurn } from "../lib/flexaAi";
 import { assertWithinDailyQuota, recordAiUsage } from "../lib/flexaAiUsage";
-import { resolveBuyerCountry } from "../lib/wholesaleCountry";
 import { emitNewMessage, emitConvUpdate } from "../lib/socketServer";
 import {
   DIGITAL_KEYLESS_RETRY_SECONDS,
@@ -107,7 +106,7 @@ async function upsertListingPackages(
     );
     const currency = clampText(row?.currency ?? "USD", 8) || "USD";
     const deliveryDays = Math.max(1, Math.min(90, Number(row?.deliveryDays) || 3));
-    const revisions = Math.max(0, Math.min(99, Number(row?.revisions) || 1));
+    const revisions = Math.max(0, Math.min(99, Number(row?.revisions ?? 1)));
     const features = clampStringArray(row?.features, 20, 200);
     const featuresArr = pgTextArray(features);
     await executor.execute(sql`
@@ -128,16 +127,14 @@ async function upsertListingPackages(
 }
 
 function defaultPackagesFromBody(body: Record<string, unknown>, title: string) {
-  const basePrice = Math.max(
-    5,
-    Math.min(50_000, Number(body?.price ?? body?.startingPrice ?? 25) || 25),
-  );
+  const basePrice=Number(body.price??body.startingPrice);
+  if(!Number.isFinite(basePrice)||basePrice<=0)return [];
   const deliveryDays = Math.max(1, Math.min(90, Number(body?.deliveryDays) || 3));
-  const revisions = Math.max(0, Math.min(99, Number(body?.revisions) || 1));
+  const revisions = Math.max(0, Math.min(99, Number(body?.revisions ?? 1)));
   const includes = clampText(body?.includes ?? body?.deliverables, 2000);
   const features = includes
     ? includes.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean).slice(0, 8)
-    : ["Professional delivery", "Source files when applicable"];
+    : [];
   return [
     {
       tier: "basic",
@@ -147,24 +144,6 @@ function defaultPackagesFromBody(body: Record<string, unknown>, title: string) {
       deliveryDays,
       revisions,
       features,
-    },
-    {
-      tier: "standard",
-      title: `Standard · ${title}`.slice(0, 200),
-      description: "Most popular",
-      price: Math.round(basePrice * 2),
-      deliveryDays: Math.max(1, deliveryDays - 1),
-      revisions: revisions + 1,
-      features: [...features, "Priority support"].slice(0, 10),
-    },
-    {
-      tier: "premium",
-      title: `Premium · ${title}`.slice(0, 200),
-      description: "Best value",
-      price: Math.round(basePrice * 4),
-      deliveryDays: Math.max(1, deliveryDays - 2),
-      revisions: Math.max(revisions + 2, 5),
-      features: [...features, "Priority support", "Extra revisions"].slice(0, 10),
     },
   ];
 }
@@ -206,6 +185,17 @@ Reply in the requested language (en, fr, ht, es). Return JSON only:
   "packagePremium": { "title": string, "description": string }
 }
 Never invent credentials, guaranteed results, or pricing. Base suggestions on seller notes only.`;
+
+import {getServicesFormSchema,validateServicesFormAttributes} from "../lib/servicesFormSchemas";
+function digitalFields(slug:string|null,values:unknown){
+  const schema=getServicesFormSchema(slug||"","publish");
+  if(!schema||schema.domain!=="digital"||!values||typeof values!=="object"||Array.isArray(values))return null;
+  const fields=schema.fields.filter(f=>!["title","description","pricingModel","currency","priceMinor","packageBasicMinor","packageStandardMinor","packagePremiumMinor","quoteNotes"].includes(f.key));
+  const result=validateServicesFormAttributes({...schema,fields},values as Record<string,unknown>);
+  return result.ok?result.attributes:null;
+}
+import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
+import { serviceGallery } from "../lib/serviceMedia";
 
 router.use("/services/digital", digitalLimiter);
 router.use("/services/hub", digitalLimiter);
@@ -696,6 +686,7 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
       : null;
     const rows = rowsOf(await db.execute(sql`
       SELECT l.*, u.name AS seller_name, u.avatar AS seller_avatar,
+        (SELECT delivery_days FROM digital_service_packages WHERE listing_id=l.id ORDER BY price_cents ASC LIMIT 1) AS delivery_days,
         (
           SELECT MIN(p.price_cents)
           FROM digital_service_packages p
@@ -730,8 +721,8 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
         ${mine
           ? sql`l.seller_id = ${req.userId!} AND COALESCE(l.status, '') <> 'deleted'`
           : sql`l.status = 'published'`}
-        ${pat ? sql`AND (l.title ILIKE ${pat} OR COALESCE(l.description, '') ILIKE ${pat} OR COALESCE(l.category, '') ILIKE ${pat})` : sql``}
-        ${catPat ? sql`AND COALESCE(l.category, '') ILIKE ${catPat}` : sql``}
+        ${pat ? sql`AND (l.title ILIKE ${pat} OR COALESCE(l.description, '') ILIKE ${pat} OR replace(COALESCE(l.category, ''), '-', ' ') ILIKE ${pat})` : sql``}
+        ${catPat ? sql`AND replace(COALESCE(l.category, ''), '-', ' ') ILIKE ${catPat}` : sql``}
         ${Number.isFinite(sellerId) && sellerId > 0 ? sql`AND l.seller_id = ${sellerId}` : sql``}
       ORDER BY l.updated_at DESC
       LIMIT ${limit}
@@ -757,6 +748,7 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
         updatedAt: l.updated_at,
         startingPriceCents:
           l.starting_price_cents != null ? Number(l.starting_price_cents) : null,
+        deliveryDays: l.delivery_days,
         startingCurrency: l.starting_currency || "USD",
         avgRating: Number(l.avg_rating) || 0,
         reviewCount: Number(l.review_count) || 0,
@@ -826,24 +818,6 @@ router.get("/services/digital/listings/:id", optionalAuth, async (req, res): Pro
       WHERE listing_id = ${id}
       ORDER BY CASE tier WHEN 'basic' THEN 1 WHEN 'standard' THEN 2 WHEN 'premium' THEN 3 ELSE 4 END
     `));
-    // Gigs created before package seeding: backfill Basic/Standard/Premium once.
-    if (!packages.length) {
-      try {
-        const title = clampText(listing.title, 200) || "Gig";
-        await upsertListingPackages(id, defaultPackagesFromBody({}, title));
-        packages = rowsOf(await db.execute(sql`
-          SELECT id, tier, title, description, price_cents, currency, delivery_days, revisions, features
-          FROM digital_service_packages
-          WHERE listing_id = ${id}
-          ORDER BY CASE tier WHEN 'basic' THEN 1 WHEN 'standard' THEN 2 WHEN 'premium' THEN 3 ELSE 4 END
-        `));
-      } catch (pkgErr) {
-        logger.warn(
-          { err: (pkgErr as Error).message, listingId: id },
-          "digital listing package backfill failed",
-        );
-      }
-    }
     const reviews = rowsOf(await db.execute(sql`
       SELECT r.id, r.rating, r.comment, r.created_at, u.name AS reviewer_name
       FROM digital_service_reviews r
@@ -864,6 +838,9 @@ router.get("/services/digital/listings/:id", optionalAuth, async (req, res): Pro
     res.json({
       listing: {
         ...listing,
+        categoryAttributes: listing.category_attributes ?? {},
+        sellerVerified:(await userHasVerifiedIdentity(Number(listing.seller_id))).ok,
+        isOwner:Number(req.userId)===Number(listing.seller_id),
         sellerId: listing.seller_id,
         sellerName: listing.seller_name,
         sellerAvatar: listing.seller_avatar,
@@ -905,10 +882,13 @@ router.post("/services/digital/listings", requireAuth, async (req, res): Promise
   }
   const description = clampText(req.body?.description, 8000);
   const category = clampText(req.body?.category, 120) || null;
+  const fields=req.body?.categoryAttributes===undefined?{}:digitalFields(category,req.body.categoryAttributes);
+  if(!fields){res.status(400).json({error:"Invalid digital category fields"});return;}
   const subcategory = clampText(req.body?.subcategory, 120) || null;
   const keywords = clampStringArray(req.body?.keywords, 20, 80);
   const coverImage = clampText(req.body?.coverImage, 500) || null;
-  const gallery = clampStringArray(req.body?.gallery, 12, 500);
+  const gallery = serviceGallery(req.body?.gallery ?? [],coverImage);
+  if (!gallery) {res.status(400).json({error:"Invalid gallery"}); return;}
   const country = clampText(req.body?.country ?? req.user?.country, 80) || null;
   const language = clampText(req.body?.language ?? "en", 8).toLowerCase();
 
@@ -928,10 +908,10 @@ router.post("/services/digital/listings", requireAuth, async (req, res): Promise
       const row = rowOne<{ id: number }>(await tx.execute(sql`
         INSERT INTO digital_service_listings
           (seller_id, title, description, category, subcategory, keywords, cover_image, gallery,
-           country, language, status, checkout_enabled)
+           country, language, status, checkout_enabled, category_attributes)
         VALUES
           (${userId}, ${title}, ${description}, ${category}, ${subcategory}, ${keywordsArr},
-           ${coverImage}, ${galleryArr}, ${country}, ${language}, ${status}, FALSE)
+           ${coverImage}, ${galleryArr}, ${country}, ${language}, ${status}, FALSE, ${JSON.stringify(fields)}::jsonb)
         RETURNING id
       `));
       if (!row) throw new Error("Listing insert failed");
@@ -972,11 +952,12 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
   const subcategory = subcategoryProvided ? clampText(req.body.subcategory, 120) || null : null;
   const keywords = req.body?.keywords != null ? clampStringArray(req.body.keywords, 20, 80) : null;
   const coverImage = coverProvided ? clampText(req.body.coverImage, 500) || null : null;
-  const gallery = req.body?.gallery != null ? clampStringArray(req.body.gallery, 12, 500) : null;
+  const gallery = req.body?.gallery != null ? serviceGallery(req.body.gallery,coverImage) : null;
+  if (req.body?.gallery != null && !gallery) {res.status(400).json({error:"Invalid gallery"}); return;}
   const country = countryProvided ? clampText(req.body.country, 80) || null : null;
   const language = req.body?.language != null ? clampText(req.body.language, 8) : null;
   const status = req.body?.status != null ? clampText(req.body.status, 32) : null;
-  if (status && !["draft", "published", "paused", "deleted"].includes(status)) {
+  if (status !== null && !["draft", "published", "paused", "deleted"].includes(status)) {
     res.status(400).json({ error: "Invalid status" });
     return;
   }
@@ -989,6 +970,11 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
     if (title != null) sets.push(sql`title = ${title}`);
     if (description != null) sets.push(sql`description = ${description}`);
     if (categoryProvided) sets.push(sql`category = ${category}`);
+    if(req.body?.categoryAttributes!==undefined){
+      const fields=digitalFields(category,req.body.categoryAttributes);
+      if(!fields){res.status(400).json({error:"Invalid digital category fields"});return;}
+      sets.push(sql`category_attributes = ${JSON.stringify(fields)}::jsonb`);
+    }
     if (subcategoryProvided) sets.push(sql`subcategory = ${subcategory}`);
     if (keywordsArr != null) sets.push(sql`keywords = ${keywordsArr}`);
     if (coverProvided) sets.push(sql`cover_image = ${coverImage}`);
@@ -997,6 +983,9 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
     if (language != null) sets.push(sql`language = ${language}`);
     if (status != null) sets.push(sql`status = ${status}`);
     const basic = req.body?.basicPackage;
+    if (basic?.revisions!=null&&(!Number.isInteger(basic.revisions)||basic.revisions<0||basic.revisions>99)) {
+      res.status(400).json({error:"Invalid revisions"});return;
+    }
     if ((title != null && title.length < 3) || (basic != null &&
         (!Number.isInteger(basic.priceCents) || basic.priceCents < 1 || basic.priceCents > 50_000_000 ||
          !Number.isInteger(basic.deliveryDays) || basic.deliveryDays < 1 || basic.deliveryDays > 90))) {
@@ -1006,19 +995,21 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
     const updated = await db.transaction(async (tx) => {
       const listing = rowOne<{title: string}>(await tx.execute(sql`
         UPDATE digital_service_listings SET ${sql.join(sets, sql`, `)}
-        WHERE id = ${id} AND seller_id = ${userId} AND status <> 'deleted'
+        WHERE id = ${id} AND seller_id = ${userId} AND (status IN ('published','draft','paused') OR (status='rejected' AND ${status}::text='deleted'))
         RETURNING title
       `));
       if (!listing) return false;
+      await tx.execute(sql`INSERT INTO services_audit_logs (actor_id,action,entity_type,entity_id,meta)
+        VALUES (${userId},'service.update','digital_service_listings',${id},${JSON.stringify({status})}::jsonb)`);
       if (basic) {
         const features = pgTextArray(clampStringArray(basic.features, 20, 200));
         await tx.execute(sql`
           INSERT INTO digital_service_packages
             (listing_id, tier, title, price_cents, currency, delivery_days, revisions, features)
-          VALUES (${id}, 'basic', ${listing.title}, ${basic.priceCents}, 'USD', ${basic.deliveryDays}, 1, ${features})
+          VALUES (${id}, 'basic', ${listing.title}, ${basic.priceCents}, 'USD', ${basic.deliveryDays}, ${basic.revisions??1}, ${features})
           ON CONFLICT (listing_id, tier) DO UPDATE SET
             price_cents = EXCLUDED.price_cents, delivery_days = EXCLUDED.delivery_days,
-            features = EXCLUDED.features
+            revisions = COALESCE(${basic.revisions??null}::int,digital_service_packages.revisions),features = EXCLUDED.features
         `);
       }
       return true;
@@ -1042,7 +1033,7 @@ router.put("/services/digital/listings/:id/packages", requireAuth, async (req, r
     return;
   }
   const owner = rowOne<{ seller_id: number }>(await db.execute(sql`
-    SELECT seller_id FROM digital_service_listings WHERE id = ${listingId} LIMIT 1
+    SELECT seller_id FROM digital_service_listings WHERE id = ${listingId} AND status IN ('published','draft','paused') LIMIT 1
   `));
   if (!owner || owner.seller_id !== userId) {
     res.status(404).json({ error: "Listing not found" });
@@ -1066,6 +1057,10 @@ router.put("/services/digital/listings/:id/packages", requireAuth, async (req, r
 
 router.get("/services/digital/listings/:id/packages", optionalAuth, async (req, res): Promise<void> => {
   const listingId = Number(req.params.id);
+  if (!Number.isSafeInteger(listingId) || !rowOne(await db.execute(sql`
+    SELECT id FROM digital_service_listings WHERE id = ${listingId}
+      AND status <> 'deleted' AND (status = 'published' OR seller_id = ${req.userId ?? 0})
+  `))) {res.status(404).json({error:"Listing not found"}); return;}
   const packages = rowsOf(await db.execute(sql`
     SELECT * FROM digital_service_packages WHERE listing_id = ${listingId}
     ORDER BY CASE tier WHEN 'basic' THEN 1 WHEN 'standard' THEN 2 WHEN 'premium' THEN 3 ELSE 4 END
@@ -1095,6 +1090,9 @@ router.post("/services/digital/custom-offers", requireAuth, async (req, res): Pr
   const deliveryDays = Math.max(1, Math.min(90, Number(req.body?.deliveryDays) || 7));
   const revisions = Math.max(0, Math.min(99, Number(req.body?.revisions) || 1));
 
+  if (listingId != null && !rowOne(await db.execute(sql`
+    SELECT id FROM digital_service_listings WHERE id = ${listingId} AND seller_id = ${sellerId} AND status = 'published'
+  `))) { res.status(404).json({error:"Listing not found"}); return; }
   const row = rowOne<{ id: number }>(await db.execute(sql`
     INSERT INTO digital_custom_offers
       (listing_id, seller_id, buyer_id, title, description, price_cents, currency, delivery_days, revisions)
@@ -1226,6 +1224,10 @@ router.post("/services/digital/orders", requireAuth, requireNotRestricted, async
       }
       listingId = offer.listing_id == null ? null : Number(offer.listing_id);
       sellerId = Number(offer.seller_id);
+      if (listingId != null && !rowOne(await tx.execute(sql`
+        SELECT id FROM digital_service_listings WHERE id = ${listingId}
+          AND seller_id = ${sellerId} AND status = 'published' FOR SHARE
+      `))) return {error:"Listing unavailable"};
       amountCents = Number(offer.price_cents);
       currency = String(offer.currency || "USD");
       revisions = Number(offer.revisions) || 0;
@@ -1439,6 +1441,10 @@ router.post("/services/digital/orders/:id/reviews", requireAuth, async (req, res
 
 router.get("/services/digital/listings/:id/reviews", optionalAuth, async (req, res): Promise<void> => {
   const listingId = Number(req.params.id);
+  if (!Number.isSafeInteger(listingId) || !rowOne(await db.execute(sql`
+    SELECT id FROM digital_service_listings WHERE id = ${listingId}
+      AND status <> 'deleted' AND (status = 'published' OR seller_id = ${req.userId ?? 0})
+  `))) {res.status(404).json({error:"Listing not found"}); return;}
   const reviews = rowsOf(await db.execute(sql`
     SELECT r.*, u.name AS reviewer_name
     FROM digital_service_reviews r

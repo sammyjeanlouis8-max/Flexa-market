@@ -33,6 +33,7 @@ export type ServicesFeedCardProps = {
   onOpen: () => void;
   onProviderPress?: () => void;
   digitalFavoriteId?: number;
+  localFavorite?:boolean;onFavorite?:()=>void;
   /** Owner management menu (overflow) */
   onMenu?: () => void;
   /** Owner: visible Edit on the post */
@@ -57,7 +58,7 @@ export function ServicesFeedCard({
   width,
   onOpen,
   onProviderPress,
-  digitalFavoriteId,
+  digitalFavoriteId,localFavorite,onFavorite,rating,reviewCount,verified,
   onMenu,
   onEdit,
   onDelete,
@@ -69,7 +70,7 @@ export function ServicesFeedCard({
   const uri = imageUrl?.trim() || undefined;
   const avatar = providerAvatarUrl?.trim() || undefined;
   const initials = (providerName || "?").slice(0, 2).toUpperCase();
-  const favorited = digitalFavoriteId != null ? !!favorites[digitalFavoriteId] : false;
+  const favorited = digitalFavoriteId != null ? !!favorites[digitalFavoriteId] : !!localFavorite;
 
   return (
     <Pressable
@@ -98,7 +99,7 @@ export function ServicesFeedCard({
             )}
             <View style={styles.providerMeta}>
               <Text style={styles.providerName} numberOfLines={1}>
-                {providerName || "—"}
+                {providerName || "—"}{verified?" ✓":""}
               </Text>
               {location ? (
                 <View style={styles.locRow}>
@@ -110,12 +111,12 @@ export function ServicesFeedCard({
               ) : null}
             </View>
           </Pressable>
-          {digitalFavoriteId != null ? (
+          {digitalFavoriteId != null || onFavorite ? (
             <Pressable
               style={styles.heartWrap}
               onPress={(e) => {
                 e.stopPropagation?.();
-                toggleFavorite(digitalFavoriteId);
+                if(digitalFavoriteId!=null)toggleFavorite(digitalFavoriteId);else onFavorite?.();
               }}
               hitSlop={8}
               accessibilityRole="button"
@@ -234,9 +235,10 @@ export function ServicesFeedCard({
 
       <View style={styles.info}>
         <Text style={styles.title}>{title}</Text>
+        {!!reviewCount&&rating!=null&&<Text style={{fontWeight:"700",color:C.ink}}>⭐ {Number(rating).toFixed(1)} ({reviewCount})</Text>}
         {formattedPrice ? (
           <>
-            <Text style={styles.fromLabel}>{t("services_fromPrice") || "À partir de"}</Text>
+            {digitalFavoriteId!=null&&<Text style={styles.fromLabel}>{t("services_fromPrice") || "À partir de"}</Text>}
             <Text style={styles.price}>{formattedPrice}</Text>
           </>
         ) : (

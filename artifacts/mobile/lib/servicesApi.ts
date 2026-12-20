@@ -19,6 +19,11 @@ export function isServicesDemoSampleBusiness(input: {
 }
 
 export type ServicesOffering = {
+  gallery?: string[];
+  categorySlug?: string | null;
+  categoryAttributes?: Record<string, unknown>;
+  reviewStatus?: string;
+  isOwner?: boolean;
   id: number;
   businessId: number;
   categoryId?: number | null;
@@ -64,6 +69,7 @@ export type ServicesProfessional = {
 };
 
 export type ServicesBusiness = {
+  isOwner?: boolean;
   id: number;
   ownerId?: number;
   businessType: string;

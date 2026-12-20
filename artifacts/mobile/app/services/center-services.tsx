@@ -1,3 +1,4 @@
+import { ServiceGallery, MediaOrder, mediaList, phase, phases, serviceCopy } from "@/components/services/ServiceGallery";
 import { ServicesDynamicForm } from "@/components/services/ServicesDynamicForm";
 import { SERVICES_FORM_LOCAL_SLUGS } from "@/lib/servicesFormSchemas";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -5,7 +6,6 @@ import React, { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -23,7 +23,6 @@ import {
   ensureFocusedInputVisible,
   KeyboardAwareScrollViewCompat,
 } from "@/components/KeyboardAwareScrollViewCompat";
-import { OwnerManageBar } from "@/components/owner/OwnerManageBar";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -45,11 +44,15 @@ import {
 } from "@/lib/servicesDigitalFormProfiles";
 
 export default function ServicesCenterServicesScreen() {
-  const { t } = useLanguage();
+  const { t,lang } = useLanguage();
+  const copy=serviceCopy(lang);
+  const [filter,setFilter]=useState<typeof phases[number]>("all");
+  const [creating,setCreating]=useState(false);
+  const [editAttrs,setEditAttrs]=useState<Record<string,unknown>>({});
   const { token } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ businessId?: string }>();
+  const params = useLocalSearchParams<{ businessId?: string; edit?:string }>();
   const businessId = Number(params.businessId);
   const scrollRef = useRef<ScrollView>(null);
   const contentRef = useRef<View>(null);
@@ -63,6 +66,7 @@ export default function ServicesCenterServicesScreen() {
     ensureFocusedInputVisible(scrollRef, contentRef, fieldRef);
   }, []);
 
+  const [owner,setOwner]=useState(false);
   const [services, setServices] = useState<ServicesOffering[]>([]);
   const [businessCountry, setBusinessCountry] = useState("Haiti");
   const [currency, setCurrency] = useState("HTG");
@@ -118,6 +122,7 @@ export default function ServicesCenterServicesScreen() {
     }
     setError(null);
     const data = await fetchMyServicesBusiness(businessId, { token });
+    setOwner(data.business.isOwner===true);
     const assigned = (data.business.categories ?? []).filter(c => (SERVICES_FORM_LOCAL_SLUGS as readonly string[]).includes(c.slug));
     setLocalCategories(assigned);
     setLocalSlug(prev => assigned.some(c => c.slug === prev) ? prev : assigned[0]?.slug ?? "");
@@ -275,7 +280,7 @@ export default function ServicesCenterServicesScreen() {
     return missing;
   }
 
-  async function addService() {
+  async function addService(draft=false) {
     if (!token) {
       setError(t("services_signInRequired") || "Sign in required.");
       return;
@@ -326,17 +331,17 @@ export default function ServicesCenterServicesScreen() {
           currency,
           description:
             domainKind === "digital" ? buildDigitalDescription() : undefined,
-          imageUrl,
+          imageUrl, gallery:imageUrls.filter(u=>u!==imageUrl),
           serviceLocation: domainKind === "digital" ? "remote" : serviceLocation,
           categoryId:
             domainKind === "digital" && digitalCategorySlug
               ? categoryIdBySlug[digitalCategorySlug] || null
               : null,
-          status: "active",
+          status: draft?"draft":"active",
         },
         { token },
       );
-      setServices((prev) => [...prev, created]);
+      setServices((prev) => [...prev, created]);setCreating(false);setFilter("all");
       setLocalAttrs({});
       setName("");
       setPrice("");
@@ -376,7 +381,9 @@ export default function ServicesCenterServicesScreen() {
 
   function startEdit(svc: ServicesOffering) {
     setEditingId(svc.id);
-    setEditImages(svc.imageUrl && isHttpsImageUrl(svc.imageUrl) ? [svc.imageUrl] : []);
+    setEditImages(mediaList([svc.imageUrl,...svc.gallery??[]]));
+    setEditAttrs(svc.categoryAttributes??{});
+    setCreating(false);
     setEditImageError(false);
     setEditName(svc.name || "");
     setEditPrice(String(svc.price ?? ""));
@@ -386,6 +393,10 @@ export default function ServicesCenterServicesScreen() {
     setEditServiceLocation((svc.serviceLocation as typeof editServiceLocation) || "at_customer");
   }
 
+  React.useEffect(()=>{
+    const target=services.find(s=>s.id===Number(params.edit));
+    if(target){startEdit(target);router.setParams({edit:""})}
+  },[params.edit,services]);
   async function saveEdit() {
     if (!token || !editingId) return;
     const imageUrl = editImages.find(isHttpsImageUrl) || "";
@@ -403,7 +414,8 @@ export default function ServicesCenterServicesScreen() {
         businessId,
         editingId,
         {
-          imageUrl,
+          imageUrl, gallery:editImages.filter(u=>u!==imageUrl),
+          ...(services.find(s=>s.id===editingId)?.categorySlug?{categoryAttributes:{...editAttrs,title:editName.trim(),description:editDescription.trim(),pricingModel:editPriceType,currency,priceMinor:editPriceType==="quote"?0:Math.round(priceNum*100)}}:{}),
           name: editName.trim() || undefined,
           description: editDescription.trim(),
           durationMinutes: Math.max(5, Math.floor(Number(editDuration) || 60)),
@@ -495,7 +507,12 @@ export default function ServicesCenterServicesScreen() {
         contentContainerStyle={{ paddingBottom: 120, flexGrow: 1 }}
       >
         <View ref={contentRef} collapsable={false}>
-        <View style={styles.form}>
+        {!owner?<Text style={styles.muted}>{error||t(loading?"services_loading":"services_accessRestricted")}</Text>:<>
+        <View style={[styles.rowBetween,{flexWrap:"wrap",marginBottom:12}]}>
+          <Text style={{fontSize:22,fontWeight:"900",color:T.ink}}>{copy.mine}</Text>
+          <Pressable style={styles.btn} onPress={()=>{setCreating(!creating);setEditingId(null)}}><Text style={styles.btnText}>{creating?copy.exit:"＋ "+copy.add}</Text></Pressable>
+        </View>
+        {creating&&<View style={styles.form}>
           <Text style={styles.label}>{t("services_addService")}</Text>
           <View style={styles.domainRow} testID="services-add-domain">
             <Pressable
@@ -833,6 +850,7 @@ export default function ServicesCenterServicesScreen() {
               />
             </>
           ) : null}
+          <MediaOrder items={imageUrls} change={setImageUrls}/>
           <NativePhotoField
             token={token}
             value={imageUrls}
@@ -840,9 +858,9 @@ export default function ServicesCenterServicesScreen() {
               setImageUrls(urls);
               if (urls.length) setImageError(false);
             }}
-            max={domainKind === "digital" ? 4 : 1}
+            max={12}
             allowsEditing
-            aspect={[1, 1]}
+            aspect={[16, 9]}
             required
             showError={imageError}
             label={
@@ -863,6 +881,7 @@ export default function ServicesCenterServicesScreen() {
               <Text style={styles.errBannerText}>{error}</Text>
             </View>
           ) : null}
+          <Pressable style={{padding:14}} disabled={saving} onPress={()=>void addService(true)}><Text style={styles.label}>{copy.draft}</Text></Pressable>
           <Pressable
             testID="auto-center-services-c02e31a8"
             style={[styles.btn, styles.btnFull, saving && { opacity: 0.6 }]}
@@ -871,22 +890,21 @@ export default function ServicesCenterServicesScreen() {
           >
             {saving ? <ActivityIndicator color={T.white} /> : <Text style={styles.btnText}>{t("services_save")}</Text>}
           </Pressable>
-        </View>
-
+        </View>}
+        {!creating&&error?<Text style={styles.errBannerText}>{error}</Text>:null}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:6,paddingBottom:10}}>
+        {phases.map(key=><Pressable key={key} onPress={()=>setFilter(key)} style={{padding:13,borderRadius:14,backgroundColor:key===filter?"#007632":"#ecf7ef"}}><Text style={{fontWeight:"700",color:key===filter?"white":"#07572b"}}>{copy[key]} ({services.filter(s=>key==="all"||phase(s)===key).length})</Text></Pressable>)}
+        </ScrollView>
         {loading ? (
           <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
-        ) : services.length === 0 ? (
+        ) : !services.some(s=>filter==="all"||phase(s)===filter) ? (
           <Text style={styles.muted}>{t("services_noServices")}</Text>
         ) : (
-          services.map((svc) => (
+          services.filter(s=>filter==="all"||phase(s)===filter).map((svc) => (
             <View key={svc.id} style={styles.card}>
+              <ServiceGallery items={[svc.imageUrl,...svc.gallery??[]]}/>
               <View style={styles.rowBetween}>
                 <View style={{ flexDirection: "row", gap: 10, flex: 1, alignItems: "center" }}>
-                  {svc.imageUrl ? (
-                    <Image source={{ uri: svc.imageUrl }} style={styles.thumb} />
-                  ) : (
-                    <View style={[styles.thumb, styles.thumbEmpty]} />
-                  )}
                   <View style={{ flex: 1 }}>
                     <Text style={styles.title}>{svc.name}</Text>
                     <Text style={styles.muted}>
@@ -908,11 +926,7 @@ export default function ServicesCenterServicesScreen() {
                         } else if (!isRemote) {
                           bits.push(`${svc.durationMinutes} ${t("services_minutesShort") || "min"}`);
                         }
-                        bits.push(
-                          String(svc.status).toLowerCase() === "active"
-                            ? (t("services_active") || "Active")
-                            : (t("services_inactive") || "Inactive"),
-                        );
+                        bits.push(copy[phase(svc)]);
                         if (!svc.imageUrl) {
                           bits.push(t("restaurant_missingImage") || "missing image");
                         }
@@ -994,6 +1008,8 @@ export default function ServicesCenterServicesScreen() {
                       keyboardType="number-pad"
                     />
                   </View>
+                  {svc.categorySlug&&<ServicesDynamicForm purpose="publish" categorySlug={svc.categorySlug} hiddenKeys={["title","description","pricingModel","priceMinor","currency"]} values={{...editAttrs,pricingModel:editPriceType}} onChange={setEditAttrs}/>}
+                  <MediaOrder items={editImages} change={setEditImages}/>
                   <NativePhotoField
                     token={token}
                     value={editImages}
@@ -1001,9 +1017,9 @@ export default function ServicesCenterServicesScreen() {
                       setEditImages(urls);
                       if (urls.length) setEditImageError(false);
                     }}
-                    max={1}
+                    max={12}
                     allowsEditing
-                    aspect={[1, 1]}
+                    aspect={[16, 9]}
                     required
                     showError={editImageError}
                     label={t("services_editServiceImage") || "Edit service photo"}
@@ -1019,22 +1035,19 @@ export default function ServicesCenterServicesScreen() {
                   </View>
                 </View>
               ) : (
-                <OwnerManageBar
-                  busy={busyId === svc.id}
-                  accent={T.accent}
-                  actions={[
-                    { key: "edit", onPress: () => startEdit(svc) },
-                    {
-                      key: svc.status === "active" ? "deactivate" : "activate",
-                      onPress: () => void toggleActive(svc),
-                    },
-                    { key: "delete", onPress: () => confirmDelete(svc) },
-                  ]}
-                />
+                <View style={{flexDirection:"row",gap:6,flexWrap:"wrap",marginTop:10}}>
+                {[
+                  {label:copy.preview,action:()=>Alert.alert(svc.name,svc.description),color:"#006831"},
+                  {label:copy.edit,action:()=>startEdit(svc),color:"#006831"},
+                  {label:svc.status==="active"?copy.pause:svc.status==="draft"?copy.publish:copy.reopen,action:()=>void toggleActive(svc),color:"#a34800"},
+                  {label:copy.remove,action:()=>confirmDelete(svc),color:"#bd1414"}
+                ].map(({label,action,color})=><Pressable key={label} disabled={busyId===svc.id} onPress={action} style={{flexGrow:1,alignItems:"center",borderWidth:1,borderRadius:12,borderColor:color,padding:12}}><Text style={{fontWeight:"700",color}}>{label}</Text></Pressable>)}
+                </View>
               )}
             </View>
           ))
         )}
+        </>}
         </View>
       </KeyboardAwareScrollViewCompat>
       </KeyboardAvoidingView>

@@ -65,9 +65,9 @@ const TABS = [
 const shellVars = {
   "--services-blush": "#F3FAF6",
   "--services-blush-deep": "#E6F4EC",
-  "--services-charcoal": "#0F5C3A",
+  "--services-charcoal": "#00682d",
   "--services-charcoal-soft": "#0A3D28",
-  "--services-rose": "#0F5C3A",
+  "--services-rose": "#00682d",
   "--services-rose-soft": "#F97316",
   "--services-ink": "#0F172A",
   "--services-muted": "#64748B",
@@ -121,13 +121,13 @@ export function ServicesShell({
           )}
           <Link href="/services" className="flex min-w-0 flex-1 items-center gap-2.5">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[var(--services-rose)] shadow-sm">
-              <Wrench className="h-5 w-5" />
+              <img src="/flexa-logo-v2.png" className="size-10 rounded-xl object-contain" alt="Flexa Market"/>
             </span>
             <div className="min-w-0">
-              <h1 className="truncate text-[19px] font-extrabold leading-tight tracking-tight sm:text-[21px]">
+              <h1 className="text-[17px] font-extrabold leading-tight tracking-tight sm:text-[21px]">
                 {brand}
               </h1>
-              <p className="truncate text-[11px] font-medium text-white/70">
+              <p className="hidden sm:block text-[11px] font-medium text-white/70">
                 {brandLine}
               </p>
             </div>
@@ -143,7 +143,8 @@ export function ServicesShell({
           {actions}
         </div>
 
-        <nav className="mx-auto flex w-full max-w-[1440px] gap-1 overflow-x-auto px-3 pb-2 sm:px-5" aria-label="Flexa Services">
+        {atHome&&<nav className="flex flex-wrap justify-center gap-1 pb-2 sm:hidden">{TABS.slice(1).map(tab=><Link key={tab.href} className="rounded-lg bg-white/10 px-2 py-3 text-xs font-semibold" href={tab.href}>{t(tab.labelKey,{defaultValue:tab.fallback})}</Link>)}</nav>}
+        <nav className="mx-auto hidden w-full max-w-[1440px] flex-wrap gap-1 sm:flex px-3 pb-2 sm:px-5" aria-label="Flexa Services">
           {TABS.map((tab) => {
             const active = tab.match(location);
             const Icon = tab.icon;

@@ -1,3 +1,6 @@
+import {ServicesDynamicForm} from "@/components/services/ServicesDynamicForm";
+import {SERVICES_FORM_DIGITAL_SLUGS} from "@/lib/servicesFormSchemas";
+import { MediaOrder } from "@/components/services/ServiceGallery";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -25,7 +28,7 @@ import {
   assistDigitalListing,
   createDigitalListing,
   fetchDigitalListing,
-  putDigitalPackages,
+
   updateDigitalListing,
 } from "@/lib/digitalServicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
@@ -47,12 +50,15 @@ export default function DigitalServiceSellScreen() {
   const scrollRef = useRef<ScrollView>(null);
   const contentRef = useRef<View>(null);
   const titleRef = useRef<TextInput>(null);
-  const categoryRef = useRef<TextInput>(null);
+
   const descriptionRef = useRef<TextInput>(null);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
+  const [fields,setFields]=useState<Record<string,unknown>>({});
+  const official=(SERVICES_FORM_DIGITAL_SLUGS as readonly string[]).includes(category);
+  const categoryData=official?{categoryAttributes:fields}:{};
   const [price, setPrice] = useState("25");
   const [deliveryDays, setDeliveryDays] = useState("3");
   const [revisions, setRevisions] = useState("1");
@@ -75,12 +81,12 @@ export default function DigitalServiceSellScreen() {
         const d = JSON.parse(raw) as {
           title?: string;
           description?: string;
-          category?: string;
+          category?: string; fields?:Record<string,unknown>;
           photos?: string[];
         };
         if (d.title) setTitle(d.title);
         if (d.description) setDescription(d.description);
-        if (d.category) setCategory(d.category);
+        if (d.category) setCategory(d.category);if(d.fields)setFields(d.fields);
         if (d.photos?.length) setPhotos(d.photos);
       } catch {
         /* ignore */
@@ -105,7 +111,7 @@ export default function DigitalServiceSellScreen() {
         if (cancelled) return;
         setTitle(listing.title || "");
         setDescription(listing.description || "");
-        setCategory(listing.category || "");
+        setCategory(listing.category || ""); setFields(listing.categoryAttributes||{});
         const gallery = Array.isArray(listing.gallery) ? listing.gallery : [];
         const cover = listing.coverImage ? [listing.coverImage] : [];
         setPhotos([...cover, ...gallery.filter((u) => u && u !== listing.coverImage)]);
@@ -137,11 +143,11 @@ export default function DigitalServiceSellScreen() {
     const timer = setTimeout(() => {
       void AsyncStorage.setItem(
         DRAFT_KEY,
-        JSON.stringify({ title, description, category, photos }),
+        JSON.stringify({ title, description, category,fields, photos }),
       ).catch(() => undefined);
     }, 400);
     return () => clearTimeout(timer);
-  }, [title, description, category, photos, draftReady, isEdit]);
+  }, [title, description, category, fields,photos, draftReady, isEdit]);
 
   const gated = !token;
 
@@ -188,6 +194,7 @@ export default function DigitalServiceSellScreen() {
                 "Digital checkout is disabled. Saving publishes your gig for discovery — not an online payment listing."}
             </Text>
 
+            <MediaOrder items={photos} change={setPhotos}/>
             <NativePhotoField
               token={token}
               value={photos}
@@ -246,19 +253,13 @@ export default function DigitalServiceSellScreen() {
               placeholder={t("services_serviceTitle") || "Service title"}
               placeholderTextColor={T.muted}
               returnKeyType="next"
-              onSubmitEditing={() => categoryRef.current?.focus()}
-            />
-            <TextInput
-              ref={categoryRef}
-              style={styles.input}
-              value={category}
-              onChangeText={setCategory}
-              onFocus={() => focusField(categoryRef)}
-              placeholder={t("services_categoryOptional") || "Category (optional)"}
-              placeholderTextColor={T.muted}
-              returnKeyType="next"
               onSubmitEditing={() => descriptionRef.current?.focus()}
             />
+            <Text style={{fontWeight:"700"}}>{category||t("services_category")}</Text>
+            <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
+              {SERVICES_FORM_DIGITAL_SLUGS.map(s=><Pressable key={s} style={{padding:12,borderRadius:12,backgroundColor:category===s?"#006b36":"#eef7f0"}} onPress={()=>{if(category!==s){setCategory(s);setFields({})}}}><Text style={{color:category===s?"white":"#07512c",textTransform:"capitalize"}}>{s.replace(/-/g," ")}</Text></Pressable>)}
+            </View>
+            {official&&<ServicesDynamicForm purpose="publish" categorySlug={category} values={fields} onChange={setFields} hiddenKeys={["title","description","pricingModel","currency","priceMinor"]}/>}
             <TextInput
               ref={descriptionRef}
               style={[styles.input, styles.textarea]}
@@ -312,11 +313,6 @@ export default function DigitalServiceSellScreen() {
               placeholderTextColor={T.muted}
               testID="digital-sell-revisions"
             />
-            <Text style={styles.hint}>
-              {t("services_packagesAutoHint") ||
-                "We create Basic / Standard / Premium packages from your starting price."}
-            </Text>
-
             {notice ? <Text style={styles.notice}>{notice}</Text> : null}
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -360,41 +356,12 @@ export default function DigitalServiceSellScreen() {
                         editId,
                         {
                           title,
+                          basicPackage:{priceCents:Math.round(priceNum*100),deliveryDays:daysNum,revisions:revNum,features:featureLines},
                           description,
-                          category,
+                          category,...categoryData,
                           coverImage: photos[0],
                           gallery: photos.slice(1),
                         },
-                        { token },
-                      );
-                      await putDigitalPackages(
-                        editId,
-                        [
-                          {
-                            tier: "basic",
-                            title: "Basic",
-                            price: priceNum,
-                            deliveryDays: daysNum,
-                            revisions: revNum,
-                            features: featureLines,
-                          },
-                          {
-                            tier: "standard",
-                            title: "Standard",
-                            price: Math.round(priceNum * 1.6 * 100) / 100,
-                            deliveryDays: Math.max(1, daysNum - 1),
-                            revisions: revNum + 1,
-                            features: featureLines,
-                          },
-                          {
-                            tier: "premium",
-                            title: "Premium",
-                            price: Math.round(priceNum * 2.4 * 100) / 100,
-                            deliveryDays: Math.max(1, daysNum - 2),
-                            revisions: -1,
-                            features: featureLines,
-                          },
-                        ],
                         { token },
                       );
                       setNotice(t("services_gigUpdated") || "Gig updated.");
@@ -405,7 +372,7 @@ export default function DigitalServiceSellScreen() {
                       {
                         title,
                         description,
-                        category,
+                        category,...categoryData,
                         language: (lang || "en").slice(0, 2),
                         coverImage: photos[0],
                         gallery: photos.slice(1),

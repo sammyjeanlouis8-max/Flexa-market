@@ -1,3 +1,5 @@
+import { ServicesShell } from "@/components/services/ServicesShell";
+import { ServiceFacts,ServiceGallery,serviceCopy,phase } from "@/components/services/ServiceGallery";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -15,6 +17,7 @@ type Pkg = {
   delivery_days?: number;
   deliveryDays?: number;
   revisions?: number;
+  features?: string[];
 };
 
 export default function DigitalServiceDetail() {
@@ -29,7 +32,8 @@ export default function DigitalServiceDetail() {
   const review = useRef<HTMLDialogElement>(null);
   const request = useRef<{ payload: string; key: string } | null>(null);
   const submitting = useRef(false);
-  const [photo, setPhoto] = useState(0);
+  const labels=serviceCopy(language);
+  const [reviews,setReviews]=useState<Array<{id:number;rating:number;comment:string;reviewer_name:string}>>([]);
   const { token, user } = useAuth();
   const [, setLocation] = useLocation();
   const params = useParams<{ id: string }>();
@@ -42,13 +46,13 @@ export default function DigitalServiceDetail() {
   const [messaging, setMessaging] = useState(false);
   const [orderMsg, setOrderMsg] = useState<string | null>(null);
   const sellerId = Number(data?.listing?.sellerId ?? data?.listing?.seller_id);
-  const isOwner =
+  const isOwner = data?.listing?.isOwner===true ||
     !!token && Number.isFinite(sellerId) && sellerId > 0 && sellerId === Number(user?.id);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    setPhoto(0);
+    setReviews([]);
     setError(null);
     setOrderMsg(null);
     setPackageId(null);
@@ -63,6 +67,7 @@ export default function DigitalServiceDetail() {
         if (cancelled) return;
         const listing = json.listing ?? json;
         const packages = Array.isArray(json.packages) ? json.packages : listing.packages || [];
+        setReviews((json.reviews??[]).map((r:{reviewerName?:string})=>({...r,reviewer_name:r.reviewerName})));
         setData({ listing, packages });
         if (packages[0]?.id) setPackageId(Number(packages[0].id));
       })
@@ -184,34 +189,31 @@ export default function DigitalServiceDetail() {
   const selected = packages.find((pkg) => Number(pkg.id) === packageId);
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5 px-4 py-6" data-testid="digital-service-detail">
+    <ServicesShell><div className="mx-auto max-w-4xl space-y-4 rounded-3xl bg-white p-3 text-zinc-950 sm:p-6" data-testid="digital-service-detail">
       <Link href="/services/digital" className="text-sm text-muted-foreground">
         ← {t("services.digitalServices", { defaultValue: "Digital Services" })}
       </Link>
 
+      <ServiceGallery key={params.id} items={images} title={listing.title}/>
       <div className="space-y-2">
         <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">{listing.category}</p>
         <h1 className="break-words text-2xl font-black leading-tight tracking-tight">{listing.title}</h1>
-        <p className="text-sm font-semibold">{[listing.sellerName, listing.country].filter(Boolean).join(" · ")}</p>
+        <Link href={`/services/provider/${sellerId}`} className="flex flex-wrap items-center gap-3 border-y py-3 font-semibold">
+        {listing.sellerAvatar&&<img src={listing.sellerAvatar} alt="" className="size-14 rounded-full object-cover"/>}
+        {listing.sellerName} {listing.sellerVerified===true&&<span className="text-green-700">✓ {t("services.identityVerified",{defaultValue:"Verified"})}</span>} {listing.reviewCount>0&&<span>⭐ {listing.avgRating} ({listing.reviewCount})</span>}
+        {isOwner&&<span className="rounded-full bg-green-50 px-3 py-1 text-green-900">{labels[phase(listing)]}</span>}</Link>
       </div>
-      {images.length > 0 && (
-        <div className="space-y-2">
-          <img src={images[photo]} alt={listing.title} className="aspect-video w-full rounded-2xl bg-muted object-contain" />
-          {images.length > 1 && (
-            <div className="flex gap-2 overflow-x-auto py-1">
-              {images.map((url, index) => (
-                <button key={url} type="button" aria-pressed={photo === index} onClick={() => setPhoto(index)}
-                  className="shrink-0 rounded-xl border-2 border-transparent p-0.5 aria-pressed:border-emerald-700">
-                  <img src={url} alt={`${listing.title} · ${index + 1}`} className="h-14 w-20 rounded-lg object-cover" />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+      <section className="space-y-2 border-t pt-5">
+        <h2 className="text-lg font-bold">{copy[4]}</h2>
+        <p className="whitespace-pre-wrap break-words text-[15px] leading-7">
+          {listing.description || t("services.noDescription", { defaultValue: "No description provided." })}
+        </p>
+      </section>
 
-      <section className="space-y-3">
-        <h2 className="text-sm font-bold">{t("services.packages", { defaultValue: "Packages" })}</h2>
+              <ServiceFacts slug={listing.category} values={listing.categoryAttributes}/>
+      {selected?.features?.length?<ul className="grid gap-2 rounded-xl bg-green-50 p-4 text-sm text-green-950 sm:grid-cols-2">{selected.features.map((feature,index)=><li key={index}>✓ {feature}</li>)}</ul>:null}
+      <section className="grid gap-3 sm:grid-cols-3">
+        <h2 className="col-span-full text-sm font-bold">{t("services.packages", { defaultValue: "Packages" })}</h2>
         {!packages.length ? (
           <p className="text-sm text-muted-foreground">No packages yet.</p>
         ) : (
@@ -247,10 +249,10 @@ export default function DigitalServiceDetail() {
                     : "border-border bg-card"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-col gap-2 break-words">
                   <h3 className="font-bold capitalize">{heading}</h3>
-                  <span className="text-sm font-semibold tabular-nums">
-                    {(cents / 100).toFixed(2)} {pkg.currency || "USD"}
+                  <span className="text-xl font-extrabold tabular-nums text-green-800">
+                    {new Intl.NumberFormat(i18n.language,{style:"currency",currency:/^[a-z]{3}$/i.test(pkg.currency||"")?pkg.currency:"USD"}).format(cents/100)}
                   </span>
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">{pkg.description}</p>
@@ -286,10 +288,21 @@ export default function DigitalServiceDetail() {
         />
       </label>}
 
+      {reviews.map(r=><article key={r.id} className="rounded-xl border p-3 text-sm"><strong>{r.reviewer_name} ⭐ {r.rating}</strong><p>{r.comment}</p></article>)}
       {orderMsg ? <p className="text-sm font-semibold text-[hsl(0,55%,40%)]">{orderMsg}</p> : null}
 
       {isOwner ? (
-        <div className="flex gap-2" data-testid="digital-owner-actions">
+        <div className="fixed inset-x-0 bottom-0 mx-auto max-w-4xl border-t px-3 shadow-lg pb-[max(12px,env(safe-area-inset-bottom))] z-10 flex flex-wrap gap-2 bg-white py-3" data-testid="digital-owner-actions">
+          {["published","draft","paused"].includes(listing.status)&&<button disabled={busy} className="flex-1 rounded-xl border border-orange-600 bg-orange-50 p-2 text-sm font-bold text-orange-800"
+          onClick={async()=>{
+            const status=listing.status==="published"?"paused":"published";
+            setBusy(true);
+            try{
+              const result=await fetch(`/api/services/digital/listings/${params.id}`,{method:"PATCH",headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`},body:JSON.stringify({status})});
+              if(!result.ok)throw Error(t("services.loadError"));
+              setData({listing:{...listing,status},packages});
+            }catch(e){setOrderMsg(String(e))}finally{setBusy(false)}
+          }}>{listing.status==="published"?labels.pause:listing.status==="draft"?labels.publish:labels.reopen}</button>}
           <Link
             href={`/services/digital/sell?id=${params.id}`}
             className="flex flex-1 items-center justify-center rounded-xl bg-[hsl(152,45%,38%)] px-4 py-3 text-sm font-bold text-white"
@@ -337,7 +350,7 @@ export default function DigitalServiceDetail() {
           </button>
         </div>
       ) : (
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="fixed inset-x-0 bottom-0 mx-auto max-w-4xl border-t px-3 shadow-lg pb-[max(12px,env(safe-area-inset-bottom))] z-10 grid grid-cols-2 gap-2 bg-white py-3">
           <button
             type="button"
             disabled={busy || !selected}
@@ -385,16 +398,9 @@ export default function DigitalServiceDetail() {
           <button type="button" className="w-full p-2 font-semibold" disabled={busy} onClick={() => review.current?.close()}>{copy[5]}</button>
         </dialog>
       )}
-      <section className="space-y-2 border-t pt-5">
-        <h2 className="text-lg font-bold">{copy[4]}</h2>
-        <p className="whitespace-pre-wrap break-words text-[15px] leading-7">
-          {listing.description || t("services.noDescription", { defaultValue: "No description provided." })}
-        </p>
-      </section>
-
       <Link href="/services/digital/orders" className="block text-center text-xs font-bold text-[hsl(152,45%,36%)]">
         {t("services.myDigitalOrders", { defaultValue: "My digital orders" })}
       </Link>
-    </div>
+    </div></ServicesShell>
   );
 }

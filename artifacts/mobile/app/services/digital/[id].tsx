@@ -1,3 +1,4 @@
+import { ServiceFacts,ServiceGallery,serviceCopy,phase } from "@/components/services/ServiceGallery";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -56,7 +57,7 @@ export default function DigitalServiceDetailScreen() {
   const [reviews, setReviews] = useState<DigitalReview[]>([]);
   const [portfolio, setPortfolio] = useState<DigitalPortfolioProject[]>([]);
   const [selectedPkgId, setSelectedPkgId] = useState<number | null>(null);
-  const [galleryIndex, setGalleryIndex] = useState(0);
+  const copy=serviceCopy(lang);
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
   const [requirements, setRequirements] = useState("");
@@ -111,7 +112,7 @@ export default function DigitalServiceDetailScreen() {
 
   useEffect(() => {
     setLoading(true);
-    setGalleryIndex(0);
+
     void load().finally(() => setLoading(false));
   }, [load]);
 
@@ -139,7 +140,7 @@ export default function DigitalServiceDetailScreen() {
     return imgs;
   }, [portfolio]);
 
-  const isOwner =
+  const isOwner = listing?.isOwner===true ||
     !!token &&
     !!listing &&
     user?.id != null &&
@@ -147,10 +148,7 @@ export default function DigitalServiceDetailScreen() {
 
   const favorited = !!favorites[id];
   const startingPrice = listing ? formatDigitalStartingPrice(listing) : null;
-  const verified =
-    !!listing?.sellerLevel &&
-    !/new/i.test(String(listing.sellerLevel)) &&
-    Number(listing.sellerCompletedOrders || 0) > 0;
+  const verified = listing?.sellerVerified===true;
 
   function ownerErrorMessage(err: any, fallback: string) {
     if (user?.isSuperAdmin || isOwner) return err?.message || fallback;
@@ -281,7 +279,10 @@ export default function DigitalServiceDetailScreen() {
                 </Pressable>
               </View>
 
+              <ServiceGallery key={id} items={gallery}/>
+              <ServiceFacts slug={listing.category} values={listing.categoryAttributes}/>
               <Text style={styles.title}>{listing.title}</Text>
+              {isOwner&&<Text style={{color:T.green,fontWeight:"800"}}>{copy[phase(listing)]}</Text>}
 
               <View style={styles.proofRow}>
                 {Number(listing.reviewCount) > 0 ? (
@@ -304,37 +305,6 @@ export default function DigitalServiceDetailScreen() {
                   </Text>
                 ) : null}
               </View>
-
-              {gallery.length > 0 ? (
-                <View style={styles.galleryBlock}>
-                  <Image
-                    source={{ uri: gallery[Math.min(galleryIndex, gallery.length - 1)] }}
-                    resizeMode="contain"
-                    style={styles.hero}
-                  />
-                  {gallery.length > 1 ? (
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={styles.thumbsPad}
-                    >
-                      {gallery.map((uri, idx) => (
-                        <Pressable
-                          key={`${uri}-${idx}`}
-                          onPress={() => setGalleryIndex(idx)}
-                          style={[styles.thumb, idx === galleryIndex && styles.thumbOn]}
-                        >
-                          <Image source={{ uri }} style={styles.thumbImg} />
-                        </Pressable>
-                      ))}
-                    </ScrollView>
-                  ) : null}
-                </View>
-              ) : (
-                <View style={[styles.hero, styles.heroFallback]}>
-                  <Feather name="zap" size={36} color={T.green} />
-                </View>
-              )}
 
               <Pressable
                 style={styles.sellerCard}
@@ -624,6 +594,17 @@ export default function DigitalServiceDetailScreen() {
               >
                 <Feather name="edit-2" size={16} color={T.white} />
                 <Text style={styles.orderBtnText}>{t("common_edit") || "Edit"}</Text>
+              </Pressable>
+              <Pressable
+                style={{flex:1,borderWidth:1,borderRadius:12,borderColor:"#c25c00",padding:8,minHeight:46,justifyContent:"center"}}
+                disabled={publishing||!["paused","published"].includes(listing.status||"")}
+                onPress={async()=>{
+                  setPublishing(true);
+                  try{await updateDigitalListing(id,{status:listing.status==="published"?"paused":"published"},{token});await load()}
+                  catch(e){Alert.alert(copy.failed,String(e))}
+                  finally{setPublishing(false)}
+                }}>
+                <Text style={{color:"#a34800",textAlign:"center",fontWeight:"700"}}>{listing.status==="published"?copy.pause:copy.reopen}</Text>
               </Pressable>
               <Pressable
                 style={styles.ownerDeleteBtn}

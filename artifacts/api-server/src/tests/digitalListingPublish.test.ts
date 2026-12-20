@@ -33,9 +33,11 @@ describe("digital listing create publish policy", () => {
     expect(src).toMatch(/defaultPackagesFromBody/);
   });
 
-  it("backfills Basic/Standard/Premium when a gig has zero packages", () => {
-    expect(src).toMatch(/package backfill failed|digital listing package backfill/);
-    expect(src).toMatch(/if \(!packages\.length\)/);
+  it("does not invent packages or prices when a customer views a listing", () => {
+    const detail = src.split('router.get("/services/digital/listings/:id",')[1].split('router.post(')[0];
+    expect(detail).toContain("digital_service_packages");
+    expect(detail).not.toContain("upsertListingPackages");
+    expect(detail).not.toContain("defaultPackagesFromBody");
   });
 
   it("exposes digital provider profile with cover + aggregated reviews + favorites", () => {

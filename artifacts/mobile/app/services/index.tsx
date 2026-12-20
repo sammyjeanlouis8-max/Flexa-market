@@ -2,7 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
+  ActivityIndicator,Alert,
   FlatList,
   Pressable,
   RefreshControl,
@@ -28,7 +28,7 @@ import {
   type DigitalListing,
 } from "@/lib/digitalServicesApi";
 import {
-  fetchServicesBusinesses,
+  fetchServicesBusinesses,fetchServicesFavorites,addServicesFavorite,removeServicesFavorite,
   fetchServicesLaunch,
   type ServicesBusiness,
 } from "@/lib/servicesApi";
@@ -55,6 +55,20 @@ type FeedItem =
 export default function ServicesHubScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
+  const [favorites,setFavorites]=useState<number[]>([]);
+  useFocusEffect(useCallback(()=>{
+    let mounted=true;
+    setFavorites([]);
+    if(token)void fetchServicesFavorites({token}).then(rows=>{if(mounted)setFavorites(rows.map(row=>row.id))}).catch(()=>{});
+    return ()=>{mounted=false};
+  },[token]));
+  async function toggleLocal(id:number){
+    const saved=favorites.includes(id);
+    try{
+      await (saved?removeServicesFavorite:addServicesFavorite)(id,{token});
+      setFavorites(prev=>[...prev.filter(v=>v!==id),...saved?[]:[id]]);
+    }catch(e){Alert.alert(t("common_error"),String(e))}
+  }
   const { country: shoppingCountry } = useMarketplace();
   const router = useRouter();
   const { width: winW } = useWindowDimensions();
@@ -262,7 +276,7 @@ export default function ServicesHubScreen() {
             onPress={() => router.push("/services/digital/orders" as any)}
             testID="services-home-orders"
           >
-            <Feather name="shopping-cart" size={14} color={C.ink} />
+            <Feather name="file-text" size={14} color={C.ink} />
             <Text style={styles.ctaSecondaryText}>
               {t("services_myDigitalOrders") || "Orders"}
             </Text>
@@ -424,9 +438,11 @@ export default function ServicesHubScreen() {
           return (
             <ServicesFeedCard
               id={b.id}
-              title={b.name}
-              imageUrl={b.coverUrl || b.logoUrl}
-              formattedPrice={null}
+              title={b.services?.[0]?.name || b.name}
+              imageUrl={b.services?.[0]?.imageUrl || b.coverUrl || b.logoUrl}
+              formattedPrice={b.services?.[0]?.priceLabel || null}
+              localFavorite={favorites.includes(b.id)}
+              onFavorite={token&&user?.id!==b.ownerId?()=>void toggleLocal(b.id):undefined}
               providerName={b.name}
               providerAvatarUrl={b.logoUrl}
               location={loc || null}

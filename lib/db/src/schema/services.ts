@@ -203,6 +203,7 @@ export const servicesOfferingsTable = pgTable("services_offerings", {
   name: text("name").notNull(),
   description: text("description").notNull().default(""),
   imageUrl: text("image_url"),
+  gallery: jsonb("gallery").$type<string[]>().notNull().default([]),
   /** fixed | hourly | quote | starting */
   priceType: text("price_type").notNull().default("fixed"),
   priceMinor: integer("price_minor").notNull().default(0),

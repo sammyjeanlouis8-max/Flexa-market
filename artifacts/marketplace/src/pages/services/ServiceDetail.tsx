@@ -1,3 +1,4 @@
+import { ServiceFacts,ServiceGallery, serviceCopy, phase } from "@/components/services/ServiceGallery";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -5,7 +6,7 @@ import { ServicesPageGate } from "@/components/services/ServicesPageGate";
 import { ServicesEmpty, ServicesShell } from "@/components/services/ServicesShell";
 import { MessageCircle } from "lucide-react";
 import {
-  fetchServicesOffering,
+  fetchServicesOffering, fetchServicesReviews, type ServicesReview, updateServicesOffering, deleteServicesOffering,
   formatServicesOfferPrice,
   primaryServicesCta,
   startServicesConversation,
@@ -32,7 +33,9 @@ export default function ServicesOfferingDetail() {
 }
 
 function Body({ id }: { id: number }) {
-  const { t } = useTranslation();
+  const { t,i18n } = useTranslation();
+  const copy=serviceCopy(i18n.language);
+  const [reviews,setReviews]=useState<ServicesReview[]>([]);
   const [service, setService] = useState<ServicesOffering | null>(null);
   const [business, setBusiness] = useState<ServicesBusiness | null>(null);
   const [professionals, setProfessionals] = useState<ServicesProfessional[]>([]);
@@ -49,6 +52,8 @@ function Body({ id }: { id: number }) {
         if (cancelled) return;
         setService(data.service);
         setBusiness(data.business);
+        setReviews([]);
+        void fetchServicesReviews(data.business.id,{limit:3}).then(r=>{if(!cancelled)setReviews(r.reviews)}).catch(()=>{});
         setProfessionals(data.professionals);
         setError(false);
       })
@@ -68,6 +73,20 @@ function Body({ id }: { id: number }) {
     return <ServicesEmpty title={t("services.loadError")} body={t("services.emptyBody")} />;
   }
 
+  const manage=async(remove=false)=>{
+    if(!service.isOwner || busy || (remove && !window.confirm(copy.confirm)))return;
+    setBusy(true);
+    try {
+      if(remove){
+        await deleteServicesOffering(business.id,service.id);
+        window.location.assign(`/services/center/${business.id}/services`);
+      } else {
+        const next=await updateServicesOffering(business.id,service.id,{status:service.status==="active"?"inactive":"active"});
+        setService({...next,isOwner:true});
+      }
+    }catch(e){window.alert(e instanceof Error?e.message:t("services.loadError"))}
+    finally{setBusy(false)}
+  };
   const locationLabel =
     service.serviceLocation === "remote"
       ? t("services.remote", { defaultValue: "Remote" })
@@ -87,16 +106,27 @@ function Body({ id }: { id: number }) {
       : t("services.chooseService", { defaultValue: "Choose this service" });
 
   return (
-    <div className="space-y-4">
-      <div className="overflow-hidden rounded-2xl border border-[hsl(152,20%,88%)] bg-white">
-        {service.imageUrl && (
-          <img src={service.imageUrl} alt="" className="h-44 w-full object-cover" />
-        )}
-        <div className="p-4">
+    <div className="mx-auto max-w-4xl space-y-4 break-words rounded-3xl bg-white p-3 text-zinc-950 sm:p-6">
+      {service.isOwner && <section className="space-y-3">
+        <h2 className="rounded-xl bg-emerald-50 p-4 font-bold text-green-900">{copy.mine} · {copy[phase(service)]}</h2>
+        <div className="grid grid-cols-3 gap-2 text-center text-sm font-bold">
+        <Link className="rounded-xl border border-green-700 bg-green-50 px-1 py-3 text-green-800" href={`/services/center/${business.id}/services?edit=${service.id}`}>{copy.edit}</Link>
+        <button disabled={busy} className="rounded-xl border border-orange-600 bg-orange-50 px-1 py-3 text-orange-800" onClick={()=>void manage()}>{service.status==="active"?copy.pause:service.status==="draft"?copy.publish:copy.reopen}</button>
+        <button disabled={busy} className="rounded-xl border border-red-600 bg-red-50 px-1 py-3 text-red-700" onClick={()=>void manage(true)}>{copy.remove}</button>
+        </div></section>}
+      <ServiceGallery key={service.id} title={service.name} items={[service.imageUrl,...service.gallery??[]]}/>
+      <div>
+        <div>
+          <p className="text-sm font-bold capitalize text-green-800">{service.categorySlug?.replaceAll("-"," ")}</p>
           <h1 className="text-xl font-extrabold tracking-tight">{service.name}</h1>
-          <Link href={`/services/${business.id}`} className="mt-1 text-xs font-semibold text-[hsl(152,45%,40%)]">
+          <div className="my-3 flex flex-wrap items-center gap-3 border-y py-3 text-sm">
+            {business.logoUrl&&<img src={business.logoUrl} alt="" className="size-14 rounded-full object-cover"/>}
+            <Link href={`/services/${business.id}?country=${encodeURIComponent(business.country)}`} className="mt-1 text-xs font-semibold text-[hsl(152,45%,40%)]">
             {business.name}
           </Link>
+          {business.identityVerifiedBadge&&<span className="rounded-full bg-green-50 px-2 py-1 font-bold text-green-800">✓ {t("services.verified")}</span>}
+          {business.ratingCount>0&&<span>⭐ {business.avgRating} ({business.ratingCount})</span>}
+          <span>{[business.city,business.region,business.serviceRadiusKm?business.serviceRadiusKm+" km":null].filter(Boolean).join(" · ")}</span></div>
           <p className="mt-2 text-2xl font-black text-[hsl(152,45%,35%)]">
             {formatServicesOfferPrice(service)}
           </p>
@@ -114,6 +144,7 @@ function Body({ id }: { id: number }) {
         </div>
       </div>
 
+              <ServiceFacts slug={service.categorySlug} values={service.categoryAttributes}/>
       {professionals.length > 0 && (
         <section className="space-y-2">
           <h2 className="text-sm font-extrabold">{t("services.professionals")}</h2>
@@ -128,14 +159,15 @@ function Body({ id }: { id: number }) {
               </div>
               <div>
                 <p className="text-sm font-bold">{p.fullName}</p>
-                <p className="text-xs text-muted-foreground">{p.role}</p>
+                <p className="text-xs text-muted-foreground">{[p.role,p.yearsExperience!=null?t("services.yearsExperience",{count:p.yearsExperience,defaultValue:"{{count}} yrs"}):null].filter(Boolean).join(" · ")}</p>
               </div>
             </Link>
           ))}
         </section>
       )}
 
-      <div className="flex flex-col gap-2 sm:flex-row">
+      {reviews.length>0&&<section><h2 className="font-bold">{copy.reviews}</h2>{reviews.map(r=><p className="border-b py-3 text-sm" key={r.id}>⭐ {r.overallRating} · {r.comment}</p>)}</section>}
+      {!service.isOwner && <div className="fixed inset-x-0 bottom-0 mx-auto max-w-4xl border-t px-3 shadow-lg pb-[max(12px,env(safe-area-inset-bottom))] z-20 flex items-stretch gap-2 border-t bg-white py-3">
         <button
           type="button"
           disabled={busy}
@@ -182,7 +214,7 @@ function Body({ id }: { id: number }) {
         >
           {primaryLabel}
         </Link>
-      </div>
+      </div>}
     </div>
   );
 }

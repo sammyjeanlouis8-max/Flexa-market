@@ -5,6 +5,7 @@
 import { getApiBase } from "./api";
 
 export type DigitalListing = {
+  sellerVerified?:boolean;isOwner?:boolean;
   id: number;
   sellerId?: number;
   sellerName?: string | null;
@@ -16,6 +17,7 @@ export type DigitalListing = {
   keywords?: string[];
   coverImage?: string | null;
   gallery?: string[];
+  categoryAttributes?:Record<string,unknown>;
   country?: string | null;
   language?: string | null;
   status?: string;
@@ -108,6 +110,7 @@ async function parseJson<T>(res: Response, fallback: string): Promise<T> {
 function mapListing(raw: DigitalListing & Record<string, unknown>): DigitalListing {
   return {
     id: Number(raw.id),
+    sellerVerified:raw.sellerVerified===true,isOwner:raw.isOwner===true,
     sellerId: Number(raw.sellerId ?? raw.seller_id) || undefined,
     sellerName: (raw.sellerName ?? raw.seller_name) as string | null | undefined,
     sellerAvatar: (raw.sellerAvatar ?? raw.seller_avatar) as string | null | undefined,
@@ -116,6 +119,7 @@ function mapListing(raw: DigitalListing & Record<string, unknown>): DigitalListi
     category: (raw.category as string | null | undefined) ?? null,
     subcategory: (raw.subcategory as string | null | undefined) ?? null,
     coverImage: (raw.coverImage ?? raw.cover_image) as string | null | undefined,
+    categoryAttributes:raw.categoryAttributes,
     gallery: (raw.gallery as string[] | undefined) ?? [],
     country: (raw.country as string | null | undefined) ?? null,
     language: (raw.language as string | null | undefined) ?? null,
@@ -390,10 +394,10 @@ export function formatDigitalStartingPrice(listing: DigitalListing): string | nu
     return new Intl.NumberFormat(undefined, {
       style: "currency",
       currency,
-      maximumFractionDigits: 0,
+
     }).format(cents / 100);
   } catch {
-    return `${(cents / 100).toFixed(0)} ${currency}`;
+    return `${(cents / 100).toFixed(2)} ${currency}`;
   }
 }
 

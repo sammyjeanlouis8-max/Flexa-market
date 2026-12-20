@@ -1,7 +1,8 @@
+import { ServiceGallery, MediaOrder, mediaList, serviceCopy, phases, phase } from "@/components/services/ServiceGallery";
 import { ServicesDynamicForm } from "@/components/services/ServicesDynamicForm";
 import { SERVICES_FORM_LOCAL_SLUGS } from "@/lib/servicesFormSchemas";
 import { useEffect, useState } from "react";
-import { useParams } from "wouter";
+import { Link, useParams } from "wouter";
 import { useTranslation } from "react-i18next";
 import { ServicesPageGate } from "@/components/services/ServicesPageGate";
 import { ServicesEmpty, ServicesShell } from "@/components/services/ServicesShell";
@@ -30,7 +31,10 @@ export default function ServicesCenterServices() {
 }
 
 function Body({ id }: { id: number }) {
-  const { t } = useTranslation();
+  const { t,i18n } = useTranslation();
+  const copy=serviceCopy(i18n.language);
+  const [filter,setFilter]=useState<typeof phases[number]>("all");
+  const [owner,setOwner]=useState(false);
   const [services, setServices] = useState<ServicesOffering[]>([]);
   const [currency, setCurrency] = useState("USD");
   const [loading, setLoading] = useState(true);
@@ -75,6 +79,7 @@ function Body({ id }: { id: number }) {
         const assigned = (d.business.categories ?? []).filter(c => (SERVICES_FORM_LOCAL_SLUGS as readonly string[]).includes(c.slug));
         setLocalCategories(assigned);
         setLocalSlug(prev => assigned.some(c => c.slug === prev) ? prev : assigned[0]?.slug ?? "");
+        setOwner(d.business.isOwner===true);
         setServices(d.services ?? []);
         setCurrency(d.business?.currency || "USD");
       })
@@ -121,7 +126,7 @@ function Body({ id }: { id: number }) {
     return () => window.clearTimeout(timer);
   }, [id, name, price, duration, description, photos]);
 
-  async function onAdd() {
+  async function onAdd(draft=false) {
     if (!name.trim()) {
       setError(t("services.nameRequired", { defaultValue: "Service name is required." }));
       return;
@@ -158,9 +163,9 @@ function Body({ id }: { id: number }) {
         durationMinutes: Number(duration) || 60,
         currency,
         description: descParts.filter(Boolean).join("\n\n"),
-        imageUrl,
+        imageUrl, gallery:photos.slice(1),
         serviceLocation: domainKind === "digital" ? "remote" : serviceLocation,
-        status: "active",
+        status: draft?"draft":"active",
       });
       setLocalAttrs({});
       setName("");
@@ -202,7 +207,10 @@ function Body({ id }: { id: number }) {
     setPriceType((s.priceType as typeof priceType) || "fixed");
     setServiceLocation((s.serviceLocation as typeof serviceLocation) || "at_customer");
     setDomainKind(s.serviceLocation === "remote" ? "digital" : "local");
-    setPhotos(s.imageUrl ? [s.imageUrl] : []);
+    setPhotos(mediaList([s.imageUrl,...s.gallery??[]]));
+    setLocalSlug(s.categorySlug||"");
+    setLocalAttrs(s.categoryAttributes||{});
+    document.getElementById("service-editor")?.scrollIntoView({behavior:"smooth",block:"center"});
   }
 
   async function onSaveEdit() {
@@ -221,11 +229,12 @@ function Body({ id }: { id: number }) {
     try {
       await updateServicesOffering(id, editingId, {
         name: name.trim(),
+        ...(domainKind==="local"&&localSlug?{categoryAttributes:{...localAttrs,title:name.trim(),description:description.trim(),pricingModel:priceType,currency,priceMinor:priceType==="quote"?0:Math.round(Number(price)*100)}}:{}),
         description: description.trim(),
         priceType,
         priceMinor: priceType === "quote" ? 0 : Math.round((Number(price) || 0) * 100),
         durationMinutes: Number(duration) || 60,
-        imageUrl,
+        imageUrl, gallery:photos.slice(1),
         serviceLocation: domainKind === "digital" ? "remote" : serviceLocation,
 
       });
@@ -261,11 +270,19 @@ function Body({ id }: { id: number }) {
     }
   }
 
-  const visibleServices = services.filter((s) => s.status !== "deleted");
+  useEffect(()=>{
+    const target=services.find(s=>s.id===Number(new URLSearchParams(location.search).get("edit")));
+    if(target){startEdit(target);history.replaceState(null,"",location.pathname)}
+  },[services]);
+  const available=services.filter(s=>s.status!=="deleted");
+  const visibleServices=available.filter(s=>filter==="all"||phase(s)===filter);
 
   return (
     <div>
       <CenterNav businessId={id} />
+      {!owner?<p>{t(loading?"services.loading":"services.accessRestricted")}</p>:<>
+      <div className="my-4 flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-black">{copy.mine}</h1><a className="rounded-xl bg-green-700 px-4 py-3 font-bold text-white" href="#service-editor">＋ {copy.add}</a></div>
+      <div className="mb-4 flex flex-wrap gap-2">{phases.map(key=><button key={key} aria-pressed={key===filter} className="rounded-xl border bg-white px-3 py-3 text-sm font-bold text-green-900 aria-pressed:bg-green-700 aria-pressed:text-white" onClick={()=>setFilter(key)}>{copy[key]} ({available.filter(s=>key==="all"||phase(s)===key).length})</button>)}</div>
       {loading ? (
         <p className="text-sm text-muted-foreground">{t("services.loading")}</p>
       ) : visibleServices.length === 0 ? (
@@ -275,24 +292,18 @@ function Body({ id }: { id: number }) {
           {visibleServices.map((s) => (
             <div
               key={s.id}
-              className="flex items-center justify-between gap-3 rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-3"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                {s.imageUrl ? (
-                  <img
-                    src={s.imageUrl}
-                    alt=""
-                    className="h-12 w-12 shrink-0 rounded-lg object-cover"
-                  />
-                ) : null}
+              className="space-y-3 rounded-3xl border bg-white p-4 text-zinc-950 shadow-sm">
+              <ServiceGallery title={s.name} items={[s.imageUrl,...s.gallery??[]]}/>
+              <div>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold">{s.name}</p>
                   <p className="text-xs text-muted-foreground">
-                    {formatServicesOfferPrice(s)} · {s.serviceLocation === "remote" ? "Remote" : "On-site"} · {s.durationMinutes} min · {s.status}
+                    {formatServicesOfferPrice(s)} · {s.serviceLocation === "remote" ? "Remote" : "On-site"} · {s.durationMinutes} min · {copy[phase(s)]}
                   </p>
                 </div>
               </div>
-              <div className="flex shrink-0 flex-col items-end gap-1">
+              <div className="grid grid-cols-2 gap-2 border-t pt-3 sm:grid-cols-4 [&>button]:min-h-11 [&>button]:rounded-xl [&>button]:border">
+                <Link href={`/services/service/${s.id}`} className="rounded-xl bg-green-50 p-3 text-center text-sm font-bold text-green-800">{copy.preview}</Link>
                 <button
                   type="button"
                   onClick={() => startEdit(s)}
@@ -306,7 +317,7 @@ function Body({ id }: { id: number }) {
                   onClick={() => void toggleStatus(s)}
                   className="text-xs font-semibold text-[hsl(152,45%,40%)]"
                 >
-                  {s.status === "active" ? "Deactivate" : "Activate"}
+                  {s.status==="active"?copy.pause:s.status==="draft"?copy.publish:copy.reopen}
                 </button>
                 <button
                   type="button"
@@ -322,7 +333,7 @@ function Body({ id }: { id: number }) {
         </div>
       )}
 
-      <div className="mt-4 space-y-2 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-3" data-testid="services-add-service">
+      <div className="mt-4 space-y-2 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-3" id="service-editor" data-testid="services-add-service">
         <p className="text-sm font-extrabold">
           {editingId
             ? t("services.editService", { defaultValue: "Edit service" })
@@ -361,7 +372,7 @@ function Body({ id }: { id: number }) {
         <WasabiPhotoField
           value={photos}
           onChange={setPhotos}
-          max={domainKind === "digital" ? 4 : 1}
+          max={12}
           required
           label={
             domainKind === "digital"
@@ -371,8 +382,9 @@ function Body({ id }: { id: number }) {
           primaryClassName="bg-[hsl(152,45%,38%)] text-white"
           outlineClassName="border border-[hsl(152,20%,88%)] bg-white text-[hsl(152,45%,28%)]"
         />
-        {!editingId && domainKind === "local" && localSlug && <>
-          <select aria-label={t("services.category", {defaultValue: "Category"})}
+        <MediaOrder items={photos} change={setPhotos}/>
+        {domainKind === "local" && localSlug && <>
+          <select disabled={!!editingId} aria-label={t("services.category", {defaultValue: "Category"})}
             className="w-full rounded-lg border p-3" value={localSlug} onChange={e => selectLocal(e.target.value)}>
             {localCategories.map(c => <option key={c.slug} value={c.slug}>{c.nameEn}</option>)}
           </select>
@@ -494,6 +506,7 @@ function Body({ id }: { id: number }) {
           >
             {t("services.save")}
           </button>
+          {!editingId&&<button type="button" className="rounded-xl border px-3 py-2 text-sm font-bold" disabled={busy} onClick={()=>void onAdd(true)}>{t("services.saveDigitalDraft",{defaultValue:"Save draft"})}</button>}
           {editingId ? (
             <button
               type="button"
@@ -514,6 +527,7 @@ function Body({ id }: { id: number }) {
           ) : null}
         </div>
       </div>
+      </>}
     </div>
   );
 }

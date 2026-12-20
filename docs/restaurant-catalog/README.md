@@ -1,5 +1,6 @@
 # Flexa Restaurant catalog and ordering QA
 
+[Latest validation and release blockers](VALIDATION.md)
 **Release held.** Base revision `4c5cc666cee17bf204bd5039240a412f0baf82c8`. No production database, storage, payment, deployment, OTA or store changes were made.
 
 ## Findings

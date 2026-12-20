@@ -59,6 +59,12 @@ it.skipIf(!process.env.RESTAURANT_TEST_DB)(
     const profile = "/daily-menu?catalog=1&country=HT";
     try {
       await request(profile, "", "GET", undefined, 200);
+      for (const invalid of ["0", "invalid"]) {
+        const denied = await fetch(base.replace(/\d+$/, invalid) + "/dish-models", {
+          headers: { Authorization: "Bearer " + owner },
+        });
+        expect(denied.status).toBe(404);
+      }
       await request("", "", "GET", undefined, 400);
       await request("?country=CA", "", "GET", undefined, 404);
       await request("/daily-menu", "", "GET", undefined, 400);
@@ -90,6 +96,9 @@ it.skipIf(!process.env.RESTAURANT_TEST_DB)(
         201,
       );
       const path = "/dish-models/" + dish.id;
+      const options = path + "/options";
+      await request(options, owner);
+      await request(options + "?country=HT", "", "GET", undefined, 404);
       await request(path, other, "PATCH", { delete: true }, 404);
       await request(path, "", "PATCH", { delete: true }, 401);
       expect((await request(profile)).items).toEqual([]);
@@ -101,6 +110,10 @@ it.skipIf(!process.env.RESTAURANT_TEST_DB)(
         "update restaurant_dish_models set review_status='approved' where id=$1",
         [dish.id],
       );
+      await request(options, "", "GET", undefined, 400);
+      await request(options + "?country=CA", "", "GET", undefined, 404);
+      await request(options + "?country=CA", other, "GET", undefined, 403);
+      expect((await request(options + "?country=HT")).groups).toEqual([]);
       await pool.query(
         "insert into restaurant_opening_hours(restaurant_id,weekday,is_closed,open_time,close_time) select $1,n,false,'00:00','23:59' from generate_series(0,6) n",
         [id],
@@ -175,6 +188,8 @@ it.skipIf(!process.env.RESTAURANT_TEST_DB)(
       );
       expect((await request(profile)).items).toHaveLength(1);
       await request(path, owner, "PATCH", { delete: true });
+      await request(options, owner, "GET", undefined, 404);
+      await request(options + "?country=HT", "", "GET", undefined, 404);
       expect((await request(profile)).items).toEqual([]);
     } finally {
       server.close();

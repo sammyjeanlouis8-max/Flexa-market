@@ -492,11 +492,12 @@ function shapePublicRestaurant(
   };
 }
 
-async function loadOwnerRestaurant(ownerId: number, restaurantId?: number) {
-  const cond = restaurantId
-    ? and(eq(restaurantsTable.id, restaurantId), eq(restaurantsTable.ownerId, ownerId))
-    : eq(restaurantsTable.ownerId, ownerId);
-  const [row] = await db.select().from(restaurantsTable).where(cond!).limit(1);
+async function loadOwnerRestaurant(ownerId: number, restaurantId: number) {
+  if (!Number.isSafeInteger(restaurantId) || restaurantId <= 0) return null;
+  const [row] = await db.select().from(restaurantsTable).where(and(
+    eq(restaurantsTable.id, restaurantId),
+    eq(restaurantsTable.ownerId, ownerId),
+  )).limit(1);
   return row ?? null;
 }
 
@@ -3513,9 +3514,30 @@ router.post("/restaurants/me/orders/:orderId/refund", requireRestaurantAuthAcces
 
 /* ─── Dish option groups (sizes / toppings / extras) ─────────────────────── */
 
-router.get("/restaurants/:id/dish-models/:dishId/options", requireRestaurantAccess, async (req, res): Promise<void> => {
+router.get("/restaurants/:id/dish-models/:dishId/options", optionalAuth, requireRestaurantAccess, async (req, res): Promise<void> => {
   const restaurantId = Number(req.params.id);
   const dishId = Number(req.params.dishId);
+  res.set("Cache-Control", "private, no-store");
+  if (![restaurantId, dishId].every(n => Number.isSafeInteger(n) && n > 0)) {
+    res.status(404).json({ error: "Not found" }); return;
+  }
+  const [restaurant] = await db.select().from(restaurantsTable)
+    .where(eq(restaurantsTable.id, restaurantId)).limit(1);
+  if (!restaurant) { res.status(404).json({ error: "Not found" }); return; }
+  const owner = Number(req.userId) === Number(restaurant.ownerId);
+  const manage = owner || isStaff(req.user);
+  if (!manage && !RESTAURANT_PUBLIC_LISTING_STATUSES.has(restaurant.status)) {
+    res.status(404).json({ error: "Not found" }); return;
+  }
+  if (!(await allowRestaurantRead(req, res, restaurant, owner))) return;
+  const [dish] = await db.select().from(restaurantDishModelsTable).where(and(
+    eq(restaurantDishModelsTable.restaurantId, restaurantId),
+    eq(restaurantDishModelsTable.id, dishId),
+    eq(restaurantDishModelsTable.isDeleted, false),
+  )).limit(1);
+  if (!dish || (!manage && (!dish.defaultAvailable || dish.reviewStatus !== "approved" || !dish.photos?.length))) {
+    res.status(404).json({ error: "Not found" }); return;
+  }
   const { rows: groups } = await db.execute(sql`
     SELECT id, name, kind, required, min_select, max_select, sort_order
     FROM restaurant_dish_option_groups

@@ -391,13 +391,16 @@ export async function fetchDailyMenu(
   return data;
 }
 
-export async function fetchDishOptions(restaurantId: number, dishId: number, opts: AuthOpts) {
-  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/dish-models/${dishId}/options`, {
+export async function fetchDishOptions(restaurantId: number, dishId: number, opts: AuthOpts & { country?: string | null }) {
+  const country = opts.country?.trim();
+  const query = !opts.token && country ? `?country=${encodeURIComponent(country)}` : "";
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/dish-models/${dishId}/options${query}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
   const data = await parseJson<{ groups?: DishOptionGroup[] }>(res, "Failed to load options");
-  return data.groups ?? [];
+  if (!Array.isArray(data.groups)) throw new Error("Invalid options response");
+  return data.groups;
 }
 
 export async function createRestaurant(

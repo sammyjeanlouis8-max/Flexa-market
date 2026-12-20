@@ -118,6 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const nextGeneration = sessionGenerationRef.current + 1;
     sessionGenerationRef.current = nextGeneration;
     tokenRef.current = t;
+    if (t && previousToken !== t) redirectingRef.current = false;
     if (previousToken && previousToken !== t) clearRestaurantCart();
     // Account switch without an explicit logout(): drop previous push bindings
     // while the prior JWT is still known. logout() also handles this path.

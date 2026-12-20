@@ -709,11 +709,12 @@ export type DishOptionGroup = {
 };
 
 export async function fetchDishOptions(restaurantId: number, dishId: number): Promise<DishOptionGroup[]> {
-  const res = await fetch(`/api/restaurants/${restaurantId}/dish-models/${dishId}/options`, {
+  const res = await fetch(`/api/restaurants/${restaurantId}/dish-models/${dishId}/options${restaurantDetailQuery()}`, {
     headers: authHeaders(),
   });
   const data = await parseJson<{ groups?: DishOptionGroup[] }>(res, "Failed to load options");
-  return data.groups ?? [];
+  if (!Array.isArray(data.groups)) throw new Error("Invalid options response");
+  return data.groups;
 }
 
 export async function setDishOptionSoldOut(

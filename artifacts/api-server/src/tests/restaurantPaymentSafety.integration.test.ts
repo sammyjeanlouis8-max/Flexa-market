@@ -75,6 +75,23 @@ it.skipIf(!process.env.RESTAURANT_TEST_DB)(
         platform_commission_minor: 0,
         uses_flexa_drivers: false,
       });
+      const resume = {
+        id, amount: 1200, currency: "usd", status: "requires_payment_method",
+        client_secret: "fixture", metadata: fake.paymentIntents.create.mock.calls[0][0].metadata,
+      };
+      fake.paymentIntents.retrieve.mockResolvedValueOnce(resume);
+      expect((await pay.createRestaurantPaymentIntent(input)).clientSecret).toBe("fixture");
+      for (const mismatch of [
+        { id: "pi_wrong" }, { amount: 100 }, { currency: "eur" },
+        ...["flexaModule", "restaurantOrderId", "restaurantId", "customerId"].map(field => ({
+          metadata: { ...resume.metadata, [field]: "other" },
+        })),
+      ]) {
+        fake.paymentIntents.retrieve.mockResolvedValueOnce({ ...resume, ...mismatch });
+        expect((await pay.createRestaurantPaymentIntent(input)).clientSecret).toBeNull();
+      }
+      await pay.markRestaurantOrderPaidFromStripe(id, 1200, "");
+      expect((await row()).payment_status).not.toBe("paid");
       fake.paymentIntents.retrieve
         .mockRejectedValueOnce(Error("offline"))
         .mockResolvedValueOnce({

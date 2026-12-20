@@ -299,7 +299,7 @@ function AccountView() {
     }
     setPending(item.id);
     try {
-      const g = (await fetchDishOptions(row.id, item.dishModelId, { token })).filter(group => group.options.length > 0);
+      const g = (await fetchDishOptions(row.id, item.dishModelId, { token, country: browseCountry })).filter(group => group.options.length > 0);
       if (session !== account.current || !stillAvailable(item)) return;
       if (!g.length) {
         await addLine(item,{quantity});

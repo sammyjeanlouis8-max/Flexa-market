@@ -8,7 +8,7 @@ const groupsPath = "/restaurants/:id/dish-models/:dishId/options";
 
 async function request(path: string, body: object, owner = 11, groupId = 5) {
   const stack = router.stack.find(layer => layer.route?.path === path)!.route!.stack;
-  const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+  const res = { set: vi.fn().mockReturnThis(), status: vi.fn().mockReturnThis(), json: vi.fn() };
   await (stack.at(-1)!.handle as any)({
     body, params: {id: 2, dishId: 4, groupId, optionId: 8}, userId: owner,
   }, res);

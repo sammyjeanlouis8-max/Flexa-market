@@ -64,6 +64,11 @@ export async function createRestaurantPaymentIntent(input: {
         existing.stripePaymentIntentId,
       );
       if (
+        current.id !== existing.stripePaymentIntentId ||
+        current.metadata?.flexaModule !== "restaurant" ||
+        current.metadata.restaurantOrderId !== String(existing.id) ||
+        current.metadata.restaurantId !== String(existing.restaurantId) ||
+        current.metadata.customerId !== String(existing.customerId) ||
         current.amount !==
           (existing.stripeChargeMinor ?? existing.totalMinor) ||
         current.currency !==
@@ -154,9 +159,9 @@ export async function createRestaurantPaymentIntent(input: {
       paymentIntentId: pi.id,
       confirmationPin: linked.pin ?? confirmationPin,
     };
-  } catch (err) {
+  } catch {
     logger.warn(
-      { err, orderId: input.orderId },
+      { orderId: input.orderId },
       "Restaurant PaymentIntent unavailable — order stays pending_payment",
     );
     return unavailable;
@@ -195,9 +200,9 @@ export async function markRestaurantOrderPaidFromStripe(
         { payment_intent: piId, reason: "requested_by_customer" },
         { idempotencyKey: `restaurant-late-refund-${piId}` },
       );
-    } catch (err) {
+    } catch {
       logger.error(
-        { err, orderId: order.id },
+        { orderId: order.id },
         "Restaurant late payment refund failed",
       );
     }
@@ -208,8 +213,8 @@ export async function markRestaurantOrderPaidFromStripe(
     order.stripeChargeCurrency || order.currency || "",
   ).toLowerCase();
   if (
-    currency &&
-    expectedCurrency &&
+    !currency ||
+    !expectedCurrency ||
     currency.toLowerCase() !== expectedCurrency
   ) {
     logger.error(
@@ -218,7 +223,7 @@ export async function markRestaurantOrderPaidFromStripe(
     );
     return;
   }
-  if (expectedMinor > 0 && amountReceived !== expectedMinor) {
+  if (!Number.isSafeInteger(expectedMinor) || expectedMinor <= 0 || amountReceived !== expectedMinor) {
     logger.error(
       {
         orderId: order.id,
@@ -234,7 +239,12 @@ export async function markRestaurantOrderPaidFromStripe(
         paymentStatus: "failed",
         updatedAt: new Date(),
       })
-      .where(eq(restaurantOrdersTable.id, order.id));
+      .where(and(
+        eq(restaurantOrdersTable.id, order.id),
+        eq(restaurantOrdersTable.stripePaymentIntentId, piId),
+        eq(restaurantOrdersTable.paymentStatus, order.paymentStatus),
+        eq(restaurantOrdersTable.status, order.status),
+      ));
     return;
   }
   const [paid] = await db

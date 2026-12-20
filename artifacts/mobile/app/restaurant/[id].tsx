@@ -1,3 +1,4 @@
+import {accessRevoked, mayUseDish} from "../../../../lib/restaurant/menuSafety";
 import {resolveMediaUrl} from "@/lib/mediaUrl";
 import { DishDetail } from "@/components/restaurant/DishDetail";
 /**
@@ -85,6 +86,11 @@ function publicAddress(row: Restaurant): string {
 }
 
 export default function RestaurantDetailScreen() {
+  const { user } = useAuth();
+  return <AccountView key={[user?.id, useLocalSearchParams<{id?:string}>().id].join(":")} />;
+}
+
+function AccountView() {
   const { t } = useLanguage();
   const tx = (key: string, fallback: string) => {
     const value = t(key);
@@ -123,8 +129,12 @@ export default function RestaurantDetailScreen() {
   const [notes, setNotes] = useState("");
   const [comments, setComments] = useState<DishComment[]>([]);
 
+  const account = React.useRef(0);
+  const activeRequest = React.useRef<AbortController | null>(null);
   const refreshCart = useCallback(async () => {
+    const session = account.current;
     const cart = await getRestaurantCart();
+    if (session !== account.current) return;
     if (!cart || Number(cart.restaurantId) !== restaurantId) {
       setCartQty(0);
       setCartTotal(0);
@@ -137,31 +147,43 @@ export default function RestaurantDetailScreen() {
   const load = useCallback(async () => {
     if (!Number.isFinite(restaurantId)) return;
     const request=++sequence.current;
+    activeRequest.current?.abort();
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 25000);
     try {
-      const r=await fetchRestaurant(restaurantId,{token,country:browseCountry});
+      const r=await fetchRestaurant(restaurantId,{token,country:browseCountry,signal:controller.signal});
       if(request!==sequence.current)return;
       setRow(r);setError(null);
       void fetchDishComments(restaurantId,{token}).then(rows=>{
         if(request===sequence.current)setComments(rows);
       }).catch(()=>{});
       try{
-        const menu=await fetchDailyMenu(restaurantId,undefined,{token,country:browseCountry,catalog:true});
+        const menu=await fetchDailyMenu(restaurantId,undefined,{token,country:browseCountry,catalog:true,signal:controller.signal});
         if(request!==sequence.current)return;
         setItems(menu.items);setMenuReady(true);setMenuFailed(false);
-      }catch{if(request===sequence.current)setMenuFailed(true)}
+        if (typeof menu.openNow === "boolean") setRow({...r, openNow:menu.openNow});
+      } catch (e) {
+        if (accessRevoked(e)) throw e;
+        if (request === sequence.current) setMenuFailed(true);
+      }
     }catch(e){
       if(request===sequence.current){
-        const status=(e as {status?:number}).status;
-        if(status===403 || status===404 || status===401){setRow(null);setItems([]);setDetail(undefined);setMenuReady(false)}
+        if(accessRevoked(e)){setCustomize(null);setComments([]);setRow(null);setItems([]);setDetail(undefined);setMenuReady(false)}
         setError(t("restaurant_loadError"));
       }
-    }finally{if(request===sequence.current)setLoading(false)}
+    }finally{clearTimeout(timeout);if(request===sequence.current)setLoading(false)}
   }, [restaurantId,token,browseCountry,t]);
 
   useEffect(()=>{
     setItems([]);setRow(null);setDetail(undefined);setLoading(true);setMenuReady(false);setMenuFailed(false);
     setCategory("all");setSearch("");setComments([]);
-    if(Number.isFinite(restaurantId))void isFavorite(restaurantId).then(setFav);
+    setCustomize(null);setGroups([]);setPending(null);setCartQty(0);setCartTotal(0);
+    const session = ++account.current;
+    if(Number.isFinite(restaurantId))void isFavorite(restaurantId).then(value=>{
+      if (session === account.current) setFav(value);
+    });
+    return () => { account.current++; };
   },[restaurantId,token,browseCountry]);
 
   useFocusEffect(useCallback(()=>{
@@ -169,7 +191,10 @@ export default function RestaurantDetailScreen() {
     const listener=AppState.addEventListener("change",state=>{
       if(state==="active"){void load();void refreshCart()}
     });
-    return ()=>{listener.remove();sequence.current++};
+    const timer = setInterval(() => {
+      if (AppState.currentState === "active") void load();
+    }, 90000);
+    return ()=>{clearInterval(timer);listener.remove();sequence.current++;activeRequest.current?.abort()};
   },[load,refreshCart]));
 
   const categories = useMemo(() => {
@@ -191,17 +216,27 @@ export default function RestaurantDetailScreen() {
     });
   }, [items, category, search]);
 
-  const isOpen = !!(row && !row.temporarilyClosed && (row.openNow || row.isOpenNow));
+  const isOpen = !!(row && !row.temporarilyClosed && (row.openNow ?? row.isOpenNow));
   const published = String(row?.status || "").toLowerCase() === "published";
   const isOwner = !!(user?.id && row?.ownerId && Number(user.id) === Number(row.ownerId));
   const currency = items[0]?.currency || "USD";
+  const canOrder = (dish: DailyMenuItem) => mayUseDish(dish, "order", {
+    fresh: menuReady && !menuFailed && !error, open: isOpen && published,
+  });
+  const latest = React.useRef(items);
+  latest.current = menuFailed || error || !isOpen || !published ? [] : items;
+  function stillAvailable(item: DailyMenuItem) {
+    return latest.current.some(entry => entry.id === item.id && entry.price === item.price &&
+      entry.currency === item.currency && entry.dishModelId === item.dishModelId && canOrder(entry));
+  }
 
   async function addLine(
     item: DailyMenuItem,
     extras?: { quantity?:number; optionIds?: number[]; optionLabels?: string[]; priceDelta?: number; notes?: string },
   ) {
     if (!row) return;
-    if (item.soldOut || item.orderableNow === false) {
+    const session = account.current;
+    if (!stillAvailable(item)) {
       Alert.alert(
         t("common_error") || "Unavailable",
         t("restaurant_soldOut") || "This dish is sold out.",
@@ -220,9 +255,10 @@ export default function RestaurantDetailScreen() {
           ],
         );
       });
-      if (!replace) return;
+      if (!replace || session !== account.current || !stillAvailable(item)) return;
       await clearRestaurantCart();
     }
+    if (session !== account.current || !stillAvailable(item)) return;
     await upsertCartLine(
       { id: row.id, name: row.name },
       {
@@ -244,7 +280,8 @@ export default function RestaurantDetailScreen() {
   }
 
   async function openCustomize(item: DailyMenuItem,quantity=1) {
-    if (!item.orderableNow || !isOpen || !published) {
+    const session = account.current;
+    if (!stillAvailable(item)) {
       Alert.alert(
         t("common_error") || "Unavailable",
         t("restaurant_notOrderableNow") || "Not available right now.",
@@ -263,6 +300,7 @@ export default function RestaurantDetailScreen() {
     setPending(item.id);
     try {
       const g = (await fetchDishOptions(row.id, item.dishModelId, { token })).filter(group => group.options.length > 0);
+      if (session !== account.current || !stillAvailable(item)) return;
       if (!g.length) {
         await addLine(item,{quantity});
         return;
@@ -788,7 +826,7 @@ export default function RestaurantDetailScreen() {
       />
 
       {selectedDish && row && <DishDetail dish={selectedDish} restaurant={row.name} close={()=>setDetail(undefined)}
-        order={selectedDish.orderableNow && !selectedDish.soldOut && isOpen && published ? quantity=>{setDetail(undefined);void openCustomize(selectedDish,quantity)} : undefined}/>}
+        order={canOrder(selectedDish) ? quantity=>{setDetail(undefined);void openCustomize(selectedDish,quantity)} : undefined}/>}
       {(menuFailed || error) && <Pressable style={{padding:14}} onPress={()=>void load()}><Text style={styles.err}>{t("restaurant_dishRetry")}</Text></Pressable>}
       {loading ? (
         <ActivityIndicator color={C.primary} style={{ marginTop: 32 }} />
@@ -870,7 +908,7 @@ export default function RestaurantDetailScreen() {
             </View>
           }
           renderItem={({ item }) => {
-            const available = !!item.orderableNow && !item.soldOut && isOpen && published;
+            const available = canOrder(item);
             return (
               <View style={styles.menuCard}>
                 <Pressable
@@ -917,7 +955,7 @@ export default function RestaurantDetailScreen() {
                     icon="add"
                     filled
                     label={t("restaurant_addToCart") || "Add"}
-                    onPress={() => void openCustomize(item)}
+                    onPress={() => { if (available) void openCustomize(item); }}
                   />
                 ) : (
                   <View

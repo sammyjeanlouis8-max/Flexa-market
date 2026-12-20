@@ -1,3 +1,4 @@
+import { useAuth } from "@/contexts/auth";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -14,6 +15,11 @@ import {
 } from "@/lib/restaurantCart";
 
 export default function RestaurantCartPage() {
+  const { user } = useAuth();
+  return <AccountView key={user?.id ?? "guest"} />;
+}
+
+function AccountView() {
   const { t } = useTranslation();
   const [, setLocation] = useLocation();
   const [cart, setCart] = useState<RestaurantCartState | null>(null);

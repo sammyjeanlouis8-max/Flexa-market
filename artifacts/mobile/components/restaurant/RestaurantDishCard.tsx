@@ -1,3 +1,4 @@
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -30,7 +31,7 @@ export function RestaurantDishCard({
       <View style={styles.coverWrap}>
         {photo ? (
           <Image
-            source={{ uri: photo }}
+            source={{ uri: resolveMediaUrl(photo) }}
             style={styles.cover}
             contentFit="cover"
             recyclingKey={`dish-${dish.id}`}

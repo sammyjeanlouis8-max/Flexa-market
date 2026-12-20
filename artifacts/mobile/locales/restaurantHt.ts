@@ -8,6 +8,7 @@ export const RESTAURANT_HT: Record<string, string> = {
   restaurant_dishNext: "Pwochen foto",
   restaurant_dishIngredients: "Engredyan",
   restaurant_dishPrep: "Tan preparasyon",
+  restaurant_dishEarlier: "Mete foto a pi devan",
   restaurant_dishPrimary: "Chwazi foto prensipal",
   restaurant_dishRemove: "Retire foto",
   restaurant_dishPublish: "Pibliye",

@@ -1,3 +1,4 @@
+import { useAuth } from "@/context/AuthContext";
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -21,6 +22,11 @@ const MINT = "#ECFDF5";
 const ORANGE = "#F97316";
 
 export default function RestaurantCartScreen() {
+  const { user } = useAuth();
+  return <AccountView key={user?.id ?? "guest"} />;
+}
+
+function AccountView() {
   const { t } = useLanguage();
   const router = useRouter();
   const [cart, setCart] = useState<RestaurantCartState | null>(null);

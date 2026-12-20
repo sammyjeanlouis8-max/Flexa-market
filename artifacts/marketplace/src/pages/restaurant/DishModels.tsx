@@ -1,3 +1,4 @@
+import {movePhoto} from "../../../../../lib/restaurant/menuSafety";
 import {useAuth} from "@/contexts/auth";
 import {dishDraftKey,encodeDraft,decodeDraft} from "../../../../../lib/restaurant/dishDraft";
 import { useEffect, useRef, useState } from "react";
@@ -186,8 +187,8 @@ function DishEditor({owner}:{owner:number}){
         const url = await uploadRestaurantFoodImage(file);
         setPhotos(prev=>Array.from(new Set([...prev,url])));
       }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Upload failed");
+    } catch {
+      setError(t("restaurant.dishUploadError"));
     } finally {
       setUploading(false);
     }
@@ -444,10 +445,11 @@ function DishEditor({owner}:{owner:number}){
                 </label>
                 )}
                 <div className="flex w-full flex-wrap gap-2">
-                  {photos.map((url,i)=><div key={url} className="rounded-xl border p-1">
-                    <img src={url} alt={String(i+1)} className="h-20 w-24 rounded-lg object-cover"/>
-                    <button disabled={!i||saving||uploading} aria-label={t("restaurant.dishPrimary")} className="size-12 text-emerald-800" onClick={()=>setPhotos([url,...photos.filter(u=>u!==url)])}>{i?"☆":"★"}</button>
-                    <button disabled={saving||uploading} aria-label={t("restaurant.dishRemove")} className="size-12 text-red-700" onClick={()=>setPhotos(photos.filter((_,j)=>j!==i))}>×</button>
+                  {photos.map((url,i)=><div key={url} className="w-36 overflow-hidden rounded-xl border">
+                    <img src={url} alt={String(i+1)} className="h-24 w-full object-cover"/>
+                    <button type="button" disabled={!i||saving||uploading} aria-label={t("restaurant.dishPrimary")+" "+(i+1)} className="size-12 text-emerald-800" onClick={()=>setPhotos(movePhoto(photos,i,0))}>{i?"☆":"★"}</button>
+                    <button type="button" disabled={!i||saving||uploading} aria-label={t("restaurant.dishEarlier")+" "+(i+1)} className="h-12 w-11 text-emerald-800 disabled:opacity-40" onClick={()=>setPhotos(movePhoto(photos,i,i-1))}>←</button>
+                    <button type="button" disabled={saving||uploading} aria-label={t("restaurant.dishRemove")+" "+(i+1)} className="size-12 text-red-700" onClick={()=>setPhotos(photos.filter((_,j)=>j!==i))}>×</button>
                   </div>)}
                 </div>
                 <button

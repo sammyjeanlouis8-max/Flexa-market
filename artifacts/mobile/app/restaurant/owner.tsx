@@ -93,6 +93,11 @@ function publishChecklist(r: Restaurant) {
 }
 
 export default function RestaurantOwnerScreen() {
+  const { user } = useAuth();
+  return <AccountView key={user?.id ?? "guest"} />;
+}
+
+function AccountView() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();

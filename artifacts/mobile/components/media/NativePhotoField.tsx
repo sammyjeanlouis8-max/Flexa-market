@@ -1,3 +1,4 @@
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 /**
  * Reusable native photo field: Gallery / Camera sheet, preview, replace/remove,
  * upload progress, retry. Used by Restaurant + Beauty owner forms.
@@ -333,7 +334,7 @@ export function NativePhotoField({
                 accessibilityLabel={t("nativePhoto_change") || "Change photo"}
               >
                 <Image
-                  source={{ uri: item.url || item.localUri || undefined }}
+                  source={{ uri: item.url?.startsWith("/api/storage/") ? resolveMediaUrl(item.url) : (item.url || item.localUri || undefined) }}
                   style={styles.thumb}
                   resizeMode="cover"
                 />

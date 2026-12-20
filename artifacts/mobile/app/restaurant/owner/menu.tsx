@@ -1,3 +1,4 @@
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -43,6 +44,11 @@ type MenuTarget = ItemMenuTarget | TemplateMenuTarget | null;
 type EditMode = "full" | "price" | "availability" | null;
 
 export default function OwnerMenuScreen() {
+  const { user } = useAuth();
+  return <AccountView key={[user?.id, useLocalSearchParams<{rid?:string}>().rid].join(":")} />;
+}
+
+function AccountView() {
   const { t } = useLanguage();
   const tx = (key: string, fallback: string) => {
     const value = t(key);
@@ -363,7 +369,7 @@ export default function OwnerMenuScreen() {
       <View style={styles.row} testID={`restaurant-menu-today-${item.id}`}>
         {thumb ? (
           <Image
-            source={{ uri: thumb }}
+            source={{ uri: resolveMediaUrl(thumb) }}
             style={styles.thumb}
             contentFit="cover"
             recyclingKey={`daily-${item.id}`}
@@ -420,7 +426,7 @@ export default function OwnerMenuScreen() {
       <View style={styles.row} testID={`restaurant-menu-template-${dish.id}`}>
         {thumb ? (
           <Image
-            source={{ uri: thumb }}
+            source={{ uri: resolveMediaUrl(thumb) }}
             style={styles.thumb}
             contentFit="cover"
             recyclingKey={`dish-${dish.id}`}

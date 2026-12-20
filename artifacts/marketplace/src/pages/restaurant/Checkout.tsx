@@ -28,6 +28,17 @@ function newIdempotencyKey() {
 }
 
 export default function RestaurantCheckoutPage() {
+  const { user } = useAuth();
+  return <AccountView key={user?.id ?? "guest"} />;
+}
+
+function AccountView() {
+  // A response from the previous account must not start payment or clear a new cart.
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   const { t } = useTranslation();
   const { user } = useAuth();
   const [, setLocation] = useLocation();
@@ -104,6 +115,7 @@ export default function RestaurantCheckoutPage() {
           deliveryAddress: cart.fulfillment === "delivery" ? cart.deliveryAddress : undefined,
           idempotencyKey: checkoutAttempt.current.key,
         });
+        if (!active.current) return;
         setOrderId(result.order.id);
         messages.push(
           `${t("restaurant.serverOrderId", { defaultValue: "Order ID" })} #${result.order.id}`,
@@ -116,6 +128,7 @@ export default function RestaurantCheckoutPage() {
             specialInstructions: cart.specialInstructions,
             reservationTime: line.availableFrom,
           });
+          if (!active.current) return;
           messages.push(`${t("restaurant.reserve")} #${reservation.id}`);
         }
         if (result.payment?.clientSecret) {
@@ -153,11 +166,12 @@ export default function RestaurantCheckoutPage() {
           specialInstructions: cart.specialInstructions,
           reservationTime: line.availableFrom,
         });
+        if (!active.current) return;
         messages.push(`${t("restaurant.reserve")} #${reservation.id}`);
       }
 
       // Reservations-only success may clear the cart.
-      clearRestaurantCart();
+      if (getRestaurantCart()?.updatedAt === cart.updatedAt) clearRestaurantCart();
       setCart(null);
       setDoneMsg(messages.join(" · "));
     } catch (e) {
@@ -236,6 +250,7 @@ export default function RestaurantCheckoutPage() {
                   clientSecret={clientSecret}
                   publishableKey={publishableKey}
                   onPaid={() => {
+                    if (!active.current) return;
                     if (getRestaurantCart()?.updatedAt === cart?.updatedAt) clearRestaurantCart();
                     try {
                       sessionStorage.removeItem("restaurant-checkout:" + checkoutAttempt.current.scope);

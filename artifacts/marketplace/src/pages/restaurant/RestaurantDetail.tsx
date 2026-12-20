@@ -1,5 +1,6 @@
+import {accessRevoked, mayUseDish} from "../../../../../lib/restaurant/menuSafety";
 import { DishDetail } from "./DishDetail";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useRoute } from "wouter";
 import { useTranslation } from "react-i18next";
 import {
@@ -26,7 +27,7 @@ import {
   availabilityLabelKey,
   businessTypeLabelKey,
   createRestaurantReservation,
-  fetchDailyMenu,
+  fetchDailyMenu, restaurantBrowseCountry,
   fetchDishOptions,
   fetchRestaurant,
   formatMoney,
@@ -43,6 +44,11 @@ import { cn } from "@/lib/utils";
 type Tab = "menu" | "info" | "photos" | "about";
 
 export default function RestaurantDetail() {
+  const { user } = useAuth();
+  return <AccountView key={user?.id ?? "guest"} />;
+}
+
+function AccountView() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const [, params] = useRoute("/restaurant/:id");
@@ -56,7 +62,9 @@ export default function RestaurantDetail() {
   const [detail,setDetail]=useState<number>();
   const [retry,setRetry]=useState(0);
   const [menuDate, setMenuDate] = useState<"today" | "tomorrow">("today");
-  const key = [id,menuDate,user?.id].join("/");
+  const country = user?.country || restaurantBrowseCountry();
+  const key = [id,menuDate,user?.id,country].join("/");
+  const [profileRetry, setProfileRetry] = useState(0);
   const ready = snapshot?.key === key;
   const items = useMemo(()=>snapshot?.key === key ? snapshot.items : [],[snapshot,key]);
   const selectedDish = items.find(i=>i.id===detail);
@@ -78,7 +86,7 @@ export default function RestaurantDetail() {
 
   useEffect(() => {
     setCart(getRestaurantCart());
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
     if (Number.isFinite(id)) setSaved(isRestaurantFavorite(id));
@@ -87,8 +95,13 @@ export default function RestaurantDetail() {
   useEffect(() => {
     if (!Number.isFinite(id)) return;
     let cancelled = false;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 25000);
     setLoading(true);
-    fetchRestaurant(id)
+    setRestaurant(null);
+    setSnapshot(undefined);
+    setErrorStatus(null);
+    fetchRestaurant(id,controller.signal)
       .then((r) => {
         if (!cancelled) {
           setRestaurant(r);
@@ -103,34 +116,68 @@ export default function RestaurantDetail() {
         }
       })
       .finally(() => {
+        clearTimeout(timeout);
         if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
+      controller.abort();
+      clearTimeout(timeout);
     };
-  }, [id,user?.id]);
+  }, [id,user?.id,country,profileRetry]);
 
   useEffect(() => {
     if (restaurant?.id !== id) return;
     let cancelled = false;
     let pending = false;
+    let controller: AbortController | undefined;
     async function refresh(){
       if (pending || document.hidden) return;
       pending=true;
+      const request = new AbortController();
+      controller = request;
+      const timeout = setTimeout(() => request.abort(), 25000);
       try {
         const today = new Intl.DateTimeFormat("sv-SE",{timeZone:restaurant!.timezone || "America/Port-au-Prince"}).format(new Date());
-        const menu = await fetchDailyMenu(id, menuDate==="today"?undefined:addDaysYmd(today,1), true);
+        const menu = await fetchDailyMenu(id, menuDate==="today"?undefined:addDaysYmd(today,1), true, request.signal);
         if (!cancelled) {setSnapshot({key,items:menu.items,openNow:menu.openNow});setFailure("")}
-      } catch { if(!cancelled)setFailure(key) }
-      finally {pending=false}
+      } catch (e) {
+        if (cancelled) return;
+        setFailure(key);
+        if (accessRevoked(e)) {
+          setSnapshot(undefined);
+          setDetail(undefined);
+          setCustomizeItem(null);
+          setRestaurant(null);
+          setErrorStatus((e as {status:number}).status);
+        }
+      } finally {clearTimeout(timeout);pending=false}
     }
     void refresh();
     document.addEventListener("visibilitychange",refresh);
+    window.addEventListener("online", refresh);
     const timer=setInterval(refresh,90000);
-    return ()=>{cancelled=true;clearInterval(timer);document.removeEventListener("visibilitychange",refresh)};
+    return ()=>{cancelled=true;controller?.abort();window.removeEventListener("online",refresh);clearInterval(timer);document.removeEventListener("visibilitychange",refresh)};
   }, [id, restaurant, menuDate,key,retry]);
 
-  useEffect(()=>{setCategory("all");setQuery("");setDetail(undefined)},[key]);
+  useEffect(()=>{setCategory("all");setQuery("");setDetail(undefined);setCustomizeItem(null);setActionMsg(null)},[key]);
+
+  const open = (ready?snapshot.openNow:undefined) ?? restaurant?.openNow ?? restaurant?.isOpenNow ?? false;
+  const service = {
+    fresh: ready && failure !== key && restaurant?.id === id,
+    open: open && menuDate === "today",
+    reservations: !!restaurant?.acceptsReservations && !!restaurant?.acceptsNextDayReservations,
+  };
+  const current = useRef({key, items, service});
+  current.current = {key, items, service};
+  useEffect(() => () => {current.current = {...current.current,items:[]}}, []);
+  function canUse(item: DailyMenuItem, mode: "order" | "reserve") {
+    const latest = current.current;
+    if (latest.key !== key) return false;
+    const row = latest.items.find(entry => entry.id === item.id);
+    return !!row && row.price === item.price && row.currency === item.currency &&
+      row.dishModelId === item.dishModelId && mayUseDish(row, mode, latest.service);
+  }
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -150,7 +197,7 @@ export default function RestaurantDetail() {
 
   async function openCustomize(item: DailyMenuItem, mode: "order" | "reserve",quantity=1) {
     if (!restaurant) return;
-    if (mode === "order" && !item.orderableNow) {
+    if (!canUse(item,mode)) {
       setActionMsg(t("restaurant.notOrderableNow", { defaultValue: "This meal is not available to order right now." }));
       return;
     }
@@ -160,6 +207,7 @@ export default function RestaurantDetail() {
     }
     try {
       const groups = (await fetchDishOptions(restaurant.id, item.dishModelId)).filter(group => group.options.length > 0);
+      if (!canUse(item,mode)) return;
       if (!groups.length) {
         addToCart(item, mode,{quantity});
         return;
@@ -199,7 +247,7 @@ export default function RestaurantDetail() {
     extras?: { quantity?:number; optionIds?: number[]; optionLabels?: string[]; priceDelta?: number; notes?: string },
   ) {
     if (!restaurant) return;
-    if (mode === "order" && !item.orderableNow) {
+    if (!canUse(item,mode)) {
       setActionMsg(t("restaurant.notOrderableNow", { defaultValue: "This meal is not available to order right now." }));
       return;
     }
@@ -302,14 +350,16 @@ export default function RestaurantDetail() {
           <RestaurantEmpty
             title={errorStatus === 404 || !error ? t("restaurant.notFound") : error}
             body={errorStatus === 404 ? (error ?? "") : ""}
-            action={<Link href="/restaurant">{t("restaurant.backDiscover")}</Link>}
+            action={<div className="flex flex-wrap items-center justify-center gap-3">
+              <button type="button" onClick={()=>setProfileRetry(v=>v+1)} className="min-h-11 rounded-xl bg-emerald-800 px-4 text-white">{t("restaurant.dishRetry")}</button>
+              <Link href="/restaurant">{t("restaurant.backDiscover")}</Link>
+            </div>}
           />
         </div>
       </RestaurantPageGate>
     );
   }
 
-  const open = (ready?snapshot.openNow:undefined) ?? restaurant.openNow ?? restaurant.isOpenNow;
   const weekday = new Intl.DateTimeFormat("en-US",{timeZone:restaurant.timezone||"America/Port-au-Prince",weekday:"short"}).format(new Date());
   const hours=restaurant.hours?.find(h=>h.weekday===["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].indexOf(weekday));
   const typeLabel = t(`restaurant.${businessTypeLabelKey(restaurant.businessType)}`);
@@ -326,9 +376,9 @@ export default function RestaurantDetail() {
       <RestaurantShell dense>
       <div className="min-h-dvh bg-[hsl(152,22%,97%)] pb-28 lg:min-h-0 lg:bg-transparent lg:pb-8">
         {selectedDish && <DishDetail dish={selectedDish} restaurant={restaurant.name} close={()=>setDetail(undefined)}
-          actionLabel={t(open && selectedDish.orderableNow?"restaurant.addToCart":"restaurant.reserveForTomorrow")}
-          action={(open && selectedDish.orderableNow && menuDate==="today") || (selectedDish.acceptsReservations && restaurant.acceptsReservations)
-          ? quantity=>{setDetail(undefined);void openCustomize(selectedDish, open && selectedDish.orderableNow && menuDate==="today"?"order":"reserve",quantity)} : undefined}/>}
+          actionLabel={t(canUse(selectedDish,"order")?"restaurant.addToCart":"restaurant.reserveForTomorrow")}
+          action={(canUse(selectedDish,"order")) || (canUse(selectedDish,"reserve"))
+          ? quantity=>{setDetail(undefined);void openCustomize(selectedDish, canUse(selectedDish,"order")?"order":"reserve",quantity)} : undefined}/>}
         {/* Hero */}
         <div className="relative mx-auto max-w-3xl lg:max-w-6xl">
           <div className="relative h-36 overflow-hidden bg-[hsl(152,30%,20%)] sm:h-52 sm:rounded-b-3xl lg:h-[220px] lg:rounded-xl">
@@ -584,8 +634,8 @@ export default function RestaurantDetail() {
                       </button>
                       <div className="mt-auto p-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          {open && item.orderableNow && menuDate==="today" && <span className="text-xs font-semibold text-emerald-800">{t("restaurant.availAvailableNow")}</span>}
-                          {open && item.orderableNow && menuDate === "today" ? (
+                          {mayUseDish(item,"order",service) && <span className="text-xs font-semibold text-emerald-800">{t("restaurant.availAvailableNow")}</span>}
+                          {mayUseDish(item,"order",service) ? (
                             <button
                               type="button"
                               onClick={() => void openCustomize(item, "order")}
@@ -594,7 +644,7 @@ export default function RestaurantDetail() {
                             >
                               <Plus className="h-4 w-4" />
                             </button>
-                          ) : item.acceptsReservations && restaurant.acceptsReservations ? (
+                          ) : mayUseDish(item,"reserve",service) ? (
                             <button
                               type="button"
                               disabled={busyId === item.id}

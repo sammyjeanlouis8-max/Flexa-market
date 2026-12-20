@@ -1,3 +1,5 @@
+import { resolveMediaUrl } from "@/lib/mediaUrl";
+import {movePhoto} from "../../../../../lib/restaurant/menuSafety";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {dishDraftKey,encodeDraft,decodeDraft,type DishDraft} from "../../../../../lib/restaurant/dishDraft";
 import { DishCategoryFields } from "@/components/marketplace/DishCategoryFields";
@@ -62,7 +64,14 @@ function DishEditor({owner}:{owner:number}) {
       <TextInput style={styles.input} keyboardType="number-pad" value={edit?editPrep:prep} placeholder={t("restaurant_dishPrep")+" (min)"} onChangeText={edit?setEditPrep:setPrep}/>
       {!edit && <Pressable accessibilityRole="checkbox" accessibilityState={{checked:publish}} style={styles.secondary} onPress={()=>setPublish(!publish)}><Text>{publish?"☑":"☐"} {t("restaurant_dishPublish")}</Text></Pressable>}
       {urls.length>1 && <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center"}}><Text>{t("restaurant_dishPrimary")}</Text>{urls.map((url,i)=>
-        <Pressable key={url} disabled={unfinished||!i} onPress={()=>change([url,...urls.filter(u=>u!==url)])} style={{padding:16}}><Text>{i?i+1:"★ 1"}</Text></Pressable>)}</View>}
+        <View key={url} style={{flexDirection:"row", alignItems:"center", margin:3, borderWidth:1, borderRadius:12,borderColor:"#BDD8CA"}}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("restaurant_dishPrimary")+" "+(i+1)}
+            disabled={unfinished||saving||!i} onPress={()=>change(movePhoto(urls,i,0))}
+            style={{minWidth:46,padding:14}}><Text>{i?i+1:"★ 1"}</Text></Pressable>
+          {i>0 && <Pressable accessibilityRole="button" accessibilityLabel={t("restaurant_dishEarlier")+" "+(i+1)}
+            disabled={unfinished||saving} onPress={()=>change(movePhoto(urls,i,i-1))}
+            style={{minWidth:46,padding:14}}><Text>←</Text></Pressable>}
+        </View>)}</View>}
     </>
   }
   const { token } = useAuth();
@@ -515,7 +524,7 @@ function DishEditor({owner}:{owner:number}) {
               <Pressable testID="auto-dishes-3fb2aec7" disabled={optionBusy} onPress={() => void openOptions(d.id)}>
                 <View style={styles.dishHead}>
                   {d.photos?.[0] ? (
-                    <Image source={{ uri: d.photos[0] }} style={styles.dishThumb} />
+                    <Image source={{ uri: resolveMediaUrl(d.photos[0]) }} style={styles.dishThumb} />
                   ) : (
                     <View style={[styles.dishThumb, styles.dishThumbEmpty]} />
                   )}

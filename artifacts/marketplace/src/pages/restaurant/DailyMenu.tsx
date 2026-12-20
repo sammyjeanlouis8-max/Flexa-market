@@ -1,3 +1,4 @@
+import { useAuth } from "@/contexts/auth";
 import { useEffect, useMemo, useState } from "react";
 import { useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -26,6 +27,11 @@ const WEEKDAY_OPTIONS = [
 ] as const;
 
 export default function DailyMenu() {
+  const { user } = useAuth();
+  return <AccountView key={[user?.id, useSearch()].join(":")} />;
+}
+
+function AccountView() {
   const { t } = useTranslation();
   const search = useSearch();
   const restaurantId = Number(new URLSearchParams(search).get("rid"));

@@ -1,3 +1,4 @@
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useFocusEffect } from "expo-router";
@@ -136,7 +137,7 @@ export default function RestaurantFavoritesScreen() {
               <View style={styles.cardRow}>
                 <View style={styles.thumb}>
                   {r.coverUrl ? (
-                    <Image source={{ uri: r.coverUrl }} style={styles.thumbImg} />
+                    <Image source={{ uri: resolveMediaUrl(r.coverUrl) }} style={styles.thumbImg} />
                   ) : (
                     <View style={styles.thumbPlaceholder}>
                       <Feather name="coffee" size={20} color={FOREST} />

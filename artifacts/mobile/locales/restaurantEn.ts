@@ -8,6 +8,7 @@ export const RESTAURANT_EN: Record<string, string> = {
   restaurant_dishNext: "Next photo",
   restaurant_dishIngredients: "Ingredients",
   restaurant_dishPrep: "Preparation time",
+  restaurant_dishEarlier: "Move photo earlier",
   restaurant_dishPrimary: "Make primary photo",
   restaurant_dishRemove: "Remove photo",
   restaurant_dishPublish: "Publish",

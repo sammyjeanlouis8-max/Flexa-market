@@ -1,3 +1,4 @@
+import { useAuth } from "@/contexts/auth";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -47,6 +48,11 @@ const OWNER_CTA =
   "inline-flex h-11 w-fit items-center gap-2 rounded-lg px-4 text-sm font-bold transition";
 
 export default function OwnerDashboard() {
+  const { user } = useAuth();
+  return <AccountView key={user?.id ?? "guest"} />;
+}
+
+function AccountView() {
   const { t } = useTranslation();
   const search = useSearch();
   const [, setLocation] = useLocation();

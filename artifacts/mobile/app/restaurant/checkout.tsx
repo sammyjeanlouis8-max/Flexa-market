@@ -50,6 +50,17 @@ function newKey() {
 }
 
 export default function RestaurantCheckoutScreen() {
+  const { user } = useAuth();
+  return <AccountView key={user?.id ?? "guest"} />;
+}
+
+function AccountView() {
+  // A response from the previous account must not start payment or clear a new cart.
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry } = useMarketplace();
@@ -106,8 +117,10 @@ export default function RestaurantCheckoutScreen() {
     if (!token || !orderId) return;
     try {
       const order = await fetchMyRestaurantOrder(orderId, { token });
+      if (!active.current) return;
       if (isRestaurantOrderPaid(order)) {
         await clearRestaurantCart();
+        if (!active.current) return;
         await clearPendingCheckout();
         setCart(null);
         setPendingOrderId(orderId);
@@ -293,6 +306,7 @@ export default function RestaurantCheckoutScreen() {
         updatedAt: new Date().toISOString(),
       };
       await savePendingCheckout(recovery);
+      if (!active.current) return;
       const result = await placeRestaurantOrder(
         cart.restaurantId,
         {
@@ -310,13 +324,16 @@ export default function RestaurantCheckoutScreen() {
         { token },
       );
 
+      if (!active.current) return;
       setPendingOrderId(result.order.id);
       await savePendingCheckout({ ...recovery, orderId: result.order.id });
+      if (!active.current) return;
 
       // Pay-later / cash / zero-total — trust backend order status only.
       if (!result.payment?.clientSecret) {
         if (isRestaurantOrderPaid(result.order)) {
           await clearRestaurantCart();
+          if (!active.current) return;
           await clearPendingCheckout();
           setCart(null);
           setCheckoutStatus("confirmed");
@@ -341,6 +358,7 @@ export default function RestaurantCheckoutScreen() {
         merchantDisplayName: restaurant?.name || "Flexa Restaurant",
       });
 
+      if (!active.current) return;
       if (payResult.status === "canceled") {
         setCheckoutStatus("payment_canceled");
         setPendingOrderId(result.order.id);
@@ -375,8 +393,10 @@ export default function RestaurantCheckoutScreen() {
 
       // SDK "completed" — still verify authoritative backend status.
       const verified = await fetchMyRestaurantOrder(result.order.id, { token });
+      if (!active.current) return;
       if (isRestaurantOrderPaid(verified)) {
         await clearRestaurantCart();
+        if (!active.current) return;
         await clearPendingCheckout();
         setCart(null);
         setCheckoutStatus("confirmed");
@@ -394,6 +414,7 @@ export default function RestaurantCheckoutScreen() {
           || "Paiement en cours. Nous confirmerons dès réception.",
       );
     } catch (e: unknown) {
+      if (!active.current) return;
       setCheckoutStatus("error");
       const code = (e as { code?: string } | null)?.code;
       if (code === "ORDER_CLOSED" || code === "CHECKOUT_CONFLICT") {

@@ -111,6 +111,24 @@ it.skipIf(!process.env.RESTAURANT_TEST_DB)(
       for (const result of reads) expect(result.items).toHaveLength(1);
       const [item] = reads[0].items;
       expect(item.id).toBeGreaterThan(0);
+      const legacy = "/daily-menu?country=HT";
+      const oldClient = await request(legacy);
+      expect(oldClient.menuDate).toBe(reads[0].menuDate);
+      expect(oldClient.items).toMatchObject([
+        { id: item.id, dailyMenuId: item.dailyMenuId, dishModelId: dish.id },
+      ]);
+      const itemRoute = "/daily-menu/items/" + item.id;
+      await request(itemRoute, other, "PATCH", { paused: true }, 404);
+      await request(itemRoute, owner, "PATCH", { paused: true });
+      expect((await request(profile)).items).toMatchObject([
+        {
+          id: item.id,
+          paused: true,
+          orderableNow: false,
+          acceptsReservations: false,
+        },
+      ]);
+      await request(itemRoute, owner, "PATCH", { paused: false });
       expect(item.photos).toEqual([...photos].reverse());
       expect(item.description).toBe("Updated");
       expect(
@@ -139,6 +157,8 @@ it.skipIf(!process.env.RESTAURANT_TEST_DB)(
         delete: true,
       });
       expect((await request("/daily-menu", owner)).items).toEqual([]);
+      // Existing clients never receive synthetic catalog IDs.
+      expect((await request(legacy)).items).toEqual([]);
       for (const session of [owner, "", other, ""]) {
         expect((await request(profile, session)).items).toMatchObject([
           { catalogOnly: true, orderableNow: false, price: 123 },

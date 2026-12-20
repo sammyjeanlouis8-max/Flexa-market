@@ -1,3 +1,4 @@
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -156,7 +157,7 @@ export default function RestaurantMapScreen() {
                   <View style={styles.cardTop}>
                     {r.coverUrl || r.logoUrl ? (
                       <Image
-                        source={{ uri: r.coverUrl || r.logoUrl || undefined }}
+                        source={{ uri: resolveMediaUrl(r.coverUrl || r.logoUrl || undefined) }}
                         style={styles.cover}
                         contentFit="cover"
                       />

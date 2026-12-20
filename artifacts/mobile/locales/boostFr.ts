@@ -63,6 +63,8 @@ export const BOOST_FR: Record<string, string> = {
   videoDraft_empty: "Aucun produit. Créez-en un ou choisissez la vidéo seule.",
   videoDraft_next: "Continuer",
   videoDraft_promote: "Faites connaître votre vidéo à plus de clients.",
+  videoDraft_photoPreview: "Photo du produit",
+  videoDraft_videoPreview: "Vidéo promotionnelle",
   videoDraft_once: "Achat unique, sans abonnement.",
   videoDraft_selected: "Forfait choisi",
   videoDraft_retry: "Réessayer",

@@ -63,6 +63,8 @@ export const BOOST_HT: Record<string, string> = {
   videoDraft_empty: "Pa gen pwodwi. Kreye youn oswa chwazi videyo sèlman.",
   videoDraft_next: "Kontinye",
   videoDraft_promote: "Fè plis kliyan wè videyo w la.",
+  videoDraft_photoPreview: "Foto pwodwi a",
+  videoDraft_videoPreview: "Videyo pwomosyon an",
   videoDraft_once: "Peman yon sèl fwa, san abònman.",
   videoDraft_selected: "Plan ou chwazi",
   videoDraft_retry: "Eseye ankò",

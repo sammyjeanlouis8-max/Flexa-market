@@ -7,9 +7,10 @@ import { checkoutVideoBoost, pendingActivation, type Activation } from "@/lib/vi
 import { videoBoostPlanIdForProduct } from "@/lib/videoBoostStoreProducts";
 import { Feather } from "@expo/vector-icons";
 import { Audio, ResizeMode, Video } from "expo-av";
+import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActionSheetIOS,
   ActivityIndicator,
@@ -100,6 +101,9 @@ export default function BoostVideoScreen() {
   const [visibleCount, setVisibleCount] = useState(12);
   const [listingError, setListingError] = useState(false);
   const [reload, setReload] = useState(0);
+  const [configurePreviewSize, setConfigurePreviewSize] = useState({ width: 0, height: 0 });
+  const [purchasePreviewSize, setPurchasePreviewSize] = useState({ width: 0, height: 0 });
+  const scrollRef = useRef<ScrollView>(null);
   useFocusEffect(useCallback(() => {
     let live = true;
     setPending(null);
@@ -143,7 +147,7 @@ export default function BoostVideoScreen() {
               rows.map((r) => ({
                 id: Number(r.id),
                 title: r.title || `${t("videoDraft_product")} #${r.id}`,
-                thumbnail: r.images?.[0] ?? null,
+                thumbnail: resolveMediaUrl(r.images?.[0]) || r.images?.[0] || null,
                 boostVideoUrl: (r as any).boostVideoUrl ?? null,
               })),
             );
@@ -189,7 +193,26 @@ export default function BoostVideoScreen() {
     };
   }, [token, plan, selectedPlan.amountUsd, places, radiusKm, nationwide, user?.country, country]);
 
+  useEffect(() => {
+    if (step === "purchase") scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [step]);
+
   const accountCountry = user?.country || country || "Haiti";
+  const selectedListing = useMemo(
+    () => (listingId == null ? null : listings.find((row) => row.id === listingId) ?? null),
+    [listingId, listings],
+  );
+  const previewVideo = videoUri || remoteVideoUrl;
+  const previewPhoto = selectedListing?.thumbnail || null;
+  const previewTitle = (adTitle.trim() || selectedListing?.title || t("videoDraft_only")).trim();
+  const audienceLabel =
+    nationwide || places.length === 0
+      ? `${t("videoDraft_national")} · ${accountCountry}`
+      : `${t("videoDraft_local")} · ${places
+          .map((place) => place.name)
+          .filter(Boolean)
+          .slice(0, 2)
+          .join(", ")}`;
 
   const applyPickedVideo = (asset: ImagePicker.ImagePickerAsset) => {
     // expo-image-picker reports duration in ms; some Android builds return seconds.
@@ -516,7 +539,7 @@ export default function BoostVideoScreen() {
         </Pressable>
       </View>
 
-      <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 40 }}>
+      <ScrollView ref={scrollRef} style={styles.body} contentContainerStyle={{ paddingBottom: 40 }}>
         {pending ? (
           <View>
             <Text style={styles.title}>Video Boost #{pending.boostId}</Text>
@@ -534,6 +557,65 @@ export default function BoostVideoScreen() {
           <View>
             <Text style={styles.title}>Video Boost</Text>
             <Text style={styles.sub}>{t("videoDraft_promote")}</Text>
+
+            <View style={styles.reviewCard} testID="boost-purchase-preview">
+              <View
+                style={styles.reviewMedia}
+                onLayout={(event) => {
+                  const { width, height } = event.nativeEvent.layout;
+                  setPurchasePreviewSize({ width, height });
+                }}
+              >
+                {previewVideo ? (
+                  <Video
+                    testID="boost-purchase-video"
+                    style={styles.reviewVideo}
+                    videoStyle={purchasePreviewSize.width ? purchasePreviewSize : styles.reviewVideo}
+                    source={{ uri: previewVideo }}
+                    resizeMode={ResizeMode.CONTAIN}
+                    shouldPlay={false}
+                    isLooping
+                    useNativeControls
+                    usePoster={false}
+                    accessibilityLabel={t("videoDraft_videoPreview")}
+                  />
+                ) : previewPhoto ? (
+                  <Image
+                    testID="boost-purchase-photo"
+                    source={{ uri: previewPhoto }}
+                    style={styles.reviewPhoto}
+                    contentFit="cover"
+                    accessibilityLabel={t("videoDraft_photoPreview")}
+                  />
+                ) : (
+                  <View style={styles.reviewEmpty}>
+                    <Feather name={mode === "existing" ? "image" : "video"} size={22} color="#94A3B8" />
+                  </View>
+                )}
+              </View>
+              <View style={styles.reviewMeta}>
+                {previewPhoto && previewVideo ? (
+                  <Image
+                    testID="boost-purchase-photo"
+                    source={{ uri: previewPhoto }}
+                    style={styles.reviewThumb}
+                    contentFit="cover"
+                    accessibilityLabel={t("videoDraft_photoPreview")}
+                  />
+                ) : null}
+                <View style={styles.reviewCopy}>
+                  <Text style={styles.reviewTitle} numberOfLines={2}>
+                    {previewTitle}
+                  </Text>
+                  <View style={styles.reviewPlace}>
+                    <Feather name="map-pin" size={13} color="#64748B" />
+                    <Text style={styles.reviewPlaceText} numberOfLines={1}>
+                      {audienceLabel}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            </View>
 
             <View style={styles.planRow}>
               {(["1day", "7day"] as const).map((planId) => {
@@ -608,37 +690,50 @@ export default function BoostVideoScreen() {
           {t("promoDraftHint")}
         </Text>
 
-        <View style={styles.preview}>
-          {videoUri || remoteVideoUrl ? (
+        <View
+          style={[styles.preview, previewVideo || previewPhoto ? styles.previewTall : null]}
+          onLayout={(event) => {
+            const { width, height } = event.nativeEvent.layout;
+            setConfigurePreviewSize({ width, height });
+          }}
+        >
+          {previewVideo ? (
             <>
               <Video
+                testID="boost-configure-video"
                 style={styles.previewVideo}
-                source={{ uri: (videoUri || remoteVideoUrl)! }}
+                videoStyle={configurePreviewSize.width ? configurePreviewSize : styles.previewVideo}
+                posterStyle={configurePreviewSize.width ? configurePreviewSize : styles.previewVideo}
+                source={{ uri: previewVideo }}
                 resizeMode={ResizeMode.CONTAIN}
                 shouldPlay={false}
                 isLooping
                 useNativeControls
+                posterSource={previewPhoto ? { uri: previewPhoto } : undefined}
+                usePoster={Boolean(previewPhoto)}
+                accessibilityLabel={t("videoDraft_videoPreview")}
               />
-                <View style={styles.previewActions}>
-                  <Pressable
-                    testID="boost-replace-video"
-                    style={styles.previewActionBtn}
-                    onPress={openAddVideoPicker}
-                    accessibilityLabel={t("videoDraft_replace")}
-                  >
-                    <Feather name="refresh-cw" size={13} color="#FFFFFF" />
-                    <Text style={styles.previewActionText}>{t("videoDraft_replace")}</Text>
-                  </Pressable>
-                  <Pressable
-                    testID="boost-remove-video"
-                    style={[styles.previewActionBtn, styles.previewActionDanger]}
-                    onPress={clearVideo}
-                    accessibilityLabel={t("videoDraft_remove")}
-                  >
-                    <Feather name="trash-2" size={13} color="#FFFFFF" />
-                    <Text style={styles.previewActionText}>{t("videoDraft_remove")}</Text>
-                  </Pressable>
-                </View>
+            </>
+          ) : previewPhoto ? (
+            <>
+              <Image
+                testID="boost-configure-photo"
+                source={{ uri: previewPhoto }}
+                style={styles.previewPhoto}
+                contentFit="cover"
+                accessibilityLabel={t("videoDraft_photoPreview")}
+              />
+              <View style={styles.previewActions}>
+                <Pressable
+                  style={styles.addVideoBtn}
+                  onPress={openAddVideoPicker}
+                  testID="boost-add-video"
+                  accessibilityLabel={t("videoDraft_video")}
+                >
+                  <Feather name="plus" size={16} color="#FFFFFF" />
+                  <Text style={styles.addVideoBtnText}>{t("videoDraft_video")}</Text>
+                </Pressable>
+              </View>
             </>
           ) : (
             <View style={styles.previewEmpty}>
@@ -656,6 +751,28 @@ export default function BoostVideoScreen() {
             </View>
           )}
         </View>
+        {previewVideo ? (
+          <View style={styles.previewActionsBelow}>
+            <Pressable
+              testID="boost-replace-video"
+              style={styles.previewActionBtn}
+              onPress={openAddVideoPicker}
+              accessibilityLabel={t("videoDraft_replace")}
+            >
+              <Feather name="refresh-cw" size={13} color="#FFFFFF" />
+              <Text style={styles.previewActionText}>{t("videoDraft_replace")}</Text>
+            </Pressable>
+            <Pressable
+              testID="boost-remove-video"
+              style={[styles.previewActionBtn, styles.previewActionDanger]}
+              onPress={clearVideo}
+              accessibilityLabel={t("videoDraft_remove")}
+            >
+              <Feather name="trash-2" size={13} color="#FFFFFF" />
+              <Text style={styles.previewActionText}>{t("videoDraft_remove")}</Text>
+            </Pressable>
+          </View>
+        ) : null}
         {uploadPct != null ? (
           <Text style={styles.uploadPct}>{t("videoDraft_upload")} {uploadPct}%</Text>
         ) : null}
@@ -718,6 +835,18 @@ export default function BoostVideoScreen() {
                   }
                 }}
               >
+                {l.thumbnail ? (
+                  <Image
+                    source={{ uri: l.thumbnail }}
+                    style={styles.listingThumb}
+                    contentFit="cover"
+                    accessibilityLabel={l.title}
+                  />
+                ) : (
+                  <View style={styles.listingThumbFallback}>
+                    <Feather name="image" size={14} color="#94A3B8" />
+                  </View>
+                )}
                 <Text style={styles.listingTitle} numberOfLines={1}>
                   {l.title}
                 </Text>
@@ -808,7 +937,9 @@ const styles = StyleSheet.create({
     backgroundColor: "#0F172A",
     position: "relative",
   },
+  previewTall: { aspectRatio: 1, minHeight: 280 },
   previewVideo: { width: "100%", height: "100%" },
+  previewPhoto: { width: "100%", height: "100%" },
   previewEmpty: {
     flex: 1,
     alignItems: "center",
@@ -835,6 +966,12 @@ const styles = StyleSheet.create({
     bottom: 8,
     flexDirection: "row",
     gap: 6,
+  },
+  previewActionsBelow: {
+    marginTop: 8,
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: 8,
   },
   previewActionBtn: {
     flexDirection: "row",
@@ -880,11 +1017,26 @@ const styles = StyleSheet.create({
   listingRow: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 10,
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: "#E2E8F0",
   },
   listingRowActive: { backgroundColor: "rgba(20,108,67,0.06)" },
+  listingThumb: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    backgroundColor: "#E2E8F0",
+  },
+  listingThumbFallback: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   listingTitle: { flex: 1, fontSize: 13, color: "#0F172A", fontWeight: "600" },
   input: {
     marginBottom: 18,
@@ -906,6 +1058,40 @@ const styles = StyleSheet.create({
   audienceRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   audienceCountry: { fontSize: 13, fontWeight: "700", color: "#0F172A" },
   audienceLabel: { marginTop: 10, fontSize: 11, fontWeight: "700", color: "#64748B" },
+  reviewCard: {
+    marginTop: 4,
+    marginBottom: 16,
+    borderRadius: 18,
+    overflow: "hidden",
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+  reviewMedia: {
+    width: "100%",
+    aspectRatio: 1,
+    backgroundColor: "#0F172A",
+  },
+  reviewVideo: { width: "100%", height: "100%" },
+  reviewPhoto: { width: "100%", height: "100%" },
+  reviewEmpty: { flex: 1, alignItems: "center", justifyContent: "center" },
+  reviewMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  reviewThumb: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: "#E2E8F0",
+  },
+  reviewCopy: { flex: 1, gap: 4 },
+  reviewTitle: { fontSize: 16, fontWeight: "800", color: "#0F172A" },
+  reviewPlace: { flexDirection: "row", alignItems: "center", gap: 6 },
+  reviewPlaceText: { flex: 1, fontSize: 12, color: "#64748B", fontWeight: "600" },
   planRow: { flexDirection: "row", gap: 10 },
   planCard: {
     flex: 1,

@@ -23,14 +23,14 @@ describe("wholesale owner PDP hides self-message CTAs", () => {
     assert.match(src, /testID="wholesale-pdp-edit"/);
     assert.match(src, /testID="wholesale-request-quote"/);
     assert.match(src, /testID="wholesale-chat-seller"/);
-    // Buyer Message CTA must sit in the non-owner branch after isOwner ternary.
-    const afterOwnerGate = src.split(/\) : isOwner \? \(/)[1] || "";
-    const buyerBranch = afterOwnerGate.split(/\) : \(/)[1] || "";
-    assert.match(buyerBranch, /testID="wholesale-chat-seller"/);
-    assert.match(buyerBranch, /testID="wholesale-request-quote"/);
-    const ownerBranch = afterOwnerGate.split(/\) : \(/)[0] || "";
-    assert.doesNotMatch(ownerBranch, /testID="wholesale-chat-seller"/);
-    assert.doesNotMatch(ownerBranch, /testID="wholesale-request-quote"/);
+    // Both actions live together above the separate owner toolbar.
+    const buyerGate = src.match(/\{!ownershipPending && !isOwner \? \(([\s\S]*?)\) : null\}/);
+    assert.ok(buyerGate, "Buyer actions must wait for ownership and exclude the owner");
+    for (const id of ["wholesale-chat-seller", "wholesale-request-quote"]) {
+      const marker = 'testID="' + id + '"';
+      assert.ok(buyerGate[1].includes(marker), id + " must be inside the buyer gate");
+      assert.equal(src.split(marker).length - 1, 1, id + " must not be duplicated elsewhere");
+    }
   });
 
   it("Auth User type exposes managedSellerId for store managers", () => {

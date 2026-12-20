@@ -10,7 +10,7 @@
  *   EXPO_TOKEN — required to query EAS builds (optional with --allow-missing-binary for dry docs runs)
  *   OTA_BASE_SHA — optional git SHA to diff against (default: origin/main)
  */
-import { matchingBuilds } from "./ota-build-match.mjs";
+import { buildChannel, buildRuntime, matchingBuilds } from "./ota-build-match.mjs";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -151,7 +151,7 @@ for (const { platform, hash, build } of matches) {
   } else {
     console.error(`No finished ${platform} build on ${channel} matches ${hash}.`);
     for (const b of builds.filter((item) => item.platform?.toLowerCase() === platform).slice(0, 3)) {
-      console.log(`${platform} candidate: id=${b.id} build=${b.appBuildVersion} channel=${b.channel} runtime=${b.runtimeVersion || b.fingerprint?.hash || "unknown"}`);
+      console.log(`${platform} candidate: id=${b.id} build=${b.appBuildVersion} channel=${buildChannel(b)} runtime=${buildRuntime(b) || "unknown"}`);
     }
   }
 }

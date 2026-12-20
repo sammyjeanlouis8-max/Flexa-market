@@ -1,3 +1,7 @@
+// EAS CLI 28 returns GraphQL objects. Older exports used flat fields.
+export const buildChannel = (b) => b.updateChannel?.name ?? b.channel;
+export const buildRuntime = (b) => b.runtime?.version ?? b.runtimeVersion;
+
 // A finished build for one platform says nothing about the other platform.
 export function matchingBuilds(builds, channel, fingerprints) {
   return ["ios", "android"].map((platform) => {
@@ -6,8 +10,8 @@ export function matchingBuilds(builds, channel, fingerprints) {
     const build = builds.find((b) =>
       b.status === "FINISHED" &&
       b.platform?.toLowerCase() === platform &&
-      b.channel === channel &&
-      (b.runtimeVersion || b.fingerprint?.hash || b.fingerprintHash) === hash
+      buildChannel(b) === channel &&
+      buildRuntime(b) === hash
     );
     return { platform, hash, build };
   });

@@ -17,8 +17,19 @@ test("both finished platform and channel matches are required", () => {
 });
 test("a declared runtime takes precedence over a fingerprint or version number", () => {
   const fingerprint = { hash: hashes.ios };
-  assert.ok(ready({ ...ios, runtimeVersion: null, fingerprint }, android));
+  assert.ok(!ready({ ...ios, runtimeVersion: null, fingerprint }, android));
   assert.ok(!ready({ ...ios, runtimeVersion: "1.0.1", fingerprint }, android));
   assert.ok(!ready({ ...ios, runtimeVersion: null, appVersion: hashes.ios }, android));
   assert.throws(() => matchingBuilds([], "production", { ios: undefined }));
+});
+
+test("EAS build:list nested fields identify the actual update targets", () => {
+  const row = (platform, version) => ({
+    platform, runtime: { version }, status: "FINISHED", updateChannel: { name: "production" },
+  });
+  const apple = row("IOS", hashes.ios);
+  const google = row("ANDROID", hashes.android);
+  assert.ok(ready(apple, google));
+  assert.ok(!ready({ ...ios, ...row("IOS", "old") }, google));
+  assert.ok(!ready(apple, { ...android, ...google, updateChannel: { name: "preview" } }));
 });

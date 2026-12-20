@@ -21,7 +21,7 @@ jobs:
           DATABASE_CA_CERT: ${{ secrets.DATABASE_CA_CERT }}
         shell: python
         run: |
-          import datetime, http.client, json, os, pathlib, re, ssl, subprocess, tempfile, urllib.parse, uuid
+          import base64, datetime, http.client, json, os, pathlib, re, ssl, subprocess, tempfile, urllib.parse, uuid
 
           env = os.environ
           def get(path):
@@ -40,9 +40,11 @@ jobs:
 
           ok = True
           databases = []
+          project = None
           try:
               app = get("apps/" + opaque_id(env["APP_ID"]))["app"]
               spec = app["spec"]
+              project = app.get("project_id")
               databases = spec.get("databases", [])
               print("Active", opaque_id(app["active_deployment"]["id"]), "pending", bool(app.get("pending_deployment")))
               for name in ["flexa-market", "flexa-market2"]:
@@ -62,20 +64,39 @@ jobs:
               ok = False
 
           cluster = None
+          instance = None
           try:
               url = urllib.parse.urlsplit(env["DATABASE_URL"])
               if env["CLUSTER_ID"]:
                   cluster = opaque_id(env["CLUSTER_ID"])
               else:
                   names = {d["cluster_name"] for d in databases if d.get("cluster_name") and d.get("engine") == "PG"}
-                  if not names and not url.hostname:
+                  if not names and not url.hostname and not project:
+                      print("No project, managed database binding or database URL available")
                       raise ValueError()
-                  candidates = get("databases")["databases"]
-                  matched = [d for d in candidates if d["engine"] == "pg" and
-                             (d["connection"]["host"] == url.hostname if url.hostname else d["name"] in names)]
+                  response = get("databases?per_page=200")
+                  if response.get("links", {}).get("pages", {}).get("next"):
+                      raise ValueError()
+                  candidates = [d for d in response["databases"] if d["engine"] == "pg"]
+                  if url.hostname:
+                      matched = [d for d in candidates if url.hostname in
+                                 (d["connection"]["host"], (d.get("private_connection") or {}).get("host"))]
+                  elif names:
+                      matched = [d for d in candidates if d["name"] in names]
+                  else:
+                      matched = [d for d in candidates if d.get("project_id") == project]
+                      if len(matched) != 1 or not re.search("flexa", matched[0]["name"], re.I):
+                          print("No unique Flexa PostgreSQL cluster in app project")
+                          raise ValueError()
+                      print("Candidate from project membership only. Application binding still requires confirmation.")
+                      ok = False
                   if len(matched) != 1:
                       raise ValueError()
                   cluster = opaque_id(matched[0]["id"])
+                  instance = matched[0]
+              if not instance:
+                  instance = get("databases/" + cluster)["database"]
+              print("Managed PostgreSQL cluster online", instance.get("status") == "online")
               backups = get("databases/" + cluster + "/backups")["backups"]
               newest = max(datetime.datetime.fromisoformat(b["created_at"].replace("Z", "+00:00")) for b in backups)
               print("Latest PostgreSQL backup UTC", newest.astimezone(datetime.timezone.utc).isoformat())
@@ -83,6 +104,30 @@ jobs:
               print("Backup unverified. Require an unambiguous cluster binding and backup read access.")
               ok = False
 
+          # Authenticate only the server during this probe. Never use database
+          # credentials returned by the provider and never change a firewall.
+          if instance and cluster:
+              try:
+                  host = instance["connection"]["host"]
+                  port = int(instance["connection"]["port"])
+                  if not host.endswith(".ondigitalocean.com"):
+                      raise ValueError()
+                  pem = base64.b64decode(get("databases/" + cluster + "/ca")["ca"]["certificate"])
+                  with tempfile.TemporaryDirectory() as td:
+                      ca_path = pathlib.Path(td) / "provider.pem"
+                      ca_path.write_bytes(pem)
+                      ssl.create_default_context(cafile=str(ca_path))
+                      print("Managed CA retrieved and parsed")
+                      probe = subprocess.run(["openssl", "s_client", "-starttls", "postgres", "-verify_return_error",
+                                              "-connect", f"{host}:{port}", "-servername", host, "-verify_hostname", host,
+                                              "-CAfile", str(ca_path)], input=b"", capture_output=True, timeout=12)
+                      if probe.returncode or b"Verify return code: 0 (ok)" not in probe.stdout:
+                          raise ValueError()
+                      print("Provider PostgreSQL hostname and TLS chain verified without login")
+              except Exception:
+                  print("Provider PostgreSQL TLS probe unverified")
+                  ok = False
+          print("Repository database URL configured", bool(env["DATABASE_URL"]), "CA configured", bool(env["DATABASE_CA_CERT"]))
           try:
               url = urllib.parse.urlsplit(env["DATABASE_URL"])
               if not url.hostname or not url.hostname.endswith(".ondigitalocean.com") or not url.password:
@@ -114,7 +159,7 @@ jobs:
       - name: Verify Stripe sandbox authorization without making a charge
         if: always()
         env:
-          TEST_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY || secrets.STRIPE_TEST_KEY }}
+          TEST_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY || secrets.STRIPE_TEST_KEY || secrets.STRIPE_SECRET_KEY_TEST }}
         shell: python
         run: |
           import os, http.client, json
@@ -142,6 +187,8 @@ jobs:
         shell: bash
         run: |
           set -eu
+          [[ -n "$AWS_ACCESS_KEY_ID" && -n "$AWS_SECRET_ACCESS_KEY" ]] || echo "Wasabi credential pair absent"
+          [[ -n "$BUCKET" ]] || echo "Wasabi bucket absent"
           if [[ -z "$AWS_ACCESS_KEY_ID" || -z "$AWS_SECRET_ACCESS_KEY" || ! "$REGION" =~ ^[a-z0-9-]+$ || ! "$BUCKET" =~ ^[a-z0-9][a-z0-9.-]+$ ]]; then
             echo 'Missing or invalid Wasabi configuration'
             exit 1

@@ -10,11 +10,13 @@ import {
   Share,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useGigFavorites } from "@/components/services/GigFavorites";
 import { ServicesShell } from "@/components/services/ServicesShell";
+import { stageServiceDraft } from "@/lib/serviceChatDraft";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -57,6 +59,8 @@ export default function DigitalServiceDetailScreen() {
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
+  const [requirements, setRequirements] = useState("");
+  useEffect(() => setRequirements(""), [id, user?.id]);
   const [messaging, setMessaging] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -188,6 +192,7 @@ export default function DigitalServiceDetailScreen() {
   }
 
   async function onChat() {
+    if (messaging) return;
     if (!token) {
       router.push("/auth/login" as any);
       return;
@@ -206,6 +211,7 @@ export default function DigitalServiceDetailScreen() {
         { sellerId, listingId: id },
         { token },
       );
+      if (user?.id) stageServiceDraft(Number(user.id), Number(convo.id), requirements.trim());
       router.push(`/chat/${convo.id}` as any);
     } catch (e: any) {
       Alert.alert(t("common_error") || "Error", e?.message || "Could not start chat");
@@ -422,6 +428,17 @@ export default function DigitalServiceDetailScreen() {
 
                       {!isOwner ? (
                         <View style={styles.pkgActions}>
+                          <TextInput
+                            testID="digital-order-requirements"
+                            placeholder={t("uiBrief")}
+                            accessibilityLabel={t("uiBrief")}
+                            style={styles.brief}
+                            multiline
+                            maxLength={1500}
+                            editable={!messaging}
+                            value={requirements}
+                            onChangeText={setRequirements}
+                          />
                           <Pressable
                             style={[styles.orderBtnPrimary, messaging && { opacity: 0.7 }]}
                             onPress={() => void onChat()}
@@ -767,6 +784,7 @@ const styles = StyleSheet.create({
   meta: { fontSize: 12, color: T.muted, fontWeight: "600" },
   featureRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   featureText: { flex: 1, fontSize: 13, color: T.ink },
+  brief: { minHeight: 88, maxHeight: 160, textAlignVertical: "top", color: T.ink, borderWidth: 1, borderColor: T.line, padding: 12, borderRadius: 12 },
   pkgActions: { marginTop: 14, gap: 10 },
   orderBtnPrimary: {
     backgroundColor: T.green,
@@ -860,7 +878,7 @@ const styles = StyleSheet.create({
   stickyPrice: { fontSize: 16, color: T.ink, fontWeight: "900" },
   stickyMeta: { fontSize: 11, color: T.muted, marginTop: 2 },
   stickyCta: {
-    maxWidth: "58%",
+    minHeight: 48, maxWidth: "55%", justifyContent: "center",
     backgroundColor: T.green,
     borderRadius: 12,
     paddingHorizontal: 16,

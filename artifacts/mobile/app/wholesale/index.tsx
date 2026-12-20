@@ -309,6 +309,7 @@ export default function WholesaleCatalogScreen() {
           </Pressable>
         </View>
         <Pressable
+          hitSlop={1}
           style={styles.filterButton}
           onPress={openWholesaleSearch}
           accessibilityLabel={t("wholesale_filters") || "Filters"}

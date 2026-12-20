@@ -144,23 +144,27 @@ export default function CheckoutScreen() {
           ) : (
             checkoutItems.map((item, index) => (
               <View key={item.listingId} style={styles.itemCard}>
-                <View style={styles.itemIndex}>
-                  <Text style={styles.itemIndexText}>{index + 1}</Text>
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.itemTitle} numberOfLines={2}>
-                    {item.title}
-                  </Text>
-                  <Text style={styles.itemMeta}>
-                    {t("market_qty")} {item.quantity}
-                    {" · "}
-                    {formatCompactAmount(
-                      Number(item.price) * item.quantity,
-                      item.currency || "USD",
-                    )}
-                  </Text>
+                <View style={styles.itemDetails}>
+                  <View style={styles.itemIndex}>
+                    <Text style={styles.itemIndexText}>{index + 1}</Text>
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.itemTitle} numberOfLines={2}>
+                      {item.title}
+                    </Text>
+                    <Text style={styles.itemMeta}>
+                      {t("market_qty")} {item.quantity}
+                      {" · "}
+                      {formatCompactAmount(
+                        Number(item.price) * item.quantity,
+                        item.currency || "USD",
+                      )}
+                    </Text>
+                  </View>
                 </View>
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("market_payWithCard") + " · " + item.title}
                   style={styles.payBtn}
                   onPress={() => payItem(item.listingId, item.quantity)}
                   testID={`checkout-pay-${item.listingId}`}
@@ -262,9 +266,8 @@ const styles = StyleSheet.create({
     textAlign: "center",
     paddingVertical: 12,
   },
+  itemDetails: { flexDirection: "row", alignItems: "center", gap: 10 },
   itemCard: {
-    flexDirection: "row",
-    alignItems: "center",
     gap: 10,
     backgroundColor: colors.light.secondary,
     borderRadius: 14,
@@ -285,10 +288,14 @@ const styles = StyleSheet.create({
   itemTitle: { fontSize: 14, fontWeight: "800", color: colors.light.text },
   itemMeta: { fontSize: 12, color: colors.light.mutedForeground, marginTop: 4, fontWeight: "600" },
   payBtn: {
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 48,
     backgroundColor: colors.flexaGreen,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
-  payBtnText: { color: colors.light.primaryForeground, fontWeight: "800", fontSize: 11 },
+  payBtnText: {
+    textAlign: "center", color: colors.light.primaryForeground, fontWeight: "800", fontSize: 15},
 });

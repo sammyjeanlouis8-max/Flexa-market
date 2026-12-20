@@ -397,7 +397,7 @@ function FeedItem({
 
       {/* Right engagement rail — TikTok compact */}
       <View style={styles.rail}>
-        <Pressable onPress={openSeller} style={styles.avatarWrap} testID={`promo-seller-avatar-${item.id}`}>
+        <Pressable onPress={openSeller} accessibilityRole="button" accessibilityLabel={item.sellerName || t("seller")} testID={`promo-seller-avatar-${item.id}`}>
           {item.sellerAvatar ? (
             <Image source={{ uri: item.sellerAvatar }} style={styles.avatar} />
           ) : (
@@ -405,20 +405,23 @@ function FeedItem({
               <Feather name="user" size={18} color="#fff" />
             </View>
           )}
-          {!isOwner ? (
-            <Pressable
-              style={[styles.plusBadge, item.sellerIsFollowing && styles.plusBadgeDone]}
-              onPress={() => void toggleFollow()}
-              testID={`promo-follow-icon-${item.id}`}
-            >
-              <Feather
-                name={item.sellerIsFollowing ? "check" : "plus"}
-                size={11}
-                color={item.sellerIsFollowing ? "#0F172A" : "#fff"}
-              />
-            </Pressable>
-          ) : null}
         </Pressable>
+        {!isOwner ? (
+          <Pressable
+            style={styles.followTarget}
+            accessibilityRole="button"
+            accessibilityLabel={item.sellerIsFollowing ? t("pvUnfollow") : t("pvFollow")}
+            accessibilityState={{ selected: !!item.sellerIsFollowing, disabled: followBusy }}
+            disabled={followBusy}
+            onPress={() => void toggleFollow()}
+            testID={`promo-follow-icon-${item.id}`}
+          >
+            <View style={[styles.plusBadge, item.sellerIsFollowing && styles.plusBadgeDone]}>
+              <Feather name={item.sellerIsFollowing ? "check" : "plus"} size={18}
+                color={item.sellerIsFollowing ? "#0F172A" : "#fff"} />
+            </View>
+          </Pressable>
+        ) : null}
 
         <Pressable style={styles.railBtn} onPress={() => void toggleLike(false)} testID={`promo-like-${item.id}`}>
           <View style={styles.railIcon}>
@@ -938,6 +941,7 @@ export default function VideosScreen() {
       <View pointerEvents="box-none" style={[styles.chromeTop, { paddingTop: insets.top }]}>
         <View style={styles.tabRow}>
           <Pressable
+            hitSlop={4}
             onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
             style={styles.iconBtn}
             accessibilityLabel={t("back")}
@@ -962,6 +966,7 @@ export default function VideosScreen() {
             })}
           </View>
           <Pressable
+            hitSlop={4}
             onPress={() => setSearchOpen(true)}
             style={styles.iconBtn}
             accessibilityLabel={t("pvSearch")}
@@ -1030,7 +1035,7 @@ export default function VideosScreen() {
       <Modal visible={searchOpen} animationType="slide" onRequestClose={() => setSearchOpen(false)}>
         <View style={[styles.searchRoot, { paddingTop: insets.top + 8 }]}>
           <View style={styles.searchHeader}>
-            <Pressable testID="auto-videos-46cf550b" onPress={() => setSearchOpen(false)} style={styles.iconBtn}>
+            <Pressable hitSlop={4} testID="auto-videos-46cf550b" onPress={() => setSearchOpen(false)} style={styles.iconBtn}>
               <Feather name="arrow-left" size={22} color="#0F172A" />
             </Pressable>
             <TextInput
@@ -1192,20 +1197,16 @@ const styles = StyleSheet.create({
     right: 8,
     bottom: 118,
     alignItems: "center",
-    gap: 14,
+    gap: 5,
     zIndex: 12,
   },
-  avatarWrap: { marginBottom: 6 },
+  followTarget: { width: 48, height: 48, justifyContent: "center", alignItems: "center" },
   avatar: { width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: "#fff" },
   avatarEmpty: { backgroundColor: "#334155", alignItems: "center", justifyContent: "center" },
   plusBadge: {
-    position: "absolute",
-    bottom: -5,
-    alignSelf: "center",
-    left: 14,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     backgroundColor: colors.flexaGreen,
     alignItems: "center",
     justifyContent: "center",
@@ -1213,7 +1214,9 @@ const styles = StyleSheet.create({
     borderColor: "#000",
   },
   plusBadgeDone: { backgroundColor: "#FFFFFF" },
-  railBtn: { alignItems: "center", gap: 2 },
+  railBtn: {
+    minHeight: 48,
+    minWidth: 48, alignItems: "center", gap: 2 },
   railIcon: {
     width: 44,
     height: 44,

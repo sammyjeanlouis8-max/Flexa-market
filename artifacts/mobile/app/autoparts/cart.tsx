@@ -274,7 +274,7 @@ export default function AutopartsCartScreen() {
             </Text>
             <View style={styles.row}>
               <Pressable
-                style={styles.qtyBtn}
+                accessibilityRole="button" accessibilityLabel={t("uiMinus")} style={styles.qtyBtn}
                 onPress={() => onQtyMinus(row)}
                 testID={`autoparts-cart-qty-minus-${row.listingId}`}
               >
@@ -282,7 +282,7 @@ export default function AutopartsCartScreen() {
               </Pressable>
               <Text style={styles.qtyValue}>{row.quantity}</Text>
               <Pressable
-                style={styles.qtyBtn}
+                accessibilityRole="button" accessibilityLabel={t("uiPlus")} style={styles.qtyBtn}
                 onPress={() =>
                   void updateAutopartsCartQty(row.listingId, row.quantity + 1).then(setRows)
                 }
@@ -290,7 +290,7 @@ export default function AutopartsCartScreen() {
               >
                 <Text style={styles.qtyText}>+</Text>
               </Pressable>
-              <Pressable onPress={() => void removeAutopartsCartItem(row.listingId).then(setRows)}>
+              <Pressable style={{ minHeight: 48, justifyContent: "center" }} onPress={() => void removeAutopartsCartItem(row.listingId).then(setRows)}>
                 <Text style={styles.remove}>{t("autoparts_remove") || "Remove"}</Text>
               </Pressable>
             </View>
@@ -406,10 +406,11 @@ const styles = StyleSheet.create({
   },
   title: { fontWeight: "800", color: T.ink },
   price: { marginTop: 4, fontWeight: "800", color: T.greenSoft },
-  row: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 8 },
+  row: {
+    flexWrap: "wrap", flexDirection: "row", alignItems: "center", gap: 10, marginTop: 8 },
   qtyBtn: {
-    width: 32,
-    height: 32,
+    width: 48,
+    height: 48,
     borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",

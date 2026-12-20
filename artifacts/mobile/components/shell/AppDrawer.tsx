@@ -428,6 +428,7 @@ export function AppDrawer() {
               </View>
             </View>
             <Pressable
+              hitSlop={8}
               onPress={closeDrawer}
               style={styles.closeBtn}
               accessibilityLabel="Close menu"

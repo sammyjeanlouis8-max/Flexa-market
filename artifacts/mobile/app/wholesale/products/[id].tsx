@@ -435,6 +435,7 @@ export default function WholesaleProductScreen() {
             <View style={styles.headerActions}>
               {!isOwner ? (
                 <Pressable
+                  hitSlop={{ top: 2, bottom: 2, left: 4, right: 4 }}
                   style={styles.headerIcon}
                   onPress={() => void onToggleFavorite()}
                   testID="wholesale-favorite-toggle"
@@ -444,6 +445,7 @@ export default function WholesaleProductScreen() {
                 </Pressable>
               ) : null}
               <Pressable
+                hitSlop={{ top: 2, bottom: 2, left: 4, right: 4 }}
                 style={styles.headerIcon}
                 onPress={() => void onShare()}
                 testID="wholesale-pdp-share"
@@ -653,7 +655,7 @@ export default function WholesaleProductScreen() {
               <View style={styles.qtyRow}>
                 <Pressable
                   testID="wholesale-qty-minus"
-                  style={[styles.qtyBtn, atMin && styles.qtyBtnDisabled]}
+                  accessibilityRole="button" accessibilityLabel={t("uiMinus")} style={[styles.qtyBtn, atMin && styles.qtyBtnDisabled]}
                   onPress={() => bump(-1)}
                   disabled={atMin}
                   accessibilityState={{ disabled: atMin }}
@@ -665,7 +667,7 @@ export default function WholesaleProductScreen() {
                 </Text>
                 <Pressable
                   testID="wholesale-qty-plus"
-                  style={[styles.qtyBtn, atMax && styles.qtyBtnDisabled]}
+                  accessibilityRole="button" accessibilityLabel={t("uiPlus")} style={[styles.qtyBtn, atMax && styles.qtyBtnDisabled]}
                   onPress={() => bump(1)}
                   disabled={!!atMax}
                 >
@@ -1098,8 +1100,8 @@ const styles = StyleSheet.create({
   secondaryText: { color: C.primary, fontWeight: "800", fontSize: 13 },
   qtyRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
   qtyBtn: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: 10,
     backgroundColor: C.white,
     borderWidth: StyleSheet.hairlineWidth,

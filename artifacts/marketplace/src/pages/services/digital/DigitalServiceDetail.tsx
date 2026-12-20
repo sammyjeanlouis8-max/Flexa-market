@@ -27,6 +27,7 @@ export default function DigitalServiceDetail() {
     en: ["Order now", "Send message", "Confirm order", "The order starts without an in-app payment.", "About this service", "Cancel"],
   }[language === "fr" || language === "ht" || language === "es" ? language : "en"];
   const review = useRef<HTMLDialogElement>(null);
+  const request = useRef<{ payload: string; key: string } | null>(null);
   const submitting = useRef(false);
   const [photo, setPhoto] = useState(0);
   const { token, user } = useAuth();
@@ -116,7 +117,7 @@ export default function DigitalServiceDetail() {
       setLocation(`/auth/login?next=/services/digital/${params.id}`);
       return;
     }
-    if (!packageId) {
+    if (!packageId || !selected) {
       setOrderMsg(t("services.selectPackage", { defaultValue: "Select a package." }));
       return;
     }
@@ -124,17 +125,22 @@ export default function DigitalServiceDetail() {
     setBusy(true);
     setOrderMsg(null);
     try {
+      const payload = JSON.stringify({
+        listingId: Number(params.id), packageId, requirements: requirements.trim(),
+        expectedAmountCents: Number(selected.price_cents ?? selected.priceCents),
+        expectedCurrency: selected.currency || "USD",
+      });
+      if (request.current?.payload !== payload) {
+        request.current = { payload, key: crypto.randomUUID() };
+      }
       const res = await fetch("/api/services/digital/orders", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
+          "Idempotency-Key": request.current.key,
         },
-        body: JSON.stringify({
-          listingId: Number(params.id),
-          packageId,
-          requirements: requirements.trim() || undefined,
-        }),
+        body: payload,
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.id) throw new Error(json.error || "Order failed");
@@ -285,7 +291,7 @@ export default function DigitalServiceDetail() {
       {isOwner ? (
         <div className="flex gap-2" data-testid="digital-owner-actions">
           <Link
-            href={`/services/digital/sell`}
+            href={`/services/digital/sell?id=${params.id}`}
             className="flex flex-1 items-center justify-center rounded-xl bg-[hsl(152,45%,38%)] px-4 py-3 text-sm font-bold text-white"
             data-testid="digital-owner-edit"
           >

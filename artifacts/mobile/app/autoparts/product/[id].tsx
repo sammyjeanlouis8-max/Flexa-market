@@ -545,7 +545,7 @@ export default function AutopartsProductScreen() {
             <View style={styles.qtyRow}>
               <Pressable
                 testID="autoparts-qty-minus"
-                style={styles.qtyBtn}
+                accessibilityRole="button" accessibilityLabel={t("uiMinus")} style={styles.qtyBtn}
                 onPress={() => setQuantity((n) => Math.max(1, n - 1))}
               >
                 <Text style={styles.qtyText}>−</Text>
@@ -553,7 +553,7 @@ export default function AutopartsProductScreen() {
               <Text style={styles.qtyValue}>{quantity}</Text>
               <Pressable
                 testID="autoparts-qty-plus"
-                style={[styles.qtyBtn, quantity >= maximumQuantity && styles.ctaDisabled]}
+                accessibilityRole="button" accessibilityLabel={t("uiPlus")} style={[styles.qtyBtn, quantity >= maximumQuantity && styles.ctaDisabled]}
                 disabled={outOfStock || quantity >= maximumQuantity}
                 onPress={() =>
                   setQuantity((n) => Math.min(maximumQuantity, n + 1))
@@ -712,8 +712,8 @@ const styles = StyleSheet.create({
   ctaSecondaryText: { color: "#fff", fontWeight: "800", fontSize: 15 },
   qtyRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 12 },
   qtyBtn: {
-    width: 36,
-    height: 36,
+    width: 48,
+    height: 48,
     borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",

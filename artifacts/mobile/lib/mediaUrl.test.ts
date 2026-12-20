@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { resolveMediaUrl } from "./mediaUrl";
+import { resolveMediaUrl } from "./mediaUrl.ts";
 
 // Smoke checks — run via: npx tsx artifacts/mobile/lib/mediaUrl.test.ts
 assert.equal(resolveMediaUrl(null), undefined);
@@ -13,4 +13,7 @@ const avif =
 const jpg = resolveMediaUrl(avif) || "";
 assert.match(jpg, /\/f_jpg\//);
 assert.match(jpg, /\.jpg$/);
+for (const local of ["file:///tmp/photo.jpg", "content://media/images/7", "ph://asset"]) {
+  assert.equal(resolveMediaUrl(local), local);
+}
 console.log("mediaUrl.test.ts OK");

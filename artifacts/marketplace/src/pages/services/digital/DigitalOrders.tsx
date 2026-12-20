@@ -1,3 +1,4 @@
+import { DigitalInvoice } from "./DigitalInvoice";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -9,6 +10,11 @@ type OrderRow = {
   id: number;
   status: string;
   amount_cents?: number;
+  commission_cents?: number | null;
+  seller_net_cents?: number | null;
+  listing_status?: string;
+  invoice_conversation_id?: number | null;
+  invoice_expires_at?: string | null;
   currency?: string;
   listing_title?: string;
   requirements?: string | null;
@@ -178,6 +184,19 @@ export default function DigitalOrders() {
         <p className="text-sm text-muted-foreground">
           #{order.id} · {order.status} · {amount.toFixed(2)} {order.currency || "USD"}
         </p>
+        {isSeller && order.status !== "cancelled" && order.commission_cents != null && order.seller_net_cents != null && (
+          <div className="space-y-1 rounded-xl border p-4 text-sm">
+            <p>Flexa (15 %) · {(order.commission_cents / 100).toFixed(2)} {order.currency}</p>
+            <strong>Net · {(order.seller_net_cents / 100).toFixed(2)} {order.currency}</strong>
+          </div>
+        )}
+        {order.invoice_conversation_id ? (
+          <Link className="block text-sm font-semibold text-emerald-700" href={`/messages/${order.invoice_conversation_id}`}>
+            FS-{order.id} · {order.invoice_expires_at && new Date(order.invoice_expires_at).toLocaleString()} ↗
+          </Link>
+        ) : isSeller && order.listing_status === "published" && amount > 0 &&
+          ["in_progress","revision_requested","delivered","completed"].includes(order.status) ?
+          <DigitalInvoice order={order} /> : null}
         {order.requirements ? (
           <p className="rounded-xl border border-border bg-card p-3 text-sm whitespace-pre-wrap">
             {order.requirements}
@@ -215,7 +234,7 @@ export default function DigitalOrders() {
           )}
         </section>
 
-        {isSeller && order.status !== "completed" ? (
+        {isSeller && ["in_progress","revision_requested","pending_payment"].includes(order.status) ? (
           <div className="space-y-2 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-3">
             <p className="text-sm font-bold">{t("services.deliverWork", { defaultValue: "Deliver work" })}</p>
             <WasabiPhotoField

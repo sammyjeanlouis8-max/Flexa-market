@@ -186,6 +186,7 @@ export default function InboxTab() {
             <Text style={styles.heroSubtitle}>Chat with buyers & sellers.</Text>
           </View>
           <Pressable
+            hitSlop={3}
             testID="auto-inbox-021aeb3c"
             style={styles.notifBtn}
             onPress={() => router.push("/notifications")}

@@ -1,3 +1,4 @@
+import { DigitalInvoice } from "@/pages/services/digital/DigitalInvoice";
 import React, { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { useRestriction } from "@/hooks/useRestriction";
 import { RestrictionBanner } from "@/components/RestrictionBanner";
@@ -3496,6 +3497,12 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
         </div>
       </div>
 
+      {String(conv?.conversationType) === "services_digital" && conv && "myRole" in conv && conv.myRole === "seller" && !isRestricted && (
+        <DigitalInvoice key={convId} conversationId={convId} onSent={() => {
+          void refetchMessages();
+          void queryClient.invalidateQueries({ queryKey: getGetConversationsQueryKey() });
+        }} />
+      )}
       {/* Compact product / promo-video / services context */}
       {(conv?.listingId || conv?.servicesBusinessId || conv?.conversationType === "services") && (
         <div style={{

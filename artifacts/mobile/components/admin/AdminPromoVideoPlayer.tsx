@@ -151,7 +151,7 @@ export function AdminPromoVideoPlayer({
     <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
       <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <View style={styles.header}>
-          <Pressable onPress={onClose} style={styles.closeBtn} testID="admin-promo-video-close">
+          <Pressable hitSlop={6} onPress={onClose} style={styles.closeBtn} testID="admin-promo-video-close">
             <Feather name="x" size={22} color="#FFF" />
           </Pressable>
           <Text style={styles.headerTitle} numberOfLines={1}>
@@ -194,7 +194,7 @@ export function AdminPromoVideoPlayer({
 
         <View style={styles.controls}>
           <Pressable
-            style={styles.scrubTrack}
+            style={styles.scrubTarget}
             onLayout={(e) => setScrubWidth(Math.max(1, e.nativeEvent.layout.width))}
             onPress={(e) => {
               if (!durationMs) return;
@@ -204,12 +204,14 @@ export function AdminPromoVideoPlayer({
             }}
             testID="admin-promo-scrub"
           >
-            <View
-              style={[
-                styles.scrubFill,
-                { width: `${durationMs > 0 ? Math.min(100, (positionMs / durationMs) * 100) : 0}%` as any },
-              ]}
-            />
+            <View pointerEvents="none" style={styles.scrubTrack}>
+              <View
+                style={[
+                  styles.scrubFill,
+                  { width: `${durationMs > 0 ? Math.min(100, (positionMs / durationMs) * 100) : 0}%` as any },
+                ]}
+              />
+            </View>
           </Pressable>
           <Text style={styles.time}>
             {fmt(positionMs)} / {fmt(durationMs)}
@@ -323,6 +325,7 @@ const styles = StyleSheet.create({
   },
   retryText: { color: "#0F172A", fontWeight: "700", fontSize: 13 },
   controls: { paddingHorizontal: 16, paddingVertical: 14, gap: 10 },
+  scrubTarget: { height: 48, justifyContent: "center" },
   scrubTrack: {
     height: 6,
     borderRadius: 999,

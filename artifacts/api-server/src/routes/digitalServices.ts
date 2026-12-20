@@ -10,6 +10,8 @@ import { requireAuth, optionalAuth, requireNotRestricted } from "../middlewares/
 import { completeChat, isCapabilityEnabled, type ChatTurn } from "../lib/flexaAi";
 import { assertWithinDailyQuota, recordAiUsage } from "../lib/flexaAiUsage";
 import { resolveBuyerCountry } from "../lib/wholesaleCountry";
+import { emitNewMessage, emitConvUpdate } from "../lib/socketServer";
+import { digitalAmounts, digitalInvoiceText } from "../lib/digitalBilling";
 import { logger } from "../lib/logger";
 import { publicDisplayName } from "../lib/publicDisplayName";
 import {
@@ -80,6 +82,7 @@ function sellerLevelFromOrders(completed: number): string {
 async function upsertListingPackages(
   listingId: number,
   packages: unknown[],
+  executor: Pick<typeof db, "execute"> = db,
 ): Promise<void> {
   for (const pkg of packages.slice(0, 3)) {
     const row = pkg as Record<string, unknown>;
@@ -102,7 +105,7 @@ async function upsertListingPackages(
     const revisions = Math.max(0, Math.min(99, Number(row?.revisions) || 1));
     const features = clampStringArray(row?.features, 20, 200);
     const featuresArr = pgTextArray(features);
-    await db.execute(sql`
+    await executor.execute(sql`
       INSERT INTO digital_service_packages
         (listing_id, tier, title, description, price_cents, currency, delivery_days, revisions, features)
       VALUES
@@ -916,29 +919,22 @@ router.post("/services/digital/listings", requireAuth, async (req, res): Promise
     } else if (coverImage && title.length >= 3) {
       status = "published";
     }
-    const row = rowOne<{ id: number }>(await db.execute(sql`
-      INSERT INTO digital_service_listings
-        (seller_id, title, description, category, subcategory, keywords, cover_image, gallery,
-         country, language, status, checkout_enabled)
-      VALUES
-        (${userId}, ${title}, ${description}, ${category}, ${subcategory}, ${keywordsArr},
-         ${coverImage}, ${galleryArr}, ${country}, ${language}, ${status}, FALSE)
-      RETURNING id
-    `));
-    const listingId = Number(row?.id);
-    if (Number.isFinite(listingId) && listingId > 0) {
+    const row = await db.transaction(async (tx) => {
+      const row = rowOne<{ id: number }>(await tx.execute(sql`
+        INSERT INTO digital_service_listings
+          (seller_id, title, description, category, subcategory, keywords, cover_image, gallery,
+           country, language, status, checkout_enabled)
+        VALUES
+          (${userId}, ${title}, ${description}, ${category}, ${subcategory}, ${keywordsArr},
+           ${coverImage}, ${galleryArr}, ${country}, ${language}, ${status}, FALSE)
+        RETURNING id
+      `));
+      if (!row) throw new Error("Listing insert failed");
       const incoming = Array.isArray(req.body?.packages) ? req.body.packages : [];
-      const packages =
-        incoming.length > 0 ? incoming : defaultPackagesFromBody(req.body ?? {}, title);
-      try {
-        await upsertListingPackages(listingId, packages);
-      } catch (pkgErr) {
-        logger.warn(
-          { err: (pkgErr as Error).message, listingId },
-          "digital listing default packages failed",
-        );
-      }
-    }
+      const packages = incoming.length ? incoming : defaultPackagesFromBody(req.body ?? {}, title);
+      await upsertListingPackages(row.id, packages, tx);
+      return row;
+    });
     res.status(201).json({ id: row?.id, status });
   } catch (err) {
     logger.warn({ err: (err as Error).message }, "digital listing create failed");
@@ -995,11 +991,37 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
     if (countryProvided) sets.push(sql`country = ${country}`);
     if (language != null) sets.push(sql`language = ${language}`);
     if (status != null) sets.push(sql`status = ${status}`);
-    await db.execute(sql`
-      UPDATE digital_service_listings SET
-        ${sql.join(sets, sql`, `)}
-      WHERE id = ${id} AND seller_id = ${userId}
-    `);
+    const basic = req.body?.basicPackage;
+    if ((title != null && title.length < 3) || (basic != null &&
+        (!Number.isInteger(basic.priceCents) || basic.priceCents < 1 || basic.priceCents > 50_000_000 ||
+         !Number.isInteger(basic.deliveryDays) || basic.deliveryDays < 1 || basic.deliveryDays > 90))) {
+      res.status(400).json({ error: "Invalid title, price or delivery time" });
+      return;
+    }
+    const updated = await db.transaction(async (tx) => {
+      const listing = rowOne<{title: string}>(await tx.execute(sql`
+        UPDATE digital_service_listings SET ${sql.join(sets, sql`, `)}
+        WHERE id = ${id} AND seller_id = ${userId} AND status <> 'deleted'
+        RETURNING title
+      `));
+      if (!listing) return false;
+      if (basic) {
+        const features = pgTextArray(clampStringArray(basic.features, 20, 200));
+        await tx.execute(sql`
+          INSERT INTO digital_service_packages
+            (listing_id, tier, title, price_cents, currency, delivery_days, revisions, features)
+          VALUES (${id}, 'basic', ${listing.title}, ${basic.priceCents}, 'USD', ${basic.deliveryDays}, 1, ${features})
+          ON CONFLICT (listing_id, tier) DO UPDATE SET
+            price_cents = EXCLUDED.price_cents, delivery_days = EXCLUDED.delivery_days,
+            features = EXCLUDED.features
+        `);
+      }
+      return true;
+    });
+    if (!updated) {
+      res.status(404).json({ error: "Listing not found" });
+      return;
+    }
     res.json({ ok: true });
   } catch (err) {
     logger.warn({ err: (err as Error).message }, "digital listing patch failed");
@@ -1122,115 +1144,219 @@ router.patch("/services/digital/custom-offers/:id", requireAuth, async (req, res
   res.json({ ok: true, status });
 });
 
-router.post("/services/digital/orders", requireAuth, async (req, res): Promise<void> => {
+router.post("/services/digital/orders", requireAuth, requireNotRestricted, async (req, res): Promise<void> => {
   const buyerId = req.userId!;
-  const listingId = req.body?.listingId != null ? Number(req.body.listingId) : null;
-  const packageId = req.body?.packageId != null ? Number(req.body.packageId) : null;
-  const offerId = req.body?.offerId != null ? Number(req.body.offerId) : null;
+  const requestedListingId = req.body?.listingId == null ? null : Number(req.body.listingId);
+  const packageId = req.body?.packageId == null ? null : Number(req.body.packageId);
+  const offerId = req.body?.offerId == null ? null : Number(req.body.offerId);
   const requirements = clampText(req.body?.requirements, 4000) || null;
-
-  let sellerId: number | null = null;
-  let amountCents = 0;
-  let currency = "USD";
-  let revisions = 0;
-  let deadline: Date | null = null;
-
-  if (packageId) {
-    const pkg = rowOne<Record<string, unknown>>(await db.execute(sql`
-      SELECT p.*, l.seller_id, l.status AS listing_status
-      FROM digital_service_packages p
-      INNER JOIN digital_service_listings l ON l.id = p.listing_id
-      WHERE p.id = ${packageId}
-      LIMIT 1
-    `));
-    if (!pkg || pkg.listing_status !== "published") {
-      res.status(400).json({ error: "Invalid package" });
-      return;
-    }
-    sellerId = Number(pkg.seller_id);
-    amountCents = Number(pkg.price_cents);
-    currency = String(pkg.currency || "USD");
-    revisions = Number(pkg.revisions) || 0;
-    const days = Number(pkg.delivery_days) || 3;
-    deadline = new Date(Date.now() + days * 86400_000);
-    if (listingId && Number(pkg.listing_id) !== listingId) {
-      res.status(400).json({ error: "package does not belong to listing" });
-      return;
-    }
-  } else if (offerId) {
-    const offer = rowOne<Record<string, unknown>>(await db.execute(sql`
-      SELECT * FROM digital_custom_offers WHERE id = ${offerId} AND buyer_id = ${buyerId} AND status = 'accepted' LIMIT 1
-    `));
-    if (!offer) {
-      res.status(400).json({ error: "Accepted custom offer required" });
-      return;
-    }
-    sellerId = Number(offer.seller_id);
-    amountCents = Number(offer.price_cents);
-    currency = String(offer.currency || "USD");
-    revisions = Number(offer.revisions) || 0;
-    const days = Number(offer.delivery_days) || 7;
-    deadline = new Date(Date.now() + days * 86400_000);
-  } else {
-    res.status(400).json({ error: "packageId or offerId required" });
+  const key = req.get("Idempotency-Key") ?? null;
+  if ((packageId === null) === (offerId === null) ||
+      [requestedListingId, packageId, offerId].some(v => v != null && (!Number.isInteger(v) || v < 1 || v > 2147483647)) ||
+      (key !== null && !/^[a-zA-Z0-9_-]{8,100}$/.test(key))) {
+    res.status(400).json({ error: "Invalid digital order request" });
     return;
   }
+  const result = await db.transaction(async (tx) => {
+    // Serialize retries across API replicas, including legacy clients without a key.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(40215, ${buyerId}::int)`);
+    const prior = rowOne<{
+      id: number; package_id: number | null; offer_id: number | null; listing_id: number | null;
+      requirements: string | null; status: string; amount_cents: number; currency: string;
+    }>(await tx.execute(sql`
+      SELECT * FROM digital_service_orders WHERE buyer_id = ${buyerId} AND (
+        request_key = ${key} OR offer_id = ${offerId} OR (
+          package_id = ${packageId} AND requirements IS NOT DISTINCT FROM ${requirements}
+          AND status <> 'cancelled' AND created_at > NOW() - INTERVAL '60 seconds'
+        )
+      ) ORDER BY (request_key = ${key}) DESC NULLS LAST, id DESC LIMIT 1
+    `));
+    if (prior) {
+      if (prior.package_id !== packageId || prior.offer_id !== offerId ||
+          prior.requirements !== requirements || (requestedListingId && prior.listing_id !== requestedListingId)) {
+        return { error: "Order already exists with different details" };
+      }
+      return { id: prior.id, status: prior.status, amountCents: prior.amount_cents, currency: prior.currency, replay: true };
+    }
+    let listingId = requestedListingId;
+    let sellerId: number | null = null;
+    let amountCents = 0;
+    let currency = "USD";
+    let revisions = 0;
+    let deadline: Date | null = null;
 
-  if (!sellerId || sellerId === buyerId) {
-    res.status(400).json({ error: "Invalid order parties" });
-    return;
-  }
+    if (packageId) {
+      const pkg = rowOne<Record<string, unknown>>(await tx.execute(sql`
+        SELECT p.*, l.seller_id, l.status AS listing_status
+        FROM digital_service_packages p
+        INNER JOIN digital_service_listings l ON l.id = p.listing_id
+        WHERE p.id = ${packageId}
+        LIMIT 1 FOR SHARE
+      `));
+      if (!pkg || pkg.listing_status !== "published") {
+        return { error: "Invalid package" };
+      }
+      listingId = Number(pkg.listing_id);
+      sellerId = Number(pkg.seller_id);
+      amountCents = Number(pkg.price_cents);
+      currency = String(pkg.currency || "USD");
+      revisions = Number(pkg.revisions) || 0;
+      const days = Number(pkg.delivery_days) || 3;
+      deadline = new Date(Date.now() + days * 86400_000);
+      if (requestedListingId && Number(pkg.listing_id) !== requestedListingId) {
+        return { error: "package does not belong to listing" };
+      }
+    } else if (offerId) {
+      const offer = rowOne<Record<string, unknown>>(await tx.execute(sql`
+        SELECT * FROM digital_custom_offers WHERE id = ${offerId} AND buyer_id = ${buyerId} AND status = 'accepted' LIMIT 1 FOR SHARE
+      `));
+      if (!offer) {
+        return { error: "Accepted custom offer required" };
+      }
+      listingId = offer.listing_id == null ? null : Number(offer.listing_id);
+      sellerId = Number(offer.seller_id);
+      amountCents = Number(offer.price_cents);
+      currency = String(offer.currency || "USD");
+      revisions = Number(offer.revisions) || 0;
+      const days = Number(offer.delivery_days) || 7;
+      deadline = new Date(Date.now() + days * 86400_000);
+    } else {
+      return { error: "packageId or offerId required" };
+    }
 
-  // App-store checkout stays disabled; start work as in_progress so delivery
-  // (file upload) can complete. Settlement is offline / deferred.
-  const initialStatus = "in_progress";
-  const row = rowOne<{ id: number }>(await db.execute(sql`
-    INSERT INTO digital_service_orders
-      (listing_id, package_id, offer_id, seller_id, buyer_id, status, amount_cents, currency,
-       delivery_deadline, revisions_remaining, requirements)
-    VALUES
-      (${listingId}, ${packageId}, ${offerId}, ${sellerId}, ${buyerId}, ${initialStatus},
-       ${amountCents}, ${currency}, ${deadline}, ${revisions}, ${requirements})
-    RETURNING id
-  `));
-  res.status(201).json({
-    id: row?.id,
-    status: initialStatus,
-    amountCents,
-    currency,
-    checkoutDisabled: true,
-    code: "DIGITAL_CHECKOUT_DEFERRED",
-    note: "Order started without in-app payment. Checkout remains disabled pending store policy.",
+    if (!sellerId || sellerId === buyerId) {
+      return { error: "Invalid order parties" };
+    }
+
+    if (!Number.isSafeInteger(amountCents) || amountCents <= 0 ||
+        (req.body?.expectedAmountCents != null && amountCents !== req.body.expectedAmountCents) ||
+        (req.body?.expectedCurrency != null && currency !== req.body.expectedCurrency)) {
+      return { error: "Price changed or unavailable. Reload the service." };
+    }
+    const { commissionCents, sellerNetCents } = digitalAmounts(amountCents);
+    const row = rowOne<{id: number}>(await tx.execute(sql`
+      INSERT INTO digital_service_orders
+        (listing_id, package_id, offer_id, seller_id, buyer_id, status, amount_cents, currency,
+         delivery_deadline, revisions_remaining, requirements, request_key, commission_cents, seller_net_cents)
+      VALUES (${listingId}, ${packageId}, ${offerId}, ${sellerId}, ${buyerId}, 'in_progress',
+         ${amountCents}, ${currency}, ${deadline}, ${revisions}, ${requirements}, ${key},
+         ${commissionCents}, ${sellerNetCents})
+      RETURNING id
+    `));
+    return { id: row!.id, status: "in_progress", amountCents, currency, replay: false };
   });
+  if ("error" in result) {
+    res.status(400).json({ error: result.error });
+    return;
+  }
+  res.status(result.replay ? 200 : 201).json({
+    ...result, checkoutDisabled: true, code: "DIGITAL_CHECKOUT_DEFERRED",
+    note: "No in-app payment was taken.",
+  });
+});
+
+router.post("/services/digital/orders/:id/invoice", requireAuth, requireNotRestricted, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const sellerId = req.userId!;
+  const chatId = req.body?.conversationId == null ? null : Number(req.body.conversationId);
+  if (![id, ...(chatId == null ? [] : [chatId])].every(v => Number.isInteger(v) && v > 0 && v <= 2147483647)) {
+    res.status(400).json({ error: "Invalid order or conversation" });
+    return;
+  }
+  const sent = await db.transaction(async tx => {
+    const order = rowOne<{buyer_id: number; amount_cents: number; currency: string; invoice_conversation_id: number | null}>(
+      await tx.execute(sql`
+        SELECT o.* FROM digital_service_orders o
+        JOIN digital_service_listings l ON l.id = o.listing_id
+        WHERE o.id = ${id} AND o.seller_id = ${sellerId} AND l.seller_id = ${sellerId}
+          AND l.status = 'published' AND o.amount_cents > 0
+          AND o.status IN ('in_progress', 'revision_requested', 'delivered', 'completed')
+        FOR UPDATE OF o FOR SHARE OF l
+      `));
+    if (!order) return null;
+    if (order.invoice_conversation_id) {
+      if (chatId && chatId !== order.invoice_conversation_id) return null;
+      return { conversationId: order.invoice_conversation_id, message: null };
+    }
+    const buyerId = order.buyer_id;
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(40216, ${buyerId}::int)`);
+    let conv = rowOne<{id:number}>(await tx.execute(sql`
+      SELECT id FROM conversations WHERE buyer_id = ${buyerId} AND seller_id = ${sellerId}
+        AND conversation_type = 'services_digital' ${chatId ? sql`AND id = ${chatId}` : sql``}
+      ORDER BY id DESC LIMIT 1
+    `));
+    if (!conv && chatId) return null;
+    if (!conv) {
+      conv = rowOne<{id:number}>(await tx.execute(sql`
+        INSERT INTO conversations (buyer_id,seller_id,conversation_type)
+        VALUES (${buyerId},${sellerId},'services_digital') RETURNING id
+      `));
+    }
+    if (!conv) throw new Error("Missing conversation");
+    const conversationId = conv.id;
+    const expires = new Date(Date.now() + 72 * 3600000);
+    const content = digitalInvoiceText(id, order.amount_cents, order.currency, expires);
+    const [message] = await tx.insert(messagesTable).values({
+      senderId: sellerId, conversationId, content, messageType: "text",
+    }).returning();
+    await tx.update(conversationsTable).set({lastMessage: content, lastMessageAt: message.createdAt})
+      .where(eq(conversationsTable.id, conversationId));
+    await tx.execute(sql`
+      UPDATE digital_service_orders SET invoice_conversation_id = ${conversationId},
+        invoice_sent_at = NOW(), invoice_expires_at = ${expires} WHERE id = ${id}
+    `);
+    return { conversationId, message };
+  });
+  if (!sent) {
+    res.status(404).json({ error: "Order unavailable for invoicing" });
+    return;
+  }
+  if (sent.message) {
+    emitNewMessage(sent.conversationId, sent.message);
+    emitConvUpdate(sent.conversationId, { lastMessage: sent.message.content, lastMessageAt: sent.message.createdAt.toISOString() });
+  }
+  res.json({ conversationId: sent.conversationId, invoice: `FS-${id}` });
 });
 
 router.get("/services/digital/orders", requireAuth, async (req, res): Promise<void> => {
   const userId = req.userId!;
   const role = req.query.role === "seller" ? "seller" : "buyer";
+  const chat = req.query.conversationId == null ? null : Number(req.query.conversationId);
+  if (chat != null && (role !== "seller" || !Number.isSafeInteger(chat) || chat <= 0)) {
+    res.status(400).json({error: "Invalid conversation"});
+    return;
+  }
   const rows = rowsOf(await db.execute(sql`
     SELECT o.*, l.title AS listing_title
     FROM digital_service_orders o
     LEFT JOIN digital_service_listings l ON l.id = o.listing_id
     WHERE ${role === "seller" ? sql`o.seller_id = ${userId}` : sql`o.buyer_id = ${userId}`}
+    ${chat ? sql`AND l.status = 'published' AND o.amount_cents > 0
+      AND o.status IN ('in_progress','revision_requested','delivered','completed')
+      AND o.invoice_sent_at IS NULL
+      AND EXISTS (SELECT 1 FROM conversations c WHERE c.id = ${chat}
+        AND c.buyer_id = o.buyer_id AND c.seller_id = o.seller_id AND c.conversation_type = 'services_digital')` : sql``}
     ORDER BY o.created_at DESC
     LIMIT 50
   `));
-  res.json({ orders: rows });
+  res.json({ orders: rows.map(({ request_key: _key, ...row }) => row) });
 });
 
 router.get("/services/digital/orders/:id", requireAuth, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const userId = req.userId!;
   const order = rowOne(await db.execute(sql`
-    SELECT * FROM digital_service_orders WHERE id = ${id}
-      AND (buyer_id = ${userId} OR seller_id = ${userId})
+    SELECT o.*, l.title AS listing_title, l.status AS listing_status
+    FROM digital_service_orders o LEFT JOIN digital_service_listings l ON l.id = o.listing_id
+    WHERE o.id = ${id} AND (o.buyer_id = ${userId} OR o.seller_id = ${userId})
     LIMIT 1
   `));
   if (!order) {
     res.status(404).json({ error: "Order not found" });
     return;
   }
-  res.json({ order });
+  const { request_key: _key, ...publicOrder } = order;
+  res.json({ order: publicOrder });
 });
 
 router.patch("/services/digital/orders/:id", requireAuth, async (req, res): Promise<void> => {

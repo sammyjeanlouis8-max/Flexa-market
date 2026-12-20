@@ -156,6 +156,9 @@ export function DigitalServicesHomeContent({
               <DigitalMarketplaceCard
                 key={g.id}
                 id={g.id}
+                providerName={g.sellerName}
+                providerAvatarUrl={g.sellerAvatar}
+                onProvider={g.sellerId ? () => router.push(`/services/provider/${g.sellerId}` as any) : undefined}
                 title={g.title}
                 imageUrl={g.coverImage}
                 formattedPrice={formatDigitalStartingPrice(g)}
@@ -193,6 +196,9 @@ export function DigitalServicesHomeContent({
                 fullWidth={inspired.length === 1}
                 key={`inspired-${g.id}`}
                 id={g.id}
+                providerName={g.sellerName}
+                providerAvatarUrl={g.sellerAvatar}
+                onProvider={g.sellerId ? () => router.push(`/services/provider/${g.sellerId}` as any) : undefined}
                 title={g.title}
                 imageUrl={g.coverImage}
                 formattedPrice={formatDigitalStartingPrice(g)}
@@ -223,6 +229,9 @@ export function DigitalServicesHomeContent({
                 fullWidth={trending.length === 1}
                 key={`trend-${g.id}`}
                 id={g.id}
+                providerName={g.sellerName}
+                providerAvatarUrl={g.sellerAvatar}
+                onProvider={g.sellerId ? () => router.push(`/services/provider/${g.sellerId}` as any) : undefined}
                 title={g.title}
                 imageUrl={g.coverImage}
                 formattedPrice={formatDigitalStartingPrice(g)}

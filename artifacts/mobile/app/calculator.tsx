@@ -179,7 +179,7 @@ export default function CalculatorScreen() {
             maxLength={2000}
             editable={!sending}
           />
-          <Pressable testID="auto-calculator-f55e4803"
+          <Pressable hitSlop={3} testID="auto-calculator-f55e4803"
             style={[styles.send, (!draft.trim() || sending) && { opacity: 0.5 }]}
             onPress={() => void send(draft)}
             disabled={!draft.trim() || sending}
@@ -199,7 +199,7 @@ const styles = StyleSheet.create({
   cta: {
     backgroundColor: colors.flexaGreen,
     paddingHorizontal: 20,
-    height: 44,
+    minHeight: 48,
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",

@@ -34,8 +34,12 @@ const androidSvc = fs.readFileSync(
 assert.doesNotMatch(pkg, /"flexa-music-now-playing"\s*:/);
 assert.match(metro, /flexa-music-now-playing/);
 assert.match(tsconfig, /flexa-music-now-playing/);
-assert.match(appJson, /flexa-music-now-playing\/app\.plugin\.js/);
-assert.match(appJson, /FOREGROUND_SERVICE_MEDIA_PLAYBACK/);
+assert.match(appJson, /withConditionalMusicNative/);
+const gate = fs.readFileSync(path.join(root, "plugins/withConditionalMusicNative.js"), "utf8");
+assert.match(gate, /FLEXA_MUSIC_NATIVE/);
+assert.match(gate, /flexa-music-now-playing\/app\.plugin\.js/);
+assert.match(gate, /FOREGROUND_SERVICE_MEDIA_PLAYBACK/);
+assert.doesNotMatch(appJson, /FOREGROUND_SERVICE_MEDIA_PLAYBACK/);
 assert.match(appJson, /"audio"/); // UIBackgroundModes
 
 assert.match(modIndex, /updateNowPlaying/);

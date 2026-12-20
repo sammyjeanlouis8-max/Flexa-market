@@ -179,3 +179,36 @@ test("admin catalog and deep links use the same role, permission and store restr
   }
   assert.equal(adminPathAllowed("/admin/payments","admin",()=>false), false);
 });
+
+test("accepted offer quotes and both payment transports carry the same offer and quantity", async () => {
+  const requests = [];
+  let quote = { listingId: 25, quantity: 1, offerId: 9, originalUnitPrice: 80, total: 82.40, deliveryFee: 0 };
+  const api = adapter("lib/stripeCheckoutApi.ts", {
+    "./api": { getApiBase: () => "https://example.invalid/api" },
+    "./nativeStoreUa": adapter("lib/nativeStoreUa.ts", { "react-native": { Platform: { OS: "ios" } } }),
+  }, async (url, init) => {
+    requests.push({ url, body: JSON.parse(init.body), headers: init.headers });
+    return { ok: true, json: async () => ({ ...quote, clientSecret: "pi_test_secret_dummy" }) };
+  });
+  const input = { listingId: 25, quantity: 1, offerId: 9 };
+  const auth = { token: "fixture" };
+  const result = await api.fetchMarketCheckoutQuote(input, auth);
+  assert.equal(result.originalUnitPrice, 80);
+  await api.createMarketPaymentIntent(input, auth);
+  await api.createStripeCheckoutSession(input, auth);
+  assert.equal(requests.length, 3);
+  for (const { body, headers } of requests) {
+    assert.equal(body.offerId, 9);
+    assert.equal(body.quantity, 1);
+    assert.equal(body.listingId, 25);
+    assert.match(headers["User-Agent"], /FlexaMarketiOS/);
+  }
+  const valid = quote;
+  for (const change of [{ offerId: undefined }, { offerId: 8 }, { listingId: 6 }, { quantity: 2 },
+    { total: "invalid" }, { deliveryFee: null }, { originalUnitPrice: undefined }]) {
+    quote = { ...valid, ...change };
+    await assert.rejects(api.fetchMarketCheckoutQuote(input, auth), /offer|quote/);
+  }
+  quote = { ...valid, offerId: null };
+  assert.equal((await api.fetchMarketCheckoutQuote({ listingId: 25 }, auth)).total, 82.40);
+});

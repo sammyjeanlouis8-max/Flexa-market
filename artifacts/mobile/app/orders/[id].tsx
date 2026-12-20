@@ -316,6 +316,7 @@ export default function OrderDetailScreen() {
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.topBar}>
         <Pressable
+          hitSlop={4}
           testID="order-back"
           style={styles.iconBtn}
           onPress={() =>
@@ -845,7 +846,7 @@ const styles = StyleSheet.create({
   modeBtn: {
     flex: 1,
     minWidth: 100,
-    height: 42,
+    minHeight: 48,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: "#E2E8F0",

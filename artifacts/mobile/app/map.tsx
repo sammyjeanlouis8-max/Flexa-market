@@ -207,7 +207,7 @@ const styles = StyleSheet.create({
   coords: { marginTop: 2, fontSize: 11, color: "#94a3b8", fontVariant: ["tabular-nums"] },
   mapBtn: {
     marginTop: 10,
-    height: 40,
+    minHeight: 48,
     borderRadius: 12,
     borderWidth: 1.5,
     borderColor: colors.flexaOrange,

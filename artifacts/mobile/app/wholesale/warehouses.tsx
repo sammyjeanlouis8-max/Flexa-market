@@ -192,7 +192,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   searchBtn: {
-    height: 44,
+    minHeight: 48,
     paddingHorizontal: 16,
     borderRadius: 12,
     backgroundColor: T.forest,

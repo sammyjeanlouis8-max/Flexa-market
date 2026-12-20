@@ -45,13 +45,16 @@ export default function StripeCheckoutScreen() {
   const {
     listingId: listingIdParam,
     quantity: quantityParam,
+    offerId: offerParam,
     canceled,
   } = useLocalSearchParams<{
     listingId?: string;
     quantity?: string;
+    offerId?: string;
     canceled?: string;
   }>();
   const listingId = Number(listingIdParam);
+  const offerId = offerParam === undefined ? undefined : Number(offerParam);
   const quantityRaw = quantityParam === undefined ? 1 : Number(quantityParam);
   const validQuantity =
     Number.isSafeInteger(quantityRaw) && quantityRaw >= 1 && quantityRaw <= 30;
@@ -59,7 +62,7 @@ export default function StripeCheckoutScreen() {
 
   const { token, user, isLoading: authLoading } = useAuth();
   const { country: marketplaceCountry } = useMarketplace();
-  const { trackCheckout } = useCart();
+  const { trackCheckout, forgetCheckout, ready: cartReady } = useCart();
   const { t } = useLanguage();
 
   const [listing, setListing] = useState<Listing | null>(null);
@@ -82,6 +85,7 @@ export default function StripeCheckoutScreen() {
   const [addresses, setAddresses] = useState<UserAddress[]>([]);
   const deliveryRequestId = useRef(0);
   const paymentInProgress = useRef(false);
+  const editedAddress = useRef(false);
   // A correlation ID for this screen, independent of customer or address data.
   const [checkoutAttemptId] = useState(() => `${Date.now()}-${Math.random().toString(36).slice(2)}`);
   const cityDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -114,6 +118,12 @@ export default function StripeCheckoutScreen() {
   }, [canceled, t]);
 
   useEffect(() => {
+    setListing(null);
+    setConfirmedQuote(null);
+    if (offerId !== undefined && (!Number.isSafeInteger(offerId) || offerId <= 0 || quantity !== 1)) {
+      setLoadError("Invalid offer");
+      return;
+    }
     if (!listingId || !Number.isFinite(listingId)) {
       setLoadError("Missing listing");
       return;
@@ -150,13 +160,16 @@ export default function StripeCheckoutScreen() {
     return () => {
       cancelled = true;
     };
-  }, [listingId, marketplaceCountry, user?.country, quantity, validQuantity, t]);
+  }, [listingId, offerId, marketplaceCountry, user?.country, quantity, validQuantity, t]);
 
   useEffect(() => {
     if (!token) return;
+    let active = true;
     listAddresses({ token }, "delivery")
       .then((data) => {
+        if (!active) return;
         setAddresses(data.addresses);
+        if (editedAddress.current) return;
         const d = data.defaultAddress ?? data.addresses[0];
         if (d) {
           setName(d.fullName);
@@ -169,6 +182,7 @@ export default function StripeCheckoutScreen() {
         }
       })
       .catch(() => {});
+    return () => { active = false; };
   }, [token]);
 
   const refreshDelivery = useCallback(async () => {
@@ -197,6 +211,7 @@ export default function StripeCheckoutScreen() {
       const quote = await fetchMarketCheckoutQuote(
         {
           listingId: listing.id,
+          offerId,
           quantity,
           deliveryMethod,
           shippingCity: debouncedCity.trim() || undefined,
@@ -233,6 +248,7 @@ export default function StripeCheckoutScreen() {
   }, [
     token,
     listing,
+    offerId,
     quantity,
     validQuantity,
     debouncedCity,
@@ -255,12 +271,13 @@ export default function StripeCheckoutScreen() {
   );
 
   const canPay = Boolean(
-    token
+    cartReady && token
     && listing
     && validQuantity
     && !submitting
     && deliveryStatus === "ready"
     && deliveryFee !== null
+    && (deliveryMethod === "pickup" || debouncedCity.trim() === city.trim())
     && quoteMatchesSelection
     && name.trim()
     && phone.trim()
@@ -270,6 +287,7 @@ export default function StripeCheckoutScreen() {
   const shippingBody = () => ({
     checkoutAttemptId,
     listingId: listing!.id,
+    offerId,
     quantity,
     shippingName: name.trim(),
     shippingPhone: phone.trim(),
@@ -306,6 +324,7 @@ export default function StripeCheckoutScreen() {
       const latest = await fetchMarketCheckoutQuote(
         {
           listingId: listing.id,
+          offerId,
           quantity,
           deliveryMethod,
           shippingCity: city.trim() || undefined,
@@ -316,7 +335,10 @@ export default function StripeCheckoutScreen() {
       );
       if (
         confirmedQuote
-        && Math.abs(Number(latest.total) - Number(confirmedQuote.total)) > 0.009
+        && (Math.abs(Number(latest.total) - Number(confirmedQuote.total)) > 0.009
+          || latest.paymentCurrency !== confirmedQuote.paymentCurrency
+          || latest.originalUnitPrice !== confirmedQuote.originalUnitPrice
+          || latest.deliveryFee !== confirmedQuote.deliveryFee)
       ) {
         setConfirmedQuote(latest);
         setDeliveryFee(Number(latest.deliveryFee));
@@ -337,7 +359,6 @@ export default function StripeCheckoutScreen() {
           ]);
           return;
         }
-        trackCheckout(id, listing.id, quantity);
         router.replace({
           pathname: "/checkout-success",
           params: { orderId: String(id), listingId: String(listing.id), quantity: String(quantity), stripe: "1" },
@@ -355,6 +376,7 @@ export default function StripeCheckoutScreen() {
       }
 
       if (clientSecret) {
+        if (orderId) await trackCheckout(orderId, listing.id, quantity);
         const result = await presentMarketPayment({
           clientSecret,
           token,
@@ -366,6 +388,7 @@ export default function StripeCheckoutScreen() {
           verifyOrder(orderId);
           return;
         }
+        if (orderId) forgetCheckout(orderId, listing.id);
         if (result.status === "canceled") {
           Alert.alert(t("market_paymentCanceled"), t("market_paymentCanceledBody"));
           return;
@@ -378,7 +401,8 @@ export default function StripeCheckoutScreen() {
 
       const session = await createStripeCheckoutSession(body, { token });
       if (!session.url) throw new Error(t("market_checkoutNoUrl"));
-      const { default: WebBrowser } = await import("expo-web-browser");
+      const WebBrowser = await import("expo-web-browser");
+      if (session.orderId) await trackCheckout(session.orderId, listing.id, quantity);
       await WebBrowser.openBrowserAsync(session.url, {
         enableBarCollapsing: true,
         showInRecents: true,
@@ -402,7 +426,7 @@ export default function StripeCheckoutScreen() {
   };
 
   const dominican = isDominicanListingCountry(listing?.country);
-  const unitPrice = Number(listing?.price ?? 0) || 0;
+  const unitPrice = Number(confirmedQuote?.originalUnitPrice ?? listing?.price ?? 0) || 0;
   const listingCurrency = listing?.currency || "USD";
   const displayTotal = confirmedQuote
     ? formatCompactAmount(confirmedQuote.total, confirmedQuote.paymentCurrency)
@@ -488,6 +512,7 @@ export default function StripeCheckoutScreen() {
                   key={a.id}
                   style={styles.savedRow}
                   onPress={() => {
+                    editedAddress.current = true;
                     setName(a.fullName);
                     setPhone(a.phone);
                     setStreet(a.street);
@@ -507,30 +532,30 @@ export default function StripeCheckoutScreen() {
 
           <View style={styles.sectionCard}>
             <SectionHeader icon="truck" title={t("market_shipping") || "Shipping"} />
-            <Field label={t("market_fullName") || "Full name"} value={name} onChangeText={setName} />
+            <Field label={t("market_fullName") || "Full name"} value={name} onChangeText={(value) => { editedAddress.current = true; setName(value); }} />
             <Field
               label={t("market_phone") || "Phone"}
               value={phone}
-              onChangeText={setPhone}
+              onChangeText={(value) => { editedAddress.current = true; setPhone(value); }}
               keyboardType="phone-pad"
             />
             <Field
               label={t("market_email") || "Email"}
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(value) => { editedAddress.current = true; setEmail(value); }}
               autoCapitalize="none"
               keyboardType="email-address"
             />
             {deliveryMethod !== "pickup" ? (
               <>
-                <Field label={t("market_street") || "Street"} value={street} onChangeText={setStreet} />
-                <Field label={t("market_city") || "City"} value={city} onChangeText={setCity} />
+                <Field label={t("market_street") || "Street"} value={street} onChangeText={(value) => { editedAddress.current = true; setStreet(value); }} />
+                <Field label={t("market_city") || "City"} value={city} onChangeText={(value) => { editedAddress.current = true; setCity(value); }} />
                 <Field
                   label={t("market_region") || "Region / state"}
                   value={region}
-                  onChangeText={setRegion}
+                  onChangeText={(value) => { editedAddress.current = true; setRegion(value); }}
                 />
-                <Field label={t("market_postal") || "Postal code"} value={zip} onChangeText={setZip} />
+                <Field label={t("market_postal") || "Postal code"} value={zip} onChangeText={(value) => { editedAddress.current = true; setZip(value); }} />
               </>
             ) : null}
           </View>
@@ -742,7 +767,7 @@ const styles = StyleSheet.create({
   methods: { flexDirection: "row", gap: 8 },
   method: {
     flex: 1,
-    height: 44,
+    minHeight: 48,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.light.border,

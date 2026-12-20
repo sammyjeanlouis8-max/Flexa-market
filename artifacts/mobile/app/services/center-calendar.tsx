@@ -146,13 +146,13 @@ export default function ServicesCenterCalendarScreen() {
         </LinearGradient>
 
         <View style={styles.navCard}>
-          <Pressable testID="auto-center-calendar-f900bfe9" style={styles.navBtn} onPress={() => setAnchor((d) => addDays(d, -7))}>
+          <Pressable hitSlop={4} testID="auto-center-calendar-f900bfe9" style={styles.navBtn} onPress={() => setAnchor((d) => addDays(d, -7))}>
             <Feather name="chevron-left" size={20} color={FOREST_DARK} />
           </Pressable>
           <Text style={styles.rangeLabel}>
             {range.from.toLocaleDateString()} – {range.to.toLocaleDateString()}
           </Text>
-          <Pressable testID="auto-center-calendar-97baa8df" style={styles.navBtn} onPress={() => setAnchor((d) => addDays(d, 7))}>
+          <Pressable hitSlop={4} testID="auto-center-calendar-97baa8df" style={styles.navBtn} onPress={() => setAnchor((d) => addDays(d, 7))}>
             <Feather name="chevron-right" size={20} color={FOREST_DARK} />
           </Pressable>
         </View>

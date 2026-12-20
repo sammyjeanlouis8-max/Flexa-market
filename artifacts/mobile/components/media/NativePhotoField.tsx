@@ -37,6 +37,7 @@ type Props = {
   token: string | null | undefined;
   value: string[];
   onChange: (urls: string[]) => void;
+  onUnfinishedChange?: (unfinished: boolean) => void;
   max?: number;
   required?: boolean;
   showError?: boolean;
@@ -67,6 +68,7 @@ export function NativePhotoField({
   token,
   value,
   onChange,
+  onUnfinishedChange,
   max = 1,
   required = false,
   showError = false,
@@ -127,6 +129,11 @@ export function NativePhotoField({
       })),
     );
   }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const unfinished = items.some((item) => item.status !== "done");
+  useEffect(() => {
+    onUnfinishedChange?.(unfinished);
+  }, [unfinished, onUnfinishedChange]);
 
   const defaultAddLabel =
     addLabel ||
@@ -376,11 +383,11 @@ export function NativePhotoField({
                 </View>
               ) : (
                 <Pressable
-                  style={styles.remove}
+                  style={styles.removeTarget}
                   onPress={() => removeAt(item.key)}
                   accessibilityLabel={t("nativePhoto_remove") || "Remove"}
                 >
-                  <Text style={styles.removeText}>×</Text>
+                  <View style={styles.remove}><Text style={styles.removeText}>×</Text></View>
                 </Pressable>
               )}
             </View>
@@ -485,10 +492,8 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
   },
   retryText: { fontSize: 11, fontWeight: "800", color: "#111" },
+  removeTarget: { position: "absolute", top: 0, right: 0, width: 48, height: 48, alignItems: "flex-end", padding: 4 },
   remove: {
-    position: "absolute",
-    top: -6,
-    right: -6,
     width: 26,
     height: 26,
     borderRadius: 13,
@@ -520,12 +525,12 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 999,
     backgroundColor: "#111827",
-    minHeight: 36,
+    minHeight: 48,
     justifyContent: "center",
   },
   circleActionText: { color: "#fff", fontSize: 12, fontWeight: "800" },
   circleRemoveBtn: {
-    width: 36,
+    width: 48,
     paddingHorizontal: 0,
     alignItems: "center",
     backgroundColor: "#991B1B",

@@ -95,11 +95,12 @@ test("TEST D — payment guard + cart removal after confirm", () => {
   assert.match(stripe, /if \(paymentInProgress\.current \|\| !canPay/);
   assert.match(stripe, /result\.status === "completed"/);
   assert.doesNotMatch(stripe, /removeItem\(listing\.id\)/);
-  assert.match(stripe, /trackCheckout\(id, listing\.id, quantity\)/);
+  assert.match(stripe, /await trackCheckout\(orderId, listing\.id, quantity\)[\s\S]*await presentMarketPayment/);
+  assert.match(stripe, /await trackCheckout\(session.orderId, listing\.id, quantity\)[\s\S]*await WebBrowser.openBrowserAsync/);
   assert.match(stripe, /verifyOrder\(session\.orderId\)/);
   const cart = read("context/CartContext.tsx");
-  assert.match(cart, /item.quantity - line.quantity/);
-  assert.match(cart, /pending.current.delete\(orderId\)/);
+  assert.match(cart, /finishCartOrder/);
+  assert.match(cart, /restorePending/);
   assert.match(stripe, /market_paymentCanceled/);
   assert.match(stripe, /market_paymentPending/);
   const success = read("app/checkout-success.tsx");

@@ -511,7 +511,7 @@ export default function BoostVideoScreen() {
           <Feather name="arrow-left" size={20} color="#FFFFFF" />
         </Pressable>
         <Text style={styles.brand}>Flexa Market</Text>
-        <Pressable testID="auto-boost-video-d9c5e5db" style={styles.iconBtn} onPress={() => router.push("/my-listings" as any)}>
+        <Pressable hitSlop={4} testID="auto-boost-video-d9c5e5db" style={styles.iconBtn} onPress={() => router.push("/my-listings" as any)}>
           <Feather name="home" size={18} color="#FFFFFF" />
         </Pressable>
       </View>

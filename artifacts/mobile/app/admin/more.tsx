@@ -48,7 +48,7 @@ export default function AdminMore() {
           <TextInput accessibilityLabel="Search modules" placeholder="Search modules" value={search}
             onChangeText={setSearch} autoCapitalize="none" autoCorrect={false} placeholderTextColor={surface.muted}
             style={{ flex: 1, minHeight: 48, fontSize: 16, color: surface.text }} />
-          {!!search && <Pressable accessibilityRole="button" accessibilityLabel="Clear search"
+          {!!search && <Pressable hitSlop={2} accessibilityRole="button" accessibilityLabel="Clear search"
             onPress={() => setSearch("")} style={styles.clear}>
             <Feather name="x" size={18} color={surface.muted} />
           </Pressable>}

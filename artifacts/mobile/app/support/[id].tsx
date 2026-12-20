@@ -180,7 +180,7 @@ export default function SupportThreadScreen() {
               multiline
               maxLength={4000}
             />
-            <Pressable testID="auto-id-c87bfc56"
+            <Pressable hitSlop={3} testID="auto-id-c87bfc56"
               style={[styles.send, (!draft.trim() || sending) && { opacity: 0.5 }]}
               onPress={() => void send()}
               disabled={!draft.trim() || sending}
@@ -269,7 +269,7 @@ const styles = StyleSheet.create({
   reopen: {
     backgroundColor: colors.flexaGreen,
     paddingHorizontal: 16,
-    height: 40,
+    minHeight: 48,
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",

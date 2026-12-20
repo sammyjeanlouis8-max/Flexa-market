@@ -743,7 +743,7 @@ export default function WholesaleSellerNewScreen() {
         <View style={[styles.modalRoot, { paddingTop: insets.top + 12, paddingBottom: insets.bottom }]}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>{t("wholesale_formProductPreview")}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={t("wholesale_closePicker")} style={styles.closePreview} testID="auto-new-571c5351" onPress={() => setPreviewOpen(false)}>
+            <Pressable hitSlop={2} accessibilityRole="button" accessibilityLabel={t("wholesale_closePicker")} style={styles.closePreview} testID="auto-new-571c5351" onPress={() => setPreviewOpen(false)}>
               <Feather name="x" size={22} color={T.ink} />
             </Pressable>
           </View>

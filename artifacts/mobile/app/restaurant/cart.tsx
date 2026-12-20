@@ -120,11 +120,11 @@ export default function RestaurantCartScreen() {
                   </View>
                 </View>
                 <View style={styles.row}>
-                  <Pressable testID="auto-cart-9405735d" style={styles.qty} onPress={() => void changeQty(idx, -1)}>
+                  <Pressable testID="auto-cart-9405735d" accessibilityRole="button" accessibilityLabel={t("uiMinus")} style={styles.qty} onPress={() => void changeQty(idx, -1)}>
                     <Feather name="minus" size={16} color={FOREST} />
                   </Pressable>
                   <Text style={styles.qtyVal}>{line.quantity}</Text>
-                  <Pressable testID="auto-cart-e5ad6353" style={styles.qty} onPress={() => void changeQty(idx, 1)}>
+                  <Pressable testID="auto-cart-e5ad6353" accessibilityRole="button" accessibilityLabel={t("uiPlus")} style={styles.qty} onPress={() => void changeQty(idx, 1)}>
                     <Feather name="plus" size={16} color={FOREST} />
                   </Pressable>
                 </View>
@@ -253,8 +253,8 @@ const styles = StyleSheet.create({
   linePrice: { color: T.muted, fontSize: 13, marginTop: 4 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 12 },
   qty: {
-    width: 36,
-    height: 36,
+    width: 48,
+    height: 48,
     borderRadius: 12,
     backgroundColor: MINT,
     borderWidth: 1,

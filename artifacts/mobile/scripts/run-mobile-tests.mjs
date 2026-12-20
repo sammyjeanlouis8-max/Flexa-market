@@ -20,6 +20,8 @@ const PREFLIGHT_TESTS = [
   "nativePolicy.test.js",
   "criticalNativeDeepLinks.test.js",
   "nativeCartCheckout.test.js",
+  "nativeTouchLayout.test.js",
+  "marketOfferPricing.test.js",
   "nativeMarketplace.test.js",
   "phase3MigrationInventory.test.js",
   "phase3bWalletAddressesProfileStripe.test.js",
@@ -113,6 +115,9 @@ for (const name of queue) {
 
 const libSmoke = [
   "lib/nativePath.test.ts",
+  "lib/serviceChatDraft.test.ts",
+  "lib/listingImages.test.ts",
+  "lib/mediaUrl.test.ts",
   "lib/planBoosts.test.ts",
   "lib/flexaCurrency.test.ts",
 ];

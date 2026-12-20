@@ -1,31 +1,6 @@
-name: iOS — EAS Build & TestFlight
-
-# Manual / Cursor Cloud only — never on every commit.
-# Uses preview-testflight profile → EAS Update channel "preview"
-# so internal / TestFlight binaries receive preview OTAs (not production).
-# Path: GitHub Actions → this workflow → Run workflow
-# Or: Cursor Cloud asks GitHub to dispatch this workflow with EXPO_TOKEN.
+name: Submit Flexa Market 1.0.1 (137) to TestFlight
 on:
   workflow_dispatch:
-    inputs:
-      skip_submit:
-        description: "Build only — skip EAS Submit to TestFlight"
-        required: false
-        default: false
-        type: boolean
-      clear_cache:
-        description: "Clear EAS build cache before building"
-        required: false
-        default: false
-        type: boolean
-      eas_profile:
-        description: "EAS build profile (preview-testflight for OTA preview channel; production for store channel)"
-        required: false
-        default: "preview-testflight"
-        type: choice
-        options:
-          - preview-testflight
-          - production
 
 permissions:
   contents: read
@@ -35,11 +10,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  verify:
-    name: Preflight checks
+  submit:
+    if: github.ref == 'refs/heads/codex/submit-ios-137'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-
+    timeout-minutes: 60
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -60,119 +34,10 @@ jobs:
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Validate release configuration
-        run: pnpm --filter @workspace/mobile run release:check
-
-      - name: Type-check mobile source
-        run: pnpm --filter @workspace/mobile run typecheck
-
-      - name: Run mobile unit tests
-        working-directory: artifacts/mobile
-        run: |
-          set -euo pipefail
-          node --test tests/*.test.js
-          node --experimental-strip-types --test tests/*.test.ts
-
-      - name: Check Expo dependency alignment
-        run: CI=1 pnpm --filter @workspace/mobile exec expo install --check
-
-      - name: Reject duplicate native modules
-        working-directory: artifacts/mobile
-        run: pnpm dlx expo-doctor@1.18.0
-
-      - name: Confirm Expo authentication secret
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -z "${EXPO_TOKEN:-}" ]; then
-            echo "Missing GitHub Actions secret EXPO_TOKEN."
-            echo "Add it under Settings → Secrets and variables → Actions."
-            exit 1
-          fi
-          echo "EXPO_TOKEN is present (value redacted)."
-
-  build-and-submit:
-    name: EAS iOS production + TestFlight
-    needs: verify
-    runs-on: ubuntu-latest
-    timeout-minutes: 150
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 10.26.1
-          run_install: false
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-
-      - name: Install locked dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: EAS Build (iOS on Expo Cloud)
-        id: eas_build
+      - name: Submit existing iOS build 137 to App Store Connect for TestFlight
         working-directory: artifacts/mobile
         env:
           EXPO_APPLE_TEAM_ID: "D782MM56VY"
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
-          set -euo pipefail
-
-          PROFILE="${{ inputs.eas_profile }}"
-          if [ -z "${PROFILE}" ]; then
-            PROFILE="preview-testflight"
-          fi
-
-          CLEAR_FLAG=""
-          if [ "${{ inputs.clear_cache }}" = "true" ]; then
-            CLEAR_FLAG="--clear-cache"
-          fi
-
-          SUBMIT_PROFILE_FLAG=""
-          if [ "${PROFILE}" = "preview-testflight" ]; then
-            SUBMIT_PROFILE_FLAG="--submit-profile=preview-testflight"
-          fi
-
-          if [ "${{ inputs.skip_submit }}" = "true" ]; then
-            # Build on Expo Cloud only (no local Xcode)
-            npx eas-cli build \
-              --platform ios \
-              --profile "${PROFILE}" \
-              --non-interactive \
-              --wait \
-              $CLEAR_FLAG
-          else
-            npx eas-cli build \
-              --platform ios \
-              --profile "${PROFILE}" \
-              --non-interactive \
-              --auto-submit \
-              $SUBMIT_PROFILE_FLAG \
-              --wait \
-              $CLEAR_FLAG
-          fi
-
-      - name: Summarize latest iOS build
-        if: always()
-        working-directory: artifacts/mobile
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: |
-          set -euo pipefail
-          npx eas-cli build:list \
-            --platform ios \
-            --limit 1 \
-            --non-interactive || true
-          npx eas-cli submit:list \
-            --platform ios \
-            --limit 1 \
-            --non-interactive || true
+          npx --yes eas-cli@28.5.0 submit --platform ios --profile preview-testflight --id cb9b47b0-1af4-4ed2-8868-f35ac8d0a7f3 --non-interactive --wait

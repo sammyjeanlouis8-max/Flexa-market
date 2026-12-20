@@ -114,19 +114,26 @@ export async function createAutopartsPaymentIntent(input: {
       if (order.status !== "awaiting_payment" || order.paymentStatus === "refunded" || order.totalMinor <= 0) {
         return blocked("ORDER_NOT_PAYABLE");
       }
-      if (order.stripePaymentIntentId) {
-        const prior = await stripe.paymentIntents.retrieve(order.stripePaymentIntentId);
-        if (prior.status === "succeeded") return { settled: prior };
-        if (prior.status !== "canceled") {
-          if (!["requires_payment_method", "requires_confirmation", "requires_action"].includes(prior.status)) {
-            return blocked("PAYMENT_PENDING");
-          }
-          if (prior.amount !== order.totalMinor || prior.currency !== order.currency.toLowerCase()) {
-            return blocked("PAYMENT_MISMATCH");
-          }
-          await tx.update(o).set({ updatedAt: new Date() }).where(eq(o.id, order.id));
-          return { clientSecret: prior.client_secret, paymentIntentId: prior.id };
+      const prior = order.stripePaymentIntentId
+        ? await stripe.paymentIntents.retrieve(order.stripePaymentIntentId)
+        : null;
+      // Always reconcile a charge that already succeeded. For any new payment
+      // or secret reuse, hold a shared store lock until the order update commits.
+      if (prior?.status === "succeeded") return { settled: prior };
+      const [store] = await tx.select().from(autopartsStoresTable)
+        .where(eq(autopartsStoresTable.id, order.storeId)).for("share");
+      if (!store || store.status !== "approved" || store.ownerId !== order.sellerId) {
+        return blocked("STORE_UNAVAILABLE");
+      }
+      if (prior && prior.status !== "canceled") {
+        if (!["requires_payment_method", "requires_confirmation", "requires_action"].includes(prior.status)) {
+          return blocked("PAYMENT_PENDING");
         }
+        if (prior.amount !== order.totalMinor || prior.currency !== order.currency.toLowerCase()) {
+          return blocked("PAYMENT_MISMATCH");
+        }
+        await tx.update(o).set({ updatedAt: new Date() }).where(eq(o.id, order.id));
+        return { clientSecret: prior.client_secret, paymentIntentId: prior.id };
       }
       // Serialize reservations on the same listing, including purchases from offers.
       const [item] = await tx.select().from(autopartsListingsTable)
@@ -218,7 +225,7 @@ export async function ensureAutopartsLivrezonDelivery(orderId: number): Promise<
       deliveryAddress,
       deliveryCity: order.shippingCity || null,
       country: "Haiti",
-      status: "waiting",
+      status: "preparing",
       currency: fees.currency || order.currency || "HTG",
       feeLocal: fees.feeLocal,
       feeUsd: fees.feeUsd,
@@ -438,6 +445,13 @@ export async function recordAutopartsRefund(piId: string, refundId: string, amou
     await tx.insert(log).values({ action: "autoparts_refund_succeeded", entityType: "order",
       entityId: order.id, meta: { refundId, amountMinor, currency: order.currency } });
     if (previous + amountMinor === order.totalMinor) {
+      // Stop dispatch before pickup. A parcel already in transit needs a
+      // physical return and must remain traceable until it is handed back.
+      await tx.update(deliveriesTable).set({
+        status: "cancelled", packageReady: false, packageReadyAt: null,
+        verificationCode: null, updatedAt: new Date(),
+      }).where(and(eq(deliveriesTable.autopartsOrderId, order.id),
+        inArray(deliveriesTable.status, ["preparing", "waiting", "driver_assigned", "arrived_pickup"])));
       await tx.update(o).set({ paymentStatus: "refunded", status: "refunded", updatedAt: new Date() })
         .where(eq(o.id, order.id));
     }

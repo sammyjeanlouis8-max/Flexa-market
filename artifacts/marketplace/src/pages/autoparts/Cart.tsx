@@ -6,6 +6,7 @@ import { AutopartsEmpty, AutopartsShell } from "@/components/autoparts/Autoparts
 import { useAuth } from "@/contexts/auth";
 import { createAutopartsOrder, formatAutopartsPrice } from "@/lib/autopartsApi";
 import {
+  acknowledgeCartCheckout,
   beginCartCheckout,
   settleCartCheckout,
   readAutopartsCart,
@@ -36,6 +37,7 @@ export default function AutopartsCartPage() {
           listingId: row.listingId, quantity: row.quantity, fulfillmentMode: "pickup",
           checkoutKey: attempt.key, replacesCheckoutKey: attempt.replaces,
         });
+        acknowledgeCartCheckout(row.listingId, attempt.key);
         if (order.paymentStatus === "paid") {
           settleCartCheckout(order);
           setRows(readAutopartsCart());

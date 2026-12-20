@@ -2945,6 +2945,20 @@ router.post("/autoparts/orders", requireAutopartsAuthAccess, requireNotRestricte
     return;
   }
 
+  // A settled purchase is a historical receipt, independent of today's catalog.
+  if (checkoutKey) {
+    const o = autopartsOrdersTable;
+    const prefix = `[ck:${checkoutKey}]`;
+    const [receipt] = await db.select().from(o).where(and(
+      eq(o.buyerId, req.userId!), eq(o.listingId, listingId), eq(o.quantity, quantity),
+      eq(o.paymentStatus, "paid"), sql`starts_with(${o.buyerNote}, ${prefix})`,
+    )).orderBy(desc(o.id)).limit(1);
+    if (receipt) {
+      res.json({ order: shapeAutopartsOrder(receipt), reused: true });
+      return;
+    }
+  }
+
   const [listing] = await db.select().from(autopartsListingsTable)
     .where(eq(autopartsListingsTable.id, listingId))
     .limit(1);
@@ -3025,6 +3039,9 @@ router.post("/autoparts/orders", requireAutopartsAuthAccess, requireNotRestricte
           sql`starts_with(${autopartsOrdersTable.buyerNote}, ${prefix})`,
         )).orderBy(desc(autopartsOrdersTable.createdAt)).limit(1);
       if (existing) {
+        if (existing.paymentStatus === "paid" && existing.listingId === listingId && existing.quantity === quantity) {
+          return { order: existing, reused: true };
+        }
         const same = Object.entries(values).every(([key, value]) =>
           key === "status" || key === "paymentStatus" || existing[key as keyof typeof values] === value);
         if (!same || existing.status === "cancelled" || existing.paymentStatus === "refunded") return null;
@@ -3038,12 +3055,12 @@ router.post("/autoparts/orders", requireAutopartsAuthAccess, requireNotRestricte
         const [prior] = await tx.select().from(o).where(and(eq(o.buyerId, req.userId!),
           eq(o.listingId, listingId), sql`starts_with(${o.buyerNote}, ${`[ck:${replaces}]`})`))
           .orderBy(desc(o.id)).limit(1).for("update");
-        if (prior) {
-          if (prior.status !== "awaiting_payment" || ["paid", "refunded"].includes(prior.paymentStatus)) return null;
-          if (prior.stripePaymentIntentId && !(await cancelReplacedAutopartsIntent(prior.stripePaymentIntentId))) return null;
-          await tx.update(o).set({ status: "cancelled", paymentStatus: "canceled", updatedAt: new Date() })
-            .where(eq(o.id, prior.id));
-        }
+        // A rejected intermediate attempt must never become a new payment chain.
+        if (!prior) return null;
+        if (prior.status !== "awaiting_payment" || ["paid", "refunded"].includes(prior.paymentStatus)) return null;
+        if (prior.stripePaymentIntentId && !(await cancelReplacedAutopartsIntent(prior.stripePaymentIntentId))) return null;
+        await tx.update(o).set({ status: "cancelled", paymentStatus: "canceled", updatedAt: new Date() })
+          .where(eq(o.id, prior.id));
       }
     }
     if (!checkoutKey && listing.quantity < quantity) return "stock" as const;
@@ -3239,9 +3256,11 @@ router.post("/autoparts/orders/:id/ship", requireAutopartsAuthAccess, requireNot
       .where(and(eq(autopartsOrdersTable.id, id), eq(autopartsOrdersTable.status, order.status),
         eq(autopartsOrdersTable.paymentStatus, "paid"))).returning();
     if (next && patch.deliveryId) {
-      await tx.update(deliveriesTable).set({
-        packageReady: true, packageReadyAt: new Date(), updatedAt: new Date(),
-      }).where(eq(deliveriesTable.id, patch.deliveryId));
+      const [ready] = await tx.update(deliveriesTable).set({
+        status: "waiting", packageReady: true, packageReadyAt: new Date(), updatedAt: new Date(),
+      }).where(and(eq(deliveriesTable.id, patch.deliveryId), eq(deliveriesTable.autopartsOrderId, id),
+        inArray(deliveriesTable.status, ["preparing", "waiting"]))).returning({ id: deliveriesTable.id });
+      if (!ready) throw new Error("Auto Parts delivery no longer available");
     }
     return next;
   });

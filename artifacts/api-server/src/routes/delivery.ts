@@ -1025,6 +1025,7 @@ router.get("/delivery/browse", requireAuth, async (req, res): Promise<void> => {
     }
 
     const conditions: any[] = [
+      or(sql`${deliveriesTable.status} <> 'waiting'`, autoPartsDispatchable()),
       inArray(deliveriesTable.status, ["waiting", "driver_assigned", "arrived_pickup", "picked_up", "on_the_way", "arrived", "seller_delivering", "seller_arrived"]),
       or(
         and(
@@ -1191,6 +1192,7 @@ router.get("/delivery/browse", requireAuth, async (req, res): Promise<void> => {
     .leftJoin(listingsTable, sql`${listingsTable.id} = COALESCE(${deliveriesTable.listingId}, ${transactionsTable.listingId})`)
     .where(and(
       eq(deliveriesTable.status, "waiting"),
+      autoPartsDispatchable(),
       or(
         and(
           isNull(deliveriesTable.transactionId),
@@ -1293,6 +1295,7 @@ router.get("/delivery/available", requireAuth, async (req, res): Promise<void> =
       .leftJoin(transactionsTable, eq(deliveriesTable.transactionId, transactionsTable.id))
       .where(and(
         eq(deliveriesTable.status, "waiting"),
+        autoPartsDispatchable(),
         eq(deliveriesTable.country, "Haiti"),
         or(
         and(
@@ -1381,6 +1384,7 @@ router.get("/delivery/available", requireAuth, async (req, res): Promise<void> =
 
   const baseWhere = and(
     eq(deliveriesTable.status, "waiting"),
+    autoPartsDispatchable(),
     or(
         and(
           isNull(deliveriesTable.transactionId),
@@ -1817,6 +1821,7 @@ router.post("/delivery/:id/accept", requireAuth, async (req, res): Promise<void>
         and(
           eq(deliveriesTable.id, deliveryId),
           eq(deliveriesTable.status, "waiting"),
+          autoPartsDispatchable(),
           eq(deliveriesTable.country, locked.country),
           zoneFilter,
         ),
@@ -1983,6 +1988,7 @@ router.post("/delivery/:id/seller-accept", requireAuth, async (req, res): Promis
     .where(and(
       eq(deliveriesTable.id, deliveryId),
       eq(deliveriesTable.status, "waiting"),
+      autoPartsDispatchable(),
       eq(deliveriesTable.sellerId, userId),
       isNull(deliveriesTable.driverUserId),
     ))
@@ -4143,6 +4149,7 @@ router.get("/delivery/driver/stats", requireAuth, async (req, res): Promise<void
         .leftJoin(transactionsTable, eq(deliveriesTable.transactionId, transactionsTable.id))
         .where(and(
           eq(deliveriesTable.status, "waiting"),
+          autoPartsDispatchable(),
           or(
         and(
           isNull(deliveriesTable.transactionId),
@@ -4750,6 +4757,7 @@ router.get("/delivery/buyer/active", requireAuth, async (req, res): Promise<void
         ),
         notInArray(transactionsTable.orderStatus, ["cancelled", "return_refunded"]),
       ),
+      or(sql`${deliveriesTable.status} <> 'waiting'`, autoPartsDispatchable()),
       sql`${deliveriesTable.status} IN ('waiting', 'accepted', 'picked_up', 'on_the_way')`,
     ))
     .orderBy(desc(deliveriesTable.createdAt))
@@ -4816,7 +4824,7 @@ router.post("/delivery/:id/driver-cancel", requireAuth, async (req, res): Promis
   const now = new Date();
 
   // Reset delivery to waiting pool
-  await db
+  const [released] = await db
     .update(deliveriesTable)
     .set({
       status: "waiting",
@@ -4826,7 +4834,12 @@ router.post("/delivery/:id/driver-cancel", requireAuth, async (req, res): Promis
       acceptedAt: null,
       updatedAt: now,
     } as any)
-    .where(eq(deliveriesTable.id, deliveryId));
+    .where(and(eq(deliveriesTable.id, deliveryId), eq(deliveriesTable.status, "driver_assigned"),
+      eq(deliveriesTable.driverUserId, userId))).returning({ id: deliveriesTable.id });
+  if (!released) {
+    res.status(409).json({ error: "Delivery assignment already changed" });
+    return;
+  }
 
   // Notify buyer that the driver cancelled and order is back in the pool
   if (delivery.buyerId) {
@@ -4861,4 +4874,19 @@ async function syncAutoPartsDelivery(tx: Pick<typeof db, "update">, delivery: ty
   }).where(and(eq(o.id, delivery.autopartsOrderId), eq(o.deliveryId, delivery.id),
     eq(o.fulfillmentMode, "livrezon"), eq(o.paymentStatus, "paid"),
     inArray(o.status, ["preparing", "ready_for_fulfillment", "out_for_delivery"])));
+}
+
+
+// Apply the same rule to offer lists and the conditional assignment UPDATE.
+// The pair check also protects old waiting rows created before package readiness.
+function autoPartsDispatchable() {
+  const d = deliveriesTable;
+  const o = autopartsOrdersTable;
+  return sql`(${d.autopartsOrderId} is null or (
+    ${d.packageReady} is true and (${d.autopartsOrderId}, ${d.id}) in (
+      select ${o.id}, ${o.deliveryId} from ${o}
+      where ${o.paymentStatus} = 'paid' and ${o.status} = 'ready_for_fulfillment'
+        and ${o.fulfillmentMode} = 'livrezon'
+    )
+  ))`;
 }

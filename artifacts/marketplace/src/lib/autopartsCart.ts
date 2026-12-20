@@ -8,7 +8,7 @@ export type AutopartsCartItem = {
   quantity: number;
   imageUrl?: string | null;
   storeId?: number;
-  checkout?: { buyerId: number; key: string; quantity: number; replaces?: string };
+  checkout?: { buyerId: number; key: string; quantity: number; replaces?: string; pending?: boolean };
 };
 
 export function readAutopartsCart(): AutopartsCartItem[] {
@@ -60,11 +60,21 @@ export function beginCartCheckout(row: AutopartsCartItem, buyerId: number) {
   if (prior?.buyerId === buyerId && prior.quantity === row.quantity) return prior;
   const checkout = {
     buyerId, key: crypto.randomUUID(), quantity: row.quantity,
-    replaces: prior?.buyerId === buyerId ? prior.key : undefined,
+    pending: true,
+    replaces: prior?.buyerId === buyerId ? (prior.pending ? prior.replaces : prior.key) : undefined,
   };
   current.checkout = checkout;
   write(items);
   return checkout;
+}
+
+// Advance the replacement chain only after the server acknowledges this order.
+export function acknowledgeCartCheckout(listingId: number, key: string) {
+  const items = readAutopartsCart();
+  const current = items.find((item) => item.listingId === listingId)?.checkout;
+  if (current?.key !== key) return;
+  current.pending = false;
+  write(items);
 }
 
 export function settleCartCheckout(order: {

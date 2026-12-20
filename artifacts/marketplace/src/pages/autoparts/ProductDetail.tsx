@@ -25,7 +25,7 @@ export default function AutopartsProductDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [chatting, setChatting] = useState(false);
-  const attempt = useRef<{ details: string; key: string; replaces?: string } | null>(null);
+  const attempt = useRef<{ details: string; key: string; confirmedKey?: string } | null>(null);
   const [buying, setBuying] = useState(false);
   const [fulfillmentMode, setFulfillmentMode] = useState<"pickup" | "delivery">("pickup");
   const [activeImage, setActiveImage] = useState(0);
@@ -144,11 +144,12 @@ export default function AutopartsProductDetailPage() {
       const details = JSON.stringify([user?.id, body]);
       const previous = attempt.current;
       const checkoutKey = previous?.details === details ? previous.key : crypto.randomUUID();
-      const replaces = previous?.details === details ? previous.replaces : previous?.key;
-      attempt.current = { details, key: checkoutKey, replaces };
+      const confirmedKey = previous?.confirmedKey;
+      attempt.current = { details, key: checkoutKey, confirmedKey };
       body.checkoutKey = checkoutKey;
-      body.replacesCheckoutKey = replaces;
+      body.replacesCheckoutKey = confirmedKey === checkoutKey ? undefined : confirmedKey;
       const order = await createAutopartsOrder(body);
+      attempt.current = { details, key: checkoutKey, confirmedKey: checkoutKey };
       setLocation(`/autoparts/orders/${order.id}?pay=1`);
     } catch (err: any) {
       setError(err?.message || t("autoparts.checkoutFailed", { defaultValue: "Checkout failed" }));

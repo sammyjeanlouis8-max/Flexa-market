@@ -60,7 +60,7 @@ export default function AutopartsCartScreen() {
   const [shipPhone, setShipPhone] = useState("");
   const [paidOrderIds, setPaidOrderIds] = useState<number[]>([]);
   const checkoutLock = useRef(false);
-  const attemptKeys = useRef<Map<number, { details: string; key: string; replaces?: string }>>(new Map());
+  const attemptKeys = useRef<Map<number, { details: string; key: string; confirmedKey?: string }>>(new Map());
 
   const load = useCallback(async () => {
     setRows(await readAutopartsCart());
@@ -89,14 +89,14 @@ export default function AutopartsCartScreen() {
       ...(fulfillmentMode === "delivery" ? [shipAddress.trim(), shipCity.trim(), shipPhone.trim(), user?.name] : [])]);
     const previous = attemptKeys.current.get(row.listingId);
     const key = previous?.details === details ? previous.key : newCheckoutAttemptId(row.listingId, row.quantity);
-    const replaces = previous?.details === details ? previous.replaces : previous?.key;
-    attemptKeys.current.set(row.listingId, { details, key, replaces });
+    const confirmedKey = previous?.confirmedKey;
+    attemptKeys.current.set(row.listingId, { details, key, confirmedKey });
     const body: Record<string, unknown> = {
       listingId: row.listingId,
       quantity: row.quantity,
       fulfillmentMode,
       checkoutKey: key,
-      replacesCheckoutKey: replaces,
+      replacesCheckoutKey: confirmedKey === key ? undefined : confirmedKey,
     };
     if (fulfillmentMode === "delivery") {
       body.shippingAddress = shipAddress.trim();
@@ -104,7 +104,9 @@ export default function AutopartsCartScreen() {
       body.shippingPhone = shipPhone.trim() || undefined;
       body.shippingName = user?.name || undefined;
     }
-    return createAutopartsOrder(body, { token: token! });
+    const order = await createAutopartsOrder(body, { token: token! });
+    attemptKeys.current.set(row.listingId, { details, key, confirmedKey: key });
+    return order;
   }
 
   async function checkout() {

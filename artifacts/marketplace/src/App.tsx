@@ -424,7 +424,8 @@ function MyListingsRedirect() {
   const [, setLocation] = useLocation();
   useEffect(() => {
     if (isLoading) return;
-    setLocation(user?.id ? `/profile/${user.id}` : "/auth/login");
+    const id = user?.id;
+    setLocation(id ? `/profile/${id}` : "/auth/login");
   }, [isLoading, user, setLocation]);
   return null;
 }

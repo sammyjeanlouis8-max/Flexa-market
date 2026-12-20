@@ -1,0 +1,8 @@
+--- a/index.js
++++ b/index.js
+@@ -2,3 +2,4 @@
+ const strictUriEncode = require('strict-uri-encode');
+-const decodeComponent = require('decode-uri-component');
++const decoder = require('decode-uri-component');
++const decodeComponent = decoder.default ?? decoder;
+ const splitOnFirst = require('split-on-first');

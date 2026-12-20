@@ -25,7 +25,7 @@ export function isAudioUnlocked(): boolean {
 
 function dispatchBrowserEvent(name: string, detail: boolean): void {
   if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent(name, { detail }));
+  window.dispatchEvent(new window.CustomEvent(name, { detail }));
 }
 
 export function setAudioUnlocked(val: boolean): void {

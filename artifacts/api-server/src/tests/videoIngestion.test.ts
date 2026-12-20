@@ -138,9 +138,13 @@ vi.mock("../lib/boostVideoUploadReadiness", () => ({
   getBoostVideoUploadReadiness: () => ({ ready: true, lastError: null }),
 }));
 
-vi.mock("../middlewares/auth", () => ({
+vi.mock("../middlewares/auth", async (original) => ({
+  ...await original<typeof import("../middlewares/auth")>(),
   requireAuth: (req: Request, _res: Response, next: NextFunction) => {
     req.userId = Number(req.headers["x-test-user"] ?? 42);
+    // The upload handler uses the authenticated plan as well as the user id.
+    req.user = { id: req.userId, role: "user", subscriptionPlan: req.userId === 42 ? "native_business" : "free",
+      subscriptionExpiresAt: new Date(Date.now() + 3600000) } as Request["user"];
     next();
   },
   optionalAuth: (req: Request, _res: Response, next: NextFunction) => {
@@ -188,9 +192,9 @@ describe("Boost video ingestion", () => {
       process.env["FFMPEG_PATH"] ?? "ffmpeg",
       [
         "-hide_banner", "-loglevel", "error", "-y",
-        "-f", "lavfi", "-i", "color=c=blue:s=32x32:r=10:d=0.4",
+        "-f", "lavfi", "-i", "color=c=blue:s=32x32:r=10:d=10",
         "-f", "lavfi", "-i", "anullsrc=r=8000:cl=mono",
-        "-t", "0.4", "-shortest",
+        "-t", "10", "-shortest",
         "-c:v", "libx265", "-tag:v", "hvc1",
         "-preset", "ultrafast", "-x265-params", "pools=1:frame-threads=1:log-level=error",
         "-c:a", "aac", "-b:a", "16k",
@@ -307,6 +311,15 @@ describe("Boost video ingestion", () => {
     expect(response.status).toBe(400);
   });
 
+  it("requires an eligible plan for product uploads even when purpose is omitted", async () => {
+    const response = await fetch(`${baseUrl}/api/storage/uploads/chunk-init`, {
+      method: "POST", headers: { "Content-Type": "application/json", "x-test-user": "99" },
+      body: JSON.stringify({ totalChunks: 1, totalBytes: 3, contentType: "video/mp4" }),
+    });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({errorCode: "LISTING_VIDEO_PLAN_REQUIRED"});
+  });
+
   it("binds sessions to one owner and rejects incomplete or duplicate chunks", async () => {
     const initResponse = await fetch(`${baseUrl}/api/storage/uploads/chunk-init`, {
       method: "POST",
@@ -370,6 +383,25 @@ describe("Boost video ingestion", () => {
     });
     expect(conflictingChunk.status).toBe(409);
     expect((await conflictingChunk.json()).errorCode).toBe("CHUNK_CONFLICT");
+  });
+
+  it("rejects the short HEVC fixture as a product video before upload", async () => {
+    const short = readFileSync(silentHevcPath);
+    const headers = {"Content-Type":"application/json","x-test-user":"42"};
+    const init = await fetch(`${baseUrl}/api/storage/uploads/chunk-init`, {
+      method:"POST", headers,
+      body:JSON.stringify({totalChunks:1,totalBytes:short.length,contentType:"video/quicktime",purpose:"listing"}),
+    });
+    expect(init.status).toBe(200);
+    const {uploadId} = await init.json() as {uploadId:string};
+    const chunk = await fetch(`${baseUrl}/api/storage/uploads/chunk/${uploadId}/0`, {
+      method:"PUT",headers:{...headers,"Content-Type":"video/quicktime"},body:short,
+    });
+    expect(chunk.status).toBe(204);
+    await vi.waitFor(async()=>{
+      const response=await fetch(`${baseUrl}/api/storage/uploads/chunk-status/${uploadId}`,{headers});
+      expect(await response.json()).toMatchObject({status:"failed",errorCode:"VIDEO_DURATION_TOO_SHORT"});
+    },{timeout:5000});
   });
 
   it("converts an iPhone-style HEVC MOV to a decodable H.264/AAC MP4 before Wasabi", async () => {

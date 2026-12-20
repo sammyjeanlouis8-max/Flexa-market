@@ -17,8 +17,8 @@ test("provider profile screen matches reference structure (tabs, cover, message 
   assert.match(src, /provider-create-service/);
   assert.match(src, /#00583B/);
   assert.match(src, /coverPhotoUrl/);
-  assert.match(src, /startDigitalServicesConversation/);
-  assert.match(src, /chat\/\$\{convo.id\}/);
+  assert.match(src, /await startDigitalServicesConversation\(/);
+  assert.ok(src.includes("/chat/${convo.id}"));
   assert.doesNotMatch(src, /Chelot goat|NovaCode/);
 });
 

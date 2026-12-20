@@ -43,7 +43,7 @@ const TIER_LABEL: Record<string, string> = {
 };
 
 export default function DigitalServiceDetailScreen() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -65,7 +65,7 @@ export default function DigitalServiceDetailScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!Number.isFinite(id) || id < 1) {
+    if (!Number.isInteger(id) || id < 1) {
       setError("Not found");
       setListing(null);
       return;
@@ -180,12 +180,15 @@ export default function DigitalServiceDetailScreen() {
     );
   }
 
+  const orderNotice = {
+    fr: ["Commande indisponible", "Les commandes et paiements numériques sont désactivés dans l’application. Vous pouvez poser vos questions au prestataire."],
+    ht: ["Kòmand pa disponib", "Kòmand ak peman pou sèvis dijital yo dezaktive nan aplikasyon an. Ou ka poze founisè a kesyon."],
+    es: ["Pedido no disponible", "Los pedidos y pagos digitales están desactivados en la aplicación. Puedes consultar al proveedor."],
+    en: ["Ordering unavailable", "Checkout is disabled for digital services in the app. You can ask the provider about the service."],
+  }[lang === "ht" || lang === "fr" || lang === "es" ? lang : "en"];
+
   function onOrderBlocked() {
-    Alert.alert(
-      t("services_orderUnavailable") || "Direct ordering unavailable",
-      t("services_checkoutDisabledBanner") ||
-        "Contact the service provider directly in chat to discuss requirements and next steps.",
-    );
+    Alert.alert(orderNotice[0], orderNotice[1]);
   }
 
   async function onChat() {
@@ -241,7 +244,7 @@ export default function DigitalServiceDetailScreen() {
       showBottomNav={false}
     >
       <View style={{ flex: 1 }} testID="digital-service-detail">
-        <ScrollView contentContainerStyle={{ paddingBottom: 110 + stickyPad }}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 28 }}>
           {loading ? (
             <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
           ) : error || !listing ? (
@@ -306,6 +309,7 @@ export default function DigitalServiceDetailScreen() {
                 <View style={styles.galleryBlock}>
                   <Image
                     source={{ uri: gallery[Math.min(galleryIndex, gallery.length - 1)] }}
+                    resizeMode="contain"
                     style={styles.hero}
                   />
                   {gallery.length > 1 ? (
@@ -361,33 +365,9 @@ export default function DigitalServiceDetailScreen() {
                       .filter(Boolean)
                       .join(" · ")}
                   </Text>
-                  <Text style={styles.online}>
-                    ● {t("services_onlineNow") || "En ligne maintenant"}
-                  </Text>
                 </View>
-                <Pressable
-                  style={styles.followBtn}
-                  onPress={(e) => {
-                    e.stopPropagation?.();
-                    const sid = Number(listing.sellerId);
-                    if (Number.isFinite(sid) && sid > 0) {
-                      router.push(`/services/provider/${sid}` as any);
-                    }
-                  }}
-                >
-                  <Feather name="user-plus" size={14} color={T.green} />
-                  <Text style={styles.followText}>{t("services_follow") || "Suivre"}</Text>
-                </Pressable>
+                <Feather name="chevron-right" size={20} color={T.green} />
               </Pressable>
-
-              <Text style={styles.section}>
-                {t("services_aboutThisService") || "À propos de ce service"}
-              </Text>
-              <Text style={styles.body}>
-                {listing.description ||
-                  t("services_noDescription") ||
-                  "No description provided."}
-              </Text>
 
               {packages.length > 0 ? (
                 <View style={styles.pkgWrap} testID="digital-package-tiers">
@@ -460,31 +440,25 @@ export default function DigitalServiceDetailScreen() {
                             onChangeText={setRequirements}
                           />
                           <Pressable
-                            style={styles.orderBtnPrimary}
-                            onPress={onOrderBlocked}
-                            testID="digital-order-now"
-                          >
-                            <Feather name="info" size={16} color={T.white} />
-                            <Text style={styles.orderBtnText}>
-                              {t("services_orderUnavailable") || "Direct ordering unavailable"}
-                            </Text>
-                          </Pressable>
-                          <Pressable
-                            style={[styles.contactBtn, messaging && { opacity: 0.7 }]}
+                            style={[styles.orderBtnPrimary, messaging && { opacity: 0.7 }]}
                             onPress={() => void onChat()}
                             disabled={messaging}
                             testID="digital-chat-fab"
                           >
                             {messaging ? (
-                              <ActivityIndicator color={T.green} />
+                              <ActivityIndicator color={T.white} />
                             ) : (
                               <>
-                                <Feather name="message-circle" size={16} color={T.green} />
-                                <Text style={styles.contactBtnText}>
+                                <Feather name="message-circle" size={16} color={T.white} />
+                                <Text style={styles.orderBtnText}>
                                   {t("services_contactProvider") || "Contacter le prestataire"}
                                 </Text>
                               </>
                             )}
+                          </Pressable>
+                          <Pressable style={styles.orderInfo} onPress={onOrderBlocked} testID="digital-order-now">
+                            <Feather name="info" size={15} color={T.muted} />
+                            <Text style={styles.muted}>{orderNotice[0]}</Text>
                           </Pressable>
                         </View>
                       ) : null}
@@ -500,25 +474,12 @@ export default function DigitalServiceDetailScreen() {
                 </>
               )}
 
-              <View style={styles.trustGrid}>
-                {[
-                  { icon: "zap" as const, label: t("services_trustFast") || "Livraison rapide" },
-                  { icon: "shield" as const, label: t("services_trustSecure") || "Paiement sécurisé" },
-                  {
-                    icon: "refresh-cw" as const,
-                    label: t("services_trustRevisions") || "Révisions incluses",
-                  },
-                  {
-                    icon: "life-buoy" as const,
-                    label: t("services_trustSupport") || "Support après livraison",
-                  },
-                ].map((item) => (
-                  <View key={item.label} style={styles.trustItem}>
-                    <Feather name={item.icon} size={18} color={T.green} />
-                    <Text style={styles.trustLabel}>{item.label}</Text>
-                  </View>
-                ))}
-              </View>
+              <Text style={styles.section}>
+                {t("services_aboutThisService") || "À propos de ce service"}
+              </Text>
+              <Text style={styles.body}>
+                {listing.description?.trim() || t("services_noDescription") || "No description provided."}
+              </Text>
 
               <View style={styles.sectionHead}>
                 <Text style={styles.section}>
@@ -646,12 +607,6 @@ export default function DigitalServiceDetailScreen() {
                 </Pressable>
               ) : null}
 
-              <View style={styles.banner}>
-                <Text style={styles.bannerText}>
-                  {t("services_checkoutDisabledBanner") ||
-                    "Checkout is disabled in this view. Browse digital services and contact providers directly in chat."}
-                </Text>
-              </View>
             </>
           )}
         </ScrollView>
@@ -698,8 +653,8 @@ export default function DigitalServiceDetailScreen() {
                   </Text>
                 ) : null}
               </View>
-              <Pressable style={styles.stickyCta} disabled={messaging} onPress={() => void onChat()} testID="digital-sticky-cta">
-                <Text style={styles.orderBtnText}>{t("uiChat")}</Text>
+              <Pressable style={styles.stickyCta} onPress={onChat} disabled={messaging} testID="digital-sticky-cta">
+                <Text style={[styles.orderBtnText, { textAlign: "center" }]}>{t("services_contactProvider") || "Chat"}</Text>
               </Pressable>
             </View>
           )
@@ -736,7 +691,7 @@ const styles = StyleSheet.create({
   galleryBlock: { marginBottom: 16 },
   hero: {
     width: "100%",
-    height: 220,
+    aspectRatio: 16 / 9,
     borderRadius: 16,
     backgroundColor: T.blushSoft,
   },
@@ -780,7 +735,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   followText: { color: T.green, fontWeight: "800", fontSize: 12 },
-  section: { marginTop: 8, marginBottom: 8, fontSize: 16, fontWeight: "900", color: T.ink },
+  section: { marginTop: 16, marginBottom: 8, fontSize: 18, fontWeight: "900", color: T.ink },
   sectionHead: {
     flexDirection: "row",
     alignItems: "center",
@@ -788,7 +743,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   seeAll: { color: T.green, fontWeight: "800", fontSize: 13 },
-  body: { fontSize: 14, lineHeight: 21, color: T.ink, marginBottom: 8 },
+  body: { fontSize: 15, lineHeight: 24, color: T.ink, marginBottom: 8 },
   muted: { color: T.muted, fontSize: 13, lineHeight: 18 },
   pkgWrap: { marginTop: 12, marginBottom: 8 },
   tierRow: {
@@ -908,11 +863,8 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   bannerText: { color: T.ink, fontSize: 12, lineHeight: 17 },
+  orderInfo: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 6, paddingVertical: 8 },
   stickyBar: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
     paddingHorizontal: 14,
     paddingTop: 10,
     backgroundColor: T.white,

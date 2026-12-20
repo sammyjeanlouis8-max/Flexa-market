@@ -1162,7 +1162,7 @@ export const EXTRA_FR: Record<string, string> = {
   services_hubWriting: "Rédaction",
   services_hubVideo: "Vidéo",
   services_aboutThisService: "À propos de ce service",
-  services_contactProvider: "Contacter le prestataire",
+  services_contactProvider: "Envoyer un message",
   services_verifiedProvider: "Prestataire vérifié",
   services_onlineNow: "En ligne maintenant",
   services_follow: "Suivre",

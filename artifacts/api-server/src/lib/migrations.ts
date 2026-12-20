@@ -5638,6 +5638,18 @@ CREATE INDEX IF NOT EXISTS digital_service_orders_buyer_idx ON digital_service_o
 CREATE INDEX IF NOT EXISTS digital_service_orders_seller_idx ON digital_service_orders(seller_id)`,
   });
   migrations.push({
+    name: "digital_service_orders.accounting_v1",
+    sql: `ALTER TABLE digital_service_orders
+      ADD COLUMN IF NOT EXISTS request_key TEXT,
+      ADD COLUMN IF NOT EXISTS commission_cents INTEGER,
+      ADD COLUMN IF NOT EXISTS seller_net_cents INTEGER,
+      ADD COLUMN IF NOT EXISTS invoice_conversation_id INTEGER,
+      ADD COLUMN IF NOT EXISTS invoice_sent_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS invoice_expires_at TIMESTAMPTZ;
+CREATE UNIQUE INDEX IF NOT EXISTS digital_service_orders_request_idx
+  ON digital_service_orders (buyer_id, request_key) WHERE request_key IS NOT NULL`,
+  });
+  migrations.push({
     name: "digital_service_reviews.create_v1",
     sql: `CREATE TABLE IF NOT EXISTS digital_service_reviews (
       id SERIAL PRIMARY KEY,

@@ -1,3 +1,4 @@
+import { Image } from "expo-image";
 /**
  * Flexa Wholesale immersive shell — compact green header + bottom nav.
  */
@@ -204,6 +205,7 @@ export function WholesaleShell({
               <Feather name="arrow-left" size={18} color={T.white} />
             </Pressable>
           ) : null}
+          {!compactHeader && <Image source={require("../../assets/images/flexa-logo-v2.png")} style={{width:32,height:32}} contentFit="contain" />}
           <Pressable
             style={styles.brandBlock}
             onPress={() => router.push("/wholesale")}

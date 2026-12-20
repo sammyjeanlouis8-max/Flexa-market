@@ -1,3 +1,4 @@
+import { catalogText } from "../../../../../lib/wholesale/catalog";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MarketplaceDynamicForm } from "@/components/marketplace/MarketplaceDynamicForm";
 /**
@@ -72,10 +73,10 @@ function emptyDraft(): WholesaleProductDraft {
     description: "",
     unitPrice: "",
     currency: defaultCurrencyForCountry("Haiti"),
-    minOrderQty: "5",
-    stockQuantity: "100",
+    minOrderQty: "",
+    stockQuantity: "",
     wholesaleUnitType: "carton",
-    itemsPerPackage: "12",
+    itemsPerPackage: "",
     quantityIncrement: "1",
     category: "",
     subcategory: "",
@@ -96,7 +97,8 @@ function emptyDraft(): WholesaleProductDraft {
 export default function WholesaleSellerNewScreen() {
   const insets = useSafeAreaInsets();
   const { token } = useAuth();
-  const { t } = useLanguage();
+  const { t,lang } = useLanguage();
+  const copy=catalogText(lang);
   const router = useRouter();
   const mounted = useRef(true);
   const [draft, setDraft] = useState<WholesaleProductDraft>(emptyDraft());
@@ -307,6 +309,9 @@ export default function WholesaleSellerNewScreen() {
     return current;
   };
 
+  const countsReady = [draft.minOrderQty,draft.itemsPerPackage,draft.quantityIncrement,draft.stockQuantity]
+    .every((value,index)=>value.trim() && Number.isSafeInteger(Number(value)) && Number(value)>=[2,1,1,0][index]);
+
   const validateForPublish = (): string | null => {
     const publishWarehouse = resolvedPublishWarehouse();
     if (!draft.warehouseId && !publishWarehouse) {
@@ -329,6 +334,7 @@ export default function WholesaleSellerNewScreen() {
     }
     if (draft.title.trim().length < 3) return "Enter a product title (at least 3 characters).";
     if (!draft.category.trim()) return "Category is required.";
+    if (!countsReady) return copy("quantities");
     const packCheck = validateWholesalePublishFields({
       wholesaleUnitType: draft.wholesaleUnitType,
       itemsPerPackage: draft.itemsPerPackage,
@@ -364,13 +370,13 @@ export default function WholesaleSellerNewScreen() {
     return {
       title: draft.title.trim(),
       description: draft.description.trim(),
-      unitPrice: price > 0 ? price : 0.01,
+      unitPrice: price,
       currency: (draft.currency || "USD").toUpperCase(),
-      minOrderQty: Math.max(2, Math.floor(Number(draft.minOrderQty) || 5)),
-      stockQuantity: Math.max(0, Math.floor(Number(draft.stockQuantity) || 0)),
+      minOrderQty: Number(draft.minOrderQty),
+      stockQuantity: Number(draft.stockQuantity),
       wholesaleUnitType: pack,
-      itemsPerPackage: Math.max(1, Math.floor(Number(draft.itemsPerPackage) || 1)),
-      quantityIncrement: Math.max(1, Math.floor(Number(draft.quantityIncrement) || 1)),
+      itemsPerPackage: Number(draft.itemsPerPackage),
+      quantityIncrement: Number(draft.quantityIncrement),
       category: draft.category.trim() || null,
       categoryAttributes: draft.categoryAttributes,
       requireCategoryForm: status === "active",
@@ -385,8 +391,8 @@ export default function WholesaleSellerNewScreen() {
       status,
       tiers: draft.tiers
         .map((t) => ({
-          minQuantity: Math.max(1, Math.floor(Number(t.minQuantity) || 1)),
-          maxQuantity: t.maxQuantity.trim() ? Math.floor(Number(t.maxQuantity)) : null,
+          minQuantity: Number(t.minQuantity),
+          maxQuantity: t.maxQuantity.trim() ? Number(t.maxQuantity) : null,
           unitPrice: Number(t.unitPrice),
         }))
         .filter((t) => Number.isFinite(t.unitPrice) && t.unitPrice > 0),
@@ -399,13 +405,13 @@ export default function WholesaleSellerNewScreen() {
     setSavingDraft(true);
     try {
       await persist(draft, doneUrls);
-      if (draft.title.trim().length >= 3) {
+      if (draft.title.trim().length >= 3 && countsReady && Number(draft.unitPrice)>0 && draft.category) {
         await createWholesaleProduct(buildPayload("draft"), { token });
         await clearWholesaleDraft();
-        Alert.alert("Draft saved", "Recoverable from Seller → Drafts.");
+        Alert.alert(copy("draft"),t("wholesale_titleDrafts"));
         router.replace("/wholesale/seller/drafts");
       } else {
-        Alert.alert("Local draft saved", "Title needed to sync a server draft.");
+        Alert.alert(copy("draft"),copy("localDraft"));
       }
     } catch (e: any) {
       setValidation(e?.message || "Draft save failed — local draft kept.");
@@ -626,7 +632,7 @@ export default function WholesaleSellerNewScreen() {
                 onPress={() => !on && updateDraft({ category: c.slug, subcategory: "", categoryAttributes: {} })}
               >
                 <Text style={[styles.currencyText, on && styles.currencyTextOn]} numberOfLines={1}>
-                  {c.name}
+                  {copy(c.slug)}
                 </Text>
               </Pressable>
             );

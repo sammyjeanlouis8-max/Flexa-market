@@ -72,7 +72,7 @@ export function WholesaleProductCard({
   const verified =
     product.warehouse?.verificationStatus === "verified"
     || Boolean((product as { sellerVerified?: boolean }).sellerVerified);
-  const isOwn =
+  const isOwn = product.viewerIsOwner === true ||
     (user?.id != null && Number(user.id) === Number(product.sellerId)) || !!isStoreOwner;
 
   const moq = Number(product.minOrderQty);
@@ -86,7 +86,7 @@ export function WholesaleProductCard({
     product,
     Number.isFinite(moq) && moq > 0 ? moq : 1,
   );
-  const priceLabel =
+  const priceLabel = home ? money(effectiveUnitPrice, product.currency) :
     minTier !== maxTier
       ? `${money(minTier, product.currency)} – ${money(maxTier, product.currency)}`
       : money(effectiveUnitPrice, product.currency);
@@ -237,7 +237,7 @@ export function WholesaleProductCard({
             {product.minOrderQty} {moqUnit}
           </Text>
         ) : null}
-        {store && stockState ? (
+        {(home || store) && stockState ? (
           <Text style={[styles.stockLine, { color: stockState.color }]}>
             {stockState.key === "wholesale_inStock" ? `${product.stockQuantity} ` : ""}{t(stockState.key)}
           </Text>

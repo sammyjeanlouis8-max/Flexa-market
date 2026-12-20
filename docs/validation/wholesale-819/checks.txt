@@ -1,0 +1,273 @@
+Wholesale validation | PR 819
+55019b88959dad9a50e4844a87d71bb424870cf2
+Flexa Release Gate success https://github.com/sammyjeanlouis8-max/Flexa-market/actions/runs/50636607974
+Mobile release preflight success https://github.com/sammyjeanlouis8-max/Flexa-market/actions/runs/50636608063
+Wholesale API check success https://github.com/sammyjeanlouis8-max/Flexa-market/actions/runs/50636607976
+PR validation success https://github.com/sammyjeanlouis8-max/Flexa-market/actions/runs/50636608049
+Test Files  29 passed (29)
+Tests  216 passed (216)
+
+PostgreSQL Vitest run with initial 212 tests. See CI above for the additional four locale cases.
+
+ Test Files  29 passed (29)
+      Tests  212 passed (212)
+   Start at  14:09:37
+   Duration  393.10s (transform 44.53s, setup 7.05s, import 183.62s, tests 124.92s, environment 44ms)
+
+ ✓ src/tests/wholesaleSellerSettingsEdit.test.ts > wholesale seller product edit + stock 0 > persists title, price, and stock 0 across save and reload 2532ms
+ ✓ src/tests/wholesaleSellerSettingsEdit.test.ts > wholesale seller settings isolation > saves per seller and does not leak across accounts 1453ms
+ ✓ src/tests/wholesaleSellerSettingsEdit.test.ts > wholesale free plans + search empty UX (source) > shows free wholesale copy and drops paid plan onboarding step 145ms
+ ✓ src/tests/wholesaleSellerSettingsEdit.test.ts > wholesale free plans + search empty UX (source) > shows localized empty-search copy only after a finished search 27ms
+ ✓ src/tests/wholesaleSellerSettingsEdit.test.ts > filters active wholesale flags before pagination and returns disjoint pages 2632ms
+ ✓ src/tests/wholesaleSellerSettingsEdit.test.ts > separates Connect eligibility from actual payout confirmation 330ms
+ ✓ src/tests/wholesaleSellerSettingsEdit.test.ts > counts every paid order per currency while bounding only recent seller details 1950ms
+ ✓ src/tests/wholesaleSellerSettingsEdit.test.ts > paginates reports independently of disputes and keeps the same regional counts 765ms
+ ✓ src/tests/wholesaleSellerSettingsEdit.test.ts > prevents stale shipping, delivery and dispute actions across order endpoints 1433ms
+ ✓ src/tests/wholesaleSellerSettingsEdit.test.ts > cancels only untouched pending payment requests with their buyer order 370ms
+ ✓ src/tests/wholesaleSellerSettingsEdit.test.ts > blocks participation on both sides of a quote, including legacy self-payments 270ms
+ ✓ src/tests/wholesaleSellerSettingsEdit.test.ts > rejects fractional, overflowing and below-minimum custom quote lines 114ms
+ ✓ src/tests/wholesaleShowStockRedaction.test.ts > wholesale showStock redaction > hides stockQuantity from buyers when showStock=false 3205ms
+ ✓ src/tests/wholesaleShowStockRedaction.test.ts > rolls back the product decrement if depot stock cannot be reserved 2148ms
+ ✓ src/tests/wholesaleShowStockRedaction.test.ts > reports a comment without deleting it and rejects another user's delete 2267ms
+ ✓ src/tests/wholesaleShowStockRedaction.test.ts > creates only one order for concurrent payment requests and exposes only published rating totals 6075ms
+ ✓ src/tests/wholesaleShowStockRedaction.test.ts > sends revised quantities, deduplicates retries and keeps private stock out of chat 1827ms
+ ✓ src/tests/wholesaleSearchIntegrityGroupsCD.test.ts > wholesale integrity Group D — disposable DB transactions > rolls back product + inventory when tier insert fails 99ms
+ ✓ src/tests/wholesaleSearchIntegrityGroupsCD.test.ts > wholesale integrity Group D — disposable DB transactions > rolls back inventory failure so no orphaned product remains 31ms
+ ✓ src/tests/wholesaleSearchIntegrityGroupsCD.test.ts > wholesale integrity Group D — disposable DB transactions > keeps existing tiers when omitted and clears when explicitly empty 5ms
+ ✓ src/tests/wholesaleSearchIntegrityGroupsCD.test.ts > wholesale integrity Group D — disposable DB transactions > commits a successful create atomically 26ms
+Focused form and catalog tests
+
+ Test Files  2 passed (2)
+      Tests  28 passed (28)
+   Start at  14:19:20
+   Duration  17.41s (transform 20.32s, setup 1.23s, import 22.84s, tests 2.21s, environment 1ms)
+
+Client suites
+ℹ tests 90
+ℹ suites 3
+ℹ pass 90
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2246.801451
+
+ Test Files  4 passed (4)
+      Tests  17 passed (17)
+   Start at  14:21:16
+   Duration  9.02s (transform 1.19s, setup 258ms, import 1.53s, tests 469ms, environment 2ms)
+
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2777.179913
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2220.31331
+Group A — quantity
+Group B — price tiers
+Group C — search fixtures + wiring
+Group D — tiers / transactions wiring
+wholesale-regression: all checks passed
+Digital service effect comparison
+main empty draft OK
+main malformed draft OK
+main restored draft OK
+main invalid id OK
+main edit cleanup aborted OK
+HEAD empty draft OK
+HEAD malformed draft OK
+HEAD restored draft OK
+HEAD invalid id OK
+HEAD edit cleanup aborted OK
+Local sessions (isolated auth router)
+buyer 200 true undefined
+seller 200 true undefined
+admin 200 true undefined
+superadmin 200 true undefined
+foreign 200 true undefined
+Role and inventory checks
+seller POST warehouses 201
+seller PATCH warehouses/2 403
+buyer PATCH warehouses/2 403
+admin PATCH warehouses/2 200
+superadmin PATCH warehouses/2 200
+seller POST products 201
+buyer PATCH products/2 403
+admin PATCH products/2 200
+seller PATCH products/2 200
+buyer GET products?country=Haiti 200
+admin GET products?country=Haiti 200
+superadmin GET products?country=Haiti 200
+foreign GET products?country=Haiti 200
+foreign GET products/2?country=Haiti 404
+seller POST conversations 400
+buyer POST conversations 400
+buyer POST conversations 400
+buyer POST conversations 400
+buyer POST conversations 400
+buyer POST conversations 201
+[ 'id', 'conversationType', 'productId', 'cardInserted' ]
+card {"v":1,"kind":"wholesale_product_card","productId":2,"title":"Riz blanc à grains longs","image":"https://example.invalid/rice.jpg","unitPrice":23,"currency":"USD","minOrderQty":12,"wholesaleUnitType":"bag","itemsPerPackage":1,"quantityIncrement":2,"supplierName":"seller","warehouseCity":"Port-au-Prince","warehouseCountry":"Haiti","warehouseName":"Depot Centre","label":"From Flexa Wholesale","stockQuantity":96,"qty":14,"totalItems":14,"estimatedTotal":322}
+seller POST quote-requests 400
+buyer POST quote-requests 400
+buyer POST quote-requests 400
+buyer POST quote-requests 400
+buyer POST quote-requests 400
+buyer POST quote-requests 201
+[ 'inquiry', 'conversationId', 'message' ]
+seller PATCH products/2 200
+buyer GET products/2?country=Haiti 404
+seller PATCH products/2 200
+FLOW OK
+[
+  {
+    id: 2,
+    status: 'active',
+    review_status: 'approved',
+    unit_price: 23,
+    stock_quantity: 96,
+    depot_stock: 96
+  }
+]
+superadmin PATCH products/1 200
+buyer GET products?country=Haiti 200
+Admin archival confirmed
+seller POST quotations 400
+seller POST quotations 400
+seller POST quotations 201
+Total 322 32200
+seller POST quotations/1/respond 403
+foreign POST quotations/1/respond 403
+buyer POST quotations/1/respond 200
+Quotation accepted by buyer
+Chat quantity repetitions before fix
+buyer POST conversations 200
+16 false latest 14
+buyer POST conversations 200
+16 false latest 14
+buyer POST conversations 200
+14 false latest 14
+Chat quantity repetitions after fix
+buyer POST conversations 200
+16 true latest 16
+buyer POST conversations 200
+16 false latest 16
+buyer POST conversations 200
+14 true latest 14
+Signed-in browser tests
+axe seller []
+Seller retry restored inventory
+axe owner []
+admin Haiti shown in main feed after selection
+axe admin []
+superadmin Haiti shown in main feed after selection
+axe superadmin []
+axe buyer []
+axe catalog []
+delay 8 Skip to content Flexa Wholesale  Wholesale · Depots · Suppliers  Market Products Suppliers Glob
+error 0 Skip to content Flexa Wholesale  Wholesale · Depots · Suppliers  Market Products Suppliers Glob
+offline 0 Skip to content Flexa Wholesale  Wholesale · Depots · Suppliers  Market Products Suppliers Gl
+Retry restored products
+Signed-out browser tests
+430 home 430 Skip to content
+Mobile layout { bottom: 875.25, nav: 875.25, overflow: 0 }
+430 detail 430 Skip to content
+Mobile layout { bottom: 875.25, nav: 875.25, overflow: 0 }
+PASS quantity, total and fullscreen 13 Quote total: $325.00
+Guest quote redirects to login
+1440 home 1440 Skip to content
+1440 detail 1440 Skip to content
+PASS quantity, total and fullscreen 13 Quote total: $325.00
+320 home 320 Skip to content
+Mobile layout { bottom: 563.25, nav: 563.25, overflow: 0 }
+320 detail 320 Skip to content
+Mobile layout { bottom: 563.25, nav: 563.25, overflow: 0 }
+PASS quantity, total and fullscreen 13 Quote total: $325.00
+768 home 768 Skip to content
+Mobile layout { bottom: 967.25, nav: 967.25, overflow: 0 }
+768 detail 768 Skip to content
+Mobile layout { bottom: 967.25, nav: 967.25, overflow: 0 }
+PASS quantity, total and fullscreen 13 Quote total: $325.00
+932 home 932 Skip to content
+Mobile layout { bottom: 373.25, nav: 373.25, overflow: 0 }
+932 detail 932 Skip to content
+Mobile layout { bottom: 373.25, nav: 373.25, overflow: 0 }
+PASS quantity, total and fullscreen 13 Quote total: $325.00
+ht home true 430 415 []
+ht detail true 430 415 []
+fr home true 430 415 []
+fr detail true 430 415 []
+es home true 430 415 []
+es detail true 430 415 []
+Seller edit tests
+seller /api/auth/me 200 true
+fr Articles par colis original title preserved
+seller /api/auth/me 200 true
+es Artículos por paquete original title preserved
+seller /api/auth/me 200 true
+ht Atik pa pake original title preserved
+seller /api/auth/me 200 true
+en Items per package original title preserved
+seller mutation {"title":"Riz blanc à grains longs","description":"Sac de riz","unitPrice":23,"stockQuantity":94,"minOrderQty":12,"itemsPerPackage":1,"quantityIncrement":2,"wholesaleUnitType":"bag","category":"food-beverages","categoryAttributes":{},"status":"active"} 200 active
+Edit save response 200
+seller /api/auth/me 200 true
+Stock edit persisted after reload
+seller /api/auth/me 200 true
+fr Articles par colis Articles par carton original title preserved
+seller /api/auth/me 200 true
+es Artículos por paquete Artículos por caja original title preserved
+seller /api/auth/me 200 true
+ht Atik pa pake Atik pa katon original title preserved
+seller /api/auth/me 200 true
+en Items per package Items per carton original title preserved
+seller mutation {"title":"Riz blanc à grains longs","description":"Sac de riz","unitPrice":23,"stockQuantity":92,"minOrderQty":12,"itemsPerPackage":1,"quantityIncrement":2,"wholesaleUnitType":"bag","category":"food-beverages","categoryAttributes":{},"status":"active"} 200 active
+Edit save response 200
+seller /api/auth/me 200 true
+Stock edit persisted after reload
+[
+  {
+    id: 2,
+    status: 'active',
+    review_status: 'approved',
+    unit_price: 23,
+    stock_quantity: 92,
+    depot_stock: 92
+  }
+]
+buyer /api/auth/me 200 true
+buyer /api/wholesale/products?country=Haiti&category=Food+%26+Beverages&limit=12 200 true
+buyer message {"sellerId":7,"productId":2,"productTitle":"Riz blanc à grains longs","qty":16} 200 undefined
+Browser opened conversation and authenticated seller read 16 Riz blanc à grains longs 368
+seller /api/auth/me 200 true
+seller /api/wholesale/products?mine=1&limit=50&offset=0 200 true
+Seller axe []
+seller mutation {"status":"hidden"} 200 hidden
+seller mutation {"status":"active"} 200 active
+cancel confirm
+confirm confirm
+seller mutation {"status":"archived"} 200 archived
+seller /api/auth/me 200 true
+seller /api/wholesale/products?mine=1&limit=50&offset=0 200 true
+Seller confirmed archival persisted after reload
+Final check exit codes
+mobile-tsc 0
+marketplace-ts 0
+api-last-types 0
+lint 0
+clients 0
+api-final 0
+vite 0
+exports 0
+chat 0
+editor 0
+mutate 0

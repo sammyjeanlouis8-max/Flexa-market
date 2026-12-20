@@ -1,3 +1,4 @@
+import { catalogText, discountBands } from "../../../../../lib/wholesale/catalog";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { ResizeMode, Video } from "expo-av";
@@ -92,6 +93,7 @@ export default function WholesaleProductScreen() {
     }
     let alive = true;
     setLoading(true);
+    setProduct(null);
     fetchWholesaleProduct(productId, { token, country: buyerCountry })
       .then((p) => {
         if (!alive) return;
@@ -122,7 +124,7 @@ export default function WholesaleProductScreen() {
   // Belt-and-suspenders: if Seller Center “mine” includes this id, treat as owner
   // even when sellerId on the PDP payload is missing/stale.
   useEffect(() => {
-    if (!token || !Number.isFinite(productId) || productId <= 0) {
+    if (!token || !product || product.id !== productId || product.viewerIsOwner != null) {
       setMineOwned(false);
       return;
     }
@@ -138,7 +140,7 @@ export default function WholesaleProductScreen() {
     return () => {
       alive = false;
     };
-  }, [token, productId]);
+  }, [token, productId, product]);
 
   const moq = Math.max(2, product?.minOrderQty || 2);
   const inc = Math.max(1, product?.quantityIncrement || 1);
@@ -153,6 +155,12 @@ export default function WholesaleProductScreen() {
       : "") || packLabel;
 
   const unit = useMemo(() => (product ? priceForQty(product, qty) : 0), [product, qty]);
+  const copy = catalogText(lang);
+  const [expanded,setExpanded] = useState(false);
+  const bands = product ? discountBands(product) : [];
+  const unavailable = product?.stockVisible !== false && product?.stockQuantity != null && product.stockQuantity < Math.max(2,product.minOrderQty);
+  const fulfillment = [product?.warehouse?.addressVisibility === "public" && product.warehouse.address,
+    product?.offersWarehousePickup && copy("pickup"), product?.offersLocalDelivery && copy("delivery")].filter(Boolean).join(" · ");
   const total = unit * qty;
   const totalItems = totalItemsForQty(qty, itemsPer);
   const atMin = qty <= moq;
@@ -169,7 +177,7 @@ export default function WholesaleProductScreen() {
   const isOwner =
     product != null
     && (
-      mineOwned
+      (product.viewerIsOwner == null && mineOwned)
       || product.viewerIsOwner === true
       || (
         viewerId > 0
@@ -261,7 +269,7 @@ export default function WholesaleProductScreen() {
   };
 
   const onChat = async () => {
-    if (!token || !product) return;
+    if (!product || !requireAuth() || !token) return;
     if (isOwner) {
       router.push(`/wholesale/seller/products/${product.id}/edit` as any);
       return;
@@ -273,8 +281,7 @@ export default function WholesaleProductScreen() {
           sellerId: product.sellerId,
           productId: product.id,
           productTitle: product.title,
-          // The server seeds the default minimum even if the seller needs to restock.
-          qty: atMin ? undefined : qty,
+          qty,
         },
         { token },
       );
@@ -287,7 +294,7 @@ export default function WholesaleProductScreen() {
   };
 
   const onRequestQuote = async () => {
-    if (!token || !product) return;
+    if (!product || !requireAuth() || !token) return;
     if (isOwner) {
       router.push(`/wholesale/seller/products/${product.id}/edit` as any);
       return;
@@ -392,7 +399,7 @@ export default function WholesaleProductScreen() {
     ...videos.map((uri) => ({ kind: "video" as const, uri })),
     ...photos.map((uri) => ({ kind: "image" as const, uri })),
   ];
-  const galleryH = Math.min(360, Math.max(240, Math.round((galleryWidth || winW) * 0.92)));
+  const galleryH = Math.min(320, Math.round((galleryWidth || winW) * 0.68));
 
   const showPhoto = (index: number, width = galleryWidth) => {
     const next = Math.max(0, Math.min(Math.max(slides.length - 1, 0), index));
@@ -401,27 +408,13 @@ export default function WholesaleProductScreen() {
   };
 
   const onCompare = async () => {
-    if (!token || !product) return;
+    if (!product || !requireAuth() || !token) return;
     try {
       await addCompare(product.id, { token });
       router.push("/wholesale/compare");
     } catch (e: any) {
       Alert.alert("Compare", e?.message || "Could not add to compare");
     }
-  };
-
-  const priceBlock = () => {
-    if (!product) return "";
-    const prices = [
-      product.unitPrice,
-      ...(product.tiers || []).map((tier) => tier.unitPrice),
-    ].filter((n) => Number.isFinite(n) && n > 0);
-    const lo = Math.min(...prices);
-    const hi = Math.max(...prices);
-    const money = formatWholesaleMoney;
-    return lo === hi
-      ? `${money(lo, product.currency)} / ${packLabel}`
-      : `${money(lo, product.currency)} – ${money(hi, product.currency)} / ${packLabel}`;
   };
 
   return (
@@ -608,14 +601,14 @@ export default function WholesaleProductScreen() {
                 </Text>
               ) : null}
 
-              <Text style={styles.price}>{priceBlock()}</Text>
+              <Text style={styles.price}>{formatWholesaleMoney(unit, product.currency)} / {packLabel}</Text>
 
               <View style={styles.metaLine}>
                 <Text style={styles.metaStrong}>
                   {t("wholesale_socialMinOrder") || t("wholesale_minimumOrder") || "Minimum"} :{" "}
                   {moq} {moqLabel}
                 </Text>
-                {showStock ? (
+                {showStock && product.stockQuantity > 0 ? (
                   <Text style={styles.stockOk}>
                     {product.stockQuantity} {t("wholesale_socialInStock") || t("wholesale_inStock") || "In stock"}
                   </Text>
@@ -650,6 +643,7 @@ export default function WholesaleProductScreen() {
                 <Feather name="chevron-right" size={18} color={T.muted} />
               </Pressable>
 
+              {!isOwner && !ownershipPending && (unavailable ? <Text style={styles.reviewNote}>{copy("unavailable")}</Text> : <>
               <Text style={styles.label}>
                 {t("wholesale_packageQty") || "PACKAGE QUANTITY"}
               </Text>
@@ -677,38 +671,26 @@ export default function WholesaleProductScreen() {
               </View>
               <Text style={styles.meta}>
                 {qty} {wholesaleUnitLabel(product.wholesaleUnitType, t, qty) || packLabel}
-                {showItemsPer ? ` · ${totalItems} items per ${packLabel}` : ""}
+                {showItemsPer ? ` · ${totalItems} ${copy("pieces")}` : ""}
                 {inc > 1 ? ` · +${inc}` : ""}
               </Text>
               <Text style={styles.total} testID="wholesale-quote-total">
-                {isOwner
-                  ? `${tx("wholesale_previewQuote", "Preview quote")}: ${formatMoney(total, product.currency)}`
-                  : `${tx("wholesale_estimatedQuote", "Estimated quote")}: ${formatMoney(total, product.currency)}`}
+                {tx("wholesale_estimatedQuote", "Estimated quote")}: {formatMoney(total, product.currency)}
               </Text>
-              <Text style={styles.hint}>
-                {isOwner
-                  ? tx(
-                      "wholesale_ownerPdpHint",
-                      "This is your listing. Edit packaging, price, or stock — buyers request quotes in chat.",
-                    )
-                  : tx(
-                      "wholesale_buyerInfoNote",
-                      "Request a formal quotation or message the supplier directly in chat. Pay by Stripe card only after acceptance.",
-                    )}
-              </Text>
+              </>)}
 
-              {product.tiers?.length ? (
+              {bands.length ? (
                 <View style={styles.tierBox}>
                   <Text style={styles.descLabel}>
                     {t("wholesale_volumePricing") || "Volume pricing"}
                   </Text>
-                  {product.tiers.map((tier) => {
+                  {bands.map((tier) => {
                     const active =
                       qty >= tier.minQuantity
                       && (tier.maxQuantity == null || qty <= tier.maxQuantity);
                     return (
                       <View
-                        key={tier.id ?? `${tier.minQuantity}-${tier.unitPrice}`}
+                        key={`${tier.minQuantity}-${tier.unitPrice}`}
                         style={[styles.tierRow, active && styles.tierRowActive]}
                       >
                         <Text style={[styles.tierQty, active && styles.tierTextActive]}>
@@ -729,7 +711,8 @@ export default function WholesaleProductScreen() {
                   <Text style={styles.descLabel}>
                     {tx("wholesale_productDescription", "Product description")}
                   </Text>
-                  <Text style={styles.desc}>{product.description}</Text>
+                  <Text style={styles.desc}>{expanded ? product.description : product.description.slice(0,240)}</Text>
+                  {product.description.length>240 && <Pressable accessibilityRole="button" accessibilityState={{expanded}} style={{minHeight:44,justifyContent:"center"}} onPress={()=>setExpanded(v=>!v)}><Text style={styles.secondaryText}>{copy(expanded?"less":"more")}</Text></Pressable>}
                 </>
               ) : null}
 
@@ -750,7 +733,8 @@ export default function WholesaleProductScreen() {
                 </View>
               ) : null}
 
-              {!ownershipPending && !isOwner ? (
+              {!!fulfillment && <Text style={styles.depot}>{fulfillment}</Text>}
+              {!ownershipPending && !isOwner && !unavailable ? (
                 <>
                   <Pressable
                     style={[styles.messageCta, chatting && { opacity: 0.7 }]}
@@ -764,7 +748,7 @@ export default function WholesaleProductScreen() {
                       <>
                         <Feather name="message-circle" size={18} color={C.white} />
                         <Text style={styles.messageCtaText}>
-                          {t("wholesale_messageSupplier") || "Message Supplier"}
+                          {copy("quote")}
                         </Text>
                       </>
                     )}
@@ -784,8 +768,9 @@ export default function WholesaleProductScreen() {
                 </>
               ) : null}
 
-              {showQuoteForm && !isOwner ? (
+              {showQuoteForm && !isOwner && !unavailable ? (
                 <View style={styles.quoteForm} testID="wholesale-quote-form">
+                  <Text style={styles.hint}>{tx("wholesale_buyerInfoNote", copy("intro"))}</Text>
                   <Text style={styles.quoteFormTitle}>
                     {t("wholesale_quoteRequestTitle") || "Quote request"}
                   </Text>

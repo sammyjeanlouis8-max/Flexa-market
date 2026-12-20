@@ -274,3 +274,34 @@ it("creates only one order for concurrent payment requests and exposes only publ
     await db.delete(quotes).where(eq(quotes.id,quote.id));
   }
 });
+
+it("sends revised quantities, deduplicates retries and keeps private stock out of chat", async () => {
+  const { conversationsTable, messagesTable, wholesaleInquiriesTable } = await import("@workspace/db");
+  await withServer(async base => {
+    let conversationId = 0;
+    try {
+      for (const [qty, inserted] of [[5, true], [6, true], [6, false], [5, true]] as const) {
+        const response = await fetch(`${base}/api/wholesale/conversations`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-test-user": String(buyerId) },
+          body: JSON.stringify({ sellerId, productId, qty }),
+        });
+        expect(response.ok).toBe(true);
+        const result = await response.json() as { id: number; cardInserted: boolean };
+        conversationId ||= result.id;
+        expect(result).toMatchObject({ id: conversationId, cardInserted: inserted });
+      }
+      const messages = await db.select().from(messagesTable)
+        .where(eq(messagesTable.conversationId, conversationId)).orderBy(messagesTable.id);
+      const cards = messages.map(row => JSON.parse(row.content));
+      expect(cards.map(card => card.qty)).toEqual([5, 6, 5]);
+      expect(cards.every(card => card.stockQuantity == null)).toBe(true);
+    } finally {
+      if (conversationId) {
+        await db.delete(wholesaleInquiriesTable).where(eq(wholesaleInquiriesTable.conversationId, conversationId));
+        await db.delete(messagesTable).where(eq(messagesTable.conversationId, conversationId));
+        await db.delete(conversationsTable).where(eq(conversationsTable.id, conversationId));
+      }
+    }
+  });
+});

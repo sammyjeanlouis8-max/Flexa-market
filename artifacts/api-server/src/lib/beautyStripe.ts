@@ -4,7 +4,7 @@ import { getStripeClient } from "./stripeClient";
 import { logger } from "./logger";
 import { canTransitionBeautyAppointment } from "./beautyAccess";
 
-/** Create or reuse a Stripe PaymentIntent for a beauty appointment (0% commission until SA configures). */
+/** Create or reuse a Stripe PaymentIntent for a beauty appointment. */
 export async function createBeautyPaymentIntent(input: {
   appointmentId: number;
   amountMinor: number;
@@ -18,11 +18,24 @@ export async function createBeautyPaymentIntent(input: {
     id: beautyAppointmentsTable.id,
     stripePaymentIntentId: beautyAppointmentsTable.stripePaymentIntentId,
     paymentStatus: beautyAppointmentsTable.paymentStatus,
+    paymentMode: beautyAppointmentsTable.paymentMode,
+    currency: beautyAppointmentsTable.currency,
+    totalMinor: beautyAppointmentsTable.totalMinor,
+    depositMinorSnapshot: beautyAppointmentsTable.depositMinorSnapshot,
+    customerId: beautyAppointmentsTable.customerId,
+    businessId: beautyAppointmentsTable.businessId,
   }).from(beautyAppointmentsTable)
     .where(eq(beautyAppointmentsTable.id, input.appointmentId))
     .limit(1);
 
-  if (existingAppt?.paymentStatus === "paid" || existingAppt?.paymentStatus === "deposit_paid") {
+  if (!existingAppt) return { clientSecret: null, paymentIntentId: null };
+  const expected = input.mode === "deposit" ? existingAppt.depositMinorSnapshot : existingAppt.totalMinor;
+  if (input.mode !== existingAppt.paymentMode || expected <= 0 || expected !== input.amountMinor ||
+      input.currency.toUpperCase() !== existingAppt.currency.toUpperCase() ||
+      input.businessId !== existingAppt.businessId || input.customerId !== existingAppt.customerId) {
+    return { clientSecret: null, paymentIntentId: null };
+  }
+  if (!["unpaid", "failed", "canceled", "pending"].includes(existingAppt.paymentStatus)) {
     return {
       clientSecret: null,
       paymentIntentId: existingAppt.stripePaymentIntentId,
@@ -33,7 +46,7 @@ export async function createBeautyPaymentIntent(input: {
     const stripe = await getStripeClient();
 
     // Reuse an open PaymentIntent to prevent duplicate charges on retries.
-    if (existingAppt?.stripePaymentIntentId) {
+    if (existingAppt.stripePaymentIntentId) {
       try {
         const existing = await stripe.paymentIntents.retrieve(existingAppt.stripePaymentIntentId);
         if (
@@ -44,16 +57,14 @@ export async function createBeautyPaymentIntent(input: {
         ) {
           return { clientSecret: existing.client_secret, paymentIntentId: existing.id };
         }
+        // Keep processing and succeeded intents bound to this booking until reconciliation.
+        if (existing.status !== "canceled") {
+          return { clientSecret: null, paymentIntentId: existing.id };
+        }
       } catch (retrieveErr) {
-        logger.warn({ err: retrieveErr, appointmentId: input.appointmentId }, "Beauty PI retrieve failed; creating new");
+        logger.warn({ err: retrieveErr, appointmentId: input.appointmentId }, "Beauty PI lookup failed");
+        return { clientSecret: null, paymentIntentId: existingAppt.stripePaymentIntentId };
       }
-    }
-
-    if (!existingAppt || !["paid", "deposit_paid", "pay_at_location"].includes(String(existingAppt.paymentStatus))) {
-      await db.update(beautyAppointmentsTable).set({
-        paymentStatus: "unpaid",
-        updatedAt: new Date(),
-      }).where(eq(beautyAppointmentsTable.id, input.appointmentId));
     }
 
     const pi = await stripe.paymentIntents.create(
@@ -69,14 +80,18 @@ export async function createBeautyPaymentIntent(input: {
         },
         automatic_payment_methods: { enabled: true },
       },
-      input.idempotencyKey
-        ? { idempotencyKey: `beauty-appt-${input.idempotencyKey}-${input.mode}` }
-        : undefined,
+      { idempotencyKey: `beauty-appt-${input.appointmentId}-${input.mode}-${existingAppt.stripePaymentIntentId ?? "initial"}` },
     );
-    await db.update(beautyAppointmentsTable).set({
+    const [bound] = await db.update(beautyAppointmentsTable).set({
       stripePaymentIntentId: pi.id,
+      paymentStatus: "unpaid",
       updatedAt: new Date(),
-    }).where(eq(beautyAppointmentsTable.id, input.appointmentId));
+    }).where(and(
+      eq(beautyAppointmentsTable.id, input.appointmentId),
+      inArray(beautyAppointmentsTable.paymentStatus, ["unpaid", "failed", "canceled", "pending"]),
+      sql`${beautyAppointmentsTable.stripePaymentIntentId} IS NOT DISTINCT FROM ${existingAppt.stripePaymentIntentId}`,
+    )).returning({ id: beautyAppointmentsTable.id });
+    if (!bound) return { clientSecret: null, paymentIntentId: null };
     return { clientSecret: pi.client_secret, paymentIntentId: pi.id };
   } catch (err) {
     logger.warn({ err, appointmentId: input.appointmentId }, "Beauty PaymentIntent unavailable");
@@ -103,7 +118,7 @@ export async function retrieveBeautyPaymentClientSecret(
 export async function markBeautyAppointmentPaidFromStripe(
   piId: string,
   amountReceived: number,
-  _currency: string,
+  currency: string,
 ): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.execute(sql`
@@ -120,20 +135,16 @@ export async function markBeautyAppointmentPaidFromStripe(
 
     const expectedDeposit = appt.depositMinorSnapshot || 0;
     const expectedFull = appt.totalMinor;
-    let nextPayment: string;
-    if (expectedDeposit > 0 && amountReceived === expectedDeposit && amountReceived < expectedFull) {
-      nextPayment = "deposit_paid";
-    } else if (amountReceived === expectedFull || (expectedDeposit === 0 && amountReceived === expectedFull)) {
-      nextPayment = "paid";
-    } else if (expectedDeposit > 0 && amountReceived === expectedFull) {
-      nextPayment = "paid";
-    } else {
+    const expected = appt.paymentMode === "deposit" ? expectedDeposit : expectedFull;
+    const nextPayment = appt.paymentMode === "deposit" && expectedDeposit < expectedFull
+      ? "deposit_paid" : "paid";
+    if (!["deposit", "full"].includes(appt.paymentMode) || amountReceived !== expected || expected <= 0 || currency.toUpperCase() !== appt.currency.toUpperCase()) {
       logger.error({
         appointmentId: appt.id,
         expectedFull,
         expectedDeposit,
         got: amountReceived,
-      }, "Beauty Stripe amount mismatch");
+      }, "Beauty Stripe amount or currency mismatch");
       await tx.update(beautyAppointmentsTable).set({
         paymentStatus: "failed",
         updatedAt: new Date(),
@@ -231,7 +242,7 @@ export async function reconcileBeautyAppointmentPayment(
     await markBeautyAppointmentPaidFromStripe(
       pi.id,
       pi.amount_received || pi.amount || 0,
-      pi.currency || appt.currency,
+      pi.currency,
     );
   } else if (["canceled", "cancelled"].includes(pi.status)) {
     await markBeautyAppointmentPaymentFailed(pi.id);

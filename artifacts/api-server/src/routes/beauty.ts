@@ -3329,15 +3329,13 @@ router.post("/beauty/appointments/:id/pay", requireBeautyAuthAccess, async (req,
     res.status(400).json({ error: "Appointment is already paid" }); return;
   }
 
-  let amountMinor = appt.totalMinor;
-  let mode: "full" | "deposit" = "full";
-  if (appt.paymentStatus === "deposit_paid") {
-    amountMinor = Math.max(0, appt.totalMinor - appt.depositMinorSnapshot);
-    mode = "full";
-  } else if (String(req.body?.mode || "") === "deposit" && appt.depositMinorSnapshot > 0) {
-    amountMinor = appt.depositMinorSnapshot;
-    mode = "deposit";
+  if (!["full", "deposit"].includes(appt.paymentMode) ||
+      ["deposit_paid", "partial_refund"].includes(appt.paymentStatus) ||
+      (req.body?.mode && req.body.mode !== appt.paymentMode)) {
+    res.status(409).json({ error: "Payment conflicts with the original booking" }); return;
   }
+  const mode = appt.paymentMode === "deposit" ? "deposit" : "full";
+  const amountMinor = mode === "deposit" ? appt.depositMinorSnapshot : appt.totalMinor;
 
   if (amountMinor <= 0) {
     res.status(400).json({ error: "Nothing left to pay" }); return;

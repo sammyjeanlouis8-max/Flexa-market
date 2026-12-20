@@ -133,6 +133,16 @@ it("authorizes, snapshots, rejects stale saves and deduplicates charge fees", as
       bps: 1250,
     });
     expect(report.history).toHaveLength(3);
+    await client.query(`INSERT INTO stripe_refund_ledger VALUES (1,'succeeded','USD',900),(1,'pending','USD',500);
+      UPDATE transactions SET payment_status='refunded' WHERE id=1`);
+    const full = await (await request("superadmin")).json();
+    expect(full.transactions[0]).toMatchObject({
+      refunds: 1000,
+      bps: 1250,
+      commission: 125,
+      seller: 875,
+      fee: 31,
+    });
   } finally {
     vi.restoreAllMocks();
     server.close();

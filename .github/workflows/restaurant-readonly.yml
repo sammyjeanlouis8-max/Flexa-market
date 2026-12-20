@@ -1,0 +1,154 @@
+name: Restaurant provider verification (read only)
+on:
+  push:
+    branches: [codex/restaurant-catalog-reliability]
+    paths: [.github/workflows/restaurant-readonly.yml]
+
+# No checkout, third-party actions, untrusted inputs, deployments or uploaded artifacts.
+permissions: {}
+jobs:
+  verify:
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Inspect App Platform and PostgreSQL recovery readiness
+        env:
+          DO_API_TOKEN: ${{ secrets.DO_API_TOKEN }}
+          APP_ID: ${{ vars.DO_APP_ID || '4a94f9b4-6ede-453e-9e8c-f1439d3ade6d' }}
+          CLUSTER_ID: ${{ vars.DO_DATABASE_ID || secrets.DO_DATABASE_ID }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_CA_CERT: ${{ secrets.DATABASE_CA_CERT }}
+        shell: python
+        run: |
+          import datetime, http.client, json, os, pathlib, re, ssl, subprocess, tempfile, urllib.parse, uuid
+
+          env = os.environ
+          def get(path):
+              if not env["DO_API_TOKEN"]:
+                  raise ValueError()
+              conn = http.client.HTTPSConnection("api.digitalocean.com", timeout=15)
+              conn.request("GET", "/v2/" + path, headers={"Authorization": "Bearer " + env["DO_API_TOKEN"]})
+              res = conn.getresponse()
+              if res.status != 200:
+                  print("DigitalOcean GET failed, HTTP", res.status)
+                  raise ValueError()
+              return json.load(res)
+
+          def opaque_id(value):
+              return str(uuid.UUID(value))
+
+          ok = True
+          databases = []
+          try:
+              app = get("apps/" + opaque_id(env["APP_ID"]))["app"]
+              spec = app["spec"]
+              databases = spec.get("databases", [])
+              print("Active", opaque_id(app["active_deployment"]["id"]), "pending", bool(app.get("pending_deployment")))
+              for name in ["flexa-market", "flexa-market2"]:
+                  component = next(x for x in spec["services"] if x["name"] == name)
+                  src = component["github"]
+                  docker = component.get("dockerfile_path", "").lstrip("./")
+                  expected = "Dockerfile" if name == "flexa-market" else "Dockerfile.marketplace"
+                  routes = [r for r in spec.get("ingress", {}).get("rules", []) if r.get("component", {}).get("name") == name]
+                  path = "/api" if name == "flexa-market" else "/"
+                  routed = any(r.get("match", {}).get("path", {}).get("prefix") == path for r in routes)
+                  print(name, "main", src.get("branch") == "main", "auto deploy", src.get("deploy_on_push") is True,
+                        "expected Dockerfile", docker == expected, "expected ingress", routed)
+                  ok &= src.get("deploy_on_push") is False and docker == expected and routed
+              ok &= not app.get("pending_deployment") and app["active_deployment"]["phase"] == "ACTIVE"
+          except Exception:
+              print("App Platform configuration unverified")
+              ok = False
+
+          cluster = None
+          try:
+              url = urllib.parse.urlsplit(env["DATABASE_URL"])
+              if env["CLUSTER_ID"]:
+                  cluster = opaque_id(env["CLUSTER_ID"])
+              else:
+                  names = {d["cluster_name"] for d in databases if d.get("cluster_name") and d.get("engine") == "PG"}
+                  if not names and not url.hostname:
+                      raise ValueError()
+                  candidates = get("databases")["databases"]
+                  matched = [d for d in candidates if d["engine"] == "pg" and
+                             (d["connection"]["host"] == url.hostname if url.hostname else d["name"] in names)]
+                  if len(matched) != 1:
+                      raise ValueError()
+                  cluster = opaque_id(matched[0]["id"])
+              backups = get("databases/" + cluster + "/backups")["backups"]
+              newest = max(datetime.datetime.fromisoformat(b["created_at"].replace("Z", "+00:00")) for b in backups)
+              print("Latest PostgreSQL backup UTC", newest.astimezone(datetime.timezone.utc).isoformat())
+          except Exception:
+              print("Backup unverified. Require an unambiguous cluster binding and backup read access.")
+              ok = False
+
+          try:
+              url = urllib.parse.urlsplit(env["DATABASE_URL"])
+              if not url.hostname or not url.hostname.endswith(".ondigitalocean.com") or not url.password:
+                  raise ValueError()
+              ca = env["DATABASE_CA_CERT"].replace("\\n", "\n").strip()
+              if not ca:
+                  raise ValueError()
+              with tempfile.TemporaryDirectory() as td:
+                  cert = pathlib.Path(td) / "root.crt"
+                  cert.write_text(ca)
+                  ssl.create_default_context(cafile=str(cert))
+                  pg = dict(PATH=env["PATH"], PGHOST=url.hostname, PGPORT=str(url.port or 25060),
+                            PGUSER=urllib.parse.unquote(url.username), PGPASSWORD=urllib.parse.unquote(url.password),
+                            PGDATABASE=urllib.parse.unquote(url.path[1:]), PGSSLMODE="verify-full",
+                            PGSSLROOTCERT=str(cert), PGCONNECT_TIMEOUT="10", PGGSSENCMODE="disable",
+                            PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=10000")
+                  sql = """SELECT ssl AND current_setting('transaction_read_only')::boolean
+                           FROM pg_stat_ssl WHERE pid=pg_backend_pid()"""
+                  r = subprocess.run(["psql", "-XAtw", "-v", "ON_ERROR_STOP=1", "-c", sql],
+                                     env=pg, timeout=25, capture_output=True)
+                  if r.returncode or r.stdout.strip() != b"t":
+                      raise ValueError()
+                  print("PostgreSQL verified hostname, CA, TLS and read-only session")
+          except Exception:
+              print("PostgreSQL TLS unverified. Check authorized URL, CA and network.")
+              ok = False
+          raise SystemExit(0 if ok else 1)
+
+      - name: Verify Stripe sandbox authorization without making a charge
+        if: always()
+        env:
+          TEST_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY || secrets.STRIPE_TEST_KEY }}
+        shell: python
+        run: |
+          import os, http.client, json
+          key = os.environ["TEST_KEY"]
+          if not key.startswith(("sk_test_", "rk_test_")):
+              raise SystemExit("Missing Stripe test key or non-test key rejected")
+          try:
+              c = http.client.HTTPSConnection("api.stripe.com", timeout=15)
+              c.request("GET", "/v1/balance", headers={"Authorization": "Bearer " + key})
+              r = c.getresponse()
+              if r.status != 200 or json.load(r).get("livemode") is not False:
+                  raise ValueError()
+              print("Stripe Test Mode authenticated. No charges or refunds attempted.")
+          except Exception:
+              raise SystemExit("Stripe Test Mode unverified")
+
+      - name: Verify signed Wasabi bucket access without listing or writing objects
+        if: always()
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.WASABI_ACCESS_KEY || secrets.WASABI_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.WASABI_SECRET_KEY || secrets.WASABI_SECRET_ACCESS_KEY }}
+          REGION: ${{ secrets.WASABI_REGION || vars.WASABI_REGION || 'us-east-1' }}
+          BUCKET: ${{ secrets.WASABI_BUCKET_NAME || vars.WASABI_BUCKET_NAME }}
+          AWS_EC2_METADATA_DISABLED: 'true'
+        shell: bash
+        run: |
+          set -eu
+          if [[ -z "$AWS_ACCESS_KEY_ID" || -z "$AWS_SECRET_ACCESS_KEY" || ! "$REGION" =~ ^[a-z0-9-]+$ || ! "$BUCKET" =~ ^[a-z0-9][a-z0-9.-]+$ ]]; then
+            echo 'Missing or invalid Wasabi configuration'
+            exit 1
+          fi
+          if aws s3api head-bucket --bucket "$BUCKET" --region "$REGION" --endpoint-url "https://s3.$REGION.wasabisys.com" >/dev/null 2>&1; then
+            echo 'Wasabi signed HEAD succeeded'
+          else
+            echo 'Wasabi signed HEAD unverified'
+            exit 1
+          fi

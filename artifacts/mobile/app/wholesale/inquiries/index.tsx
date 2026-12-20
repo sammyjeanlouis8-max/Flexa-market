@@ -1,3 +1,4 @@
+import { Feather } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
@@ -14,16 +15,16 @@ export default function BuyerInquiriesScreen() {
   const router = useRouter();
   const [rows, setRows] = useState<Awaited<ReturnType<typeof fetchInquiries>>>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
 
   const load = useCallback(async () => {
     if (!token) return;
     setLoading(true);
-    setError(null);
+    setError(false);
     try {
       setRows(await fetchInquiries("buyer", { token }));
-    } catch (e: any) {
-      setError(e?.message || "Failed to load inquiries");
+    } catch {
+      setError(true);
     } finally {
       setLoading(false);
     }
@@ -35,30 +36,61 @@ export default function BuyerInquiriesScreen() {
     }, [load]),
   );
 
+  const statuses: Record<string, string> = {
+    open: t("wholesale_inquiryOpen"),
+    quoted: t("wholesale_inquiryQuoted"),
+    accepted: t("wholesale_inquiryAccepted"),
+    rejected: t("wholesale_inquiryRejected"),
+    closed: t("wholesale_inquiryClosed"),
+  };
+
   return (
     <WholesaleGate>
-      <WholesaleShell title={t("wholesale_titleMyInquiries") || "My inquiries"} subtitle={t("wholesale_subtitleMyInquiries") || "From Flexa Wholesale · chat with sellers"}>
+      <WholesaleShell title={t("wholesale_titleMyInquiries")} subtitle={t("wholesale_subtitleMyInquiries")}>
         {loading ? (
-          <ActivityIndicator color={T.accent} />
-        ) : error ? (
-          <Text style={styles.error}>{error}</Text>
-        ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No inquiries yet — open a product and chat the seller.</Text>
+          <ActivityIndicator color={T.accent} style={{ marginTop: 32 }} />
+        ) : error || rows.length === 0 ? (
+          <View style={[styles.card, styles.empty]}>
+            <View style={styles.icon}>
+              <Feather name={error ? "wifi-off" : "message-circle"} size={28} color={T.forest} />
+            </View>
+            <Text style={[styles.title, styles.center]}>
+              {t(error ? "wholesale_inboxError" : "wholesale_inboxEmpty")}
+            </Text>
+            {!error && <Text style={[styles.meta, styles.center]}>{t("wholesale_inboxHint")}</Text>}
+            <Pressable
+              accessibilityRole="button"
+              style={styles.action}
+              onPress={() => error ? void load() : router.push("/wholesale")}
+            >
+              <Feather name={error ? "refresh-cw" : "package"} size={16} color={T.white} />
+              <Text style={styles.actionText}>{t(error ? "wholesale_retry" : "wholesale.home.viewProducts")}</Text>
+            </Pressable>
+          </View>
         ) : (
-          <View style={styles.list}>
+          <View style={{ gap: 10 }}>
             {rows.map((r) => (
-              <Pressable testID="auto-index-445840ce"
+              <Pressable
+                testID="auto-index-445840ce"
+                accessibilityRole="button"
                 key={r.id}
-                style={styles.row}
+                style={[styles.card, styles.row]}
                 onPress={() => {
                   if (r.conversationId) router.push(`/chat/${r.conversationId}`);
                   else if (r.productId) router.push(`/wholesale/products/${r.productId}`);
+                  else router.push(`/wholesale/inquiries/${r.id}`);
                 }}
               >
-                <Text style={styles.title}>{r.productTitle || "Wholesale inquiry"}</Text>
-                <Text style={styles.meta}>
-                  Qty {r.qty} · {r.status}
-                </Text>
+                <View style={styles.icon}>
+                  <Feather name="message-square" size={20} color={T.forest} />
+                </View>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={styles.title} numberOfLines={2}>{r.productTitle || t("wholesale_titleInquiry")}</Text>
+                  <Text style={styles.meta}>
+                    {r.qty > 0 && `${t("wholesale_inquiryQty")} ${r.qty} · `}{statuses[r.status] || r.status}
+                  </Text>
+                </View>
+                <Feather name="chevron-right" size={18} color={T.muted} />
               </Pressable>
             ))}
           </View>
@@ -69,16 +101,16 @@ export default function BuyerInquiriesScreen() {
 }
 
 const styles = StyleSheet.create({
-  list: { gap: 8 },
-  row: {
-    backgroundColor: T.white,
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+  card: { backgroundColor: T.white, borderRadius: 16, borderWidth: 1, borderColor: T.line },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
+  empty: { alignItems: "center", paddingVertical: 36, paddingHorizontal: 22, gap: 12, marginTop: 12 },
+  icon: { padding: 12, borderRadius: 32, backgroundColor: T.mint },
+  title: { fontSize: 16, fontWeight: "700", color: T.ink },
+  center: { textAlign: "center" },
+  meta: { fontSize: 14, lineHeight: 21, color: T.muted },
+  action: {
+    backgroundColor: T.forest, borderRadius: 12, minHeight: 46, paddingHorizontal: 20,
+    marginTop: 8, flexDirection: "row", alignItems: "center", gap: 8,
   },
-  title: { fontSize: 14, fontWeight: "700", color: T.ink },
-  meta: { marginTop: 2, fontSize: 12, color: T.muted },
-  empty: { color: T.muted },
-  error: { color: T.danger, fontWeight: "700" },
+  actionText: { fontWeight: "700", color: T.white, flexShrink: 1 },
 });

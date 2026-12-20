@@ -1,8 +1,8 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import React, { memo } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { memo, useState } from "react";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { startWholesaleChat, type WholesaleProduct } from "@/lib/wholesaleApi";
@@ -60,6 +60,7 @@ function SupplierCardInner({ item }: { item: NativeManufacturer }) {
   const { token, user } = useAuth();
   const location = [item.city, item.country].filter(Boolean).join(", ");
   const isOwner = user?.id != null && user.id === item.sellerId;
+  const [busy, setBusy] = useState(false);
   const previews = item.products.slice(0, 4);
 
   const openStore = () => router.push(`/wholesale/stores/${item.sellerId}` as any);
@@ -74,19 +75,22 @@ function SupplierCardInner({ item }: { item: NativeManufacturer }) {
       return;
     }
     const first = item.products[0];
+    if (!first || busy) return;
+    setBusy(true);
     try {
       const conv = await startWholesaleChat(
         {
           sellerId: item.sellerId,
-          productId: first?.id,
-          productTitle: first?.title,
-          qty: Math.max(1, first?.minOrderQty || 1),
+          productId: first.id,
+          productTitle: first.title,
         },
         { token },
       );
       router.push(`/chat/${conv.id}` as any);
-    } catch (e: any) {
-      Alert.alert(t("wholesale.home.contactSupplier") || "Contact", e?.message || "Could not start chat");
+    } catch {
+      Alert.alert(t("wholesale.home.contactSupplier"), t("wholesale_chatError"));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -128,16 +132,16 @@ function SupplierCardInner({ item }: { item: NativeManufacturer }) {
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.previewRow}
+          contentContainerStyle={[styles.previewRow, previews.length === 1 && { flex: 1 }]}
         >
           {previews.map((p) => (
             <Pressable
               key={p.id}
-              style={styles.supplierPreview}
+              style={[styles.supplierPreview, previews.length === 1 && styles.singlePreview]}
               onPress={() => router.push(`/wholesale/products/${p.id}` as any)}
               testID={`wholesale-supplier-preview-${p.id}`}
             >
-              <View style={styles.supplierPreviewImage}>
+              <View style={[styles.supplierPreviewImage, previews.length === 1 && { width: 88 }]}>
                 {p.images?.[0] ? (
                   <Image
                     source={{ uri: p.images[0] }}
@@ -150,15 +154,18 @@ function SupplierCardInner({ item }: { item: NativeManufacturer }) {
                   </View>
                 )}
               </View>
-              <Text style={styles.previewPrice} numberOfLines={1}>
-                {formatWholesaleMoney(p.unitPrice, p.currency)}
-              </Text>
-              {Number.isFinite(p.minOrderQty) && p.minOrderQty > 0 ? (
-                <Text style={styles.previewMoq} numberOfLines={2}>
-                  {t("wholesale.home.minimumOrder") || "Min."} {p.minOrderQty}{" "}
-                  {wholesaleUnitLabel(p.wholesaleUnitType, t, p.minOrderQty)}
+              <View style={{ flexShrink: 1, paddingVertical: 6 }}>
+                <Text style={styles.previewTitle} numberOfLines={2}>{p.title}</Text>
+                <Text style={styles.previewPrice} numberOfLines={1}>
+                  {formatWholesaleMoney(p.unitPrice, p.currency)}
                 </Text>
-              ) : null}
+                {Number.isFinite(p.minOrderQty) && p.minOrderQty > 0 ? (
+                  <Text style={styles.previewMoq} numberOfLines={2}>
+                    {t("wholesale.home.minimumOrder") || "Min."} {p.minOrderQty}{" "}
+                    {wholesaleUnitLabel(p.wholesaleUnitType, t, p.minOrderQty)}
+                  </Text>
+                ) : null}
+              </View>
             </Pressable>
           ))}
         </ScrollView>
@@ -168,17 +175,26 @@ function SupplierCardInner({ item }: { item: NativeManufacturer }) {
         <Pressable style={styles.actionBtn} onPress={openStore} testID={`wholesale-view-products-${item.sellerId}`}>
           <Text style={styles.actionText}>{t("wholesale.home.viewProducts") || "View products"}</Text>
         </Pressable>
-        <Pressable
-          style={[styles.actionBtn, styles.actionPrimary]}
-          onPress={() => void contact()}
-          testID={`wholesale-contact-supplier-${item.sellerId}`}
-        >
-          <Text style={styles.actionPrimaryText}>
-            {isOwner
-              ? t("wholesale_sellerCenter") || "Seller Center"
-              : t("wholesale.home.contactSupplier") || "Contact supplier"}
-          </Text>
-        </Pressable>
+        {isOwner || previews.length > 0 ? (
+          <Pressable
+            style={[styles.actionBtn, styles.actionPrimary]}
+            disabled={busy}
+            accessibilityRole="button"
+            onPress={() => void contact()}
+            testID={`wholesale-contact-supplier-${item.sellerId}`}
+          >
+            {busy ? <ActivityIndicator color={T.white} /> : (
+              <>
+                <Feather name={isOwner ? "home" : "message-circle"} size={16} color={T.white} />
+                <Text style={styles.actionPrimaryText}>
+                  {isOwner
+                    ? t("wholesale_sellerCenter") || "Seller Center"
+                    : t("wholesale.home.contactSupplier") || "Contact supplier"}
+                </Text>
+              </>
+            )}
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
@@ -188,9 +204,8 @@ export const AlibabaManufacturerCard = memo(SupplierCardInner);
 
 const styles = StyleSheet.create({
   supplierCard: {
-    borderRadius: WHOLESALE_UI.cardRadius,
     padding: 12,
-    marginBottom: 12,
+    borderRadius: 16,
     backgroundColor: T.white,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: T.line,
@@ -206,7 +221,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   logoImg: { width: "100%", height: "100%" },
-  name: { fontSize: 14, fontWeight: "800", color: T.ink },
+  name: { fontSize: 16, fontWeight: "800", color: T.ink },
   verified: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 },
   verifiedText: { fontSize: 11, fontWeight: "700", color: T.verified },
   meta: { marginTop: 2, fontSize: WHOLESALE_UI.metadataFontSize, color: T.muted },
@@ -219,6 +234,8 @@ const styles = StyleSheet.create({
     marginRight: 10,
     backgroundColor: "#F5F5F5",
   },
+  singlePreview: { width: "100%", maxWidth: "100%", flexDirection: "row", alignItems: "center", marginRight: 0 },
+  previewTitle: { paddingHorizontal: 6, fontSize: 13, fontWeight: "600", color: T.ink },
   supplierPreviewImage: {
     width: "100%",
     aspectRatio: WHOLESALE_UI.imageAspectRatio,
@@ -252,7 +269,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 8,
   },
-  actionPrimary: { backgroundColor: T.forest, borderColor: T.forest },
-  actionText: { fontSize: 12, fontWeight: "800", color: T.forest },
-  actionPrimaryText: { fontSize: 12, fontWeight: "800", color: T.white },
+  actionPrimary: { flexDirection: "row", gap: 6, backgroundColor: T.forest, borderColor: T.forest },
+  actionText: { textAlign: "center", fontSize: 12, fontWeight: "800", color: T.forest },
+  actionPrimaryText: { flexShrink: 1, textAlign: "center", fontSize: 12, fontWeight: "800", color: T.white },
 });

@@ -273,13 +273,14 @@ export default function WholesaleProductScreen() {
           sellerId: product.sellerId,
           productId: product.id,
           productTitle: product.title,
-          qty,
+          // The server seeds the default minimum even if the seller needs to restock.
+          qty: atMin ? undefined : qty,
         },
         { token },
       );
       router.push(`/chat/${conv.id}`);
-    } catch (e: any) {
-      Alert.alert("Chat", e?.message || "Could not start chat");
+    } catch {
+      Alert.alert(t("wholesale_messageSupplier"), t("wholesale_chatError"));
     } finally {
       setChatting(false);
     }
@@ -749,6 +750,40 @@ export default function WholesaleProductScreen() {
                 </View>
               ) : null}
 
+              {!ownershipPending && !isOwner ? (
+                <>
+                  <Pressable
+                    style={[styles.messageCta, chatting && { opacity: 0.7 }]}
+                    onPress={() => void onChat()}
+                    disabled={chatting}
+                    testID="wholesale-chat-seller"
+                  >
+                    {chatting ? (
+                      <ActivityIndicator color={C.white} />
+                    ) : (
+                      <>
+                        <Feather name="message-circle" size={18} color={C.white} />
+                        <Text style={styles.messageCtaText}>
+                          {t("wholesale_messageSupplier") || "Message Supplier"}
+                        </Text>
+                      </>
+                    )}
+                  </Pressable>
+
+                  <Pressable
+                    style={[styles.cta, styles.quoteToggle]}
+                    onPress={() => setShowQuoteForm((v) => !v)}
+                    testID="wholesale-request-quote"
+                  >
+                    <Text style={styles.secondaryText}>
+                      {showQuoteForm
+                        ? (t("wholesale_hideQuoteForm") || "Hide quote form")
+                        : (t("wholesale_requestQuote") || "Request Quote")}
+                    </Text>
+                  </Pressable>
+                </>
+              ) : null}
+
               {showQuoteForm && !isOwner ? (
                 <View style={styles.quoteForm} testID="wholesale-quote-form">
                   <Text style={styles.quoteFormTitle}>
@@ -915,36 +950,6 @@ export default function WholesaleProductScreen() {
                 </>
               ) : (
                 <>
-                  <Pressable
-                    style={styles.cta}
-                    onPress={() => setShowQuoteForm((v) => !v)}
-                    testID="wholesale-request-quote"
-                  >
-                    <Text style={styles.ctaText}>
-                      {showQuoteForm
-                        ? (t("wholesale_hideQuoteForm") || "Hide quote form")
-                        : (t("wholesale_requestQuote") || "Request Quote")}
-                    </Text>
-                  </Pressable>
-
-                  <Pressable
-                    style={[styles.messageCta, chatting && { opacity: 0.7 }]}
-                    onPress={() => void onChat()}
-                    disabled={chatting}
-                    testID="wholesale-chat-seller"
-                  >
-                    {chatting ? (
-                      <ActivityIndicator color={C.white} />
-                    ) : (
-                      <>
-                        <Feather name="message-circle" size={18} color={C.white} />
-                        <Text style={styles.messageCtaText}>
-                          {t("wholesale_messageSupplier") || "Message Supplier"}
-                        </Text>
-                      </>
-                    )}
-                  </Pressable>
-
                   <View style={styles.secondaryRow}>
                     <Pressable
                       testID="auto-id-13f05f9a"
@@ -969,19 +974,21 @@ export default function WholesaleProductScreen() {
                   <View style={styles.secondaryRow}>
                     <Pressable
                       testID="wholesale-report-seller"
-                      style={styles.secondaryBtn}
+                      style={styles.safetyAction}
                       onPress={onReportSeller}
                     >
-                      <Text style={styles.secondaryText}>
+                      <Feather name="flag" size={14} color={C.secondaryText} />
+                      <Text style={styles.safetyText}>
                         {t("wholesale_report") || "Report"}
                       </Text>
                     </Pressable>
                     <Pressable
                       testID="wholesale-block-seller"
-                      style={styles.secondaryBtn}
+                      style={styles.safetyAction}
                       onPress={onBlockSeller}
                     >
-                      <Text style={styles.secondaryText}>
+                      <Feather name="slash" size={14} color={C.secondaryText} />
+                      <Text style={styles.safetyText}>
                         {t("wholesale_block") || "Block"}
                       </Text>
                     </Pressable>
@@ -1086,6 +1093,8 @@ const styles = StyleSheet.create({
     color: C.secondaryText,
     letterSpacing: 0.5,
   },
+  safetyAction: { flex: 1, flexDirection: "row", gap: 6, minHeight: 44, alignItems: "center", justifyContent: "center" },
+  safetyText: { color: C.secondaryText, fontSize: 13, fontWeight: "600", flexShrink: 1 },
   secondaryRow: { flexDirection: "row", gap: 8, marginTop: 10 },
   secondaryBtn: {
     flex: 1,
@@ -1097,7 +1106,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: C.border,
   },
-  secondaryText: { color: C.primary, fontWeight: "800", fontSize: 13 },
+  secondaryText: { textAlign: "center", flexShrink: 1, color: C.primary, fontWeight: "800", fontSize: 13 },
   qtyRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
   qtyBtn: {
     width: 48,
@@ -1127,6 +1136,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   ctaText: { color: C.white, fontSize: 14, fontWeight: "800" },
+  quoteToggle: { backgroundColor: C.mint, marginTop: 8 },
   messageCta: {
     marginTop: 10,
     alignSelf: "stretch",
@@ -1139,7 +1149,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
   },
-  messageCtaText: { color: C.white, fontSize: 14, fontWeight: "800" },
+  messageCtaText: { textAlign: "center", flexShrink: 1, color: C.white, fontSize: 14, fontWeight: "800" },
   input: {
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: C.border,

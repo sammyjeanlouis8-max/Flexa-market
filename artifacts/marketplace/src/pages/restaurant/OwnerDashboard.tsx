@@ -33,18 +33,14 @@ import {
 import { cn } from "@/lib/utils";
 
 const SIDEBAR = [
-  { href: "/restaurant/owner", title: "Overview", icon: LayoutGrid, match: (p: string) => p === "/restaurant/owner" || p.startsWith("/restaurant/owner?") },
-  { href: "/restaurant/owner", title: "My Restaurants", icon: Store, match: () => false },
-  { href: "/restaurant/add", title: "Add Restaurant", icon: Plus, match: (p: string) => p.startsWith("/restaurant/add") },
-  { href: "/restaurant/owner/menu", title: "Menu Management", icon: LayoutGrid, match: (p: string) => p.includes("/owner/menu") },
-  { href: "/restaurant/owner/dishes", title: "Add Dish", icon: ChefHat, match: (p: string) => p.includes("/owner/dishes") },
-  { href: "/restaurant/owner/orders", title: "Orders", icon: ShoppingBag, match: (p: string) => p.includes("/owner/orders") },
-  { href: "/restaurant/owner/reservations", title: "Reservations", icon: CalendarClock, match: (p: string) => p.includes("/owner/reservations") },
-  { href: "/restaurant/owner/settings", title: "Business Hours", icon: Clock3, match: (p: string) => p.includes("/owner/settings") },
-  { href: "/restaurant/owner/settings", title: "Delivery & Pickup", icon: Truck, match: () => false },
-  { href: "/restaurant/owner", title: "Customer Reviews", icon: Star, match: () => false },
-  { href: "/messages", title: "Messages", icon: MessageCircle, match: () => false },
-  { href: "/restaurant/owner/settings", title: "Restaurant Settings", icon: Settings, match: () => false },
+  { href: "/restaurant/owner", title: "ownerDashboard", icon: LayoutGrid, match: (p: string) => p === "/restaurant/owner" || p.startsWith("/restaurant/owner?") },
+  { href: "/restaurant/add", title: "addRestaurant", icon: Plus, match: (p: string) => p.startsWith("/restaurant/add") },
+  { href: "/restaurant/owner/menu", title: "dailyMenu", icon: LayoutGrid, match: (p: string) => p.includes("/owner/menu") },
+  { href: "/restaurant/owner/dishes", title: "dishModels", icon: ChefHat, match: (p: string) => p.includes("/owner/dishes") },
+  { href: "/restaurant/owner/orders", title: "orders", icon: ShoppingBag, match: (p: string) => p.includes("/owner/orders") },
+  { href: "/restaurant/owner/reservations", title: "tabReservations", icon: CalendarClock, match: (p: string) => p.includes("/owner/reservations") },
+  { href: "/restaurant/owner/settings", title: "businessHours", icon: Clock3, match: (p: string) => p.includes("/owner/settings") },
+  { href: "/messages", title: "message", icon: MessageCircle, match: () => false },
 ] as const;
 
 const OWNER_CTA =
@@ -181,16 +177,9 @@ export default function OwnerDashboard() {
               data-testid="restaurant-owner-add-dish"
             >
               <ChefHat className="h-4 w-4" />
-              Add Dish
+              {t("restaurant.createDish")}
             </Link>
-            <Link
-              href="/restaurant/add"
-              className={cn(OWNER_CTA, "bg-[#105D33] text-white hover:bg-[#0d4c29]")}
-              data-testid="restaurant-owner-add"
-            >
-              <Plus className="h-4 w-4" />
-              {t("restaurant.addRestaurant")}
-            </Link>
+
           </div>
         }
       >
@@ -202,7 +191,7 @@ export default function OwnerDashboard() {
             data-testid="restaurant-owner-sidebar"
           >
             <p className="mb-2 px-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-              Seller Center
+              {t("restaurant.tabMyRestaurant")}
             </p>
             <nav className="space-y-0.5">
               {SIDEBAR.map((item) => {
@@ -213,7 +202,7 @@ export default function OwnerDashboard() {
                 const activeNav = item.match(path);
                 return (
                   <Link
-                    key={`${item.title}-${item.href}`}
+                    key={`${t(`restaurant.${item.title}`)}-${item.href}`}
                     href={href}
                     className={cn(
                       "flex items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-semibold transition",
@@ -223,7 +212,7 @@ export default function OwnerDashboard() {
                     )}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
-                    {item.title}
+                    {t(`restaurant.${item.title}`)}
                   </Link>
                 );
               })}
@@ -337,6 +326,29 @@ export default function OwnerDashboard() {
                   {msg && <p className="mt-2 text-sm font-semibold text-[#105D33]">{msg}</p>}
                 </div>
 
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                  {[
+
+                    { href: `/restaurant/owner/menu${ridQ}`, title: t("restaurant.dailyMenu"), icon: LayoutGrid },
+                    { href: `/restaurant/owner/dishes${ridQ}`, title: t("restaurant.editTemplate"), icon: ChefHat },
+                    { href: `/restaurant/owner/settings${ridQ}`, title: t("restaurant.businessHours"), icon: Clock3 },
+                    { href: `/restaurant/owner/identity${ridQ}`, title: t("restaurant.identityVerification"), icon: UtensilsCrossed },
+                  ].map((l) => {
+                    const Icon = l.icon;
+                    return (
+                      <Link
+                        key={l.href}
+                        href={l.href}
+                        className="flex flex-col items-center gap-2 text-center text-sm rounded-xl border border-border bg-white p-4 shadow-sm"
+                      >
+                        <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#105D33]">
+                          <Icon className="h-5 w-5" />
+                        </span>
+                        <p className="font-bold">{l.title}</p>
+                      </Link>
+                    );
+                  })}
+                </div>
                 {stats && (
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="restaurant-owner-stats">
                     <StatCard label={t("restaurant.statNew", { defaultValue: "New Orders" })} value={stats.orders.new} highlight />
@@ -442,29 +454,7 @@ export default function OwnerDashboard() {
                   )}
                 </section>
 
-                <div className="grid gap-2 sm:grid-cols-2 lg:hidden">
-                  {[
-                    { href: `/restaurant/owner/orders${ridQ}`, title: t("restaurant.orders"), icon: ShoppingBag },
-                    { href: `/restaurant/owner/menu${ridQ}`, title: t("restaurant.dailyMenu"), icon: LayoutGrid },
-                    { href: `/restaurant/owner/dishes${ridQ}`, title: t("restaurant.dishModels"), icon: ChefHat },
-                    { href: `/restaurant/owner/settings${ridQ}`, title: t("restaurant.businessHours"), icon: Clock3 },
-                    { href: `/restaurant/owner/identity${ridQ}`, title: t("restaurant.identityVerification"), icon: UtensilsCrossed },
-                  ].map((l) => {
-                    const Icon = l.icon;
-                    return (
-                      <Link
-                        key={l.href}
-                        href={l.href}
-                        className="flex items-start gap-3 rounded-xl border border-border bg-white p-4 shadow-sm"
-                      >
-                        <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#105D33]">
-                          <Icon className="h-5 w-5" />
-                        </span>
-                        <p className="font-bold">{l.title}</p>
-                      </Link>
-                    );
-                  })}
-                </div>
+
               </div>
             )}
           </div>

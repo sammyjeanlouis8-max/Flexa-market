@@ -1,0 +1,169 @@
+import { it, expect } from "vitest";
+import express from "express";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+
+// Opt in only on a disposable local PostgreSQL database with the repository schema applied.
+it.skipIf(!process.env.RESTAURANT_TEST_DB)(
+  "keeps approved dishes across service and session changes",
+  async () => {
+    const url = new URL(process.env.RESTAURANT_TEST_DB!);
+    if (
+      !["localhost", "127.0.0.1"].includes(url.hostname) ||
+      url.pathname !== "/restaurant_test"
+    )
+      throw Error("Expected local restaurant_test");
+    process.env.DATABASE_URL = url.toString();
+    process.env.SESSION_SECRET = randomUUID();
+    const { pool } = await import("@workspace/db");
+    const { generateToken } = await import("../lib/auth");
+    const { default: router } = await import("../routes/restaurants");
+    const server = express()
+      .use(express.json())
+      .use(router)
+      .listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string") throw Error("Missing port");
+    const accounts = await pool.query(
+      "insert into users(name,email,password_hash,country,subscription_plan) values ('Owner',$1,'test','Haiti','premium'),('Other',$2,'test','Haiti','basic') returning id",
+      [randomUUID() + "@example.invalid", randomUUID() + "@example.invalid"],
+    );
+    const [owner, other] = accounts.rows.map((r) => generateToken(r.id));
+    const id = (
+      await pool.query(
+        "insert into restaurants(owner_id,name,country,city,status) values ($1,'Test kitchen','Haiti','Test city','published') returning id",
+        [accounts.rows[0].id],
+      )
+    ).rows[0].id;
+    const base = "http://127.0.0.1:" + address.port + "/restaurants/" + id;
+    async function request(
+      path: string,
+      token = "",
+      method = "GET",
+      body?: object,
+      status = 200,
+    ) {
+      const response = await fetch(base + path, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: "Bearer " + token } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+      const json = await response.json();
+      expect(response.status, JSON.stringify(json)).toBe(status);
+      return json;
+    }
+    const profile = "/daily-menu?catalog=1&country=HT";
+    try {
+      await request(profile, "", "GET", undefined, 200);
+      await request("", "", "GET", undefined, 400);
+      await request("?country=CA", "", "GET", undefined, 404);
+      await request("/daily-menu", "", "GET", undefined, 400);
+      await request("/daily-menu?country=CA", "", "GET", undefined, 404);
+      const photos = [
+        "https://example.invalid/first.jpg",
+        "https://example.invalid/second.jpg",
+      ];
+      const create = {
+        name: "Test dish",
+        price: 123,
+        currency: "HTG",
+        photos,
+        description: "Original",
+        ingredients: "Test",
+      };
+      await request(
+        "/dish-models",
+        owner,
+        "POST",
+        { ...create, photos: ["file:///invalid"] },
+        400,
+      );
+      const { dish } = await request(
+        "/dish-models",
+        owner,
+        "POST",
+        create,
+        201,
+      );
+      const path = "/dish-models/" + dish.id;
+      await request(path, other, "PATCH", { delete: true }, 404);
+      await request(path, "", "PATCH", { delete: true }, 401);
+      expect((await request(profile)).items).toEqual([]);
+      await request(path, owner, "PATCH", {
+        description: "Updated",
+        photos: [...photos].reverse(),
+      });
+      await pool.query(
+        "update restaurant_dish_models set review_status='approved' where id=$1",
+        [dish.id],
+      );
+      await pool.query(
+        "insert into restaurant_opening_hours(restaurant_id,weekday,is_closed,open_time,close_time) select $1,n,false,'00:00','23:59' from generate_series(0,6) n",
+        [id],
+      );
+      const reads = await Promise.all(
+        Array.from({ length: 5 }, () => request(profile)),
+      );
+      for (const result of reads) expect(result.items).toHaveLength(1);
+      const [item] = reads[0].items;
+      expect(item.id).toBeGreaterThan(0);
+      expect(item.photos).toEqual([...photos].reverse());
+      expect(item.description).toBe("Updated");
+      expect(
+        (
+          await pool.query(
+            "select id from restaurant_daily_menu_items where restaurant_id=$1",
+            [id],
+          )
+        ).rowCount,
+      ).toBe(1);
+      await pool.query(
+        "update restaurants set temporarily_closed=true where id=$1",
+        [id],
+      );
+      expect((await request(profile, other)).items[0].orderableNow).toBe(false);
+      await pool.query(
+        "update restaurants set temporarily_closed=false where id=$1",
+        [id],
+      );
+      await pool.query(
+        "update restaurant_daily_menu_items set sold_out=true where id=$1",
+        [item.id],
+      );
+      expect((await request(profile)).items[0].soldOut).toBe(true);
+      await request("/daily-menu/items/" + item.id, owner, "PATCH", {
+        delete: true,
+      });
+      expect((await request("/daily-menu", owner)).items).toEqual([]);
+      for (const session of [owner, "", other, ""]) {
+        expect((await request(profile, session)).items).toMatchObject([
+          { catalogOnly: true, orderableNow: false, price: 123 },
+        ]);
+      }
+      expect((await request(profile + "&date=2020-02-01")).items).toEqual([]);
+      await request(path, owner, "PATCH", { defaultAvailable: false });
+      expect((await request(profile)).items).toEqual([]);
+      await request(path, owner, "PATCH", { defaultAvailable: true });
+      expect((await request(profile)).items).toEqual([]);
+      await pool.query(
+        "update restaurant_dish_models set review_status='approved' where id=$1",
+        [dish.id],
+      );
+      expect((await request(profile)).items).toHaveLength(1);
+      await request(path, owner, "PATCH", { delete: true });
+      expect((await request(profile)).items).toEqual([]);
+    } finally {
+      server.close();
+      await pool.query("delete from restaurants where id=$1", [id]);
+      await pool.query("delete from users where id=any($1)", [
+        accounts.rows.map((r) => r.id),
+      ]);
+      await pool.end();
+    }
+  },
+  30000,
+);

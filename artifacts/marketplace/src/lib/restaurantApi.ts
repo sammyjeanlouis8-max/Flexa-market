@@ -100,6 +100,9 @@ export type DishModel = {
 };
 
 export type DailyMenuItem = {
+  catalogOnly?: boolean;
+  prepMinutes?: number;
+  portionInfo?: string;
   id: number;
   dailyMenuId: number;
   restaurantId: number;
@@ -415,7 +418,8 @@ export async function updateRestaurant(id: number, body: Record<string, unknown>
 export async function fetchDishModels(restaurantId: number): Promise<DishModel[]> {
   const res = await fetch(`/api/restaurants/${restaurantId}/dish-models`, { headers: authHeaders() });
   const data = await parseJson<{ dishes?: DishModel[] }>(res, "Failed to load dishes");
-  return data.dishes ?? [];
+  if (!Array.isArray(data.dishes)) throw new Error("Invalid dish response");
+  return data.dishes;
 }
 
 export async function createDishModel(restaurantId: number, body: Record<string, unknown>): Promise<DishModel> {
@@ -452,11 +456,13 @@ export async function deleteDishModel(restaurantId: number, dishId: number): Pro
   await parseJson(res, "Could not delete dish");
 }
 
-export async function fetchDailyMenu(restaurantId: number, menuDate?: string): Promise<{
+export async function fetchDailyMenu(restaurantId: number, menuDate?: string, catalog = false): Promise<{
   menuDate: string;
   items: DailyMenuItem[];
+  openNow?: boolean;
 }> {
   const params = new URLSearchParams();
+  if (catalog) params.set("catalog", "1");
   if (menuDate) params.set("date", menuDate);
   const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
   if (!token) {
@@ -465,8 +471,10 @@ export async function fetchDailyMenu(restaurantId: number, menuDate?: string): P
   }
   const qs = params.toString() ? `?${params.toString()}` : "";
   const res = await fetch(`/api/restaurants/${restaurantId}/daily-menu${qs}`, { headers: authHeaders() });
-  const data = await parseJson<{ menuDate: string; items: DailyMenuItem[] }>(res, "Failed to load menu");
-  return { menuDate: data.menuDate, items: data.items ?? [] };
+  const data = await parseJson<{ menuDate: string; items: DailyMenuItem[]; openNow?: boolean }>(res, "Failed to load menu");
+
+  if (!Array.isArray(data.items)) throw new Error("Invalid menu response");
+  return data;
 }
 
 export async function saveDailyMenuItem(

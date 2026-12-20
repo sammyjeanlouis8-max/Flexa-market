@@ -84,11 +84,11 @@ function useCartItemCount(): number {
 }
 
 const NAV_LINKS = [
-  { href: "/restaurant/discover", label: "All Cuisines" },
-  { href: "/restaurant/restaurants", label: "Restaurants" },
-  { href: "/restaurant/discover?sort=popular", label: "Popular Dishes" },
-  { href: "/restaurant/discover?openNow=1", label: "Deals" },
-  { href: "/restaurant/discover?sort=new", label: "New Restaurants" },
+  { href: "/restaurant/discover", label: "All Cuisines", key:"allCuisines" },
+  { href: "/restaurant/restaurants", label: "Restaurants", key:"restaurants" },
+  { href: "/restaurant/discover?sort=popular", label: "Popular Dishes", key:"popularDishes" },
+  { href: "/restaurant/discover?openNow=1", label: "Deals", key:"openNow" },
+  { href: "/restaurant/discover?sort=new", label: "New Restaurants", key:"newRestaurants" },
 ] as const;
 
 export function RestaurantDesktopChrome({
@@ -138,18 +138,10 @@ export function RestaurantDesktopChrome({
       <div className="border-b border-border/70 bg-white">
         <div className="mx-auto flex w-full max-w-[1440px] items-center gap-4 px-5 py-3">
           <Link href="/restaurant" className="flex shrink-0 items-center gap-2.5" data-testid="restaurant-brand">
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#105D33] text-white shadow-sm">
-              <UtensilsCrossed className="h-5 w-5" />
-            </span>
+            <img src="/flexa-logo-v2.png" className="size-11 rounded-xl object-contain" alt=""/>
             <span className="leading-tight">
-              <span className="block text-[18px] font-extrabold tracking-tight text-[#105D33]">
-                Flexa Restaurant
-              </span>
-              <span className="block text-[11px] font-semibold text-[#334155]">
-                {t("restaurant.brandLineDesktop", {
-                  defaultValue: "Order · Discover · List Your Restaurant",
-                })}
-              </span>
+              <span className="block text-lg font-extrabold text-[#105D33]">Flexa Market</span>
+              <span className="block text-xs text-slate-700">{t("nav.flexaRestaurant")}</span>
             </span>
           </Link>
 
@@ -250,7 +242,7 @@ export function RestaurantDesktopChrome({
               data-testid="restaurant-messages"
             >
               <MessageCircle className="h-4 w-4" />
-              <span className="hidden xl:inline">Messages</span>
+              <span className="hidden xl:inline">{t("restaurant.message")}</span>
               {unread > 0 ? (
                 <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
                   {unread > 99 ? "99+" : unread}
@@ -264,7 +256,7 @@ export function RestaurantDesktopChrome({
               data-testid="restaurant-orders"
             >
               <ClipboardList className="h-4 w-4" />
-              <span className="hidden xl:inline">Orders</span>
+              <span className="hidden xl:inline">{t("restaurant.orders")}</span>
             </Link>
 
             <Link
@@ -273,7 +265,7 @@ export function RestaurantDesktopChrome({
               data-testid="restaurant-cart"
             >
               <ShoppingBag className="h-4 w-4" />
-              <span className="hidden xl:inline">Cart</span>
+              <span className="hidden xl:inline">{t("restaurant.viewCart")}</span>
               {cartCount > 0 ? (
                 <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#105D33] px-1 text-[10px] font-bold text-white">
                   {cartCount > 99 ? "99+" : cartCount}
@@ -311,7 +303,7 @@ export function RestaurantDesktopChrome({
             data-testid="restaurant-nav-all-cuisines"
           >
             <Menu className="h-4 w-4" />
-            All Cuisines
+            {t("restaurant.allCuisines")}
           </Link>
           {NAV_LINKS.filter((l) => l.label !== "All Cuisines").map((l) => (
             <Link
@@ -320,7 +312,7 @@ export function RestaurantDesktopChrome({
               className="rounded-md px-3 py-2 text-[13px] font-semibold text-white/95 hover:bg-white/10"
               data-testid={`restaurant-nav-${l.label.toLowerCase().replace(/\s+/g, "-")}`}
             >
-              {l.label}
+              {t("restaurant."+l.key)}
             </Link>
           ))}
           <div className="flex-1" />
@@ -330,7 +322,7 @@ export function RestaurantDesktopChrome({
             data-testid="restaurant-nav-add"
           >
             <Plus className="h-4 w-4" />
-            Add Restaurant
+            {t("restaurant.addRestaurant")}
           </Link>
         </div>
       </div>
@@ -348,33 +340,27 @@ export function RestaurantMobileTopBar({ actions }: { actions?: ReactNode }) {
     <header className="sticky top-0 z-30 border-b border-[hsl(152,30%,22%)]/20 bg-[hsl(152,55%,16%)] text-white lg:hidden">
       <div className="mx-auto flex max-w-5xl items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4">
         <Link href="/restaurant" className="flex min-w-0 flex-1 items-center gap-2">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[hsl(152,65%,20%)] shadow-sm">
-            <UtensilsCrossed className="h-5 w-5" />
-          </span>
+          <img className="size-10 rounded-xl object-contain" src="/flexa-logo-v2.png" alt=""/>
           <div className="min-w-0">
-            <h1 className="truncate text-[16px] font-extrabold leading-tight tracking-tight">{brand}</h1>
-            {!atHome ? (
-              <p className="truncate text-[11px] text-white/70">
-                {t("restaurant.brandLine", { defaultValue: "Order · Discover · List" })}
-              </p>
-            ) : null}
+            <h1 className="truncate text-base font-extrabold leading-tight">Flexa Market</h1>
+            <span className="text-xs">{brand}</span>
           </div>
         </Link>
-        <Link
+        {atHome && !actions && <Link
           href="/restaurant/add"
-          className="inline-flex h-9 items-center gap-1 rounded-lg bg-[#FFCC00] px-2.5 text-[11px] font-extrabold text-[#111827]"
+          className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-[#FFCC00] px-2.5 text-[11px] font-extrabold text-[#111827]"
           data-testid="restaurant-mobile-add"
         >
           <Plus className="h-3.5 w-3.5" />
-          Add
-        </Link>
-        <Link
+          {t("restaurant.addRestaurant")}
+        </Link>}
+        {!actions && <Link
           href="/"
           className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-2 text-[11px] font-bold text-[hsl(152,65%,18%)]"
         >
           <Home className="h-3.5 w-3.5" />
           Market
-        </Link>
+        </Link>}
         {actions}
       </div>
     </header>

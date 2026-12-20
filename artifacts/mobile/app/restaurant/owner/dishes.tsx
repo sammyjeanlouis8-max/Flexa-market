@@ -42,6 +42,21 @@ import { defaultCurrencyForCountry } from "@/lib/flexaCurrency";
 
 export default function OwnerDishesScreen() {
   const { t } = useLanguage();
+  const [ingredients,setIngredients]=useState("");
+  const [prep,setPrep]=useState("");
+  const [editIngredients,setEditIngredients]=useState("");
+  const [editPrep,setEditPrep]=useState("");
+  const [unfinished,setUnfinished]=useState(false);
+  const [publish,setPublish]=useState(true);
+  function extraFields(edit:boolean,urls:string[],change:(next:string[])=>void){
+    return <>
+      <TextInput style={styles.input} multiline value={edit?editIngredients:ingredients} placeholder={t("restaurant_dishIngredients")} onChangeText={edit?setEditIngredients:setIngredients}/>
+      <TextInput style={styles.input} keyboardType="number-pad" value={edit?editPrep:prep} placeholder={t("restaurant_dishPrep")+" (min)"} onChangeText={edit?setEditPrep:setPrep}/>
+      {!edit && <Pressable accessibilityRole="checkbox" accessibilityState={{checked:publish}} style={styles.secondary} onPress={()=>setPublish(!publish)}><Text>{publish?"☑":"☐"} {t("restaurant_dishPublish")}</Text></Pressable>}
+      {urls.length>1 && <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center"}}><Text>{t("restaurant_dishPrimary")}</Text>{urls.map((url,i)=>
+        <Pressable key={url} disabled={unfinished||!i} onPress={()=>change([url,...urls.filter(u=>u!==url)])} style={{padding:16}}><Text>{i?i+1:"★ 1"}</Text></Pressable>)}</View>}
+    </>
+  }
   const { token } = useAuth();
   const router = useRouter();
   const { rid, edit } = useLocalSearchParams<{ rid?: string; edit?: string }>();
@@ -125,6 +140,9 @@ export default function OwnerDishesScreen() {
 
   async function create() {
     if (!token) return;
+    if (saving || unfinished || name.trim().length<2 || (prep && (!Number.isInteger(+prep)||+prep<1||+prep>1440))) {setError(t("restaurant_dishInvalid"));return}
+    const amount = Number(price.trim().replace(",","."));
+    if(!price.trim() || !Number.isFinite(amount) || amount<0){setError(t("restaurant_priceError"));return}
     const validPhotos = photos.filter(isHttpsImageUrl);
     if (validPhotos.length < 1) {
       setPhotoError(true);
@@ -144,7 +162,7 @@ export default function OwnerDishesScreen() {
         {
           name: name.trim(),
           description: description.trim(),
-          price: Number(price) || 0,
+          price: amount,
           currency,
           photos: validPhotos.slice(0, 8),
           allergens: allergens.trim(),
@@ -152,18 +170,18 @@ export default function OwnerDishesScreen() {
           categorySlug: menuCategory,
           categoryAttributes: attributes,
           requireCategoryForm: true,
-          defaultAvailable: true,
+          defaultAvailable: publish, ingredients, ...(prep?{prepMinutes:+prep}:{}),
         },
         { token },
       );
-      setAttributes({});
+      setAttributes({});setPrep("");setIngredients("");setPublish(true);
       setName("");
       setDescription("");
       setPrice("");
       setPhotos([]);
       setAllergens("");
       await load();
-      Alert.alert(
+      if (publish) Alert.alert(
         t("restaurant_dishSaved") || "Dish saved",
         t("restaurant_publishToDailyMenuPrompt")
           || "Publish it on today's menu so customers see it on your restaurant page.",
@@ -184,7 +202,7 @@ export default function OwnerDishesScreen() {
   }
 
   function startEdit(dish: DishModel) {
-    setEditingId(dish.id);
+    setEditingId(dish.id);setEditIngredients(dish.ingredients??"");setEditPrep(dish.prepMinutes?String(dish.prepMinutes):"");
     setEditPhotos((dish.photos || []).filter(isHttpsImageUrl));
     setEditPhotoError(false);
     setEditName(dish.name || "");
@@ -199,6 +217,7 @@ export default function OwnerDishesScreen() {
 
   async function saveEdit() {
     if (!token || !editingId) return;
+    if(saving||unfinished||editName.trim().length<2||(editPrep && (!Number.isInteger(+editPrep)||+editPrep<1||+editPrep>1440))) {setError(t("restaurant_dishInvalid"));return}
     const validPhotos = editPhotos.filter(isHttpsImageUrl);
     if (validPhotos.length < 1) {
       setEditPhotoError(true);
@@ -214,7 +233,7 @@ export default function OwnerDishesScreen() {
       const body: Record<string, unknown> = {
         photos: validPhotos.slice(0, 8),
         name: editName.trim() || undefined,
-        description: editDescription.trim(),
+        description: editDescription.trim(), ingredients:editIngredients,...(editPrep?{prepMinutes:+editPrep}:{}),
         allergens: editAllergens.trim(),
         price: amount,
         currency: editCurrency,
@@ -389,7 +408,8 @@ export default function OwnerDishesScreen() {
             testID="restaurant-dish-price"
             style={{ marginBottom: 8 }}
           />
-          <NativePhotoField
+          {extraFields(false,photos,setPhotos)}
+          <NativePhotoField onUnfinishedChange={setUnfinished}
             token={token}
             value={photos}
             onChange={(urls) => {
@@ -493,7 +513,8 @@ export default function OwnerDishesScreen() {
                   <TextInput value={editAllergens} onChangeText={setEditAllergens}
                     placeholder={t("restaurant_allergensPlaceholder")} style={styles.input} />
                   <DishCategoryFields slug={editCategory} select={setEditCategory} values={editAttrs} onChange={setEditAttrs} />
-                  <NativePhotoField
+                  {extraFields(true,editPhotos,setEditPhotos)}
+                  <NativePhotoField onUnfinishedChange={setUnfinished}
                     token={token}
                     value={editPhotos}
                     onChange={(urls) => {
@@ -523,7 +544,8 @@ export default function OwnerDishesScreen() {
                   actions={[
                     { key: "edit", onPress: () => startEdit(d) },
                     {
-                      key: d.defaultAvailable ? "archive" : "restore",
+                      key: d.defaultAvailable ? "unpublish" : "publish",
+                      label: t(d.defaultAvailable ? "restaurant_dishUnpublish" : "restaurant_dishPublish"),
                       onPress: () => void toggleAvailability(d),
                     },
                     { key: "delete", onPress: () => confirmDelete(d) },

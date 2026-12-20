@@ -1,3 +1,5 @@
+import {resolveMediaUrl} from "@/lib/mediaUrl";
+import { DishDetail } from "@/components/restaurant/DishDetail";
 /**
  * Flexa Restaurant — Premium Pro Max customer restaurant + menu.
  * Real DigitalOcean API data only (no fake catalog).
@@ -7,6 +9,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Alert,
   FlatList,
   Linking,
@@ -61,12 +64,13 @@ import { C } from "@/lib/restaurantTheme";
 
 type TabKey = "menu" | "info" | "reviews";
 
-function formatHours(row: Restaurant): string {
+function formatHours(row: Restaurant,closed:string,unknown:string): string {
   const hours = row.hours || [];
-  if (!hours.length) return "Hours not set";
-  const today = new Date().getDay();
+  if (!hours.length) return unknown;
+  const today = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].indexOf(new Intl.DateTimeFormat("en-US",{weekday:"short",timeZone:row.timezone||"America/Port-au-Prince"}).format(new Date()));
   const slot = hours.find((h) => h.weekday === today);
-  if (!slot || slot.isClosed) return "Closed today";
+  if (slot?.isClosed) return closed;
+  if (!slot?.openTime || !slot.closeTime) return unknown;
   return `${slot.openTime} – ${slot.closeTime}`;
 }
 
@@ -96,6 +100,11 @@ export default function RestaurantDetailScreen() {
 
   const [row, setRow] = useState<Restaurant | null>(null);
   const [items, setItems] = useState<DailyMenuItem[]>([]);
+  const [detail,setDetail]=useState<number>();
+  const selectedDish=items.find(i=>i.id===detail);
+  const sequence=React.useRef(0);
+  const [menuReady,setMenuReady]=useState(false);
+  const [menuFailed,setMenuFailed]=useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -107,6 +116,7 @@ export default function RestaurantDetailScreen() {
   const [tab, setTab] = useState<TabKey>("menu");
   const [pending, setPending] = useState<number | null>(null);
 
+  const [customQty,setCustomQty]=useState(1);
   const [customize, setCustomize] = useState<DailyMenuItem | null>(null);
   const [groups, setGroups] = useState<DishOptionGroup[]>([]);
   const [selected, setSelected] = useState<Record<number, number[]>>({});
@@ -126,36 +136,41 @@ export default function RestaurantDetailScreen() {
 
   const load = useCallback(async () => {
     if (!Number.isFinite(restaurantId)) return;
-    setError(null);
-    const r = await fetchRestaurant(restaurantId, { token, country: browseCountry });
-    setRow(r);
+    const request=++sequence.current;
     try {
-      setComments(await fetchDishComments(restaurantId, { token }));
-    } catch {
-      setComments([]);
-    }
-    try {
-      const menu = await fetchDailyMenu(restaurantId, undefined, { token, country: browseCountry });
-      setItems(menu.items || []);
-    } catch {
-      setItems([]);
-    }
-    await refreshCart();
-  }, [restaurantId, token, refreshCart, browseCountry]);
+      const r=await fetchRestaurant(restaurantId,{token,country:browseCountry});
+      if(request!==sequence.current)return;
+      setRow(r);setError(null);
+      void fetchDishComments(restaurantId,{token}).then(rows=>{
+        if(request===sequence.current)setComments(rows);
+      }).catch(()=>{});
+      try{
+        const menu=await fetchDailyMenu(restaurantId,undefined,{token,country:browseCountry,catalog:true});
+        if(request!==sequence.current)return;
+        setItems(menu.items);setMenuReady(true);setMenuFailed(false);
+      }catch{if(request===sequence.current)setMenuFailed(true)}
+    }catch(e){
+      if(request===sequence.current){
+        const status=(e as {status?:number}).status;
+        if(status===403 || status===404 || status===401){setRow(null);setItems([]);setDetail(undefined);setMenuReady(false)}
+        setError(t("restaurant_loadError"));
+      }
+    }finally{if(request===sequence.current)setLoading(false)}
+  }, [restaurantId,token,browseCountry,t]);
 
-  useEffect(() => {
-    setLoading(true);
-    void load()
-      .catch((e: Error) => setError(e.message || t("restaurant_notFound") || "Not found"))
-      .finally(() => setLoading(false));
-    if (Number.isFinite(restaurantId)) void isFavorite(restaurantId).then(setFav);
-  }, [load, t, restaurantId]);
+  useEffect(()=>{
+    setItems([]);setRow(null);setDetail(undefined);setLoading(true);setMenuReady(false);setMenuFailed(false);
+    setCategory("all");setSearch("");setComments([]);
+    if(Number.isFinite(restaurantId))void isFavorite(restaurantId).then(setFav);
+  },[restaurantId,token,browseCountry]);
 
-  useFocusEffect(
-    useCallback(() => {
-      void refreshCart();
-    }, [refreshCart]),
-  );
+  useFocusEffect(useCallback(()=>{
+    void load();void refreshCart();
+    const listener=AppState.addEventListener("change",state=>{
+      if(state==="active"){void load();void refreshCart()}
+    });
+    return ()=>{listener.remove();sequence.current++};
+  },[load,refreshCart]));
 
   const categories = useMemo(() => {
     const map = new Map<string, number>();
@@ -183,7 +198,7 @@ export default function RestaurantDetailScreen() {
 
   async function addLine(
     item: DailyMenuItem,
-    extras?: { optionIds?: number[]; optionLabels?: string[]; priceDelta?: number; notes?: string },
+    extras?: { quantity?:number; optionIds?: number[]; optionLabels?: string[]; priceDelta?: number; notes?: string },
   ) {
     if (!row) return;
     if (item.soldOut || item.orderableNow === false) {
@@ -215,19 +230,20 @@ export default function RestaurantDetailScreen() {
         name: item.name,
         price: item.price + (extras?.priceDelta || 0),
         currency: item.currency,
-        quantity: 1,
+        quantity: extras?.quantity ?? 1,
         photo: item.photos?.[0] || null,
         optionIds: extras?.optionIds,
         optionLabels: extras?.optionLabels,
         notes: extras?.notes,
         mode: "order",
       },
+      "add",
     );
     setCustomize(null);
     await refreshCart();
   }
 
-  async function openCustomize(item: DailyMenuItem) {
+  async function openCustomize(item: DailyMenuItem,quantity=1) {
     if (!item.orderableNow || !isOpen || !published) {
       Alert.alert(
         t("common_error") || "Unavailable",
@@ -238,7 +254,7 @@ export default function RestaurantDetailScreen() {
     if (!item.dishModelId || !row) {
       setPending(item.id);
       try {
-        await addLine(item);
+        await addLine(item,{quantity});
       } finally {
         setPending(null);
       }
@@ -248,9 +264,10 @@ export default function RestaurantDetailScreen() {
     try {
       const g = (await fetchDishOptions(row.id, item.dishModelId, { token })).filter(group => group.options.length > 0);
       if (!g.length) {
-        await addLine(item);
+        await addLine(item,{quantity});
         return;
       }
+      setCustomQty(quantity);
       setCustomize(item);
       setGroups(g);
       const initial: Record<number, number[]> = {};
@@ -289,6 +306,7 @@ export default function RestaurantDetailScreen() {
       }
     }
     await addLine(customize, {
+      quantity:customQty,
       optionIds,
       optionLabels,
       priceDelta,
@@ -507,7 +525,7 @@ export default function RestaurantDetailScreen() {
             <Text style={styles.serviceTitle}>
               {isOpen ? t("restaurant_openNow") || "Open now" : t("restaurant_closed") || "Closed"}
             </Text>
-            <Text style={styles.smallText}>{formatHours(row)}</Text>
+            <Text style={styles.smallText}>{formatHours(row,t("restaurant_closed"),t("restaurant_businessHours"))}</Text>
           </View>
         </View>
       ) : null}
@@ -590,7 +608,7 @@ export default function RestaurantDetailScreen() {
           <View style={styles.sectionHeading}>
             <View style={styles.greenIndicator} />
             <Text style={styles.sectionTitle}>
-              {t("restaurant_menu") || "Menu"} ({filtered.length})
+              {t("restaurant_menu") || "Menu"} {menuReady ? `(${filtered.length})` : ""}
             </Text>
           </View>
         </>
@@ -601,7 +619,7 @@ export default function RestaurantDetailScreen() {
           <Text style={styles.infoTitle}>{t("restaurant_information") || "Information"}</Text>
           {row.description ? <Text style={styles.infoBody}>{row.description}</Text> : null}
           <Text style={styles.infoBody}>{publicAddress(row)}</Text>
-          <Text style={styles.infoBody}>{formatHours(row)}</Text>
+          <Text style={styles.infoBody}>{formatHours(row,t("restaurant_closed"),t("restaurant_businessHours"))}</Text>
           <Text style={styles.infoMuted}>{t("restaurant_deliveryManagedByBusiness")}</Text>
           {restaurantHasPublicLocation(row) ? (
             <StatusBadge active label={t("restaurant_locationAvailable") || "Location available"} />
@@ -769,9 +787,12 @@ export default function RestaurantDetailScreen() {
         }
       />
 
+      {selectedDish && row && <DishDetail dish={selectedDish} restaurant={row.name} close={()=>setDetail(undefined)}
+        order={selectedDish.orderableNow && !selectedDish.soldOut && isOpen && published ? quantity=>{setDetail(undefined);void openCustomize(selectedDish,quantity)} : undefined}/>}
+      {(menuFailed || error) && <Pressable style={{padding:14}} onPress={()=>void load()}><Text style={styles.err}>{t("restaurant_dishRetry")}</Text></Pressable>}
       {loading ? (
         <ActivityIndicator color={C.primary} style={{ marginTop: 32 }} />
-      ) : error || !row ? (
+      ) : !row ? (
         <Text style={styles.err}>{error || t("restaurant_notFound")}</Text>
       ) : tab !== "menu" ? (
         <ScrollView
@@ -791,6 +812,8 @@ export default function RestaurantDetailScreen() {
         </ScrollView>
       ) : (
         <FlatList
+          numColumns={2}
+          columnWrapperStyle={{justifyContent:"space-between"}}
           data={filtered}
           keyExtractor={(item) => String(item.id)}
           keyboardShouldPersistTaps="handled"
@@ -807,7 +830,7 @@ export default function RestaurantDetailScreen() {
             />
           }
           ListHeaderComponent={listHeader}
-          ListEmptyComponent={
+          ListEmptyComponent={!menuReady ? (menuFailed?null:<ActivityIndicator/>) : items.length ? <Text>{t("restaurant_dishNoMatch")}</Text> :
             <View style={styles.emptyMenu}>
               <Ionicons name="cafe-outline" size={28} color={C.primary} />
               <Text style={styles.infoMuted}>
@@ -851,19 +874,17 @@ export default function RestaurantDetailScreen() {
             return (
               <View style={styles.menuCard}>
                 <Pressable
-                  onPress={() => {
-                    if (available) void openCustomize(item);
-                  }}
-                  disabled={!available}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.name}
+                  onPress={()=>setDetail(item.id)}
                 >
-                  <FoodImage uri={item.photos?.[0]} style={styles.menuThumb} />
+                  <FoodImage uri={resolveMediaUrl(item.photos?.[0])} style={styles.menuThumb} />
                 </Pressable>
                 <Pressable
                   style={{ flex: 1, minWidth: 0, gap: 4 }}
-                  onPress={() => {
-                    if (available) void openCustomize(item);
-                  }}
-                  disabled={!available}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.name}
+                  onPress={()=>setDetail(item.id)}
                 >
                   <Text style={styles.menuTitle} numberOfLines={2}>
                     {item.name}
@@ -873,10 +894,10 @@ export default function RestaurantDetailScreen() {
                       {item.description}
                     </Text>
                   )}
-                  {row?.estimatedPrepMinutes ? (
+                  {item.prepMinutes ? (
                     <View style={styles.inline}>
                       <Ionicons name="time-outline" size={13} color={C.muted} />
-                      <Text style={styles.smallText}>{row.estimatedPrepMinutes} min</Text>
+                      <Text style={styles.smallText}>{item.prepMinutes} min</Text>
                     </View>
                   ) : null}
                   <Text style={styles.menuPrice}>{formatMoney(item.price, item.currency)}</Text>
@@ -900,7 +921,7 @@ export default function RestaurantDetailScreen() {
                   />
                 ) : (
                   <View
-                    style={{ width: 40, height: 40 }}
+                    style={{ height: 0 }}
                     accessibilityLabel={t("common_unavailable") || "Unavailable"}
                     testID={`restaurant-menu-unavailable-${item.id}`}
                   />
@@ -1058,8 +1079,7 @@ const styles = StyleSheet.create({
   greenIndicator: { width: 4, height: 22, borderRadius: 4, backgroundColor: C.primary },
   sectionTitle: { fontSize: 16, fontWeight: "800", color: C.text },
   menuCard: {
-    flexDirection: "row",
-    alignItems: "center",
+    width:"48.7%",
     gap: 10,
     backgroundColor: C.white,
     borderRadius: 15,
@@ -1068,7 +1088,7 @@ const styles = StyleSheet.create({
     padding: 9,
     marginBottom: 8,
   },
-  menuThumb: { width: 98, height: 98, borderRadius: 12 },
+  menuThumb: { width: "100%", aspectRatio: 1.32, borderRadius: 12 },
   menuTitle: { fontSize: 15, fontWeight: "800", color: C.text },
   menuDesc: { fontSize: 12, color: C.muted, lineHeight: 16 },
   menuPrice: { fontSize: 15, fontWeight: "800", color: C.primary },

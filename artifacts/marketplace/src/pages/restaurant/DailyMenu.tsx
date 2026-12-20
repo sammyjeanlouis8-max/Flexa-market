@@ -440,6 +440,8 @@ export default function DailyMenu() {
 
         {loading ? (
           <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
+        ) : !menuDate && error ? (
+          <button className="min-h-11 rounded-xl border px-4" onClick={()=>void reload().then(()=>setError(null)).catch(()=>setError(t("restaurant.dishRetry")))}>{t("restaurant.dishRetry")}</button>
         ) : (
           <>
             <section className="mb-6" data-testid="daily-menu-today-section">

@@ -62,6 +62,7 @@ export function clearRestaurantCart() {
 export function upsertCartLine(
   restaurant: { id: number; name: string },
   line: RestaurantCartLine,
+  operation: "set" | "add" = "set",
 ): RestaurantCartState {
   const existing = readRaw();
   if (existing && existing.restaurantId !== restaurant.id) {
@@ -88,12 +89,13 @@ export function upsertCartLine(
       && optionKey(l.optionIds) === optionKey(line.optionIds),
   );
   const lines = [...base.lines];
+  const quantity = Math.min(20, line.quantity + (operation==="add" && idx>=0 ? lines[idx].quantity : 0));
   if (line.quantity <= 0) {
     if (idx >= 0) lines.splice(idx, 1);
   } else if (idx >= 0) {
-    lines[idx] = { ...lines[idx], ...line };
+    lines[idx] = { ...lines[idx], ...line, quantity };
   } else {
-    lines.push(line);
+    lines.push({...line,quantity});
   }
 
   const next: RestaurantCartState = {

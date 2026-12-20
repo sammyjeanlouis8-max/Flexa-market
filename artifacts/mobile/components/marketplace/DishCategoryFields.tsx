@@ -27,6 +27,6 @@ export function DishCategoryFields({ slug, select, values, onChange }: {
         </Pressable>
       ))}
     </View>
-    <MarketplaceDynamicForm module="restaurant" purpose="menu_item" categorySlug={slug} values={values} onChange={onChange} />
+    {slug && !slugs.includes(slug) ? <Text>{slug}</Text> : <MarketplaceDynamicForm module="restaurant" purpose="menu_item" categorySlug={slug} values={values} onChange={onChange} />}
   </>;
 }

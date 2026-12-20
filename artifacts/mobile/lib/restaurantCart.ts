@@ -49,7 +49,7 @@ function enqueueWrite<T>(fn: () => Promise<T>): Promise<T> {
 
 function sanitizeQuantity(qty: number): number {
   if (!Number.isFinite(qty)) return 0;
-  return Math.max(0, Math.floor(qty));
+  return Math.min(20, Math.max(0, Math.floor(qty)));
 }
 
 function sanitizeLine(line: RestaurantCartLine): RestaurantCartLine {
@@ -100,6 +100,7 @@ export async function cartConflictsWithRestaurant(restaurantId: number): Promise
 export async function upsertCartLine(
   restaurant: { id: number; name: string },
   line: RestaurantCartLine,
+  operation: "set" | "add" = "set",
 ): Promise<RestaurantCartState> {
   return enqueueWrite(async () => {
     const existing = await getRestaurantCart();
@@ -132,7 +133,8 @@ export async function upsertCartLine(
     if (clean.quantity <= 0) {
       if (idx >= 0) lines.splice(idx, 1);
     } else if (idx >= 0) {
-      lines[idx] = { ...lines[idx], ...clean };
+      const quantity = operation === "add" ? sanitizeQuantity(lines[idx].quantity + clean.quantity) : clean.quantity;
+      lines[idx] = { ...lines[idx], ...clean, quantity };
     } else {
       lines.push(clean);
     }

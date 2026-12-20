@@ -103,6 +103,13 @@ export default function RestaurantOwnerScreen() {
   const [mine, setMine] = useState<Restaurant[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [dishes, setDishes] = useState<DishModel[]>([]);
+  const [catalogId,setCatalogId] = useState<number>();
+  const [catalogFailed,setCatalogFailed] = useState(false);
+  const generation=React.useRef(0);
+  React.useEffect(()=>{
+    setMine([]);setDishes([]);setCatalogId(undefined);setCatalogFailed(false);
+    setStats(null);setOrders([]);
+  },[token,ridParam]);
   const [stats, setStats] = useState<OwnerStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -133,9 +140,11 @@ export default function RestaurantOwnerScreen() {
   );
 
   const load = useCallback(async () => {
+    const request=++generation.current;
     setMsg(null);
     try {
       const list = await fetchRestaurants({ mine: true }, { token });
+      if(request!==generation.current)return;
       setMine(list);
       const current =
         ridParam > 0
@@ -144,28 +153,37 @@ export default function RestaurantOwnerScreen() {
             ? list[0]
             : null;
       if (current) {
-        const [s, o, d] = await Promise.all([
-          fetchOwnerStats(current.id, { token }),
-          fetchRestaurantOrders({ restaurantId: current.id }, { token }),
-          fetchDishModels(current.id, { token }).catch(() => [] as DishModel[]),
+        const [statsResult, ordersResult, catalogResult] = await Promise.allSettled([
+          fetchOwnerStats(current.id, {token}),
+          fetchRestaurantOrders({restaurantId:current.id},{token}),
+          fetchDishModels(current.id,{token}),
         ]);
-        setStats(s);
-        setOrders(o.slice(0, 8));
-        setDishes(d.slice(0, 12));
+        if(request!==generation.current)return;
+        if(statsResult.status==="fulfilled")setStats(statsResult.value);
+        if(ordersResult.status==="fulfilled")setOrders(ordersResult.value.slice(0,8));
+        if(statsResult.status==="rejected" || ordersResult.status==="rejected")setMsg(t("restaurant_loadError"));
+        setCatalogFailed(catalogResult.status==="rejected");
+        if(catalogResult.status==="fulfilled"){
+          setCatalogId(current.id);
+          setDishes(catalogResult.value);
+        }
       } else {
         setStats(null);
         setOrders([]);
         setDishes([]);
       }
     } catch (e: any) {
+      if(request!==generation.current)return;
+      setCatalogFailed(true);
       setMsg(e?.message || t("restaurant_loadError") || "Could not load dashboard");
     }
   }, [token, ridParam, t]);
 
   useFocusEffect(
     useCallback(() => {
-      setLoading(true);
-      void load().finally(() => setLoading(false));
+      let live=true;
+      void load().finally(()=>{if(live)setLoading(false)});
+      return ()=>{live=false;generation.current++};
     }, [load]),
   );
 
@@ -354,6 +372,8 @@ export default function RestaurantOwnerScreen() {
 
         {loading ? (
           <ActivityIndicator color={C.primary} style={{ marginTop: 24 }} />
+        ) : catalogFailed && !active ? (
+          <Pressable style={styles.card} onPress={()=>void load()}><Text>{t("restaurant_dishRetry")}</Text></Pressable>
         ) : !active && mine.length > 1 ? (
           <View style={styles.card} testID="restaurant-owner-pick-restaurant">
             <Text style={styles.title}>
@@ -605,7 +625,13 @@ export default function RestaurantOwnerScreen() {
               </Pressable>
             </View>
 
-            {dishes.length === 0 ? (
+            <Pressable accessibilityRole="button" style={[styles.linkCard,{marginBottom:12}]} onPress={()=>router.push(`/restaurant/owner/menu?rid=${active.id}` as any)}>
+              <Ionicons name="calendar-outline" size={22} color={C.primary}/>
+              <Text style={[styles.title,{flex:1}]}>{t("restaurant_dailyMenu")}</Text>
+              <Ionicons name="chevron-forward" size={18} color={C.primary}/>
+            </Pressable>
+            {catalogFailed && <Pressable style={styles.card} onPress={()=>void load()}><Text>{t("restaurant_dishRetry")}</Text></Pressable>}
+            {catalogId !== active.id ? (catalogFailed ? null : <ActivityIndicator/>) : dishes.length === 0 ? (
               <Pressable
                 style={styles.emptyMenu}
                 onPress={() => router.push(`/restaurant/owner/dishes?rid=${active.id}` as any)}
@@ -636,19 +662,19 @@ export default function RestaurantOwnerScreen() {
                   <Pressable
                     hitSlop={2}
                     accessibilityRole="button"
-                    style={styles.iconBtn}
+                    style={{minHeight:44,flex:1,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:6,borderRadius:12,backgroundColor:C.primary}}
                     disabled={busyDishId === dish.id}
                     accessibilityLabel={t("restaurant_editTemplate")}
                     onPress={() => router.push(`/restaurant/owner/dishes?rid=${active.id}&edit=${dish.id}` as any)}
                   >
-                    <Ionicons name="create-outline" size={18} color={C.primary} />
+                    <Ionicons name="create-outline" size={18} color="white" /><Text style={{color:"white",fontWeight:"800",flexShrink:1}}>{t("restaurant_editTemplate")}</Text>
                   </Pressable>
                   <Pressable
                     hitSlop={2}
                     accessibilityRole="button"
                     style={styles.iconBtn}
                     disabled={busyDishId === dish.id}
-                    accessibilityLabel={t(dish.defaultAvailable ? "restaurant_archiveDish" : "restaurant_restoreDish")}
+                    accessibilityLabel={t(dish.defaultAvailable ? "restaurant_dishUnpublish" : "restaurant_dishPublish")}
                     onPress={() => void toggleDishAvailable(dish)}
                   >
                     <Ionicons
@@ -848,7 +874,7 @@ export default function RestaurantOwnerScreen() {
               </View>
             ) : null}
 
-            {OWNER_LINKS.map((l) => (
+            {OWNER_LINKS.filter(l=>l.path!=="menu").map((l) => (
               <Pressable
                 key={l.path}
                 style={styles.linkCard}

@@ -79,6 +79,10 @@ export type Restaurant = {
 };
 
 export type DailyMenuItem = {
+  catalogOnly?: boolean;
+  prepMinutes?: number;
+  portionInfo?: string;
+  ingredients?: string;
   id: number;
   dishModelId: number | null;
   name: string;
@@ -148,6 +152,8 @@ export function deliveryMethodCustomerLabel(method?: string | null, fulfillment?
 }
 
 export type DishModel = {
+  ingredients?: string;
+  prepMinutes?: number;
   categoryAttributes?: Record<string, unknown>;
   id: number;
   restaurantId: number;
@@ -366,9 +372,10 @@ export async function fetchRestaurant(
 export async function fetchDailyMenu(
   restaurantId: number,
   menuDate: string | undefined,
-  opts: AuthOpts & { country?: string | null },
+  opts: AuthOpts & { country?: string | null; catalog?: boolean },
 ) {
   const params = new URLSearchParams();
+  if (opts.catalog) params.set("catalog", "1");
   if (menuDate) params.set("date", menuDate);
   const country = String(opts.country || "").trim();
   if (!opts.token && country) params.set("country", country);
@@ -377,7 +384,9 @@ export async function fetchDailyMenu(
     headers: headers(opts.token),
     signal: opts.signal,
   });
-  return parseJson<{ menuDate: string; items: DailyMenuItem[] }>(res, "Failed to load menu");
+  const data = await parseJson<{ menuDate: string; items: DailyMenuItem[]; openNow?: boolean }>(res, "Failed to load menu");
+  if (!Array.isArray(data.items)) throw new Error("Invalid menu response");
+  return data;
 }
 
 export async function fetchDishOptions(restaurantId: number, dishId: number, opts: AuthOpts) {
@@ -805,7 +814,8 @@ export async function fetchDishModels(restaurantId: number, opts: AuthOpts): Pro
     signal: opts.signal,
   });
   const data = await parseJson<{ dishes?: DishModel[] }>(res, "Failed to load dishes");
-  return data.dishes ?? [];
+  if (!Array.isArray(data.dishes)) throw new Error("Invalid dish response");
+  return data.dishes;
 }
 
 export async function createDishModel(

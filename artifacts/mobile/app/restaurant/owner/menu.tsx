@@ -83,7 +83,7 @@ export default function OwnerMenuScreen() {
         fetchDailyMenu(restaurantId, undefined, { token }),
         fetchDishModels(restaurantId, { token }),
       ]);
-      setItems(menu.items || []);
+      setItems(menu.items);
       setMenuDate(menu.menuDate || "");
       setDishes(models.filter(d => d.defaultAvailable !== false));
     } catch (e: any) {
@@ -506,7 +506,7 @@ export default function OwnerMenuScreen() {
         <ActivityIndicator color={T.accent} style={{ marginVertical: 24 }} />
       ) : (
         <SectionList
-          sections={sections}
+          sections={menuDate ? sections : []}
           keyExtractor={(row, index) =>
             "photos" in row && "defaultAvailable" in (row as DishModel)
               ? `t-${(row as DishModel).id}`

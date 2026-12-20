@@ -15,9 +15,12 @@ describe("restaurant detail auth and country isolation", () => {
   });
 
   it("keeps country isolation and compares normalized country names", () => {
-    expect(detail).toContain("sameRestaurantCountry");
-    expect(detail).toContain("COUNTRY_REQUIRED");
-    expect(detail).toContain("assertCountryAllowsPublicOps");
+    const gate = routes.slice(routes.indexOf("async function allowRestaurantRead"),routes.indexOf('router.get("/restaurants/:id"'));
+    expect(detail).toContain("await allowRestaurantRead(req, res, row, isOwner)");
+    expect(menu).toContain("await allowRestaurantRead(req, res, restaurant, isOwner)");
+    expect(gate).toContain("sameRestaurantCountry");
+    expect(gate).toContain("COUNTRY_REQUIRED");
+    expect(gate).toContain("assertCountryAllowsPublicOps");
     expect(routes).toContain("normalizeRestaurantCountryCode");
   });
 

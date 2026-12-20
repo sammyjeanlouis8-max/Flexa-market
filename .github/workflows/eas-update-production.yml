@@ -10,7 +10,7 @@ on:
         required: true
         type: string
       confirm:
-        description: "Type PUBLISH_PRODUCTION to confirm"
+        description: "VERIFY_ONLY checks compatibility without publishing. PUBLISH_PRODUCTION publishes from main."
         required: true
         type: string
 
@@ -46,16 +46,19 @@ jobs:
       - run: pnpm --filter @workspace/mobile run release:check
       - run: pnpm --filter @workspace/mobile run typecheck
       - run: CI=1 pnpm --filter @workspace/mobile exec expo install --check
+      - run: node --test artifacts/mobile/tests/otaBuildMatch.test.mjs
       - name: Confirm typed approval
+        env:
+          MODE: ${{ inputs.confirm }}
         run: |
           set -euo pipefail
-          if [ "${{ inputs.confirm }}" != "PUBLISH_PRODUCTION" ]; then
+          if [[ "$MODE" != VERIFY_ONLY && ( "$MODE" != PUBLISH_PRODUCTION || "$GITHUB_REF" != refs/heads/main ) ]]; then
             echo "Confirmation string mismatch — aborting."
             exit 1
           fi
 
   publish-production:
-    name: Publish OTA → production
+    name: Production OTA compatibility and release
     needs: qualify
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -79,14 +82,24 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Publish production OTA
+      - name: Verify production builds without publishing
+        if: inputs.confirm == 'VERIFY_ONLY'
         working-directory: artifacts/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           OTA_BASE_SHA: origin/main
+        run: node scripts/ota-native-compat-gate.mjs --channel production
+
+      - name: Publish production OTA
+        if: inputs.confirm == 'PUBLISH_PRODUCTION' && github.ref == 'refs/heads/main'
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          OTA_BASE_SHA: origin/main
+          UPDATE_MESSAGE: ${{ inputs.message }}
         run: |
           set -euo pipefail
           node scripts/ota-publish.mjs \
             --channel production \
-            --message "${{ inputs.message }}" \
+            --message "$UPDATE_MESSAGE" \
             --i-approve-production

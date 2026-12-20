@@ -35,10 +35,14 @@ export async function userHasVerifiedIdentity(userId: number): Promise<VerifiedI
   }
 
   const [user] = await db
-    .select({ kycStatus: sql<string>`kyc_status` })
+    .select({ kycStatus: sql<string>`kyc_status`, expired: sql<boolean>`kyc_expires_at <= now()`, banned: usersTable.isBanned })
     .from(usersTable)
     .where(eq(usersTable.id, userId))
     .limit(1);
+  // A negative central decision overrides copied module approvals.
+  if (!user || user.banned || user.expired || !["approved","not_submitted","not_verified"].includes(String(user.kycStatus).toLowerCase())) {
+    return {ok:false,source:null};
+  }
   if (String(user?.kycStatus || "").toLowerCase() === "approved") {
     return { ok: true, source: "market_kyc" };
   }

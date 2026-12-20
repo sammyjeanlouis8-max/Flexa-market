@@ -1,3 +1,4 @@
+import IdentityReview from "./IdentityReview";
 import React, { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import AdminOperationsQueue from "@/components/admin/AdminOperationsQueue";
 import AdminAppealsPanel from "@/components/admin/AdminAppealsPanel";
@@ -827,12 +828,6 @@ export default function Admin() {
   // Suspension form state for agents
   const [agentSuspendFormId, setAgentSuspendFormId] = useState<number | null>(null);
 
-  // ── KYC Identity Verification state ─────────────────────────────────────
-  const [kycIdApps, setKycIdApps] = useState<any[]>([]);
-  const [kycIdLoading, setKycIdLoading] = useState(false);
-  const [kycIdFilter, setKycIdFilter] = useState<"pending" | "approved" | "rejected">("pending");
-  const [kycIdActioning, setKycIdActioning] = useState<number | null>(null);
-  const [kycIdRejectReason, setKycIdRejectReason] = useState<Record<number, string>>({});
   const [agentSuspendReason, setAgentSuspendReason] = useState("");
   const [agentSuspendDuration, setAgentSuspendDuration] = useState("7");
   // Admin/Mod suspension state (super admin only)
@@ -1388,32 +1383,6 @@ export default function Admin() {
       await loadDriverApps();
     } catch (e: any) { toast({ title: e.message ?? "Erè", variant: "destructive" }); }
     finally { setDriverAppActioning(null); }
-  };
-
-  // ── KYC Identity Verification loaders / actions ─────────────────────────
-  const loadKycIdApps = async (statusFilter = kycIdFilter) => {
-    setKycIdLoading(true);
-    try {
-      const data = await adminFetch(`/api/admin/kyc?status=${statusFilter}`, "GET");
-      setKycIdApps(Array.isArray(data?.applications) ? data.applications : []);
-    } catch { setKycIdApps([]); }
-    finally { setKycIdLoading(false); }
-  };
-
-  const handleKycIdDecide = async (userId: number, decision: "approve" | "reject") => {
-    const reason = kycIdRejectReason[userId]?.trim();
-    if (decision === "reject" && !reason) {
-      toast({ title: "Rezon obligatwa pou rejeksyon", variant: "destructive" });
-      return;
-    }
-    setKycIdActioning(userId);
-    try {
-      await adminFetch(`/api/admin/kyc/${userId}/decide`, "PATCH", { decision, rejectionReason: reason ?? null });
-      toast({ title: decision === "approve" ? "✅ KYC apwouve" : "❌ KYC rejte" });
-      loadKycIdApps();
-    } catch (e: any) {
-      toast({ title: "Erè", description: e?.message, variant: "destructive" });
-    } finally { setKycIdActioning(null); }
   };
 
   // ── KYC Agent Applications loaders / actions ────────────────────────────
@@ -2180,27 +2149,8 @@ export default function Admin() {
     });
   };
 
-  const handleVerify = (id: number) => act(`verify-${id}`, async () => {
-    try {
-      await adminFetch(`/api/admin/users/${id}/verify`, "POST", { decision: "approve" });
-      toast({ title: "Identity verified via KYC review" });
-    } catch (e: any) {
-      toast({
-        title: "Verification blocked",
-        description: e?.message ?? "A pending KYC application with documents is required.",
-        variant: "destructive",
-      });
-      throw e;
-    }
-  });
-
-  const handleUnverify = (id: number) => act(`unverify-${id}`, async () => {
-    const reason = prompt("Reason for removing verification:");
-    if (!reason?.trim()) return;
-    await adminFetch(`/api/admin/users/${id}/unverify`, "POST", { reason: reason.trim() });
-    toast({ title: "Verification removed" });
-  });
-
+  const handleVerify = (_id:number)=>setAdminTab("kyc-identity");
+  const handleUnverify=handleVerify;
   const handleResetPassword = async (u: any) => {
     if (!confirm(`Send a secure password reset link to ${u.name}? You will NOT receive a password. Their sessions will be signed out.`)) return;
     await act(`resetpw-${u.id}`, async () => {
@@ -2783,6 +2733,7 @@ export default function Admin() {
 
       {/* Control Center overview — dashboard route only */}
       {isDashboardView && !isModerator && <AdminControlCenterDashboard />}
+      {isDashboardView && isAdminOrSuperAdmin && <Button className="my-3 bg-emerald-700" onClick={()=>setAdminTab("kyc-identity")}><ShieldCheck className="mr-2 h-5 w-5"/>Identity verification</Button>}
 
       {/* Primary section launcher on dashboard (replaces mega tab strip) */}
       {isDashboardView && (
@@ -3607,11 +3558,8 @@ export default function Admin() {
                 <span className="ml-1 bg-violet-500 text-white text-[9px] font-black rounded-full px-1 leading-none">{kycAgentApps.filter((a: any) => a.status === "pending").length}</span>
               )}
             </TabsTrigger>
-            <TabsTrigger value="kyc-identity" className="text-xs relative" onClick={() => loadKycIdApps("pending")} data-testid="tab-kyc-identity">
+            <TabsTrigger value="kyc-identity" className="text-xs relative" data-testid="tab-kyc-identity">
               <BadgeCheck className="h-3 w-3 mr-1" />KYC
-              {kycIdApps.filter((a: any) => a.kyc_status === "pending").length > 0 && (
-                <span className="ml-1 bg-blue-500 text-white text-[9px] font-black rounded-full px-1 leading-none">{kycIdApps.filter((a: any) => a.kyc_status === "pending").length}</span>
-              )}
             </TabsTrigger>
             <TabsTrigger value="deliveries" className="text-xs" data-testid="tab-deliveries"><Truck className="h-3 w-3 mr-1" />Livrezon</TabsTrigger>
             {isSuperAdmin && <TabsTrigger value="revenue" className="text-xs font-bold text-emerald-700 dark:text-emerald-400" onClick={() => loadPlatformRevenue()} data-testid="tab-revenue"><TrendingUp className="h-3 w-3 mr-1" />Revni</TabsTrigger>}
@@ -8532,95 +8480,7 @@ export default function Admin() {
         </TabsContent>
 
         {/* ── KYC Identity Verification ── */}
-        <TabsContent value="kyc-identity">
-          <div className="space-y-4">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <h3 className="font-black text-base flex items-center gap-2"><BadgeCheck className="h-5 w-5 text-blue-500" />Verifikasyon Idantite (KYC)</h3>
-              <div className="flex gap-1">
-                {(["pending","approved","rejected"] as const).map(s => (
-                  <button key={s} onClick={() => { setKycIdFilter(s); loadKycIdApps(s); }}
-                    className={`text-xs px-3 py-1 rounded-full border font-semibold transition-colors ${kycIdFilter === s ? "bg-blue-600 text-white border-blue-600" : "border-border text-muted-foreground hover:bg-accent"}`}>
-                    {s === "pending" ? "Ap tann" : s === "approved" ? "Apwouve" : "Rejte"}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {kycIdLoading ? (
-              <div className="flex items-center justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
-            ) : kycIdApps.length === 0 ? (
-              <div className="text-center py-12 text-muted-foreground text-sm">Pa gen aplikasyon KYC pou filtre sa a</div>
-            ) : (
-              <div className="grid gap-4">
-                {kycIdApps.map((app: any) => (
-                  <div key={app.id} className="rounded-xl border border-border bg-card p-4 space-y-3">
-                    <div className="flex items-center justify-between flex-wrap gap-2">
-                      <div>
-                        <p className="font-bold text-sm">{app.name}</p>
-                        <p className="text-xs text-muted-foreground">{app.email} · {app.country}</p>
-                        <p className="text-xs text-muted-foreground mt-0.5">Soumèt: {app.kyc_submitted_at ? new Date(app.kyc_submitted_at).toLocaleDateString() : "—"}</p>
-                      </div>
-                      <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${app.kyc_status === "approved" ? "bg-green-100 text-green-700 dark:bg-green-900/40" : app.kyc_status === "rejected" ? "bg-red-100 text-red-700 dark:bg-red-900/30" : "bg-amber-100 text-amber-700 dark:bg-amber-900/30"}`}>
-                        {app.kyc_status === "approved" ? "✅ Apwouve" : app.kyc_status === "rejected" ? "❌ Rejte" : "⏳ Ap tann"}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      {app.kyc_document_url && (
-                        <div>
-                          <p className="text-[11px] font-semibold text-muted-foreground mb-1">📄 Dokiman ({app.kyc_document_type ?? "ID"})</p>
-                          <a href={app.kyc_document_url} target="_blank" rel="noopener noreferrer">
-                            <img src={app.kyc_document_url} alt="KYC doc" className="w-full h-28 object-cover rounded-lg border border-border hover:opacity-90 transition-opacity" />
-                          </a>
-                        </div>
-                      )}
-                      {app.kyc_selfie_url && (
-                        <div>
-                          <p className="text-[11px] font-semibold text-muted-foreground mb-1">🤳 Selfie</p>
-                          <a href={app.kyc_selfie_url} target="_blank" rel="noopener noreferrer">
-                            <img src={app.kyc_selfie_url} alt="KYC selfie" className="w-full h-28 object-cover rounded-lg border border-border hover:opacity-90 transition-opacity" />
-                          </a>
-                        </div>
-                      )}
-                    </div>
-
-                    {app.kyc_status === "pending" && (
-                      <div className="flex flex-col gap-2 pt-1 border-t border-border">
-                        <input
-                          type="text"
-                          placeholder="Rezon pou rejeksyon (obligatwa si w rejte)"
-                          className="w-full h-8 px-3 text-xs rounded-lg border border-input bg-background"
-                          value={kycIdRejectReason[app.id] ?? ""}
-                          onChange={e => setKycIdRejectReason(prev => ({ ...prev, [app.id]: e.target.value }))}
-                        />
-                        <div className="flex gap-2">
-                          <button
-                            onClick={() => handleKycIdDecide(app.id, "approve")}
-                            disabled={kycIdActioning === app.id}
-                            className="flex-1 h-8 text-xs font-bold bg-green-600 hover:bg-green-700 text-white rounded-lg disabled:opacity-50 transition-colors flex items-center justify-center gap-1"
-                          >
-                            {kycIdActioning === app.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <BadgeCheck className="h-3 w-3" />}
-                            Apwouve
-                          </button>
-                          <button
-                            onClick={() => handleKycIdDecide(app.id, "reject")}
-                            disabled={kycIdActioning === app.id}
-                            className="flex-1 h-8 text-xs font-bold bg-red-600 hover:bg-red-700 text-white rounded-lg disabled:opacity-50 transition-colors flex items-center justify-center gap-1"
-                          >
-                            {kycIdActioning === app.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <X className="h-3 w-3" />}
-                            Rejte
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                    {app.kyc_rejection_reason && (
-                      <p className="text-xs text-red-600 bg-red-50 dark:bg-red-950/20 rounded-lg px-3 py-2">Rezon: {app.kyc_rejection_reason}</p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+        <TabsContent value="kyc-identity"><IdentityReview/>
         </TabsContent>
 
         {/* ── LEGACY INLINE PLACEHOLDER (kept for build safety, unreachable) ── */}

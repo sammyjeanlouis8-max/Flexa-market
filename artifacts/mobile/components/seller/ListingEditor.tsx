@@ -1,3 +1,5 @@
+import {router} from "expo-router";
+import {fetchKycStatus} from "@/lib/kycApi";
 import { useLanguage } from "@/context/LanguageContext";
 /**
  * Create / Edit Listing form — visual spec: purple header chrome + orange accents.
@@ -693,7 +695,15 @@ export function ListingEditor({
                   <Pressable
                     key={m.id}
                     style={[styles.condPill, on && styles.condPillOn]}
-                    onPress={() => setDeliveryMethod(m.id)}
+                    onPress={async()=>{
+                      if(m.id==="self_delivery"){
+                        try{
+                          const identity=await fetchKycStatus({token});
+                          if(!identity.identityEligible||identity.suspended){router.push("/kyc");return}
+                        }catch{Alert.alert(t("kycErrTitle"),t("kycErrMsg"));return}
+                      }
+                      setDeliveryMethod(m.id);
+                    }}
                   >
                     <Text style={[styles.condText, on && styles.condTextOn]}>{m.label}</Text>
                   </Pressable>

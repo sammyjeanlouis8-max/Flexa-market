@@ -1,288 +1,570 @@
-/**
- * KYC / Identity Verification routes.
- *
- * Users can submit government-issued ID + selfie photos for verification.
- * Admins review and approve or reject submissions.
- * Large P2P transfers ($500+) require KYC approval.
- *
- * Routes:
- *   GET  /api/kyc/status              — current user's KYC status
- *   POST /api/kyc/submit              — submit documents (multipart/form-data)
- *   GET  /api/admin/kyc               — list pending KYC applications (admin)
- *   PATCH /api/admin/kyc/:userId/decide — approve or reject (admin)
- */
-
+import { requireAdminMfaIfEnrolled } from "../lib/adminMfa";
+import type { RequestHandler } from "express";
 import { Router } from "express";
+import { randomUUID } from "node:crypto";
+import rateLimit from "express-rate-limit";
 import multer from "multer";
-import { db, usersTable } from "@workspace/db";
-import { eq, desc, sql } from "drizzle-orm";
-import { requireAuth, requireAdmin, requireSuperAdmin, getRole } from "../middlewares/auth";
-import { logger } from "../lib/logger";
-import { uploadToStorage } from "../lib/storage";
-import { extractWasabiKey } from "../lib/s3";
-import { getSignedStreamUrl, isConfigured as wasabiConfigured } from "../lib/wasabi";
-import { sendEmail } from "../lib/email";
-import { kycStatusEmail } from "../lib/emailTemplates";
-import { logAdminAction } from "../lib/auditLogger";
+import { db, notificationsTable } from "@workspace/db";
+import { sql } from "drizzle-orm";
+import {
+  requireAuth,
+  requireAdmin,
+  requireSuperAdmin,
+  getRole,
+} from "../middlewares/auth";
 import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
+import {
+  providerPolicy,
+  automaticApproval,
+  validSignature,
+} from "../lib/identityProvider";
+import {
+  getSignedStreamUrl,
+  storeIdentityImage,
+  removeIdentityImage,
+} from "../lib/wasabi";
+import { extractWasabiKey } from "../lib/s3";
+import { validateAiImageUpload } from "../lib/aiImageSecurity";
 
 const router = Router();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+const limit = rateLimit({
+  windowMs: 600000,
+  limit: 10,
+  keyGenerator: (req) => String(req.userId),
+});
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { files: 3, fields: 4, fileSize: 8 * 1024 * 1024, fieldSize: 128 },
+});
+const statuses: Record<string, string> = {
+  not_submitted: "NOT_VERIFIED",
+  in_progress: "IN_PROGRESS",
+  pending: "PENDING_REVIEW",
+  approved: "VERIFIED",
+  rejected: "REJECTED",
+  expired: "EXPIRED",
+  revoked: "REVOKED",
+  additional_information_required: "ADDITIONAL_INFORMATION_REQUIRED",
+};
+const effective = sql`CASE WHEN kyc_status='approved' AND kyc_expires_at<=now() THEN 'expired' ELSE kyc_status END`;
+const audit = (
+  subject: number,
+  actor: number | null,
+  event: string,
+  reason: string | null = null,
+) =>
+  sql`INSERT INTO identity_history(subject,actor,event,reason) VALUES(${subject},${actor},${event},${reason})`;
+const manual = (country: string) =>
+  !!country &&
+  process.env.IDV_MANUAL_COUNTRIES?.split("|").includes(country) &&
+  process.env.WASABI_PUBLIC === "false";
+const canStart = [
+  "not_submitted",
+  "rejected",
+  "expired",
+  "additional_information_required",
+];
+router.use(["/kyc", "/admin/kyc"], (_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
 
-// ─── GET /api/kyc/status ──────────────────────────────────────────────────────
-
-router.get("/kyc/status", requireAuth, async (req, res): Promise<void> => {
-  const [user] = await db
-    .select({
-      kycStatus:         sql<string>`kyc_status`,
-      kycDocumentType:   sql<string>`kyc_document_type`,
-      kycRejectionReason: sql<string>`kyc_rejection_reason`,
-      kycSubmittedAt:    sql<string>`kyc_submitted_at`,
-      kycReviewedAt:     sql<string>`kyc_reviewed_at`,
-    })
-    .from(usersTable)
-    .where(eq(usersTable.id, req.userId!));
-
-  if (!user) { res.status(404).json({ error: "User not found" }); return; }
-
-  const prior = await userHasVerifiedIdentity(req.userId!);
-
+router.get("/kyc/status", requireAuth, async (req, res) => {
+  const id = req.userId!;
+  const {
+    rows: [u],
+  } = await db.execute(
+    sql`SELECT ${effective} AS status,country,kyc_document_type AS "documentType",kyc_rejection_reason AS "rejectionReason",kyc_submitted_at AS "submittedAt",kyc_reviewed_at AS "reviewedAt",personal_delivery_suspended AS suspended,representative_for AS "representativeFor" FROM users WHERE id=${id}`,
+  );
+  if (!u) {
+    res.sendStatus(404);
+    return;
+  }
+  const prior = await userHasVerifiedIdentity(id);
+  const history = await db.execute(
+    sql`SELECT event,occurred_at FROM identity_history WHERE subject=${id} AND event!='kyc_document_access' ORDER BY id DESC LIMIT 25`,
+  );
   res.json({
-    status:           user.kycStatus ?? "not_submitted",
-    documentType:     user.kycDocumentType ?? null,
-    rejectionReason:  user.kycRejectionReason ?? null,
-    submittedAt:      user.kycSubmittedAt ?? null,
-    reviewedAt:       user.kycReviewedAt ?? null,
-    // Cross-module: verified in any module ⇒ reusable for Restaurant / Beauty / Services / seller IDV.
+    ...u,
+    history: history.rows,
+    identityStatus: prior.ok ? "VERIFIED" : statuses[String(u.status)],
     identityEligible: prior.ok,
     identitySource: prior.source,
     canReuseAcrossModules: prior.ok,
+    hosted: !!providerPolicy(String(u.country)),
+    manual: !!manual(String(u.country)),
   });
 });
 
-// ─── POST /api/kyc/submit ─────────────────────────────────────────────────────
+router.put("/kyc/representative", requireAuth, limit, async (req, res) => {
+  const id = req.userId!,
+    merchant = req.body?.merchantId;
+  if (
+    merchant !== null &&
+    (!Number.isSafeInteger(merchant) ||
+      merchant <= 0 ||
+      merchant === id ||
+      !(await userHasVerifiedIdentity(id)).ok)
+  ) {
+    res.sendStatus(403);
+    return;
+  }
+  const changed = await db.execute(
+    sql`UPDATE users SET representative_for=${merchant} WHERE id=${id} AND (${merchant === null} OR EXISTS(SELECT 1 FROM users WHERE id=${merchant} AND NOT is_banned)) RETURNING id`,
+  );
+  res.sendStatus(changed.rows.length ? 204 : 400);
+});
+
+router.post("/kyc/session", requireAuth, limit, async (req, res) => {
+  const id = req.userId!,
+    country = req.user?.country || "";
+  const policy = providerPolicy(country);
+  if (!policy || req.body?.consent !== true || req.body.country !== country) {
+    res.sendStatus(403);
+    return;
+  }
+  if ((await userHasVerifiedIdentity(id)).ok) {
+    res.sendStatus(409);
+    return;
+  }
+  const session = await db.transaction(async (tx) => {
+    const {
+      rows: [u],
+    } = await tx.execute(
+      sql`SELECT ${effective} AS state,kyc_session FROM users WHERE id=${id} AND country=${country} FOR UPDATE`,
+    );
+    if (!u) return null;
+    if (u.state === "in_progress") return u.kyc_session;
+    if (!canStart.includes(String(u.state))) return null;
+    const key = randomUUID();
+    await tx.execute(
+      sql`UPDATE users SET kyc_status='in_progress',kyc_session=${key},kyc_consent_at=now(),kyc_rejection_reason=NULL,kyc_provider_result=NULL,kyc_submitted_at=NULL,kyc_reviewed_at=NULL,kyc_decision_mode=NULL WHERE id=${id}`,
+    );
+    await tx.execute(audit(id, id, "in_progress"));
+    return key;
+  });
+  if (!session) {
+    res.sendStatus(409);
+    return;
+  }
+  try {
+    const response = await fetch(
+      new URL(
+        "sessions",
+        policy.endpoint.endsWith("/") ? policy.endpoint : policy.endpoint + "/",
+      ),
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + policy.token,
+          "Content-Type": "application/json",
+          "Idempotency-Key": String(session),
+        },
+        redirect: "error",
+        signal: AbortSignal.timeout(10000),
+        body: JSON.stringify({
+          session,
+          country,
+          requireLiveSelfie: true,
+          requireDocumentIntegrity: true,
+        }),
+      },
+    );
+    if (!response.ok) throw Error();
+    const data = (await response.json()) as { url: string };
+    const url = new URL(data.url);
+    if (url.origin !== policy.origin || url.username || url.password)
+      throw Error();
+    res.json({ url: url.href });
+  } catch {
+    res
+      .status(503)
+      .json({ error: "Verification unavailable. Retry to resume." });
+  }
+});
+
+router.post("/kyc/provider-event", async (req, res) => {
+  const body = req.body;
+  const policy =
+    req.is("application/json") &&
+    typeof body?.country === "string" &&
+    providerPolicy(body.country);
+  if (
+    !policy ||
+    !validSignature(
+      (req as typeof req & { rawBody?: Buffer }).rawBody,
+      req.get("x-idv-time") || "",
+      req.get("x-idv-signature") || "",
+      policy.secret,
+    ) ||
+    typeof body.session !== "string" ||
+    !body.session ||
+    body.final !== true
+  ) {
+    res.sendStatus(403);
+    return;
+  }
+  const approved = automaticApproval(
+    body,
+    Number(process.env.IDV_MIN_CONFIDENCE),
+    body.country,
+  );
+  await db.transaction(async (tx) => {
+    const {
+      rows: [u],
+    } =
+      await tx.execute(sql`UPDATE users SET kyc_status=${approved ? "approved" : "pending"},kyc_submitted_at=now(),kyc_reviewed_at=${approved ? new Date() : null},kyc_reviewed_by=NULL,kyc_expires_at=${approved ? body.expiresAt : null},kyc_decision_mode=${approved ? "automatic" : null},kyc_provider_result=${approved ? "passed" : "review_required"},is_verified=${approved}
+ WHERE kyc_session=${body.session} AND country=${body.country} AND kyc_status='in_progress' AND NOT is_banned RETURNING id`);
+    if (!u) return;
+    await tx.execute(
+      audit(Number(u.id), null, approved ? "automatic_approval" : "pending"),
+    );
+    await tx
+      .insert(notificationsTable)
+      .values({
+        userId: Number(u.id),
+        actorId: Number(u.id),
+        type: "kyc_update",
+        message: approved ? "Identity verified" : "Identity under review",
+      });
+  });
+  res.sendStatus(204);
+});
 
 router.post(
   "/kyc/submit",
   requireAuth,
-  upload.fields([{ name: "document", maxCount: 1 }, { name: "selfie", maxCount: 1 }]),
-  async (req, res): Promise<void> => {
-    const [user] = await db
-      .select({ id: usersTable.id, name: usersTable.name, email: usersTable.email, kycStatus: sql<string>`kyc_status` })
-      .from(usersTable)
-      .where(eq(usersTable.id, req.userId!));
-
-    if (!user) { res.status(404).json({ error: "User not found" }); return; }
-
-    if (user.kycStatus === "approved") {
-      res.status(409).json({ error: "KYC déjà approuvé" }); return;
+  limit,
+  upload.fields(
+    ["document", "back", "selfie"].map((name) => ({ name, maxCount: 1 })),
+  ),
+  async (req, res) => {
+    const id = req.userId!,
+      country = req.user?.country || "",
+      type = req.body?.docType;
+    if (
+      !manual(country) ||
+      req.body.consent !== "true" ||
+      req.body.country !== country
+    ) {
+      res.sendStatus(403);
+      return;
     }
-    if (user.kycStatus === "pending") {
-      res.status(409).json({ error: "KYC annatant revizyon — pa soumèt ankò" }); return;
+    if (!["national_id", "passport", "driving_license"].includes(type)) {
+      res.sendStatus(400);
+      return;
     }
-
-    const VALID_DOC_TYPES = ["national_id", "passport", "driving_license"] as const;
-    type DocType = typeof VALID_DOC_TYPES[number];
-    const docType = req.body?.docType as DocType;
-    if (!VALID_DOC_TYPES.includes(docType)) {
-      res.status(400).json({ error: "docType pa valid" }); return;
+    if ((await userHasVerifiedIdentity(id)).ok) {
+      res.sendStatus(409);
+      return;
     }
-
-    const files = req.files as { [fieldname: string]: Express.Multer.File[] } | undefined;
-    const docFile = files?.["document"]?.[0];
-    const selfieFile = files?.["selfie"]?.[0];
-
-    if (!docFile || !selfieFile) {
-      res.status(400).json({ error: "document ak selfie obligatwa" }); return;
+    const files = req.files as Record<string, Express.Multer.File[]>;
+    const images: import("../lib/aiImageSecurity").ImageValidationOk[] = [];
+    for (const name of type === "passport"
+      ? ["document", "selfie"]
+      : ["document", "selfie", "back"]) {
+      const file = files?.[name]?.[0];
+      const image =
+        file &&
+        validateAiImageUpload({
+          buffer: file.buffer,
+          declaredMime: file.mimetype,
+        });
+      if (
+        !image?.ok ||
+        !image.width ||
+        !image.height ||
+        !["image/jpeg", "image/png"].includes(image.mimeType)
+      ) {
+        res.status(400).json({ error: "Valid JPEG or PNG required" });
+        return;
+      }
+      images.push(image);
     }
-
-    // Upload both files to object storage
-    let docUrl: string;
-    let selfieUrl: string;
-
+    const keys: string[] = [];
     try {
-      const [docRes, selfieRes] = await Promise.all([
-        uploadToStorage(docFile.buffer, "image/jpeg", "kyc"),
-        uploadToStorage(selfieFile.buffer, "image/jpeg", "kyc"),
-      ]);
-      docUrl = docRes.url;
-      selfieUrl = selfieRes.url;
-    } catch (err: unknown) {
-      logger.error({ err }, "KYC file upload failed");
-      res.status(500).json({ error: "Photo upload failed. Try again." }); return;
+      const saved = await db.transaction(async (tx) => {
+        const {
+          rows: [u],
+        } = await tx.execute(
+          sql`SELECT ${effective} AS state FROM users WHERE id=${id} AND country=${country} FOR UPDATE`,
+        );
+        if (!u || !canStart.includes(String(u.state))) return false;
+        for (const image of images)
+          keys.push(await storeIdentityImage(image.buffer, image.mimeType));
+        await tx.execute(
+          sql`UPDATE users SET kyc_status='pending',kyc_document_url=${keys[0]},kyc_selfie_url=${keys[1]},kyc_back_key=${keys[2] ?? null},kyc_document_type=${type},kyc_session=NULL,kyc_provider_result=NULL,kyc_submitted_at=now(),kyc_consent_at=now(),kyc_reviewed_at=NULL,kyc_reviewed_by=NULL,kyc_rejection_reason=NULL,kyc_decision_mode=NULL WHERE id=${id}`,
+        );
+        await tx.execute(audit(id, id, "pending"));
+        return true;
+      });
+      if (!saved) {
+        res.sendStatus(409);
+        return;
+      }
+      res.json({ ok: true, status: "pending" });
+    } catch {
+      await Promise.allSettled(keys.map(removeIdentityImage));
+      res.status(503).json({ error: "Private upload unavailable" });
     }
-
-    await db.execute(sql`
-      UPDATE users
-      SET kyc_status         = 'pending',
-          kyc_document_url   = ${docUrl},
-          kyc_selfie_url     = ${selfieUrl},
-          kyc_document_type  = ${docType},
-          kyc_submitted_at   = NOW(),
-          kyc_rejection_reason = NULL,
-          kyc_reviewed_at    = NULL,
-          kyc_reviewed_by    = NULL
-      WHERE id = ${req.userId}
-    `);
-
-    logger.info({ userId: req.userId, docType }, "KYC submitted");
-    res.json({ ok: true, status: "pending" });
   },
 );
 
-// ─── GET /api/admin/kyc ───────────────────────────────────────────────────────
-
-router.get("/admin/kyc", requireAdmin, async (req, res): Promise<void> => {
-  const statusFilter = req.query.status as string | undefined;
-  const VALID_STATUSES = ["pending", "approved", "rejected", "not_submitted"] as const;
-  const status = statusFilter && VALID_STATUSES.includes(statusFilter as any)
-    ? statusFilter
-    : "pending";
-
-  const rows = await db.execute(sql`
-    SELECT
-      id, name, email,
-      country,
-      kyc_status,
-      kyc_document_type,
-      kyc_document_url,
-      kyc_selfie_url,
-      kyc_rejection_reason,
-      kyc_submitted_at,
-      kyc_reviewed_at
-    FROM users
-    WHERE kyc_status = ${status}
-    ORDER BY kyc_submitted_at ASC
-    LIMIT 100
-  `) as unknown as any[];
-
-  const list = ((rows as any).rows ?? rows) as any[];
-  // Identity documents are restricted to Super Admin / security personnel.
-  // Ordinary admins see application metadata only — never raw document URLs.
-  const canViewDocuments = req.user?.isSuperAdmin === true || getRole(req.user) === "superadmin";
-  const signKycUrl = async (raw: string | null | undefined): Promise<string | null> => {
-    if (!raw) return null;
-    if (!wasabiConfigured()) return raw;
-    const key = extractWasabiKey(raw);
-    if (!key) return raw;
-    try {
-      return await getSignedStreamUrl(key, 60 * 15);
-    } catch {
-      return raw;
-    }
-  };
-  const applications = await Promise.all(list.map(async (row) => {
-    const hasDocument = !!row.kyc_document_url;
-    const hasSelfie = !!row.kyc_selfie_url;
-    if (canViewDocuments) {
-      return {
-        ...row,
-        kyc_document_url: await signKycUrl(row.kyc_document_url),
-        kyc_selfie_url: await signKycUrl(row.kyc_selfie_url),
-        hasDocument,
-        hasSelfie,
-      };
-    }
-    return {
-      ...row,
-      kyc_document_url: null,
-      kyc_selfie_url: null,
-      hasDocument,
-      hasSelfie,
-      documentsRestricted: true,
-    };
-  }));
-
-  res.json({ applications, count: applications.length, documentsVisible: canViewDocuments });
-});
-
-/** Explicit document access — Super Admin only, audited. */
-router.get("/admin/kyc/:userId/documents", requireSuperAdmin, async (req, res): Promise<void> => {
-  const userId = parseInt(String(req.params.userId), 10);
-  if (!userId) { res.status(400).json({ error: "Invalid userId" }); return; }
-  const result = await db.execute(sql`
-    SELECT id, name, kyc_status, kyc_document_type, kyc_document_url, kyc_selfie_url, kyc_submitted_at
-    FROM users WHERE id = ${userId} LIMIT 1
-  `);
-  const row = ((result as any).rows ?? result)?.[0];
-  if (!row) { res.status(404).json({ error: "User not found" }); return; }
-  await logAdminAction(req, {
-    actionType: "kyc_document_access",
-    actionCategory: "security",
-    description: `Accessed KYC documents for user ${userId}`,
-    targetType: "user",
-    targetId: userId,
-    targetName: row.name,
-    riskLevel: "critical",
+router.post("/kyc/appeal", requireAuth, limit, async (req, res) => {
+  const id = req.userId!;
+  const changed = await db.transaction(async (tx) => {
+    const r = await tx.execute(
+      sql`UPDATE users SET kyc_status='pending' WHERE id=${id} AND kyc_status='rejected' AND NOT EXISTS(SELECT 1 FROM identity_history WHERE subject=${id} AND event='appeal' AND occurred_at>=users.kyc_submitted_at) RETURNING id`,
+    );
+    if (r.rows.length) await tx.execute(audit(id, id, "appeal"));
+    return r.rows.length;
   });
-  const signKycUrl = async (raw: string | null | undefined): Promise<string | null> => {
-    if (!raw) return null;
-    if (!wasabiConfigured()) return raw;
-    const key = extractWasabiKey(raw);
-    if (!key) return raw;
-    try {
-      return await getSignedStreamUrl(key, 60 * 15);
-    } catch {
-      return raw;
-    }
+  res.sendStatus(changed ? 204 : 409);
+});
+router.get("/admin/kyc", requireAdmin, async (req, res) => {
+  const admin = req.user!;
+  if (
+    getRole(admin) !== "superadmin" &&
+    (admin.role !== "admin" ||
+      admin.adminScopeCountry ||
+      admin.adminScopeCountries ||
+      admin.adminScopeDepartment ||
+      admin.adminScopeCity)
+  ) {
+    res.sendStatus(403);
+    return;
+  }
+  const {
+    status = "pending",
+    q = "",
+    country = "",
+    date = "",
+    sort,
+    module = "",
+  } = req.query;
+  const page = Math.max(
+    1,
+    Math.min(100000, Number.parseInt(String(req.query.page)) || 1),
+  );
+  if (
+    ![status, q, country, date].every(
+      (v) => typeof v === "string" && v.length <= 120,
+    ) ||
+    !Object.hasOwn(statuses, String(status)) ||
+    (date && !/^\d{4}-\d\d-\d\d$/.test(String(date)))
+  ) {
+    res.sendStatus(400);
+    return;
+  }
+  const pattern = "%" + q + "%";
+  const modules: Record<string, ReturnType<typeof sql>> = {
+    "": sql`TRUE`,
+    market: sql`EXISTS(SELECT 1 FROM listings WHERE seller_id=users.id)`,
+    restaurant: sql`EXISTS(SELECT 1 FROM restaurants WHERE owner_id=users.id)`,
+    beauty: sql`EXISTS(SELECT 1 FROM beauty_businesses WHERE owner_id=users.id)`,
+    services: sql`EXISTS(SELECT 1 FROM services_businesses WHERE owner_id=users.id)`,
+    wholesale: sql`EXISTS(SELECT 1 FROM wholesale_warehouses WHERE seller_id=users.id)`,
+    autoparts: sql`EXISTS(SELECT 1 FROM autoparts_stores WHERE owner_id=users.id)`,
   };
+  if (typeof module !== "string" || !Object.hasOwn(modules, module)) {
+    res.sendStatus(400);
+    return;
+  }
+  const result =
+    await db.execute(sql`SELECT id,name,email,country,role,${effective} AS kyc_status,kyc_submitted_at,kyc_reviewed_at,kyc_document_type,kyc_provider_result,kyc_decision_mode,personal_delivery_suspended,kyc_rejection_reason,kyc_session IS NOT NULL AS hosted
+ FROM users WHERE ${modules[module]} AND ${effective}=${status} AND (${!q} OR id::text=${q} OR name ILIKE ${pattern} OR email ILIKE ${pattern})
+ AND (${!country} OR country=${country}) AND (${!date} OR kyc_submitted_at::date=${date || null}::date)
+ ORDER BY kyc_submitted_at ${sort === "asc" ? sql`ASC` : sql`DESC`},id LIMIT 26 OFFSET ${(page - 1) * 25}`);
+  const totals = await db.execute(
+    sql`SELECT ${effective} AS state,count(*)::int AS total FROM users WHERE kyc_status!='not_submitted' GROUP BY 1`,
+  );
+  const summary = await db.execute(sql`SELECT
+ (SELECT count(*)::int FROM users WHERE kyc_submitted_at IS NOT NULL) AS submitted,
+ (SELECT count(distinct driver_user_id)::int FROM deliveries WHERE status IN ('seller_delivering','seller_arrived') OR (delivery_method='self_delivery' AND status='on_the_way')) AS assigned`);
   res.json({
-    userId: row.id,
-    status: row.kyc_status,
-    documentType: row.kyc_document_type,
-    documentUrl: await signKycUrl(row.kyc_document_url),
-    selfieUrl: await signKycUrl(row.kyc_selfie_url),
-    submittedAt: row.kyc_submitted_at,
+    summary: summary.rows[0],
+    applications: result.rows.slice(0, 25),
+    more: result.rows.length > 25,
+    page,
+    totals: totals.rows,
+    documentsVisible: getRole(admin) === "superadmin",
   });
 });
 
-// ─── PATCH /api/admin/kyc/:userId/decide ─────────────────────────────────────
+router.get(
+  "/admin/kyc/:userId/history",
+  requireSuperAdmin,
+  async (req, res) => {
+    const id = Number(req.params.userId);
+    if (!Number.isSafeInteger(id)) {
+      res.sendStatus(400);
+      return;
+    }
+    const history = await db.execute(
+      sql`SELECT event,actor,reason,occurred_at FROM identity_history WHERE subject=${id} ORDER BY id DESC LIMIT 100`,
+    );
+    res.json({
+      history: history.rows,
+      identity: await userHasVerifiedIdentity(id),
+    });
+  },
+);
 
-router.patch("/admin/kyc/:userId/decide", requireAdmin, async (req, res): Promise<void> => {
-  const rawUserId = Array.isArray(req.params.userId) ? req.params.userId[0] : req.params.userId;
-  const userId = parseInt(rawUserId ?? "", 10);
-  if (!userId) { res.status(400).json({ error: "Invalid userId" }); return; }
-
-  const { decision, rejectionReason } = req.body ?? {};
-  if (!["approve", "reject"].includes(decision)) {
-    res.status(400).json({ error: "decision dwe 'approve' oswa 'reject'" }); return;
+const stepUp: RequestHandler = async (req, res, next) => {
+  if (!["superadmin", "admin", "user"].includes(req.user!.role)) {
+    res.sendStatus(403);
+    return;
   }
-  if (decision === "reject" && !rejectionReason?.trim()) {
-    res.status(400).json({ error: "rejectionReason obligatwa pou rejeksyon" }); return;
+  const enrolled = await db.execute(
+    sql`SELECT 1 FROM admin_mfa_secrets WHERE enabled AND user_id=${req.userId}`,
+  );
+  if (
+    !enrolled.rows.length ||
+    (await requireAdminMfaIfEnrolled(req.userId!, req.get("x-admin-mfa-code"), {
+      failClosed: true,
+    }))
+  ) {
+    res.status(403).json({ error: "Administrator MFA required" });
+    return;
   }
+  next();
+};
+router.get(
+  "/admin/kyc/:userId/documents",
+  requireSuperAdmin,
+  limit,
+  stepUp,
+  async (req, res) => {
+    const id = Number(req.params.userId);
+    if (
+      !Number.isSafeInteger(id) ||
+      id === req.userId ||
+      process.env.WASABI_PUBLIC !== "false"
+    ) {
+      res.sendStatus(403);
+      return;
+    }
+    const {
+      rows: [u],
+    } = await db.execute(
+      sql`SELECT kyc_document_url,kyc_selfie_url,kyc_back_key FROM users WHERE id=${id} AND kyc_session IS NULL AND kyc_status='pending'`,
+    );
+    if (!u) {
+      res.sendStatus(404);
+      return;
+    }
 
-  const [user] = await db
-    .select({ id: usersTable.id, name: usersTable.name, email: usersTable.email, kycStatus: sql<string>`kyc_status` })
-    .from(usersTable)
-    .where(eq(usersTable.id, userId));
+    async function sign(raw: unknown) {
+      if (typeof raw !== "string") return null;
+      const key = extractWasabiKey(raw) ?? raw;
+      if (!/^kyc\/[a-zA-Z0-9_-]+\.(jpg|jpeg|png)$/.test(key)) return null;
+      return getSignedStreamUrl(key, 90);
+    }
+    const [documentUrl, selfieUrl, backUrl] = await Promise.all([
+      sign(u.kyc_document_url),
+      sign(u.kyc_selfie_url),
+      sign(u.kyc_back_key),
+    ]);
+    if (!documentUrl || !selfieUrl) {
+      res.sendStatus(409);
+      return;
+    }
+    await db.execute(audit(id, req.userId!, "kyc_document_access"));
+    res.json({ documentUrl, selfieUrl, backUrl });
+  },
+);
 
-  if (!user) { res.status(404).json({ error: "User not found" }); return; }
-  if (user.kycStatus !== "pending") {
-    res.status(409).json({ error: `KYC pa 'pending' (current: ${user.kycStatus})` }); return;
-  }
-
-  const newStatus = decision === "approve" ? "approved" : "rejected";
-  const reasonVal = decision === "reject" ? String(rejectionReason).trim() : null;
-
-  await db.execute(sql`
-    UPDATE users
-    SET kyc_status           = ${newStatus},
-        kyc_rejection_reason = ${reasonVal},
-        kyc_reviewed_at      = NOW(),
-        kyc_reviewed_by      = ${req.userId!},
-        is_verified          = ${decision === "approve"}
-    WHERE id = ${userId}
-  `);
-
-  logger.info({ userId, decision, reviewedBy: req.userId }, "KYC decision recorded");
-
-  // Email notification — fire and forget
-  void (async () => {
-    const tpl = kycStatusEmail({ name: user.name, status: newStatus as "approved" | "rejected", rejectionReason: reasonVal ?? undefined });
-    await sendEmail({ to: user.email, ...tpl });
-  })();
-
-  res.json({ ok: true, status: newStatus, isVerified: decision === "approve" });
-});
-
+router.patch(
+  "/admin/kyc/:userId/decide",
+  requireSuperAdmin,
+  limit,
+  stepUp,
+  async (req, res) => {
+    const id = Number(req.params.userId);
+    const { decision, rejectionReason, expiresAt } = req.body ?? {};
+    const reason =
+      typeof rejectionReason === "string" ? rejectionReason.trim() : null;
+    const states: Record<string, string> = {
+      approve: "approved",
+      reject: "rejected",
+      request: "additional_information_required",
+      revoke: "revoked",
+      suspend: "suspend",
+      restore: "restore",
+    };
+    if (
+      !Number.isSafeInteger(id) ||
+      id === req.userId ||
+      typeof decision !== "string" ||
+      !Object.hasOwn(states, decision) ||
+      (decision !== "approve" && (!reason || reason.length > 500))
+    ) {
+      res.sendStatus(400);
+      return;
+    }
+    if (
+      decision === "approve" &&
+      !(
+        typeof expiresAt === "string" &&
+        /^\d{4}-\d\d-\d\d$/.test(expiresAt) &&
+        Date.parse(expiresAt) > Date.now() &&
+        new Date(expiresAt).toISOString().startsWith(expiresAt)
+      )
+    ) {
+      res.status(400).json({ error: "Valid document expiry required" });
+      return;
+    }
+    const changed = await db.transaction(async (tx) => {
+      const {
+        rows: [u],
+      } = await tx.execute(
+        sql`SELECT country,kyc_status,kyc_document_url,kyc_selfie_url,kyc_session,kyc_submitted_at,personal_delivery_suspended FROM users WHERE id=${id} FOR UPDATE`,
+      );
+      if (!u) return false;
+      if (decision === "suspend" || decision === "restore") {
+        if (u.personal_delivery_suspended === (decision === "suspend"))
+          return false;
+        await tx.execute(
+          sql`UPDATE users SET personal_delivery_suspended=${decision === "suspend"} WHERE id=${id}`,
+        );
+      } else {
+        if (decision !== "revoke" && u.kyc_status !== "pending") return false;
+        if (decision === "approve") {
+          if (
+            !manual(String(u.country)) ||
+            u.kyc_session ||
+            !u.kyc_document_url ||
+            !u.kyc_selfie_url
+          )
+            return false;
+          const access = await tx.execute(
+            sql`SELECT 1 FROM identity_history WHERE subject=${id} AND actor=${req.userId} AND event='kyc_document_access' AND occurred_at>=${u.kyc_submitted_at} LIMIT 1`,
+          );
+          if (!access.rows.length) return false;
+        }
+        await tx.execute(
+          sql`UPDATE users SET kyc_status=${states[decision]},kyc_rejection_reason=${decision === "approve" ? null : reason},kyc_reviewed_at=now(),kyc_reviewed_by=${req.userId},kyc_decision_mode='manual',kyc_expires_at=${decision === "approve" ? new Date(expiresAt) : null},is_verified=${decision === "approve"} WHERE id=${id}`,
+        );
+      }
+      await tx.execute(audit(id, req.userId!, decision, reason));
+      await tx
+        .insert(notificationsTable)
+        .values({
+          userId: id,
+          actorId: req.userId!,
+          type: "kyc_update",
+          message:
+            decision === "approve"
+              ? "Identity verified"
+              : "Review your identity and delivery status",
+        });
+      return true;
+    });
+    if (!changed) {
+      res.status(409).json({ error: "Review unavailable or evidence missing" });
+      return;
+    }
+    res.json({ ok: true, status: states[decision] });
+  },
+);
 export default router;

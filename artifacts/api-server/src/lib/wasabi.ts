@@ -426,3 +426,14 @@ if (isConfigured()) {
     "Wasabi storage NOT configured — music uploads will fail. Set WASABI_ACCESS_KEY, WASABI_SECRET_KEY, WASABI_BUCKET_NAME.",
   );
 }
+
+// Explicit private storage only. Never route identity evidence through media fallbacks.
+export async function storeIdentityImage(buffer:Buffer,mime:string){
+  if(process.env.WASABI_PUBLIC!=="false"||!isConfigured()) throw new Error("Private storage unavailable");
+  const Key="kyc/"+randomUUID()+(mime==="image/png"?".png":".jpg");
+  await getClient().send(new PutObjectCommand({Bucket:WASABI_BUCKET,Key,Body:buffer,ContentType:mime,ServerSideEncryption:"AES256",CacheControl:"private, no-store"}));
+  return Key;
+}
+export async function removeIdentityImage(Key:string){
+  if(/^kyc\/[a-f0-9-]+\.(jpg|png)$/.test(Key)) await getClient().send(new DeleteObjectCommand({Bucket:WASABI_BUCKET,Key}));
+}

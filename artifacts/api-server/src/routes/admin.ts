@@ -3531,7 +3531,7 @@ router.get("/admin/logs/export.csv", requireRole("moderator"), async (req, res):
 // Verified status requires a pending KYC application with document + selfie evidence.
 // Moderators cannot bypass KYC. Use PATCH /api/admin/kyc/:userId/decide for the review workflow.
 
-router.post("/admin/users/:id/verify", requireAdmin, async (req, res): Promise<void> => {
+router.post("/admin/users/:id/verify", requireSuperAdmin, async (req, res): Promise<void> => {
   const id = parseInt(routeParam(req.params.id), 10);
   const { reason, decision } = (req.body ?? {}) as { reason?: string; decision?: string };
   const [target] = await db
@@ -3578,85 +3578,11 @@ router.post("/admin/users/:id/verify", requireAdmin, async (req, res): Promise<v
     return;
   }
 
-  const approve = decision !== "reject";
-  if (!approve && (!reason || !String(reason).trim())) {
-    res.status(400).json({ error: "rejection reason is required" }); return;
-  }
-
-  const now = new Date();
-  if (approve) {
-    await db.execute(sql`
-      UPDATE users
-      SET is_verified = true,
-          kyc_status = 'approved',
-          kyc_rejection_reason = NULL,
-          kyc_reviewed_at = NOW(),
-          kyc_reviewed_by = ${req.userId!}
-      WHERE id = ${id}
-    `);
-  } else {
-    await db.execute(sql`
-      UPDATE users
-      SET is_verified = false,
-          kyc_status = 'rejected',
-          kyc_rejection_reason = ${String(reason).trim()},
-          kyc_reviewed_at = NOW(),
-          kyc_reviewed_by = ${req.userId!}
-      WHERE id = ${id}
-    `);
-  }
-
-  await db.insert(notificationsTable).values({
-    userId: id, actorId: req.userId!, type: approve ? "identity_verified" : "identity_rejected",
-  });
-  await log(req.userId!, approve ? "verify_user" : "reject_user_kyc", "user", id,
-    `${approve ? "Approved" : "Rejected"} KYC for ${target.name}${reason ? ` — ${reason}` : ""}`);
-  await logAdminAction(req, {
-    actionType: approve ? "kyc_approve" : "kyc_reject",
-    actionCategory: "security",
-    description: `${approve ? "Approved" : "Rejected"} identity verification for user ${id}`,
-    targetType: "user",
-    targetId: id,
-    targetName: target.name,
-    beforeState: { kycStatus: "pending", isVerified: target.isVerified },
-    afterState: { kycStatus: approve ? "approved" : "rejected", isVerified: approve, reviewedAt: now.toISOString() },
-    metadata: { reason: reason ?? null, hasDocument: true, hasSelfie: true },
-    riskLevel: "high",
-  });
-  res.json({ ok: true, status: approve ? "approved" : "rejected", isVerified: approve });
+  res.status(409).json({error:"Review evidence in Identity Verification to decide this request."});
 });
 
-router.post("/admin/users/:id/unverify", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(routeParam(req.params.id), 10);
-  const { reason } = (req.body ?? {}) as { reason?: string };
-  if (!reason || !String(reason).trim()) {
-    res.status(400).json({ error: "A reason is required to remove verified status" }); return;
-  }
-  const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
-  if (!target) { res.status(404).json({ error: "User not found" }); return; }
-  const scopeErr = assertUserInScope(req.user!, target);
-  if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-  await db.execute(sql`
-    UPDATE users
-    SET is_verified = false,
-        kyc_status = CASE WHEN kyc_status = 'approved' THEN 'rejected' ELSE kyc_status END,
-        kyc_rejection_reason = ${String(reason).trim()},
-        kyc_reviewed_at = NOW(),
-        kyc_reviewed_by = ${req.userId!}
-    WHERE id = ${id}
-  `);
-  await log(req.userId!, "unverify_user", "user", id, `Removed verification from ${target.name} — ${reason}`);
-  await logAdminAction(req, {
-    actionType: "kyc_unverify",
-    actionCategory: "security",
-    description: `Removed verified status from user ${id}`,
-    targetType: "user",
-    targetId: id,
-    targetName: target.name,
-    metadata: { reason },
-    riskLevel: "high",
-  });
-  res.json({ ok: true });
+router.post("/admin/users/:id/unverify", requireSuperAdmin, (_req,res)=>{
+  res.status(409).json({error:"Use Identity Verification to revoke with a reason."});
 });
 
 // ─── Reset Password (Super Admin only) ───────────────────────────────────────

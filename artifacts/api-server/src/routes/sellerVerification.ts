@@ -61,7 +61,7 @@ async function marketKycApproved(userId: number): Promise<{
 }> {
   const [row] = await db
     .select({
-      kycStatus: sql<string>`kyc_status`,
+      kycStatus: sql<string>`CASE WHEN kyc_status='approved' AND kyc_expires_at<=now() THEN 'expired' ELSE kyc_status END`,
       kycDocumentType: sql<string>`kyc_document_type`,
       kycDocumentUrl: sql<string>`kyc_document_url`,
       kycSelfieUrl: sql<string>`kyc_selfie_url`,
@@ -182,7 +182,7 @@ router.get("/seller-verification/status", requireAuth, async (req, res): Promise
     storeVerified = Number(stRow?.c || 0) > 0;
   }
 
-  const identityVerified = profile?.identityStatus === "verified";
+  const identityVerified = prior.ok && profile?.identityStatus === "verified";
   // Market KYC alone can satisfy identity when profile reused it, but badge only
   // shows Identity Verified after profile identityStatus is verified (or KYC reuse auto-approve).
   const businessVerified = profile?.businessStatus === "verified";

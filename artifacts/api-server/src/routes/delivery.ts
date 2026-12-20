@@ -1,3 +1,4 @@
+import { authorizeCourier, eligibleCourier } from "../lib/personalDelivery";
 import { satellitePreview } from "../lib/driverSatellite";
 import { Router } from "express";
 import { db, autopartsOrdersTable, driverApplicationsTable, driversTable, deliveriesTable, usersTable, notificationsTable, promoWalletTable, walletTransactionsTable, transactionsTable, listingsTable, conversationsTable } from "@workspace/db";
@@ -1609,6 +1610,7 @@ router.get("/delivery/my", requireAuth, async (req, res): Promise<void> => {
   const rows = await db
     .select({
       id: deliveriesTable.id,
+      sellerId: deliveriesTable.sellerId,
       deliveryMethod: deliveriesTable.deliveryMethod,
       pickupAddress: deliveriesTable.pickupAddress,
       pickupCity: deliveriesTable.pickupCity,
@@ -1653,7 +1655,10 @@ router.get("/delivery/my", requireAuth, async (req, res): Promise<void> => {
     .orderBy(desc(deliveriesTable.createdAt))
     .limit(30);
 
-  const deliveries = rows.map(({ listingImages, ...d }) => ({
+  const visible = await Promise.all(rows.map(async d =>
+    !d.status.startsWith("seller_") && d.deliveryMethod!=="self_delivery" ||
+    !!d.sellerId && await eligibleCourier(userId,d.country,d.sellerId)));
+  const deliveries = rows.filter((_,i)=>visible[i]).map(({ listingImages, ...d }) => ({
     ...d,
     listingImage: Array.isArray(listingImages) && listingImages.length > 0 ? listingImages[0] : null,
   }));
@@ -1673,6 +1678,7 @@ router.get("/delivery/:id/driver-view", requireAuth, async (req, res): Promise<v
   const [row] = await db
     .select({
       id: deliveriesTable.id,
+      sellerId: deliveriesTable.sellerId,
       deliveryMethod: deliveriesTable.deliveryMethod,
       pickupAddress: deliveriesTable.pickupAddress,
       pickupCity: deliveriesTable.pickupCity,
@@ -1717,6 +1723,7 @@ router.get("/delivery/:id/driver-view", requireAuth, async (req, res): Promise<v
     return;
   }
 
+  if ((row.status.startsWith("seller_") || row.deliveryMethod==="self_delivery") && !await authorizeCourier(res,userId,row.country,row.sellerId)) return;
   const { listingImages, driverUserId: _du, ...rest } = row;
   const htgRate = await getExchangeRate().catch(() => 130);
   const earningsHtg =
@@ -1773,6 +1780,9 @@ router.post("/delivery/:id/accept", requireAuth, async (req, res): Promise<void>
 
   const [delivery] = await db.select().from(deliveriesTable).where(eq(deliveriesTable.id, deliveryId)).limit(1);
   if (!delivery) { res.status(404).json({ error: "Delivery not found" }); return; }
+  if (delivery.sellerId===userId || delivery.buyerId===userId || delivery.deliveryMethod==="self_delivery") {
+    res.status(403).json({error:"Not eligible for this driver assignment"});return;
+  }
   if (delivery.status !== "waiting") { res.status(409).json({ error: "Delivery already taken" }); return; }
 
   const code = genCode();
@@ -1924,6 +1934,23 @@ router.get("/delivery/seller-self", requireAuth, async (req, res): Promise<void>
 });
 
 // POST /api/delivery/:id/seller-accept — seller accepts their own delivery (self-deliver)
+router.post("/delivery/:id/reassign",requireAuth,async(req,res)=>{
+  const id=Number(req.params.id), merchant=req.userId!, courier=req.body?.representativeId??merchant;
+  if(!Number.isSafeInteger(id)){res.sendStatus(400);return}
+  const [d]=await db.select().from(deliveriesTable).where(and(eq(deliveriesTable.id,id),eq(deliveriesTable.sellerId,merchant)));
+  if(!d||!d.driverUserId||!(["seller_delivering","seller_arrived"].includes(d.status)||d.deliveryMethod==="self_delivery"&&d.status==="on_the_way")||courier===d.buyerId||courier===d.driverUserId){res.sendStatus(409);return}
+  if(!await authorizeCourier(res,courier,d.country,merchant))return;
+  const changed=await db.transaction(async tx=>{
+    const [updated]=await tx.update(deliveriesTable).set({driverUserId:courier,status:"seller_delivering",arrivedAt:null,verificationCode:genCode(),...freshPinSecurityFields(),updatedAt:new Date()})
+      .where(and(eq(deliveriesTable.id,id),eq(deliveriesTable.driverUserId,d.driverUserId!),eq(deliveriesTable.status,d.status),isNull(deliveriesTable.codeVerifiedAt))).returning({id:deliveriesTable.id});
+    if(!updated)return false;
+    await tx.insert(notificationsTable).values({userId:d.buyerId,actorId:merchant,type:"driver_assigned",referenceId:id,message:"Courier changed. Check tracking for your new delivery code."});
+    await tx.execute(sql`INSERT INTO identity_history(subject,actor,event,reason) VALUES(${courier},${merchant},'reassigned',${"delivery "+id+" from "+d.driverUserId})`);
+    return true;
+  });
+  res.sendStatus(changed?204:409);
+});
+
 router.post("/delivery/:id/seller-accept", requireAuth, async (req, res): Promise<void> => {
   const userId = req.userId!;
   const deliveryId = parseInt(String(req.params.id), 10);
@@ -1972,13 +1999,17 @@ router.post("/delivery/:id/seller-accept", requireAuth, async (req, res): Promis
   }
   if (delivery.status !== "waiting") { res.status(409).json({ error: "Delivery already taken" }); return; }
 
+  const courier = req.body?.representativeId ?? userId;
+  if (courier === delivery.buyerId) {res.sendStatus(403);return;}
+  if (!await authorizeCourier(res,courier,delivery.country,userId)) return;
+  const delegated = courier !== userId;
   const code = genCode();
   const pinSecurity = freshPinSecurityFields();
 
   const [updated] = await db
     .update(deliveriesTable)
     .set({
-      driverUserId: userId, // seller acts as driver — used for auth on status/verify endpoints
+      driverUserId: courier,
       status: "seller_delivering",
       verificationCode: code,
       ...pinSecurity,
@@ -1996,6 +2027,7 @@ router.post("/delivery/:id/seller-accept", requireAuth, async (req, res): Promis
 
   if (!updated) { res.status(409).json({ error: "Delivery already taken" }); return; }
 
+  if (delegated) await safeNotify({referenceId:deliveryId,actorId:userId,userId:courier,type:"driver_assigned",isRead:false,message:"Open tracking to manage your authorized delivery."},req.log);
   // Notify buyer: seller is self-delivering + share code
   await safeNotify({
       referenceId: deliveryId,
@@ -2003,14 +2035,14 @@ router.post("/delivery/:id/seller-accept", requireAuth, async (req, res): Promis
       userId: delivery.buyerId,
     type: "driver_assigned",
     isRead: false,
-    message: `Machann nan ap fè livrezon li menm. Kòd sekrè ou: ${code}. Montre li kòd sa SÈLMAN lè li rive ba ou kòmand lan.`,
+    message: `${delegated ? "Reprezantan machann nan ap fè livrezon an." : "Machann nan ap fè livrezon li menm."} Kòd sekrè ou: ${code}. Montre li kòd sa SÈLMAN lè li rive ba ou kòmand lan.`,
     }, req.log);
 
   // SMS buyer
   if (delivery.buyerId) {
     const [buyer] = await db.select({ phone: usersTable.phone }).from(usersTable).where(eq(usersTable.id, delivery.buyerId)).limit(1);
     if (buyer?.phone) {
-      await sendSms(buyer.phone, `FLEXA MARKET — Machann nan ap livrezon li menm! Kòd sekrè: ${code}. Montre kòd sa SÈLMAN lè machann rive. Pa pataje.`).catch(() => {});
+      await sendSms(buyer.phone, `FLEXA MARKET — Livrezon an kòmanse! Kòd sekrè: ${code}. Montre kòd sa SÈLMAN lè machann rive. Pa pataje.`).catch(() => {});
     }
   }
 
@@ -2044,7 +2076,7 @@ router.post("/delivery/:id/seller-accept", requireAuth, async (req, res): Promis
   await pushBoth(
     delivery.buyerId,
     "Flexa Market 🏪",
-    "Machann nan ap livrezon li menm! Louvri app la pou wè kòd sekrè ou.",
+    "Livrezon an kòmanse! Louvri app la pou wè kòd sekrè ou.",
     { deliveryId, type: "driver_assigned" },
   );
 
@@ -2068,11 +2100,12 @@ router.patch("/delivery/:id/seller-status", requireAuth, async (req, res): Promi
 
   const [delivery] = await db.select().from(deliveriesTable).where(eq(deliveriesTable.id, deliveryId)).limit(1);
    if (!delivery) { res.status(404).json({ error: "Not found" }); return; }
-  if (delivery.sellerId !== userId || delivery.driverUserId !== userId) {
+  if (delivery.driverUserId !== userId || !delivery.sellerId) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }
-  if (!DELIVERY_COUNTRIES.includes(delivery.country) || !["motorcycle", "car"].includes(delivery.deliveryMethod)) {
+  if (!await authorizeCourier(res,userId,delivery.country,delivery.sellerId)) return;
+  if (!DELIVERY_COUNTRIES.includes(delivery.country) || !["motorcycle", "car","self_delivery"].includes(delivery.deliveryMethod)) {
     res.status(400).json({ error: "Invalid seller self-delivery" });
     return;
   }
@@ -2086,7 +2119,7 @@ router.patch("/delivery/:id/seller-status", requireAuth, async (req, res): Promi
     .set({ status, updatedAt: new Date(), ...(status === "seller_arrived" ? { arrivedAt: new Date() } : {}) })
     .where(and(
       eq(deliveriesTable.id, deliveryId),
-      eq(deliveriesTable.sellerId, userId),
+      eq(deliveriesTable.sellerId, delivery.sellerId),
       eq(deliveriesTable.driverUserId, userId),
       eq(deliveriesTable.status, "seller_delivering"),
     ))
@@ -2122,11 +2155,12 @@ router.post("/delivery/:id/seller-verify-code", requireAuth, async (req, res): P
 
   const [delivery] = await db.select().from(deliveriesTable).where(eq(deliveriesTable.id, deliveryId)).limit(1);
   if (!delivery) { res.status(404).json({ error: "Not found" }); return; }
-  if (delivery.sellerId !== userId || delivery.driverUserId !== userId) {
+  if (delivery.driverUserId !== userId || !delivery.sellerId) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }
-  if (!DELIVERY_COUNTRIES.includes(delivery.country) || !["motorcycle", "car"].includes(delivery.deliveryMethod)) {
+  if (!await authorizeCourier(res,userId,delivery.country,delivery.sellerId)) return;
+  if (!DELIVERY_COUNTRIES.includes(delivery.country) || !["motorcycle", "car","self_delivery"].includes(delivery.deliveryMethod)) {
     res.status(400).json({ error: "Invalid seller self-delivery" });
     return;
   }
@@ -2190,7 +2224,7 @@ router.post("/delivery/:id/seller-verify-code", requireAuth, async (req, res): P
       updatedAt: now,
     }).where(and(
       eq(deliveriesTable.id, deliveryId),
-      eq(deliveriesTable.sellerId, userId),
+      eq(deliveriesTable.sellerId, delivery.sellerId),
       eq(deliveriesTable.driverUserId, userId),
       eq(deliveriesTable.status, "seller_arrived"),
       eq(deliveriesTable.verificationCode, String(code)),
@@ -2213,7 +2247,7 @@ router.post("/delivery/:id/seller-verify-code", requireAuth, async (req, res): P
     });
   }
 
-  // 2. Credit seller's FM wallet with delivery fee (80% of feeUsd — Flexa keeps 20%)
+  // 2. Credit the assigned courier’s FM wallet with delivery fee (80% of feeUsd — Flexa keeps 20%)
   const deliveryFeeEarnings = delivery.feeUsd != null ? Math.round(delivery.feeUsd * 0.80 * 100) / 100 : 0;
   if (deliveryFeeEarnings > 0) {
     const [existing] = await db.select({ id: promoWalletTable.id }).from(promoWalletTable).where(eq(promoWalletTable.userId, userId)).limit(1);
@@ -2296,6 +2330,9 @@ router.patch("/delivery/:id/status", requireAuth, async (req, res): Promise<void
   const [delivery] = await db.select().from(deliveriesTable).where(eq(deliveriesTable.id, deliveryId)).limit(1);
   if (!delivery) { res.status(404).json({ error: "Not found" }); return; }
   if (delivery.driverUserId !== userId) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (delivery.sellerId === userId || delivery.status.startsWith("seller_") || delivery.deliveryMethod === "self_delivery") {
+    res.status(403).json({error:"Use personal delivery confirmation"}); return;
+  }
 
   // ── Server-side state-machine guard ───────────────────────────────────────
   // Reject any transition that skips a step, moves backward, or is not a legal
@@ -2425,6 +2462,9 @@ router.post("/delivery/:id/verify-code", requireAuth, async (req, res): Promise<
   const [delivery] = await db.select().from(deliveriesTable).where(eq(deliveriesTable.id, deliveryId)).limit(1);
   if (!delivery) { res.status(404).json({ error: "Not found" }); return; }
   if (delivery.driverUserId !== userId) { res.status(403).json({ error: "Forbidden" }); return; }
+  if (delivery.sellerId === userId || delivery.status.startsWith("seller_") || delivery.deliveryMethod === "self_delivery") {
+    res.status(403).json({error:"Use personal delivery confirmation"}); return;
+  }
 
   // Idempotency guard — prevent double-payment if driver submits code twice
   if (delivery.status === "delivered" || delivery.codeVerifiedAt !== null) {
@@ -3628,6 +3668,7 @@ router.get("/delivery/tracking/:id", requireAuth, async (req, res): Promise<void
     || !!(req.user?.isAdmin || req.user?.isSuperAdmin);
   if (!canView) { res.status(403).json({ error: "Forbidden" }); return; }
 
+  if (delivery.driverUserId===userId && delivery.sellerId!==userId && (delivery.status.startsWith("seller_")||delivery.deliveryMethod==="self_delivery") && !await authorizeCourier(res,userId,delivery.country,delivery.sellerId)) return;
   // Fetch driver info if assigned (including vehicle fields)
   let driverInfo = null;
   if (delivery.driverUserId) {
@@ -3647,7 +3688,7 @@ router.get("/delivery/tracking/:id", requireAuth, async (req, res): Promise<void
         licensePlateNumber: driversTable.licensePlateNumber,
         photoFront: driversTable.photoFront,
         photoSide: driversTable.photoSide,
-        facePhotoFront: driversTable.facePhotoFront,
+
         latitude: driversTable.latitude,
         longitude: driversTable.longitude,
         lastLocationAt: driversTable.lastLocationAt,
@@ -3662,6 +3703,7 @@ router.get("/delivery/tracking/:id", requireAuth, async (req, res): Promise<void
   // Buyer-only PIN; seller-only return code. Drivers never receive either via API.
   const responseDelivery = {
     ...delivery,
+    deliveryAddress: delivery.status.startsWith("seller_") && userId===delivery.sellerId && delivery.driverUserId!==userId ? undefined : delivery.deliveryAddress,
     verificationCode: userId === delivery.buyerId ? delivery.verificationCode : undefined,
     returnCode: userId === delivery.sellerId ? delivery.returnCode : undefined,
   };

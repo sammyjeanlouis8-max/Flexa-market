@@ -1093,11 +1093,13 @@ export default function DeliveryTracking() {
     }
   };
 
+  const [delegate, setDelegate]=useState("");
   const handleSellerAccept = async () => {
     if (!delivery || !token) return;
     setSellerAccepting(true);
     try {
-      const res = await fetch(`/api/delivery/${delivery.id}/seller-accept`, {
+      const res = await fetch(`/api/delivery/${delivery.id}/${delivery.status==="waiting"?"seller-accept":"reassign"}`, {
+        body:JSON.stringify(delegate?{representativeId:Number(delegate)}:{}),
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       });
@@ -1202,11 +1204,16 @@ export default function DeliveryTracking() {
 
       {/* Floating bottom card */}
       <div className="relative z-20 -mt-8 flex-shrink-0 max-h-[72vh] overflow-y-auto">
+        {user.id===delivery.sellerId&&((["motorcycle","car","self_delivery"].includes(delivery.deliveryMethod)&&["waiting","seller_arrived","seller_delivering"].includes(delivery.status))||(delivery.deliveryMethod==="self_delivery"&&delivery.status==="on_the_way"))&&<div className="rounded-xl bg-card p-4">
+          <label>Verified representative ID (leave blank to deliver yourself)
+          <input className="block w-full rounded border bg-background p-3" inputMode="numeric" value={delegate} onChange={e=>setDelegate(e.target.value.replace(/[^0-9]/g,""))}/></label>
+          {(delivery.status!=="waiting"||delegate)&&<button className="mt-2 rounded-lg bg-green-700 p-3 text-white" disabled={sellerAccepting} onClick={handleSellerAccept}>{delivery.status==="waiting"?"Assign representative":"Reassign and reset PIN"}</button>}
+        </div>}
         <DriverTrackingCard
           driver={driver}
           delivery={delivery}
           isBuyer={user.id === delivery.buyerId}
-          isSeller={user.id === delivery.sellerId}
+          isSeller={delivery.status.startsWith("seller_")?user.id===delivery.driverUserId:user.id===delivery.sellerId&&!delegate}
           onCopyCode={handleCopyCode}
           vehicleImageUrl={vehicleImageUrl}
           driverLat={driverLat}

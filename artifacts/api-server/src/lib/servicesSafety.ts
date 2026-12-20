@@ -102,13 +102,13 @@ export type CustomerEligibility = {
 export async function canCustomerConfirmInPerson(userId: number): Promise<CustomerEligibility> {
   const [user] = await db.select({
     isPhoneVerified: usersTable.isPhoneVerified,
-    kycStatus: sql<string>`kyc_status`,
+    kycStatus: sql<string>`CASE WHEN kyc_status='approved' AND kyc_expires_at<=now() THEN 'expired' ELSE kyc_status END`,
   }).from(usersTable).where(eq(usersTable.id, userId)).limit(1);
 
   const isPhoneVerified = !!user?.isPhoneVerified;
   const kycStatus = String(user?.kycStatus || "not_submitted").toLowerCase();
   const prior = await userHasVerifiedIdentity(userId);
-  const identityOk = kycStatus === "approved" || prior.ok;
+  const identityOk = prior.ok;
   const reasons: string[] = [];
   if (!isPhoneVerified) reasons.push("phone_not_verified");
   if (!identityOk) reasons.push("kyc_not_approved");

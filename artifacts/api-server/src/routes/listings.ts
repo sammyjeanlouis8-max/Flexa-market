@@ -1,3 +1,4 @@
+import { authorizeCourier,eligibleCourier } from "../lib/personalDelivery";
 import { marketLimitPayload } from "../lib/webPlans";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import { createHash } from "node:crypto";
@@ -1357,6 +1358,8 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     return;
   }
 
+  if (listingDeliveryMethod === "self_delivery" && !await authorizeCourier(res,req.userId!,listingCountry)) return;
+
   const rawCity = (parsed.data.city ?? "").trim();
   if (rawCity === "__other__") { res.status(400).json({ error: "Invalid city" }); return; }
   if (rawCity && listingCountry) {
@@ -2601,6 +2604,8 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
     return;
   }
 
+  if (listingDeliveryMethod === "self_delivery" && !await authorizeCourier(res,req.userId!,updatedCountry)) return;
+
   // Defense in depth — the OpenAPI-generated schema currently allows any
   // string for `status`, but only three values are meaningful in our state
   // machine. Reject anything else so a malicious client can't write garbage.
@@ -3403,6 +3408,12 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
     if (shipping) { safeDeliveryFee = shipping.fee; deliveryMethodForTx = shipping.method; }
   } catch (error) {
     res.status(400).json({ error: (error as Error).message }); return;
+  }
+  if (deliveryMethodForTx === "self_delivery" && listing.deliveryMethod !== "self_delivery") {
+    res.status(400).json({error:"Personal delivery is not offered"}); return;
+  }
+  if (deliveryMethodForTx === "self_delivery" && !await eligibleCourier(listing.sellerId,listing.country)) {
+    res.status(409).json({error:"Personal delivery unavailable. Choose another fulfillment option."});return;
   }
   const deliveryPickupCityForTx = typeof req.body?.deliveryPickupCity === "string" ? req.body.deliveryPickupCity : null;
   const deliveryTypeForTx = listing.country === "Dominican Republic" ? "delivery" : typeof req.body?.deliveryType === "string" ? req.body.deliveryType : "delivery";

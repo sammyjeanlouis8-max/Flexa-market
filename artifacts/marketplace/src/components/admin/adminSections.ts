@@ -7,6 +7,7 @@ export const ADMIN_SECTION_PATHS: Record<string, string> = {
   admins: "/admin/team",
   support: "/admin/support",
   security: "/admin/security",
+  "kyc-identity": "/admin/identity",
   listings: "/admin/listings",
   reports: "/admin/reports",
   flagged: "/admin/flagged",
@@ -35,6 +36,7 @@ export function adminPathToTab(pathname: string): string | "dashboard" | null {
   if (path === "/admin/team") return "admins";
   if (path === "/admin/support") return "support";
   if (path === "/admin/security") return "security";
+  if (path === "/admin/identity") return "kyc-identity";
   if (path === "/admin/listings") return "listings";
   if (path === "/admin/reports") return "reports";
   if (path === "/admin/flagged") return "flagged";
@@ -47,6 +49,7 @@ export function adminTabToPath(tab: string): string | null {
 }
 
 export function adminSectionTitleKey(tab: string): string {
+  if (tab === "kyc-identity") return "Identity verification";
   const hit = ADMIN_PRIMARY_SECTIONS.find((s) => s.tab === tab);
   if (hit) return hit.titleKey;
   return `admin.tab${tab.charAt(0).toUpperCase()}${tab.slice(1)}`;

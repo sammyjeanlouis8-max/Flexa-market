@@ -113,7 +113,7 @@ async function authorizeStorageProxyRead(req: Request, res: Response, rawKey: un
       res.status(403).json({ error: "KYC documents require Super Admin authorization" });
       return null;
     }
-    return key;
+    res.status(403).json({ error: "Use audited KYC review" }); return null;
   }
 
   const { canViewerAccessMedia } = await import("../lib/mediaReviewService");

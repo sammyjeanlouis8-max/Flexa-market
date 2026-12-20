@@ -1,3 +1,6 @@
+import { identityCopy } from "../../../lib/identityCopy";
+import { getApiBase } from "@/lib/api";
+import { TextInput, Linking, Switch, AppState } from "react-native";
 /**
  * Native KYC — GET /api/kyc/status + POST /api/kyc/submit (multipart).
  */
@@ -32,8 +35,6 @@ const DOC_TYPES = [
   { id: "driving_license" as const, label: "Driving license" },
 ];
 
-const KYC_STEPS = ["Document", "ID photo", "Selfie"] as const;
-
 const STATUS_BORDER: Record<string, string> = {
   approved: colors.flexaGreen,
   pending: "#F59E0B",
@@ -47,10 +48,15 @@ function statusBorderColor(status?: string | null): string {
 
 export default function KycScreen() {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const label = identityCopy(lang);
+  const [backUri, setBack] = useState<string | null>(null);
+  const [consent, setConsent] = useState(false);
+  const [merchant, enter] = useState("");
   const { token, refreshUser, isLoading: authLoading } = useAuth();
   const [status, setStatus] = useState<KycStatus | null>(null);
-  const [docType, setDocType] = useState<(typeof DOC_TYPES)[number]["id"]>("national_id");
+  const [docType, setDocType] =
+    useState<(typeof DOC_TYPES)[number]["id"]>("national_id");
   const [documentUri, setDocumentUri] = useState<string | null>(null);
   const [selfieUri, setSelfieUri] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -65,7 +71,7 @@ export default function KycScreen() {
       setStatus(s);
       setError(null);
       // After approval, resume home-service chat if a context was saved.
-      const approved = String(s?.status || "").toLowerCase() === "approved";
+      const approved = s.identityEligible;
       if (approved) {
         const resume = await loadHomeServiceResume();
         if (resume?.businessId) {
@@ -115,7 +121,7 @@ export default function KycScreen() {
     }, [authLoading, token, router, load]),
   );
 
-  const pick = async (kind: "document" | "selfie") => {
+  const pick = async (kind: "document" | "selfie" | "back") => {
     const { presentPhotoSourceMenu } = await import("@/lib/nativePhotoPicker");
     const [photo] = await presentPhotoSourceMenu({
       cameraOnly: kind === "selfie",
@@ -125,11 +131,12 @@ export default function KycScreen() {
     });
     if (!photo) return;
     if (kind === "document") setDocumentUri(photo.localUri);
+    else if (kind === "back") setBack(photo.localUri);
     else setSelfieUri(photo.localUri);
   };
 
   const onSubmit = async () => {
-    if (!token) return;
+    if (!token || !status || !consent) return;
     if (!documentUri || !selfieUri) {
       Alert.alert("Photos required", "Upload both ID document and selfie.");
       return;
@@ -137,29 +144,83 @@ export default function KycScreen() {
     setBusy(true);
     try {
       await submitKyc(
-        { docType, documentUri, selfieUri },
+        {
+          docType,
+          documentUri,
+          selfieUri,
+          backUri,
+          country: status.country,
+          consent,
+        },
         { token },
       );
+      setDocumentUri(null);
+      setBack(null);
+      setSelfieUri(null);
+      setConsent(false);
       await refreshUser();
       await load();
-      Alert.alert("Submitted", "Your documents are pending review.");
     } catch (e) {
-      Alert.alert("Submit failed", e instanceof Error ? e.message : "Try again");
+      Alert.alert(
+        "Submit failed",
+        e instanceof Error ? e.message : "Try again",
+      );
     } finally {
       setBusy(false);
     }
   };
 
+  const state = status?.identityStatus ?? "";
   const canSubmit =
-    status &&
-    status.status !== "approved" &&
-    status.status !== "pending";
-
-  const activeStep = documentUri ? (selfieUri ? 3 : 2) : 1;
-
+    status && !["VERIFIED", "PENDING_REVIEW", "REVOKED"].includes(state);
+  React.useEffect(() => {
+    if (state !== "IN_PROGRESS") return;
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") void load();
+    });
+    return () => sub.remove();
+  }, [load, state]);
+  async function action(path: string, body: object) {
+    setBusy(true);
+    try {
+      const r = await fetch(getApiBase() + "/kyc/" + path, {
+        method: path === "representative" ? "PUT" : "POST",
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+      if (!r.ok) throw Error();
+      if (path === "session") {
+        const { url } = await r.json();
+        await Linking.openURL(url);
+      }
+      await load();
+    } catch {
+      setError(label("error"));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const button = (key: string, onPress: () => void, disabled = false) => (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      disabled={busy || disabled}
+      style={[styles.submit, (disabled || busy) && styles.submitDisabled]}
+    >
+      <Text style={styles.submitText}>{label(key)}</Text>
+    </Pressable>
+  );
   return (
     <View style={styles.root}>
-      <AppHeader title={t("kycTitle") || "Identity verification"} showBrand={false} showBack showCart={false} />
+      <AppHeader
+        title={t("kycTitle") || "Identity verification"}
+        showBrand={true}
+        showBack
+        showCart={false}
+      />
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.flexaGreen} />
@@ -168,132 +229,151 @@ export default function KycScreen() {
         <ScrollView contentContainerStyle={styles.pad}>
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
-          <View
-            style={[
-              styles.statusCard,
-              { borderLeftColor: statusBorderColor(status?.status) },
-            ]}
-          >
-            <Text style={styles.statusLabel}>Status</Text>
-            <Text
+          <Feather
+            name="shield"
+            color={colors.flexaGreen}
+            size={54}
+            style={{ alignSelf: "center" }}
+          />
+          <Text style={styles.hint}>{label("intro")}</Text>
+          {status && (
+            <View
               style={[
-                styles.statusValue,
-                status?.status === "pending" && styles.statusPending,
-                status?.status === "rejected" && styles.statusRejected,
+                styles.statusCard,
+                { borderLeftColor: statusBorderColor(status.status) },
               ]}
             >
-              {status?.status || "unknown"}
-            </Text>
-            {status?.rejectionReason ? (
-              <Text style={styles.reject}>Reason: {status.rejectionReason}</Text>
-            ) : null}
-            {status?.submittedAt ? (
-              <Text style={styles.meta}>Submitted {new Date(status.submittedAt).toLocaleString()}</Text>
-            ) : null}
-          </View>
-
-          {canSubmit ? (
-            <>
-              <View style={styles.stepRow} accessibilityRole="tablist">
-                {KYC_STEPS.map((label, i) => {
-                  const n = i + 1;
-                  const done = n < activeStep;
-                  const active = n === activeStep;
-                  return (
-                    <React.Fragment key={label}>
-                      {i > 0 ? (
-                        <View style={[styles.stepLine, done && styles.stepLineDone]} />
-                      ) : null}
-                      <View style={styles.stepItem}>
-                        <View
-                          style={[
-                            styles.stepDot,
-                            done && styles.stepDotDone,
-                            active && styles.stepDotActive,
-                          ]}
-                        >
-                          {done ? (
-                            <Feather name="check" size={12} color="#fff" />
-                          ) : (
-                            <Text style={[styles.stepNum, active && styles.stepNumActive]}>{n}</Text>
-                          )}
-                        </View>
-                        <Text
-                          style={[styles.stepLabel, (done || active) && styles.stepLabelOn]}
-                          numberOfLines={1}
-                        >
-                          {label}
-                        </Text>
-                      </View>
-                    </React.Fragment>
-                  );
-                })}
-              </View>
-
-              <Text style={styles.label}>Document type</Text>
-              <View style={styles.chipRow}>
-                {DOC_TYPES.map((d) => (
-                  <Pressable testID="auto-kyc-bd5eb352"
-                    key={d.id}
-                    style={[styles.chip, docType === d.id && styles.chipOn]}
-                    onPress={() => setDocType(d.id)}
-                  >
-                    <Text style={[styles.chipText, docType === d.id && styles.chipTextOn]}>
-                      {d.label}
-                    </Text>
-                  </Pressable>
+              <Text style={styles.statusLabel}>{status.country}</Text>
+              <Text style={styles.statusValue}>{label(state)}</Text>
+              {!!status.rejectionReason && (
+                <Text style={styles.reject}>{status.rejectionReason}</Text>
+              )}
+              {state === "REJECTED" &&
+                button("appeal", () => action("appeal", {}))}
+              {state === "VERIFIED" &&
+                (status.suspended ? (
+                  <Text>{label("suspended")}</Text>
+                ) : (
+                  <>
+                    {button("delivery", () => router.push("/sell" as any))}
+                    <Text style={styles.label}>{label("merchant")}</Text>
+                    <TextInput
+                      style={styles.chip}
+                      keyboardType="number-pad"
+                      value={merchant}
+                      placeholder={String(status.representativeFor ?? "")}
+                      onChangeText={enter}
+                    />
+                    {button(
+                      "save",
+                      () =>
+                        action("representative", {
+                          merchantId: Number(merchant),
+                        }),
+                      !merchant,
+                    )}
+                    {!!status.representativeFor &&
+                      button("remove", () =>
+                        action("representative", { merchantId: null }),
+                      )}
+                  </>
                 ))}
-              </View>
-
-              <Text style={styles.label}>ID document</Text>
-              <Pressable testID="auto-kyc-8b18fd9c" style={styles.upload} onPress={() => void pick("document")}>
-                {documentUri ? (
-                  <Image source={{ uri: documentUri }} style={styles.preview} contentFit="cover" />
-                ) : (
-                  <View style={styles.uploadInner}>
-                    <View style={styles.uploadIconBox}>
-                      <Feather name="file-text" size={22} color={colors.flexaGreen} />
-                    </View>
-                    <Text style={styles.uploadText}>Choose document photo</Text>
-                    <Text style={styles.uploadSub}>Clear photo of the front of your ID</Text>
-                  </View>
-                )}
-              </Pressable>
-
-              <Text style={styles.label}>Selfie</Text>
-              <Pressable testID="auto-kyc-faa55a34" style={styles.upload} onPress={() => void pick("selfie")}>
-                {selfieUri ? (
-                  <Image source={{ uri: selfieUri }} style={styles.preview} contentFit="cover" />
-                ) : (
-                  <View style={styles.uploadInner}>
-                    <View style={styles.uploadIconBox}>
-                      <Feather name="camera" size={22} color={colors.flexaGreen} />
-                    </View>
-                    <Text style={styles.uploadText}>{t("uiSelfie")}</Text>
-                    <Text style={styles.uploadSub}>Face clearly visible, good lighting</Text>
-                  </View>
-                )}
-              </Pressable>
-
-              <Pressable testID="auto-kyc-6eb29684"
-                style={[styles.submit, busy && styles.submitDisabled]}
-                disabled={busy}
-                onPress={() => void onSubmit()}
-              >
-                {busy ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <Text style={styles.submitText}>Submit for review</Text>
-                )}
-              </Pressable>
-            </>
-          ) : (
-            <Text style={styles.hint}>
-              {status?.status === "approved"
-                ? "Your identity is verified."
-                : "Your submission is pending review. You cannot resubmit until a decision is made."}
-            </Text>
+            </View>
           )}
+          {canSubmit &&
+            status &&
+            (!status.hosted && !status.manual ? (
+              <Text>{label("unavailable")}</Text>
+            ) : (
+              <>
+                <Text style={styles.hint}>{label("consent")}</Text>
+                <Switch
+                  accessibilityLabel={label("consent")}
+                  value={consent}
+                  onValueChange={setConsent}
+                />
+                {status.hosted &&
+                  button(
+                    "continue",
+                    () =>
+                      action("session", { country: status.country, consent }),
+                    !consent,
+                  )}
+                {status.manual && state !== "IN_PROGRESS" && (
+                  <>
+                    <Text style={styles.label}>{label("manual")}</Text>
+                    <View style={styles.chipRow}>
+                      {DOC_TYPES.map(({ id }) => (
+                        <Pressable
+                          key={id}
+                          style={[styles.chip, id === docType && styles.chipOn]}
+                          onPress={() => {
+                            setDocType(id);
+                            setDocumentUri(null);
+                            setBack(null);
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.chipText,
+                              id === docType && styles.chipTextOn,
+                            ]}
+                          >
+                            {label(id)}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                    {(["document", "back", "selfie"] as const).map((kind) => {
+                      if (kind === "back" && docType === "passport")
+                        return null;
+                      const uri =
+                        kind === "back"
+                          ? backUri
+                          : kind === "selfie"
+                            ? selfieUri
+                            : documentUri;
+                      return (
+                        <Pressable
+                          key={kind}
+                          disabled={!consent || busy}
+                          style={styles.upload}
+                          onPress={() =>
+                            pick(kind).catch(() => setError(label("error")))
+                          }
+                        >
+                          <Text style={styles.uploadText}>{label(kind)}</Text>
+                          {uri && (
+                            <Image
+                              source={{ uri }}
+                              contentFit="contain"
+                              style={styles.preview}
+                            />
+                          )}
+                        </Pressable>
+                      );
+                    })}
+                    {button(
+                      "submit",
+                      onSubmit,
+                      !consent ||
+                        !documentUri ||
+                        !selfieUri ||
+                        (docType !== "passport" && !backUri),
+                    )}
+                  </>
+                )}
+              </>
+            ))}
+          {button("retry", load)}
+          {!!status?.history?.length && (
+            <Text style={styles.label}>{label("history")}</Text>
+          )}
+          {status?.history?.map((h, i) => (
+            <Text key={i} style={styles.meta}>
+              {new Date(h.occurred_at).toLocaleString()} · {label(h.event)}
+            </Text>
+          ))}
         </ScrollView>
       )}
     </View>
@@ -303,7 +383,14 @@ export default function KycScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.light.background },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  pad: { padding: 16, paddingBottom: 48 },
+  pad: {
+    width: "100%",
+    maxWidth: 640,
+    alignSelf: "center",
+    gap: 12,
+    padding: 16,
+    paddingBottom: 48,
+  },
   error: { color: colors.light.destructive, marginBottom: 12 },
   statusCard: {
     backgroundColor: colors.light.card,
@@ -314,7 +401,11 @@ const styles = StyleSheet.create({
     padding: 14,
     marginBottom: 16,
   },
-  statusLabel: { fontSize: 12, color: colors.light.mutedForeground, fontWeight: "600" },
+  statusLabel: {
+    fontSize: 12,
+    color: colors.light.mutedForeground,
+    fontWeight: "600",
+  },
   statusValue: {
     marginTop: 4,
     fontSize: 20,
@@ -326,50 +417,6 @@ const styles = StyleSheet.create({
   statusRejected: { color: colors.light.destructive },
   reject: { marginTop: 8, color: colors.light.destructive },
   meta: { marginTop: 6, fontSize: 12, color: colors.light.mutedForeground },
-  stepRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    marginBottom: 20,
-    paddingHorizontal: 4,
-  },
-  stepItem: { alignItems: "center", flex: 1, minWidth: 0 },
-  stepLine: {
-    flex: 0.5,
-    height: 2,
-    backgroundColor: colors.light.border,
-    marginTop: 13,
-    maxWidth: 32,
-  },
-  stepLineDone: { backgroundColor: colors.flexaGreen },
-  stepDot: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 2,
-    borderColor: colors.light.border,
-    backgroundColor: colors.light.card,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stepDotDone: {
-    borderColor: colors.flexaGreen,
-    backgroundColor: colors.flexaGreen,
-  },
-  stepDotActive: {
-    borderColor: colors.flexaGreen,
-    backgroundColor: colors.flexaEmeraldLight,
-  },
-  stepNum: { fontSize: 12, fontWeight: "800", color: colors.light.mutedForeground },
-  stepNumActive: { color: colors.flexaGreenDeep },
-  stepLabel: {
-    marginTop: 6,
-    fontSize: 11,
-    fontWeight: "600",
-    color: colors.light.mutedForeground,
-    textAlign: "center",
-  },
-  stepLabelOn: { color: colors.flexaGreenDeep, fontWeight: "700" },
   label: {
     marginTop: 16,
     marginBottom: 8,
@@ -386,8 +433,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.light.border,
   },
-  chipOn: { backgroundColor: colors.flexaGreen, borderColor: colors.flexaGreen },
-  chipText: { fontSize: 12, fontWeight: "700", color: colors.light.mutedForeground },
+  chipOn: {
+    backgroundColor: colors.flexaGreen,
+    borderColor: colors.flexaGreen,
+  },
+  chipText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.light.mutedForeground,
+  },
   chipTextOn: { color: colors.light.primaryForeground },
   upload: {
     minHeight: 132,
@@ -413,7 +467,11 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   uploadText: { fontWeight: "800", fontSize: 15, color: colors.flexaGreenDeep },
-  uploadSub: { fontSize: 12, color: colors.light.mutedForeground, textAlign: "center" },
+  uploadSub: {
+    fontSize: 12,
+    color: colors.light.mutedForeground,
+    textAlign: "center",
+  },
   preview: { width: "100%", height: 160 },
   submit: {
     marginTop: 22,
@@ -424,6 +482,10 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   submitDisabled: { opacity: 0.6 },
-  submitText: { color: colors.light.primaryForeground, fontSize: 16, fontWeight: "800" },
+  submitText: {
+    color: colors.light.primaryForeground,
+    fontSize: 16,
+    fontWeight: "800",
+  },
   hint: { marginTop: 16, color: colors.light.mutedForeground, lineHeight: 20 },
 });

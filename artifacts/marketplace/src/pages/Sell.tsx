@@ -165,6 +165,15 @@ export default function Sell() {
     !!(user as any)?.isAdmin ||
     !!(user as any)?.isSuperAdmin;
   const [, setLocation] = useLocation();
+  async function selectPersonalDelivery(select:()=>void){
+    try {
+      const r=await fetch("/api/kyc/status",{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+      if(!r.ok)throw Error();
+      const info=await r.json();
+      if(info.identityEligible&&!info.suspended)select();
+      else setLocation("/kyc");
+    }catch{setLocation("/kyc")}
+  }
   const { toast } = useToast();
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -2639,7 +2648,7 @@ export default function Sell() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSellerDeliveryMethod("self_delivery")}
+                  onClick={() => selectPersonalDelivery(()=>setSellerDeliveryMethod("self_delivery"))}
                   className={cn(
                     "flex items-center justify-center gap-2 px-3 py-3 rounded-xl border-2 text-sm font-medium transition-all",
                     sellerDeliveryMethod === "self_delivery"
@@ -2672,7 +2681,7 @@ export default function Sell() {
                   <button
                     key={choice}
                     type="button"
-                    onClick={() => setDominicanDeliveryChoice(choice)}
+                    onClick={() => choice==="self_delivery"?selectPersonalDelivery(()=>setDominicanDeliveryChoice(choice)):setDominicanDeliveryChoice(choice)}
                     className={cn(
                       "px-3 py-3 rounded-xl border-2 text-sm font-medium transition-all",
                       dominicanDeliveryChoice === choice ? "border-primary bg-primary/10 text-primary" : "border-border hover:border-muted-foreground"

@@ -68,6 +68,7 @@ const Orders             = lazy(() => import("@/pages/Orders"));
 const OrderDetail        = lazy(() => import("@/pages/OrderDetail"));
 const OrderDelivered     = lazy(() => import("@/pages/OrderDelivered"));
 const OrderLabel         = lazy(() => import("@/pages/OrderLabel"));
+const IdentityReview = lazy(()=>import("@/pages/IdentityReview"));
 const Admin              = lazy(() => import("@/pages/Admin"));
 const AdminLiveSupport   = lazy(() => import("@/pages/AdminLiveSupport"));
 const Settings           = lazy(() => import("@/pages/Settings"));
@@ -543,6 +544,7 @@ function LayoutRoutes() {
           <Route path="/admin/support" component={Admin} />
           <Route path="/admin/live-support" component={AdminLiveSupport} />
           <Route path="/admin/security" component={Admin} />
+          <Route path="/admin/identity" component={IdentityReview} />
           <Route path="/admin/listings" component={Admin} />
           <Route path="/admin/reports" component={Admin} />
           <Route path="/admin/flagged" component={Admin} />

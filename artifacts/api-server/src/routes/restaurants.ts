@@ -2222,7 +2222,7 @@ router.post(
         // privacyAccepted optional on reuse for older clients; prefer true when sent.
       }
       const [user] = await db.select({
-        kycStatus: sql<string>`kyc_status`,
+        kycStatus: sql<string>`CASE WHEN kyc_status='approved' AND kyc_expires_at<=now() THEN 'expired' ELSE kyc_status END`,
         name: usersTable.name,
         country: usersTable.country,
       }).from(usersTable).where(eq(usersTable.id, req.userId!)).limit(1);
@@ -4080,7 +4080,7 @@ router.get("/admin/restaurants/:id", requireAuth, requireSuperAdmin, async (req,
     email: usersTable.email,
     country: usersTable.country,
     phone: usersTable.phone,
-    kycStatus: sql<string>`kyc_status`,
+    kycStatus: sql<string>`CASE WHEN kyc_status='approved' AND kyc_expires_at<=now() THEN 'expired' ELSE kyc_status END`,
   }).from(usersTable).where(eq(usersTable.id, row.ownerId)).limit(1);
   const identity = await latestIdentityForRestaurant(id);
   const dishes = await db.select().from(restaurantDishModelsTable)

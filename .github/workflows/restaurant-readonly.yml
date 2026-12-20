@@ -41,6 +41,7 @@ jobs:
           ok = True
           databases = []
           project = None
+          bound_host = None
           try:
               app = get("apps/" + opaque_id(env["APP_ID"]))["app"]
               spec = app["spec"]
@@ -49,6 +50,16 @@ jobs:
               print("Active", opaque_id(app["active_deployment"]["id"]), "pending", bool(app.get("pending_deployment")))
               for name in ["flexa-market", "flexa-market2"]:
                   component = next(x for x in spec["services"] if x["name"] == name)
+                  if name == "flexa-market":
+                      # Only compare the hostname in memory if it is visible.
+                      # Encrypted references are never decrypted or emitted.
+                      settings = {entry["key"]: entry for entry in
+                                  [*spec.get("envs", []), *component.get("envs", [])]}
+                      print("API environment declares database URL", "DATABASE_URL" in settings,
+                            "CA setting", any(k in settings for k in ("DATABASE_CA_CERT", "NODE_EXTRA_CA_CERTS")))
+                      value = settings.get("DATABASE_URL", {}).get("value", "")
+                      if value and value.startswith(("postgres://", "postgresql://")):
+                          bound_host = urllib.parse.urlsplit(value).hostname
                   src = component["github"]
                   docker = component.get("dockerfile_path", "").lstrip("./")
                   expected = "Dockerfile" if name == "flexa-market" else "Dockerfile.marketplace"
@@ -78,8 +89,8 @@ jobs:
                   if response.get("links", {}).get("pages", {}).get("next"):
                       raise ValueError()
                   candidates = [d for d in response["databases"] if d["engine"] == "pg"]
-                  if url.hostname:
-                      matched = [d for d in candidates if url.hostname in
+                  if bound_host or url.hostname:
+                      matched = [d for d in candidates if (bound_host or url.hostname) in
                                  (d["connection"]["host"], (d.get("private_connection") or {}).get("host"))]
                   elif names:
                       matched = [d for d in candidates if d["name"] in names]
@@ -96,7 +107,14 @@ jobs:
                   instance = matched[0]
               if not instance:
                   instance = get("databases/" + cluster)["database"]
+              hosts = {instance["connection"]["host"], (instance.get("private_connection") or {}).get("host")}
+              if bound_host and bound_host not in hosts:
+                  raise ValueError()
+              if url.hostname and url.hostname not in hosts:
+                  raise ValueError()
+              print("API hostname confirmed against cluster", bool(bound_host and bound_host in hosts))
               print("Managed PostgreSQL cluster online", instance.get("status") == "online")
+              ok &= instance.get("status") == "online"
               backups = get("databases/" + cluster + "/backups")["backups"]
               newest = max(datetime.datetime.fromisoformat(b["created_at"].replace("Z", "+00:00")) for b in backups)
               print("Latest PostgreSQL backup UTC", newest.astimezone(datetime.timezone.utc).isoformat())
@@ -130,7 +148,7 @@ jobs:
           print("Repository database URL configured", bool(env["DATABASE_URL"]), "CA configured", bool(env["DATABASE_CA_CERT"]))
           try:
               url = urllib.parse.urlsplit(env["DATABASE_URL"])
-              if not url.hostname or not url.hostname.endswith(".ondigitalocean.com") or not url.password:
+              if not instance or not url.hostname or url.hostname not in hosts or not url.hostname.endswith(".ondigitalocean.com") or not url.password:
                   raise ValueError()
               ca = env["DATABASE_CA_CERT"].replace("\\n", "\n").strip()
               if not ca:

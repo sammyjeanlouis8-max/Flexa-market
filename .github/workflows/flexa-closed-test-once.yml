@@ -1,0 +1,141 @@
+name: Flexa closed testing and TestFlight
+on:
+  push:
+    branches: [codex/flexa-local-mobile-builds]
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-eas-testflight
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.event.before == '1a53f23ad627d780c0babb7d911e77ee0629975b'
+    name: Preflight checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate release configuration
+        run: pnpm --filter @workspace/mobile run release:check
+
+      - name: Type-check mobile source
+        run: pnpm --filter @workspace/mobile run typecheck
+
+      - name: Run mobile unit tests
+        working-directory: artifacts/mobile
+        run: |
+          set -euo pipefail
+          node --test tests/*.test.js
+          node --experimental-strip-types --test tests/*.test.ts
+
+      - name: Check Expo dependency alignment
+        run: CI=1 pnpm --filter @workspace/mobile exec expo install --check
+
+      - name: Reject duplicate native modules
+        working-directory: artifacts/mobile
+        run: pnpm dlx expo-doctor@1.18.0
+
+      - name: Confirm Expo authentication secret
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${EXPO_TOKEN:-}" ]; then
+            echo "Missing GitHub Actions secret EXPO_TOKEN."
+            echo "Add it under Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+          echo "EXPO_TOKEN is present (value redacted)."
+
+  build-and-submit:
+    name: Build on GitHub macOS and submit to TestFlight
+    needs: verify
+    runs-on: macos-15
+    timeout-minutes: 150
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Clear local caches
+        if: inputs.clear_cache
+        run: npm cache clean --force && pod cache clean --all
+      - name: Select Xcode compatible with React Native 0.81
+        run: |
+          ls -d /Applications/Xcode*.app
+          for v in 26.2 26.1.1 26.1 26.0.1 26.0 26.3; do
+            if [ -d "/Applications/Xcode_$v.app" ]; then
+              sudo xcode-select -s "/Applications/Xcode_$v.app/Contents/Developer"
+              xcodebuild -version
+              exit 0
+            fi
+          done
+          exit 1
+      - name: Build signed IPA on macOS
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PROFILE: preview-testflight
+        run: |
+          set -euo pipefail
+          if [[ "$PROFILE" == preview-testflight ]]; then
+          node <<'NODE'
+          const fs = require('node:fs');
+          const app = require('./app.json');
+          delete app.expo.ios.associatedDomains;
+          const feature = 'lib/musicFeature.ts';
+          const src = fs.readFileSync(feature, 'utf8');
+          const locked = src.replace('let enabled: boolean | undefined;', 'let enabled: boolean | undefined = false;').replace('    let pending: AbortController', '    if (enabled === false) return;\n    let pending: AbortController');
+          if (!locked.includes('if (enabled === false) return;')) throw Error('Music gate changed');
+          fs.writeFileSync(feature, locked);
+          app.expo.runtimeVersion = 'github-test-' + process.env.GITHUB_SHA;
+          fs.writeFileSync('app.json', JSON.stringify(app, null, 2));
+          NODE
+          fi
+          npx --yes eas-cli@19.1.0 build --local --platform ios --profile "$PROFILE" --non-interactive --output "$RUNNER_TEMP/Flexa.ipa"
+          unzip -tq "$RUNNER_TEMP/Flexa.ipa"
+          unzip -p "$RUNNER_TEMP/Flexa.ipa" 'Payload/FlexaMarket.app/Info.plist' > "$RUNNER_TEMP/metadata.plist" || true
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$RUNNER_TEMP/metadata.plist" || true
+      - name: Upload to TestFlight
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PROFILE: preview-testflight
+        run: npx --yes eas-cli@19.1.0 submit --platform ios --profile "$PROFILE" --path "$RUNNER_TEMP/Flexa.ipa" --non-interactive --wait

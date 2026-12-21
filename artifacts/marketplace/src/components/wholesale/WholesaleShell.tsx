@@ -159,7 +159,7 @@ export function WholesaleShell({
 
   return (
     <div
-      className={cn("min-h-dvh dark:bg-[#111]", autoBrowse && "max-lg:flex max-lg:h-dvh max-lg:flex-col max-lg:overflow-hidden")}
+      className={cn("min-h-dvh dark:!bg-[#111]", autoBrowse && "max-lg:flex max-lg:h-dvh max-lg:flex-col max-lg:overflow-hidden")}
       style={{ background: ALIBABA.bg }}
       data-testid="wholesale-shell"
     >

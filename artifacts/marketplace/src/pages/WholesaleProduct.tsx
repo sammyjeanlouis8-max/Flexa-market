@@ -1,9 +1,9 @@
 import { findWholesaleCategory } from "@/lib/wholesaleCategories";
 import { catalogText, discountBands } from "../../../../lib/wholesale/catalog";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useRoute } from "wouter";
 import { useTranslation } from "react-i18next";
-import { Maximize2, MapPin, MessageCircle, Package, Warehouse } from "lucide-react";
+import { MapPin, MessageCircle, Warehouse } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
 import { WholesaleProductActions } from "@/components/wholesale/WholesaleProductActions";
 import { WholesaleProductCard } from "@/components/wholesale/WholesaleProductCard";
@@ -27,7 +27,8 @@ import {
   storeUrlForPlatform,
   wholesaleShareUrl,
 } from "@/lib/openNativeApp";
-import { cn } from "@/lib/utils";
+import { useWholesaleVisit } from "@/lib/wholesaleHistory";
+import { WholesaleGallery } from "@/components/wholesale/WholesaleGallery";
 import { clampWholesaleQty } from "@/lib/wholesalePackaging";
 
 export default function WholesaleProductPage() {
@@ -40,12 +41,16 @@ export default function WholesaleProductPage() {
   const [product, setProduct] = useState<WholesaleProduct | null>(null);
   const [related, setRelated] = useState<WholesaleProduct[]>([]);
   const [imgIndex, setImgIndex] = useState(0);
-  const preview = useRef<HTMLDialogElement>(null);
+
   const [qty, setQty] = useState(1);
   const [error, setError] = useState<string | null>(null);
   /** Chat/quote failures must not blank the PDP (Alibaba keeps the listing visible). */
   const [actionError, setActionError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const visit = useWholesaleVisit(`product:${id}:${user?.id}:${user?.country}`, !loading && product?.id === id);
+  useEffect(() => {
+    if (!loading && product?.id === id) visit.save({ qty, slide: imgIndex });
+  }, [visit, qty, imgIndex, loading, product, id]);
   const [chatting, setChatting] = useState(false);
   const [quoting, setQuoting] = useState(false);
   const [ownerBusy, setOwnerBusy] = useState(false);
@@ -83,8 +88,10 @@ export default function WholesaleProductPage() {
       .then(async (p) => {
         if (cancelled) return;
         setProduct(p);
-        setImgIndex(0);
-        setQty(Math.max(2, p.minOrderQty || 2));
+        setImgIndex(Math.max(0, Math.min(visit.saved.slide ?? 0, (p.images?.length ?? 0) - 1)));
+        setQty(clampWholesaleQty(visit.saved.qty ?? p.minOrderQty, {
+          minOrderQty: p.minOrderQty, quantityIncrement: p.quantityIncrement || 1, stockQuantity: p.stockQuantity,
+        }));
         setError(null);
         setActionError(null);
         try {
@@ -114,15 +121,15 @@ export default function WholesaleProductPage() {
     return () => {
       cancelled = true;
     };
-  }, [allowed, id, t, user?.id]);
+  }, [allowed, id, t, user?.id, visit]);
 
   useEffect(() => {
-    if (!allowed || loading) return;
+    if (!allowed || loading || visit.saved.y != null) return;
     const ctx = readWholesaleNavContext();
     if (ctx?.productId === id || (ctx?.path || "").includes(`/wholesale/products/${id}`)) {
       restoreWholesaleScroll(ctx);
     }
-  }, [allowed, loading, id]);
+  }, [allowed, loading, id, visit]);
 
   const unit = useMemo(() => (product ? priceForQty(product, qty) : 0), [product, qty]);
   const copy = catalogText(i18n.language);
@@ -332,81 +339,18 @@ export default function WholesaleProductPage() {
           </div>
         ) : null}
         <div className="grid items-start gap-3 px-3 py-3 lg:gap-5 lg:px-0 lg:grid-cols-[minmax(0,1.2fr)_minmax(300px,0.9fr)]">
-          <div className="overflow-hidden rounded-xl border border-border/80 bg-white dark:bg-[hsl(152,16%,12%)]" data-testid="wholesale-pdp-gallery">
-            <dialog ref={preview} aria-label={product.title} className="fixed inset-0 m-auto h-dvh max-h-none w-screen max-w-none bg-black p-3 text-white backdrop:bg-black">
-              <button type="button" className="absolute right-4 top-4 min-h-11 rounded-full bg-white px-4 text-slate-900" onClick={()=>preview.current?.close()}>{copy("close")} ×</button>
-              {product.images?.[imgIndex] && <img alt={product.title} src={product.images[imgIndex]} className="h-full w-full object-contain"/>}
-            </dialog>
-            <div className="flex gap-2 p-2">
-              {(product.images?.length ?? 0) > 1 ? (
-                <div className="hidden max-h-[480px] flex-col gap-2 overflow-y-auto sm:flex">
-                  {product.images.map((src, i) => (
-                    <button
-                      key={src + i}
-                      type="button"
-                      onClick={() => setImgIndex(i)}
-                      className={cn(
-                        "h-16 w-16 shrink-0 overflow-hidden rounded-lg border-2",
-                        i === imgIndex ? "border-[#005C40]" : "border-transparent",
-                      )}
-                    >
-                      <img src={src} loading="lazy" alt={product.title+" "+(i+1)} className="h-full w-full object-cover" />
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              <div className="relative h-[clamp(10rem,27dvh,18rem)] min-w-0 flex-1 overflow-hidden rounded-lg bg-slate-50 lg:h-[min(55dvh,28rem)]">
-                {product.images?.[imgIndex] ? (
-                  <img
-                    src={product.images[imgIndex]}
-                    alt={product.title}
-                    className="h-full w-full cursor-zoom-in object-contain"
-                    onClick={() => preview.current?.showModal()}
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center text-[hsl(152,35%,40%)]">
-                    <Package className="h-12 w-12" />
-                  </div>
-                )}
-                {product.images?.[imgIndex] ? (
-                  <button
-                    type="button"
-                    className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-3 py-1.5 text-[11px] font-bold text-[#005C40] shadow"
-                    onClick={() => preview.current?.showModal()}
-                  >
-                    <Maximize2 className="h-3.5 w-3.5" />
-                    {copy("zoom")}
-                  </button>
-                ) : null}
-              </div>
-            </div>
-            {(product.images?.length ?? 0) > 1 ? (
-              <div className="flex gap-2 overflow-x-auto px-3 pb-3 sm:hidden">
-                {(product.images ?? []).map((src, i) => (
-                  <button key={src + i} type="button" onClick={() => setImgIndex(i)}>
-                    <img
-                      src={src}
-                      loading="lazy" alt={product.title+" "+(i+1)}
-                      className={cn(
-                        "h-14 w-14 shrink-0 rounded-lg object-cover border-2",
-                        i === imgIndex ? "border-[#005C40]" : "border-transparent",
-                      )}
-                    />
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
+          <WholesaleGallery key={product.id} photos={product.images ?? []} title={product.title}
+            index={imgIndex} select={setImgIndex} copy={copy} />
 
           <div className="min-w-0 space-y-3">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[hsl(152,45%,32%)]">
+              <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[hsl(152,45%,32%)] dark:text-emerald-300">
                 {copy(findWholesaleCategory(product.category?.split(">")[0])?.slug || product.category || "") || t("wholesale.bulkBadge", { defaultValue: "Bulk" })} ·{" "}
                 {t("wholesale.wholesaleOnly", { defaultValue: "Wholesale only" })}
               </p>
               <h2 className="mt-1 break-words text-lg font-semibold lg:text-2xl tracking-tight text-foreground">{product.title}</h2>
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                <Link href={`/wholesale/stores/${product.sellerId}`} className="font-semibold text-emerald-700 underline">
+                <Link href={`/wholesale/stores/${product.sellerId}`} className="font-semibold text-emerald-700 dark:text-emerald-300 underline">
                   {product.sellerName} · {isOwner ? t("wholesale.myStore", { defaultValue: "My store" }) : t("wholesale.visitSupplier")}
                 </Link>
                 {place ? ` · ${place}` : ""}
@@ -414,7 +358,7 @@ export default function WholesaleProductPage() {
             </div>
 
             {isMobile ? (
-              <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-emerald-900" data-testid="wholesale-open-native-cta">
+              <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-emerald-900 dark:text-emerald-200" data-testid="wholesale-open-native-cta">
                 <button type="button" onClick={() => openWholesaleInNativeApp(product.id, { fallbackMs:1400, storeFallback:true })}>{copy("app")}</button>
                 {storeUrl && <a href={storeUrl}>{platform==="ios"?"App Store":"Google Play"}</a>}
                 <button type="button" onClick={()=>void navigator.clipboard?.writeText(wholesaleShareUrl(product.id,window.location.origin))}>{copy("copyLink")}</button>
@@ -422,7 +366,7 @@ export default function WholesaleProductPage() {
             ) : null}
 
             <div className="rounded-xl border border-border/70 bg-white p-3 dark:bg-[hsl(152,16%,12%)]">
-              <p className="text-xl font-semibold text-[#005C40]">
+              <p className="text-xl font-semibold text-[#005C40] dark:text-emerald-300">
                 {formatMoney(unit, product.currency)}
                 <span className="ml-1 text-sm font-medium text-muted-foreground">/ {copy(product.wholesaleUnitType)}</span>
               </p>
@@ -499,15 +443,15 @@ export default function WholesaleProductPage() {
                 </button>
               </div>
             </div>)}
-            <div className="rounded-xl bg-emerald-50 p-3">
-              {unavailable && <p role="status" className="text-sm text-red-800">{copy("unavailable")}</p>}
+            <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950 p-3">
+              {unavailable && <p role="status" className="text-sm text-red-800 dark:text-red-200">{copy("unavailable")}</p>}
               <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
                 {t("wholesale.minOrder", { defaultValue: "Min" })} {product.minOrderQty}
                 {product.stockVisible !== false && product.stockQuantity != null
                   ? ` · ${t("wholesale.stock", { defaultValue: "Stock" })} ${product.stockQuantity}`
                   : ` · ${t("wholesale.availabilityAsk", { defaultValue: "Ask seller for availability" })}`}
               </p>
-              {!isOwner && !unavailable && <p aria-live="polite" className="mt-2 text-lg font-semibold text-emerald-900">
+              {!isOwner && !unavailable && <p aria-live="polite" className="mt-2 text-lg font-semibold text-emerald-900 dark:text-emerald-200">
                 {t("wholesale.quoteTotal", { defaultValue: "Estimated total" })}: {formatMoney(total, product.currency)}
               </p>}
             </div>
@@ -521,11 +465,11 @@ export default function WholesaleProductPage() {
                       defaultValue: "Type your delivery address or area in the box below (city, street, landmark).",
                     })}
                   </span>
-                  <span className="mt-1 block text-[11px] font-bold normal-case text-[#005C40]">
+                  <span className="mt-1 block text-[11px] font-bold normal-case text-[#005C40] dark:text-emerald-300">
                     {t("wholesale.deliveryLocationTypeHere", { defaultValue: "Type your address here" })}
                   </span>
                   <input
-                    className="mt-1.5 h-12 w-full rounded-lg border-2 border-[#005C40]/55 bg-[#F7FAF8] px-3 text-sm outline-none focus:border-[#005C40]"
+                    className="mt-1.5 h-12 w-full rounded-lg border-2 border-[#005C40]/55 bg-[#F7FAF8] text-slate-900 px-3 text-sm outline-none focus:border-[#005C40]"
                     value={deliveryLocation}
                     onChange={(e) => setDeliveryLocation(e.target.value)}
                     placeholder={wholesaleDeliveryLocationExample({
@@ -633,7 +577,7 @@ export default function WholesaleProductPage() {
                     type="button"
                     onClick={() => setShowQuoteForm((v) => !v)}
                     disabled={!packagingReady || unavailable}
-                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-emerald-800 px-4 text-sm font-medium text-emerald-900 hover:bg-emerald-50 disabled:opacity-50 sm:w-fit"
+                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-emerald-800 px-4 text-sm font-medium text-emerald-900 dark:text-emerald-200 dark:border-emerald-400 dark:hover:bg-emerald-950 hover:bg-emerald-50 disabled:opacity-50 sm:w-fit"
                     data-testid="wholesale-request-quote"
                   >
                     {showQuoteForm?copy("close"):copy("formal")}
@@ -666,7 +610,7 @@ export default function WholesaleProductPage() {
 
                 </>
               )}
-              {fulfillment && <p className="text-sm text-slate-700">{fulfillment}</p>}
+              {fulfillment && <p className="text-sm text-slate-700 dark:text-slate-200">{fulfillment}</p>}
               {(depot || place) && (
                 <div className="space-y-1 rounded-xl border border-[hsl(152,30%,80%)] bg-[hsl(152,35%,96%)] px-3 py-2.5 text-xs text-[hsl(152,40%,28%)] dark:border-[hsl(152,20%,28%)] dark:bg-[hsl(152,18%,14%)] dark:text-[hsl(152,30%,78%)]">
                   {depot && (

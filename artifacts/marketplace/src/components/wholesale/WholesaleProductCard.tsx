@@ -160,6 +160,7 @@ export function WholesaleProductCard({
     <Link
       href={href}
       className={cn(
+        store && "dark:bg-slate-900 dark:border-slate-700 dark:[&_p]:text-slate-200 dark:[&_span]:text-slate-300",
         "block h-full w-full min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-[#8AC9B1]",
         className,
       )}

@@ -1,0 +1,156 @@
+name: Flexa mobile test builds
+on:
+  push:
+    branches: [codex/flexa-local-mobile-builds]
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-eas-testflight
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.event.before == 'e45857aed37ad7d3bafb77e3bb9db7ce3351455a'
+    name: Preflight checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate release configuration
+        run: pnpm --filter @workspace/mobile run release:check
+
+      - name: Type-check mobile source
+        run: pnpm --filter @workspace/mobile run typecheck
+
+      - name: Run mobile unit tests
+        working-directory: artifacts/mobile
+        run: |
+          set -euo pipefail
+          node --test tests/*.test.js
+          node --experimental-strip-types --test tests/*.test.ts
+
+      - name: Check Expo dependency alignment
+        run: CI=1 pnpm --filter @workspace/mobile exec expo install --check
+
+      - name: Reject duplicate native modules
+        working-directory: artifacts/mobile
+        run: pnpm dlx expo-doctor@1.18.0
+
+      - name: Confirm Expo authentication secret
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${EXPO_TOKEN:-}" ]; then
+            echo "Missing GitHub Actions secret EXPO_TOKEN."
+            echo "Add it under Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+          echo "EXPO_TOKEN is present (value redacted)."
+
+  build-and-submit:
+    name: Build on GitHub macOS and submit to TestFlight
+    needs: verify
+    runs-on: macos-latest
+    timeout-minutes: 150
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build signed IPA on macOS
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PROFILE: preview-testflight
+        run: |
+          set -euo pipefail
+          npx --yes eas-cli@19.1.0 build --local --platform ios --profile "$PROFILE" --non-interactive --output "$RUNNER_TEMP/Flexa.ipa"
+          unzip -tq "$RUNNER_TEMP/Flexa.ipa"
+      - name: Upload to TestFlight
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PROFILE: preview-testflight
+        run: npx --yes eas-cli@19.1.0 submit --platform ios --profile "$PROFILE" --path "$RUNNER_TEMP/Flexa.ipa" --non-interactive --wait
+  android:
+    if: github.event.before == 'e45857aed37ad7d3bafb77e3bb9db7ce3351455a'
+    name: Build Android on GitHub
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Enable corepack & install pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.26.1 --activate
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Build signed Android package on Linux
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PROFILE: preview
+        run: |
+          set -euo pipefail
+          EXT=aab
+          if [[ "$PROFILE" == preview ]]; then EXT=apk; fi
+          npx --yes eas-cli@19.1.0 build --local --platform android --profile "$PROFILE" --non-interactive --output "$RUNNER_TEMP/Flexa.$EXT"
+          unzip -tq "$RUNNER_TEMP/Flexa.$EXT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Flexa-Android
+          path: |
+            ${{ runner.temp }}/Flexa.apk
+            ${{ runner.temp }}/Flexa.aab
+          if-no-files-found: error
+          retention-days: 3

@@ -318,13 +318,13 @@ async function main() {
     }
     await p.setViewportSize({ width: 430, height: 932 });
     await delay(500);
-    const product = p.locator(grid + " a").nth(0);
+    const storeProduct = p.locator(grid + " a").nth(0);
     // A store without a cover has a shorter header. Keep the link visible
     // so Playwright's click does not scroll it back into view after sampling.
     await panel.evaluate((el) => (el.scrollTop = 180));
     await delay(250);
     const sy = await panel.evaluate((el) => el.scrollTop);
-    await product.click();
+    await storeProduct.click();
     await count.waitFor();
     await back.click();
     await p.locator(grid).waitFor();

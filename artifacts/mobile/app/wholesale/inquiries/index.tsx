@@ -1,3 +1,4 @@
+import { Image } from "expo-image";
 import { Feather } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
@@ -46,7 +47,7 @@ export default function BuyerInquiriesScreen() {
 
   return (
     <WholesaleGate>
-      <WholesaleShell title={t("wholesale_titleMyInquiries")} subtitle={t("wholesale_subtitleMyInquiries")}>
+      <WholesaleShell showBack title={t("wholesale_titleMyInquiries")} subtitle={t("wholesale_subtitleMyInquiries")}>
         {loading ? (
           <ActivityIndicator color={T.accent} style={{ marginTop: 32 }} />
         ) : error || rows.length === 0 ? (
@@ -81,9 +82,7 @@ export default function BuyerInquiriesScreen() {
                   else router.push(`/wholesale/inquiries/${r.id}`);
                 }}
               >
-                <View style={styles.icon}>
-                  <Feather name="message-square" size={20} color={T.forest} />
-                </View>
+                <InquiryThumbnail key={r.productImageUrl} uri={r.productImageUrl} />
                 <View style={{ flex: 1, gap: 4 }}>
                   <Text style={styles.title} numberOfLines={2}>{r.productTitle || t("wholesale_titleInquiry")}</Text>
                   <Text style={styles.meta}>
@@ -100,10 +99,30 @@ export default function BuyerInquiriesScreen() {
   );
 }
 
+function InquiryThumbnail({ uri }: { uri?: string | null }) {
+  const [failed, setFailed] = useState(false);
+  if (!uri || failed) {
+    return (
+      <View style={styles.icon}>
+        <Feather name="message-square" size={20} color={T.forest} />
+      </View>
+    );
+  }
+  return (
+    <Image
+      source={{ uri }}
+      style={styles.thumbnail}
+      contentFit="cover"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 const styles = StyleSheet.create({
   card: { backgroundColor: T.white, borderRadius: 16, borderWidth: 1, borderColor: T.line },
   row: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
   empty: { alignItems: "center", paddingVertical: 36, paddingHorizontal: 22, gap: 12, marginTop: 12 },
+  thumbnail: { width: 48, height: 48, borderRadius: 10, backgroundColor: T.mint },
   icon: { padding: 12, borderRadius: 32, backgroundColor: T.mint },
   title: { fontSize: 16, fontWeight: "700", color: T.ink },
   center: { textAlign: "center" },

@@ -71,7 +71,7 @@ export function DishDetail({
       <div className={full ? "" : "grid md:grid-cols-[55%_45%]"}>
         <div className="relative min-w-0">
           <button
-            className={control + " absolute left-3 top-3 z-10"}
+            className={control + " absolute left-3 top-[max(.75rem,env(safe-area-inset-top))] z-10"}
             onClick={exit}
             aria-label={t(full ? "restaurant.dishClose" : "restaurant.dishBack")}
           >
@@ -222,7 +222,7 @@ export function DishDetail({
           )}
         </div>
         {!full && (
-          <section className="min-w-0 space-y-3 break-words p-4 md:space-y-4 md:p-8">
+          <section className="min-w-0 space-y-3 break-words p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:space-y-4 md:p-8">
             <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">
               {restaurant}
             </p>
@@ -275,7 +275,7 @@ export function DishDetail({
             {action && (
               <button
                 onClick={() => action(quantity)}
-                className="sticky bottom-3 w-full rounded-xl bg-emerald-800 p-4 font-bold text-white shadow-lg"
+                className="w-full rounded-xl bg-emerald-800 p-4 font-bold text-white shadow-lg"
               >
                 {actionLabel} · {formatMoney(dish.price * quantity, dish.currency)}
               </button>

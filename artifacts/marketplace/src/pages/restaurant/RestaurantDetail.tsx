@@ -487,7 +487,7 @@ function AccountView() {
 
           {/* Overlapping info card */}
           <div className="relative z-10 -mt-10 px-3 sm:px-4">
-            <div className="lg:grid lg:grid-cols-[1fr_1fr_auto] lg:items-center lg:gap-6 rounded-2xl border border-black/5 bg-white p-4 shadow-[0_12px_30px_rgba(15,40,30,0.12)]">
+            <div className="lg:grid lg:grid-cols-[1fr_1fr_auto] lg:items-center lg:gap-6 rounded-2xl border border-black/5 bg-white p-4 text-slate-900 shadow-[0_12px_30px_rgba(15,40,30,0.12)]">
               <div className="flex gap-3">
                 <div className="h-14 w-14 shrink-0 overflow-hidden rounded-2xl border border-black/5 bg-[hsl(152,40%,92%)]">
                   {restaurant.logoUrl ? (
@@ -516,12 +516,12 @@ function AccountView() {
                   {restaurant.ratingCount>0 && <p className="mt-1 flex items-center gap-1 text-sm font-semibold">
                     <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
                     {restaurant.avgRating > 0 ? restaurant.avgRating.toFixed(1) : "—"}
-                    <span className="font-normal text-muted-foreground">({restaurant.ratingCount})</span>
+                    <span className="font-normal text-slate-600">({restaurant.ratingCount})</span>
                     {restaurant.cuisineTags?.[0] && (
-                      <span className="font-normal text-muted-foreground">· {restaurant.cuisineTags.join(" · ")}</span>
+                      <span className="font-normal text-slate-600">· {restaurant.cuisineTags.join(" · ")}</span>
                     )}
                   </p>}
-                  <p className="mt-1 flex items-start gap-1 text-xs text-muted-foreground">
+                  <p className="mt-1 flex items-start gap-1 text-xs text-slate-600">
                     <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[hsl(152,45%,35%)]" />
                     {locationLine}
                   </p>
@@ -574,7 +574,7 @@ function AccountView() {
 
         {/* Tabs — no general Reviews feed */}
         <div className="mx-auto mt-4 max-w-6xl px-3 sm:px-4">
-          <div className="flex gap-1 overflow-x-auto border-b border-black/5">
+          <div className="flex gap-1 overflow-x-auto border-b border-black/5 dark:rounded-xl dark:bg-white">
             {(["menu", "info", "photos", "about"] as Tab[]).map((key) => (
               <button
                 key={key}
@@ -584,7 +584,7 @@ function AccountView() {
                   "shrink-0 px-3 py-2.5 text-sm font-bold",
                   tab === key
                     ? "border-b-2 border-[hsl(152,55%,28%)] text-[hsl(152,55%,22%)]"
-                    : "text-muted-foreground",
+                    : "text-slate-600",
                 )}
               >
                 {t(`restaurant.tab${key[0].toUpperCase()}${key.slice(1)}`, {

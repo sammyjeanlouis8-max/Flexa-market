@@ -1,8 +1,6 @@
 name: Android — EAS Build
 
 on:
-  push:
-    branches: [codex/flexa-local-mobile-builds]
   workflow_dispatch:
     inputs:
       eas_profile:
@@ -20,7 +18,6 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.event.before == '2d9910d8f2f00e57722535688935ea5f3bfd3551'
     name: Build Android on GitHub
     runs-on: ubuntu-latest
 
@@ -51,7 +48,7 @@ jobs:
         working-directory: artifacts/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          PROFILE: ${{ inputs.eas_profile || 'preview-testflight' }}
+          PROFILE: ${{ inputs.eas_profile || 'preview' }}
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.gradle"

@@ -67,16 +67,9 @@ export default function RestaurantHubScreen() {
   const abortRef = useRef<AbortController | null>(null);
   const browse = resolveStaffBrowseCountry({ user, marketCountry });
 
-  const localizedDisclaimer = useMemo(() => {
-    if (!disclaimer) return "";
-    if (/managed directly by this business|delivery is managed/i.test(disclaimer)) {
-      return tx(
-        "restaurant_deliveryManagedByBusiness",
-        "Delivery is managed directly by this business.",
-      );
-    }
-    return disclaimer;
-  }, [disclaimer, t]);
+  const localizedDisclaimer = /managed directly by this business|delivery is managed/i.test(disclaimer)
+    ? tx("restaurant_deliveryManagedByBusiness", "Delivery is managed directly by this business.")
+    : disclaimer;
 
   const countryBlocked =
     !browse.allCountries && browse.country
@@ -84,7 +77,8 @@ export default function RestaurantHubScreen() {
       : false;
 
   const nearbyCardWidth = Math.min(260, Math.max(168, Math.floor(width * 0.46)));
-  const dishCardWidth = Math.min(180, Math.max(140, Math.floor(width * 0.38)));
+  const dishColumns = width >= 960 ? 4 : width >= 740 ? 3 : 2;
+  const dishCardWidth = Math.floor((width - HORIZONTAL_PADDING * 2 - GAP * (dishColumns - 1)) / dishColumns);
 
   const banners = useMemo(() => {
     // Country-aware: Haiti may see Haitian promo; others get generic + list slides only.
@@ -464,10 +458,8 @@ export default function RestaurantHubScreen() {
                     <Text style={styles.viewAll}>{tx("restaurant_viewAll", "Voir tout")}</Text>
                   </Pressable>
                 </View>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.rail}
+                <View
+                  style={{ flexDirection:"row", flexWrap:"wrap", gap:GAP }}
                   testID="restaurant-daily-menu-rail"
                 >
                   {dailyMenu.map((d) => (
@@ -477,7 +469,7 @@ export default function RestaurantHubScreen() {
                       width={dishCardWidth}
                     />
                   ))}
-                </ScrollView>
+                </View>
               </>
             ) : null}
           </>

@@ -1,6 +1,6 @@
 import {accessRevoked, mayUseDish, menuCalendar, displayMenuDate, servingHours} from "../../../../../lib/restaurant/menuSafety";
 import { DishDetail } from "./DishDetail";
-import { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useRoute } from "wouter";
 import { useTranslation } from "react-i18next";
 import {
@@ -69,12 +69,12 @@ function AccountView() {
   const country = user?.country || restaurantBrowseCountry();
   const key = [id,menuDate,user?.id,country].join("/");
   const navigation = useRef(false);
-  function showDish(dishId:number) {
+  const showDish = React.useCallback((dishId:number) => {
     if (navigation.current) return;
     navigation.current = true;
     history.pushState({...history.state, restaurantDish: { key, dishId }}, "", "#dish-" + dishId);
     setDetail(dishId);
-  }
+  }, [key]);
   function closeDish() {
     if (history.state?.restaurantDish?.key === key) history.back();
     navigation.current = false;
@@ -94,6 +94,16 @@ function AccountView() {
   const ready = snapshot?.key === key;
   const items = useMemo(()=>snapshot?.key === key ? snapshot.items : [],[snapshot,key]);
   const selectedDish = items.find(i=>i.id===detail);
+  useEffect(() => {
+    if (!ready) return;
+    const url = new URL(window.location.href);
+    const requested = url.searchParams.get("dish");
+    if (!requested) return;
+    url.searchParams.delete("dish");
+    history.replaceState(history.state, "", url);
+    const match = items.find(entry => entry.id === Number(requested));
+    if (match) showDish(match.id);
+  }, [items,ready,showDish]);
   useEffect(() => {
     if (ready && detail !== undefined && !selectedDish) {
       navigation.current=false;

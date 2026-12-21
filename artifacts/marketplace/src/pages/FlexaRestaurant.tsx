@@ -94,8 +94,8 @@ function DishCard({ dish }: { dish: HomeFeedDish }) {
   const photo = dish.photos?.[0];
   return (
     <Link
-      href={`/restaurant/${dish.restaurantId}`}
-      className="group overflow-hidden rounded-2xl border border-border bg-white shadow-sm"
+      href={`/restaurant/${dish.restaurantId}?dish=${dish.id}`}
+      className="group overflow-hidden rounded-2xl border border-border bg-white shadow-sm dark:bg-slate-900"
       data-testid={`restaurant-home-dish-${dish.id}`}
     >
       <div className="aspect-[4/3] overflow-hidden bg-[#F5F7F6]">
@@ -109,12 +109,12 @@ function DishCard({ dish }: { dish: HomeFeedDish }) {
         ) : null}
       </div>
       <div className="space-y-1 p-3">
-        <p className="line-clamp-2 text-sm font-extrabold text-[#111827]">{dish.name}</p>
-        <p className="text-sm font-black text-[#008A36]">
-          {formatMoney(Number(dish.price) || 0, dish.currency || "USD")}
+        <p className="line-clamp-2 text-sm font-extrabold text-[#111827] dark:text-white">{dish.name}</p>
+        <p className="text-sm font-black text-emerald-800 dark:text-emerald-300">
+          {formatMoney(dish.price, dish.currency)}
         </p>
         {dish.restaurantName ? (
-          <p className="truncate text-xs font-semibold text-[#667085]">{dish.restaurantName}</p>
+          <p className="truncate text-xs font-semibold text-[#667085] dark:text-slate-300">{dish.restaurantName}</p>
         ) : null}
       </div>
     </Link>

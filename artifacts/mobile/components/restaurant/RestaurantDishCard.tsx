@@ -3,7 +3,7 @@ import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useColorScheme, Pressable, StyleSheet, Text, View } from "react-native";
 import { formatMoney, type HomeFeedDish } from "@/lib/restaurantApi";
 import { RESTAURANT_COLORS, restaurantTheme as T } from "@/lib/restaurantTheme";
 
@@ -15,15 +15,17 @@ export function RestaurantDishCard({
   width: number;
 }) {
   const router = useRouter();
+  const dark = useColorScheme() === "dark";
   const photo = dish.photos?.[0] || null;
   const restaurantId = Number(dish.restaurantId);
 
   return (
     <Pressable
-      style={[styles.card, { width }]}
+      style={[styles.card, { width },dark && {backgroundColor:"#192b29"}]}
+      accessibilityRole="button"
       onPress={() => {
         if (Number.isFinite(restaurantId) && restaurantId > 0) {
-          router.push(`/restaurant/${restaurantId}` as any);
+          router.navigate(`/restaurant/${restaurantId}?dish=${dish.id}` as any);
         }
       }}
       testID={`restaurant-dish-card-${dish.id}`}
@@ -44,14 +46,14 @@ export function RestaurantDishCard({
         )}
       </View>
       <View style={styles.body}>
-        <Text style={styles.name} numberOfLines={2}>
+        <Text style={[styles.name,dark && {color:"white"}]} numberOfLines={2}>
           {dish.name}
         </Text>
-        <Text style={styles.price} numberOfLines={1}>
-          {formatMoney(Number(dish.price) || 0, dish.currency || "USD")}
+        <Text style={[styles.price,{color:dark?"#8cf3c5":"#006934"}]} numberOfLines={1}>
+          {formatMoney(dish.price, dish.currency)}
         </Text>
         {dish.restaurantName ? (
-          <Text style={styles.meta} numberOfLines={1}>
+          <Text style={[styles.meta,dark && {color:"#cbd5e1"}]} numberOfLines={1}>
             {dish.restaurantName}
           </Text>
         ) : null}

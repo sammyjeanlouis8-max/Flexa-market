@@ -105,7 +105,7 @@ function AccountView() {
   const browseCountry = user?.country || marketCountry || "Haiti";
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, dish } = useLocalSearchParams<{ id: string; dish?: string }>();
   const restaurantId = Number(id);
 
   const [row, setRow] = useState<Restaurant | null>(null);
@@ -121,6 +121,13 @@ function AccountView() {
   const [items, setItems] = useState<DailyMenuItem[]>([]);
   const [detail,setDetail]=useState<number>();
   const selectedDish=items.find(i=>i.id===detail);
+  const openedFromFeed = React.useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!dish || !loadedDate || openedFromFeed.current === dish) return;
+    openedFromFeed.current = dish;
+    const requested = items.find(entry => entry.id === Number(dish));
+    if (requested) setDetail(requested.id);
+  }, [dish, loadedDate, items]);
   const sequence=React.useRef(0);
   const [menuReady,setMenuReady]=useState(false);
   const [menuFailed,setMenuFailed]=useState(false);

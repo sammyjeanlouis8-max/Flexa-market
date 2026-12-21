@@ -680,15 +680,21 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
   const recipientId = Number(conv.buyerId) === Number(req.userId) ? Number(conv.sellerId) : Number(conv.buyerId);
   const canNotifyRecipient =
     Number.isFinite(recipientId) && recipientId > 0 && recipientId !== Number(req.userId);
+  let messageNotificationId: number | null = null;
   if (canNotifyRecipient) {
-    await db.insert(notificationsTable).values({
-      userId: recipientId,
-      actorId: req.userId!,
-      type: "message",
-      listingId: conv.listingId ?? null,
-      // Conversation id so inbox / WebView can open the thread directly.
-      referenceId: id,
-    }).catch(() => {});
+    try {
+      const [insertedNotif] = await db.insert(notificationsTable).values({
+        userId: recipientId,
+        actorId: req.userId!,
+        type: "message",
+        listingId: conv.listingId ?? null,
+        // Conversation id so inbox / WebView can open the thread directly.
+        referenceId: id,
+      }).returning({ id: notificationsTable.id });
+      messageNotificationId = insertedNotif?.id ?? null;
+    } catch {
+      messageNotificationId = null;
+    }
   }
 
   const [sender] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId!));
@@ -788,6 +794,10 @@ router.post("/conversations/:id/messages", requireAuth, requireNotRestricted, as
           data: {
             url: `${SITE_BASE_URL}/messages/${id}`,
             screen: "messages",
+            type: "message",
+            module: conv.conversationType || "messages",
+            resourceId: String(id),
+            notificationId: messageNotificationId,
             params: { conversationId: String(id) },
             intendedUserId: recipientId,
           },

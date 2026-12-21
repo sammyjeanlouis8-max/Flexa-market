@@ -49,8 +49,9 @@ const NEXT: Record<string, string[]> = {
 export default function OwnerOrdersScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
-  const { rid } = useLocalSearchParams<{ rid?: string }>();
+  const { rid, id: focusId } = useLocalSearchParams<{ rid?: string; id?: string }>();
   const restaurantId = Number(rid) || 0;
+  const highlightId = Number(focusId) || 0;
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -142,7 +143,7 @@ export default function OwnerOrdersScreen() {
           <Text style={styles.muted}>{t("restaurant_noOrders")}</Text>
         ) : (
           orders.map((o) => (
-            <View key={o.id} style={styles.card}>
+            <View key={o.id} style={[styles.card, highlightId === o.id ? { borderColor: "#146C43", borderWidth: 2 } : null]}>
               <View style={styles.rowBetween}>
                 <Text style={styles.title}>#{o.id}</Text>
                 <Text style={styles.badge}>{statusLabel(o.status, t)}</Text>

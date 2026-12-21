@@ -1,4 +1,4 @@
-import { useRouter, useFocusEffect } from "expo-router";
+import { useRouter, useFocusEffect, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
@@ -11,6 +11,8 @@ export default function MyReservationsScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
+  const { id: focusId } = useLocalSearchParams<{ id?: string }>();
+  const highlightId = Number(focusId) || 0;
   const [rows, setRows] = useState<Array<Record<string, any>>>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -97,7 +99,7 @@ export default function MyReservationsScreen() {
           </>
         ) : (
           rows.map((r) => (
-            <View key={String(r.id)} style={styles.card}>
+            <View key={String(r.id)} style={[styles.card, highlightId === Number(r.id) ? { borderColor: "#146C43", borderWidth: 2 } : null]}>
               <View style={styles.rowBetween}>
                 <Text style={styles.title}>#{r.id}</Text>
                 <Text style={styles.badge}>{reservationStatus(String(r.status ?? ""))}</Text>

@@ -13,7 +13,7 @@ describe("shipment notification destinations", () => {
     await sendOrderPush(77, payload);
     expect(sendPushToUser).toHaveBeenCalledWith(77, payload);
     expect(sendExpoPushToUser).toHaveBeenCalledWith(77, {
-      title: payload.title, body: payload.body, data: { url: "/orders/4321" },
+      title: payload.title, body: payload.body, data: { url: "/orders/4321", type: "order_update" },
       sound: "default", priority: "high", channelId: "orders",
     });
     expect(sendExpoPushToUser).toHaveBeenCalledTimes(1);

@@ -59,7 +59,9 @@ test("backend deleteExpoPushToken enforces user ownership", () => {
   assert.match(src, /eq\(expoPushTokensTable\.userId,\s*userId\)/);
   assert.match(src, /eq\(expoPushTokensTable\.token/);
   assert.match(src, /ne\(expoPushTokensTable\.userId,\s*opts\.userId\)/);
-  assert.match(src, /intendedUserId:\s*userId/);
+  assert.match(src, /stampNotificationPushData/);
+  const payloadSrc = fs.readFileSync(path.join(apiRoot, "src/lib/notificationPayload.ts"), "utf8");
+  assert.match(payloadSrc, /intendedUserId:\s*userId/);
   const route = fs.readFileSync(path.join(apiRoot, "src/routes/push.ts"), "utf8");
   assert.match(route, /token or deviceId required/);
   assert.match(route, /deleted/);
@@ -70,9 +72,9 @@ test("PushBootstrap blocks unauthorized and cross-account deep links", () => {
   assert.match(boot, /addNotificationReceivedListener/);
   assert.match(boot, /addNotificationResponseReceivedListener/);
   assert.match(boot, /getLastNotificationResponseAsync/);
-  assert.match(boot, /intendedUserMatches|intendedUserId/);
-  assert.match(boot, /markNotificationRead/);
-  assert.match(boot, /notificationIdFromPushData/);
+  assert.match(boot, /recipientMatches|recipientUserId|intendedUserId/);
+  assert.match(boot, /openNotificationPayload|flushPendingNotificationNavigation/);
+  assert.match(boot, /parseNotificationPayload/);
   assert.match(boot, /clearLocalPushState/);
   assert.doesNotMatch(boot, /insertNotification|fabricat/i);
 });

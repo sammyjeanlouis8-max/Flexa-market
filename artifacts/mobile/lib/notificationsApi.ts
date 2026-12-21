@@ -161,20 +161,27 @@ export function notificationNativeHref(n: AppNotification): string {
     case "offer_rejected":
     case "offer_counter":
       return "/offers";
-    case "like":
     case "comment":
     case "comment_like":
+      return n.listingId
+        ? n.commentId
+          ? `/listing/${n.listingId}?commentId=${n.commentId}`
+          : `/listing/${n.listingId}`
+        : "/notifications";
     case "listing_approved":
     case "listing_rejected":
     case "moderation_approved":
     case "moderation_rejected":
     case "moderation_pending":
+      return n.listingId ? `/sell-edit/${n.listingId}` : "/my-listings";
+    case "like":
     case "new_listing":
-      return n.listingId ? `/listing/${n.listingId}` : "/";
+      return n.listingId ? `/listing/${n.listingId}` : "/notifications";
     case "boost_approved":
     case "boost_activated":
     case "boost_expired":
-      return n.listingId ? `/listing/${n.listingId}` : "/my-boosts";
+    case "boost_rejected":
+      return n.listingId ? `/videos/watch?id=${n.listingId}` : "/my-boosts";
     case "video_ready":
       return "/videos";
     case "transfer_received":
@@ -191,6 +198,19 @@ export function notificationNativeHref(n: AppNotification): string {
     case "subscription_welcome":
       return "/subscription";
     default:
+      if (n.type.startsWith("wholesale")) return "/wholesale/notifications";
+      if (n.type.startsWith("restaurant") || n.type.includes("reservation")) {
+        return n.referenceId ? `/restaurant/my-orders?id=${n.referenceId}` : "/restaurant/my-orders";
+      }
+      if (n.type.startsWith("beauty") || n.type.includes("appointment")) {
+        return n.referenceId ? `/beauty/my-appointments?id=${n.referenceId}` : "/beauty/my-appointments";
+      }
+      if (n.type.startsWith("services") || n.type.startsWith("booking") || n.type.startsWith("quote")) {
+        return n.referenceId ? `/services/my-bookings?id=${n.referenceId}` : "/services/my-bookings";
+      }
+      if (n.type.startsWith("autoparts")) {
+        return n.referenceId ? `/autoparts/order/${n.referenceId}` : "/autoparts/orders";
+      }
       if (n.listingId) return `/listing/${n.listingId}`;
       if (n.referenceId) return `/orders/${n.referenceId}`;
       return "/notifications";

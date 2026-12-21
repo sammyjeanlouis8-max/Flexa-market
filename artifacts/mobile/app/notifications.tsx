@@ -29,6 +29,7 @@ import {
 } from "@/lib/notificationsApi";
 import { formatDate } from "@/lib/orderUi";
 import { getPushPrepStatus } from "@/lib/pushPrep";
+import { openInAppNotification } from "@/lib/notificationNavigationService";
 
 const FOREST = colors.flexaGreen;
 const FOREST_DEEP = "#105D33";
@@ -156,8 +157,15 @@ export default function NotificationsScreen() {
         ),
       );
     }
+    if (token) {
+      const result = await openInAppNotification({ router, token, notification: n });
+      if (result.status === "navigated" || result.status === "error" || result.status === "login_required") {
+        return;
+      }
+    }
     const href = notificationNativeHref(n);
-    router.push(href as any);
+    if (href && href !== "/") router.push(href as any);
+    else router.push("/notifications");
   };
 
   const onMarkAll = async () => {

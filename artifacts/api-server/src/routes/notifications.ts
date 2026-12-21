@@ -4,6 +4,7 @@ import { db, notificationsTable, usersTable, listingsTable } from "@workspace/db
 import { eq, desc, and, sql } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth";
 import { publicDisplayName } from "../lib/publicDisplayName";
+import { resolveAndOpenNotification } from "../lib/notificationDestination";
 
 const router = Router();
 const visibleNotifications = () => musicEnabled() ? undefined :
@@ -63,6 +64,44 @@ router.post("/notifications/read-all", requireAuth, async (req, res): Promise<vo
   await db.update(notificationsTable).set({ isRead: true })
     .where(and(eq(notificationsTable.userId, req.userId!), eq(notificationsTable.isRead, false)));
   res.json({ message: "All marked as read" });
+});
+
+/**
+ * POST /api/notifications/open
+ * Resolve a push or in-app notification to an authorized native destination.
+ * Ownership, role, and country isolation are enforced server-side.
+ * Marks only the opened notification as read.
+ */
+router.post("/notifications/open", requireAuth, async (req, res): Promise<void> => {
+  if (!req.user) {
+    res.status(401).json({ error: "Unauthorized", errorCode: "expired" });
+    return;
+  }
+  const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+  try {
+    const result = await resolveAndOpenNotification({
+      user: req.user,
+      payload: body,
+      markRead: body.markRead !== false,
+    });
+    if (!result.ok) {
+      const status =
+        result.errorCode === "wrong_account" || result.errorCode === "forbidden" || result.errorCode === "country_mismatch"
+          ? 403
+          : result.errorCode === "invalid" || result.errorCode === "unsupported"
+            ? 400
+            : 404;
+      res.status(status).json({
+        ok: false,
+        errorCode: result.errorCode,
+        notificationId: result.notificationId,
+      });
+      return;
+    }
+    res.json(result);
+  } catch {
+    res.status(503).json({ ok: false, errorCode: "unavailable" });
+  }
 });
 
 // POST /api/notifications/:id/read

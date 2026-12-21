@@ -72,13 +72,20 @@ export function pathFromNotificationData(data: Record<string, unknown> | undefin
     if (profileId != null && String(profileId).length) return `/shop/${profileId}`;
   }
 
+  const type = typeof data.type === "string" ? data.type : "";
+  const commentId = data.commentId ?? params?.commentId;
+  const listingId = data.listingId ?? params?.listingId;
+  if ((type === "comment" || type === "comment_like") && listingId && commentId) {
+    return `/listing/${listingId}?commentId=${commentId}`;
+  }
+
   const url =
     (typeof data.url === "string" && data.url) ||
     (typeof data.path === "string" && data.path) ||
     null;
   if (url) {
     const mapped = mapWebPathToNative(url);
-    if (mapped) return mapped;
+    if (mapped && mapped !== "/") return mapped;
   }
 
   return null;

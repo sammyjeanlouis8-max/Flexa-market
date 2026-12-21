@@ -115,6 +115,8 @@ export default function LoginPhoneScreen() {
       if (!loginData.token) throw new Error("Login failed");
       await login(loginData.token, loginData.user);
       router.replace("/");
+      const { flushPendingNotificationNavigation } = await import("@/lib/notificationNavigationService");
+      void flushPendingNotificationNavigation(router);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Login failed");
     } finally {

@@ -20,3 +20,26 @@ test("query host overrides cannot borrow a local TLS exemption", () => {
   assert.equal(config.host, "db.example.org");
   assert.deepEqual(config.ssl, { rejectUnauthorized: true });
 });
+
+test("libpq compatibility cannot replace Node's server identity check", () => {
+  // The URL parser reads this fixture as text. No socket is opened here.
+  const root = encodeURIComponent(new URL(import.meta.url).pathname);
+  for (const mode of ["require", "verify-ca", "verify-full"]) {
+    const url = "postgres://db.ondigitalocean.com/catalog?uselibpqcompat=true" +
+      "&sslmode=" + mode + "&sslrootcert=" + root;
+    const { ssl } = databaseConnection(url, "managed\\nCA");
+    assert.ok(ssl && typeof ssl === "object");
+    assert.equal(ssl.checkServerIdentity, undefined);
+    assert.equal(ssl.ca, "managed\nCA");
+    assert.equal(ssl.rejectUnauthorized, true);
+  }
+});
+
+test("IP endpoints must match an IP subject alternative name", () => {
+  const { ssl } = databaseConnection("postgres://127.0.0.1/catalog?ssl=true");
+  assert.ok(ssl && typeof ssl === "object" && ssl.checkServerIdentity);
+  const cert = { subjectaltname: "DNS:localhost" } as import("node:tls").PeerCertificate;
+  assert.equal(ssl.checkServerIdentity("localhost", cert)?.name, "Error");
+  cert.subjectaltname = "IP Address:127.0.0.1";
+  assert.equal(ssl.checkServerIdentity("localhost", cert), undefined);
+});

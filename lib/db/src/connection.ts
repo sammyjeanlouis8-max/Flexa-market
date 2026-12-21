@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+import { checkServerIdentity } from "node:tls";
 import { parseIntoClientConfig } from "pg-connection-string";
 import type { ClientConfig } from "pg";
 
@@ -11,7 +13,16 @@ export function databaseConnection(url: string, caPem?: string): ClientConfig {
     host === "[::1]" || host?.startsWith("/");
   if (local && !config.ssl) return { ...config, ssl: false };
 
-  const ssl = typeof config.ssl === "object" ? config.ssl : {};
+  const ssl = typeof config.ssl === "object" ? { ...config.ssl } : {};
+  // libpq-compatible require/verify-ca can supply a no-op hostname check.
+  // Keep client certificates and CA material, but restore Node's default verifier.
+  delete ssl.checkServerIdentity;
+  // pg omits SNI for IP addresses. On a preconnected socket Node may
+  // otherwise validate the peer against localhost instead of the target IP.
+  const address = host?.replace(/^\[|\]$/g, "");
+  if (address && isIP(address)) {
+    ssl.checkServerIdentity = (_, certificate) => checkServerIdentity(address, certificate);
+  }
   const ca = caPem?.trim().replace(/\\n/g, "\n");
   return {
     ...config,

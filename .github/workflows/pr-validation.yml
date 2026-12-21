@@ -69,6 +69,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build workspace libs (declarations)
         run: pnpm run typecheck:libs
+      - name: PostgreSQL TLS connection policy
+        run: node --experimental-strip-types --test lib/db/tests/connection.test.ts
       - name: API vitest regressions + smokes
         working-directory: artifacts/api-server
         run: |

@@ -41,12 +41,14 @@ jobs:
           ok = True
           databases = []
           project = None
-          bound_host = bound_db = binding = None
+          bound_host = bound_db = bound_port = binding = None
+          verified = False
           hosts = set()
           provider_ca = None
           try:
               app = get("apps/" + opaque_id(env["APP_ID"]))["app"]
               spec = app["spec"]
+              active_spec = app["active_deployment"].get("spec") or {}
               project = app.get("project_id")
               databases = spec.get("databases", [])
               print("Active", opaque_id(app["active_deployment"]["id"]), "pending", bool(app.get("pending_deployment")))
@@ -62,11 +64,22 @@ jobs:
                           return bool(entry.get("value")) and entry.get("scope") != "BUILD_TIME"
                       print("API environment declares database URL", runtime("DATABASE_URL"),
                             "CA setting", runtime("DATABASE_CA_CERT"))
-                      ok &= runtime("DATABASE_URL") and runtime("DATABASE_CA_CERT")
+                      active_api = next((service for service in active_spec.get("services", [])
+                                         if service["name"] == name), {})
+                      active_settings = {entry["key"]: entry for entry in
+                                         [*active_spec.get("envs", []), *active_api.get("envs", [])]}
+                      # Fail closed if a change was saved but the active deployment is older.
+                      for key in ("DATABASE_URL", "DATABASE_CA_CERT"):
+                          live = active_settings.get(key, {})
+                          matches = bool(active_api and runtime(key) and live.get("scope") != "BUILD_TIME"
+                                         and live.get("value") == settings[key]["value"])
+                          print("Active deployment matches", key, matches)
+                          ok &= matches
                       value = settings.get("DATABASE_URL", {}).get("value", "")
                       if value and value.startswith(("postgres://", "postgresql://")):
                           target = urllib.parse.urlsplit(value)
                           bound_host = target.hostname
+                          bound_port = target.port or 5432
                           bound_db = urllib.parse.unquote(target.path[1:])
                       else:
                           binding = next((d for d in databases if d.get("engine") == "PG" and
@@ -130,7 +143,9 @@ jobs:
               if binding and binding.get("cluster_name") == instance["name"]:
                   bound_db = binding.get("db_name")
                   bound_host = instance["connection"]["host"]
-              verified = bool(bound_host and bound_host in hosts and database and bound_db == database)
+                  bound_port = int(instance["connection"]["port"])
+              verified = bool(bound_host and bound_host in hosts and database and bound_db == database
+                              and bound_port == int(instance["connection"]["port"]))
               print("API cluster and database binding confirmed", verified)
               ok &= verified
               print("Managed PostgreSQL cluster online", instance.get("status") == "online")
@@ -138,6 +153,8 @@ jobs:
               backups = get("databases/" + cluster + "/backups")["backups"]
               newest = max(datetime.datetime.fromisoformat(b["created_at"].replace("Z", "+00:00")) for b in backups)
               print("Latest PostgreSQL backup UTC", newest.astimezone(datetime.timezone.utc).isoformat())
+              if not verified:
+                  print("Backup belongs to a candidate only. Production recovery remains unconfirmed.")
           except Exception:
               print("Backup unverified. Require an unambiguous cluster binding and backup read access.")
               ok = False
@@ -168,13 +185,19 @@ jobs:
                   ok = False
           print("Repository database URL configured", bool(env["DATABASE_URL"]), "CA configured", bool(env["DATABASE_CA_CERT"]))
           try:
+              if not env["DATABASE_URL"] or not env["DATABASE_CA_CERT"]:
+                  print("Missing read-only PostgreSQL configuration. No login attempted.")
+                  raise ValueError()
               url = urllib.parse.urlsplit(env["DATABASE_URL"])
               if not instance or not url.hostname or url.hostname not in hosts or not url.hostname.endswith(".ondigitalocean.com") or not url.password:
                   raise ValueError()
               ca = env["DATABASE_CA_CERT"].replace("\\n", "\n").strip()
               if not provider_ca or ca.count("BEGIN CERTIFICATE") != 1 or ssl.PEM_cert_to_DER_cert(ca) != provider_ca:
                   raise ValueError()
-              if (url.scheme not in ("postgres", "postgresql") or not url.username or url.query or url.fragment
+              # Accept the provider's standard URI, but never forward its query
+              # to libpq. The connection always uses our pinned CA and verify-full.
+              if (url.scheme not in ("postgres", "postgresql") or not url.username or url.fragment
+                      or url.query not in ("", "sslmode=require", "sslmode=verify-full")
                       or url.port != int(instance["connection"]["port"]) or not re.fullmatch(r"[A-Za-z0-9_.-]+", database)):
                   raise ValueError()
               with tempfile.TemporaryDirectory() as td:
@@ -212,8 +235,10 @@ jobs:
         run: |
           import os, http.client, json
           key = os.environ["TEST_KEY"]
+          if not key:
+              raise SystemExit("Stripe test credential absent from this job")
           if not key.startswith(("sk_test_", "rk_test_")):
-              raise SystemExit("Missing Stripe test key or non-test key rejected")
+              raise SystemExit("Stripe non-test credential rejected before any request")
           try:
               c = http.client.HTTPSConnection("api.stripe.com", timeout=15)
               c.request("GET", "/v1/balance", headers={"Authorization": "Bearer " + key})

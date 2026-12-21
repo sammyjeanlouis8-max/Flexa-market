@@ -1,6 +1,8 @@
 name: Android — EAS Build
 
 on:
+  push:
+    branches: [codex/flexa-local-mobile-builds]
   workflow_dispatch:
     inputs:
       eas_profile:
@@ -18,6 +20,7 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || github.event.before == '4f2272560fe0850f034974201d66ae87f81f09f8'
     name: Build Android on GitHub
     runs-on: ubuntu-latest
 
@@ -49,6 +52,14 @@ jobs:
           PROFILE: ${{ inputs.eas_profile || 'preview' }}
         run: |
           set -euo pipefail
+          if [[ "$PROFILE" == preview ]]; then
+          node <<'NODE'
+          const fs = require('node:fs');
+          const app = require('./app.json');
+          app.expo.runtimeVersion = 'github-test-' + process.env.GITHUB_SHA;
+          fs.writeFileSync('app.json', JSON.stringify(app, null, 2));
+          NODE
+          fi
           EXT=aab
           if [[ "$PROFILE" == preview ]]; then EXT=apk; fi
           npx --yes eas-cli@19.1.0 build --local --platform android --profile "$PROFILE" --non-interactive --output "$RUNNER_TEMP/Flexa.$EXT"

@@ -100,7 +100,7 @@ jobs:
         if: contains(github.head_ref, 'restaurant') || contains(github.event.pull_request.title, 'restaurant')
         run: |
           set -euo pipefail
-          PORT=5174 pnpm --filter @workspace/marketplace exec vitest run src/lib/restaurantReservationCart.test.ts
+          PORT=5174 pnpm --filter @workspace/marketplace exec vitest run src/lib/restaurantReservationCart.test.ts src/pages/restaurant/restaurantFlow.test.tsx
           # Use a new loopback-only cluster on this disposable runner. No provider credentials.
           export PATH="$(pg_config --bindir):$PATH"
           export PGDATA="$(mktemp -d)"

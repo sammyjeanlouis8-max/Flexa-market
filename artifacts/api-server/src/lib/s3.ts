@@ -1,3 +1,4 @@
+import { requireMediaKey } from "./evidenceKeys";
 import {
   S3Client,
   PutObjectCommand,
@@ -201,6 +202,7 @@ export async function getWasabiPresignedUrl(
   key: string,
   expiresIn = 3600,
 ): Promise<string> {
+  requireMediaKey(key);
   const { restrictedMusicObject } = await import("./musicMedia");
   if (await restrictedMusicObject(key)) throw new Error("MUSIC_TEMPORARILY_DISABLED");
   const client = getWasabiClient();
@@ -267,6 +269,7 @@ export async function getWasabiObject(
   key: string,
   range?: string,
 ): Promise<import("@aws-sdk/client-s3").GetObjectCommandOutput> {
+  requireMediaKey(key);
   const client = getWasabiClient();
   return client.send(
     new GetObjectCommand({
@@ -278,6 +281,7 @@ export async function getWasabiObject(
 }
 
 export async function getWasabiObjectSize(key: string): Promise<number | undefined> {
+  requireMediaKey(key);
   const client = getWasabiClient();
   const result = await client.send(
     new HeadObjectCommand({
@@ -362,6 +366,7 @@ export async function putWasabiObject(
   mimeType: string,
   contentLength: number,
 ): Promise<void> {
+  requireMediaKey(key);
   if (!key || key.startsWith("/") || key.includes("..")) {
     throw new Error("Invalid Wasabi object key");
   }
@@ -379,6 +384,7 @@ export async function putWasabiObject(
 }
 
 export async function deleteWasabiObject(key: string): Promise<void> {
+  requireMediaKey(key);
   if (!key || key.startsWith("/") || key.includes("..")) return;
   const client = getWasabiClient();
   await client.send(new DeleteObjectCommand({

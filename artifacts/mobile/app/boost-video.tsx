@@ -1,3 +1,4 @@
+import {canPurchaseVideoBoost} from "@/lib/videoBoostEligibility";
 /**
  * Boost Video — Existing Product / New Product / Video Only
  * Store checkout and recoverable campaign activation.
@@ -464,11 +465,17 @@ export default function BoostVideoScreen() {
 
   const onPurchase = async () => {
     if (!token || !user?.id || purchaseBusy) return;
+    // Availability can change after loading the product catalog.
+    if (!purchasesAvailability().ok) {
+      setStoreProducts({});
+      Alert.alert(t("boost_payBlockedTitle"), t("videoDraft_noProducts"));
+      return;
+    }
     setPurchaseBusy(true);
     try {
       const activated = await checkoutVideoBoost(AsyncStorage, user.id, async () => {
         const product = storeProducts[plan];
-        if (pending || !product?.priceString || videoBoostPlanIdForProduct(product.productId) !== plan) {
+        if (pending || !product?.priceString || videoBoostPlanIdForProduct(product.productId) !== plan || !canPurchaseVideoBoost(Platform.OS, purchasesAvailability().ok, plan, product)) {
           Alert.alert("Video Boost", t("videoDraft_noProducts"));
           return null;
         }

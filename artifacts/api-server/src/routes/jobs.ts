@@ -68,7 +68,7 @@ type JobsIdentity = {
 async function loadJobsIdentity(userId: number, user: typeof usersTable.$inferSelect | null | undefined): Promise<JobsIdentity> {
   const [row] = await db
     .select({
-      kycStatus: sql<string>`coalesce(kyc_status, 'not_submitted')`,
+      kycStatus: sql<string>`CASE WHEN kyc_status='approved' AND kyc_expires_at<=now() THEN 'expired' ELSE kyc_status END`,
       isPhoneVerified: usersTable.isPhoneVerified,
       isVerifiedEmployer: usersTable.isVerifiedEmployer,
     })
@@ -78,7 +78,7 @@ async function loadJobsIdentity(userId: number, user: typeof usersTable.$inferSe
   const phoneVerified = Boolean(row?.isPhoneVerified ?? user?.isPhoneVerified);
   const kycStatus = String(row?.kycStatus || "not_submitted");
   const prior = await userHasVerifiedIdentity(userId);
-  const kycApproved = kycStatus === "approved" || prior.ok;
+  const kycApproved = prior.ok;
   const isVerifiedEmployer = Boolean(row?.isVerifiedEmployer ?? (user as any)?.isVerifiedEmployer);
   const missing: string[] = [];
   if (!phoneVerified) missing.push("phone");

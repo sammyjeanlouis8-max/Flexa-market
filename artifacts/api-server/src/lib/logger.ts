@@ -7,6 +7,8 @@ export const logger = pino({
   redact: [
     "req.headers.authorization",
     "req.headers.cookie",
+    "req.headers['x-admin-mfa-code']",
+    "req.headers['x-idv-signature']",
     "res.headers['set-cookie']",
   ],
   ...(isProduction

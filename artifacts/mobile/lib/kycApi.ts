@@ -1,6 +1,7 @@
+import { uploadIdentity } from "../../../lib/identityUpload";
 import { getApiBase } from "./api";
 
-export type KycStatus = {
+export type KycStatus = import("../../../lib/identityCopy").IdentityInfo & {
   status: "not_submitted" | "pending" | "approved" | "rejected" | string;
   documentType: string | null;
   rejectionReason: string | null;
@@ -10,14 +11,6 @@ export type KycStatus = {
 
 type AuthOpts = { token: string; signal?: AbortSignal };
 
-async function readJson(res: Response): Promise<any> {
-  try {
-    return await res.json();
-  } catch {
-    return {};
-  }
-}
-
 export async function fetchKycStatus(opts: AuthOpts): Promise<KycStatus> {
   const res = await fetch(`${getApiBase()}/kyc/status`, {
     headers: {
@@ -26,15 +19,19 @@ export async function fetchKycStatus(opts: AuthOpts): Promise<KycStatus> {
     },
     signal: opts.signal,
   });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || `KYC status failed (${res.status})`);
-  return data as KycStatus;
+  if (!res.ok) throw new Error(`KYC status failed (${res.status})`);
+  return res.json();
 }
 
 export async function submitKyc(
   input: {
     docType: "national_id" | "passport" | "driving_license";
     documentUri: string;
+    backUri: string | null;
+    country: string;
+    version: string;
+    progress: (value: number) => void;
+    consent: boolean;
     selfieUri: string;
     documentMime?: string;
     selfieMime?: string;
@@ -43,27 +40,32 @@ export async function submitKyc(
 ): Promise<{ ok: boolean; status: string }> {
   const form = new FormData();
   form.append("docType", input.docType);
+  form.append("version", input.version);
+  form.append("country", input.country);
+  form.append("consent", String(input.consent));
+  if (input.backUri)
+    form.append("back", {
+      uri: input.backUri,
+      name: "back.jpg",
+      type: "image/jpeg",
+    } as unknown as Blob);
   form.append("document", {
     uri: input.documentUri,
     name: "document.jpg",
     type: input.documentMime || "image/jpeg",
-  } as any);
+  } as unknown as Blob);
   form.append("selfie", {
     uri: input.selfieUri,
     name: "selfie.jpg",
     type: input.selfieMime || "image/jpeg",
-  } as any);
+  } as unknown as Blob);
 
-  const res = await fetch(`${getApiBase()}/kyc/submit`, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${opts.token}`,
-    },
-    body: form,
-    signal: opts.signal,
-  });
-  const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || `KYC submit failed (${res.status})`);
-  return data as { ok: boolean; status: string };
+  await uploadIdentity(
+    getApiBase() + "/kyc/submit",
+    opts.token,
+    form,
+    input.progress,
+    opts.signal,
+  );
+  return { ok: true, status: "pending" };
 }

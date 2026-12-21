@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { Router } from "express";
 import { db, transactionsTable, usersTable, listingsTable, offersTable, notificationsTable, promoWalletTable, walletTransactionsTable, walletTransfersTable, sellerPayoutAccountsTable, marketplaceSellerPayoutsTable, deliveriesTable, driversTable, stripeRefundLedgerTable, shipmentsTable } from "@workspace/db";
 import { eq, desc, and, or, sql, notInArray, inArray, aliasedTable } from "drizzle-orm";
+import { authorizeCourier } from "../lib/personalDelivery";
 import { requireAuth, requireAdmin, requireSuperAdmin, requireFinanceAdmin, requireCardNotBlocked, hasFinanceAdminAccess } from "../middlewares/auth";
 import { isStoreNativeApp } from "../middlewares/androidDigitalPurchaseGuard";
 import { handleSellerSalesReport } from "./sellerSalesReport";
@@ -1254,6 +1255,7 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
     res.status(400).json({ error: "This order is delivered by the seller, not an FM driver or bus." }); return;
   }
   if (dominicanMode === "seller") {
+    if (!await authorizeCourier(res,Number(req.userId),"Dominican Republic")) return;
     if (!body.deliveryDescription?.trim() || !body.driverPhone?.trim()) {
       res.status(400).json({ error: "Provide a delivery description and the seller's phone." }); return;
     }
@@ -1266,7 +1268,7 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
       }
       await lockedDb.insert(deliveriesTable).values({
         transactionId: orderId, listingId: listing.id, sellerId: listing.sellerId, buyerId: tx.userId,
-        status: "on_the_way", verificationCode: code, deliveryMethod: "self_delivery",
+        driverUserId: Number(req.userId), status: "on_the_way", verificationCode: code, deliveryMethod: "self_delivery",
         pickupCity: listing.city ?? null, deliveryCity: tx.shippingCity ?? null,
         deliveryAddress: [tx.shippingStreet, tx.shippingCity, tx.shippingRegion].filter(Boolean).join(", "),
         country: "Dominican Republic", currency: "USD",
@@ -1299,6 +1301,7 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
   if (isHaiti) {
     // Haiti: delivery info required
     const { deliveryDescription, driverPhone, driverName, deliveryNote, useFmDriver, fmVehicleType, useBus, busDestCity, busTrackingLink } = body as any;
+    if (!useFmDriver && !useBus && !await authorizeCourier(res,Number(req.userId),listingCountry)) return;
     if (!deliveryDescription?.trim()) {
       res.status(400).json({ error: "Delivery description is required" }); return;
     }
@@ -1445,6 +1448,7 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
         buyerId: tx.userId,
         status: "on_the_way",
         verificationCode: personalCode,
+        driverUserId: Number(req.userId), deliveryMethod: "self_delivery",
         pickupCity: listing.city ?? null,
         deliveryCity: tx.shippingCity ?? null,
         deliveryAddress: deliveryAddr,
@@ -1453,7 +1457,7 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
         sellerNote: deliveryDescription.trim(),
         feeUsd: personalFeeUsd,
         driverEarnings: personalDriverEarnings,
-      } as any).returning({ id: deliveriesTable.id }).catch(() => [null]);
+      }).returning({ id: deliveriesTable.id });
 
       // Notify buyer with the secret code
       await db.insert(notificationsTable).values({
@@ -1585,24 +1589,30 @@ router.post("/orders/:id/seller-confirm-bus-code", requireAuth, sellerDeliveryCo
 
   if (!delivery) { res.status(404).json({ error: "Delivery record not found" }); return; }
   if (delivery.deliveryMethod !== "bus" &&
-      !(delivery.deliveryMethod === "self_delivery" && dominicanOrderMode(ctx.tx.listingCountry ?? ctx.listing.country, ctx.tx.deliveryMethod) === "seller")) {
+      !(delivery.deliveryMethod === "self_delivery" && (delivery.country === "Haiti" || dominicanOrderMode(ctx.tx.listingCountry ?? ctx.listing.country, ctx.tx.deliveryMethod) === "seller"))) {
     res.status(400).json({ error: "Not a seller-code delivery" }); return;
   }
 
+  if (delivery.deliveryMethod === "self_delivery") {
+    if (delivery.status!=="on_the_way" || delivery.sellerId !== req.userId || (delivery.driverUserId != null && delivery.driverUserId !== req.userId)) {
+      res.sendStatus(403); return;
+    }
+    if (!await authorizeCourier(res,Number(req.userId),delivery.country)) return;
+  }
   if (delivery.status === "delivered" || delivery.codeVerifiedAt !== null || tx.escrowReleased) {
     res.status(409).json({ error: "Delivery already confirmed", alreadyProcessed: true }); return;
   }
 
-  if (String(delivery.verificationCode) !== String(code).trim()) {
+  if (!delivery.verificationCode || String(delivery.verificationCode) !== String(code).trim()) {
     res.status(400).json({ error: "Kòd la pa kòrèk — verifye kòd achtè a te voye ba ou a" }); return;
   }
 
   const now = new Date();
 
-  await db
+  const [confirmed]=await db
     .update(deliveriesTable)
     .set({
-      codeVerifiedAt: now,
+      codeVerifiedAt: now, verificationCode:null,
       status: "delivered",
       deliveredAt: now,
       paymentHeldUntil: now,
@@ -1610,7 +1620,9 @@ router.post("/orders/:id/seller-confirm-bus-code", requireAuth, sellerDeliveryCo
       sellerPaymentReleasedAt: now,
       updatedAt: now,
     })
-    .where(eq(deliveriesTable.id, delivery.id));
+    .where(and(eq(deliveriesTable.id, delivery.id),eq(deliveriesTable.status,delivery.status),
+      eq(deliveriesTable.verificationCode,String(code).trim()),sql`code_verified_at IS NULL`)).returning({id:deliveriesTable.id});
+  if(!confirmed){res.sendStatus(409);return}
 
   await releaseEscrow(orderId, "buyer").catch((err: unknown) => {
     req.log.error({ err, deliveryId: delivery.id, orderId }, "Bus escrow release failed");
@@ -1658,7 +1670,7 @@ router.post("/orders/:id/confirm-delivery", requireAuth, async (req, res): Promi
 
   if (
     fmDelivery &&
-    (fmDelivery.method === "motorcycle" || fmDelivery.method === "car") &&
+    (fmDelivery.method === "motorcycle" || fmDelivery.method === "car" || fmDelivery.method === "self_delivery") &&
     fmDelivery.status !== "delivered"
   ) {
     res.status(409).json({
@@ -1821,7 +1833,7 @@ router.post("/orders/:id/simulate-tracking", requireAuth, requireSuperAdmin, asy
 
 // ─── Legacy: seller marks delivered (admin/override only) ─────────────────────
 
-router.post("/orders/:id/deliver", requireAuth, async (req, res): Promise<void> => {
+router.post("/orders/:id/deliver", requireSuperAdmin, async (req, res): Promise<void> => {
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const orderId = parseInt(rawId, 10);
   if (!orderId || Number.isNaN(orderId)) { res.status(400).json({ error: "Invalid order id" }); return; }
@@ -2785,6 +2797,9 @@ router.post("/cart/checkout", requireAuth, requireCardNotBlocked, async (req, re
     return;
   }
 
+  if(deliveryMethod==="self_delivery"){
+    res.status(400).json({error:"Use individual checkout for personal delivery."});return;
+  }
   if (!Array.isArray(rawItems) || rawItems.length === 0) {
     res.status(400).json({ error: "Panye a vid" }); return;
   }

@@ -229,7 +229,7 @@ function RatingDistributionBars({
   );
 }
 
-export default function PremiumListingDetail() {
+export default function PremiumListingDetail({ shareUrlFor }: { shareUrlFor?: (id: number) => string }) {
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const rawId = params.id;
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
@@ -710,7 +710,7 @@ export default function PremiumListingDetail() {
           body: JSON.stringify({
             destinationCountry: countryForShipping,
             weightKg,
-            itemValueUsd: Number(listing.price) ?? 0,
+            itemValueUsd: Number.isFinite(Number(listing.price)) ? Number(listing.price) : 0,
           }),
         });
         if (res.ok) {
@@ -763,7 +763,7 @@ export default function PremiumListingDetail() {
 
   const onShare = async () => {
     if (!listingId || !listing) return;
-    const url = `https://flexamarket.com/api/og/${listingId}`;
+    const url = shareUrlFor?.(listingId) ?? `https://flexamarket.com/api/og/${listingId}`;
     try {
       await Share.share({
         title: listing.title,

@@ -165,6 +165,15 @@ export default function Sell() {
     !!(user as any)?.isAdmin ||
     !!(user as any)?.isSuperAdmin;
   const [, setLocation] = useLocation();
+  async function selectPersonalDelivery(select:()=>void){
+    try {
+      const r=await fetch("/api/kyc/status",{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+      if(!r.ok)throw Error();
+      const info=await r.json();
+      if(info.identityEligible&&!info.suspended)select();
+      else setLocation("/kyc");
+    }catch{setLocation("/kyc")}
+  }
   const { toast } = useToast();
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -303,7 +312,6 @@ export default function Sell() {
         // Never overwrite registered account country from browsing/shipping origin.
       })
       .catch(() => null);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editId]);
 
   useEffect(() => {
@@ -361,7 +369,7 @@ export default function Sell() {
       }
     });
     return () => { cancelled = true; };
-  }, [user?.id, user?.country, selectedCountry, isStripeOnlySeller]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user?.id, user?.country, selectedCountry, isStripeOnlySeller]);
 
   const selectPayoutMethod = useCallback(async (method: "fm_wallet" | "stripe") => {
     if (isStripeOnlySeller) return;
@@ -394,7 +402,7 @@ export default function Sell() {
     if (!isAdmin || !form.getValues("country")) {
       form.setValue("country", user.country);
     }
-  }, [user?.country, isAdmin, isEditMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user?.country, isAdmin, isEditMode]);
 
   // ── Pre-fill form from existing listing (edit mode) ───────────────────────
   useEffect(() => {
@@ -432,7 +440,7 @@ export default function Sell() {
     if (l.listingVideoUrl) setListingVideoUrl(l.listingVideoUrl);
     if (l.itemSize) setItemSize(l.itemSize);
     setEditPrefilled(true);
-  }, [existingListing, isEditMode, editPrefilled]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [existingListing, isEditMode, editPrefilled]);
 
   // ── Draft system — refs & callbacks (declared early so onSubmit can call clearDraft) ──
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -942,7 +950,6 @@ export default function Sell() {
     if (!valid) {
       setCurrency(defaultCurrencyForCountry(selectedCountry));
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCountry]);
   const [useOtherCity, setUseOtherCity] = useState(false);
   // Separate display state for the city Select — gives us instant, reliable
@@ -953,7 +960,7 @@ export default function Sell() {
   const autoFillState = useCallback((pickedCity: string) => {
     const derived = stateForCity(pickedCity);
     if (derived) form.setValue("state", derived, { shouldDirty: true });
-  }, [form]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [form]);
 
   // ── Video upload ──────────────────────────────────────────────────────────
   const [listingVideoUrl, setListingVideoUrl] = useState<string | null>(null);
@@ -1130,7 +1137,7 @@ export default function Sell() {
       if (typeof draft.pkgHeight === "string") setPkgHeight(draft.pkgHeight);
       setDraftRestored(true);
     } catch { /* corrupt data — ignore */ }
-  }, [authLoading, user?.id, isAdmin, isEditMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [authLoading, user?.id, isAdmin, isEditMode]);
 
   // ── Auto-save on form field changes ──────────────────────────────────────
   useEffect(() => {
@@ -2639,7 +2646,7 @@ export default function Sell() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSellerDeliveryMethod("self_delivery")}
+                  onClick={() => selectPersonalDelivery(()=>setSellerDeliveryMethod("self_delivery"))}
                   className={cn(
                     "flex items-center justify-center gap-2 px-3 py-3 rounded-xl border-2 text-sm font-medium transition-all",
                     sellerDeliveryMethod === "self_delivery"
@@ -2672,7 +2679,7 @@ export default function Sell() {
                   <button
                     key={choice}
                     type="button"
-                    onClick={() => setDominicanDeliveryChoice(choice)}
+                    onClick={() => choice==="self_delivery"?selectPersonalDelivery(()=>setDominicanDeliveryChoice(choice)):setDominicanDeliveryChoice(choice)}
                     className={cn(
                       "px-3 py-3 rounded-xl border-2 text-sm font-medium transition-all",
                       dominicanDeliveryChoice === choice ? "border-primary bg-primary/10 text-primary" : "border-border hover:border-muted-foreground"

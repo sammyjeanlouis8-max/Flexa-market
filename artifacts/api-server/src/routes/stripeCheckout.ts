@@ -22,6 +22,7 @@ import { sendEmail } from "../lib/email";
 import { orderPlacedBuyerEmail, orderSoldSellerEmail } from "../lib/emailTemplates";
 import { syncWebPlan, handleSubscriptionCheckoutCompleted, handleSubscriptionInvoicePaid, handleSubscriptionDeleted, handleSubscriptionPaymentFailed, handleSubscriptionUpdated } from "./subscription";
 import { eq, desc, sql, and, inArray } from "drizzle-orm";
+import {eligibleCourier} from "../lib/personalDelivery";
 import { payReferralBonusIfEligible, applyRechargeCredits, getRechargeFeeRate } from "./wallet";
 import { quoteStripeMarketplacePurchase } from "../lib/commission";
 import { requireAuth, optionalAuth, requireFinanceAdmin, requireSuperAdmin } from "../middlewares/auth";
@@ -172,6 +173,9 @@ router.post("/stripe/checkout/quote", requireAuth, async (req: any, res) => {
 
     let safeDeliveryFee = 0;
     let safeDeliveryMethod = typeof deliveryMethod === "string" ? deliveryMethod : null;
+    if (safeDeliveryMethod==="self_delivery" && (listing.deliveryMethod!=="self_delivery" || !await eligibleCourier(listing.sellerId,listing.country))){
+      res.status(409).json({error:"Personal delivery unavailable. Choose another fulfillment option."});return;
+    }
     const safePickupCity = typeof deliveryPickupCity === "string" && deliveryPickupCity.trim()
       ? deliveryPickupCity.trim()
       : (listing.city || listing.location || null);
@@ -453,6 +457,9 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
     // Recalculate delivery fee server-side. Do not trust client deliveryFeeUsd to raise the fee.
     let safeDeliveryFee = 0;
     let safeDeliveryMethod = typeof deliveryMethod === "string" ? deliveryMethod : null;
+    if (safeDeliveryMethod==="self_delivery" && (listing.deliveryMethod!=="self_delivery" || !await eligibleCourier(listing.sellerId,listing.country))){
+      res.status(409).json({error:"Personal delivery unavailable. Choose another fulfillment option."});return;
+    }
     const safePickupCity = typeof deliveryPickupCity === "string" && deliveryPickupCity.trim()
       ? deliveryPickupCity.trim()
       : (listing.city || listing.location || null);
@@ -762,6 +769,9 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
 
     let safeDeliveryFee = 0;
     let safeDeliveryMethod = typeof deliveryMethod === "string" ? deliveryMethod : null;
+    if (safeDeliveryMethod==="self_delivery" && (listing.deliveryMethod!=="self_delivery" || !await eligibleCourier(listing.sellerId,listing.country))){
+      res.status(409).json({error:"Personal delivery unavailable. Choose another fulfillment option."});return;
+    }
     const safePickupCity = typeof deliveryPickupCity === "string" && deliveryPickupCity.trim()
       ? deliveryPickupCity.trim()
       : (listing.city || listing.location || null);

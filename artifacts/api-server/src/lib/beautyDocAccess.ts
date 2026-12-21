@@ -1,10 +1,10 @@
 import type { Request, Response } from "express";
 import multer from "multer";
-import { uploadToStorage } from "./storage";
-import { getSignedStreamUrl, isConfigured as wasabiConfigured } from "./wasabi";
-import { db, beautyAuditLogsTable, beautyIdentityVerificationsTable } from "@workspace/db";
+import {storeModuleEvidence} from "./identityRetention";
+import { getSignedStreamUrl, privateIdentityStorage as wasabiConfigured } from "./wasabi";
+import { db, beautyIdentityVerificationsTable } from "@workspace/db";
 import { desc, eq } from "drizzle-orm";
-import { hasRole } from "../middlewares/auth";
+import { getRole } from "../middlewares/auth";
 
 export const BEAUTY_IDV_KEY_PREFIX = "beauty-idv";
 
@@ -34,20 +34,8 @@ export function assertOwnedBeautyIdvKey(userId: number, raw: string | null | und
 
 export async function uploadBeautyIdentityDoc(userId: number, buffer: Buffer, mimetype: string) {
   const prefix = `${BEAUTY_IDV_KEY_PREFIX}/${userId}`;
-  const result = await uploadToStorage(buffer, mimetype, prefix);
-  const key =
-    (result.key && result.key.startsWith(`${BEAUTY_IDV_KEY_PREFIX}/${userId}/`) && result.key)
-    || (typeof result.url === "string" && result.url.includes(`${BEAUTY_IDV_KEY_PREFIX}/${userId}/`)
-      ? `${BEAUTY_IDV_KEY_PREFIX}/${userId}/` + result.url.split(`${BEAUTY_IDV_KEY_PREFIX}/${userId}/`).pop()!.split("?")[0]
-      : null);
-  if (key) {
-    return {
-      key,
-      url: `/api/beauty/identity/document?key=${encodeURIComponent(key)}`,
-      backend: result.backend,
-    };
-  }
-  return { key: null as string | null, url: result.url, backend: result.backend };
+  const key=await storeModuleEvidence(userId,prefix,buffer,mimetype);
+  return {key,url:`/api/beauty/identity/document?key=${encodeURIComponent(key)}`,backend:"wasabi" as const};
 }
 
 export async function userCanAccessBeautyDocKey(req: Request, key: string): Promise<boolean> {
@@ -56,8 +44,8 @@ export async function userCanAccessBeautyDocKey(req: Request, key: string): Prom
   if (!Number.isFinite(ownerId) || ownerId <= 0) return false;
   const userId = req.userId;
   if (!userId) return false;
-  if (userId === ownerId) return true;
-  return hasRole(req.user, "moderator");
+  if (userId === ownerId) return false;
+  return getRole(req.user) === "superadmin" || getRole(req.user)==="admin";
 }
 
 export async function serveBeautyIdentityDocument(req: Request, res: Response): Promise<void> {
@@ -72,19 +60,6 @@ export async function serveBeautyIdentityDocument(req: Request, res: Response): 
   }
 
   try {
-    if (hasRole(req.user, "moderator") && req.userId) {
-      await db.insert(beautyAuditLogsTable).values({
-        actorId: req.userId,
-        action: "view_identity_document",
-        meta: { accessedDocumentKey: key },
-      });
-    }
-  } catch {
-    /* audit failure should not block authorized access */
-  }
-
-  try {
-    // Identity documents must never be served via durable public Wasabi URLs.
     if (!wasabiConfigured()) {
       res.status(503).json({
         error: "Private document storage is not configured",
@@ -92,10 +67,9 @@ export async function serveBeautyIdentityDocument(req: Request, res: Response): 
       });
       return;
     }
-    const signed = await getSignedStreamUrl(key, 60 * 15);
+    const signed = await getSignedStreamUrl(key, 90);
     res.redirect(302, signed);
-  } catch (err: any) {
-    req.log?.error?.({ err }, "beauty identity document serve failed");
+  } catch {
     res.status(500).json({ error: "Could not open document" });
   }
 }

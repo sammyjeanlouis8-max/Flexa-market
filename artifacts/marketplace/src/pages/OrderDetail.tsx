@@ -1627,7 +1627,7 @@ export default function OrderDetail() {
           )}
 
           {/* ── Bus delivery: seller enters code sent by buyer ── */}
-          {(order.fmDelivery?.deliveryMethod === "bus" || isDominicanSellerDelivery) &&
+          {(order.fmDelivery?.deliveryMethod === "bus" || (order.fmDelivery?.deliveryMethod === "self_delivery" && order.fmDelivery.status==="on_the_way") || isDominicanSellerDelivery) &&
            order.orderStatus === "shipped" &&
            !order.escrowReleased &&
            !["delivered", "returned", "cancelled"].includes(order.fmDelivery?.status ?? "") && (

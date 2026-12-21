@@ -1,3 +1,5 @@
+import { identityCopy } from "../../../lib/identityCopy";
+import { useLanguage } from "@/context/LanguageContext";
 /**
  * Native delivery tracking screen — UPS-level professional experience.
  * Polls every 10 seconds for live status updates.
@@ -5,7 +7,7 @@
  */
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import {
-  View, Text, ScrollView, TouchableOpacity, Linking,
+  View, Text, TextInput, ScrollView, TouchableOpacity, Linking,
   ActivityIndicator, StyleSheet, RefreshControl, Animated, Alert,
 } from "react-native";
 import { Image } from "expo-image";
@@ -19,6 +21,8 @@ import { parseDeliveryId } from "@/lib/shipmentTrackingModel";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface Delivery {
+  delegationEnabled?:boolean;
+  deliveryMethod:string;
   id: number;
   trackingNumber: string | null;
   status: string;
@@ -333,12 +337,16 @@ function DriverCard({ driver, isMoto }: { driver: Driver; isMoto: boolean }) {
 
 // ── Main Screen ───────────────────────────────────────────────────────────────
 export default function DeliveryTrackingScreen() {
+  const label = identityCopy(useLanguage().lang);
   const params = useLocalSearchParams<{ id?: string; deliveryId?: string }>();
   const deliveryId = parseDeliveryId(params.id ?? params.deliveryId);
   const { token, user } = useAuth();
   const router = useRouter();
 
   const [delivery, setDelivery] = useState<Delivery | null>(null);
+  const [delegate, setDelegate]=useState("");
+  const [pin,setPin]=useState("");
+  const [saving,setSaving]=useState(false);
   const [driver, setDriver] = useState<Driver | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -360,6 +368,7 @@ export default function DeliveryTrackingScreen() {
 
       const r = await fetch(`${getBaseUrl()}/delivery/tracking/${deliveryId}`, { headers });
       if (!r.ok) {
+        if(r.status===403||r.status===401)setDelivery(null);
         setError(r.status === 403 || r.status === 401
           ? "You do not have access to this live delivery."
           : "Pa ka jwenn livrezon sa.");
@@ -469,6 +478,21 @@ export default function DeliveryTrackingScreen() {
 
   if (!delivery) return null;
 
+  async function updateCourier(action:string){
+    if(!delivery||!token||saving)return;
+    setSaving(true);
+    try{
+      const body=action==="seller-status"?{status:"seller_arrived"}:action==="seller-verify-code"?{code:pin}:delegate?{representativeId:Number(delegate)}:{};
+      const r=await fetch(getBaseUrl()+"/delivery/"+delivery.id+"/"+action,{method:action==="seller-status"?"PATCH":"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(body)});
+      if(!r.ok){
+        const err=await r.json().catch(()=>({}));
+        if(err.code==="DELIVERY_IDENTITY_REQUIRED"&&!delegate){router.push("/kyc");return}
+        throw Error(err.error||"Check courier eligibility and delivery status.");
+      }
+      setPin("");setDelegate("");await fetchData(true);
+    }catch(e){Alert.alert("Delivery",e instanceof Error?e.message:"Retry")}finally{setSaving(false)}
+  }
+  const actionButton=(label:string,action:string)=><TouchableOpacity disabled={saving} style={[styles.retryBtn,{backgroundColor:"#146C43"}]} onPress={()=>updateCourier(action)}><Text style={styles.retryBtnText}>{label}</Text></TouchableOpacity>;
   const isBuyer = user?.id === delivery.buyerId;
   const isMoto = driver?.vehicleType === "moto" || driver?.vehicleType === "motorcycle";
   const statusColor = STATUS_COLORS[delivery.status] ?? "#22c55e";
@@ -501,6 +525,16 @@ export default function DeliveryTrackingScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#f97316" />}
         showsVerticalScrollIndicator={false}
       >
+        {user?.id===delivery.sellerId&&(["waiting","seller_delivering","seller_arrived"].includes(delivery.status)&&["motorcycle","car","self_delivery"].includes(delivery.deliveryMethod)||delivery.deliveryMethod==="self_delivery"&&delivery.status==="on_the_way")&&<View style={{padding:16,gap:12,backgroundColor:"white"}}>
+          {delivery.delegationEnabled && <><Text>{label("representative")}</Text>
+          <TextInput keyboardType="number-pad" accessibilityLabel={label("representative")} style={{borderWidth:1,padding:12,borderRadius:10}} value={delegate} onChangeText={value=>setDelegate(value.replace(/[^0-9]/g,""))}/></>}
+          {delivery.status==="waiting"?actionButton(delegate?label("assign"):label("myself"),"seller-accept"):(delivery.delegationEnabled||delivery.driverUserId!==user.id)&&actionButton(label("reassign"),"reassign")}
+        </View>}
+        {user?.id===delivery.driverUserId&&delivery.status==="seller_delivering"&&actionButton(label("arrived"),"seller-status")}
+        {user?.id===delivery.driverUserId&&delivery.status==="seller_arrived"&&<View style={{padding:16,backgroundColor:"white"}}>
+          <TextInput value={pin} onChangeText={setPin} keyboardType="number-pad" accessibilityLabel={label("pin")} placeholder={label("pin")} style={{padding:12}}/>
+          {actionButton(label("handoff"),"seller-verify-code")}
+        </View>}
         {/* ── Route animation ── */}
         <ProgressRoute status={delivery.status} isMoto={isMoto} />
 

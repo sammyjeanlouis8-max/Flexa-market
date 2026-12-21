@@ -250,7 +250,7 @@ export function WholesaleEmpty({
 }) {
   return (
     <div
-      className="mx-3 flex flex-col items-center justify-center rounded-xl border border-dashed border-[#E5E5E5] bg-white px-6 py-10 text-center lg:mx-0"
+      style={{ maxWidth: 1600 }} className="mx-3 flex flex-col items-center justify-center rounded-xl border border-dashed border-[#E5E5E5] bg-white px-6 py-10 text-center lg:mx-auto"
       data-testid="wholesale-empty"
     >
       <span

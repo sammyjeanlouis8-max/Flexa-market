@@ -14,8 +14,7 @@ export function getPublicPromoVideoUrl(videoId: number, origin?: string): string
   const publicBase = base.includes("localhost") || base.includes("127.0.0.1")
     ? FLEXA_PUBLIC_ORIGIN
     : base;
-  // OG card for rich previews; humans redirect to /videos/watch via the OG page.
-  return `${publicBase}/api/og/video/${videoId}`;
+  return `${publicBase}/videos/watch?video=${videoId}`;
 }
 
 export function buildPromoWhatsAppMessage(opts: {

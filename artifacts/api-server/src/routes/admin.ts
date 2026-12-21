@@ -1,3 +1,4 @@
+import rateLimitMfa from "express-rate-limit";
 import { Router } from "express";
 import crypto from "node:crypto";
 import { db, usersTable, listingsTable, boostsTable, reportsTable, adminLogsTable, adminAuditLogsTable, categoriesTable, loginLogsTable, notificationsTable, transactionsTable, jobsTable, platformSettingsTable, messagesTable, conversationsTable, listingViewsTable, userRestrictionsTable, deliveriesTable, vendorSubscriptionsTable, promoWalletTable, flexCardDebtsTable, siteDailyVisitsTable, adminAppealsTable, walletTransactionsTable } from "@workspace/db";
@@ -45,13 +46,10 @@ import {
   requireAdminMfaIfEnrolled,
   getAdminMfaStatus,
   generateTotpSecret,
-  generateRecoveryCodes,
+  confirmAdminMfa,
   buildOtpauthUrl,
   upsertPendingMfaSecret,
-  enableMfa,
-  replaceRecoveryCodes,
-  getPendingSecret,
-  verifyTotp,
+
 } from "../lib/adminMfa";
 import {
   EMERGENCY_KEYS,
@@ -3531,9 +3529,8 @@ router.get("/admin/logs/export.csv", requireRole("moderator"), async (req, res):
 // Verified status requires a pending KYC application with document + selfie evidence.
 // Moderators cannot bypass KYC. Use PATCH /api/admin/kyc/:userId/decide for the review workflow.
 
-router.post("/admin/users/:id/verify", requireAdmin, async (req, res): Promise<void> => {
+router.post("/admin/users/:id/verify", requireSuperAdmin, async (req, res): Promise<void> => {
   const id = parseInt(routeParam(req.params.id), 10);
-  const { reason, decision } = (req.body ?? {}) as { reason?: string; decision?: string };
   const [target] = await db
     .select({
       id: usersTable.id,
@@ -3551,8 +3548,8 @@ router.post("/admin/users/:id/verify", requireAdmin, async (req, res): Promise<v
       adminScopeCity: usersTable.adminScopeCity,
       adminScopeCountries: usersTable.adminScopeCountries,
       kycStatus: sql<string>`kyc_status`,
-      kycDocumentUrl: sql<string>`kyc_document_url`,
-      kycSelfieUrl: sql<string>`kyc_selfie_url`,
+      hasDocument: sql<boolean>`kyc_document_url IS NOT NULL`,
+      hasSelfie: sql<boolean>`kyc_selfie_url IS NOT NULL`,
       kycSubmittedAt: sql<string>`kyc_submitted_at`,
     })
     .from(usersTable)
@@ -3570,7 +3567,7 @@ router.post("/admin/users/:id/verify", requireAdmin, async (req, res): Promise<v
     });
     return;
   }
-  if (!target.kycDocumentUrl || !target.kycSelfieUrl) {
+  if (!target.hasDocument || !target.hasSelfie) {
     res.status(409).json({
       error: "KYC application is missing identity document or selfie evidence",
       code: "kyc_evidence_missing",
@@ -3578,85 +3575,11 @@ router.post("/admin/users/:id/verify", requireAdmin, async (req, res): Promise<v
     return;
   }
 
-  const approve = decision !== "reject";
-  if (!approve && (!reason || !String(reason).trim())) {
-    res.status(400).json({ error: "rejection reason is required" }); return;
-  }
-
-  const now = new Date();
-  if (approve) {
-    await db.execute(sql`
-      UPDATE users
-      SET is_verified = true,
-          kyc_status = 'approved',
-          kyc_rejection_reason = NULL,
-          kyc_reviewed_at = NOW(),
-          kyc_reviewed_by = ${req.userId!}
-      WHERE id = ${id}
-    `);
-  } else {
-    await db.execute(sql`
-      UPDATE users
-      SET is_verified = false,
-          kyc_status = 'rejected',
-          kyc_rejection_reason = ${String(reason).trim()},
-          kyc_reviewed_at = NOW(),
-          kyc_reviewed_by = ${req.userId!}
-      WHERE id = ${id}
-    `);
-  }
-
-  await db.insert(notificationsTable).values({
-    userId: id, actorId: req.userId!, type: approve ? "identity_verified" : "identity_rejected",
-  });
-  await log(req.userId!, approve ? "verify_user" : "reject_user_kyc", "user", id,
-    `${approve ? "Approved" : "Rejected"} KYC for ${target.name}${reason ? ` — ${reason}` : ""}`);
-  await logAdminAction(req, {
-    actionType: approve ? "kyc_approve" : "kyc_reject",
-    actionCategory: "security",
-    description: `${approve ? "Approved" : "Rejected"} identity verification for user ${id}`,
-    targetType: "user",
-    targetId: id,
-    targetName: target.name,
-    beforeState: { kycStatus: "pending", isVerified: target.isVerified },
-    afterState: { kycStatus: approve ? "approved" : "rejected", isVerified: approve, reviewedAt: now.toISOString() },
-    metadata: { reason: reason ?? null, hasDocument: true, hasSelfie: true },
-    riskLevel: "high",
-  });
-  res.json({ ok: true, status: approve ? "approved" : "rejected", isVerified: approve });
+  res.status(409).json({error:"Review evidence in Identity Verification to decide this request."});
 });
 
-router.post("/admin/users/:id/unverify", requireAdmin, async (req, res): Promise<void> => {
-  const id = parseInt(routeParam(req.params.id), 10);
-  const { reason } = (req.body ?? {}) as { reason?: string };
-  if (!reason || !String(reason).trim()) {
-    res.status(400).json({ error: "A reason is required to remove verified status" }); return;
-  }
-  const [target] = await db.select().from(usersTable).where(eq(usersTable.id, id));
-  if (!target) { res.status(404).json({ error: "User not found" }); return; }
-  const scopeErr = assertUserInScope(req.user!, target);
-  if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-  await db.execute(sql`
-    UPDATE users
-    SET is_verified = false,
-        kyc_status = CASE WHEN kyc_status = 'approved' THEN 'rejected' ELSE kyc_status END,
-        kyc_rejection_reason = ${String(reason).trim()},
-        kyc_reviewed_at = NOW(),
-        kyc_reviewed_by = ${req.userId!}
-    WHERE id = ${id}
-  `);
-  await log(req.userId!, "unverify_user", "user", id, `Removed verification from ${target.name} — ${reason}`);
-  await logAdminAction(req, {
-    actionType: "kyc_unverify",
-    actionCategory: "security",
-    description: `Removed verified status from user ${id}`,
-    targetType: "user",
-    targetId: id,
-    targetName: target.name,
-    metadata: { reason },
-    riskLevel: "high",
-  });
-  res.json({ ok: true });
+router.post("/admin/users/:id/unverify", requireSuperAdmin, (_req,res)=>{
+  res.status(409).json({error:"Use Identity Verification to revoke with a reason."});
 });
 
 // ─── Reset Password (Super Admin only) ───────────────────────────────────────
@@ -5232,14 +5155,16 @@ router.get("/admin/mfa/status", requireRole("moderator"), async (req, res): Prom
   });
 });
 
-router.post("/admin/mfa/enroll", requireRole("moderator"), async (req, res): Promise<void> => {
+const enrollmentLimit=rateLimitMfa({windowMs:600000,limit:8,keyGenerator:req=>String(req.userId)});
+router.post("/admin/mfa/enroll", requireRole("moderator"),enrollmentLimit, async (req, res): Promise<void> => {
   const existing = await getAdminMfaStatus(req.userId!);
   if (existing.enabled) {
     res.status(409).json({ error: "MFA already enabled. Disable before re-enrolling." });
     return;
   }
   const secret = generateTotpSecret();
-  await upsertPendingMfaSecret(req.userId!, secret);
+  res.set("Cache-Control","private, no-store");
+  if (!await upsertPendingMfaSecret(Number(req.userId),secret)) {res.sendStatus(409);return;}
   const otpauthUrl = buildOtpauthUrl({ email: req.user!.email, secret });
   // Secret returned once during enrollment only — never after confirmation.
   res.json({
@@ -5250,20 +5175,11 @@ router.post("/admin/mfa/enroll", requireRole("moderator"), async (req, res): Pro
   });
 });
 
-router.post("/admin/mfa/confirm", requireRole("moderator"), async (req, res): Promise<void> => {
+router.post("/admin/mfa/confirm", requireRole("moderator"),enrollmentLimit, async (req, res): Promise<void> => {
   const code = String((req.body ?? {}).code ?? "");
-  const pending = await getPendingSecret(req.userId!);
-  if (!pending) {
-    res.status(400).json({ error: "No pending MFA enrollment. Call /admin/mfa/enroll first." });
-    return;
-  }
-  if (!verifyTotp(pending, code)) {
-    res.status(400).json({ error: "Invalid authenticator code" });
-    return;
-  }
-  const recoveryCodes = generateRecoveryCodes(8);
-  await enableMfa(req.userId!);
-  await replaceRecoveryCodes(req.userId!, recoveryCodes);
+  res.set("Cache-Control","private, no-store");
+  const recoveryCodes=await confirmAdminMfa(Number(req.userId),code);
+  if(!recoveryCodes){res.status(400).json({error:"Invalid code or expired enrollment"});return;}
   await logAdminAction(req, {
     actionType: "admin_mfa_enabled",
     actionCategory: "security",

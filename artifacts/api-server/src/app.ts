@@ -16,12 +16,11 @@ app.set("trust proxy", 1);
 
 // ─── HTTP request logger (replaces pino-http to avoid TS compatibility issues) ─
 app.use((req: Request, _res: Response, next: NextFunction) => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (req as any).log = logger.child({
+  Object.assign(req, { log: logger.child({
     reqId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     method: req.method,
     url: req.url?.split("?")[0],
-  });
+  }) });
   next();
 });
 
@@ -244,8 +243,12 @@ if (fs.existsSync(publicDir)) {
 }
 
 // ─── Global error handler ─────────────────────────────────────────────────────
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 app.use((err: Error, req: Request, res: Response, _next: NextFunction): void => {
+  if (/\/(?:kyc|identity|seller-verification|seller-identity|delivery\/(?:applications?|apply)|admin\/mfa)(?:\/|$)/i.test(req.originalUrl.split("?")[0])) {
+    logger.error("Identity request failed");
+    if (!res.headersSent) res.sendStatus(err.name === "MulterError" ? 400 : 500);
+    return;
+  }
   const cause = (err as Error & { cause?: unknown }).cause;
   const multerErr = err as Error & { code?: string; name?: string };
   const isMulter =

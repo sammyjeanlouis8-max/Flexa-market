@@ -1,5 +1,6 @@
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
+import {identityMigrations} from "./identityRetention";
 import { logger } from "./logger";
 import { CARD_CANCELLATION_MIGRATIONS } from "./cardCancellation";
 
@@ -2102,6 +2103,30 @@ export async function runStartupMigrations(): Promise<void> {
           ADD COLUMN IF NOT EXISTS kyc_reviewed_at TIMESTAMPTZ,
           ADD COLUMN IF NOT EXISTS kyc_reviewed_by INTEGER`,
   });
+
+  migrations.push({
+    name: "users.identity_controls_v2",
+    sql: `ALTER TABLE users
+      ADD COLUMN IF NOT EXISTS kyc_expires_at timestamptz,
+      ADD COLUMN IF NOT EXISTS kyc_back_key text,
+      ADD COLUMN IF NOT EXISTS kyc_session text UNIQUE,
+      ADD COLUMN IF NOT EXISTS kyc_provider_result text,
+      ADD COLUMN IF NOT EXISTS kyc_consent_at timestamptz,
+      ADD COLUMN IF NOT EXISTS kyc_decision_mode text,
+      ADD COLUMN IF NOT EXISTS personal_delivery_suspended boolean NOT NULL DEFAULT false,
+      ADD COLUMN IF NOT EXISTS representative_for integer REFERENCES users(id) ON DELETE SET NULL`,
+  });
+  migrations.push({
+    name: "users.identity_history_v2",
+    sql: `CREATE TABLE IF NOT EXISTS identity_history (
+      id bigserial PRIMARY KEY, subject integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      actor integer, event text NOT NULL, reason text, occurred_at timestamptz NOT NULL DEFAULT now())`,
+  });
+  migrations.push({
+    name: "users.identity_history_index_v2",
+    sql: `CREATE INDEX IF NOT EXISTS identity_subject_history ON identity_history(subject,id DESC)`,
+  });
+  migrations.push(...identityMigrations);
 
   migrations.push({
     name: "users.kyc_status_idx_v1",
@@ -6580,6 +6605,8 @@ ALTER TABLE music_tracks
         created_at timestamptz NOT NULL DEFAULT NOW(),
         updated_at timestamptz NOT NULL DEFAULT NOW()
       );
+
+      ALTER TABLE admin_mfa_secrets ADD COLUMN IF NOT EXISTS last_used_step bigint;
 
       CREATE TABLE IF NOT EXISTS admin_mfa_recovery_codes (
         id serial PRIMARY KEY,

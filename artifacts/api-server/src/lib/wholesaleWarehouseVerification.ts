@@ -2,11 +2,10 @@
  * Flexa Wholesale — hybrid warehouse verification + public privacy helpers.
  * Evidence is always server-side. Clients cannot forge verification status.
  */
-import { eq, sql } from "drizzle-orm";
+import {userHasVerifiedIdentity} from "./userIdentityEligibility";
+import { sql } from "drizzle-orm";
 import {
   db,
-  usersTable,
-  sellerIdentityProfilesTable,
   wholesaleWarehousesTable,
 } from "@workspace/db";
 
@@ -134,26 +133,8 @@ export function emptyEvidence(partial?: Partial<VerificationEvidence>): Verifica
   };
 }
 
-/** Server-side identity signal for warehouse evidence (Market KYC or seller IDV). */
 export async function loadSellerIdentityVerified(userId: number): Promise<boolean> {
-  const [user] = await db
-    .select({ kycStatus: sql<string>`kyc_status` })
-    .from(usersTable)
-    .where(eq(usersTable.id, userId))
-    .limit(1);
-  if (String(user?.kycStatus || "").toLowerCase() === "approved") return true;
-
-  try {
-    const [seller] = await db
-      .select({ identityStatus: sellerIdentityProfilesTable.identityStatus })
-      .from(sellerIdentityProfilesTable)
-      .where(eq(sellerIdentityProfilesTable.userId, userId))
-      .limit(1);
-    const st = String(seller?.identityStatus || "").toLowerCase();
-    return st === "verified" || st === "approved";
-  } catch {
-    return false;
-  }
+  return (await userHasVerifiedIdentity(userId)).ok;
 }
 
 export async function detectDuplicateWarehouse(input: {

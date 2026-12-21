@@ -388,6 +388,16 @@ export function getOfficialFallbackBanners(
       sortOrder: 9,
     },
     {
+      id: "official-restaurant",
+      source: "official",
+      imageUrl: "/restaurant/categories/restaurants.webp",
+      title: t("restaurant.title", { defaultValue: "Flexa Restaurant" }),
+      subtitle: t("restaurant.catRestaurants", { defaultValue: "Restaurants" }),
+      description: t("restaurant.discoverSubtitle", { defaultValue: "Explore restaurant menus near you." }),
+      targetUrl: "/restaurant",
+      sortOrder: 10,
+    },
+    {
       id: "official-music",
       source: "official",
       imageUrl:
@@ -398,7 +408,7 @@ export function getOfficialFallbackBanners(
         defaultValue: "Discover tracks and artists on Flexa Music.",
       }),
       targetUrl: "/music",
-      sortOrder: 10,
+      sortOrder: 11,
     },
   ];
 

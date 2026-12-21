@@ -1,3 +1,4 @@
+import {identityLimit,requireCentralCapture,moduleDocument,moduleReview,reviewer} from "../lib/identityReviewAccess";
 import { canonicalizeMarketplaceCountry } from "../lib/marketplaceCountryEligibility";
 import { canMoveReservation } from "../lib/restaurantReservationFlow";
 /**
@@ -571,7 +572,7 @@ router.get("/restaurants/identity/privacy-notice", requireRestaurantAccess, (_re
   res.json({ notice: PRIVACY_NOTICE });
 });
 
-router.get("/restaurants/identity/document", requireAuth, serveRestaurantIdentityDocument);
+router.get("/restaurants/identity/document", requireAuth, ...moduleReview,moduleDocument, serveRestaurantIdentityDocument);
 
 /* ─── Discover ───────────────────────────────────────────────────────────── */
 
@@ -1706,9 +1707,9 @@ router.patch("/restaurants/:id", requireRestaurantAuthAccess, async (req, res): 
     // Soft gate for submit-for-review: identity / food-safety may still be in progress.
     // Hard publish still requires verified + food safety complete.
     if (body.publish === true) {
-      let identityOk = isLocalIdentityVerified(row.identityStatus);
+      const prior = await userHasVerifiedIdentity(row.ownerId);
+      let identityOk = prior.ok && isLocalIdentityVerified(row.identityStatus);
       if (!identityOk) {
-        const prior = await userHasVerifiedIdentity(row.ownerId);
         if (prior.ok) {
           await db.update(restaurantsTable).set({
             identityStatus: "verified",
@@ -2188,6 +2189,7 @@ router.post("/restaurants/me/orders/:orderId/failed-delivery", requireRestaurant
 router.post(
   "/restaurants/:id/identity",
   requireAuth,
+  identityLimit,requireCentralCapture,
   restaurantDocUpload.fields([
     { name: "documentFront", maxCount: 1 },
     { name: "documentBack", maxCount: 1 },
@@ -2217,16 +2219,17 @@ router.post(
       }
     }
 
-    if (req.body?.reuseMarketKyc === "true" || req.body?.reuseMarketKyc === true) {
+    const reuseRequested = req.body?.reuseMarketKyc === "true" || req.body?.reuseMarketKyc === true;
+    const prior = await userHasVerifiedIdentity(Number(req.userId));
+    if (prior.ok || reuseRequested) {
       if (req.body?.privacyAccepted !== "true" && req.body?.privacyAccepted !== true && req.body?.privacyAccepted !== undefined) {
         // privacyAccepted optional on reuse for older clients; prefer true when sent.
       }
       const [user] = await db.select({
-        kycStatus: sql<string>`kyc_status`,
+        kycStatus: sql<string>`CASE WHEN kyc_status='approved' AND kyc_expires_at<=now() THEN 'expired' ELSE kyc_status END`,
         name: usersTable.name,
         country: usersTable.country,
       }).from(usersTable).where(eq(usersTable.id, req.userId!)).limit(1);
-      const prior = await userHasVerifiedIdentity(req.userId!);
       if (!prior.ok) {
         res.status(400).json({ error: "No verified identity found to reuse across modules" }); return;
       }
@@ -2392,7 +2395,7 @@ router.post(
       },
     });
     } catch (err: any) {
-      req.log?.error?.({ err }, "restaurant identity submit failed");
+      req.log?.error?.("restaurant identity submit failed");
       if (!res.headersSent) {
         const msg = err instanceof Error ? err.message : "Identity submit failed";
         // Storage / Wasabi misconfig should be actionable, not a bare 500.
@@ -3982,7 +3985,7 @@ router.get("/admin/restaurants", requireAuth, requireSuperAdmin, async (req, res
   });
 });
 
-router.get("/admin/restaurants/identity/pending", requireAuth, requireSuperAdmin, async (_req, res) => {
+router.get("/admin/restaurants/identity/pending", requireAuth, requireSuperAdmin, reviewer, async (_req, res) => {
   const rows = await db.select().from(restaurantIdentityVerificationsTable)
     .where(eq(restaurantIdentityVerificationsTable.status, "pending_review"))
     .orderBy(desc(restaurantIdentityVerificationsTable.createdAt))
@@ -4006,7 +4009,7 @@ router.get("/admin/restaurants/identity/pending", requireAuth, requireSuperAdmin
   });
 });
 
-router.patch("/admin/restaurants/identity/:idvId/decide", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+router.patch("/admin/restaurants/identity/:idvId/decide", requireAuth, requireSuperAdmin, ...moduleReview, async (req, res): Promise<void> => {
   const idvId = Number(req.params.idvId);
   const decision = String(req.body?.decision || "");
   if (!["verified", "rejected"].includes(decision)) {
@@ -4015,6 +4018,8 @@ router.patch("/admin/restaurants/identity/:idvId/decide", requireAuth, requireSu
   const [row] = await db.select().from(restaurantIdentityVerificationsTable)
     .where(eq(restaurantIdentityVerificationsTable.id, idvId)).limit(1);
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
+  if(row.userId===req.userId||row.status!=="pending_review"){res.sendStatus(409);return;}
+  if((decision==="rejected"||decision==="reject") && (typeof req.body?.rejectionReason!=="string"||!req.body.rejectionReason.trim())){res.sendStatus(400);return;}
   const rejectionReason = decision === "rejected" ? String(req.body?.rejectionReason || "Documents unclear") : null;
   await db.update(restaurantIdentityVerificationsTable).set({
     status: decision,
@@ -4080,7 +4085,7 @@ router.get("/admin/restaurants/:id", requireAuth, requireSuperAdmin, async (req,
     email: usersTable.email,
     country: usersTable.country,
     phone: usersTable.phone,
-    kycStatus: sql<string>`kyc_status`,
+    kycStatus: sql<string>`CASE WHEN kyc_status='approved' AND kyc_expires_at<=now() THEN 'expired' ELSE kyc_status END`,
   }).from(usersTable).where(eq(usersTable.id, row.ownerId)).limit(1);
   const identity = await latestIdentityForRestaurant(id);
   const dishes = await db.select().from(restaurantDishModelsTable)
@@ -4345,9 +4350,9 @@ router.patch("/admin/restaurants/:id/application", requireAuth, requireSuperAdmi
   const [row] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
   if (decision === "published" || decision === "approved") {
-    let identityOk = isLocalIdentityVerified(row.identityStatus);
+    const prior = await userHasVerifiedIdentity(row.ownerId);
+    let identityOk = prior.ok && isLocalIdentityVerified(row.identityStatus);
     if (!identityOk) {
-      const prior = await userHasVerifiedIdentity(row.ownerId);
       if (prior.ok) {
         await db.update(restaurantsTable).set({
           identityStatus: "verified",

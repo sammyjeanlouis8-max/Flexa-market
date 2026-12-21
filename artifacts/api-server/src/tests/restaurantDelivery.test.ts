@@ -3,6 +3,7 @@ import {
   computeMerchantDeliveryFeeMinor,
   haversineKm,
   isWithinDeliveryRadius,
+  isDeliveryWindowOpen,
   normalizeDeliveryMethod,
   resolveEnabledMethods,
   zoneAllowsAddress,
@@ -79,4 +80,16 @@ describe("restaurant merchant delivery helpers", () => {
     expect(deliveryMethodLabel("flexa")).toBe("Delivered by Flexa");
     expect(deliveryMethodLabel("pickup")).toBe("Customer Pickup");
   });
+});
+
+it("attributes overnight delivery to the weekday on which it starts", () => {
+  const hours = [
+    { weekday: 5, openTime: "19:00", closeTime: "02:00" },
+    { weekday: 6, isClosed: true },
+  ];
+  const open = (when: string) => isDeliveryWindowOpen(hours, new Date(when + "-05:00"), "America/Port-au-Prince");
+  expect(open("2026-11-27T01:00")).toBe(false);
+  expect(open("2026-11-27T19:00")).toBe(true);
+  expect(open("2026-11-28T01:59")).toBe(true);
+  expect(open("2026-11-28T02:00")).toBe(false);
 });

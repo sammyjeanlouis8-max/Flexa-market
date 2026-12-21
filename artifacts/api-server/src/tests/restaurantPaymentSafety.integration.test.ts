@@ -147,6 +147,43 @@ it.skipIf(!process.env.RESTAURANT_TEST_DB)(
         false,
       );
       expect(fake.refunds.create).toHaveBeenCalledTimes(2);
+
+      // Force a failure after the release marker is set. An incomplete return
+      // must roll back both the status and the marker so a replay can succeed.
+      const menuId = (await pool.query(
+        "insert into restaurant_daily_menus(restaurant_id,menu_date) values ($1,'2026-12-23') returning id",
+        [restaurantId],
+      )).rows[0].id;
+      const itemId = (await pool.query(
+        "insert into restaurant_daily_menu_items(daily_menu_id,restaurant_id,name,price,available_from,available_until,available_portions,sold_count) values ($1,$2,'Test',4,'08:00','20:00',5,4) returning id",
+        [menuId,restaurantId],
+      )).rows[0].id;
+      const failedPi = "pi_failed_" + key;
+      await pool.query("update restaurant_orders set status='pending_payment',payment_status='requires_payment',stripe_payment_intent_id=$1 where id=$2", [failedPi,orderId]);
+      await pool.query(
+        "insert into restaurant_order_items(order_id,daily_menu_item_id,name,unit_price,quantity,line_total) values ($1,$2,'A',4,2,8),($1,$2,'B',4,1,4)",
+        [orderId,itemId],
+      );
+      const count = async () => (await pool.query("select sold_count from restaurant_daily_menu_items where id=$1", [itemId])).rows[0].sold_count;
+      const { db } = await import("@workspace/db");
+      const { releaseRestaurantOrderStock } = await import("../lib/restaurantOrderStock");
+      await expect(db.transaction(async tx => {
+        await releaseRestaurantOrderStock(orderId, tx);
+        throw new Error("simulated rollback");
+      })).rejects.toThrow("simulated rollback");
+      expect(await count()).toBe(4);
+      expect(await row()).toMatchObject({stock_released:false,status:"pending_payment"});
+      await Promise.all([pay.markRestaurantOrderPaymentFailed(failedPi), pay.markRestaurantOrderPaymentCanceled(failedPi)]);
+      await pay.markRestaurantOrderPaymentExpired(failedPi);
+      expect(await count()).toBe(1);
+      expect(await row()).toMatchObject({stock_released:true,status:"canceled"});
+      expect((await pay.createRestaurantPaymentIntent(input)).clientSecret).toBeNull();
+      fake.refunds.create.mockRejectedValueOnce(Error("offline")).mockResolvedValueOnce({status:"succeeded"});
+      await expect(pay.markRestaurantOrderPaidFromStripe(failedPi,1200,"USD")).rejects.toThrow("offline");
+      await pay.markRestaurantOrderPaidFromStripe(failedPi,1200,"USD");
+      expect(fake.refunds.create.mock.calls[2]).toEqual(fake.refunds.create.mock.calls[3]);
+      expect(await count()).toBe(1);
+      expect((await row()).payment_status).not.toBe("paid");
     } finally {
       await pool.query(
         "delete from restaurant_notifications where restaurant_id=$1",

@@ -1,7 +1,12 @@
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
 import express from "express";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+
+// These catalog and checkout tests never contact a payment provider.
+vi.mock("../lib/stripeClient", () => ({getStripeClient: async () => {
+  throw new Error("Payment provider disabled for this test");
+}}));
 
 // Opt in only on a disposable local PostgreSQL database with the repository schema applied.
 it.skipIf(!process.env.RESTAURANT_TEST_DB)(
@@ -29,6 +34,8 @@ it.skipIf(!process.env.RESTAURANT_TEST_DB)(
       "insert into users(name,email,password_hash,country,subscription_plan) values ('Owner',$1,'test','Haiti','premium'),('Other',$2,'test','Haiti','basic'),('Second',$3,'test','Haiti','basic') returning id",
       Array.from({length:3}, () => randomUUID() + "@example.invalid"),
     );
+    vi.useFakeTimers({toFake:["Date"]});
+    vi.setSystemTime(new Date("2026-12-21T17:00:00Z"));
     const [owner, other, second] = accounts.rows.map((r) => generateToken(r.id));
     const id = (
       await pool.query(
@@ -160,6 +167,19 @@ it.skipIf(!process.env.RESTAURANT_TEST_DB)(
       await request(path,owner,"PATCH",{description:"Another change",photos:[photos[0]]});
       expect((await request(profile)).items[0]).toMatchObject({description:"Daily special",photos:[photos[1]]});
 
+      // A stale checkout must roll back every hold before it reaches Stripe.
+      await pool.query("update restaurant_daily_menu_items set available_from='00:00',available_until='23:59',available_portions=3 where id=$1",[item.id]);
+      const line = {dailyMenuItemId:item.id,quantity:1};
+      for (const items of [[null],[{...line,quantity:0}],[{...line,quantity:1.5}],[{...line,quantity:21}],Array(31).fill(line)]) {
+        expect((await request("/orders",other,"POST",{items},400)).code).toBe("INVALID_CART");
+      }
+      const priceChange = await request("/orders",other,"POST",{
+        fulfillment:"pickup",items:[line],expectedCurrency:"HTG",expectedTotal:1,
+      },409);
+      expect(priceChange.code).toBe("PRICE_CHANGED");
+      expect((await pool.query("select sold_count from restaurant_daily_menu_items where id=$1",[item.id])).rows[0].sold_count).toBe(0);
+      expect((await pool.query("select id from restaurant_orders where restaurant_id=$1",[id])).rowCount).toBe(0);
+
       // A reservation must use the selected daily row. Retries for the same
       // customer and serving must not create another request or notification.
       const serving = (await pool.query(
@@ -269,6 +289,7 @@ it.skipIf(!process.env.RESTAURANT_TEST_DB)(
       await request(options + "?country=HT", "", "GET", undefined, 404);
       expect((await request(profile)).items).toEqual([]);
     } finally {
+      vi.useRealTimers();
       server.close();
       await pool.query("delete from restaurant_reservations where restaurant_id=$1", [id]);
       await pool.query("delete from restaurants where id=$1", [id]);

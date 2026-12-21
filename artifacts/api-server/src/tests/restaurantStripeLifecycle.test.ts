@@ -51,7 +51,7 @@ describe("restaurant Stripe payment lifecycle wiring", () => {
 
   it("enforces open hours and atomic portion updates at checkout", () => {
     expect(restaurants).toMatch(/RESTAURANT_CLOSED/);
-    expect(restaurants).toMatch(/sold_count \+ \$\{qty\} <= available_portions/);
+    expect(restaurants).toMatch(/sold_count \+ \$\{qty\} \+ \$\{held\} <= available_portions/);
     expect(restaurants).toMatch(/sanitizeRestaurantMediaUrls|\/api\/storage\//);
   });
 });

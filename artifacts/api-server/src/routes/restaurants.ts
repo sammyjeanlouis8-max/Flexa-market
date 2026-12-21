@@ -1158,7 +1158,7 @@ router.patch("/restaurants/me/orders/:orderId", requireRestaurantAuthAccess, asy
   }
   // Idempotent status PATCH — skip history + notify when nothing changed.
   if (status && status === normalizeRestaurantOrderStatus(order.status)) {
-    res.json({ order, deduped: true });
+    res.json({ order: shapeRestaurantOrderForViewer(order, isCustomer && !isOwner ? "customer" : "owner"), deduped: true });
     return;
   }
   const ownerStatuses = [
@@ -1193,18 +1193,30 @@ router.patch("/restaurants/me/orders/:orderId", requireRestaurantAuthAccess, asy
     return;
   }
 
-  const [updated] = await db.update(restaurantOrdersTable).set({
-    status,
-    usesFlexaDrivers: false,
-    rejectionReason: status === "rejected" ? String(req.body?.rejectionReason || "") : order.rejectionReason,
-    updatedAt: new Date(),
-  }).where(eq(restaurantOrdersTable.id, orderId)).returning();
-  if (status === "canceled" || status === "cancelled" || status === "rejected") {
-    await releaseRestaurantOrderStock(orderId);
+  const canceling = status === "canceled" || status === "cancelled" || status === "rejected";
+  const updated = await db.transaction(async tx => {
+    const [changed] = await tx.update(restaurantOrdersTable).set({
+      status,
+      usesFlexaDrivers: false,
+      rejectionReason: status === "rejected" ? String(req.body?.rejectionReason || "") : order.rejectionReason,
+      updatedAt: new Date(),
+    }).where(and(
+      eq(restaurantOrdersTable.id, orderId),
+      eq(restaurantOrdersTable.status, order.status),
+      eq(restaurantOrdersTable.paymentStatus, order.paymentStatus),
+    )).returning();
+    if (changed && canceling) await releaseRestaurantOrderStock(orderId, tx);
+    return changed;
+  });
+  if (!updated) {
+    res.status(409).json({ error: "Order changed. Refresh before trying again.", code: "ORDER_CHANGED" });
+    return;
+  }
+  if (canceling) {
     if (order.paymentStatus === "paid" || order.paymentStatus === "partially_refunded") {
       const refund = await refundRestaurantOrder(orderId, req.userId!, status === "rejected" ? "Order rejected" : "Order canceled");
       if (!refund.ok) {
-        res.status(502).json({ error: refund.error || "Refund failed", order: updated });
+        res.status(502).json({ error: refund.error || "Refund failed", order: shapeRestaurantOrderForViewer(updated, isCustomer && !isOwner ? "customer" : "owner") });
         return;
       }
       const [refunded] = await db.select().from(restaurantOrdersTable).where(eq(restaurantOrdersTable.id, orderId)).limit(1);
@@ -3218,7 +3230,7 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
         res.status(409).json({ error: "Checkout conflict", code: "CHECKOUT_CONFLICT" });
         return;
       }
-      if (["canceled", "cancelled", "rejected", "refunded", "refund_pending"].includes(existing.status)) {
+      if (existing.stockReleased || ["canceled", "cancelled", "rejected", "refunded", "refund_pending"].includes(existing.status)) {
         res.status(409).json({ error: "Order closed", code: "ORDER_CLOSED" });
         return;
       }
@@ -3287,7 +3299,7 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
   }
 
   const deliveryAddress = fulfillment === "delivery" ? String(body.deliveryAddress || "").trim() : "";
-  if (fulfillment === "delivery" && deliveryAddress.length < 4) {
+  if (fulfillment === "delivery" && (deliveryAddress.length < 4 || deliveryAddress.length > 500)) {
     res.status(400).json({ error: "Delivery address required" }); return;
   }
   if (fulfillment === "delivery" && !zoneAllowsAddress(delivery?.deliveryZones, deliveryAddress)) {
@@ -3313,6 +3325,12 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
 
   const lines = Array.isArray(body.items) ? body.items : [];
   if (!lines.length) { res.status(400).json({ error: "Cart is empty" }); return; }
+  if (lines.length > 30 || lines.some((line: any) =>
+    !Number.isSafeInteger(line?.dailyMenuItemId) || line.dailyMenuItemId < 1 ||
+    !Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 20
+  )) {
+    res.status(400).json({ error: "Invalid cart items or quantities", code: "INVALID_CART" }); return;
+  }
   let currency = defaultCurrencyForCountry(restaurant.country);
 
   try {
@@ -3333,18 +3351,22 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
       }> = [];
 
       // Lock finite inventory in a stable order across concurrent carts.
-      for (const line of lines.slice(0, 30).sort((a: any,b: any) => Number(a.dailyMenuItemId)-Number(b.dailyMenuItemId))) {
-        const itemId = Number(line.dailyMenuItemId);
-        const qty = Math.min(20, Math.max(1, Math.floor(Number(line.quantity) || 1)));
-        const [item] = await tx.select().from(restaurantDailyMenuItemsTable)
-          .where(eq(restaurantDailyMenuItemsTable.id, itemId)).limit(1);
-        if (!item || item.restaurantId !== id) throw new Error("INVALID_ITEM");
-        if (item.dishModelId != null) {
+      for (const line of [...lines].sort((a,b) => a.dailyMenuItemId - b.dailyMenuItemId)) {
+        const itemId = line.dailyMenuItemId;
+        const qty = line.quantity;
+        const i = restaurantDailyMenuItemsTable;
+        const sameItem = and(eq(i.id, itemId), eq(i.restaurantId, id));
+        const [source] = await tx.select({ modelId: i.dishModelId }).from(i).where(sameItem);
+        if (!source) throw new Error("INVALID_ITEM");
+        if (source.modelId != null) {
           const [model] = await tx.select().from(restaurantDishModelsTable).where(and(
-            eq(restaurantDishModelsTable.restaurantId,id), eq(restaurantDishModelsTable.id,item.dishModelId)
+            eq(restaurantDishModelsTable.restaurantId,id), eq(restaurantDishModelsTable.id,source.modelId)
           )).for("share");
           if (!model || model.isDeleted || !model.defaultAvailable || model.reviewStatus !== "approved") throw new Error("NOT_AVAILABLE");
         }
+        // Read prices, pause flags and portions only after waiting for competing edits.
+        const [item] = await tx.select().from(i).where(sameItem).for("update");
+        if (!item || item.dishModelId !== source.modelId) throw new Error("NOT_AVAILABLE");
         if (!isPubliclyVisibleModulePublication({ reviewStatus: item.reviewStatus })) {
           throw new Error("NOT_AVAILABLE");
         }
@@ -3361,9 +3383,6 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
         if (seenCurrencies.size > 1) throw new Error("MIXED_CURRENCY");
         currency = itemCurrency;
         if (item.availablePortions != null) {
-          // Wait for any concurrent reservation before reading its committed hold.
-          await tx.select({id:restaurantDailyMenuItemsTable.id}).from(restaurantDailyMenuItemsTable)
-            .where(eq(restaurantDailyMenuItemsTable.id,item.id)).for("update");
           const held = await heldPortions(tx,item.id,id);
           const { rows: stockRows } = await tx.execute(sql`
             UPDATE restaurant_daily_menu_items
@@ -3414,6 +3433,12 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
         merchantDeliveryFeeMinor = fee.feeMinor;
       }
       const totalMinor = subtotalMinor + deliveryFeeMinor;
+      // Older clients omit the quote. A quote can only veto a change, never set the price.
+      if ((body.expectedTotal != null || body.expectedCurrency != null) &&
+          (body.expectedCurrency !== currency || !Number.isFinite(body.expectedTotal) ||
+            toMinorUnits(body.expectedTotal, currency) !== totalMinor)) {
+        throw new Error("PRICE_CHANGED");
+      }
 
       const [created] = await tx.insert(restaurantOrdersTable).values({
         restaurantId: id,
@@ -3502,9 +3527,10 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
       OPTION_SOLD_OUT: [409, "A selected option is sold out"],
       OPTION_REQUIRED: [400, "Choose the required dish options"],
       MIXED_CURRENCY: [409, "Cart items must use one currency"],
+      PRICE_CHANGED: [409, "The total changed. Review the menu and delivery fee before paying."],
     };
     const hit = map[code];
-    if (hit) { res.status(hit[0]).json({ error: hit[1] }); return; }
+    if (hit) { res.status(hit[0]).json({ error: hit[1], code }); return; }
     throw err;
   }
 });

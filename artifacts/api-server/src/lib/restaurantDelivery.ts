@@ -212,14 +212,20 @@ export function isDeliveryWindowOpen(
   const mm = parts.find((p) => p.type === "minute")?.value || "00";
   const nowHm = `${hh}:${mm}`;
 
+  // Only yesterday's overnight window can authorize a delivery after midnight.
+  const previous = hours.find((h) => Number(h.weekday) === (day + 6) % 7);
+  if (previous && !previous.isClosed) {
+    const start = String(previous.openTime || "00:00").slice(0, 5);
+    const end = String(previous.closeTime || "23:59").slice(0, 5);
+    if (start > end && nowHm < end) return true;
+  }
   const row = hours.find((h) => Number(h.weekday) === day);
   if (!row) return true;
   if (row.isClosed) return false;
   const open = String(row.openTime || "00:00").slice(0, 5);
   const close = String(row.closeTime || "23:59").slice(0, 5);
   if (open <= close) return nowHm >= open && nowHm <= close;
-  // overnight
-  return nowHm >= open || nowHm <= close;
+  return nowHm >= open;
 }
 
 export function clientCartDeliveryFee(opts: {

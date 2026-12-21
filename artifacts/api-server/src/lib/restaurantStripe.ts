@@ -168,6 +168,22 @@ export async function createRestaurantPaymentIntent(input: {
   }
 }
 
+async function refundLatePayment(piId: string, orderId: number): Promise<void> {
+  try {
+    const stripe = await getStripeClient();
+    await stripe.refunds.create(
+      { payment_intent: piId, reason: "requested_by_customer" },
+      { idempotencyKey: `restaurant-late-refund-${piId}` },
+    );
+  } catch (err) {
+    logger.error(
+      { orderId },
+      "Restaurant late payment refund failed",
+    );
+    throw err;
+  }
+}
+
 /** Mark restaurant order paid when Stripe PaymentIntent succeeds (webhook). Idempotent. */
 export async function markRestaurantOrderPaidFromStripe(
   piId: string,
@@ -194,18 +210,7 @@ export async function markRestaurantOrderPaidFromStripe(
       "refund_pending",
     ].includes(order.status)
   ) {
-    try {
-      const stripe = await getStripeClient();
-      await stripe.refunds.create(
-        { payment_intent: piId, reason: "requested_by_customer" },
-        { idempotencyKey: `restaurant-late-refund-${piId}` },
-      );
-    } catch {
-      logger.error(
-        { orderId: order.id },
-        "Restaurant late payment refund failed",
-      );
-    }
+    await refundLatePayment(piId, order.id);
     return;
   }
   const expectedMinor = order.stripeChargeMinor ?? order.totalMinor;
@@ -259,11 +264,22 @@ export async function markRestaurantOrderPaidFromStripe(
       and(
         eq(restaurantOrdersTable.id, order.id),
         eq(restaurantOrdersTable.status, order.status),
-        eq(restaurantOrdersTable.paymentStatus, order.paymentStatus),
+        eq(restaurantOrdersTable.stripePaymentIntentId, piId),
+        eq(restaurantOrdersTable.stockReleased, false),
+        sql`${restaurantOrdersTable.paymentStatus} NOT IN ('failed','canceled','expired','paid','refunded','partially_refunded')`,
       ),
     )
     .returning({ id: restaurantOrdersTable.id });
-  if (!paid) return;
+  if (!paid) {
+    // A concurrent cancellation may have released the stock after our first read.
+    const [latest] = await db.select().from(restaurantOrdersTable)
+      .where(eq(restaurantOrdersTable.id, order.id));
+    if (latest && (latest.stockReleased || ["canceled", "cancelled", "rejected"].includes(latest.status))
+        && !TERMINAL_PAID.has(latest.paymentStatus)) {
+      await refundLatePayment(piId, order.id);
+    }
+    return;
+  }
   await db.insert(restaurantNotificationsTable).values({
     userId: order.customerId,
     restaurantId: order.restaurantId,
@@ -282,90 +298,30 @@ export async function markRestaurantOrderPaidFromStripe(
   }
 }
 
-export async function markRestaurantOrderPaymentFailed(
-  piId: string,
-): Promise<void> {
-  const [order] = await db
-    .select()
-    .from(restaurantOrdersTable)
-    .where(eq(restaurantOrdersTable.stripePaymentIntentId, piId))
-    .limit(1);
-  if (!order || TERMINAL_PAID.has(order.paymentStatus)) return;
-  const [changed] = await db
-    .update(restaurantOrdersTable)
-    .set({
-      paymentStatus: "failed",
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(restaurantOrdersTable.id, order.id),
-        eq(restaurantOrdersTable.status, "pending_payment"),
-        eq(restaurantOrdersTable.stockReleased, false),
-        eq(restaurantOrdersTable.paymentStatus, order.paymentStatus),
-      ),
-    )
-    .returning({ id: restaurantOrdersTable.id });
-  if (!changed) return;
-  await releaseRestaurantOrderStock(order.id);
+async function closeUnpaidOrder(piId: string, paymentStatus: "failed" | "canceled" | "expired"): Promise<void> {
+  await db.transaction(async tx => {
+    const [order] = await tx.select().from(restaurantOrdersTable)
+      .where(eq(restaurantOrdersTable.stripePaymentIntentId, piId)).limit(1).for("update");
+    if (!order || order.status !== "pending_payment" || order.stockReleased ||
+        TERMINAL_PAID.has(order.paymentStatus)) return;
+    // A released order cannot be resumed with the same intent.
+    await tx.update(restaurantOrdersTable)
+      .set({ paymentStatus, status: "canceled", updatedAt: new Date() })
+      .where(eq(restaurantOrdersTable.id, order.id));
+    await releaseRestaurantOrderStock(order.id, tx);
+  });
 }
 
-export async function markRestaurantOrderPaymentCanceled(
-  piId: string,
-): Promise<void> {
-  const [order] = await db
-    .select()
-    .from(restaurantOrdersTable)
-    .where(eq(restaurantOrdersTable.stripePaymentIntentId, piId))
-    .limit(1);
-  if (!order || TERMINAL_PAID.has(order.paymentStatus)) return;
-  const [changed] = await db
-    .update(restaurantOrdersTable)
-    .set({
-      paymentStatus: "canceled",
-      status: "canceled",
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(restaurantOrdersTable.id, order.id),
-        eq(restaurantOrdersTable.status, "pending_payment"),
-        eq(restaurantOrdersTable.stockReleased, false),
-        eq(restaurantOrdersTable.paymentStatus, order.paymentStatus),
-      ),
-    )
-    .returning({ id: restaurantOrdersTable.id });
-  if (!changed) return;
-  await releaseRestaurantOrderStock(order.id);
+export async function markRestaurantOrderPaymentFailed(piId: string): Promise<void> {
+  return closeUnpaidOrder(piId, "failed");
 }
 
-export async function markRestaurantOrderPaymentExpired(
-  piId: string,
-): Promise<void> {
-  const [order] = await db
-    .select()
-    .from(restaurantOrdersTable)
-    .where(eq(restaurantOrdersTable.stripePaymentIntentId, piId))
-    .limit(1);
-  if (!order || TERMINAL_PAID.has(order.paymentStatus)) return;
-  const [changed] = await db
-    .update(restaurantOrdersTable)
-    .set({
-      paymentStatus: "expired",
-      status: "canceled",
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(restaurantOrdersTable.id, order.id),
-        eq(restaurantOrdersTable.status, "pending_payment"),
-        eq(restaurantOrdersTable.stockReleased, false),
-        eq(restaurantOrdersTable.paymentStatus, order.paymentStatus),
-      ),
-    )
-    .returning({ id: restaurantOrdersTable.id });
-  if (!changed) return;
-  await releaseRestaurantOrderStock(order.id);
+export async function markRestaurantOrderPaymentCanceled(piId: string): Promise<void> {
+  return closeUnpaidOrder(piId, "canceled");
+}
+
+export async function markRestaurantOrderPaymentExpired(piId: string): Promise<void> {
+  return closeUnpaidOrder(piId, "expired");
 }
 
 export async function markRestaurantOrderPaymentProcessing(

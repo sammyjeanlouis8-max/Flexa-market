@@ -1,8 +1,6 @@
 name: Android — EAS Build
 
 on:
-  push:
-    branches: [codex/flexa-local-mobile-builds]
   workflow_dispatch:
     inputs:
       eas_profile:
@@ -20,7 +18,6 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.event.before == '4f2272560fe0850f034974201d66ae87f81f09f8'
     name: Build Android on GitHub
     runs-on: ubuntu-latest
 

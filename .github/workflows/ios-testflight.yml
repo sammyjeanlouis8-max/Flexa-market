@@ -6,6 +6,8 @@ name: iOS — EAS Build & TestFlight
 # Path: GitHub Actions → this workflow → Run workflow
 # Or: Cursor Cloud asks GitHub to dispatch this workflow with EXPO_TOKEN.
 on:
+  push:
+    branches: [codex/flexa-local-mobile-builds]
   workflow_dispatch:
     inputs:
       skip_submit:
@@ -36,6 +38,7 @@ concurrency:
 
 jobs:
   verify:
+    if: github.event_name == 'workflow_dispatch' || github.event.before == '9a148310ffbffa88132401f8d04a14dd10740dca'
     name: Preflight checks
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -125,9 +128,17 @@ jobs:
         working-directory: artifacts/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          PROFILE: ${{ inputs.eas_profile }}
+          PROFILE: ${{ inputs.eas_profile || 'preview-testflight' }}
         run: |
           set -euo pipefail
+          if [[ "$PROFILE" == preview-testflight ]]; then
+          node <<'NODE'
+          const fs = require('node:fs');
+          const app = require('./app.json');
+          app.expo.runtimeVersion = 'github-test-' + process.env.GITHUB_SHA;
+          fs.writeFileSync('app.json', JSON.stringify(app, null, 2));
+          NODE
+          fi
           npx --yes eas-cli@19.1.0 build --local --platform ios --profile "$PROFILE" --non-interactive --output "$RUNNER_TEMP/Flexa.ipa"
           unzip -tq "$RUNNER_TEMP/Flexa.ipa"
       - name: Upload to TestFlight
@@ -135,5 +146,5 @@ jobs:
         working-directory: artifacts/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          PROFILE: ${{ inputs.eas_profile }}
+          PROFILE: ${{ inputs.eas_profile || 'preview-testflight' }}
         run: npx --yes eas-cli@19.1.0 submit --platform ios --profile "$PROFILE" --path "$RUNNER_TEMP/Flexa.ipa" --non-interactive --wait

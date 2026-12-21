@@ -11,10 +11,10 @@ const nginx = fs.readFileSync(
 );
 
 test("AP-WEB-403: /autoparts/ forces SPA index.html (not directory 403)", () => {
-  assert.match(nginx, /location = \/autoparts\/ \{/);
-  assert.match(nginx, /try_files \/index\.html =404;/);
-  assert.match(nginx, /location \^~ \/autoparts\/ \{/);
-  assert.match(nginx, /try_files \$uri \/index\.html;/);
+  assert.match(nginx, /location = \/autoparts\/ \{\s*try_files \/index\.html =404;/);
+  // A ^~ prefix here would bypass the product SEO regex.
+  assert.match(nginx, /location \/autoparts\/ \{\s*try_files \$uri \/index\.html;/);
+  assert.ok(nginx.includes("location ~ ^/autoparts/product/"));
 });
 
 test("AP-WEB-403: static category/hero assets stay file-only", () => {
@@ -27,5 +27,6 @@ test("AP-WEB-403: static category/hero assets stay file-only", () => {
 
 test("restaurant SPA pattern remains intact", () => {
   assert.match(nginx, /location = \/restaurant\/ \{/);
-  assert.match(nginx, /location \^~ \/restaurant\/ \{/);
+  assert.match(nginx, /location \/restaurant\/ \{\s*try_files \$uri \/index\.html;/);
+  assert.ok(nginx.includes("location ~ ^/restaurant/"));
 });

@@ -4,6 +4,7 @@
  * Uses only clearly labeled QA/flexatest data. No real payments. No prod OTA/deploy.
  */
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
+import { auditAutoparts } from "./autoparts-audit.mjs";
 import { randomBytes } from "node:crypto";
 
 const BASE = process.env.FLEXA_API_BASE || "https://flexamarket.com/api";
@@ -233,7 +234,10 @@ async function main() {
     // ── 2–8 modules ─────────────────────────────────────────────────
     await auditRestaurant(saToken, seller, buyer, imageUrl);
     await auditWholesale(saToken, seller, buyer, imageUrl);
-    await auditAutoparts(saToken, seller, buyer, imageUrl);
+    await auditAutoparts({
+      api, record, imageUrl, tag: TAG,
+      token: process.env.FLEXA_QA_AUTOPARTS_SELLER_TOKEN || seller?.token,
+    });
     await auditServicesLocal(saToken, seller, buyer, imageUrl);
     await auditServicesDigital(saToken, seller, buyer, imageUrl);
     await auditBeauty(saToken, seller, buyer, imageUrl);
@@ -517,56 +521,6 @@ async function auditWholesale(saToken, seller, buyer, imageUrl) {
     httpStatus: create.status,
     evidence: pid ? `productId=${pid}` : JSON.stringify(create.data).slice(0, 240),
     note: !create.ok ? "Likely requires verified depot" : null,
-  });
-
-  for (const p of ["ios", "android"]) {
-    record(mod, p, "native_publish_flow", "NOT_TESTED", { note: "No device" });
-  }
-}
-
-async function auditAutoparts(saToken, seller, buyer, imageUrl) {
-  const mod = "Flexa Auto Parts";
-  const store = await api("GET", "/autoparts/stores/me", { token: seller?.token || saToken });
-  record(mod, "web", "GET_my_store", store.status === 200 || store.status === 404 || store.status === 401 ? "PASS" : "FAIL", {
-    endpoint: "GET /api/autoparts/stores/me",
-    httpStatus: store.status,
-    note: store.status === 404 ? "no store yet" : null,
-  });
-
-  const create = await api("POST", "/autoparts/products", {
-    token: seller?.token || saToken,
-    json: {
-      title: `${TAG} Auto part`,
-      name: `${TAG} Auto part`,
-      price: 15,
-      condition: "new",
-      category: "brakes",
-      images: imageUrl ? [imageUrl] : [],
-      description: `${TAG} QA part`,
-    },
-  });
-  // try alternate path
-  const create2 = !create.ok
-    ? await api("POST", "/autoparts/listings", {
-        token: seller?.token || saToken,
-        json: {
-          title: `${TAG} Auto part`,
-          price: 15,
-          condition: "new",
-          categorySlug: "brakes",
-          images: imageUrl ? [imageUrl] : [],
-          description: `${TAG} QA part`,
-        },
-      })
-    : create;
-  const use = create.ok ? create : create2;
-  const id = use.data?.listing?.id || use.data?.product?.id || use.data?.id;
-  if (id) created.autoparts.push(id);
-  record(mod, "web", "POST_create_product", use.ok && id ? "PASS" : use.status === 403 || use.status === 400 || use.status === 404 ? "BLOCKED" : "FAIL", {
-    endpoint: create.ok ? "POST /api/autoparts/products" : "POST /api/autoparts/listings",
-    httpStatus: use.status,
-    evidence: id ? `id=${id}` : JSON.stringify(use.data).slice(0, 240),
-    note: !use.ok ? "Requires approved autoparts store" : null,
   });
 
   for (const p of ["ios", "android"]) {

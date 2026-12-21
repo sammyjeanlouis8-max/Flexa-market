@@ -1,3 +1,4 @@
+import { garageFields } from "../lib/autopartsGarage";
 import { autoCatalogFilter, catalogCountries, catalogFilter } from "../lib/catalogScope";
 /**
  * Flexa Auto Parts API — stores, listings, garage, part requests, admin review.
@@ -2019,26 +2020,23 @@ router.get("/autoparts/garage", requireAutopartsAuthAccess, async (req, res): Pr
 
 router.post("/autoparts/garage", requireAutopartsAuthAccess, async (req, res): Promise<void> => {
   const body = req.body || {};
-  const make = String(body.make || "").trim().slice(0, 80);
-  const model = String(body.model || "").trim().slice(0, 80);
-  if (!make || !model) {
-    res.status(400).json({ error: "make and model are required" });
+  const parsed = garageFields(body, true);
+  if ("error" in parsed) {
+    res.status(400).json({ error: parsed.error });
     return;
   }
-  const vinNormalized = body.vin != null ? normalizeVin(String(body.vin)) : null;
   const [vehicle] = await db
     .insert(autopartsGarageVehiclesTable)
     .values({
       userId: req.userId!,
-      make,
-      model,
-      year: body.year != null ? Number(body.year) : null,
+      ...parsed.fields,
+      make: parsed.fields.make!,
+      model: parsed.fields.model!,
       engine: body.engine ? String(body.engine).slice(0, 80) : null,
       trim: body.trim ? String(body.trim).slice(0, 80) : null,
       transmission: body.transmission ? String(body.transmission).slice(0, 80) : null,
       drivetrain: body.drivetrain ? String(body.drivetrain).slice(0, 80) : null,
       nickname: body.nickname ? String(body.nickname).slice(0, 80) : null,
-      vin: vinNormalized,
     })
     .returning();
   res.status(201).json({ vehicle });
@@ -2056,19 +2054,17 @@ router.patch("/autoparts/garage/:id", requireAutopartsAuthAccess, async (req, re
     return;
   }
   const body = req.body || {};
-  const patch: Partial<typeof autopartsGarageVehiclesTable.$inferInsert> = { updatedAt: new Date() };
-  if (body.make != null) patch.make = String(body.make).trim().slice(0, 80);
-  if (body.model != null) patch.model = String(body.model).trim().slice(0, 80);
-  if (body.year != null) patch.year = Number(body.year) || null;
+  const parsed = garageFields(body, false);
+  if ("error" in parsed) {
+    res.status(400).json({ error: parsed.error });
+    return;
+  }
+  const patch: Partial<typeof autopartsGarageVehiclesTable.$inferInsert> = { ...parsed.fields, updatedAt: new Date() };
   if (body.engine != null) patch.engine = String(body.engine).slice(0, 80);
   if (body.trim != null) patch.trim = String(body.trim).slice(0, 80);
   if (body.transmission != null) patch.transmission = String(body.transmission).slice(0, 80);
   if (body.drivetrain != null) patch.drivetrain = String(body.drivetrain).slice(0, 80);
   if (body.nickname != null) patch.nickname = String(body.nickname).slice(0, 80);
-  if (body.vin != null) {
-    patch.vin = normalizeVin(String(body.vin)) || String(body.vin).trim().slice(0, 17) || null;
-  }
-
   const [updated] = await db
     .update(autopartsGarageVehiclesTable)
     .set(patch)

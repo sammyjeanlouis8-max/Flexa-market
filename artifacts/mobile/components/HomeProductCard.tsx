@@ -7,6 +7,8 @@ import { useLanguage } from "@/context/LanguageContext";
 
 export type HomeProductProps = {
   imageUrl: string;
+  moreImages?: string[];
+  city?: string | null;
   formattedPrice: string;
   title: string;
   /** Seller-uploaded product video — muted loop while the tile is on screen. */
@@ -30,7 +32,7 @@ export type HomeProductProps = {
  * muted loop, unload when scrolled away — avoids Android decoder crashes.
  */
 export function HomeProductCard({
-  imageUrl,
+  imageUrl, moreImages, city,
   formattedPrice,
   title,
   videoUrl = null,
@@ -43,7 +45,8 @@ export function HomeProductCard({
   testID,
 }: HomeProductProps) {
   const { t } = useLanguage();
-  const uri = imageUrl?.trim() || undefined;
+  const [failed, setFailed] = useState<string[]>([]);
+  const uri = [imageUrl, ...(moreImages ?? [])].find(url => url && !failed.includes(url));
   const playableVideo = videoUrl?.trim() || undefined;
   const videoRef = useRef<Video>(null);
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
@@ -97,6 +100,7 @@ export function HomeProductCard({
     };
   }, []);
 
+  if (!uri) return null;
   return (
     <Pressable
       onPress={onOpen}
@@ -109,6 +113,7 @@ export function HomeProductCard({
       <View style={styles.imageContainer}>
         {uri ? (
           <Image
+            onError={() => setFailed(previous => [...previous, uri])}
             recyclingKey={uri}
             source={{ uri }}
             style={styles.image}
@@ -190,9 +195,13 @@ export function HomeProductCard({
         ) : null}
       </View>
       {imageOnly ? null : (
+        <View>
+        <Text numberOfLines={2} style={{ paddingHorizontal: 5, color: "#334155" }}>{title}</Text>
+        {city ? <Text numberOfLines={1} style={{ paddingHorizontal: 5, color: "#475569" }}>{city}</Text> : null}
         <Text style={styles.price} numberOfLines={2}>
           {formattedPrice}
         </Text>
+        </View>
       )}
     </Pressable>
   );

@@ -3119,6 +3119,23 @@ export async function runStartupMigrations(): Promise<void> {
       WHERE client_message_id IS NOT NULL`,
   });
 
+  // Preserve historical rows and hidden video ads. Enforce new active writes.
+  migrations.push({
+    name: "listings.available_photo_required",
+    sql: `DO $photo$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint
+          WHERE conrelid = 'listings'::regclass AND conname = 'listings_available_photo_required') THEN
+          ALTER TABLE listings ADD CONSTRAINT listings_available_photo_required
+          CHECK (status <> 'available' OR (
+            images IS NOT NULL AND cardinality(images) BETWEEN 1 AND 5
+            AND coalesce(array_to_string(images, ''), '') ~ '[^[:space:]]'
+          )) NOT VALID;
+        END IF;
+      END
+    $photo$;`,
+  });
+
   // ── Booster Pro: image ads, analytics counters, drafts, saved audiences ──
   migrations.push({
     name: "listings.boost_image_url",

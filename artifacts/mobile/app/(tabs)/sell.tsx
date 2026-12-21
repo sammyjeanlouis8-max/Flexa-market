@@ -5,6 +5,7 @@
  */
 import { Feather } from "@expo/vector-icons";
 import { ResizeMode, Video } from "expo-av";
+import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -55,6 +56,8 @@ const CONDITIONS: CreateListingInput["condition"][] = [
 type LocalImage = {
   key: string;
   uri: string;
+  mime: string;
+  filename: string;
   remoteUrl?: string;
   progress: number;
   status: "pending" | "uploading" | "done" | "error";
@@ -63,7 +66,7 @@ type LocalImage = {
 };
 
 export default function SellTab() {
-  const { t, tx } = useLanguage();
+  const { t, tx, lang } = useLanguage();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token, user, isLoading: authLoading } = useAuth();
@@ -80,6 +83,7 @@ export default function SellTab() {
   const [location, setLocation] = useState(user?.city || user?.location || "");
   const [city, setCity] = useState(user?.city || "");
   const [stock, setStock] = useState("1");
+  const [selecting, setSelecting] = useState(false);
   const [images, setImages] = useState<LocalImage[]>([]);
   const [videoUri, setVideoUri] = useState<string | null>(null);
   const [videoRemoteUrl, setVideoRemoteUrl] = useState<string | null>(null);
@@ -153,9 +157,15 @@ export default function SellTab() {
     return 4;
   }, [doneUrls.length, title, price, categoryId]);
 
-  const pickImages = async () => {
-    if (!token) return;
-    const result = await ImagePicker.launchImageLibraryAsync({
+  const pickImages = async (camera: boolean) => {
+    if (!token || publishing || images.length >= 5) return;
+    if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
+      Alert.alert(t("product_cameraAccess"));
+      return;
+    }
+    const result = camera
+      ? await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.7 })
+      : await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
       allowsMultipleSelection: true,
       selectionLimit: Math.max(1, 5 - images.length),
@@ -163,17 +173,27 @@ export default function SellTab() {
     });
     if (result.canceled || !result.assets?.length) return;
 
-    const next: LocalImage[] = result.assets.slice(0, 5 - images.length).map((a, idx) => ({
-      key: `${Date.now()}-${idx}`,
-      uri: a.uri,
-      progress: 0,
-      status: "pending" as const,
-    }));
+    // Re-encode through the native decoder so HEIC works on Android and web.
+    // Keep only the resized JPEG, without the original camera metadata.
+    const next: LocalImage[] = [];
+    for (const asset of result.assets.slice(0, 5 - images.length)) {
+      const size = asset.width > asset.height ? { width: 2560 } : { height: 2560 };
+      const photo = await manipulateAsync(asset.uri,
+        Math.max(asset.width, asset.height) > 2560 ? [{ resize: size }] : [],
+        { format: SaveFormat.JPEG, compress: 0.88 });
+      next.push({
+        key: `${Date.now()}-${next.length}`,
+        uri: photo.uri,
+        mime: "image/jpeg",
+        filename: "product.jpg",
+        progress: 0,
+        status: "pending",
+      });
+    }
     setImages((prev) => [...prev, ...next].slice(0, 5));
 
     for (const item of next) {
-      const asset = result.assets.find((a) => a.uri === item.uri);
-      void uploadOne(item.key, item.uri, asset?.mimeType || "image/jpeg", asset?.fileName || "product.jpg");
+      void uploadOne(item.key, item.uri, item.mime, item.filename);
     }
   };
 
@@ -237,7 +257,7 @@ export default function SellTab() {
   };
 
   const retryImage = (item: LocalImage) => {
-    void uploadOne(item.key, item.uri, "image/jpeg", "product.jpg");
+    void uploadOne(item.key, item.uri, item.mime, item.filename);
   };
 
   const makeMainImage = (key: string) => {
@@ -381,7 +401,20 @@ export default function SellTab() {
     }
   };
 
+  const choosePhoto = (camera: boolean) => {
+    if (selecting) return;
+    setSelecting(true);
+    void pickImages(camera)
+      .catch(() => Alert.alert(t("product_invalidPhoto")))
+      .finally(() => setSelecting(false));
+  };
+  const photosReady = !selecting && doneUrls.length > 0 && doneUrls.length === images.length && doneUrls.length <= 5;
+  const publishDisabled = publishing || !token || !photosReady || videoProgress != null ||
+    Boolean(videoUri && !videoRemoteUrl) || title.trim().length < 3 || !categoryId ||
+    !Number.isFinite(Number(price)) || Number(price) <= 0 || !condition || description.length > 5000;
+
   const onPublish = async () => {
+    if (publishDisabled) return;
     if (!token || !user || publishing) return;
     const draft: CreateListingInput = {
       title: title.trim(),
@@ -471,17 +504,17 @@ export default function SellTab() {
   const headerLinks = (
     <View style={styles.headerActions}>
       <Pressable testID="auto-sell-1531ef2b" style={styles.linkBtn} onPress={() => router.push("/my-listings")}>
-        <Text style={styles.linkText}>My listings</Text>
+        <Text style={styles.linkText}>{t("product_myOffers")}</Text>
       </Pressable>
       <Pressable testID="auto-sell-6b2d451e" style={styles.linkBtn} onPress={() => router.push("/sales")}>
-        <Text style={styles.linkText}>Sales</Text>
+        <Text style={styles.linkText}>{t("product_salesTab")}</Text>
       </Pressable>
     </View>
   );
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Sell" showBack={false} rightExtra={headerLinks} />
+      <AppHeader title={t("product_sellTab")} showBack={false} rightExtra={headerLinks} />
 
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40 }}
@@ -493,8 +526,9 @@ export default function SellTab() {
           <SectionHead
             icon="image"
             title={t("sell_photos") || "Photos"}
-            subtitle={t("sell_photosSubtitle") || "Required · max 5"}
+            subtitle={`* ${t("sell_photosSubtitle")} · ${doneUrls.length}/5`}
           />
+        {images.some(i => i.status === "error") && <Text accessibilityRole="alert" style={{ color: "#b91c1c" }}>{t("product_invalidPhoto")}</Text>}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 4 }}>
           {images.map((img, idx) => (
             <View key={img.key} style={styles.thumbWrap}>
@@ -507,7 +541,7 @@ export default function SellTab() {
               </Pressable>
               {idx === 0 ? (
                 <View style={styles.mainBadge}>
-                  <Text style={styles.mainBadgeText}>Main</Text>
+                  <Text style={styles.mainBadgeText}>{t("product_mainImage")}</Text>
                 </View>
               ) : null}
               {img.status === "uploading" ? (
@@ -529,13 +563,17 @@ export default function SellTab() {
                 style={styles.removeTarget}
                 accessibilityRole="button"
                 accessibilityLabel={t("uiRemovePhoto") + " " + (idx + 1)}
-                onPress={() => removeImage(img.key)}>
+                disabled={publishing || selecting} onPress={() => removeImage(img.key)}>
                 <View style={styles.remove}><Feather name="x" size={14} color="#fff" /></View>
               </Pressable>
             </View>
           ))}
           {images.length < 5 ? (
-            <Pressable testID="auto-sell-438f9e27" style={styles.addThumb} onPress={() => void pickImages()}>
+            <Pressable testID="auto-sell-438f9e27" style={styles.addThumb} disabled={publishing || selecting} onPress={() => Alert.alert(t("sell_addPhoto"), undefined, [
+              { text: t("product_takePicture"), onPress: () => choosePhoto(true) },
+              { text: t("product_library"), onPress: () => choosePhoto(false) },
+              { text: t("common_cancel"), style: "cancel" },
+            ])}>
               <Feather name="camera" size={22} color="#F97316" />
               <Text style={styles.addThumbText}>{t("sell_addPhoto") || "Add"}</Text>
             </Pressable>
@@ -702,7 +740,7 @@ export default function SellTab() {
         <View style={styles.aiRow}>
           <Pressable testID="auto-sell-59060341"
             style={styles.aiBtn}
-            disabled={!token || images.length < 1}
+            disabled={!token || !photosReady}
             onPress={async () => {
               if (!token || !images[0]) {
                 Alert.alert(
@@ -715,10 +753,10 @@ export default function SellTab() {
                 const form = new FormData();
                 form.append("image", {
                   uri: images[0].uri,
-                  name: "product.jpg",
-                  type: "image/jpeg",
+                  name: images[0].filename,
+                  type: images[0].mime,
                 } as any);
-                form.append("language", "en");
+                form.append("language", lang);
                 form.append("module", "market");
                 form.append("title", title);
                 form.append("description", description);
@@ -783,8 +821,8 @@ export default function SellTab() {
                   },
                   body: JSON.stringify({
                     title: title.trim() || undefined,
-                    language: "en",
-                    imageUrl: images[0]?.uri || undefined,
+                    language: lang,
+                    imageUrl: doneUrls[0],
                   }),
                 });
                 const data = await res.json().catch(() => ({}));
@@ -938,9 +976,10 @@ export default function SellTab() {
         </View>
 
         <Pressable testID="auto-sell-ceb760d0"
-          style={[styles.publish, publishing && { opacity: 0.7 }]}
+          style={[styles.publish, publishDisabled && { opacity: 0.5 }]}
           onPress={() => void onPublish()}
-          disabled={publishing}
+          disabled={publishDisabled}
+          accessibilityState={{ disabled: publishDisabled }}
         >
           {publishing ? (
             <ActivityIndicator color="#fff" />

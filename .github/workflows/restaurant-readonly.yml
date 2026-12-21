@@ -17,7 +17,7 @@ jobs:
           DO_API_TOKEN: ${{ secrets.DO_API_TOKEN }}
           APP_ID: ${{ vars.DO_APP_ID || '4a94f9b4-6ede-453e-9e8c-f1439d3ade6d' }}
           CLUSTER_ID: ${{ vars.DO_DATABASE_ID || secrets.DO_DATABASE_ID }}
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.RESTAURANT_READONLY_DATABASE_URL }}
           DATABASE_CA_CERT: ${{ secrets.DATABASE_CA_CERT }}
         shell: python
         run: |
@@ -41,7 +41,9 @@ jobs:
           ok = True
           databases = []
           project = None
-          bound_host = None
+          bound_host = bound_db = binding = None
+          hosts = set()
+          provider_ca = None
           try:
               app = get("apps/" + opaque_id(env["APP_ID"]))["app"]
               spec = app["spec"]
@@ -55,11 +57,20 @@ jobs:
                       # Encrypted references are never decrypted or emitted.
                       settings = {entry["key"]: entry for entry in
                                   [*spec.get("envs", []), *component.get("envs", [])]}
-                      print("API environment declares database URL", "DATABASE_URL" in settings,
-                            "CA setting", any(k in settings for k in ("DATABASE_CA_CERT", "NODE_EXTRA_CA_CERTS")))
+                      def runtime(key):
+                          entry = settings.get(key, {})
+                          return bool(entry.get("value")) and entry.get("scope") != "BUILD_TIME"
+                      print("API environment declares database URL", runtime("DATABASE_URL"),
+                            "CA setting", runtime("DATABASE_CA_CERT"))
+                      ok &= runtime("DATABASE_URL") and runtime("DATABASE_CA_CERT")
                       value = settings.get("DATABASE_URL", {}).get("value", "")
                       if value and value.startswith(("postgres://", "postgresql://")):
-                          bound_host = urllib.parse.urlsplit(value).hostname
+                          target = urllib.parse.urlsplit(value)
+                          bound_host = target.hostname
+                          bound_db = urllib.parse.unquote(target.path[1:])
+                      else:
+                          binding = next((d for d in databases if d.get("engine") == "PG" and
+                                          value == "$" + "{" + d["name"] + ".DATABASE_URL}"), None)
                   src = component["github"]
                   docker = component.get("dockerfile_path", "").lstrip("./")
                   expected = "Dockerfile" if name == "flexa-market" else "Dockerfile.marketplace"
@@ -68,6 +79,7 @@ jobs:
                   routed = any(r.get("match", {}).get("path", {}).get("prefix") == path for r in routes)
                   print(name, "main", src.get("branch") == "main", "auto deploy", src.get("deploy_on_push") is True,
                         "expected Dockerfile", docker == expected, "expected ingress", routed)
+                  ok &= src.get("branch") == "main" and src.get("repo", "").lower() == "sammyjeanlouis8-max/flexa-market"
                   ok &= src.get("deploy_on_push") is False and docker == expected and routed
               ok &= not app.get("pending_deployment") and app["active_deployment"]["phase"] == "ACTIVE"
           except Exception:
@@ -107,12 +119,20 @@ jobs:
                   instance = matched[0]
               if not instance:
                   instance = get("databases/" + cluster)["database"]
+              if instance["engine"] != "pg" or instance["id"] != cluster:
+                  raise ValueError()
               hosts = {instance["connection"]["host"], (instance.get("private_connection") or {}).get("host")}
               if bound_host and bound_host not in hosts:
                   raise ValueError()
               if url.hostname and url.hostname not in hosts:
                   raise ValueError()
-              print("API hostname confirmed against cluster", bool(bound_host and bound_host in hosts))
+              database = urllib.parse.unquote(url.path[1:])
+              if binding and binding.get("cluster_name") == instance["name"]:
+                  bound_db = binding.get("db_name")
+                  bound_host = instance["connection"]["host"]
+              verified = bool(bound_host and bound_host in hosts and database and bound_db == database)
+              print("API cluster and database binding confirmed", verified)
+              ok &= verified
               print("Managed PostgreSQL cluster online", instance.get("status") == "online")
               ok &= instance.get("status") == "online"
               backups = get("databases/" + cluster + "/backups")["backups"]
@@ -141,6 +161,7 @@ jobs:
                                               "-CAfile", str(ca_path)], input=b"", capture_output=True, timeout=12)
                       if probe.returncode or b"Verify return code: 0 (ok)" not in probe.stdout:
                           raise ValueError()
+                      provider_ca = ssl.PEM_cert_to_DER_cert(pem.decode().strip())
                       print("Provider PostgreSQL hostname and TLS chain verified without login")
               except Exception:
                   print("Provider PostgreSQL TLS probe unverified")
@@ -151,7 +172,10 @@ jobs:
               if not instance or not url.hostname or url.hostname not in hosts or not url.hostname.endswith(".ondigitalocean.com") or not url.password:
                   raise ValueError()
               ca = env["DATABASE_CA_CERT"].replace("\\n", "\n").strip()
-              if not ca:
+              if not provider_ca or ca.count("BEGIN CERTIFICATE") != 1 or ssl.PEM_cert_to_DER_cert(ca) != provider_ca:
+                  raise ValueError()
+              if (url.scheme not in ("postgres", "postgresql") or not url.username or url.query or url.fragment
+                      or url.port != int(instance["connection"]["port"]) or not re.fullmatch(r"[A-Za-z0-9_.-]+", database)):
                   raise ValueError()
               with tempfile.TemporaryDirectory() as td:
                   cert = pathlib.Path(td) / "root.crt"
@@ -159,12 +183,18 @@ jobs:
                   ssl.create_default_context(cafile=str(cert))
                   pg = dict(PATH=env["PATH"], PGHOST=url.hostname, PGPORT=str(url.port or 25060),
                             PGUSER=urllib.parse.unquote(url.username), PGPASSWORD=urllib.parse.unquote(url.password),
-                            PGDATABASE=urllib.parse.unquote(url.path[1:]), PGSSLMODE="verify-full",
+                            PGDATABASE=database, PGSSLMODE="verify-full",
                             PGSSLROOTCERT=str(cert), PGCONNECT_TIMEOUT="10", PGGSSENCMODE="disable",
                             PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=10000")
                   sql = """SELECT ssl AND current_setting('transaction_read_only')::boolean
-                           FROM pg_stat_ssl WHERE pid=pg_backend_pid()"""
-                  r = subprocess.run(["psql", "-XAtw", "-v", "ON_ERROR_STOP=1", "-c", sql],
+                                  AND current_database() = :'expected'
+                                  AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user
+                                                  AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls))
+                                  AND NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                                      WHERE n.nspname='public' AND c.relkind IN ('r','p','v','f')
+                                      AND has_table_privilege(c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE'))
+                           FROM pg_stat_ssl WHERE pid=pg_backend_pid();"""
+                  r = subprocess.run(["psql", "-XAtw", "-v", "ON_ERROR_STOP=1", "-v", "expected=" + database], input=sql.encode(),
                                      env=pg, timeout=25, capture_output=True)
                   if r.returncode or r.stdout.strip() != b"t":
                       raise ValueError()
@@ -194,7 +224,7 @@ jobs:
           except Exception:
               raise SystemExit("Stripe Test Mode unverified")
 
-      - name: Verify signed Wasabi bucket access without listing or writing objects
+      - name: Verify prefix-scoped Wasabi read access
         if: always()
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.WASABI_ACCESS_KEY || secrets.WASABI_ACCESS_KEY_ID }}
@@ -211,9 +241,9 @@ jobs:
             echo 'Missing or invalid Wasabi configuration'
             exit 1
           fi
-          if aws s3api head-bucket --bucket "$BUCKET" --region "$REGION" --endpoint-url "https://s3.$REGION.wasabisys.com" >/dev/null 2>&1; then
-            echo 'Wasabi signed HEAD succeeded'
+          if aws s3api list-objects-v2 --prefix qa/restaurant/pr-818/ --max-keys 1 --no-paginate --bucket "$BUCKET" --region "$REGION" --endpoint-url "https://s3.$REGION.wasabisys.com" >/dev/null 2>&1; then
+            echo 'Wasabi scoped read succeeded'
           else
-            echo 'Wasabi signed HEAD unverified'
+            echo 'Wasabi scoped read unverified'
             exit 1
           fi

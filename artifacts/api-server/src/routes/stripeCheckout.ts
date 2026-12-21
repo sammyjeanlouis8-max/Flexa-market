@@ -1199,9 +1199,10 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
       Array.isArray(sig) ? sig[0] : sig,
       webhookSecret
     );
-  } catch (err: any) {
-    logger.error({ err }, "Stripe webhook signature validation failed");
-    res.status(400).json({ error: `Webhook error: ${err.message}` });
+  } catch {
+    // StripeSignatureVerificationError can contain the raw payload and signature.
+    logger.error("Stripe webhook signature validation failed");
+    res.status(400).json({ error: "Webhook signature verification failed" });
     return;
   }
 

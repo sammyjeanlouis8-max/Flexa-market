@@ -1,6 +1,8 @@
 name: Android — EAS Build
 
 on:
+  push:
+    branches: [codex/flexa-local-mobile-builds]
   workflow_dispatch:
     inputs:
       eas_profile:
@@ -18,8 +20,10 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || github.event.before == '559cee4786e60ed2930be19846d28c7bb67b1608'
     name: Build Android on GitHub
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
       - name: Checkout
@@ -57,13 +61,17 @@ jobs:
           fs.writeFileSync('app.json', JSON.stringify(app, null, 2));
           NODE
           fi
+          mkdir -p "$HOME/.gradle"
+          echo "org.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g" >> "$HOME/.gradle/gradle.properties"
+          echo "org.gradle.workers.max=3" >> "$HOME/.gradle/gradle.properties"
+          echo "reactNativeArchitectures=arm64-v8a" >> "$HOME/.gradle/gradle.properties"
           EXT=aab
           if [[ "$PROFILE" == preview ]]; then EXT=apk; fi
-          npx --yes eas-cli@19.1.0 build --local --platform android --profile "$PROFILE" --non-interactive --output "$RUNNER_TEMP/Flexa.$EXT"
+          timeout --kill-after=1m 50m npx --yes eas-cli@19.1.0 build --local --platform android --profile "$PROFILE" --non-interactive --output "$RUNNER_TEMP/Flexa.$EXT"
           unzip -tq "$RUNNER_TEMP/Flexa.$EXT"
       - uses: actions/upload-artifact@v4
         with:
-          name: Flexa-Android
+          name: Flexa-Android-ARM64
           path: |
             ${{ runner.temp }}/Flexa.apk
             ${{ runner.temp }}/Flexa.aab

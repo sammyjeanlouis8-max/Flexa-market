@@ -1,10 +1,12 @@
 name: Android — EAS Build
 
 on:
+  push:
+    branches: [codex/flexa-local-mobile-builds]
   workflow_dispatch:
     inputs:
       eas_profile:
-        description: "EAS profile (preview = internal APK + preview OTA channel; preview-testflight / production = store binaries)"
+        description: "EAS profile (preview = internal APK; preview-testflight / production = store binaries)"
         required: false
         default: "preview"
         type: choice
@@ -18,9 +20,11 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || github.event.before == '2d9910d8f2f00e57722535688935ea5f3bfd3551'
     name: Build Android on GitHub
     runs-on: ubuntu-latest
 
+    timeout-minutes: 100
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -43,13 +47,17 @@ jobs:
           distribution: temurin
           java-version: 17
       - name: Build signed Android package on Linux
+        id: package
         working-directory: artifacts/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          PROFILE: ${{ inputs.eas_profile || 'preview' }}
+          PROFILE: ${{ inputs.eas_profile || 'preview-testflight' }}
         run: |
           set -euo pipefail
-          if [[ "$PROFILE" == preview ]]; then
+          mkdir -p "$HOME/.gradle"
+          echo "org.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g" >> "$HOME/.gradle/gradle.properties"
+          echo "org.gradle.workers.max=3" >> "$HOME/.gradle/gradle.properties"
+          if [[ "$PROFILE" != production ]]; then
           node <<'NODE'
           const fs = require('node:fs');
           const app = require('./app.json');
@@ -59,11 +67,23 @@ jobs:
           fi
           EXT=aab
           if [[ "$PROFILE" == preview ]]; then EXT=apk; fi
+          echo "format=$EXT" >> "$GITHUB_OUTPUT"
           npx --yes eas-cli@19.1.0 build --local --platform android --profile "$PROFILE" --non-interactive --output "$RUNNER_TEMP/Flexa.$EXT"
           unzip -tq "$RUNNER_TEMP/Flexa.$EXT"
+      - name: Verify signed Play bundle
+        if: steps.package.outputs.format == 'aab'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          jarsigner -verify Flexa.aab | tee signature.txt
+          grep -q 'jar verified' signature.txt
+          unzip -Z1 Flexa.aab > files.txt
+          grep -Fxq BundleConfig.pb files.txt
+          grep -Fxq base/manifest/AndroidManifest.xml files.txt
+          sha256sum Flexa.aab
       - uses: actions/upload-artifact@v4
         with:
-          name: Flexa-Android
+          name: Flexa-Android-${{ steps.package.outputs.format }}
           path: |
             ${{ runner.temp }}/Flexa.apk
             ${{ runner.temp }}/Flexa.aab

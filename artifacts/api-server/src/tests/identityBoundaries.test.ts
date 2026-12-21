@@ -81,3 +81,50 @@ describe("release restrictions", () => {
     },
   );
 });
+
+import { databaseTransport } from "../../../../lib/db/src/transport";
+
+describe("shared PostgreSQL trust", () => {
+  it("keeps local database support and requires authenticated TLS remotely", () => {
+    expect(
+      databaseTransport("postgres://user@127.0.0.1:5432/test?sslmode=disable")
+        .ssl,
+    ).toBe(false);
+    expect(
+      databaseTransport("postgresql://localhost/dev?sslmode=require", "").ssl,
+    ).toEqual({ rejectUnauthorized: true });
+    const transport = databaseTransport(
+      "postgres://user:password@db.ondigitalocean.com/main?sslmode=require&application_name=identity",
+      "first\\nsecond",
+    );
+    expect(transport.ssl).toEqual({
+      rejectUnauthorized: true,
+      ca: "first\nsecond",
+    });
+    expect(transport.connectionString).not.toContain("sslmode");
+    expect(transport.connectionString).toContain("application_name=identity");
+    expect(databaseTransport("postgres://remote.example/main", "").ssl).toEqual(
+      { rejectUnauthorized: true },
+    );
+  });
+  it.each([
+    "sslmode=disable",
+    "ssl=no-verify",
+    "ssl=false",
+    "sslmode=require&sslmode=disable",
+    "sslrootcert=other",
+    "host=localhost",
+  ])("rejects connection string overrides %s", (option) => {
+    expect(() =>
+      databaseTransport("postgres://user@db.example/main?" + option),
+    ).toThrow(/PostgreSQL/);
+  });
+  it("refuses a host override on local connections and redacts malformed URLs", () => {
+    expect(() =>
+      databaseTransport("postgres://127.0.0.1/local?host=remote.example"),
+    ).toThrow(/PostgreSQL/);
+    expect(() => databaseTransport("private-value")).toThrow(
+      "Invalid PostgreSQL connection configuration",
+    );
+  });
+});

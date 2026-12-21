@@ -29,7 +29,9 @@ The branch includes main at ed524cf34e4bc35e2c84847c301ca9f2235390eb. This branc
 
 Local Chromium screenshots from the compiled web application running against the authentication and KYC routers with a disposable PostgreSQL account. Manual upload UI was enabled for the screenshot. No document or provider result was submitted. The admin queue has no pending applications. The KYC page fit 375, 768 and 1280 CSS pixels without horizontal overflow. Aborting the status request showed a localized alert and refreshing cleared it. These captures show mobile web and the empty Super Admin queue only.
 
-[Mobile web](identity-mobile.png) · [Desktop admin](identity-admin.png)
+[Mobile web](identity-mobile.png) · [Desktop admin](identity-admin.png) · [Driver review MFA prompt](driver-review.png)
+
+The driver screenshot uses a disposable QA application with no evidence or biometric result. The driver review page also fit 375, 768 and 1280 CSS pixels. No real user data is shown.
 
 ## Migration and compatibility
 
@@ -41,7 +43,7 @@ The user status field retains its legacy strings. GET /api/kyc/status adds ident
 
 ## Operator prerequisites
 
-* Use the existing DATABASE_URL with TLS, restricted database permissions and encrypted backups. The startup migration adds nullable admin_mfa_secrets.last_used_step. Verify the column exists before opening traffic. Never log MFA codes, secrets, provider payloads, image keys or signed links.
+* Use the existing DATABASE_URL with restricted database permissions and encrypted backups. Remote PostgreSQL now requires certificate and hostname validation, including DigitalOcean. For a private CA inject DATABASE_CA_CERT with the trusted cluster CA PEM from an authenticated administrator channel (actual or escaped newlines), or configure the runtime trust store. Validate in staging before any rollout. Keep the hostname in the URL authority. Remove host overrides, sslrootcert paths and libpq compatibility flags. Do not set sslmode=disable or ssl=no-verify remotely. Local loopback development remains supported. Coordinate CA rotation using overlapping trust roots and retain the verified connection policy on rollback. The separate Drizzle Kit CLI requires independent TLS configuration. The startup migration adds nullable admin_mfa_secrets.last_used_step. Verify the column exists before opening traffic. Never log MFA codes, secrets, provider payloads, image keys or signed links.
 * Store ADMIN_MFA_ACTIVE_KEY_ID (1–32 ASCII letters, digits, underscore or hyphen) and ADMIN_MFA_KEYS_JSON (JSON object mapping key IDs to canonical standard Base64 encodings of 32 independent random bytes each) in the secret manager. Use separate keys per environment. Keep previous keys readable. The AES-256-GCM envelope binds each secret to the administrator and key ID with a fresh 12-byte nonce.
 * Freeze MFA writes and drain existing instances. With restricted database access and the keyring injected, run `cd artifacts/api-server` then `../marketplace/node_modules/.bin/tsx scripts/rotate-admin-mfa.ts --apply` in a maintenance checkout with workspace dependencies. This converts legacy 32-character Base32 secrets or rotates existing envelopes in batches of 100. A failure can leave earlier batches committed. Resolve the cause and rerun. Verify all rows have the active version and no skipped locks before traffic. Test recovery and key restoration on staging first. Production backfill was not run.
 * New recovery codes have 128 bits of randomness. The server stores digests and atomically consumes each once. Refresh legacy short codes under supervision. Confirmation expires after ten minutes and a used TOTP step cannot be replayed. Missing code checks read enrollment status only, avoiding unnecessary secret reads and transactions on refund paths.
@@ -52,7 +54,7 @@ The user status field retains its legacy strings. GET /api/kyc/status adds ident
 From artifacts/api-server with workspace dependencies installed, run the following commands on a protected staging database first. Both report aggregate counts only.
 
 * `../marketplace/node_modules/.bin/tsx scripts/identity-inventory.ts` uses a repeatable read-only PostgreSQL snapshot across Market, the combined Wholesale and Auto Parts seller profile, the latest Restaurant verification, Beauty and Services. One account may appear in more than one source. Exit 2 indicates records needing review, including expiry, country changes, central blocks, legacy-only grants and missing provenance. Exit 1 indicates execution failure. The disposable database returned exit 2 for expired fixture records. This report never grants or revokes eligibility.
-* `../marketplace/node_modules/.bin/tsx scripts/rotate-admin-mfa.ts --check` authenticates the current key and checks all saved envelopes without rewrapping. Exit 2 indicates a required migration, exit 1 indicates invalid data, configuration or execution failure. The disposable CLI check used an ephemeral key and no stored accounts. Database-backed tests also exercised legacy and encrypted records, missing keys, and rotation. The explicit --apply mode now checks inventory before and after rotation and rejects an incomplete backfill.
+* `../marketplace/node_modules/.bin/tsx scripts/rotate-admin-mfa.ts --check` authenticates the current key and checks all saved envelopes without rewrapping. Exit 2 indicates a required migration, exit 1 indicates invalid data, configuration or execution failure. The initial CLI check used an ephemeral key and no stored accounts. A second isolated CLI rehearsal converted 101 synthetic rows across two batches, verified the result, rotated them to a second ephemeral key and rejected missing keys. The temporary test schema was removed. Database-backed tests also exercised legacy and encrypted records, missing keys, and rotation. The explicit --apply mode now checks inventory before and after rotation and rejects an incomplete backfill.
 
 ## API changes
 
@@ -111,16 +113,17 @@ Freeze new personal assignments and identity submissions at the API edge. Stop c
 
 | Check | Result |
 |---|---|
-| Full API | Prior head 2,240 passed. Final 2,255 passed in 307 files, zero skipped. Disposable PostgreSQL with FLEXA_IDENTITY_TEST_DB=1, BOOST_TEST_DATABASE=local, RESTAURANT_DB_TEST=1 and CATALOG_DB_TEST=1. |
+| Full API | Prior head 2,240 passed. Final 2,263 passed in 307 files, zero skipped. Disposable PostgreSQL with FLEXA_IDENTITY_TEST_DB=1, BOOST_TEST_DATABASE=local, RESTAURANT_DB_TEST=1 and CATALOG_DB_TEST=1. |
 | Security and identity | Included in API. Tested eligibility, suspended and revoked couriers, reviewer isolation, consent, duplicate evidence, forged events, resumable attempts, key rotation, replay and single-use recovery. Synthetic files, real FFmpeg, mocked storage and an inconclusive test callback. No biometric approval simulated. |
+| PostgreSQL TLS | Temporary TLS-enabled PostgreSQL rejected the untrusted certificate and connected with the trusted test CA. Confirmed encryption through pg_stat_ssl. Managed cluster CA validation is blocked. |
 | Schema | Eight identity DDL entries applied twice, savepoint rollback preserved an existing account. Separate MFA ALTER replay and rollback preserved a temporary legacy row. No production migration or load test. |
 | Web | Prior 350 passed and one failed. Final Node 217 passed in 46 files and Vitest 139 passed in 34 files with temporary jsdom. |
 | Mobile | 56 preflight files passed after main sync. Offline iOS and Android Expo exports succeeded. Verify ios.appleTeamId before signing. No physical device or signed build. |
 | TypeScript and builds | Shared build and API, web and mobile no-emit checks passed. API and Vite builds passed with Vite sourcemap and chunk-size warnings. |
-| ESLint 9 | Temporary TypeScript parser config with nine correctness rules across 75 changed TS and TSX files. Zero errors and warnings. No project lint script. |
-| Biome 2.6.11 | Focused 25 files passed with 63 informational suggestions. Expanded check remains red with 261 errors and 1,734 warnings. |
+| ESLint 9 | Temporary TypeScript parser config with nine correctness rules across 77 changed TS and TSX files. Zero errors and warnings. No project lint script. |
+| Biome 2.6.11 | Focused 27 files passed with 64 informational suggestions. Expanded check remains red with 261 errors and 1,734 warnings. |
 
-[Original diagnostics](biome-original.csv) cover all 208 errors and 1,462 warnings on 52 files at aac3b15 compared with a3baf34. 207 errors and 1,460 warnings already existed. Fixed two unused bindings in admin.ts and formatting in the native listing page. [Current diagnostics](biome-current.csv) cover 75 files compared with the 57 existing counterparts at ed524cf (288 errors and 1,812 warnings). All 1,995 remaining errors and warnings matched existing findings. Compared file, rule and unchanged source line through the diff, counting file-level formatting and import diagnostics by file and rule. No security-category rule appeared. Matching file-level diagnostics cannot establish formatting of each new line or absence of vulnerabilities. No rule suppression or repository-wide rewrite.
+[Original diagnostics](biome-original.csv) cover all 208 errors and 1,462 warnings on 52 files at aac3b15 compared with a3baf34. 207 errors and 1,460 warnings already existed. Fixed two unused bindings in admin.ts and formatting in the native listing page. [Current diagnostics](biome-current.csv) cover 77 files compared with the 58 existing counterparts at ed524cf (289 errors and 1,812 warnings). All 1,995 remaining errors and warnings matched existing findings. Compared file, rule and unchanged source line through the diff, counting file-level formatting and import diagnostics by file and rule. No security-category rule appeared. Matching file-level diagnostics cannot establish formatting of each new line or absence of vulnerabilities. No rule suppression or repository-wide rewrite.
 
 The final local Chromium run restored the passport draft after a reload, checked the selfie capture hint, then confirmed that three selected public icon previews survived a deliberately aborted upload and the second request was made. The two screenshots were byte-identical to the previous captures. The driver evidence API was exercised against PostgreSQL with mocked storage. The new driver UI still needs authenticated device and staging acceptance. None of these checks establish production security or legal approval.
 
@@ -212,7 +215,10 @@ Main integrated cleanly. At the comparison snapshot 108 other PR merge refs were
 - docs/identity/README.md
 - docs/identity/biome-current.csv
 - docs/identity/biome-original.csv
+- docs/identity/driver-review.png
 - docs/identity/identity-admin.png
 - docs/identity/identity-mobile.png
+- lib/db/src/index.ts
+- lib/db/src/transport.ts
 - lib/identityCopy.ts
 - lib/identityUpload.ts

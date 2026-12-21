@@ -70,7 +70,6 @@ export function WholesaleProductCard({
   }, [product.id, product.images?.[0]]);
   const img = imageFailed ? undefined : product.images?.[0];
   const place = [product.warehouseCity || product.city, product.country].filter(Boolean).join(", ");
-  const location = product.country || product.warehouseCity || product.city || "";
   const supplier = product.sellerName || t("wholesale_supplier");
   const verified =
     product.warehouse?.verificationStatus === "verified"
@@ -232,45 +231,21 @@ export function WholesaleProductCard({
         ) : null}
         <Text style={[styles.productPrice, { fontSize: priceSize, lineHeight: priceSize + 5 }]}>
           {priceLabel}
-          <Text style={styles.unit}> / {unit}</Text>
+          {!home && <Text style={styles.unit}> / {unit}</Text>}
         </Text>
-        {hasMoq ? (
+        {!home && hasMoq ? (
           <Text style={styles.minimumOrder} numberOfLines={2}>
             {store ? "Min." : lang === "fr" ? "Minimum de commande :" : t("wholesale_socialMinOrder") || t("wholesale_minOrder") || "Min."}{" "}
             {product.minOrderQty} {moqUnit}
           </Text>
         ) : null}
-        {(home || store) && stockState ? (
+        {store && stockState ? (
           <Text style={[styles.stockLine, { color: stockState.color }]}>
             {stockState.key === "wholesale_inStock" ? `${product.stockQuantity} ` : ""}{t(stockState.key)}
           </Text>
         ) : null}
 
-        {store ? null : home ? (
-          <>
-            {supplier ? (
-              <Pressable
-                onPress={(e) => {
-                  e?.stopPropagation?.();
-                  router.push(`/wholesale/stores/${product.sellerId}` as any);
-                }}
-                accessibilityRole="link"
-                style={{ minHeight: 44, justifyContent: "center" }}
-              >
-                <Text style={styles.supplierName} numberOfLines={1}>
-                  {supplier}
-                  {verified ? " ✓" : ""}
-                </Text>
-                <Text style={styles.storeLink}>
-                  {lang === "fr" ? "Voir la boutique" : t("wholesale_store") || "Wholesale store"} →
-                </Text>
-              </Pressable>
-            ) : null}
-            {location ? (
-              <Text style={styles.supplierLocation} numberOfLines={1}>{location}</Text>
-            ) : null}
-          </>
-        ) : compact ? (
+        {home || store ? null : compact ? (
           <View style={{ height: 8 }} />
         ) : (
           <>
@@ -416,16 +391,6 @@ const styles = StyleSheet.create({
     backgroundColor: WHOLESALE_COLORS.white,
     alignItems: "center",
     justifyContent: "center",
-  },
-  storeLink: { fontSize: 12, fontWeight: "700", color: WHOLESALE_COLORS.primary },
-  supplierName: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#344054",
-  },
-  supplierLocation: {
-    fontSize: 12,
-    color: WHOLESALE_COLORS.secondaryText,
   },
   metaRow: {
     flexDirection: "row",

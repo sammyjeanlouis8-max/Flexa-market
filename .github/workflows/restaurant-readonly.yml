@@ -68,6 +68,14 @@ jobs:
                                          if service["name"] == name), {})
                       active_settings = {entry["key"]: entry for entry in
                                          [*active_spec.get("envs", []), *active_api.get("envs", [])]}
+                      # Report only the presence of known runtime variable names.
+                      # App Platform secrets are never copied into the Stripe test job.
+                      for key in ("STRIPE_SECRET_KEY", "STRIPE_PUBLISHABLE_KEY", "STRIPE_WEBHOOK_SECRET",
+                                  "STRIPE_TEST_SECRET_KEY", "STRIPE_TEST_KEY", "STRIPE_SECRET_KEY_TEST"):
+                          def declared(entries):
+                              return key in entries and entries[key].get("scope") != "BUILD_TIME"
+                          print("Stripe runtime variable", key, "configured", declared(settings),
+                                "active", declared(active_settings) if active_api else "unknown")
                       # Fail closed if a change was saved but the active deployment is older.
                       for key in ("DATABASE_URL", "DATABASE_CA_CERT"):
                           live = active_settings.get(key, {})

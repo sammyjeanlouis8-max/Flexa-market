@@ -29,11 +29,12 @@ test("home tab wires planBoosts carousel + AppState rotation", () => {
   assert.match(src, /t\("shopNow"\)/);
   assert.match(src, /recordListingBoostImpression/);
   assert.match(src, /recordBoostAnalyticsEvent/);
-  // Premium home grid: image + price only (favorites live on PDP / Account)
+  // Favorites are available in the product menu, outside the carousel.
   assert.match(src, /HomeProductCard/);
   assert.match(src, /getGridMetrics/);
   assert.match(src, /sponsored=\{item\.isBoosted === true\}/);
-  assert.doesNotMatch(src, /addFavorite/);
+  assert.match(src, /market_addToFavorites[\s\S]{0,100}addFavorite\(item.id/);
+  assert.doesNotMatch(read("components/HomeProductCard.tsx"), /addFavorite/);
   // Personalized home promo strip (max 3 + product fillers; 0 videos → products)
   assert.match(src, /placement: "home"/);
   assert.match(src, /homePromoVideos/);

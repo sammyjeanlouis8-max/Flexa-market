@@ -1161,6 +1161,8 @@ export default function Sell() {
   const requiredPhotoCount = isEditMode ? 1 : MIN_IMAGES;
   const isPublishBusy =
     isPending || uploadingSlot !== null || videoUploading || savingPayoutMethod;
+  const publishDisabled = isPublishBusy || uploadedImages.length < 1 || uploadedImages.length > 5 ||
+    cleanListingImageUrls(uploadedImages.map(img => getStorageUrl(img.objectPath))).length !== uploadedImages.length;
   const publishBusyLabel = uploadingSlot !== null
     ? t("sell.photosUploading", { defaultValue: "Photos are uploading" })
     : videoUploading
@@ -1217,7 +1219,7 @@ export default function Sell() {
         type="button"
         size="sm"
         onClick={handlePublishClick}
-        disabled={isPublishBusy}
+        disabled={publishDisabled}
         className="flex-[1.15] h-8 min-h-8 max-h-8 px-2 text-[12px] leading-none bg-gradient-to-r from-[#F97316] to-[#FBBF24] hover:from-[#ea6a0c] hover:to-[#f59e0b] text-white font-semibold rounded-full gap-1 shadow-sm"
         data-testid="button-publish-mobile"
       >
@@ -2819,7 +2821,7 @@ export default function Sell() {
               <button
                 type="button"
                 onClick={() => submitRestricted ? setLocation("/support") : handlePublishClick()}
-                disabled={isPublishBusy}
+                disabled={publishDisabled}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-1.5 text-[13px] font-semibold text-white disabled:opacity-65"
               >
                 {submitRestricted ? t("restriction.contactSupport") : t("common.tryAgain", { defaultValue: "Try again" })}

@@ -1,3 +1,4 @@
+import { identityCopy } from "../../../../lib/identityCopy";
 import React, { useState, useCallback, useRef, useEffect } from "react";
 import {
   Truck, ShieldCheck, RefreshCw, MapPin, Check, X, ChevronDown, Clock,
@@ -16,11 +17,11 @@ import { useAuth } from "@/contexts/auth";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-async function adminFetch(path: string, method = "GET", body?: object) {
+async function adminFetch(path: string, method = "GET", body?: object, mfa = "") {
   const token = localStorage.getItem("flexamarket_token");
   const res = await fetch(path, {
     method,
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    headers: { ...(mfa ? {"x-admin-mfa-code":mfa}:{}), Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) {
@@ -382,12 +383,45 @@ function InfoGrid({ items }: { items: { label: string; value: string | null | un
 
 // ─── Driver Application Card ──────────────────────────────────────────────────
 
-function DriverAppCard({ app, expanded, onToggle, onAction, actioning, scopeLock }: {
+function DriverAppCard({ app: summary, expanded, onToggle, onAction: decide, actioning }: {
   app: any; expanded: boolean; onToggle: () => void;
-  onAction: (type: string, payload?: object) => Promise<void>;
-  actioning: boolean; scopeLock: string | null;
+  onAction: (type: string, payload?: object, mfa?:string) => Promise<void>;
+  actioning: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const copy = identityCopy(i18n.language || "en");
+  const {toast} = useToast();
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [evidence, setEvidence] = useState<Record<string,string> | null>(null);
+  const sequence = useRef(0);
+  useEffect(() => {
+    if (!expanded) { setCode(""); setEvidence(null); }
+    return () => { sequence.current++; };
+  }, [expanded]);
+  useEffect(() => {
+    if (!evidence) return;
+    const timer = setTimeout(() => setEvidence(null), 85000);
+    return () => clearTimeout(timer);
+  }, [evidence]);
+  const app = {...summary, ...evidence};
+  async function preview() {
+    const request = ++sequence.current;
+    setCode("");
+    setBusy(true);
+    try {
+      const data = await adminFetch(`/api/admin/delivery/applications/${summary.id}/evidence`, "GET", undefined, code.trim());
+      if (sequence.current === request) setEvidence(data);
+    } catch {
+      toast({title:copy("error"),variant:"destructive"});
+    } finally { setBusy(false); }
+  }
+  function onAction(action:string,payload?:object) {
+    if (!code.trim()) { toast({title:copy("freshCode")}); return; }
+    setCode("");
+    return decide(action,payload,code.trim());
+  }
+
   const [note, setNote] = useState(app.adminNote ?? "");
   const [changesReason, setChangesReason] = useState("");
   const [vehicleType, setVehicleType] = useState(app.vehicleType ?? "motorcycle");
@@ -459,7 +493,7 @@ function DriverAppCard({ app, expanded, onToggle, onAction, actioning, scopeLock
           <div className="flex items-center gap-2 flex-wrap">
             <p className="text-sm font-bold">{app.firstName} {app.lastName}</p>
             <StatusPill status={app.status} />
-            <RiskBadge {...risk} />
+            {evidence && <RiskBadge {...risk} />}
           </div>
           <div className="flex items-center gap-2 mt-1 flex-wrap text-[10px] text-muted-foreground">
             <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{app.city}, {app.country}</span>
@@ -467,7 +501,7 @@ function DriverAppCard({ app, expanded, onToggle, onAction, actioning, scopeLock
             <span className="flex items-center gap-1"><Calendar className="h-3 w-3" />{fmtDate(app.createdAt)}</span>
           </div>
           <div className="mt-1.5 max-w-xs">
-            <DocCompletionBar pct={docPct} label={t("adminApps.docCompletionLabel")} />
+            {evidence && <DocCompletionBar pct={docPct} label={t("adminApps.docCompletionLabel")} />}
           </div>
           {uncertainDocs && (
             <p className="mt-1 text-[10px] font-bold text-amber-700 flex items-center gap-1">
@@ -487,6 +521,14 @@ function DriverAppCard({ app, expanded, onToggle, onAction, actioning, scopeLock
       {/* Expanded Panel */}
       {expanded && (
         <div className="border-t border-border bg-background">
+          <div className="flex flex-wrap items-end gap-3 p-4">
+            <label className="grid gap-2 text-sm">{copy("freshCode")}
+              <input className="rounded-lg border bg-background p-2" type="password" autoComplete="one-time-code" maxLength={64} value={code} onChange={e=>setCode(e.target.value)} />
+            </label>
+            {app.status==="pending" && <button type="button" className="rounded-lg bg-green-800 p-2 text-white disabled:opacity-50" disabled={!code.trim()||busy} onClick={preview}>
+              {copy(busy?"loading":"openEvidence")}
+            </button>}
+          </div>
           {/* Sub-tabs — scrollable row */}
           <div className="flex border-b border-border overflow-x-auto no-scrollbar">
             {([
@@ -1639,10 +1681,10 @@ export default function AdminApplicationsPanel({
 
   useEffect(() => { load(); }, []);
 
-  const handleAction = useCallback(async (appId: number, actionType: string, payload?: object) => {
+  const handleAction = useCallback(async (appId: number, actionType: string, payload?: object, mfa?:string) => {
     setActioning(appId);
     try {
-      await adminFetch(`${apiBase}/${appId}/${actionType}`, "PATCH", payload);
+      await adminFetch(`${apiBase}/${appId}/${actionType}`, "PATCH", payload, mfa);
       const labels: Record<string, string> = {
         approve: t("adminApps.toastApproved"),
         reject: t("adminApps.toastRejected"),
@@ -1806,9 +1848,8 @@ export default function AdminApplicationsPanel({
                   app={app}
                   expanded={expanded === app.id}
                   onToggle={() => setExpanded(expanded === app.id ? null : app.id)}
-                  onAction={(actionType, payload) => handleAction(app.id, actionType, payload)}
+                  onAction={(actionType, payload, mfa) => handleAction(app.id, actionType, payload, mfa)}
                   actioning={actioning === app.id}
-                  scopeLock={scopeLock}
                 />
               ) : (
                 <AgentAppCard

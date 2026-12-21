@@ -1,119 +1,262 @@
-import type { Request, Response } from "express";
-import multer from "multer";
-import { uploadToStorage } from "./storage";
-import { getSignedStreamUrl, isConfigured as wasabiConfigured } from "./wasabi";
 import { db, driverApplicationsTable } from "@workspace/db";
-import { eq, desc } from "drizzle-orm";
-import { hasRole } from "../middlewares/auth";
+import { eq, sql } from "drizzle-orm";
+import type { RequestHandler } from "express";
+import multer from "multer";
+import { findMissingDriverDocs } from "./haitiDriverDocs";
+import { countryPolicy, storeModuleEvidence } from "./identityRetention";
+import { identityLimit, reviewer, stepUp } from "./identityReviewAccess";
+import { getSignedStreamUrl, privateIdentityStorage } from "./wasabi";
 
+const path = "/api/delivery/application/document?key=";
+const pattern = /^driver-docs\/([1-9]\d*)\/[a-f0-9-]+\.jpg$/;
 export const driverDocUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 12 * 1024 * 1024, files: 1 },
-  fileFilter: (_req, file, cb) => {
-    const ok = ["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(file.mimetype);
-    if (ok) {
-      cb(null, true);
-      return;
-    }
-    (cb as (error: Error, accept: false) => void)(new Error("Unsupported file type"), false);
-  },
+  limits: { fileSize: 8 * 1024 * 1024, files: 1, fields: 1, fieldSize: 128 },
 });
 
-/** Store under driver-docs/{userId}/… — never enqueue as listing media. */
-export async function uploadDriverDocument(userId: number, buffer: Buffer, mimetype: string) {
-  const prefix = `driver-docs/${userId}`;
-  const result = await uploadToStorage(buffer, mimetype, prefix);
-  const key =
-    (result.key && result.key.startsWith(`driver-docs/${userId}/`) && result.key)
-    || (typeof result.url === "string" && result.url.includes(`driver-docs/${userId}/`)
-      ? `driver-docs/${userId}/` + result.url.split(`driver-docs/${userId}/`).pop()!.split("?")[0]
-      : null);
-
-  if (key) {
-    return {
-      key,
-      url: `/api/delivery/application/document?key=${encodeURIComponent(key)}`,
-      backend: result.backend,
-    };
+export const requireDriverConsent: RequestHandler = (req, res, next) => {
+  const country = req.user?.country ?? "";
+  const policy = countryPolicy(country);
+  if (
+    !policy ||
+    !privateIdentityStorage() ||
+    !process.env.IDV_MANUAL_COUNTRIES?.split("|").includes(country) ||
+    req.get("x-evidence-consent") !== policy.version
+  ) {
+    res.status(403).json({ error: "Private evidence consent required" });
+    return;
   }
-  return { key: null as string | null, url: result.url, backend: result.backend };
+  res.set("Cache-Control", "private, no-store");
+  next();
+};
+
+export async function uploadDriverDocument(
+  userId: number,
+  buffer: Buffer,
+  mimetype: string,
+  version: string,
+) {
+  const key = await storeModuleEvidence(
+    userId,
+    `driver-docs/${userId}`,
+    buffer,
+    mimetype,
+    version,
+  );
+  return { key, url: path + encodeURIComponent(key) };
 }
 
-export function extractDriverDocKeyFromUrl(url: string): string | null {
+function ownedKey(userId: number, url: unknown) {
+  if (typeof url !== "string" || !url.startsWith(path)) return null;
   try {
-    const u = new URL(url, "http://local");
-    return u.searchParams.get("key");
+    const key = decodeURIComponent(url.slice(path.length));
+    return Number(pattern.exec(key)?.[1]) === userId &&
+      url === path + encodeURIComponent(key)
+      ? key
+      : null;
   } catch {
     return null;
   }
 }
-
-export async function userCanAccessDriverDocKey(req: Request, key: string): Promise<boolean> {
-  if (!key.startsWith("driver-docs/")) return false;
-  const ownerId = Number(key.split("/")[1]);
-  if (!Number.isFinite(ownerId) || ownerId <= 0) return false;
-  const userId = req.userId;
-  if (!userId) return false;
-  if (userId === ownerId) return true;
-  return hasRole(req.user, "moderator");
+export async function documentBelongsToApplicant(userId: number, url: unknown) {
+  const key = ownedKey(userId, url);
+  if (!key) return false;
+  const result = await db.execute(
+    sql`SELECT 1 FROM identity_evidence WHERE subject=${userId} AND object_key=${key} AND delete_after>now()`,
+  );
+  return result.rows.length === 1;
 }
 
-/** Stream or redirect a private driver document to an authorized viewer. */
-export async function serveDriverDocument(req: Request, res: Response): Promise<void> {
-  const key = String(req.query.key || "").trim();
-  if (!key || key.includes("..") || !key.startsWith("driver-docs/")) {
-    res.status(400).json({ error: "Invalid document key" });
-    return;
-  }
-  if (!(await userCanAccessDriverDocKey(req, key))) {
-    res.status(403).json({ error: "Forbidden" });
-    return;
-  }
-
-  try {
-    // Identity documents must never be served via durable public Wasabi URLs.
-    if (!wasabiConfigured()) {
-      res.status(503).json({
-        error: "Private document storage is not configured",
-        code: "IDV_PRIVATE_STORAGE_UNAVAILABLE",
-      });
+export const validateDriverEvidence: RequestHandler = async (
+  req,
+  res,
+  next,
+) => {
+  const keys: string[] = [];
+  for (const [field, value] of Object.entries(req.body ?? {})) {
+    if (!value || !/^(photo|facePhoto|selfiePhoto)/.test(field)) continue;
+    const key = ownedKey(Number(req.userId), value);
+    if (!key) {
+      res.status(400).json({ code: "INVALID_DRIVER_EVIDENCE" });
       return;
     }
-    const signed = await getSignedStreamUrl(key, 60 * 15);
-    res.redirect(302, signed);
-  } catch (err: any) {
-    req.log?.error?.({ err }, "driver document serve failed");
-    res.status(500).json({ error: "Could not open document" });
+    keys.push(key);
   }
-}
+  if (keys.length) {
+    const rows = await db.execute(
+      sql`SELECT object_key FROM identity_evidence WHERE subject=${req.userId} AND object_key=ANY(${sql.param(keys)}::text[]) AND delete_after>now()`,
+    );
+    const required = [
+      req.body.photoNationalId,
+      req.body.facePhotoHoldingId,
+      req.body.photoLicenseFront,
+      req.body.photoVehicleRegistration,
+    ].filter(Boolean);
+    if (
+      rows.rows.length !== new Set(keys).size ||
+      new Set(required).size !== required.length
+    ) {
+      res.status(409).json({ code: "INVALID_DRIVER_EVIDENCE" });
+      return;
+    }
+  }
+  next();
+};
 
-/** Confirm a stored license (or other) URL belongs to this applicant. */
-export async function documentBelongsToApplicant(
-  userId: number,
-  url: string | null | undefined,
-): Promise<boolean> {
-  if (!url || !String(url).trim()) return false;
-  const s = String(url);
-  if (s.includes("/api/delivery/application/document?key=")) {
-    const key = extractDriverDocKeyFromUrl(s);
-    return !!key && key.startsWith(`driver-docs/${userId}/`);
+const ownerOrReview =
+  (middleware: RequestHandler): RequestHandler =>
+  (req, res, next) => {
+    const key = req.query.key;
+    if (typeof key !== "string" || !pattern.test(key)) {
+      res.sendStatus(400);
+      return;
+    }
+    if (Number(pattern.exec(key)?.[1]) === req.userId) {
+      next();
+      return;
+    }
+    return middleware(req, res, next);
+  };
+export const driverReview = [
+  identityLimit,
+  ownerOrReview(reviewer),
+  ownerOrReview(stepUp),
+];
+export const serveDriverDocument: RequestHandler = async (req, res) => {
+  const key = String(req.query.key);
+  const owner = Number(pattern.exec(key)?.[1]);
+  if (!owner || !privateIdentityStorage()) {
+    res.sendStatus(403);
+    return;
   }
-  if (s.includes(`driver-docs/${userId}/`)) return true;
-  const [app] = await db
-    .select()
-    .from(driverApplicationsTable)
-    .where(eq(driverApplicationsTable.userId, userId))
-    .orderBy(desc(driverApplicationsTable.createdAt))
-    .limit(1);
-  if (!app) return true;
-  const fields = [
-    (app as any).photoNationalId,
-    app.photoIdSelfie,
-    app.facePhotoHoldingId,
-    app.photoLicenseFront,
-    app.photoLicenseBack,
-    app.photoVehicleRegistration,
-    app.selfiePhotoUrl,
-  ];
-  return fields.some((f) => f && String(f) === s);
+  const audit =
+    await db.execute(sql`INSERT INTO identity_history(subject,actor,event)
+ SELECT subject,${req.userId},'module_document_access' FROM identity_evidence
+ WHERE subject=${owner} AND object_key=${key} AND delete_after>now() RETURNING id`);
+  if (!audit.rows.length) {
+    res.sendStatus(403);
+    return;
+  }
+  res.set({
+    "Cache-Control": "private, no-store",
+    "Referrer-Policy": "no-referrer",
+  });
+  const url = await getSignedStreamUrl(key, 90);
+  res.status(302).set("Location", url).end();
+};
+
+// Batch a single application review under one fresh step-up, never the whole queue.
+export const driverDecision = [identityLimit, reviewer, stepUp];
+export const driverEvidence: RequestHandler = async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1 || !privateIdentityStorage()) {
+    res.sendStatus(403);
+    return;
+  }
+  const docs = await db.transaction(async (tx) => {
+    const [app] = await tx
+      .select()
+      .from(driverApplicationsTable)
+      .where(eq(driverApplicationsTable.id, id))
+      .for("share");
+    if (
+      !app ||
+      app.userId === req.userId ||
+      app.status !== "pending" ||
+      !countryPolicy(app.country)
+    )
+      return null;
+    const eligible = await tx.execute(
+      sql`SELECT 1 FROM users WHERE id=${app.userId} AND country=${app.country} AND NOT is_banned`,
+    );
+    if (!eligible.rows.length) return null;
+    const fields = Object.entries(app).filter(
+      ([field, value]) => value && /^(photo|facePhoto|selfiePhoto)/.test(field),
+    );
+    const links: Record<string, string> = {};
+    for (const [field, value] of fields) {
+      const key = ownedKey(app.userId, value);
+      if (!key) return null;
+      const retained = await tx.execute(
+        sql`SELECT 1 FROM identity_evidence WHERE subject=${app.userId} AND object_key=${key} AND delete_after>now() FOR SHARE`,
+      );
+      if (!retained.rows.length) return null;
+      links[field] = await getSignedStreamUrl(key, 90);
+    }
+    if (
+      findMissingDriverDocs(app, app.vehicleType ?? "").length ||
+      !links.photoNationalId ||
+      !links.facePhotoHoldingId
+    )
+      return null;
+    await tx.execute(
+      sql`INSERT INTO identity_history(subject,actor,event) VALUES(${app.userId},${req.userId},${"driver_preview_" + id})`,
+    );
+    return links;
+  });
+  if (!docs) {
+    res.sendStatus(409);
+    return;
+  }
+  res.set("Referrer-Policy", "no-referrer").json(docs);
+};
+
+export const driverAction: RequestHandler = async (req, res, next) => {
+  const id = Number(req.params.id);
+  const action = String(req.route.path).split("/").pop();
+  if (!Number.isSafeInteger(id) || id < 1) {
+    res.sendStatus(400);
+    return;
+  }
+  const {
+    rows: [app],
+  } = await db.execute(
+    sql`SELECT user_id,status,updated_at,vehicle_type FROM driver_applications WHERE id=${id}`,
+  );
+  if (!app || app.user_id === req.userId) {
+    res.sendStatus(403);
+    return;
+  }
+  if (action === "approve") {
+    if (req.body?.vehicleType && req.body.vehicleType !== app.vehicle_type) {
+      res.sendStatus(409);
+      return;
+    }
+    const access =
+      await db.execute(sql`SELECT 1 FROM identity_history h JOIN driver_applications a ON a.user_id=h.subject
+ WHERE a.id=${id} AND a.status='pending' AND h.actor=${req.userId}
+ AND h.event=${"driver_preview_" + id} AND h.occurred_at>=a.updated_at AND h.occurred_at>now()-interval '15 minutes'`);
+    if (!access.rows.length) {
+      res.sendStatus(409);
+      return;
+    }
+  }
+  if (
+    (action === "reactivate" || action === "unsuspend") &&
+    app.status !== "suspended"
+  ) {
+    res.sendStatus(409);
+    return;
+  }
+  await db.execute(
+    sql`INSERT INTO identity_history(subject,actor,event) VALUES(${app.user_id},${req.userId},${"driver_request_" + action})`,
+  );
+  next();
+};
+
+// Re-evaluate the audited application and retained references in the approval
+// UPDATE itself so withdrawal or a subsequent submission invalidates review.
+export function driverApprovalGuard(id: number, actor: number) {
+  return sql`EXISTS (
+ SELECT 1 FROM users u JOIN identity_history h ON h.subject=u.id
+ WHERE u.id=driver_applications.user_id AND u.country=driver_applications.country
+ AND NOT u.is_banned AND h.actor=${actor} AND h.event=${"driver_preview_" + id}
+ AND h.occurred_at>=driver_applications.updated_at AND h.occurred_at>now()-interval '15 minutes'
+ ) AND NOT EXISTS (
+ SELECT 1 FROM unnest(ARRAY[driver_applications.photo_national_id,driver_applications.face_photo_holding_id,
+ driver_applications.photo_vehicle_registration,driver_applications.photo_license_front]) AS doc(reference)
+ WHERE doc.reference IS NOT NULL AND NOT EXISTS(
+ SELECT 1 FROM identity_evidence e WHERE e.subject=driver_applications.user_id AND e.delete_after>now()
+ AND doc.reference=${path} || replace(e.object_key,'/','%2F')
+ ))`;
 }

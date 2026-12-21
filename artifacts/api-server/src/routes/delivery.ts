@@ -1,3 +1,5 @@
+import {countryPolicy} from "../lib/identityRetention";
+import {identityLimit} from "../lib/identityReviewAccess";
 import { authorizeCourier, delegationEnabled, eligibleCourier } from "../lib/personalDelivery";
 import { satellitePreview } from "../lib/driverSatellite";
 import { Router } from "express";
@@ -36,7 +38,7 @@ import {
   isUncertainDriverPhotoAssignment,
 } from "../lib/haitiDriverDocs";
 import {
-  driverDocUpload,
+  driverDocUpload, driverApprovalGuard, driverReview, driverAction, driverDecision, driverEvidence, requireDriverConsent, validateDriverEvidence,
   uploadDriverDocument,
   serveDriverDocument,
   documentBelongsToApplicant,
@@ -321,6 +323,7 @@ router.get("/driver/my-application", requireAuth, async (req, res): Promise<void
     .limit(1);
 
   res.json({
+    evidencePolicy: countryPolicy(req.user?.country ?? ""),
     application: app
       ? {
           id: app.id,
@@ -448,7 +451,7 @@ function buildApplicationValues(userId: number, country: string, body: any, stat
 // POST /api/delivery/application/upload — private driver KYC document (owner-scoped)
 router.post(
   "/delivery/application/upload",
-  requireAuth,
+  requireAuth, identityLimit, requireDriverConsent,
   (req, res, next) => {
     driverDocUpload.single("file")(req, res, (err: any) => {
       if (err) {
@@ -464,22 +467,19 @@ router.post(
       return;
     }
     try {
-      const uploaded = await uploadDriverDocument(req.userId!, req.file.buffer, req.file.mimetype);
+      const uploaded = await uploadDriverDocument(Number(req.userId), req.file.buffer, req.file.mimetype, req.get("x-evidence-consent") ?? "");
       res.status(201).json({ url: uploaded.url, key: uploaded.key, field: req.body?.field || null });
-    } catch (err: any) {
-      req.log?.error?.({ err }, "driver doc upload failed");
-      res.status(500).json({ error: err?.message || "Upload failed" });
+    } catch {
+      res.status(422).json({ error: "Unable to accept private evidence" });
     }
   },
 );
 
 // GET /api/delivery/application/document?key= — owner or authorized admin only
-router.get("/delivery/application/document", requireAuth, async (req, res): Promise<void> => {
-  await serveDriverDocument(req, res);
-});
+router.get("/delivery/application/document", requireAuth, ...driverReview, serveDriverDocument);
 
 // PUT /api/delivery/application/draft — save/resume incomplete draft (no doc gate)
-router.put("/delivery/application/draft", requireAuth, async (req, res): Promise<void> => {
+router.put("/delivery/application/draft", requireAuth, validateDriverEvidence, async (req, res): Promise<void> => {
   const userId = req.userId!;
   const country = req.user?.country ?? null;
   if (!country) {
@@ -532,7 +532,7 @@ router.put("/delivery/application/draft", requireAuth, async (req, res): Promise
 });
 
 // POST /api/delivery/apply — submit for review (pending) after Haiti doc validation
-router.post("/delivery/apply", requireAuth, async (req, res): Promise<void> => {
+router.post("/delivery/apply", requireAuth, validateDriverEvidence, async (req, res): Promise<void> => {
   const userId = req.userId!;
   const country = req.user?.country ?? null;
   const lang = String(req.headers["accept-language"] || req.body?.lang || "en").slice(0, 2).toLowerCase();
@@ -709,44 +709,19 @@ router.get("/admin/delivery/applications", requireAdmin, async (req, res): Promi
       hasSmartphone: driverApplicationsTable.hasSmartphone,
       hasStableInternet: driverApplicationsTable.hasStableInternet,
       hasFastPhone: driverApplicationsTable.hasFastPhone,
-      photoFront: driverApplicationsTable.photoFront,
-      photoSide: driverApplicationsTable.photoSide,
-      photoBody: driverApplicationsTable.photoBody,
-      photoIdSelfie: driverApplicationsTable.photoIdSelfie,
-      photoNationalId: (driverApplicationsTable as any).photoNationalId,
-      docsNeedReview: (driverApplicationsTable as any).docsNeedReview,
-      photoVehicleRegistration: driverApplicationsTable.photoVehicleRegistration,
-      photoVehicleInsurance: driverApplicationsTable.photoVehicleInsurance,
-      photoLicenseFront: driverApplicationsTable.photoLicenseFront,
-      photoLicenseBack: driverApplicationsTable.photoLicenseBack,
-      photoVehicleFront: driverApplicationsTable.photoVehicleFront,
-      photoVehicleSide: driverApplicationsTable.photoVehicleSide,
-      photoLicensePlate: driverApplicationsTable.photoLicensePlate,
-      photoVehicleBack: (driverApplicationsTable as any).photoVehicleBack,
-      facePhotoFront: driverApplicationsTable.facePhotoFront,
-      facePhotoLeft: driverApplicationsTable.facePhotoLeft,
-      facePhotoRight: driverApplicationsTable.facePhotoRight,
-      facePhotoHoldingId: driverApplicationsTable.facePhotoHoldingId,
-      selfiePhotoUrl: (driverApplicationsTable as any).selfiePhotoUrl,
+      docsNeedReview: driverApplicationsTable.docsNeedReview,
       workZones: (driverApplicationsTable as any).workZones,
       workHours: (driverApplicationsTable as any).workHours,
       maxDeliveryKm: (driverApplicationsTable as any).maxDeliveryKm,
-      bankName: (driverApplicationsTable as any).bankName,
-      bankAccountName: (driverApplicationsTable as any).bankAccountName,
-      bankAccountNumber: (driverApplicationsTable as any).bankAccountNumber,
       preferredPaymentMethod: (driverApplicationsTable as any).preferredPaymentMethod,
-      insuranceNumber: (driverApplicationsTable as any).insuranceNumber,
       residentialDepartment: (driverApplicationsTable as any).residentialDepartment,
       adminNote: driverApplicationsTable.adminNote,
-      dateOfBirth: driverApplicationsTable.dateOfBirth,
-      address: driverApplicationsTable.address,
       internetProvider: driverApplicationsTable.internetProvider,
       vehicleBrand: driverApplicationsTable.vehicleBrand,
       vehicleModel: driverApplicationsTable.vehicleModel,
       vehicleYear: driverApplicationsTable.vehicleYear,
       vehicleColor: driverApplicationsTable.vehicleColor,
       licensePlateNumber: driverApplicationsTable.licensePlateNumber,
-      licenseNumber: driverApplicationsTable.licenseNumber,
       licenseExpiry: driverApplicationsTable.licenseExpiry,
       createdAt: driverApplicationsTable.createdAt,
       updatedAt: driverApplicationsTable.updatedAt,
@@ -760,11 +735,13 @@ router.get("/admin/delivery/applications", requireAdmin, async (req, res): Promi
     .orderBy(desc(driverApplicationsTable.createdAt))
     .limit(200);
 
-  res.json({ applications: apps });
+  res.set("Cache-Control", "private, no-store").json({ applications: apps });
 });
 
+router.get("/admin/delivery/applications/:id/evidence", requireAdmin, ...driverDecision, driverEvidence);
+
 // PATCH /api/admin/delivery/applications/:id/approve
-router.patch("/admin/delivery/applications/:id/approve", requireAdmin, async (req, res): Promise<void> => {
+router.patch("/admin/delivery/applications/:id/approve", requireAdmin, ...driverDecision, driverAction, async (req, res): Promise<void> => {
   const appId = parseInt(String(req.params.id), 10);
   const adminId = req.userId!;
   const admin = req.user as any;
@@ -780,10 +757,11 @@ router.patch("/admin/delivery/applications/:id/approve", requireAdmin, async (re
   const scopeErr = assertDriverAppInScope(admin, app.country ?? null);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
 
-  await db
+  const approved = await db
     .update(driverApplicationsTable)
     .set({ status: "approved", adminNote: adminNote ?? null, reviewedById: adminId, reviewedAt: new Date() })
-    .where(eq(driverApplicationsTable.id, appId));
+    .where(and(eq(driverApplicationsTable.id, appId),eq(driverApplicationsTable.status,"pending"), driverApprovalGuard(appId,adminId))).returning({id:driverApplicationsTable.id});
+  if(!approved.length){res.sendStatus(409);return;}
 
   // Create driver record (copy vehicle fields from application)
   const existing = await db.select({ id: driversTable.id }).from(driversTable).where(eq(driversTable.userId, app.userId)).limit(1);
@@ -799,7 +777,7 @@ router.patch("/admin/delivery/applications/:id/approve", requireAdmin, async (re
     facePhotoFront: (app as any).facePhotoFront ?? null,
     facePhotoLeft: (app as any).facePhotoLeft ?? null,
     facePhotoRight: (app as any).facePhotoRight ?? null,
-    facePhotoHoldingId: (app as any).facePhotoHoldingId ?? null,
+    facePhotoHoldingId: null,
   };
   if (existing.length === 0) {
     await db.insert(driversTable).values({
@@ -826,7 +804,7 @@ router.patch("/admin/delivery/applications/:id/approve", requireAdmin, async (re
 });
 
 // PATCH /api/admin/delivery/applications/:id/reject
-router.patch("/admin/delivery/applications/:id/reject", requireAdmin, async (req, res): Promise<void> => {
+router.patch("/admin/delivery/applications/:id/reject", requireAdmin, ...driverDecision, driverAction, async (req, res): Promise<void> => {
   const appId = parseInt(String(req.params.id), 10);
   const adminId = req.userId!;
   const admin = req.user as any;
@@ -859,7 +837,7 @@ router.patch("/admin/delivery/applications/:id/reject", requireAdmin, async (req
 
 // PATCH /api/admin/delivery/applications/:id/request-changes
 // Single canonical handler (duplicate mid-file registration removed).
-router.patch("/admin/delivery/applications/:id/request-changes", requireAdmin, async (req, res): Promise<void> => {
+router.patch("/admin/delivery/applications/:id/request-changes", requireAdmin, ...driverDecision, driverAction, async (req, res): Promise<void> => {
   const appId = parseInt(String(req.params.id), 10);
   const adminId = req.userId!;
   const admin = req.user as any;
@@ -902,7 +880,7 @@ router.patch("/admin/delivery/applications/:id/request-changes", requireAdmin, a
 });
 
 // PATCH /api/admin/delivery/applications/:id/suspend
-router.patch("/admin/delivery/applications/:id/suspend", requireAdmin, async (req, res): Promise<void> => {
+router.patch("/admin/delivery/applications/:id/suspend", requireAdmin, ...driverDecision, driverAction, async (req, res): Promise<void> => {
   const appId = parseInt(String(req.params.id), 10);
   const adminId = req.userId!;
   const admin = req.user as any;
@@ -937,7 +915,7 @@ router.patch("/admin/delivery/applications/:id/suspend", requireAdmin, async (re
 });
 
 // PATCH /api/admin/delivery/applications/:id/unsuspend
-router.patch("/admin/delivery/applications/:id/unsuspend", requireAdmin, async (req, res): Promise<void> => {
+router.patch("/admin/delivery/applications/:id/unsuspend", requireAdmin, ...driverDecision, driverAction, async (req, res): Promise<void> => {
   const appId = parseInt(String(req.params.id), 10);
   const adminId = req.userId!;
   const admin = req.user as any;
@@ -4259,7 +4237,7 @@ router.get("/delivery/driver/stats", requireAuth, async (req, res): Promise<void
 });
 
 // PATCH /api/admin/delivery/applications/:id/reactivate — re-approve suspended
-router.patch("/admin/delivery/applications/:id/reactivate", requireAdmin, async (req, res): Promise<void> => {
+router.patch("/admin/delivery/applications/:id/reactivate", requireAdmin, ...driverDecision, driverAction, async (req, res): Promise<void> => {
   const appId = parseInt(String(req.params.id), 10);
   const adminId = req.userId!;
 

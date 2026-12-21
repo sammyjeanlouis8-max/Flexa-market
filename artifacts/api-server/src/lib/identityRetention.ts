@@ -64,15 +64,22 @@ export async function expireEvidence() {
  kyc_status=CASE WHEN kyc_status IN ('pending','in_progress') THEN 'additional_information_required' ELSE kyc_status END
  WHERE kyc_delete_after<=now()`);
   if (!privateIdentityStorage()) return;
+  const failed: string[] = [];
   for (let i = 0; i < 100; i++) {
     const more = await db.transaction(async (tx) => {
       const {
         rows: [row],
       } = await tx.execute(
-        sql`SELECT object_key FROM identity_evidence WHERE delete_after<=now() OR subject IS NULL ORDER BY delete_after LIMIT 1 FOR UPDATE SKIP LOCKED`,
+        sql`SELECT object_key FROM identity_evidence WHERE (delete_after<=now() OR subject IS NULL) AND object_key <> ALL(${sql.param(failed)}::text[]) ORDER BY delete_after LIMIT 1 FOR UPDATE SKIP LOCKED`,
       );
       if (!row) return false;
-      await removeIdentityImage(String(row.object_key));
+      try {
+        await removeIdentityImage(String(row.object_key));
+      } catch {
+        // Keep the failed record for the next sweep without starving later rows.
+        failed.push(String(row.object_key));
+        return true;
+      }
       await tx.execute(
         sql`DELETE FROM identity_evidence WHERE object_key=${row.object_key}`,
       );
@@ -80,6 +87,11 @@ export async function expireEvidence() {
     });
     if (!more) break;
   }
+  if (failed.length)
+    logger.error(
+      { count: failed.length },
+      "Private evidence deletion pending retry",
+    );
 }
 
 export function startEvidenceCleanup() {
@@ -105,6 +117,7 @@ export async function storeModuleEvidence(
   prefix: string,
   buffer: Buffer,
   mimetype: string,
+  consentVersion?: string,
 ) {
   const {
     rows: [user],
@@ -116,6 +129,7 @@ export async function storeModuleEvidence(
     secret = process.env.IDV_EVIDENCE_SECRET;
   if (
     !policy ||
+    (prefix.startsWith("driver-docs/") && consentVersion !== policy.version) ||
     !secret ||
     secret.length < 32 ||
     !privateIdentityStorage() ||
@@ -127,6 +141,10 @@ export async function storeModuleEvidence(
   let key = "";
   try {
     return await db.transaction(async (tx) => {
+      const same = await tx.execute(
+        sql`SELECT 1 FROM users WHERE id=${subject} AND country=${country} AND NOT is_banned FOR UPDATE`,
+      );
+      if (!same.rows.length) throw Error();
       await tx.execute(
         sql`SELECT pg_advisory_xact_lock(hashtextextended(${fingerprint},0))`,
       );
@@ -134,6 +152,10 @@ export async function storeModuleEvidence(
         sql`SELECT 1 FROM identity_evidence WHERE fingerprint=${fingerprint} AND subject IS DISTINCT FROM ${subject} LIMIT 1`,
       );
       if (duplicate.rows.length) throw Error("Evidence requires review");
+      if (consentVersion)
+        await tx.execute(
+          sql`INSERT INTO identity_history(subject,actor,event) VALUES(${subject},${subject},${"driver_consent_" + consentVersion})`,
+        );
       key = await storeIdentityImage(image, "image/jpeg", prefix);
       await tx.execute(
         sql`INSERT INTO identity_evidence(object_key,subject,fingerprint,delete_after) VALUES(${key},${subject},${fingerprint},now()+make_interval(days=>${policy.retentionDays}))`,

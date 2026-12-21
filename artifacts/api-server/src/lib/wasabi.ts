@@ -1,3 +1,4 @@
+import {isEvidenceKey, requireMediaKey, validPrivateEndpoint} from "./evidenceKeys";
 import { isMusicKey, musicEnabled } from "./musicFeature";
 /**
  * Wasabi Cloud Storage — Flexa Music
@@ -135,6 +136,7 @@ function getClient(): S3Client {
  * Format: https://s3.us-east-1.wasabisys.com/flexa-music/{key}
  */
 export function getPublicUrl(key: string): string {
+  requireMediaKey(key);
   if (!musicEnabled() && isMusicKey(key)) throw new Error("MUSIC_TEMPORARILY_DISABLED");
   return `${WASABI_ENDPOINT}/${WASABI_BUCKET}/${key}`;
 }
@@ -147,6 +149,9 @@ export async function getSignedStreamUrl(
   key: string,
   expiresIn = SIGNED_URL_TTL,
 ): Promise<string> {
+  if (isEvidenceKey(key) && (!privateIdentityStorage() || expiresIn !== 90 || !validEvidenceKey(key))) {
+    throw Error("Private evidence is restricted");
+  }
   if (!musicEnabled() && (isMusicKey(key) || /^uploads\/audio\//i.test(key))) {
     const { restrictedMusicObject } = await import("./musicMedia");
     if (await restrictedMusicObject(key)) throw new Error("MUSIC_TEMPORARILY_DISABLED");
@@ -162,6 +167,7 @@ export async function getSignedStreamUrl(
  *   - Private bucket → fresh signed URL (1-hour expiry, client handles Range natively)
  */
 export async function getStreamUrl(key: string): Promise<string> {
+  requireMediaKey(key);
   if (!musicEnabled() && (isMusicKey(key) || /^uploads\/audio\//i.test(key))) {
     const { restrictedMusicObject } = await import("./musicMedia");
     if (await restrictedMusicObject(key)) throw new Error("MUSIC_TEMPORARILY_DISABLED");
@@ -249,6 +255,7 @@ export async function uploadMedia(
 }
 
 async function _upload(buffer: Buffer, key: string, contentType: string): Promise<WasabiUploadResult> {
+  requireMediaKey(key);
   if (!isConfigured()) {
     throw new Error("Wasabi storage is not configured. Check WASABI_ACCESS_KEY, WASABI_SECRET_KEY, and WASABI_BUCKET_NAME.");
   }
@@ -270,6 +277,7 @@ async function _upload(buffer: Buffer, key: string, contentType: string): Promis
  * Silently no-ops if the key is empty/null.
  */
 export async function deleteMusicFile(key: string | null | undefined): Promise<void> {
+  if (key) requireMediaKey(key);
   if (!key) return;
   if (!isConfigured()) return;
   try {
@@ -283,6 +291,7 @@ export async function deleteMusicFile(key: string | null | undefined): Promise<v
 
 // ── Existence check ───────────────────────────────────────────────────────────
 export async function objectExists(key: string): Promise<boolean> {
+  requireMediaKey(key);
   if (!isConfigured()) return false;
   try {
     const client = getClient();
@@ -428,16 +437,19 @@ if (isConfigured()) {
 }
 
 // Explicit private storage only. Never route identity evidence through media fallbacks.
-export function privateIdentityStorage(){return !!process.env.WASABI_BUCKET_NAME?.trim() && WASABI_ENDPOINT.startsWith("https://") && process.env.WASABI_PUBLIC==="false" && isConfigured()}
+export function privateIdentityStorage(){return !!process.env.WASABI_BUCKET_NAME?.trim() && validPrivateEndpoint(WASABI_ENDPOINT, WASABI_REGION) && process.env.WASABI_PUBLIC==="false" && isConfigured()}
 export async function storeIdentityImage(buffer:Buffer,mime:string,prefix="kyc"){
-  if(prefix!=="kyc" && !/^(beauty|restaurant|services|seller)-idv\/[1-9]\d*(?:\/(?:id|selfie|business))?$/.test(prefix))throw Error("Invalid evidence namespace");
+  if(prefix!=="kyc" && !/^(?:driver-docs|(?:beauty|restaurant|services|seller)-idv)\/[1-9]\d*(?:\/(?:id|selfie|business))?$/.test(prefix))throw Error("Invalid evidence namespace");
   if(!["image/png","image/jpeg","application/pdf"].includes(mime)) throw Error("Invalid evidence format");
   if(!privateIdentityStorage()) throw new Error("Private storage unavailable");
   const Key=prefix+"/"+randomUUID()+(mime==="image/png"?".png":mime==="application/pdf"?".pdf":".jpg");
   await getClient().send(new PutObjectCommand({Bucket:WASABI_BUCKET,Key,Body:buffer,ContentType:mime,ServerSideEncryption:"AES256",CacheControl:"private, no-store"}));
   return Key;
 }
+function validEvidenceKey(key:string) {
+  return /^(?:kyc|(?:driver-docs|(?:beauty|restaurant|services|seller)-idv)\/[1-9]\d*(?:\/(?:id|selfie|business))?)\/[a-f0-9-]+\.(jpg|png|pdf)$/.test(key);
+}
 export async function removeIdentityImage(Key:string){
-  if(!privateIdentityStorage() || !/^(?:kyc|(?:beauty|restaurant|services|seller)-idv\/[1-9]\d*(?:\/(?:id|selfie|business))?)\/[a-f0-9-]+\.(jpg|png|pdf)$/.test(Key))throw Error("Invalid deletion target");
+  if(!privateIdentityStorage() || !validEvidenceKey(Key))throw Error("Invalid deletion target");
   await getClient().send(new DeleteObjectCommand({Bucket:WASABI_BUCKET,Key}));
 }

@@ -1,3 +1,4 @@
+import { identityCopy } from "../../../../lib/identityCopy";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "wouter";
@@ -83,16 +84,16 @@ function ageFromDob(dob: string): number | null {
   return (Date.now() - d.getTime()) / (365.25 * 24 * 3600 * 1000);
 }
 
-async function uploadDriverFile(file: File, token: string, field: string): Promise<string> {
-  if (file.size > 12 * 1024 * 1024) throw new Error("File too large (max 12MB)");
-  const allowed = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+async function uploadDriverFile(file: File, token: string, field: string, version: string): Promise<string> {
+  if (file.size > 8 * 1024 * 1024) throw new Error("File too large (max 8MB)");
+  const allowed = ["image/jpeg", "image/png"];
   if (!allowed.includes(file.type)) throw new Error("Unsupported file type");
   const fd = new FormData();
   fd.append("file", file);
   fd.append("field", field);
   const res = await fetch("/api/delivery/application/upload", {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${token}`, "x-evidence-consent": version },
     body: fd,
   });
   const data = await res.json().catch(() => ({}));
@@ -182,7 +183,7 @@ function DocSlot({
       <input
         ref={inputRef}
         type="file"
-        accept="image/*,application/pdf"
+        accept="image/jpeg,image/png"
         {...(prefersDesktopFilePicker() ? {} : { capture: "environment" as const })}
         className="hidden"
         onChange={(e) => {
@@ -211,6 +212,10 @@ export default function ApplyForDriver() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState<{ id: string; at: string; status: string } | null>(null);
   const [existingStatus, setExistingStatus] = useState<string | null>(null);
+  const idv = identityCopy(i18n.language || "en");
+  const [policy, setPolicy] = useState<{version:string; noticeUrl:string} | null>(null);
+  const [agreed, agree] = useState("");
+  const consentKey = policy && user ? user.id + ":" + policy.version : "";
   const [applicationDbId, setApplicationDbId] = useState<number | null>(null);
 
   useEffect(() => {
@@ -226,6 +231,7 @@ export default function ApplyForDriver() {
         });
         const data = await res.json().catch(() => ({}));
         if (cancelled) return;
+        setPolicy(data.evidencePolicy ?? null);
         const app = data.application;
         const driver = data.driver;
         if (driver?.status === "active") {
@@ -446,6 +452,7 @@ export default function ApplyForDriver() {
     key: "photoId" | "photoSelfieWithId" | "photoLicense" | "photoVehicleDoc",
     file: File,
   ) {
+    if (!token || !policy || !consentKey || consentKey !== agreed) { toast({title:idv("driverConsent")}); return; }
     setUploading(key);
     setSaveError(null);
     try {
@@ -455,7 +462,7 @@ export default function ApplyForDriver() {
         photoLicense: "photoLicenseFront",
         photoVehicleDoc: "photoVehicleRegistration",
       } as const;
-      const url = await uploadDriverFile(file, token!, fieldMap[key]);
+      const url = await uploadDriverFile(file, token, fieldMap[key], policy.version);
       setForm((f) => ({ ...f, [key]: url }));
       setLastSavedAt(null); // require a fresh server save confirmation
     } catch (e: any) {
@@ -891,6 +898,13 @@ export default function ApplyForDriver() {
               defaultValue: "Upload the documents required to verify your account. Each photo has its own slot.",
             })}
           </p>
+          {policy ? <>
+            <a className="text-green-800 underline" href={policy.noticeUrl} target="_blank" rel="noreferrer">{idv("privacy")}</a>
+            <label className="flex items-start gap-3 text-sm">
+              <input type="checkbox" checked={!!consentKey && agreed === consentKey} onChange={e=>agree(e.target.checked ? consentKey : "")}/>
+              {idv("driverConsent")}
+            </label>
+          </> : <p role="alert">{idv("unavailable")}</p>}
           <DocSlot
             testId="doc-national-id"
             label={t("driverApplyPro.docId", { defaultValue: "National ID" })}

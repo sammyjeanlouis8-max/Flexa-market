@@ -57,6 +57,14 @@ const manual = (country: string) =>
   !!countryPolicy(country) &&
   (process.env.IDV_EVIDENCE_SECRET?.length ?? 0) >= 32 &&
   privateIdentityStorage();
+// A stored URL alone cannot authorize access. Bind each side to the current
+// submission, account and retention window before signing or approving it.
+const retainedSet = sql`kyc_document_url<>kyc_selfie_url AND
+ (kyc_document_type='passport' AND kyc_back_key IS NULL OR
+  kyc_document_type IN ('national_id','driving_license') AND kyc_back_key NOT IN (kyc_document_url,kyc_selfie_url))
+ AND (SELECT count(*) FROM identity_evidence e WHERE e.subject=users.id
+ AND e.delete_after>now() AND e.object_key IN (kyc_document_url,kyc_selfie_url,kyc_back_key))
+ = CASE WHEN kyc_document_type='passport' THEN 2 ELSE 3 END`;
 const canStart = [
   "not_submitted",
   "rejected",
@@ -81,7 +89,7 @@ router.get("/kyc/status", requireAuth, async (req, res) => {
   }
   const prior = await userHasVerifiedIdentity(id);
   const history = await db.execute(
-    sql`SELECT id,event,occurred_at FROM identity_history WHERE subject=${id} AND event NOT IN ('kyc_document_access','module_document_access') ORDER BY id DESC LIMIT 25`,
+    sql`SELECT id,event,occurred_at FROM identity_history WHERE subject=${id} AND event NOT IN ('kyc_document_access','module_document_access') AND event NOT LIKE 'driver_%' ORDER BY id DESC LIMIT 25`,
   );
   res.json({
     ...u,
@@ -257,6 +265,9 @@ router.post(
     }
     const approved =
       validatedAutomation(policy.origin) &&
+      body.governmentIssued === true &&
+      body.duplicateIdentity === false &&
+      body.manualReviewRequired === false &&
       automaticApproval(
         body,
         Number(process.env.IDV_MIN_CONFIDENCE),
@@ -513,7 +524,7 @@ router.get(
     const {
       rows: [u],
     } = await db.execute(
-      sql`SELECT country,kyc_policy_version,kyc_submitted_at,kyc_document_url,kyc_selfie_url,kyc_back_key FROM users WHERE id=${id} AND country=kyc_country AND kyc_delete_after>now() AND kyc_session IS NULL AND kyc_status='pending'`,
+      sql`SELECT country,kyc_policy_version,kyc_submitted_at,kyc_document_url,kyc_selfie_url,kyc_back_key FROM users WHERE id=${id} AND country=kyc_country AND kyc_delete_after>now() AND kyc_session IS NULL AND kyc_status='pending' AND ${retainedSet}`,
     );
     if (!u) {
       res.sendStatus(404);
@@ -538,12 +549,12 @@ router.get(
       sign(u.kyc_selfie_url),
       sign(u.kyc_back_key),
     ]);
-    if (!documentUrl || !selfieUrl) {
+    if (!documentUrl || !selfieUrl || (u.kyc_back_key && !backUrl)) {
       res.sendStatus(409);
       return;
     }
     const access = await db.execute(
-      sql`INSERT INTO identity_history(subject,actor,event) SELECT id,${req.userId},'kyc_document_access' FROM users WHERE id=${id} AND kyc_status='pending' AND kyc_document_url=${u.kyc_document_url} AND kyc_delete_after>now() RETURNING id`,
+      sql`INSERT INTO identity_history(subject,actor,event) SELECT id,${req.userId},'kyc_document_access' FROM users WHERE id=${id} AND kyc_status='pending' AND kyc_document_url=${u.kyc_document_url} AND kyc_selfie_url=${u.kyc_selfie_url} AND kyc_back_key IS NOT DISTINCT FROM ${u.kyc_back_key} AND country=kyc_country AND kyc_policy_version=${u.kyc_policy_version} AND ${retainedSet} AND kyc_delete_after>now() RETURNING id`,
     );
     if (!access.rows.length) {
       res.sendStatus(409);
@@ -600,7 +611,7 @@ router.patch(
       const {
         rows: [u],
       } = await tx.execute(
-        sql`SELECT country,kyc_country,kyc_policy_version,kyc_delete_after>now() AS active,kyc_status,kyc_document_url,kyc_selfie_url,kyc_session,kyc_submitted_at,personal_delivery_suspended FROM users WHERE id=${id} FOR UPDATE`,
+        sql`SELECT country,kyc_country,kyc_policy_version,(kyc_delete_after>now() AND ${retainedSet}) AS active,kyc_status,kyc_document_url,kyc_selfie_url,kyc_session,kyc_submitted_at,personal_delivery_suspended FROM users WHERE id=${id} FOR UPDATE`,
       );
       if (!u) return false;
       if (decision === "suspend" || decision === "restore") {

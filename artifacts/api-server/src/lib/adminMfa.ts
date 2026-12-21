@@ -244,3 +244,36 @@ export async function rotateMfaBatch() {
     return rows.length;
   });
 }
+
+// Dry run and post-rotation verification. Check the active key even on an empty
+// installation and authenticate every envelope, including the active version.
+export async function inspectMfaKeys() {
+  const active = process.env.ADMIN_MFA_ACTIVE_KEY_ID;
+  const probe = generateTotpSecret();
+  if (openMfaSecret(1, sealMfaSecret(1, probe)) !== probe)
+    throw Error("MFA key unavailable");
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`,
+    );
+    const counts = { current: 0, legacy: 0, previous: 0 };
+    let after = 0;
+    for (;;) {
+      const { rows } = await tx.execute(
+        sql`SELECT user_id,secret_encrypted FROM admin_mfa_secrets WHERE user_id>${after} ORDER BY user_id LIMIT 100`,
+      );
+      if (!rows.length) return counts;
+      for (const row of rows) {
+        after = Number(row.user_id);
+        const stored = String(row.secret_encrypted);
+        if (/^[A-Z2-7]{32}$/.test(stored)) counts.legacy++;
+        else {
+          if (!/^[A-Z2-7]{32}$/.test(openMfaSecret(after, stored)))
+            throw Error("Invalid MFA enrollment");
+          if (stored.startsWith(`v1.${active}.`)) counts.current++;
+          else counts.previous++;
+        }
+      }
+    }
+  });
+}

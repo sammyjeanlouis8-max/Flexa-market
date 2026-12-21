@@ -244,7 +244,7 @@ if (fs.existsSync(publicDir)) {
 
 // ─── Global error handler ─────────────────────────────────────────────────────
 app.use((err: Error, req: Request, res: Response, _next: NextFunction): void => {
-  if (/\/(?:kyc|identity|seller-verification|seller-identity|admin\/mfa)(?:\/|$)/i.test(req.originalUrl.split("?")[0])) {
+  if (/\/(?:kyc|identity|seller-verification|seller-identity|delivery\/(?:applications?|apply)|admin\/mfa)(?:\/|$)/i.test(req.originalUrl.split("?")[0])) {
     logger.error("Identity request failed");
     if (!res.headersSent) res.sendStatus(err.name === "MulterError" ? 400 : 500);
     return;

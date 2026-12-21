@@ -76,6 +76,24 @@ const copy = {
     "Seule la personne qui livre doit se vérifier. Votre vérification Flexa valide reste valable.",
     "Solo quien entrega debe verificarse. Reutilizamos tu verificación vigente de Flexa.",
   ],
+  freshCode: [
+    "Enter a new MFA code for each preview or decision.",
+    "Antre yon nouvo kòd MFA pou chak vizyalizasyon oswa desizyon.",
+    "Saisissez un nouveau code MFA pour chaque aperçu ou décision.",
+    "Introduce un código MFA nuevo para cada vista previa o decisión.",
+  ],
+  openEvidence: [
+    "Review documents",
+    "Gade dokiman yo",
+    "Examiner les documents",
+    "Revisar documentos",
+  ],
+  driverConsent: [
+    "I agree to the use and retention of these photos for driver application review.",
+    "Mwen dakò pou yo itilize epi konsève foto sa yo pou egzamine demann mwen pou vin chofè.",
+    "J’accepte l’utilisation et la conservation de ces photos pour examiner ma candidature de chauffeur.",
+    "Acepto el uso y la conservación de estas fotos para revisar mi solicitud de conductor.",
+  ],
   consent: [
     "I agree to identity checks using my ID and selfie, including facial matching and liveness checks for online verification.",
     "Mwen dakò pou yo verifye pyès mwen ak selfie mwen, epi konpare figi m ak verifye prezans mwen an dirèk pou verifikasyon sou entènèt.",

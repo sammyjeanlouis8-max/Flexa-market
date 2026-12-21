@@ -257,6 +257,17 @@ async function main() {
     await back.click();
     await p.waitForURL("**/wholesale", { timeout: 8000 });
     console.log("PASS product fallback");
+    const card = p.locator('[data-testid="wholesale-product-12"]').first();
+    await card.waitFor();
+    const summary = await card.locator("..").innerText();
+    assert(summary.startsWith(product.title));
+    const price = summary.slice(product.title.length).trim();
+    assert.match(price, /1[.,]00/);
+    assert.doesNotMatch(price, /Test|Haiti|bag|12|24|\n/);
+    await card.click();
+    await seller.waitFor();
+    assert.equal(await input.inputValue(), String(product.minOrderQty));
+    console.log("PASS home shows only title and price, details retain seller and minimum");
     for (const n of [1, 2, 3, 6]) {
       p.num = n;
       await visit(p, detail);

@@ -121,6 +121,9 @@ function AccountView() {
     : day === dates[1] ? t("restaurant_tomorrowsMenu") : dateLabel(day);
   const [items, setItems] = useState<DailyMenuItem[]>([]);
   const [detail,setDetail]=useState<number>();
+  const [photoIndex,setPhotoIndex]=useState<number>();
+  const photos = Array.from(new Set([row?.coverUrl, ...(row?.galleryPhotos ?? [])]
+    .filter((src): src is string => !!src)));
   const selectedDish=items.find(i=>i.id===detail);
   const openedFromFeed = React.useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -204,7 +207,7 @@ function AccountView() {
   }, [restaurantId,token,browseCountry,t,chosenDate]);
 
   useEffect(()=>{
-    setItems([]);setRow(null);setDetail(undefined);setLoading(true);setMenuReady(false);setMenuFailed(false);
+    setItems([]);setRow(null);setPhotoIndex(undefined);setDetail(undefined);setLoading(true);setMenuReady(false);setMenuFailed(false);
     setCategory("all");setSearch("");setComments([]);
     setReserveDay("");setAddress("");setCustomize(null);setGroups([]);setPending(null);setCartQty(0);setCartTotal(0);
     const session = ++account.current;
@@ -621,7 +624,8 @@ function AccountView() {
         <RestaurantProfileCard
           name={row.name}
           logoUrl={row.logoUrl}
-          coverUrl={row.coverUrl}
+          coverUrl={row.coverUrl ? resolveMediaUrl(row.coverUrl) : null}
+          onOpenCover={() => setPhotoIndex(0)}
           address={publicAddress(row)}
           cuisine={(row.cuisineTags || []).join(" · ") || row.businessType || "Restaurant"}
           verified={row.identityStatus === "verified"}
@@ -665,6 +669,17 @@ function AccountView() {
         />
       ) : null}
 
+      {row && !!row.galleryPhotos?.length && photos.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{gap: 8, paddingHorizontal: 12, paddingVertical: 8}}>
+          {photos.map((src,i) => (
+            <Pressable key={src} accessibilityRole="imagebutton" accessibilityLabel={row.name + " " + (i + 1)}
+              onPress={() => setPhotoIndex(i)}>
+              <FoodImage uri={resolveMediaUrl(src)} style={{width:96,height:72,borderRadius:12}}/>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
       {row ? (
         <View style={styles.serviceRow}>
           {row.deliveryAvailable !== false && row.ownerManagedDelivery !== false ? (
@@ -961,6 +976,8 @@ function AccountView() {
         }
       />
 
+      {photoIndex !== undefined && row && <DishDetail key="photos" restaurant={row.name}
+        galleryPhotos={photos} initialIndex={photoIndex} close={() => setPhotoIndex(undefined)}/>}
       {selectedDish && row && <DishDetail dish={selectedDish} restaurant={row.name} close={()=>setDetail(undefined)}
         dateLabel={heading} reserve={future}
         order={canOrder(selectedDish) || canReserve(selectedDish) ? quantity=>{

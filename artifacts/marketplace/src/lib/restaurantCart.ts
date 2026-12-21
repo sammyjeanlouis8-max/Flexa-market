@@ -79,6 +79,23 @@ export function reservationRequest(cart: RestaurantCartState, line: RestaurantCa
   };
 }
 
+function nextVersion(previous: string): string {
+  return new Date(Math.max(Date.now(), (Date.parse(previous) || 0) + 1)).toISOString();
+}
+
+/** Keep unsent lines available for retry. Never overwrite a newer cart. */
+export function acknowledgeReservation(snapshot: RestaurantCartState, line: RestaurantCartLine) {
+  const current = readRaw();
+  if (!current || current.restaurantId !== snapshot.restaurantId || current.updatedAt !== snapshot.updatedAt
+      || line.mode !== "reserve") return undefined;
+  const index = current.lines.findIndex(l => cartLineKey(l) === cartLineKey(line) && l.quantity === line.quantity);
+  if (index < 0) return undefined;
+  const lines = current.lines.filter((_, i) => i !== index);
+  const next = lines.length ? { ...current, lines, updatedAt: nextVersion(current.updatedAt) } : null;
+  writeRaw(next);
+  return next;
+}
+
 export function upsertCartLine(
   restaurant: { id: number; name: string },
   line: RestaurantCartLine,
@@ -117,7 +134,7 @@ export function upsertCartLine(
     ...base,
     restaurantName: restaurant.name,
     lines,
-    updatedAt: new Date().toISOString(),
+    updatedAt: nextVersion(base.updatedAt),
   };
   writeRaw(next);
   return next;
@@ -128,7 +145,7 @@ export function setCartMeta(
 ): RestaurantCartState | null {
   const existing = readRaw();
   if (!existing) return null;
-  const next = { ...existing, ...patch, updatedAt: new Date().toISOString() };
+  const next = { ...existing, ...patch, updatedAt: nextVersion(existing.updatedAt) };
   writeRaw(next);
   return next;
 }
@@ -160,7 +177,7 @@ export function cartTotals(
     if (
       opts?.freeDeliveryMin != null
       && Number.isFinite(opts.freeDeliveryMin)
-      && subtotal >= Number(opts.freeDeliveryMin)
+      && Math.round(subtotal * 100) >= Math.round(Number(opts.freeDeliveryMin) * 100)
     ) {
       fee = 0;
     }

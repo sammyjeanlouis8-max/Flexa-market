@@ -30,6 +30,7 @@ export type Restaurant = {
   description: string;
   logoUrl: string | null;
   coverUrl: string | null;
+  galleryPhotos?: string[];
   cuisineTags: string[];
   phone: string | null;
   whatsapp: string | null;
@@ -137,6 +138,8 @@ export type RestaurantOrderItem = {
 };
 
 export type Order = {
+  stripeChargeCurrency?: string | null;
+  stripeChargeMinor?: number | null;
   paymentStatus?: string;
   id: number;
   restaurantId: number;
@@ -646,6 +649,8 @@ export async function placeRestaurantOrder(
   body: {
     fulfillment: "pickup" | "delivery";
     deliveryMethod?: "pickup" | "merchant" | "flexa";
+    expectedTotal?: number;
+    expectedCurrency?: string;
     items: Array<{
       dailyMenuItemId: number;
       quantity: number;

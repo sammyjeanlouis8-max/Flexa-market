@@ -58,6 +58,7 @@ function AccountView() {
   const [failure, setFailure] = useState("");
   const [query,setQuery]=useState("");
   const [detail,setDetail]=useState<number>();
+  const [photoIndex,setPhotoIndex]=useState<number>();
   const [retry,setRetry]=useState(0);
   const [chosenDate, setMenuDate] = useState("");
   const dates = menuCalendar(restaurant?.timezone);
@@ -75,7 +76,14 @@ function AccountView() {
     history.pushState({...history.state, restaurantDish: { key, dishId }}, "", "#dish-" + dishId);
     setDetail(dishId);
   }, [key]);
+  function showPhoto(index: number) {
+    if (navigation.current) return;
+    navigation.current = true;
+    history.pushState({...history.state, restaurantDish:{key, photoIndex:index}}, "", "#photo-" + index);
+    setPhotoIndex(index);
+  }
   function closeDish() {
+    setPhotoIndex(undefined);
     if (history.state?.restaurantDish?.key === key) history.back();
     navigation.current = false;
     setDetail(undefined);
@@ -84,7 +92,9 @@ function AccountView() {
     function restore() {
       const state = history.state?.restaurantDish;
       const next = state?.key === key ? state.dishId : undefined;
-      navigation.current = next !== undefined;
+      const photo = state?.key === key ? state.photoIndex : undefined;
+      setPhotoIndex(photo);
+      navigation.current = next !== undefined || photo !== undefined;
       setDetail(next);
     }
     window.addEventListener("popstate",restore);
@@ -203,7 +213,7 @@ function AccountView() {
     return ()=>{cancelled=true;controller?.abort();window.removeEventListener("online",refresh);clearInterval(timer);document.removeEventListener("visibilitychange",refresh)};
   }, [id, restaurant, menuDate,key,retry]);
 
-  useEffect(()=>{navigation.current=false;setCategory("all");setQuery("");setDetail(undefined);setCustomizeItem(null);setActionMsg(null)},[key]);
+  useEffect(()=>{navigation.current=false;setCategory("all");setQuery("");setPhotoIndex(undefined);setDetail(undefined);setCustomizeItem(null);setActionMsg(null)},[key]);
 
   const open = (ready?snapshot.openNow:undefined) ?? restaurant?.openNow ?? restaurant?.isOpenNow ?? false;
   const service = {
@@ -399,16 +409,19 @@ function AccountView() {
   const typeLabel = t(`restaurant.${businessTypeLabelKey(restaurant.businessType)}`);
   const locationLine =
     [restaurant.publicPickupAddress || restaurant.streetAddress || restaurant.serviceArea,restaurant.city,restaurant.country].filter(Boolean).join(", ");
-  const photos = [
+  const photos = Array.from(new Set([
     restaurant.coverUrl,
+    ...(restaurant.galleryPhotos ?? []),
     restaurant.logoUrl,
     ...items.flatMap((i) => i.photos || []),
-  ].filter(Boolean) as string[];
+  ].filter((src): src is string => !!src)));
 
   return (
     <RestaurantPageGate>
       <RestaurantShell dense>
       <div className="min-h-dvh bg-[hsl(152,22%,97%)] pb-28 lg:min-h-0 lg:bg-transparent lg:pb-8">
+        {photoIndex !== undefined && <DishDetail key="photos" restaurant={restaurant.name}
+          galleryPhotos={photos} initialIndex={photoIndex} close={closeDish}/>}
         {selectedDish && <DishDetail dish={selectedDish} restaurant={restaurant.name} close={closeDish} dateLabel={heading}
           actionLabel={t(canUse(selectedDish,"order")?"restaurant.addToCart":"restaurant.dishReserve")}
           action={(canUse(selectedDish,"order")) || (canUse(selectedDish,"reserve"))
@@ -417,13 +430,15 @@ function AccountView() {
         <div className="relative mx-auto max-w-3xl lg:max-w-6xl">
           <div className="relative h-36 overflow-hidden bg-[hsl(152,30%,20%)] sm:h-52 sm:rounded-b-3xl lg:h-[220px] lg:rounded-xl">
             {restaurant.coverUrl ? (
-              <img src={restaurant.coverUrl} alt="" className="h-full w-full object-cover" />
+              <button type="button" className="h-full w-full" onClick={() => showPhoto(0)}>
+                <img src={restaurant.coverUrl} alt={restaurant.name} className="h-full w-full object-cover" />
+              </button>
             ) : (
               <div className="flex h-full items-center justify-center text-white/40">
                 <UtensilsCrossed className="h-16 w-16" />
               </div>
             )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-black/25" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-black/25" />
             <div className="absolute left-3 top-3 flex items-center gap-2">
               <Link
                 href="/restaurant"
@@ -686,8 +701,10 @@ function AccountView() {
               {photos.length === 0 ? (
                 <p className="col-span-full text-sm text-muted-foreground">{t("restaurant.noPhotos", { defaultValue: "No photos yet." })}</p>
               ) : (
-                photos.slice(0, 12).map((src, i) => (
-                  <img key={`${src}-${i}`} src={src} alt="" className="aspect-square rounded-xl object-cover" loading="lazy" />
+                photos.map((src, i) => (
+                  <button type="button" key={src} onClick={() => showPhoto(i)} className="rounded-xl">
+                    <img src={src} alt={restaurant.name + " " + (i+1)} className="aspect-square w-full rounded-xl object-cover" loading="lazy" />
+                  </button>
                 ))
               )}
             </div>

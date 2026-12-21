@@ -4,36 +4,49 @@ import { useTranslation } from "react-i18next";
 import { formatMoney, type DailyMenuItem } from "@/lib/restaurantApi";
 
 export function DishDetail({
-  dish,
+  dish, galleryPhotos, initialIndex = 0,
   restaurant,
   dateLabel,
   close,
   action,
   actionLabel,
 }: {
-  dish: DailyMenuItem;
   restaurant: string;
-  dateLabel: string;
   close: () => void;
+  initialIndex?: number;
+} & ({
+  dish: DailyMenuItem;
+  galleryPhotos?: never;
+  dateLabel: string;
   action?: (quantity: number) => void;
   actionLabel: string;
-}) {
+} | {
+  dish?: never;
+  galleryPhotos: string[];
+  dateLabel?: never;
+  action?: never;
+  actionLabel?: never;
+})) {
   const { t } = useTranslation();
   const dialog = useRef<HTMLDialogElement>(null);
   const [quantity, setQuantity] = useState(1);
-  const [index, setIndex] = useState(0);
-  const [full, setFull] = useState(false);
+  const photos = dish?.photos ?? galleryPhotos ?? [];
+  const photoTitle = dish?.name ?? restaurant;
+  const [index, setIndex] = useState(initialIndex);
+  const [full, setFull] = useState(!dish);
   const [zoom, setZoom] = useState(1);
   const touch = useRef({ x: 0, y: 0, distance: 0, scale: 1 });
-  const images = dish.photos;
+  const images = photos;
   const count = images.length;
   useEffect(() => { if (index >= count) setIndex(0); }, [index, count]);
   const select = (i: number) => {
     setZoom(1);
-    setIndex((i + count) % count);
+    const next = (i + count) % count;
+    setIndex(next);
+    dialog.current?.querySelector(`[data-thumbnail="${next}"]`)?.scrollIntoView({ block:"nearest", inline:"nearest" });
   };
   const exit = () => {
-    if (full) {
+    if (full && dish) {
       setFull(false);
       setZoom(1);
     } else close();
@@ -53,7 +66,7 @@ export function DishDetail({
   return (
     <dialog
       ref={dialog}
-      aria-label={dish.name}
+      aria-label={photoTitle}
       onCancel={(e) => {
         e.preventDefault();
         exit();
@@ -146,7 +159,7 @@ export function DishDetail({
                     }
                     style={{ transform: "scale(" + zoom + ")" }}
                     src={images[index] ?? images[0]}
-                    alt={dish.name}
+                    alt={photoTitle}
                   />
                 </button>
                 {count > 1 && (
@@ -168,7 +181,7 @@ export function DishDetail({
                     >
                       ›
                     </button>
-                    <div className="absolute bottom-3 flex gap-1 rounded-full bg-white p-2">
+                    {count <= 10 && !full && <div className="pointer-events-none absolute bottom-3 flex gap-1 rounded-full bg-white p-2">
                       {images.map((_, i) => (
                         <span
                           key={i}
@@ -178,7 +191,7 @@ export function DishDetail({
                           }
                         />
                       ))}
-                    </div>
+                    </div>}
                   </>
                 )}
                 {full && (
@@ -207,12 +220,15 @@ export function DishDetail({
                         (index === i ? "ring-2 ring-emerald-600" : "")
                       }
                       key={i}
+                      data-thumbnail={i}
+                      aria-pressed={index === i}
                       onClick={() => select(i)}
                     >
                       <img
+                        loading="lazy"
                         className="h-14 w-20 rounded-xl object-cover"
                         src={src}
-                        alt={dish.name + " " + (i + 1)}
+                        alt={photoTitle + " " + (i + 1)}
                       />
                     </button>
                   ))}
@@ -221,7 +237,7 @@ export function DishDetail({
             </>
           )}
         </div>
-        {!full && (
+        {!full && dish && (
           <section className="min-w-0 space-y-3 break-words p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:space-y-4 md:p-8">
             <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">
               {restaurant}

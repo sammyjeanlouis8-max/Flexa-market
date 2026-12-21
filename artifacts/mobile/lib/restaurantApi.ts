@@ -62,6 +62,7 @@ export type Restaurant = {
   serviceArea?: string | null;
   fulfillment?: string;
   deliveryFee?: number;
+  freeDeliveryMin?: number | null;
   minOrderAmount?: number;
   estimatedPrepMinutes?: number;
   estimatedDeliveryMinutes?: number | null;
@@ -119,6 +120,8 @@ export type DishOptionGroup = {
 };
 
 export type Order = {
+  stripeChargeCurrency?: string | null;
+  stripeChargeMinor?: number | null;
   id: number;
   restaurantId: number;
   customerId: number;
@@ -779,6 +782,8 @@ export async function placeRestaurantOrder(
   body: {
     fulfillment: "pickup" | "delivery";
     deliveryMethod?: "pickup" | "merchant" | "flexa";
+    expectedTotal?: number;
+    expectedCurrency?: string;
     items: Array<{ dailyMenuItemId: number; quantity: number; notes?: string; optionIds?: number[] }>;
     specialInstructions?: string;
     deliveryAddress?: string;

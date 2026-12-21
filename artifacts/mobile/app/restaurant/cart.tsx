@@ -120,6 +120,7 @@ function AccountView() {
                       {line.name}
                       {line.optionLabels?.length ? ` (${line.optionLabels.join(", ")})` : ""}
                     </Text>
+                    {line.notes?.trim() ? <Text style={styles.linePrice}>{line.notes}</Text> : null}
                     <Text style={styles.linePrice}>
                       {formatMoney(line.price, line.currency)} × {line.quantity}
                     </Text>

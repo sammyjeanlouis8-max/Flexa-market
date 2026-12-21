@@ -17,18 +17,27 @@ import { useLanguage } from "@/context/LanguageContext";
 import { formatMoney, type DailyMenuItem } from "@/lib/restaurantApi";
 
 export function DishDetail({
-  dish,
+  dish, galleryPhotos, initialIndex = 0,
   restaurant, dateLabel, reserve,
   close,
   order,
 }: {
-  dish: DailyMenuItem;
   restaurant: string;
+  close: () => void;
+  initialIndex?: number;
+} & ({
+  dish: DailyMenuItem;
+  galleryPhotos?: never;
   dateLabel: string;
   reserve: boolean;
-  close: () => void;
   order?: (quantity: number) => void;
-}) {
+} | {
+  dish?: never;
+  galleryPhotos: string[];
+  dateLabel?: never;
+  reserve?: never;
+  order?: never;
+})) {
   const { t } = useLanguage();
   const dark = useColorScheme() === "dark";
   const body = [styles.body, dark && {color:"#e2e8f0"}];
@@ -37,11 +46,13 @@ export function DishDetail({
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [quantity, setQuantity] = useState(1);
-  const [index, setIndex] = useState(0);
-  const [full, setFull] = useState(false);
+  const photos = dish?.photos ?? galleryPhotos ?? [];
+  const photoTitle = dish?.name ?? restaurant;
+  const [index, setIndex] = useState(initialIndex);
+  const [full, setFull] = useState(!dish);
   const [zoom, setZoom] = useState(1);
   const gesture = useRef({ x: 0, y: 0, d: 0, z: 1 });
-  const count = dish.photos.length;
+  const count = photos.length;
   React.useEffect(() => { if (index >= count) setIndex(0); }, [index,count]);
   const edgeBack = PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, g) => Platform.OS === "ios" && !full &&
@@ -53,7 +64,7 @@ export function DishDetail({
     setZoom(1);
   }
   function back() {
-    if (full) {
+    if (full && dish) {
       setFull(false);
       setZoom(1);
     } else close();
@@ -77,7 +88,7 @@ export function DishDetail({
         <View
           accessible
           accessibilityRole="imagebutton"
-          accessibilityLabel={dish.name}
+          accessibilityLabel={photoTitle}
           onAccessibilityTap={() => setFull(true)}
           style={StyleSheet.absoluteFill}
           onStartShouldSetResponder={() => true}
@@ -114,7 +125,7 @@ export function DishDetail({
           }}
         >
           <Image
-            source={{ uri: resolveMediaUrl(dish.photos[index] ?? dish.photos[0]) }}
+            source={{ uri: resolveMediaUrl(photos[index] ?? photos[0]) }}
             resizeMode={full ? "contain" : "cover"}
             fadeDuration={0}
             style={{
@@ -142,7 +153,7 @@ export function DishDetail({
             >
               <Text style={styles.title}>›</Text>
             </Pressable>
-            <View
+            {count <= 12 && <View pointerEvents="none"
               style={{
                 position: "absolute",
                 bottom: 12,
@@ -154,7 +165,7 @@ export function DishDetail({
                 backgroundColor: "white",
               }}
             >
-              {dish.photos.map((_, i) => (
+              {photos.map((_, i) => (
                 <View
                   key={i}
                   style={{
@@ -165,7 +176,7 @@ export function DishDetail({
                   }}
                 />
               ))}
-            </View>
+            </View>}
           </>
         )}
       </View>
@@ -175,9 +186,9 @@ export function DishDetail({
           style={{ maxHeight: 84 }}
           contentContainerStyle={{ padding: 10, gap: 8 }}
         >
-          {dish.photos.map((uri, i) => (
+          {photos.map((uri, i) => (
             <Pressable
-              accessibilityLabel={dish.name + " " + (i + 1)}
+              accessibilityLabel={photoTitle + " " + (i + 1)}
               accessibilityState={{ selected: index === i }}
               key={i}
               onPress={() => select(i)}
@@ -229,7 +240,7 @@ export function DishDetail({
             numberOfLines={1}
             style={{ flex: 1, fontWeight: "800", color: "white", fontSize: 17 }}
           >
-            {full ? dish.name : restaurant}
+            {full ? photoTitle : restaurant}
           </Text>
           {count > 1 && (
             <Text style={{ color: "white" }}>
@@ -237,7 +248,7 @@ export function DishDetail({
             </Text>
           )}
         </View>
-        {full ? (
+        {full || !dish ? (
           gallery
         ) : (
           <ScrollView>
@@ -303,7 +314,7 @@ export function DishDetail({
             </View>
           </ScrollView>
         )}
-        {!full && order && (
+        {!full && dish && order && (
           <Pressable
             accessibilityRole="button"
             onPress={() => { if (!acted.current) { acted.current=true; order(quantity); } }}

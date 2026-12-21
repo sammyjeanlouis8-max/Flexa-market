@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { useTranslation } from "react-i18next";
 import { getStripePromise } from "@/lib/stripeBrowser";
@@ -13,42 +13,54 @@ function PayForm({
   const { t } = useTranslation();
   const stripe = useStripe();
   const elements = useElements();
+  const locked = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!stripe || !elements) return;
+    if (!stripe || !elements || locked.current) return;
+    locked.current = true;
     setBusy(true);
     setError(null);
-    const { error: err, paymentIntent } = await stripe.confirmPayment({
-      elements,
-      confirmParams: {
-        return_url: `${window.location.origin}/restaurant/my-orders?paid=1`,
-      },
-      redirect: "if_required",
-    });
-    setBusy(false);
-    if (err) {
-      const message = err.message || "Payment failed";
+    try {
+      const { error: err, paymentIntent } = await stripe.confirmPayment({
+        elements,
+        confirmParams: {
+          return_url: `${window.location.origin}/restaurant/my-orders?paid=1`,
+        },
+        redirect: "if_required",
+      });
+      if (err) {
+        const message = err.message || "Payment failed";
+        setError(message);
+        onFailed?.(message);
+        return;
+      }
+      const status = paymentIntent?.status;
+      if (status === "succeeded") {
+        onPaid();
+        return;
+      }
+      if (status === "processing") {
+        setError(t("restaurant.paymentProcessing", { defaultValue: "Payment is processing. Your cart is kept until it is confirmed." }));
+        return;
+      }
+      const message = t("restaurant.paymentIncomplete", {
+        defaultValue: "Payment was not confirmed. Your cart is preserved.",
+      });
       setError(message);
       onFailed?.(message);
-      return;
+    } catch {
+      const message = t("restaurant.paymentIncomplete", {
+        defaultValue: "Payment was not confirmed. Your cart is preserved.",
+      });
+      setError(message);
+      onFailed?.(message);
+    } finally {
+      locked.current = false;
+      setBusy(false);
     }
-    const status = paymentIntent?.status;
-    if (status === "succeeded") {
-      onPaid();
-      return;
-    }
-    if (status === "processing") {
-      setError(t("restaurant.paymentProcessing", { defaultValue: "Payment is processing. Your cart is kept until it is confirmed." }));
-      return;
-    }
-    const message = t("restaurant.paymentIncomplete", {
-      defaultValue: "Payment was not confirmed. Your cart is preserved.",
-    });
-    setError(message);
-    onFailed?.(message);
   }
 
   return (

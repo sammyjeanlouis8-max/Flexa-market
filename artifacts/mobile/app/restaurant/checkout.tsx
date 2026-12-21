@@ -2,6 +2,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   AppState,
   Pressable,
   StyleSheet,
@@ -24,7 +25,7 @@ import {
 import {
   cartTotals,
   clearPendingCheckout,
-  clearRestaurantCart,
+  finishPaidCheckout,
   getPendingCheckout,
   getRestaurantCart,
   orderableLines,
@@ -114,14 +115,13 @@ function AccountView() {
   }, [loadRestaurantAndCart]);
 
   const verifyPendingPayment = useCallback(async (orderId: number) => {
-    if (!token || !orderId) return;
+    if (!token || !user || !orderId) return;
     try {
       const order = await fetchMyRestaurantOrder(orderId, { token });
       if (!active.current) return;
       if (isRestaurantOrderPaid(order)) {
-        await clearRestaurantCart();
+        await finishPaidCheckout(user.id, orderId);
         if (!active.current) return;
-        await clearPendingCheckout();
         setCart(null);
         setPendingOrderId(orderId);
         setCheckoutStatus("confirmed");
@@ -145,7 +145,7 @@ function AccountView() {
     } catch {
       /* keep current status */
     }
-  }, [token, t]);
+  }, [token, user, t]);
 
   useFocusEffect(
     useCallback(() => {
@@ -204,7 +204,7 @@ function AccountView() {
 
   const totals =
     cart && restaurant && validDeliveryFee
-      ? cartTotals(cart, deliveryFee as number)
+      ? cartTotals(cart, deliveryFee as number, restaurant.freeDeliveryMin)
       : null;
 
   const selectedFulfillmentAvailable =
@@ -215,11 +215,11 @@ function AccountView() {
         : false;
 
   const hasValidAddress =
-    cart?.fulfillment !== "delivery" || Boolean(cart?.deliveryAddress?.trim());
+    cart?.fulfillment !== "delivery" || (cart?.deliveryAddress?.trim().length ?? 0) >= 4;
 
   const restaurantAcceptsOrders =
     Boolean(restaurant)
-    && String(restaurant?.status || "").toLowerCase() === "published"
+    && ["published", "approved"].includes(String(restaurant?.status || "").toLowerCase())
     && !restaurant?.temporarilyClosed;
 
   const canSubmit = Boolean(
@@ -311,6 +311,8 @@ function AccountView() {
         cart.restaurantId,
         {
           fulfillment: cart.fulfillment,
+          expectedTotal: totals.total,
+          expectedCurrency: totals.currency,
           items: orderLines.map((l) => ({
             dailyMenuItemId: l.dailyMenuItemId,
             quantity: l.quantity,
@@ -332,9 +334,8 @@ function AccountView() {
       // Pay-later / cash / zero-total — trust backend order status only.
       if (!result.payment?.clientSecret) {
         if (isRestaurantOrderPaid(result.order)) {
-          await clearRestaurantCart();
+          await finishPaidCheckout(user.id, result.order.id);
           if (!active.current) return;
-          await clearPendingCheckout();
           setCart(null);
           setCheckoutStatus("confirmed");
           setConfirmedLabel(
@@ -350,6 +351,23 @@ function AccountView() {
         return;
       }
 
+      // Use the persisted Stripe amount, never a second client-side exchange rate.
+      const charge = result.order.stripeChargeMinor;
+      if (result.order.currency === "HTG" && result.order.stripeChargeCurrency === "USD"
+          && charge != null && charge > 0) {
+        const proceed = await new Promise<boolean>(resolve => {
+          Alert.alert(t("restaurant_cardCharge"), formatMoney(charge / 100, "USD") + " USD", [
+            { text: t("restaurant_dishBack"), style: "cancel", onPress: () => resolve(false) },
+            { text: t("restaurant_confirmCharge"), onPress: () => resolve(true) },
+          ], { cancelable: true, onDismiss: () => resolve(false) });
+        });
+        if (!active.current) return;
+        if (!proceed) {
+          setCheckoutStatus("payment_canceled");
+          setError(t("restaurant_paymentCanceled"));
+          return;
+        }
+      }
       const payResult = await presentRestaurantPayment({
         clientSecret: result.payment.clientSecret,
         orderId: result.order.id,
@@ -395,9 +413,8 @@ function AccountView() {
       const verified = await fetchMyRestaurantOrder(result.order.id, { token });
       if (!active.current) return;
       if (isRestaurantOrderPaid(verified)) {
-        await clearRestaurantCart();
+        await finishPaidCheckout(user.id, result.order.id);
         if (!active.current) return;
-        await clearPendingCheckout();
         setCart(null);
         setCheckoutStatus("confirmed");
         setConfirmedLabel(
@@ -417,7 +434,9 @@ function AccountView() {
       if (!active.current) return;
       setCheckoutStatus("error");
       const code = (e as { code?: string } | null)?.code;
-      if (code === "ORDER_CLOSED" || code === "CHECKOUT_CONFLICT") {
+      if (code === "PRICE_CHANGED") {
+        setError(t("restaurant_totalChanged"));
+      } else if (code === "ORDER_CLOSED" || code === "CHECKOUT_CONFLICT") {
         checkoutScope.current = "";
         setPendingOrderId(null);
         await clearPendingCheckout().catch(() => undefined);
@@ -493,7 +512,7 @@ function AccountView() {
       <View style={styles.row}>
         <Pressable
           testID="auto-checkout-fcda551b"
-          disabled={!canPickup}
+          disabled={submitting || !canPickup}
           style={[styles.ful, cart?.fulfillment === "pickup" && styles.fulOn, !canPickup && styles.disabled]}
           onPress={() => void updateFulfillment("pickup")}
         >
@@ -503,7 +522,7 @@ function AccountView() {
         </Pressable>
         <Pressable
           testID="auto-checkout-cc5d3a14"
-          disabled={!canDelivery}
+          disabled={submitting || !canDelivery}
           style={[styles.ful, cart?.fulfillment === "delivery" && styles.fulOn, !canDelivery && styles.disabled]}
           onPress={() => void updateFulfillment("delivery")}
         >
@@ -515,6 +534,8 @@ function AccountView() {
 
       {cart?.fulfillment === "delivery" && (
         <TextInput
+          editable={!submitting}
+          maxLength={500}
           value={cart.deliveryAddress}
           onChangeText={(v) => {
             void setCartMeta({ deliveryAddress: v }).then(setCart);
@@ -527,6 +548,8 @@ function AccountView() {
       )}
 
       <TextInput
+        editable={!submitting}
+        maxLength={1000}
         value={cart?.specialInstructions || ""}
         onChangeText={(v) => {
           void setCartMeta({ specialInstructions: v }).then(setCart);
@@ -536,6 +559,13 @@ function AccountView() {
         style={[styles.input, { minHeight: 72 }]}
         multiline
       />
+
+      {orderLines.map((line, index) => (
+        <View key={index}>
+          <Text style={styles.note}>{line.quantity} × {line.name} {line.optionLabels?.join(", ")}</Text>
+          {line.notes?.trim() ? <Text style={styles.note}>{line.notes}</Text> : null}
+        </View>
+      ))}
 
       {cart?.fulfillment === "delivery" && !validDeliveryFee ? (
         <View style={styles.bannerErr} testID="restaurant-checkout-fee-error">

@@ -115,3 +115,56 @@ test("restaurant recovery binds the customer and cart before making an order req
   assert.doesNotMatch(cart, /clientSecret\??:/);
   assert.doesNotMatch(checkout, /isRestaurantOrderPaid\(result.order\) \|\|/);
 });
+
+// Exercise the actual queue and cart functions with an in-memory AsyncStorage adapter.
+async function loadCart() {
+  const { stripTypeScriptTypes } = require("node:module");
+  const source = read("lib/restaurantCart.ts").replace(
+    'import AsyncStorage from "@react-native-async-storage/async-storage";',
+    `const storage = new Map();
+     const AsyncStorage = {
+       getItem: async key => storage.get(key) ?? null,
+       setItem: async (key, value) => storage.set(key, value),
+       removeItem: async key => storage.delete(key)
+     };`,
+  );
+  const js = stripTypeScriptTypes(source);
+  return import("data:text/javascript;base64," + Buffer.from(js).toString("base64"));
+}
+
+test("cart separates instructions and excludes reservations from delivery fees", async () => {
+  const api = await loadCart();
+  await api.clearRestaurantCart();
+  const r = {id:8,name:"Kitchen"};
+  const line = {dailyMenuItemId:1, quantity:1, price:10, currency:"USD", mode:"order", optionIds:[5,3], notes:"No salt"};
+  await api.upsertCartLine(r, line);
+  await api.upsertCartLine(r, {...line, notes:"Extra sauce"}, "add");
+  const c = await api.upsertCartLine(r, {...line, optionIds:[3,5]}, "add");
+  assert.deepEqual(c.lines.map(l => [l.notes,l.quantity]), [["No salt",2],["Extra sauce",1]]);
+  const delivery = {...c, fulfillment:"delivery"};
+  assert.equal(api.cartTotals(delivery,4,31).total,34);
+  assert.equal(api.cartTotals(delivery,4,30).total,30);
+  assert.equal(api.cartTotals({...delivery,lines:[{...line,mode:"reserve"}]},4).total,0);
+});
+
+test("payment completion only removes the matching customer's unchanged basket", async () => {
+  const api = await loadCart();
+  await api.clearRestaurantCart();
+  const original = await api.upsertCartLine({id:4,name:"Kitchen"}, {dailyMenuItemId:1,quantity:1,mode:"order",price:7});
+  const pending = {customerId:8,orderId:15,restaurantId:4,idempotencyKey:"attempt",cartVersion:original.updatedAt};
+  await api.savePendingCheckout(pending);
+  await api.finishPaidCheckout(9,15);
+  await api.finishPaidCheckout(8,16);
+  assert.equal((await api.getPendingCheckout()).orderId,15);
+  const change = api.setCartMeta({specialInstructions:"Changed"});
+  await api.finishPaidCheckout(8,15);
+  const updated = await change;
+  assert.equal((await api.getRestaurantCart()).specialInstructions,"Changed");
+  assert.equal(await api.getPendingCheckout(),null);
+  await api.savePendingCheckout({...pending, orderId:17, cartVersion:updated.updatedAt});
+  await api.finishPaidCheckout(8,15);
+  assert.equal((await api.getPendingCheckout()).orderId,17);
+  await api.finishPaidCheckout(8,17);
+  assert.equal(await api.getRestaurantCart(),null);
+  assert.equal(await api.getPendingCheckout(),null);
+});

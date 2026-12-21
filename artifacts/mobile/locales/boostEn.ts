@@ -76,7 +76,7 @@ export const BOOST_EN: Record<string, string> = {
   videoDraft_failed: "Purchase failed",
   videoDraft_success: "Purchase complete",
   videoDraft_active: "Campaign activated",
-  videoDraft_noProducts: "Purchase unavailable in app. Check your store connection and try again.",
+  videoDraft_noProducts: "Purchase unavailable in app. Video Boost is unavailable in the store right now.",
   videoDraft_priceError: "Could not load store prices.",
   videoDraft_cancel: "Cancel",
   videoDraft_record: "Record video",

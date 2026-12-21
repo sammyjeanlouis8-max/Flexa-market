@@ -4,7 +4,7 @@
 
 ## Remediation on PR #820
 
-The branch includes main at a3baf3418e70a50d7ef4696bbd478a06f8c121b4. Do not merge while push to main runs DigitalOcean deployment in .github/workflows/deploy.yml or triggers preview OTA for mobile changes in .github/workflows/eas-update-preview.yml. Neither workflow was modified. No EAS build or store submission was requested.
+The branch includes main at ed524cf34e4bc35e2c84847c301ca9f2235390eb. Do not merge while push to main runs DigitalOcean deployment in .github/workflows/deploy.yml or triggers preview OTA for mobile changes in .github/workflows/eas-update-preview.yml. Neither workflow was modified. No EAS build or store submission was requested.
 
 * Restored the default 70/20/10 home mix while retaining the explicit paginated 50/20/30 mix, direct promo watch links, canonical listing share URLs, and video poster fallback by media source. Removed silent Haiti selection during Beauty onboarding.
 * Ran OTP assertions under Vitest. Video tests now exercise the actual role helper, a subscribed uploader, and a ten-second HEVC input meeting the nine-second minimum. Added free-plan and subminimum-duration rejection cases. Original assertions remain. System moderation messages use the existing notification account when the actor is absent. PostgreSQL fixtures clean up the resulting conversations.
@@ -12,9 +12,14 @@ The branch includes main at a3baf3418e70a50d7ef4696bbd478a06f8c121b4. Do not mer
 * Updated identity eligibility to consider the most recent Restaurant review, central expiry, country changes and bans. Personal couriers must match the delivery country. The reassignment, acceptance, arrival and seller PIN routes lock and recheck the courier account before writing. Removed buyer PINs from status update responses.
 * Added four-language consent notice links, upload progress, retry and evidence deletion actions, representative controls and reviewer labels. The document choice is saved on the server. Unsaved images and consent are deliberately excluded from persistent client storage. Hosted sessions resume using the original session. Restarting a manual capture before submission still requires reselecting images.
 
+* The web smoke check required a purchase error literal in a native component where the store test forbids that literal. The web test now checks the English resource and the native guard before checkout. Native video purchases need iOS or Android, a ready billing SDK, matching product and plan, and a store price. Listing boosts stay unavailable in store builds. The native compliance suite is unchanged.
+* A moderator with generic module access could reach legacy evidence endpoints. Shared reviewer checks now require current privileges, step-up MFA, matching retained evidence and an audit event. Reviewers cannot review themselves. Sensitive route errors are redacted and decisions no longer copy free-text reasons into the audit trail. Module capture uses private storage with retention. Legacy keys without a ledger entry are denied.
+* Shared status is checked on capture, delegation and activation. Market, Restaurant, Beauty, Services and the Wholesale and Auto Parts seller profile use the same lookup. A valid result skips redundant collection. UI state is scoped to the signed-in user and refreshes after connectivity returns. Existing grants lack uniform identity-change and assurance metadata, so full cross-module equivalence remains unverified.
+* Leave IDV_LEGACY_REVIEW_ENABLED unset. Unverified legacy capture attempts receive HTTP 409 with IDENTITY_REVIEW_REQUIRED and verificationPath /kyc. Validate client handling and existing review queues before rollout. Private normalization only accepts supported images. Legacy PDF and WebP clients need compatibility review. Production rate limits need gateway enforcement across processes.
+
 ## Evidence
 
-Local Chromium screenshots from the compiled web application running against the authentication and KYC routers with a disposable PostgreSQL account. Manual upload UI was enabled for the screenshot. No document or provider result was submitted. The admin queue has no pending applications. The expired count is from the disposable regression database.
+Local Chromium screenshots from the compiled web application running against the authentication and KYC routers with a disposable PostgreSQL account. Manual upload UI was enabled for the screenshot. No document or provider result was submitted. The admin queue has no pending applications. The KYC page fit 375, 768 and 1280 CSS pixels without horizontal overflow. Aborting the status request showed a localized alert and refreshing cleared it. These captures show mobile web and the empty Super Admin queue only.
 
 [Mobile web](identity-mobile.png) · [Desktop admin](identity-admin.png)
 
@@ -25,6 +30,14 @@ Use the existing startup migration runner. After users.kyc_columns_v1, users.ide
 Four additional idempotent steps in identityMigrations add nullable kyc_policy_version, kyc_country, kyc_draft_type and kyc_delete_after, the identity_evidence cleanup ledger and fingerprint and expiry indexes. The ledger stores an opaque object key, nullable subject, keyed fingerprint and deletion deadline. It cannot grant identity eligibility. The cleanup job detaches expired evidence and changes stale open reviews to additional information required. Every five minutes it deletes up to 100 due or orphaned objects using row locks, retaining failed deletions for retry. Legacy evidence requires a separate inventory and approved retention schedule.
 
 The user status field retains its legacy strings. GET /api/kyc/status adds identityStatus with the eight canonical states and identityEligible, identitySource, suspended, representativeFor, country, hosted, manual and history. Eligibility uses the shared Market, seller profile, Restaurant, Beauty and Services lookup. A negative central status blocks reuse even when a local module has a copied approval. Pending Market KYC also blocks reuse until resolved. Historical module approvals lack consistent expiry and assurance metadata. Investigate provenance, establish migration rules for legacy evidence, and audit remaining local status consumers before enabling this globally.
+
+## Operator prerequisites
+
+* Use the existing DATABASE_URL with TLS, restricted database permissions and encrypted backups. The startup migration adds nullable admin_mfa_secrets.last_used_step. Verify the column exists before opening traffic. Never log MFA codes, secrets, provider payloads, image keys or signed links.
+* Store ADMIN_MFA_ACTIVE_KEY_ID (1–32 ASCII letters, digits, underscore or hyphen) and ADMIN_MFA_KEYS_JSON (JSON object mapping key IDs to canonical standard Base64 encodings of 32 independent random bytes each) in the secret manager. Use separate keys per environment. Keep previous keys readable. The AES-256-GCM envelope binds each secret to the administrator and key ID with a fresh 12-byte nonce.
+* Freeze MFA writes and drain existing instances. With restricted database access and the keyring injected, run `cd artifacts/api-server` then `../marketplace/node_modules/.bin/tsx scripts/rotate-admin-mfa.ts --apply` in a maintenance checkout with workspace dependencies. This converts legacy 32-character Base32 secrets or rotates existing envelopes in batches of 100. A failure can leave earlier batches committed. Resolve the cause and rerun. Verify all rows have the active version and no skipped locks before traffic. Test recovery and key restoration on staging first. Production backfill was not run.
+* New recovery codes have 128 bits of randomness. The server stores digests and atomically consumes each once. Refresh legacy short codes under supervision. Confirmation expires after ten minutes and a used TOTP step cannot be replayed. Missing code checks read enrollment status only, avoiding unnecessary secret reads and transactions on refund paths.
+* Supply WASABI_ACCESS_KEY, WASABI_SECRET_KEY, WASABI_BUCKET_NAME, WASABI_REGION, an HTTPS WASABI_ENDPOINT and WASABI_PUBLIC=false. Restrict get, put and delete to approved evidence prefixes. Test anonymous denial, signed-link expiry, encryption, object version cleanup and deletion retries against a private staging bucket. Check the impact on other media in the shared configuration before changing it.
 
 ## API changes
 
@@ -63,7 +76,7 @@ This is a proposed interface for the existing Restaurant provider configuration.
 ## Security review and remaining release work
 
 1. Validate provider sandbox and live contracts. Hosted review needs authorized vendor evidence access and a manual approval path. At present reviewers can request information or reject a hosted case, but cannot approve it from the Flexa manual document viewer. Provide accessible alternatives, per-country document and residency rules, signed provider revocation handling and appeal support for revocations.
-2. Validate actual bucket policy, encryption at rest for databases and backups, TLS, key rotation, least privilege, CDN and telemetry exclusions. Signed links expire after 90 seconds. Audit records track preview issuance, not each subsequent fetch. Verify older storage key formats and inventory prior public links before rollout. Reconcile historical uploads, interrupted writes, object versions, logs and vendor copies. Verify deletion and retry throughput on live storage. The existing administrative TOTP implementation stores the enrollment secret without application-level encryption despite the column name. Verify database encryption and migrate these secrets to managed encryption before release. The database currently cascades history on account deletion. Obtain legal approval for consent language, retention, legal holds and biometric processing.
+2. Validate actual bucket policy, encryption at rest for databases and backups, TLS, key rotation, least privilege, CDN and telemetry exclusions. Signed links expire after 90 seconds. Audit records track preview issuance, not each subsequent fetch. Verify older storage key formats and inventory prior public links before rollout. Reconcile historical uploads, interrupted writes, object versions, logs and vendor copies. Verify deletion and retry throughput on live storage. Existing MFA rows require the encrypted backfill described below. Verify managed key custody and database encryption before release. The database currently cascades history on account deletion. Obtain legal approval for consent language, retention, legal holds and biometric processing.
 3. Review suspended couriers across every legacy dispatch, tracking, payout and return path. Validate concurrent revocation during confirmation, assignment notifications, reconciliation after partial payment failures, customer address access and preservation of historical orders. Test direct representative selection during listing setup, customer pickup parity, country selection beyond profile country, offline recovery for manual captures and accessibility on real devices. Some copy and notification strings still require translation.
 4. Current admin counters describe current Market applications and assignments. A historical request total spanning all modules, module-specific assurance levels, activity metadata and scoped reviewer delegation require additional integration. The review page restricts sensitive operations to enrolled reviewers. Verify MFA enrollment, scoped access, logging and fallback procedures on staging.
 5. Validate mobile compatibility before any release. No new native dependency or permission was added. Signed platform builds, physical camera/liveness, tablet layouts, real storage, notification delivery, OTA eligibility, and store declarations remain unchecked.
@@ -74,51 +87,68 @@ This is a proposed interface for the existing Restaurant provider configuration.
 
 ## Rollback
 
-Freeze new personal assignments and identity submissions at the API edge. Stop creating provider sessions, reconcile outstanding callbacks and open orders, and retain suspension and revocation enforcement. Keep customer pickup and external shipping available. Revert the PR on an isolated branch, review the old document access and delivery endpoints before allowing traffic, and deploy compatible web, API and mobile versions together. Preserve the additive columns, history and private objects for reconciliation. Do not drop evidence, reset revocations or change existing orders as a rollback step. Restore from an encrypted snapshot only under an approved incident procedure.
+Freeze new personal assignments and identity submissions at the API edge. Stop creating provider sessions, reconcile outstanding callbacks and open orders, and retain suspension and revocation enforcement. Keep customer pickup and external shipping available. Keep an encryption-compatible API and all historical key IDs. To reverse a rotation, restore the previous active key and rewrap before retiring any keys. Never serve encrypted rows through the old plaintext reader. Rehearse a code revert on an isolated branch, review the old document access and delivery endpoints before allowing traffic, and deploy compatible web, API and mobile versions together. Preserve the additive columns, history and private objects for reconciliation. Do not drop evidence, reset revocations or change existing orders as a rollback step. Restore from an encrypted snapshot only under an approved incident procedure.
 
 ## Executed checks
 
 | Check | Result |
 |---|---|
-| Full Vitest API regression on disposable PostgreSQL | 2,236 passed in 304 files, zero skipped. Enabled FLEXA_IDENTITY_TEST_DB, BOOST_TEST_DATABASE=local, RESTAURANT_DB_TEST and CATALOG_DB_TEST. All six previously skipped cases ran. |
-| Identity suites | 11 passed. Tests used synthetic image fixtures, real FFmpeg and PostgreSQL, mocked storage and a simulated transport for an inconclusive signed provider callback. No successful biometric result was simulated. |
-| Migration checks | Applied the eight identity DDL entries twice. Replayed the actual statements in a separate schema with an existing user, rolled back to a savepoint and verified the original record. No production snapshot or online load test. |
-| Web | Node 217 passed across 46 files. Vitest with temporary jsdom 133 passed and one failed across 34 files. See the contradictory assertions below. |
-| Mobile | All 55 mobile preflight files passed. Offline Expo Android and iOS exports succeeded. Apple target plugin warned about missing ios.appleTeamId. These were JavaScript exports only. |
-| TypeScript | Shared build and API, web and mobile no-emit checks passed. |
-| API and Vite builds | Both passed. Vite reported sourcemap and large-chunk warnings. |
-| ESLint 9 | Temporary TypeScript parser config with nine correctness rules, 52 changed TS and TSX files, zero errors and zero warnings. No project lint script. |
-| Biome 2.6.11 | The 14 identity implementation and test files passed with 45 informational suggestions. Across all 52 changed source files the check failed with 208 errors and 1,462 warnings. The 43 pre-existing counterparts on main produced 212 errors and 1,498 warnings. No mass rewrite or rule suppression was applied. |
+| Full API | Prior head 2,236 passed. Final 2,240 passed in 306 files, zero skipped. Disposable PostgreSQL with FLEXA_IDENTITY_TEST_DB=1, BOOST_TEST_DATABASE=local, RESTAURANT_DB_TEST=1 and CATALOG_DB_TEST=1. |
+| Security and identity | Included in API. Tested eligibility, suspended and revoked couriers, reviewer isolation, consent, duplicate evidence, forged events, resumable attempts, key rotation, replay and single-use recovery. Synthetic files, real FFmpeg, mocked storage and an inconclusive test callback. No biometric approval simulated. |
+| Schema | Eight identity DDL entries applied twice, savepoint rollback preserved an existing account. Separate MFA ALTER replay and rollback preserved a temporary legacy row. No production migration or load test. |
+| Web | Prior 350 passed and one failed. Final Node 217 passed in 46 files and Vitest 139 passed in 34 files with temporary jsdom. |
+| Mobile | 56 preflight files passed after main sync. Offline iOS and Android Expo exports succeeded. Missing ios.appleTeamId warning. No physical device or signed build. |
+| TypeScript and builds | Shared build and API, web and mobile no-emit checks passed. API and Vite builds passed with Vite sourcemap and chunk-size warnings. |
+| ESLint 9 | Temporary TypeScript parser config with nine correctness rules across 67 changed TS and TSX files. Zero errors and warnings. No project lint script. |
+| Biome 2.6.11 | Focused 20 files passed with 45 informational suggestions. Expanded check remains red with 226 errors and 1,715 warnings. |
 
-The web smoke assertion in artifacts/marketplace/src/lib/marketCoreProMax.smoke.test.ts requires the string “Purchase unavailable in app” in artifacts/mobile/app/boost-video.tsx. artifacts/mobile/tests/storeComplianceGaps.test.js requires the same string to be absent in that file and checks the native store flow. These assertions cannot both pass against one source file. Resolve the expected store behavior and reconcile the tests before merging. Both assertions and the purchase implementation are unchanged.
+[Original diagnostics](biome-original.csv) cover all 208 errors and 1,462 warnings on 52 files at aac3b15 compared with a3baf34. 207 errors and 1,460 warnings already existed. Fixed two unused bindings in admin.ts and formatting in the native listing page. [Current diagnostics](biome-current.csv) cover 67 files compared with the 53 existing counterparts at ed524cf (251 errors and 1,776 warnings). All 1,941 remaining errors and warnings matched existing findings. Compared file, rule and unchanged source line through the diff, counting file-level formatting and import diagnostics by file and rule. No security-category rule appeared. Matching file-level diagnostics cannot establish formatting of each new line or absence of vulnerabilities. No rule suppression or repository-wide rewrite.
+
+## Other branches
+
+Main integrated cleanly. At the comparison snapshot 108 other PR merge refs were available. #260 and #264 had no merge ref. Checked common changed files with three-way file merges, excluding existing main conflicts. #818 now agrees on store availability. Three future integration points remain. These are independent unmerged branches and were not pulled into #820.
+
+* #762 Sell.tsx should retain nested shipping draft restoration and omit the obsolete lint directive.
+* #816 retain the transaction-aware eligibility reader, negative and expiry checks and latest Restaurant decision. Preserve explicit feed profiles alongside the two existing recommendation mixes, the translated Restaurant fallback, responsive Wholesale height cap and trimmed Beauty country with no silent fallback.
+* #821 PremiumListingDetail should keep the optional shareUrlFor prop and accept commentId alongside id for deep links. Rerun navigation and sharing tests on the combined branch.
 
 ## Changed files
 
+- artifacts/api-server/scripts/rotate-admin-mfa.ts
 - artifacts/api-server/src/app.ts
 - artifacts/api-server/src/index.ts
 - artifacts/api-server/src/lib/adminMfa.ts
+- artifacts/api-server/src/lib/adminMfaKeys.ts
+- artifacts/api-server/src/lib/beautyDocAccess.ts
 - artifacts/api-server/src/lib/identityImage.ts
 - artifacts/api-server/src/lib/identityProvider.ts
 - artifacts/api-server/src/lib/identityRetention.ts
+- artifacts/api-server/src/lib/identityReviewAccess.ts
 - artifacts/api-server/src/lib/listingModerationNotify.ts
 - artifacts/api-server/src/lib/logger.ts
 - artifacts/api-server/src/lib/migrations.ts
 - artifacts/api-server/src/lib/personalDelivery.ts
 - artifacts/api-server/src/lib/personalizedFeed.ts
+- artifacts/api-server/src/lib/restaurantDocAccess.ts
+- artifacts/api-server/src/lib/sellerVerificationDocs.ts
+- artifacts/api-server/src/lib/servicesDocAccess.ts
 - artifacts/api-server/src/lib/servicesSafety.ts
 - artifacts/api-server/src/lib/userIdentityEligibility.ts
 - artifacts/api-server/src/lib/wasabi.ts
 - artifacts/api-server/src/lib/wholesaleWarehouseVerification.ts
 - artifacts/api-server/src/routes/admin.ts
+- artifacts/api-server/src/routes/beauty.ts
 - artifacts/api-server/src/routes/delivery.ts
 - artifacts/api-server/src/routes/jobs.ts
 - artifacts/api-server/src/routes/kyc.ts
 - artifacts/api-server/src/routes/listings.ts
 - artifacts/api-server/src/routes/restaurants.ts
 - artifacts/api-server/src/routes/sellerVerification.ts
+- artifacts/api-server/src/routes/services.ts
 - artifacts/api-server/src/routes/storage.ts
 - artifacts/api-server/src/routes/stripeCheckout.ts
 - artifacts/api-server/src/routes/transactions.ts
+- artifacts/api-server/src/tests/adminMfaKeys.test.ts
 - artifacts/api-server/src/tests/authSendOtpEmailOnly.test.ts
 - artifacts/api-server/src/tests/personalIdentity.integration.test.ts
 - artifacts/api-server/src/tests/personalIdentity.test.ts
@@ -127,6 +157,7 @@ The web smoke assertion in artifacts/marketplace/src/lib/marketCoreProMax.smoke.
 - artifacts/marketplace/src/components/admin/adminSections.ts
 - artifacts/marketplace/src/components/wholesale/WholesaleShell.tsx
 - artifacts/marketplace/src/components/wholesale/wholesaleButtons.ts
+- artifacts/marketplace/src/lib/marketCoreProMax.smoke.test.ts
 - artifacts/marketplace/src/lib/marketHeroBanners.ts
 - artifacts/marketplace/src/lib/promoVideoContact.ts
 - artifacts/marketplace/src/pages/Admin.tsx
@@ -138,13 +169,19 @@ The web smoke assertion in artifacts/marketplace/src/lib/marketCoreProMax.smoke.
 - artifacts/marketplace/src/pages/WholesaleProduct.tsx
 - artifacts/mobile/app/(tabs)/index.tsx
 - artifacts/mobile/app/beauty/onboarding.tsx
+- artifacts/mobile/app/boost-video.tsx
+- artifacts/mobile/app/boost.tsx
 - artifacts/mobile/app/delivery-tracking.tsx
 - artifacts/mobile/app/kyc.tsx
 - artifacts/mobile/app/listing/[id].tsx
 - artifacts/mobile/components/listing/PremiumListingDetail.tsx
 - artifacts/mobile/components/seller/ListingEditor.tsx
 - artifacts/mobile/lib/kycApi.ts
+- artifacts/mobile/lib/videoBoostEligibility.ts
+- artifacts/mobile/locales/boostEn.ts
 - docs/identity/README.md
+- docs/identity/biome-current.csv
+- docs/identity/biome-original.csv
 - docs/identity/identity-admin.png
 - docs/identity/identity-mobile.png
 - lib/identityCopy.ts

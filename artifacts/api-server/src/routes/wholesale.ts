@@ -1390,6 +1390,28 @@ router.get("/wholesale/products", requireWholesaleAccess, async (req, res): Prom
     )`);
   }
 
+  const supplierFilter = String(req.query.supplier ?? "").trim().slice(0, 100);
+  if (supplierFilter) {
+    const like = `%${escapeIlikePattern(supplierFilter)}%`;
+    conds.push(sql`EXISTS (
+      SELECT 1 FROM ${usersTable}
+      WHERE ${usersTable.id} = ${wholesaleProductsTable.sellerId}
+      AND ${usersTable.name} ILIKE ${like} ESCAPE '\\'
+    )`);
+  }
+  const warehouseFilter = String(req.query.warehouse ?? "").trim().slice(0, 100);
+  if (warehouseFilter) {
+    const like = `%${escapeIlikePattern(warehouseFilter)}%`;
+    conds.push(sql`(
+      ${wholesaleProductsTable.warehouseName} ILIKE ${like} ESCAPE '\\'
+      OR EXISTS (
+        SELECT 1 FROM ${wholesaleWarehousesTable}
+        WHERE ${wholesaleWarehousesTable.id} = ${wholesaleProductsTable.warehouseId}
+        AND ${wholesaleWarehousesTable.name} ILIKE ${like} ESCAPE '\\'
+      )
+    )`);
+  }
+
   const minPrice = req.query.minPrice == null ? null : Number(req.query.minPrice);
   const maxPrice = req.query.maxPrice == null ? null : Number(req.query.maxPrice);
   const maxMoq = req.query.maxMoq == null ? null : Number(req.query.maxMoq);

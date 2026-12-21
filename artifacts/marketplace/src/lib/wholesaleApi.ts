@@ -96,33 +96,76 @@ function authHeaders(): HeadersInit {
   };
 }
 
-export async function fetchWholesaleProducts(params?: {
+export type WholesaleProductFilters = {
   q?: string;
   country?: string;
   city?: string;
   category?: string;
   warehouseId?: number;
+  supplier?: string;
+  warehouse?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  maxMoq?: number;
+  inStockOnly?: boolean;
   mine?: boolean;
   status?: string;
   limit?: number;
   offset?: number;
-}): Promise<WholesaleProduct[]> {
+};
+
+export type WholesaleProductPage = {
+  products: WholesaleProduct[];
+  pagination: { offset: number; limit: number; total: number; hasMore: boolean };
+};
+
+export async function fetchWholesaleProductsPage(
+  params?: WholesaleProductFilters,
+  signal?: AbortSignal,
+): Promise<WholesaleProductPage> {
   const qs = new URLSearchParams();
   if (params?.q) qs.set("q", params.q);
-  // Owner "mine" lists are multi-country — never force shopping-country (same as warehouses).
+  // Owner "mine" lists are multi-country — never force shopping-country.
   const country = params?.country || (params?.mine ? "" : guestShoppingCountry());
   if (country) qs.set("country", country);
-  if (params?.city) qs.set("city", params.city);
-  if (params?.category) qs.set("category", params.category);
-  if (params?.warehouseId != null) qs.set("warehouseId", String(params.warehouseId));
+  for (const key of ["city", "category", "supplier", "warehouse", "status"] as const) {
+    if (params?.[key]) qs.set(key, params[key]!);
+  }
+  for (const key of ["warehouseId", "minPrice", "maxPrice", "maxMoq", "limit", "offset"] as const) {
+    if (params?.[key] != null) qs.set(key, String(params[key]));
+  }
   if (params?.mine) qs.set("mine", "1");
-  if (params?.status) qs.set("status", params.status);
-  if (params?.limit != null) qs.set("limit", String(params.limit));
-  if (params?.offset != null) qs.set("offset", String(params.offset));
-  const res = await fetch(`/api/wholesale/products?${qs.toString()}`, { headers: authHeaders() });
+  if (params?.inStockOnly) qs.set("inStockOnly", "1");
+  const res = await fetch(`/api/wholesale/products?${qs.toString()}`, { headers: authHeaders(), signal });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "Failed to load wholesale products");
-  return data.products ?? [];
+  if (!Array.isArray(data.products)) throw new Error("Invalid wholesale catalog response");
+  return {
+    products: data.products,
+    pagination: data.pagination ?? {
+      offset: params?.offset ?? 0, limit: params?.limit ?? 20,
+      total: data.products.length, hasMore: false,
+    },
+  };
+}
+
+/** Advance through empty pages caused by server-side visibility filtering. */
+export async function fetchVisibleWholesaleProductsPage(
+  params: WholesaleProductFilters,
+  signal?: AbortSignal,
+): Promise<WholesaleProductPage> {
+  let offset = params.offset ?? 0;
+  while (true) {
+    const page = await fetchWholesaleProductsPage({ ...params, offset }, signal);
+    const next = page.pagination.offset + page.pagination.limit;
+    if (!page.pagination.hasMore || page.products.length) return page;
+    if (!Number.isSafeInteger(next) || next <= offset) throw new Error("Invalid wholesale pagination");
+    offset = next;
+  }
+}
+
+export async function fetchWholesaleProducts(params?: WholesaleProductFilters): Promise<WholesaleProduct[]> {
+  return (await fetchWholesaleProductsPage(params)).products;
 }
 
 export async function fetchWholesaleNotifications(params?: {

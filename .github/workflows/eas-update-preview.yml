@@ -10,13 +10,10 @@ on:
         description: "Update message shown in EAS"
         required: false
         default: "preview OTA"
-  push:
-    branches:
-      - main
-    paths:
-      - "artifacts/mobile/**"
-      - "pnpm-lock.yaml"
-      - ".github/workflows/eas-update-preview.yml"
+      publish_preview:
+        description: "Publish the preview OTA after successful compatibility checks"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -64,8 +61,7 @@ jobs:
 
   publish-preview:
     name: Publish OTA → preview
-    # A server-only rollout can merge native preparation without distributing it.
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[no ota]')
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_preview == true
     needs: quality
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -103,9 +99,9 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           OTA_BASE_SHA: origin/main
+          MSG: ${{ inputs.message }}
         run: |
           set -euo pipefail
-          MSG="${{ github.event.inputs.message }}"
           if [ -z "${MSG}" ]; then
             MSG="preview OTA ${GITHUB_SHA::7}"
           fi

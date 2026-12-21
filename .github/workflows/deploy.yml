@@ -13,7 +13,7 @@ name: Deploy to DigitalOcean
 # fe-deploy: interstitial-merchant-country 02e82ebf
 # fe-deploy: home-two-promo-cards 02683d71
 
-# Automatic production deploy: push/merge to main → App Platform redeploy.
+# Manual only. An explicit main-branch dispatch is required for production.
 # Manual runs support dry-run secret validation without deploying.
 #
 # Existing App Platform application (DO NOT create a new app):
@@ -21,9 +21,6 @@ name: Deploy to DigitalOcean
 # Optional override: repository variable DO_APP_ID (Settings → Variables).
 # Required secret: DO_API_TOKEN (Settings → Secrets → Actions).
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
     inputs:
       dry_run:
@@ -35,15 +32,13 @@ on:
         type: boolean
         default: true
 
-# Tip deploys must win over stale queued runs. Rapid sequential merges previously
-# left forever-queued jobs (0 runners) + startup_failure with cancel-in-progress:false,
-# so main tip never reached DigitalOcean while /healthz stayed on an older SHA.
 concurrency:
   group: digitalocean-deploy-v2-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -108,10 +103,10 @@ jobs:
           echo "No DigitalOcean deployment was triggered."
 
       - name: Trigger DigitalOcean deployment
-        if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == false }}
         env:
           DO_API_TOKEN: ${{ secrets.DO_API_TOKEN }}
-          FORCE_BUILD: ${{ github.event_name == 'push' && 'true' || (inputs.force_build && 'true' || 'false') }}
+          FORCE_BUILD: ${{ inputs.force_build && 'true' || 'false' }}
         run: |
           set -euo pipefail
           # Never echo DO_API_TOKEN. Fail on non-2xx so unauthorized tokens cannot look green.
@@ -141,7 +136,7 @@ jobs:
           fi
 
       - name: Wait for DigitalOcean deployment + public healthz
-        if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run) }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == false }}
         env:
           DO_API_TOKEN: ${{ secrets.DO_API_TOKEN }}
         run: |

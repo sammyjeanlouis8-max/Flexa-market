@@ -4,7 +4,7 @@
 
 ## Remediation on PR #820
 
-The branch includes main at ed524cf34e4bc35e2c84847c301ca9f2235390eb. Do not merge while push to main runs DigitalOcean deployment in .github/workflows/deploy.yml or triggers preview OTA for mobile changes in .github/workflows/eas-update-preview.yml. Neither workflow was modified. No EAS build or store submission was requested.
+The branch includes main at ed524cf34e4bc35e2c84847c301ca9f2235390eb. This branch removes push triggers from DigitalOcean deployment and preview OTA. Both require manual dispatch on main. The production deployment defaults to dry run and preview publication defaults to false. Never restore automatic triggers during rollback. GitHub workflow changes only take effect on the branch where installed. Check DigitalOcean App Platform source settings for every component, including deploy_on_push, and any independent webhooks before merge. No deployment or OTA workflow was dispatched.
 
 * Restored the default 70/20/10 home mix while retaining the explicit paginated 50/20/30 mix, direct promo watch links, canonical listing share URLs, and video poster fallback by media source. Removed silent Haiti selection during Beauty onboarding.
 * Ran OTP assertions under Vitest. Video tests now exercise the actual role helper, a subscribed uploader, and a ten-second HEVC input meeting the nine-second minimum. Added free-plan and subminimum-duration rejection cases. Original assertions remain. System moderation messages use the existing notification account when the actor is absent. PostgreSQL fixtures clean up the resulting conversations.
@@ -16,6 +16,14 @@ The branch includes main at ed524cf34e4bc35e2c84847c301ca9f2235390eb. Do not mer
 * A moderator with generic module access could reach legacy evidence endpoints. Shared reviewer checks now require current privileges, step-up MFA, matching retained evidence and an audit event. Reviewers cannot review themselves. Sensitive route errors are redacted and decisions no longer copy free-text reasons into the audit trail. Module capture uses private storage with retention. Legacy keys without a ledger entry are denied.
 * Shared status is checked on capture, delegation and activation. Market, Restaurant, Beauty, Services and the Wholesale and Auto Parts seller profile use the same lookup. A valid result skips redundant collection. UI state is scoped to the signed-in user and refreshes after connectivity returns. Existing grants lack uniform identity-change and assurance metadata, so full cross-module equivalence remains unverified.
 * Leave IDV_LEGACY_REVIEW_ENABLED unset. Unverified legacy capture attempts receive HTTP 409 with IDENTITY_REVIEW_REQUIRED and verificationPath /kyc. Validate client handling and existing review queues before rollout. Private normalization only accepts supported images. Legacy PDF and WebP clients need compatibility review. Production rate limits need gateway enforcement across processes.
+
+## Additional remediation after 4a5876b
+
+* A generic media client could operate on reserved identity keys. Both Wasabi clients now reject those keys on general read, write, signing and deletion paths. Private evidence requires the regional Wasabi endpoint, a private configuration and canonical keys. The signed URL lifetime is 90 seconds. The generic media restriction also covers encoded prefixes. KYC previews and approval require all applicable sides and the selfie to belong to the applicant in the unexpired ledger.
+* The driver application path previously allowed a general upload fallback, links from outside storage and broad moderator access. It now requires a current notice, affirmative consent, a normalized JPEG or PNG input up to 8 MiB, a private object and an active ownership record. Old references need a provenance review. The driver application is a separate professional driver workflow, not a prerequisite for ordinary sellers. No historical rows were changed.
+* The admin driver list omits photos, bank details, date of birth, address and licence number. Reviewers open one pending application with MFA, then enter a fresh code for the decision. Access is recorded in identity_history. Driver action requests are recorded separately from the decision state on the application. The approval update checks the audited preview, unchanged pending status and retained evidence. Do not allow new approvals of untracked legacy evidence.
+* The retention worker continues past failed deletions and leaves them queued for retry. Test logs include a deliberate one-object failure followed by successful cleanup. Regional storage policy, retention of previous object versions and live deletion still need external proof.
+* Hosted decisions additionally require explicit government issuance, no duplicate identity and no review flag. The validated provider registry remains empty. No real liveness, facial match or document authenticity result was obtained.
 
 ## Evidence
 
@@ -37,7 +45,14 @@ The user status field retains its legacy strings. GET /api/kyc/status adds ident
 * Store ADMIN_MFA_ACTIVE_KEY_ID (1–32 ASCII letters, digits, underscore or hyphen) and ADMIN_MFA_KEYS_JSON (JSON object mapping key IDs to canonical standard Base64 encodings of 32 independent random bytes each) in the secret manager. Use separate keys per environment. Keep previous keys readable. The AES-256-GCM envelope binds each secret to the administrator and key ID with a fresh 12-byte nonce.
 * Freeze MFA writes and drain existing instances. With restricted database access and the keyring injected, run `cd artifacts/api-server` then `../marketplace/node_modules/.bin/tsx scripts/rotate-admin-mfa.ts --apply` in a maintenance checkout with workspace dependencies. This converts legacy 32-character Base32 secrets or rotates existing envelopes in batches of 100. A failure can leave earlier batches committed. Resolve the cause and rerun. Verify all rows have the active version and no skipped locks before traffic. Test recovery and key restoration on staging first. Production backfill was not run.
 * New recovery codes have 128 bits of randomness. The server stores digests and atomically consumes each once. Refresh legacy short codes under supervision. Confirmation expires after ten minutes and a used TOTP step cannot be replayed. Missing code checks read enrollment status only, avoiding unnecessary secret reads and transactions on refund paths.
-* Supply WASABI_ACCESS_KEY, WASABI_SECRET_KEY, WASABI_BUCKET_NAME, WASABI_REGION, an HTTPS WASABI_ENDPOINT and WASABI_PUBLIC=false. Restrict get, put and delete to approved evidence prefixes. Test anonymous denial, signed-link expiry, encryption, object version cleanup and deletion retries against a private staging bucket. Check the impact on other media in the shared configuration before changing it.
+* Supply WASABI_ACCESS_KEY, WASABI_SECRET_KEY, WASABI_BUCKET_NAME, WASABI_REGION, WASABI_ENDPOINT matching `https://s3.<region>.wasabisys.com` and WASABI_PUBLIC=false. Restrict get, put and delete to approved evidence prefixes. Test anonymous denial, signed-link expiry, encryption, object version cleanup and deletion retries against a private staging bucket. Check the impact on other media in the shared configuration before changing it.
+
+### Read-only operating checks
+
+From artifacts/api-server with workspace dependencies installed, run the following commands on a protected staging database first. Both report aggregate counts only.
+
+* `../marketplace/node_modules/.bin/tsx scripts/identity-inventory.ts` uses a repeatable read-only PostgreSQL snapshot across Market, the combined Wholesale and Auto Parts seller profile, the latest Restaurant verification, Beauty and Services. One account may appear in more than one source. Exit 2 indicates records needing review, including expiry, country changes, central blocks, legacy-only grants and missing provenance. Exit 1 indicates execution failure. The disposable database returned exit 2 for expired fixture records. This report never grants or revokes eligibility.
+* `../marketplace/node_modules/.bin/tsx scripts/rotate-admin-mfa.ts --check` authenticates the current key and checks all saved envelopes without rewrapping. Exit 2 indicates a required migration, exit 1 indicates invalid data, configuration or execution failure. The disposable CLI check used an ephemeral key and no stored accounts. Database-backed tests also exercised legacy and encrypted records, missing keys, and rotation. The explicit --apply mode now checks inventory before and after rotation and rejects an incomplete backfill.
 
 ## API changes
 
@@ -45,6 +60,9 @@ All routes below use the /api prefix.
 
 | Route | Change |
 |---|---|
+| POST /delivery/application/upload | Requires X-Evidence-Consent matching the current country policy version. Obtain evidencePolicy from GET /delivery/application. |
+| PUT /delivery/application/draft and POST /delivery/apply | Reject foreign, expired, duplicate required or noncanonical document references. |
+| GET /admin/delivery/applications/:id/evidence | Authorized reviewer and fresh X-Admin-MFA-Code. Returns short-lived links for the selected application only. Driver application actions also require step-up. |
 | PUT /kyc/draft | Save a supported document type for the authenticated user. |
 | DELETE /kyc/evidence | Detach evidence and schedule all retained objects for deletion. Cancels open attempts. Does not erase audit events or revoke a completed verification. |
 | POST /kyc/session | Requires authentication, explicit consent and matching profile country. Creates a single resumable hosted attempt under a row lock. |
@@ -93,16 +111,18 @@ Freeze new personal assignments and identity submissions at the API edge. Stop c
 
 | Check | Result |
 |---|---|
-| Full API | Prior head 2,236 passed. Final 2,240 passed in 306 files, zero skipped. Disposable PostgreSQL with FLEXA_IDENTITY_TEST_DB=1, BOOST_TEST_DATABASE=local, RESTAURANT_DB_TEST=1 and CATALOG_DB_TEST=1. |
+| Full API | Prior head 2,240 passed. Final 2,255 passed in 307 files, zero skipped. Disposable PostgreSQL with FLEXA_IDENTITY_TEST_DB=1, BOOST_TEST_DATABASE=local, RESTAURANT_DB_TEST=1 and CATALOG_DB_TEST=1. |
 | Security and identity | Included in API. Tested eligibility, suspended and revoked couriers, reviewer isolation, consent, duplicate evidence, forged events, resumable attempts, key rotation, replay and single-use recovery. Synthetic files, real FFmpeg, mocked storage and an inconclusive test callback. No biometric approval simulated. |
 | Schema | Eight identity DDL entries applied twice, savepoint rollback preserved an existing account. Separate MFA ALTER replay and rollback preserved a temporary legacy row. No production migration or load test. |
 | Web | Prior 350 passed and one failed. Final Node 217 passed in 46 files and Vitest 139 passed in 34 files with temporary jsdom. |
-| Mobile | 56 preflight files passed after main sync. Offline iOS and Android Expo exports succeeded. Missing ios.appleTeamId warning. No physical device or signed build. |
+| Mobile | 56 preflight files passed after main sync. Offline iOS and Android Expo exports succeeded. Verify ios.appleTeamId before signing. No physical device or signed build. |
 | TypeScript and builds | Shared build and API, web and mobile no-emit checks passed. API and Vite builds passed with Vite sourcemap and chunk-size warnings. |
-| ESLint 9 | Temporary TypeScript parser config with nine correctness rules across 67 changed TS and TSX files. Zero errors and warnings. No project lint script. |
-| Biome 2.6.11 | Focused 20 files passed with 45 informational suggestions. Expanded check remains red with 226 errors and 1,715 warnings. |
+| ESLint 9 | Temporary TypeScript parser config with nine correctness rules across 75 changed TS and TSX files. Zero errors and warnings. No project lint script. |
+| Biome 2.6.11 | Focused 25 files passed with 63 informational suggestions. Expanded check remains red with 261 errors and 1,734 warnings. |
 
-[Original diagnostics](biome-original.csv) cover all 208 errors and 1,462 warnings on 52 files at aac3b15 compared with a3baf34. 207 errors and 1,460 warnings already existed. Fixed two unused bindings in admin.ts and formatting in the native listing page. [Current diagnostics](biome-current.csv) cover 67 files compared with the 53 existing counterparts at ed524cf (251 errors and 1,776 warnings). All 1,941 remaining errors and warnings matched existing findings. Compared file, rule and unchanged source line through the diff, counting file-level formatting and import diagnostics by file and rule. No security-category rule appeared. Matching file-level diagnostics cannot establish formatting of each new line or absence of vulnerabilities. No rule suppression or repository-wide rewrite.
+[Original diagnostics](biome-original.csv) cover all 208 errors and 1,462 warnings on 52 files at aac3b15 compared with a3baf34. 207 errors and 1,460 warnings already existed. Fixed two unused bindings in admin.ts and formatting in the native listing page. [Current diagnostics](biome-current.csv) cover 75 files compared with the 57 existing counterparts at ed524cf (288 errors and 1,812 warnings). All 1,995 remaining errors and warnings matched existing findings. Compared file, rule and unchanged source line through the diff, counting file-level formatting and import diagnostics by file and rule. No security-category rule appeared. Matching file-level diagnostics cannot establish formatting of each new line or absence of vulnerabilities. No rule suppression or repository-wide rewrite.
+
+The final local Chromium run restored the passport draft after a reload, checked the selfie capture hint, then confirmed that three selected public icon previews survived a deliberately aborted upload and the second request was made. The two screenshots were byte-identical to the previous captures. The driver evidence API was exercised against PostgreSQL with mocked storage. The new driver UI still needs authenticated device and staging acceptance. None of these checks establish production security or legal approval.
 
 ## Other branches
 
@@ -114,13 +134,19 @@ Main integrated cleanly. At the comparison snapshot 108 other PR merge refs were
 
 ## Changed files
 
+- .github/workflows/deploy.yml
+- .github/workflows/eas-update-preview.yml
+- artifacts/api-server/scripts/identity-inventory.ts
 - artifacts/api-server/scripts/rotate-admin-mfa.ts
 - artifacts/api-server/src/app.ts
 - artifacts/api-server/src/index.ts
 - artifacts/api-server/src/lib/adminMfa.ts
 - artifacts/api-server/src/lib/adminMfaKeys.ts
 - artifacts/api-server/src/lib/beautyDocAccess.ts
+- artifacts/api-server/src/lib/driverDocAccess.ts
+- artifacts/api-server/src/lib/evidenceKeys.ts
 - artifacts/api-server/src/lib/identityImage.ts
+- artifacts/api-server/src/lib/identityInventory.ts
 - artifacts/api-server/src/lib/identityProvider.ts
 - artifacts/api-server/src/lib/identityRetention.ts
 - artifacts/api-server/src/lib/identityReviewAccess.ts
@@ -130,6 +156,7 @@ Main integrated cleanly. At the comparison snapshot 108 other PR merge refs were
 - artifacts/api-server/src/lib/personalDelivery.ts
 - artifacts/api-server/src/lib/personalizedFeed.ts
 - artifacts/api-server/src/lib/restaurantDocAccess.ts
+- artifacts/api-server/src/lib/s3.ts
 - artifacts/api-server/src/lib/sellerVerificationDocs.ts
 - artifacts/api-server/src/lib/servicesDocAccess.ts
 - artifacts/api-server/src/lib/servicesSafety.ts
@@ -150,6 +177,7 @@ Main integrated cleanly. At the comparison snapshot 108 other PR merge refs were
 - artifacts/api-server/src/routes/transactions.ts
 - artifacts/api-server/src/tests/adminMfaKeys.test.ts
 - artifacts/api-server/src/tests/authSendOtpEmailOnly.test.ts
+- artifacts/api-server/src/tests/identityBoundaries.test.ts
 - artifacts/api-server/src/tests/personalIdentity.integration.test.ts
 - artifacts/api-server/src/tests/personalIdentity.test.ts
 - artifacts/api-server/src/tests/videoIngestion.test.ts
@@ -161,6 +189,8 @@ Main integrated cleanly. At the comparison snapshot 108 other PR merge refs were
 - artifacts/marketplace/src/lib/marketHeroBanners.ts
 - artifacts/marketplace/src/lib/promoVideoContact.ts
 - artifacts/marketplace/src/pages/Admin.tsx
+- artifacts/marketplace/src/pages/AdminApplicationsPanel.tsx
+- artifacts/marketplace/src/pages/ApplyForDriver.tsx
 - artifacts/marketplace/src/pages/DeliveryTracking.tsx
 - artifacts/marketplace/src/pages/IdentityReview.tsx
 - artifacts/marketplace/src/pages/KYCVerification.tsx

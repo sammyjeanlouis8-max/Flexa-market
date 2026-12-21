@@ -268,6 +268,21 @@ async function main() {
     await seller.waitFor();
     assert.equal(await input.inputValue(), String(product.minOrderQty));
     console.log("PASS home shows only title and price, details retain seller and minimum");
+    await p.setViewportSize({ width: 1440, height: 960 });
+    await p.goto("http://localhost/wholesale/search?q=rice");
+    const keyword = p.getByTestId("wholesale-desktop-search");
+    const supplier = p.getByTestId("wholesale-filter-supplier");
+    await supplier.fill("Test");
+    await keyword.fill("beans");
+    await keyword.press("Enter");
+    await card.click();
+    await view.waitFor();
+    await back.click();
+    await supplier.waitFor();
+    assert.equal(await keyword.inputValue(), "beans");
+    assert.equal(await supplier.inputValue(), "Test");
+    console.log("PASS search keyword and filter survive a product visit");
+    await p.setViewportSize({ width: 430, height: 932 });
     for (const n of [1, 2, 3, 6]) {
       p.num = n;
       await visit(p, detail);

@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useSearch } from "wouter";
+import { useWholesaleVisitState, useWholesaleVisitScroll } from "@/lib/wholesaleHistory";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/auth";
 import { useShoppingLocation } from "@/contexts/shopping-location";
@@ -16,36 +18,45 @@ import {
   fetchVisibleWholesaleProductsPage,
 } from "@/lib/wholesaleApi";
 
-function readInitialQuery(): string {
-  if (typeof window === "undefined") return "";
-  return new URLSearchParams(window.location.search).get("q")?.trim() || "";
+export default function WholesaleSearch() {
+  const { user } = useAuth();
+  const initialQ = new URLSearchParams(useSearch()).get("q")?.trim() || "";
+  const scope = JSON.stringify(["search", user?.id, user?.role, user?.country, initialQ]);
+  const visit = useWholesaleVisitState(scope);
+  return <SearchResults key={scope + visit.id} initialQ={initialQ} visit={visit} />;
 }
 
-export default function WholesaleSearch() {
+function SearchResults({ initialQ, visit }: {
+  initialQ: string;
+  visit: ReturnType<typeof useWholesaleVisitState>;
+}) {
   const { t } = useTranslation();
-  const initialQ = readInitialQuery();
-  const [q, setQ] = useState(initialQ);
-  const [submitted, setSubmitted] = useState(initialQ);
+  const saved = visit.saved.search;
+  const [q, setQ] = useState(saved?.q ?? initialQ);
+  const [submitted, setSubmitted] = useState(saved?.submitted ?? initialQ);
   const { user, isLoading: authLoading } = useAuth();
   const shopping = useShoppingLocation();
   const staff = canAccessWholesaleAdmin(user) || user?.role === "moderator";
   const lockedCountry = !staff && user?.country ? user.country : "";
-  const [selectedCountry, setCountry] = useState("");
+  const [selectedCountry, setCountry] = useState(saved?.selectedCountry ?? "");
   const country = lockedCountry || selectedCountry || shopping.country || user?.country || "Haiti";
-  const [city, setCity] = useState("");
-  const [category, setCategory] = useState("");
-  const [supplier, setSupplier] = useState("");
-  const [warehouse, setWarehouse] = useState("");
-  const [minPrice, setMinPrice] = useState("");
-  const [maxPrice, setMaxPrice] = useState("");
-  const [maxMoq, setMaxMoq] = useState("");
-  const [inStockOnly, setInStockOnly] = useState(false);
+  const [city, setCity] = useState(saved?.city ?? "");
+  const [category, setCategory] = useState(saved?.category ?? "");
+  const [supplier, setSupplier] = useState(saved?.supplier ?? "");
+  const [warehouse, setWarehouse] = useState(saved?.warehouse ?? "");
+  const [minPrice, setMinPrice] = useState(saved?.minPrice ?? "");
+  const [maxPrice, setMaxPrice] = useState(saved?.maxPrice ?? "");
+  const [maxMoq, setMaxMoq] = useState(saved?.maxMoq ?? "");
+  const [inStockOnly, setInStockOnly] = useState(saved?.inStockOnly ?? false);
   const cities = citiesFor(country);
 
   useEffect(() => {
-    setQ(initialQ);
-    setSubmitted(initialQ);
-  }, [initialQ]);
+    visit.save({ search: {
+      q, submitted, selectedCountry, city, category, supplier, warehouse,
+      minPrice, maxPrice, maxMoq, inStockOnly,
+    } });
+  }, [visit, q, submitted, selectedCountry, city, category, supplier, warehouse,
+    minPrice, maxPrice, maxMoq, inStockOnly]);
 
   const filters = {
     q: submitted.trim() || undefined,
@@ -79,6 +90,7 @@ export default function WholesaleSearch() {
   ).values());
   const loading = search.isPending;
   const error = search.error?.message;
+  useWholesaleVisitScroll(visit, !loading);
 
   function changeCountry(next: string) {
     if (lockedCountry) return;

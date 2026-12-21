@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { AutopartsCategoryImage } from "@/components/autoparts/AutopartsCategoryImage";
 import { Image } from "expo-image";
 import * as Location from "expo-location";
 import { useRouter } from "expo-router";
@@ -35,7 +36,6 @@ import {
   AUTOPARTS_HOME_CATEGORY_SLUGS,
   AUTOPARTS_VEHICLE_IMAGE,
   labelForAutopartsCategory,
-  photoForAutopartsCategory,
 } from "@/lib/autopartsCategoriesCatalog";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 
@@ -101,7 +101,6 @@ export default function AutopartsHubScreen() {
         lang && lang !== "en"
           ? categoryLabel(catBySlug.get(slug), slug, lang)
           : labelForAutopartsCategory(slug),
-      photo: photoForAutopartsCategory(slug),
     }));
   }, [catBySlug, lang]);
 
@@ -476,13 +475,13 @@ export default function AutopartsHubScreen() {
 
         <View style={styles.catGrid}>
           {homeCats.map((c) => (
-            <Pressable testID="auto-index-b4c095dc"
+            <Pressable testID={`autoparts-home-${c.slug}`}
               key={c.slug}
               style={styles.catTile}
               onPress={() => router.push(`/autoparts/categories?c=${encodeURIComponent(c.slug)}` as any)}
             >
-              <Image source={{ uri: c.photo }} style={styles.catImg} contentFit="cover" />
-              <Text style={styles.catLabel} numberOfLines={2}>
+              <AutopartsCategoryImage slug={c.slug} />
+              <Text style={styles.catLabel}>
                 {c.label}
               </Text>
             </Pressable>
@@ -836,7 +835,7 @@ const styles = StyleSheet.create({
     rowGap: 10,
   },
   catTile: {
-    width: "18.5%",
+    width: "31.5%",
     backgroundColor: T.white,
     borderRadius: 12,
     borderWidth: 1,
@@ -844,9 +843,8 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     paddingBottom: 6,
   },
-  catImg: { width: "100%", aspectRatio: 1, backgroundColor: T.blushSoft },
   catLabel: {
-    fontSize: 9,
+    fontSize: 12,
     fontWeight: "700",
     color: T.ink,
     textAlign: "center",

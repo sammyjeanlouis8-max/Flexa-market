@@ -1,7 +1,6 @@
 # Flexa Autoparts photographic assets
 
-Category tile photographs under `categories/` are stock workshop / automotive imagery
-sourced from Unsplash for Flexa Autoparts navigation tiles.
+Mobile category tiles under `categories/` use AI-generated illustrations of parts.
 
 They are **not** photos of registered Flexa Autoparts merchants, inventory, or customers.
 Do not present them as verified storefronts or real product listings.

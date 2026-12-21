@@ -1,7 +1,9 @@
+import { CategoryResultImage } from "@/components/CategoryResultImage";
+import { catalogText } from "../../../../../lib/wholesale/catalog";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { Feather } from "@expo/vector-icons";
-import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
@@ -19,19 +21,20 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function WholesaleCategorySlugScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  const rawSlug = decodeURIComponent(String(slug || ""));
+  const rawSlug = String(slug || "").trim();
   const cat = findWholesaleCategory(rawSlug);
   const category = cat?.slug ?? rawSlug;
-  const title = cat?.name ?? rawSlug;
+
   const { token, user } = useAuth();
-  const { t, tx } = useLanguage();
-  const { country: marketCountry } = useMarketplace();
+  const { t, tx, lang } = useLanguage();
+  const title = cat ? catalogText(lang)(cat.slug) : rawSlug;
+  const { country: marketCountry, isReady } = useMarketplace();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [rows, setRows] = useState<WholesaleProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const country = user?.country || marketCountry || "";
+  const { country, allCountries } = resolveStaffBrowseCountry({ user, marketCountry });
 
   const goAdd = () => {
     if (!token) {
@@ -41,31 +44,35 @@ export default function WholesaleCategorySlugScreen() {
     router.push("/wholesale/seller/new" as any);
   };
 
+  const requestVersion = useRef(0);
   const load = useCallback(async () => {
+    const version = ++requestVersion.current;
     setLoading(true);
     setError(null);
     try {
-      if (!country) {
-        setError("Your account country is required.");
+      if ((!country && !allCountries) || !category) {
+        setError(t(category ? "wholesale_selectCountry" : "wholesale_loadError"));
         setRows([]);
         return;
       }
-      setRows(
-        await fetchWholesaleProducts(
-          { country, category, limit: 50 },
-          { token },
-        ),
+      const result = await fetchWholesaleProducts(
+        { country, category, limit: 50 },
+        { token },
       );
-    } catch (e: any) {
-      setError(e?.message || "Failed to load category");
+      if (version !== requestVersion.current) return;
+      setRows(result);
+    } catch {
+      if (version !== requestVersion.current) return;
+      setError(t("wholesale_loadError"));
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
-  }, [token, country, category]);
+  }, [token, country, allCountries, category, t]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (isReady) void load();
+    return () => { requestVersion.current += 1; };
+  }, [load, isReady]);
 
   return (
     <WholesaleGate>
@@ -78,10 +85,12 @@ export default function WholesaleCategorySlugScreen() {
           {loading ? (
             <ActivityIndicator color={T.accent} />
           ) : error ? (
-            <Text style={styles.error}>{error}</Text>
+            <Pressable accessibilityRole="button" onPress={() => void load()}>
+              <Text style={styles.error}>{error} · {t("common_retry")}</Text>
+            </Pressable>
           ) : rows.length === 0 ? (
             <View style={styles.emptyWrap}>
-              <Text style={styles.empty}>No products in this category for {country}.</Text>
+              <Text style={styles.empty}>{t("wholesale_emptyTitle")}</Text>
               <Pressable
                 testID="wholesale-category-empty-add"
                 style={styles.emptyCta}
@@ -101,11 +110,7 @@ export default function WholesaleCategorySlugScreen() {
                   style={styles.row}
                   onPress={() => router.push(`/wholesale/products/${p.id}`)}
                 >
-                  {p.images?.[0] ? (
-                    <Image source={{ uri: p.images[0] }} style={styles.thumb} contentFit="cover" />
-                  ) : (
-                    <View style={styles.thumb} />
-                  )}
+                  <CategoryResultImage uri={p.images?.[0]} style={styles.thumb} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.title}>{p.title}</Text>
                     <Text style={styles.meta}>

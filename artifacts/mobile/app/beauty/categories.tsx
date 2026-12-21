@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import React from "react";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { BeautyCategoryTile } from "@/components/beauty/BeautyCategoryTile";
 import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { useLanguage } from "@/context/LanguageContext";
@@ -31,12 +31,6 @@ export default function BeautyCategoriesScreen() {
               {t("beauty_allCategoriesSubtitle") || "Explore all beauty and wellness services."}
             </Text>
           </View>
-          <Image
-            source={{
-              uri: "https://images.unsplash.com/photo-1512496015851-a90fb38ba796?auto=format&fit=crop&w=400&q=80",
-            }}
-            style={styles.heroImg}
-          />
         </View>
 
         <View style={styles.grid} testID="beauty-all-categories-grid">
@@ -53,7 +47,7 @@ export default function BeautyCategoriesScreen() {
           ))}
         </View>
 
-        <Pressable testID="auto-categories-17459073" style={styles.back} onPress={() => router.push("/beauty" as any)}>
+        <Pressable testID="auto-categories-17459073" style={styles.back} onPress={() => router.navigate("/beauty" as any)}>
           <Text style={styles.backText}>{t("beauty_backHome") || "Back to Séduire Beauty"}</Text>
         </Pressable>
       </ScrollView>
@@ -73,7 +67,6 @@ const styles = StyleSheet.create({
   },
   heroTitle: { color: T.white, fontSize: 18, fontWeight: "900" },
   heroSub: { color: "rgba(255,255,255,0.75)", fontSize: 12, marginTop: 4, lineHeight: 16 },
-  heroImg: { width: 72, height: 72, borderRadius: 14 },
   grid: {
     flexDirection: "row",
     flexWrap: "wrap",

@@ -57,7 +57,7 @@ export function ServicesCategoryTile({
         <View style={[styles.iconChip, { backgroundColor: `${accent}18` }]}>
           <Feather name={featherName} size={12} color={accent} />
         </View>
-        <Text style={styles.label} numberOfLines={2}>
+        <Text style={styles.label}>
           {t(labelKey) || labelKey}
         </Text>
       </View>
@@ -107,9 +107,9 @@ const styles = StyleSheet.create({
   },
   label: {
     flex: 1,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: "700",
     color: T.ink,
-    lineHeight: 13,
+    lineHeight: 16,
   },
 });

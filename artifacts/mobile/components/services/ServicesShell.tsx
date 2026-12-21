@@ -63,7 +63,7 @@ export function ServicesShell({
         <View style={styles.brandRow}>
           {withBack ? (
             <Pressable
-              onPress={() => router.back()}
+              onPress={() => router.canGoBack() ? router.back() : router.replace("/services" as any)}
               style={styles.backBtn}
               accessibilityRole="button"
               hitSlop={8}

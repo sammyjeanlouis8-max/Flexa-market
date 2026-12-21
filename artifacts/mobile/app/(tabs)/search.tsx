@@ -27,6 +27,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { fetchCategories, fetchListings, recordHomeSearch, type Listing } from "@/lib/api";
+import { marketCategoryLabel } from "@/lib/marketCategoryLabels";
 import { getGridMetrics } from "@/lib/getGridMetrics";
 import {
   fetchGlobalSearch,
@@ -49,7 +50,7 @@ export default function CategoriesTab() {
   const router = useRouter();
   const params = useLocalSearchParams<{ category?: string; q?: string; boosted?: string }>();
   const { token } = useAuth();
-  const { country, isAllCountries } = useMarketplace();
+  const { country, isAllCountries, isReady } = useMarketplace();
   const { width: windowWidth } = useWindowDimensions();
   const gridMetrics = getGridMetrics(windowWidth);
   const categoryColumns = gridMetrics.columns;
@@ -57,18 +58,18 @@ export default function CategoriesTab() {
     Math.floor(
       ((windowWidth - 24 - gridMetrics.gap * (categoryColumns - 1)) / categoryColumns) * 100,
     ) / 100;
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
 
   const restored = peekSearchBrowseState();
   const [query, setQuery] = useState(
-    params.q ? String(params.q) : restored?.query ?? "",
+    params.q != null ? String(params.q) : restored?.query ?? "",
   );
   const debouncedQuery = useDebouncedValue(query, 350);
   const [category, setCategory] = useState<string | null>(
     params.category ? String(params.category) : restored?.category ?? null,
   );
   const [boostedOnly, setBoostedOnly] = useState(
-    params.boosted === "true" || restored?.boostedOnly === true,
+    params.boosted != null ? params.boosted === "true" : restored?.boostedOnly === true,
   );
   const [categories, setCategories] = useState<Category[]>([]);
   const [listings, setListings] = useState<Listing[]>([]);
@@ -79,7 +80,6 @@ export default function CategoriesTab() {
   const abortRef = useRef<AbortController | null>(null);
   const listRef = useRef<FlatList<any>>(null);
   const scrollOffsetRef = useRef(restored?.scrollOffset ?? 0);
-  const pendingRestoreScroll = useRef(restored?.scrollOffset ?? 0);
   /** Single product video autoplay target (≥60% visible) for category / search grids. */
   const [activeProductVideoId, setActiveProductVideoId] = useState<number | null>(null);
   const onViewableProductsChanged = useRef(
@@ -109,7 +109,7 @@ export default function CategoriesTab() {
     setError(null);
     const q = debouncedQuery.trim();
     try {
-      if (q.length >= 2) {
+      if (q.length >= 2 && !category && !boostedOnly) {
         const global = await fetchGlobalSearch(
           { q, country: isAllCountries ? undefined : country, limit: 40 },
           { token, signal: controller.signal },
@@ -164,16 +164,16 @@ export default function CategoriesTab() {
   }, [boostedOnly, category, country, debouncedQuery, isAllCountries, token, t]);
 
   useEffect(() => {
-    void load();
+    if (isReady) void load();
     return () => {
       abortRef.current?.abort();
     };
-  }, [load]);
+  }, [load, isReady]);
 
   useEffect(() => {
     if (params.category) setCategory(String(params.category));
-    if (params.q) setQuery(String(params.q));
-    if (params.boosted === "true") setBoostedOnly(true);
+    if (params.q != null) setQuery(String(params.q));
+    if (params.boosted != null) setBoostedOnly(params.boosted === "true");
   }, [params.boosted, params.category, params.q]);
 
   const persistBrowseState = useCallback(() => {
@@ -185,28 +185,25 @@ export default function CategoriesTab() {
     });
   }, [boostedOnly, category, query]);
 
+  // Keep focus cleanup stable. Re-subscribing on every edit restores the
+  // previous snapshot over the user's new query or category selection.
+  const saveOnBlur = useRef(persistBrowseState);
+  useEffect(() => {
+    saveOnBlur.current = persistBrowseState;
+  }, [persistBrowseState]);
+
   useFocusEffect(
     useCallback(() => {
-      const snap = peekSearchBrowseState();
-      if (snap) {
-        setQuery((q) => (q === snap.query ? q : snap.query));
-        setCategory((c) => (c === snap.category ? c : snap.category));
-        setBoostedOnly((b) => (b === snap.boostedOnly ? b : snap.boostedOnly));
-        pendingRestoreScroll.current = snap.scrollOffset;
-        if (snap.scrollOffset > 0) {
-          requestAnimationFrame(() => {
-            listRef.current?.scrollToOffset({
-              offset: snap.scrollOffset,
-              animated: false,
-            });
-          });
-        }
-      }
+      const offset = scrollOffsetRef.current;
+      const frame = requestAnimationFrame(() => {
+        if (offset > 0) listRef.current?.scrollToOffset({ offset, animated: false });
+      });
       return () => {
-        persistBrowseState();
+        cancelAnimationFrame(frame);
+        saveOnBlur.current();
         setActiveProductVideoId(null);
       };
-    }, [persistBrowseState]),
+    }, []),
   );
 
   const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -255,14 +252,16 @@ export default function CategoriesTab() {
           const selected = (item.slug || null) === category || (!item.slug && !category);
           return (
             <Pressable
-              testID="auto-search-378d1bba"
+              testID={`market-category-${item.slug || "all"}`}
               key={String(item.id)}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
               onPress={() => setCategory(item.slug || null)}
               style={[styles.tile, selected && styles.tileActive]}
             >
               <Text style={styles.tileIcon}>{item.icon || "📦"}</Text>
-              <Text style={[styles.tileText, selected && styles.tileTextActive]} numberOfLines={2}>
-                {item.name}
+              <Text style={[styles.tileText, selected && styles.tileTextActive]}>
+                {marketCategoryLabel(item, lang)}
               </Text>
             </Pressable>
           );
@@ -300,7 +299,9 @@ export default function CategoriesTab() {
           </View>
         </View>
       ) : error ? (
-        <Text style={styles.message}>{error}</Text>
+        <Pressable accessibilityRole="button" onPress={() => void load()}>
+          <Text style={styles.message}>{error} · {t("common_retry")}</Text>
+        </Pressable>
       ) : null}
     </View>
   );
@@ -409,7 +410,8 @@ const styles = StyleSheet.create({
   sectionLabel: { fontSize: 13, fontWeight: "800", color: "#334155", marginTop: 4 },
   tileRow: { gap: 10, paddingVertical: 4 },
   tile: {
-    width: 80,
+    minWidth: 88,
+    maxWidth: 140,
     minHeight: 76,
     borderRadius: 12,
     borderWidth: 1,

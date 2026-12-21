@@ -1,10 +1,10 @@
+import { CategoryResultImage } from "@/components/CategoryResultImage";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -31,7 +31,7 @@ export default function BeautyCategorySlugScreen() {
     return !value || value === key ? fallback : value;
   };
   const { token, user } = useAuth();
-  const { country: marketCountry, isAllCountries, setCountry } = useMarketplace();
+  const { country: marketCountry, isReady, isAllCountries, setCountry } = useMarketplace();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { slug } = useLocalSearchParams<{ slug?: string }>();
@@ -91,6 +91,11 @@ export default function BeautyCategorySlugScreen() {
     setLoading(true);
     setError(null);
     try {
+      if (!cat || (!browseCountry && !allCountries)) {
+        setRows([]);
+        setError(t("beauty_loadError"));
+        return;
+      }
       const list = await fetchBeautyBusinesses(
         {
           q: q.trim() || undefined,
@@ -117,14 +122,17 @@ export default function BeautyCategorySlugScreen() {
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
-  }, [token, browseCountry, allCountries, q, cat?.slug, openNow, homeService, minRating, lat, lng, t]);
+  }, [token, browseCountry, allCountries, q, cat, openNow, homeService, minRating, lat, lng, t]);
 
   useEffect(() => {
-    const id = setTimeout(() => {
-      void load();
-    }, 200);
-    return () => clearTimeout(id);
-  }, [load]);
+    setLoading(true);
+    if (!isReady) return;
+    const id = setTimeout(() => void load(), 200);
+    return () => {
+      clearTimeout(id);
+      requestVersion.current += 1;
+    };
+  }, [load, isReady]);
 
   const title = cat ? (t(cat.labelKey) !== cat.labelKey ? t(cat.labelKey) : cat.slug) : tx("beauty_tabDiscover", "Discover");
   const subtitle = cat?.mobileDelivery
@@ -250,14 +258,7 @@ export default function BeautyCategorySlugScreen() {
               onPress={() => router.push(`/beauty/${r.id}` as any)}
             >
               <View style={styles.row}>
-                <View style={styles.thumb}>
-                  {r.coverUrl || r.logoUrl ? (
-                    <Image
-                      source={{ uri: (r.coverUrl || r.logoUrl) as string }}
-                      style={styles.thumbImg}
-                    />
-                  ) : null}
-                </View>
+                <CategoryResultImage uri={r.coverUrl || r.logoUrl} style={styles.thumb} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.title}>{r.name}</Text>
                   <Text style={styles.muted}>
@@ -335,7 +336,6 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(139,69,87,0.08)",
     overflow: "hidden",
   },
-  thumbImg: { width: "100%", height: "100%" },
   title: { fontWeight: "800", color: T.ink, fontSize: 15 },
   muted: { color: T.muted, fontSize: 12, marginTop: 2 },
   book: {

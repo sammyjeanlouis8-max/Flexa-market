@@ -1,9 +1,9 @@
+import { CategoryResultImage } from "@/components/CategoryResultImage";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -24,7 +24,7 @@ import { servicesTheme as T } from "@/lib/servicesTheme";
 export default function ServicesCategorySlugScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
-  const { country: marketCountry } = useMarketplace();
+  const { country: marketCountry, isReady } = useMarketplace();
   const router = useRouter();
   const { slug } = useLocalSearchParams<{ slug?: string }>();
   const cat = servicesCategoryBySlug(String(slug || ""));
@@ -61,43 +61,55 @@ export default function ServicesCategorySlugScreen() {
     };
   }, []);
 
+  const requestVersion = useRef(0);
   const load = useCallback(async () => {
+    const version = ++requestVersion.current;
     setLoading(true);
     setError(null);
     try {
-      setRows(
-        await fetchServicesBusinesses(
-          {
-            q: q.trim() || undefined,
-            country: browse.country,
-            allCountries: browse.allCountries,
-            categorySlug: cat?.slug,
-            openNow: openNow || undefined,
-            homeService: homeService || undefined,
-            minRating: minRating > 0 ? minRating : undefined,
-            nearby: lat != null && lng != null,
-            radiusKm: lat != null && lng != null ? 40 : undefined,
-            lat: lat ?? undefined,
-            lng: lng ?? undefined,
-            sortBy: lat != null && lng != null ? "distance" : "rating",
-          },
-          { token },
-        ),
+      if (!cat || cat.domain !== "local" || (!browse.country && !browse.allCountries)) {
+        setRows([]);
+        setError(t("services_loadError"));
+        return;
+      }
+      const result = await fetchServicesBusinesses(
+        {
+          q: q.trim() || undefined,
+          country: browse.country,
+          allCountries: browse.allCountries,
+          domain: "local",
+          categorySlug: cat?.slug,
+          openNow: openNow || undefined,
+          homeService: homeService || undefined,
+          minRating: minRating > 0 ? minRating : undefined,
+          nearby: lat != null && lng != null,
+          radiusKm: lat != null && lng != null ? 40 : undefined,
+          lat: lat ?? undefined,
+          lng: lng ?? undefined,
+          sortBy: lat != null && lng != null ? "distance" : "rating",
+        },
+        { token },
       );
+      if (version !== requestVersion.current) return;
+      setRows(result);
     } catch (e: any) {
+      if (version !== requestVersion.current) return;
       setError(e?.message || t("services_loadError"));
       setRows([]);
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
-  }, [token, browse.country, browse.allCountries, q, cat?.slug, openNow, homeService, minRating, lat, lng, t]);
+  }, [token, browse.country, browse.allCountries, q, cat, openNow, homeService, minRating, lat, lng, t]);
 
   useEffect(() => {
-    const id = setTimeout(() => {
-      void load();
-    }, 200);
-    return () => clearTimeout(id);
-  }, [load]);
+    setLoading(true);
+    if (!isReady) return;
+    const id = setTimeout(() => void load(), 200);
+    return () => {
+      clearTimeout(id);
+      requestVersion.current += 1;
+    };
+  }, [load, isReady]);
 
   const title = cat ? t(cat.labelKey) || cat.slug : t("services_tabDiscover");
   const subtitle = cat?.mobileDelivery
@@ -177,14 +189,7 @@ export default function ServicesCategorySlugScreen() {
               onPress={() => router.push(`/services/${r.id}` as any)}
             >
               <View style={styles.row}>
-                <View style={styles.thumb}>
-                  {r.coverUrl || r.logoUrl ? (
-                    <Image
-                      source={{ uri: (r.coverUrl || r.logoUrl) as string }}
-                      style={styles.thumbImg}
-                    />
-                  ) : null}
-                </View>
+                <CategoryResultImage uri={r.coverUrl || r.logoUrl} style={styles.thumb} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.title}>{r.name}</Text>
                   <Text style={styles.muted}>
@@ -249,7 +254,6 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(15,92,58,0.08)",
     overflow: "hidden",
   },
-  thumbImg: { width: "100%", height: "100%" },
   title: { fontWeight: "800", color: T.ink, fontSize: 15 },
   muted: { color: T.muted, fontSize: 12, marginTop: 2 },
   book: {

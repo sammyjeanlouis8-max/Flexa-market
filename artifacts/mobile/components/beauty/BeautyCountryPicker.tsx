@@ -1,11 +1,11 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { useLanguage } from "@/context/LanguageContext";
 import { useAuth } from "@/context/AuthContext";
 import {
   MARKETPLACE_ALL_COUNTRIES,
   isMarketplaceAllCountries,
-  useMarketplace,
 } from "@/context/MarketplaceContext";
 import { canAdminSelectAllCountries } from "@/lib/adminCountryAccess";
 import { hasMinRole } from "@/lib/adminAccess";
@@ -27,7 +27,7 @@ export function BeautyCountryPicker({
   onChange: (country: string) => void;
 }) {
   const { user } = useAuth();
-  const { setCountry } = useMarketplace();
+  const { t } = useLanguage();
   const canSwitch = hasMinRole(user, "moderator");
   const canAll = canAdminSelectAllCountries(user);
   const active = (value || "").trim();
@@ -54,10 +54,9 @@ export function BeautyCountryPicker({
           style={[styles.chip, allOn && styles.chipOn]}
           onPress={() => {
             onChange(MARKETPLACE_ALL_COUNTRIES);
-            void setCountry(MARKETPLACE_ALL_COUNTRIES);
           }}
         >
-          <Text style={[styles.chipText, allOn && styles.chipTextOn]}>🌍 All</Text>
+          <Text style={[styles.chipText, allOn && styles.chipTextOn]}>🌍 {t("beauty_catAll")}</Text>
         </Pressable>
       ) : null}
       {BEAUTY_COUNTRIES.map((c) => {
@@ -69,7 +68,6 @@ export function BeautyCountryPicker({
             style={[styles.chip, on && styles.chipOn]}
             onPress={() => {
               onChange(c);
-              void setCountry(c);
             }}
           >
             <Text style={[styles.chipText, on && styles.chipTextOn]}>

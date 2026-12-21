@@ -57,7 +57,7 @@ export function AutopartsShell({
       <View style={[styles.header, compactHeader && styles.headerCompact]}>
         <View style={styles.brandRow}>
           <Pressable
-            onPress={() => (atHome ? router.replace("/" as any) : router.back())}
+            onPress={() => (atHome ? router.replace("/" as any) : router.canGoBack() ? router.back() : router.replace("/autoparts" as any))}
             style={styles.backBtn}
             accessibilityRole="button"
             accessibilityLabel="Back"

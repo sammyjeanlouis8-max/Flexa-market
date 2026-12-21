@@ -13,9 +13,12 @@ on:
           - preview-testflight
           - production
 
+permissions:
+  contents: read
+
 jobs:
   build:
-    name: Build Android (EAS cloud)
+    name: Build Android on GitHub
     runs-on: ubuntu-latest
 
     steps:
@@ -25,7 +28,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Enable corepack & install pnpm
         run: |
@@ -33,18 +36,28 @@ jobs:
           corepack prepare pnpm@10.26.1 --activate
 
       - name: Install dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
-      # Builds on EAS cloud. preview → APK on preview channel.
-      # production / preview-testflight → AAB for Play Console.
-      - name: EAS Build (Android)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Build signed Android package on Linux
         working-directory: artifacts/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PROFILE: ${{ inputs.eas_profile || 'preview' }}
         run: |
-          PROFILE="${{ inputs.eas_profile }}"
-          if [ -z "${PROFILE}" ]; then PROFILE="preview"; fi
-          npx eas-cli build \
-            --platform android \
-            --profile "${PROFILE}" \
-            --non-interactive
+          set -euo pipefail
+          EXT=aab
+          if [[ "$PROFILE" == preview ]]; then EXT=apk; fi
+          npx --yes eas-cli@19.1.0 build --local --platform android --profile "$PROFILE" --non-interactive --output "$RUNNER_TEMP/Flexa.$EXT"
+          unzip -tq "$RUNNER_TEMP/Flexa.$EXT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Flexa-Android
+          path: |
+            ${{ runner.temp }}/Flexa.apk
+            ${{ runner.temp }}/Flexa.aab
+          if-no-files-found: error
+          retention-days: 3

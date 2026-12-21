@@ -61,6 +61,8 @@ export default function MyReservations() {
                 <p className="text-xs text-muted-foreground">
                   {r.reservationDate} {r.reservationTime}
                 </p>
+                <p className="text-sm">{t(r.fulfillment === "delivery" ? "restaurant.deliveredByRestaurant" : "restaurant.pickup")}</p>
+                {r.specialInstructions && <p className="whitespace-pre-line break-words text-sm">{r.specialInstructions}</p>}
                 <p className="text-xs font-bold uppercase">
                   {t(`restaurant.${statusLabelKey("reservation", r.status)}`)}
                 </p>

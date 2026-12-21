@@ -517,6 +517,9 @@ export async function reserveRestaurantDish(restaurantId: number, token: string,
   quantity: number;
   reservationDate: string;
   reservationTime: string;
+  deliveryAddress?: string;
+  optionIds?: number[];
+  notes?: string;
   fulfillment: "pickup" | "delivery";
 }) {
   const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/reservations`, {

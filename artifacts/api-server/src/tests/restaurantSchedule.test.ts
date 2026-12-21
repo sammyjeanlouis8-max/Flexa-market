@@ -39,10 +39,13 @@ describe("restaurant schedule availability", () => {
       { weekday: 5, isClosed: false, openTime: "20:00", closeTime: "02:00", overnight: true },
       { weekday: 6, isClosed: true, openTime: null, closeTime: null, overnight: false },
     ];
-    // Friday 21:00 America/Port-au-Prince ≈ Saturday 02:00 UTC in Nov (EST-ish / AST)
-    // Use explicit local-like instant by checking both sides of midnight with a fixed zone.
-    const fridayEvening = new Date("2026-11-28T01:30:00Z"); // ~20:30 AST Fri
-    const status = getRestaurantAvailabilityStatus(overnight, "America/Port-au-Prince", fridayEvening);
-    expect(["open", "closing_soon", "closed"]).toContain(status);
+    const status = (day: string) => getRestaurantAvailabilityStatus(
+      overnight, "America/Port-au-Prince", new Date(day + "-05:00"),
+    );
+    expect(status("2026-11-27T01:00")).toBe("closed");
+    expect(status("2026-11-27T20:00")).toBe("open");
+    expect(status("2026-11-28T00:05")).toBe("open");
+    expect(status("2026-11-28T01:30")).toBe("closing_soon");
+    expect(status("2026-11-28T02:00")).toBe("closed");
   });
 });

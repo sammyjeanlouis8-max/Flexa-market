@@ -14,6 +14,7 @@ import {
   Alert,
   FlatList,
   Linking,
+  KeyboardAvoidingView, Platform,
   Modal,
   Pressable,
   RefreshControl,
@@ -142,6 +143,9 @@ function AccountView() {
   const [tab, setTab] = useState<TabKey>("menu");
   const [pending, setPending] = useState<number | null>(null);
 
+  const [reserveDay, setReserveDay] = useState("");
+  const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
+  const [address, setAddress] = useState("");
   const [customQty,setCustomQty]=useState(1);
   const [customize, setCustomize] = useState<DailyMenuItem | null>(null);
   const [groups, setGroups] = useState<DishOptionGroup[]>([]);
@@ -202,7 +206,7 @@ function AccountView() {
   useEffect(()=>{
     setItems([]);setRow(null);setDetail(undefined);setLoading(true);setMenuReady(false);setMenuFailed(false);
     setCategory("all");setSearch("");setComments([]);
-    setCustomize(null);setGroups([]);setPending(null);setCartQty(0);setCartTotal(0);
+    setReserveDay("");setAddress("");setCustomize(null);setGroups([]);setPending(null);setCartQty(0);setCartTotal(0);
     const session = ++account.current;
     if(Number.isFinite(restaurantId))void isFavorite(restaurantId).then(value=>{
       if (session === account.current) setFav(value);
@@ -250,21 +254,26 @@ function AccountView() {
   const canReserve = (dish: DailyMenuItem) => mayUseDish(dish, "reserve", {
     fresh: loadedDate === day && menuReady && !menuFailed && !error,
     open: false,
-    reservations: future && published && !row?.temporarilyClosed && !!row?.acceptsReservations &&
+    reservations: !isOwner && future && published && !row?.temporarilyClosed && !!row?.acceptsReservations &&
       !!row.acceptsNextDayReservations && (canPickup || canDeliver),
   });
   const canOrder = (dish: DailyMenuItem) => mayUseDish(dish, "order", {
-    fresh: loadedDate === day && !future && menuReady && !menuFailed && !error, open: isOpen && published,
+    fresh: loadedDate === day && !future && menuReady && !menuFailed && !error, open: !isOwner && isOpen && published,
   });
   const reservationContext = React.useRef({day,items,canReserve});
   reservationContext.current = {day,items,canReserve};
   const submitting = React.useRef(false);
-  function requestReservation(item: DailyMenuItem, quantity: number) {
-    if (!canReserve(item) || submitting.current) return;
+  async function requestReservation(item: DailyMenuItem, quantity: number) {
+    if (!canReserve(item) || submitting.current || !row) return;
     if (!token) { router.push("/auth/login" as any); return; }
     const session = account.current;
-    const submit = async (fulfillment:"pickup"|"delivery") => {
-      if (submitting.current || account.current !== session) return;
+    submitting.current = true;
+    setPending(item.id);
+    try {
+      const choices = item.dishModelId
+        ? (await fetchDishOptions(row.id,item.dishModelId,{token,country:browseCountry})).filter(g => g.options.length)
+        : [];
+      if (session !== account.current) return;
       const current = reservationContext.current;
       const match = current.items.find(entry => entry.id === item.id);
       if (!match || current.day !== day || !current.canReserve(match) ||
@@ -272,25 +281,53 @@ function AccountView() {
         Alert.alert(t("restaurant_dishUnavailable"));
         return;
       }
-      submitting.current = true;
-      setPending(item.id);
-      try {
-        const saved = await reserveRestaurantDish(restaurantId,token,{
-          dailyMenuItemId:item.id, reservationDate:day, reservationTime:item.availableFrom, quantity, fulfillment,
-        });
-        if (account.current === session) Alert.alert(t("restaurant_dishRequested"), day+" · #"+saved.id);
-      } catch {
-        if (account.current === session) Alert.alert(t("common_error"),t("restaurant_dishRetry"));
-      } finally {
-        submitting.current = false;
-        if (account.current === session) setPending(null);
-      }
-    };
-    Alert.alert(t("restaurant_dishReserve"), item.name+" × "+quantity+" · "+formatMoney(item.price*quantity,item.currency)+"\n"+day+" · "+servingHours(item), [
-      {text:t("common_cancel"),style:"cancel"},
-      ...(canPickup ? [{text:t("restaurant_pickup"),onPress:()=>void submit("pickup")}] : []),
-      ...(canDeliver ? [{text:t("restaurant_delivery"),onPress:()=>void submit("delivery")}] : []),
-    ]);
+      setGroups(choices);
+      setCustomQty(quantity);
+      setSelected({});
+      setReserveDay(day);
+      setAddress("");
+      setFulfillment(canPickup ? "pickup" : "delivery");
+      setNotes("");
+      setCustomize(item);
+    } catch {
+      if (session === account.current) Alert.alert(t("restaurant_optionsFailed"));
+    } finally {
+      submitting.current = false;
+      if (session === account.current) setPending(null);
+    }
+  }
+
+  async function sendReservation(item: DailyMenuItem, optionIds: number[]) {
+    const match = items.find(entry => entry.id === item.id);
+    if (!token || !match || reserveDay !== day || !canReserve(match) || match.price !== item.price ||
+        match.currency !== item.currency || match.availableFrom !== item.availableFrom ||
+        match.dishModelId !== item.dishModelId || !(fulfillment === "pickup" ? canPickup : canDeliver)) {
+      Alert.alert(t("restaurant_dishUnavailable"));
+      return;
+    }
+    if (fulfillment === "delivery" && address.trim().length < 4) {
+      Alert.alert(t("restaurant_reserveAddress"));
+      return;
+    }
+    const session = account.current;
+    setPending(item.id);
+    try {
+      const saved = await reserveRestaurantDish(restaurantId,token,{
+        dailyMenuItemId:item.id, reservationDate:reserveDay, reservationTime:item.availableFrom,
+        quantity:customQty, fulfillment, optionIds, notes:notes.trim(),
+        deliveryAddress: fulfillment === "delivery" ? address.trim() : undefined,
+      });
+      if (session !== account.current) return;
+      setCustomize(null);
+      setAddress("");
+      setReserveDay("");
+      Alert.alert(t("restaurant_dishRequested"), reserveDay+" · #"+saved.id);
+      void load();
+    } catch {
+      if (session === account.current) Alert.alert(t("common_error"),t("restaurant_reserveFailed"));
+    } finally {
+      if (session === account.current) setPending(null);
+    }
   }
   const latest = React.useRef(items);
   latest.current = future || loadedDate !== day || menuFailed || error || !isOpen || !published ? [] : items;
@@ -381,6 +418,7 @@ function AccountView() {
         await addLine(item,{quantity});
         return;
       }
+      setReserveDay("");
       setCustomQty(quantity);
       setCustomize(item);
       setGroups(g);
@@ -421,7 +459,12 @@ function AccountView() {
     }
     if (submitting.current) return;
     submitting.current=true;
-    try { await addLine(customize, {
+    try {
+      if (reserveDay) {
+        await sendReservation(customize, optionIds);
+        return;
+      }
+      await addLine(customize, {
       quantity:customQty,
       optionIds,
       optionLabels,
@@ -922,7 +965,7 @@ function AccountView() {
         dateLabel={heading} reserve={future}
         order={canOrder(selectedDish) || canReserve(selectedDish) ? quantity=>{
           setDetail(undefined);
-          if (future) requestReservation(selectedDish,quantity);
+          if (future) void requestReservation(selectedDish,quantity);
           else void openCustomize(selectedDish,quantity);
         } : undefined}/>}
       {(menuFailed || error) && <Pressable style={{padding:14}} onPress={()=>void load()}><Text style={styles.err}>{t("restaurant_dishRetry")}</Text></Pressable>}
@@ -1022,7 +1065,7 @@ function AccountView() {
                 {available && <Pressable accessibilityRole="button" disabled={pending!==null}
                   style={{minHeight:44,justifyContent:"center",padding:6,margin:7,marginTop:0,borderRadius:12,backgroundColor:"#006934"}}
                   onPress={()=>{
-                    if (future) requestReservation(item,1);
+                    if (future) void requestReservation(item,1);
                     else if (available) void openCustomize(item);
                   }}>
                   {pending===item.id ? <ActivityIndicator color="white"/> :
@@ -1051,10 +1094,32 @@ function AccountView() {
         </Pressable>
       ) : null}
 
-      <Modal visible={!!customize} animationType="slide" transparent>
-        <View style={styles.modalWrap}>
-          <View style={styles.modal}>
+      <Modal visible={!!customize} animationType="slide" transparent
+        onRequestClose={() => { if (!submitting.current) setCustomize(null); }}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.modalWrap}>
+          <ScrollView keyboardShouldPersistTaps="handled" style={[styles.modal, { flexGrow: 0 }]}
+            contentContainerStyle={{padding:18,paddingBottom:Math.max(18,insets.bottom)}}>
             <Text style={styles.menuTitle}>{customize?.name}</Text>
+            {!!reserveDay && customize && (
+              <>
+                <Text style={styles.smallText}>{reserveDay} · {servingHours(customize)} · × {customQty}</Text>
+                <View style={{flexDirection:"row",gap:12}}>
+                  {(["pickup","delivery"] as const).map(mode =>
+                    (mode === "pickup" ? canPickup : canDeliver) && (
+                      <Pressable key={mode} accessibilityRole="radio" accessibilityState={{checked:fulfillment === mode}}
+                        disabled={pending !== null} onPress={() => setFulfillment(mode)}
+                        style={{minHeight:44,justifyContent:"center"}}>
+                        <Text style={styles.infoTitle}>{mode === fulfillment ? "◉ " : "○ "}
+                          {t(mode === "pickup" ? "restaurant_pickup" : "restaurant_delivery")}</Text>
+                      </Pressable>
+                    ))}
+                </View>
+                {fulfillment === "delivery" && <TextInput value={address} onChangeText={setAddress}
+                  style={styles.input} maxLength={500} editable={pending === null}
+                  accessibilityLabel={t("restaurant_reserveAddress")}
+                  placeholder={t("restaurant_reserveAddress")} placeholderTextColor={C.muted}/>}
+              </>
+            )}
             {groups.map((g) => (
               <View key={g.id} style={{ marginTop: 10 }}>
                 <Text style={styles.infoTitle}>
@@ -1064,7 +1129,7 @@ function AccountView() {
                 {g.options.map((o) => (
                   <Pressable
                     key={o.id}
-                    disabled={o.soldOut}
+                    disabled={o.soldOut || pending !== null}
                     onPress={() => toggleOption(g, o.id)}
                     style={styles.optRow}
                   >
@@ -1080,22 +1145,27 @@ function AccountView() {
               </View>
             ))}
             <TextInput
-              value={notes}
+              value={notes} maxLength={500} editable={pending === null}
               onChangeText={setNotes}
-              placeholder={t("restaurant_orderNotesPlaceholder") || "Special instructions"}
+              placeholder={t("restaurant_dishNotes")}
               placeholderTextColor={C.muted}
               style={styles.input}
             />
-            <Pressable style={styles.addBtn} onPress={() => void confirmCustomize()}>
-              <Text style={styles.addText}>{t("restaurant_addToCart") || "Add to cart"}</Text>
+            <Pressable style={styles.addBtn} disabled={pending !== null} onPress={() => void confirmCustomize()}>
+              {pending !== null ? <ActivityIndicator color="white"/> : <Text style={styles.addText}>
+                {t(reserveDay ? "restaurant_dishReserve" : "restaurant_addToCart")}
+                {customize && " · " + formatMoney(customQty * (customize.price + groups.reduce(
+                  (sum, group) => sum + group.options.reduce((total, option) =>
+                    total + (selected[group.id]?.includes(option.id) ? Number(option.priceDelta) || 0 : 0),0),0)),customize.currency)}
+              </Text>}
             </Pressable>
-            <Pressable onPress={() => setCustomize(null)} style={{ marginTop: 10 }}>
+            <Pressable disabled={pending !== null} onPress={() => setCustomize(null)} style={{ marginTop: 10 }}>
               <Text style={{ textAlign: "center", color: C.muted, fontWeight: "700" }}>
                 {t("common_close") || "Close"}
               </Text>
             </Pressable>
-          </View>
-        </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -1298,7 +1368,6 @@ const styles = StyleSheet.create({
     backgroundColor: C.white,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
-    padding: 18,
     maxHeight: "80%",
   },
   optRow: { paddingVertical: 8 },

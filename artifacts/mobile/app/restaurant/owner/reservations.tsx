@@ -97,6 +97,7 @@ export default function OwnerReservationsScreen() {
                 {r.quantity} × {r.dishName}
               </Text>
               <Text style={styles.muted}>{r.reservationDate} · {r.reservationTime}</Text>
+              <Text style={styles.muted}>{t(r.fulfillment === "delivery" ? "restaurant_delivery" : "restaurant_pickup")}</Text>
               {r.specialInstructions ? <Text style={styles.muted}>{r.specialInstructions}</Text> : null}
               <View style={styles.row}>
                 {(reservationActions[r.status] ?? []).map((s) => (

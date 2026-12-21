@@ -51,6 +51,8 @@ export default function RestaurantReservations() {
               <li key={r.id} className="rounded-xl border bg-white p-3 dark:bg-[hsl(152,16%,12%)]">
                 <p className="font-semibold">{r.dishName} × {r.quantity}</p>
                 <p className="text-xs text-muted-foreground">{r.reservationDate} {r.reservationTime}</p>
+                <p className="text-sm">{t(r.fulfillment === "delivery" ? "restaurant.deliveredByRestaurant" : "restaurant.pickup")}</p>
+                {r.specialInstructions && <p className="whitespace-pre-line break-words text-sm">{r.specialInstructions}</p>}
                 <p className="text-xs font-bold uppercase">{t(`restaurant.${statusLabelKey("reservation", r.status)}`)}</p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {(reservationActions[r.status] ?? []).map(next => (

@@ -207,7 +207,7 @@ function AccountView() {
 
   const open = (ready?snapshot.openNow:undefined) ?? restaurant?.openNow ?? restaurant?.isOpenNow ?? false;
   const service = {
-    fresh: ready && failure !== key && restaurant?.id === id,
+    fresh: ready && failure !== key && restaurant?.id === id && (!user || Number(user.id) !== Number(restaurant.ownerId)),
     open: open && menuDate === dates[0],
     reservations: menuDate > dates[0] && !restaurant?.temporarilyClosed && !!restaurant?.acceptsReservations && !!restaurant?.acceptsNextDayReservations,
   };
@@ -256,14 +256,14 @@ function AccountView() {
       setActionMsg(t("restaurant.notOrderableNow", { defaultValue: "This meal is not available to order right now." }));
       return;
     }
-    if (!item.dishModelId) {
+    if (!item.dishModelId && mode === "order") {
       addToCart(item, mode,{quantity});
       return;
     }
     try {
-      const groups = (await fetchDishOptions(restaurant.id, item.dishModelId)).filter(group => group.options.length > 0);
+      const groups = item.dishModelId ? (await fetchDishOptions(restaurant.id, item.dishModelId)).filter(group => group.options.length > 0) : [];
       if (!canUse(item,mode)) return;
-      if (!groups.length) {
+      if (!groups.length && mode === "order") {
         addToCart(item, mode,{quantity});
         return;
       }
@@ -773,6 +773,7 @@ function AccountView() {
               <textarea
                 className="mt-3 w-full rounded-xl border px-3 py-2 text-sm"
                 rows={2}
+                maxLength={500}
                 value={customizeNotes}
                 placeholder={t("restaurant.orderNotesPlaceholder")}
                 onChange={(e) => setCustomizeNotes(e.target.value)}

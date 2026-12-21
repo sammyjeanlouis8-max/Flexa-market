@@ -886,6 +886,9 @@ export async function createRestaurantReservation(
     quantity: number;
     reservationDate?: string;
     reservationTime?: string;
+    deliveryAddress?: string;
+    optionIds?: number[];
+    notes?: string;
     fulfillment?: "pickup" | "delivery";
     specialInstructions?: string;
   },

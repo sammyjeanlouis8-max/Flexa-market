@@ -13,6 +13,8 @@ import {
 } from "@/lib/restaurantApi";
 import {
   cartTotals,
+  cartLineKey,
+  reservationRequest,
   clearRestaurantCart,
   getRestaurantCart,
   setCartMeta,
@@ -121,14 +123,7 @@ function AccountView() {
           `${t("restaurant.serverOrderId", { defaultValue: "Order ID" })} #${result.order.id}`,
         );
         for (const line of reserveLines) {
-          const reservation = await createRestaurantReservation(cart.restaurantId, {
-            dailyMenuItemId: line.dailyMenuItemId,
-            quantity: line.quantity,
-            fulfillment: cart.fulfillment,
-            specialInstructions: cart.specialInstructions,
-            reservationDate: line.reservationDate,
-            reservationTime: line.availableFrom,
-          });
+          const reservation = await createRestaurantReservation(cart.restaurantId, reservationRequest(cart, line));
           if (!active.current) return;
           messages.push(`${t("restaurant.dishReserve")} #${reservation.id}`);
         }
@@ -160,14 +155,7 @@ function AccountView() {
       }
 
       for (const line of reserveLines) {
-        const reservation = await createRestaurantReservation(cart.restaurantId, {
-          dailyMenuItemId: line.dailyMenuItemId,
-          quantity: line.quantity,
-          fulfillment: cart.fulfillment,
-          specialInstructions: cart.specialInstructions,
-          reservationDate: line.reservationDate,
-          reservationTime: line.availableFrom,
-        });
+        const reservation = await createRestaurantReservation(cart.restaurantId, reservationRequest(cart, line));
         if (!active.current) return;
         messages.push(`${t("restaurant.dishReserve")} #${reservation.id}`);
       }
@@ -274,9 +262,9 @@ function AccountView() {
                   }}
                 />
               </div>
-            ) : (
-              <RestaurantNotice>{t("restaurant.paymentNote")}</RestaurantNotice>
-            )}
+            ) : !orderId ? (
+              <RestaurantNotice>{t("restaurant.reserveSeparate")}</RestaurantNotice>
+            ) : null}
             <div className="mt-4 flex justify-center gap-2">
               <Link href="/restaurant/cart" className="rounded-full border px-4 py-2 text-sm font-bold">
                 {t("restaurant.backToCart", { defaultValue: "Back to cart" })}
@@ -308,6 +296,7 @@ function AccountView() {
     );
   }
 
+  const hasReservations = cart.lines.some(line => line.mode === "reserve");
   const reservationOnly = cart.lines.every(line => line.mode === "reserve");
   return (
     <RestaurantPageGate requireAuth>
@@ -315,7 +304,7 @@ function AccountView() {
         title={reservationOnly ? t("restaurant.dishReserve") : t("restaurant.placeOrderTitle", { defaultValue: "Place Order" })}
         subtitle={cart.restaurantName}
       >
-        {!reservationOnly && <RestaurantNotice>{t("restaurant.paymentNote")}</RestaurantNotice>}
+        {hasReservations && <RestaurantNotice>{t("restaurant.reserveSeparate")}</RestaurantNotice>}
         <RestaurantNotice>
           {t("restaurant.deliveryManagedByBusiness", {
             defaultValue: "Delivery is managed directly by this business.",
@@ -372,6 +361,7 @@ function AccountView() {
                   className="mt-3 w-full rounded-xl border px-3 py-2 text-sm"
                   rows={2}
                   placeholder={t("restaurant.deliveryAddress", { defaultValue: "Delivery address" })}
+                  maxLength={500}
                   value={cart.deliveryAddress}
                   onChange={(e) => updateMeta({ deliveryAddress: e.target.value })}
                 />
@@ -390,9 +380,10 @@ function AccountView() {
             </p>
             <ul className="space-y-2">
               {cart.lines.map((line) => (
-                <li key={`${line.mode}-${line.dailyMenuItemId}-${(line.optionIds || []).join("-")}`} className="flex justify-between text-sm">
+                <li key={cartLineKey(line)} className="flex justify-between text-sm">
                   <span>
                     {line.quantity} × {line.name}
+                    {line.notes && <span className="block break-words text-xs">{line.notes}</span>}
                     {line.optionLabels?.length ? ` (${line.optionLabels.join(", ")})` : ""}
                     {line.mode === "reserve" ? ` (${t("restaurant.dishReserve")} ${line.reservationDate ?? ""})` : ""}
                   </span>
@@ -405,14 +396,14 @@ function AccountView() {
                 <span>{t("restaurant.subtotal", { defaultValue: "Subtotal" })}</span>
                 <span>{formatMoney(totals.subtotal, totals.currency)}</span>
               </div>
-              {cart.fulfillment === "delivery" && (
+              {!reservationOnly && cart.fulfillment === "delivery" && (
                 <div className="flex justify-between">
                   <span>{t("restaurant.merchantDeliveryFee", { defaultValue: "Merchant delivery fee" })}</span>
                   <span>{formatMoney(totals.deliveryFee, totals.currency)}</span>
                 </div>
               )}
               <div className="flex justify-between text-base font-extrabold">
-                <span>{t("restaurant.total", { defaultValue: "Total" })}</span>
+                <span>{t("restaurant.payNow")}</span>
                 <span>{formatMoney(totals.total, totals.currency)}</span>
               </div>
               <p className="text-xs text-muted-foreground">
@@ -430,6 +421,7 @@ function AccountView() {
             <textarea
               className="w-full rounded-xl border px-3 py-2 text-sm"
               rows={3}
+              maxLength={1000}
               value={cart.specialInstructions}
               onChange={(e) => updateMeta({ specialInstructions: e.target.value })}
               placeholder={t("restaurant.orderNotesPlaceholder", { defaultValue: "No spicy please" })}
@@ -443,14 +435,15 @@ function AccountView() {
             disabled={
               submitting
               || !(cart.fulfillment === "delivery" ? canDelivery : canPickup)
-              || (cart.fulfillment === "delivery" && !cart.deliveryAddress.trim())
+              || (cart.fulfillment === "delivery" && cart.deliveryAddress.trim().length < 4)
             }
             onClick={() => void submit()}
             className="w-full rounded-2xl bg-[hsl(152,55%,28%)] py-3.5 text-sm font-extrabold text-white disabled:opacity-60"
           >
             {submitting
               ? t("common.loading", { defaultValue: "Loading…" })
-              : `${t(reservationOnly ? "restaurant.dishReserve" : "restaurant.placeOrder")} — ${formatMoney(totals.total, totals.currency)}`}
+              : reservationOnly ? t("restaurant.dishReserve")
+              : t("restaurant.placeOrder") + " · " + formatMoney(totals.total, totals.currency)}
           </button>
           <button type="button" onClick={() => setLocation("/restaurant/cart")} className="w-full text-sm font-semibold text-muted-foreground">
             {t("restaurant.backToCart", { defaultValue: "Back to cart" })}

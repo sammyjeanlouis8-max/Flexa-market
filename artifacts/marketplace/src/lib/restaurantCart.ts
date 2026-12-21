@@ -60,6 +60,25 @@ export function clearRestaurantCart() {
   writeRaw(null);
 }
 
+export function cartLineKey(line: RestaurantCartLine) {
+  return JSON.stringify([line.mode, line.dailyMenuItemId, line.reservationDate, line.availableFrom,
+    (line.optionIds ?? []).slice().sort((a,b) => a-b), line.notes?.trim() || ""]);
+}
+
+export function reservationRequest(cart: RestaurantCartState, line: RestaurantCartLine) {
+  return {
+    dailyMenuItemId: line.dailyMenuItemId,
+    quantity: line.quantity,
+    reservationDate: line.reservationDate,
+    reservationTime: line.availableFrom,
+    fulfillment: cart.fulfillment,
+    deliveryAddress: cart.fulfillment === "delivery" ? cart.deliveryAddress.trim() : undefined,
+    optionIds: line.optionIds,
+    notes: line.notes,
+    specialInstructions: cart.specialInstructions,
+  };
+}
+
 export function upsertCartLine(
   restaurant: { id: number; name: string },
   line: RestaurantCartLine,
@@ -82,13 +101,8 @@ export function upsertCartLine(
           updatedAt: new Date().toISOString(),
         };
 
-  const optionKey = (ids?: number[]) => (ids || []).slice().sort((a, b) => a - b).join(",");
-  const idx = base.lines.findIndex(
-    (l) =>
-      l.dailyMenuItemId === line.dailyMenuItemId
-      && l.mode === line.mode && l.reservationDate === line.reservationDate
-      && optionKey(l.optionIds) === optionKey(line.optionIds),
-  );
+  const key = cartLineKey(line);
+  const idx = base.lines.findIndex(l => cartLineKey(l) === key);
   const lines = [...base.lines];
   const quantity = Math.min(20, line.quantity + (operation==="add" && idx>=0 ? lines[idx].quantity : 0));
   if (line.quantity <= 0) {
@@ -131,11 +145,14 @@ export function cartTotals(
   },
 ) {
   if (!cart) return { itemCount: 0, subtotal: 0, deliveryFee: 0, total: 0, currency: "USD" };
-  const subtotal = cart.lines.reduce((s, l) => s + l.price * l.quantity, 0);
+  // Basket count includes reservations so a reservation-only cart stays reachable.
+  // Only immediate orders qualify for delivery discounts and Stripe payment.
+  const payable = cart.lines.filter(line => line.mode === "order" && line.quantity > 0);
+  const subtotal = payable.reduce((s, l) => s + l.price * l.quantity, 0);
   const method = opts?.deliveryMethod
     || (cart.fulfillment === "delivery" ? "merchant" : "pickup");
   let fee = 0;
-  if (method !== "pickup" && cart.fulfillment === "delivery") {
+  if (payable.length && method !== "pickup" && cart.fulfillment === "delivery") {
     fee = Math.max(0, Number(deliveryFee) || 0);
     if (String(opts?.feeMode || "").toLowerCase() === "distance") {
       fee += Math.max(0, Number(opts?.feePerKm) || 0) * Math.max(0, Number(opts?.distanceKm) || 0);
@@ -148,7 +165,7 @@ export function cartTotals(
       fee = 0;
     }
   }
-  const currency = cart.lines[0]?.currency || "USD";
+  const currency = payable[0]?.currency || cart.lines[0]?.currency || "USD";
   return {
     itemCount: cart.lines.reduce((s, l) => s + l.quantity, 0),
     subtotal,

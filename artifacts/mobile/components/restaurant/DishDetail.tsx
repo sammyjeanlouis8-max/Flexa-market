@@ -132,7 +132,7 @@ export function DishDetail({
               style={[styles.arrow, { left: 10 }]}
               onPress={() => select(index - 1)}
             >
-              <Text style={title}>‹</Text>
+              <Text style={styles.title}>‹</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -140,7 +140,7 @@ export function DishDetail({
               style={[styles.arrow, { right: 10 }]}
               onPress={() => select(index + 1)}
             >
-              <Text style={title}>›</Text>
+              <Text style={styles.title}>›</Text>
             </Pressable>
             <View
               style={{

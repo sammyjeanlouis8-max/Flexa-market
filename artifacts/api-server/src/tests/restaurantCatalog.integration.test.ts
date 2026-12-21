@@ -26,10 +26,10 @@ it.skipIf(!process.env.RESTAURANT_TEST_DB)(
     const address = server.address();
     if (!address || typeof address === "string") throw Error("Missing port");
     const accounts = await pool.query(
-      "insert into users(name,email,password_hash,country,subscription_plan) values ('Owner',$1,'test','Haiti','premium'),('Other',$2,'test','Haiti','basic') returning id",
-      [randomUUID() + "@example.invalid", randomUUID() + "@example.invalid"],
+      "insert into users(name,email,password_hash,country,subscription_plan) values ('Owner',$1,'test','Haiti','premium'),('Other',$2,'test','Haiti','basic'),('Second',$3,'test','Haiti','basic') returning id",
+      Array.from({length:3}, () => randomUUID() + "@example.invalid"),
     );
-    const [owner, other] = accounts.rows.map((r) => generateToken(r.id));
+    const [owner, other, second] = accounts.rows.map((r) => generateToken(r.id));
     const id = (
       await pool.query(
         "insert into restaurants(owner_id,name,country,city,status) values ($1,'Test kitchen','Haiti','Test city','published') returning id",
@@ -152,6 +152,14 @@ it.skipIf(!process.env.RESTAURANT_TEST_DB)(
           )
         ).rowCount,
       ).toBe(1);
+      // Editing a published template after today's menu already exists must
+      // refresh inherited data without erasing an explicit daily override.
+      await request(path,owner,"PATCH",{description:"New menu", photos});
+      expect((await request(profile)).items[0]).toMatchObject({id:item.id,description:"New menu",photos});
+      await request(itemRoute,owner,"PATCH",{description:"Daily special",photos:[photos[1]]});
+      await request(path,owner,"PATCH",{description:"Another change",photos:[photos[0]]});
+      expect((await request(profile)).items[0]).toMatchObject({description:"Daily special",photos:[photos[1]]});
+
       // A reservation must use the selected daily row. Retries for the same
       // customer and serving must not create another request or notification.
       const serving = (await pool.query(
@@ -167,6 +175,8 @@ it.skipIf(!process.env.RESTAURANT_TEST_DB)(
       await request("/reservations", other, "POST", {...reservation, reservationTime:"20:01"}, 409);
       await request("/reservations", other, "POST", {...reservation, quantity:21}, 400);
       await request("/reservations", other, "POST", {...reservation, fulfillment:"delivery"}, 409);
+      await request("/reservations",owner,"POST",reservation,400);
+      await pool.query("update restaurant_daily_menu_items set available_portions=2 where id=$1",[futureId]);
       const attempts = await Promise.all([1,2].map(() => fetch(base+"/reservations",{
         method:"POST", headers:{"Content-Type":"application/json",Authorization:"Bearer "+other},
         body:JSON.stringify(reservation),
@@ -175,6 +185,40 @@ it.skipIf(!process.env.RESTAURANT_TEST_DB)(
       const saved = await Promise.all(attempts.map(async r=>(await r.json()).reservation));
       expect(saved[0]).toMatchObject(reservation);
       expect(saved[1].id).toBe(saved[0].id);
+      await request("/reservations",second,"POST",reservation,409);
+      async function transition(reservationId: number, token: string, status: string) {
+        const response = await fetch(base.replace(/\d+$/, "me/reservations/" + reservationId), {
+          method:"PATCH",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
+          body:JSON.stringify({status}),
+        });
+        expect(response.status).toBe(200);
+      }
+      await transition(saved[0].id,other,"cancelled");
+      const race = await Promise.all([other,second].map(token=>fetch(base+"/reservations",{
+        method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
+        body:JSON.stringify(reservation),
+      })));
+      expect(race.map(r=>r.status).sort()).toEqual([201,409]);
+      const winner = (await race.find(r=>r.status===201)!.json()).reservation;
+      await transition(winner.id,owner,"confirmed");
+      await request("/reservations",other,"POST",{...reservation,quantity:1},409);
+      await transition(winner.id,owner,"cancelled");
+      const afterCancel = await request("/reservations",other,"POST",{...reservation,notes:"No salt"},201);
+      expect(afterCancel.reservation.specialInstructions).toContain("No salt");
+      await transition(afterCancel.reservation.id,owner,"rejected");
+      await request("/reservations",second,"POST",{...reservation,optionIds:[9999999]},409);
+      await pool.query("insert into restaurant_delivery_settings(restaurant_id,fulfillment,delivery_available,owner_managed_delivery) values ($1,'both',true,true) on conflict (restaurant_id) do update set fulfillment='both',delivery_available=true,owner_managed_delivery=true",[id]);
+      await request("/reservations",second,"POST",{...reservation,fulfillment:"delivery"},400);
+      const groupId = (await pool.query("insert into restaurant_dish_option_groups(dish_model_id,restaurant_id,name) values ($1,$2,'Side') returning id",[dish.id,id])).rows[0].id;
+      const choices = (await pool.query("insert into restaurant_dish_options(group_id,name) values ($1,'Rice'),($1,'Fries') returning id",[groupId])).rows;
+      const delivered = await request("/reservations",second,"POST",{...reservation,
+        fulfillment:"delivery", deliveryAddress:"Delmas 33", quantity:1, optionIds:[choices[0].id], notes:"No salt",specialInstructions:"Call first"},201);
+      for (const text of ["Delmas 33","No salt","Call first","Rice"])
+        expect(delivered.reservation.specialInstructions).toContain(text);
+      const alternate = await request("/reservations",second,"POST",{...reservation,fulfillment:"delivery",
+        deliveryAddress:"Delmas 33",quantity:1,optionIds:[choices[1].id],notes:"No salt",specialInstructions:"Call first"},201);
+      expect(alternate.reservation.id).not.toBe(delivered.reservation.id);
+      expect(alternate.reservation.specialInstructions).toContain("Fries");
       await pool.query(
         "update restaurants set temporarily_closed=true where id=$1",
         [id],

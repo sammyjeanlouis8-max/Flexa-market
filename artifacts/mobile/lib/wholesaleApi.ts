@@ -641,6 +641,7 @@ export async function fetchInquiries(
   id: number;
   productId: number | null;
   productTitle: string | null;
+  productImageUrl?: string | null;
   qty: number;
   message: string;
   status: string;

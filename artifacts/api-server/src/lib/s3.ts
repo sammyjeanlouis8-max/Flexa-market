@@ -340,10 +340,14 @@ export async function uploadBufferToWasabi(
     stream: NodeJS.ReadableStream,
     mimeType: string,
     contentLength: number,
+    imageOwnerId?: number,
     ): Promise<string> {
     validateMimeType(mimeType);
     const client = getWasabiClient();
-    const key = buildKey(mimeType);
+    const rawKey = buildKey(mimeType);
+    const key = imageOwnerId && mimeType.startsWith("image/")
+      ? rawKey.replace("uploads/images/", `uploads/images/${imageOwnerId}/`)
+      : rawKey;
     await client.send(
       new PutObjectCommand({
         Bucket:        WASABI_BUCKET,

@@ -375,7 +375,8 @@ router.put("/storage/uploads/put-proxy/:token", optionalAuth, async (req: Reques
     // For Wasabi: stream request body directly (no memory buffering).
     // This fixes long-video upload timeouts on DO App Platform.
     if (USE_WASABI) {
-      const key = await streamToWasabi(uploadStream, normalizedToken === "application/octet-stream" ? normalizedIncoming : normalizedToken, contentLength);
+      const key = await streamToWasabi(uploadStream, normalizedToken === "application/octet-stream" ? normalizedIncoming : normalizedToken, contentLength,
+        uploadToken.purpose === "generic" ? uploadToken.ownerId : undefined);
       if (uploadToken.purpose === "music") {
         if (!uploadToken.ownerId || !uploadToken.musicKind) {
           throw new Error("Music upload token metadata is incomplete.");

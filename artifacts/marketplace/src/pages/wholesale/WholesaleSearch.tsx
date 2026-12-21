@@ -1,4 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { useAuth } from "@/contexts/auth";
+import { useShoppingLocation } from "@/contexts/shopping-location";
+import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
 import { useTranslation } from "react-i18next";
 import { WholesalePageGate } from "@/components/wholesale/WholesalePageGate";
 import { WholesaleProductCard } from "@/components/wholesale/WholesaleProductCard";
@@ -9,8 +13,7 @@ import {
 import { SUPPORTED_COUNTRIES, COUNTRY_FLAGS, citiesFor } from "@/lib/countries";
 import { WHOLESALE_CATEGORIES } from "@/lib/wholesaleCategories";
 import {
-  fetchWholesaleProducts,
-  type WholesaleProduct,
+  fetchVisibleWholesaleProductsPage,
 } from "@/lib/wholesaleApi";
 
 function readInitialQuery(): string {
@@ -23,7 +26,12 @@ export default function WholesaleSearch() {
   const initialQ = readInitialQuery();
   const [q, setQ] = useState(initialQ);
   const [submitted, setSubmitted] = useState(initialQ);
-  const [country, setCountry] = useState("");
+  const { user, isLoading: authLoading } = useAuth();
+  const shopping = useShoppingLocation();
+  const staff = canAccessWholesaleAdmin(user) || user?.role === "moderator";
+  const lockedCountry = !staff && user?.country ? user.country : "";
+  const [selectedCountry, setCountry] = useState("");
+  const country = lockedCountry || selectedCountry || shopping.country || user?.country || "Haiti";
   const [city, setCity] = useState("");
   const [category, setCategory] = useState("");
   const [supplier, setSupplier] = useState("");
@@ -32,86 +40,52 @@ export default function WholesaleSearch() {
   const [maxPrice, setMaxPrice] = useState("");
   const [maxMoq, setMaxMoq] = useState("");
   const [inStockOnly, setInStockOnly] = useState(false);
-  const [products, setProducts] = useState<WholesaleProduct[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const cities = country ? citiesFor(country) : [];
+  const cities = citiesFor(country);
 
   useEffect(() => {
-    // Auto-run when arriving with ?q= from desktop chrome search.
-    if (initialQ) setSubmitted(initialQ);
+    setQ(initialQ);
+    setSubmitted(initialQ);
   }, [initialQ]);
 
-  useEffect(() => {
-    if (!submitted && !country && !category) {
-      setProducts([]);
-      return;
-    }
-    let cancelled = false;
-    setLoading(true);
-    fetchWholesaleProducts({
-      q: submitted || undefined,
-      country: country || undefined,
-      category: category || undefined,
-      limit: 80,
-    })
-      .then((rows) => {
-        if (!cancelled) {
-          // Deduplicate by product id (API join safety).
-          const seen = new Set<number>();
-          const unique = rows.filter((p) => {
-            if (seen.has(p.id)) return false;
-            seen.add(p.id);
-            return true;
-          });
-          setProducts(unique);
-          setError(null);
-        }
-      })
-      .catch((err: Error) => {
-        if (!cancelled) {
-          setProducts([]);
-          setError(err.message);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [submitted, country, category]);
+  const filters = {
+    q: submitted.trim() || undefined,
+    country,
+    city: cities.includes(city) ? city : undefined,
+    category: category || undefined,
+    supplier: supplier.trim() || undefined,
+    warehouse: warehouse.trim() || undefined,
+    minPrice: minPrice.trim() ? Number(minPrice.replace(",", ".")) : undefined,
+    maxPrice: maxPrice.trim() ? Number(maxPrice.replace(",", ".")) : undefined,
+    maxMoq: maxMoq.trim() ? Number(maxMoq) : undefined,
+    inStockOnly,
+    limit: 40,
+  };
+  // Include the raw numeric input in the key: JSON serializes NaN as null.
+  const search = useInfiniteQuery({
+    queryKey: ["wholesale-search", user?.id, filters, minPrice, maxPrice, maxMoq],
+    enabled: !authLoading,
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }) =>
+      fetchVisibleWholesaleProductsPage({ ...filters, offset: pageParam }, signal),
+    getNextPageParam: (last, _pages, lastPageParam) => {
+      const next = last.pagination.offset + last.pagination.limit;
+      return last.pagination.hasMore && next > lastPageParam && last.pagination.limit > 0 && Number.isSafeInteger(next)
+        ? next : undefined;
+    },
+    retry: false,
+  });
+  const filtered = Array.from(new Map(
+    (search.data?.pages.flatMap((page) => page.products) ?? []).map((p) => [p.id, p]),
+  ).values());
+  const loading = search.isPending;
+  const error = search.error?.message;
 
-  const filtered = useMemo(() => {
-    const supplierQ = supplier.trim().toLowerCase();
-    const warehouseQ = warehouse.trim().toLowerCase();
-    const cityQ = city.trim().toLowerCase();
-    return products.filter((p) => {
-      const minP = minPrice.trim() ? Number(minPrice) : null;
-      const maxP = maxPrice.trim() ? Number(maxPrice) : null;
-      const moq = maxMoq.trim() ? Number(maxMoq) : null;
-      if (minP != null && Number.isFinite(minP) && p.unitPrice < minP) return false;
-      if (maxP != null && Number.isFinite(maxP) && p.unitPrice > maxP) return false;
-      if (moq != null && Number.isFinite(moq) && p.minOrderQty > moq) return false;
-      if (inStockOnly) {
-        if (p.stockVisible === false || p.stockQuantity == null || p.stockQuantity <= 0) return false;
-      }
-      if (cityQ) {
-        const place = `${p.warehouseCity || ""} ${p.city || ""}`.toLowerCase();
-        if (!place.includes(cityQ)) return false;
-      }
-      if (supplierQ) {
-        const name = (p.sellerName || "").toLowerCase();
-        if (!name.includes(supplierQ)) return false;
-      }
-      if (warehouseQ) {
-        const wh = `${p.warehouseName || ""} ${p.warehouse?.name || ""}`.toLowerCase();
-        if (!wh.includes(warehouseQ)) return false;
-      }
-      return true;
-    });
-  }, [products, minPrice, maxPrice, maxMoq, inStockOnly, city, supplier, warehouse]);
+  function changeCountry(next: string) {
+    if (lockedCountry) return;
+    setCountry(next);
+    setCity("");
+    shopping.setGuestCountry(next);
+  }
 
   return (
     <WholesalePageGate>
@@ -125,24 +99,18 @@ export default function WholesaleSearch() {
           setSubmitted(next.trim());
         }}
         country={country || undefined}
-        onCountryChange={(c) => {
-          setCountry(c);
-          setCity("");
-        }}
+        onCountryChange={changeCountry}
       >
         <div className="grid items-start gap-4 lg:grid-cols-[224px_minmax(0,1fr)]">
         <aside className="grid min-w-0 gap-2 rounded-2xl border bg-white p-3 sm:grid-cols-2 lg:grid-cols-1 [&>*]:min-w-0">
           <h2 className="col-span-full font-bold text-[#005C40]">{t("wholesale.catalogFilters")}</h2>
           <select
             value={country}
-            onChange={(e) => {
-              setCountry(e.target.value);
-              setCity("");
-            }}
+            disabled={Boolean(lockedCountry)}
+            onChange={(e) => changeCountry(e.target.value)}
             className="h-10 rounded-xl border border-border bg-white px-3 text-sm dark:bg-[hsl(152,16%,12%)]"
             data-testid="wholesale-filter-country"
           >
-            <option value="">{t("wholesale.allCountries", { defaultValue: "All countries" })}</option>
             {SUPPORTED_COUNTRIES.map((c) => (
               <option key={c} value={c}>
                 {COUNTRY_FLAGS[c] ? `${COUNTRY_FLAGS[c]} ` : ""}
@@ -151,7 +119,7 @@ export default function WholesaleSearch() {
             ))}
           </select>
           <select
-            value={city}
+            value={cities.includes(city) ? city : ""}
             onChange={(e) => setCity(e.target.value)}
             disabled={!country}
             className="h-10 rounded-xl border border-border bg-white px-3 text-sm disabled:opacity-50 dark:bg-[hsl(152,16%,12%)]"
@@ -223,7 +191,12 @@ export default function WholesaleSearch() {
         </aside>
         <div className="min-w-0">
         {error ? (
-          <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+          <div role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            {error}
+            <button type="button" className="ml-2 font-semibold underline" onClick={() => void search.refetch()}>
+              {t("wholesale.wholesale_retry", { defaultValue: "Retry" })}
+            </button>
+          </div>
         ) : null}
         {loading ? (
           <div className="fw-product-grid">
@@ -231,14 +204,7 @@ export default function WholesaleSearch() {
               <div key={i} className="h-48 animate-pulse rounded-xl bg-muted/70" />
             ))}
           </div>
-        ) : !submitted && !country && !category ? (
-          <WholesaleEmpty
-            title={t("wholesale.searchHintTitle", { defaultValue: "Search verified depot stock" })}
-            body={t("wholesale.searchHintBody", {
-              defaultValue: "Search by product, supplier, or warehouse. Results are live — never demo catalogs.",
-            })}
-          />
-        ) : filtered.length === 0 ? (
+        ) : error && !filtered.length ? null : filtered.length === 0 && !search.hasNextPage ? (
           <WholesaleEmpty
             title={t("wholesale.noSearchResults", { defaultValue: "No matching products" })}
             body={t("wholesale.noSearchResultsBody", {
@@ -256,6 +222,14 @@ export default function WholesaleSearch() {
               ))}
             </div>
           </>
+        )}
+        {search.hasNextPage && (
+          <button type="button" data-testid="wholesale-search-load-more"
+            disabled={search.isFetching}
+            onClick={() => void search.fetchNextPage()}
+            className="mt-4 min-h-11 w-full rounded-xl border border-[#005C40] bg-white px-4 font-bold text-[#005C40] disabled:opacity-50">
+            {search.isFetchingNextPage ? "…" : t("wholesale.moreProducts")}
+          </button>
         )}
         </div>
         </div>

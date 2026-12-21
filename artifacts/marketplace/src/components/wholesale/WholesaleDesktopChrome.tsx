@@ -1,3 +1,4 @@
+import { hasWholesaleParent } from "@/lib/wholesaleHistory";
 import { catalogText } from "../../../../../lib/wholesale/catalog";
 /**
  * Flexa Wholesale desktop chrome — Flexa green B2B header.
@@ -6,6 +7,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
 import {
+  ArrowLeft,
   Camera,
   ChevronDown,
   ClipboardList,
@@ -76,6 +78,19 @@ const NAV_LINKS = [
   { href: "/wholesale/deals?mode=quote", key:"requests", label: "Bulk Request" },
 ] as const;
 
+function BrowseBack() {
+  const [path, navigate] = useLocation();
+  const { i18n } = useTranslation();
+  if (!/^\/wholesale\/(products|stores)\//.test(path)) return null;
+  return (
+    <button type="button" data-testid="wholesale-back" aria-label={catalogText(i18n.language)("goBack")}
+      className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 lg:bg-emerald-50 lg:text-emerald-900 lg:hover:bg-emerald-100"
+      onClick={() => hasWholesaleParent() ? history.back() : navigate("/wholesale", { replace: true })}>
+      <ArrowLeft size={21} />
+    </button>
+  );
+}
+
 export function WholesaleDesktopChrome({
   searchValue,
   onSearchChange,
@@ -121,6 +136,7 @@ export function WholesaleDesktopChrome({
     <div className="hidden lg:block" data-testid="wholesale-desktop-chrome">
       <div className="border-b border-[#EEEEEE] bg-white">
         <div className="mx-auto flex w-full max-w-[1600px] items-center gap-4 px-5 py-3">
+          <BrowseBack />
           <Link
             href="/wholesale"
             className="flex shrink-0 items-center gap-2.5"
@@ -344,6 +360,7 @@ export function WholesaleMobileTopBar({ actions }: { actions?: ReactNode }) {
       style={{ background: ALIBABA.orange }}
     >
       <div className="mx-auto flex max-w-5xl items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4">
+        <BrowseBack />
         <Link href="/wholesale" className="flex min-w-0 flex-1 items-center gap-2">
           <img src="/flexa-logo-v2.png" alt="" className="size-9 shrink-0 object-contain" />
           <div className="min-w-0">

@@ -47,7 +47,6 @@ export default function WholesaleSearchScreen() {
   const [searched, setSearched] = useState(Boolean(initialQ.trim() || initialCategory.trim()));
   const [revision, setRevision] = useState(0);
   const active = useRef<AbortController | null>(null);
-  const bootstrapped = useRef(false);
   const country = browse.allCountries
     ? undefined
     : (browse.country || user?.country || marketCountry || "Haiti");
@@ -149,11 +148,12 @@ export default function WholesaleSearchScreen() {
   };
 
   useEffect(() => {
-    if (bootstrapped.current) return;
-    if (!initialQ.trim() && !initialCategory.trim()) return;
-    bootstrapped.current = true;
-    setSearched(true);
-    setRevision((value) => value + 1);
+    setQ(initialQ);
+    setCategory(initialCategory);
+    if (initialQ.trim() || initialCategory.trim()) {
+      setSearched(true);
+      setRevision((value) => value + 1);
+    }
   }, [initialQ, initialCategory]);
 
   useEffect(() => {
@@ -206,7 +206,7 @@ export default function WholesaleSearchScreen() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           <Pressable
             style={[styles.chip, !category && styles.chipOn]}
-            onPress={() => setCategory("")}
+            onPress={() => { setCategory(""); setSearched(true); }}
             testID="wholesale-search-cat-all"
           >
             <Text style={[styles.chipText, !category && styles.chipTextOn]}>All</Text>
@@ -217,7 +217,7 @@ export default function WholesaleSearchScreen() {
               <Pressable
                 key={c.slug}
                 style={[styles.chip, on && styles.chipOn]}
-                onPress={() => setCategory(on ? "" : c.slug)}
+                onPress={() => { setCategory(on ? "" : c.slug); setSearched(true); }}
                 testID={`wholesale-search-cat-${c.slug}`}
               >
                 <Text style={[styles.chipText, on && styles.chipTextOn]} numberOfLines={1}>
@@ -231,7 +231,7 @@ export default function WholesaleSearchScreen() {
         <View style={styles.filters}>
           <TextInput
             value={minPrice}
-            onChangeText={setMinPrice}
+            onChangeText={(value) => { setMinPrice(value); setSearched(true); }}
             placeholder="Min $"
             keyboardType="decimal-pad"
             placeholderTextColor={T.muted}
@@ -240,7 +240,7 @@ export default function WholesaleSearchScreen() {
           />
           <TextInput
             value={maxPrice}
-            onChangeText={setMaxPrice}
+            onChangeText={(value) => { setMaxPrice(value); setSearched(true); }}
             placeholder="Max $"
             keyboardType="decimal-pad"
             placeholderTextColor={T.muted}
@@ -249,7 +249,7 @@ export default function WholesaleSearchScreen() {
           />
           <TextInput
             value={maxMoq}
-            onChangeText={setMaxMoq}
+            onChangeText={(value) => { setMaxMoq(value); setSearched(true); }}
             placeholder="Max MOQ"
             keyboardType="number-pad"
             placeholderTextColor={T.muted}
@@ -258,7 +258,7 @@ export default function WholesaleSearchScreen() {
           />
           <Pressable
             style={[styles.stockChip, inStockOnly && styles.chipOn]}
-            onPress={() => setInStockOnly((v) => !v)}
+            onPress={() => { setInStockOnly((v) => !v); setSearched(true); }}
             testID="wholesale-search-in-stock"
           >
             <Text style={[styles.chipText, inStockOnly && styles.chipTextOn]}>In stock</Text>

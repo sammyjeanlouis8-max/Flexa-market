@@ -22,6 +22,7 @@ import {
   User,
 } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
+import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
 import { useSocket } from "@/hooks/useSocket";
 import { COUNTRY_FLAGS, SUPPORTED_COUNTRIES } from "@/lib/countries";
 import { PUBLIC_LANGUAGES, setLanguage, type SupportedLanguage } from "@/i18n";
@@ -119,7 +120,9 @@ export function WholesaleDesktopChrome({
     if (searchValue != null) setQ(searchValue);
   }, [searchValue]);
 
-  const activeCountry = country || shopping.country || user?.country || "Haiti";
+  const staff = canAccessWholesaleAdmin(user) || user?.role === "moderator";
+  const lockedCountry = !staff && user?.country ? user.country : "";
+  const activeCountry = lockedCountry || country || shopping.country || user?.country || "Haiti";
   const copy = catalogText(i18n.language);
   const langCode = (i18n.language || "en").slice(0, 2).toUpperCase();
 
@@ -192,13 +195,15 @@ export function WholesaleDesktopChrome({
                   setLangOpen(false);
                 }}
                 className="inline-flex h-10 items-center gap-1.5 rounded-lg px-2 text-[13px] font-semibold text-[#444] hover:bg-[#F5F5F5]"
+                disabled={Boolean(lockedCountry)}
+                aria-expanded={!lockedCountry && countryOpen}
                 data-testid="wholesale-country-selector"
               >
                 <span>{activeCountry ? COUNTRY_FLAGS[activeCountry] || "🌍" : "🌍"}</span>
                 <span className="max-w-[5.5rem] truncate">{activeCountry || "Country"}</span>
-                <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+                {!lockedCountry && <ChevronDown className="h-3.5 w-3.5 opacity-60" />}
               </button>
-              {countryOpen ? (
+              {countryOpen && !lockedCountry ? (
                 <div className="absolute right-0 z-50 mt-1 max-h-72 w-56 overflow-y-auto rounded-xl border border-[#EEE] bg-white py-1 shadow-lg">
                   {SUPPORTED_COUNTRIES.map((c) => (
                     <button

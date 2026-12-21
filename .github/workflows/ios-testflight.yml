@@ -14,7 +14,7 @@ on:
         default: false
         type: boolean
       clear_cache:
-        description: "Clear EAS build cache before building"
+        description: "Clear local package caches before building"
         required: false
         default: false
         type: boolean
@@ -93,9 +93,9 @@ jobs:
           echo "EXPO_TOKEN is present (value redacted)."
 
   build-and-submit:
-    name: EAS iOS production + TestFlight
+    name: Build on GitHub macOS and submit to TestFlight
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     timeout-minutes: 150
 
     steps:
@@ -118,60 +118,22 @@ jobs:
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: EAS Build (iOS on Expo Cloud)
-        id: eas_build
+      - name: Clear local caches
+        if: inputs.clear_cache
+        run: npm cache clean --force && pod cache clean --all
+      - name: Build signed IPA on macOS
         working-directory: artifacts/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PROFILE: ${{ inputs.eas_profile }}
         run: |
           set -euo pipefail
-
-          PROFILE="${{ inputs.eas_profile }}"
-          if [ -z "${PROFILE}" ]; then
-            PROFILE="preview-testflight"
-          fi
-
-          CLEAR_FLAG=""
-          if [ "${{ inputs.clear_cache }}" = "true" ]; then
-            CLEAR_FLAG="--clear-cache"
-          fi
-
-          SUBMIT_PROFILE_FLAG=""
-          if [ "${PROFILE}" = "preview-testflight" ]; then
-            SUBMIT_PROFILE_FLAG="--submit-profile=preview-testflight"
-          fi
-
-          if [ "${{ inputs.skip_submit }}" = "true" ]; then
-            # Build on Expo Cloud only (no local Xcode)
-            npx eas-cli build \
-              --platform ios \
-              --profile "${PROFILE}" \
-              --non-interactive \
-              --wait \
-              $CLEAR_FLAG
-          else
-            npx eas-cli build \
-              --platform ios \
-              --profile "${PROFILE}" \
-              --non-interactive \
-              --auto-submit \
-              $SUBMIT_PROFILE_FLAG \
-              --wait \
-              $CLEAR_FLAG
-          fi
-
-      - name: Summarize latest iOS build
-        if: always()
+          npx --yes eas-cli@19.1.0 build --local --platform ios --profile "$PROFILE" --non-interactive --output "$RUNNER_TEMP/Flexa.ipa"
+          unzip -tq "$RUNNER_TEMP/Flexa.ipa"
+      - name: Upload to TestFlight
+        if: ${{ !inputs.skip_submit }}
         working-directory: artifacts/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: |
-          set -euo pipefail
-          npx eas-cli build:list \
-            --platform ios \
-            --limit 1 \
-            --non-interactive || true
-          npx eas-cli submit:list \
-            --platform ios \
-            --limit 1 \
-            --non-interactive || true
+          PROFILE: ${{ inputs.eas_profile }}
+        run: npx --yes eas-cli@19.1.0 submit --platform ios --profile "$PROFILE" --path "$RUNNER_TEMP/Flexa.ipa" --non-interactive --wait

@@ -1295,9 +1295,25 @@ router.patch("/restaurants/me/reservations/:reservationId", requireAuth, async (
     res.status(409).json({ error: "Invalid reservation transition", code: "RESERVATION_STATE_CONFLICT" });
     return;
   }
-  const [updated] = await db.update(restaurantReservationsTable).set({ status, updatedAt: new Date() })
-    .where(and(eq(restaurantReservationsTable.id, reservationId), eq(restaurantReservationsTable.status, row.status))).returning();
-  if (!updated) { res.status(409).json({ error: "Reservation already updated" }); return; }
+  const r = restaurantReservationsTable;
+  const transition = and(eq(r.id,reservationId), eq(r.status,row.status));
+  // Old pending requests can predate stock holds. Serialize their acceptance
+  // with other customers and orders, even if the old queue is oversubscribed.
+  const [updated] = status === "confirmed" ? await db.transaction(async tx => {
+    if (!row.dailyMenuItemId) return [];
+    const i = restaurantDailyMenuItemsTable;
+    const [item] = await tx.select().from(i).where(and(eq(i.id,row.dailyMenuItemId),
+      eq(i.restaurantId,row.restaurantId))).for("update");
+    if (!item || item.soldOut || item.paused) return [];
+    if (item.availablePortions != null) {
+      const [allocated] = await tx.select({count:sql<number>`coalesce(sum(${r.quantity}),0)::int`})
+        .from(r).where(and(eq(r.dailyMenuItemId,item.id),eq(r.restaurantId,row.restaurantId),
+          inArray(r.status,["confirmed","preparing","ready","completed"])));
+      if (item.soldCount + Number(allocated?.count ?? 0) + row.quantity > item.availablePortions) return [];
+    }
+    return tx.update(r).set({status,updatedAt:new Date()}).where(transition).returning();
+  }) : await db.update(r).set({status,updatedAt:new Date()}).where(transition).returning();
+  if (!updated) { res.status(409).json({ error: "Reservation changed or portions unavailable" }); return; }
   const notifyUser = isOwner || isStaff(req.user) ? row.customerId : restaurant!.ownerId;
   await notify(notifyUser, {
     restaurantId: row.restaurantId,
@@ -3051,8 +3067,17 @@ router.patch("/restaurants/:id/daily-menu/items/:itemId", requireAuth, async (re
 
   const body = req.body ?? {};
   if (body.delete === true) {
-    await db.delete(restaurantDailyMenuItemsTable)
-      .where(eq(restaurantDailyMenuItemsTable.id, itemId));
+    const removed = await db.transaction(async tx => {
+      const i = restaurantDailyMenuItemsTable, r = restaurantReservationsTable;
+      const condition = and(eq(i.id,itemId),eq(i.restaurantId,id));
+      await tx.select({id:i.id}).from(i).where(condition).for("update");
+      const [booking] = await tx.select({id:r.id}).from(r).where(and(eq(r.dailyMenuItemId,itemId),
+        eq(r.restaurantId,id),inArray(r.status,["pending","confirmed","preparing","ready"]))).limit(1);
+      if (booking) return false;
+      await tx.delete(i).where(condition);
+      return true;
+    });
+    if (!removed) {res.status(409).json({error:"This dish has active reservations"});return;}
     res.json({ ok: true, deleted: true });
     return;
   }
@@ -3103,10 +3128,17 @@ router.patch("/restaurants/:id/daily-menu/items/:itemId", requireAuth, async (re
     if (body[k] != null) patch[k] = String(body[k]);
   }
 
-  const [item] = await db.update(restaurantDailyMenuItemsTable)
-    .set(patch as any)
-    .where(eq(restaurantDailyMenuItemsTable.id, itemId))
-    .returning();
+  const item = await db.transaction(async tx => {
+    const i = restaurantDailyMenuItemsTable;
+    const condition = and(eq(i.id,itemId),eq(i.restaurantId,id));
+    if (typeof patch.availablePortions === "number") {
+      const [locked] = await tx.select().from(i).where(condition).for("update");
+      if (!locked || patch.availablePortions < locked.soldCount + await heldPortions(tx,itemId,id)) return null;
+    }
+    const [changed] = await tx.update(i).set(patch as Partial<typeof i.$inferInsert>).where(condition).returning();
+    return changed;
+  });
+  if (!item) {res.status(409).json({error:"Check the dish and its allocated portions"});return;}
   const [menu] = await db.select().from(restaurantDailyMenusTable)
     .where(eq(restaurantDailyMenusTable.id, item.dailyMenuId))
     .limit(1);

@@ -186,12 +186,12 @@ it.skipIf(!process.env.RESTAURANT_TEST_DB)(
       expect(saved[0]).toMatchObject(reservation);
       expect(saved[1].id).toBe(saved[0].id);
       await request("/reservations",second,"POST",reservation,409);
-      async function transition(reservationId: number, token: string, status: string) {
+      async function transition(reservationId: number, token: string, status: string, expected=200) {
         const response = await fetch(base.replace(/\d+$/, "me/reservations/" + reservationId), {
           method:"PATCH",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
           body:JSON.stringify({status}),
         });
-        expect(response.status).toBe(200);
+        expect(response.status).toBe(expected);
       }
       await transition(saved[0].id,other,"cancelled");
       const race = await Promise.all([other,second].map(token=>fetch(base+"/reservations",{
@@ -200,7 +200,17 @@ it.skipIf(!process.env.RESTAURANT_TEST_DB)(
       })));
       expect(race.map(r=>r.status).sort()).toEqual([201,409]);
       const winner = (await race.find(r=>r.status===201)!.json()).reservation;
+      await request("/daily-menu/items/"+futureId,owner,"PATCH",{availablePortions:1},409);
+      await request("/daily-menu/items/"+futureId,owner,"PATCH",{delete:true},409);
       await transition(winner.id,owner,"confirmed");
+      // Simulate a second pending request left by the old API. A previously
+      // overbooked queue must not turn into two confirmed meals.
+      const legacyId = (await pool.query(
+        "insert into restaurant_reservations(restaurant_id,customer_id,daily_menu_item_id,dish_name,quantity,reservation_date,reservation_time) values($1,$2,$3,$4,1,$5,'08:00') returning id",
+        [id,accounts.rows[1].id,futureId,create.name,serving.menu_date],
+      )).rows[0].id;
+      await transition(legacyId,owner,"confirmed",409);
+      await transition(legacyId,owner,"rejected");
       await request("/reservations",other,"POST",{...reservation,quantity:1},409);
       await transition(winner.id,owner,"cancelled");
       const afterCancel = await request("/reservations",other,"POST",{...reservation,notes:"No salt"},201);

@@ -6,8 +6,6 @@ name: iOS — EAS Build & TestFlight
 # Path: GitHub Actions → this workflow → Run workflow
 # Or: Cursor Cloud asks GitHub to dispatch this workflow with EXPO_TOKEN.
 on:
-  push:
-    branches: [codex/flexa-local-mobile-builds]
   workflow_dispatch:
     inputs:
       skip_submit:
@@ -38,7 +36,6 @@ concurrency:
 
 jobs:
   verify:
-    if: github.event_name == 'workflow_dispatch' || github.event.before == '9a148310ffbffa88132401f8d04a14dd10740dca'
     name: Preflight checks
     runs-on: ubuntu-latest
     timeout-minutes: 25

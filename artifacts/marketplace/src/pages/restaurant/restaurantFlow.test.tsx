@@ -109,3 +109,19 @@ it("keeps paid items until confirmation and retries only the missing reservation
   expect(getRestaurantCart()).toBeNull();
   expect(host.textContent).toContain("restaurant.paymentReceived");
 });
+
+it("withholds unverified totals and restores checkout on retry without losing quantities", async () => {
+  upsertCartLine({id:8,name:"Test"}, {
+    name:"Meal",dailyMenuItemId:1,mode:"order",quantity:2,price:130,currency:"HTG",
+  });
+  api.fetchRestaurant.mockRejectedValueOnce(Error("offline"));
+  const before = getRestaurantCart();
+  await act(async () => root.render(<Checkout/>));
+  expect(host.textContent).not.toContain("restaurant.placeOrder");
+  expect(host.textContent).not.toContain("260 HTG");
+  await click("restaurant.retryLoad");
+  expect(api.fetchRestaurant).toHaveBeenCalledTimes(2);
+  expect(host.textContent).toContain("260 HTG");
+  expect(getRestaurantCart()?.lines).toEqual(before?.lines);
+  expect(api.placeRestaurantOrder).not.toHaveBeenCalled();
+});

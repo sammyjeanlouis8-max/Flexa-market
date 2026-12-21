@@ -45,7 +45,7 @@ function AccountView() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const [, setLocation] = useLocation();
-  const [cart, setCart] = useState<RestaurantCartState | null>(null);
+  const [cart, setCart] = useState<RestaurantCartState | null>(getRestaurantCart);
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,16 +58,24 @@ function AccountView() {
   const checkoutAttempt = useRef({ scope: "", key: "" });
   const submitLock = useRef(false);
 
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   useEffect(() => {
     const c = getRestaurantCart();
     setCart(c);
-    if (c) {
-      fetchRestaurant(c.restaurantId).then(setRestaurant).catch(() => {
-        setRestaurant(null);
-        setError(t("restaurant.loadError", {defaultValue: "Could not load the restaurant. Please retry."}));
-      });
-    }
-  }, []);
+    setRestaurant(null);
+    setLoadFailed(false);
+    if (!c) return;
+    let cancelled = false;
+    fetchRestaurant(c.restaurantId).then(result => {
+      if (cancelled) return;
+      if (result?.id === c.restaurantId) setRestaurant(result);
+      else setLoadFailed(true);
+    }).catch(() => {
+      if (!cancelled) setLoadFailed(true);
+    });
+    return () => { cancelled = true; };
+  }, [loadAttempt]);
 
   const totals = cartTotals(cart, restaurant?.deliveryFee || 0, {
     freeDeliveryMin: (restaurant as any)?.freeDeliveryMin ?? null,
@@ -311,6 +319,22 @@ function AccountView() {
             body={t("restaurant.cartEmptyBody", { defaultValue: "Add meals first." })}
             action={<Link href="/restaurant">{t("restaurant.backDiscover")}</Link>}
           />
+        </RestaurantShell>
+      </RestaurantPageGate>
+    );
+  }
+
+  if (!restaurant) {
+    return (
+      <RestaurantPageGate requireAuth>
+        <RestaurantShell title={t("restaurant.checkout")} subtitle={cart.restaurantName}>
+          {loadFailed ? (
+            <button type="button" className="w-full rounded-xl border p-4 font-semibold"
+              onClick={() => setLoadAttempt(n => n + 1)}>
+              {t("restaurant.retryLoad")}
+            </button>
+          ) : <p role="status">{t("common.loading")}</p>}
+          <Link href="/restaurant/cart">{t("restaurant.backToCart")}</Link>
         </RestaurantShell>
       </RestaurantPageGate>
     );

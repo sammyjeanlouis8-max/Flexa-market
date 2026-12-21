@@ -58,6 +58,8 @@ export default function WholesaleStoreScreen() {
   const [offset, setOffset] = useState(0);
   const [tab, setTab] = useState<ProfileTab>("products");
   const limit = 20;
+  const loadedCount = useRef(0);
+  const lastLoader = useRef<unknown>(null);
 
   const settings = (profile?.settings || {}) as {
     logoUrl?: string | null;
@@ -89,15 +91,26 @@ export default function WholesaleStoreScreen() {
     else setLoading(true);
     setError(null);
     try {
-      const data = await fetchStore(sellerId, {
+      const page = (offset: number) => fetchStore(sellerId, {
         token,
         signal: controller.signal,
         // Owner store: no shopping-country filter so multi-country listings stay visible.
         // Visitors/staff: same country as Accueil (marketplace switcher for Moderator+).
         country: isOwner ? undefined : browseCountry,
         limit,
-        offset: nextOffset,
+        offset,
       });
+      // Keep the scroll container mounted and refresh all previously loaded
+      // pages before replacing the visible rows when returning from a PDP.
+      const data = await page(nextOffset);
+      const rows = [...data.products];
+      let more = data.pagination.hasMore;
+      while (!append && rows.length && rows.length < loadedCount.current && more && !controller.signal.aborted) {
+        const next = await page(rows.length);
+        if (!next.products.length) { more = false; break; }
+        rows.push(...next.products);
+        more = next.pagination.hasMore;
+      }
       if (currentRequest.current !== controller) return;
       setSellerName(data.seller.name);
       setSellerAvatar(data.seller.avatar);
@@ -105,9 +118,10 @@ export default function WholesaleStoreScreen() {
       if (!append) setRatings(data.ratings ?? []);
       setProfile(data.profile);
       setWarehouses(data.warehouses);
-      setProducts((prev) => (append ? Array.from(new Map([...prev, ...data.products].map(item => [item.id, item])).values()) : data.products));
-      setHasMore(data.pagination.hasMore);
-      setOffset(nextOffset + data.products.length);
+      setProducts(prev => Array.from(new Map((append ? [...prev, ...rows] : rows).map(item => [item.id, item])).values()));
+      setHasMore(more);
+      loadedCount.current = nextOffset + rows.length;
+      setOffset(loadedCount.current);
     } catch {
       if (currentRequest.current !== controller) return;
       setError("wholesale_loadError");
@@ -122,6 +136,14 @@ export default function WholesaleStoreScreen() {
   }, [token, sellerId, browseCountry, isOwner]);
 
   useFocusEffect(useCallback(() => {
+    if (lastLoader.current !== load) {
+      lastLoader.current = load;
+      loadedCount.current = 0;
+      setProducts([]);
+      setProfile(null);
+      setWarehouses([]);
+      setTab("products");
+    }
     void load(0, false);
     return () => {
       currentRequest.current?.abort();
@@ -208,6 +230,7 @@ export default function WholesaleStoreScreen() {
   return (
     <WholesaleGate>
       <WholesaleShell
+        showBack
         title={undefined}
         subtitle={undefined}
         showHeaderSell={false}

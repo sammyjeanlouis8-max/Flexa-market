@@ -15,6 +15,9 @@ describe("wholesale storefront column math", () => {
   it("uses two columns on standard mobile widths", () => {
     for (const w of [320, 375, 390, 430]) {
       const available = w - 32;
+      for (const count of [1, 2, 3, 5, 12]) {
+        assert.equal(wholesaleStoreColumns(available, count, 1), 2);
+      }
       const cols = wholesaleStoreColumns(available, 6, 1);
       assert.equal(cols, 2);
       const card = wholesaleStoreCardWidth(available, cols);

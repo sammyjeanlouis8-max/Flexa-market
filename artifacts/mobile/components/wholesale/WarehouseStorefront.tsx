@@ -203,7 +203,7 @@ export function WarehouseStorefront({
         <Pressable
           onPress={() => onProduct(item.id)}
           accessibilityRole="button"
-          style={[styles.productCard, { width: cardWidth }, (columns === 1 || filtered.length === 1) && { marginHorizontal: "auto" }]}
+          style={[styles.productCard, { width: cardWidth }, columns === 1 && { marginLeft: 12 }]}
           testID={`wholesale-storefront-product-${item.id}`}
         >
           <Image

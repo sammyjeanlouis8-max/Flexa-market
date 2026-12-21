@@ -3,9 +3,9 @@ import { Image } from "expo-image";
  * Flexa Wholesale immersive shell — compact green header + bottom nav.
  */
 import { Feather } from "@expo/vector-icons";
-import { usePathname, useRouter } from "expo-router";
+import { useFocusEffect, usePathname, useRouter } from "expo-router";
 import React, { type ReactNode, useMemo } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "@/context/LanguageContext";
@@ -103,7 +103,7 @@ function wholesaleBackFallback(pathname: string): string {
   if (pathname.startsWith("/wholesale/seller/")) return "/wholesale/seller";
   if (pathname.startsWith("/wholesale/admin/")) return "/wholesale/admin";
   if (pathname.startsWith("/wholesale/products/")) return "/wholesale";
-  if (pathname.startsWith("/wholesale/stores/")) return "/wholesale/stores";
+  if (pathname.startsWith("/wholesale/stores/")) return "/wholesale";
   if (pathname.startsWith("/wholesale/orders/")) return "/wholesale/orders";
   if (pathname.startsWith("/wholesale/payments/")) return "/wholesale/quotes";
   if (pathname.startsWith("/wholesale/quotes/")) return "/wholesale/quotes";
@@ -160,6 +160,16 @@ export function WholesaleShell({
     }
     router.replace(wholesaleBackFallback(pathname) as any);
   };
+
+  useFocusEffect(React.useCallback(() => {
+    if (!/^\/wholesale\/(products|stores)\//.test(pathname)) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (router.canGoBack()) return false;
+      router.replace("/wholesale");
+      return true;
+    });
+    return () => subscription.remove();
+  }, [pathname, router]));
 
   const body = scroll ? (
     <ScrollView

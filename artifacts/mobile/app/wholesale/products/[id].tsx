@@ -1,3 +1,5 @@
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { ZoomPhoto } from "@/components/wholesale/ZoomPhoto";
 import { catalogText, discountBands } from "../../../../../lib/wholesale/catalog";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
@@ -82,6 +84,10 @@ export default function WholesaleProductScreen() {
   const [previewWidth, setPreviewWidth] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const galleryRef = React.useRef<ScrollView>(null);
+  const [zoomed, setZoomed] = useState(false);
+  const strip = React.useRef<ScrollView>(null);
+  const selectedSlide = React.useRef(0);
+  selectedSlide.current = photoIndex;
   const previewRef = React.useRef<ScrollView>(null);
 
   // Match Accueil country filter (staff market switcher). Omitting country =
@@ -403,22 +409,23 @@ export default function WholesaleProductScreen() {
     ...videos.map((uri) => ({ kind: "video" as const, uri })),
     ...photos.map((uri) => ({ kind: "image" as const, uri })),
   ];
-  // Android ignores the initial contentOffset on some RN versions. Reposition
-  // both pagers after layout changes and carry the selected slide back on close.
+  // Only align on layout or mode changes. A swipe must finish without
+  // a second scroll command interrupting the native paging animation.
   useEffect(() => {
-    if (!previewOpen && galleryWidth > 0) {
-      galleryRef.current?.scrollTo({ x: photoIndex * galleryWidth, animated: false });
-    }
-    if (previewOpen && previewWidth > 0) {
-      previewRef.current?.scrollTo({ x: photoIndex * previewWidth, animated: false });
-    }
-  }, [galleryWidth, previewWidth, previewOpen, photoIndex]);
+    setZoomed(false);
+    const pager = previewOpen ? previewRef : galleryRef;
+    const width = previewOpen ? previewWidth : galleryWidth;
+    if (width > 0) pager.current?.scrollTo({ x: selectedSlide.current * width, animated: false });
+  }, [galleryWidth, previewWidth, previewOpen]);
+  useEffect(() => {
+    strip.current?.scrollTo({ x: Math.max(0, photoIndex * 64 - galleryWidth / 2 + 32), animated: true });
+  }, [photoIndex, galleryWidth]);
   const galleryH = Math.min(320, Math.round(winH * 0.52), Math.round((galleryWidth || winW) * 0.68));
 
   const showPhoto = (index: number, width = galleryWidth) => {
     const next = Math.max(0, Math.min(Math.max(slides.length - 1, 0), index));
     setPhotoIndex(next);
-    if (width > 0) galleryRef.current?.scrollTo({ x: next * width, animated: true });
+    if (width > 0) galleryRef.current?.scrollTo({ x: next * width, animated: false });
   };
 
   const onCompare = async () => {
@@ -434,6 +441,7 @@ export default function WholesaleProductScreen() {
   return (
     <WholesaleGate>
       <WholesaleShell
+        showBack
         title={undefined}
         subtitle={undefined}
         showHeaderSell={false}
@@ -486,6 +494,7 @@ export default function WholesaleProductScreen() {
               {slides.length && galleryWidth > 0 ? (
                 <ScrollView
                   ref={galleryRef}
+                  directionalLockEnabled
                   horizontal
                   pagingEnabled
                   nestedScrollEnabled
@@ -542,6 +551,7 @@ export default function WholesaleProductScreen() {
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
+                ref={strip}
                 contentContainerStyle={styles.thumbRow}
               >
                 {slides.map((slide, i) => (
@@ -570,7 +580,7 @@ export default function WholesaleProductScreen() {
             ) : null}
 
             <Modal visible={previewOpen} supportedOrientations={["portrait", "landscape"]} animationType="fade" onRequestClose={() => setPreviewOpen(false)}>
-              <View style={styles.preview} accessibilityViewIsModal
+              <GestureHandlerRootView style={styles.preview} accessibilityViewIsModal
                 onLayout={(e) => setPreviewWidth(e.nativeEvent.layout.width)}>
                 <Pressable accessibilityRole="button" accessibilityLabel={t("wholesale_closePicker")}
                   style={[styles.previewClose, { top: insets.top + 12, right: insets.right + 12 }]} onPress={() => setPreviewOpen(false)}>
@@ -578,6 +588,8 @@ export default function WholesaleProductScreen() {
                 </Pressable>
                 <ScrollView
                   ref={previewRef}
+                  scrollEnabled={!zoomed}
+                  directionalLockEnabled
                   horizontal
                   pagingEnabled
                   showsHorizontalScrollIndicator={false}
@@ -588,7 +600,7 @@ export default function WholesaleProductScreen() {
                     setPhotoIndex(Math.max(0, Math.min(slides.length - 1, next)));
                   }}
                 >
-                  {slides.map((slide, i) =>
+                  {previewOpen && slides.map((slide, i) =>
                     slide.kind === "video" ? (
                       <Video
                         key={`preview-video-${slide.uri}-${i}`}
@@ -598,11 +610,12 @@ export default function WholesaleProductScreen() {
                         useNativeControls
                       />
                     ) : (
-                      <Image
-                        key={`preview-${slide.uri}-${i}`}
-                        source={{ uri: slide.uri }}
-                        style={{ width: previewWidth || winW, height: "100%" }}
-                        contentFit="contain"
+                      <ZoomPhoto
+                        key={`preview-${slide.uri}-${i}-${previewWidth}-${previewOpen}`}
+                        uri={slide.uri}
+                        width={previewWidth || winW}
+                        label={`${product.title} ${i + 1}/${slides.length}`}
+                        onZoom={setZoomed}
                       />
                     ),
                   )}
@@ -610,7 +623,7 @@ export default function WholesaleProductScreen() {
                 <Text style={[styles.previewCount, { bottom: insets.bottom + 12 }]}>
                   {Math.min(photoIndex + 1, slides.length)}/{slides.length}
                 </Text>
-              </View>
+              </GestureHandlerRootView>
             </Modal>
 
             <View style={styles.info}>
@@ -1058,7 +1071,7 @@ const styles = StyleSheet.create({
   thumbOn: { borderColor: C.primary },
   videoThumb: { backgroundColor: "#111", alignItems: "center", justifyContent: "center" },
   preview: { flex: 1, backgroundColor: "#000", justifyContent: "center" },
-  previewClose: { position: "absolute", right: 16, zIndex: 2, padding: 8 },
+  previewClose: { position: "absolute", zIndex: 2, padding: 12, backgroundColor: "rgba(0,0,0,0.72)", borderRadius: 24 },
   previewCount: {
     position: "absolute",
     bottom: 36,

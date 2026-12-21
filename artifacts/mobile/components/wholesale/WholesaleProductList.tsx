@@ -78,7 +78,7 @@ export function WholesaleProductList({
       }}
       testID="wholesale-product-list"
     >
-      <View style={[styles.grid, { gap: GAP }, layout === "store" && products.length === 1 && { justifyContent: "center" }]} testID={`wholesale-grid-cols-${columns}`}>
+      <View style={[styles.grid, { gap: GAP }]} testID={`wholesale-grid-cols-${columns}`}>
         {products.map((p) => (
           <WholesaleProductCard
             key={p.id}

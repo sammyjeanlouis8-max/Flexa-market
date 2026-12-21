@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { Fragment } from "react";
 import { useMusicConfiguration, useMusicStatus } from "@/lib/musicFeature";
 /**
@@ -58,7 +59,8 @@ export default function RootLayout() {
                   <PushBootstrap />
                   <OtaUpdateBootstrap />
                   <BoostAdOverlayHost />
-                  <Stack screenOptions={{ headerShown: false }}>
+                  <Stack screenOptions={{ headerShown: false, orientation: Platform.OS === "ios" ? "portrait" : "default" }}>
+                    <Stack.Screen name="wholesale" options={{ orientation: "default" }} />
                     <Stack.Screen name="(tabs)" />
                     <Stack.Screen name="auth/login" />
                     <Stack.Screen name="auth/register" />

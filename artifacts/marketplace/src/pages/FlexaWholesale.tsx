@@ -1,3 +1,4 @@
+import { useWholesaleVisit } from "@/lib/wholesaleHistory";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -71,14 +72,15 @@ function FlexaWholesaleCatalog() {
   const country = (!staff && user?.country) || market || shopping.country || user?.country || "Haiti";
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
   const [loading, setLoading] = useState(true);
+  const visit = useWholesaleVisit(`home:${user?.id}:${country}`, !loading);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const ctx = readWholesaleNavContext();
-    if (ctx && (ctx.path === "/wholesale" || ctx.path.startsWith("/wholesale?"))) {
+    if (visit.saved.y == null && ctx && (ctx.path === "/wholesale" || ctx.path.startsWith("/wholesale?"))) {
       restoreWholesaleScroll(ctx);
     }
-  }, [loading]);
+  }, [loading, visit]);
 
   useEffect(() => {
     saveWholesaleNavContext({

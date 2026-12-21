@@ -69,19 +69,21 @@ export default function SellerHomeScreen() {
     }
   }
 
+  const [retry, setRetry] = useState(0);
   const [mineLoading, setMineLoading] = useState(false);
   const showAdmin = canAccessWholesaleAdmin(user);
 
   useFocusEffect(
     useCallback(() => {
-      if (!token) return;
-      void fetchSellerStats({ token })
-        .then(setStats)
-        .catch(() => setStats(null));
-      setMineLoading(true);
-      let active = true;
-      setFailed(false);
       setMine([]);
+      setStats(null);
+      if (!token) return;
+      let active = true;
+      void fetchSellerStats({ token })
+        .then((next) => { if (active) setStats(next); })
+        .catch(() => { if (active) setStats(null); });
+      setMineLoading(true);
+      setFailed(false);
       void sellerListings((params) => fetchWholesaleProducts(params, { token }))
         .then((rows) => {
           if (active) setMine(rows);
@@ -95,87 +97,87 @@ export default function SellerHomeScreen() {
       return () => {
         active = false;
       };
-    }, [token]),
+    }, [token, retry]),
   );
 
   const items = [
     {
       title: t("wholesale_myWarehouses") || "My Warehouses",
       meta: stats
-        ? `${stats.warehouses.verified}/${stats.warehouses.total} verified`
-        : "Multi-country depots",
+        ? `${stats.warehouses.verified}/${stats.warehouses.total} ${t("wholesale_verified")}`
+        : t("wholesale_sellCountryHint"),
       href: "/wholesale/seller/warehouse",
       icon: "home" as const,
     },
     {
       title: t("wholesale_inventory") || "Inventory",
-      meta: "Stock by warehouse",
+      meta: t("wholesale_subtitleDepotInventory"),
       href: "/wholesale/seller/inventory",
       icon: "layers" as const,
     },
     {
       title: t("wholesale_buyerInquiries") || "Buyer Inquiries",
-      meta: stats ? `${stats.openInquiries} open` : "Quote requests",
+      meta: stats ? `${t("wholesale_buyerInquiries")} · ${stats.openInquiries}` : t("wholesale_subtitleBuyerInquiries"),
       href: "/wholesale/seller/inquiries",
       icon: "message-circle" as const,
     },
     {
-      title: "Dashboard",
-      meta: "Listings · chats · depots",
+      title: t("wholesale_titleSellerDashboard"),
+      meta: t("wholesale_subtitleSellerDashboard"),
       href: "/wholesale/seller/dashboard",
       icon: "bar-chart-2" as const,
     },
     {
-      title: "Drafts",
-      meta: stats ? `${stats.listings.draft} unpublished` : "Unpublished",
+      title: t("wholesale_titleDrafts"),
+      meta: stats ? `${t("wholesale_subtitleDrafts")} · ${stats.listings.draft}` : t("wholesale_subtitleDrafts"),
       href: "/wholesale/seller/drafts",
       icon: "file-text" as const,
     },
     {
       title: t("wholesale_sellerSettings") || "Seller Settings",
-      meta: "Business profile & preferences",
+      meta: t("wholesale_subtitleSellerSettings"),
       href: "/wholesale/seller/settings",
       icon: "settings" as const,
     },
     {
-      title: "Onboarding",
-      meta: "Business profile + depot",
+      title: t("wholesale_titleOnboarding"),
+      meta: t("wholesale_subtitleOnboarding"),
       href: "/wholesale/seller/onboarding",
       icon: "clipboard" as const,
     },
     {
-      title: "Verification",
-      meta: "Warehouse + documents",
+      title: t("wholesale_titleVerification"),
+      meta: t("wholesale_subtitleVerification"),
       href: "/wholesale/verification",
       icon: "shield" as const,
     },
     {
-      title: t("wholesale_titleMedia") || "Media",
-      meta: "Photos and videos",
+      title: t("wholesale_titleMediaLibrary") || "Media",
+      meta: t("wholesale_subtitleMediaLibrary"),
       href: "/wholesale/seller/media",
       icon: "image" as const,
     },
     {
-      title: t("wholesale_titleHours") || "Hours",
-      meta: "Depot pickup windows",
+      title: t("wholesale_titleWarehouseHours") || "Hours",
+      meta: t("wholesale_subtitleWarehouseHours"),
       href: "/wholesale/seller/hours",
       icon: "clock" as const,
     },
     {
-      title: "Boost",
-      meta: "Feature a listing",
+      title: t("wholesale_titleBoost"),
+      meta: t("wholesale_subtitleBoost"),
       href: "/wholesale/seller/boost",
       icon: "trending-up" as const,
     },
     {
-      title: "Availability",
-      meta: "Stock by depot",
+      title: t("wholesale_titleStockAvailability"),
+      meta: t("wholesale_subtitleStockAvailability"),
       href: "/wholesale/seller/availability",
       icon: "check-circle" as const,
     },
     {
       title: t("wholesale_titleTeam") || "Team",
-      meta: "Invite staff after they accept",
+      meta: t("wholesale_subtitleTeam"),
       href: "/wholesale/seller/team",
       icon: "users" as const,
     },
@@ -208,6 +210,7 @@ export default function SellerHomeScreen() {
           data={visible}
           keyExtractor={(p) => String(p.id)}
           contentContainerStyle={{ padding: 12, gap: 10, paddingBottom: 32 }}
+          automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
             <>
@@ -251,9 +254,13 @@ export default function SellerHomeScreen() {
                   ))}
                 </ScrollView>
                 {failed && (
-                  <Text accessibilityRole="alert" style={{ color: "#991B1B" }}>
-                    {copy("failed")}
-                  </Text>
+                  <View>
+                    <Text accessibilityRole="alert" style={{ color: "#991B1B" }}>{copy("failed")}</Text>
+                    <Pressable accessibilityRole="button" onPress={() => setRetry((n) => n + 1)}
+                      style={{ minHeight: 44, justifyContent: "center" }}>
+                      <Text style={{ color: T.forest }}>{t("wholesale_retry")}</Text>
+                    </Pressable>
+                  </View>
                 )}
                 {mineLoading ? (
                   <ActivityIndicator color={T.forest} />
@@ -373,8 +380,7 @@ export default function SellerHomeScreen() {
                       <Feather name="shield" size={16} color={T.forest} />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.title}>Admin</Text>
-                      <Text style={styles.meta}>Protected wholesale administration</Text>
+                      <Text style={styles.title}>{t("wholesale_titleAdmin")}</Text>
                     </View>
                     <Feather name="chevron-right" size={16} color={T.muted} />
                   </Pressable>

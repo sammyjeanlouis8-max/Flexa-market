@@ -14,7 +14,8 @@ Base: `main` @ merge time of this PR. Status values: **implemented**, **incomple
 | Search by Photo / Barcode / QR cards | implemented | implemented | Native `/smart-scan?mode=` |
 | Smart Scan camera + picker + permissions | implemented | implemented | QR external URLs blocked |
 | Shop by Vehicle (make/model/year/engine/trim) | incomplete | implemented | Curated make/model catalog + free-text engine/trim |
-| VIN decode / OEM cross-ref | missing | missing | Explicitly marked unavailable |
+| VIN decode | implemented | implemented | Garage calls the NHTSA vPIC proxy. Live provider responses remain unverified. |
+| OEM cross-reference | unverified | unverified | The API searches stored OEM/MPN identifiers. VIN decoding does not supply replacement part numbers or confirm fitment. |
 | Popular Categories (API + photos) | implemented | implemented | First 10; See All uses real count |
 | Category → filtered products | implemented | implemented | API search now filters `category`/`c` |
 | Nearby stores (approved only) | implemented | implemented | No fabricated stores; no Haiti hardcode |

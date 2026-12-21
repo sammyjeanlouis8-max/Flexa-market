@@ -62,7 +62,7 @@ export default function WholesaleProductScreen() {
   const browse = resolveStaffBrowseCountry({ user, marketCountry: country });
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width: winW } = useWindowDimensions();
+  const { width: winW, height: winH } = useWindowDimensions();
   const [product, setProduct] = useState<WholesaleProduct | null>(null);
   const [loading, setLoading] = useState(true);
   const [qty, setQty] = useState(1);
@@ -79,6 +79,8 @@ export default function WholesaleProductScreen() {
   const [photoIndex, setPhotoIndex] = useState(0);
   const [galleryWidth, setGalleryWidth] = useState(0);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewWidth, setPreviewWidth] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   const galleryRef = React.useRef<ScrollView>(null);
   const previewRef = React.useRef<ScrollView>(null);
 
@@ -87,13 +89,15 @@ export default function WholesaleProductScreen() {
   const buyerCountry = browse.allCountries ? undefined : browse.country;
 
   useEffect(() => {
-    if (!Number.isFinite(productId)) {
+    setPreviewOpen(false);
+    setPhotoIndex(0);
+    setProduct(null);
+    if (!Number.isSafeInteger(productId) || productId <= 0) {
       setLoading(false);
       return;
     }
     let alive = true;
     setLoading(true);
-    setProduct(null);
     fetchWholesaleProduct(productId, { token, country: buyerCountry })
       .then((p) => {
         if (!alive) return;
@@ -110,8 +114,8 @@ export default function WholesaleProductScreen() {
         );
         void pushRecentProduct(p.id);
       })
-      .catch((e) => {
-        if (alive) Alert.alert("Error", e?.message || "Not found");
+      .catch(() => {
+        if (alive) setProduct(null);
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -119,7 +123,7 @@ export default function WholesaleProductScreen() {
     return () => {
       alive = false;
     };
-  }, [token, productId, buyerCountry]);
+  }, [token, productId, buyerCountry, attempt]);
 
   // Belt-and-suspenders: if Seller Center “mine” includes this id, treat as owner
   // even when sellerId on the PDP payload is missing/stale.
@@ -220,31 +224,31 @@ export default function WholesaleProductScreen() {
   const onReportSeller = () => {
     if (!product || Number(user?.id) === Number(product.sellerId)) return;
     if (!requireAuth()) return;
-    Alert.alert("Report supplier", "Report this wholesale supplier to Flexa moderation?", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(t("wholesale_report"), t("wholesale_reportPrompt"), [
+      { text: t("wholesale_formCancel"), style: "cancel" },
       {
-        text: "Inappropriate",
+        text: t("wholesale_inappropriate"),
         onPress: () =>
           void reportContent(
             { targetType: "user", targetId: product.sellerId, reason: "Inappropriate wholesale listing" },
             token!,
           )
-            .then(() => Alert.alert("Reported", "Thanks — our team will review this supplier."))
+            .then(() => Alert.alert(t("wholesale_reported"), t("wholesale_reportedBody")))
             .catch((e: unknown) =>
-              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+              Alert.alert(t("wholesale_reportFailed"), e instanceof Error ? e.message : t("wholesale_retry")),
             ),
       },
       {
-        text: "Scam / fraud",
+        text: t("wholesale_scam"),
         style: "destructive",
         onPress: () =>
           void reportContent(
             { targetType: "user", targetId: product.sellerId, reason: "Suspected wholesale scam" },
             token!,
           )
-            .then(() => Alert.alert("Reported", "Thanks — our team will review this supplier."))
+            .then(() => Alert.alert(t("wholesale_reported"), t("wholesale_reportedBody")))
             .catch((e: unknown) =>
-              Alert.alert("Report failed", e instanceof Error ? e.message : "Try again"),
+              Alert.alert(t("wholesale_reportFailed"), e instanceof Error ? e.message : t("wholesale_retry")),
             ),
       },
     ]);
@@ -253,16 +257,16 @@ export default function WholesaleProductScreen() {
   const onBlockSeller = () => {
     if (!product || Number(user?.id) === Number(product.sellerId)) return;
     if (!requireAuth()) return;
-    Alert.alert("Block supplier", "You will no longer see this supplier’s products or messages. Continue?", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(t("wholesale_block"), t("wholesale_blockPrompt"), [
+      { text: t("wholesale_formCancel"), style: "cancel" },
       {
-        text: "Block",
+        text: t("wholesale_block"),
         style: "destructive",
         onPress: () =>
           void blockUser(product.sellerId, token!)
-            .then(() => Alert.alert("Blocked", "Supplier blocked."))
+            .then(() => Alert.alert(t("wholesale_block"), t("wholesale_supplierBlocked")))
             .catch((e: unknown) =>
-              Alert.alert("Block failed", e instanceof Error ? e.message : "Try again"),
+              Alert.alert(t("wholesale_saveFailed"), e instanceof Error ? e.message : t("wholesale_retry")),
             ),
       },
     ]);
@@ -314,7 +318,7 @@ export default function WholesaleProductScreen() {
       );
       router.push(`/chat/${result.conversationId}`);
     } catch (e: any) {
-      Alert.alert("Request Quote", e?.message || "Could not send quotation request");
+      Alert.alert(t("wholesale_requestQuote"), e?.message || t("wholesale_chatError"));
     } finally {
       setQuoting(false);
     }
@@ -329,12 +333,12 @@ export default function WholesaleProductScreen() {
       } else {
         await addFavorite(product.id, {
           token: token!,
-          country: user?.country || product.country || undefined,
+          country: buyerCountry || product.country || undefined,
         });
         setFavorited(true);
       }
     } catch (e: any) {
-      Alert.alert("Favorites", e?.message || "Could not update favorite");
+      Alert.alert(t("wholesale_titleFavorites"), e?.message || t("wholesale_saveFailed"));
     }
   };
 
@@ -371,7 +375,7 @@ export default function WholesaleProductScreen() {
       tx("wholesale_deleteListing", "Delete listing"),
       tx("wholesale_deleteConfirm", "Archive and remove this listing from public search?"),
       [
-        { text: t("common_cancel") || "Cancel", style: "cancel" },
+        { text: t("wholesale_formCancel"), style: "cancel" },
         {
           text: tx("wholesale_deleteListing", "Delete"),
           style: "destructive",
@@ -399,7 +403,17 @@ export default function WholesaleProductScreen() {
     ...videos.map((uri) => ({ kind: "video" as const, uri })),
     ...photos.map((uri) => ({ kind: "image" as const, uri })),
   ];
-  const galleryH = Math.min(320, Math.round((galleryWidth || winW) * 0.68));
+  // Android ignores the initial contentOffset on some RN versions. Reposition
+  // both pagers after layout changes and carry the selected slide back on close.
+  useEffect(() => {
+    if (!previewOpen && galleryWidth > 0) {
+      galleryRef.current?.scrollTo({ x: photoIndex * galleryWidth, animated: false });
+    }
+    if (previewOpen && previewWidth > 0) {
+      previewRef.current?.scrollTo({ x: photoIndex * previewWidth, animated: false });
+    }
+  }, [galleryWidth, previewWidth, previewOpen, photoIndex]);
+  const galleryH = Math.min(320, Math.round(winH * 0.52), Math.round((galleryWidth || winW) * 0.68));
 
   const showPhoto = (index: number, width = galleryWidth) => {
     const next = Math.max(0, Math.min(Math.max(slides.length - 1, 0), index));
@@ -413,7 +427,7 @@ export default function WholesaleProductScreen() {
       await addCompare(product.id, { token });
       router.push("/wholesale/compare");
     } catch (e: any) {
-      Alert.alert("Compare", e?.message || "Could not add to compare");
+      Alert.alert(t("wholesale_compare"), t("wholesale_saveFailed"));
     }
   };
 
@@ -433,7 +447,8 @@ export default function WholesaleProductScreen() {
                   style={styles.headerIcon}
                   onPress={() => void onToggleFavorite()}
                   testID="wholesale-favorite-toggle"
-                  accessibilityLabel="Favorite"
+                  accessibilityRole="button" accessibilityState={{ selected: favorited }}
+                  accessibilityLabel={t("wholesale_titleFavorites")}
                 >
                   <Feather name="heart" size={18} color={favorited ? C.likeActive : "#fff"} />
                 </Pressable>
@@ -443,7 +458,7 @@ export default function WholesaleProductScreen() {
                 style={styles.headerIcon}
                 onPress={() => void onShare()}
                 testID="wholesale-pdp-share"
-                accessibilityLabel={t("wholesale_socialShare") || "Share"}
+                accessibilityRole="button" accessibilityLabel={t("wholesale_socialShare") || "Share"}
               >
                 <Feather name="share-2" size={18} color="#fff" />
               </Pressable>
@@ -451,8 +466,16 @@ export default function WholesaleProductScreen() {
           ) : undefined
         }
       >
-        {loading || !product ? (
+        {loading ? (
           <ActivityIndicator color={C.primary} style={{ marginTop: 24 }} />
+        ) : !product ? (
+          <View style={styles.info} testID="wholesale-detail-error">
+            <Text accessibilityRole="alert">{t("wholesale_productUnavailable")}</Text>
+            <Pressable accessibilityRole="button" style={[styles.secondaryBtn, { flex: 0, minHeight: 44 }]}
+              onPress={() => setAttempt((value) => value + 1)}>
+              <Text style={styles.secondaryText}>{t("wholesale_retry")}</Text>
+            </Pressable>
+          </View>
         ) : (
           <View style={styles.wrap} testID="wholesale-product-detail">
             <View
@@ -483,7 +506,9 @@ export default function WholesaleProductScreen() {
                         testID="wholesale-product-video"
                       />
                     ) : (
-                      <Pressable key={`${slide.uri}-${i}`} onPress={() => setPreviewOpen(true)}>
+                      <Pressable key={`${slide.uri}-${i}`} accessibilityRole="button"
+                        accessibilityLabel={`${t("wholesale_previewMedia")} ${i + 1}/${slides.length}`}
+                        onPress={() => { setPhotoIndex(i); setPreviewOpen(true); }}>
                         <Image
                           source={{ uri: slide.uri }}
                           style={[styles.hero, { width: galleryWidth, height: galleryH }]}
@@ -522,6 +547,9 @@ export default function WholesaleProductScreen() {
                 {slides.map((slide, i) => (
                   <Pressable
                     key={`${slide.uri}-${i}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${product.title} ${i + 1}/${slides.length}`}
+                    accessibilityState={{ selected: i === photoIndex }}
                     onPress={() => showPhoto(i)}
                     testID={`wholesale-product-thumb-${i}`}
                   >
@@ -541,9 +569,11 @@ export default function WholesaleProductScreen() {
               </ScrollView>
             ) : null}
 
-            <Modal visible={previewOpen} animationType="fade" onRequestClose={() => setPreviewOpen(false)}>
-              <View style={styles.preview}>
-                <Pressable style={[styles.previewClose, { top: insets.top + 12 }]} onPress={() => setPreviewOpen(false)}>
+            <Modal visible={previewOpen} supportedOrientations={["portrait", "landscape"]} animationType="fade" onRequestClose={() => setPreviewOpen(false)}>
+              <View style={styles.preview} accessibilityViewIsModal
+                onLayout={(e) => setPreviewWidth(e.nativeEvent.layout.width)}>
+                <Pressable accessibilityRole="button" accessibilityLabel={t("wholesale_closePicker")}
+                  style={[styles.previewClose, { top: insets.top + 12, right: insets.right + 12 }]} onPress={() => setPreviewOpen(false)}>
                   <Feather name="x" size={22} color="#fff" />
                 </Pressable>
                 <ScrollView
@@ -551,9 +581,9 @@ export default function WholesaleProductScreen() {
                   horizontal
                   pagingEnabled
                   showsHorizontalScrollIndicator={false}
-                  contentOffset={{ x: photoIndex * (galleryWidth || 1), y: 0 }}
+                  onContentSizeChange={() => previewRef.current?.scrollTo({ x: photoIndex * (previewWidth || winW), animated: false })}
                   onMomentumScrollEnd={(event) => {
-                    const width = event.nativeEvent.layoutMeasurement.width || galleryWidth;
+                    const width = event.nativeEvent.layoutMeasurement.width || previewWidth || winW;
                     const next = Math.round(event.nativeEvent.contentOffset.x / width);
                     setPhotoIndex(Math.max(0, Math.min(slides.length - 1, next)));
                   }}
@@ -563,7 +593,7 @@ export default function WholesaleProductScreen() {
                       <Video
                         key={`preview-video-${slide.uri}-${i}`}
                         source={{ uri: slide.uri }}
-                        style={{ width: galleryWidth || winW, height: 320 }}
+                        style={{ width: previewWidth || winW, height: "100%" }}
                         resizeMode={ResizeMode.CONTAIN}
                         useNativeControls
                       />
@@ -571,13 +601,13 @@ export default function WholesaleProductScreen() {
                       <Image
                         key={`preview-${slide.uri}-${i}`}
                         source={{ uri: slide.uri }}
-                        style={{ width: galleryWidth || winW, height: "100%" }}
+                        style={{ width: previewWidth || winW, height: "100%" }}
                         contentFit="contain"
                       />
                     ),
                   )}
                 </ScrollView>
-                <Text style={styles.previewCount}>
+                <Text style={[styles.previewCount, { bottom: insets.bottom + 12 }]}>
                   {Math.min(photoIndex + 1, slides.length)}/{slides.length}
                 </Text>
               </View>
@@ -657,14 +687,14 @@ export default function WholesaleProductScreen() {
                 >
                   <Feather name="minus" size={16} color={C.text} />
                 </Pressable>
-                <Text style={styles.qty} testID="wholesale-qty-value">
+                <Text accessibilityLiveRegion="polite" style={styles.qty} testID="wholesale-qty-value">
                   {qty}
                 </Text>
                 <Pressable
                   testID="wholesale-qty-plus"
                   accessibilityRole="button" accessibilityLabel={t("uiPlus")} style={[styles.qtyBtn, atMax && styles.qtyBtnDisabled]}
                   onPress={() => bump(1)}
-                  disabled={!!atMax}
+                  accessibilityState={{ disabled: !!atMax }} disabled={!!atMax}
                 >
                   <Feather name="plus" size={16} color={C.text} />
                 </Pressable>
@@ -762,7 +792,7 @@ export default function WholesaleProductScreen() {
                     <Text style={styles.secondaryText}>
                       {showQuoteForm
                         ? (t("wholesale_hideQuoteForm") || "Hide quote form")
-                        : (t("wholesale_requestQuote") || "Request Quote")}
+                        : (t("wholesale_requestQuote"))}
                     </Text>
                   </Pressable>
                 </>
@@ -974,7 +1004,7 @@ export default function WholesaleProductScreen() {
                     >
                       <Feather name="slash" size={14} color={C.secondaryText} />
                       <Text style={styles.safetyText}>
-                        {t("wholesale_block") || "Block"}
+                        {t("wholesale_block")}
                       </Text>
                     </Pressable>
                   </View>

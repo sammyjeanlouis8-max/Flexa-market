@@ -140,7 +140,7 @@ export function WholesaleShell({
   const router = useRouter();
   const pathname = usePathname();
   const { t, tx } = useLanguage();
-  const compactHeader = !!headerRight && width < 480;
+  const compactHeader = width - insets.left - insets.right < (headerRight ? 480 : 360);
   const showSubtitle = width >= 430 && !compactHeader;
   const tabs = useMemo(() => TABS, []);
   const backVisible = showBack ?? !isWholesaleTabRoot(pathname);
@@ -165,6 +165,8 @@ export function WholesaleShell({
     <ScrollView
       style={styles.body}
       contentContainerStyle={styles.bodyContent}
+      automaticallyAdjustKeyboardInsets
+      keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
@@ -189,7 +191,7 @@ export function WholesaleShell({
   );
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top, backgroundColor: WHOLESALE_COLORS.primary }]} testID="wholesale-native-shell">
+    <View style={[styles.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right, backgroundColor: WHOLESALE_COLORS.primary }]} testID="wholesale-native-shell">
       <StatusBar style="light" />
       <View style={styles.header}>
         <View style={styles.headerRow}>

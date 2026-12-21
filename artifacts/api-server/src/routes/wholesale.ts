@@ -2864,6 +2864,7 @@ router.get("/wholesale/inquiries", requireWholesaleAuthAccess, async (req, res):
     .select({
       inquiry: wholesaleInquiriesTable,
       productTitle: wholesaleProductsTable.title,
+      productImages: wholesaleProductsTable.images,
       productCountry: wholesaleProductsTable.country,
     })
     .from(wholesaleInquiriesTable)
@@ -2879,6 +2880,7 @@ router.get("/wholesale/inquiries", requireWholesaleAuthAccess, async (req, res):
       sellerId: r.inquiry.sellerId,
       productId: r.inquiry.productId,
       productTitle: r.productTitle,
+      productImageUrl: r.productImages?.find((url) => url?.trim()) ?? null,
       productCountry: r.productCountry,
       qty: r.inquiry.qty,
       message: r.inquiry.message,

@@ -65,7 +65,7 @@ export default function AutopartsGaragePage() {
         trim: decoded.trim || f.trim,
         engine: decoded.engine || f.engine,
       }));
-      if (decoded.error && !decoded.make && !decoded.model) {
+      if (decoded.error) {
         setError(decoded.error);
       }
     } catch (err) {
@@ -81,6 +81,7 @@ export default function AutopartsGaragePage() {
 
   async function addVehicle(e: FormEvent) {
     e.preventDefault();
+    if (busy || decoding) return;
     setBusy(true);
     try {
       await addAutopartsGarageVehicle({
@@ -136,6 +137,7 @@ export default function AutopartsGaragePage() {
             <input
               data-testid="autoparts-garage-vin"
               placeholder={t("autoparts.vinPlaceholder", { defaultValue: "VIN (17 characters)" })}
+              disabled={decoding || busy}
               value={form.vin}
               onChange={(e) => setForm((f) => ({ ...f, vin: e.target.value.toUpperCase() }))}
               maxLength={20}
@@ -156,6 +158,7 @@ export default function AutopartsGaragePage() {
           <input
             required
             placeholder={t("autoparts.make", { defaultValue: "Marque" })}
+            disabled={decoding}
             value={form.make}
             onChange={(e) => setForm((f) => ({ ...f, make: e.target.value }))}
             className="rounded-lg border border-[hsl(152,20%,88%)] px-2 py-2 text-sm"
@@ -163,25 +166,32 @@ export default function AutopartsGaragePage() {
           <input
             required
             placeholder={t("autoparts.model", { defaultValue: "Modèle" })}
+            disabled={decoding}
             value={form.model}
             onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
             className="rounded-lg border border-[hsl(152,20%,88%)] px-2 py-2 text-sm"
           />
           <input
             required
+            type="number"
+            min={1886}
+            max={new Date().getFullYear() + 1}
             placeholder={t("autoparts.year", { defaultValue: "Année" })}
+            disabled={decoding}
             value={form.year}
             onChange={(e) => setForm((f) => ({ ...f, year: e.target.value }))}
             className="rounded-lg border border-[hsl(152,20%,88%)] px-2 py-2 text-sm"
           />
           <input
             placeholder={t("autoparts.trimOptional", { defaultValue: "Trim (optional)" })}
+            disabled={decoding}
             value={form.trim}
             onChange={(e) => setForm((f) => ({ ...f, trim: e.target.value }))}
             className="rounded-lg border border-[hsl(152,20%,88%)] px-2 py-2 text-sm"
           />
           <input
             placeholder={t("autoparts.engineOptional", { defaultValue: "Engine (optional)" })}
+            disabled={decoding}
             value={form.engine}
             onChange={(e) => setForm((f) => ({ ...f, engine: e.target.value }))}
             className="rounded-lg border border-[hsl(152,20%,88%)] px-2 py-2 text-sm"
@@ -194,7 +204,7 @@ export default function AutopartsGaragePage() {
           />
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || decoding}
             className="rounded-lg bg-[hsl(152,45%,32%)] px-3 py-2 text-sm font-bold text-white disabled:opacity-60"
           >
             {t("autoparts.addVehicle", { defaultValue: "Ajouter" })}

@@ -88,7 +88,7 @@ export default function AutopartsGarageScreen() {
         trim: decoded.trim || f.trim,
         engine: decoded.engine || f.engine,
       }));
-      if (decoded.error && !decoded.make && !decoded.model) {
+      if (decoded.error) {
         setError(decoded.error);
       }
     } catch (e: any) {
@@ -164,6 +164,7 @@ export default function AutopartsGarageScreen() {
         <TextInput
           testID="autoparts-garage-vin"
           style={styles.input}
+          editable={!decoding && !busy}
           value={form.vin}
           onChangeText={(v) => setForm((f) => ({ ...f, vin: v.toUpperCase() }))}
           placeholder={t("autoparts_vinPlaceholder") || "VIN (17 characters)"}
@@ -190,6 +191,7 @@ export default function AutopartsGarageScreen() {
         <Pressable
           testID="autoparts-garage-make"
           style={styles.select}
+          disabled={decoding}
           onPress={() => setPicker("make")}
         >
           <Text style={form.make ? styles.selectValue : styles.selectPlaceholder}>
@@ -199,7 +201,7 @@ export default function AutopartsGarageScreen() {
         <Pressable
           testID="autoparts-garage-model"
           style={[styles.select, !form.make && styles.selectDisabled]}
-          disabled={!form.make}
+          disabled={decoding || !form.make}
           onPress={() => setPicker("model")}
         >
           <Text style={form.model ? styles.selectValue : styles.selectPlaceholder}>
@@ -209,6 +211,7 @@ export default function AutopartsGarageScreen() {
         <Pressable
           testID="autoparts-garage-year"
           style={styles.select}
+          disabled={decoding}
           onPress={() => setPicker("year")}
         >
           <Text style={form.year ? styles.selectValue : styles.selectPlaceholder}>
@@ -218,6 +221,7 @@ export default function AutopartsGarageScreen() {
         <TextInput
           testID="autoparts-garage-trim"
           style={styles.input}
+          editable={!decoding}
           value={form.trim}
           onChangeText={(v) => setForm((f) => ({ ...f, trim: v }))}
           placeholder={t("autoparts_trimOptional") || "Trim (optional)"}
@@ -226,6 +230,7 @@ export default function AutopartsGarageScreen() {
         <TextInput
           testID="autoparts-garage-engine"
           style={styles.input}
+          editable={!decoding}
           value={form.engine}
           onChangeText={(v) => setForm((f) => ({ ...f, engine: v }))}
           placeholder={t("autoparts_engineOptional") || "Engine (optional)"}
@@ -241,7 +246,7 @@ export default function AutopartsGarageScreen() {
         <Pressable
           testID="auto-garage-8c03cdf1"
           style={styles.btn}
-          disabled={busy}
+          disabled={busy || decoding}
           onPress={() => void add()}
         >
           <Text style={styles.btnText}>{t("autoparts_addVehicle") || "Add vehicle"}</Text>

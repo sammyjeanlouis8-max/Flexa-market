@@ -157,10 +157,9 @@ export default function WholesaleCatalogScreen() {
             hasMore: pageMeta.hasMore && cursor > offset,
           });
         }
-      } catch (e: any) {
+      } catch {
         if (id !== request.current || !alive.current) return;
-        const msg = e?.message || "Failed to load";
-        setError(msg);
+        setError(t("wholesale_connectionRetry"));
         if (!append) setProducts([]);
       } finally {
         if (id !== request.current || !alive.current) return;
@@ -533,6 +532,7 @@ export default function WholesaleCatalogScreen() {
           maxToRenderPerBatch={8}
           windowSize={7}
           removeClippedSubviews
+          automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           onLayout={(e) => setListWidth(e.nativeEvent.layout.width)}

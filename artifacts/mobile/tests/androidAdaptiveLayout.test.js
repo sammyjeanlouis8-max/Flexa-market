@@ -47,9 +47,12 @@ test("missing launcher is an explicit build error, not a silent ineffective patc
   assert.throws(() => applyAdaptiveLayout({ application: [{ activity: [] }] }), /launcher activity is missing/);
 });
 
-test("plugin is registered last and iOS orientation is unchanged", () => {
+test("adaptive layout and iOS Wholesale rotation preserve portrait elsewhere", () => {
   assert.equal(app.plugins.at(-1), "./plugins/withAndroidAdaptiveLayout.js");
-  assert.equal(app.orientation, "portrait");
+  assert.equal(app.orientation, "default");
+  const layout = require("node:fs").readFileSync(require.resolve("../app/_layout.tsx"), "utf8");
+  assert.match(layout, /Platform.OS === "ios" \? "portrait"/);
+  assert.match(layout, /name="wholesale" options=\{\{ orientation: "default"/);
   assert.equal(app.ios.supportsTablet, false);
 });
 

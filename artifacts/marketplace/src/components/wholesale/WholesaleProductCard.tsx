@@ -28,12 +28,14 @@ export function WholesaleProductCard({
   className,
   compact = false,
   store = false,
+  home = false,
 }: {
   product: WholesaleProduct;
   onOpen?: () => void;
   className?: string;
   compact?: boolean;
   store?: boolean;
+  home?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const rawUnit = product.wholesaleUnitType || "";
@@ -42,7 +44,7 @@ export function WholesaleProductCard({
   const place = [product.warehouseCity || product.city, product.country].filter(Boolean).join(", ");
   const supplier = product.sellerName || t("wholesale.sellerFallback", { defaultValue: "Supplier" });
   const depot = product.warehouseName || product.warehouse?.name;
-  const avail = availabilityLabel(product, t);
+  const avail = home ? null : availabilityLabel(product, t);
   const href = `/wholesale/products/${product.id}`;
   const verified = product.warehouse?.verificationStatus === "verified";
 
@@ -55,13 +57,13 @@ export function WholesaleProductCard({
         )}
       >
         {img ? (
-          <img src={img} alt="" className={store ? "h-full w-full bg-white object-contain" : "h-full w-full object-cover"} loading="lazy" />
+          <img src={img} alt="" className={store || home ? "h-full w-full bg-white object-contain" : "h-full w-full object-cover"} loading="lazy" />
         ) : (
           <div className="flex h-full items-center justify-center text-[#BBB]">
             <Package className="h-8 w-8" />
           </div>
         )}
-        {!store && <>
+        {!store && !home && <>
         <span className="absolute bottom-2 left-2 flex h-5 w-5 items-center justify-center rounded-full bg-black/45 text-white">
           <Search className="h-3 w-3" />
         </span>
@@ -93,12 +95,14 @@ export function WholesaleProductCard({
         ) : null}
         <p className="break-words text-base font-semibold text-[#005C40] sm:text-lg">
           {formatMoney(priceForQty(product,product.minOrderQty), product.currency)}
-          {compact && <span className="text-xs font-medium text-slate-600"> / {unit}</span>}
+          {compact && !home && <span className="text-xs font-medium text-slate-600"> / {unit}</span>}
         </p>
-        <p className="text-xs text-slate-600">
-          {t("wholesale.minOrder")}. {product.minOrderQty} × {unit}
-        </p>
-        {!store && <>
+        {!home && (
+          <p className="text-xs text-slate-600">
+            {t("wholesale.minOrder")}. {product.minOrderQty} × {unit}
+          </p>
+        )}
+        {!store && !home && <>
         <p className="flex items-center gap-1 text-[10px] text-[#8C8C8C] sm:text-[11px]">
           <Warehouse className="h-3 w-3 shrink-0" />
           <span className="truncate">
@@ -160,6 +164,7 @@ export function WholesaleProductCard({
     <Link
       href={href}
       className={cn(
+        home && "dark:bg-slate-900 dark:border-slate-700 dark:[&_p:first-child]:text-slate-100 dark:[&_p:last-child]:text-emerald-300",
         store && "dark:bg-slate-900 dark:border-slate-700 dark:[&_p]:text-slate-200 dark:[&_span]:text-slate-300",
         "block h-full w-full min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-[#8AC9B1]",
         className,

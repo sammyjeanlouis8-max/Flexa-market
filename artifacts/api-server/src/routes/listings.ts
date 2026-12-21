@@ -1,3 +1,4 @@
+import { verifiedListingPhotos } from "../lib/verifiedListingPhotos";
 import { marketLimitPayload } from "../lib/webPlans";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import { createHash } from "node:crypto";
@@ -1271,9 +1272,13 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     res.status(400).json({ error: field ? `${field}: ${msg}` : msg });
     return;
   }
-   const imageUrls = cleanListingImages(parsed.data.images);
-   if (imageUrls.length < 1 || !hasUsableListingImage(imageUrls)) {
-     res.status(400).json({ error: "At least one valid product photo is required." });
+  if (!Number.isFinite(parsed.data.price) || parsed.data.price <= 0) {
+    res.status(400).json({ error: "Enter a positive product price." });
+    return;
+  }
+  const imageUrls = await verifiedListingPhotos(parsed.data.images, req.userId!);
+  if (!imageUrls) {
+    res.status(400).json({ error: "At least one valid product photo is required." });
     return;
   }
 
@@ -2577,8 +2582,12 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
     res.status(400).json({ error: field ? `${field}: ${msg}` : msg });
     return;
   }
-  const updatedImages = cleanListingImages(parsed.data.images ?? existing.images ?? []);
-  if (!hasUsableListingImage(updatedImages)) {
+  if (parsed.data.price != null && (!Number.isFinite(parsed.data.price) || parsed.data.price <= 0)) {
+    res.status(400).json({ error: "Enter a positive product price." });
+    return;
+  }
+  const updatedImages = await verifiedListingPhotos(parsed.data.images ?? existing.images ?? [], req.userId!, existing.images ?? []);
+  if (!updatedImages) {
     res.status(400).json({ error: "A listing must keep at least one product photo." });
     return;
   }
@@ -2870,8 +2879,8 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
     res.status(403).json({ error: "Suspended listings cannot be resubmitted by the seller." });
     return;
   }
-  const images = cleanListingImages(existing.images ?? []);
-  if (images.length < 1 || !hasUsableListingImage(images)) {
+  const images = await verifiedListingPhotos(existing.images ?? [], req.userId!, existing.images ?? []);
+  if (!images) {
     res.status(400).json({ error: "Add at least one valid product photo before resubmitting." });
     return;
   }
@@ -3876,6 +3885,10 @@ router.patch("/listings/:id/restock", requireAuth, requireNotRestricted, async (
   const newQty = currentQty + add;
   const willActivate = existing.status === "sold";
   if (willActivate) {
+    if (!await verifiedListingPhotos(existing.images, req.userId!, existing.images ?? [])) {
+      res.status(400).json({ error: "Upload a valid product photo before restocking." });
+      return;
+    }
     const acceptLang = String(req.headers["accept-language"] || "").split(",")[0] || "en";
     const quota = await assertCanActivateMarketListing({
       sellerId: req.userId!,

@@ -263,16 +263,10 @@ function FlexaWholesaleCatalog() {
           <div className="fw-product-grid">
             {featured.map((p) => (
               <div key={p.id} className="relative flex flex-col rounded-2xl border bg-white">
-                <WholesaleProductCard product={p} compact store className="flex-1 !border-0 !shadow-none" />
+                <WholesaleProductCard product={p} compact home className="flex-1 !border-0 !shadow-none" />
                 <div className="absolute right-2 top-2">
                   <FavoriteButton product={p} compact />
                 </div>
-                <Link
-                  href={`/wholesale/stores/${p.sellerId}`}
-                  className="block px-2 pb-3 text-xs font-semibold text-[#005C40]"
-                >
-                  <span className="block truncate text-slate-600">{p.sellerName}</span>
-                </Link>
               </div>
             ))}
           </div>

@@ -257,6 +257,17 @@ async function main() {
     await back.click();
     await p.waitForURL("**/wholesale", { timeout: 8000 });
     console.log("PASS product fallback");
+    const card = p.locator('[data-testid="wholesale-product-12"]').first();
+    await card.waitFor();
+    const summary = await card.locator("..").innerText();
+    assert(summary.startsWith(product.title));
+    const price = summary.slice(product.title.length).trim();
+    assert.match(price, /1[.,]00/);
+    assert.doesNotMatch(price, /Test|Haiti|bag|12|24|\n/);
+    await card.click();
+    await seller.waitFor();
+    assert.equal(await input.inputValue(), String(product.minOrderQty));
+    console.log("PASS home shows only title and price, details retain seller and minimum");
     for (const n of [1, 2, 3, 6]) {
       p.num = n;
       await visit(p, detail);
@@ -307,13 +318,13 @@ async function main() {
     }
     await p.setViewportSize({ width: 430, height: 932 });
     await delay(500);
-    const product = p.locator(grid + " a").nth(0);
+    const storeProduct = p.locator(grid + " a").nth(0);
     // A store without a cover has a shorter header. Keep the link visible
     // so Playwright's click does not scroll it back into view after sampling.
     await panel.evaluate((el) => (el.scrollTop = 180));
     await delay(250);
     const sy = await panel.evaluate((el) => el.scrollTop);
-    await product.click();
+    await storeProduct.click();
     await count.waitFor();
     await back.click();
     await p.locator(grid).waitFor();

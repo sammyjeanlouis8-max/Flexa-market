@@ -191,11 +191,18 @@ router.delete("/users/me", requireAuth, async (req, res): Promise<void> => {
 
   const placeholderEmail = `deleted_${user.id}_${Date.now()}@deleted.local`;
   const randomHash = `!deleted!${crypto.randomBytes(16).toString("hex")}`;
-  // Hard-anonymize: scrub every column that could re-identify the user.
+  // Clear profile details. Financial and verification records have separate retention rules.
   // Listings/messages/etc. retain a foreign-key to the row but show
   // "[Deleted Account]" everywhere via the user join.
   await db.update(usersTable).set({
     name: "[Deleted Account]",
+    username: null,
+    videoBio: null,
+    dateOfBirth: null,
+    gender: null,
+    pickupSchedule: null,
+    isVerified: false,
+    isVerifiedEmployer: false,
     email: placeholderEmail,
     phone: null,
     isPhoneVerified: false,

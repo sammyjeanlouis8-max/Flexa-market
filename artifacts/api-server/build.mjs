@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +15,14 @@ async function buildAll() {
   const distDir = path.resolve(artifactDir, "dist");
   await rm(distDir, { recursive: true, force: true });
 
+  // Docker builds may omit .git. Accept only a full, validated source revision.
+  const revision = [
+    process.env.SOURCE_COMMIT_HASH,
+    process.env.GITHUB_SHA,
+    spawnSync("git", ["rev-parse", "HEAD"], { cwd: artifactDir, encoding: "utf8" }).stdout?.trim(),
+  ].find((value) => value && /^[0-9a-f]{40}$/i.test(value));
   await esbuild({
+    define: { __FLEXA_API_REVISION__: JSON.stringify(revision ?? null) },
     entryPoints: [path.resolve(artifactDir, "src/index.ts")],
     platform: "node",
     bundle: true,

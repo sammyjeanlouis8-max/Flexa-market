@@ -4,7 +4,7 @@
     "slug": "mobile",
     "owner": "muelsa89",
     "version": "1.0.1",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "flexamarket",
     "userInterfaceStyle": "automatic",
@@ -17,6 +17,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.flexamarket.mobile",
+      "appleTeamId": "D782MM56VY",
       "buildNumber": "112",
       "associatedDomains": [
         "applinks:flexamarket.com",
@@ -57,7 +58,7 @@
         "NSSupportsLiveActivities": true,
         "NSSupportsLiveActivitiesFrequentUpdates": true,
         "ITSAppUsesNonExemptEncryption": false,
-        "NSCameraUsageDescription": "Flexa Market uses your camera to take photos and videos of marketplace listings, Restaurant menus, Beauty portfolios, Auto Parts, and Services so buyers can see your products clearly before purchasing.",
+        "NSCameraUsageDescription": "Flexa Market uses your camera to take photos and videos of marketplace and Wholesale listings, seller verification, Restaurant menus, Beauty portfolios, Auto Parts, and Services so buyers can see your products clearly before purchasing.",
         "NSPhotoLibraryUsageDescription": "Choose photos and videos with the system photo picker for listings, Restaurant menus, Beauty portfolios, your profile, chat, or verification. Flexa Market may need library access to import a selected original video.",
         "NSPhotoLibraryAddUsageDescription": "Flexa Market saves photos to your library after you take them for listings, Restaurant, Beauty, and Services.",
         "NSLocationWhenInUseUsageDescription": "Flexa Market uses your location to show you nearby listings and to automatically set the location for items you are selling, helping local buyers find your products.",
@@ -93,6 +94,7 @@
         "android.permission.FOREGROUND_SERVICE_DATA_SYNC"
       ],
       "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.MANAGE_EXTERNAL_STORAGE",
         "android.permission.READ_MEDIA_IMAGES",
         "android.permission.READ_MEDIA_VIDEO",

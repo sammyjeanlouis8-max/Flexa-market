@@ -198,7 +198,7 @@ async function profileCompletionGuard(req: Request, res: Response, next: NextFun
   const payload = verifyToken(token);
   if (!payload) { next(); return; }
 
-  // Shared cache-aware load — requireAuth on the same request reuses req.user.
+  // Request-scoped load — requireAuth on the same request reuses req.user.
   const user = await loadAuthUser(payload.userId);
   if (!user || user.isBanned) { next(); return; }
   if (user.tokenInvalidatedAt && payload.iat * 1000 < new Date(user.tokenInvalidatedAt).getTime()) {

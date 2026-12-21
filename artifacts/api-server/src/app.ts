@@ -76,8 +76,16 @@ app.use("/api", androidDigitalPurchaseGuard, router);
 // In development the marketplace runs on its own Vite dev server, so this
 // block is a no-op (the public dir won't exist).
 
+// Source and test execution may run without the esbuild constant.
+declare const __FLEXA_API_REVISION__: string | null;
+const buildCommit = typeof __FLEXA_API_REVISION__ === "undefined" ? null : __FLEXA_API_REVISION__;
+app.get("/api/version", (_req, res) => {
+  const source = process.env.SOURCE_COMMIT_HASH ?? "";
+  const commit = buildCommit ?? (/^[a-f0-9]{40}$/i.test(source) ? source : "unknown");
+  res.set("Cache-Control", "no-store").json({ commit, notifLang: "en" });
+});
+
 // Explicit health check — ensures DO deploy phase passes even if dist/public is missing
-app.get("/api/version", (_req, res) => res.json({ commit: "47ac022", notifLang: "en" }));
 app.get("/", function(req, res, next) {
   var acceptsHtml = req.headers["accept"] && req.headers["accept"].includes("text/html");
   if (acceptsHtml) { return next(); } // let catch-all serve SPA for browser requests

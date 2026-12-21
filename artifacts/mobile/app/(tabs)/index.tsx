@@ -473,7 +473,7 @@ export default function HomeTab() {
       feedActiveRequest.current?.abort();
     };
     // Reload when account, marketplace country, or feed mode changes.
-  }, [usePersonalizedFeed, feedMode, country, user?.id, loadPersonalizedPage]);
+  }, [usePersonalizedFeed, loadPersonalizedPage, user?.id]);
 
   const { slides, rows } = useMemo(
     () =>

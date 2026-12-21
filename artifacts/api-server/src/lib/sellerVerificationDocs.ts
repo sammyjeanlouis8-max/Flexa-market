@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import multer from "multer";
-import { uploadToStorage } from "./storage";
-import { getSignedStreamUrl, isConfigured as wasabiConfigured } from "./wasabi";
+import {storeModuleEvidence} from "./identityRetention";
+import { getSignedStreamUrl, privateIdentityStorage as wasabiConfigured } from "./wasabi";
 import { getRole } from "../middlewares/auth";
 
 const PREFIX = "seller-idv";
@@ -23,20 +23,8 @@ export const sellerDocUpload = multer({
 
 export async function uploadSellerPrivateDoc(userId: number, buffer: Buffer, mimetype: string, kind: string) {
   const prefix = `${PREFIX}/${userId}/${kind}`;
-  const result = await uploadToStorage(buffer, mimetype, prefix);
-  const key =
-    (result.key && result.key.startsWith(`${PREFIX}/${userId}/`) && result.key) ||
-    (typeof result.url === "string" && result.url.includes(`${PREFIX}/${userId}/`)
-      ? `${PREFIX}/${userId}/` + result.url.split(`${PREFIX}/${userId}/`).pop()!.split("?")[0]
-      : null);
-  if (key) {
-    return {
-      key,
-      url: `/api/seller-verification/documents/file?key=${encodeURIComponent(key)}`,
-      backend: result.backend,
-    };
-  }
-  return { key: null as string | null, url: result.url, backend: result.backend };
+  const key=await storeModuleEvidence(userId,prefix,buffer,mimetype);
+  return {key,url:`/api/seller-verification/documents/file?key=${encodeURIComponent(key)}`,backend:"wasabi" as const};
 }
 
 export async function userCanAccessSellerDocKey(req: Request, key: string): Promise<boolean> {
@@ -45,7 +33,7 @@ export async function userCanAccessSellerDocKey(req: Request, key: string): Prom
   if (!Number.isFinite(ownerId) || ownerId <= 0) return false;
   const userId = req.userId;
   if (!userId) return false;
-  if (userId === ownerId) return true;
+  if (userId === ownerId) return false;
   return getRole(req.user) === "superadmin";
 }
 
@@ -60,7 +48,6 @@ export async function serveSellerPrivateDocument(req: Request, res: Response): P
     return;
   }
   try {
-    // Identity documents must never be served via durable public Wasabi URLs.
     if (!wasabiConfigured()) {
       res.status(503).json({
         error: "Private document storage is not configured",
@@ -68,10 +55,9 @@ export async function serveSellerPrivateDocument(req: Request, res: Response): P
       });
       return;
     }
-    const signed = await getSignedStreamUrl(key, 60 * 15);
+    const signed = await getSignedStreamUrl(key, 90);
     res.redirect(302, signed);
-  } catch (err: any) {
-    req.log?.error?.({ err }, "seller verification document serve failed");
+  } catch {
     res.status(500).json({ error: "Could not open document" });
   }
 }

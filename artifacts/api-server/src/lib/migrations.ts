@@ -1,6 +1,6 @@
-import {identityMigrations} from "./identityRetention";
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
+import {identityMigrations} from "./identityRetention";
 import { logger } from "./logger";
 import { CARD_CANCELLATION_MIGRATIONS } from "./cardCancellation";
 
@@ -6605,6 +6605,8 @@ ALTER TABLE music_tracks
         created_at timestamptz NOT NULL DEFAULT NOW(),
         updated_at timestamptz NOT NULL DEFAULT NOW()
       );
+
+      ALTER TABLE admin_mfa_secrets ADD COLUMN IF NOT EXISTS last_used_step bigint;
 
       CREATE TABLE IF NOT EXISTS admin_mfa_recovery_codes (
         id serial PRIMARY KEY,

@@ -1,3 +1,4 @@
+import rateLimitMfa from "express-rate-limit";
 import { Router } from "express";
 import crypto from "node:crypto";
 import { db, usersTable, listingsTable, boostsTable, reportsTable, adminLogsTable, adminAuditLogsTable, categoriesTable, loginLogsTable, notificationsTable, transactionsTable, jobsTable, platformSettingsTable, messagesTable, conversationsTable, listingViewsTable, userRestrictionsTable, deliveriesTable, vendorSubscriptionsTable, promoWalletTable, flexCardDebtsTable, siteDailyVisitsTable, adminAppealsTable, walletTransactionsTable } from "@workspace/db";
@@ -45,13 +46,10 @@ import {
   requireAdminMfaIfEnrolled,
   getAdminMfaStatus,
   generateTotpSecret,
-  generateRecoveryCodes,
+  confirmAdminMfa,
   buildOtpauthUrl,
   upsertPendingMfaSecret,
-  enableMfa,
-  replaceRecoveryCodes,
-  getPendingSecret,
-  verifyTotp,
+
 } from "../lib/adminMfa";
 import {
   EMERGENCY_KEYS,
@@ -3533,7 +3531,6 @@ router.get("/admin/logs/export.csv", requireRole("moderator"), async (req, res):
 
 router.post("/admin/users/:id/verify", requireSuperAdmin, async (req, res): Promise<void> => {
   const id = parseInt(routeParam(req.params.id), 10);
-  const { reason, decision } = (req.body ?? {}) as { reason?: string; decision?: string };
   const [target] = await db
     .select({
       id: usersTable.id,
@@ -5158,14 +5155,16 @@ router.get("/admin/mfa/status", requireRole("moderator"), async (req, res): Prom
   });
 });
 
-router.post("/admin/mfa/enroll", requireRole("moderator"), async (req, res): Promise<void> => {
+const enrollmentLimit=rateLimitMfa({windowMs:600000,limit:8,keyGenerator:req=>String(req.userId)});
+router.post("/admin/mfa/enroll", requireRole("moderator"),enrollmentLimit, async (req, res): Promise<void> => {
   const existing = await getAdminMfaStatus(req.userId!);
   if (existing.enabled) {
     res.status(409).json({ error: "MFA already enabled. Disable before re-enrolling." });
     return;
   }
   const secret = generateTotpSecret();
-  await upsertPendingMfaSecret(req.userId!, secret);
+  res.set("Cache-Control","private, no-store");
+  if (!await upsertPendingMfaSecret(Number(req.userId),secret)) {res.sendStatus(409);return;}
   const otpauthUrl = buildOtpauthUrl({ email: req.user!.email, secret });
   // Secret returned once during enrollment only — never after confirmation.
   res.json({
@@ -5176,20 +5175,11 @@ router.post("/admin/mfa/enroll", requireRole("moderator"), async (req, res): Pro
   });
 });
 
-router.post("/admin/mfa/confirm", requireRole("moderator"), async (req, res): Promise<void> => {
+router.post("/admin/mfa/confirm", requireRole("moderator"),enrollmentLimit, async (req, res): Promise<void> => {
   const code = String((req.body ?? {}).code ?? "");
-  const pending = await getPendingSecret(req.userId!);
-  if (!pending) {
-    res.status(400).json({ error: "No pending MFA enrollment. Call /admin/mfa/enroll first." });
-    return;
-  }
-  if (!verifyTotp(pending, code)) {
-    res.status(400).json({ error: "Invalid authenticator code" });
-    return;
-  }
-  const recoveryCodes = generateRecoveryCodes(8);
-  await enableMfa(req.userId!);
-  await replaceRecoveryCodes(req.userId!, recoveryCodes);
+  res.set("Cache-Control","private, no-store");
+  const recoveryCodes=await confirmAdminMfa(Number(req.userId),code);
+  if(!recoveryCodes){res.status(400).json({error:"Invalid code or expired enrollment"});return;}
   await logAdminAction(req, {
     actionType: "admin_mfa_enabled",
     actionCategory: "security",

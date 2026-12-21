@@ -429,12 +429,15 @@ if (isConfigured()) {
 
 // Explicit private storage only. Never route identity evidence through media fallbacks.
 export function privateIdentityStorage(){return !!process.env.WASABI_BUCKET_NAME?.trim() && WASABI_ENDPOINT.startsWith("https://") && process.env.WASABI_PUBLIC==="false" && isConfigured()}
-export async function storeIdentityImage(buffer:Buffer,mime:string){
+export async function storeIdentityImage(buffer:Buffer,mime:string,prefix="kyc"){
+  if(prefix!=="kyc" && !/^(beauty|restaurant|services|seller)-idv\/[1-9]\d*(?:\/(?:id|selfie|business))?$/.test(prefix))throw Error("Invalid evidence namespace");
+  if(!["image/png","image/jpeg","application/pdf"].includes(mime)) throw Error("Invalid evidence format");
   if(!privateIdentityStorage()) throw new Error("Private storage unavailable");
-  const Key="kyc/"+randomUUID()+(mime==="image/png"?".png":".jpg");
+  const Key=prefix+"/"+randomUUID()+(mime==="image/png"?".png":mime==="application/pdf"?".pdf":".jpg");
   await getClient().send(new PutObjectCommand({Bucket:WASABI_BUCKET,Key,Body:buffer,ContentType:mime,ServerSideEncryption:"AES256",CacheControl:"private, no-store"}));
   return Key;
 }
 export async function removeIdentityImage(Key:string){
-  if(/^kyc\/[a-f0-9-]+\.(jpg|png)$/.test(Key)) await getClient().send(new DeleteObjectCommand({Bucket:WASABI_BUCKET,Key}));
+  if(!privateIdentityStorage() || !/^(?:kyc|(?:beauty|restaurant|services|seller)-idv\/[1-9]\d*(?:\/(?:id|selfie|business))?)\/[a-f0-9-]+\.(jpg|png|pdf)$/.test(Key))throw Error("Invalid deletion target");
+  await getClient().send(new DeleteObjectCommand({Bucket:WASABI_BUCKET,Key}));
 }

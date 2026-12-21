@@ -205,7 +205,7 @@ export default function BeautyOnboardingScreen() {
   }, [categoryLocked, seedSlug]);
   const defaultCountry = resolveStaffBrowseCountry({ user, marketCountry }).country || user?.country?.trim() || "";
 
-  const [draft, setDraft] = useState<Draft>(() => applyCategorySeed(emptyDraft(defaultCountry), seedSlug));
+  const [draft, setDraft] = useState<Draft>(() => applyCategorySeed(emptyDraft(defaultCountry.trim()), seedSlug));
   const [draftReady, setDraftReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const submitLock = useRef(false);
@@ -327,7 +327,7 @@ export default function BeautyOnboardingScreen() {
           text: tx("common_reset", "Reset"),
           style: "destructive",
           onPress: () => {
-            setDraft(applyCategorySeed(emptyDraft(defaultCountry), seedSlug));
+            setDraft(applyCategorySeed(emptyDraft(defaultCountry.trim()), seedSlug));
             setError(null);
             void AsyncStorage.multiRemove([DRAFT_KEY, "seduire_beauty_onboarding_draft_v1"]).catch(() => undefined);
           },

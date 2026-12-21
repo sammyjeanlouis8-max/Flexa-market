@@ -1,4 +1,3 @@
-import {eligibleCourier} from "../lib/personalDelivery";
 import { listingPaymentKey, resolveListingAttempt } from "../lib/listingPaymentKey";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import {
@@ -23,6 +22,7 @@ import { sendEmail } from "../lib/email";
 import { orderPlacedBuyerEmail, orderSoldSellerEmail } from "../lib/emailTemplates";
 import { syncWebPlan, handleSubscriptionCheckoutCompleted, handleSubscriptionInvoicePaid, handleSubscriptionDeleted, handleSubscriptionPaymentFailed, handleSubscriptionUpdated } from "./subscription";
 import { eq, desc, sql, and, inArray } from "drizzle-orm";
+import {eligibleCourier} from "../lib/personalDelivery";
 import { payReferralBonusIfEligible, applyRechargeCredits, getRechargeFeeRate } from "./wallet";
 import { quoteStripeMarketplacePurchase } from "../lib/commission";
 import { requireAuth, optionalAuth, requireFinanceAdmin, requireSuperAdmin } from "../middlewares/auth";

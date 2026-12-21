@@ -3,7 +3,9 @@ import { validateAiImageUpload } from "./aiImageSecurity";
 
 // Decode a single frame from stdin, drop metadata and emit a bounded JPEG.
 // Never pass user paths or URLs to the decoder or forward its diagnostics.
-export async function normalizeEvidence(file: Express.Multer.File) {
+export async function normalizeEvidence(
+  file: Pick<Express.Multer.File, "buffer" | "mimetype">,
+) {
   const image = validateAiImageUpload({
     buffer: file.buffer,
     declaredMime: file.mimetype,

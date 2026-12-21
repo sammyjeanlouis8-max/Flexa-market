@@ -1,3 +1,4 @@
+import {identityLimit,requireCentralCapture,moduleDocument,moduleReview,reviewer} from "../lib/identityReviewAccess";
 /**
  * Centralized seller identity + optional international business documents.
  * Used by Flexa Wholesale and Flexa Autoparts. Reuses Market KYC when approved.
@@ -343,6 +344,7 @@ router.get("/seller-verification/business-docs", requireAuth, async (req, res): 
 router.post(
   "/seller-verification/submit",
   requireAuth,
+  identityLimit,requireCentralCapture,
   sellerDocUpload.fields([
     { name: "idDocument", maxCount: 1 },
     { name: "selfie", maxCount: 1 },
@@ -380,7 +382,6 @@ router.post(
     const longitude =
       body.longitude != null && body.longitude !== "" ? Number(body.longitude) : null;
     const idDocumentType = String(body.idDocumentType || "national_id").trim();
-    const reuseMarketKyc = body.reuseMarketKyc === "true" || body.reuseMarketKyc === true;
     const termsAccepted = body.termsAccepted === "true" || body.termsAccepted === true;
     const commercialConfirmed =
       body.commercialActivityConfirmed === "true" || body.commercialActivityConfirmed === true;
@@ -428,7 +429,7 @@ router.post(
     let selfieKey: string | null = null;
     let reused = false;
 
-    if (reuseMarketKyc && prior.ok) {
+    if (prior.ok) {
       reused = true;
       const reuseTag = prior.source === "market_kyc" ? "reused-market-kyc" : `reused-${prior.source || "prior"}-identity`;
       idKey = `seller-idv/${userId}/${reuseTag}`;
@@ -589,7 +590,7 @@ router.post(
       serviceDomain: module === "services" ? servicesDomainHint : undefined,
       message:
         identityStatus === "verified"
-          ? "Identity verified using your approved Flexa Market KYC."
+          ? "Identity verified using your existing Flexa verification."
           : "Identity submitted for review. Business documents remain optional.",
     });
   },
@@ -619,7 +620,7 @@ router.post("/seller-verification/business-docs/skip", requireAuth, async (req, 
   res.json({ ok: true, profile: publicSellerProfile(updated) });
 });
 
-router.get("/seller-verification/documents/file", requireAuth, serveSellerPrivateDocument);
+router.get("/seller-verification/documents/file", requireAuth, ...moduleReview,moduleDocument, serveSellerPrivateDocument);
 
 /** ─── Super Admin: International Business Document Settings ─────────────── */
 
@@ -724,7 +725,7 @@ router.patch("/admin/international-business-documents/:id", requireAuth, require
 });
 
 /** Admin review queue for seller identities needing extra verification */
-router.get("/admin/seller-identity/pending", requireAuth, requireSuperAdmin, async (_req, res): Promise<void> => {
+router.get("/admin/seller-identity/pending", requireAuth, requireSuperAdmin, reviewer, async (_req, res): Promise<void> => {
   const rows = await db
     .select()
     .from(sellerIdentityProfilesTable)
@@ -734,7 +735,7 @@ router.get("/admin/seller-identity/pending", requireAuth, requireSuperAdmin, asy
   res.json({ profiles: rows.map(publicSellerProfile) });
 });
 
-router.patch("/admin/seller-identity/:id/decide", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+router.patch("/admin/seller-identity/:id/decide", requireAuth, requireSuperAdmin, ...moduleReview, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const decision = String(req.body?.decision || "").trim();
   const allowed = ["verified", "rejected", "additional_information_required"];
@@ -744,6 +745,7 @@ router.patch("/admin/seller-identity/:id/decide", requireAuth, requireSuperAdmin
     });
     return;
   }
+  if(decision!=="verified" && (typeof req.body?.reason!=="string" || !req.body.reason.trim())){res.sendStatus(400);return;}
   const reason =
     decision === "verified"
       ? null
@@ -760,7 +762,7 @@ router.patch("/admin/seller-identity/:id/decide", requireAuth, requireSuperAdmin
       identityReviewedAt: new Date(),
       updatedAt: new Date(),
     })
-    .where(eq(sellerIdentityProfilesTable.id, id))
+    .where(and(eq(sellerIdentityProfilesTable.id, id),eq(sellerIdentityProfilesTable.identityStatus,"pending_review"),sql`${sellerIdentityProfilesTable.userId} <> ${req.userId}`))
     .returning();
   if (!updated) {
     res.status(404).json({ error: "Not found" });

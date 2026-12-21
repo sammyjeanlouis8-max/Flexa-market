@@ -223,7 +223,7 @@ export default function BoostScreen() {
             <Feather name="info" size={16} color="#0369A1" />
             <Text style={styles.noteText}>
               {t("boost_policyShort") ||
-                "Paid boost purchases are unavailable in this app right now."}
+                "Paid listing boosts are unavailable in the store app."}
             </Text>
           </View>
 

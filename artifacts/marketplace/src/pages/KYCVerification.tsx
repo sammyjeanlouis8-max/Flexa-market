@@ -40,6 +40,10 @@ function Evidence({ name, label }: { name: string; label: string }) {
 }
 
 export default function KYCVerification() {
+  const { user } = useAuth();
+  return <VerificationForm key={user?.id ?? "guest"} />;
+}
+function VerificationForm() {
   const { token } = useAuth(),
     { i18n } = useTranslation(),
     t = identityCopy(i18n.language);
@@ -106,6 +110,22 @@ export default function KYCVerification() {
     if (token) void run();
   }, [run, token]);
   const state = info?.identityStatus || "";
+  useEffect(() => {
+    if (!token || busy || !["IN_PROGRESS", "PENDING_REVIEW"].includes(state))
+      return;
+    const sync = () => {
+      if (document.visibilityState === "visible" && navigator.onLine)
+        void run();
+    };
+    const timer = setInterval(sync, 30000);
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("online", sync);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
+      window.removeEventListener("online", sync);
+    };
+  }, [state, run, token, busy]);
   const available =
     info && !["PENDING_REVIEW", "VERIFIED", "REVOKED"].includes(state);
   return (
@@ -124,9 +144,10 @@ export default function KYCVerification() {
         <p className="mt-3">{t("intro")}</p>
       </div>
       {!token ? (
-        <a href="/login">Flexa Market · Sign in</a>
+        <a href="/login">Flexa Market · {t("signIn")}</a>
       ) : (
         <>
+          {busy && !info && <p role="status">{t("loading")}</p>}
           {error && <p role="alert">{t("error")}</p>}
           {info && (
             <Card className="space-y-4 p-5">

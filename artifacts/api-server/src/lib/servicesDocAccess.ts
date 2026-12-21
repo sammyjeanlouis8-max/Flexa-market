@@ -1,10 +1,10 @@
 import type { Request, Response } from "express";
 import multer from "multer";
-import { uploadToStorage } from "./storage";
-import { getSignedStreamUrl, isConfigured as wasabiConfigured } from "./wasabi";
-import { db, servicesAuditLogsTable, servicesIdentityVerificationsTable } from "@workspace/db";
+import {storeModuleEvidence} from "./identityRetention";
+import { getSignedStreamUrl, privateIdentityStorage as wasabiConfigured } from "./wasabi";
+import { db, servicesIdentityVerificationsTable } from "@workspace/db";
 import { desc, eq } from "drizzle-orm";
-import { hasRole } from "../middlewares/auth";
+import { getRole } from "../middlewares/auth";
 
 export const SERVICES_IDV_PREFIX = "services-idv";
 
@@ -44,20 +44,8 @@ export function assertOwnedServicesIdvKey(userId: number, key: string, field: st
 
 export async function uploadServicesIdentityDoc(userId: number, buffer: Buffer, mimetype: string) {
   const prefix = `${SERVICES_IDV_PREFIX}/${userId}`;
-  const result = await uploadToStorage(buffer, mimetype, prefix);
-  const key =
-    (result.key && result.key.startsWith(`${prefix}/`) && result.key) ||
-    (typeof result.url === "string" && result.url.includes(`${prefix}/`)
-      ? `${prefix}/` + result.url.split(`${prefix}/`).pop()!.split("?")[0]
-      : null);
-  if (key) {
-    return {
-      key,
-      url: `/api/services/identity/document?key=${encodeURIComponent(key)}`,
-      backend: result.backend,
-    };
-  }
-  return { key: null as string | null, url: result.url, backend: result.backend };
+  const key=await storeModuleEvidence(userId,prefix,buffer,mimetype);
+  return {key,url:`/api/services/identity/document?key=${encodeURIComponent(key)}`,backend:"wasabi" as const};
 }
 
 export async function userCanAccessServicesDocKey(req: Request, key: string): Promise<boolean> {
@@ -66,8 +54,8 @@ export async function userCanAccessServicesDocKey(req: Request, key: string): Pr
   if (!Number.isFinite(ownerId) || ownerId <= 0) return false;
   const userId = req.userId;
   if (!userId) return false;
-  if (userId === ownerId) return true;
-  return hasRole(req.user, "moderator");
+  if (userId === ownerId) return false;
+  return getRole(req.user) === "superadmin" || getRole(req.user)==="admin";
 }
 
 export async function serveServicesIdentityDocument(req: Request, res: Response): Promise<void> {
@@ -82,19 +70,6 @@ export async function serveServicesIdentityDocument(req: Request, res: Response)
   }
 
   try {
-    if (hasRole(req.user, "moderator") && req.userId) {
-      await db.insert(servicesAuditLogsTable).values({
-        actorId: req.userId,
-        action: "view_identity_document",
-        entityType: "identity_document",
-        meta: { keyHint: key.slice(0, 40) },
-      });
-    }
-  } catch {
-    /* audit failure should not block authorized access */
-  }
-
-  try {
     if (!wasabiConfigured()) {
       res.status(503).json({
         error: "Private document storage is not configured",
@@ -102,10 +77,9 @@ export async function serveServicesIdentityDocument(req: Request, res: Response)
       });
       return;
     }
-    const signed = await getSignedStreamUrl(key, 60 * 15);
+    const signed = await getSignedStreamUrl(key, 90);
     res.redirect(302, signed);
-  } catch (err: any) {
-    req.log?.error?.({ err }, "services identity document serve failed");
+  } catch {
     res.status(500).json({ error: "Could not open document" });
   }
 }

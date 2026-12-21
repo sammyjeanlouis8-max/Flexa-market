@@ -1,3 +1,4 @@
+import {identityLimit,requireCentralCapture,moduleDocument,moduleReview} from "../lib/identityReviewAccess";
 /**
  * Flexa Services API — professional services marketplace (plumbing, electrical, etc.).
  * Prices are always recomputed from DB. Private residential addresses never go public.
@@ -5270,11 +5271,12 @@ router.get("/services/my-businesses/:id/identity", requireServicesAuthAccess, as
   });
 });
 
-router.get("/services/identity/document", requireAuth, serveServicesIdentityDocument);
+router.get("/services/identity/document", requireAuth, ...moduleReview,moduleDocument, serveServicesIdentityDocument);
 
 router.post(
   "/services/my-businesses/:id/identity",
   requireServicesAuthAccess,
+  identityLimit,requireCentralCapture,
   (req, res, next) => {
     const ct = String(req.headers["content-type"] || "");
     if (ct.includes("multipart/form-data")) {
@@ -5299,8 +5301,8 @@ router.post(
     || body.reusedMarketKyc === true
     || body.reusedMarketKyc === "true";
 
-  if (reuseRequested) {
-    const prior = await userHasVerifiedIdentity(req.userId!);
+  const prior = await userHasVerifiedIdentity(Number(req.userId));
+  if (reuseRequested || prior.ok) {
     if (!prior.ok) {
       res.status(400).json({ error: "No verified identity found to reuse across modules" });
       return;
@@ -5454,7 +5456,7 @@ router.post(
   });
 });
 
-router.post("/services/admin/identity/:id/decide", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+router.post("/services/admin/identity/:id/decide", requireAuth, requireSuperAdmin, ...moduleReview, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const decision = String(req.body?.decision || "").trim().toLowerCase();
   if (!["approve", "reject"].includes(decision)) {
@@ -5463,6 +5465,8 @@ router.post("/services/admin/identity/:id/decide", requireAuth, requireSuperAdmi
   const [row] = await db.select().from(servicesIdentityVerificationsTable)
     .where(eq(servicesIdentityVerificationsTable.id, id)).limit(1);
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
+  if(row.userId===req.userId||row.status!=="pending_review"){res.sendStatus(409);return;}
+  if((decision==="rejected"||decision==="reject") && (typeof req.body?.rejectionReason!=="string"||!req.body.rejectionReason.trim())){res.sendStatus(400);return;}
 
   const status = decision === "approve" ? "verified" : "rejected";
   const rejectionReason = decision === "reject"

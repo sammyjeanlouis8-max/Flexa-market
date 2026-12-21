@@ -297,6 +297,7 @@ function Review({
       <Input
         type="password"
         autoComplete="one-time-code"
+        maxLength={64}
         aria-label="Administrator MFA"
         value={mfa}
         onChange={(e) => code(e.target.value)}
@@ -380,7 +381,7 @@ export default function IdentityReview() {
     return <p role="alert">{label("access")}</p>;
   return (
     <div className="mx-auto max-w-7xl p-5">
-      <Queue />
+      <Queue key={user.id} />
     </div>
   );
 }

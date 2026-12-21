@@ -152,9 +152,9 @@ export async function canProfessionalAccept(businessId: number): Promise<Profess
   const identityStatus = String(biz.identityStatus || "").toLowerCase();
   const businessStatus = String(biz.status || "").toLowerCase();
   const ownerPhoneVerified = !!owner?.isPhoneVerified;
-  let identityOk = isLocalIdentityVerified(identityStatus);
+  const prior = await userHasVerifiedIdentity(biz.ownerId);
+  let identityOk = prior.ok && isLocalIdentityVerified(identityStatus);
   if (!identityOk) {
-    const prior = await userHasVerifiedIdentity(biz.ownerId);
     if (prior.ok) {
       await db.update(servicesBusinessesTable).set({
         identityStatus: "verified",

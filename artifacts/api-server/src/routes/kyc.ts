@@ -1,11 +1,10 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { db, notificationsTable } from "@workspace/db";
 import { sql } from "drizzle-orm";
-import type { RequestHandler } from "express";
+
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import multer from "multer";
-import { requireAdminMfaIfEnrolled } from "../lib/adminMfa";
 import { normalizeEvidence } from "../lib/identityImage";
 import {
   automaticApproval,
@@ -14,6 +13,11 @@ import {
   validSignature,
 } from "../lib/identityProvider";
 import { countryPolicy } from "../lib/identityRetention";
+import {
+  identityLimit as limit,
+  reviewer,
+  stepUp,
+} from "../lib/identityReviewAccess";
 import { delegationEnabled } from "../lib/personalDelivery";
 import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
 import {
@@ -22,14 +26,9 @@ import {
   removeIdentityImage,
   storeIdentityImage,
 } from "../lib/wasabi";
-import { getRole, requireAdmin, requireAuth } from "../middlewares/auth";
+import { requireAdmin, requireAuth } from "../middlewares/auth";
 
 const router = Router();
-const limit = rateLimit({
-  windowMs: 600000,
-  limit: 10,
-  keyGenerator: (req) => String(req.userId),
-});
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { files: 3, fields: 5, fileSize: 8 * 1024 * 1024, fieldSize: 128 },
@@ -82,7 +81,7 @@ router.get("/kyc/status", requireAuth, async (req, res) => {
   }
   const prior = await userHasVerifiedIdentity(id);
   const history = await db.execute(
-    sql`SELECT id,event,occurred_at FROM identity_history WHERE subject=${id} AND event!='kyc_document_access' ORDER BY id DESC LIMIT 25`,
+    sql`SELECT id,event,occurred_at FROM identity_history WHERE subject=${id} AND event NOT IN ('kyc_document_access','module_document_access') ORDER BY id DESC LIMIT 25`,
   );
   res.json({
     ...u,
@@ -127,10 +126,28 @@ router.put("/kyc/representative", requireAuth, limit, async (req, res) => {
     res.sendStatus(403);
     return;
   }
-  const changed = await db.execute(
-    sql`UPDATE users SET representative_for=${merchant} WHERE id=${id} AND (${merchant === null} OR EXISTS(SELECT 1 FROM users WHERE id=${merchant} AND NOT is_banned)) RETURNING id`,
-  );
-  res.sendStatus(changed.rows.length ? 204 : 400);
+  const changed = await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT id FROM users WHERE id IN (${id},${merchant}) ORDER BY id FOR UPDATE`,
+    );
+    if (merchant !== null && !(await userHasVerifiedIdentity(id, tx)).ok)
+      return false;
+    const result = await tx.execute(
+      sql`UPDATE users SET representative_for=${merchant} WHERE id=${id} AND (${merchant === null} OR (NOT personal_delivery_suspended AND EXISTS(SELECT 1 FROM users m WHERE m.id=${merchant} AND NOT m.is_banned AND m.country=users.country))) RETURNING id`,
+    );
+    if (result.rows.length)
+      await tx.execute(
+        audit(
+          id,
+          id,
+          merchant === null
+            ? "representation_removed"
+            : "representation_granted",
+        ),
+      );
+    return result.rows.length === 1;
+  });
+  res.sendStatus(changed ? 204 : 400);
 });
 
 router.post("/kyc/session", requireAuth, limit, async (req, res) => {
@@ -159,6 +176,7 @@ router.post("/kyc/session", requireAuth, limit, async (req, res) => {
       sql`SELECT ${effective} AS state,kyc_session,kyc_policy_version,kyc_country,kyc_delete_after>now() AS active FROM users WHERE id=${id} AND country=${country} FOR UPDATE`,
     );
     if (!u) return null;
+    if ((await userHasVerifiedIdentity(id, tx)).ok) return null;
     if (u.state === "in_progress")
       return u.kyc_country === country &&
         u.active &&
@@ -213,58 +231,69 @@ router.post("/kyc/session", requireAuth, limit, async (req, res) => {
   }
 });
 
-router.post("/kyc/provider-event", async (req, res) => {
-  const body = req.body;
-  const policy =
-    req.is("application/json") &&
-    typeof body?.country === "string" &&
-    providerPolicy(body.country);
-  if (
-    !policy ||
-    !validSignature(
-      (req as typeof req & { rawBody?: Buffer }).rawBody,
-      req.get("x-idv-time") || "",
-      req.get("x-idv-signature") || "",
-      policy.secret,
-    ) ||
-    typeof body.session !== "string" ||
-    !body.session ||
-    body.final !== true
-  ) {
-    res.sendStatus(403);
-    return;
-  }
-  const approved =
-    validatedAutomation(policy.origin) &&
-    automaticApproval(
-      body,
-      Number(process.env.IDV_MIN_CONFIDENCE),
-      body.country,
-    );
-  await db.transaction(async (tx) => {
-    const {
-      rows: [u],
-    } =
-      await tx.execute(sql`UPDATE users SET kyc_status=${approved ? "approved" : "pending"},kyc_submitted_at=now(),kyc_reviewed_at=${approved ? new Date() : null},kyc_reviewed_by=NULL,kyc_expires_at=${approved ? body.expiresAt : null},kyc_decision_mode=${approved ? "automatic" : null},kyc_provider_result=${approved ? "passed" : "review_required"},is_verified=${approved}
+router.post(
+  "/kyc/provider-event",
+  rateLimit({ windowMs: 60000, limit: 180 }),
+  async (req, res) => {
+    const body = req.body;
+    const policy =
+      req.is("application/json") &&
+      typeof body?.country === "string" &&
+      providerPolicy(body.country);
+    if (
+      !policy ||
+      !validSignature(
+        (req as typeof req & { rawBody?: Buffer }).rawBody,
+        req.get("x-idv-time") || "",
+        req.get("x-idv-signature") || "",
+        policy.secret,
+      ) ||
+      typeof body.session !== "string" ||
+      !body.session ||
+      body.final !== true
+    ) {
+      res.sendStatus(403);
+      return;
+    }
+    const approved =
+      validatedAutomation(policy.origin) &&
+      automaticApproval(
+        body,
+        Number(process.env.IDV_MIN_CONFIDENCE),
+        body.country,
+      );
+    await db.transaction(async (tx) => {
+      const {
+        rows: [u],
+      } =
+        await tx.execute(sql`UPDATE users SET kyc_status=${approved ? "approved" : "pending"},kyc_submitted_at=now(),kyc_reviewed_at=${approved ? new Date() : null},kyc_reviewed_by=NULL,kyc_expires_at=${approved ? body.expiresAt : null},kyc_decision_mode=${approved ? "automatic" : null},kyc_provider_result=${approved ? "passed" : "review_required"},is_verified=${approved}
  WHERE kyc_session=${body.session} AND country=${body.country} AND kyc_country=country AND kyc_delete_after>now() AND kyc_policy_version=${countryPolicy(body.country)?.version ?? null} AND kyc_status='in_progress' AND NOT is_banned RETURNING id`);
-    if (!u) return;
-    await tx.execute(
-      audit(Number(u.id), null, approved ? "automatic_approval" : "pending"),
-    );
-    await tx.insert(notificationsTable).values({
-      userId: Number(u.id),
-      actorId: Number(u.id),
-      type: "kyc_update",
-      message: approved ? "Identity verified" : "Identity under review",
+      if (!u) return;
+      await tx.execute(
+        audit(Number(u.id), null, approved ? "automatic_approval" : "pending"),
+      );
+      await tx.insert(notificationsTable).values({
+        userId: Number(u.id),
+        actorId: Number(u.id),
+        type: "kyc_update",
+        message: approved ? "Identity verified" : "Identity under review",
+      });
     });
-  });
-  res.sendStatus(204);
-});
+    res.sendStatus(204);
+  },
+);
 
 router.post(
   "/kyc/submit",
   requireAuth,
   limit,
+  (req, res, next) => {
+    if (!manual(req.user?.country ?? "")) {
+      res.sendStatus(403);
+      return;
+    }
+    next();
+  },
   upload.fields(
     ["document", "back", "selfie"].map((name) => ({ name, maxCount: 1 })),
   ),
@@ -322,7 +351,12 @@ router.post(
         } = await tx.execute(
           sql`SELECT ${effective} AS state FROM users WHERE id=${id} AND country=${country} FOR UPDATE`,
         );
-        if (!u || !canStart.includes(String(u.state))) return false;
+        if (
+          !u ||
+          !canStart.includes(String(u.state)) ||
+          (await userHasVerifiedIdentity(id, tx)).ok
+        )
+          return false;
         for (const hash of [...fingerprints].sort()) {
           await tx.execute(
             sql`SELECT pg_advisory_xact_lock(hashtextextended(${hash},0))`,
@@ -382,30 +416,6 @@ router.post("/kyc/appeal", requireAuth, limit, async (req, res) => {
   });
   res.sendStatus(changed ? 204 : 409);
 });
-const reviewer: RequestHandler = async (req, res, next) => {
-  const {
-    rows: [admin],
-  } = await db.execute(
-    sql`SELECT role,is_super_admin AS "isSuperAdmin",admin_scope_country,admin_scope_countries,admin_scope_department,admin_scope_city FROM users WHERE id=${req.userId} AND NOT is_banned AND NOT is_admin_suspended`,
-  );
-  if (
-    !admin ||
-    !["superadmin", "admin", "user"].includes(String(admin.role)) ||
-    (getRole(admin) !== "superadmin" &&
-      (admin.role !== "admin" ||
-        !process.env.IDV_REVIEWER_IDS?.split(",").includes(
-          String(req.userId),
-        ) ||
-        admin.admin_scope_country ||
-        admin.admin_scope_countries ||
-        admin.admin_scope_department ||
-        admin.admin_scope_city))
-  ) {
-    res.sendStatus(403);
-    return;
-  }
-  next();
-};
 router.get("/admin/kyc", requireAdmin, reviewer, async (req, res) => {
   const {
     status = "pending",
@@ -484,26 +494,6 @@ router.get(
   },
 );
 
-const stepUp: RequestHandler = async (req, res, next) => {
-  if (!["superadmin", "admin", "user"].includes(req.user?.role ?? "")) {
-    res.sendStatus(403);
-    return;
-  }
-  if (
-    await requireAdminMfaIfEnrolled(
-      Number(req.userId),
-      req.get("x-admin-mfa-code"),
-      {
-        failClosed: true,
-        requireEnrolled: true,
-      },
-    )
-  ) {
-    res.status(403).json({ error: "Administrator MFA required" });
-    return;
-  }
-  next();
-};
 router.get(
   "/admin/kyc/:userId/documents",
   requireAdmin,
@@ -649,7 +639,7 @@ router.patch(
           sql`UPDATE users SET kyc_status=${states[decision]},kyc_rejection_reason=${decision === "approve" ? null : reason},kyc_reviewed_at=now(),kyc_reviewed_by=${req.userId},kyc_decision_mode='manual',kyc_expires_at=${decision === "approve" ? new Date(expiresAt) : null},is_verified=${decision === "approve"} WHERE id=${id}`,
         );
       }
-      await tx.execute(audit(id, Number(req.userId), decision, reason));
+      await tx.execute(audit(id, Number(req.userId), decision));
       await tx.insert(notificationsTable).values({
         userId: id,
         actorId: Number(req.userId),

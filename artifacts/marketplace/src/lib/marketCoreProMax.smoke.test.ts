@@ -1,3 +1,5 @@
+import {canPurchaseVideoBoost} from "../../../mobile/lib/videoBoostEligibility";
+import {VIDEO_BOOST_STORE_PRODUCTS} from "../../../mobile/lib/videoBoostStoreProducts";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -32,6 +34,27 @@ describe("market core pro max smoke", () => {
   const stripeCheckout = readFileSync(resolve(root, "api-server/src/routes/stripeCheckout.ts"), "utf8");
   const boostVideo = readFileSync(resolve(root, "mobile/app/boost-video.tsx"), "utf8");
   const boost = readFileSync(resolve(root, "mobile/app/boost.tsx"), "utf8");
+
+  it("prohibits external billing and requires a valid native product", () => {
+    expect(boostVideo).toContain("canPurchaseVideoBoost(Platform.OS, purchasesAvailability().ok, plan, product)");
+    expect(boostVideo).toContain("purchaseVideoBoostProduct(user.id, product)");
+    expect(boostVideo).toContain("activateNativeVideoBoost");
+    expect(boostVideo).not.toMatch(/openBrowserAsync|stripeCheckout|Linking\.openURL|fakePurchase|mockSuccess/);
+    expect(boost).toContain("boost-pay-blocked");
+    expect(boost).toContain("boost-manage-in-app");
+    expect(boost).not.toMatch(/openBrowserAsync|Linking\.openURL|purchaseStoreProduct/);
+  });
+
+  it.each(["web","windows","ios","android"])("enforces store eligibility on %s",platform=>{
+    const productId=VIDEO_BOOST_STORE_PRODUCTS["1day"].ios;
+    const product={productId,priceString:"$1",storeProduct:{identifier:productId}};
+    expect(canPurchaseVideoBoost(platform,true,"1day",product)).toBe(platform==="ios"||platform==="android");
+    expect(canPurchaseVideoBoost(platform,false,"1day",product)).toBe(false);
+    expect(canPurchaseVideoBoost(platform,true,"1day")).toBe(false);
+    expect(canPurchaseVideoBoost(platform,true,"7day",product)).toBe(false);
+    expect(canPurchaseVideoBoost(platform,true,"1day",{...product,priceString:" "})).toBe(false);
+    expect(canPurchaseVideoBoost(platform,true,"1day",{...product,storeProduct:{identifier:"unknown"}})).toBe(false);
+  });
 
   it("wires native ship carrier + Haiti FM paths", () => {
     expect(mobileOrdersApi).toContain("registerOrderTracking");
@@ -106,12 +129,16 @@ describe("market core pro max smoke", () => {
     expect(mobileLayout).toContain('name="map"');
   });
 
-  it("wires admin suspend + boost days; keeps boost IAP blocked", () => {
+  it("wires admin suspend + boost days and blocks unavailable store purchases", () => {
     expect(mobileAdmin).toContain("/admin/moderation/");
     expect(mobileAdmin).toContain("suspend");
     expect(mobileAdmin).toContain("days: 7");
-    expect(boostVideo).toContain("Purchase unavailable in app");
-    expect(boostVideo).toContain("Boost purchase unavailable");
+    const english = readFileSync(resolve(root, "mobile/locales/boostEn.ts"), "utf8");
+    expect(readFileSync(resolve(root, "mobile/i18n/nativeScreens.ts"), "utf8")).toContain('boost_payBlockedTitle: "Boost purchase unavailable"');
+    expect(english).toContain('videoDraft_noProducts: "Purchase unavailable in app');
+    expect(boostVideo).toMatch(/if \(!purchasesAvailability\(\)\.ok\) \{\s*setStoreProducts\(\{\}\);\s*Alert\.alert\(t\("boost_payBlockedTitle"\), t\("videoDraft_noProducts"\)\);\s*return;/);
+    expect(boostVideo.indexOf("if (!purchasesAvailability().ok)")).toBeLessThan(boostVideo.indexOf("await checkoutVideoBoost("));
+    expect(boostVideo).toContain("purchaseVideoBoostProduct");
     expect(boostVideo).not.toContain("Pay with App Store / Google Play");
     expect(boost).toContain("Boost purchase unavailable in app");
     expect(boost).toMatch(/boost-manage-web|unavailable in the store app/i);

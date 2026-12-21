@@ -1,4 +1,11 @@
 const copy = {
+  signIn: ["Sign in", "Konekte", "Se connecter", "Iniciar sesión"],
+  loading: [
+    "Loading verification status…",
+    "Ap chaje estati verifikasyon an…",
+    "Chargement du statut…",
+    "Cargando el estado…",
+  ],
   representative: [
     "Verified representative ID • Leave blank to deliver yourself",
     "ID reprezantan verifye • Kite vid pou livre ou menm",

@@ -1,7 +1,13 @@
+import { createHmac } from "node:crypto";
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
+import { normalizeEvidence } from "./identityImage";
 import { logger } from "./logger";
-import { privateIdentityStorage, removeIdentityImage } from "./wasabi";
+import {
+  privateIdentityStorage,
+  removeIdentityImage,
+  storeIdentityImage,
+} from "./wasabi";
 
 export const identityMigrations = [
   {
@@ -91,4 +97,51 @@ export function startEvidenceCleanup() {
   };
   void sweep();
   setInterval(sweep, 300000).unref();
+}
+
+// Legacy module forms use the same private storage, retention and reuse controls.
+export async function storeModuleEvidence(
+  subject: number,
+  prefix: string,
+  buffer: Buffer,
+  mimetype: string,
+) {
+  const {
+    rows: [user],
+  } = await db.execute(
+    sql`SELECT country FROM users WHERE id=${subject} AND NOT is_banned`,
+  );
+  const country = String(user?.country ?? "");
+  const policy = countryPolicy(country),
+    secret = process.env.IDV_EVIDENCE_SECRET;
+  if (
+    !policy ||
+    !secret ||
+    secret.length < 32 ||
+    !privateIdentityStorage() ||
+    !process.env.IDV_MANUAL_COUNTRIES?.split("|").includes(country)
+  )
+    throw Error("Private evidence collection unavailable");
+  const image = await normalizeEvidence({ buffer, mimetype });
+  const fingerprint = createHmac("sha256", secret).update(image).digest("hex");
+  let key = "";
+  try {
+    return await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${fingerprint},0))`,
+      );
+      const duplicate = await tx.execute(
+        sql`SELECT 1 FROM identity_evidence WHERE fingerprint=${fingerprint} AND subject IS DISTINCT FROM ${subject} LIMIT 1`,
+      );
+      if (duplicate.rows.length) throw Error("Evidence requires review");
+      key = await storeIdentityImage(image, "image/jpeg", prefix);
+      await tx.execute(
+        sql`INSERT INTO identity_evidence(object_key,subject,fingerprint,delete_after) VALUES(${key},${subject},${fingerprint},now()+make_interval(days=>${policy.retentionDays}))`,
+      );
+      return key;
+    });
+  } catch {
+    if (key) await removeIdentityImage(key).catch(() => undefined);
+    throw Error("Unable to store private evidence");
+  }
 }

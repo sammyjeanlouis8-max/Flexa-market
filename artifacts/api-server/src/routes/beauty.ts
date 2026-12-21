@@ -1,3 +1,4 @@
+import {identityLimit,requireCentralCapture,moduleDocument,moduleReview,reviewer} from "../lib/identityReviewAccess";
 import { beautyReportFilter, catalogCountries, catalogFilter, mayManageCatalog } from "../lib/catalogScope";
 /**
  * Séduire Beauty API — studios, barbershops, independents, and mobile beauty.
@@ -2266,7 +2267,7 @@ router.get("/beauty/identity/privacy-notice", requireBeautyAccess, (_req, res) =
   res.json({ notice: BEAUTY_PRIVACY_NOTICE });
 });
 
-router.get("/beauty/identity/document", requireAuth, serveBeautyIdentityDocument);
+router.get("/beauty/identity/document", requireAuth, ...moduleReview,moduleDocument, serveBeautyIdentityDocument);
 
 router.get("/beauty/my-businesses/:id/identity", requireBeautyAuthAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
@@ -2287,6 +2288,7 @@ router.get("/beauty/my-businesses/:id/identity", requireBeautyAuthAccess, async 
 router.post(
   "/beauty/my-businesses/:id/identity",
   requireBeautyAuthAccess,
+  identityLimit,requireCentralCapture,
   (req, res, next) => {
     const ct = String(req.headers["content-type"] || "");
     if (ct.includes("multipart/form-data")) {
@@ -2305,8 +2307,9 @@ router.post(
     const business = await loadOwnerBusiness(req.userId!, id);
     if (!business) { res.status(404).json({ error: "Not found" }); return; }
 
-    if (req.body?.reuseMarketKyc === "true" || req.body?.reuseMarketKyc === true) {
-      const prior = await userHasVerifiedIdentity(req.userId!);
+    const reuseRequested = req.body?.reuseMarketKyc === "true" || req.body?.reuseMarketKyc === true;
+    const prior = await userHasVerifiedIdentity(Number(req.userId));
+    if (prior.ok || reuseRequested) {
       if (!prior.ok) {
         res.status(400).json({ error: "No verified identity found to reuse across modules" });
         return;
@@ -4127,7 +4130,7 @@ router.post("/beauty/reports", requireBeautyAuthAccess, requireNotRestricted, as
 
 /* ─── ADMIN ──────────────────────────────────────────────────────────────── */
 
-router.get("/beauty/admin/identity/pending", requireAuth, requireSuperAdmin, async (_req, res) => {
+router.get("/beauty/admin/identity/pending", requireAuth, requireSuperAdmin, reviewer, async (_req, res) => {
   const rows = await db.select().from(beautyIdentityVerificationsTable)
     .where(eq(beautyIdentityVerificationsTable.status, "pending_review"))
     .orderBy(desc(beautyIdentityVerificationsTable.createdAt))
@@ -4155,7 +4158,7 @@ router.get("/beauty/admin/identity/pending", requireAuth, requireSuperAdmin, asy
   });
 });
 
-router.patch("/beauty/admin/identity/:idvId/decide", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+router.patch("/beauty/admin/identity/:idvId/decide", requireAuth, requireSuperAdmin, ...moduleReview, async (req, res): Promise<void> => {
   const idvId = Number(req.params.idvId);
   const decision = String(req.body?.decision || "");
   if (!["verified", "rejected"].includes(decision)) {
@@ -4165,6 +4168,8 @@ router.patch("/beauty/admin/identity/:idvId/decide", requireAuth, requireSuperAd
   const [row] = await db.select().from(beautyIdentityVerificationsTable)
     .where(eq(beautyIdentityVerificationsTable.id, idvId)).limit(1);
   if (!row) { res.status(404).json({ error: "Not found" }); return; }
+  if(row.userId===req.userId||row.status!=="pending_review"){res.sendStatus(409);return;}
+  if((decision==="rejected"||decision==="reject") && (typeof req.body?.rejectionReason!=="string"||!req.body.rejectionReason.trim())){res.sendStatus(400);return;}
   const rejectionReason = decision === "rejected"
     ? String(req.body?.rejectionReason || "Documents unclear").slice(0, 500)
     : null;

@@ -5,9 +5,13 @@ import { pool } from "@workspace/db";
 import express from "express";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  confirmAdminMfa,
   generateRecoveryCodes,
   generateTotpSecret,
   hashRecoveryCode,
+  requireAdminMfaIfEnrolled,
+  rotateMfaBatch,
+  upsertPendingMfaSecret,
 } from "../lib/adminMfa";
 import { generateToken } from "../lib/auth";
 import {
@@ -67,6 +71,13 @@ describe.runIf(process.env.FLEXA_IDENTITY_TEST_DB === "1")(
       );
       if (!mfa) throw Error("MFA migration missing");
       await pool.query(mfa[0]);
+      vi.stubEnv(
+        "ADMIN_MFA_KEYS_JSON",
+        JSON.stringify({
+          test: Buffer.from(randomUUID().slice(0, 32)).toString("base64"),
+        }),
+      );
+      vi.stubEnv("ADMIN_MFA_ACTIVE_KEY_ID", "test");
       for (let i = 0; i < 2; i++)
         for (const m of migrations) await pool.query(m[2]);
       for (let i = 0; i < 2; i++)
@@ -389,6 +400,65 @@ describe.runIf(process.env.FLEXA_IDENTITY_TEST_DB === "1")(
         ]);
       }
     });
+    it("binds enrollment to the account, rotates ciphertext and consumes each OTP only once", async () => {
+      // RFC 6238 test key (base32) and first SHA1 time step.
+      const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+      const time = vi.spyOn(Date, "now").mockReturnValue(59000);
+      try {
+        expect(await upsertPendingMfaSecret(admin, secret)).toBe(true);
+        const encrypted = async () =>
+          (
+            await pool.query(
+              "SELECT secret_encrypted FROM admin_mfa_secrets WHERE user_id=$1",
+              [admin],
+            )
+          ).rows[0].secret_encrypted;
+        expect(await encrypted()).toMatch(/^v1\.test\./);
+        expect(await encrypted()).not.toContain(secret);
+        const codes = await confirmAdminMfa(admin, "287082");
+        expect(codes).toHaveLength(8);
+        expect(await confirmAdminMfa(admin, "287082")).toBeNull();
+        expect(await upsertPendingMfaSecret(admin, generateTotpSecret())).toBe(
+          false,
+        );
+        expect(await requireAdminMfaIfEnrolled(admin, "287082")).not.toBeNull();
+        const pairs = JSON.parse(process.env.ADMIN_MFA_KEYS_JSON ?? "{}");
+        const next = Buffer.from(randomUUID().slice(0, 32)).toString("base64");
+        vi.stubEnv(
+          "ADMIN_MFA_KEYS_JSON",
+          JSON.stringify({ ...pairs, second: next }),
+        );
+        vi.stubEnv("ADMIN_MFA_ACTIVE_KEY_ID", "second");
+        await rotateMfaBatch();
+        expect(await encrypted()).toMatch(/^v1\.second\./);
+        const [a, b] = await Promise.all(
+          [1, 2].map(() => requireAdminMfaIfEnrolled(admin, codes?.[0])),
+        );
+        expect([a, b].filter((code) => code === null)).toHaveLength(1);
+        expect(
+          (
+            await pool.query(
+              "SELECT code_hash FROM admin_mfa_recovery_codes WHERE user_id=$1",
+              [admin],
+            )
+          ).rows.every((row) => !codes?.includes(row.code_hash)),
+        ).toBe(true);
+        vi.stubEnv("ADMIN_MFA_KEYS_JSON", JSON.stringify(pairs));
+        expect(
+          await requireAdminMfaIfEnrolled(admin, codes?.[1]),
+        ).not.toBeNull();
+      } finally {
+        time.mockRestore();
+        vi.stubEnv("ADMIN_MFA_ACTIVE_KEY_ID", "test");
+        await pool.query(
+          "DELETE FROM admin_mfa_recovery_codes WHERE user_id=$1",
+          [admin],
+        );
+        await pool.query("DELETE FROM admin_mfa_secrets WHERE user_id=$1", [
+          admin,
+        ]);
+      }
+    });
     it("rejects corrupt, duplicate and cross-account evidence before review and purges withdrawals", async () => {
       const users: number[] = [];
       const sign = vi
@@ -481,6 +551,7 @@ describe.runIf(process.env.FLEXA_IDENTITY_TEST_DB === "1")(
           "INSERT INTO admin_mfa_secrets(user_id,secret_encrypted,enabled) VALUES($1,$2,true)",
           [admin, generateTotpSecret()],
         );
+        await rotateMfaBatch();
         for (const code of codes)
           await pool.query(
             "INSERT INTO admin_mfa_recovery_codes(user_id,code_hash) VALUES($1,$2)",
@@ -524,6 +595,7 @@ describe.runIf(process.env.FLEXA_IDENTITY_TEST_DB === "1")(
         const audit = await (
           await call(admin, "/admin/kyc/" + users[0] + "/history")
         ).json();
+        expect(JSON.stringify(audit)).not.toContain("Unreadable evidence");
         expect(audit.history.map((h: { event: string }) => h.event)).toEqual([
           "reject",
           "kyc_document_access",

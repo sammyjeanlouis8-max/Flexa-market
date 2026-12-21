@@ -50,6 +50,10 @@ function statusBorderColor(status?: string | null): string {
 }
 
 export default function KycScreen() {
+  const { user } = useAuth();
+  return <KycAccount key={user?.id ?? "guest"} />;
+}
+function KycAccount() {
   const router = useRouter();
   const { t, lang } = useLanguage();
   const label = identityCopy(lang);
@@ -109,12 +113,12 @@ export default function KycScreen() {
           }
         }
       }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load KYC status");
+    } catch {
+      setError(identityCopy(lang)("error"));
     } finally {
       setLoading(false);
     }
-  }, [token, router]);
+  }, [token, router, lang]);
 
   useFocusEffect(
     useCallback(() => {
@@ -179,12 +183,18 @@ export default function KycScreen() {
   const canSubmit =
     status && !["VERIFIED", "PENDING_REVIEW", "REVOKED"].includes(state);
   React.useEffect(() => {
-    if (state !== "IN_PROGRESS") return;
+    if (busy || (state !== "IN_PROGRESS" && state !== "PENDING_REVIEW")) return;
     const sub = AppState.addEventListener("change", (s) => {
       if (s === "active") void load();
     });
-    return () => sub.remove();
-  }, [load, state]);
+    const timer = setInterval(() => {
+      if (AppState.currentState === "active") void load();
+    }, 30000);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
+  }, [load, state, busy]);
   async function action(path: string, body: object) {
     setBusy(true);
     try {
@@ -388,6 +398,7 @@ export default function KycScreen() {
                           <Text style={styles.uploadText}>{label(kind)}</Text>
                           {uri && (
                             <Image
+                              accessibilityLabel={label(kind)}
                               cachePolicy="none"
                               source={{ uri }}
                               contentFit="contain"

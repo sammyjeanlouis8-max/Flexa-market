@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db, jobsTable, usersTable } from "@workspace/db";
-import { eq, and, desc, ne, or, isNull, sql, inArray } from "drizzle-orm";
-import { requireAuth, requireNotRestricted, requireSuperAdmin, invalidateAuthUserCache } from "../middlewares/auth";
+import { eq, and, desc, ne, or, sql, inArray } from "drizzle-orm";
+import { requireAuth, requireNotRestricted, requireSuperAdmin } from "../middlewares/auth";
 import { deductWalletHybrid } from "./wallet";
 import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
 
@@ -757,7 +757,6 @@ router.patch("/admin/employer-verifications/:id", requireSuperAdmin, async (req,
   } else {
     await db.execute(sql`UPDATE employer_verifications SET status = 'rejected', rejection_reason = ${rejectionReason ?? null}, reviewed_by = ${req.userId!}, reviewed_at = NOW(), updated_at = NOW() WHERE id = ${id}`);
   }
-  invalidateAuthUserCache(Number(targetUserId));
   res.json({ message: action === "approve" ? "Employer verified successfully." : "Application rejected." });
 });
 

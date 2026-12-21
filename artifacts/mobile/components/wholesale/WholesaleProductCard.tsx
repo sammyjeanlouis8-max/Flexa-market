@@ -65,10 +65,13 @@ export function WholesaleProductCard({
   useEffect(() => {
     setFavorited(favoritedInitially);
   }, [favoritedInitially, product.id]);
+  useEffect(() => {
+    setImageFailed(false);
+  }, [product.id, product.images?.[0]]);
   const img = imageFailed ? undefined : product.images?.[0];
   const place = [product.warehouseCity || product.city, product.country].filter(Boolean).join(", ");
   const location = product.country || product.warehouseCity || product.city || "";
-  const supplier = product.sellerName || "Supplier";
+  const supplier = product.sellerName || t("wholesale_supplier");
   const verified =
     product.warehouse?.verificationStatus === "verified"
     || Boolean((product as { sellerVerified?: boolean }).sellerVerified);
@@ -121,7 +124,7 @@ export function WholesaleProductCard({
         setFavorited(true);
       }
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Could not update favorite");
+      Alert.alert(t("wholesale_titleFavorites"), t("wholesale_saveFailed"));
     }
   };
 

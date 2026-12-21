@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 import type { AddressInfo } from "node:net";
 import { once } from "node:events";
 import express from "express";
@@ -10,6 +10,17 @@ import { readFileSync } from "node:fs";
 afterEach(() => vi.unstubAllEnvs());
 
 describe("Music suspension", () => {
+  // Keep cold transformation of the full API out of the HTTP timeout.
+  let app: typeof import("../app").default;
+  beforeAll(async () => {
+    vi.stubEnv("FLEXA_MUSIC_ENABLED", "false");
+    try {
+      app = (await import("../app")).default;
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }, 120000);
+
   it.each([undefined, "", "1", "yes", "TRUE", " true ", "false", "true"])(
     "strict server grant %s",
     (value) => {
@@ -47,7 +58,6 @@ describe("Music suspension", () => {
 
   it("blocks direct HTTP requests before handlers and leaves unrelated routes reachable", async () => {
     vi.stubEnv("FLEXA_MUSIC_ENABLED", "false");
-    const { default: app } = await import("../app");
     const server = app.listen(0, "127.0.0.1");
     try {
       await once(server, "listening");
@@ -88,7 +98,13 @@ describe("Music suspension", () => {
         expect(response.headers.get("location")).toBe("/");
       }
       expect((await fetch(base + "/api/admin/music")).status).toBe(401);
-      expect((await fetch(base + "/api/version")).status).toBe(200);
+      for (const source of ["invalid", "a".repeat(40)]) {
+        vi.stubEnv("SOURCE_COMMIT_HASH", source);
+        const version = await fetch(base + "/api/version");
+        expect(version.status).toBe(200);
+        expect(version.headers.get("cache-control")).toBe("no-store");
+        expect(await version.json()).toMatchObject({ commit: source === "invalid" ? "unknown" : source });
+      }
       expect(await (await fetch(base + "/api/features/music")).json()).toEqual({
         FLEXA_MUSIC_ENABLED: false,
       });

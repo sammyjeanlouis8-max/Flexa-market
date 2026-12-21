@@ -1,7 +1,8 @@
+import { servingHours } from "../../../../lib/restaurant/menuSafety";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import React, { useState, useRef } from "react";
 import {
-  Image,
+  Image, PanResponder, Platform, useColorScheme,
   Modal,
   Pressable,
   ScrollView,
@@ -17,16 +18,22 @@ import { formatMoney, type DailyMenuItem } from "@/lib/restaurantApi";
 
 export function DishDetail({
   dish,
-  restaurant,
+  restaurant, dateLabel, reserve,
   close,
   order,
 }: {
   dish: DailyMenuItem;
   restaurant: string;
+  dateLabel: string;
+  reserve: boolean;
   close: () => void;
   order?: (quantity: number) => void;
 }) {
   const { t } = useLanguage();
+  const dark = useColorScheme() === "dark";
+  const body = [styles.body, dark && {color:"#e2e8f0"}];
+  const title = [styles.title, dark && {color:"white"}];
+  const acted = useRef(false);
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [quantity, setQuantity] = useState(1);
@@ -35,6 +42,12 @@ export function DishDetail({
   const [zoom, setZoom] = useState(1);
   const gesture = useRef({ x: 0, y: 0, d: 0, z: 1 });
   const count = dish.photos.length;
+  React.useEffect(() => { if (index >= count) setIndex(0); }, [index,count]);
+  const edgeBack = PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_, g) => Platform.OS === "ios" && !full &&
+      g.x0 <= 24 && g.dx > 12 && g.dx > Math.abs(g.dy) * 2,
+    onPanResponderRelease: (_, g) => { if (g.dx > 65) close(); },
+  });
   function select(i: number) {
     setIndex((i + count) % count);
     setZoom(1);
@@ -101,7 +114,7 @@ export function DishDetail({
           }}
         >
           <Image
-            source={{ uri: resolveMediaUrl(dish.photos[index]) }}
+            source={{ uri: resolveMediaUrl(dish.photos[index] ?? dish.photos[0]) }}
             resizeMode={full ? "contain" : "cover"}
             fadeDuration={0}
             style={{
@@ -119,7 +132,7 @@ export function DishDetail({
               style={[styles.arrow, { left: 10 }]}
               onPress={() => select(index - 1)}
             >
-              <Text style={styles.title}>‹</Text>
+              <Text style={title}>‹</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -127,7 +140,7 @@ export function DishDetail({
               style={[styles.arrow, { right: 10 }]}
               onPress={() => select(index + 1)}
             >
-              <Text style={styles.title}>›</Text>
+              <Text style={title}>›</Text>
             </Pressable>
             <View
               style={{
@@ -187,12 +200,12 @@ export function DishDetail({
   );
   return (
     <Modal visible onRequestClose={back} presentationStyle="fullScreen">
-      <View
+      <View {...edgeBack.panHandlers}
         style={{
           flex: 1,
           paddingTop: insets.top,
           paddingBottom: insets.bottom,
-          backgroundColor: full ? "black" : "white",
+          backgroundColor: full ? "black" : dark ? "#101b1b" : "white",
         }}
       >
         <View
@@ -206,11 +219,11 @@ export function DishDetail({
         >
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={t("restaurant_dishClose")}
+            accessibilityLabel={t(full ? "restaurant_dishClose" : "restaurant_dishBack")}
             style={{ padding: 12 }}
             onPress={back}
           >
-            <Text style={{ fontSize: 26, color: "white" }}>×</Text>
+            <Text style={{ fontSize: 26, color: "white" }}>{full ? "×" : "←"}</Text>
           </Pressable>
           <Text
             numberOfLines={1}
@@ -230,8 +243,10 @@ export function DishDetail({
           <ScrollView>
             {gallery}
             <View style={{ padding: 18, gap: 14 }}>
-              <Text style={styles.title}>{dish.name}</Text>
-              <Text style={[styles.title, { color: "#006934" }]}>
+              <Text style={title}>{dish.name}</Text>
+              <Text style={body}>{restaurant}</Text>
+              <Text style={body}>{dateLabel} · {servingHours(dish)}</Text>
+              <Text style={[styles.title, { color: dark ? "#8cf3c5" : "#006934" }]}>
                 {formatMoney(dish.price, dish.currency)}
               </Text>
               {order && (
@@ -248,42 +263,42 @@ export function DishDetail({
                     disabled={quantity === 1}
                     onPress={() => setQuantity(quantity - 1)}
                   >
-                    <Text style={styles.title}>−</Text>
+                    <Text style={title}>−</Text>
                   </Pressable>
-                  <Text style={styles.body}>{quantity}</Text>
+                  <Text style={body}>{quantity}</Text>
                   <Pressable
                     accessibilityRole="button"
                     style={{ padding: 14 }}
                     disabled={quantity === 20}
                     onPress={() => setQuantity(quantity + 1)}
                   >
-                    <Text style={styles.title}>+</Text>
+                    <Text style={title}>+</Text>
                   </Pressable>
                 </View>
               )}
               {!!dish.description && (
-                <Text style={styles.body}>{dish.description}</Text>
+                <Text style={body}>{dish.description}</Text>
               )}
               {!!dish.ingredients && (
-                <Text style={styles.body}>
+                <Text style={body}>
                   {t("restaurant_dishIngredients")} · {dish.ingredients}
                 </Text>
               )}
               {!!dish.portionInfo && (
-                <Text style={styles.body}>{dish.portionInfo}</Text>
+                <Text style={body}>{dish.portionInfo}</Text>
               )}
               {!!dish.allergens && (
-                <Text style={styles.body}>
+                <Text style={body}>
                   {t("restaurant_allergens")} · {dish.allergens}
                 </Text>
               )}
               {!!dish.prepMinutes && (
-                <Text style={styles.body}>
+                <Text style={body}>
                   {t("restaurant_dishPrep")} · {dish.prepMinutes} min
                 </Text>
               )}
-              <Text style={styles.body}>
-                {t(order ? "common_available" : "common_unavailable")}
+              <Text style={body}>
+                {t(order ? "restaurant_dishAvailable" : "restaurant_dishUnavailable")}
               </Text>
             </View>
           </ScrollView>
@@ -291,7 +306,7 @@ export function DishDetail({
         {!full && order && (
           <Pressable
             accessibilityRole="button"
-            onPress={() => order(quantity)}
+            onPress={() => { if (!acted.current) { acted.current=true; order(quantity); } }}
             style={{
               margin: 14,
               borderRadius: 16,
@@ -301,7 +316,7 @@ export function DishDetail({
             }}
           >
             <Text style={{ fontWeight: "800", color: "white", fontSize: 17 }}>
-              {t("restaurant_addToCart")}
+              {t(reserve ? "restaurant_dishReserve" : "restaurant_addToCart")} · {formatMoney(dish.price * quantity,dish.currency)}
             </Text>
           </Pressable>
         )}

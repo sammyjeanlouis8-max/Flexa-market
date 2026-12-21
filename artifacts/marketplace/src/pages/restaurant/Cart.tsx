@@ -30,12 +30,12 @@ function AccountView() {
 
   const totals = cartTotals(cart);
 
-  function updateQty(line: { dailyMenuItemId: number; mode: "order" | "reserve"; optionIds?: number[] }, quantity: number) {
+  function updateQty(line: { dailyMenuItemId: number; mode: "order" | "reserve"; reservationDate?: string; optionIds?: number[] }, quantity: number) {
     if (!cart) return;
     const optionKey = (line.optionIds || []).slice().sort((a, b) => a - b).join(",");
     const current = cart.lines.find((l) =>
       l.dailyMenuItemId === line.dailyMenuItemId
-      && l.mode === line.mode
+      && l.mode === line.mode && l.reservationDate === line.reservationDate
       && (l.optionIds || []).slice().sort((a, b) => a - b).join(",") === optionKey,
     );
     if (!current) return;
@@ -93,9 +93,10 @@ function AccountView() {
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="font-extrabold">{line.name}</p>
+                    {line.reservationDate && <time dateTime={line.reservationDate}>{line.reservationDate}</time>}
                     <p className="text-[11px] text-muted-foreground">
                       {line.mode === "reserve"
-                        ? t("restaurant.reserve", { defaultValue: "Reserve" })
+                        ? t("restaurant.dishReserve")
                         : t("restaurant.placeOrder")}
                       {line.availableFrom ? ` · ${line.availableFrom}–${line.availableUntil}` : ""}
                     </p>

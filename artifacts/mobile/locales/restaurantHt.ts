@@ -1,5 +1,14 @@
 /** Flexa Restaurant native Ultra Pro Max — Haitian Creole. */
 export const RESTAURANT_HT: Record<string, string> = {
+  restaurant_dishToday: "Jodi a",
+  restaurant_dishTomorrow: "Demen",
+  restaurant_tomorrowsMenu: "Meni demen",
+  restaurant_dishReserve: "Rezève",
+  restaurant_dishBack: "Retounen",
+  restaurant_dishEmptyDate: "Pa gen plat pou dat sa a",
+  restaurant_dishRequested: "Demann rezèvasyon voye",
+  restaurant_dishAvailable: "Disponib",
+  restaurant_dishUnavailable: "Pa disponib",
   restaurant_dishRetry: "Meni an pa t ka chaje. Eseye ankò",
   restaurant_dishSearch: "Chèche yon plat",
   restaurant_dishNoMatch: "Pa gen plat ki koresponn",

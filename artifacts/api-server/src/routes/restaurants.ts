@@ -68,6 +68,7 @@ import {
 } from "../lib/restaurantFoodSafety";
 import {
   addDaysYmd,
+  reservationSlot,
   dishAvailabilityLabel,
   dishIsOrderableNow,
   getRestaurantAvailabilityStatus,
@@ -1449,6 +1450,23 @@ router.post("/restaurants/:id/conversations", requireAuth, requireNotRestricted,
   });
 });
 
+function canReserveServing(
+  restaurant: typeof restaurantsTable.$inferSelect,
+  item: typeof restaurantDailyMenuItemsTable.$inferSelect,
+  date: string,
+  time = item.availableFrom,
+) {
+  const start = parseHm(item.availableFrom);
+  const end = parseHm(item.availableUntil);
+  const requested = parseHm(time);
+  if (start == null || end == null || requested == null ||
+      (end > start ? requested < start || requested >= end : requested < start && requested >= end)) return false;
+  if (item.availablePortions != null && item.soldCount >= item.availablePortions) return false;
+  if (item.recurringWeekdays?.length && !item.recurringWeekdays.includes(new Date(date+"T12:00:00Z").getUTCDay())) return false;
+  const slot = reservationSlot(date, time, restaurant.timezone);
+  return slot !== null && slot >= Date.now() + Math.max(0, restaurant.reservationDeadlineHours) * 3600000;
+}
+
 router.get("/restaurants/:id/daily-menu", optionalAuth, requireRestaurantAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
@@ -1492,7 +1510,9 @@ router.get("/restaurants/:id/daily-menu", optionalAuth, requireRestaurantAccess,
     const model = item.dishModelId ? published.get(item.dishModelId) : undefined;
     const shaped = shapeMenuItem(item, restaurant, date);
     return { ...shaped, prepMinutes: model?.prepMinutes, portionInfo: model?.portionInfo,
-      acceptsReservations: shaped.acceptsReservations && !item.soldOut && !item.paused,
+      acceptsReservations: shaped.acceptsReservations && !item.soldOut && !item.paused &&
+        (date === today || (date > today && !restaurant.vacationMode && !restaurant.temporarilyClosed &&
+          canReserveServing(restaurant,item,date))),
       orderableNow: shaped.orderableNow && openNow };
   }), dishCanonicalId);
   // Catalog entries have no daily stock or checkout identity. Only profile clients opt in.
@@ -3718,26 +3738,46 @@ router.post("/restaurants/:id/reservations", requireRestaurantAuthAccess, async 
       !publicMayViewRestaurantMenuItem(restaurant,item) || !item.acceptsReservations) {
     res.status(400).json({ error: "Dish is not reservable" }); return;
   }
-  const qty = Math.min(20, Math.max(1, Math.floor(Number(body.quantity) || 1)));
-  const deadlineHours = Number(restaurant.reservationDeadlineHours) || 0;
-  if (deadlineHours > 0) {
-    const slot = new Date(`${reservationDate}T${String(body.reservationTime || item.availableFrom || "12:00")}:00`);
-    if (Number.isFinite(slot.getTime()) && slot.getTime() - Date.now() < deadlineHours * 3600_000) {
-      res.status(409).json({ error: "Reservation deadline has passed" }); return;
-    }
+  const qty = Number(body.quantity ?? 1);
+  const fulfillment = String(body.fulfillment || "pickup");
+  const time = String(body.reservationTime || item.availableFrom);
+  if (!Number.isSafeInteger(qty) || qty < 1 || qty > 20 ||
+      (item.availablePortions != null && item.soldCount + qty > item.availablePortions)) {
+    res.status(400).json({error:"Invalid reservation quantity"}); return;
   }
-  const [created] = await db.insert(restaurantReservationsTable).values({
-    restaurantId: id,
-    customerId: req.userId!,
-    dailyMenuItemId: item.id,
-    dishName: item.name,
-    quantity: qty,
-    reservationDate,
-    reservationTime: String(body.reservationTime || item.availableFrom),
-    fulfillment: String(body.fulfillment || "pickup"),
-    specialInstructions: String(body.specialInstructions || "").slice(0, 1000),
-    status: "pending",
-  }).returning();
+  const [settings] = await db.select().from(restaurantDeliverySettingsTable)
+    .where(eq(restaurantDeliverySettingsTable.restaurantId,id)).limit(1);
+  const pickup = fulfillment === "pickup" && settings?.pickupAvailable !== false && settings?.fulfillment !== "delivery";
+  const delivery = fulfillment === "delivery" && settings?.deliveryAvailable && settings.fulfillment !== "pickup"
+    && settings.ownerManagedDelivery && !settings.deliverySuspended;
+  if (!pickup && !delivery) {
+    res.status(409).json({error:"Fulfillment unavailable"}); return;
+  }
+  const [menu] = await db.select().from(restaurantDailyMenusTable).where(and(
+    eq(restaurantDailyMenusTable.id, item.dailyMenuId), eq(restaurantDailyMenusTable.restaurantId, id)));
+  if (!menu || menu.menuDate !== reservationDate || !canReserveServing(restaurant,item,reservationDate,time)) {
+    res.status(409).json({error:"Reservation date or serving window unavailable"}); return;
+  }
+  const customerId = req.userId!;
+  const instructions = String(body.specialInstructions || "").slice(0, 1000);
+  const {created, replay} = await db.transaction(async tx => {
+    // Serialize concurrent taps and retries across API workers without a schema change.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(${customerId}::int, ${item.id}::int)`);
+    const r = restaurantReservationsTable;
+    const [existing] = await tx.select().from(r).where(and(
+      eq(r.restaurantId,id), eq(r.customerId,customerId), eq(r.dailyMenuItemId,item.id),
+      eq(r.reservationDate,reservationDate), eq(r.reservationTime,time), eq(r.quantity,qty),
+      eq(r.fulfillment,fulfillment), eq(r.specialInstructions,instructions),
+      inArray(r.status, ["pending","confirmed","preparing","ready"]),
+    )).limit(1);
+    if (existing) return {created:existing,replay:true};
+    const [created] = await tx.insert(r).values({
+      restaurantId:id, customerId, dailyMenuItemId:item.id, dishName:item.name, quantity:qty,
+      reservationDate, reservationTime:time, fulfillment, specialInstructions:instructions, status:"pending",
+    }).returning();
+    return {created,replay:false};
+  });
+  if (replay) { res.status(200).json({reservation:created}); return; }
   await notify(restaurant.ownerId, {
     restaurantId: id,
     type: "new_reservation",

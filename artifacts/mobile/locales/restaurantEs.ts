@@ -1,5 +1,14 @@
 /** Flexa Restaurant native Ultra Pro Max — Spanish. */
 export const RESTAURANT_ES: Record<string, string> = {
+  restaurant_dishToday: "Hoy",
+  restaurant_dishTomorrow: "Mañana",
+  restaurant_tomorrowsMenu: "Menú de mañana",
+  restaurant_dishReserve: "Reservar",
+  restaurant_dishBack: "Volver",
+  restaurant_dishEmptyDate: "No hay platos para esta fecha",
+  restaurant_dishRequested: "Reserva solicitada",
+  restaurant_dishAvailable: "Disponible",
+  restaurant_dishUnavailable: "No disponible",
   restaurant_dishRetry: "Error al cargar el menú. Reintentar",
   restaurant_dishSearch: "Buscar un plato",
   restaurant_dishNoMatch: "No hay platos que coincidan",

@@ -10,6 +10,7 @@ export type RestaurantCartLine = {
   currency: string;
   quantity: number;
   photo?: string | null;
+  reservationDate?: string;
   availableFrom?: string;
   availableUntil?: string;
   notes?: string;
@@ -85,7 +86,7 @@ export function upsertCartLine(
   const idx = base.lines.findIndex(
     (l) =>
       l.dailyMenuItemId === line.dailyMenuItemId
-      && l.mode === line.mode
+      && l.mode === line.mode && l.reservationDate === line.reservationDate
       && optionKey(l.optionIds) === optionKey(line.optionIds),
   );
   const lines = [...base.lines];

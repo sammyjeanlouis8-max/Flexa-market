@@ -1,3 +1,4 @@
+import { servingHours } from "../../../../../lib/restaurant/menuSafety";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatMoney, type DailyMenuItem } from "@/lib/restaurantApi";
@@ -5,12 +6,14 @@ import { formatMoney, type DailyMenuItem } from "@/lib/restaurantApi";
 export function DishDetail({
   dish,
   restaurant,
+  dateLabel,
   close,
   action,
   actionLabel,
 }: {
   dish: DailyMenuItem;
   restaurant: string;
+  dateLabel: string;
   close: () => void;
   action?: (quantity: number) => void;
   actionLabel: string;
@@ -24,6 +27,7 @@ export function DishDetail({
   const touch = useRef({ x: 0, y: 0, distance: 0, scale: 1 });
   const images = dish.photos;
   const count = images.length;
+  useEffect(() => { if (index >= count) setIndex(0); }, [index, count]);
   const select = (i: number) => {
     setZoom(1);
     setIndex((i + count) % count);
@@ -61,18 +65,19 @@ export function DishDetail({
       className={
         full
           ? "fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none bg-black text-white"
-          : "m-auto max-h-[94dvh] w-[96vw] max-w-5xl rounded-3xl bg-white text-slate-950 backdrop:bg-black/70"
+          : "fixed inset-0 m-auto h-dvh max-h-none w-screen max-w-none overflow-y-auto bg-white text-slate-950 backdrop:bg-black/70 dark:bg-slate-900 dark:text-white md:h-fit md:max-h-[94dvh] md:max-w-5xl md:rounded-3xl"
       }
     >
       <div className={full ? "" : "grid md:grid-cols-[55%_45%]"}>
         <div className="relative min-w-0">
           <button
-            className={control + " absolute top-3 left-3 z-10"}
+            className={control + " absolute left-3 top-3 z-10"}
             onClick={exit}
-            aria-label={t("restaurant.dishClose")}
+            aria-label={t(full ? "restaurant.dishClose" : "restaurant.dishBack")}
           >
-            ×
+            {full ? "×" : "←"}
           </button>
+          {!count && <div className="h-16"/>}
           {count > 0 && (
             <>
               <div
@@ -140,7 +145,7 @@ export function DishDetail({
                         : "h-full w-full object-cover"
                     }
                     style={{ transform: "scale(" + zoom + ")" }}
-                    src={images[index]}
+                    src={images[index] ?? images[0]}
                     alt={dish.name}
                   />
                 </button>
@@ -218,12 +223,14 @@ export function DishDetail({
         </div>
         {!full && (
           <section className="min-w-0 space-y-3 break-words p-4 md:space-y-4 md:p-8">
-            <p className="text-sm font-semibold text-emerald-800">
+            <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">
               {restaurant}
             </p>
             <h2 className="text-3xl font-black">{dish.name}</h2>
+            <p className="text-sm font-medium">{dateLabel} {servingHours(dish)}</p>
+            <p className="text-sm font-semibold">{t(action ? "restaurant.dishAvailable" : "restaurant.dishUnavailable")}</p>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-2xl font-bold text-emerald-800">
+              <p className="text-2xl font-bold text-emerald-800 dark:text-emerald-300">
                 {formatMoney(dish.price, dish.currency)}
               </p>
               {action && (
@@ -265,15 +272,14 @@ export function DishDetail({
                 {t("restaurant.dishPrep")} · {dish.prepMinutes} min
               </p>
             )}
-            {action ? (
+            {action && (
               <button
                 onClick={() => action(quantity)}
-                className="w-full rounded-xl bg-emerald-800 p-4 font-bold text-white"
+                className="sticky bottom-3 w-full rounded-xl bg-emerald-800 p-4 font-bold text-white shadow-lg"
               >
-                {actionLabel}
+                {actionLabel} · {formatMoney(dish.price * quantity, dish.currency)}
               </button>
-            ) : (
-              <p>{t("restaurant.temporarilyUnavailable")}</p>
+
             )}
           </section>
         )}

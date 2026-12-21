@@ -152,6 +152,29 @@ it.skipIf(!process.env.RESTAURANT_TEST_DB)(
           )
         ).rowCount,
       ).toBe(1);
+      // A reservation must use the selected daily row. Retries for the same
+      // customer and serving must not create another request or notification.
+      const serving = (await pool.query(
+        "insert into restaurant_daily_menus(restaurant_id,menu_date) values ($1,($2::date+3)::text) returning id,menu_date",
+        [id, reads[0].menuDate],
+      )).rows[0];
+      const futureId = (await pool.query(
+        "insert into restaurant_daily_menu_items(daily_menu_id,restaurant_id,dish_model_id,name,price,available_from,available_until) values ($1,$2,$3,$4,$5,'08:00','20:00') returning id",
+        [serving.id,id,dish.id,create.name,create.price],
+      )).rows[0].id;
+      const reservation = {dailyMenuItemId: futureId, reservationDate: serving.menu_date, reservationTime:"08:00", quantity:2};
+      await request("/reservations", other, "POST", {...reservation, reservationDate: reads[0].menuDate}, 409);
+      await request("/reservations", other, "POST", {...reservation, reservationTime:"20:01"}, 409);
+      await request("/reservations", other, "POST", {...reservation, quantity:21}, 400);
+      await request("/reservations", other, "POST", {...reservation, fulfillment:"delivery"}, 409);
+      const attempts = await Promise.all([1,2].map(() => fetch(base+"/reservations",{
+        method:"POST", headers:{"Content-Type":"application/json",Authorization:"Bearer "+other},
+        body:JSON.stringify(reservation),
+      })));
+      expect(attempts.map(r=>r.status).sort()).toEqual([200,201]);
+      const saved = await Promise.all(attempts.map(async r=>(await r.json()).reservation));
+      expect(saved[0]).toMatchObject(reservation);
+      expect(saved[1].id).toBe(saved[0].id);
       await pool.query(
         "update restaurants set temporarily_closed=true where id=$1",
         [id],
@@ -193,6 +216,7 @@ it.skipIf(!process.env.RESTAURANT_TEST_DB)(
       expect((await request(profile)).items).toEqual([]);
     } finally {
       server.close();
+      await pool.query("delete from restaurant_reservations where restaurant_id=$1", [id]);
       await pool.query("delete from restaurants where id=$1", [id]);
       await pool.query("delete from users where id=any($1)", [
         accounts.rows.map((r) => r.id),

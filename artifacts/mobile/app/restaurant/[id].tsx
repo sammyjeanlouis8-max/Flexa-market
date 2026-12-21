@@ -1,4 +1,4 @@
-import {accessRevoked, mayUseDish} from "../../../../lib/restaurant/menuSafety";
+import {accessRevoked, mayUseDish, menuCalendar, displayMenuDate, servingHours} from "../../../../lib/restaurant/menuSafety";
 import {resolveMediaUrl} from "@/lib/mediaUrl";
 import { DishDetail } from "@/components/restaurant/DishDetail";
 /**
@@ -9,7 +9,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
+  ActivityIndicator, useColorScheme, useWindowDimensions,
   AppState,
   Alert,
   FlatList,
@@ -38,7 +38,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { blockUser, reportContent } from "@/lib/engagementApi";
 import { getApiBase } from "@/lib/api";
 import {
-  fetchDailyMenu,
+  fetchDailyMenu, reserveRestaurantDish,
   fetchDishComments,
   fetchDishOptions,
   fetchRestaurant,
@@ -91,7 +91,11 @@ export default function RestaurantDetailScreen() {
 }
 
 function AccountView() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const dark = useColorScheme() === "dark";
+  const columns = useWindowDimensions().width >= 740 ? 3 : 2;
+  const ink = dark ? "#f3faf7" : C.text;
+  const muted = dark ? "#cbd5e1" : "#475569";
   const tx = (key: string, fallback: string) => {
     const value = t(key);
     return !value || value === key ? fallback : value;
@@ -105,6 +109,15 @@ function AccountView() {
   const restaurantId = Number(id);
 
   const [row, setRow] = useState<Restaurant | null>(null);
+  const [chosenDate, setChosenDate] = useState("");
+  const [loadedDate, setLoadedDate] = useState("");
+  const dates = menuCalendar(row?.timezone);
+  const day = chosenDate > dates[0] ? chosenDate : dates[0];
+  const future = day > dates[0];
+  const dateLabel = (date:string) => date === dates[0] ? t("restaurant_dishToday")
+    : date === dates[1] ? t("restaurant_dishTomorrow") : displayMenuDate(date,lang);
+  const heading = day === dates[0] ? t("restaurant_todaysMenu")
+    : day === dates[1] ? t("restaurant_tomorrowsMenu") : dateLabel(day);
   const [items, setItems] = useState<DailyMenuItem[]>([]);
   const [detail,setDetail]=useState<number>();
   const selectedDish=items.find(i=>i.id===detail);
@@ -159,8 +172,12 @@ function AccountView() {
         if(request===sequence.current)setComments(rows);
       }).catch(()=>{});
       try{
-        const menu=await fetchDailyMenu(restaurantId,undefined,{token,country:browseCountry,catalog:true,signal:controller.signal});
+        const today = menuCalendar(r.timezone)[0];
+        const requested = chosenDate > today ? chosenDate : today;
+        const menu=await fetchDailyMenu(restaurantId,requested,{token,country:browseCountry,catalog:true,signal:controller.signal});
         if(request!==sequence.current)return;
+        if (menu.menuDate !== requested) throw new Error("Unexpected menu date");
+        setLoadedDate(requested);
         setItems(menu.items);setMenuReady(true);setMenuFailed(false);
         if (typeof menu.openNow === "boolean") setRow({...r, openNow:menu.openNow});
       } catch (e) {
@@ -173,7 +190,7 @@ function AccountView() {
         setError(t("restaurant_loadError"));
       }
     }finally{clearTimeout(timeout);if(request===sequence.current)setLoading(false)}
-  }, [restaurantId,token,browseCountry,t]);
+  }, [restaurantId,token,browseCountry,t,chosenDate]);
 
   useEffect(()=>{
     setItems([]);setRow(null);setDetail(undefined);setLoading(true);setMenuReady(false);setMenuFailed(false);
@@ -220,11 +237,56 @@ function AccountView() {
   const published = String(row?.status || "").toLowerCase() === "published";
   const isOwner = !!(user?.id && row?.ownerId && Number(user.id) === Number(row.ownerId));
   const currency = items[0]?.currency || "USD";
-  const canOrder = (dish: DailyMenuItem) => mayUseDish(dish, "order", {
-    fresh: menuReady && !menuFailed && !error, open: isOpen && published,
+  const canPickup = (row?.fulfillment === "pickup" || row?.fulfillment === "both") && row.pickupAvailable !== false;
+  const canDeliver = (row?.fulfillment === "both" || row?.fulfillment === "delivery")
+    && row.deliveryAvailable !== false && !row.deliverySuspended && row.ownerManagedDelivery !== false;
+  const canReserve = (dish: DailyMenuItem) => mayUseDish(dish, "reserve", {
+    fresh: loadedDate === day && menuReady && !menuFailed && !error,
+    open: false,
+    reservations: future && published && !row?.temporarilyClosed && !!row?.acceptsReservations &&
+      !!row.acceptsNextDayReservations && (canPickup || canDeliver),
   });
+  const canOrder = (dish: DailyMenuItem) => mayUseDish(dish, "order", {
+    fresh: loadedDate === day && !future && menuReady && !menuFailed && !error, open: isOpen && published,
+  });
+  const reservationContext = React.useRef({day,items,canReserve});
+  reservationContext.current = {day,items,canReserve};
+  const submitting = React.useRef(false);
+  function requestReservation(item: DailyMenuItem, quantity: number) {
+    if (!canReserve(item) || submitting.current) return;
+    if (!token) { router.push("/auth/login" as any); return; }
+    const session = account.current;
+    const submit = async (fulfillment:"pickup"|"delivery") => {
+      if (submitting.current || account.current !== session) return;
+      const current = reservationContext.current;
+      const match = current.items.find(entry => entry.id === item.id);
+      if (!match || current.day !== day || !current.canReserve(match) ||
+          item.price !== match.price || item.currency !== match.currency || item.availableFrom !== match.availableFrom) {
+        Alert.alert(t("restaurant_dishUnavailable"));
+        return;
+      }
+      submitting.current = true;
+      setPending(item.id);
+      try {
+        const saved = await reserveRestaurantDish(restaurantId,token,{
+          dailyMenuItemId:item.id, reservationDate:day, reservationTime:item.availableFrom, quantity, fulfillment,
+        });
+        if (account.current === session) Alert.alert(t("restaurant_dishRequested"), day+" · #"+saved.id);
+      } catch {
+        if (account.current === session) Alert.alert(t("common_error"),t("restaurant_dishRetry"));
+      } finally {
+        submitting.current = false;
+        if (account.current === session) setPending(null);
+      }
+    };
+    Alert.alert(t("restaurant_dishReserve"), item.name+" × "+quantity+" · "+formatMoney(item.price*quantity,item.currency)+"\n"+day+" · "+servingHours(item), [
+      {text:t("common_cancel"),style:"cancel"},
+      ...(canPickup ? [{text:t("restaurant_pickup"),onPress:()=>void submit("pickup")}] : []),
+      ...(canDeliver ? [{text:t("restaurant_delivery"),onPress:()=>void submit("delivery")}] : []),
+    ]);
+  }
   const latest = React.useRef(items);
-  latest.current = menuFailed || error || !isOpen || !published ? [] : items;
+  latest.current = future || loadedDate !== day || menuFailed || error || !isOpen || !published ? [] : items;
   function stillAvailable(item: DailyMenuItem) {
     return latest.current.some(entry => entry.id === item.id && entry.price === item.price &&
       entry.currency === item.currency && entry.dishModelId === item.dishModelId && canOrder(entry));
@@ -280,6 +342,13 @@ function AccountView() {
   }
 
   async function openCustomize(item: DailyMenuItem,quantity=1) {
+    if (submitting.current) return;
+    submitting.current=true;
+    try { await prepareOrder(item,quantity); }
+    finally { submitting.current=false; }
+  }
+
+  async function prepareOrder(item: DailyMenuItem,quantity:number) {
     const session = account.current;
     if (!stillAvailable(item)) {
       Alert.alert(
@@ -343,13 +412,15 @@ function AccountView() {
         priceDelta += Number(opt.priceDelta) || 0;
       }
     }
-    await addLine(customize, {
+    if (submitting.current) return;
+    submitting.current=true;
+    try { await addLine(customize, {
       quantity:customQty,
       optionIds,
       optionLabels,
       priceDelta,
       notes: notes.trim() || undefined,
-    });
+    }); } finally { submitting.current=false; }
   }
 
   function toggleOption(group: DishOptionGroup, optionId: number) {
@@ -588,6 +659,21 @@ function AccountView() {
 
       {tab === "menu" ? (
         <>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryList}>
+            {dates.map(date => (
+              <Pressable key={date} accessibilityRole="button" accessibilityState={{selected: date === day}}
+                style={[styles.category,{minHeight:44,backgroundColor:date===day?"#006934":C.white}]}
+                onPress={()=>{
+                  if (date === day) return;
+                  sequence.current++;
+                  activeRequest.current?.abort();
+                  setItems([]); setMenuReady(false); setMenuFailed(false); setDetail(undefined);
+                  setCategory("all"); setSearch(""); setChosenDate(date);
+                }}>
+                <Text style={[styles.categoryText,{color:date===day?"white":C.text}]}>{dateLabel(date)}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
           <View style={styles.searchRow}>
             <View style={styles.searchBox}>
               <Ionicons name="search-outline" size={20} color={C.muted} />
@@ -645,8 +731,8 @@ function AccountView() {
           </ScrollView>
           <View style={styles.sectionHeading}>
             <View style={styles.greenIndicator} />
-            <Text style={styles.sectionTitle}>
-              {t("restaurant_menu") || "Menu"} {menuReady ? `(${filtered.length})` : ""}
+            <Text style={[styles.sectionTitle,{color:ink}]}>
+              {heading} {menuReady ? `(${filtered.length})` : ""}
             </Text>
           </View>
         </>
@@ -798,7 +884,7 @@ function AccountView() {
   );
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top }]}>
+    <View style={[styles.screen, { backgroundColor:dark?"#101b1b":C.background, paddingTop: insets.top }]}>
       <PremiumHeader
         title="Flexa Market"
         subtitle={t("restaurant_title") || "Restaurant"}
@@ -826,7 +912,12 @@ function AccountView() {
       />
 
       {selectedDish && row && <DishDetail dish={selectedDish} restaurant={row.name} close={()=>setDetail(undefined)}
-        order={canOrder(selectedDish) ? quantity=>{setDetail(undefined);void openCustomize(selectedDish,quantity)} : undefined}/>}
+        dateLabel={heading} reserve={future}
+        order={canOrder(selectedDish) || canReserve(selectedDish) ? quantity=>{
+          setDetail(undefined);
+          if (future) requestReservation(selectedDish,quantity);
+          else void openCustomize(selectedDish,quantity);
+        } : undefined}/>}
       {(menuFailed || error) && <Pressable style={{padding:14}} onPress={()=>void load()}><Text style={styles.err}>{t("restaurant_dishRetry")}</Text></Pressable>}
       {loading ? (
         <ActivityIndicator color={C.primary} style={{ marginTop: 32 }} />
@@ -850,8 +941,9 @@ function AccountView() {
         </ScrollView>
       ) : (
         <FlatList
-          numColumns={2}
-          columnWrapperStyle={{justifyContent:"space-between"}}
+          key={columns}
+          numColumns={columns}
+          columnWrapperStyle={{gap:"2%"}}
           data={filtered}
           keyExtractor={(item) => String(item.id)}
           keyboardShouldPersistTaps="handled"
@@ -877,7 +969,7 @@ function AccountView() {
                       "restaurant_emptyMenuOwner",
                       "No items on today's menu. Add a dish, then publish it to today's menu.",
                     )
-                  : tx("restaurant_emptyMenu", "No meals yet.")}
+                  : t("restaurant_dishEmptyDate")}
               </Text>
               {isOwner && row ? (
                 <View style={{ gap: 8, marginTop: 12, width: "100%", paddingHorizontal: 24 }}>
@@ -908,62 +1000,29 @@ function AccountView() {
             </View>
           }
           renderItem={({ item }) => {
-            const available = canOrder(item);
+            const available = canOrder(item) || canReserve(item);
             return (
-              <View style={styles.menuCard}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={item.name}
-                  onPress={()=>setDetail(item.id)}
-                >
-                  <FoodImage uri={resolveMediaUrl(item.photos?.[0])} style={styles.menuThumb} />
+              <View style={[styles.menuCard,{width:columns===2?"49%":"32%",backgroundColor:dark?"#192b29":C.white}]}>
+                <Pressable accessibilityRole="button" accessibilityLabel={item.name}
+                  style={{flex:1,gap:5,padding:9}} onPress={()=>setDetail(item.id)}>
+                  {!!item.photos?.[0] && <FoodImage uri={resolveMediaUrl(item.photos[0])} style={styles.menuThumb} />}
+                  <Text style={[styles.menuTitle,{color:ink}]} numberOfLines={2}>{item.name}</Text>
+                  {!!item.description && <Text style={[styles.menuDesc,{color:muted}]} numberOfLines={2}>{item.description}</Text>}
+                  <Text style={[styles.menuPrice,{marginTop:"auto",color:dark?"#8cf3c5":"#006934"}]}>{formatMoney(item.price,item.currency)}</Text>
+                  {!!servingHours(item) && <Text style={[styles.smallText,{color:muted}]}>{servingHours(item)}</Text>}
+                  {!available && <Text style={{color:muted}} testID={`restaurant-menu-unavailable-${item.id}`}>{t("restaurant_dishUnavailable")}</Text>}
                 </Pressable>
-                <Pressable
-                  style={{ flex: 1, minWidth: 0, gap: 4 }}
-                  accessibilityRole="button"
-                  accessibilityLabel={item.name}
-                  onPress={()=>setDetail(item.id)}
-                >
-                  <Text style={styles.menuTitle} numberOfLines={2}>
-                    {item.name}
-                  </Text>
-                  {!!item.description && (
-                    <Text style={styles.menuDesc} numberOfLines={2}>
-                      {item.description}
-                    </Text>
-                  )}
-                  {item.prepMinutes ? (
-                    <View style={styles.inline}>
-                      <Ionicons name="time-outline" size={13} color={C.muted} />
-                      <Text style={styles.smallText}>{item.prepMinutes} min</Text>
-                    </View>
-                  ) : null}
-                  <Text style={styles.menuPrice}>{formatMoney(item.price, item.currency)}</Text>
-                  <StatusBadge
-                    active={available}
-                    label={
-                      available
-                        ? t("common_available") || "Available"
-                        : t("common_unavailable") || "Unavailable"
-                    }
-                  />
-                </Pressable>
-                {pending === item.id ? (
-                  <ActivityIndicator color={C.primary} />
-                ) : available ? (
-                  <IconButton
-                    icon="add"
-                    filled
-                    label={t("restaurant_addToCart") || "Add"}
-                    onPress={() => { if (available) void openCustomize(item); }}
-                  />
-                ) : (
-                  <View
-                    style={{ height: 0 }}
-                    accessibilityLabel={t("common_unavailable") || "Unavailable"}
-                    testID={`restaurant-menu-unavailable-${item.id}`}
-                  />
-                )}
+                {available && <Pressable accessibilityRole="button" disabled={pending!==null}
+                  style={{minHeight:44,justifyContent:"center",padding:6,margin:7,marginTop:0,borderRadius:12,backgroundColor:"#006934"}}
+                  onPress={()=>{
+                    if (future) requestReservation(item,1);
+                    else if (available) void openCustomize(item);
+                  }}>
+                  {pending===item.id ? <ActivityIndicator color="white"/> :
+                    <Text style={{fontWeight:"700",textAlign:"center",color:"white"}}>
+                      {future ? t("restaurant_dishReserve")+" · "+dateLabel(day) : t("restaurant_addToCart")}
+                    </Text>}
+                </Pressable>}
               </View>
             );
           }}
@@ -1117,13 +1176,10 @@ const styles = StyleSheet.create({
   greenIndicator: { width: 4, height: 22, borderRadius: 4, backgroundColor: C.primary },
   sectionTitle: { fontSize: 16, fontWeight: "800", color: C.text },
   menuCard: {
-    width:"48.7%",
-    gap: 10,
     backgroundColor: C.white,
     borderRadius: 15,
     borderWidth: 1,
     borderColor: C.border,
-    padding: 9,
     marginBottom: 8,
   },
   menuThumb: { width: "100%", aspectRatio: 1.32, borderRadius: 12 },

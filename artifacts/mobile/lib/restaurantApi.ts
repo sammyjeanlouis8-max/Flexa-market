@@ -45,6 +45,7 @@ export type Restaurant = {
   streetAddress?: string | null;
   showPublicAddress?: boolean;
   acceptsReservations?: boolean;
+  acceptsNextDayReservations?: boolean;
   status: string;
   reviewStatus?: string;
   underReview?: boolean;
@@ -509,6 +510,23 @@ export async function fetchMyReservations(opts: AuthOpts) {
     "Failed to load reservations",
   );
   return data.reservations ?? [];
+}
+
+export async function reserveRestaurantDish(restaurantId: number, token: string, body: {
+  dailyMenuItemId: number;
+  quantity: number;
+  reservationDate: string;
+  reservationTime: string;
+  fulfillment: "pickup" | "delivery";
+}) {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/reservations`, {
+    method: "POST", headers: headers(token), body: JSON.stringify(body),
+  });
+  const { reservation } = await parseJson<{reservation: {id:number;reservationDate:string}}>(
+    res, "Reservation failed",
+  );
+  if (!reservation?.id || reservation.reservationDate !== body.reservationDate) throw new Error("Invalid reservation");
+  return reservation;
 }
 
 export async function fetchRestaurantReservations(restaurantId: number, opts: AuthOpts) {

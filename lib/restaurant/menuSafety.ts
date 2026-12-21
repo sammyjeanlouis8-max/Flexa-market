@@ -41,3 +41,27 @@ export function movePhoto(photos: string[], index: number, to: number) {
   next.splice(to, 0, ...next.splice(index, 1));
   return next;
 }
+
+// Calendar arithmetic stays in the restaurant's civil day, even across DST.
+export function menuCalendar(zone?: string, now = new Date()) {
+  const today = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: zone || "America/Port-au-Prince",
+  }).format(now);
+  return Array.from({ length: 7 }, (_, offset) => {
+    const day = new Date(today + "T12:00:00Z");
+    day.setUTCDate(day.getUTCDate() + offset);
+    return day.toISOString().slice(0, 10);
+  });
+}
+
+export function displayMenuDate(date: string, language: string) {
+  return new Intl.DateTimeFormat(language === "ht" ? "fr-HT" : language, {
+    timeZone: "UTC", day: "numeric", month: "short",
+  }).format(new Date(date + "T12:00:00Z"));
+}
+
+export function servingHours(dish: {availableFrom?: string; availableUntil?: string}) {
+  return dish.availableFrom && dish.availableUntil
+    ? dish.availableFrom.slice(0, 5) + " – " + dish.availableUntil.slice(0, 5)
+    : "";
+}

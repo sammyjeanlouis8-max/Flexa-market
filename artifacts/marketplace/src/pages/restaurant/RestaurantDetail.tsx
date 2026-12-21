@@ -1,4 +1,4 @@
-import {accessRevoked, mayUseDish} from "../../../../../lib/restaurant/menuSafety";
+import {accessRevoked, mayUseDish, menuCalendar, displayMenuDate, servingHours} from "../../../../../lib/restaurant/menuSafety";
 import { DishDetail } from "./DishDetail";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useRoute } from "wouter";
@@ -24,9 +24,7 @@ import { RestaurantPageGate } from "@/components/restaurant/RestaurantPageGate";
 import { RestaurantContactBar } from "@/components/restaurant/RestaurantContactBar";
 import { RestaurantEmpty, RestaurantNotice, RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import {
-  availabilityLabelKey,
   businessTypeLabelKey,
-  createRestaurantReservation,
   fetchDailyMenu, restaurantBrowseCountry,
   fetchDishOptions,
   fetchRestaurant,
@@ -38,7 +36,7 @@ import {
 import { cartTotals, getRestaurantCart, upsertCartLine, type RestaurantCartState } from "@/lib/restaurantCart";
 import { isRestaurantFavorite, toggleRestaurantFavorite } from "@/lib/restaurantFavorites";
 import { useAuth } from "@/contexts/auth";
-import { addDaysYmd } from "@/lib/restaurantScheduleClient";
+
 import { cn } from "@/lib/utils";
 
 type Tab = "menu" | "info" | "photos" | "about";
@@ -49,25 +47,60 @@ export default function RestaurantDetail() {
 }
 
 function AccountView() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const [, params] = useRoute("/restaurant/:id");
   const [, setLocation] = useLocation();
   const id = Number(params?.id);
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
   const [errorStatus, setErrorStatus] = useState<number | null>(null);
-  const [snapshot, setSnapshot] = useState<{key:string;items:DailyMenuItem[];openNow?:boolean}>();
+  const [snapshot, setSnapshot] = useState<{date:string;key:string;items:DailyMenuItem[];openNow?:boolean}>();
   const [failure, setFailure] = useState("");
   const [query,setQuery]=useState("");
   const [detail,setDetail]=useState<number>();
   const [retry,setRetry]=useState(0);
-  const [menuDate, setMenuDate] = useState<"today" | "tomorrow">("today");
+  const [chosenDate, setMenuDate] = useState("");
+  const dates = menuCalendar(restaurant?.timezone);
+  const menuDate = chosenDate > dates[0] ? chosenDate : dates[0];
+  const dateLabel = (day:string) => day === dates[0] ? t("restaurant.dishToday")
+    : day === dates[1] ? t("restaurant.dishTomorrow") : displayMenuDate(day,i18n.language);
+  const heading = menuDate === dates[0] ? t("restaurant.todaysMenu")
+    : menuDate === dates[1] ? t("restaurant.tomorrowsMenu") : dateLabel(menuDate);
   const country = user?.country || restaurantBrowseCountry();
   const key = [id,menuDate,user?.id,country].join("/");
+  const navigation = useRef(false);
+  function showDish(dishId:number) {
+    if (navigation.current) return;
+    navigation.current = true;
+    history.pushState({...history.state, restaurantDish: { key, dishId }}, "", "#dish-" + dishId);
+    setDetail(dishId);
+  }
+  function closeDish() {
+    if (history.state?.restaurantDish?.key === key) history.back();
+    navigation.current = false;
+    setDetail(undefined);
+  }
+  useEffect(() => {
+    function restore() {
+      const state = history.state?.restaurantDish;
+      const next = state?.key === key ? state.dishId : undefined;
+      navigation.current = next !== undefined;
+      setDetail(next);
+    }
+    window.addEventListener("popstate",restore);
+    return () => window.removeEventListener("popstate",restore);
+  }, [key]);
   const [profileRetry, setProfileRetry] = useState(0);
   const ready = snapshot?.key === key;
   const items = useMemo(()=>snapshot?.key === key ? snapshot.items : [],[snapshot,key]);
   const selectedDish = items.find(i=>i.id===detail);
+  useEffect(() => {
+    if (ready && detail !== undefined && !selectedDish) {
+      navigation.current=false;
+      setDetail(undefined);
+      if (history.state?.restaurantDish?.key === key) history.back();
+    }
+  }, [ready, detail, selectedDish, key]);
   const [tab, setTab] = useState<Tab>("menu");
   const [category, setCategory] = useState("all");
   const [loading, setLoading] = useState(true);
@@ -138,9 +171,9 @@ function AccountView() {
       controller = request;
       const timeout = setTimeout(() => request.abort(), 25000);
       try {
-        const today = new Intl.DateTimeFormat("sv-SE",{timeZone:restaurant!.timezone || "America/Port-au-Prince"}).format(new Date());
-        const menu = await fetchDailyMenu(id, menuDate==="today"?undefined:addDaysYmd(today,1), true, request.signal);
-        if (!cancelled) {setSnapshot({key,items:menu.items,openNow:menu.openNow});setFailure("")}
+        const menu = await fetchDailyMenu(id, menuDate, true, request.signal);
+        if (menu.menuDate !== menuDate) throw new Error("Unexpected menu day");
+        if (!cancelled) {setSnapshot({key,date:menu.menuDate,items:menu.items,openNow:menu.openNow});setFailure("")}
       } catch (e) {
         if (cancelled) return;
         setFailure(key);
@@ -160,13 +193,13 @@ function AccountView() {
     return ()=>{cancelled=true;controller?.abort();window.removeEventListener("online",refresh);clearInterval(timer);document.removeEventListener("visibilitychange",refresh)};
   }, [id, restaurant, menuDate,key,retry]);
 
-  useEffect(()=>{setCategory("all");setQuery("");setDetail(undefined);setCustomizeItem(null);setActionMsg(null)},[key]);
+  useEffect(()=>{navigation.current=false;setCategory("all");setQuery("");setDetail(undefined);setCustomizeItem(null);setActionMsg(null)},[key]);
 
   const open = (ready?snapshot.openNow:undefined) ?? restaurant?.openNow ?? restaurant?.isOpenNow ?? false;
   const service = {
     fresh: ready && failure !== key && restaurant?.id === id,
-    open: open && menuDate === "today",
-    reservations: !!restaurant?.acceptsReservations && !!restaurant?.acceptsNextDayReservations,
+    open: open && menuDate === dates[0],
+    reservations: menuDate > dates[0] && !restaurant?.temporarilyClosed && !!restaurant?.acceptsReservations && !!restaurant?.acceptsNextDayReservations,
   };
   const current = useRef({key, items, service});
   current.current = {key, items, service};
@@ -195,7 +228,19 @@ function AccountView() {
     restaurant?.deliveryFee || 0,
   );
 
+  const adding = useRef(false);
   async function openCustomize(item: DailyMenuItem, mode: "order" | "reserve",quantity=1) {
+    if (adding.current) return;
+    adding.current=true;
+    setBusyId(item.id);
+    try { await prepareLine(item, mode, quantity); }
+    finally {
+      // Keep fast responses from accepting the second tap of a double-click.
+      window.setTimeout(() => { adding.current=false; setBusyId(null); }, 350);
+    }
+  }
+
+  async function prepareLine(item: DailyMenuItem, mode: "order" | "reserve",quantity=1) {
     if (!restaurant) return;
     if (!canUse(item,mode)) {
       setActionMsg(t("restaurant.notOrderableNow", { defaultValue: "This meal is not available to order right now." }));
@@ -260,6 +305,7 @@ function AccountView() {
         currency: item.currency,
         quantity: extras?.quantity??1,
         photo: item.photos?.[0] || null,
+        reservationDate: mode === "reserve" ? snapshot?.date : undefined,
         availableFrom: item.availableFrom,
         availableUntil: item.availableUntil,
         optionIds: extras?.optionIds,
@@ -305,28 +351,6 @@ function AccountView() {
       }
     }
     addToCart(customizeItem, customizeMode, { quantity:customQty, optionIds, optionLabels, priceDelta, notes: customizeNotes.trim() || undefined });
-  }
-
-  async function quickReserve(item: DailyMenuItem) {
-    if (!user) {
-      setActionMsg(t("common.loginRequired", { defaultValue: "Sign in to reserve." }));
-      return;
-    }
-    setBusyId(item.id);
-    setActionMsg(null);
-    try {
-      const reservation = await createRestaurantReservation(id, {
-        dailyMenuItemId: item.id,
-        quantity: 1,
-        fulfillment: restaurant?.fulfillment === "delivery" ? "delivery" : "pickup",
-        reservationTime: item.availableFrom,
-      });
-      setActionMsg(`${t("restaurant.reserve")}: #${reservation.id} · ${reservation.reservationDate}`);
-    } catch (e) {
-      setActionMsg(e instanceof Error ? e.message : "Reservation failed");
-    } finally {
-      setBusyId(null);
-    }
   }
 
   if (loading) {
@@ -375,10 +399,10 @@ function AccountView() {
     <RestaurantPageGate>
       <RestaurantShell dense>
       <div className="min-h-dvh bg-[hsl(152,22%,97%)] pb-28 lg:min-h-0 lg:bg-transparent lg:pb-8">
-        {selectedDish && <DishDetail dish={selectedDish} restaurant={restaurant.name} close={()=>setDetail(undefined)}
-          actionLabel={t(canUse(selectedDish,"order")?"restaurant.addToCart":"restaurant.reserveForTomorrow")}
+        {selectedDish && <DishDetail dish={selectedDish} restaurant={restaurant.name} close={closeDish} dateLabel={heading}
+          actionLabel={t(canUse(selectedDish,"order")?"restaurant.addToCart":"restaurant.dishReserve")}
           action={(canUse(selectedDish,"order")) || (canUse(selectedDish,"reserve"))
-          ? quantity=>{setDetail(undefined);void openCustomize(selectedDish, canUse(selectedDish,"order")?"order":"reserve",quantity)} : undefined}/>}
+          ? quantity=>{closeDish();void openCustomize(selectedDish, canUse(selectedDish,"order")?"order":"reserve",quantity)} : undefined}/>}
         {/* Hero */}
         <div className="relative mx-auto max-w-3xl lg:max-w-6xl">
           <div className="relative h-36 overflow-hidden bg-[hsl(152,30%,20%)] sm:h-52 sm:rounded-b-3xl lg:h-[220px] lg:rounded-xl">
@@ -565,36 +589,15 @@ function AccountView() {
           )}
 
           {tab === "menu" && (
-            <div className="mt-4 space-y-4" id="restaurant-menu" style={{scrollMarginTop:80}}>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setMenuDate("today")}
-                  className={cn(
-                    "min-h-11 rounded-full px-3 py-1.5 text-xs font-bold",
-                    menuDate === "today" ? "bg-[hsl(152,55%,28%)] text-white" : "bg-white border",
-                  )}
-                >
-                  {t("restaurant.today", { defaultValue: "Today" })}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMenuDate("tomorrow")}
-                  className={cn(
-                    "min-h-11 rounded-full px-3 py-1.5 text-xs font-bold",
-                    menuDate === "tomorrow" ? "bg-[hsl(152,55%,28%)] text-white" : "bg-white border",
-                  )}
-                >
-                  {t("restaurant.tomorrow", { defaultValue: "Tomorrow" })}
-                </button>
-                {restaurant.acceptsReservations && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[hsl(152,45%,94%)] px-3 py-1.5 text-xs font-bold text-[hsl(152,55%,28%)]">
-                    <CalendarClock className="h-3.5 w-3.5" />
-                    {t("restaurant.reserveFood", { defaultValue: "Reserve Food" })}
-                  </span>
-                )}
+            <div className="mt-4 space-y-4 dark:rounded-2xl dark:bg-slate-950 dark:p-2 dark:text-white" id="restaurant-menu" style={{scrollMarginTop:80}}>
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {dates.map(day => (
+                  <button key={day} type="button" aria-pressed={day === menuDate}
+                    className={cn("min-h-11 shrink-0 rounded-full border px-4 text-sm font-bold",
+                      day === menuDate ? "bg-emerald-800 text-white" : "bg-white text-slate-900 dark:bg-slate-800 dark:text-white")}
+                    onClick={() => setMenuDate(day)}>{dateLabel(day)}</button>
+                ))}
               </div>
-
               <input type="search" value={query} onChange={e=>setQuery(e.target.value)} aria-label={t("restaurant.dishSearch")} placeholder={t("restaurant.dishSearch")} className="w-full rounded-2xl border bg-white px-4 py-3 text-base text-slate-900"/>
               <div className="-mx-1 flex gap-2 overflow-x-auto px-1">
                 {categories.map((c) => (
@@ -604,7 +607,7 @@ function AccountView() {
                     onClick={() => setCategory(c)}
                     className={cn(
                       "min-h-11 shrink-0 rounded-full px-4 py-2 text-xs font-bold capitalize",
-                      category === c ? "bg-[hsl(152,55%,28%)] text-white" : "bg-white border",
+                      category === c ? "bg-[hsl(152,55%,28%)] text-white" : "bg-white border text-slate-900",
                     )}
                   >
                     {c === "all" ? t("restaurant.catAll", { defaultValue: "All" }) : c}
@@ -613,7 +616,7 @@ function AccountView() {
               </div>
 
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-extrabold">{t("restaurant.tabMenu")} {ready && `(${filteredItems.length})`}</h2>
+                <h2 className="text-base font-extrabold">{heading} {ready && `(${filteredItems.length})`}</h2>
                 {open && filteredItems.some((i) => i.orderableNow) && (
                   <span className="rounded-full bg-[hsl(152,50%,90%)] px-2 py-0.5 text-[10px] font-bold uppercase text-[hsl(152,55%,25%)]">
                     {t("restaurant.availAvailableNow")}
@@ -623,46 +626,28 @@ function AccountView() {
 
               {failure===key && <button role="alert" onClick={()=>setRetry(v=>v+1)} className="rounded-xl border p-3 text-red-800">{t("restaurant.dishRetry")}</button>}
               {!ready ? failure!==key && <p role="status">{t("common.loading")}</p> : filteredItems.length===0 ?
-                <p>{t(items.length?"restaurant.dishNoMatch":"restaurant.emptyMenu")}</p> : (
+                <p>{t(items.length?"restaurant.dishNoMatch":"restaurant.dishEmptyDate")}</p> : (
                 <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 lg:gap-5">
                   {filteredItems.map((item) => (
-                    <li key={item.id} className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-black/5 bg-white shadow-sm">
-                      <button onClick={()=>setDetail(item.id)} className="text-left text-slate-950">
-                        <img loading="lazy" src={item.photos[0]} alt="" className="aspect-[4/3] w-full bg-emerald-50 object-cover"/>
-                        <span className="block break-words px-3 pt-3 font-extrabold">{item.name}</span>
-                        <span className="block px-3 pt-1 text-lg font-bold text-emerald-800">{formatMoney(item.price,item.currency)}</span>
+                    <li key={item.id} className="relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-black/5 bg-white shadow-sm dark:bg-slate-900">
+                      <button type="button" onClick={()=>showDish(item.id)}
+                        className="flex flex-1 flex-col text-left text-slate-950 after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 dark:text-white">
+                        {item.photos[0] && <img loading="lazy" src={item.photos[0]} alt="" className="aspect-[4/3] w-full object-cover"/>}
+                        <span className="block w-full break-words px-3 pt-3 font-extrabold leading-tight">{item.name}</span>
+                        {item.description && <span className="mt-1 line-clamp-2 w-full break-words px-3 text-xs leading-5 text-slate-600 dark:text-slate-300">{item.description}</span>}
+                        <span className="mt-auto px-3 pt-2 font-bold text-emerald-800 dark:text-emerald-300">{formatMoney(item.price,item.currency)}</span>
+                        <span className="px-3 pb-2 text-xs">{servingHours(item)}</span>
                       </button>
-                      <div className="mt-auto p-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          {mayUseDish(item,"order",service) && <span className="text-xs font-semibold text-emerald-800">{t("restaurant.availAvailableNow")}</span>}
-                          {mayUseDish(item,"order",service) ? (
-                            <button
-                              type="button"
-                              onClick={() => void openCustomize(item, "order")}
-                              className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[hsl(152,55%,28%)] text-white"
-                              aria-label={t("restaurant.addToCart", { defaultValue: "Add to cart" })}
-                            >
-                              <Plus className="h-4 w-4" />
-                            </button>
-                          ) : mayUseDish(item,"reserve",service) ? (
-                            <button
-                              type="button"
-                              disabled={busyId === item.id}
-                              onClick={() => {
-                                void openCustomize(item, "reserve");
-                              }}
-                              className="inline-flex items-center gap-1 rounded-full border border-[hsl(152,40%,70%)] bg-[hsl(152,45%,96%)] px-3 py-1.5 text-[11px] font-bold text-[hsl(152,55%,28%)] disabled:opacity-60"
-                            >
-                              <CalendarClock className="h-3.5 w-3.5" />
-                              {t("restaurant.reserveForTomorrow", { defaultValue: "Reserve for Tomorrow" })}
-                            </button>
-                          ) : (
-                            <span className="text-xs font-semibold text-muted-foreground">
-                              {item.catalogOnly || !open ? t("restaurant.temporarilyUnavailable") : t(`restaurant.${availabilityLabelKey(item.availability)}`)}
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                      {mayUseDish(item,"order",service) || mayUseDish(item,"reserve",service) ? (
+                        <button type="button" disabled={busyId !== null}
+                          className="relative mx-2 mb-2 flex min-h-11 items-center justify-center gap-1 rounded-xl bg-emerald-800 px-2 py-1 text-xs font-bold text-white disabled:opacity-60"
+                          onClick={() => void openCustomize(item, service.open ? "order":"reserve")}>
+                          {service.open ? <Plus size={16}/> : <CalendarClock size={16}/>}
+                          {service.open ? t("restaurant.addToCart") : t("restaurant.dishReserve")+" · "+dateLabel(menuDate)}
+                        </button>
+                      ) : <span className="pointer-events-none px-3 pb-3 text-xs text-slate-600 dark:text-slate-300">
+                        {t("restaurant.dishUnavailable")}
+                      </span>}
                     </li>
                   ))}
                 </ul>
@@ -787,7 +772,10 @@ function AccountView() {
                 onClick={confirmCustomize}
                 className="mt-3 w-full rounded-2xl bg-[hsl(152,55%,28%)] py-3 text-sm font-extrabold text-white lg:w-fit lg:px-6"
               >
-                {t("restaurant.addToCart")}
+                {t(customizeMode === "reserve" ? "restaurant.dishReserve" : "restaurant.addToCart")} · {formatMoney(
+                  customQty * (customizeItem.price + optionGroups.reduce((sum, group) => sum + group.options.reduce(
+                    (total, option) => total + (selectedOptions[group.id]?.includes(option.id) ? Number(option.priceDelta) || 0 : 0), 0), 0)),
+                  customizeItem.currency)}
               </button>
             </div>
           </div>

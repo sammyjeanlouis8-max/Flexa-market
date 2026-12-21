@@ -126,10 +126,11 @@ function AccountView() {
             quantity: line.quantity,
             fulfillment: cart.fulfillment,
             specialInstructions: cart.specialInstructions,
+            reservationDate: line.reservationDate,
             reservationTime: line.availableFrom,
           });
           if (!active.current) return;
-          messages.push(`${t("restaurant.reserve")} #${reservation.id}`);
+          messages.push(`${t("restaurant.dishReserve")} #${reservation.id}`);
         }
         if (result.payment?.clientSecret) {
           const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
@@ -164,10 +165,11 @@ function AccountView() {
           quantity: line.quantity,
           fulfillment: cart.fulfillment,
           specialInstructions: cart.specialInstructions,
+          reservationDate: line.reservationDate,
           reservationTime: line.availableFrom,
         });
         if (!active.current) return;
-        messages.push(`${t("restaurant.reserve")} #${reservation.id}`);
+        messages.push(`${t("restaurant.dishReserve")} #${reservation.id}`);
       }
 
       // Reservations-only success may clear the cart.
@@ -306,13 +308,14 @@ function AccountView() {
     );
   }
 
+  const reservationOnly = cart.lines.every(line => line.mode === "reserve");
   return (
     <RestaurantPageGate requireAuth>
       <RestaurantShell
-        title={t("restaurant.placeOrderTitle", { defaultValue: "Place Order" })}
+        title={reservationOnly ? t("restaurant.dishReserve") : t("restaurant.placeOrderTitle", { defaultValue: "Place Order" })}
         subtitle={cart.restaurantName}
       >
-        <RestaurantNotice>{t("restaurant.paymentNote")}</RestaurantNotice>
+        {!reservationOnly && <RestaurantNotice>{t("restaurant.paymentNote")}</RestaurantNotice>}
         <RestaurantNotice>
           {t("restaurant.deliveryManagedByBusiness", {
             defaultValue: "Delivery is managed directly by this business.",
@@ -391,7 +394,7 @@ function AccountView() {
                   <span>
                     {line.quantity} × {line.name}
                     {line.optionLabels?.length ? ` (${line.optionLabels.join(", ")})` : ""}
-                    {line.mode === "reserve" ? ` (${t("restaurant.reserve")})` : ""}
+                    {line.mode === "reserve" ? ` (${t("restaurant.dishReserve")} ${line.reservationDate ?? ""})` : ""}
                   </span>
                   <span className="font-semibold">{formatMoney(line.price * line.quantity, line.currency)}</span>
                 </li>
@@ -447,7 +450,7 @@ function AccountView() {
           >
             {submitting
               ? t("common.loading", { defaultValue: "Loading…" })
-              : `${t("restaurant.placeOrder")} — ${formatMoney(totals.total, totals.currency)}`}
+              : `${t(reservationOnly ? "restaurant.dishReserve" : "restaurant.placeOrder")} — ${formatMoney(totals.total, totals.currency)}`}
           </button>
           <button type="button" onClick={() => setLocation("/restaurant/cart")} className="w-full text-sm font-semibold text-muted-foreground">
             {t("restaurant.backToCart", { defaultValue: "Back to cart" })}

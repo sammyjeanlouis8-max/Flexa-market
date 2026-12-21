@@ -5,10 +5,38 @@ import { requireAuth, requireFinanceAdmin } from "../middlewares/auth";
 import { getStripeClient } from "../lib/stripeClient";
 import { deriveStripeConnectStatus } from "../lib/stripeConnectStatus";
 import { buildStripeSellerPrefill } from "../lib/stripeSellerPrefill";
-import { getStripeOnlySellerCountryCode, requireSupportedStripeSellerCountry } from "../lib/usSellerPayoutPolicy";
+import { requireSupportedStripeSellerCountry } from "../lib/usSellerPayoutPolicy";
 import { logger } from "../lib/logger";
 
 const router = Router();
+
+async function sellerLinkContext(user: { id: number; country: string | null; stripeAccountId: string | null }) {
+  const country = await requireSupportedStripeSellerCountry(user.country);
+  const stripe = await getStripeClient();
+  if (user.stripeAccountId) {
+    const account = await stripe.accounts.retrieve(user.stripeAccountId);
+    const owner = account.metadata?.flexaUserId;
+    if (account.country !== country || (owner && owner !== String(user.id))) {
+      throw new Error("STRIPE_ACCOUNT_MISMATCH");
+    }
+  }
+  return { stripe, country };
+}
+
+function linkError(err: unknown, res: import("express").Response) {
+  if (err instanceof Error && err.message === "STRIPE_ACCOUNT_MISMATCH") {
+    res.status(409).json({ code: err.message, error: "Verify your connected account with support." });
+    return true;
+  }
+  if (err instanceof Error && err.message === "STRIPE_COUNTRY_UNSUPPORTED") {
+    res.status(409).json({
+      code: "STRIPE_COUNTRY_UNSUPPORTED",
+      error: "Vèsman Stripe pou peyi pwofil ou a poko sipòte nan konfigirasyon platfòm sa a. Ou ka sove brouyon; bous FM ou rete disponib. Kat FM kòm metòd pou resevwa nouvo lajan lavant se pou Ayiti sèlman.",
+    });
+    return true;
+  }
+  return false;
+}
 
 function requiresConnectPlatformProfileReview(err: unknown): boolean {
   const message = err instanceof Error ? err.message : "";
@@ -95,8 +123,6 @@ router.get("/stripe/connect/status", requireAuth, async (req: any, res) => {
  */
 router.post("/stripe/connect/onboard", requireAuth, async (req: any, res) => {
   try {
-    const stripe = await getStripeClient();
-
     const [user] = await db
       .select()
       .from(usersTable)
@@ -104,14 +130,13 @@ router.post("/stripe/connect/onboard", requireAuth, async (req: any, res) => {
 
     if (!user) return res.status(404).json({ error: "User not found" });
 
+    const { stripe, country } = await sellerLinkContext(user);
     let accountId = user.stripeAccountId;
 
     if (!accountId) {
-      await requireSupportedStripeSellerCountry(user.country);
-      const countryCode = getStripeOnlySellerCountryCode(user.country);
       const account = await stripe.accounts.create({
         type: "express",
-        ...(countryCode ? { country: countryCode } : {}),
+        country,
         email: user.email,
         ...buildStripeSellerPrefill(user),
         capabilities: {
@@ -119,7 +144,7 @@ router.post("/stripe/connect/onboard", requireAuth, async (req: any, res) => {
           transfers: { requested: true },
         },
         metadata: { flexaUserId: String(user.id) },
-      });
+      }, { idempotencyKey: `flexa-connect-express-${user.id}` });
       accountId = account.id;
 
       await db
@@ -137,13 +162,8 @@ router.post("/stripe/connect/onboard", requireAuth, async (req: any, res) => {
 
     return res.json({ url: accountLink.url });
   } catch (err) {
+    if (linkError(err, res)) return;
     logger.error({ err }, "stripe/connect/onboard error");
-    if (err instanceof Error && err.message === "STRIPE_COUNTRY_UNSUPPORTED") {
-      return res.status(409).json({
-        code: "STRIPE_COUNTRY_UNSUPPORTED",
-        error: "Vèsman Stripe pou peyi pwofil ou a poko sipòte nan konfigirasyon platfòm sa a. Ou ka sove brouyon; bous FM ou rete disponib. Kat FM kòm metòd pou resevwa nouvo lajan lavant se pou Ayiti sèlman.",
-      });
-    }
     if (requiresConnectPlatformProfileReview(err)) {
       return res.status(503).json({
         code: "STRIPE_CONNECT_PLATFORM_PROFILE_REQUIRED",
@@ -161,7 +181,7 @@ router.post("/stripe/connect/onboard", requireAuth, async (req: any, res) => {
 router.post("/stripe/connect/refresh", requireAuth, async (req: any, res) => {
   try {
     const [user] = await db
-      .select({ stripeAccountId: usersTable.stripeAccountId })
+      .select({ id: usersTable.id, country: usersTable.country, stripeAccountId: usersTable.stripeAccountId })
       .from(usersTable)
       .where(eq(usersTable.id, req.userId));
 
@@ -169,7 +189,7 @@ router.post("/stripe/connect/refresh", requireAuth, async (req: any, res) => {
       return res.status(400).json({ error: "No Stripe account found. Start onboarding first." });
     }
 
-    const stripe = await getStripeClient();
+    const { stripe } = await sellerLinkContext(user);
     const accountLink = await stripe.accountLinks.create({
       account: user.stripeAccountId,
       refresh_url: `${BASE_URL}/settings/stripe-refresh`,
@@ -179,6 +199,7 @@ router.post("/stripe/connect/refresh", requireAuth, async (req: any, res) => {
 
     return res.json({ url: accountLink.url });
   } catch (err) {
+    if (linkError(err, res)) return;
     logger.error({ err }, "stripe/connect/refresh error");
     return res.status(500).json({ error: "Failed to refresh Connect link" });
   }
@@ -191,7 +212,7 @@ router.post("/stripe/connect/refresh", requireAuth, async (req: any, res) => {
 router.post("/stripe/connect/dashboard", requireAuth, async (req: any, res) => {
   try {
     const [user] = await db
-      .select({ stripeAccountId: usersTable.stripeAccountId, stripeAccountStatus: usersTable.stripeAccountStatus })
+      .select({ id: usersTable.id, country: usersTable.country, stripeAccountId: usersTable.stripeAccountId, stripeAccountStatus: usersTable.stripeAccountStatus })
       .from(usersTable)
       .where(eq(usersTable.id, req.userId));
 
@@ -202,10 +223,11 @@ router.post("/stripe/connect/dashboard", requireAuth, async (req: any, res) => {
       return res.status(400).json({ error: "Stripe account not yet active. Complete onboarding first." });
     }
 
-    const stripe = await getStripeClient();
+    const { stripe } = await sellerLinkContext(user);
     const loginLink = await stripe.accounts.createLoginLink(user.stripeAccountId);
     return res.json({ url: loginLink.url });
   } catch (err) {
+    if (linkError(err, res)) return;
     logger.error({ err }, "stripe/connect/dashboard error");
     return res.status(500).json({ error: "Failed to create dashboard link" });
   }

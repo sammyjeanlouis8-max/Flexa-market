@@ -3882,6 +3882,8 @@ moduleReview: {
     underReviewBody: "Los clientes no verán esto hasta que termine la revisión (unos 5 minutos).",
   },
   adminNav: {
+    taxConfig: "Configuración fiscal",
+    commissions: "Comisiones y tarifas",
     consoleTitle: "Consola de administración",
     roleSuper: "Super Admin",
     roleStaff: "Acceso del personal",

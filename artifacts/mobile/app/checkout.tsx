@@ -3,6 +3,7 @@
  * Multi-item carts check out one listing at a time via /stripe-checkout
  * (honest sequential Stripe — no multi-listing session).
  */
+import { cartParam } from "../../../lib/finance/fulfillment";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo } from "react";
@@ -74,7 +75,9 @@ export default function CheckoutScreen() {
 
   // Single selected item → jump straight to Stripe with quantity preserved
   useEffect(() => {
-    if (checkoutItems.length === 1 && token && user) {
+    if (checkoutItems.length > 1 && token && user) {
+      router.replace({pathname:"/fulfillment",params:{lines:cartParam(checkoutItems)}});
+    } else if (checkoutItems.length === 1 && token && user) {
       const item = checkoutItems[0];
       router.replace({
         pathname: "/stripe-checkout",

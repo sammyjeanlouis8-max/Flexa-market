@@ -7,12 +7,12 @@ import { checkoutVideoBoost, pendingActivation, type Activation } from "@/lib/vi
 import { videoBoostPlanIdForProduct } from "@/lib/videoBoostStoreProducts";
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Audio, ResizeMode, Video } from "expo-av";
+import { showVideoSheet } from "../lib/showVideoSheet";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActionSheetIOS,
   ActivityIndicator,
   Alert,
   Platform,
@@ -128,6 +128,7 @@ export default function BoostVideoScreen() {
 
   useEffect(() => {
     if (!token) return;
+    if (reload > 0) setListingError(false);
     let cancelled = false;
     (async () => {
       try {
@@ -264,25 +265,11 @@ export default function BoostVideoScreen() {
 
   /** Single Add Video entry — native sheet offers Record or Library (OTA-safe, no new native modules). */
   const openAddVideoPicker = () => {
-    if (Platform.OS === "ios") {
-      ActionSheetIOS.showActionSheetWithOptions(
-        {
-          options: [t("videoDraft_cancel"), t("videoDraft_record"), t("videoDraft_library")],
-          cancelButtonIndex: 0,
-          userInterfaceStyle: "light",
-        },
-        (buttonIndex) => {
-          if (buttonIndex === 1) void recordVideo();
-          if (buttonIndex === 2) void pickVideo();
-        },
-      );
-      return;
-    }
-    Alert.alert(t("videoDraft_video"), t("videoDraft_limit"), [
-      { text: t("videoDraft_cancel"), style: "cancel" },
-      { text: t("videoDraft_record"), onPress: () => void recordVideo() },
-      { text: t("videoDraft_library"), onPress: () => void pickVideo() },
-    ]);
+    showVideoSheet(
+      t("videoDraft_video"), t("videoDraft_limit"),
+      [t("videoDraft_cancel"), t("videoDraft_record"), t("videoDraft_library")],
+      recordVideo, pickVideo,
+    );
   };
 
   const clearVideo = () => {
@@ -464,6 +451,12 @@ export default function BoostVideoScreen() {
 
   const onPurchase = async () => {
     if (!token || !user?.id || purchaseBusy) return;
+    // Availability can change after loading the product catalog.
+    if (!purchasesAvailability().ok) {
+      setStoreProducts({});
+      Alert.alert(t("boost_payBlockedTitle"), t("videoDraft_noProducts"));
+      return;
+    }
     setPurchaseBusy(true);
     try {
       const activated = await checkoutVideoBoost(AsyncStorage, user.id, async () => {

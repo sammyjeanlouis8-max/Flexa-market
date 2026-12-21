@@ -61,8 +61,18 @@ async function getCredentials() {
   };
 }
 
-export async function getStripeClient(): Promise<Stripe> {
-  const { secretKey } = await getCredentials();
+export async function getStripeClient(forConnect?: "connect"): Promise<Stripe> {
+  const { secretKey, publishableKey } = await getCredentials();
+  if (forConnect) {
+    const mode = process.env.STRIPE_CONNECT_MODE;
+    if (
+      (mode !== "live" && mode !== "test") ||
+      ![ "sk", "rk" ].some(prefix => secretKey.startsWith(`${prefix}_${mode}_`)) ||
+      !publishableKey.startsWith(`pk_${mode}_`)
+    ) {
+      throw new Error("STRIPE_CONNECT_MODE_MISMATCH");
+    }
+  }
   return new Stripe(secretKey, { apiVersion: "2024-06-20" as any });
 }
 

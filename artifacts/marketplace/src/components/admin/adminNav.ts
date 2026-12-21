@@ -118,6 +118,8 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       { titleKey: "adminNav.wallet", href: "/admin?tab=wallet", icon: Wallet, hideFromModerator: true },
       { titleKey: "adminNav.finance", href: "/admin/finance", icon: FileSpreadsheet, hideFromModerator: true },
       { titleKey: "adminNav.transactions", href: "/admin/transactions", icon: Banknote, hideFromModerator: true },
+      { titleKey: "adminNav.taxConfig", href: "/fulfillment?view=admin", icon: FileSpreadsheet, hideFromModerator: true },
+      { titleKey: "adminNav.commissions", href: "/admin/commissions", icon: Banknote, superAdminOnly: true },
       { titleKey: "adminNav.stripe", href: "/admin/stripe-transactions", icon: CreditCard, superAdminOnly: true },
       { titleKey: "adminNav.moncash", href: "/admin/moncash-transactions", icon: Landmark, hideFromModerator: true },
       { titleKey: "adminNav.loans", href: "/admin/loans", icon: Landmark, hideFromModerator: true },

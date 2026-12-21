@@ -14,6 +14,7 @@ import {
   wholesaleQuotationsTable,
   wholesaleQuotationItemsTable,
 } from "@workspace/db";
+import { requireActiveStripeDestination } from "./usSellerPayoutPolicy";
 import { getStripeClient } from "./stripeClient";
 import { logger } from "./logger";
 import {
@@ -53,6 +54,7 @@ export async function createWholesalePaymentIntent(input: {
 }> {
   const [seller] = await db
     .select({
+      country: usersTable.country,
       stripeAccountId: usersTable.stripeAccountId,
       stripeAccountStatus: usersTable.stripeAccountStatus,
     })
@@ -93,6 +95,7 @@ export async function createWholesalePaymentIntent(input: {
     };
 
     if (canDestination && seller?.stripeAccountId) {
+      await requireActiveStripeDestination(seller.stripeAccountId, seller.country ?? null);
       piParams.application_fee_amount = applicationFeeAmount;
       piParams.transfer_data = { destination: seller.stripeAccountId };
     }

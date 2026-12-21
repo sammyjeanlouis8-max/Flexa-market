@@ -232,7 +232,7 @@ export function diversifyProducts<T extends DiverseListing>(
 
 /**
  * Mix personalized / popular / recent with configurable page size.
- * Pattern (~50/20/30): [P,P,R,P,Pop,P,R,P,Pop,R] repeating.
+ * Discovery reserves three fresh slots. The personalized mix reserves one.
  * Music and home both depend on default limit=20.
  */
 export function mixHomePicks<T extends { id: number }>(
@@ -240,7 +240,11 @@ export function mixHomePicks<T extends { id: number }>(
   popular: T[],
   recent: T[],
   limit = 20,
+  profile: "personalized" | "discovery" = "personalized",
 ): T[] {
+  const pattern = profile === "discovery"
+    ? [0, 0, 2, 0, 1, 0, 2, 0, 1, 2]
+    : [0, 0, 0, 0, 1, 0, 0, 0, 1, 2];
   const pools = [matched, popular, recent];
   const offsets = [0, 0, 0];
   const used = new Set<number>();
@@ -259,8 +263,7 @@ export function mixHomePicks<T extends { id: number }>(
   }
 
   for (let n = 0; n < max; n++) {
-    // 5 personalized / 2 popular / 3 recent per 10 when match pool is warm.
-    const slot = matched.length ? [0, 0, 2, 0, 1, 0, 2, 0, 1, 2][n % 10] : (n % 2) + 1;
+    const slot = matched.length ? pattern[n % pattern.length] : (n % 2) + 1;
     if (!(take(slot) || take(2) || take((n % 2) + 1) || take(0))) break;
   }
   return result;

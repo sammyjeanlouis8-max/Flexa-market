@@ -1,3 +1,4 @@
+import { cartParam } from "../../../../lib/finance/fulfillment";
 import { newCheckoutAttempt } from "@/lib/checkoutAttempt";
 import { quoteCart, shippingStreet } from "@/lib/cartQuote";
 import { useQuery } from "@tanstack/react-query";
@@ -445,6 +446,7 @@ export default function Cart() {
     const sp = new URLSearchParams(window.location.search);
     if (sp.get("checkout") === "1" && items.length > 0) {
       if (!token) { onExpired(); return; }
+      let checkoutLines = items;
       if (sp.get("remaining") === "1" || sp.has("ids")) {
         const requested = sp.get("remaining") === "1"
           ? remainingCartIds(user.id)
@@ -452,11 +454,12 @@ export default function Cart() {
         const ids = requested.filter(id => items.some(i => i.listingId === id));
         window.history.replaceState(null, "", "/cart");
         setSelected(new Set(ids));
+        checkoutLines = items.filter(i => ids.includes(i.listingId));
         if (!ids.length) return;
       } else {
         window.history.replaceState(null, "", "/cart");
       }
-      setShowCheckout(true);
+      setLocation("/fulfillment?lines=" + cartParam(checkoutLines));
     }
   }, [user, isLoading, items.length, token]);
 
@@ -508,7 +511,7 @@ export default function Cart() {
         style={{ background: "rgba(248,250,252,0.97)", backdropFilter: "blur(14px)", borderBottom: `1px solid ${border}` }}
       >
         <div className="flex items-center gap-2.5 px-4 py-2.5">
-          <button onClick={toggleAll} className="flex-shrink-0">
+          <button type="button" onClick={toggleAll} className="flex-shrink-0">
             {allSelected
               ? <CheckSquare className="h-5 w-5" style={{ color: forest }} />
               : <Square className="h-5 w-5" style={{ color: muted }} />
@@ -516,7 +519,7 @@ export default function Cart() {
           </button>
           <span className="text-xs font-bold text-gray-900">{t("cart.selectAll")}</span>
 
-          <button
+          <button type="button"
             onClick={() => setShowClearConfirm(true)}
             className="flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-xl"
             style={{ background: "#f1f5f9" }}
@@ -530,7 +533,7 @@ export default function Cart() {
             { key: "all",      label: t("cart.filterAll", { count: items.length }) },
             { key: "selected", label: t("cart.filterSelected", { count: selected.size }) },
           ].map(f => (
-            <button
+            <button type="button"
               key={f.key}
               onClick={() => setActiveFilter(f.key as "all" | "selected")}
               className="flex-shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all"
@@ -779,19 +782,16 @@ export default function Cart() {
             </div>
           )}
 
-          <div
-            className="flex items-center gap-3 px-4 py-2 max-w-lg mx-auto cursor-pointer"
+          <button type="button" aria-expanded={summaryExpanded}
+            className="flex w-full items-center gap-3 px-4 py-2 max-w-lg mx-auto cursor-pointer"
             onClick={() => setSummaryExpanded(p => !p)}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setSummaryExpanded(p => !p); }}
           >
             {sellerCount > 1 && (
               <span className="text-[10px] font-bold px-2 py-1 rounded-md" style={{ background: "#eff6ff", color: "#2563eb" }}>
                 {t("cart.sellersCount", { count: sellerCount })}
               </span>
             )}
-            <div className="flex items-center gap-1.5 ml-auto">
+            <span className="flex items-center gap-1.5 ml-auto">
               <span className="text-sm text-right font-black text-gray-900 tabular-nums">
                 {subtotalLabel || "—"}
 
@@ -800,8 +800,8 @@ export default function Cart() {
                 ? <ChevronDown className="h-4 w-4" style={{ color: muted }} />
                 : <ChevronUp className="h-4 w-4" style={{ color: muted }} />
               }
-            </div>
-          </div>
+            </span>
+          </button>
 
           <div className="px-4 pb-2.5 max-w-lg mx-auto">
             <button
@@ -817,7 +817,7 @@ export default function Cart() {
                   return;
                 }
                 if (!token) { onExpired(); return; }
-                setShowCheckout(true);
+                setLocation("/fulfillment?lines=" + cartParam(selectedItems));
               }}
               disabled={selectedItems.length === 0}
               data-testid="button-proceed-checkout"
@@ -872,10 +872,10 @@ export default function Cart() {
               </div>
             </div>
             <div className="flex gap-3">
-              <button onClick={() => setShowClearConfirm(false)} className="flex-1 py-3 rounded-2xl text-sm font-bold text-gray-700" style={{ background: "#f1f5f9", border: `1px solid ${border}` }}>
+              <button type="button" onClick={() => setShowClearConfirm(false)} className="flex-1 py-3 rounded-2xl text-sm font-bold text-gray-700" style={{ background: "#f1f5f9", border: `1px solid ${border}` }}>
                 {t("cart.cancel")}
               </button>
-              <button onClick={handleClearAll} className="flex-1 py-3 rounded-2xl text-sm font-black text-white" style={{ background: "linear-gradient(135deg, #ef4444, #dc2626)" }}>
+              <button type="button" onClick={handleClearAll} className="flex-1 py-3 rounded-2xl text-sm font-black text-white" style={{ background: "linear-gradient(135deg, #ef4444, #dc2626)" }}>
                 {t("cart.clearConfirm")}
               </button>
             </div>

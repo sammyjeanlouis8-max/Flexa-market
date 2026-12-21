@@ -43,7 +43,7 @@ export function adminSurface(isDark: boolean): AdminSurface {
 export const ADMIN_MODULE_GROUPS: { title: string; slugs: string[] }[] = [
   { title: "People", slugs: ["users", "team", "flagged", "activity", "sellers"] },
   { title: "Catalog", slugs: ["listings", "moderation", "signalements", "boosts", "promo-videos", "wholesale", "beauty", "services", "autoparts", "restaurants"] },
-  { title: "Commerce", slugs: ["stripe-payments", "refunds", "finance", "rates", "vip"] },
+  { title: "Finans", slugs: ["commissions", "stripe-payments", "refunds", "finance", "rates", "vip"] },
   { title: "Fulfillment", slugs: ["deliveries", "delivery-live", "driver-applications"] },
   { title: "Support", slugs: ["support", "live-support", "reports", "appeals", "operations"] },
   { title: "Platform", slugs: ["push-notifications", "search", "system-health", "security", "audit-logs", "actions", "ai", "emergency", "mfa", "tv", "music", "broadcast-email", "broadcast-sms"] },

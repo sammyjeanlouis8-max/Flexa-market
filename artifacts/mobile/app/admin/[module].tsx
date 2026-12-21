@@ -1,3 +1,4 @@
+import {CommissionPanel} from "@/components/admin/CommissionPanel";
 import { useAdminControl } from "@/context/AdminControlContext";
 import { Redirect } from "expo-router";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -115,7 +116,7 @@ export default function AdminModuleRoute() {
   }
   return (
     <FlexaControlShell activeTab="more">
-      <AdminActionList kind={kind} title={title} emptyHint={kind === "moderation" ? "No pending listings in this review queue." : def?.desc} />
+      {key === "commissions" ? (phase === "allowed" && role === "superadmin" ? <CommissionPanel /> : null) : <AdminActionList kind={kind} title={title} emptyHint={kind === "moderation" ? "No pending listings in this review queue." : def?.desc} />}
     </FlexaControlShell>
   );
 }

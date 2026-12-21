@@ -1,3 +1,4 @@
+import marketFulfillment from "./marketFulfillment";
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import rateLimit from "express-rate-limit";
 import healthRouter from "./health";
@@ -40,6 +41,7 @@ import chatbotRouter from "./chatbot";
 import flexaAiRouter from "./flexaAi";
 import stripeConnectRouter from "./stripeConnect";
 import stripeCheckoutRouter from "./stripeCheckout";
+import adminCommissionsRouter from "./adminCommissions";
 import adminStripeTransactionsRouter from "./adminStripeTransactions";
 import walletRouter from "./wallet";
 import fintechRouter from "./fintech";
@@ -219,6 +221,7 @@ async function profileCompletionGuard(req: Request, res: Response, next: NextFun
 router.use(profileCompletionGuard);
 
 router.use(generalLimiter);
+router.use("/fulfillment", marketFulfillment);
 router.use("/auth/register", registerLimiter);
 router.use("/auth/setup", registerLimiter);
 router.use("/auth/send-otp", otpLimiter);
@@ -274,6 +277,7 @@ router.use(chatbotRouter);
 router.use(flexaAiRouter);
 router.use(stripeConnectRouter);
 router.use(stripeCheckoutRouter);
+router.use(adminCommissionsRouter);
 router.use(adminStripeTransactionsRouter);
 router.use(walletRouter);
 router.use(haitiMoneyRouter);

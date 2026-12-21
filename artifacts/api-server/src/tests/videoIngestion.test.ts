@@ -299,6 +299,7 @@ describe("Boost video ingestion", () => {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-test-user": "42" },
       body: JSON.stringify({
+        purpose: "boost",
         totalChunks: 1,
         totalBytes: 3,
         contentType: "text/plain",
@@ -312,6 +313,7 @@ describe("Boost video ingestion", () => {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-test-user": "42" },
       body: JSON.stringify({
+        purpose: "boost",
         totalChunks: 1,
         totalBytes: 3,
         contentType: "video/mp4",
@@ -381,6 +383,7 @@ describe("Boost video ingestion", () => {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-test-user": "42" },
       body: JSON.stringify({
+        purpose: "boost",
         totalChunks: 1,
         totalBytes: hevcMov.byteLength,
         contentType: "video/quicktime",
@@ -458,6 +461,7 @@ describe("Boost video ingestion", () => {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-test-user": "42" },
       body: JSON.stringify({
+        purpose: "boost",
         totalChunks: 1,
         totalBytes: hevcMov.byteLength,
         contentType: "video/quicktime",

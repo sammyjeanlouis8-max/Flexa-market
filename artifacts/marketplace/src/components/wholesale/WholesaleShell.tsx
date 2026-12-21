@@ -211,6 +211,7 @@ export function WholesaleShell({
         )}
 
         <main
+          style={{ maxWidth: 1600 }}
           className={cn(
             // Match Flexa Market desktop density: full usable width, not a narrow phone column.
             "mx-auto w-full max-w-[1600px] px-0 py-0 pb-4 sm:px-0",

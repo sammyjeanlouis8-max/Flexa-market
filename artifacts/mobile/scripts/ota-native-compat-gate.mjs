@@ -11,6 +11,7 @@
  *   OTA_BASE_SHA — optional git SHA to diff against (default: origin/main)
  */
 import { buildChannel, buildRuntime, matchingBuilds } from "./ota-build-match.mjs";
+import { createFingerprintAsync } from "expo/fingerprint.js";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -44,8 +45,7 @@ function run(cmd, argv, opts = {}) {
     env: process.env,
   });
   if (res.status !== 0) {
-    const err = (res.stderr || res.stdout || "").trim();
-    throw new Error(`${cmd} ${argv.join(" ")} failed: ${err.slice(0, 800)}`);
+    throw new Error(`${cmd} ${argv[0]} failed (exit ${res.status})`);
   }
   return (res.stdout || "").trim();
 }
@@ -56,29 +56,25 @@ function gitDiffNative(baseSha) {
     ["diff", "--name-only", `${baseSha}...HEAD`, "--", ...NATIVE_GLOBS],
     { cwd: repoRoot, encoding: "utf8" },
   );
-  if (out.status !== 0) throw new Error("Cannot verify native diff against " + baseSha);
+  if (out.status !== 0) throw new Error("Cannot compare native inputs");
   return (out.stdout || "")
     .split("\n")
     .map((s) => s.trim())
     .filter(Boolean);
 }
 
-function fingerprint(platform) {
-  const raw = run("npx", [
-    "--no-install",
-    "expo-updates",
-    "fingerprint:generate",
-    "--platform",
-    platform,
-  ]);
-  try {
-    const parsed = JSON.parse(raw);
-    return parsed.hash || parsed.fingerprintHash || parsed.id || raw;
-  } catch {
-    // CLI may print hash alone
-    const line = raw.split("\n").filter(Boolean).pop();
-    return line;
+async function fingerprint(platform) {
+  // Expo managed workflow ignores native folders created by prebuild.
+  const result = await createFingerprintAsync(mobileDir, {
+    silent: true,
+    platforms: [platform],
+    ignorePaths: ["android/**/*", "ios/**/*"],
+  });
+  const hash = result.hash ?? result.fingerprintHash;
+  if (typeof hash !== "string" || !/^[a-f0-9]{40,64}$/i.test(hash)) {
+    throw new Error(`Invalid ${platform} runtime fingerprint`);
   }
+  return hash;
 }
 
 console.log(`OTA native compatibility gate (channel=${channel})`);
@@ -91,7 +87,13 @@ if (policy !== "fingerprint") {
 }
 
 const baseSha = process.env.OTA_BASE_SHA || "origin/main";
-const nativeChanged = gitDiffNative(baseSha);
+let nativeChanged = [];
+try {
+  nativeChanged = gitDiffNative(baseSha);
+} catch {
+  console.error("Unable to verify native changes against the selected base.");
+  process.exit(1);
+}
 if (nativeChanged.length) {
   console.error("Native-sensitive paths changed since base — a new binary build is required before OTA:");
   for (const f of nativeChanged) console.error(`  - ${f}`);
@@ -102,8 +104,8 @@ if (nativeChanged.length) {
 let iosFp;
 let androidFp;
 try {
-  iosFp = fingerprint("ios");
-  androidFp = fingerprint("android");
+  iosFp = await fingerprint("ios");
+  androidFp = await fingerprint("android");
   console.log(`iOS fingerprint: ${iosFp}`);
   console.log(`Android fingerprint: ${androidFp}`);
 } catch (e) {

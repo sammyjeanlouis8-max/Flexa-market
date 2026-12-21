@@ -388,6 +388,16 @@ export function getOfficialFallbackBanners(
       sortOrder: 9,
     },
     {
+      id: "official-restaurant",
+      source: "official",
+      imageUrl: "/restaurant/categories/restaurants.webp",
+      title: t("restaurant.title", { defaultValue: "Flexa Restaurant" }),
+      subtitle: t("restaurant.catRestaurants", { defaultValue: "Restaurants" }),
+      description: t("home.heroRestaurantBody", { defaultValue: "Explore restaurant menus near you." }),
+      targetUrl: "/restaurant",
+      sortOrder: 10,
+    },
+    {
       id: "official-music",
       source: "official",
       imageUrl:
@@ -402,7 +412,8 @@ export function getOfficialFallbackBanners(
     },
   ];
 
-  return base.filter(b => musicEnabled() || b.id !== "official-music").map((b) => ({
+  const excluded = musicEnabled() ? "official-restaurant" : "official-music";
+  return base.filter(b => b.id !== excluded).map((b) => ({
     ...b,
     countryCode: country,
     enabled: true,

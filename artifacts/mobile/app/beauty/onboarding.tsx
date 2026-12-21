@@ -203,7 +203,7 @@ export default function BeautyOnboardingScreen() {
     if (categoryLocked) return beautyBusinessTypesForLockedCategory(seedSlug);
     return BUSINESS_TYPES.map((t) => t.id);
   }, [categoryLocked, seedSlug]);
-  const defaultCountry = resolveStaffBrowseCountry({ user, marketCountry }).country || user?.country || "Haiti";
+  const defaultCountry = resolveStaffBrowseCountry({ user, marketCountry }).country || user?.country || "";
 
   const [draft, setDraft] = useState<Draft>(() => applyCategorySeed(emptyDraft(defaultCountry), seedSlug));
   const [draftReady, setDraftReady] = useState(false);
@@ -271,7 +271,7 @@ export default function BeautyOnboardingScreen() {
     patch({ businessType: id });
   }
 
-  async function useCurrentLocation() {
+  async function requestCurrentLocation() {
     setGeoBusy(true);
     setError(null);
     try {
@@ -500,9 +500,9 @@ export default function BeautyOnboardingScreen() {
         <View style={styles.progressWrap}>
           <Text style={styles.progressMeta}>{stepLabel} · {stepTitles[draft.step - 1]}</Text>
           <View style={styles.progressTrack}>
-            {Array.from({ length: TOTAL_STEPS }).map((_, i) => (
+            {["business", "contact", "location", "review"].map((step, i) => (
               <View
-                key={`step-${i}`}
+                key={step}
                 style={[styles.progressSeg, i < draft.step && styles.progressSegOn]}
               />
             ))}
@@ -765,7 +765,7 @@ export default function BeautyOnboardingScreen() {
               <Pressable
                 style={[styles.secondaryBtn, geoBusy && { opacity: 0.6 }]}
                 disabled={geoBusy}
-                onPress={() => void useCurrentLocation()}
+                onPress={() => void requestCurrentLocation()}
                 testID="beauty-onboarding-use-location"
                 accessibilityRole="button"
               >

@@ -104,6 +104,13 @@ jobs:
             echo "Check DO_API_TOKEN and that DO_APP_ID matches the existing Flexa Market app."
             exit 1
           fi
+          # Only select deployment controls. Never print app specs, secrets or runtime env.
+          printf '%s' "$body" | jq -ce '
+            .app | {updated_at, active:(.active_deployment | {id,phase}), pending:(.pending_deployment != null),
+            components: [.spec | ( .services[]?, .static_sites[]?, .workers[]?, .jobs[]?, .functions[]?) |
+              {name, source: (.github // .gitlab // .bitbucket // .git // .image // {} |
+                {branch, deploy_on_push, deploy_on_push_enabled: (try .deploy_on_push.enabled catch null)})}]}
+          ' | sed 's/^/DO_CONFIG /'
           echo "Dry run OK: token authenticates and existing app is reachable."
           echo "No DigitalOcean deployment was triggered."
 

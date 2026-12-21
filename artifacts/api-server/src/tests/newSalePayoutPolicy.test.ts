@@ -15,7 +15,7 @@ vi.mock("../lib/usSellerPayoutPolicy", async importOriginal => {
   const original = await importOriginal<typeof import("../lib/usSellerPayoutPolicy")>();
   return { ...original, requireActiveStripeDestination: activeDestination };
 });
-import { requireNewSalePayout } from "../lib/newSalePayoutPolicy";
+import { requireNewSalePayout, verifySettlementDestination } from "../lib/newSalePayoutPolicy";
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -107,4 +107,14 @@ describe("new sales, including previously posted listings", () => {
     expect(write).toBeGreaterThan(guard);
     expect(route).not.toContain("requiresStripePayout: listing.requiresStripePayout");
   });
+});
+it("rechecks escrow geography and fails closed when the overseas listing disappears", async () => {
+  const seller = { country: "Haiti", stripeAccountId: "acct_test" };
+  rows.mockResolvedValueOnce([{ country: "USA" }]).mockResolvedValueOnce([]);
+  await verifySettlementDestination(seller, 7);
+  expect(activeDestination).toHaveBeenLastCalledWith("acct_test", "USA");
+  await verifySettlementDestination(seller, 7);
+  expect(activeDestination).toHaveBeenLastCalledWith("acct_test", null);
+  await verifySettlementDestination({ ...seller, country: "Canada" }, 7);
+  expect(activeDestination).toHaveBeenLastCalledWith("acct_test", "Canada");
 });

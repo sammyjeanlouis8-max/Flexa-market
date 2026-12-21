@@ -1,3 +1,4 @@
+import { legacyCheckoutGate, claimLegacy, finishLegacy, voidLocalClaim } from "../lib/legacyCheckout";
 import { marketLimitPayload } from "../lib/webPlans";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import { createHash } from "node:crypto";
@@ -1491,7 +1492,7 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     }
   }
 
-  let listing;
+  let listing: typeof listingsTable.$inferSelect;
   try {
     // Hold a seller advisory lock across the final count + insert to block
     // concurrent activations from exceeding the verified Market quota.
@@ -2174,7 +2175,7 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
         sellerId: row.listings.sellerId,
         categoryId: row.listings.categoryId,
       });
-      ranked = mixHomePicks(promo.map(wrap), popular.map(wrap), [], offset + limit + 10);
+      ranked = mixHomePicks(promo.map(wrap), popular.map(wrap), [], offset + limit + 10, "discovery");
     } else {
       // for_you — continuous personalized mix (larger recent pool so new posts
       // surface for other accounts whose interests don't match yet).
@@ -2244,6 +2245,7 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
         popular.map(wrap),
         recent.map(wrap),
         offset + limit + 20,
+        "discovery",
       );
     }
 
@@ -2751,7 +2753,7 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
     };
   }
 
-  let listing;
+  let listing: typeof listingsTable.$inferSelect;
   try {
     [listing] = await db.update(listingsTable).set({
       ...parsed.data,
@@ -2908,7 +2910,7 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
     });
     return;
   }
-  let listing;
+  let listing: typeof listingsTable.$inferSelect;
   try {
     [listing] = await db.update(listingsTable).set({
       moderationStatus: eligibility.decision,
@@ -3274,7 +3276,7 @@ router.post("/listings/:id/boost", requireAuth, async (req, res): Promise<void> 
   });
 });
 
-router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<void> => {
+router.post("/listings/:id/purchase", requireAuth, legacyCheckoutGate, async (req, res): Promise<void> => {
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(rawId, 10);
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
@@ -3311,7 +3313,7 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
   // listings. Existing orders retain their frozen settlement obligation.
   let requiresStripePayout: boolean;
   try {
-    requiresStripePayout = await requireNewSalePayout(listing);
+    requiresStripePayout = await requireNewSalePayout(listing, true);
   } catch {
     res.status(409).json({ code: "STRIPE_SETUP_REQUIRED", error: NEW_SALE_PAYOUT_ERROR });
     return;
@@ -3392,9 +3394,7 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
     appliedPromoCode = promoRow;
   }
 
-  // Optional delivery fee submitted by the buyer (validated/calculated on the frontend
-  // using the /api/delivery/calculate-price endpoint; server trusts the value with a
-  // reasonable sanity cap).
+  // claimLegacy verifies the fee against the approved server amount before debit.
   const rawDeliveryFee = typeof req.body?.deliveryFeeUsd === "number" ? req.body.deliveryFeeUsd : null;
   let safeDeliveryFee = rawDeliveryFee !== null && rawDeliveryFee > 0 && rawDeliveryFee < 500 ? rawDeliveryFee : 0;
   let deliveryMethodForTx = typeof req.body?.deliveryMethod === "string" ? req.body.deliveryMethod : null;
@@ -3428,31 +3428,9 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
     safeDeliveryFee || null,
   );
 
-  // Wallet / promo payment: verify + pre-deduct balance BEFORE marking listing sold.
-  // If the listing transaction fails afterward, we refund — avoiding orphaned charges.
-  let walletDeducted = false;
-  if (paymentMethod === "wallet") {
-    const effectivePrice = productPrice - discountAmount;
-    // Buyer pays product price + delivery fee + referral surcharge (if applicable)
-    const walletChargeTotal = effectivePrice + safeDeliveryFee + referralFee;
-    const result = await deductWalletHybrid(
-      req.userId!,
-      walletChargeTotal,
-      `Purchase listing #${id} — "${listing.title}"${safeDeliveryFee > 0 ? ` + livrezon $${safeDeliveryFee.toFixed(2)}` : ""}${referralFee > 0 ? ` + frè referans $${referralFee.toFixed(2)}` : ""}`,
-      "purchase_debit",
-      req.userId!,
-    );
-    if (!result.ok) {
-      res.status(402).json({
-        error: result.error,
-        promoBalance: result.promoBalance,
-        realBalance: result.realBalance,
-      });
-      return;
-    }
-    walletDeducted = true;
-  }
-
+  const walletChargeTotal = productPrice - discountAmount + safeDeliveryFee + referralFee;
+  if (!await claimLegacy(res, [{id, seller: listing.sellerId, price: listing.price,
+      fee: Math.round(safeDeliveryFee*100), amount: Math.round(walletChargeTotal*100)}], paymentRef)) return;
   // Atomic purchase: conditional UPDATE of listing.status guarded by status='available',
   // then insert the transaction (UNIQUE INDEX on payment_ref enforces idempotency).
   // Any failure inside db.transaction() rolls back the UPDATE so we never end up with
@@ -3467,7 +3445,12 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
   let insertedTxId: number | null = null;
   const hasStock = listing.stockQuantity !== null && listing.stockQuantity !== undefined;
   try {
-    const result = await db.transaction(async (tx) => {
+    const purchase = async (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) => {
+      const [locked] = await tx.select().from(listingsTable).where(eq(listingsTable.id,id)).for("update");
+      if (!locked || locked.price!==listing.price || locked.sellerId!==listing.sellerId ||
+          locked.currency!==listing.currency || locked.country!==listing.country || locked.moderationStatus!=="approved") {
+        throw Object.assign(new Error("STALE"),{httpStatus:409,body:{error:"Review the updated listing before paying."}});
+      }
       let upd: (typeof listingsTable.$inferSelect)[];
       if (!hasStock) {
         // Single-item listing — mark sold immediately
@@ -3532,19 +3515,34 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
         listingPriceOriginal: listing.price,
       }).returning({ id: transactionsTable.id });
       return { listing: upd[0], txId: txRow.id };
-    });
+    };
+    let result!: Awaited<ReturnType<typeof purchase>>;
+    if (paymentMethod === "wallet") {
+      const debit = await deductWalletHybrid(
+        req.userId!,
+        walletChargeTotal,
+        `Purchase listing #${id} — "${listing.title}"${safeDeliveryFee > 0 ? ` + livrezon $${safeDeliveryFee.toFixed(2)}` : ""}${referralFee > 0 ? ` + frè referans $${referralFee.toFixed(2)}` : ""}`,
+        "purchase_debit",
+        req.userId!,
+        async tx => { result = await purchase(tx); },
+      );
+      if (!debit.ok) {
+        await voidLocalClaim(res);
+        res.status(402).json({
+          error: debit.error,
+          promoBalance: debit.promoBalance,
+          realBalance: debit.realBalance,
+        });
+        return;
+      }
+    } else {
+      result = await db.transaction(purchase);
+    }
     updated = result.listing;
     insertedTxId = result.txId;
+    await finishLegacy(res, id, result.txId);
   } catch (e: any) {
-    // Wallet was pre-deducted — refund it since the listing transaction failed.
-    if (walletDeducted) {
-      const effectivePrice = productPrice - discountAmount;
-      const walletChargeTotal = effectivePrice + safeDeliveryFee;
-      await db.update(promoWalletTable)
-        .set({ balanceUsd: sql`${promoWalletTable.balanceUsd} + ${walletChargeTotal}`, updatedAt: new Date() })
-        .where(eq(promoWalletTable.userId, req.userId!))
-        .catch(refundErr => req.log.error({ err: refundErr }, "[purchase] wallet refund failed"));
-    }
+    if (insertedTxId == null && (e?.httpStatus || e?.code === "23505")) await voidLocalClaim(res);
     if (e?.httpStatus) { res.status(e.httpStatus).json(e.body); return; }
     // Postgres unique violation = idempotent replay of the same payment reference.
     if (e?.code === "23505" || /unique/i.test(String(e?.message))) {
@@ -3890,7 +3888,7 @@ router.patch("/listings/:id/restock", requireAuth, requireNotRestricted, async (
   }
   const newStatus = willActivate ? "available" : existing.status;
 
-  let updated;
+  let updated: typeof listingsTable.$inferSelect;
   try {
     [updated] = await db
       .update(listingsTable)

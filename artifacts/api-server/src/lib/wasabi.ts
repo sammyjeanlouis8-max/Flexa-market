@@ -102,7 +102,7 @@ function resolveSecretKey(): string | undefined {
 }
 
 // ── S3 client factory ─────────────────────────────────────────────────────────
-function getClient(): S3Client {
+export function getClient(): S3Client {
   const accessKeyId     = resolveAccessKey();
   const secretAccessKey = resolveSecretKey();
 

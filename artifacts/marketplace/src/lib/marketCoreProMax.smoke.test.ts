@@ -106,12 +106,16 @@ describe("market core pro max smoke", () => {
     expect(mobileLayout).toContain('name="map"');
   });
 
-  it("wires admin suspend + boost days; keeps boost IAP blocked", () => {
+  it("wires admin suspend + boost days and blocks unavailable store purchases", () => {
     expect(mobileAdmin).toContain("/admin/moderation/");
     expect(mobileAdmin).toContain("suspend");
     expect(mobileAdmin).toContain("days: 7");
-    expect(boostVideo).toContain("Purchase unavailable in app");
-    expect(boostVideo).toContain("Boost purchase unavailable");
+    const english = readFileSync(resolve(root, "mobile/locales/boostEn.ts"), "utf8");
+    expect(readFileSync(resolve(root, "mobile/i18n/nativeScreens.ts"), "utf8")).toContain('boost_payBlockedTitle: "Boost purchase unavailable"');
+    expect(english).toContain('videoDraft_noProducts: "Purchase unavailable in app');
+    expect(boostVideo).toMatch(/if \(!purchasesAvailability\(\)\.ok\) \{\s*setStoreProducts\(\{\}\);\s*Alert\.alert\(t\("boost_payBlockedTitle"\), t\("videoDraft_noProducts"\)\);\s*return;/);
+    expect(boostVideo.indexOf("if (!purchasesAvailability().ok)")).toBeLessThan(boostVideo.indexOf("await checkoutVideoBoost("));
+    expect(boostVideo).toContain("purchaseVideoBoostProduct");
     expect(boostVideo).not.toContain("Pay with App Store / Google Play");
     expect(boost).toContain("Boost purchase unavailable in app");
     expect(boost).toMatch(/boost-manage-web|unavailable in the store app/i);

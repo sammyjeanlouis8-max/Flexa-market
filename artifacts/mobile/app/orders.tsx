@@ -15,6 +15,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { label } from "../../../lib/finance/fulfillment";
+import { useLanguage } from "@/context/LanguageContext";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
@@ -50,6 +52,7 @@ function orderKpis(rows: PurchaseOrder[]) {
 export default function OrdersScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { lang } = useLanguage();
   const { token, user, isLoading: authLoading } = useAuth();
   const [orders, setOrders] = useState<PurchaseOrder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -187,6 +190,7 @@ export default function OrdersScreen() {
   return (
     <View style={styles.root}>
       <AppHeader title="My orders" showBack showBrand={false} showCart={false} />
+      <Pressable accessibilityRole="button" style={{padding:16,backgroundColor:"#e3f6ec"}} onPress={()=>router.push({pathname:"/fulfillment",params:{view:"orders"}})}><Text style={{fontWeight:"700",color:"#146c43"}}>{label(lang,"orders")} · {label(lang,"delivery")}</Text></Pressable>
 
       {authLoading || (token && orders === null && !error) ? (
         <ActivityIndicator color={colors.flexaOrange} style={{ marginTop: 40 }} />

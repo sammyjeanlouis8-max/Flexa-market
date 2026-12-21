@@ -62,7 +62,8 @@ import {
   beautyCategoryBySlug,
 } from "../lib/beautyCategoriesCatalog";
 import { fromMinorUnits, parseCurrencyCode, parsePriceMinor } from "../lib/beautyMoney";
-import { calculateBeautyPayment } from "../lib/beautyPaymentPolicy";
+import { beautyPolicy } from "../lib/commissionRules";
+import { calculateBeautyPayment, percentageMinor } from "../lib/beautyPaymentPolicy";
 import {
   BARBERSHOP_CATEGORIES,
 } from "../lib/barbershopCategories";
@@ -934,33 +935,25 @@ router.get("/beauty/services/:id/payment-quotes", requireBeautyAccess, async (re
       ["full", "deposit", "pay_at_location"].includes(m)
     )
     : ["full", "deposit", "pay_at_location"];
+  const policy = await beautyPolicy();
   const quotes = modes.map((mode) => {
     const quote = calculateBeautyPayment(
       svc.priceMinor,
-      mode as "full" | "deposit" | "pay_at_location",
+      mode as "full" | "deposit" | "pay_at_location", policy,
     );
     // Prefer configured deposit when present.
     if (mode === "deposit") {
       const configured = computeDepositMinor(svc);
       if (configured > 0) {
-        const fee = calculateBeautyPayment(svc.priceMinor, "deposit").flexaFeeMinor;
-        // Recalculate fee against configured deposit amount proportionally via policy.
-        const policyFee = calculateBeautyPayment(
-          Math.round((configured * 10000) / Math.max(1, quote.policySnapshot.depositBasisPoints)),
-          "deposit",
-        );
-        void policyFee;
-        const flexaOnConfigured = Math.round(
-          (configured * quote.policySnapshot.depositCommissionBasisPoints + 5000) / 10000,
-        );
+        const flexaOnConfigured = percentageMinor(configured, policy.depositCommissionBasisPoints);
         return {
           quoteId: `${svc.id}-${mode}`,
           mode,
           currency: svc.currency,
           servicePriceMinor: svc.priceMinor,
           onlinePaymentMinor: configured,
-          flexaFeeMinor: flexaOnConfigured || fee,
-          providerOnlineAmountMinor: configured - (flexaOnConfigured || fee),
+          flexaFeeMinor: flexaOnConfigured,
+          providerOnlineAmountMinor: configured - (flexaOnConfigured),
           balanceAtLocationMinor: Math.max(0, svc.priceMinor - configured),
         };
       }
@@ -2685,13 +2678,14 @@ async function createAppointmentCore(input: {
     throw Object.assign(new Error("PAYMENT_MODE_NOT_OFFERED"), { http: 400 });
   }
 
+  const policy = await beautyPolicy();
   const paymentQuote = calculateBeautyPayment(
     service.priceMinor + travelFeeMinor > 0
       ? service.priceMinor + (input.paymentMode === "pay_at_location" ? travelFeeMinor : 0)
       : service.priceMinor,
     input.paymentMode === "full" ? "full"
       : input.paymentMode === "deposit" ? "deposit"
-        : "pay_at_location",
+        : "pay_at_location", policy,
   );
   // Prefer service-configured deposit when explicitly set; else policy quote.
   const depositMinor = input.paymentMode === "deposit"
@@ -2700,9 +2694,9 @@ async function createAppointmentCore(input: {
   const totalMinor = service.priceMinor + travelFeeMinor;
   const currency = service.currency || biz.currency || "USD";
   const flexaFeeMinor = input.paymentMode === "full"
-    ? calculateBeautyPayment(totalMinor, "full").flexaFeeMinor
+    ? calculateBeautyPayment(totalMinor, "full", policy).flexaFeeMinor
     : input.paymentMode === "deposit"
-      ? calculateBeautyPayment(service.priceMinor, "deposit").flexaFeeMinor
+      ? percentageMinor(depositMinor, policy.depositCommissionBasisPoints)
       : 0;
   const balanceAtLocationMinor = input.paymentMode === "deposit"
     ? Math.max(0, totalMinor - depositMinor)
@@ -3335,15 +3329,13 @@ router.post("/beauty/appointments/:id/pay", requireBeautyAuthAccess, async (req,
     res.status(400).json({ error: "Appointment is already paid" }); return;
   }
 
-  let amountMinor = appt.totalMinor;
-  let mode: "full" | "deposit" = "full";
-  if (appt.paymentStatus === "deposit_paid") {
-    amountMinor = Math.max(0, appt.totalMinor - appt.depositMinorSnapshot);
-    mode = "full";
-  } else if (String(req.body?.mode || "") === "deposit" && appt.depositMinorSnapshot > 0) {
-    amountMinor = appt.depositMinorSnapshot;
-    mode = "deposit";
+  if (!["full", "deposit"].includes(appt.paymentMode) ||
+      ["deposit_paid", "partial_refund"].includes(appt.paymentStatus) ||
+      (req.body?.mode && req.body.mode !== appt.paymentMode)) {
+    res.status(409).json({ error: "Payment conflicts with the original booking" }); return;
   }
+  const mode = appt.paymentMode === "deposit" ? "deposit" : "full";
+  const amountMinor = mode === "deposit" ? appt.depositMinorSnapshot : appt.totalMinor;
 
   if (amountMinor <= 0) {
     res.status(400).json({ error: "Nothing left to pay" }); return;

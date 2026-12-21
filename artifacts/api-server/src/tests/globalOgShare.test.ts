@@ -44,16 +44,18 @@ describe("global Open Graph share coverage", () => {
   });
 
   it("native market + video + beauty + digital shares use /api/og/…", () => {
-    const listing = readFileSync(
+    const route = readFileSync(
       join(__dirname, "../../../mobile/app/listing/[id].tsx"),
       "utf8",
     );
-    expect(listing).toMatch(/\/api\/og\/\$\{listingId\}/);
+    expect(route).toContain('import PremiumListingDetail from "@/components/listing/PremiumListingDetail"');
+    expect(route).toContain("return <PremiumListingDetail />");
 
     const premium = readFileSync(
       join(__dirname, "../../../mobile/components/listing/PremiumListingDetail.tsx"),
       "utf8",
     );
+    expect(premium).toContain("await Share.share(");
     expect(premium).toMatch(/\/api\/og\/\$\{listingId\}/);
 
     const home = readFileSync(

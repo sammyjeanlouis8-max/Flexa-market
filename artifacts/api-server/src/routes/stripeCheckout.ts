@@ -1,3 +1,5 @@
+import { legacyCheckoutGate, claimLegacy, finishLegacy } from "../lib/legacyCheckout";
+import { recordChargeFee } from "../lib/commissionRules";
 import { listingPaymentKey, resolveListingAttempt } from "../lib/listingPaymentKey";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import {
@@ -363,7 +365,7 @@ async function getPlatformCommission(): Promise<number> {
  * Creates a Stripe Checkout Session for a listing purchase.
  * Automatically routes commission to platform and remainder to vendor.
  */
-router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
+router.post("/stripe/checkout", requireAuth, legacyCheckoutGate, async (req: any, res) => {
   try {
     const {
       listingId, shippingName, shippingPhone, shippingEmail, shippingStreet,
@@ -374,8 +376,7 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
     if (!listingId) return res.status(400).json({ error: "listingId is required" });
     if (!String(shippingName ?? "").trim()
       || !String(shippingPhone ?? "").trim()
-      || !String(shippingStreet ?? "").trim()
-      || !String(shippingCity ?? "").trim()) {
+      || (deliveryMethod !== "pickup" && (!String(shippingStreet ?? "").trim() || !String(shippingCity ?? "").trim()))) {
       return res.status(400).json({ error: "shippingName, shippingPhone, shippingStreet, and shippingCity are required" });
     }
 
@@ -547,7 +548,7 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
 
     let requiresStripePayout: boolean;
     try {
-      requiresStripePayout = await requireNewSalePayout(listing);
+      requiresStripePayout = await requireNewSalePayout(listing, true);
     } catch {
       res.status(409).json({ code: "STRIPE_SETUP_REQUIRED", error: NEW_SALE_PAYOUT_ERROR });
       return;
@@ -605,6 +606,8 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
 
     const idempotencyKey = listingPaymentKey("checkout", req.userId,
       await checkoutAttempt(req.body.checkoutAttemptId, req.userId, listing.id), sessionParams);
+    if (!await claimLegacy(res, [{id: listing.id, seller: listing.sellerId, price: listing.price,
+      fee: Math.round(safeDeliveryFee * 100), amount: buyerTotalCents}], idempotencyKey)) return;
     const session = await stripe.checkout.sessions.create(sessionParams, {
       idempotencyKey,
     });
@@ -645,6 +648,7 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       shippingCountry: marketplaceCountry,
     });
 
+    await finishLegacy(res, listing.id, orderId);
     const publishableKey = await getStripePublishableKey();
     if (embedded) {
       return res.json({
@@ -675,7 +679,7 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
  * purchase — returns PI client_secret for native PaymentSheet.
  * flexaModule metadata is always "market".
  */
-router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
+router.post("/stripe/payment-intent", requireAuth, legacyCheckoutGate, async (req: any, res) => {
   try {
     const {
       listingId, shippingName, shippingPhone, shippingEmail, shippingStreet,
@@ -686,8 +690,7 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
     if (!listingId) return res.status(400).json({ error: "listingId is required" });
     if (!String(shippingName ?? "").trim()
       || !String(shippingPhone ?? "").trim()
-      || !String(shippingStreet ?? "").trim()
-      || !String(shippingCity ?? "").trim()) {
+      || (deliveryMethod !== "pickup" && (!String(shippingStreet ?? "").trim() || !String(shippingCity ?? "").trim()))) {
       return res.status(400).json({ error: "shippingName, shippingPhone, shippingStreet, and shippingCity are required" });
     }
 
@@ -803,10 +806,13 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
     );
     const buyerTotalUsd = quote.buyerTotal;
     const buyerTotalCents = Math.round(buyerTotalUsd * 100);
+    if (req.body.expectedTotalCents !== undefined && req.body.expectedTotalCents !== buyerTotalCents) {
+      return res.status(409).json({code:"QUOTE_CHANGED",error:"Review your total before paying."});
+    }
 
     let requiresStripePayout: boolean;
     try {
-      requiresStripePayout = await requireNewSalePayout(listing);
+      requiresStripePayout = await requireNewSalePayout(listing, true);
     } catch {
       res.status(409).json({ code: "STRIPE_SETUP_REQUIRED", error: NEW_SALE_PAYOUT_ERROR });
       return;
@@ -845,10 +851,13 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
         saveCard: saveCard === false || saveCard === "false" ? "0" : "1",
       },
     };
+    const intentKey = listingPaymentKey("intent", req.userId,
+      await checkoutAttempt(req.body.checkoutAttemptId, req.userId, listing.id), intentParams);
+    if (!await claimLegacy(res, [{id: listing.id, seller: listing.sellerId, price: listing.price,
+      fee: Math.round(safeDeliveryFee * 100), amount: buyerTotalCents}], intentKey)) return;
     const payment = await createMarketPaymentIntent({
       ...intentParams,
-      idempotencyKey: listingPaymentKey("intent", req.userId,
-        await checkoutAttempt(req.body.checkoutAttemptId, req.userId, listing.id), intentParams),
+      idempotencyKey: intentKey,
     });
 
     if (!payment.clientSecret || !payment.paymentIntentId) {
@@ -890,6 +899,7 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
       shippingCountry: marketplaceCountry,
     });
 
+    await finishLegacy(res, listing.id, orderId);
     const publishableKey = await getStripePublishableKey();
     return res.json({
       clientSecret: payment.clientSecret,
@@ -1183,11 +1193,19 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
     return;
   }
 
+  // Express accepts case variants and a trailing slash. Use the registered
+  // route for both signature verification and scope checks before deduplication.
+  const path = String(req.route?.path ?? req.path).toLowerCase().replace(/\/$/, "");
+  const connected = path === "/api/stripe/connect/webhook";
+  if (!connected && path !== "/api/stripe/webhook") {
+    res.status(400).json({ error: "Unexpected webhook route" });
+    return;
+  }
   let event: Stripe.Event;
 
   try {
     const stripe = await getStripeClient();
-    const webhookSecret = await getStripeWebhookSecret();
+    const webhookSecret = connected ? process.env.STRIPE_CONNECT_WEBHOOK_SECRET : await getStripeWebhookSecret();
 
     if (!webhookSecret) {
       logger.error("Stripe webhook secret is not configured — rejecting webhook");
@@ -1199,13 +1217,27 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
       Array.isArray(sig) ? sig[0] : sig,
       webhookSecret
     );
-  } catch (err: any) {
-    logger.error({ err }, "Stripe webhook signature validation failed");
-    res.status(400).json({ error: `Webhook error: ${err.message}` });
+  } catch {
+    logger.warn("Stripe webhook signature validation failed");
+    res.status(400).json({ error: "Invalid webhook signature" });
     return;
   }
 
   try {
+    // Preserve legacy account and payout notifications. Direct payments
+    // require the dedicated Connect signing secret and matching mode.
+    const legacyNotification = event.type === "account.updated" || event.type.startsWith("payout.");
+    if (!connected && event.account && !legacyNotification) {
+      res.status(400).json({ error: "Unexpected platform scope" });
+      return;
+    }
+    if (connected && (
+      !event.account || !["test", "live"].includes(process.env.STRIPE_CONNECT_MODE ?? "") ||
+      event.livemode !== (process.env.STRIPE_CONNECT_MODE === "live")
+    )) {
+      res.status(400).json({ error: "Unexpected Connect scope" });
+      return;
+    }
     const object = event.data.object as Record<string, any>;
     const relatedReferences = Array.from(new Set([
       object?.id,
@@ -1222,7 +1254,7 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
       ) VALUES (
         ${event.id}, ${event.type}, ${event.livemode},
         TO_TIMESTAMP(${event.created}), ${object?.id ?? null},
-        ${relatedReferences}, ${JSON.stringify(event)}::jsonb, NOW() + INTERVAL '5 minutes'
+        ${sql.param(relatedReferences)}::text[], ${JSON.stringify(event)}::jsonb, NOW() + INTERVAL '5 minutes'
       )
       ON CONFLICT (stripe_event_id) DO NOTHING
       RETURNING id
@@ -1288,8 +1320,18 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
 async function handleStripeEvent(event: Stripe.Event): Promise<void> {
   logger.info({ type: event.type }, "Processing Stripe event");
 
+  if (event.account && event.type !== "account.updated" && !event.type.startsWith("payout.")) {
+    const { directEvent } = await import("../lib/marketCheckout");
+    await directEvent(event);
+    // Connected-account metadata must never activate platform orders or digital products.
+    return;
+  }
   if (await syncWebPlan(event)) return;
   switch (event.type) {
+    case "charge.succeeded":
+    case "charge.updated":
+      if (!event.account) await recordChargeFee(event.data.object as Stripe.Charge, getStripeClient);
+      break;
     case "checkout.session.async_payment_succeeded":
     case "checkout.session.completed": {
       const session = event.data.object as Stripe.Checkout.Session;

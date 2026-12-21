@@ -149,6 +149,10 @@ export default function StripeCheckoutScreen() {
           setListing(null);
           return;
         }
+        if (!offerId && row.sellerId) {
+          router.replace({ pathname: "/fulfillment", params: {lines: [row.sellerId,listingId,quantity].join(".")} });
+          return;
+        }
         setListing(row);
         setLoadError(null);
       } catch (e) {
@@ -160,7 +164,7 @@ export default function StripeCheckoutScreen() {
     return () => {
       cancelled = true;
     };
-  }, [listingId, offerId, marketplaceCountry, user?.country, quantity, validQuantity, t]);
+  }, [listingId, offerId, marketplaceCountry, user?.country, quantity, validQuantity, t, router]);
 
   useEffect(() => {
     if (!token) return;

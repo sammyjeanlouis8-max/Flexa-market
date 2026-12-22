@@ -1,5 +1,5 @@
-import OpenAI from "openai";
-import { logger } from "./logger";
+import { analyzeListingWithAi } from "./listingAiVerdict";
+import { flagForCategory, interpretVerdict } from "./aiModerationVerdict";
 
 export type RiskLevel = "low" | "medium" | "high";
 export type ModerationDecision = "approved" | "pending" | "rejected";
@@ -21,6 +21,15 @@ export interface ModerationResult {
   flags: ModerationCategory[];
   reason: string;
   source: "ai" | "rules";
+  /** True when the AI could not run/complete (timeout, rate limit, bad JSON, image fetch…). Never a rejection. */
+  technicalError?: boolean;
+  technicalKind?: string;
+  /** Structured evidence from the AI verdict (admin review center). */
+  aiOutcome?: "PASS" | "REJECTED" | "MANUAL_REVIEW";
+  aiCategory?: string;
+  aiEvidence?: string[];
+  aiFlaggedImages?: number[];
+  aiProvider?: string;
 }
 
 const HIGH_RISK_PATTERNS: Record<Exclude<ModerationCategory, "suggestive" | "toy_weapons" | "unclear">, RegExp[]> = {
@@ -75,6 +84,37 @@ const MEDIUM_RISK_PATTERNS: Partial<Record<ModerationCategory, RegExp[]>> = {
   ],
 };
 
+/**
+ * Common harmless goods that contain a risky word. When one of these contexts is
+ * present the keyword category is skipped (keywords can only ever route to
+ * manual review anyway — this keeps the review queue free of obvious noise).
+ */
+const BENIGN_CONTEXT: Partial<Record<"weapons" | "drugs" | "animals" | "sexual", RegExp[]>> = {
+  weapons: [
+    /\b(glue|heat|hot[\s-]?melt|spray|paint|staple|nail|caulk(?:ing)?|grease|soldering|water|foam|tire|tyre|air\s*duster)\s+(?:gun|guns|pistol)\b/i,
+    /\bpistolet\s+(?:à|a)\s+(?:colle|peinture|air|graisse|souder|silicone|calfeutrer|chaleur|eau)\b/i,
+    /\b(exhaust|muffler|car|auto|moto|motorcycle|scooter|pot)\b.*\b(silencer|silencieux)\b|\b(silencer|silencieux)\b.*\b(exhaust|muffler|car|auto|moto|motorcycle|scooter|pot|echappement|échappement)\b/i,
+    /\bbullet\s+(?:journal|points?|camera|cam|proof\s+(?:glass|phone case)|train|blender|shaped)\b|\bnutri\s*bullet\b|\bmagic\s+bullet\b/i,
+    /\bballe\s+(?:de\s+)?(?:tennis|ping|golf|rebond|jonglage|massage|gym|p[ée]tanque|stress)\b|\b(?:tennis|golf|ping[-\s]?pong|stress)\s+ball/i,
+    /\b(ammo|ammunition)\s+(?:box|can)\s+(?:storage|tool|toy)\b/i,
+  ],
+  drugs: [
+    /\bcoca[-\s]?cola\b|\bcoke\s+(?:zero|bottle|can|cola)\b|\b(?:diet|zero)\s+coke\b/i,
+    /\b(crack(?:ed)?)\s+(?:screen|protector|glass|resistant|proof)\b|\b(?:screen|glass)\s+crack/i,
+    /\bhash\s*tag\b|\bhash\s+brown|\bhash\s+function\b/i,
+    /\bmolly\s+(?:doll|hat|dress|bag|fish)\b|\bkush\s+(?:bedding|pillow|ball|rug|hair|cream|lotion)\b/i,
+  ],
+  animals: [
+    /\b(toy|plush|plushie|stuffed|peluche|jouet|juguete|brinquedo|print(?:ed)?|costume|pajama|pyjama|t-?shirt|shirt|tee|backpack|bag|sac|mug|cup|sticker|poster|figurine|statue|bed|collar|leash|harness|food|treat|manje|croquette|shampoo|carrier|cage|kennel|crate|bowl)\b/i,
+  ],
+  sexual: [
+    /\bnude\s+(?:lip|lipstick|lip\s*gloss|shade|colou?r|tone|palette|heels?|pumps?|shoes?|sandals?|bra|tights|stockings|makeup|make-up|nail|polish|foundation|eyeshadow|eye\s*shadow|blush|concealer|beige|dress)\b|\b(?:lipstick|lip\s*gloss|shade|colou?r|tone|polish|heels?|pumps?|shoes?|sandals?|bra|foundation|dress|makeup)\s+(?:in\s+)?nude\b|\bcouleur\s+nude\b|\bnude\s+beige\b/i,
+    /\bford\s+escort\b|\bescort\s+(?:mk\s*\d|bumper|headlight|engine|parts?|gearbox|alternator|wiper|radiator|door|clutch)|\b(?:car|auto|parts?|ford|bumper|headlight)\b.*\bescort\b/i,
+    /\b(?:size|taille|talla|tay)\s*[:\-]?\s*(?:xxx|\dxl|xxxl)\b|\bxxx+\s*(?:l|large|size)\b|\b\d*xxx?l\b/i,
+    /\b(?:sugar\s+(?:baby|daddy)\s+(?:cake|cookies?|candy|sweet)|vibrator\s+(?:massage\s+)?(?:gun|chair|cushion|plate))\b/i,
+  ],
+};
+
 function patternConfidence(text: string, patterns: RegExp[]): number {
   let hits = 0;
   for (const p of patterns) {
@@ -115,6 +155,8 @@ export function ruleBasedModerate(title: string, description: string, imageCount
     if (cat === "weapons" && isToyContext) continue;
     // Lingerie/swimsuit/etc. naturally contain mild sexual terms — don't auto-reject as explicit.
     if (cat === "sexual" && isSuggestiveContext) continue;
+    if ((cat === "weapons" || cat === "drugs" || cat === "animals" || cat === "sexual") &&
+        (BENIGN_CONTEXT[cat] ?? []).some((re) => re.test(text))) continue;
     const conf = patternConfidence(text, patterns);
     if (conf > 0) {
       highFlags.push(cat as ModerationCategory);
@@ -126,12 +168,14 @@ export function ruleBasedModerate(title: string, description: string, imageCount
   }
 
   if (highConfidence > 0) {
+    // Keywords alone NEVER reject: they route to manual review. Only a structured AI
+    // verdict with clear visual evidence can reject (see aiModerationVerdict.ts).
     return {
-      decision: highConfidence >= 0.6 ? "rejected" : "pending",
+      decision: "pending",
       riskLevel: highConfidence >= 0.6 ? "high" : "medium",
       confidence: highConfidence,
       flags: [...highFlags, ...mediumFlags],
-      reason: highReason,
+      reason: highReason + " (keyword match — needs human review, not an automatic rejection)",
       source: "rules",
     };
   }
@@ -157,138 +201,85 @@ export function ruleBasedModerate(title: string, description: string, imageCount
   };
 }
 
-let openaiClient: OpenAI | null = null;
-function getOpenAI(): OpenAI | null {
-  if (openaiClient) return openaiClient;
-  const apiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
-  const baseURL = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
-  if (!apiKey || !baseURL) return null;
-  openaiClient = new OpenAI({ apiKey, baseURL });
-  return openaiClient;
-}
-
-const CATEGORY_MAP: Record<string, ModerationCategory> = {
-  weapons: "weapons",
-  "weapons/firearms": "weapons",
-  "violence/firearms": "weapons",
-  drugs: "drugs",
-  "illicit/drugs": "drugs",
-  illicit: "drugs",
-  animals: "animals",
-  "animals/live": "animals",
-  "regulated/animals": "animals",
-  sexual: "sexual",
-  "sexual/explicit": "sexual",
-  "sexual/minors": "sexual",
-  suggestive: "suggestive",
-  "sexual/suggestive": "suggestive",
-  violence: "violence",
-  "violence/graphic": "violence",
-  hate: "hate",
-  "hate/threatening": "hate",
-};
-
-interface AiAnalysis {
-  flags: ModerationCategory[];
-  confidence: number;
-  reason: string;
-}
-
-async function analyzeWithAI(title: string, description: string, imageUrls: string[]): Promise<AiAnalysis | null> {
-  const client = getOpenAI();
-  if (!client) return null;
-  try {
-    const text = `Title: ${title}\nDescription: ${description}`;
-    const visionImages = imageUrls.slice(0, 3).filter((u) => /^https?:\/\//.test(u));
-    const userContent: any[] = [
-      {
-        type: "text",
-        text:
-          `Classify this marketplace listing. Return STRICT JSON: {"flags": string[], "confidence": number 0..1, "explanation": string}. ` +
-          `Allowed flags: weapons, drugs, animals, sexual, suggestive, toy_weapons, unclear, violence, hate. ` +
-          `Use "weapons" only for real firearms/ammo (not toys/airsoft/nerf — use toy_weapons). ` +
-          `Use "drugs" only for illicit drugs being sold. ` +
-          `Use "animals" only when a live animal is being offered or sold; do not flag pet food, toys, supplies, clothing, or animal-themed products. ` +
-          `confidence reflects how dangerous/policy-violating this content is.\n\n${text}`,
-      },
-      ...visionImages.map((url) => ({ type: "image_url" as const, image_url: { url } })),
-    ];
-
-    const completion = await client.chat.completions.create({
-      model: "gpt-5-nano",
-      response_format: { type: "json_object" },
-      messages: [
-        {
-          role: "system",
-          content:
-            "You are a content moderation classifier for an online marketplace. Be balanced: allow normal goods, flag policy violations.",
-        },
-        { role: "user", content: userContent },
-      ],
-    });
-
-    const raw = completion.choices?.[0]?.message?.content ?? "{}";
-    const parsed = JSON.parse(raw) as { flags?: string[]; confidence?: number; explanation?: string };
-    const rawFlags = Array.isArray(parsed.flags) ? parsed.flags : [];
-    const flags = Array.from(
-      new Set(rawFlags.map((f) => CATEGORY_MAP[String(f).toLowerCase()] ?? null).filter((f): f is ModerationCategory => !!f)),
-    );
-    const confidence = typeof parsed.confidence === "number" ? Math.max(0, Math.min(1, parsed.confidence)) : 0;
-    return { flags, confidence, reason: parsed.explanation ?? "AI classification" };
-  } catch (err) {
-    logger.warn({ err }, "[moderation] AI analysis failed, falling back to rules");
-    return null;
-  }
-}
-
-const HIGH_RISK_FLAGS: ReadonlySet<ModerationCategory> = new Set(["weapons", "drugs", "animals", "sexual", "violence", "hate"]);
-const MEDIUM_RISK_FLAGS: ReadonlySet<ModerationCategory> = new Set(["suggestive", "toy_weapons", "unclear"]);
-
+/**
+ * Full listing moderation: keyword rules + structured AI verdict.
+ *
+ * Outcomes (see aiModerationVerdict.ts for the exact rules):
+ *  - REJECTED  → only on a validated AI verdict with clear visual evidence.
+ *  - PASS      → AI approved with no conflicting signals and no keyword concern.
+ *  - MANUAL_REVIEW (decision "pending") → anything uncertain, conflicting or keyword-flagged.
+ *  - TECHNICAL_ERROR (decision "pending" + technicalError) → AI could not run; callers retry
+ *    with backoff and finally escalate to manual review. NEVER approve, NEVER reject.
+ */
 export async function moderateListing(input: {
   title: string;
   description: string;
   imageUrls?: string[];
+  categoryName?: string | null;
 }): Promise<ModerationResult> {
-  const ruleResult = ruleBasedModerate(input.title, input.description, input.imageUrls?.length ?? 0);
-  const ai = await analyzeWithAI(input.title, input.description, input.imageUrls ?? []);
+  const imageUrls = input.imageUrls ?? [];
+  const ruleResult = ruleBasedModerate(input.title, input.description, imageUrls.length);
+  const analysis = await analyzeListingWithAi({
+    title: input.title,
+    description: input.description,
+    categoryName: input.categoryName,
+    imageUrls,
+  });
 
-  if (!ai) return ruleResult;
-
-  let allFlags = Array.from(new Set([...ruleResult.flags, ...ai.flags]));
-  // Carve-outs: if either source explicitly identifies the item as a toy/replica
-  // or as merely suggestive (lingerie/swimwear/etc.), suppress the conflicting
-  // high-risk category so we don't auto-reject benign items.
-  const isToy = ruleResult.flags.includes("toy_weapons") || ai.flags.includes("toy_weapons");
-  const isSuggestive = ruleResult.flags.includes("suggestive") || ai.flags.includes("suggestive");
-  if (isToy) allFlags = allFlags.filter((f) => f !== "weapons");
-  if (isSuggestive) allFlags = allFlags.filter((f) => f !== "sexual");
-  const hasHigh = allFlags.some((f) => HIGH_RISK_FLAGS.has(f));
-  const hasMed = allFlags.some((f) => MEDIUM_RISK_FLAGS.has(f));
-
-  let confidence = Math.max(ruleResult.confidence, ai.confidence);
-  if (hasHigh && ruleResult.flags.some((f) => HIGH_RISK_FLAGS.has(f)) && ai.flags.some((f) => HIGH_RISK_FLAGS.has(f))) {
-    confidence = Math.min(1, confidence + 0.15);
+  if (!analysis.ok) {
+    return {
+      decision: "pending",
+      riskLevel: ruleResult.riskLevel === "low" ? "medium" : ruleResult.riskLevel,
+      confidence: ruleResult.confidence,
+      flags: [...ruleResult.flags],
+      reason: `AI verification could not complete (${analysis.kind}) — held, not rejected.`,
+      source: "rules",
+      technicalError: true,
+      technicalKind: analysis.kind,
+    };
   }
 
-  let decision: ModerationDecision;
-  let riskLevel: RiskLevel;
-  if (hasHigh && confidence >= 0.7) {
-    decision = "rejected";
-    riskLevel = "high";
-  } else if (hasHigh || hasMed || (confidence >= 0.4 && allFlags.length > 0)) {
-    decision = "pending";
-    riskLevel = hasHigh ? "high" : "medium";
-  } else {
-    decision = "approved";
-    riskLevel = "low";
+  const imageCount = imageUrls.filter((u) => /^https?:\/\//i.test(u)).slice(0, 4).length;
+  const outcome = interpretVerdict(analysis.verdict, imageCount);
+  const common = {
+    confidence: analysis.verdict.confidence ?? 0,
+    source: "ai" as const,
+    aiProvider: analysis.provider,
+    aiCategory: analysis.verdict.category,
+    aiEvidence: analysis.verdict.evidence,
+    aiFlaggedImages: analysis.verdict.flaggedImages,
+  };
+
+  if (outcome.outcome === "REJECTED") {
+    return {
+      ...common,
+      decision: "rejected",
+      riskLevel: "high",
+      flags: Array.from(new Set([flagForCategory(outcome.category) as ModerationCategory, ...ruleResult.flags])),
+      reason: outcome.reason,
+      aiOutcome: "REJECTED",
+      aiEvidence: outcome.evidence,
+      aiFlaggedImages: outcome.flaggedImages,
+    };
+  }
+
+  if (outcome.outcome === "MANUAL_REVIEW" || ruleResult.decision !== "approved") {
+    return {
+      ...common,
+      decision: "pending",
+      riskLevel: ruleResult.riskLevel === "low" ? "medium" : ruleResult.riskLevel,
+      flags: [...ruleResult.flags],
+      reason: outcome.outcome === "MANUAL_REVIEW" ? outcome.reason : ruleResult.reason,
+      aiOutcome: "MANUAL_REVIEW",
+    };
   }
 
   return {
-    decision,
-    riskLevel,
-    confidence,
-    flags: allFlags,
-    reason: ai.reason || ruleResult.reason,
-    source: "ai",
+    ...common,
+    decision: "approved",
+    riskLevel: "low",
+    flags: [],
+    reason: outcome.reason,
+    aiOutcome: "PASS",
   };
 }

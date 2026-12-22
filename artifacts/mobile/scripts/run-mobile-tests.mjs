@@ -53,6 +53,7 @@ const PREFLIGHT_TESTS = [
   "storeComplianceGaps.test.js",
   "videoBoostPurchasePreview.test.js",
   "storeReviewRegression.test.js",
+  "sellerSubscriptionView.test.ts",
   "restaurantNativeUltraProMax.test.js",
   "chatImageBubbleNoBorderOta.test.js",
   "voiceLinearProgressOta.test.js",

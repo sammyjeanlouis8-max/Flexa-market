@@ -9,13 +9,15 @@ const documents = [
   ["/legal/eula", "sub_license"],
 ] as const;
 
-export function SubscriptionDisclosure({ onNavigate }: { onNavigate?: () => void }) {
+export function SubscriptionDisclosure({ onNavigate, storeName }: { onNavigate?: () => void; storeName?: string }) {
   const { t } = useLanguage();
   const router = useRouter();
   return (
     <View style={styles.section}>
-      <Text style={styles.note}>{t("sub_renewal")}</Text>
-      <View style={styles.links}>
+      <Text style={[styles.note, !!storeName && styles.center]}>
+        {storeName ? t("sub_monthlyTerms").replace("{{store}}", storeName) : t("sub_renewal")}
+      </Text>
+      <View style={[styles.links, !!storeName && styles.centerLinks]}>
         {documents.map(([href, label]) => (
           <Pressable
             key={href}
@@ -26,7 +28,7 @@ export function SubscriptionDisclosure({ onNavigate }: { onNavigate?: () => void
               router.push(href);
             }}
           >
-            <Text style={styles.text}>{t(label)}</Text>
+            <Text style={[styles.text, !!storeName && styles.footerLink]}>{t(label)}</Text>
           </Pressable>
         ))}
       </View>
@@ -35,6 +37,9 @@ export function SubscriptionDisclosure({ onNavigate }: { onNavigate?: () => void
 }
 
 const styles = StyleSheet.create({
+  center: { textAlign: "center", fontSize: 13, lineHeight: 18 },
+  centerLinks: { justifyContent: "center", columnGap: 14 },
+  footerLink: { fontSize: 13 },
   section: { marginTop: 12 },
   note: { color: "#334155", fontSize: 14, lineHeight: 20 },
   links: { flexDirection: "row", flexWrap: "wrap", columnGap: 16 },

@@ -146,14 +146,15 @@ export default function PrivacyPolicy() {
               <Li><strong className="text-foreground">Referral codes:</strong> your unique referral link and referral activity (who signed up, bonus earned).</Li>
             </ul>
             <p className="mt-2">
-              Payout account details are never displayed publicly and are used solely for processing approved withdrawals.
+              Payout account details are never displayed publicly and are used only to send approved seller payouts through Stripe.
             </p>
           </Section>
 
           <Section id="payments" title="4. Payments & Transactions">
             <p>We process payments through the following providers:</p>
             <ul className="space-y-1.5 mt-2">
-              <Li><strong className="text-foreground">Stripe:</strong> card payments for physical goods and on-site services, seller payouts, and subscription billing where offered. Stripe stores and processes card data directly. We never receive or store raw card numbers. Stripe's privacy policy applies.</Li>
+              <Li><strong className="text-foreground">Stripe:</strong> card payments for physical goods and on-site services, seller payouts, and website subscription billing where offered. Stripe stores and processes card data directly. We never receive or store raw card numbers. Stripe's privacy policy applies.</Li>
+              <Li><strong className="text-foreground">Apple, Google Play, and RevenueCat:</strong> native seller subscription purchases, when that store build offers them, are processed by Apple or Google. RevenueCat receives the Flexa user id and purchase status so the subscription can be restored. We do not receive the full payment card.</Li>
               <Li><strong className="text-foreground">Store apps:</strong> the iOS and Android apps do not offer wallet balance, MonCash checkout, FM Card, loans, or cash-agent tools.</Li>
               <Li><strong className="text-foreground">Website:</strong> flexamarket.com may offer additional payment methods that are not available inside the store apps. Those website payments are covered by this policy when you use them.</Li>
               <Li><strong className="text-foreground">Order records:</strong> we store payment status, amounts, and delivery confirmation for accounting, fraud prevention, and dispute resolution.</Li>
@@ -218,6 +219,9 @@ export default function PrivacyPolicy() {
               <Li><strong className="text-foreground">Hosting and database:</strong> DigitalOcean App Platform and DigitalOcean PostgreSQL.</Li>
               <Li><strong className="text-foreground">File storage:</strong> Wasabi, for listing photos, videos, and private verification documents.</Li>
               <Li><strong className="text-foreground">Push delivery:</strong> Expo push notification service, using the device token needed to deliver alerts.</Li>
+              <Li><strong className="text-foreground">Email:</strong> Resend, to send account, order, and security emails.</Li>
+              <Li><strong className="text-foreground">In-app subscriptions:</strong> RevenueCat, Apple, and Google, when a native seller subscription is purchased or restored.</Li>
+              <Li><strong className="text-foreground">Legacy media:</strong> some older listing and video URLs are still served from Cloudinary. Opening those files can send your IP address to Cloudinary.</Li>
               <Li><strong className="text-foreground">AI services:</strong> Google Gemini, for support replies, translation, listing assistance, and image understanding. Conversation or listing text needed for that request may be sent to Google.</Li>
               <Li><strong className="text-foreground">Law enforcement:</strong> if required by valid legal process, court order, or to protect the safety of our users.</Li>
               <Li><strong className="text-foreground">Business transfers:</strong> in the event of a merger, acquisition, or sale of assets, your data may be transferred to the acquiring entity.</Li>

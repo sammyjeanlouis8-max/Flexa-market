@@ -16,12 +16,14 @@ jobs:
         env:
           DO_API_TOKEN: ${{ secrets.DO_API_TOKEN }}
           APP_ID: ${{ vars.DO_APP_ID || '4a94f9b4-6ede-453e-9e8c-f1439d3ade6d' }}
-          CLUSTER_ID: ${{ vars.DO_DATABASE_ID || secrets.DO_DATABASE_ID }}
+          NEON_HOST: ${{ vars.NEON_DATABASE_HOST }}
+          NEON_DB: ${{ vars.NEON_DATABASE_NAME }}
+          NEON_PROJECT: ${{ vars.NEON_PROJECT_ID }}
+          NEON_TOKEN: ${{ secrets.NEON_READ_API_KEY }}
           DATABASE_URL: ${{ secrets.RESTAURANT_READONLY_DATABASE_URL }}
-          DATABASE_CA_CERT: ${{ secrets.DATABASE_CA_CERT }}
         shell: python
         run: |
-          import base64, datetime, http.client, json, os, pathlib, re, ssl, subprocess, tempfile, urllib.parse, uuid
+          import datetime, http.client, json, os, re, ssl, subprocess, urllib.parse, uuid
 
           env = os.environ
           def get(path):
@@ -39,18 +41,20 @@ jobs:
               return str(uuid.UUID(value))
 
           ok = True
-          databases = []
-          project = None
-          bound_host = bound_db = bound_port = binding = None
-          verified = False
-          hosts = set()
-          provider_ca = None
+          bound_host = bound_db = bound_port = None
+          host = env["NEON_HOST"]
+          database = env["NEON_DB"]
+          # Only a direct Neon endpoint may receive the dedicated password.
+          def direct(value):
+              first, _, suffix = value.partition(".")
+              return first.removesuffix("-pooler") + "." + suffix
+
+          pinned = bool(re.fullmatch(r"ep-[a-z0-9-]+(?:\.[a-z0-9-]+)+\.neon\.tech", host)
+                        and direct(host) == host and re.fullmatch(r"[A-Za-z0-9_.-]{1,63}", database))
           try:
               app = get("apps/" + opaque_id(env["APP_ID"]))["app"]
               spec = app["spec"]
               active_spec = app["active_deployment"].get("spec") or {}
-              project = app.get("project_id")
-              databases = spec.get("databases", [])
               print("Active", opaque_id(app["active_deployment"]["id"]), "pending", bool(app.get("pending_deployment")))
               for name in ["flexa-market", "flexa-market2"]:
                   component = next(x for x in spec["services"] if x["name"] == name)
@@ -77,7 +81,11 @@ jobs:
                           print("Stripe runtime variable", key, "configured", declared(settings),
                                 "active", declared(active_settings) if active_api else "unknown")
                       # Fail closed if a change was saved but the active deployment is older.
-                      for key in ("DATABASE_URL", "DATABASE_CA_CERT"):
+                      # Neon uses public roots. A private CA override needs separate review.
+                      if "DATABASE_CA_CERT" in settings or "DATABASE_CA_CERT" in active_settings:
+                          print("Review API trust override before using Neon")
+                          ok = False
+                      for key in ("DATABASE_URL",):
                           live = active_settings.get(key, {})
                           matches = bool(active_api and runtime(key) and live.get("scope") != "BUILD_TIME"
                                          and live.get("value") == settings[key]["value"])
@@ -87,11 +95,14 @@ jobs:
                       if value and value.startswith(("postgres://", "postgresql://")):
                           target = urllib.parse.urlsplit(value)
                           bound_host = target.hostname
-                          bound_port = target.port or 5432
+                          bound_port = 5432 if target.port is None else target.port
                           bound_db = urllib.parse.unquote(target.path[1:])
-                      else:
-                          binding = next((d for d in databases if d.get("engine") == "PG" and
-                                          value == "$" + "{" + d["name"] + ".DATABASE_URL}"), None)
+                          if target.fragment or any(
+                              k != "application_name" and (k,v) not in {
+                                  ("sslmode","require"), ("sslmode","verify-full"), ("channel_binding","require")}
+                              for k,v in urllib.parse.parse_qsl(target.query, keep_blank_values=True, strict_parsing=True)
+                          ):
+                              raise ValueError()
                   src = component["github"]
                   docker = component.get("dockerfile_path", "").lstrip("./")
                   expected = "Dockerfile" if name == "flexa-market" else "Dockerfile.marketplace"
@@ -107,131 +118,93 @@ jobs:
               print("App Platform configuration unverified")
               ok = False
 
-          cluster = None
-          instance = None
+          # An opaque App Platform secret cannot prove a binding. Do not infer
+          # one from the QA URL, the app name, or a backup for another cluster.
+          verified = bool(pinned and bound_host and direct(bound_host) == host
+                          and bound_port == 5432 and bound_db == database)
+          print("Neon API binding confirmed", verified)
+          ok &= verified
+
+          # Optional read-only metadata. No fallback to the app password or DO backup.
+          def neon(path):
+              conn = http.client.HTTPSConnection("console.neon.tech", timeout=12)
+              conn.request("GET", "/api/v2/projects/" + project + path,
+                           headers={"Authorization": "Bearer " + env["NEON_TOKEN"]})
+              res = conn.getresponse()
+              if res.status != 200:
+                  raise ValueError()
+              return json.load(res)
+
           try:
-              url = urllib.parse.urlsplit(env["DATABASE_URL"])
-              if env["CLUSTER_ID"]:
-                  cluster = opaque_id(env["CLUSTER_ID"])
-              else:
-                  names = {d["cluster_name"] for d in databases if d.get("cluster_name") and d.get("engine") == "PG"}
-                  if not names and not url.hostname and not project:
-                      print("No project, managed database binding or database URL available")
-                      raise ValueError()
-                  response = get("databases?per_page=200")
-                  if response.get("links", {}).get("pages", {}).get("next"):
-                      raise ValueError()
-                  candidates = [d for d in response["databases"] if d["engine"] == "pg"]
-                  if bound_host or url.hostname:
-                      matched = [d for d in candidates if (bound_host or url.hostname) in
-                                 (d["connection"]["host"], (d.get("private_connection") or {}).get("host"))]
-                  elif names:
-                      matched = [d for d in candidates if d["name"] in names]
-                  else:
-                      matched = [d for d in candidates if d.get("project_id") == project]
-                      if len(matched) != 1 or not re.search("flexa", matched[0]["name"], re.I):
-                          print("No unique Flexa PostgreSQL cluster in app project")
-                          raise ValueError()
-                      print("Candidate from project membership only. Application binding still requires confirmation.")
-                      ok = False
-                  if len(matched) != 1:
-                      raise ValueError()
-                  cluster = opaque_id(matched[0]["id"])
-                  instance = matched[0]
-              if not instance:
-                  instance = get("databases/" + cluster)["database"]
-              if instance["engine"] != "pg" or instance["id"] != cluster:
+              project = env["NEON_PROJECT"]
+              if not pinned or not env["NEON_TOKEN"] or not re.fullmatch("[a-z0-9-]+", project):
                   raise ValueError()
-              hosts = {instance["connection"]["host"], (instance.get("private_connection") or {}).get("host")}
-              if bound_host and bound_host not in hosts:
+              endpoint = host.split(".")[0]
+              ep = neon("/endpoints/" + endpoint)["endpoint"]
+              if ep["host"] != host or ep["project_id"] != project or ep["type"] != "read_write":
                   raise ValueError()
-              if url.hostname and url.hostname not in hosts:
+              branch_id = ep["branch_id"]
+              if not re.fullmatch("br-[a-z0-9-]+", branch_id):
                   raise ValueError()
-              database = urllib.parse.unquote(url.path[1:])
-              if binding and binding.get("cluster_name") == instance["name"]:
-                  bound_db = binding.get("db_name")
-                  bound_host = instance["connection"]["host"]
-                  bound_port = int(instance["connection"]["port"])
-              verified = bool(bound_host and bound_host in hosts and database and bound_db == database
-                              and bound_port == int(instance["connection"]["port"]))
-              print("API cluster and database binding confirmed", verified)
-              ok &= verified
-              print("Managed PostgreSQL cluster online", instance.get("status") == "online")
-              ok &= instance.get("status") == "online"
-              backups = get("databases/" + cluster + "/backups")["backups"]
-              newest = max(datetime.datetime.fromisoformat(b["created_at"].replace("Z", "+00:00")) for b in backups)
-              print("Latest PostgreSQL backup UTC", newest.astimezone(datetime.timezone.utc).isoformat())
-              if not verified:
-                  print("Backup belongs to a candidate only. Production recovery remains unconfirmed.")
+              branch = neon("/branches/" + branch_id)["branch"]
+              if branch["id"] != branch_id or branch["project_id"] != project:
+                  raise ValueError()
+              oldest = datetime.datetime.fromisoformat(branch["earliest_restore_time"].replace("Z", "+00:00"))
+              if not oldest.tzinfo or oldest >= datetime.datetime.now(datetime.timezone.utc):
+                  raise ValueError()
+              print("Neon earliest restore UTC", oldest.astimezone(datetime.timezone.utc).isoformat())
+              print("Restore window requires operator review. No restore attempted.")
           except Exception:
-              print("Backup unverified. Require an unambiguous cluster binding and backup read access.")
+              print("Neon recovery window unverified. Check endpoint and branch in Neon Console.")
               ok = False
 
-          # Authenticate only the server during this probe. Never use database
-          # credentials returned by the provider and never change a firewall.
-          if instance and cluster:
-              try:
-                  host = instance["connection"]["host"]
-                  port = int(instance["connection"]["port"])
-                  if not host.endswith(".ondigitalocean.com"):
-                      raise ValueError()
-                  pem = base64.b64decode(get("databases/" + cluster + "/ca")["ca"]["certificate"])
-                  with tempfile.TemporaryDirectory() as td:
-                      ca_path = pathlib.Path(td) / "provider.pem"
-                      ca_path.write_bytes(pem)
-                      ssl.create_default_context(cafile=str(ca_path))
-                      print("Managed CA retrieved and parsed")
-                      probe = subprocess.run(["openssl", "s_client", "-starttls", "postgres", "-verify_return_error",
-                                              "-connect", f"{host}:{port}", "-servername", host, "-verify_hostname", host,
-                                              "-CAfile", str(ca_path)], input=b"", capture_output=True, timeout=12)
-                      if probe.returncode or b"Verify return code: 0 (ok)" not in probe.stdout:
-                          raise ValueError()
-                      provider_ca = ssl.PEM_cert_to_DER_cert(pem.decode().strip())
-                      print("Provider PostgreSQL hostname and TLS chain verified without login")
-              except Exception:
-                  print("Provider PostgreSQL TLS probe unverified")
-                  ok = False
-          print("Repository database URL configured", bool(env["DATABASE_URL"]), "CA configured", bool(env["DATABASE_CA_CERT"]))
+          print("Neon target configured", pinned, "read-only URL configured", bool(env["DATABASE_URL"]))
           try:
-              if not env["DATABASE_URL"] or not env["DATABASE_CA_CERT"]:
-                  print("Missing read-only PostgreSQL configuration. No login attempted.")
+              if not pinned:
                   raise ValueError()
+              roots = "/etc/ssl/certs/ca-certificates.crt"
+              ssl.create_default_context(cafile=roots)
+              probe = subprocess.run(["openssl", "s_client", "-starttls", "postgres", "-verify_return_error",
+                                      "-connect", host + ":5432", "-servername", host, "-verify_hostname", host,
+                                      "-CAfile", roots], input=b"", capture_output=True, timeout=12)
+              if probe.returncode or b"Verify return code: 0 (ok)" not in probe.stdout:
+                  raise ValueError()
+              print("Neon hostname and public trust chain verified without login")
               url = urllib.parse.urlsplit(env["DATABASE_URL"])
-              if not instance or not url.hostname or url.hostname not in hosts or not url.hostname.endswith(".ondigitalocean.com") or not url.password:
+              if (url.scheme not in ("postgres", "postgresql") or url.hostname != host
+                      or (url.port is not None and url.port != 5432) or url.fragment
+                      or url.path != "/" + database or url.username != "flexa_readonly" or not url.password
+                      or any((k,v) not in {("sslmode","require"), ("sslmode","verify-full"), ("channel_binding","require")}
+                             for k,v in urllib.parse.parse_qsl(url.query, keep_blank_values=True, strict_parsing=True))):
                   raise ValueError()
-              ca = env["DATABASE_CA_CERT"].replace("\\n", "\n").strip()
-              if not provider_ca or ca.count("BEGIN CERTIFICATE") != 1 or ssl.PEM_cert_to_DER_cert(ca) != provider_ca:
+              # Reconstruct parameters, never pass the provider URL or CI environment to psql.
+              pg = dict(PATH=env["PATH"], PGHOST=host, PGPORT="5432", PGUSER="flexa_readonly",
+                        PGPASSWORD=urllib.parse.unquote(url.password), PGDATABASE=database,
+                        PGSSLMODE="verify-full", PGSSLROOTCERT=roots, PGCHANNELBINDING="require",
+                        PGCONNECT_TIMEOUT="10", PGGSSENCMODE="disable")
+              sql = """BEGIN READ ONLY;
+              SET LOCAL statement_timeout='10s';
+              SELECT current_setting('transaction_read_only')::boolean
+                  AND current_database() = :'expected' AND current_user = 'flexa_readonly'
+                  AND session_user = current_user
+                  AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user
+                      AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls OR rolreplication))
+                  AND NOT EXISTS (SELECT 1 FROM pg_auth_members WHERE member=current_user::regrole)
+                  AND NOT has_database_privilege(current_database(), 'CREATE')
+                  AND NOT EXISTS (SELECT 1 FROM pg_namespace WHERE has_schema_privilege(oid,'CREATE'))
+                  AND NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                      WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+                      AND c.relkind IN ('r','p','v','f','m')
+                      AND (has_table_privilege(c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES')
+                           OR has_any_column_privilege(c.oid,'INSERT,UPDATE,REFERENCES')));
+              ROLLBACK;"""
+              result = subprocess.run(["psql", "-XAtqw", "-v", "ON_ERROR_STOP=1", "-v", "expected=" + database],
+                                      input=sql.encode(), env=pg, timeout=25, capture_output=True)
+              if result.returncode or result.stdout.strip() != b"t":
                   raise ValueError()
-              # Accept the provider's standard URI, but never forward its query
-              # to libpq. The connection always uses our pinned CA and verify-full.
-              if (url.scheme not in ("postgres", "postgresql") or not url.username or url.fragment
-                      or url.query not in ("", "sslmode=require", "sslmode=verify-full")
-                      or url.port != int(instance["connection"]["port"]) or not re.fullmatch(r"[A-Za-z0-9_.-]+", database)):
-                  raise ValueError()
-              with tempfile.TemporaryDirectory() as td:
-                  cert = pathlib.Path(td) / "root.crt"
-                  cert.write_text(ca)
-                  ssl.create_default_context(cafile=str(cert))
-                  pg = dict(PATH=env["PATH"], PGHOST=url.hostname, PGPORT=str(url.port or 25060),
-                            PGUSER=urllib.parse.unquote(url.username), PGPASSWORD=urllib.parse.unquote(url.password),
-                            PGDATABASE=database, PGSSLMODE="verify-full",
-                            PGSSLROOTCERT=str(cert), PGCONNECT_TIMEOUT="10", PGGSSENCMODE="disable",
-                            PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=10000")
-                  sql = """SELECT ssl AND current_setting('transaction_read_only')::boolean
-                                  AND current_database() = :'expected'
-                                  AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user
-                                                  AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls))
-                                  AND NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-                                      WHERE n.nspname='public' AND c.relkind IN ('r','p','v','f')
-                                      AND has_table_privilege(c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE'))
-                           FROM pg_stat_ssl WHERE pid=pg_backend_pid();"""
-                  r = subprocess.run(["psql", "-XAtw", "-v", "ON_ERROR_STOP=1", "-v", "expected=" + database], input=sql.encode(),
-                                     env=pg, timeout=25, capture_output=True)
-                  if r.returncode or r.stdout.strip() != b"t":
-                      raise ValueError()
-                  print("PostgreSQL verified hostname, CA, TLS and read-only session")
+              print("Neon TLS, channel binding and read-only session checks passed")
           except Exception:
-              print("PostgreSQL TLS unverified. Check authorized URL, CA and network.")
+              print("Neon read-only connection or privileges unverified")
               ok = False
           raise SystemExit(0 if ok else 1)
 

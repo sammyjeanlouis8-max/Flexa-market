@@ -19,8 +19,9 @@ const reservationActions: Record<string, string[]> = {
 export default function OwnerReservationsScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
-  const { rid } = useLocalSearchParams<{ rid?: string }>();
+  const { rid, id: focusId } = useLocalSearchParams<{ rid?: string; id?: string }>();
   const restaurantId = Number(rid) || 0;
+  const highlightId = Number(focusId) || 0;
   const [rows, setRows] = useState<Array<Record<string, any>>>([]);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -88,7 +89,7 @@ export default function OwnerReservationsScreen() {
           <Text style={styles.muted}>{t("restaurant_noReservations") || "No reservations yet."}</Text>
         ) : (
           rows.map((r) => (
-            <View key={String(r.id)} style={styles.card}>
+            <View key={String(r.id)} style={[styles.card, highlightId === Number(r.id) ? { borderColor: "#146C43", borderWidth: 2 } : null]}>
               <View style={styles.rowBetween}>
                 <Text style={styles.title}>#{r.id}</Text>
                 <Text style={styles.badge}>{statusLabel(String(r.status || ""), t)}</Text>

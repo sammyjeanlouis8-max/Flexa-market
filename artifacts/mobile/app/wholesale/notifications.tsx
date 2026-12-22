@@ -66,7 +66,11 @@ export default function WholesaleNotificationsScreen() {
             {rows.map((n) => (
               <View key={n.id} style={[styles.row, !n.readAt && styles.unread]}>
                 <Pressable testID="auto-notifications-0a7ac559"
-                  onPress={() => n.href && router.push(n.href as any)}
+                  onPress={() => {
+                    const href = typeof n.href === "string" ? n.href : null;
+                    if (href && href !== "/") router.push(href as any);
+                    else router.push("/wholesale/notifications" as any);
+                  }}
                 >
                   <Text style={styles.title}>{n.title}</Text>
                   <Text style={styles.meta}>{n.body}</Text>

@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -46,6 +46,8 @@ export default function RestaurantMyOrdersScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
+  const { id: focusId } = useLocalSearchParams<{ id?: string }>();
+  const highlightId = Number(focusId) || 0;
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -172,7 +174,7 @@ export default function RestaurantMyOrdersScreen() {
           </View>
         ) : (
           orders.map((o) => (
-            <View key={o.id} style={styles.card}>
+            <View key={o.id} style={[styles.card, highlightId === o.id ? { borderColor: FOREST, borderWidth: 2 } : null]}>
               <View style={styles.rowBetween}>
                 <View style={styles.idRow}>
                   <View style={styles.iconTile}>

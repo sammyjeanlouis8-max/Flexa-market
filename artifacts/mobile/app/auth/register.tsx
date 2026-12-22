@@ -16,6 +16,8 @@ export default function RegisterRoute() {
       onSuccess={async (token) => {
         await login(token);
         router.replace("/");
+        const { flushPendingNotificationNavigation } = await import("@/lib/notificationNavigationService");
+        void flushPendingNotificationNavigation(router);
       }}
       onGoLogin={() => router.replace("/auth/login")}
     />

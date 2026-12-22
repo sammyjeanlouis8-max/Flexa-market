@@ -230,7 +230,9 @@ function RatingDistributionBars({
 }
 
 export default function PremiumListingDetail() {
-  const params = useLocalSearchParams<{ id?: string | string[] }>();
+  const params = useLocalSearchParams<{ id?: string | string[]; commentId?: string | string[] }>();
+  const rawCommentId = params.commentId;
+  const highlightCommentId = Number(Array.isArray(rawCommentId) ? rawCommentId[0] : rawCommentId) || null;
   const rawId = params.id;
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
   const listingId = id ? Number(id) : null;
@@ -1722,7 +1724,7 @@ export default function PremiumListingDetail() {
               <DescriptionBlock text={listing.description?.trim() || ""} />
             </View>
 
-            {listing.id ? <ProductEngagementBar listingId={listing.id} /> : null}
+            {listing.id ? <ProductEngagementBar listingId={listing.id} openComments={!!highlightCommentId} highlightCommentId={highlightCommentId} /> : null}
 
             <Pressable style={styles.accordionRow} onPress={() => setOpenShip((v) => !v)} testID="pdp-shipping-accordion">
               <Feather name="truck" size={16} color="#0F172A" />

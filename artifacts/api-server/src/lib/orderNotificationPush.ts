@@ -10,7 +10,7 @@ export async function sendOrderPush(userId: number, payload: {
     sendExpoPushToUser(userId, {
       title: payload.title,
       body: payload.body,
-      data: { url: payload.url },
+      data: { url: payload.url, type: payload.tag?.startsWith("order") ? "order_update" : undefined },
       sound: "default",
       priority: "high",
       channelId: "orders",

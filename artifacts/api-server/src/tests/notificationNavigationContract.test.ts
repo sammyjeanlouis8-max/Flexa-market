@@ -70,5 +70,7 @@ describe("notification navigation contract", () => {
     expect(mobileHref).toMatch(/\/chat\/\$\{n\.referenceId\}/);
     expect(mobileHref).toMatch(/\/delivery-tracking/);
     expect(mobileHref).toMatch(/follow/);
+    expect(mobileHref).toMatch(/commentId/);
+    expect(mobileHref).toMatch(/sell-edit/);
   });
 });

@@ -1,42 +1,48 @@
 /**
  * Registers Expo push token after auth and routes notification taps
- * into native Expo Router screens. Syncs in-app inbox marks on tap when
- * a notificationId is present — does not invent inbox rows (server is SoT).
+ * through the centralized notification navigation service.
  *
- * Security: never navigate private deep links while logged out, and never
- * open content whose intendedUserId belongs to another account.
+ * Cold-start responses are queued until auth, app init, and Expo Router
+ * are ready. Logged-out taps resume after a successful authorized login.
  */
 import * as Notifications from "expo-notifications";
-import { useRouter } from "expo-router";
+import { useRootNavigationState, useRouter } from "expo-router";
 import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
 import { useAuth } from "@/context/AuthContext";
 import {
-  notificationIdFromPushData,
-  pathFromNotificationData,
-} from "@/lib/notificationDeepLink";
-import { markNotificationRead } from "@/lib/notificationsApi";
+  flushPendingNotificationNavigation,
+  openNotificationPayload,
+  payloadFromResponse,
+  persistPendingNotification,
+  responseKeyFromNotification,
+  setNotificationAuthState,
+  setNotificationNavigationReady,
+} from "@/lib/notificationNavigationService";
+import { parseNotificationPayload, recipientMatches } from "@/lib/notificationPayload";
 import {
   clearLocalPushState,
-  getActivePushUserId,
   registerExpoPushToken,
   setActivePushUser,
 } from "@/lib/pushPrep";
 
-function intendedUserMatches(data: Record<string, unknown> | undefined): boolean {
-  if (!data) return true;
-  const intended = data.intendedUserId ?? data.userId;
-  if (intended == null) return true;
-  const active = getActivePushUserId();
-  if (active == null) return false;
-  return Number(intended) === Number(active);
-}
-
 export function PushBootstrap() {
-  const { token, user } = useAuth();
+  const { token, user, isLoading } = useAuth();
   const router = useRouter();
+  const navState = useRootNavigationState();
   const lastJwt = useRef<string | null>(null);
-  const handledResponseIds = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    setNotificationNavigationReady(!!navState?.key);
+  }, [navState?.key]);
+
+  useEffect(() => {
+    setNotificationAuthState({
+      ready: !isLoading,
+      token: token ?? null,
+      userId: user?.id ?? null,
+    });
+  }, [isLoading, token, user?.id]);
 
   useEffect(() => {
     if (Platform.OS === "web") return;
@@ -54,65 +60,30 @@ export function PushBootstrap() {
   useEffect(() => {
     if (Platform.OS === "web") return;
 
-    const go = async (
-      data: Record<string, unknown> | undefined,
-      responseKey?: string,
-    ) => {
-      // Unauthorized / wrong-account deep links must not open private surfaces.
-      if (!token || !intendedUserMatches(data)) {
-        return;
-      }
-
-      if (responseKey) {
-        if (handledResponseIds.current.has(responseKey)) return;
-        handledResponseIds.current.add(responseKey);
-        if (handledResponseIds.current.size > 40) {
-          const first = handledResponseIds.current.values().next().value;
-          if (first) handledResponseIds.current.delete(first);
-        }
-      }
-
-      const notifId = notificationIdFromPushData(data);
-      if (notifId && token) {
-        void markNotificationRead(notifId, { token }).catch(() => {});
-      }
-
-      const path = pathFromNotificationData(data);
-      if (path) router.push(path as any);
-    };
-
     const subRecv = Notifications.addNotificationReceivedListener((notification) => {
-      const data = notification.request.content.data as
-        | Record<string, unknown>
-        | undefined;
-      // Drop already-delivered cross-account leftovers after account switch.
-      if (token && !intendedUserMatches(data)) {
-        void Notifications.dismissNotificationAsync(notification.request.identifier).catch(
-          () => {},
-        );
+      const data = notification.request.content.data as Record<string, unknown> | undefined;
+      const parsed = parseNotificationPayload(data);
+      if (user?.id != null && !recipientMatches(parsed, user.id)) {
+        void Notifications.dismissNotificationAsync(notification.request.identifier).catch(() => {});
       }
     });
 
     const subResp = Notifications.addNotificationResponseReceivedListener((response) => {
-      const data = response.notification.request.content.data as
-        | Record<string, unknown>
-        | undefined;
-      const key =
-        response.notification.request.identifier ||
-        `${response.notification.date}`;
-      void go(data, `tap:${key}`);
+      const payload = payloadFromResponse(response);
+      const key = responseKeyFromNotification(response);
+      if (!payload || !key) return;
+      void persistPendingNotification({ key, payload, at: Date.now() });
+      void openNotificationPayload({ router, payload, responseKey: key });
     });
 
     void Notifications.getLastNotificationResponseAsync()
       .then((response) => {
         if (!response) return;
-        const data = response.notification.request.content.data as
-          | Record<string, unknown>
-          | undefined;
-        const key =
-          response.notification.request.identifier ||
-          `${response.notification.date}`;
-        void go(data, `cold:${key}`);
+        const payload = payloadFromResponse(response);
+        const key = responseKeyFromNotification(response);
+        if (!payload || !key) return;
+        void persistPendingNotification({ key, payload, at: Date.now() });
+        void flushPendingNotificationNavigation(router);
       })
       .catch(() => {
         /* web / unsupported native modules */
@@ -122,9 +93,15 @@ export function PushBootstrap() {
       subRecv.remove();
       subResp.remove();
     };
-  }, [router, token]);
+  }, [router, user?.id]);
 
-  // On logout, wipe tray + badge even if unregister raced.
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    if (isLoading) return;
+    if (!navState?.key) return;
+    void flushPendingNotificationNavigation(router);
+  }, [isLoading, token, user?.id, navState?.key, router]);
+
   useEffect(() => {
     if (Platform.OS === "web") return;
     if (token) return;

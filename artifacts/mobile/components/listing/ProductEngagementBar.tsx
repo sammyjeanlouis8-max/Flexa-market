@@ -30,14 +30,19 @@ import { setMusicChromeSuppressed } from "@/lib/musicPlayer";
 
 type Props = {
   listingId: number;
+  openComments?: boolean;
+  highlightCommentId?: number | null;
 };
 
-export function ProductEngagementBar({ listingId }: Props) {
+export function ProductEngagementBar({ listingId, openComments, highlightCommentId }: Props) {
   const { token } = useAuth();
   const [eng, setEng] = useState<ListingEngagement>(() => emptyListingEngagement(listingId));
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(!!openComments);
+  useEffect(() => {
+    if (openComments) setCommentsOpen(true);
+  }, [openComments]);
   const [ratingOpen, setRatingOpen] = useState(false);
   const [stars, setStars] = useState(5);
   const [ratingComment, setRatingComment] = useState("");
@@ -210,6 +215,7 @@ export function ProductEngagementBar({ listingId }: Props) {
         visible={commentsOpen}
         listingId={listingId}
         commentCount={eng.commentCount}
+        highlightCommentId={highlightCommentId ?? null}
         onClose={() => {
           setCommentsOpen(false);
           void load();

@@ -2,6 +2,7 @@ import { db, expoPushTokensTable, usersTable, notificationsTable } from "@worksp
 import { and, eq, ne } from "drizzle-orm";
 import { logger } from "./logger";
 import { sendApnsToTokensWithResults, type ApnsPayload } from "./apns";
+import { stampNotificationPushData } from "./notificationPayload";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
@@ -88,12 +89,12 @@ export async function sendExpoPushToUser(
       }
     }
 
-    // Always stamp intended recipient so clients can refuse cross-account
-    // leftovers without relying on client filtering alone.
-    const securedData: Record<string, unknown> = {
-      ...(payload.data ?? {}),
-      intendedUserId: userId,
-    };
+    // Always stamp intended recipient + schema v1 routing fields so clients
+    // can refuse cross-account leftovers and open the exact resource.
+    const securedData: Record<string, unknown> = stampNotificationPushData(
+      userId,
+      payload.data,
+    );
 
     // Revalidate ownership immediately before dispatch: only tokens still
     // bound to this userId are eligible (account switch / logout may have

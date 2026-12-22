@@ -44,6 +44,7 @@ type Props = {
   commentCount: number;
   onClose: () => void;
   onCountChange?: (count: number) => void;
+  highlightCommentId?: number | null;
 };
 
 function timeAgo(dateStr?: string): string {
@@ -74,6 +75,7 @@ export default function CoreCommentsSheet({
   commentCount,
   onClose,
   onCountChange,
+  highlightCommentId,
 }: Props) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -349,7 +351,14 @@ export default function CoreCommentsSheet({
     const replies = item.replies || [];
     const open = !!expandedReplies[item.id];
     return (
-      <View key={item.id} style={[styles.row, nested && styles.nested]}>
+      <View
+        key={item.id}
+        style={[
+          styles.row,
+          nested && styles.nested,
+          highlightCommentId === item.id ? { backgroundColor: "#FFF7ED", borderRadius: 12 } : null,
+        ]}
+      >
         <Pressable onPress={() => router.push(`/shop/${item.userId}` as any)}>
           <Avatar uri={item.userAvatar} name={item.userName} />
         </Pressable>

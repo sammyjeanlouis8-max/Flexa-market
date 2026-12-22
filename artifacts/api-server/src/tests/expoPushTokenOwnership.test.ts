@@ -26,7 +26,10 @@ describe("Expo push token ownership + cross-account isolation", () => {
 
   it("revalidates token ownership immediately before Expo/APNs dispatch", () => {
     expect(expoPush).toMatch(/Revalidate ownership immediately before dispatch/);
-    expect(expoPush).toMatch(/intendedUserId:\s*userId/);
+    expect(expoPush).toMatch(/stampNotificationPushData/);
+    const payloadSrc = fs.readFileSync(path.join(here, "../lib/notificationPayload.ts"), "utf8");
+    expect(payloadSrc).toMatch(/intendedUserId:\s*userId/);
+    expect(payloadSrc).toMatch(/recipientUserId:\s*userId/);
     expect(expoPush).toMatch(/Never fall back to the stale first select/);
   });
 

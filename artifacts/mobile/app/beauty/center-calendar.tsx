@@ -50,8 +50,9 @@ export default function BeautyCenterCalendarScreen() {
   const { t, tx, lang } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
-  const params = useLocalSearchParams<{ businessId?: string }>();
+  const params = useLocalSearchParams<{ businessId?: string; id?: string }>();
   const businessId = Number(params.businessId);
+  const highlightId = Number(params.id) || 0;
 
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
   const [appointments, setAppointments] = useState<BeautyAppointment[]>([]);
@@ -198,7 +199,7 @@ export default function BeautyCenterCalendarScreen() {
                   <Text style={styles.muted}>{t("beauty_noAppointments")}</Text>
                 ) : (
                   dayAppts.map((a) => (
-                    <View key={a.id} style={styles.appt}>
+                    <View key={a.id} style={[styles.appt, highlightId === a.id ? { borderColor: FOREST, borderWidth: 2 } : null]}>
                       <View style={styles.timeDot} />
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={styles.apptTitle}>

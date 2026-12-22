@@ -89,6 +89,7 @@ export default function RootLayout() {
                     <Stack.Screen name="language-picker" />
                     <Stack.Screen name="esim" />
                     <Stack.Screen name="notifications" />
+                    <Stack.Screen name="notification-open" />
                     <Stack.Screen name="settings" />
                     <Stack.Screen name="settings/security" />
                     <Stack.Screen name="settings/notifications" />

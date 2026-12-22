@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -50,6 +50,8 @@ export default function BeautyMyAppointmentsScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const router = useRouter();
+  const { id: focusId } = useLocalSearchParams<{ id?: string }>();
+  const highlightId = Number(focusId) || 0;
   const [rows, setRows] = useState<BeautyAppointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -324,7 +326,7 @@ export default function BeautyMyAppointmentsScreen() {
           <Text style={styles.mutedCenter}>{t("beauty_noAppointments")}</Text>
         ) : (
           filteredRows.map((a) => (
-            <View key={a.id} style={styles.card}>
+            <View key={a.id} style={[styles.card, highlightId === a.id ? { borderColor: FOREST, borderWidth: 2 } : null]}>
               <View style={styles.rowBetween}>
                 <View style={styles.idRow}>
                   <View style={styles.iconTile}>

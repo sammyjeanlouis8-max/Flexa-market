@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -46,6 +46,8 @@ export default function ServicesMyBookingsScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
+  const { id: focusId } = useLocalSearchParams<{ id?: string }>();
+  const highlightId = Number(focusId) || 0;
   const [rows, setRows] = useState<ServicesBooking[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -279,7 +281,7 @@ export default function ServicesMyBookingsScreen() {
               <Text style={styles.mutedCenter}>{t("services_noBookings")}</Text>
             ) : (
               filteredRows.map((a) => (
-                <View key={a.id} style={styles.card}>
+                <View key={a.id} style={[styles.card, highlightId === a.id ? { borderColor: FOREST, borderWidth: 2 } : null]}>
                   <View style={styles.rowBetween}>
                     <View style={styles.idRow}>
                       <View style={styles.iconTile}>

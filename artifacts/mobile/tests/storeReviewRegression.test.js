@@ -212,3 +212,125 @@ test("accepted offer quotes and both payment transports carry the same offer and
   quote = { ...valid, offerId: null };
   assert.equal((await api.fetchMarketCheckoutQuote({ listingId: 25 }, auth)).total, 82.40);
 });
+
+function iosBilling(overrides = {}) {
+  const config = [];
+  const calls = [];
+  const sdk = {
+    configure(opts) { config.push(opts); },
+    async getOfferings() { return { current: null }; },
+    async purchasePackage(pkg) { calls.push(["package", pkg.product.identifier]); },
+    async purchaseStoreProduct(product) {
+      calls.push(["product", product.identifier]);
+      return { transaction: { transactionIdentifier: "tx-1" } };
+    },
+    ...overrides,
+  };
+  const plans = adapter("lib/sellerPlanIds.ts");
+  const boost = adapter("lib/videoBoostStoreProducts.ts");
+  const rc = adapter("lib/revenueCat.ts", {
+    "./sellerPlanIds": plans, "./videoBoostStoreProducts": boost,
+    "react-native": { Platform: { OS: "ios" } },
+    "react-native-purchases": sdk,
+  });
+  return { rc, config, calls, plans: plans.NATIVE_PLAN_STORE_PRODUCTS, ids: boost.VIDEO_BOOST_PRODUCT_IDS };
+}
+
+test("iOS requests only the two video consumables and returns real store transaction IDs", async () => {
+  const { rc, config, calls, ids } = iosBilling({
+    async getProducts(requested, category) {
+      assert.deepEqual(requested, ids);
+      assert.equal(category, "NON_SUBSCRIPTION");
+      return requested.map((identifier, index) => ({
+        identifier, priceString: ["4,99 €", "14,99 €"][index], productCategory: category,
+      }));
+    },
+  });
+  const { products } = await rc.loadVideoBoostProducts(42);
+  assert.equal(config.length, 1);
+  assert.match(config[0].apiKey, /^appl_[A-Za-z0-9]+$/);
+  assert.equal(config[0].appUserID, "42");
+  for (const [idx, plan] of ["1day", "7day"].entries()) {
+    assert.equal(products[plan].priceString, ["4,99 €", "14,99 €"][idx]);
+    assert.deepEqual(await rc.purchaseVideoBoostProduct(42, products[plan]), { transactionId: "tx-1" });
+    assert.deepEqual(calls[idx], ["product", ids[idx]]);
+  }
+  await assert.rejects(rc.purchaseVideoBoostProduct(42, { ...products["1day"], planId: "7day" }));
+  assert.equal(calls.length, 2);
+});
+
+test("bad prices, subscriptions and unrequested IDs cannot be sold as boosts", async () => {
+  const { rc } = iosBilling({
+    async getProducts(ids) {
+      return [
+        { identifier: ids[0], priceString: " " },
+        { identifier: ids[1], priceString: "20", productCategory: "SUBSCRIPTION" },
+        { identifier: "com.flexamarket.boost.video.1day", priceString: "12" },
+        { identifier: "com.flexamarket.mobile.boost.video.3day", priceString: "5" },
+      ];
+    },
+  });
+  assert.deepEqual((await rc.loadVideoBoostProducts(123)).products, {});
+  await assert.rejects(rc.loadVideoBoostProducts(0));
+});
+
+test("iOS maps the three monthly plans across current, default and missing products", async () => {
+  const pkg = (identifier, priceString) => ({ product: { identifier, priceString } });
+  const { rc, plans, calls } = iosBilling({
+    async getOfferings() {
+      return {
+        current: { availablePackages: [pkg(plans.native_basic.ios, "$5.00"), pkg("flexa_business_monthly", "$1")] },
+        all: { default: { availablePackages: [pkg(plans.native_business.ios, "$7.99")] } },
+      };
+    },
+    async getProducts(missing, category) {
+      assert.deepEqual(missing, [plans.native_professional.ios]);
+      assert.equal(category, "SUBSCRIPTION");
+      return [{ identifier: missing[0], priceString: "$14.99", productCategory: category }];
+    },
+  });
+  const { products, packages } = await rc.loadStoreProducts(11);
+  for (const plan of Object.keys(plans)) {
+    assert.equal(products[plan].productId, plans[plan].ios);
+    assert.equal(await rc.purchaseNativePlan(11, plan, packages), "purchased");
+  }
+  assert.deepEqual(calls, [
+    ["package", plans.native_basic.ios], ["package", plans.native_business.ios],
+    ["product", plans.native_professional.ios],
+  ]);
+  await assert.rejects(rc.purchaseNativePlan(11, "native_basic", { native_basic: packages.native_business }));
+  assert.equal(calls.length, 3);
+});
+
+test("iOS resolves monthly plans without an offering and respects purchase cancellations", async () => {
+  const { rc, plans } = iosBilling({
+    async getOfferings() { throw Error("unavailable"); },
+    async getProducts(ids, category) {
+      return ids.map(identifier => ({ identifier, productCategory: category, priceString: "9,00 €" }));
+    },
+    async purchaseStoreProduct() { throw { userCancelled: true }; },
+  });
+  const result = await rc.loadStoreProducts(1);
+  assert.deepEqual(Object.keys(result.products), Object.keys(plans));
+  assert.equal(await rc.purchaseNativePlan(1, "native_professional", result.packages), "cancelled");
+  const { products } = await rc.loadVideoBoostProducts(1);
+  assert.equal(await rc.purchaseVideoBoostProduct(1, products["1day"]), "cancelled");
+});
+
+test("native Boost distinguishes estimates from video pricing and links to seller subscriptions", () => {
+  const page = read("app/boost.tsx");
+  assert.doesNotMatch(page, /Budget from API|day campaign window|boost_payBlockedTitle|estimateDisclaimer/);
+  assert.match(page, /loadVideoBoostProducts/);
+  assert.match(page, /pathname: "\/boost-video"/);
+  assert.match(page, /plan: duration/);
+  assert.match(page, /router.push\("\/subscription"\)/);
+  assert.match(page, /priceString/);
+  assert.equal((page.match(/<Image /g) || []).length, 1);
+  const menu = read("components/listing/PremiumListingDetail.tsx");
+  for (const lang of ["En", "Ht", "Fr", "Es"]) {
+    const source = read("locales/boost" + lang + ".ts") + read("i18n/nativeScreens.ts");
+    for (const key of new Set((page + menu + read("app/subscription.tsx")).match(/\bboost_\w+/g))) {
+      assert.ok(source.includes(key + ":"), lang + " " + key);
+    }
+  }
+});

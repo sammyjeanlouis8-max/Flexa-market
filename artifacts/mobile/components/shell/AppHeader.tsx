@@ -12,6 +12,7 @@ import { resolveAndroidHeaderTopInset } from "@/lib/androidHeaderInset";
 
 type Props = {
   title?: string;
+  light?: boolean;
   showBrand?: boolean;
   showBack?: boolean;
   /** When set with showBack, called instead of router.back(). */
@@ -38,6 +39,7 @@ function useHeaderTopInset(): number {
 
 export function AppHeader({
   title,
+  light = false,
   showBrand = true,
   showBack = false,
   onBack,
@@ -49,6 +51,7 @@ export function AppHeader({
   rightExtra,
 }: Props) {
   const topInset = useHeaderTopInset();
+  const iconColor = light ? colors.flexaGreen : "#FFFFFF";
   const router = useRouter();
   const { token } = useAuth();
   const { count } = useCart();
@@ -64,13 +67,13 @@ export function AppHeader({
   };
 
   return (
-    <View style={[styles.wrap, { paddingTop: topInset }]} testID="app-header">
+    <View style={[styles.wrap, light && styles.light, { paddingTop: topInset }]} testID="app-header">
       <StatusBar
-        barStyle="light-content"
-        backgroundColor={colors.flexaGreen}
+        barStyle={light ? "dark-content" : "light-content"}
+        backgroundColor={light ? "#fff" : colors.flexaGreen}
         translucent={Platform.OS === "android"}
       />
-      <View style={styles.bar}>
+      <View style={[styles.bar, light && styles.lightBar]}>
         <View style={styles.left}>
           {showBack ? (
             <Pressable
@@ -79,7 +82,7 @@ export function AppHeader({
               accessibilityLabel="Go back"
               testID="app-header-back"
             >
-              <Feather name="arrow-left" size={22} color="#FFFFFF" />
+              <Feather name={light ? "chevron-left" : "arrow-left"} size={light ? 25 : 22} color={light ? "#10131A" : "#FFFFFF"} />
             </Pressable>
           ) : showMenu ? (
             <Pressable
@@ -90,7 +93,7 @@ export function AppHeader({
               accessibilityLabel="Open menu"
               testID="nav-hamburger"
             >
-              <Feather name="menu" size={22} color="#FFFFFF" />
+              <Feather name="menu" size={22} color={iconColor} />
             </Pressable>
           ) : (
             <View style={styles.iconBtn} />
@@ -104,13 +107,13 @@ export function AppHeader({
                 contentFit="contain"
               />
               <View style={{ minWidth: 0, flexShrink: 1 }}>
-                <Text style={styles.brandTitle} numberOfLines={1}>
+                <Text style={[styles.brandTitle, light && styles.lightTitle]} numberOfLines={1}>
                   {title || "Flexa Market"}
                 </Text>
               </View>
             </View>
           ) : title ? (
-            <Text style={styles.pageTitle} numberOfLines={1}>
+            <Text style={[styles.pageTitle, light && styles.lightTitle]} numberOfLines={light ? undefined : 1}>
               {title}
             </Text>
           ) : null}
@@ -124,7 +127,7 @@ export function AppHeader({
               style={styles.iconBtn}
               accessibilityLabel="Account"
             >
-              <Feather name="user" size={20} color="#FFFFFF" />
+              <Feather name="user" size={20} color={iconColor} />
             </Pressable>
           ) : null}
           {showBell ? (
@@ -134,7 +137,7 @@ export function AppHeader({
               accessibilityLabel="Notifications"
               testID="nav-bell"
             >
-              <Feather name="bell" size={20} color="#FFFFFF" />
+              <Feather name="bell" size={20} color={iconColor} />
             </Pressable>
           ) : null}
           {showCart ? (
@@ -144,7 +147,7 @@ export function AppHeader({
               accessibilityLabel="Cart"
               testID="nav-cart"
             >
-              <Feather name="shopping-cart" size={20} color="#FFFFFF" />
+              <Feather name="shopping-cart" size={20} color={iconColor} />
               {count > 0 ? (
                 <View style={styles.badge}>
                   <Text style={styles.badgeText}>{count > 99 ? "99+" : String(count)}</Text>
@@ -159,6 +162,9 @@ export function AppHeader({
 }
 
 const styles = StyleSheet.create({
+  light: { backgroundColor: "#fff" },
+  lightBar: { height: "auto", minHeight: 54 },
+  lightTitle: { flex: 1, textAlign: "center", color: "#10131A", fontSize: 18, fontWeight: "800" },
   wrap: {
     backgroundColor: colors.flexaGreen,
   },

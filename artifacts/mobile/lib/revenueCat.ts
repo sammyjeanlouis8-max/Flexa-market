@@ -16,6 +16,7 @@ export type StoreProductInfo = {
   planId: "native_basic" | "native_business" | "native_professional";
   productId: string;
   priceString: string;
+  currencyCode?: string;
   title?: string;
 };
 
@@ -25,6 +26,7 @@ export type PurchasesAvailability =
 
 type StoreRow = {
   identifier: string;
+  currencyCode?: string;
   priceString: string;
   title?: string;
   productCategory?: "SUBSCRIPTION" | "NON_SUBSCRIPTION" | null;
@@ -166,7 +168,8 @@ export async function loadStoreProducts(userId: number): Promise<{
     if (ios && id !== NATIVE_PLAN_STORE_PRODUCTS[planId].ios) return;
     if (products[planId] || !product.priceString?.trim() || product.productCategory === "NON_SUBSCRIPTION") return;
     packages[planId] = selection;
-    products[planId] = { planId, productId: id, priceString: product.priceString.trim(), title: product.title };
+    products[planId] = { planId, productId: id, priceString: product.priceString.trim(),
+      currencyCode: product.currencyCode, title: product.title };
   };
   try {
     const offerings = await Purchases.getOfferings();

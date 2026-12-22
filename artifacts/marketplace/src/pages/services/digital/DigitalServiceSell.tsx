@@ -1,3 +1,6 @@
+import {ServicesDynamicForm} from "@/components/services/ServicesDynamicForm";
+import {SERVICES_FORM_DIGITAL_SLUGS} from "@/lib/servicesFormSchemas";
+import { MediaOrder,mediaList } from "@/components/services/ServiceGallery";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -22,12 +25,16 @@ function GigForm({ editId }: { editId: number | null }) {
   const { token, user } = useAuth();
   const [loaded, setLoaded] = useState(editId === null);
   const [currency, setCurrency] = useState("USD");
+  const [revisions,setRevisions]=useState("1");
   const [status, setStatus] = useState("draft");
   const editing = editId !== null;
   const [, setLocation] = useLocation();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
+  const [fields,setFields]=useState<Record<string,unknown>>({});
+  const official=(SERVICES_FORM_DIGITAL_SLUGS as readonly string[]).includes(category);
+  const categoryData=official?{categoryAttributes:fields}:{};
   const [includesText, setIncludesText] = useState("");
   const [price, setPrice] = useState("25");
   const [deliveryDays, setDeliveryDays] = useState("3");
@@ -48,21 +55,21 @@ function GigForm({ editId }: { editId: number | null }) {
       const controller = new AbortController();
       apiFetch<{
         listing: { title: string; description?: string; category?: string; status: string; sellerId: number;
-          cover_image?: string; coverImage?: string; gallery?: string[] };
-        packages: { tier: string; features?: string[]; delivery_days: number; price_cents: number; currency: string }[];
+          categoryAttributes?:Record<string,unknown>; cover_image?: string; coverImage?: string; gallery?: string[] };
+        packages: { tier: string; revisions?:number; features?: string[]; delivery_days: number; price_cents: number; currency: string }[];
       }>(`/api/services/digital/listings/${editId}`, { signal: controller.signal }).then(({ listing, packages }) => {
         if (controller.signal.aborted) return;
         if (Number(listing.sellerId) !== Number(user.id)) throw new Error("Accès refusé");
         const basic = packages.find(pkg => pkg.tier === "basic");
         setTitle(listing.title);
         setDescription(listing.description || "");
-        setCategory(listing.category || "");
+        setCategory(listing.category || ""); setFields(listing.categoryAttributes||{});
         setStatus(listing.status);
-        setPhotos([listing.coverImage || listing.cover_image || "", ...(listing.gallery || [])].filter(Boolean));
+        setPhotos(mediaList([listing.coverImage || listing.cover_image, ...(listing.gallery || [])]));
         if (basic) {
           setPrice((basic.price_cents / 100).toFixed(2));
           setDeliveryDays(String(basic.delivery_days));
-          setCurrency(basic.currency);
+          setCurrency(basic.currency);setRevisions(String(basic.revisions??1));
           setIncludesText((basic.features || []).join("\n"));
         }
         setLoaded(true);
@@ -75,7 +82,7 @@ function GigForm({ editId }: { editId: number | null }) {
       const d = JSON.parse(raw) as {
         title?: string;
         description?: string;
-        category?: string;
+        category?: string; fields?:Record<string,unknown>;
         includesText?: string;
         price?: string;
         deliveryDays?: string;
@@ -83,7 +90,7 @@ function GigForm({ editId }: { editId: number | null }) {
       };
       if (d.title) setTitle(d.title);
       if (d.description) setDescription(d.description);
-      if (d.category) setCategory(d.category);
+      if (d.category) setCategory(d.category);if(d.fields)setFields(d.fields);
       if (d.includesText) setIncludesText(d.includesText);
       if (d.price) setPrice(d.price);
       if (d.deliveryDays) setDeliveryDays(d.deliveryDays);
@@ -100,14 +107,14 @@ function GigForm({ editId }: { editId: number | null }) {
       try {
         localStorage.setItem(
           DRAFT_KEY,
-          JSON.stringify({ title, description, category, includesText, price, deliveryDays, photos }),
+          JSON.stringify({ title, description, category,fields, includesText, price, deliveryDays, photos }),
         );
       } catch {
         /* ignore */
       }
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [editing, title, description, category, includesText, price, deliveryDays, photos]);
+  }, [editing, title, description, category,fields, includesText, price, deliveryDays, photos]);
 
   const gated = !token;
 
@@ -135,11 +142,11 @@ function GigForm({ editId }: { editId: number | null }) {
     setError(null);
     try {
       const basicPackage = {
-        priceCents, deliveryDays: Number(deliveryDays),
+        priceCents, deliveryDays: Number(deliveryDays),revisions:Number(revisions),
         features: includesText.split(editing ? /\n/ : /[\n,]/).map(s => s.trim()).filter(Boolean).slice(0, 20),
       };
       const changes = {
-        title: title.trim(), description: description.trim(), category,
+        title: title.trim(), description: description.trim(), category,...categoryData,
         coverImage: photos[0], gallery: photos.slice(1),
         status: publish ? "published" : "draft",
       };
@@ -153,7 +160,7 @@ function GigForm({ editId }: { editId: number | null }) {
           method: "POST",
           body: JSON.stringify({
             ...changes, language: (i18n.language || "en").slice(0, 2),
-            packages: [{ ...basicPackage, tier: "basic", title: title.trim(), currency: "USD", revisions: 1 }],
+            packages: [{ ...basicPackage, tier: "basic", title: title.trim(), currency: "USD" }],
           }),
         });
         id = data.id;
@@ -205,6 +212,7 @@ function GigForm({ editId }: { editId: number | null }) {
         })}
       </p>
 
+      <MediaOrder items={photos} change={setPhotos}/>
       <WasabiPhotoField
         value={photos}
         onChange={setPhotos}
@@ -266,11 +274,12 @@ function GigForm({ editId }: { editId: number | null }) {
         onChange={(e) => setTitle(e.target.value)}
         placeholder={t("services.gigTitle", { defaultValue: "Offer title (e.g. Logo design)" })}
       />
-      <Input
-        value={category}
-        onChange={(e) => setCategory(e.target.value)}
-        placeholder={t("services.categoryOptional", { defaultValue: "Category (optional)" })}
-      />
+      <select aria-label={t("services.category")} className="w-full rounded-xl border p-3 capitalize" value={category} onChange={e=>{setCategory(e.target.value);setFields({})}}>
+        <option value="">{t("services.category")}</option>
+        {!official&&category&&<option value={category}>{category}</option>}
+        {SERVICES_FORM_DIGITAL_SLUGS.map(s=><option key={s} value={s}>{s.replaceAll("-"," ")}</option>)}
+      </select>
+      {official&&<ServicesDynamicForm purpose="publish" categorySlug={category} values={fields} onChange={setFields} hiddenKeys={["title","description","pricingModel","currency","priceMinor"]}/>}
       <Textarea
         value={description}
         onChange={(e) => setDescription(e.target.value)}
@@ -304,6 +313,9 @@ function GigForm({ editId }: { editId: number | null }) {
         />
       </div>
 
+      <label className="block text-sm font-bold">{t("services.revisions",{defaultValue:"Revisions"})}
+        <Input type="number" min={0} max={99} value={revisions} onChange={e=>setRevisions(e.target.value)}/>
+      </label>
       {notice && <p className="text-xs font-medium text-emerald-700">{notice}</p>}
       {error && <p className="text-sm text-destructive">{error}</p>}
 

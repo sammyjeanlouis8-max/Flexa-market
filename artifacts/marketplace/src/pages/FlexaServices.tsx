@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
-import { ArrowRight, Laptop, MapPin, Search, Wrench } from "lucide-react";
+import { Laptop, MapPin, Search, Wrench } from "lucide-react";
 import { useShoppingLocation } from "@/contexts/shopping-location";
 import { useAuth } from "@/contexts/auth";
 import { ServicesPageGate } from "@/components/services/ServicesPageGate";
@@ -10,7 +10,7 @@ import { ServicesCard, ServicesCardSkeleton } from "@/components/services/Servic
 import { ServicesCategoryCard } from "@/components/services/ServicesCategoryCard";
 import {
   fetchServicesBusinesses,
-  fetchServicesFavorites,
+  fetchServicesFavorites,addServicesFavorite,removeServicesFavorite,
   fetchServicesRecentlyViewed,
   type ServicesBusiness,
 } from "@/lib/servicesApi";
@@ -110,10 +110,19 @@ function HubBody() {
   const [nearby, setNearby] = useState<ServicesBusiness[]>([]);
   const [featured, setFeatured] = useState<ServicesBusiness[]>([]);
   const [digitalListings, setDigitalListings] = useState<
-    Array<{ id: number; title: string; category?: string; coverImage?: string; country?: string }>
+    Array<{ id: number; title: string; category?: string; coverImage?: string; sellerName?:string; avgRating?:number; reviewCount?:number; deliveryDays?:number; startingPriceCents?:number; startingCurrency?:string; country?: string }>
   >([]);
   const [recent, setRecent] = useState<ServicesBusiness[]>([]);
   const [favorites, setFavorites] = useState<ServicesBusiness[]>([]);
+  function favoriteProps(b:ServicesBusiness){
+    const favorite=favorites.some(row=>row.id===b.id);
+    return {favorite,onFavorite: user&&user.id!==b.ownerId?async()=>{
+      try{
+        await (favorite?removeServicesFavorite:addServicesFavorite)(b.id);
+        setFavorites(prev=>[...prev.filter(row=>row.id!==b.id),...favorite?[]:[b]]);
+      }catch{window.alert(t("services.loadError"))}
+    }:undefined};
+  }
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -149,6 +158,7 @@ function HubBody() {
           const res = await fetch(`/api/services/digital/listings${qs}`);
           const data = await res.json().catch(() => ({}));
           if (cancelled) return;
+          if(!res.ok)throw Error(String(res.status));
           setDigitalListings(Array.isArray(data.listings) ? data.listings : []);
           setNearby([]);
           setFeatured([]);
@@ -416,16 +426,16 @@ function HubBody() {
               })}
             />
           ) : (
-            <ul className="space-y-2">
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {digitalListings.map((item) => (
                 <li key={item.id}>
                   <Link
                     href={`/services/digital/${item.id}`}
-                    className="flex gap-3 rounded-xl border border-[hsl(152,20%,88%)] bg-white p-3"
+                    className="flex h-full flex-col gap-2 rounded-2xl border bg-white p-3 shadow-sm"
                     data-testid={`digital-listing-${item.id}`}
                   >
                     {item.coverImage ? (
-                      <img src={item.coverImage} alt="" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
+                      <img src={item.coverImage} alt="" loading="lazy" className="aspect-video w-full rounded-xl object-cover" />
                     ) : (
                       <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-[hsl(152,30%,94%)]">
                         <Laptop className="h-5 w-5 text-[hsl(152,40%,40%)]" />
@@ -435,10 +445,11 @@ function HubBody() {
                       <span className="block truncate text-sm font-bold">{item.title}</span>
                       <span className="text-[11px] text-muted-foreground">
                         {item.category || "Digital"}
-                        {item.country ? ` · ${item.country}` : ""}
+                         · {item.sellerName} {item.reviewCount? "★ "+item.avgRating+" ("+item.reviewCount+")":""}
+                        {item.deliveryDays? " · "+item.deliveryDays+" "+t("services.days",{defaultValue:"days"}):null}
                       </span>
                     </span>
-                    <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
+                    {item.startingPriceCents!=null&&<strong className="text-green-800">{new Intl.NumberFormat(undefined,{style:"currency",currency:/^[a-z]{3}$/i.test(item.startingCurrency||"")?item.startingCurrency:"USD"}).format(item.startingPriceCents/100)}</strong>}
                   </Link>
                 </li>
               ))}
@@ -459,7 +470,7 @@ function HubBody() {
             ) : (
               <div className="space-y-3">
                 {nearby.map((b) => (
-                  <ServicesCard key={b.id} business={b} />
+                  <ServicesCard key={b.id} business={b} {...favoriteProps(b)} />
                 ))}
               </div>
             )}
@@ -469,7 +480,7 @@ function HubBody() {
             <Section title={t("services.featured")} href="/services/discover?featured=1&domain=local">
               <div className="space-y-3">
                 {featured.map((b) => (
-                  <ServicesCard key={b.id} business={b} />
+                  <ServicesCard key={b.id} business={b} {...favoriteProps(b)} />
                 ))}
               </div>
             </Section>
@@ -479,7 +490,7 @@ function HubBody() {
             <Section title={t("services.recentlyViewed")}>
               <div className="space-y-3">
                 {recent.map((b) => (
-                  <ServicesCard key={b.id} business={b} compact />
+                  <ServicesCard key={b.id} business={b} {...favoriteProps(b)} compact />
                 ))}
               </div>
             </Section>
@@ -489,7 +500,7 @@ function HubBody() {
             <Section title={t("services.favorites")} href="/services/favorites">
               <div className="space-y-3">
                 {favorites.map((b) => (
-                  <ServicesCard key={b.id} business={b} compact />
+                  <ServicesCard key={b.id} business={b} {...favoriteProps(b)} compact />
                 ))}
               </div>
             </Section>

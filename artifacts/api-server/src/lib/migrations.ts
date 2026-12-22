@@ -5581,6 +5581,7 @@ CREATE INDEX IF NOT EXISTS search_analytics_zero_idx ON search_analytics(result_
   migrations.push({
     name: "digital_service_listings.create_v1",
     sql: `CREATE TABLE IF NOT EXISTS digital_service_listings (
+      category_attributes JSONB NOT NULL DEFAULT '{}'::jsonb,
       id SERIAL PRIMARY KEY,
       seller_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       title TEXT NOT NULL,
@@ -7822,7 +7823,9 @@ ALTER TABLE music_tracks
         ADD COLUMN IF NOT EXISTS category_attributes JSONB NOT NULL DEFAULT '{}'::jsonb,
         ADD COLUMN IF NOT EXISTS form_schema_version TEXT NOT NULL DEFAULT '1.0';
 
+      ALTER TABLE IF EXISTS digital_service_listings ADD COLUMN IF NOT EXISTS category_attributes JSONB NOT NULL DEFAULT '{}'::jsonb;
       ALTER TABLE services_offerings
+        ADD COLUMN IF NOT EXISTS gallery JSONB NOT NULL DEFAULT '[]'::jsonb,
         ADD COLUMN IF NOT EXISTS category_slug TEXT,
         ADD COLUMN IF NOT EXISTS category_attributes JSONB NOT NULL DEFAULT '{}'::jsonb,
         ADD COLUMN IF NOT EXISTS form_schema_version TEXT NOT NULL DEFAULT '1.0';

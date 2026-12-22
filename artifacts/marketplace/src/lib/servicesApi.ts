@@ -55,6 +55,11 @@ export type ServicesCategory = {
 };
 
 export type ServicesOffering = {
+  gallery?: string[];
+  categorySlug?: string | null;
+  categoryAttributes?: Record<string, unknown>;
+  reviewStatus?: string;
+  isOwner?: boolean;
   id: number;
   businessId: number;
   categoryId?: number | null;
@@ -101,6 +106,7 @@ export type ServicesProfessional = {
 };
 
 export type ServicesBusiness = {
+  isOwner?: boolean;
   id: number;
   ownerId: number;
   businessType: string;
@@ -445,7 +451,7 @@ function normalizeServicesBusiness(raw: ServicesBusiness & {
 }
 
 export async function fetchServicesBusiness(id: number): Promise<ServicesBusiness> {
-  const res = await fetch(`/api/services/businesses/${id}`, { headers: authHeaders() });
+  const res = await fetch(`/api/services/businesses/${id}?country=${encodeURIComponent(new URLSearchParams(window.location.search).get("country")||"")}`, { headers: authHeaders() });
   const data = await parseJson<{ business: ServicesBusiness & {
     offerings?: ServicesOffering[];
     staff?: ServicesProfessional[];
@@ -495,7 +501,7 @@ export async function fetchServicesOffering(id: number): Promise<{
   business: ServicesBusiness;
   professionals: ServicesProfessional[];
 }> {
-  const res = await fetch(`/api/services/services/${id}`, { headers: authHeaders() });
+  const res = await fetch(`/api/services/services/${id}?country=${encodeURIComponent(new URLSearchParams(window.location.search).get("country")||"")}`, { headers: authHeaders() });
   const data = await parseJson<{
     service?: ServicesOffering;
     offering?: ServicesOffering;

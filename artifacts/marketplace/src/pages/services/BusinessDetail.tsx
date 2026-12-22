@@ -269,7 +269,7 @@ function BusinessDetailBody({ id }: { id: number }) {
           )}
 
           <div className="mt-4 flex flex-wrap gap-2">
-            {biz.phone && (
+            {!biz.isOwner && <>{biz.phone && (
               <a
                 href={`tel:${biz.phone}`}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-[hsl(152,20%,88%)] bg-[hsl(152,40%,97%)] px-3 py-2 text-xs font-bold"
@@ -284,7 +284,7 @@ function BusinessDetailBody({ id }: { id: number }) {
               className="inline-flex items-center gap-1.5 rounded-xl border border-[hsl(152,20%,88%)] px-3 py-2 text-xs font-bold"
             >
               <MessageCircle className="h-3.5 w-3.5" /> {t("services.message")}
-            </button>
+            </button></>}
             <button
               type="button"
               onClick={() => void toggleFavorite()}
@@ -342,7 +342,7 @@ function BusinessDetailBody({ id }: { id: number }) {
             services.map((s) => (
               <Link
                 key={s.id}
-                href={`/services/service/${s.id}`}
+                href={`/services/service/${s.id}?country=${encodeURIComponent(biz.country)}`}
                 className="flex items-center justify-between gap-3 rounded-xl border border-[hsl(152,20%,88%)] bg-white px-3 py-3"
                 data-testid={`services-offer-card-${s.id}`}
               >
@@ -372,7 +372,7 @@ function BusinessDetailBody({ id }: { id: number }) {
                     {formatServicesOfferPrice(s)}
                   </p>
                   <p className="text-[10px] font-semibold uppercase text-muted-foreground">
-                    {primaryServicesCta(s) === "quote"
+                    {biz.isOwner ? t("services.edit") : primaryServicesCta(s) === "quote"
                       ? t("services.requestQuote", { defaultValue: "Request a quote" })
                       : t("services.chooseService", { defaultValue: "Choose this service" })}
                   </p>
@@ -466,6 +466,7 @@ function BusinessDetailBody({ id }: { id: number }) {
 
       <div className="sticky bottom-4 z-20">
         {(() => {
+          if(biz.isOwner)return <Link className="block rounded-xl bg-green-700 p-4 text-center font-bold text-white" href={`/services/center/${biz.id}/services`}>{t("services.myServices")}</Link>;
           const first = services[0];
           if (!first) {
             return (

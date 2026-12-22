@@ -1,3 +1,4 @@
+import { ServiceFacts,ServiceGallery,serviceCopy,phase } from "@/components/services/ServiceGallery";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
@@ -13,6 +14,7 @@ import {
 } from "react-native";
 import { CustomerHomeIdentityGate } from "@/components/CustomerHomeIdentityGate";
 import { ServicesShell } from "@/components/services/ServicesShell";
+import {useMarketplace} from "@/context/MarketplaceContext";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -21,7 +23,7 @@ import {
 } from "@/lib/customerHomeServiceAccess";
 import { blockUser, reportContent } from "@/lib/engagementApi";
 import {
-  fetchServicesBusiness,
+  fetchServicesBusiness, fetchServicesBusinessReviews, updateServicesOffering, deleteServicesOffering,
   formatServicesMoney,
   startServicesConversation,
   type ServicesBusiness,
@@ -30,8 +32,11 @@ import {
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
 export default function ServicesBusinessProfileScreen() {
-  const { t } = useLanguage();
+  const { t,lang } = useLanguage();
+  const copy=serviceCopy(lang);
+  const [reviews,setReviews]=useState<Awaited<ReturnType<typeof fetchServicesBusinessReviews>>>([]);
   const { token, user } = useAuth();
+  const {country}=useMarketplace();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const businessId = Number(id);
@@ -47,9 +52,10 @@ export default function ServicesBusinessProfileScreen() {
   const load = useCallback(async () => {
     if (!Number.isFinite(businessId)) return;
     setError(null);
-    const biz = await fetchServicesBusiness(businessId, { token, country: user?.country ?? undefined });
+    const biz = await fetchServicesBusiness(businessId, { token, country: user?.country || country || undefined });
     setRow(biz);
-  }, [businessId, token, user?.country]);
+    setReviews(await fetchServicesBusinessReviews(businessId,{token}).catch(()=>[]));
+  }, [businessId, token, user?.country,country]);
 
   useEffect(() => {
     setLoading(true);
@@ -58,6 +64,7 @@ export default function ServicesBusinessProfileScreen() {
       .finally(() => setLoading(false));
   }, [load, t]);
 
+  const singleService=row?.services?.length===1?row.services[0]:undefined;
   function primaryAction(service: ServicesOffering) {
     const isQuote =
       service.cta === "quote"
@@ -82,7 +89,7 @@ export default function ServicesBusinessProfileScreen() {
     } as any);
   }
 
-  const isOwner = !!(user?.id && row?.ownerId && Number(user.id) === Number(row.ownerId));
+  const isOwner = row?.isOwner || !!(user?.id && row?.ownerId && Number(user.id) === Number(row.ownerId));
 
   function onReportBusiness() {
     if (!row?.ownerId || isOwner) return;
@@ -157,6 +164,14 @@ export default function ServicesBusinessProfileScreen() {
     );
   }
 
+  async function manage(s:ServicesOffering,remove=false){
+    if(!isOwner||!token)return;
+    try{
+      if(remove)await deleteServicesOffering(businessId,s.id,{token});
+      else await updateServicesOffering(businessId,s.id,{status:s.status==="active"?"inactive":"active"},{token});
+      await load();
+    }catch(e){Alert.alert(t("common_error"),String(e))}
+  }
   async function onMessage(offeringId?: number) {
     if (!token) {
       router.push("/auth/login" as any);
@@ -254,13 +269,13 @@ export default function ServicesBusinessProfileScreen() {
               </Text>
             ) : null}
 
-            <Pressable testID="auto-id-039602e2"
+            {isOwner?<Pressable style={styles.messageBtn} onPress={()=>router.push({pathname:"/services/center-services",params:{businessId:String(businessId)}})}><Text style={styles.messageBtnText}>{copy.mine}</Text></Pressable>:singleService?null:<Pressable testID="auto-id-039602e2"
               style={[styles.messageBtn, messaging && { opacity: 0.7 }]}
               disabled={messaging}
               onPress={() => void onMessage()}
             >
               <Text style={styles.messageBtnText}>{t("services_message") || "Message"}</Text>
-            </Pressable>
+            </Pressable>}
 
             {!isOwner && row.ownerId ? (
               <View style={styles.safetyRow}>
@@ -279,8 +294,18 @@ export default function ServicesBusinessProfileScreen() {
             ) : (
               (row.services || []).map((svc) => (
                 <View key={svc.id} style={styles.card}>
-                  <View style={styles.rowBetween}>
-                    <View style={{ flex: 1, paddingRight: 8 }}>
+                  {isOwner&&<View style={{gap:6}}>
+                    <Text style={styles.svcName}>{copy.mine} · {copy[phase(svc)]}</Text>
+                    <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{[
+                    {label:copy.edit,color:"#006633",action:()=>router.push({pathname:"/services/center-services",params:{businessId:String(businessId),edit:String(svc.id)}})},
+                    {label:svc.status==="active"?copy.pause:copy.reopen,color:"#a44800",action:()=>void manage(svc)},
+                    {label:copy.remove,color:"#b91c1c",action:()=>Alert.alert(copy.confirm,svc.name,[{text:t("common_cancel"),style:"cancel"},{text:copy.remove,style:"destructive",onPress:()=>void manage(svc,true)}])}
+                    ].map(({label,color,action})=><Pressable key={label} onPress={action} style={{padding:12,borderWidth:1,borderColor:color,borderRadius:12,flexGrow:1}}><Text style={{fontWeight:"700",color,textAlign:"center"}}>{label}</Text></Pressable>)}</View>
+                  </View>}
+                  <ServiceGallery items={[svc.imageUrl,...svc.gallery??[]]}/>
+              <ServiceFacts slug={svc.categorySlug} values={svc.categoryAttributes}/>
+                  <View style={{gap:10}}>
+                    <View>
                       <Text style={styles.svcName}>{svc.name}</Text>
                       <Text style={styles.muted}>
                         {(svc.cta === "quote" || String(svc.priceType).toLowerCase() === "quote"
@@ -291,10 +316,10 @@ export default function ServicesBusinessProfileScreen() {
                         {svc.serviceLocation === "remote" ? ` · ${t("services_remote") || "Remote"}` : ""}
                       </Text>
                       {svc.description ? (
-                        <Text style={styles.svcDesc} numberOfLines={2}>{svc.description}</Text>
+                        <Text style={styles.svcDesc}>{svc.description}</Text>
                       ) : null}
                     </View>
-                    <View style={{ gap: 6 }}>
+                    {!isOwner&&!singleService&&<View style={{ gap: 6 }}>
                       <Pressable testID="auto-id-0a4ad09c" style={styles.messageBtnSmall} onPress={() => void onMessage(svc.id)}>
                         <Text style={styles.messageBtnSmallText}>{t("services_message") || "Message"}</Text>
                       </Pressable>
@@ -305,12 +330,14 @@ export default function ServicesBusinessProfileScreen() {
                             : (t("services_chooseService") || t("services_book") || "Choose")}
                         </Text>
                       </Pressable>
-                    </View>
+                    </View>}
                   </View>
                 </View>
               ))
             )}
 
+            {reviews.length>0&&<Text style={styles.section}>{copy.reviews}</Text>}
+            {reviews.slice(0,5).map(r=><View key={r.id} style={styles.card}><Text style={styles.meta}>⭐ {r.overallRating}</Text><Text style={styles.desc}>{r.comment}</Text></View>)}
             {(row.professionals || []).length > 0 ? (
               <>
                 <Text style={styles.section}>{t("services_staff")}</Text>
@@ -329,6 +356,14 @@ export default function ServicesBusinessProfileScreen() {
           </>
         )}
       </ScrollView>
+      {!isOwner&&singleService&&!error&&!loading&&<View style={{padding:12,gap:8,backgroundColor:"white",flexDirection:"row"}}>
+        <Pressable style={[styles.messageBtnSmall,{flex:1,minHeight:46,justifyContent:"center"}]} onPress={()=>void onMessage(singleService.id)}>
+          <Text style={styles.messageBtnSmallText}>{t("services_message")}</Text>
+        </Pressable>
+        <Pressable style={[styles.bookBtn,{flex:1,minHeight:46,justifyContent:"center"}]} onPress={()=>primaryAction(singleService)}>
+          <Text style={styles.bookBtnText}>{singleService.cta==="quote"||singleService.priceType==="quote"?t("services_requestQuote"):t("services_book")}</Text>
+        </Pressable>
+      </View>}
     </ServicesShell>
   );
 }

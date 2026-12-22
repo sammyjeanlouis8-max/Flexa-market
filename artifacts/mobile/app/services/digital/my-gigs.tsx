@@ -1,3 +1,4 @@
+import {serviceCopy} from "@/components/services/ServiceGallery";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -25,17 +26,19 @@ import {
 } from "@/lib/digitalServicesApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
-type FilterKey = "all" | "published" | "draft" | "paused";
+type FilterKey = "all" | "published" | "draft" | "paused" | "under_review" | "rejected";
 
 function normalizeStatus(raw?: string | null): FilterKey {
   const s = String(raw || "draft").toLowerCase();
+  if(s==="rejected"||s==="under_review")return s;
   if (s === "published") return "published";
   if (s === "paused" || s === "suspended") return "paused";
   return "draft";
 }
 
 export default function MyDigitalGigsScreen() {
-  const { t } = useLanguage();
+  const { t,lang } = useLanguage();
+  const copy=serviceCopy(lang);
   const { token } = useAuth();
   const router = useRouter();
   const [rows, setRows] = useState<DigitalListing[]>([]);
@@ -67,7 +70,7 @@ export default function MyDigitalGigsScreen() {
   }, [load]);
 
   const counts = useMemo(() => {
-    const c = { all: rows.length, published: 0, draft: 0, paused: 0 };
+    const c = { all: rows.length, published: 0, draft: 0, paused: 0, under_review:0,rejected:0 };
     for (const r of rows) {
       const s = normalizeStatus(r.status);
       c[s] += 1;
@@ -87,10 +90,12 @@ export default function MyDigitalGigsScreen() {
       label: t("services_gigStatusPublished") || "Published",
       count: counts.published,
     },
+    {key:"under_review",label:copy.review,count:counts.under_review},
+    {key:"rejected",label:copy.rejected,count:counts.rejected},
     { key: "draft", label: t("services_draftBadge") || "Draft", count: counts.draft },
     {
       key: "paused",
-      label: t("services_gigStatusSuspended") || "Suspended",
+      label: copy.closed,
       count: counts.paused,
     },
   ];

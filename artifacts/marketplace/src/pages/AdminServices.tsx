@@ -1,3 +1,4 @@
+import { ServiceModeration } from "@/components/services/ServiceModeration";
 import CatalogCategories from "@/components/admin/CatalogCategories";
 import { saveServicesAdminCategories } from "@/lib/servicesApi";
 import { useCallback, useEffect, useState } from "react";
@@ -193,6 +194,7 @@ export default function AdminServices() {
 
       {tab === "models" ? (
         <div className="mt-4">
+          <ServiceModeration canEdit={isSa}/>
           <AdminModuleModelsPanel module="services" itemLabel="offerings" />
         </div>
       ) : unavailable.includes(tab) || unavailable.includes("overview") ? null : loading ? (

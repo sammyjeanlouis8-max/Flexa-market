@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { usePathname, useRouter } from "expo-router";
 import React, { type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image,Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ServicesBottomNav } from "@/components/services/ServicesBottomNav";
 import { useLanguage } from "@/context/LanguageContext";
@@ -18,7 +18,6 @@ export function ServicesShell({
   subtitle,
   scroll = true,
   compactHeader = false,
-  hideTabs = true,
   showBottomNav = true,
   bottomNavActive,
   progress,
@@ -71,7 +70,8 @@ export function ServicesShell({
               <Feather name="arrow-left" size={20} color={C.white} />
             </Pressable>
           ) : null}
-          <Text style={styles.brand} numberOfLines={1}>
+          <Image source={require("../../assets/images/flexa-logo-v2.png")} accessibilityLabel="Flexa Market" style={{width:36,height:36,borderRadius:9,backgroundColor:"white"}} resizeMode="contain"/>
+          <Text style={styles.brand}>
             {t("services_hubTitle") || "Flexa Services"}
           </Text>
           <Pressable
@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  brand: { flex: 1, color: C.white, fontSize: 22, fontWeight: "900", letterSpacing: 0.2 },
+  brand: { flex: 1, color: C.white, fontSize: 18, fontWeight: "900", letterSpacing: 0.2 },
   exitPill: {
     flexDirection: "row",
     alignItems: "center",

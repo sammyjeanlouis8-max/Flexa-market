@@ -128,6 +128,7 @@ async function autoApproveServicesOfferings(now: Date): Promise<number> {
       updatedAt: now,
     } as any)
     .where(and(
+      eq(servicesOfferingsTable.status,"active"),
       eq(servicesOfferingsTable.reviewStatus, "under_review"),
       isNotNull(servicesOfferingsTable.autoApproveAt),
       lte(servicesOfferingsTable.autoApproveAt, now),
@@ -696,7 +697,7 @@ export async function listModuleCatalogItems(
   } else if (module === "services") {
     const rows = await db.select().from(servicesOfferingsTable)
       .where(and(catalogFilter("services_offerings", opts?.countries), and(
-        sql`${servicesOfferingsTable.status} <> 'archived'`,
+        sql`${servicesOfferingsTable.status} NOT IN ('archived','deleted')`,
         ...(statusFilter ? [eq(servicesOfferingsTable.reviewStatus, statusFilter)] : []),
       )))
       .orderBy(sql`${servicesOfferingsTable.updatedAt} desc`)

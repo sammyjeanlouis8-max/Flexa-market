@@ -305,7 +305,9 @@ export default function BoostVideoScreen() {
       throw new Error(t("videoDraft_uploadError"));
     }
     const contentType = blob.type || "video/mp4";
-    const chunkSize = 5 * 1024 * 1024;
+    // Must equal the server's CHUNK_SIZE_BYTES (api-server routes/storage.ts):
+    // chunk-init rejects any other totalChunks and each PUT must be exactly this size.
+    const chunkSize = 8 * 1024 * 1024;
     const totalChunks = Math.ceil(totalBytes / chunkSize);
 
     const init = await apiRequest<{ uploadId: string }>("/storage/uploads/chunk-init", {
@@ -340,7 +342,8 @@ export default function BoostVideoScreen() {
       setRemoteVideoUrl(finalized.url);
       return finalized.url;
     }
-    for (let i = 0; i < 60; i += 1) {
+    // Server-side H.264 normalization can queue behind other uploads: wait up to ~6 min.
+    for (let i = 0; i < 180; i += 1) {
       await new Promise((r) => setTimeout(r, 2000));
       const status = await apiRequest<{ status?: string; url?: string }>(
         `/storage/uploads/chunk-status/${uploadId}`,

@@ -5,7 +5,8 @@
 import { getApiBase } from "./api";
 import { blobToArrayBuffer, readLocalUriAsBlob } from "./blobToArrayBuffer";
 
-const CHUNK_SIZE = 5 * 1024 * 1024;
+/** Must equal the server's CHUNK_SIZE_BYTES (api-server routes/storage.ts). */
+const CHUNK_SIZE = 8 * 1024 * 1024;
 /** Client-side cap — must stay ≤ server listing video limit. */
 export const LISTING_VIDEO_MAX_BYTES = 100 * 1024 * 1024;
 export const LISTING_VIDEO_MIN_SECONDS = 9;
@@ -100,7 +101,8 @@ export async function uploadListingProductVideo(
     return finalized.url;
   }
 
-  for (let i = 0; i < 60; i += 1) {
+  // Server-side H.264 normalization can queue behind other uploads: wait up to ~6 min.
+  for (let i = 0; i < 180; i += 1) {
     if (opts.signal?.aborted) throw new Error("Upload cancelled");
     await new Promise((r) => setTimeout(r, 2000));
     const status = await apiJson<{ status?: string; url?: string }>(

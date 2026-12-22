@@ -1,5 +1,5 @@
 /**
- * Boost Video — Existing Product / New Product / Video Only
+ * Promote a product using its main photo or an optional video.
  * Store checkout and recoverable campaign activation.
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -31,8 +31,6 @@ import { useMarketplace } from "@/context/MarketplaceContext";
 import {
   activateNativeVideoBoost,
   estimateBoost,
-  fetchBoostMethods,
-  fetchBoosterMeta,
   NATIVE_VIDEO_BOOST_PLANS,
   saveBoosterCampaign,
   type BoostEstimate,
@@ -55,9 +53,9 @@ import type { GeoPlace } from "@/lib/geoPlaces";
 type Mode = "existing" | "new" | "video_only";
 const MAX_VIDEO_MS = 120_000;
 
-type ListingOption = { id: number; title: string; thumbnail?: string | null; boostVideoUrl?: string | null };
+type ListingOption = { id: number; title: string; thumbnail?: string | null };
 
-export default function BoostVideoScreen() {
+export default function BoostVideoScreen({ productFirst = false }: { productFirst?: boolean } = {}) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
@@ -71,7 +69,7 @@ export default function BoostVideoScreen() {
     budget?: string;
   }>();
 
-  const [mode, setMode] = useState<Mode>(params.listingId ? "existing" : "video_only");
+  const [mode, setMode] = useState<Mode>(productFirst || params.listingId ? "existing" : "video_only");
   const [listings, setListings] = useState<ListingOption[]>([]);
   const [listingId, setListingId] = useState<number | null>(
     params.listingId ? Number(params.listingId) : null,
@@ -99,6 +97,7 @@ export default function BoostVideoScreen() {
   const [step, setStep] = useState<"configure" | "purchase">("configure");
   const [pending, setPending] = useState<Activation | null>(null);
   const [visibleCount, setVisibleCount] = useState(12);
+  const [listingLoading, setListingLoading] = useState(true);
   const [listingError, setListingError] = useState(false);
   const [reload, setReload] = useState(0);
   const [configurePreviewSize, setConfigurePreviewSize] = useState({ width: 0, height: 0 });
@@ -109,7 +108,7 @@ export default function BoostVideoScreen() {
     setPending(null);
     if (user?.id) void pendingActivation(AsyncStorage, user.id).then(record => {
       if (live && record) setPending(record);
-    }).catch(() => { if (live) Alert.alert("Video Boost", t("videoDraft_error")); });
+    }).catch(() => { if (live) Alert.alert(t("boost_title"), t("videoDraft_error")); });
     return () => { live = false; };
   }, [user?.id, t]));
   const [storeProducts, setStoreProducts] = useState<Partial<Record<VideoBoostPlanId, VideoBoostStoreProduct>>>({});
@@ -130,16 +129,10 @@ export default function BoostVideoScreen() {
     if (!token) return;
     let cancelled = false;
     (async () => {
-      try {
-        // Warm methods/meta; native plan catalog stays fixed (IAP SKUs).
-        await fetchBoostMethods({ token });
-        if (cancelled) return;
-        await fetchBoosterMeta({ token });
-      } catch {
-        /* soft */
-      }
       if (user?.id) {
         try {
+          setListings([]);
+          setListingLoading(true);
           setListingError(false);
           const rows = await fetchSellerListings(user.id, { token });
           if (!cancelled) {
@@ -148,12 +141,13 @@ export default function BoostVideoScreen() {
                 id: Number(r.id),
                 title: r.title || `${t("videoDraft_product")} #${r.id}`,
                 thumbnail: resolveMediaUrl(r.images?.[0]) || r.images?.[0] || null,
-                boostVideoUrl: (r as any).boostVideoUrl ?? null,
               })),
             );
           }
         } catch {
           if (!cancelled) setListingError(true);
+        } finally {
+          if (!cancelled) setListingLoading(false);
         }
       }
     })();
@@ -170,6 +164,7 @@ export default function BoostVideoScreen() {
       void estimateBoost(
         {
           plan,
+          activeOnly: true,
           budget: selectedPlan.amountUsd,
           audience: {
             country: user?.country || country || "Haiti",
@@ -202,16 +197,16 @@ export default function BoostVideoScreen() {
     () => (listingId == null ? null : listings.find((row) => row.id === listingId) ?? null),
     [listingId, listings],
   );
-  // The owner can reuse a video already attached to the selected listing.
-  const [reuseOriginal, setReuseOriginal] = useState(true);
-  useEffect(() => {
-    if (!reuseOriginal || mode !== "existing" || !selectedListing?.boostVideoUrl || videoUri || remoteVideoUrl) return;
-    const url = resolveMediaUrl(selectedListing.boostVideoUrl) || selectedListing.boostVideoUrl;
-    setRemoteVideoUrl(url);
-    setAdTitle(title => title || selectedListing.title);
-  }, [mode, selectedListing, reuseOriginal, videoUri, remoteVideoUrl]);
+  const hasListing = listingId !== null && Number.isSafeInteger(listingId) && listingId > 0;
   const previewVideo = videoUri || remoteVideoUrl;
   const previewPhoto = selectedListing?.thumbnail || null;
+  const photoOnly = mode === "existing" && !previewVideo;
+  const videoLabel = t(mode === "existing" ? "boost_optionalVideo" : "videoDraft_video");
+  const reach = estimate?.durationDays === selectedPlan.days && estimate.budget === selectedPlan.amountUsd
+    ? estimate.activeReach : null;
+  const price = storeProducts[plan]?.priceString;
+  const canContinue = !busy && (mode === "new" || (!productsLoading && !!price &&
+    (mode !== "existing" || (!!selectedListing && !listingLoading))));
   const previewTitle = (adTitle.trim() || selectedListing?.title || t("videoDraft_only")).trim();
   const audienceLabel =
     nationwide || places.length === 0
@@ -234,7 +229,7 @@ export default function BoostVideoScreen() {
     }
     setVideoUri(asset.uri);
     setRemoteVideoUrl(null);
-    if (!adTitle) setAdTitle(t("videoDraft_only"));
+    if (!adTitle && mode === "video_only") setAdTitle(t("videoDraft_only"));
   };
 
   const pickVideo = async () => {
@@ -294,7 +289,6 @@ export default function BoostVideoScreen() {
   };
 
   const clearVideo = () => {
-    setReuseOriginal(false);
     setVideoUri(null);
     setRemoteVideoUrl(null);
     setUploadPct(null);
@@ -378,38 +372,56 @@ export default function BoostVideoScreen() {
     };
   }, [accountCountry, nationwide, places, radiusKm]);
 
-  const onSaveDraft = async () => {
-    if (!token || busy) return;
-    if (mode !== "new" && !nationwide && !places.length) {
+  const prepareDraft = async (authToken: string) => {
+    const url = photoOnly ? null : await uploadLocalVideo();
+    if (photoOnly ? !previewPhoto || !listingId : !url) {
+      throw new Error(t(photoOnly ? "boost_needPhoto" : "videoDraft_uploadError"));
+    }
+    const start = new Date();
+    const saved = await saveBoosterCampaign({
+      mode: "draft",
+      adFormat: photoOnly ? "image" : "video",
+      adTitle: previewTitle,
+      videoUrl: url,
+      listingId: mode === "existing" ? listingId : null,
+      audience: audiencePayload,
+      pricingChannel: "native_video",
+      receiptVersion: 1,
+      planId: selectedPlan.id,
+      plan: selectedPlan.id,
+      budget: selectedPlan.amountUsd,
+      startDate: start.toISOString(),
+      endDate: new Date(start.getTime() + selectedPlan.days * 86400000).toISOString(),
+      ctaType: mode === "video_only" ? "message" : "buy_now",
+    }, { token: authToken });
+    // Older servers can save image drafts but cannot activate them through IAP.
+    if (!Number.isSafeInteger(saved.boostId) || saved.boostId <= 0 || saved.status !== "draft" ||
+        (mode === "existing" && saved.listingId !== listingId) ||
+        (photoOnly && !saved.nativePhotoReady)) throw new Error(t("videoDraft_saveFirst"));
+    return saved;
+  };
+
+  const validCreative = () => {
+    if (!nationwide && !places.length) {
       Alert.alert(t("videoDraft_audience"), t("videoDraft_areas"));
-      return;
+      return false;
     }
-    if (mode === "existing" && !listingId) {
-      Alert.alert(t("promoDraftTitle"), t("promoChooseProduct"));
-      return;
+    if (mode === "existing" && (!selectedListing || listingLoading)) {
+      Alert.alert(t("boost_title"), t("promoChooseProduct"));
+      return false;
     }
+    if (!previewVideo && !previewPhoto) {
+      Alert.alert(t("boost_title"), t(photoOnly ? "boost_needPhoto" : "videoDraft_addFirst"));
+      return false;
+    }
+    return true;
+  };
+
+  const onSaveDraft = async () => {
+    if (!token || busy || !validCreative()) return;
     setBusy(true);
     try {
-      const url = await uploadLocalVideo();
-      const start = new Date();
-      const end = new Date(start.getTime() + selectedPlan.days * 86400000);
-      const body: Record<string, unknown> = {
-        mode: "draft",
-        adFormat: "video",
-        adTitle: adTitle.trim() || t("videoDraft_only"),
-        videoUrl: url,
-        listingId: mode === "existing" ? listingId : null,
-        audience: audiencePayload,
-        pricingChannel: "native_video",
-        receiptVersion: 1,
-        planId: selectedPlan.id,
-        plan: selectedPlan.id,
-        budget: selectedPlan.amountUsd,
-        startDate: start.toISOString(),
-        endDate: end.toISOString(),
-        ctaType: mode === "video_only" ? "message" : "buy_now",
-      };
-      const saved = await saveBoosterCampaign(body, { token });
+      const saved = await prepareDraft(token);
       Alert.alert(t("promoSaved"), `#${saved.boostId} · ${t(selectedPlan.days === 1 ? "videoDraft_day" : "videoDraft_week")}`, [
         { text: t("promoOpenDrafts"), onPress: () => router.push("/my-drafts" as any) },
         { text: "OK" },
@@ -422,7 +434,11 @@ export default function BoostVideoScreen() {
     }
   };
 
+  const loadId = useRef(0);
   const loadPurchaseProducts = useCallback(async () => {
+    const id = ++loadId.current;
+    setStoreProducts({});
+    setProductsLoading(false);
     if (!user?.id) return;
     const avail = purchasesAvailability();
     if (!avail.ok) {
@@ -434,6 +450,7 @@ export default function BoostVideoScreen() {
     setProductsError(null);
     try {
       const loaded = await loadVideoBoostProducts(user.id);
+      if (id !== loadId.current) return;
       setStoreProducts(loaded.products);
       if (!loaded.products["1day"] && !loaded.products["7day"]) {
         setProductsError(t("videoDraft_noProducts"));
@@ -441,74 +458,39 @@ export default function BoostVideoScreen() {
         setProductsError(t("boost_somePricesMissing"));
       }
     } catch (e) {
+      if (id !== loadId.current) return;
       setStoreProducts({});
       setProductsError(t("videoDraft_priceError"));
     } finally {
-      setProductsLoading(false);
+      if (id === loadId.current) setProductsLoading(false);
     }
   }, [user?.id, t]);
 
-  const onContinueToPurchase = async () => {
-    if (!token || busy) return;
-    if (mode !== "new" && !nationwide && !places.length) {
-      Alert.alert(t("videoDraft_audience"), t("videoDraft_areas"));
-      return;
-    }
-    if (mode === "existing" && !listingId) {
-      Alert.alert("Video Boost", t("promoChooseProduct"));
-      return;
-    }
-    if (mode !== "new" && !videoUri && !remoteVideoUrl) {
-      Alert.alert("Video Boost", t("videoDraft_addFirst"));
-      return;
-    }
+  useEffect(() => {
+    void loadPurchaseProducts();
+    return () => { loadId.current++; };
+  }, [loadPurchaseProducts]);
+
+  const onContinueToPurchase = () => {
+    if (!token || !canContinue) return;
     if (mode === "new") {
       router.push("/sell" as any);
       return;
     }
-    setBusy(true);
-    try {
-      setStep("purchase");
-      await loadPurchaseProducts();
-    } finally {
-      setBusy(false);
-    }
+    if (validCreative()) setStep("purchase");
   };
 
   const onPurchase = async () => {
-    if (!token || !user?.id || purchaseBusy || productsLoading) return;
+    if (!token || !user?.id || purchaseBusy || (!pending && (productsLoading || !validCreative()))) return;
     setPurchaseBusy(true);
     try {
       const activated = await checkoutVideoBoost(AsyncStorage, user.id, async () => {
         const product = storeProducts[plan];
         if (pending || !product?.priceString || videoBoostPlanIdForProduct(product.productId) !== plan) {
-          Alert.alert("Video Boost", t("videoDraft_noProducts"));
+          Alert.alert(t("boost_title"), t("videoDraft_noProducts"));
           return null;
         }
-        const url = await uploadLocalVideo();
-        if (!url) throw new Error(t("videoDraft_uploadError"));
-        const start = new Date();
-        const end = new Date(start.getTime() + selectedPlan.days * 86400000);
-        const saved = await saveBoosterCampaign(
-          {
-            mode: "draft",
-            adFormat: "video",
-            adTitle: adTitle.trim() || t("videoDraft_only"),
-            videoUrl: url,
-            listingId: mode === "existing" ? listingId : null,
-            audience: audiencePayload,
-            pricingChannel: "native_video",
-            receiptVersion: 1,
-            planId: selectedPlan.id,
-            plan: selectedPlan.id,
-            budget: selectedPlan.amountUsd,
-            startDate: start.toISOString(),
-            endDate: end.toISOString(),
-            ctaType: mode === "video_only" ? "message" : "buy_now",
-          },
-          { token },
-        );
-        if (!Number.isSafeInteger(saved.boostId) || saved.boostId <= 0) throw new Error(t("videoDraft_saveFirst"));
+        const saved = await prepareDraft(token);
         return { boostId: saved.boostId, productId: product.productId,
           buy: () => purchaseVideoBoostProduct(user.id, product) };
       }, record => activateNativeVideoBoost(record, { token }));
@@ -516,17 +498,17 @@ export default function BoostVideoScreen() {
       setPending(null);
       setStep("configure");
       if ("sandbox" in activated && activated.sandbox) {
-        Alert.alert("Video Boost", t("videoDraft_sandbox"));
+        Alert.alert(t("boost_title"), t("videoDraft_sandbox"));
         return;
       }
       Alert.alert(t("videoDraft_success"), `${t("videoDraft_active")} #${activated.boostId}.`, [
-        { text: t("videoDraft_videos"), onPress: () => router.push("/my-videos" as any) },
+        { text: t("boost_myCampaigns"), onPress: () => router.push("/my-boosts") },
         { text: "OK" },
       ]);
     } catch (e) {
       const record = await pendingActivation(AsyncStorage, user.id).catch(() => null);
       setPending(record);
-      Alert.alert("Video Boost", record ? t(record.transactionId ? "videoDraft_pending" : "videoDraft_unknown") : t("videoDraft_error"));
+      Alert.alert(t("boost_title"), record ? t(record.transactionId ? "videoDraft_pending" : "videoDraft_unknown") : t("videoDraft_error"));
     } finally {
       setUploadPct(null);
       setPurchaseBusy(false);
@@ -559,7 +541,7 @@ export default function BoostVideoScreen() {
       <ScrollView ref={scrollRef} style={styles.body} contentContainerStyle={{ paddingBottom: 40 }}>
         {pending ? (
           <View>
-            <Text style={styles.title}>Video Boost #{pending.boostId}</Text>
+            <Text style={styles.title}>{t("boost_title")} #{pending.boostId}</Text>
             <Text style={styles.sub}>{t(pending.transactionId ? "videoDraft_pending" : "videoDraft_unknown")}</Text>
             {pending.transactionId ? (
               <Pressable style={styles.primaryBtn} disabled={purchaseBusy} onPress={onPurchase}>
@@ -577,8 +559,8 @@ export default function BoostVideoScreen() {
                 <MaterialCommunityIcons name="bullhorn" size={28} color={colors.flexaGreen} />
               </View>
               <View style={styles.purchaseHeadCopy}>
-                <Text style={styles.purchaseTitle}>{t("boost_videoTitle")}</Text>
-                <Text style={styles.purchaseSub}>{t("videoDraft_promote")}</Text>
+                <Text style={styles.purchaseTitle}>{t(photoOnly ? "boost_pickFormat" : "boost_videoTitle")}</Text>
+                <Text style={styles.purchaseSub}>{photoOnly ? t("boost_photoHint") : t("videoDraft_promote")}</Text>
               </View>
             </View>
 
@@ -622,7 +604,7 @@ export default function BoostVideoScreen() {
             <View style={styles.reviewMeta}>
               {previewPhoto ? (
                 <Image
-                  testID="boost-purchase-photo"
+                  testID="boost-purchase-thumbnail"
                   source={{ uri: previewPhoto }}
                   style={styles.reviewThumb}
                   contentFit="cover"
@@ -644,36 +626,6 @@ export default function BoostVideoScreen() {
                   </Text>
                 </View>
               </View>
-            </View>
-
-            <View style={styles.planRow}>
-              {(["1day", "7day"] as const).map((planId) => {
-                const store = storeProducts[planId];
-                const on = plan === planId;
-                return (
-                  <Pressable
-                    key={planId}
-                    testID={`boost-plan-${planId}`}
-                    style={[styles.planCard, on && styles.planCardOn]}
-                    onPress={() => setPlan(planId)}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: on, disabled: purchaseBusy || productsLoading || !store }}
-                    disabled={purchaseBusy || productsLoading || !store}
-                  >
-                    <Text style={[styles.planDays, on && styles.planDaysOn]}>{t(planId === "1day" ? "videoDraft_day" : "videoDraft_week")}</Text>
-                    {productsLoading ? (
-                      <ActivityIndicator color={colors.flexaGreen} />
-                    ) : (
-                      <Text style={[styles.planPrice, on && styles.planPriceOn]}>
-                        {store?.priceString || t("videoDraft_unavailable")}
-                      </Text>
-                    )}
-                    <View style={[styles.planRadio, on && styles.planRadioOn]}>
-                      {on ? <View style={styles.planRadioDot} /> : null}
-                    </View>
-                  </Pressable>
-                );
-              })}
             </View>
 
             <View style={styles.payableBox} testID="boost-payable-total">
@@ -719,9 +671,9 @@ export default function BoostVideoScreen() {
           </View>
         ) : (
           <>
-        <Text style={styles.title}>{t("promoDraftTitle")}</Text>
+        <Text style={styles.title}>{mode === "existing" ? t("boost_pickFormat") : t("promoDraftTitle")}</Text>
         <Text style={styles.sub}>
-          {t("boost_videoHint")}
+          {t(mode === "existing" ? "boost_photoHint" : "boost_videoHint")}
         </Text>
 
         <View
@@ -766,10 +718,10 @@ export default function BoostVideoScreen() {
                   style={styles.addVideoBtn}
                   onPress={openAddVideoPicker}
                   testID="boost-add-video"
-                  accessibilityLabel={t("videoDraft_video")}
+                  accessibilityLabel={videoLabel}
                 >
                   <Feather name="plus" size={16} color="#FFFFFF" />
-                  <Text style={styles.addVideoBtnText}>{t("videoDraft_video")}</Text>
+                  <Text style={styles.addVideoBtnText}>{videoLabel}</Text>
                 </Pressable>
               </View>
             </>
@@ -781,10 +733,10 @@ export default function BoostVideoScreen() {
                 style={styles.addVideoBtn}
                 onPress={openAddVideoPicker}
                 testID="boost-add-video"
-                accessibilityLabel={t("videoDraft_video")}
+                accessibilityLabel={videoLabel}
               >
                 <Feather name="plus" size={16} color="#FFFFFF" />
-                <Text style={styles.addVideoBtnText}>{t("videoDraft_video")}</Text>
+                <Text style={styles.addVideoBtnText}>{videoLabel}</Text>
               </Pressable>
             </View>
           )}
@@ -815,7 +767,7 @@ export default function BoostVideoScreen() {
           <Text style={styles.uploadPct}>{t("videoDraft_upload")} {uploadPct}%</Text>
         ) : null}
 
-        <>
+        {!(productFirst && selectedListing) && <>
             <Text style={styles.section}>{t("videoDraft_mode")}</Text>
             <View style={styles.modeRow}>
               {(
@@ -853,56 +805,70 @@ export default function BoostVideoScreen() {
                 );
               })}
             </View>
-        </>
+        </>}
 
         {mode === "existing" ? (
           <View style={styles.block}>
-            <Text style={styles.section}>{t("videoDraft_select")}</Text>
-            {listings.slice(0, visibleCount).map((l) => (
-              <Pressable testID="auto-boost-video-1064da81"
-                key={l.id}
-                style={[styles.listingRow, listingId === l.id && styles.listingRowActive]}
-                onPress={() => {
-                  if (listingId === l.id && (previewVideo || !l.boostVideoUrl)) return;
-                  const url = l.boostVideoUrl ? resolveMediaUrl(l.boostVideoUrl) || l.boostVideoUrl : null;
-                  setListingId(l.id);
-                  setAdTitle(l.title);
-                  if (listingId !== null || url) {
-                    setRemoteVideoUrl(url);
-                    setVideoUri(url);
-                  }
-                }}
-              >
-                {l.thumbnail ? (
-                  <Image
-                    source={{ uri: l.thumbnail }}
-                    style={styles.listingThumb}
-                    contentFit="cover"
-                    accessibilityLabel={l.title}
-                  />
-                ) : (
-                  <View style={styles.listingThumbFallback}>
-                    <Feather name="image" size={14} color="#94A3B8" />
-                  </View>
-                )}
-                <Text style={styles.listingTitle} numberOfLines={1}>
-                  {l.title}
-                </Text>
-                {listingId === l.id ? <Feather name="check" size={16} color={colors.flexaGreen} /> : null}
+            {!hasListing ? (
+              <Pressable style={styles.listingRow} onPress={() => router.push("/my-listings")}>
+                <Text style={styles.retryText}>{t("boost_goListings")}</Text>
               </Pressable>
-            ))}
-            {listings.length > visibleCount && (
-              <Pressable onPress={() => setVisibleCount(count => count + 12)} style={styles.listingRow}>
-                <Text style={styles.retryText}>{t("videoDraft_more")}</Text>
-              </Pressable>
-            )}
-            {listingError ? (
-              <Pressable onPress={() => setReload(n => n + 1)}>
-                <Text style={styles.retryText}>{t("videoDraft_error")} {t("videoDraft_retry")}</Text>
-              </Pressable>
-            ) : !listings.length ? (
-              <Text style={styles.hint}>{t("videoDraft_empty")}</Text>
+            ) : selectedListing ? (
+              <View testID="boost-selected-listing" style={styles.listingRow}>
+                <Text style={styles.listingTitle} numberOfLines={2}>{selectedListing.title}</Text>
+                <Pressable testID="boost-change-listing" onPress={() => {
+                  clearVideo();
+                  setListingId(null);
+                  setAdTitle("");
+                }}>
+                  <Text style={styles.retryText}>{t("boost_changeListing")}</Text>
+                </Pressable>
+              </View>
             ) : null}
+            {!selectedListing && <>
+              <Text style={styles.section}>{t("videoDraft_select")}</Text>
+              {listings.slice(0, visibleCount).map((l) => (
+                <Pressable testID="auto-boost-video-1064da81"
+                  key={l.id}
+                  style={[styles.listingRow, listingId === l.id && styles.listingRowActive]}
+                  onPress={() => {
+                    if (listingId === l.id) return;
+                    clearVideo();
+                    setListingId(l.id);
+                    setAdTitle(l.title);
+                  }}
+                >
+                  {l.thumbnail ? (
+                    <Image
+                      source={{ uri: l.thumbnail }}
+                      style={styles.listingThumb}
+                      contentFit="cover"
+                      accessibilityLabel={l.title}
+                    />
+                  ) : (
+                    <View style={styles.listingThumbFallback}>
+                      <Feather name="image" size={14} color="#94A3B8" />
+                    </View>
+                  )}
+                  <Text style={styles.listingTitle} numberOfLines={1}>
+                    {l.title}
+                  </Text>
+                  {listingId === l.id ? <Feather name="check" size={16} color={colors.flexaGreen} /> : null}
+                </Pressable>
+              ))}
+              {listings.length > visibleCount && (
+                <Pressable onPress={() => setVisibleCount(count => count + 12)} style={styles.listingRow}>
+                  <Text style={styles.retryText}>{t("videoDraft_more")}</Text>
+                </Pressable>
+              )}
+              {listingLoading ? <ActivityIndicator color={colors.flexaGreen} /> : listingError ? (
+                <Pressable onPress={() => setReload(n => n + 1)}>
+                  <Text style={styles.retryText}>{t("videoDraft_error")} {t("videoDraft_retry")}</Text>
+                </Pressable>
+              ) : !listings.length ? (
+                <Text style={styles.hint}>{t("videoDraft_empty")}</Text>
+              ) : null}
+            </>}
           </View>
         ) : null}
 
@@ -911,7 +877,7 @@ export default function BoostVideoScreen() {
           style={styles.input}
           value={adTitle}
           onChangeText={setAdTitle}
-          placeholder={t("videoDraft_placeholder")}
+          placeholder={selectedListing?.title || t("videoDraft_placeholder")}
           placeholderTextColor="#94A3B8"
         />
 
@@ -926,17 +892,66 @@ export default function BoostVideoScreen() {
           onNationwideChange={setNationwide}
         />
 
-        {estimate ? (
-          <Text style={styles.hint}>
-            {t("videoDraft_reach")} · {estimate.estimatedReach.toLocaleString()}
-          </Text>
-        ) : null}
+        {mode !== "new" && (
+          <>
+            <Text style={styles.section}>{t("boost_duration")}</Text>
+            <View style={styles.planRow}>
+              {(["1day", "7day"] as const).map((planId) => {
+                const store = storeProducts[planId];
+                const on = plan === planId;
+                return (
+                  <Pressable
+                    key={planId}
+                    testID={`boost-plan-${planId}`}
+                    style={[styles.planCard, on && styles.planCardOn]}
+                    onPress={() => setPlan(planId)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: on, disabled: purchaseBusy || productsLoading || !store }}
+                    disabled={purchaseBusy || productsLoading || !store}
+                  >
+                    <Text style={[styles.planDays, on && styles.planDaysOn]}>{t(planId === "1day" ? "videoDraft_day" : "videoDraft_week")}</Text>
+                    {productsLoading ? (
+                      <ActivityIndicator color={colors.flexaGreen} />
+                    ) : (
+                      <Text style={[styles.planPrice, on && styles.planPriceOn]}>
+                        {store?.priceString || t("videoDraft_unavailable")}
+                      </Text>
+                    )}
+                    <View style={[styles.planRadio, on && styles.planRadioOn]}>
+                      {on ? <View style={styles.planRadioDot} /> : null}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
 
-        <Pressable style={[styles.primaryBtn, busy && styles.disabled]} disabled={busy}
+            <Text style={styles.hint} testID="boost-3day-unavailable">
+              {t("boost_daysPlan").replace("{{n}}", "3")} · {t("videoDraft_unavailable")}
+            </Text>
+            {productsError ? (
+              <View style={styles.errorBox}>
+                <Text style={styles.errorText}>{productsError}</Text>
+                <Pressable disabled={productsLoading || purchaseBusy} onPress={() => void loadPurchaseProducts()} testID="boost-retry-configure">
+                  <Text style={styles.retryText}>{t("videoDraft_retry")}</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            <Text style={styles.section} testID="boost-active-reach">
+              {typeof reach === "number" && Number.isFinite(reach) && reach > 0
+                ? t("boost_activeLimit").replace("{{n}}", reach.toLocaleString())
+                : t("boost_reachError")}
+            </Text>
+            <Text style={styles.hint}>{t("boost_reachNote")}</Text>
+            <Text style={styles.hint}>{t("videoDraft_once")}</Text>
+          </>
+        )}
+
+        <Pressable style={[styles.primaryBtn, !canContinue && styles.disabled]} disabled={!canContinue}
           onPress={() => void onContinueToPurchase()}
           accessibilityRole="button" testID="boost-continue-purchase">
           {busy ? <ActivityIndicator color="#fff" /> : (
-            <Text style={styles.primaryText}>{mode === "new" ? t("promoCreateProduct") : t("videoDraft_next")}</Text>
+            <Text style={styles.primaryText}>{mode === "new" ? t("promoCreateProduct") : price ? `${t("videoDraft_next")} · ${price}` : t("videoDraft_noPurchase")}</Text>
           )}
         </Pressable>
         {mode !== "new" ? (
@@ -945,6 +960,14 @@ export default function BoostVideoScreen() {
             <Text style={styles.secondaryText}>{t("promoSaveDraft")}</Text>
           </Pressable>
         ) : null}
+        <Pressable testID="boost-manage-in-app" accessibilityRole="button" style={styles.listingRow} onPress={() => router.push("/my-boosts")}>
+          <Feather name="bar-chart-2" size={18} color={colors.flexaGreen} />
+          <Text style={styles.listingTitle}>{t("boost_myCampaigns")}</Text>
+        </Pressable>
+        <Pressable testID="boost-seller-plans" accessibilityRole="button" style={styles.listingRow} onPress={() => router.push("/subscription")}>
+          <Feather name="layers" size={18} color={colors.flexaGreen} />
+          <Text style={styles.listingTitle}>{t("boost_plans")}</Text>
+        </Pressable>
           </>
         )}
       </ScrollView>
@@ -1173,7 +1196,7 @@ const styles = StyleSheet.create({
   },
   planDays: { paddingRight: 24, fontSize: 18, fontWeight: "700", color: "#0F172A" },
   planDaysOn: { color: colors.flexaGreen },
-  planPrice: { fontSize: 28, fontWeight: "800", color: "#0F172A", letterSpacing: -0.4 },
+  planPrice: { fontSize: 21, fontWeight: "800", color: "#0F172A", letterSpacing: -0.4 },
   planPriceOn: { color: colors.flexaGreen },
   planMeta: { fontSize: 10, color: "#94A3B8", fontWeight: "600", marginTop: 2 },
   planRadio: {

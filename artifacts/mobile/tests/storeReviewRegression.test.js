@@ -317,15 +317,20 @@ test("iOS resolves monthly plans without an offering and respects purchase cance
   assert.equal(await rc.purchaseVideoBoostProduct(1, products["1day"]), "cancelled");
 });
 
-test("native Boost distinguishes estimates from video pricing and links to seller subscriptions", () => {
-  const page = read("app/boost.tsx");
+test("native Boost shares a single store selection for photo and video and links to seller subscriptions", () => {
+  assert.match(read("app/boost.tsx"), /BoostVideoScreen productFirst/);
+  const page = read("app/boost-video.tsx");
   assert.doesNotMatch(page, /Budget from API|day campaign window|boost_payBlockedTitle|estimateDisclaimer/);
   assert.match(page, /loadVideoBoostProducts/);
-  assert.match(page, /pathname: "\/boost-video"/);
-  assert.match(page, /plan: duration/);
+  assert.equal(page.match(/setPlan\(/g)?.length, 1);
+  assert.match(page, /activeOnly: true/);
+  assert.match(page, /estimate\.activeReach/);
+  assert.doesNotMatch(page, /estimate\.estimatedReach/);
+  assert.match(page, /boost-3day-unavailable/);
   assert.match(page, /router.push\("\/subscription"\)/);
   assert.match(page, /priceString/);
-  assert.equal((page.match(/<Image /g) || []).length, 1);
+  assert.match(page, /boost-configure-photo/);
+  assert.match(page, /boost_optionalVideo/);
   const menu = read("components/listing/PremiumListingDetail.tsx");
   for (const lang of ["En", "Ht", "Fr", "Es"]) {
     const source = read("locales/boost" + lang + ".ts") + read("i18n/nativeScreens.ts");

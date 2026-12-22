@@ -1,3 +1,4 @@
+import { activeAudienceLimit, IMAGE_DRAFT_METHOD, IMPRESSIONS_PER_USD, isProductPhotoDraft, productBoostPhoto } from "../lib/nativeProductBoost";
 import { musicEnabled, musicUnavailable } from "../lib/musicFeature";
 import { webBoostCheckout, CampaignConflict, lockBoostListing } from "../lib/boostCheckout";
 import { Router } from "express";
@@ -143,8 +144,10 @@ router.post("/boost/native-video/activate", requireAuth, requireNotRestricted, a
     res.json({ boostId: boost.id, listingId: boost.listingId, status: wasSandbox ? "sandbox" : "active" });
     return;
   }
-  if (!isVideoDraft(boost, planId)) {
-    res.status(409).json({ error: "Only a draft Video Boost can be activated." });
+  const terms = NATIVE_VIDEO_BOOST_PLANS[planId];
+  const photoDraft = isProductPhotoDraft(boost, planId, terms);
+  if (!photoDraft && !isVideoDraft(boost, planId)) {
+    res.status(409).json({ error: "A matching draft campaign is required." });
     return;
   }
   const verified = await verifyNativeVideoBoostPurchase({ userId, productId, transactionId });
@@ -184,6 +187,9 @@ router.post("/boost/native-video/activate", requireAuth, requireNotRestricted, a
   const audienceFields = listingAudienceFieldsForActivation(boost);
 
   const activated = await db.transaction(async (tx) => {
+    const listing = await lockBoostListing(tx, boost.listingId, userId);
+    const photo = photoDraft ? productBoostPhoto(listing, userId, boost.audienceCountry) : null;
+    if (photoDraft && !photo) return false;
     const [updated] = await tx
       .update(boostsTable)
       .set({
@@ -197,8 +203,13 @@ router.post("/boost/native-video/activate", requireAuth, requireNotRestricted, a
       })
       .where(and(eq(boostsTable.id, boost.id), eq(boostsTable.userId, userId),
         eq(boostsTable.paymentStatus, "draft"), eq(boostsTable.campaignStatus, "draft"),
-        eq(boostsTable.plan, planId), eq(boostsTable.videoUrl, boost.videoUrl!),
-        eq(boostsTable.adFormat, "video"), isNull(boostsTable.paymentRef)))
+        eq(boostsTable.plan, planId), eq(boostsTable.listingId, boost.listingId),
+        photoDraft
+          ? and(eq(boostsTable.paymentMethod, IMAGE_DRAFT_METHOD), eq(boostsTable.adFormat, "image"),
+              eq(boostsTable.budget, terms.amountUsd), eq(boostsTable.durationDays, terms.days),
+              isNull(boostsTable.videoUrl))
+          : and(eq(boostsTable.videoUrl, boost.videoUrl!), eq(boostsTable.adFormat, "video")),
+        isNull(boostsTable.paymentRef)))
       .returning({ id: boostsTable.id });
     if (!updated) return false;
     // Keep the receipt for safe retries without advertising a test campaign.
@@ -211,6 +222,11 @@ router.post("/boost/native-video/activate", requireAuth, requireNotRestricted, a
           boostStartAt: startsAt,
           boostExpiresAt: expiresAt,
           boostVideoUrl: boost.videoUrl,
+          boostImageUrl: photo,
+          boostAdFormat: photoDraft ? "image" : "video",
+          boostDailyBudget: dailyBudgetFromTotal(terms.amountUsd, planId),
+          ...(photoDraft ? { boostCtaType: "buy_now", boostExternalLink: null,
+            boostWhatsappNumber: null, boostCtaText: null } : {}),
           ...audienceFields,
           boostDurationDays: NATIVE_VIDEO_BOOST_PLANS[planId].days,
         })
@@ -218,7 +234,7 @@ router.post("/boost/native-video/activate", requireAuth, requireNotRestricted, a
     }
     return true;
   }).catch(err => {
-    if ((err?.cause ?? err)?.constraint === "boosts_payment_ref_unique_idx") return false;
+    if (err instanceof CampaignConflict || (err?.cause ?? err)?.constraint === "boosts_payment_ref_unique_idx") return false;
     throw err;
   });
   if (!activated) {
@@ -245,13 +261,21 @@ router.post("/boost/estimate", requireAuth, async (req, res): Promise<void> => {
   const budget = budgetCheck.budget;
   const durationDays = PLAN_META[plan].days;
   const dailyBudget = dailyBudgetFromTotal(budget, plan);
+  const activeOnly = req.body.activeOnly === true;
   let eligibleUsers = 0;
   try {
-    const counted = await countEligibleAudienceUsers(db, usersTable, audienceCheck.audience);
+    const counted = await countEligibleAudienceUsers(db, usersTable, audienceCheck.audience,
+      activeOnly ? { days: durationDays, sellerId: req.user!.id } : undefined);
     eligibleUsers = counted.eligibleUsers;
   } catch (err) {
     logger.warn({ err }, "boost/estimate audience count failed");
     eligibleUsers = 0;
+  }
+  if (activeOnly) {
+    const activeReach = activeAudienceLimit(eligibleUsers, budget);
+    res.json({ activeReach, estimatedReach: activeReach ?? 0, durationDays, budget, dailyBudget,
+      platformFeeUsd: 0, amountPayable: budget, reachSource: "recent_activity" });
+    return;
   }
   res.json({
     /** Real eligible Flexa Market users matching this geo audience (Postgres). */
@@ -1361,7 +1385,6 @@ router.get("/boost/my-active", requireAuth, async (req, res): Promise<void> => {
   });
 
   // Delivery pacing uses ~200 impressions per $1 of budget.
-  const IMPRESSIONS_PER_USD = 200;
   const boostVideoUrls = await Promise.all(
     ownerRows.map((r) => resolveBoostVideoUrl(r.boostVideoUrl, { bypassPublicGate: true })),
   );

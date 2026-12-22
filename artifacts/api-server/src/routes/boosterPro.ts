@@ -1,3 +1,4 @@
+import { activeAudienceLimit, IMAGE_DRAFT_METHOD, productBoostPhoto } from "../lib/nativeProductBoost";
 import { enqueueMediaReview, isMediaPubliclyAllowed } from "../lib/mediaReviewService";
 import { webBoostCheckout, CampaignConflict, lockBoostListing } from "../lib/boostCheckout";
 /**
@@ -406,10 +407,21 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
 
   // Resolve or create listing (ghost for video/image-only)
   let listingId = listingIdIn && Number.isFinite(listingIdIn) ? listingIdIn : null;
+  const nativePhoto = isNativeVideoPricing && mode === "draft" && adFormat === "image";
+  if (nativePhoto && (!listingId || listingId !== req.body.listingId || videoUrl || imageUrl)) {
+    res.status(400).json({ error: "Select an existing product without custom media." }); return;
+  }
   if (listingId) {
     const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, listingId));
     if (!listing || listing.sellerId !== userId) {
       res.status(403).json({ error: "Listing not found" }); return;
+    }
+    if (isNativeVideoPricing && mode === "draft" && listing.isBoosted &&
+        listing.boostExpiresAt && listing.boostExpiresAt > new Date()) {
+      res.status(409).json({ error: "A campaign is already running for this product." }); return;
+    }
+    if (nativePhoto && !productBoostPhoto(listing, userId, audience.country)) {
+      res.status(409).json({ error: "An available product with an approved photo is required." }); return;
     }
   } else {
     const [cat] = await db.select({ id: categoriesTable.id }).from(categoriesTable).limit(1);
@@ -444,9 +456,11 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
     listingId = created.id;
   }
 
-  let reach = 0;
+  let reach: number | null = isNativeVideoPricing ? null : 0;
   try {
-    reach = (await countEligibleAudienceUsers(db, usersTable, audience)).eligibleUsers;
+    const { eligibleUsers } = await countEligibleAudienceUsers(db, usersTable, audience,
+      isNativeVideoPricing ? { days, sellerId: userId } : undefined);
+    reach = isNativeVideoPricing ? activeAudienceLimit(eligibleUsers, budget) : eligibleUsers;
   } catch (err) {
     logger.warn({ err }, "boosterPro audience count failed");
   }
@@ -476,7 +490,7 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
         objective: audience.objective ?? "auto",
         dailyBudget,
         durationDays: days,
-        paymentMethod: "wallet",
+        paymentMethod: nativePhoto ? IMAGE_DRAFT_METHOD : "wallet",
         paymentStatus: "draft",
         campaignStatus: "draft",
         adFormat,
@@ -489,7 +503,7 @@ router.post("/booster/campaigns", requireAuth, requireNotRestricted, requireCard
       .returning();
 
     // Draft creatives belong to the campaign. Never replace a live listing.
-    res.status(201).json({ boostId: boost.id, listingId, status: "draft" });
+    res.status(201).json({ boostId: boost.id, listingId, status: "draft", nativePhotoReady: nativePhoto });
     return;
   }
 

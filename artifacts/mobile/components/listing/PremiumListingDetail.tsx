@@ -257,7 +257,6 @@ export default function PremiumListingDetail() {
   const [favBusy, setFavBusy] = useState(false);
   const [purchaseBusy, setPurchaseBusy] = useState(false);
   const [messageBusy, setMessageBusy] = useState(false);
-  const [boostMenuOpen, setBoostMenuOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [ownerActionBusy, setOwnerActionBusy] = useState<null | "hide" | "delete">(null);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -1566,7 +1565,7 @@ export default function PremiumListingDetail() {
                   </Pressable>
                   <Pressable
                     style={[styles.ownerBoostBtn, styles.ownerActionHalf]}
-                    onPress={() => setBoostMenuOpen(true)}
+                    onPress={() => router.push({ pathname: "/boost", params: { listingId: String(listingIdSafe) } })}
                     accessibilityRole="button"
                     accessibilityLabel={t("boost_pickFormat")}
                     testID="listing-owner-boost"
@@ -2250,41 +2249,6 @@ export default function PremiumListingDetail() {
             </Text>
           ) : null}
         </View>
-      </Modal>
-
-      <Modal visible={boostMenuOpen} transparent animationType="fade" onRequestClose={() => setBoostMenuOpen(false)}>
-        <Pressable style={styles.sheetBackdrop} onPress={() => setBoostMenuOpen(false)}>
-          <View style={styles.boostSheet}>
-            <Text style={styles.sheetTitle}>{t("boost_pickFormat")}</Text>
-            <Text style={styles.sheetSubtitle}>{t("boost_pickHint")}</Text>
-            <Pressable
-              style={styles.sheetOption}
-              onPress={() => {
-                setBoostMenuOpen(false);
-                router.push({ pathname: "/boost", params: { listingId: String(listingIdSafe) } });
-              }}
-            >
-              <Feather name="zap" size={18} color={colors.flexaOrange} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.sheetOptionTitle}>{t("boost_photoPreview")}</Text>
-                <Text style={styles.sheetOptionSub}>{t("boost_photoHint")}</Text>
-              </View>
-            </Pressable>
-            <Pressable
-              style={styles.sheetOption}
-              onPress={() => {
-                setBoostMenuOpen(false);
-                router.push({ pathname: "/boost-video", params: { listingId: String(listingIdSafe) } });
-              }}
-            >
-              <Feather name="video" size={18} color={colors.flexaOrange} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.sheetOptionTitle}>{t("boost_videoTitle")}</Text>
-                <Text style={styles.sheetOptionSub}>{t("boost_videoHint")}</Text>
-              </View>
-            </Pressable>
-          </View>
-        </Pressable>
       </Modal>
 
       <Modal visible={deleteConfirmOpen} transparent animationType="fade" onRequestClose={() => setDeleteConfirmOpen(false)}>

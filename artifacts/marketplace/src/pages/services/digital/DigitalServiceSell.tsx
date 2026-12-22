@@ -1,3 +1,5 @@
+import { SERVICES_DIGITAL_CATEGORIES } from "@/lib/servicesCategoriesCatalog";
+import { digitalSubcategoryOptions } from "@/lib/servicesFormSchemas/digitalSubcategories";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -28,6 +30,10 @@ function GigForm({ editId }: { editId: number | null }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
+  const [subcategory, setSubcategory] = useState("");
+  const subcategories = digitalSubcategoryOptions(category);
+  const validCategory = SERVICES_DIGITAL_CATEGORIES.some(c => c.slug === category);
+  function selectCategory(value: string) { setCategory(value); setSubcategory(""); }
   const [includesText, setIncludesText] = useState("");
   const [price, setPrice] = useState("25");
   const [deliveryDays, setDeliveryDays] = useState("3");
@@ -47,7 +53,7 @@ function GigForm({ editId }: { editId: number | null }) {
       }
       const controller = new AbortController();
       apiFetch<{
-        listing: { title: string; description?: string; category?: string; status: string; sellerId: number;
+        listing: { title: string; description?: string; category?: string; subcategory?: string; status: string; sellerId: number;
           cover_image?: string; coverImage?: string; gallery?: string[] };
         packages: { tier: string; features?: string[]; delivery_days: number; price_cents: number; currency: string }[];
       }>(`/api/services/digital/listings/${editId}`, { signal: controller.signal }).then(({ listing, packages }) => {
@@ -57,6 +63,7 @@ function GigForm({ editId }: { editId: number | null }) {
         setTitle(listing.title);
         setDescription(listing.description || "");
         setCategory(listing.category || "");
+        setSubcategory(String(listing.subcategory || ""));
         setStatus(listing.status);
         setPhotos([listing.coverImage || listing.cover_image || "", ...(listing.gallery || [])].filter(Boolean));
         if (basic) {
@@ -76,6 +83,7 @@ function GigForm({ editId }: { editId: number | null }) {
         title?: string;
         description?: string;
         category?: string;
+          subcategory?: string;
         includesText?: string;
         price?: string;
         deliveryDays?: string;
@@ -84,6 +92,7 @@ function GigForm({ editId }: { editId: number | null }) {
       if (d.title) setTitle(d.title);
       if (d.description) setDescription(d.description);
       if (d.category) setCategory(d.category);
+        if (d.subcategory) setSubcategory(d.subcategory);
       if (d.includesText) setIncludesText(d.includesText);
       if (d.price) setPrice(d.price);
       if (d.deliveryDays) setDeliveryDays(d.deliveryDays);
@@ -100,18 +109,21 @@ function GigForm({ editId }: { editId: number | null }) {
       try {
         localStorage.setItem(
           DRAFT_KEY,
-          JSON.stringify({ title, description, category, includesText, price, deliveryDays, photos }),
+          JSON.stringify({ title, description, category, subcategory, includesText, price, deliveryDays, photos }),
         );
       } catch {
         /* ignore */
       }
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [editing, title, description, category, includesText, price, deliveryDays, photos]);
+  }, [editing, title, description, category, subcategory, includesText, price, deliveryDays, photos]);
 
   const gated = !token;
 
   async function createListing(publish: boolean) {
+    if (!validCategory && (publish || category)) {
+      setError(t("services.digitalCategoryRequired", { defaultValue: "Choose a digital category." })); return;
+    }
     if (!photos.length) {
       setError(
         t("services.coverRequired", {
@@ -140,6 +152,7 @@ function GigForm({ editId }: { editId: number | null }) {
       };
       const changes = {
         title: title.trim(), description: description.trim(), category,
+        subcategory: subcategories.some(o => o.value === subcategory) ? subcategory : null,
         coverImage: photos[0], gallery: photos.slice(1),
         status: publish ? "published" : "draft",
       };
@@ -239,7 +252,7 @@ function GigForm({ editId }: { editId: number | null }) {
               if (s.title && !title.trim()) setTitle(String(s.title));
               else if (s.title) setTitle((prev) => prev || String(s.title));
               if (s.description && !description.trim()) setDescription(String(s.description));
-              if (s.category && !category.trim()) setCategory(String(s.category));
+              // Category selection is explicit; AI cannot invent a category.
               setNotice(
                 t("services.aiEditableNote", {
                   defaultValue: "AI suggestions filled empty fields only. Review before saving.",
@@ -266,11 +279,20 @@ function GigForm({ editId }: { editId: number | null }) {
         onChange={(e) => setTitle(e.target.value)}
         placeholder={t("services.gigTitle", { defaultValue: "Offer title (e.g. Logo design)" })}
       />
-      <Input
-        value={category}
-        onChange={(e) => setCategory(e.target.value)}
-        placeholder={t("services.categoryOptional", { defaultValue: "Category (optional)" })}
-      />
+      <label className="block text-sm font-semibold">
+        {t("services.digitalCategoryLabel", { defaultValue: "Digital category" })}
+        <select className="mt-1 w-full rounded-lg border bg-background p-3" value={validCategory ? category : ""} onChange={e => selectCategory(e.target.value)}>
+          <option value="">{t("services.digitalCategoryRequired", { defaultValue: "Choose a digital category" })}</option>
+          {SERVICES_DIGITAL_CATEGORIES.map(cat => <option key={cat.slug} value={cat.slug}>{t(cat.labelKey, { defaultValue: cat.slug })}</option>)}
+        </select>
+      </label>
+      {subcategories.length > 0 && <label className="block text-sm font-semibold">
+        {t("services.subcategory", { defaultValue: "Service subtype (optional)" })}
+        <select className="mt-1 w-full rounded-lg border bg-background p-3" value={subcategories.some(o => o.value === subcategory) ? subcategory : ""} onChange={e => setSubcategory(e.target.value)}>
+          <option value="">—</option>
+          {subcategories.map(opt => <option key={opt.value} value={opt.value}>{t(opt.labelKey, { defaultValue: opt.value.replace(/_/g, " ") })}</option>)}
+        </select>
+      </label>
       <Textarea
         value={description}
         onChange={(e) => setDescription(e.target.value)}

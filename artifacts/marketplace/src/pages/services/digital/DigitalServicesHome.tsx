@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "wouter";
+import { Link, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
 import { Loader2, Sparkles } from "lucide-react";
 import { apiFetch } from "@/lib/api";
@@ -20,11 +20,15 @@ export default function DigitalServicesHome() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
+  const category = new URLSearchParams(useSearch()).get("category") || "";
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    const qs = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
+    const params = new URLSearchParams();
+    if (q.trim()) params.set("q", q.trim());
+    if (category) params.set("category", category);
+    const qs = params.size ? `?${params}` : "";
     fetch(`/api/services/digital/listings${qs}`)
       .then((r) => r.json())
       .then((data) => {
@@ -40,7 +44,7 @@ export default function DigitalServicesHome() {
     return () => {
       cancelled = true;
     };
-  }, [q]);
+  }, [q, category]);
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 py-6" data-testid="digital-services-home">

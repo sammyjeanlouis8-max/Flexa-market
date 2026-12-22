@@ -76,7 +76,7 @@ export default function DigitalServicesHomeScreen() {
   const { token, user } = useAuth();
   const router = useRouter();
   const params = useLocalSearchParams<{ q?: string; category?: string }>();
-  const [q, setQ] = useState(String(params.q || params.category || ""));
+  const [q, setQ] = useState(String(params.q || ""));
   const [listings, setListings] = useState<DigitalListing[]>([]);
   const [mine, setMine] = useState<DigitalListing[]>([]);
   const [loading, setLoading] = useState(true);
@@ -86,14 +86,14 @@ export default function DigitalServicesHomeScreen() {
 
   useEffect(() => {
     const incoming = String(params.q || params.category || "").trim();
-    if (incoming) setQ(incoming);
+    setQ(incoming);
   }, [params.q, params.category]);
 
   const load = useCallback(async () => {
     setError(null);
     try {
       const [rows, own] = await Promise.all([
-        fetchDigitalListings({ q: q.trim() || undefined, country, limit: 40 }, { token }),
+        fetchDigitalListings({ q: q.trim() || undefined, category: params.category, country, limit: 40 }, { token }),
         token
           ? fetchDigitalListings({ mine: true, limit: 40 }, { token }).catch(() => [] as DigitalListing[])
           : Promise.resolve([] as DigitalListing[]),
@@ -105,7 +105,7 @@ export default function DigitalServicesHomeScreen() {
       setListings([]);
       setMine([]);
     }
-  }, [q, country, token, t]);
+  }, [q, params.category, country, token, t]);
 
   useEffect(() => {
     setLoading(true);

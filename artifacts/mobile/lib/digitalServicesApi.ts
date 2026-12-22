@@ -402,6 +402,7 @@ export async function createDigitalListing(
     title: string;
     description?: string;
     category?: string;
+    subcategory?: string;
     language?: string;
     coverImage?: string;
     gallery?: string[];

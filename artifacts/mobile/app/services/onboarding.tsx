@@ -293,7 +293,7 @@ export default function ServicesOnboardingScreen() {
       const has = prev.categorySlugs.includes(slug);
       const next = has
         ? prev.categorySlugs.filter((s) => s !== slug)
-        : [...prev.categorySlugs, slug].slice(0, 16);
+        : [...prev.categorySlugs, slug].slice(0, 12);
       return {
         ...prev,
         categorySlugs: next,

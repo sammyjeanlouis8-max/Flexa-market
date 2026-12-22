@@ -58,6 +58,8 @@ export type ServicesOffering = {
   id: number;
   businessId: number;
   categoryId?: number | null;
+  categorySlug?: string | null;
+  categoryAttributes?: Record<string, unknown>;
   name: string;
   description: string;
   imageUrl: string | null;

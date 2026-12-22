@@ -1,5 +1,5 @@
 import { ServicesDynamicForm } from "@/components/services/ServicesDynamicForm";
-import { SERVICES_FORM_LOCAL_SLUGS } from "@/lib/servicesFormSchemas";
+import { SERVICES_FORM_LOCAL_SLUGS, SERVICES_FORM_DIGITAL_SLUGS } from "@/lib/servicesFormSchemas";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useRef, useState } from "react";
 import {
@@ -74,6 +74,7 @@ export default function ServicesCenterServicesScreen() {
   const [duration, setDuration] = useState("60");
   const [localCategories, setLocalCategories] = useState<Array<{slug: string; nameEn: string}>>([]);
   const [localSlug, setLocalSlug] = useState("");
+  const [assignedDigitalSlugs, setAssignedDigitalSlugs] = useState<string[]>([]);
   const [localAttrs, setLocalAttrs] = useState<Record<string, unknown>>({});
   function selectLocal(slug: string) {
     setLocalSlug(slug);
@@ -99,6 +100,7 @@ export default function ServicesCenterServicesScreen() {
   const digitalForm = digitalFormConfigForSlug(digitalCategorySlug);
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [editCategorySlug, setEditCategorySlug] = useState("");
   const [editImages, setEditImages] = useState<string[]>([]);
   const [editImageError, setEditImageError] = useState(false);
   const [editName, setEditName] = useState("");
@@ -120,7 +122,10 @@ export default function ServicesCenterServicesScreen() {
     const data = await fetchMyServicesBusiness(businessId, { token });
     const assigned = (data.business.categories ?? []).filter(c => (SERVICES_FORM_LOCAL_SLUGS as readonly string[]).includes(c.slug));
     setLocalCategories(assigned);
-    setLocalSlug(prev => assigned.some(c => c.slug === prev) ? prev : assigned[0]?.slug ?? "");
+    const digital = (data.business.categories ?? []).filter(c => (SERVICES_FORM_DIGITAL_SLUGS as readonly string[]).includes(c.slug)).map(c => c.slug);
+    setAssignedDigitalSlugs(digital);
+    setDigitalCategorySlug(prev => digital.includes(prev) ? prev : digital.length === 1 ? digital[0]! : "");
+    setLocalSlug(prev => assigned.some(c => c.slug === prev) ? prev : assigned.length === 1 ? assigned[0]!.slug : "");
     setServices((data.services || []).filter((s) => s.status !== "deleted"));
     const country = data.business.country || "Haiti";
     setBusinessCountry(country);
@@ -154,7 +159,7 @@ export default function ServicesCenterServicesScreen() {
       setPriceType("fixed");
       setServiceLocation("remote");
       if (!deliveryDays.trim()) setDeliveryDays("3");
-      if (!digitalCategorySlug) setDigitalCategorySlug(DIGITAL_OFFER_CATEGORIES[0]?.slug || "logo-design");
+      if (!digitalCategorySlug && assignedDigitalSlugs.length === 1) setDigitalCategorySlug(assignedDigitalSlugs[0]!);
     } else {
       setPriceType("quote");
       setServiceLocation("at_customer");
@@ -233,6 +238,7 @@ export default function ServicesCenterServicesScreen() {
       }
     }
     if (domainKind === "local") {
+      if (!localSlug) missing.push(t("services_category") || "Category");
       const mins = Math.floor(Number(duration));
       if (!Number.isFinite(mins) || mins < 5) {
         missing.push(
@@ -311,6 +317,7 @@ export default function ServicesCenterServicesScreen() {
               pricingModel: priceType, currency, priceMinor: priceType === "quote" ? 0 : Math.round(dollars * 100),
             },
           } : {}),
+          ...(domainKind === "digital" ? { categorySlug: digitalCategorySlug } : {}),
           name: name.trim(),
           priceType: domainKind === "digital" ? "fixed" : priceType,
           priceMinor:
@@ -376,6 +383,7 @@ export default function ServicesCenterServicesScreen() {
 
   function startEdit(svc: ServicesOffering) {
     setEditingId(svc.id);
+    setEditCategorySlug(svc.categorySlug || Object.keys(categoryIdBySlug).find(slug => categoryIdBySlug[slug] === svc.categoryId) || "");
     setEditImages(svc.imageUrl && isHttpsImageUrl(svc.imageUrl) ? [svc.imageUrl] : []);
     setEditImageError(false);
     setEditName(svc.name || "");
@@ -388,6 +396,8 @@ export default function ServicesCenterServicesScreen() {
 
   async function saveEdit() {
     if (!token || !editingId) return;
+    const allowed = editServiceLocation === "remote" ? assignedDigitalSlugs : localCategories.map(c => c.slug);
+    if (!allowed.includes(editCategorySlug)) { setError(t("services_category") || "Choose a matching category"); return; }
     const imageUrl = editImages.find(isHttpsImageUrl) || "";
     if (!imageUrl) {
       setEditImageError(true);
@@ -419,6 +429,7 @@ export default function ServicesCenterServicesScreen() {
               ? priceNum
               : undefined,
           serviceLocation: editServiceLocation,
+          categorySlug: editCategorySlug,
 
         },
         { token },
@@ -529,7 +540,7 @@ export default function ServicesCenterServicesScreen() {
                 {t("services_digitalCategoryLabel") || "Digital category"}
               </Text>
               <View style={styles.chipRow} testID="services-digital-category-picker">
-                {DIGITAL_OFFER_CATEGORIES.map((cat) => {
+                {DIGITAL_OFFER_CATEGORIES.filter(cat => assignedDigitalSlugs.includes(cat.slug)).map((cat) => {
                   const on = digitalCategorySlug === cat.slug;
                   return (
                     <Pressable
@@ -552,7 +563,7 @@ export default function ServicesCenterServicesScreen() {
               </Text>
             </>
           ) : null}
-          {domainKind === "local" && localSlug ? <>
+          {domainKind === "local" ? <>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
               {localCategories.map(c => <Pressable key={c.slug} accessibilityRole="radio"
                 accessibilityState={{ checked: c.slug === localSlug }}
@@ -561,9 +572,9 @@ export default function ServicesCenterServicesScreen() {
                 <Text style={{ color: c.slug === localSlug ? "white" : "#123429" }}>{c.nameEn}</Text>
               </Pressable>)}
             </View>
-            <ServicesDynamicForm purpose="publish" categorySlug={localSlug}
+            {localSlug ? <ServicesDynamicForm purpose="publish" categorySlug={localSlug}
               hiddenKeys={["title", "pricingModel", "priceMinor", "currency"]}
-              values={{ ...localAttrs, pricingModel: priceType }} onChange={setLocalAttrs} />
+              values={{ ...localAttrs, pricingModel: priceType }} onChange={setLocalAttrs} /> : null}
           </> : null}
           <Text style={styles.fieldLabel}>
             {domainKind === "digital"
@@ -969,9 +980,20 @@ export default function ServicesCenterServicesScreen() {
                       <Pressable
                         key={id}
                         style={[styles.chip, editServiceLocation === id && styles.chipOn]}
-                        onPress={() => setEditServiceLocation(id)}
+                        onPress={() => { setEditServiceLocation(id); if ((id === "remote") !== (editServiceLocation === "remote")) setEditCategorySlug(""); }}
                       >
                         <Text style={[styles.chipText, editServiceLocation === id && styles.chipTextOn]}>{label}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  <Text style={styles.fieldLabel}>{t("services_category") || "Category"}</Text>
+                  <View style={styles.chipRow}>
+                    {(editServiceLocation === "remote"
+                      ? DIGITAL_OFFER_CATEGORIES.filter(c => assignedDigitalSlugs.includes(c.slug)).map(c => ({ slug: c.slug, label: t(c.labelKey) || c.slug }))
+                      : localCategories.map(c => ({ slug: c.slug, label: c.nameEn }))).map(cat => (
+                      <Pressable key={cat.slug} accessibilityRole="radio" accessibilityState={{ checked: editCategorySlug === cat.slug }}
+                        style={[styles.chip, editCategorySlug === cat.slug && styles.chipOn]} onPress={() => setEditCategorySlug(cat.slug)}>
+                        <Text style={[styles.chipText, editCategorySlug === cat.slug && styles.chipTextOn]}>{cat.label}</Text>
                       </Pressable>
                     ))}
                   </View>

@@ -29,7 +29,11 @@ for (const [from, to] of aliases) {
   });
 }
 
-test("redirects /my-listings to profile or settings", () => {
-  assert.match(appSrc, /path="\/my-listings"/);
-  assert.ok(appSrc.includes("`/profile/${id}`"));
+test("waits for auth before redirecting /my-listings to the profile or login", () => {
+  assert.match(appSrc, /path="\/my-listings" component=\{MyListingsRedirect\}/);
+  const redirect = appSrc.match(/function MyListingsRedirect\(\) \{[\s\S]*?\n\}/)?.[0];
+  assert.ok(redirect);
+  const guard = redirect.indexOf("if (isLoading) return;");
+  const navigation = redirect.indexOf('setLocation(user?.id ? `/profile/${user.id}` : "/auth/login")');
+  assert.ok(guard >= 0 && navigation > guard, "wait for auth before navigating");
 });

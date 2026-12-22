@@ -68,16 +68,31 @@ describe("market hero banner selection", () => {
     assert.equal(sellers.size, picked.length);
   });
 
-  it("builds at most 10 banners and fills with official when sellers scarce", () => {
+  it("fills ten slots with one seller and nine official banners", () => {
     const official: MarketHeroBanner[] = getOfficialFallbackBanners("Haiti", t);
-    assert.equal(official.length, 10);
+    assert.equal(official.length, 9);
+    assert.ok(official.every((banner) => banner.id !== "official-music"));
     const banners = buildHomepageBanners(official, [product({ id: "1" })], "Haiti", t, (id) => `/listings/${id}`);
     assert.equal(banners.length, 10);
-    assert.ok(banners.some((b) => b.source === "seller"));
-    assert.ok(banners.filter((b) => b.source === "official").length >= 1);
+    assert.equal(banners.filter((b) => b.source === "seller").length, 1);
+    assert.equal(banners.filter((b) => b.source === "official").length, 9);
+    assert.equal(new Set(banners.map((b) => b.id)).size, 10);
   });
 
-  it("returns ten official fallbacks with no seller products", () => {
+  it("caps the carousel at ten distinct slides when more are eligible", () => {
+    const banners = buildHomepageBanners(
+      getOfficialFallbackBanners("Haiti", t),
+      [product({ id: "1" }), product({ id: "2" })],
+      "Haiti",
+      t,
+      (id) => `/listings/${id}`,
+    );
+    assert.equal(banners.length, 10);
+    assert.equal(new Set(banners.map((b) => b.id)).size, 10);
+    assert.equal(banners.filter((b) => b.source === "seller").length, 2);
+  });
+
+  it("shows all nine non-music fallbacks without sellers before music is enabled", () => {
     const banners = buildHomepageBanners(
       getOfficialFallbackBanners("Haiti", t),
       [],
@@ -85,7 +100,9 @@ describe("market hero banner selection", () => {
       t,
       (id) => `/listings/${id}`,
     );
-    assert.equal(banners.length, 10);
+    assert.equal(banners.length, 9);
+    assert.equal(new Set(banners.map((b) => b.id)).size, 9);
+    assert.ok(banners.every((b) => b.id !== "official-music"));
     assert.ok(banners.every((b) => b.source === "official"));
   });
 

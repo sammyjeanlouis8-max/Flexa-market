@@ -20,7 +20,7 @@ describe("global web desktop layout", () => {
     assert.match(read("components/services/ServicesShell.tsx"), /maxWidth: 1440/);
     assert.match(read("components/autoparts/AutopartsShell.tsx"), /maxWidth: wide \? 1440 : 1100/);
     assert.match(read("components/restaurant/RestaurantShell.tsx"), /maxWidth: 1440/);
-    assert.match(read("components/wholesale/WholesaleShell.tsx"), /maxWidth: 1600/);
+    assert.match(read("components/wholesale/WholesaleShell.tsx"), /mx-auto w-full max-w-\[1600px\]/);
     assert.match(read("components/beauty/BeautyShell.tsx"), /maxWidth: 1440/);
     assert.match(read("pages/Search.tsx"), /max-w-\[1440px\]/);
   });
@@ -33,7 +33,9 @@ describe("global web desktop layout", () => {
   });
 
   it("keeps wholesale action buttons compact", () => {
-    assert.match(read("components/wholesale/wholesaleButtons.ts"), /h-10/);
+    const buttons = read("components/wholesale/wholesaleButtons.ts");
+    assert.match(buttons, /wholesaleBtnBase\s*=\s*"[^"]*\bmin-h-11\b/);
+    assert.match(buttons, /\bw-fit max-w-full\b/);
   });
 
   it("keeps later home grid rules from restoring oversized desktop columns", () => {
@@ -57,10 +59,12 @@ describe("global web desktop layout", () => {
     assert.match(read("pages/Cart.tsx"), /md:max-w-\[1100px\]/);
     assert.match(read("pages/Settings.tsx"), /md:max-w-\[880px\]/);
     assert.match(read("components/Footer.tsx"), /max-w-\[1440px\]/);
-    assert.match(read("pages/WholesaleProduct.tsx"), /lg:h-\[360px\]/);
+    const gallery = read("components/wholesale/WholesaleGallery.tsx");
+    assert.ok(gallery.includes("lg:h-[min(55dvh,28rem)]"));
+    assert.match(gallery, /object-contain/);
     assert.match(read("pages/autoparts/ProductDetail.tsx"), /max-h-\[240px\]/);
     assert.match(read("App.tsx"), /MyListingsRedirect/);
-    assert.match(read("pages/WholesaleProduct.tsx"), /product\.images\?\.length/);
+    assert.match(read("pages/WholesaleProduct.tsx"), /<WholesaleGallery\b[^>]*photos=\{product\.images \?\? \[\]\}/);
   });
 
   it("matches promotional homepage grids to the regular product grid columns", () => {

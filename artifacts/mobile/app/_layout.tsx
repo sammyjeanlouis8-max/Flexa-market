@@ -24,6 +24,9 @@ import { NavigationProvider } from "@/context/NavigationContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { StripeProviderGate } from "@/components/StripeProviderGate";
 import { startMemoryHygiene } from "@/lib/memoryHygiene";
+import { initCrashReporting } from "@/lib/crashReporting";
+
+initCrashReporting();
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 

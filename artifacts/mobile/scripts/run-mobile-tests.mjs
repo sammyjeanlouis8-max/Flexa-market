@@ -63,6 +63,8 @@ const PREFLIGHT_TESTS = [
   "shipmentTrackingNative.test.js",
   "homeProductVideoAutoplay.test.js",
   "uploadChunkSizeParity.test.js",
+  "secureTokenStorage.test.js",
+  "crashReporting.test.js",
 ];
 
 const available = new Set(readdirSync(testsDir));

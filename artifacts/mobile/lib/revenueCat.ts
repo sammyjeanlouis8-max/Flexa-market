@@ -2,9 +2,7 @@
  * RevenueCat / StoreKit / Play Billing bridge for native seller subscriptions.
  * Never simulates a successful purchase. Never opens Stripe or web checkout.
  *
- * Requires a binary that includes `react-native-purchases` (>= 9 for Google Play
- * Billing Library 8+). Until the next store build links that native module,
- * purchase buttons stay disabled with a clear message.
+ * An exact product ID and a store-supplied price are required for checkout.
  */
 import { Platform } from "react-native";
 import { NATIVE_PLAN_STORE_PRODUCTS } from "./sellerPlanIds";
@@ -25,24 +23,21 @@ export type PurchasesAvailability =
   | { ok: true; sdk: true }
   | { ok: false; reason: "unsupported_platform" | "sdk_missing" | "not_configured" | "error"; message: string };
 
+type StoreRow = {
+  identifier: string;
+  priceString: string;
+  title?: string;
+  productCategory?: "SUBSCRIPTION" | "NON_SUBSCRIPTION" | null;
+};
+type StorePackage = { identifier: string; product: StoreRow };
+type Offering = { availablePackages: StorePackage[] };
 type PurchasesModule = {
   configure: (opts: { apiKey: string; appUserID?: string }) => void;
   logIn: (appUserID: string) => Promise<{ customerInfo: unknown }>;
   logOut: () => Promise<{ customerInfo: unknown }>;
-  getOfferings: () => Promise<{
-    current: {
-      availablePackages: Array<{
-        identifier: string;
-        product: { identifier: string; priceString: string; title: string };
-      }>;
-    } | null;
-  }>;
+  getOfferings: () => Promise<{ current: Offering | null; all?: Record<string, Offering> }>;
   purchasePackage: (pkg: unknown) => Promise<{ customerInfo: unknown }>;
-  getProducts?: (productIds: string[]) => Promise<Array<{
-    identifier: string;
-    priceString: string;
-    title?: string;
-  }>>;
+  getProducts?: (productIds: string[], category: "SUBSCRIPTION" | "NON_SUBSCRIPTION") => Promise<StoreRow[]>;
   purchaseStoreProduct?: (product: unknown) => Promise<{ customerInfo: unknown; transaction?: { transactionIdentifier?: string } }>;
   restorePurchases: () => Promise<{ customerInfo: unknown }>;
   setLogLevel?: (level: unknown) => void;
@@ -59,11 +54,16 @@ export type VideoBoostStoreProduct = {
 let configuredUserId: string | null = null;
 let configured = false;
 
+// Public, distributable iOS SDK identifier for com.flexamarket.mobile (appdc19c7d7f1).
+// A server key or a Test Store key must never be used to initialize the iOS SDK.
+const IOS_PUBLIC_SDK_KEY = "appl_uwCdAGjnZnpJgnwhOKCFHRYMewP";
+
 function apiKey(): string | null {
-  const key =
-    Platform.OS === "ios"
-      ? process.env.EXPO_PUBLIC_REVENUECAT_IOS_API_KEY || process.env.EXPO_PUBLIC_REVENUECAT_API_KEY
-      : process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY || process.env.EXPO_PUBLIC_REVENUECAT_API_KEY;
+  if (Platform.OS === "ios") {
+    const configuredKey = process.env.EXPO_PUBLIC_REVENUECAT_IOS_API_KEY?.trim();
+    return configuredKey && /^appl_[A-Za-z0-9]+$/.test(configuredKey) ? configuredKey : IOS_PUBLIC_SDK_KEY;
+  }
+  const key = process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY || process.env.EXPO_PUBLIC_REVENUECAT_API_KEY;
   if (!key || !key.trim() || key.includes("$(")) return null;
   return key.trim();
 }
@@ -97,6 +97,7 @@ export function purchasesAvailability(): PurchasesAvailability {
 }
 
 async function ensureConfigured(appUserId: string): Promise<PurchasesModule> {
+  if (!/^[1-9]\d*$/.test(appUserId) || !Number.isSafeInteger(Number(appUserId))) throw new Error("Sign in to load store products.");
   const avail = purchasesAvailability();
   if (!avail.ok) throw new Error(avail.message);
   const Purchases = loadSdk()!;
@@ -155,20 +156,39 @@ export async function loadStoreProducts(userId: number): Promise<{
   packages: Record<string, unknown>;
 }> {
   const Purchases = await ensureConfigured(String(userId));
-  const offerings = await Purchases.getOfferings();
   const packages: Record<string, unknown> = {};
   const products: Partial<Record<StoreProductInfo["planId"], StoreProductInfo>> = {};
-  for (const pkg of offerings.current?.availablePackages ?? []) {
-    const id = pkg.product.identifier;
+  const ios = Platform.OS === "ios";
+  const accept = (product: StoreRow, selection: unknown) => {
+    const id = product.identifier;
+    if (!Object.hasOwn(PRODUCT_TO_PLAN, id)) return;
     const planId = PRODUCT_TO_PLAN[id];
-    if (!Object.hasOwn(PRODUCT_TO_PLAN, id) || !planId || !pkg.product.priceString?.trim()) continue;
-    packages[planId] = pkg;
-    products[planId] = {
-      planId,
-      productId: id,
-      priceString: pkg.product.priceString,
-      title: pkg.product.title,
-    };
+    if (ios && id !== NATIVE_PLAN_STORE_PRODUCTS[planId].ios) return;
+    if (products[planId] || !product.priceString?.trim() || product.productCategory === "NON_SUBSCRIPTION") return;
+    packages[planId] = selection;
+    products[planId] = { planId, productId: id, priceString: product.priceString.trim(), title: product.title };
+  };
+  try {
+    const offerings = await Purchases.getOfferings();
+    const offers = ios ? [offerings.current, offerings.all?.default, offerings.all?.seller_plans] : [offerings.current];
+    for (const offer of offers) {
+      for (const pkg of offer?.availablePackages ?? []) accept(pkg.product, pkg);
+    }
+  } catch (error) {
+    if (!ios || !Purchases.getProducts || !Purchases.purchaseStoreProduct) throw error;
+  }
+  // StoreKit can still resolve individual plans if the selected offering is incomplete.
+  if (ios && Purchases.getProducts && Purchases.purchaseStoreProduct) {
+    const missing = Object.values(NATIVE_PLAN_STORE_PRODUCTS).map(p => p.ios)
+      .filter(id => !products[PRODUCT_TO_PLAN[id]]);
+    if (missing.length) {
+      try {
+        const rows = await Purchases.getProducts(missing, "SUBSCRIPTION");
+        for (const product of rows) accept(product, { directProduct: product });
+      } catch (error) {
+        if (!Object.keys(products).length) throw error;
+      }
+    }
   }
   return { products, packages };
 }
@@ -178,16 +198,24 @@ export async function purchaseNativePlan(
   planId: StoreProductInfo["planId"],
   packages: Record<string, unknown>,
 ): Promise<"purchased" | "cancelled"> {
-  const pkg = packages[planId];
-  if (!pkg) throw new Error("This plan is unavailable in the store right now.");
+  const pkg = packages[planId] as { directProduct?: StoreRow; product?: StoreRow } | undefined;
+  const row = pkg?.directProduct ?? pkg?.product;
+  if (!row?.priceString?.trim() || PRODUCT_TO_PLAN[row.identifier] !== planId ||
+      row.productCategory === "NON_SUBSCRIPTION" ||
+      (Platform.OS === "ios" && row.identifier !== NATIVE_PLAN_STORE_PRODUCTS[planId].ios)) {
+    throw new Error("This plan is unavailable in the store right now.");
+  }
   const Purchases = await ensureConfigured(String(userId));
   try {
-    await Purchases.purchasePackage(pkg);
-    return "purchased";
-  } catch (e: any) {
-    if (e?.userCancelled || e?.code === "1" || /cancel/i.test(String(e?.message || ""))) {
-      return "cancelled";
+    if (pkg?.directProduct) {
+      if (!Purchases.purchaseStoreProduct) throw new Error("Store purchase unavailable.");
+      await Purchases.purchaseStoreProduct(row);
+    } else {
+      await Purchases.purchasePackage(pkg);
     }
+    return "purchased";
+  } catch (e) {
+    if (purchaseCancelled(e)) return "cancelled";
     throw e instanceof Error ? e : new Error(String(e));
   }
 }
@@ -205,12 +233,13 @@ export async function loadVideoBoostProducts(userId: number): Promise<{
   if (!Purchases.getProducts) {
     throw new Error("This app build cannot load Video Boost store products.");
   }
-  const rows = await Purchases.getProducts([...VIDEO_BOOST_PRODUCT_IDS]);
+  const rows = await Purchases.getProducts([...VIDEO_BOOST_PRODUCT_IDS], "NON_SUBSCRIPTION");
   const products: Partial<Record<VideoBoostPlanId, VideoBoostStoreProduct>> = {};
   for (const product of rows ?? []) {
     const planId = videoBoostPlanIdForProduct(product.identifier);
     const priceString = product.priceString?.trim();
-    if (!planId || !priceString) continue;
+    if (!planId || !priceString || product.productCategory === "SUBSCRIPTION" ||
+        !VIDEO_BOOST_PRODUCT_IDS.some(id => id === product.identifier)) continue;
     products[planId] = {
       planId,
       productId: product.identifier,
@@ -227,6 +256,13 @@ export async function purchaseVideoBoostProduct(
   product: VideoBoostStoreProduct,
 ): Promise<{ transactionId: string } | "cancelled"> {
   const Purchases = await ensureConfigured(String(userId));
+  const row = product.storeProduct as StoreRow | undefined;
+  if (!row || row.identifier !== product.productId || row.productCategory === "SUBSCRIPTION" ||
+      !row.priceString?.trim() || product.priceString !== row.priceString.trim() ||
+      !VIDEO_BOOST_PRODUCT_IDS.some(id => id === row.identifier) ||
+      videoBoostPlanIdForProduct(row.identifier) !== product.planId) {
+    throw new Error("Invalid Video Boost selection.");
+  }
   if (!Purchases.purchaseStoreProduct) {
     throw new Error("This app build cannot complete Video Boost purchases.");
   }

@@ -1568,7 +1568,7 @@ export default function PremiumListingDetail() {
                     style={[styles.ownerBoostBtn, styles.ownerActionHalf]}
                     onPress={() => setBoostMenuOpen(true)}
                     accessibilityRole="button"
-                    accessibilityLabel="Boost product"
+                    accessibilityLabel={t("boost_pickFormat")}
                     testID="listing-owner-boost"
                   >
                     <Feather name="zap" size={18} color="#FFFFFF" />
@@ -2255,8 +2255,8 @@ export default function PremiumListingDetail() {
       <Modal visible={boostMenuOpen} transparent animationType="fade" onRequestClose={() => setBoostMenuOpen(false)}>
         <Pressable style={styles.sheetBackdrop} onPress={() => setBoostMenuOpen(false)}>
           <View style={styles.boostSheet}>
-            <Text style={styles.sheetTitle}>Boost this product</Text>
-            <Text style={styles.sheetSubtitle}>Choose how you want to promote this listing.</Text>
+            <Text style={styles.sheetTitle}>{t("boost_pickFormat")}</Text>
+            <Text style={styles.sheetSubtitle}>{t("boost_pickHint")}</Text>
             <Pressable
               style={styles.sheetOption}
               onPress={() => {
@@ -2266,8 +2266,8 @@ export default function PremiumListingDetail() {
             >
               <Feather name="zap" size={18} color={colors.flexaOrange} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.sheetOptionTitle}>Boost Product Only</Text>
-                <Text style={styles.sheetOptionSub}>Promote this product with its existing photos and information.</Text>
+                <Text style={styles.sheetOptionTitle}>{t("boost_photoPreview")}</Text>
+                <Text style={styles.sheetOptionSub}>{t("boost_photoHint")}</Text>
               </View>
             </Pressable>
             <Pressable
@@ -2279,8 +2279,8 @@ export default function PremiumListingDetail() {
             >
               <Feather name="video" size={18} color={colors.flexaOrange} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.sheetOptionTitle}>Boost Video</Text>
-                <Text style={styles.sheetOptionSub}>Use an existing product video or upload a promotional video.</Text>
+                <Text style={styles.sheetOptionTitle}>{t("boost_videoTitle")}</Text>
+                <Text style={styles.sheetOptionSub}>{t("boost_videoHint")}</Text>
               </View>
             </Pressable>
           </View>

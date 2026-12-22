@@ -1,5 +1,18 @@
 /** Flexa Boost dashboard — Kreyòl Ayisyen. */
 export const BOOST_HT: Record<string, string> = {
+  boost_pickFormat: "Fè pwomosyon pou pwodui sa a",
+  boost_pickHint: "Chwazi fòm pwomosyon an.",
+  boost_photoPreview: "Pwodui sèlman · Apèsi",
+  boost_photoHint: "Gade konbyen moun foto pwodui a ka rive touche. Nan app la, ou ka sèlman fè yon estimasyon pou foto a.",
+  boost_videoTitle: "Boost videyo",
+  boost_videoHint: "Fè pwomosyon pou yon videyo pandan 1 jou oswa 7 jou.",
+  boost_addVideo: "Prepare Boost videyo a",
+  boost_reachNote: "Se yon estimasyon. Pa gen garanti pou kantite moun k ap gade ni pou lavant.",
+  boost_reachError: "Estimasyon an pa disponib",
+  boost_plans: "Abònman pou machann",
+  boost_somePricesMissing: "Gen pri ki pa parèt. Eseye chaje yo ankò.",
+  boost_modulesIncluded: "Modil pwofesyonèl yo ladan l",
+  boost_storePending: "N ap verifye acha a. Rafrechi paj la anvan ou eseye ankò.",
   boost_flexaBoost: "Flexa Boost",
   boost_availableBudget: "Bidjè disponib",
   boost_statistics: "Estatistik",

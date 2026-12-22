@@ -202,6 +202,14 @@ export default function BoostVideoScreen() {
     () => (listingId == null ? null : listings.find((row) => row.id === listingId) ?? null),
     [listingId, listings],
   );
+  // The owner can reuse a video already attached to the selected listing.
+  const [reuseOriginal, setReuseOriginal] = useState(true);
+  useEffect(() => {
+    if (!reuseOriginal || mode !== "existing" || !selectedListing?.boostVideoUrl || videoUri || remoteVideoUrl) return;
+    const url = resolveMediaUrl(selectedListing.boostVideoUrl) || selectedListing.boostVideoUrl;
+    setRemoteVideoUrl(url);
+    setAdTitle(title => title || selectedListing.title);
+  }, [mode, selectedListing, reuseOriginal, videoUri, remoteVideoUrl]);
   const previewVideo = videoUri || remoteVideoUrl;
   const previewPhoto = selectedListing?.thumbnail || null;
   const previewTitle = (adTitle.trim() || selectedListing?.title || t("videoDraft_only")).trim();
@@ -286,6 +294,7 @@ export default function BoostVideoScreen() {
   };
 
   const clearVideo = () => {
+    setReuseOriginal(false);
     setVideoUri(null);
     setRemoteVideoUrl(null);
     setUploadPct(null);
@@ -426,6 +435,8 @@ export default function BoostVideoScreen() {
       setStoreProducts(loaded.products);
       if (!loaded.products["1day"] && !loaded.products["7day"]) {
         setProductsError(t("videoDraft_noProducts"));
+      } else if (!loaded.products["1day"] || !loaded.products["7day"]) {
+        setProductsError(t("boost_somePricesMissing"));
       }
     } catch (e) {
       setStoreProducts({});
@@ -463,7 +474,7 @@ export default function BoostVideoScreen() {
   };
 
   const onPurchase = async () => {
-    if (!token || !user?.id || purchaseBusy) return;
+    if (!token || !user?.id || purchaseBusy || productsLoading) return;
     setPurchaseBusy(true);
     try {
       const activated = await checkoutVideoBoost(AsyncStorage, user.id, async () => {
@@ -560,7 +571,7 @@ export default function BoostVideoScreen() {
                 <MaterialCommunityIcons name="bullhorn" size={28} color={colors.flexaGreen} />
               </View>
               <View style={styles.purchaseHeadCopy}>
-                <Text style={styles.purchaseTitle}>Video Boost</Text>
+                <Text style={styles.purchaseTitle}>{t("boost_videoTitle")}</Text>
                 <Text style={styles.purchaseSub}>{t("videoDraft_promote")}</Text>
               </View>
             </View>
@@ -640,8 +651,8 @@ export default function BoostVideoScreen() {
                     style={[styles.planCard, on && styles.planCardOn]}
                     onPress={() => setPlan(planId)}
                     accessibilityRole="radio"
-                    accessibilityState={{ checked: on, disabled: purchaseBusy }}
-                    disabled={purchaseBusy}
+                    accessibilityState={{ checked: on, disabled: purchaseBusy || productsLoading || !store }}
+                    disabled={purchaseBusy || productsLoading || !store}
                   >
                     <Text style={[styles.planDays, on && styles.planDaysOn]}>{t(planId === "1day" ? "videoDraft_day" : "videoDraft_week")}</Text>
                     {productsLoading ? (
@@ -676,7 +687,7 @@ export default function BoostVideoScreen() {
             {productsError ? (
               <View style={styles.errorBox}>
                 <Text style={styles.errorText}>{productsError}</Text>
-                <Pressable onPress={() => void loadPurchaseProducts()} testID="boost-retry-products">
+                <Pressable disabled={productsLoading || purchaseBusy} onPress={() => void loadPurchaseProducts()} testID="boost-retry-products">
                   <Text style={styles.retryText}>{t("videoDraft_retry")}</Text>
                 </Pressable>
               </View>
@@ -704,7 +715,7 @@ export default function BoostVideoScreen() {
           <>
         <Text style={styles.title}>{t("promoDraftTitle")}</Text>
         <Text style={styles.sub}>
-          {t("promoDraftHint")}
+          {t("boost_videoHint")}
         </Text>
 
         <View
@@ -846,7 +857,7 @@ export default function BoostVideoScreen() {
                 key={l.id}
                 style={[styles.listingRow, listingId === l.id && styles.listingRowActive]}
                 onPress={() => {
-                  if (listingId === l.id) return;
+                  if (listingId === l.id && (previewVideo || !l.boostVideoUrl)) return;
                   const url = l.boostVideoUrl ? resolveMediaUrl(l.boostVideoUrl) || l.boostVideoUrl : null;
                   setListingId(l.id);
                   setAdTitle(l.title);

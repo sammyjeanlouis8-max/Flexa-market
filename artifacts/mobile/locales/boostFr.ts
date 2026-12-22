@@ -1,5 +1,18 @@
 /** Flexa Boost dashboard — Français. */
 export const BOOST_FR: Record<string, string> = {
+  boost_pickFormat: "Promouvoir ce produit",
+  boost_pickHint: "Choisissez le format de votre campagne.",
+  boost_photoPreview: "Produit seul · Aperçu",
+  boost_photoHint: "Estimez la portée de la photo du produit. Seul un aperçu est disponible pour les campagnes sans vidéo.",
+  boost_videoTitle: "Boost vidéo",
+  boost_videoHint: "Faites la promotion d’une vidéo pendant 1 ou 7 jours.",
+  boost_addVideo: "Préparer le boost vidéo",
+  boost_reachNote: "Audience estimée. Les vues et les ventes ne sont pas garanties.",
+  boost_reachError: "Estimation indisponible",
+  boost_plans: "Abonnements vendeur",
+  boost_somePricesMissing: "Certains prix sont indisponibles. Réessayez de les charger.",
+  boost_modulesIncluded: "Modules professionnels inclus",
+  boost_storePending: "Vérification de l’achat en cours. Actualisez avant de réessayer.",
   boost_flexaBoost: "Flexa Boost",
   boost_availableBudget: "Budget disponible",
   boost_statistics: "Statistiques",

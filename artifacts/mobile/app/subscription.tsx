@@ -4,7 +4,7 @@
  */
 import { Feather } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -53,6 +53,10 @@ export default function SubscriptionScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const transactionInProgress = useRef(false);
+  const [confirmingFor, setConfirmingFor] = useState<number | null>(null);
+  const awaitingConfirmation = confirmingFor != null && confirmingFor === user?.id;
+  const loadId = useRef(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const avail = useMemo(() => purchasesAvailability(), []);
@@ -60,30 +64,39 @@ export default function SubscriptionScreen() {
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
       if (!token || !user?.id) return;
+      const request = ++loadId.current;
       if (mode === "refresh") setRefreshing(true);
       else setLoading(true);
       try {
         await identifyRevenueCatUser(user.id);
         const e = await fetchNativeEntitlement({ token });
+        if (request !== loadId.current) return;
         setEnt(e);
+        if (e.paidActive) setConfirmingFor(null);
         if (avail.ok) {
           try {
             const store = await loadStoreProducts(user.id);
+            if (request !== loadId.current) return;
             setProducts(store.products);
             setPackages(store.packages);
           } catch {
+            if (request !== loadId.current) return;
             setProducts({});
             setPackages({});
           }
         }
         setError(null);
-      } catch (e) {
+      } catch {
+        if (request !== loadId.current) return;
+        setEnt(null);
         setProducts({});
         setPackages({});
-        setError(e instanceof Error ? e.message : t("sub_loadError") || "Could not load plans");
+        setError(t("sub_loadError"));
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (request === loadId.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [token, user?.id, avail.ok, t],
@@ -96,15 +109,16 @@ export default function SubscriptionScreen() {
         return;
       }
       if (token) void load("initial");
+      return () => { loadId.current++; };
     }, [authLoading, token, router, load]),
   );
 
   const onBuy = async (planId: NativePaidPlanId) => {
-    if (!token || !user?.id) return;
+    if (!token || !user?.id || transactionInProgress.current || awaitingConfirmation || ent?.pendingSync || refreshing) return;
     if (!ent?.canPurchaseNative) {
       Alert.alert(
         t("sellerPaywall_alreadySubscribedTitle") || "Already subscribed",
-        t("sellerPaywall_alreadySubscribed") ||
+        t("sellerPaywall_alreadySubscribed").replace("{{provider}}", ent?.billingProvider || t("sub_active")) ||
           "You already have an active subscription. Manage it instead of buying again.",
       );
       return;
@@ -120,6 +134,7 @@ export default function SubscriptionScreen() {
       Alert.alert(t("sub_purchaseBlockedTitle") || "Purchase unavailable", avail.message);
       return;
     }
+    transactionInProgress.current = true;
     setBusy(true);
     try {
       const result = await purchaseNativePlan(user.id, planId, packages);
@@ -127,6 +142,7 @@ export default function SubscriptionScreen() {
         setBusy(false);
         return;
       }
+      setConfirmingFor(user.id);
       setPending(true);
       const sync = await waitForNativePurchaseSync({ token, plan: planId });
       if (sync === "timeout") {
@@ -143,38 +159,45 @@ export default function SubscriptionScreen() {
         e instanceof Error ? e.message : String(e),
       );
     } finally {
+      transactionInProgress.current = false;
       setBusy(false);
       setPending(false);
     }
   };
 
   const onRestore = async () => {
+    if (transactionInProgress.current) return;
     if (!token || !user?.id || !avail.ok) {
       Alert.alert(t("sub_purchaseBlockedTitle") || "Unavailable", avail.ok ? "" : avail.message);
       return;
     }
+    transactionInProgress.current = true;
     setBusy(true);
     try {
       await restoreNativePurchases(user.id);
       setPending(true);
-      await waitForNativePurchaseSync({ token, attempts: 15 });
+      const sync = await waitForNativePurchaseSync({ token, attempts: 15 });
       await load("refresh");
-      Alert.alert(t("sub_restoreDoneTitle") || "Restored", t("sub_restoreDoneBody") || "Purchases restored.");
+      if (sync === "synced") Alert.alert(t("sub_restoreDoneTitle"), t("sub_restoreDoneBody"));
+      else Alert.alert(t("sub_restore"), t("boost_storePending"));
     } catch (e) {
       Alert.alert(t("sub_restoreFailTitle") || "Restore failed", e instanceof Error ? e.message : String(e));
     } finally {
+      transactionInProgress.current = false;
       setBusy(false);
       setPending(false);
     }
   };
 
-  const currentId = ent?.entitlement.planId ?? "free";
+  const currentId = ent?.entitlement.planId;
+  const blocked = busy || pending || awaitingConfirmation || ent?.pendingSync === true || refreshing;
+  const missingPrices = NATIVE_CATALOG.some(p => p.id !== "free" && !products[p.id]);
   const limit = ent?.entitlement.marketListingLimit;
   const activeCount = ent?.activeMarketListings ?? 0;
 
   return (
     <View style={styles.root}>
-      <AppHeader title={t("subscriptionTitle") || "Subscription"} showBrand={false} showBack showCart={false} />
+      <AppHeader title={t("boost_plans")} showBrand={false} showBack showCart={false} />
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator color={FOREST} />
@@ -186,7 +209,7 @@ export default function SubscriptionScreen() {
             <RefreshControl refreshing={refreshing} onRefresh={() => void load("refresh")} tintColor={FOREST} />
           }
         >
-          <View style={styles.hero}>
+          {ent ? <View style={styles.hero}>
             <Text style={styles.heroEyebrow}>{t("sub_subtitle") || "Seller plans"}</Text>
             <Text style={styles.heroPlan}>{ent?.entitlement.displayName || "Free"}</Text>
             <Text style={styles.heroMeta}>
@@ -207,18 +230,12 @@ export default function SubscriptionScreen() {
                 : {new Date(ent.expiresAt).toLocaleDateString()}
               </Text>
             ) : null}
-            {ent?.billingProvider ? (
-              <Text style={styles.heroMeta}>
-                {t("sub_billingProvider") || "Billing"}: {ent.billingProvider}
-                {ent.source ? ` (${ent.source})` : ""}
-              </Text>
-            ) : null}
-            {pending ? (
+            {pending || awaitingConfirmation || ent?.pendingSync ? (
               <Text style={styles.pendingBanner}>
                 {t("sellerPaywall_pending") || "Purchase received. Confirming with Flexa…"}
               </Text>
             ) : null}
-          </View>
+          </View> : null}
 
           <View style={styles.body}>
             {error ? (
@@ -228,10 +245,19 @@ export default function SubscriptionScreen() {
               </View>
             ) : null}
 
+            {(error || (avail.ok && missingPrices) || awaitingConfirmation || ent?.pendingSync) ? (
+              <Pressable testID="subscription-retry" accessibilityRole="button" disabled={busy || refreshing}
+                style={styles.secondary} onPress={() => void load("refresh")}>
+                <Feather name="refresh-cw" size={15} color={FOREST} />
+                <Text style={[styles.secondaryText, { flexShrink: 1 }]}>
+                  {!error && missingPrices ? t("boost_somePricesMissing") + " " : ""}{t("videoDraft_retry")}
+                </Text>
+              </Pressable>
+            ) : null}
             {!avail.ok ? (
               <View style={styles.notice}>
                 <Feather name="info" size={16} color="#B45309" />
-                <Text style={styles.noticeText}>{avail.message}</Text>
+                <Text style={styles.noticeText}>{t("sellerPaywall_unavailable")}</Text>
               </View>
             ) : (
               <View style={[styles.notice, { backgroundColor: MINT, borderColor: "#A7F3D0" }]}>
@@ -245,7 +271,7 @@ export default function SubscriptionScreen() {
 
             <SubscriptionDisclosure />
             {NATIVE_CATALOG.map((plan) => {
-              const active = currentId === plan.id || (plan.id === "free" && currentId === "free");
+              const active = currentId === plan.id;
               const paidId = plan.id === "free" ? null : (plan.id as NativePaidPlanId);
               const store = paidId ? products[paidId] : null;
               const priceLabel =
@@ -268,7 +294,7 @@ export default function SubscriptionScreen() {
                           "{{n}}",
                           String(plan.marketLimit),
                         )}
-                        {plan.modules ? ` · ${t("sub_modulesYes") || "Modules"}` : ""}
+                        {plan.modules ? ` · ${t("boost_modulesIncluded")}` : ""}
                       </Text>
                     </View>
                     <Text style={styles.planPrice}>{priceLabel}</Text>
@@ -284,16 +310,18 @@ export default function SubscriptionScreen() {
                   ) : (
                     <Pressable
                       testID={`subscription-buy-${plan.id}`}
-                      style={[styles.cta, (!store || !ent?.canPurchaseNative || busy) && styles.ctaDisabled]}
-                      disabled={!store || !ent?.canPurchaseNative || busy || pending}
+                      style={[styles.cta, (!store || !ent?.canPurchaseNative || blocked) && styles.ctaDisabled]}
+                      disabled={!store || !ent?.canPurchaseNative || blocked}
                       onPress={() => paidId && void onBuy(paidId)}
                     >
                       {busy ? (
                         <ActivityIndicator color="#fff" />
                       ) : (
                         <Text style={styles.ctaText}>
-                          {!store
-                            ? t("sellerPaywall_unavailable") || "Unavailable"
+                          {awaitingConfirmation || ent?.pendingSync
+                            ? t("sellerPaywall_pendingTitle")
+                            : !store || !ent
+                            ? t("sellerPaywall_unavailableTitle")
                             : !ent?.canPurchaseNative
                               ? t("sub_alreadyPaid") || "Already subscribed"
                               : (t("sub_getPlan") || "Get {{plan}}").replace(
@@ -403,7 +431,7 @@ const styles = StyleSheet.create({
   cardHead: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
   planName: { fontSize: 16, fontWeight: "900", color: "#0F172A" },
   planMeta: { marginTop: 2, fontSize: 12, color: "#64748B", fontWeight: "600" },
-  planPrice: { fontSize: 14, fontWeight: "900", color: FOREST },
+  planPrice: { maxWidth: "48%", textAlign: "right", fontSize: 15, fontWeight: "900", color: FOREST },
   cta: {
     marginTop: 12,
     borderRadius: 10,
@@ -411,7 +439,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: FOREST,
-    minHeight: 40,
+    minHeight: 44,
   },
   ctaActive: { backgroundColor: "#94A3B8" },
   ctaDisabled: { backgroundColor: "#94A3B8", opacity: 0.85 },

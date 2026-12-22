@@ -1,0 +1,50 @@
+name: Confirm Expo OTA compatibility for merged Flexa mobile changes
+on:
+  push:
+    branches: [codex/check-ota-ab249615a]
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: Check iOS and Android builds on ${{ matrix.channel }}
+    if: github.event.before == 'ab249615a3bdff282400e62a1d48101f565f7f0e' && github.repository == 'sammyjeanlouis8-max/Flexa-market'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - channel: preview
+            environment: ''
+          - channel: production
+            environment: ota-production
+    environment: ${{ matrix.environment }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Confirm release source is still the tip of main
+        run: |
+          git merge-base --is-ancestor ab249615a3bdff282400e62a1d48101f565f7f0e HEAD
+          echo "Verifying merged main $(git rev-parse HEAD)"
+          test "$(git rev-parse origin/main)" = "ab249615a3bdff282400e62a1d48101f565f7f0e"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: node --test artifacts/mobile/tests/otaBuildMatch.test.mjs
+      - name: Match fingerprints against finished builds without publishing
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          OTA_BASE_SHA: origin/main
+          CHANNEL: ${{ matrix.channel }}
+        run: node scripts/ota-native-compat-gate.mjs --channel "$CHANNEL"

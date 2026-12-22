@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { clearStoredToken, getStoredToken, setStoredToken } from "@/lib/secureToken";
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { isOwnerSuperAdminEmail } from "@/lib/ownerEmails";
 import { identifyRevenueCatUser, logoutRevenueCat } from "@/lib/revenueCat";
@@ -129,7 +130,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // Best-effort push unregister before wiping the JWT.
           await unregisterExpoPushToken(t).catch(() => {});
           await clearLocalPushState().catch(() => {});
-          await AsyncStorage.multiRemove([TOKEN_KEY, USER_CACHE_KEY]);
+          await clearStoredToken(TOKEN_KEY);
+          await AsyncStorage.removeItem(USER_CACHE_KEY);
           setToken(null);
           applyUser(null);
         }
@@ -144,7 +146,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
-        const [[, stored], [, cached]] = await AsyncStorage.multiGet([TOKEN_KEY, USER_CACHE_KEY]);
+        const [stored, cached] = await Promise.all([
+          getStoredToken(TOKEN_KEY),
+          AsyncStorage.getItem(USER_CACHE_KEY),
+        ]);
         if (stored) {
           setToken(stored);
           const cachedUser = parseCachedUser(cached);
@@ -170,7 +175,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await unregisterExpoPushToken(previous).catch(() => {});
         await clearLocalPushState().catch(() => {});
       }
-      await AsyncStorage.setItem(TOKEN_KEY, newToken);
+      await setStoredToken(TOKEN_KEY, newToken);
       setToken(newToken);
       if (seedUser && typeof seedUser.id === "number") {
         applyUser(seedUser);
@@ -187,7 +192,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await unregisterExpoPushToken(current).catch(() => {});
     await clearLocalPushState().catch(() => {});
     await logoutRevenueCat();
-    await AsyncStorage.multiRemove([TOKEN_KEY, USER_CACHE_KEY, "flexamarket_admin_country"]);
+    await clearStoredToken(TOKEN_KEY);
+    await AsyncStorage.multiRemove([USER_CACHE_KEY, "flexamarket_admin_country"]);
     setToken(null);
     applyUser(null);
   }, [applyUser]);

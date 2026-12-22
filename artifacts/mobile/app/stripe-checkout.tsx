@@ -63,7 +63,7 @@ export default function StripeCheckoutScreen() {
   const { token, user, isLoading: authLoading } = useAuth();
   const { country: marketplaceCountry } = useMarketplace();
   const { trackCheckout, forgetCheckout, ready: cartReady } = useCart();
-  const { t } = useLanguage();
+  const { t, tx } = useLanguage();
 
   const [listing, setListing] = useState<Listing | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -458,7 +458,7 @@ export default function StripeCheckoutScreen() {
           <View style={styles.heroSummary} testID="stripe-checkout-summary">
             <View style={styles.heroDecorA} />
             <View style={styles.heroDecorB} />
-            <Text style={styles.heroEyebrow}>{t("market_orderTotal") || "ORDER TOTAL"}</Text>
+            <Text style={styles.heroEyebrow}>{tx("market_orderTotal", "ORDER TOTAL")}</Text>
             <Text style={styles.heroPrice} testID="stripe-checkout-total">
               {displayTotal
                 || (deliveryStatus === "loading" ? "…" : "—")}
@@ -467,22 +467,22 @@ export default function StripeCheckoutScreen() {
               {listing.title}
             </Text>
             <Text style={styles.summaryBreakdown} testID="stripe-checkout-qty">
-              {t("market_unitPrice") || "Unit"}: {formatCompactAmount(unitPrice, listingCurrency)}
+              {tx("market_unitPrice", "Unit price")}: {formatCompactAmount(unitPrice, listingCurrency)}
               {"\n"}
-              {t("market_qty") || "Qty"}: {quantity}
+              {tx("market_qty", "Qty")}: {quantity}
               {"\n"}
-              {t("market_subtotal") || "Subtotal"}:{" "}
+              {tx("market_subtotal", "Subtotal")}:{" "}
               {formatCompactAmount(unitPrice * quantity, listingCurrency)}
               {confirmedQuote
-                ? `\n${t("market_delivery") || "Delivery"}: ${formatCompactAmount(confirmedQuote.deliveryFee, confirmedQuote.paymentCurrency)}`
+                ? `\n${tx("market_delivery", "Delivery")}: ${formatCompactAmount(confirmedQuote.deliveryFee, confirmedQuote.paymentCurrency)}`
                 : deliveryStatus === "loading"
-                  ? `\n${t("market_delivery") || "Delivery"}…`
+                  ? `\n${tx("market_delivery", "Delivery")}…`
                   : ""}
               {confirmedQuote && confirmedQuote.buyerFees > 0
-                ? `\n${t("market_buyerFees") || "Buyer fees"}: ${formatCompactAmount(confirmedQuote.buyerFees, confirmedQuote.paymentCurrency)}`
+                ? `\n${tx("market_buyerFees", "Buyer fees")}: ${formatCompactAmount(confirmedQuote.buyerFees, confirmedQuote.paymentCurrency)}`
                 : ""}
               {confirmedQuote && confirmedQuote.originalCurrency !== confirmedQuote.paymentCurrency
-                ? `\n${t("market_paymentCurrency") || "Pay in"} ${confirmedQuote.paymentCurrency}`
+                ? `\n${tx("market_paymentCurrency", "Pay in")} ${confirmedQuote.paymentCurrency}`
                 : ""}
             </Text>
           </View>
@@ -505,7 +505,7 @@ export default function StripeCheckoutScreen() {
 
           {addresses.length > 0 ? (
             <View style={styles.sectionCard}>
-              <SectionHeader icon="map-pin" title={t("market_savedAddresses") || "Saved addresses"} />
+              <SectionHeader icon="map-pin" title={tx("market_savedAddresses", "Saved addresses")} />
               {addresses.slice(0, 3).map((a) => (
                 <Pressable
                   testID="auto-stripe-checkout-873cd45a"
@@ -531,16 +531,16 @@ export default function StripeCheckoutScreen() {
           ) : null}
 
           <View style={styles.sectionCard}>
-            <SectionHeader icon="truck" title={t("market_shipping") || "Shipping"} />
-            <Field label={t("market_fullName") || "Full name"} value={name} onChangeText={(value) => { editedAddress.current = true; setName(value); }} />
+            <SectionHeader icon="truck" title={tx("market_shipping", "Shipping")} />
+            <Field label={tx("market_fullName", "Full name")} value={name} onChangeText={(value) => { editedAddress.current = true; setName(value); }} />
             <Field
-              label={t("market_phone") || "Phone"}
+              label={tx("market_phone", "Phone")}
               value={phone}
               onChangeText={(value) => { editedAddress.current = true; setPhone(value); }}
               keyboardType="phone-pad"
             />
             <Field
-              label={t("market_email") || "Email"}
+              label={tx("market_email", "Email")}
               value={email}
               onChangeText={(value) => { editedAddress.current = true; setEmail(value); }}
               autoCapitalize="none"
@@ -548,26 +548,26 @@ export default function StripeCheckoutScreen() {
             />
             {deliveryMethod !== "pickup" ? (
               <>
-                <Field label={t("market_street") || "Street"} value={street} onChangeText={(value) => { editedAddress.current = true; setStreet(value); }} />
-                <Field label={t("market_city") || "City"} value={city} onChangeText={(value) => { editedAddress.current = true; setCity(value); }} />
+                <Field label={tx("market_street", "Street")} value={street} onChangeText={(value) => { editedAddress.current = true; setStreet(value); }} />
+                <Field label={tx("market_city", "City")} value={city} onChangeText={(value) => { editedAddress.current = true; setCity(value); }} />
                 <Field
-                  label={t("market_region") || "Region / state"}
+                  label={tx("market_region", "Region / state")}
                   value={region}
                   onChangeText={(value) => { editedAddress.current = true; setRegion(value); }}
                 />
-                <Field label={t("market_postal") || "Postal code"} value={zip} onChangeText={(value) => { editedAddress.current = true; setZip(value); }} />
+                <Field label={tx("market_postal", "Postal code")} value={zip} onChangeText={(value) => { editedAddress.current = true; setZip(value); }} />
               </>
             ) : null}
           </View>
 
           <View style={styles.sectionCard}>
-            <SectionHeader icon="navigation" title={t("market_deliveryMethod") || "Delivery method"} />
+            <SectionHeader icon="navigation" title={tx("market_deliveryMethod", "Delivery method")} />
             <View style={styles.methods}>
               {(
                 [
-                  ["motorcycle", t("market_motorcycle") || "Motorcycle"],
-                  ["car", t("market_car") || "Car"],
-                  ["pickup", t("market_pickup") || "Pickup"],
+                  ["motorcycle", tx("market_motorcycle", "Motorcycle")],
+                  ["car", tx("market_car", "Car")],
+                  ["pickup", tx("market_pickup", "Pickup")],
                 ] as const
               ).map(([key, label]) => (
                 <Pressable
@@ -597,7 +597,7 @@ export default function StripeCheckoutScreen() {
               <>
                 <Feather name="credit-card" size={18} color="#fff" />
                 <Text style={styles.payBtnText}>
-                  {t("market_confirmPayment") || t("market_payWithCard") || "Confirmer le paiement"}
+                  {tx("market_confirmPayment", tx("market_payWithCard", "Confirm payment"))}
                   {displayTotal ? ` · ${displayTotal}` : ""}
                 </Text>
               </>

@@ -6,9 +6,9 @@ afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 it("requires the exact store transaction and product, independent of order", async () => {
   vi.stubEnv("REVENUECAT_SECRET_API_KEY", "test");
   vi.stubGlobal("fetch", async () => Response.json({ subscriber: { non_subscriptions: {
-    [productId]: [{ store_transaction_id: "first" }, { id: "internal" },
-      { store_transaction_id: "refund", refunded_at: "2025-01-01" }, { store_transaction_id: "last" }],
-    [productId.replace("7day", "1day")]: [{ store_transaction_id: "other" }],
+    [productId]: [{ store_transaction_id: "first", is_sandbox: false }, { id: "internal" },
+      { store_transaction_id: "refund", is_sandbox: false, refunded_at: "2025-01-01" }, { store_transaction_id: "last" }],
+    [productId.replace("7day", "1day")]: [{ store_transaction_id: "other", is_sandbox: false }],
   } } }));
   const verify = (transactionId: string) => verifyNativeVideoBoostPurchase({ userId: 12, productId, transactionId });
   expect(await verify("first")).toMatchObject({ ok: true, transactionId: "first" });

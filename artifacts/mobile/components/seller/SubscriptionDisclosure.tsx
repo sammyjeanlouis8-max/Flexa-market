@@ -1,7 +1,9 @@
 import React from "react";
 import { useRouter } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useLanguage } from "@/context/LanguageContext";
+
+import { APPLE_STANDARD_EULA } from "@/constants/legalContent";
 
 const documents = [
   ["/legal/terms", "sub_terms"],
@@ -24,11 +26,18 @@ export function SubscriptionDisclosure({ onNavigate, storeName }: { onNavigate?:
             accessibilityRole="link"
             style={styles.link}
             onPress={() => {
+              if (Platform.OS === "ios" && href === "/legal/eula") {
+                void Linking.openURL(APPLE_STANDARD_EULA).catch(() => {
+                  onNavigate?.();
+                  router.push(href);
+                });
+                return;
+              }
               onNavigate?.();
               router.push(href);
             }}
           >
-            <Text style={[styles.text, !!storeName && styles.footerLink]}>{t(label)}</Text>
+            <Text style={[styles.text, !!storeName && styles.footerLink]}>{Platform.OS === "ios" && href === "/legal/eula" ? "Apple EULA" : t(label)}</Text>
           </Pressable>
         ))}
       </View>

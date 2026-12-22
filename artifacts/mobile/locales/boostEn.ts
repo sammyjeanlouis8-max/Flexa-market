@@ -87,6 +87,7 @@ export const BOOST_EN: Record<string, string> = {
   videoDraft_addFirst: "Add a promotional video before continuing.",
   videoDraft_saveFirst: "Save the campaign before purchasing.",
   videoDraft_failed: "Purchase failed",
+  videoDraft_sandbox: "Test purchase verified. No charge was made and the campaign will not be shown to other users.",
   videoDraft_success: "Purchase complete",
   videoDraft_active: "Campaign activated",
   videoDraft_noProducts: "Video Boost is unavailable in the store right now.",

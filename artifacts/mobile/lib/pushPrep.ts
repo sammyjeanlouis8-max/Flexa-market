@@ -52,6 +52,9 @@ let tokenListenerAttached = false;
 let activeJwt: string | null = null;
 let activeUserId: number | null = null;
 let registerInFlight: Promise<string | null> | null = null;
+let registrationEpoch = 0;
+let registeringJwt: string | null = null;
+let registeringPost: Promise<void> | null = null;
 
 export function getPushPrepStatus(): PushPrepStatus {
   return { ...lastStatus };
@@ -64,6 +67,11 @@ export function getConfiguredEasProjectId(): string {
 /** Track which account currently owns this install's push registration. */
 export function setActivePushUser(userId: number | null) {
   activeUserId = userId;
+  if (userId === null) {
+    activeJwt = null;
+    registeringJwt = null;
+    registrationEpoch++;
+  }
 }
 
 export function getActivePushUserId(): number | null {
@@ -147,9 +155,8 @@ function ensureHandler() {
       // this install is authenticated as a different user.
       const intended = data.intendedUserId ?? data.userId;
       if (
-        activeUserId != null &&
         intended != null &&
-        Number(intended) !== Number(activeUserId)
+        (activeUserId == null || Number(intended) !== Number(activeUserId))
       ) {
         return {
           shouldShowBanner: false,
@@ -233,6 +240,8 @@ async function deleteTokenOnServer(
  * Always safe offline — does not require network.
  */
 export async function clearLocalPushState(): Promise<void> {
+  setActivePushUser(null);
+  const epoch = registrationEpoch;
   try {
     await Notifications.dismissAllNotificationsAsync();
   } catch {
@@ -243,9 +252,9 @@ export async function clearLocalPushState(): Promise<void> {
   } catch {
     /* ignore */
   }
-  await storeExpoPushToken(null);
+  if (epoch !== registrationEpoch) return;
   lastStatus.tokenRegistered = false;
-  activeUserId = null;
+  await storeExpoPushToken(null);
 }
 
 /**
@@ -258,9 +267,15 @@ export async function registerExpoPushToken(
 ): Promise<string | null> {
   activeJwt = jwt;
   if (userId != null) activeUserId = userId;
-  if (registerInFlight) return registerInFlight;
-
-  registerInFlight = (async () => {
+  if (registerInFlight && registeringJwt === jwt) return registerInFlight;
+  // Serialize transfers so an older network response cannot reclaim this device.
+  const previous = registerInFlight;
+  const epoch = ++registrationEpoch;
+  const current = () => activeJwt === jwt && epoch === registrationEpoch;
+  registeringJwt = jwt;
+  const task = (async () => {
+    if (previous) await previous.catch(() => null);
+    if (!current()) return null;
     lastStatus.registrationAttempted = true;
     lastStatus.lastError = undefined;
 
@@ -304,8 +319,19 @@ export async function registerExpoPushToken(
         return null;
       }
 
-      await withRetries("register", () => postToken(jwt, token, deviceId), isNetworkish);
+      if (!current()) return null;
+      await withRetries("register", async () => {
+        if (!current()) return;
+        registeringPost = postToken(jwt, token, deviceId);
+        try {
+          await registeringPost;
+        } finally {
+          registeringPost = null;
+        }
+      }, isNetworkish);
+      if (!current()) return null;
       await storeExpoPushToken(token);
+      if (!current()) return null;
       lastStatus.tokenRegistered = true;
       attachTokenRefreshListener();
       return token;
@@ -314,12 +340,17 @@ export async function registerExpoPushToken(
         e instanceof Error ? e.message : "Push registration failed";
       lastStatus.tokenRegistered = false;
       return null;
-    } finally {
-      registerInFlight = null;
     }
   })();
-
-  return registerInFlight;
+  registerInFlight = task;
+  try {
+    return await task;
+  } finally {
+    if (registerInFlight === task) {
+      registerInFlight = null;
+      registeringJwt = null;
+    }
+  }
 }
 
 /**
@@ -330,6 +361,11 @@ export async function registerExpoPushToken(
 export async function unregisterExpoPushToken(
   jwt: string | null | undefined,
 ): Promise<void> {
+  const wasRegistering = !!jwt && registeringJwt === jwt;
+  if (activeJwt === jwt || !activeJwt) setActivePushUser(null);
+  const epoch = registrationEpoch;
+  // Finish an already dispatched POST before removing this account's binding.
+  if (wasRegistering && registeringPost) await registeringPost.catch(() => {});
   const token = await getStoredExpoPushToken();
   const deviceId = await getOrCreatePushDeviceId().catch(() => null);
 
@@ -362,8 +398,7 @@ export async function unregisterExpoPushToken(
     }).catch(() => {});
   }
 
-  await clearLocalPushState();
-  if (activeJwt === jwt) activeJwt = null;
+  if (!activeJwt && epoch === registrationEpoch) await clearLocalPushState();
 }
 
 /**
@@ -417,6 +452,8 @@ export async function __resetPushPrepForTests() {
   activeJwt = null;
   activeUserId = null;
   registerInFlight = null;
+  registeringJwt = null;
+  registrationEpoch++;
   await AsyncStorage.multiRemove([
     "flexa_push_last_expo_token_v1",
     "flexa_push_pending_unregister_v1",

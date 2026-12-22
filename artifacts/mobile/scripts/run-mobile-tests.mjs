@@ -67,6 +67,7 @@ const PREFLIGHT_TESTS = [
   "secureTokenStorage.test.js",
   "crashReporting.test.js",
   "chunkSource.test.js",
+  "iosReviewReadiness.test.js",
 ];
 
 const available = new Set(readdirSync(testsDir));

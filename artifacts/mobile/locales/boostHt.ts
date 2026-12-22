@@ -87,6 +87,7 @@ export const BOOST_HT: Record<string, string> = {
   videoDraft_addFirst: "Ajoute yon videyo anvan w kontinye.",
   videoDraft_saveFirst: "Anrejistre kanpay la anvan w achte.",
   videoDraft_failed: "Acha a echwe",
+  videoDraft_sandbox: "Acha tès la verifye. Yo pa pran lajan sou kont ou epi lòt moun pap wè kanpay la.",
   videoDraft_success: "Acha konfime",
   videoDraft_active: "Kanpay aktive",
   videoDraft_noProducts: "Video Boost pa disponib nan magazen an kounye a.",

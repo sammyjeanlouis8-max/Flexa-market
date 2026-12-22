@@ -3,7 +3,7 @@ import { ArrowLeft, BookOpen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 const CONTACT_EMAIL = "legal@flexamarket.com";
-const EFFECTIVE_DATE = "May 1, 2025";
+const EFFECTIVE_DATE = "December 22, 2026";
 const APP_NAME = "FLEXA MARKET";
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
@@ -151,6 +151,10 @@ export default function Eula() {
           </Section>
 
           <Section id="apple" title="4. Apple App Store Additional Terms">
+            <p className="mb-2">
+              The <a className="underline" href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/">Apple Standard EULA</a> governs
+              the software license for the iOS app. Flexa Market’s service and community rules apply to your account.
+            </p>
             <p>
               If you are accessing the Application through Apple's App Store, the following additional
               terms apply:

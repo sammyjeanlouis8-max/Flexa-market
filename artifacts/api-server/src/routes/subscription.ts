@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { subscriptionEnvironmentAllowed } from "../lib/storePurchasePolicy";
 import { db, usersTable, vendorSubscriptionsTable, listingsTable, notificationsTable, platformSettingsTable, transactionsTable } from "@workspace/db";
 import { PLAN_CONFIG, type SubscriptionPlan } from "@workspace/db";
 import { eq, desc, and, sql, gte, lte, isNotNull, isNull, lt, asc, notInArray, or, inArray } from "drizzle-orm";
@@ -747,7 +748,7 @@ router.post(["/subscription/revenuecat/webhook", "/subscription/revenuecat/andro
   const type = typeof event?.type === "string" ? event.type : "";
   const productId = typeof event?.product_id === "string" ? event.product_id : "";
   const eventId = typeof event?.id === "string" ? event.id : "";
-  const originalTransactionId = typeof event?.original_transaction_id === "string"
+  const storeOriginalId = typeof event?.original_transaction_id === "string"
     ? event.original_transaction_id
     : (typeof event?.transaction_id === "string" ? event.transaction_id : "");
   const rawUserId = event?.app_user_id;
@@ -756,7 +757,7 @@ router.post(["/subscription/revenuecat/webhook", "/subscription/revenuecat/andro
 
   if (
     !eventId ||
-    !originalTransactionId ||
+    !storeOriginalId ||
     !Number.isSafeInteger(userId) ||
     userId <= 0 ||
     !plan ||
@@ -765,6 +766,17 @@ router.post(["/subscription/revenuecat/webhook", "/subscription/revenuecat/andro
     res.status(400).json({ error: "Unsupported or invalid RevenueCat event" });
     return;
   }
+  if (!subscriptionEnvironmentAllowed(event.environment, userId)) {
+    // Acknowledge genuine sandbox webhooks without ever granting a live plan.
+    if (event.environment === "SANDBOX") {
+      res.json({ ignored: "sandbox_account_not_enabled" });
+    } else {
+      res.status(400).json({ error: "Missing or invalid purchase environment" });
+    }
+    return;
+  }
+  const sandbox = event.environment === "SANDBOX";
+  const originalTransactionId = sandbox ? "sandbox:" + storeOriginalId : storeOriginalId;
   const expiryMs = Number(event?.expiration_at_ms);
   const expiresAt = Number.isFinite(expiryMs) && expiryMs > 0 ? new Date(expiryMs) : null;
   if (REVENUECAT_ACTIVE_EVENTS.has(type) && !expiresAt) {
@@ -782,9 +794,10 @@ router.post(["/subscription/revenuecat/webhook", "/subscription/revenuecat/andro
       return { ignored: "user_not_found" };
     }
 
-    const providerSubscriptionId = typeof event?.transaction_id === "string"
+    const storeSubscriptionId = typeof event?.transaction_id === "string"
       ? event.transaction_id
-      : originalTransactionId;
+      : storeOriginalId;
+    const providerSubscriptionId = sandbox ? "sandbox:" + storeSubscriptionId : storeSubscriptionId;
     const eventAtMs = Number(event?.event_timestamp_ms);
     const providerEventAt = Number.isFinite(eventAtMs) && eventAtMs > 0 ? new Date(eventAtMs) : new Date();
     const now = new Date();
@@ -873,7 +886,7 @@ router.post(["/subscription/revenuecat/webhook", "/subscription/revenuecat/andro
         graceUntil: REVENUECAT_BILLING_ISSUE_EVENTS.has(type)
           ? new Date(now.getTime() + GRACE_PERIOD_DAYS * 86_400_000)
           : null,
-        amountUsd: planTargetCents(plan) / 100,
+        amountUsd: sandbox ? 0 : planTargetCents(plan) / 100,
         interval: "month",
         billingProvider: "revenuecat",
         source: androidEvent ? "revenuecat_android" : "revenuecat",

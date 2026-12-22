@@ -58,10 +58,10 @@
         "NSSupportsLiveActivities": true,
         "NSSupportsLiveActivitiesFrequentUpdates": true,
         "ITSAppUsesNonExemptEncryption": false,
-        "NSCameraUsageDescription": "Flexa Market uses your camera to take photos and videos of marketplace and Wholesale listings, seller verification, Restaurant menus, Beauty portfolios, Auto Parts, and Services so buyers can see your products clearly before purchasing.",
+        "NSCameraUsageDescription": "Use your camera to photograph a listing, scan a part, record a product video or take an ID photo and selfie for verification.",
         "NSPhotoLibraryUsageDescription": "Choose photos and videos with the system photo picker for listings, Restaurant menus, Beauty portfolios, your profile, chat, or verification. Flexa Market may need library access to import a selected original video.",
         "NSPhotoLibraryAddUsageDescription": "Flexa Market saves photos to your library after you take them for listings, Restaurant, Beauty, and Services.",
-        "NSLocationWhenInUseUsageDescription": "Flexa Market uses your location to show you nearby listings and to automatically set the location for items you are selling, helping local buyers find your products.",
+        "NSLocationWhenInUseUsageDescription": "Use your location to find nearby listings and businesses, place a pin for a listing or delivery, or share your live location with a service contact when you choose.",
         "NSMicrophoneUsageDescription": "Flexa Market uses your microphone to record voice messages in chat and short video clips of items you want to sell.",
         "NSFaceIDUsageDescription": "Flexa Market uses Face ID so you can sign in quickly and securely without typing your password.",
         "UIBackgroundModes": [

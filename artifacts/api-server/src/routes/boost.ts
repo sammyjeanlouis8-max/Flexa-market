@@ -14,6 +14,7 @@ import {
   nativeVideoBoostPlanIdForProduct,
   type Plan, type PayMethod,
 } from "../lib/boostTargeting";
+import { nativeCampaignPayment, cancellationCreditUsd, isNativeStorePayment } from "../lib/storePurchasePolicy";
 import { verifyNativeVideoBoostPurchase, isVideoDraft } from "../lib/nativeVideoBoostPurchase";
 import { getStripeClient } from "../lib/stripeClient";
 import { handleCheckoutCompleted } from "./stripeCheckout";
@@ -133,12 +134,13 @@ router.post("/boost/native-video/activate", requireAuth, requireNotRestricted, a
     res.status(404).json({ error: "Campaign not found" });
     return;
   }
-  if (boost.paymentStatus === "paid" && boost.campaignStatus === "active") {
+  const wasSandbox = boost.paymentStatus === "sandbox" && boost.paymentMethod === "iap_sandbox";
+  if (wasSandbox || (boost.paymentStatus === "paid" && boost.campaignStatus === "active")) {
     if (boost.paymentRef !== transactionId || boost.plan !== planId) {
       res.status(409).json({ error: "Campaign already paid with another transaction." });
       return;
     }
-    res.json({ boostId: boost.id, listingId: boost.listingId, status: "active" });
+    res.json({ boostId: boost.id, listingId: boost.listingId, status: wasSandbox ? "sandbox" : "active" });
     return;
   }
   if (!isVideoDraft(boost, planId)) {
@@ -163,7 +165,7 @@ router.post("/boost/native-video/activate", requireAuth, requireNotRestricted, a
     }
   }
 
-  if (boost.videoUrl && boost.listingId) {
+  if (!verified.sandbox && boost.videoUrl && boost.listingId) {
     const review = await enqueueMediaReview({
       ownerId: userId,
       entityId: boost.listingId,
@@ -186,13 +188,10 @@ router.post("/boost/native-video/activate", requireAuth, requireNotRestricted, a
       .update(boostsTable)
       .set({
         plan: planId,
-        price: NATIVE_VIDEO_BOOST_PLANS[planId].amountUsd,
+        ...nativeCampaignPayment(verified.sandbox, verified.grossUsd),
         budget: NATIVE_VIDEO_BOOST_PLANS[planId].amountUsd,
         durationDays: NATIVE_VIDEO_BOOST_PLANS[planId].days,
-        paymentMethod: "apple_or_google_iap",
-        paymentStatus: "paid",
         paymentRef: verified.transactionId,
-        campaignStatus: "active",
         startsAt,
         expiresAt,
       })
@@ -202,6 +201,8 @@ router.post("/boost/native-video/activate", requireAuth, requireNotRestricted, a
         eq(boostsTable.adFormat, "video"), isNull(boostsTable.paymentRef)))
       .returning({ id: boostsTable.id });
     if (!updated) return false;
+    // Keep the receipt for safe retries without advertising a test campaign.
+    if (verified.sandbox) return true;
     if (boost.listingId) {
       await tx
         .update(listingsTable)
@@ -225,7 +226,7 @@ router.post("/boost/native-video/activate", requireAuth, requireNotRestricted, a
     return;
   }
 
-  res.json({ boostId: boost.id, listingId: boost.listingId, status: "active" });
+  res.json({ boostId: boost.id, listingId: boost.listingId, status: verified.sandbox ? "sandbox" : "active" });
 });
 
 router.post("/boost/estimate", requireAuth, async (req, res): Promise<void> => {
@@ -1446,7 +1447,7 @@ router.patch("/boost/:boostId/video", requireAuth, async (req, res): Promise<voi
 
 /**
  * POST /api/boost/:boostId/cancel
- * Cancels an active paid boost and issues a prorated refund to the user's FM Wallet.
+ * Stops the campaign. Only eligible non-store payments can receive a prorated wallet credit.
  */
 router.post("/boost/:boostId/cancel", requireAuth, async (req, res): Promise<void> => {
   const userId = req.userId!;
@@ -1473,7 +1474,7 @@ router.post("/boost/:boostId/cancel", requireAuth, async (req, res): Promise<voi
   const remainingMs = Math.max(0, expiresAt.getTime() - now.getTime());
   const refundRatio = totalMs > 0 ? remainingMs / totalMs : 0;
   const budget = boost.budget ?? boost.price ?? 0;
-  const refundUsd = parseFloat((budget * refundRatio).toFixed(2));
+  const refundUsd = cancellationCreditUsd(boost.paymentMethod, budget, refundRatio);
 
   let cancelled = false;
   await db.transaction(async (tx) => {
@@ -1538,7 +1539,9 @@ router.post("/boost/:boostId/cancel", requireAuth, async (req, res): Promise<voi
       title: "Boost anile",
       message: refundUsd > 0
         ? `Boost ou a pou "${listing.title}" anile. $${refundUsd.toFixed(2)} retounen sou FM Wallet ou.`
-        : `Boost ou a pou "${listing.title}" anile.`,
+        : isNativeStorePayment(boost.paymentMethod)
+          ? `Boost ou a pou "${listing.title}" anile. Pou mande yon ranbousman, kontakte boutik kote w te fè acha a.`
+          : `Boost ou a pou "${listing.title}" anile.`,
       data: JSON.stringify({ listingId: boost.listingId, refundUsd }),
       isRead: false,
     } as any);

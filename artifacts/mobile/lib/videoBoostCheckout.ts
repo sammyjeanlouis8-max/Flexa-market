@@ -49,9 +49,12 @@ export async function checkoutVideoBoost(
       await storage.setItem(key(id), JSON.stringify(record)).catch(() => undefined);
     }
     if (!record.transactionId) throw new Error("Purchase requires reconciliation");
-    await activate({ ...record, transactionId: record.transactionId });
+    const result = await activate({ ...record, transactionId: record.transactionId });
     await storage.removeItem(key(id));
     pending.delete(id);
+    if (result && typeof result === "object" && "status" in result && result.status === "sandbox") {
+      return { ...record, sandbox: true };
+    }
     return record;
   } finally {
     busy.delete(id);

@@ -8,16 +8,18 @@ export type LegalDoc = {
 
 const CONTACT = "support@flexamarket.com";
 const DATE = "May 1, 2025";
+export const APPLE_STANDARD_EULA = "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/";
 
 export const LEGAL_DOCS: Record<string, LegalDoc> = {
   privacy: {
     title: "Privacy Policy",
-    effectiveDate: "December 19, 2026",
+    effectiveDate: "December 22, 2026",
     sections: [
       {
         heading: "Data we collect",
         body: [
-          "Account data (name, email, phone, country), listings, photos, videos, messages, orders, approximate or precise location if you allow it, device identifiers, push tokens, and usage diagnostics needed to operate Flexa Market.",
+          "We collect account details, delivery addresses, listings, uploaded photos and videos, chats, voice messages, support requests, orders and purchase history. We also process device identifiers, push tokens, searches, favorites, listing views and interactions with promoted content.",
+          "We use your selected area to show local results. With permission, we can use precise location for maps and nearby results. When you choose live location sharing, the recipient can see your position.",
           "If identity verification is requested, we also collect government ID and selfie photos. Those documents stay private and are not shown on your public profile.",
           "In this App Store / Play app, payment for physical goods and on-site services is handled by Stripe. We do not store full card numbers. Wallet, MonCash, FM Card, loans, and cash-agent tools are not offered inside this store app.",
         ],
@@ -25,7 +27,7 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
       {
         heading: "How we use data",
         body: [
-          "To provide marketplace, delivery, support, fraud prevention, and account security features.",
+          "We use this information to complete orders and deliveries, personalize listings, manage promotions, provide support, prevent fraud and secure accounts.",
           "To send transactional notices (orders, OTP, support). Marketing emails are optional and can be disabled in Settings → Notifications.",
           "We do not sell personal information and we do not use it for cross-app advertising tracking.",
         ],
@@ -33,7 +35,10 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
       {
         heading: "Sharing",
         body: [
-          "We share data with service providers only as needed to run the platform: DigitalOcean for hosting and the database, Wasabi for file storage, Stripe for payments, Twilio for SMS codes, Expo for push notifications, and Google Gemini for support, translation, and listing assistance.",
+          "DigitalOcean provides hosting and database services. We use Wasabi for files and may serve older media through Cloudinary. Resend delivers email. Where SMS verification is enabled, Twilio delivers those codes. Expo uses a device token to deliver notifications.",
+          "Stripe processes payments for physical goods and in-person services. For store purchases, Apple or Google processes the payment. RevenueCat processes account and transaction identifiers, product IDs and purchase status to verify purchases and restore subscription access.",
+          "When enabled, Sentry processes crash reports, technical diagnostics and an account identifier when supplied to help resolve errors.",
+          "Google Gemini can process relevant text or images for AI-assisted support, translations, listing tools and content review.",
           "We may disclose information when required by law or to protect users from fraud or abuse.",
         ],
       },
@@ -48,13 +53,13 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
   },
   terms: {
     title: "Terms of Service",
-    effectiveDate: DATE,
+    effectiveDate: "December 22, 2026",
     sections: [
       {
         heading: "Agreement",
         body: [
           "By creating an account or using Flexa Market you agree to these Terms and our Privacy Policy and EULA.",
-          "You must be of legal age in your country and provide accurate information.",
+          "You must be at least 18 and of legal age in your country to create an account. Provide accurate information.",
         ],
       },
       {
@@ -68,7 +73,9 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
         heading: "Fees & payments",
         body: [
           "Platform commissions and delivery fees for physical goods / on-site services are shown before you confirm. Stripe processes those payments in this app.",
-          "Digital catalog features (boosts, paid unlocks, wallet cashout) are blocked or unavailable in the store binary until App Store / Play billing requirements are met.",
+          "Basic, Business and Professional are optional monthly seller subscriptions. Basic supports 15 active marketplace listings. Business supports 3 and adds five seller modules. Professional includes those modules and supports 100 active listings.",
+          "Your store account is charged at the price displayed when you confirm. Plans renew monthly until canceled. Manage or cancel in your Apple Account or Google Play subscription settings. Use Restore Purchases on the subscription screen to recover eligible subscription access.",
+          "Video Boost is a separate, one-time purchase for 1 or 7 days. It does not renew. Apple processes iOS in-app purchases and Google Play processes Android store purchases.",
         ],
       },
       {
@@ -82,11 +89,12 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
   },
   eula: {
     title: "End User License Agreement (EULA)",
-    effectiveDate: DATE,
+    effectiveDate: "December 22, 2026",
     sections: [
       {
         heading: "License",
         body: [
+          "For apps obtained through the App Store, the Apple Standard EULA governs the software license. Flexa Market’s community and service rules apply to your account.",
           "Flexa grants you a personal, non-exclusive, non-transferable license to use the Flexa Market mobile apps and website.",
           "You may not reverse engineer, scrape at scale, or misuse the service for spam, fraud, or illegal activity.",
         ],
@@ -128,7 +136,7 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
   },
   "community-guidelines": {
     title: "Community Guidelines",
-    effectiveDate: DATE,
+    effectiveDate: "December 22, 2026",
     sections: [
       {
         heading: "Be respectful",
@@ -145,7 +153,7 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
       {
         heading: "Report problems",
         body: [
-          "Use in-app Report and Block controls on listings, chats, comments, reviews, music, and videos — or contact Support — for scams, prohibited items, harassment, or safety issues.",
+          "Use in-app Report and Block controls on listings, chats, comments, reviews and videos — or contact Support — for scams, prohibited items, harassment, or safety issues.",
         ],
       },
       {
@@ -158,13 +166,13 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
   },
   "refund-policy": {
     title: "Refund Policy",
-    effectiveDate: DATE,
+    effectiveDate: "December 22, 2026",
     sections: [
       {
         heading: "When refunds apply",
         body: [
           "Refunds depend on order status, delivery confirmation, and whether the item was misrepresented or not received.",
-          "Open a support ticket with your order ID. Boost and digital promo purchases (when offered) are generally non-refundable.",
+          "Open a support ticket with your order ID. For Video Boost or subscription purchases billed by Apple or Google, request a refund through the store that billed you. Stopping a promotion does not issue a wallet credit for an in-app purchase.",
         ],
       },
     ],
@@ -223,12 +231,12 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
   },
   about: {
     title: "About Flexa Market",
-    effectiveDate: DATE,
+    effectiveDate: "December 22, 2026",
     sections: [
       {
         heading: "Who we are",
         body: [
-          "Flexa Market is a peer-to-peer marketplace for Haiti, the Caribbean, and the diaspora — with wallet, delivery, jobs, TV, and music services.",
+          "Flexa Market connects buyers and sellers with local shops, restaurants, wholesalers and service providers. Availability depends on your location.",
           `Support: ${CONTACT}`,
         ],
       },

@@ -515,6 +515,10 @@ export default function BoostVideoScreen() {
       if (!activated) return;
       setPending(null);
       setStep("configure");
+      if ("sandbox" in activated && activated.sandbox) {
+        Alert.alert("Video Boost", t("videoDraft_sandbox"));
+        return;
+      }
       Alert.alert(t("videoDraft_success"), `${t("videoDraft_active")} #${activated.boostId}.`, [
         { text: t("videoDraft_videos"), onPress: () => router.push("/my-videos" as any) },
         { text: "OK" },

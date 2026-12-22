@@ -87,6 +87,7 @@ export const BOOST_FR: Record<string, string> = {
   videoDraft_addFirst: "Ajoutez une vidéo avant de continuer.",
   videoDraft_saveFirst: "Enregistrez la campagne avant l’achat.",
   videoDraft_failed: "Échec de l’achat",
+  videoDraft_sandbox: "Achat de test vérifié. Aucun débit effectué. La campagne ne sera pas diffusée.",
   videoDraft_success: "Achat confirmé",
   videoDraft_active: "Campagne activée",
   videoDraft_noProducts: "Video Boost est indisponible dans la boutique pour le moment.",

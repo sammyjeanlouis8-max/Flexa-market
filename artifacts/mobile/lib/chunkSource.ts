@@ -1,10 +1,8 @@
 /**
  * Read a local video in fixed-size chunks WITHOUT loading the whole file in memory.
  *
- * Preferred path: expo-file-system (legacy API) positional reads, one chunk at a time
- * (peak memory ≈ one chunk, instead of the entire video as a Blob).
- * Fallback: the previous Blob-based reader, used only if positional reads are
- * unavailable on this device/URI, so behaviour never regresses.
+ * Read one range at a time via expo-file-system. If the provider stops
+ * supporting ranges, retry the current range with a single Blob reader.
  */
 import * as FileSystem from "expo-file-system/legacy";
 
@@ -36,32 +34,57 @@ async function openViaFileSystem(uri: string): Promise<ChunkSource | null> {
   try {
     const info = await FileSystem.getInfoAsync(uri);
     const size = info.exists && "size" in info && typeof info.size === "number" ? info.size : 0;
-    if (!info.exists || size < 1) return null;
-    const read = async (start: number, length: number): Promise<ArrayBuffer> => {
+    if (!info.exists || !Number.isSafeInteger(size) || size < 1) return null;
+    const readRange = async (start: number, length: number): Promise<ArrayBuffer> => {
       const len = Math.min(length, size - start);
       const b64 = await FileSystem.readAsStringAsync(uri, {
         encoding: FileSystem.EncodingType.Base64,
         position: start,
         length: len,
       });
-      return base64ToArrayBuffer(b64);
+      const buffer = base64ToArrayBuffer(b64);
+      if (buffer.byteLength !== len) throw new Error("Incomplete video file read.");
+      return buffer;
     };
-    // Probe the first byte range once: if positional reads fail here, use the Blob path.
-    const probe = await read(0, Math.min(size, 1024));
-    if (probe.byteLength !== Math.min(size, 1024)) return null;
-    return { size, type: guessVideoMime(uri), read };
+    await readRange(0, 1024);
+    let fallback: Promise<ChunkSource> | undefined;
+    return {
+      size,
+      type: guessVideoMime(uri),
+      async read(start, length) {
+        if (!fallback) {
+          try {
+            return await readRange(start, length);
+          } catch {
+            // A successful probe does not guarantee later reads can seek.
+            fallback = openBlobSource(uri, size);
+          }
+        }
+        return (await fallback).read(start, length);
+      },
+    };
   } catch {
     return null;
   }
 }
 
-export async function openChunkSource(uri: string): Promise<ChunkSource> {
-  const viaFs = await openViaFileSystem(uri);
-  if (viaFs) return viaFs;
+async function openBlobSource(uri: string, expectedSize?: number): Promise<ChunkSource> {
   const blob = await readLocalUriAsBlob(uri);
+  if (expectedSize !== undefined && blob.size !== expectedSize) {
+    throw new Error("Video size changed during upload.");
+  }
   return {
     size: blob.size,
     type: blob.type || guessVideoMime(uri),
-    read: (start, length) => blobToArrayBuffer(blob.slice(start, start + length)),
+    async read(start, length) {
+      const len = Math.min(length, blob.size - start);
+      const buffer = await blobToArrayBuffer(blob.slice(start, start + len));
+      if (buffer.byteLength !== len) throw new Error("Incomplete video Blob read.");
+      return buffer;
+    },
   };
+}
+
+export async function openChunkSource(uri: string): Promise<ChunkSource> {
+  return (await openViaFileSystem(uri)) ?? openBlobSource(uri);
 }

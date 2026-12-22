@@ -11,7 +11,7 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 test("boost-video uses real store products and never simulates a purchase", () => {
   const src = read("app/boost-video.tsx");
   const products = read("lib/videoBoostStoreProducts.ts");
-  assert.match(src, /Video Boost/);
+  assert.match(src, /boost_videoTitle/);
   const english = read("locales/boostEn.ts");
   assert.match(src, /t\("videoDraft_promote"\)/);
   assert.match(src, /t\("videoDraft_once"\)/);
@@ -35,9 +35,12 @@ test("boost-video uses real store products and never simulates a purchase", () =
   assert.equal(/Save draft|promoSaveDraft|Audience targeting|Ad title/.test(purchaseBlock), false);
 });
 
-test("boost keeps digital checkout blocked with in-app manage only", () => {
-  const src = read("app/boost.tsx");
-  assert.match(src, /boost-pay-blocked|boost_payBlockedTitle|Boost purchase unavailable/);
+test("boost requires verified store checkout and in-app management", () => {
+  assert.match(read("app/boost.tsx"), /BoostVideoScreen productFirst/);
+  const src = read("app/boost-video.tsx");
+  assert.doesNotMatch(src, /initiateBoostWallet|verify-stripe|Linking\.openURL/);
+  assert.match(src, /videoBoostPlanIdForProduct\(product.productId\) !== plan/);
+  assert.match(src, /photoOnly && !saved.nativePhotoReady/);
   assert.match(src, /boost-manage-in-app/);
   assert.equal(/Pay with App Store \/ Google Play/.test(src), false);
   assert.equal(/iapProductId/.test(src), false);

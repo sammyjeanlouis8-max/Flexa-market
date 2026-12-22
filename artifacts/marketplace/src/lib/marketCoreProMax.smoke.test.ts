@@ -106,15 +106,16 @@ describe("market core pro max smoke", () => {
     expect(mobileLayout).toContain('name="map"');
   });
 
-  it("wires admin suspend + boost days; keeps boost IAP blocked", () => {
+  it("wires admin suspend and store-only product promotion", () => {
     expect(mobileAdmin).toContain("/admin/moderation/");
     expect(mobileAdmin).toContain("suspend");
     expect(mobileAdmin).toContain("days: 7");
-    expect(boostVideo).toContain("Purchase unavailable in app");
-    expect(boostVideo).toContain("Boost purchase unavailable");
+    expect(boostVideo).toContain("purchaseVideoBoostProduct");
+    expect(boostVideo).toContain("activateNativeVideoBoost");
     expect(boostVideo).not.toContain("Pay with App Store / Google Play");
-    expect(boost).toContain("Boost purchase unavailable in app");
-    expect(boost).toMatch(/boost-manage-web|unavailable in the store app/i);
+    expect(boost).toContain("BoostVideoScreen productFirst");
+    expect(boostVideo).toContain("boost-manage-in-app");
+    expect(boost + boostVideo).not.toMatch(/initiateBoostWallet|openBrowserAsync|verify-stripe/);
     expect(boost).not.toContain("iapProductId");
   });
 });

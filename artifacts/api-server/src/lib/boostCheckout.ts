@@ -34,4 +34,5 @@ export async function lockBoostListing(
       (row.isBoosted && row.boostExpiresAt && row.boostExpiresAt > new Date())) {
     throw new CampaignConflict("Listing unavailable or already boosted");
   }
+  return row;
 }

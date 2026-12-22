@@ -62,8 +62,9 @@ test("my-boosts loads active campaigns and can cancel", () => {
   assert.equal(/\/boost\/initiate|boost\/video-only/.test(screen), false);
 });
 
-test("boost wizard is visual-only and blocks paid purchase on store apps", () => {
-  const screen = read("app/boost.tsx");
+test("boost wizard permits store checkout only and blocks external payment", () => {
+  assert.match(read("app/boost.tsx"), /BoostVideoScreen productFirst/);
+  const screen = read("app/boost-video.tsx");
   const api = read("lib/boostApi.ts");
   assert.match(api, /NATIVE_VIDEO_BOOST_PLANS/);
   assert.match(api, /id:\s*"1day"/);
@@ -72,7 +73,8 @@ test("boost wizard is visual-only and blocks paid purchase on store apps", () =>
   assert.match(screen, /useLocalSearchParams/);
   assert.match(screen, /listingId/);
   assert.match(screen, /my-listings/);
-  assert.match(screen, /boost_policyShort|boost_payBlockedTitle|boost-pay-blocked/);
+  assert.match(screen, /purchaseVideoBoostProduct/);
+  assert.match(screen, /activateNativeVideoBoost/);
   assert.match(screen, /boost-manage-in-app/);
   assert.equal(/openBrowserAsync|Manage boosts on web|flexamarket\.com\/my-boosts/.test(screen), false);
   assert.equal(/\/boost\/initiate|verify-stripe|video-only/.test(screen), false);

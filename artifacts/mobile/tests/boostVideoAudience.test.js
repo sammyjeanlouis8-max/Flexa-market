@@ -11,12 +11,10 @@ test("Country remains in targeting data without a redundant country row", () => 
   assert.doesNotMatch(targeting.slice(targeting.indexOf('testID="boost-audience-targeting"')), /\{country\}|>Country<|Eligibility/);
 });
 test("Local targeting requires a place before saving or continuing to purchase", () => {
-  for (const handler of ["onSaveDraft", "onContinueToPurchase"]) {
-    const start = screen.indexOf("const " + handler);
-    const busy = screen.indexOf("setBusy(true)", start);
-    assert.ok(start >= 0 && busy > start);
-    assert.match(screen.slice(start, busy), /!nationwide && !places.length/);
-  }
+  const validation = screen.slice(screen.indexOf("const validCreative"), screen.indexOf("const onSaveDraft"));
+  assert.match(validation, /!nationwide && !places.length[\s\S]*?return false/);
+  assert.match(screen, /const onSaveDraft[\s\S]*?!validCreative\(\)\) return;[\s\S]*?await prepareDraft/);
+  assert.match(screen, /const onContinueToPurchase[\s\S]*?if \(validCreative\(\)\) setStep\("purchase"\)/);
 });
 test("All draft labels are present in each language", () => {
   const labels = new Set((screen + targeting).match(/videoDraft_\w+/g));

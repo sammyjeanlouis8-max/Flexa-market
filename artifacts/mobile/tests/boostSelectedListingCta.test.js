@@ -6,11 +6,11 @@ const path = require("node:path");
 const test = require("node:test");
 
 const root = path.join(__dirname, "..");
-const src = fs.readFileSync(path.join(root, "app/boost.tsx"), "utf8");
+const src = fs.readFileSync(path.join(root, "app/boost-video.tsx"), "utf8");
 const i18n = fs.readFileSync(path.join(root, "i18n/nativeScreens.ts"), "utf8");
 
 test("boost hides Aller à Mes annonces once a listing is already selected", () => {
-  assert.match(src, /const hasListing = Number\.isFinite\(listingId\) && listingId > 0/);
+  assert.match(src, /const hasListing = listingId !== null && Number\.isSafeInteger\(listingId\) && listingId > 0/);
   assert.match(src, /!hasListing \? \(/);
   assert.match(src, /boost_goListings/);
   assert.match(src, /boost_myCampaigns/);

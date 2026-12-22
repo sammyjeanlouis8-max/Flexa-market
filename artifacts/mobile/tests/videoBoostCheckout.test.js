@@ -55,7 +55,10 @@ test("lost receipt after payment and restart cannot trigger a second charge", as
 });
 test("both native draft flows declare receipt support and mode changes reset product data", () => {
   const src = require("node:fs").readFileSync(require.resolve("../app/boost-video.tsx"), "utf8");
-  assert.equal(src.match(/pricingChannel: "native_video",\s+receiptVersion: 1/g)?.length, 2);
+  assert.equal(src.match(/pricingChannel: "native_video",\s+receiptVersion: 1/g)?.length, 1);
+  assert.equal(src.match(/await prepareDraft\(token\)/g)?.length, 2);
+  assert.match(src, /photoOnly && !saved.nativePhotoReady/);
+  assert.match(src, /adFormat: photoOnly \? "image" : "video"/);
   const reset = src.slice(src.indexOf("if (m.id === mode) return;"), src.indexOf("setMode(m.id)"));
   for (const clear of ['setAdTitle("")', 'setListingId(null)', 'setVideoUri(null)', 'setRemoteVideoUrl(null)'])
     assert.ok(reset.includes(clear));

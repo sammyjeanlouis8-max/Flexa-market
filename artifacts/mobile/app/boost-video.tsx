@@ -45,7 +45,7 @@ import {
 } from "@/lib/revenueCat";
 import type { VideoBoostPlanId } from "@/lib/videoBoostStoreProducts";
 import { getApiBase } from "@/lib/api";
-import { blobToArrayBuffer, readLocalUriAsBlob } from "@/lib/blobToArrayBuffer";
+import { openChunkSource } from "@/lib/chunkSource";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { apiRequest } from "@/lib/request";
 import { fetchSellerListings } from "@/lib/sellerListingsApi";
@@ -299,12 +299,13 @@ export default function BoostVideoScreen() {
     }
 
     setUploadPct(0);
-    const blob = await readLocalUriAsBlob(videoUri);
-    const totalBytes = blob.size;
+    // Streams the file chunk by chunk (no full-video Blob in memory).
+    const source = await openChunkSource(videoUri);
+    const totalBytes = source.size;
     if (totalBytes < 1 || totalBytes > 200 * 1024 * 1024) {
       throw new Error(t("videoDraft_uploadError"));
     }
-    const contentType = blob.type || "video/mp4";
+    const contentType = source.type || "video/mp4";
     // Must equal the server's CHUNK_SIZE_BYTES (api-server routes/storage.ts):
     // chunk-init rejects any other totalChunks and each PUT must be exactly this size.
     const chunkSize = 8 * 1024 * 1024;
@@ -318,9 +319,7 @@ export default function BoostVideoScreen() {
     const uploadId = init.uploadId;
     for (let index = 0; index < totalChunks; index += 1) {
       const start = index * chunkSize;
-      const chunk = blob.slice(start, start + chunkSize);
-      // Hermes/RN often lacks Blob.arrayBuffer — use FileReader fallback.
-      const buf = await blobToArrayBuffer(chunk);
+      const buf = await source.read(start, chunkSize);
       const res = await fetch(`${getApiBase()}/storage/uploads/chunk/${uploadId}/${index}`, {
         method: "PUT",
         headers: {

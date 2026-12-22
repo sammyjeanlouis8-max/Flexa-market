@@ -65,6 +65,7 @@ const PREFLIGHT_TESTS = [
   "uploadChunkSizeParity.test.js",
   "secureTokenStorage.test.js",
   "crashReporting.test.js",
+  "chunkSource.test.js",
 ];
 
 const available = new Set(readdirSync(testsDir));

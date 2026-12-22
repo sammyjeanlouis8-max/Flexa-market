@@ -3,7 +3,7 @@
  * purpose=listing → server normalizes to H.264 MP4 + asset proof for listingVideoUrl.
  */
 import { getApiBase } from "./api";
-import { blobToArrayBuffer, readLocalUriAsBlob } from "./blobToArrayBuffer";
+import { openChunkSource } from "./chunkSource";
 
 /** Must equal the server's CHUNK_SIZE_BYTES (api-server routes/storage.ts). */
 const CHUNK_SIZE = 8 * 1024 * 1024;
@@ -45,13 +45,14 @@ export async function uploadListingProductVideo(
   },
 ): Promise<string> {
   if (opts.signal?.aborted) throw new Error("Upload cancelled");
-  const blob = await readLocalUriAsBlob(localUri);
-  const totalBytes = blob.size;
+  // Streams the file chunk by chunk (no full-video Blob in memory).
+  const source = await openChunkSource(localUri);
+  const totalBytes = source.size;
   if (totalBytes < 1) throw new Error("Video file is empty.");
   if (totalBytes > LISTING_VIDEO_MAX_BYTES) {
     throw new Error("Video must be 100 MB or smaller.");
   }
-  const contentType = opts.contentType || blob.type || "video/mp4";
+  const contentType = opts.contentType || source.type || "video/mp4";
   if (!/^(video\/(mp4|quicktime|mov)|application\/octet-stream)/i.test(contentType) && !contentType.startsWith("video/")) {
     throw new Error("Only MP4 and MOV videos are supported.");
   }
@@ -73,9 +74,7 @@ export async function uploadListingProductVideo(
   for (let index = 0; index < totalChunks; index += 1) {
     if (opts.signal?.aborted) throw new Error("Upload cancelled");
     const start = index * CHUNK_SIZE;
-    const chunk = blob.slice(start, start + CHUNK_SIZE);
-    // Hermes/RN often lacks Blob.arrayBuffer — use FileReader fallback.
-    const buf = await blobToArrayBuffer(chunk);
+    const buf = await source.read(start, CHUNK_SIZE);
     const res = await fetch(
       `${getApiBase()}/storage/uploads/chunk/${init.uploadId}/${index}`,
       {

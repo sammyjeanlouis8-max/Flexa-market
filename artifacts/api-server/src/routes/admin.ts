@@ -35,6 +35,9 @@ import {
 import { reconcileStripePayment, transactionLooksLikeStripe } from "../lib/adminPaymentVerify";
 import { assertCanActivateMarketListing } from "../lib/marketQuota";
 import { notifySellerListingModeration } from "../lib/listingModerationNotify";
+import { recordListingModerationEvent, listListingModerationEvents } from "../lib/listingModerationEvents";
+import { countManualReviewQueue, syncAdminReviewQueueNotice } from "../lib/adminReviewQueueNotice";
+import { listingAiReviewNow } from "../lib/listingAiAutoReview";
 import {
   assertAdminResetRateLimit,
   buildPasswordResetEmail,
@@ -2801,7 +2804,11 @@ router.get("/admin/moderation", requireRole("moderator"), async (req, res): Prom
   const scopeConds = getListingScopeConditions(admin);
   const conditions: any[] = [...scopeConds];
   if (country) conditions.push(eq(listingsTable.country!, country));
-  if (status === "pending" || status === "rejected" || status === "approved") {
+  if (status === "manual_review") {
+    // AI could not decide (or failed technically): waiting for a human.
+    conditions.push(eq(listingsTable.moderationStatus, "pending"));
+    conditions.push(eq(listingsTable.aiReviewState, "manual_review"));
+  } else if (status === "pending" || status === "rejected" || status === "approved") {
     conditions.push(eq(listingsTable.moderationStatus, status));
   } else {
     conditions.push(sql`${listingsTable.moderationStatus} <> 'approved'`);
@@ -2858,6 +2865,9 @@ router.get("/admin/moderation", requireRole("moderator"), async (req, res): Prom
     moderationFlags: r.listings.moderationFlags ?? [],
     moderationSource: r.listings.moderationSource,
     moderatedAt: r.listings.moderatedAt?.toISOString() ?? null,
+    aiReviewState: r.listings.aiReviewState ?? null,
+    aiReviewAttempts: r.listings.aiReviewAttempts ?? 0,
+    aiReview: r.listings.aiReviewResult ?? null,
     sellerId: r.listings.sellerId,
     sellerName: r.users?.name ?? "Unknown",
     sellerAvatar: r.users?.avatar ?? null,
@@ -2869,8 +2879,10 @@ router.get("/admin/moderation", requireRole("moderator"), async (req, res): Prom
     res.json(items);
     return;
   }
+  const manualReviewCount = await countManualReviewQueue();
   res.json({
     items,
+    manualReviewCount,
     total: Number(totalRow?.count ?? 0),
     page,
     pageSize: limit,
@@ -2913,7 +2925,11 @@ router.post("/admin/moderation/:id/approve", requireRole("moderator"), async (re
     lifecycleStatus: "published",
     rejectionCode: null,
     autoApproveAt: null,
+    aiReviewState: null,
+    aiReviewNextAt: null,
   } as any).where(eq(listingsTable.id, id));
+  await recordListingModerationEvent({ listingId: id, event: "admin_approved", actorId: req.userId!, reason: "Approved by admin" });
+  void syncAdminReviewQueueNotice().catch(() => undefined);
   if (!wasApproved) {
     await db.update(categoriesTable).set({ listingCount: sql`${categoriesTable.listingCount} + 1` }).where(eq(categoriesTable.id, listing.categoryId));
     if (listing.subcategoryId) {
@@ -2934,7 +2950,13 @@ router.post("/admin/moderation/:id/approve", requireRole("moderator"), async (re
 
 router.post("/admin/moderation/:id/reject", requireRole("moderator"), async (req, res): Promise<void> => {
   const id = parseInt(routeParam(req.params.id), 10);
-  const { reason } = req.body as { reason?: string };
+  const { reason: rawReason } = req.body as { reason?: string };
+  const reason = typeof rawReason === "string" ? rawReason.trim().slice(0, 1000) : "";
+  // A rejection always carries a human-written reason (shown to the seller + audit trail).
+  if (reason.length < 3) {
+    res.status(400).json({ error: "A rejection reason is required", code: "REJECTION_REASON_REQUIRED" });
+    return;
+  }
   const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
   // Rejection is idempotent. A stale admin detail/queue can outlive a
   // concurrent permanent deletion; the requested end state is already true.
@@ -2957,7 +2979,11 @@ router.post("/admin/moderation/:id/reject", requireRole("moderator"), async (req
     lifecycleStatus: "rejected",
     rejectionCode: "PROHIBITED_ILLEGAL",
     autoApproveAt: null,
+    aiReviewState: null,
+    aiReviewNextAt: null,
   } as any).where(eq(listingsTable.id, id));
+  await recordListingModerationEvent({ listingId: id, event: "admin_rejected", actorId: req.userId!, reason });
+  void syncAdminReviewQueueNotice().catch(() => undefined);
   if (wasApproved) {
     await db.update(categoriesTable).set({ listingCount: sql`GREATEST(${categoriesTable.listingCount} - 1, 0)` }).where(eq(categoriesTable.id, listing.categoryId));
     if (listing.subcategoryId) {
@@ -2982,6 +3008,41 @@ router.post("/admin/moderation/:id/reject", requireRole("moderator"), async (req
   }
   await log(req.userId!, "moderation_reject", "listing", id, `Rejected listing: "${listing.title}"`);
   res.json({ message: "Listing rejected" });
+});
+
+/** Re-queue a listing for a fresh AI pass (e.g. after a technical outage). */
+router.post("/admin/moderation/:id/retry-ai", requireRole("moderator"), async (req, res): Promise<void> => {
+  const id = parseInt(routeParam(req.params.id), 10);
+  const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
+  if (!listing) { res.status(404).json({ error: "Listing not found" }); return; }
+  const scopeErr = assertListingInScope(req.user!, listing);
+  if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
+  if (listing.moderationStatus !== "pending") {
+    res.status(409).json({ error: "Only pending listings can be re-checked", code: "NOT_PENDING" });
+    return;
+  }
+  const now = listingAiReviewNow();
+  await db.update(listingsTable).set({
+    aiReviewState: null,
+    aiReviewAttempts: 0,
+    aiReviewNextAt: null,
+    autoApproveAt: now, // due immediately; the next sweep runs the AI again
+    updatedAt: now,
+  } as any).where(and(eq(listingsTable.id, id), eq(listingsTable.moderationStatus, "pending")));
+  await recordListingModerationEvent({ listingId: id, event: "admin_retry_ai", actorId: req.userId!, reason: "Admin requested a new AI check" });
+  void syncAdminReviewQueueNotice().catch(() => undefined);
+  res.json({ message: "AI re-check queued" });
+});
+
+/** Full moderation history (AI + admin) for one listing. */
+router.get("/admin/moderation/:id/history", requireRole("moderator"), async (req, res): Promise<void> => {
+  const id = parseInt(routeParam(req.params.id), 10);
+  const [listing] = await db.select().from(listingsTable).where(eq(listingsTable.id, id));
+  if (!listing) { res.status(404).json({ error: "Listing not found" }); return; }
+  const scopeErr = assertListingInScope(req.user!, listing);
+  if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
+  const events = await listListingModerationEvents(id);
+  res.json({ listingId: id, events });
 });
 
 /** Suspend a listing from discovery without deleting history (UGC enforcement). */

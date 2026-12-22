@@ -14,7 +14,7 @@ const SYSTEM_NAME = "Message System";
 export const SYSTEM_NOTIFICATIONS_TYPE = "system_notifications";
 
 type Lang = "en" | "fr" | "ht" | "es";
-type ModerationEvent = "pending" | "approved" | "rejected";
+type ModerationEvent = "pending" | "manual_review" | "approved" | "rejected";
 
 function normalizeLang(raw: string | null | undefined): Lang {
   const code = String(raw || "en").toLowerCase().slice(0, 2);
@@ -65,6 +65,37 @@ function copyFor(
           `Nuestra IA hace una revisión rápida (unos 5–10 minutos).\n` +
           `Está guardado en Mis anuncios y aparecerá en Inicio tras la aprobación.\n` +
           `Te escribiremos aquí cuando termine la revisión.`,
+      },
+    },
+    // Uncertain AI result or technical AI failure. Never a rejection, never a penalty.
+    manual_review: {
+      en: {
+        bellType: "moderation_manual_review",
+        preview: "Your product is awaiting an additional review",
+        body:
+          `Your product “${t}” is awaiting an additional review. We will let you know when the review is complete.\n\n` +
+          `The review is taking a little longer than usual. You do not need to submit it again.`,
+      },
+      fr: {
+        bellType: "moderation_manual_review",
+        preview: "Votre produit attend une vérification supplémentaire",
+        body:
+          `Votre produit « ${t} » attend une vérification supplémentaire. Nous vous informerons dès qu’elle sera terminée.\n\n` +
+          `La vérification prend un peu plus de temps que prévu. Vous n’avez pas besoin de le soumettre à nouveau.`,
+      },
+      ht: {
+        bellType: "moderation_manual_review",
+        preview: "Pwodui ou a ap tann yon verifikasyon anplis",
+        body:
+          `Pwodui ou a « ${t} » ap tann yon verifikasyon anplis. N ap fè w konnen lè verifikasyon an fini.\n\n` +
+          `Verifikasyon pwodui ou a ap pran yon ti tan. Ou pa bezwen soumèt li ankò.`,
+      },
+      es: {
+        bellType: "moderation_manual_review",
+        preview: "Tu producto espera una verificación adicional",
+        body:
+          `Tu producto « ${t} » espera una verificación adicional. Te avisaremos cuando termine.\n\n` +
+          `La verificación tardará un poco más de lo normal. No necesitas enviarlo de nuevo.`,
       },
     },
     approved: {
@@ -131,7 +162,7 @@ function copyFor(
   return messages[event][lang];
 }
 
-async function ensureSystemNotificationsUserId(): Promise<number> {
+export async function ensureSystemNotificationsUserId(): Promise<number> {
   const [existing] = await db
     .select({ id: usersTable.id })
     .from(usersTable)
@@ -206,16 +237,19 @@ export async function notifySellerListingModeration(input: {
       ? `${copy.body}\n\n${String(input.reason).trim()}`
       : copy.body;
 
+    // notifications.actor_id is NOT NULL: automated (AI) decisions are attributed to the
+    // system user. Before this fix every AI-originated notice threw here and the seller
+    // received neither the bell nor the Message System message.
+    const systemUserId = await ensureSystemNotificationsUserId();
     await db.insert(notificationsTable).values({
       userId: input.sellerId,
-      actorId: input.actorId ?? null,
+      actorId: input.actorId ?? systemUserId,
       type: copy.bellType,
       listingId: input.listingId,
       message: body,
       isRead: false,
     } as any);
 
-    const systemUserId = await ensureSystemNotificationsUserId();
     const conversationId = await ensureSystemConversation(input.sellerId, systemUserId);
     await db.insert(messagesTable).values({
       conversationId,

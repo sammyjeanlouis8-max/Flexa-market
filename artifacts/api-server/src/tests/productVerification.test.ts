@@ -146,7 +146,7 @@ describe("balanced product verification — seller-friendly", () => {
     expect(result.allowsPublication).toBe(false);
   });
 
-  it("rejects confirmed prohibited products", async () => {
+  it("keyword-only prohibited wording is held for manual review, never rejected", async () => {
     const result = await evaluateProductVerification({
       title: "Cocaine for sale",
       description: "High quality cocaine available now",
@@ -154,8 +154,9 @@ describe("balanced product verification — seller-friendly", () => {
       rulesOnly: true,
       verificationPolicy: DEFAULT_PRODUCT_VERIFICATION_POLICY,
     });
-    expect(result.verificationDecision).toBe("REJECTED");
-    expect(result.blocksPublication).toBe(true);
+    expect(result.verificationDecision).not.toBe("REJECTED");
+    expect(result.verificationDecision).toBe("UNDER_REVIEW");
+    expect(result.allowsPublication).toBe(false);
   });
 
   it("blocks missing images (mandatory)", async () => {
@@ -199,7 +200,7 @@ describe("balanced product verification — seller-friendly", () => {
     expect(result.allowsPublication).toBe(false);
   });
 
-  it("AI outage allows low-risk via fallback", async () => {
+  it("AI outage never publishes: technical failure goes to manual review", async () => {
     const result = await evaluateProductVerification({
       title: "Oak dining chair",
       description: "Solid wood chair, good condition, minor scuffs",
@@ -214,7 +215,8 @@ describe("balanced product verification — seller-friendly", () => {
       }),
     });
     expect(result.verificationDecision).toBe("ANALYSIS_FAILED");
-    expect(result.allowsPublication).toBe(true);
+    expect(result.allowsPublication).toBe(false);
+    expect(result.decision).toBe("pending");
   });
 
   it("AI outage holds high-risk regulated when fallback denies", async () => {
@@ -275,7 +277,7 @@ describe("existing listings soft path", () => {
     expect(verification.categoryRecommendationMandatory).toBe(false);
   });
 
-  it("rejects only confirmed prohibited on existing listings", async () => {
+  it("existing listings with risky wording are held for review, not auto-rejected", async () => {
     const { action } = await softReviewExistingListing({
       title: "Glock 19 pistol",
       description: "9mm handgun with ammunition",
@@ -283,7 +285,8 @@ describe("existing listings soft path", () => {
       rulesOnly: true,
       verificationPolicy: DEFAULT_PRODUCT_VERIFICATION_POLICY,
     });
-    expect(action).toBe("reject_confirmed");
+    expect(action).not.toBe("reject_confirmed");
+    expect(action).toBe("hold_for_review");
   });
 });
 

@@ -46,8 +46,11 @@ describe("listing AI auto-review wiring", () => {
     const src = readFileSync(join(root, "lib/listingAiAutoReviewSweep.ts"), "utf8");
     expect(src).toMatch(/moderateListing/);
     expect(src).toMatch(/notifySellerListingModeration/);
-    expect(src).toMatch(/Approved by AI rapid review/);
-    expect(src).toMatch(/HIGH_REJECT_CONFIDENCE/);
+    // Confidence thresholds were replaced by validated structured evidence.
+    expect(src).not.toMatch(/HIGH_REJECT_CONFIDENCE|confidence\s*>=/);
+    // Every AI write is guarded by pending status + unchanged content hash.
+    expect(src).toMatch(/LISTING_CONTENT_HASH_SQL/);
+    expect(src).toMatch(/queueForManualReview/);
   });
 
   it("API boots the listing AI sweep every minute", () => {

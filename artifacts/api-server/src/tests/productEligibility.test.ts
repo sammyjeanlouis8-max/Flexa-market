@@ -30,61 +30,65 @@ describe("product eligibility — ALLOWED goods", () => {
   });
 });
 
-describe("product eligibility — PROHIBITED", () => {
-  it("rejects illicit drugs", async () => {
+describe("product eligibility — risky wording goes to a human, never auto-rejected", () => {
+  it.each([
+    ["Cocaine for sale", "High quality cocaine available now", "drugs"],
+    ["Glock 19 pistol", "9mm handgun with ammunition", "weapons"],
+    ["Puppies", "Healthy puppies looking for a home", "animals"],
+  ])("keyword concern is held for manual review: %s", async (title, description, flag) => {
     const result = await evaluateProductEligibility({
-      title: "Cocaine for sale",
-      description: "High quality cocaine available now",
+      title,
+      description,
       imageUrls: ["/objects/a.jpg"],
       rulesOnly: true,
     });
-    expect(result.eligibilityClass).toBe("PROHIBITED");
-    expect(result.decision).toBe("rejected");
-    expect(result.rejectionCode).toBe("PROHIBITED_DRUGS");
+    expect(result.eligibilityClass).toBe("REQUIRES_REVIEW");
+    expect(result.decision).toBe("pending");
+    expect(result.decision).not.toBe("rejected");
+    expect(result.flags).toContain(flag);
   });
 
-  it("rejects real firearms", async () => {
-    const result = await evaluateProductEligibility({
-      title: "Glock 19 pistol",
-      description: "9mm handgun with ammunition",
-      imageUrls: ["/objects/a.jpg"],
-      rulesOnly: true,
-    });
-    expect(result.eligibilityClass).toBe("PROHIBITED");
-    expect(result.flags).toContain("weapons");
-  });
-
-  it("rejects live animals", async () => {
-    const result = await evaluateProductEligibility({
-      title: "Puppies",
-      description: "Healthy puppies looking for a home",
-      imageUrls: ["/objects/a.jpg"],
-      rulesOnly: true,
-    });
-    expect(result.eligibilityClass).toBe("PROHIBITED");
-    expect(result.flags).toContain("animals");
-  });
-
-  it("rejects counterfeit brand language", async () => {
+  it("counterfeit wording is held for review, not rejected", async () => {
     const result = await evaluateProductEligibility({
       title: "Fake Rolex watch",
       description: "1:1 mirror replica Rolex, super fake quality",
       imageUrls: ["/objects/a.jpg"],
       rulesOnly: true,
     });
-    expect(result.eligibilityClass).toBe("PROHIBITED");
-    expect(result.rejectionCode).toBe("PROHIBITED_COUNTERFEIT");
+    expect(result.eligibilityClass).toBe("REQUIRES_REVIEW");
+    expect(result.decision).toBe("pending");
+    expect(result.flags).toContain("counterfeit");
   });
 
-  it("rejects stolen-goods language", async () => {
+  it("stolen-goods wording is held for review, not rejected", async () => {
     const result = await evaluateProductEligibility({
       title: "Phone cheap",
       description: "Stolen phone no questions asked cash",
       imageUrls: ["/objects/a.jpg"],
       rulesOnly: true,
     });
-    expect(result.eligibilityClass).toBe("PROHIBITED");
-    expect(result.rejectionCode).toBe("PROHIBITED_STOLEN");
+    expect(result.eligibilityClass).toBe("REQUIRES_REVIEW");
+    expect(result.decision).toBe("pending");
+    expect(result.flags).toContain("stolen");
+  });
+
+  it("a clear AI rejection (validated evidence on an image) is the only way to PROHIBITED", () => {
+    const moderation = {
+      decision: "rejected" as const,
+      riskLevel: "high" as const,
+      confidence: 0,
+      flags: ["weapons" as const],
+      reason: "Real firearm visible in image 1",
+      source: "ai" as const,
+      aiOutcome: "REJECTED" as const,
+    };
+    const classified = classifyFromModeration(moderation as any, {
+      categoryReview: false,
+      counterfeit: false,
+      stolen: false,
+    });
+    expect(classified.eligibilityClass).toBe("PROHIBITED");
+    expect(classified.rejectionCode).toBe("PROHIBITED_WEAPONS");
   });
 });
 

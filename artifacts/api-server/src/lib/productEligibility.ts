@@ -136,24 +136,18 @@ export function classifyFromModeration(
   moderation: ModerationResult,
   opts: { categoryReview: boolean; counterfeit: boolean; stolen: boolean },
 ): Pick<EligibilityResult, "eligibilityClass" | "rejectionCode" | "lifecycleOnInsert" | "publishStatus" | "decision" | "reason"> {
-  if (opts.stolen) {
+  // Text signals (counterfeit / stolen wording) are never enough to reject:
+  // they route the listing to a human. Only clear visual evidence rejects.
+  if (opts.stolen || opts.counterfeit) {
     return {
-      eligibilityClass: "PROHIBITED",
-      decision: "rejected",
-      rejectionCode: "PROHIBITED_STOLEN",
-      lifecycleOnInsert: "rejected",
-      publishStatus: "removed",
-      reason: "Listings that indicate stolen goods are not allowed.",
-    };
-  }
-  if (opts.counterfeit) {
-    return {
-      eligibilityClass: "PROHIBITED",
-      decision: "rejected",
-      rejectionCode: "PROHIBITED_COUNTERFEIT",
-      lifecycleOnInsert: "rejected",
-      publishStatus: "removed",
-      reason: "Listings that advertise counterfeit or unauthorized replica branded goods are not allowed.",
+      eligibilityClass: "REQUIRES_REVIEW",
+      decision: "pending",
+      rejectionCode: "REQUIRES_HUMAN_REVIEW",
+      lifecycleOnInsert: "pending_review",
+      publishStatus: "available",
+      reason: opts.stolen
+        ? "Wording may indicate stolen goods — held for human review (not auto-rejected)."
+        : "Wording may indicate replica/counterfeit goods — held for human review (not auto-rejected).",
     };
   }
 
@@ -304,23 +298,22 @@ export async function evaluateProductEligibility(input: EligibilityInput): Promi
   }
 
   let classified = classifyFromModeration(moderation, { categoryReview, counterfeit, stolen });
-  classified = softenReviewForPolicy(classified, moderation, policy, input.categorySlug);
+  // Uncertainty (keyword concern, AI "manual review", technical failure, counterfeit/stolen
+  // wording) must reach a human. It is never softened into a publish.
+  const mustHold =
+    analysisFailed ||
+    !!moderation.technicalError ||
+    moderation.aiOutcome === "MANUAL_REVIEW" ||
+    counterfeit ||
+    stolen ||
+    (moderation.decision === "pending" && moderation.flags.length > 0);
+  if (!mustHold) {
+    classified = softenReviewForPolicy(classified, moderation, policy, input.categorySlug);
+  }
+  if (moderation.technicalError) analysisFailed = true;
 
   if (analysisFailed) {
-    if (policy.fallbackAllowLowRisk && moderation.riskLevel === "low" && classified.eligibilityClass === "ALLOWED") {
-      return {
-        eligibilityClass: "ALLOWED",
-        decision: "approved",
-        riskLevel: moderation.riskLevel,
-        confidence: moderation.confidence,
-        flags: [...moderation.flags, "analysis_failed"],
-        reason: "AI unavailable — published after deterministic safety checks (low risk).",
-        rejectionCode: null,
-        source: "rules",
-        lifecycleOnInsert: "published",
-        publishStatus: "available",
-      };
-    }
+    // Technical failure NEVER approves (no deterministic "low risk" fallback publish).
     if (classified.eligibilityClass !== "PROHIBITED") {
       return {
         eligibilityClass: "REQUIRES_REVIEW",

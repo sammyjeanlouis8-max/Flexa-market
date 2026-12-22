@@ -2716,6 +2716,35 @@ export async function runStartupMigrations(): Promise<void> {
     sql: "CREATE INDEX IF NOT EXISTS flexabot_audit_user_idx ON flexabot_audit(user_id, created_at DESC)",
   });
 
+  // ── AI moderation workflow (manual review, bounded retry, audit, grouped admin notice) ─
+  migrations.push({ name: "listings.ai_review_state", sql: "ALTER TABLE listings ADD COLUMN IF NOT EXISTS ai_review_state TEXT" });
+  migrations.push({ name: "listings.ai_review_attempts", sql: "ALTER TABLE listings ADD COLUMN IF NOT EXISTS ai_review_attempts INTEGER NOT NULL DEFAULT 0" });
+  migrations.push({ name: "listings.ai_review_next_at", sql: "ALTER TABLE listings ADD COLUMN IF NOT EXISTS ai_review_next_at TIMESTAMPTZ" });
+  migrations.push({ name: "listings.ai_review_result", sql: "ALTER TABLE listings ADD COLUMN IF NOT EXISTS ai_review_result JSONB" });
+  migrations.push({
+    name: "listing_moderation_events.create",
+    sql: `CREATE TABLE IF NOT EXISTS listing_moderation_events (
+      id SERIAL PRIMARY KEY,
+      listing_id INTEGER NOT NULL,
+      event TEXT NOT NULL,
+      actor_id INTEGER,
+      reason TEXT,
+      details JSONB,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+  });
+  migrations.push({ name: "listing_moderation_events.idx", sql: "CREATE INDEX IF NOT EXISTS listing_moderation_events_listing_idx ON listing_moderation_events(listing_id, created_at)" });
+  migrations.push({
+    name: "admin_review_queue_notice.create",
+    sql: `CREATE TABLE IF NOT EXISTS admin_review_queue_notice (
+      scope TEXT PRIMARY KEY,
+      active BOOLEAN NOT NULL DEFAULT FALSE,
+      pending_count INTEGER NOT NULL DEFAULT 0,
+      notified_at TIMESTAMPTZ,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+  });
+
   // ── Product eligibility / lifecycle (additive; preserves status + moderation) ─
   migrations.push({ name: "listings.eligibility_class", sql: "ALTER TABLE listings ADD COLUMN IF NOT EXISTS eligibility_class TEXT NOT NULL DEFAULT 'allowed'" });
   migrations.push({ name: "listings.lifecycle_status", sql: "ALTER TABLE listings ADD COLUMN IF NOT EXISTS lifecycle_status TEXT NOT NULL DEFAULT 'published'" });

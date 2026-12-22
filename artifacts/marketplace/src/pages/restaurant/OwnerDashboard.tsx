@@ -1,3 +1,4 @@
+import { useAuth } from "@/contexts/auth";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -33,28 +34,29 @@ import {
 import { cn } from "@/lib/utils";
 
 const SIDEBAR = [
-  { href: "/restaurant/owner", title: "Overview", icon: LayoutGrid, match: (p: string) => p === "/restaurant/owner" || p.startsWith("/restaurant/owner?") },
-  { href: "/restaurant/owner", title: "My Restaurants", icon: Store, match: () => false },
-  { href: "/restaurant/add", title: "Add Restaurant", icon: Plus, match: (p: string) => p.startsWith("/restaurant/add") },
-  { href: "/restaurant/owner/menu", title: "Menu Management", icon: LayoutGrid, match: (p: string) => p.includes("/owner/menu") },
-  { href: "/restaurant/owner/dishes", title: "Add Dish", icon: ChefHat, match: (p: string) => p.includes("/owner/dishes") },
-  { href: "/restaurant/owner/orders", title: "Orders", icon: ShoppingBag, match: (p: string) => p.includes("/owner/orders") },
-  { href: "/restaurant/owner/reservations", title: "Reservations", icon: CalendarClock, match: (p: string) => p.includes("/owner/reservations") },
-  { href: "/restaurant/owner/settings", title: "Business Hours", icon: Clock3, match: (p: string) => p.includes("/owner/settings") },
-  { href: "/restaurant/owner/settings", title: "Delivery & Pickup", icon: Truck, match: () => false },
-  { href: "/restaurant/owner", title: "Customer Reviews", icon: Star, match: () => false },
-  { href: "/messages", title: "Messages", icon: MessageCircle, match: () => false },
-  { href: "/restaurant/owner/settings", title: "Restaurant Settings", icon: Settings, match: () => false },
+  { href: "/restaurant/owner", title: "ownerDashboard", icon: LayoutGrid, match: (p: string) => p === "/restaurant/owner" || p.startsWith("/restaurant/owner?") },
+  { href: "/restaurant/add", title: "addRestaurant", icon: Plus, match: (p: string) => p.startsWith("/restaurant/add") },
+  { href: "/restaurant/owner/menu", title: "dailyMenu", icon: LayoutGrid, match: (p: string) => p.includes("/owner/menu") },
+  { href: "/restaurant/owner/dishes", title: "dishModels", icon: ChefHat, match: (p: string) => p.includes("/owner/dishes") },
+  { href: "/restaurant/owner/orders", title: "orders", icon: ShoppingBag, match: (p: string) => p.includes("/owner/orders") },
+  { href: "/restaurant/owner/reservations", title: "tabReservations", icon: CalendarClock, match: (p: string) => p.includes("/owner/reservations") },
+  { href: "/restaurant/owner/settings", title: "businessHours", icon: Clock3, match: (p: string) => p.includes("/owner/settings") },
+  { href: "/messages", title: "message", icon: MessageCircle, match: () => false },
 ] as const;
 
 const OWNER_CTA =
   "inline-flex h-11 w-fit items-center gap-2 rounded-lg px-4 text-sm font-bold transition";
 
 export default function OwnerDashboard() {
+  const { user } = useAuth();
+  return <AccountView key={[user?.id, useSearch()].join(":")} />;
+}
+
+function AccountView() {
   const { t } = useTranslation();
   const search = useSearch();
   const [, setLocation] = useLocation();
-  const rid = Number(new URLSearchParams(search).get("rid"));
+  const rid = new URLSearchParams(search).get("rid");
   const [mine, setMine] = useState<Restaurant[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [stats, setStats] = useState<{
@@ -68,20 +70,44 @@ export default function OwnerDashboard() {
   const [truckLabel, setTruckLabel] = useState("");
   const path = typeof window !== "undefined" ? window.location.pathname : "/restaurant/owner";
 
-  useEffect(() => {
-    fetchRestaurants({ mine: true })
-      .then(setMine)
-      .finally(() => setLoading(false));
-  }, []);
+  const [attempt, retry] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [ordersState, setOrdersState] = useState<"loading" | "ready" | "error">("loading");
 
-  const active = mine.find((r) => (rid ? r.id === rid : true)) ?? mine[0];
+  useEffect(() => {
+    let live = true;
+    setLoading(true);
+    setFailed(false);
+    fetchRestaurants({ mine: true })
+      .then(rows => { if (live) setMine(rows); })
+      .catch(() => { if (live) setFailed(true); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [attempt]);
+
+  // An explicit selection must never fall back to another business.
+  const active = rid === null
+    ? (mine.length === 1 ? mine[0] : undefined)
+    : mine.find(r => String(r.id) === rid);
+  const activeId = active?.id;
   const ridQ = active ? `?rid=${active.id}` : "";
 
   useEffect(() => {
-    if (!active) return;
-    fetchOwnerStats(active.id).then(setStats).catch(() => setStats(null));
-    fetchRestaurantOrders({ restaurantId: active.id }).then(setOrders).catch(() => setOrders([]));
-  }, [active?.id]);
+    if (!activeId) return;
+    let live = true;
+    fetchOwnerStats(activeId)
+      .then(value => { if (live) setStats(value); })
+      .catch(() => { if (live) setStats(null); });
+    setOrdersState("loading");
+    fetchRestaurantOrders({ restaurantId: activeId })
+      .then(rows => {
+        if (!live) return;
+        setOrders(rows);
+        setOrdersState("ready");
+      })
+      .catch(() => { if (live) setOrdersState("error"); });
+    return () => { live = false; };
+  }, [activeId, attempt]);
 
   async function publish() {
     if (!active) return;
@@ -173,26 +199,19 @@ export default function OwnerDashboard() {
         dense
         title={t("restaurant.ownerDashboard")}
         subtitle={t("restaurant.ownerDashboardSubtitle")}
-        actions={
+        actions={active && (
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Link
-              href={active ? `/restaurant/owner/dishes${ridQ}` : "/restaurant/add"}
+              href={`/restaurant/owner/dishes${ridQ}`}
               className={cn(OWNER_CTA, "border border-[#105D33]/25 bg-white text-[#105D33] hover:bg-[#ECFDF5]")}
               data-testid="restaurant-owner-add-dish"
             >
               <ChefHat className="h-4 w-4" />
-              Add Dish
+              {t("restaurant.createDish")}
             </Link>
-            <Link
-              href="/restaurant/add"
-              className={cn(OWNER_CTA, "bg-[#105D33] text-white hover:bg-[#0d4c29]")}
-              data-testid="restaurant-owner-add"
-            >
-              <Plus className="h-4 w-4" />
-              {t("restaurant.addRestaurant")}
-            </Link>
+
           </div>
-        }
+        )}
       >
         <RestaurantNotice>{t("restaurant.freeLaunchNote")}</RestaurantNotice>
 
@@ -202,7 +221,7 @@ export default function OwnerDashboard() {
             data-testid="restaurant-owner-sidebar"
           >
             <p className="mb-2 px-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-              Seller Center
+              {t("restaurant.tabMyRestaurant")}
             </p>
             <nav className="space-y-0.5">
               {SIDEBAR.map((item) => {
@@ -213,7 +232,7 @@ export default function OwnerDashboard() {
                 const activeNav = item.match(path);
                 return (
                   <Link
-                    key={`${item.title}-${item.href}`}
+                    key={`${t(`restaurant.${item.title}`)}-${item.href}`}
                     href={href}
                     className={cn(
                       "flex items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-semibold transition",
@@ -223,7 +242,7 @@ export default function OwnerDashboard() {
                     )}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
-                    {item.title}
+                    {t(`restaurant.${item.title}`)}
                   </Link>
                 );
               })}
@@ -233,6 +252,19 @@ export default function OwnerDashboard() {
           <div className="min-w-0">
             {loading ? (
               <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
+            ) : failed ? (
+              <button className="min-h-11 font-bold" onClick={() => retry(n => n + 1)}>
+                {t("restaurant.retryLoad")}
+              </button>
+            ) : !active && (mine.length > 0 || rid !== null) ? (
+              <div className="grid gap-2">
+                {rid !== null && <p role="alert">{t("restaurant.notFound")}</p>}
+                {mine.map(row => (
+                  <Link className="rounded-xl border bg-white p-4 font-semibold" key={row.id}
+                    href={`/restaurant/owner?rid=${row.id}`}>{row.name}</Link>
+                ))}
+                {mine.length === 0 && <Link href="/restaurant/owner">{t("restaurant.ownerDashboard")}</Link>}
+              </div>
             ) : !active ? (
               <RestaurantEmpty
                 title={t("restaurant.myRestaurant")}
@@ -337,6 +369,29 @@ export default function OwnerDashboard() {
                   {msg && <p className="mt-2 text-sm font-semibold text-[#105D33]">{msg}</p>}
                 </div>
 
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                  {[
+
+                    { href: `/restaurant/owner/menu${ridQ}`, title: t("restaurant.dailyMenu"), icon: LayoutGrid },
+                    { href: `/restaurant/owner/dishes${ridQ}`, title: t("restaurant.editTemplate"), icon: ChefHat },
+                    { href: `/restaurant/owner/settings${ridQ}`, title: t("restaurant.businessHours"), icon: Clock3 },
+                    { href: `/restaurant/owner/identity${ridQ}`, title: t("restaurant.identityVerification"), icon: UtensilsCrossed },
+                  ].map((l) => {
+                    const Icon = l.icon;
+                    return (
+                      <Link
+                        key={l.href}
+                        href={l.href}
+                        className="flex flex-col items-center gap-2 text-center text-sm rounded-xl border border-border bg-white p-4 shadow-sm"
+                      >
+                        <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#105D33]">
+                          <Icon className="h-5 w-5" />
+                        </span>
+                        <p className="font-bold">{l.title}</p>
+                      </Link>
+                    );
+                  })}
+                </div>
                 {stats && (
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="restaurant-owner-stats">
                     <StatCard label={t("restaurant.statNew", { defaultValue: "New Orders" })} value={stats.orders.new} highlight />
@@ -399,7 +454,13 @@ export default function OwnerDashboard() {
                       {t("restaurant.seeAll", { defaultValue: "See all" })}
                     </Link>
                   </div>
-                  {orders.filter((o) => isIncoming(o.status)).length === 0 ? (
+                  {ordersState === "loading" ? (
+                    <p>{t("common.loading")}</p>
+                  ) : ordersState === "error" ? (
+                    <button className="min-h-11 font-bold" onClick={() => retry(n => n + 1)}>
+                      {t("restaurant.retryLoad")}
+                    </button>
+                  ) : orders.filter((o) => isIncoming(o.status)).length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t("restaurant.noOrders")}</p>
                   ) : (
                     <ul className="space-y-2">
@@ -442,29 +503,7 @@ export default function OwnerDashboard() {
                   )}
                 </section>
 
-                <div className="grid gap-2 sm:grid-cols-2 lg:hidden">
-                  {[
-                    { href: `/restaurant/owner/orders${ridQ}`, title: t("restaurant.orders"), icon: ShoppingBag },
-                    { href: `/restaurant/owner/menu${ridQ}`, title: t("restaurant.dailyMenu"), icon: LayoutGrid },
-                    { href: `/restaurant/owner/dishes${ridQ}`, title: t("restaurant.dishModels"), icon: ChefHat },
-                    { href: `/restaurant/owner/settings${ridQ}`, title: t("restaurant.businessHours"), icon: Clock3 },
-                    { href: `/restaurant/owner/identity${ridQ}`, title: t("restaurant.identityVerification"), icon: UtensilsCrossed },
-                  ].map((l) => {
-                    const Icon = l.icon;
-                    return (
-                      <Link
-                        key={l.href}
-                        href={l.href}
-                        className="flex items-start gap-3 rounded-xl border border-border bg-white p-4 shadow-sm"
-                      >
-                        <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#105D33]">
-                          <Icon className="h-5 w-5" />
-                        </span>
-                        <p className="font-bold">{l.title}</p>
-                      </Link>
-                    );
-                  })}
-                </div>
+
               </div>
             )}
           </div>

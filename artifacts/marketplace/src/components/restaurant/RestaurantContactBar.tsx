@@ -1,13 +1,11 @@
 import { useState, type ReactNode } from "react";
-import { Link, useLocation } from "wouter";
+import { useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
 import {
   CalendarClock,
-  Heart,
   MapPin,
   MessageCircle,
   Phone,
-  ShoppingBag,
 } from "lucide-react";
 import type { Restaurant } from "@/lib/restaurantApi";
 import {
@@ -16,7 +14,6 @@ import {
   buildWhatsAppHref,
   restaurantHasPublicLocation,
 } from "@/lib/restaurantContact";
-import { isRestaurantFavorite, toggleRestaurantFavorite } from "@/lib/restaurantFavorites";
 import { useAuth } from "@/contexts/auth";
 import { cn } from "@/lib/utils";
 
@@ -38,7 +35,6 @@ export function RestaurantContactBar({ restaurant, onReserve, className }: Props
   const { t } = useTranslation();
   const { user } = useAuth();
   const [, setLocation] = useLocation();
-  const [saved, setSaved] = useState(() => isRestaurantFavorite(restaurant.id));
   const [msgBusy, setMsgBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -63,8 +59,8 @@ export function RestaurantContactBar({ restaurant, onReserve, className }: Props
           || `${restaurant.city}, ${restaurant.country}`,
       })
     : null;
-  const showReserve = restaurant.acceptsReservations !== false;
-  const open = restaurant.openNow ?? restaurant.isOpenNow;
+  const showReserve = !!restaurant.acceptsReservations && !!onReserve;
+
 
   async function startMessage() {
     if (!user) {
@@ -145,47 +141,18 @@ export function RestaurantContactBar({ restaurant, onReserve, className }: Props
       external: true,
       hidden: !directionsHref,
     },
-    {
-      key: "save",
-      label: saved
-        ? t("restaurant.saved", { defaultValue: "Saved" })
-        : t("restaurant.save", { defaultValue: "Save" }),
-      icon: <Heart className={cn("h-5 w-5", saved && "fill-[hsl(152,55%,28%)] text-[hsl(152,55%,28%)]")} />,
-      onClick: () => setSaved(toggleRestaurantFavorite(restaurant.id).includes(restaurant.id)),
-      active: saved,
-    },
   ];
 
   const visible = actions.filter((a) => !a.hidden);
 
   return (
     <div className={cn("space-y-3", className)} data-testid="restaurant-contact-bar">
-      <div className="flex items-center gap-2 text-xs">
-        <span
-          className={cn(
-            "inline-flex items-center gap-1.5 font-semibold",
-            open ? "text-[hsl(152,55%,32%)]" : "text-muted-foreground",
-          )}
-          data-testid="restaurant-contact-status"
-        >
-          <span className={cn("h-2 w-2 rounded-full", open ? "bg-[hsl(152,55%,40%)]" : "bg-neutral-400")} />
-          {open
-            ? t("restaurant.openNow", { defaultValue: "Open" })
-            : t("restaurant.closed", { defaultValue: "Closed" })}
-        </span>
-        <span className="text-muted-foreground">
-          {t("restaurant.contactAlwaysAvailable", {
-            defaultValue: "Contact actions stay available while closed.",
-          })}
-        </span>
-      </div>
-
-      <div className="flex flex-wrap justify-start gap-3 sm:gap-4">
+      <div className="flex flex-wrap justify-around gap-1 sm:justify-center sm:gap-6">
         {visible.map((a) => {
           const circle =
             "flex h-12 w-12 items-center justify-center rounded-full bg-[hsl(152,20%,94%)] text-[hsl(152,55%,22%)] shadow-sm transition hover:bg-[hsl(152,35%,88%)] disabled:opacity-50";
           const labelCls = "mt-1.5 block max-w-[4.5rem] text-center text-[11px] font-semibold text-[hsl(152,25%,20%)]";
-          const wrap = "flex w-[4.5rem] flex-col items-center";
+          const wrap = "flex min-w-12 flex-col items-center";
           if (a.href) {
             return (
               <a
@@ -217,19 +184,7 @@ export function RestaurantContactBar({ restaurant, onReserve, className }: Props
         })}
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Link
-          href={`#menu`}
-          onClick={(e) => {
-            e.preventDefault();
-            document.getElementById("restaurant-menu")?.scrollIntoView({ behavior: "smooth" });
-          }}
-          className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[hsl(152,55%,28%)] px-4 py-3.5 text-sm font-bold text-white shadow-sm"
-          data-testid="restaurant-view-menu"
-        >
-          <ShoppingBag className="h-4 w-4" />
-          {t("restaurant.viewMenuOrder", { defaultValue: "View Menu & Order" })}
-        </Link>
+      <div className="flex">
         {showReserve ? (
           <button
             type="button"
@@ -238,7 +193,7 @@ export function RestaurantContactBar({ restaurant, onReserve, className }: Props
             data-testid="restaurant-reserve-table"
           >
             <CalendarClock className="h-4 w-4" />
-            {t("restaurant.reserveTable", { defaultValue: "Reserve a Table" })}
+            {t("restaurant.reserveFood")}
           </button>
         ) : null}
       </div>

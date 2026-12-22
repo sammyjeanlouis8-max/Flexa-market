@@ -1,3 +1,7 @@
+import { resolveMediaUrl } from "@/lib/mediaUrl";
+import {accessRevoked,movePhoto} from "../../../../../lib/restaurant/menuSafety";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {dishDraftKey,encodeDraft,decodeDraft,type DishDraft} from "../../../../../lib/restaurant/dishDraft";
 import { DishCategoryFields } from "@/components/marketplace/DishCategoryFields";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
@@ -41,7 +45,35 @@ import { CurrencyPriceField } from "@/components/CurrencySelector";
 import { defaultCurrencyForCountry } from "@/lib/flexaCurrency";
 
 export default function OwnerDishesScreen() {
+  const {user}=useAuth();
+  const {rid,edit}=useLocalSearchParams<{rid?:string;edit?:string}>();
+  return user ? <DishEditor key={[user.id,rid,edit].join(":")} owner={user.id}/> : <ActivityIndicator/>;
+}
+
+function DishEditor({owner}:{owner:number}) {
   const { t } = useLanguage();
+  const [ingredients,setIngredients]=useState("");
+  const [prep,setPrep]=useState("");
+  const [editIngredients,setEditIngredients]=useState("");
+  const [editPrep,setEditPrep]=useState("");
+  const [unfinished,setUnfinished]=useState(false);
+  const [publish,setPublish]=useState(true);
+  function extraFields(edit:boolean,urls:string[],change:(next:string[])=>void){
+    return <>
+      <TextInput style={styles.input} multiline value={edit?editIngredients:ingredients} placeholder={t("restaurant_dishIngredients")} onChangeText={edit?setEditIngredients:setIngredients}/>
+      <TextInput style={styles.input} keyboardType="number-pad" value={edit?editPrep:prep} placeholder={t("restaurant_dishPrep")+" (min)"} onChangeText={edit?setEditPrep:setPrep}/>
+      {!edit && <Pressable accessibilityRole="checkbox" accessibilityState={{checked:publish}} style={styles.secondary} onPress={()=>setPublish(!publish)}><Text>{publish?"☑":"☐"} {t("restaurant_dishPublish")}</Text></Pressable>}
+      {urls.length>1 && <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center"}}><Text>{t("restaurant_dishPrimary")}</Text>{urls.map((url,i)=>
+        <View key={url} style={{flexDirection:"row", alignItems:"center", margin:3, borderWidth:1, borderRadius:12,borderColor:"#BDD8CA"}}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("restaurant_dishPrimary")+" "+(i+1)}
+            disabled={unfinished||saving||!i} onPress={()=>change(movePhoto(urls,i,0))}
+            style={{minWidth:46,padding:14}}><Text>{i?i+1:"★ 1"}</Text></Pressable>
+          {i>0 && <Pressable accessibilityRole="button" accessibilityLabel={t("restaurant_dishEarlier")+" "+(i+1)}
+            disabled={unfinished||saving} onPress={()=>change(movePhoto(urls,i,i-1))}
+            style={{minWidth:46,padding:14}}><Text>←</Text></Pressable>}
+        </View>)}</View>}
+    </>
+  }
   const { token } = useAuth();
   const router = useRouter();
   const { rid, edit } = useLocalSearchParams<{ rid?: string; edit?: string }>();
@@ -89,42 +121,116 @@ export default function OwnerDishesScreen() {
   const [optionName, setOptionName] = useState("");
   const [optionPrice, setOptionPrice] = useState("0");
 
+  const saveLock=React.useRef(false);
+  const loaded=React.useRef(false);
+  const [authorized,setAuthorized]=useState(false);
+  const source=dishes.find(d=>d.id===editingId);
+  const key=dishDraftKey(owner,restaurantId,source);
+  const [hydrated,setHydrated]=useState("");
+  const hasSource = source !== undefined;
+  const revision=source?.updatedAt;
+  const scope=key+":"+(revision??"");
+  React.useEffect(()=>{
+    if(!authorized || (editingId && !hasSource))return;
+    let active=true;
+    setHydrated("");
+    void AsyncStorage.getItem(key).then(raw=>{
+      if(!active)return;
+      const data=decodeDraft(raw,revision);
+      if(!data)return;
+      if(editingId){
+        setEditName(data.name);setEditDescription(data.description);setEditIngredients(data.ingredients);
+        setEditAllergens(data.allergens);setEditPrice(data.price);setEditCurrency(data.currency);
+        setEditPrep(data.prep);setEditPhotos(data.photos);setEditCategory(data.category);setEditAttrs(data.attributes);
+      }else{
+        setName(data.name);setDescription(data.description);setIngredients(data.ingredients);
+        setAllergens(data.allergens);setPrice(data.price);setCurrency(data.currency);
+        setPrep(data.prep);setPhotos(data.photos);setMenuCategory(data.category);setAttributes(data.attributes);setPublish(data.publish);
+      }
+    }).catch(()=>{}).finally(()=>{if(active)setHydrated(scope)});
+    return ()=>{active=false};
+  },[key,scope,authorized,editingId,revision,hasSource]);
+
+  React.useEffect(()=>{
+    if(!authorized || hydrated!==scope || saving || saveLock.current || (editingId && !source))return;
+    const data:DishDraft=editingId?{
+      name:editName,description:editDescription,ingredients:editIngredients,allergens:editAllergens,price:editPrice,currency:editCurrency,
+      prep:editPrep,photos:editPhotos,category:editCategory,attributes:editAttrs,publish:source?.defaultAvailable??false
+    }:{name,description,ingredients,allergens,price,currency,prep,photos,category:menuCategory,attributes,publish};
+    const empty=!editingId&&!name&&!description&&!price&&!photos.length&&!ingredients&&!prep&&!allergens&&!Object.keys(attributes).length&&publish&&menuCategory==="food";
+    void (empty?AsyncStorage.removeItem(key):AsyncStorage.setItem(key,encodeDraft(data,revision))).catch(()=>{});
+  },[authorized,hydrated,scope,key,revision,saving,editingId,source,editName,editDescription,editIngredients,editAllergens,editPrice,editCurrency,editPrep,editPhotos,editCategory,editAttrs,name,description,ingredients,allergens,price,currency,prep,photos,menuCategory,attributes,publish]);
+
+  const startEdit = useCallback((dish: DishModel, country: string) => {
+    setEditingId(dish.id);setEditIngredients(dish.ingredients??"");setEditPrep(dish.prepMinutes?String(dish.prepMinutes):"");
+    setEditPhotos((dish.photos || []).filter(isHttpsImageUrl));
+    setEditPhotoError(false);
+    setEditName(dish.name || "");
+    setEditDescription(dish.description || "");
+    setEditAllergens(dish.allergens || "");
+    setEditPrice(String(dish.price ?? ""));
+    setEditCurrency(dish.currency || defaultCurrencyForCountry(country));
+    setEditAttrs((dish as any).categoryAttributes ?? {});
+    setEditCategory(String((dish as any).category || (dish as any).foodCategory || ""));
+    setError(null);
+  }, []);
+
+  const latest = React.useRef(0);
   const load = useCallback(async () => {
-    if (!restaurantId) return;
+    const request = ++latest.current;
+    if (!restaurantId || !token) {
+      setAuthorized(false);
+      setError(t("restaurant_loadError"));
+      return;
+    }
     setError(null);
     setPhotoError(false);
     setEditPhotoError(false);
     try {
       const [dishRows, restaurant] = await Promise.all([
         fetchDishModels(restaurantId, { token }),
-        fetchRestaurant(restaurantId, { token }).catch(() => null),
+        fetchRestaurant(restaurantId, { token }),
       ]);
-      setDishes(dishRows);
+      if (latest.current !== request) return;
+      if (!restaurant?.country || Number(restaurant.id) !== restaurantId) throw new Error("Invalid restaurant");
+      setDishes(dishRows);setAuthorized(true);
       if (edit && edit !== opened.current) {
         const target = dishRows.find(row => row.id === Number(edit));
         opened.current = edit;
-        if (target) { setArchives(!target.defaultAvailable); startEdit(target); }
+        if (target) { setArchives(!target.defaultAvailable); startEdit(target, restaurant.country); }
         else setError(t("restaurant_dishMissing"));
       }
       if (restaurant?.country) {
         const local = defaultCurrencyForCountry(restaurant.country);
         setPublicationCountry(restaurant.country);
-        setCurrency((prev) => (prev === "HTG" ? local : prev));
+        if(!loaded.current)setCurrency(local);
+        loaded.current=true;
       }
-    } catch (e: any) {
-      setError(e?.message || t("restaurant_loadError"));
+    } catch (e) {
+      if (latest.current !== request) return;
+      if (accessRevoked(e)) {
+        setAuthorized(false);
+        setHydrated("");
+        setDishes([]);
+        setEditingId(null);
+        setExpanded(null);
+        opened.current = undefined;
+      }
+      setError(t("restaurant_dishRetry"));
     }
-  }, [restaurantId, token, t, edit]);
+  }, [restaurantId, token, t, edit, startEdit]);
 
   useFocusEffect(
     useCallback(() => {
-      setLoading(true);
       void load().finally(() => setLoading(false));
     }, [load]),
   );
 
   async function create() {
-    if (!token) return;
+    if (!token || saveLock.current || hydrated!==scope) return;
+    if (saving || unfinished || name.trim().length<2 || (prep && (!Number.isInteger(+prep)||+prep<1||+prep>1440))) {setError(t("restaurant_dishInvalid"));return}
+    const amount = Number(price.trim().replace(",","."));
+    if(!price.trim() || !Number.isFinite(amount) || amount<0){setError(t("restaurant_priceError"));return}
     const validPhotos = photos.filter(isHttpsImageUrl);
     if (validPhotos.length < 1) {
       setPhotoError(true);
@@ -135,6 +241,7 @@ export default function OwnerDishesScreen() {
       setError(t("restaurant_dishNameRequired") || "Dish name is required.");
       return;
     }
+    saveLock.current=true;
     setSaving(true);
     setError(null);
     setPhotoError(false);
@@ -144,7 +251,7 @@ export default function OwnerDishesScreen() {
         {
           name: name.trim(),
           description: description.trim(),
-          price: Number(price) || 0,
+          price: amount,
           currency,
           photos: validPhotos.slice(0, 8),
           allergens: allergens.trim(),
@@ -152,18 +259,20 @@ export default function OwnerDishesScreen() {
           categorySlug: menuCategory,
           categoryAttributes: attributes,
           requireCategoryForm: true,
-          defaultAvailable: true,
+          defaultAvailable: publish, ingredients, ...(prep?{prepMinutes:+prep}:{}),
         },
         { token },
       );
-      setAttributes({});
+      await AsyncStorage.removeItem(key).catch(()=>{});
+      setMenuCategory("food");
+      setAttributes({});setPrep("");setIngredients("");setPublish(true);
       setName("");
       setDescription("");
       setPrice("");
       setPhotos([]);
       setAllergens("");
       await load();
-      Alert.alert(
+      if (publish) Alert.alert(
         t("restaurant_dishSaved") || "Dish saved",
         t("restaurant_publishToDailyMenuPrompt")
           || "Publish it on today's menu so customers see it on your restaurant page.",
@@ -179,32 +288,21 @@ export default function OwnerDishesScreen() {
     } catch (e: any) {
       setError(e?.message || "Could not create dish");
     } finally {
+      saveLock.current=false;
       setSaving(false);
     }
   }
 
-  function startEdit(dish: DishModel) {
-    setEditingId(dish.id);
-    setEditPhotos((dish.photos || []).filter(isHttpsImageUrl));
-    setEditPhotoError(false);
-    setEditName(dish.name || "");
-    setEditDescription(dish.description || "");
-    setEditAllergens(dish.allergens || "");
-    setEditPrice(String(dish.price ?? ""));
-    setEditCurrency(dish.currency || defaultCurrencyForCountry(publicationCountry));
-    setEditAttrs((dish as any).categoryAttributes ?? {});
-    setEditCategory(String((dish as any).category || (dish as any).foodCategory || ""));
-    setError(null);
-  }
-
   async function saveEdit() {
-    if (!token || !editingId) return;
+    if (!token || !editingId || saveLock.current || hydrated!==scope) return;
+    if(saving||unfinished||editName.trim().length<2||(editPrep && (!Number.isInteger(+editPrep)||+editPrep<1||+editPrep>1440))) {setError(t("restaurant_dishInvalid"));return}
     const validPhotos = editPhotos.filter(isHttpsImageUrl);
     if (validPhotos.length < 1) {
       setEditPhotoError(true);
       setError(t("restaurant_foodImageRequired") || "A food image is required before publishing.");
       return;
     }
+    saveLock.current=true;
     setSaving(true);
     setBusyId(editingId);
     setError(null);
@@ -214,19 +312,21 @@ export default function OwnerDishesScreen() {
       const body: Record<string, unknown> = {
         photos: validPhotos.slice(0, 8),
         name: editName.trim() || undefined,
-        description: editDescription.trim(),
+        description: editDescription.trim(), ingredients:editIngredients,...(editPrep?{prepMinutes:+editPrep}:{}),
         allergens: editAllergens.trim(),
         price: amount,
         currency: editCurrency,
       };
       if (editCategory.trim()) Object.assign(body, { category: editCategory.trim(), categoryAttributes: editAttrs });
       await updateDishModel(restaurantId, editingId, body, { token });
+      await AsyncStorage.removeItem(key).catch(()=>{});
       setEditingId(null);
       setEditPhotos([]);
       await load();
     } catch (e: any) {
       setError(e?.message || "Could not update dish");
     } finally {
+      saveLock.current=false;
       setSaving(false);
       setBusyId(null);
     }
@@ -342,6 +442,21 @@ export default function OwnerDishesScreen() {
     finally { setOptionBusy(false); }
   }
 
+  if (!authorized) {
+    return (
+      <RestaurantShell title={t("restaurant_dishModels")}>
+        {loading ? <ActivityIndicator color={T.accent} /> : (
+          <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => {
+            setLoading(true);
+            void load().finally(() => setLoading(false));
+          }}>
+            <Text style={styles.secondaryText}>{t("restaurant_dishRetry")}</Text>
+          </Pressable>
+        )}
+      </RestaurantShell>
+    );
+  }
+
   return (
     <RestaurantShell title={t("restaurant_dishModels") || "Dish models"} subtitle={t("restaurant_dishModelsSubtitle") || ""} scroll={false}>
       <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
@@ -356,7 +471,7 @@ export default function OwnerDishesScreen() {
           />
         }
       >
-        {!editingId && <View style={styles.card} testID="restaurant-dishes-create-form">
+        {!editingId && hydrated===scope && <View style={styles.card} testID="restaurant-dishes-create-form">
           <Text style={styles.section}>{t("restaurant_addFood") || "Add food"}</Text>
           <DishCategoryFields slug={menuCategory} select={setMenuCategory} values={attributes} onChange={setAttributes} />
           <Text style={styles.fieldLabel}>{t("restaurant_dishName") || "Name"}</Text>
@@ -389,7 +504,8 @@ export default function OwnerDishesScreen() {
             testID="restaurant-dish-price"
             style={{ marginBottom: 8 }}
           />
-          <NativePhotoField
+          {extraFields(false,photos,setPhotos)}
+          <NativePhotoField onUnfinishedChange={setUnfinished}
             token={token}
             value={photos}
             onChange={(urls) => {
@@ -413,7 +529,7 @@ export default function OwnerDishesScreen() {
             style={styles.input}
             testID="restaurant-dish-allergens"
           />
-          <Pressable testID="auto-dishes-402ed278" style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void create()}>
+          <Pressable testID="auto-dishes-402ed278" style={[styles.btn, saving && { opacity: 0.6 }]} disabled={saving || unfinished} onPress={() => void create()}>
             <Text style={styles.btnText}>{t("restaurant_saveDish") || "Save dish"}</Text>
           </Pressable>
         </View>}
@@ -440,7 +556,7 @@ export default function OwnerDishesScreen() {
               <Pressable testID="auto-dishes-3fb2aec7" disabled={optionBusy} onPress={() => void openOptions(d.id)}>
                 <View style={styles.dishHead}>
                   {d.photos?.[0] ? (
-                    <Image source={{ uri: d.photos[0] }} style={styles.dishThumb} />
+                    <Image source={{ uri: resolveMediaUrl(d.photos[0]) }} style={styles.dishThumb} />
                   ) : (
                     <View style={[styles.dishThumb, styles.dishThumbEmpty]} />
                   )}
@@ -464,7 +580,7 @@ export default function OwnerDishesScreen() {
                   <Text style={styles.miniText}>{t("restaurant_copyDish")}</Text>
                 </Pressable>
               </View>
-              {editingId === d.id ? (
+              {editingId === d.id && hydrated!==scope ? <ActivityIndicator/> : editingId === d.id ? (
                 <View style={{ marginTop: 10, gap: 8 }}>
                   <TextInput
                     value={editName}
@@ -493,7 +609,8 @@ export default function OwnerDishesScreen() {
                   <TextInput value={editAllergens} onChangeText={setEditAllergens}
                     placeholder={t("restaurant_allergensPlaceholder")} style={styles.input} />
                   <DishCategoryFields slug={editCategory} select={setEditCategory} values={editAttrs} onChange={setEditAttrs} />
-                  <NativePhotoField
+                  {extraFields(true,editPhotos,setEditPhotos)}
+                  <NativePhotoField onUnfinishedChange={setUnfinished}
                     token={token}
                     value={editPhotos}
                     onChange={(urls) => {
@@ -508,10 +625,10 @@ export default function OwnerDishesScreen() {
                     testID={`restaurant-dish-edit-${d.id}`}
                   />
                   <View style={styles.row}>
-                    <Pressable testID="auto-dishes-1dd962fb" style={[styles.btn, { flex: 1 }, saving && { opacity: 0.6 }]} disabled={saving} onPress={() => void saveEdit()}>
+                    <Pressable testID="auto-dishes-1dd962fb" style={[styles.btn, { flex: 1 }, saving && { opacity: 0.6 }]} disabled={saving || unfinished} onPress={() => void saveEdit()}>
                       <Text style={styles.btnText}>{t("restaurant_saveDish") || "Save dish"}</Text>
                     </Pressable>
-                    <Pressable testID="auto-dishes-dac0700f" style={styles.secondary} onPress={() => setEditingId(null)}>
+                    <Pressable testID="auto-dishes-dac0700f" style={styles.secondary} onPress={() => {void AsyncStorage.removeItem(key).catch(()=>{});setEditingId(null)}}>
                       <Text style={styles.secondaryText}>{t("nativePhoto_cancel") || "Cancel"}</Text>
                     </Pressable>
                   </View>
@@ -521,9 +638,10 @@ export default function OwnerDishesScreen() {
                   busy={busyId === d.id}
                   accent={T.accent}
                   actions={[
-                    { key: "edit", onPress: () => startEdit(d) },
+                    { key: "edit", onPress: () => startEdit(d, publicationCountry) },
                     {
-                      key: d.defaultAvailable ? "archive" : "restore",
+                      key: d.defaultAvailable ? "unpublish" : "publish",
+                      label: t(d.defaultAvailable ? "restaurant_dishUnpublish" : "restaurant_dishPublish"),
                       onPress: () => void toggleAvailability(d),
                     },
                     { key: "delete", onPress: () => confirmDelete(d) },

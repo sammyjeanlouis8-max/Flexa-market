@@ -1,3 +1,4 @@
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -432,7 +433,7 @@ export default function RestaurantDiscoverScreen() {
                 <View style={styles.thumb}>
                   {(r.coverUrl || r.menuPreview?.[0]?.photos?.[0]) ? (
                     <Image
-                      source={{ uri: (r.coverUrl || r.menuPreview![0].photos[0]) as string }}
+                      source={{ uri: resolveMediaUrl((r.coverUrl || r.menuPreview![0].photos[0]) as string) }}
                       style={styles.thumbImg}
                     />
                   ) : (

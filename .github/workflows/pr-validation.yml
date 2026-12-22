@@ -69,6 +69,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build workspace libs (declarations)
         run: pnpm run typecheck:libs
+      - name: PostgreSQL TLS connection policy
+        run: node --experimental-strip-types --test lib/db/tests/connection.test.ts
       - name: API vitest regressions + smokes
         working-directory: artifacts/api-server
         run: |
@@ -93,6 +95,33 @@ jobs:
             exit 0
           fi
           pnpm exec vitest run "${files[@]}" --passWithNoTests
+
+      - name: Restaurant reservations, catalog and checkout
+        if: contains(github.head_ref, 'restaurant') || contains(github.event.pull_request.title, 'restaurant')
+        run: |
+          set -euo pipefail
+          PORT=5174 pnpm --filter @workspace/marketplace exec vitest run src/lib/restaurantReservationCart.test.ts src/pages/restaurant/restaurantFlow.test.tsx
+          # Use a new loopback-only cluster on this disposable runner. No provider credentials.
+          export PATH="$(pg_config --bindir):$PATH"
+          export PGDATA="$(mktemp -d)"
+          export PGPORT=55432
+          export PGPASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$PGPASSWORD"
+          initdb -U runner --auth-local=peer --auth-host=scram-sha-256 --pwfile=<(echo "$PGPASSWORD")
+          pg_ctl -o "-k $PGDATA -h 127.0.0.1 -p $PGPORT" -w start
+          trap 'pg_ctl -m fast -w stop' EXIT
+          createdb -h 127.0.0.1 -U runner restaurant_test
+          export DATABASE_URL="postgresql://runner:$PGPASSWORD@127.0.0.1:$PGPORT/restaurant_test"
+          export RESTAURANT_TEST_DB="$DATABASE_URL"
+          export RESTAURANT_DB_TEST=1
+          pnpm --filter @workspace/db run push
+          pnpm --filter @workspace/api-server exec vitest run --maxWorkers=1 \
+            src/tests/restaurantSchedule.test.ts src/tests/restaurantDishAvailability.test.ts \
+            src/tests/restaurantDelivery.test.ts src/tests/restaurantMoney.test.ts \
+            src/tests/restaurantAuditFixes.test.ts src/tests/restaurantMediaUrl.test.ts \
+            src/tests/restaurantStripeLifecycle.test.ts src/tests/restaurantPaymentSafety.integration.test.ts \
+            src/tests/restaurantOptionFlow.test.ts src/tests/restaurantReservationFlow.test.ts \
+            src/tests/restaurantMenuSafety.test.ts src/tests/restaurantCatalog.integration.test.ts
 
   api-integration-readonly:
     name: API integration (read-only public)

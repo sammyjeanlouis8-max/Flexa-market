@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   dedupeOverlappingPlaces,
   parseGeoPlacesFromInterests,
@@ -39,6 +39,8 @@ const ouest: GeoPlace = {
 
 describe("geoPlaces", () => {
   it("finds Haiti communes and departments from local index", async () => {
+    // No external geocoder may satisfy the local-index contract.
+    using offline = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
     const del = await searchGeoPlaces({ q: "Del", country: "Haiti", limit: 8 });
     expect(del.some((p) => /delmas/i.test(p.name))).toBe(true);
 
@@ -118,13 +120,21 @@ describe("geoPlaces", () => {
   });
 
   it("searches Dominican Republic and USA via Photon when available", async () => {
+    // Return mixed markets on every request to exercise the actual country filter.
+    using photon = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      Response.json({ features: [
+        { properties: { name: "Santo Domingo", country: "Dominican Republic", countrycode: "DO" }, geometry: { coordinates: [-69.93, 18.48] } },
+        { properties: { name: "Miami", country: "United States", countrycode: "US" }, geometry: { coordinates: [-80.19, 25.76] } },
+      ] }),
+    );
     const dr = await searchGeoPlaces({ q: "Santo", country: "Dominican Republic", limit: 5 });
-    // Soft assert: network may flake; when results exist they must stay in-market.
+    expect(dr.map(p => p.name)).toEqual(["Santo Domingo"]);
     for (const p of dr) {
       expect(p.country.toLowerCase()).toMatch(/dominican|haiti|republic/);
     }
 
     const us = await searchGeoPlaces({ q: "Miami", country: "USA", limit: 5 });
+    expect(us.map(p => p.name)).toEqual(["Miami"]);
     for (const p of us) {
       expect(p.country).toBe("USA");
     }

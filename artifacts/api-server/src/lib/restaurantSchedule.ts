@@ -96,35 +96,21 @@ export function getRestaurantAvailabilityStatus(
   const today = hours.find((h) => h.weekday === weekday);
   const prev = hours.find((h) => h.weekday === (weekday + 6) % 7);
 
-  const evaluateWindow = (open: number, close: number, overnight: boolean): RestaurantAvailabilityStatus | null => {
-    if (overnight) {
-      if (minutes >= open || minutes < close) {
-        // Minutes until close across midnight
-        const untilClose = minutes >= open ? (24 * 60 - minutes) + close : close - minutes;
-        return untilClose <= closingSoonMinutes ? "closing_soon" : "open";
-      }
-      return null;
-    }
-    if (minutes >= open && minutes < close) {
-      return close - minutes <= closingSoonMinutes ? "closing_soon" : "open";
-    }
-    return null;
-  };
-
+  // The morning part of a shift belongs to the previous service date.
+  const status = (remaining: number) => remaining <= closingSoonMinutes ? "closing_soon" : "open";
   if (today && !today.isClosed) {
     const open = parseHm(today.openTime);
     const close = parseHm(today.closeTime);
-    if (open == null || close == null) return "hours_unknown";
-    const hit = evaluateWindow(open, close, !!today.overnight);
-    if (hit) return hit;
+    if (open != null && close != null && minutes >= open) {
+      const end = today.overnight && close <= open ? close + 1440 : close;
+      if (minutes < end) return status(end - minutes);
+    }
   }
-
-  // Overnight from previous day into this morning
   if (prev && !prev.isClosed && prev.overnight) {
     const open = parseHm(prev.openTime);
     const close = parseHm(prev.closeTime);
-    if (open != null && close != null && minutes < close) {
-      return close - minutes <= closingSoonMinutes ? "closing_soon" : "open";
+    if (open != null && close != null && close <= open && minutes < close) {
+      return status(close - minutes);
     }
   }
 
@@ -166,19 +152,21 @@ export function dishAvailabilityLabel(
   }
 
   const { weekday, minutes, ymd } = partsInTz(now, timeZone);
-  if (dish.recurringWeekdays?.length && !dish.recurringWeekdays.includes(weekday)) {
-    if (opts?.acceptsReservations) return "reserve_tomorrow";
-    return "finished_today";
+  const from = parseHm(dish.availableFrom);
+  const until = parseHm(dish.availableUntil);
+  if (from == null || until == null || from === until) return "finished_today";
+  const overnight = until < from;
+  const previous = overnight && opts?.menuDate === addDaysYmd(ymd, -1);
+  const serviceWeekday = previous ? (weekday + 6) % 7 : weekday;
+  if (dish.recurringWeekdays?.length && !dish.recurringWeekdays.includes(serviceWeekday)) {
+    return opts?.acceptsReservations ? "reserve_tomorrow" : "finished_today";
   }
+  if (previous && minutes < until) return "available_now";
   if (opts?.menuDate && opts.menuDate !== ymd) {
     if (opts.menuDate > ymd && opts.acceptsReservations) return "reserve_tomorrow";
     return "finished_today";
   }
-
-  const from = parseHm(dish.availableFrom);
-  const until = parseHm(dish.availableUntil);
-  // Invalid windows are never orderable — do not silently treat as all-day.
-  if (from == null || until == null) return "finished_today";
+  if (overnight && minutes >= from) return "available_now";
   if (minutes < from) return "available_later_today";
   if (minutes >= until) {
     return opts?.acceptsReservations ? "reserve_tomorrow" : "finished_today";
@@ -193,4 +181,21 @@ export function dishIsOrderableNow(
   now = new Date(),
 ): boolean {
   return dishAvailabilityLabel(dish, timeZone, { menuDate, acceptsReservations: false }, now) === "available_now";
+}
+
+// A daily menu stores wall-clock times. Resolve the offset at the requested
+// service time (it can differ from the offset at midnight or at checkout).
+export function reservationSlot(date: string, time: string, zone: string): number | null {
+  const minute = parseHm(time);
+  const midnight = Date.parse(date + "T00:00:00Z");
+  if (minute == null || !Number.isFinite(midnight) ||
+      new Date(midnight).toISOString().slice(0, 10) !== date) return null;
+  const target = midnight + minute * 60000;
+  let guess = target;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const local = partsInTz(new Date(guess), zone);
+    if (local.ymd === date && local.minutes === minute) return guess;
+    guess += target - (Date.parse(local.ymd + "T00:00:00Z") + local.minutes * 60000);
+  }
+  return null; // nonexistent time during a spring transition
 }

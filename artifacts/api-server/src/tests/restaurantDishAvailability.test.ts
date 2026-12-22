@@ -69,3 +69,17 @@ describe("restaurant dish availability windows", () => {
     expect(dishIsOrderableNow(dish, TZ, "2026-03-02", now)).toBe(false);
   });
 });
+
+it("keeps one service date and stock row for a dish crossing midnight", () => {
+  const dish = {
+    availableFrom: "18:00", availableUntil: "02:00", soldOut: false,
+    availablePortions: 1, soldCount: 0, recurringWeekdays: [1],
+  };
+  const open = (date: string, at: string) =>
+    dishIsOrderableNow(dish, TZ, date, new Date(at + "-05:00"));
+  expect(open("2026-12-21", "2026-12-21T01:00")).toBe(false);
+  expect(open("2026-12-21", "2026-12-21T18:00")).toBe(true);
+  expect(open("2026-12-21", "2026-12-22T01:59")).toBe(true);
+  expect(open("2026-12-21", "2026-12-22T02:00")).toBe(false);
+  expect(open("2026-12-22", "2026-12-22T01:00")).toBe(false);
+});

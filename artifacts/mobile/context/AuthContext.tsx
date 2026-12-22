@@ -1,5 +1,16 @@
+import {
+  clearRestaurantCart,
+  clearPendingCheckout,
+} from "@/lib/restaurantCart";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { isOwnerSuperAdminEmail } from "@/lib/ownerEmails";
 import { identifyRevenueCatUser, logoutRevenueCat } from "@/lib/revenueCat";
 import {
@@ -74,7 +85,8 @@ function parseCachedUser(raw: string | null): User | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as User;
-    if (parsed && typeof parsed.id === "number") return elevateOwnerUser(parsed);
+    if (parsed && typeof parsed.id === "number")
+      return elevateOwnerUser(parsed);
   } catch {
     /* ignore */
   }
@@ -92,15 +104,24 @@ function elevateOwnerUser(user: User): User {
   };
 }
 
+async function clearRestaurantSession() {
+  await Promise.allSettled([clearRestaurantCart(), clearPendingCheckout()]);
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const tokenRef = useRef<string | null>(null);
 
-  useEffect(() => {
-    tokenRef.current = token;
-  }, [token]);
+  const generation = useRef(0);
+  // Commit each transition to storage in order, even if a push unregister is slow.
+  const transitions = useRef(Promise.resolve());
+  const transition = useCallback((work: () => Promise<void>) => {
+    const task = transitions.current.then(work, work);
+    transitions.current = task.catch(() => {});
+    return task;
+  }, []);
 
   const applyUser = useCallback((next: User | null) => {
     const elevated = next ? elevateOwnerUser(next) : null;
@@ -111,41 +132,56 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const fetchUser = useCallback(
     async (t: string) => {
+      const version = generation.current;
+      const current = () =>
+        version === generation.current && tokenRef.current === t;
+      if (!current()) return null;
       try {
         const res = await fetch(`${getBaseUrl()}/auth/me`, {
           headers: { Authorization: `Bearer ${t}` },
         });
         if (res.ok) {
           const data = (await res.json()) as User;
+          if (!current()) return null;
           applyUser(data);
           void identifyRevenueCatUser(data.id).catch(() => {
             /* RevenueCat native mismatch must never block auth / OTA */
           });
           return data;
         }
-        if (res.status === 401) {
-          // Only a definitive invalid-token response may destroy the saved
-          // session. Temporary server/proxy errors must leave the user signed in.
-          // Best-effort push unregister before wiping the JWT.
-          await unregisterExpoPushToken(t).catch(() => {});
-          await clearLocalPushState().catch(() => {});
-          await AsyncStorage.multiRemove([TOKEN_KEY, USER_CACHE_KEY]);
+        if (res.status === 401 && current()) {
+          ++generation.current;
+          tokenRef.current = null;
           setToken(null);
           applyUser(null);
+          await transition(async () => {
+            await unregisterExpoPushToken(t).catch(() => {});
+            await clearLocalPushState().catch(() => {});
+            await clearRestaurantSession();
+            await AsyncStorage.multiRemove([
+              TOKEN_KEY,
+              USER_CACHE_KEY,
+              "flexamarket_admin_country",
+            ]);
+          });
         }
       } catch {
         // network error — keep token + cached user, retry later
       }
       return null;
     },
-    [applyUser],
+    [applyUser, transition],
   );
 
   useEffect(() => {
     (async () => {
       try {
-        const [[, stored], [, cached]] = await AsyncStorage.multiGet([TOKEN_KEY, USER_CACHE_KEY]);
-        if (stored) {
+        const [[, stored], [, cached]] = await AsyncStorage.multiGet([
+          TOKEN_KEY,
+          USER_CACHE_KEY,
+        ]);
+        if (stored && generation.current === 0) {
+          tokenRef.current = stored;
           setToken(stored);
           const cachedUser = parseCachedUser(cached);
           if (cachedUser) {
@@ -165,39 +201,60 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(
     async (newToken: string, seedUser?: User | null) => {
       const previous = tokenRef.current;
-      // Account switch: drop the previous account's device push binding first.
-      if (previous && previous !== newToken) {
-        await unregisterExpoPushToken(previous).catch(() => {});
-        await clearLocalPushState().catch(() => {});
+      const version = ++generation.current;
+      tokenRef.current = newToken;
+      if (previous !== newToken) {
+        setToken(null);
+        applyUser(null);
       }
-      await AsyncStorage.setItem(TOKEN_KEY, newToken);
+      await transition(async () => {
+        if (previous && previous !== newToken) {
+          await unregisterExpoPushToken(previous).catch(() => {});
+          await clearLocalPushState().catch(() => {});
+          await clearRestaurantSession();
+          await AsyncStorage.multiRemove([
+            USER_CACHE_KEY,
+            "flexamarket_admin_country",
+          ]);
+        }
+        if (version === generation.current)
+          await AsyncStorage.setItem(TOKEN_KEY, newToken);
+      });
+      if (version !== generation.current) return;
       setToken(newToken);
-      if (seedUser && typeof seedUser.id === "number") {
-        applyUser(seedUser);
-      }
+      if (seedUser && typeof seedUser.id === "number") applyUser(seedUser);
       await fetchUser(newToken);
     },
-    [applyUser, fetchUser],
+    [applyUser, fetchUser, transition],
   );
 
   const logout = useCallback(async () => {
     const current = tokenRef.current;
-    // Unregister while JWT is still valid so ownership checks succeed.
-    // Works offline: marks pending device transfer + clears local badges.
-    await unregisterExpoPushToken(current).catch(() => {});
-    await clearLocalPushState().catch(() => {});
-    await logoutRevenueCat();
-    await AsyncStorage.multiRemove([TOKEN_KEY, USER_CACHE_KEY, "flexamarket_admin_country"]);
+    ++generation.current;
+    tokenRef.current = null;
     setToken(null);
     applyUser(null);
-  }, [applyUser]);
+    await transition(async () => {
+      await unregisterExpoPushToken(current).catch(() => {});
+      await clearLocalPushState().catch(() => {});
+      await logoutRevenueCat().catch(() => {});
+      await clearRestaurantSession();
+      await AsyncStorage.multiRemove([
+        TOKEN_KEY,
+        USER_CACHE_KEY,
+        "flexamarket_admin_country",
+      ]);
+    });
+  }, [applyUser, transition]);
 
   const refreshUser = useCallback(async () => {
     if (token) await fetchUser(token);
   }, [token, fetchUser]);
 
   return (
-    <AuthContext.Provider value={{ token, user, isLoading, login, logout, refreshUser }}>
+    <AuthContext.Provider
+      value={{ token, user, isLoading, login, logout, refreshUser }}
+    >
       {children}
     </AuthContext.Provider>
   );

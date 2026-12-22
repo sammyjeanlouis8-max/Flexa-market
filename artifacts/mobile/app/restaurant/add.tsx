@@ -1,3 +1,4 @@
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Location from "expo-location";
 import { useRouter } from "expo-router";
@@ -595,9 +596,9 @@ export default function RestaurantAddScreen() {
 
       {step === 5 && (
         <View style={styles.block}>
-          {form.coverUrl ? <Image source={{ uri: form.coverUrl }} style={styles.coverPreview} /> : null}
+          {form.coverUrl ? <Image source={{ uri: resolveMediaUrl(form.coverUrl) }} style={styles.coverPreview} /> : null}
           <View style={styles.row}>
-            {form.logoUrl ? <Image source={{ uri: form.logoUrl }} style={styles.preview} /> : null}
+            {form.logoUrl ? <Image source={{ uri: resolveMediaUrl(form.logoUrl) }} style={styles.preview} /> : null}
             <View style={{ flex: 1 }}>
               <Text style={styles.title}>{form.name}</Text>
               <Text style={styles.muted}>

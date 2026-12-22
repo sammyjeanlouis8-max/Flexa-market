@@ -1,3 +1,4 @@
+import app from "../app";
 import { describe, expect, it } from "vitest";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
@@ -43,7 +44,6 @@ describe("Vertical Admin Audit Logging & Report Moderation", () => {
   });
 
   it("enforces authentication on Beauty and Services report-decision admin routes over HTTP", async () => {
-    const { default: app } = await import("../app");
     const server = app.listen(0, "127.0.0.1");
     try {
       await once(server, "listening");

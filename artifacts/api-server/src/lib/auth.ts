@@ -18,9 +18,10 @@ export const MIN_PASSWORD_LENGTH = 8;
  * "required or invalid" string that hides the real fix.
  */
 export function formatRegisterValidationError(
-  issue: { message?: string; path?: (string | number)[] } | undefined,
+  issue: { message?: string; path?: readonly PropertyKey[] } | undefined,
 ): { error: string; field?: string } {
-  const field = issue?.path?.[0] as string | undefined;
+  const key = issue?.path?.[0];
+  const field = typeof key === "string" ? key : undefined;
   const zodMessage = typeof issue?.message === "string" ? issue.message.trim() : "";
   const looksGeneric =
     !zodMessage ||

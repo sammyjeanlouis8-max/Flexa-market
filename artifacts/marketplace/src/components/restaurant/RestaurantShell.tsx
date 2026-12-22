@@ -107,7 +107,7 @@ export function RestaurantShell({
       <RestaurantMobileTopBar actions={actions} />
 
       <nav
-        className="flex gap-1 overflow-x-auto border-b border-border/60 bg-white px-3 py-2 lg:hidden"
+        className="grid grid-cols-4 gap-1 border-b border-border/60 bg-white px-1 py-1 lg:hidden"
         aria-label="Flexa Restaurant"
       >
         {tabs.map((tab) => {
@@ -118,7 +118,7 @@ export function RestaurantShell({
               key={tab.href}
               href={tab.href}
               className={cn(
-                "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors",
+                "inline-flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg text-center text-[11px] font-semibold leading-tight transition-colors",
                 active ? "bg-[#105D33] text-white" : "text-[#334155] hover:bg-muted",
               )}
             >

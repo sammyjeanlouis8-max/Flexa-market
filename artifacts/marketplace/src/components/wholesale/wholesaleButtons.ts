@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 
 /** Shared Flexa Wholesale buttons. */
 export const wholesaleBtnBase =
-  "inline-flex min-h-11 py-2 w-fit max-w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition-colors disabled:opacity-60";
+  "inline-flex min-h-11 lg:min-h-10 py-2 w-fit max-w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition-colors disabled:opacity-60";
 
 export const wholesaleBtnPrimary = cn(
   wholesaleBtnBase,

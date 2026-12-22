@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useAuth } from "@/contexts/auth";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
 import { CheckCircle2, MoreVertical, Plus } from "lucide-react";
@@ -26,6 +27,11 @@ const WEEKDAY_OPTIONS = [
 ] as const;
 
 export default function DailyMenu() {
+  const { user } = useAuth();
+  return <AccountView key={[user?.id, useSearch()].join(":")} />;
+}
+
+function AccountView() {
   const { t } = useTranslation();
   const search = useSearch();
   const restaurantId = Number(new URLSearchParams(search).get("rid"));
@@ -51,7 +57,7 @@ export default function DailyMenu() {
   const [confirmUntil, setConfirmUntil] = useState("20:00");
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
-  async function reload() {
+  const reload = useCallback(async () => {
     if (!restaurantId) return;
     const [m, d] = await Promise.all([
       fetchDailyMenu(restaurantId),
@@ -60,19 +66,19 @@ export default function DailyMenu() {
     setItems(m.items);
     setMenuDate(m.menuDate);
     setDishes(d.filter(item => item.defaultAvailable !== false));
-  }
+  }, [restaurantId]);
 
   useEffect(() => {
     if (!restaurantId) {
       setLoading(false);
-      setError("Missing restaurant id");
+      setError(t("restaurant.notFound"));
       return;
     }
     setLoading(true);
     void reload()
-      .catch((e) => setError(e instanceof Error ? e.message : "Could not load menu"))
+      .catch(() => setError(t("restaurant.dishRetry")))
       .finally(() => setLoading(false));
-  }, [restaurantId]);
+  }, [restaurantId, reload, t]);
 
   const onMenuIds = useMemo(() => {
     const ids = new Set<number>();
@@ -440,6 +446,8 @@ export default function DailyMenu() {
 
         {loading ? (
           <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
+        ) : !menuDate && error ? (
+          <button className="min-h-11 rounded-xl border px-4" onClick={()=>void reload().then(()=>setError(null)).catch(()=>setError(t("restaurant.dishRetry")))}>{t("restaurant.dishRetry")}</button>
         ) : (
           <>
             <section className="mb-6" data-testid="daily-menu-today-section">

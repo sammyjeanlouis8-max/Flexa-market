@@ -45,6 +45,7 @@ export type Restaurant = {
   streetAddress?: string | null;
   showPublicAddress?: boolean;
   acceptsReservations?: boolean;
+  acceptsNextDayReservations?: boolean;
   status: string;
   reviewStatus?: string;
   underReview?: boolean;
@@ -61,6 +62,7 @@ export type Restaurant = {
   serviceArea?: string | null;
   fulfillment?: string;
   deliveryFee?: number;
+  freeDeliveryMin?: number | null;
   minOrderAmount?: number;
   estimatedPrepMinutes?: number;
   estimatedDeliveryMinutes?: number | null;
@@ -79,6 +81,10 @@ export type Restaurant = {
 };
 
 export type DailyMenuItem = {
+  catalogOnly?: boolean;
+  prepMinutes?: number;
+  portionInfo?: string;
+  ingredients?: string;
   id: number;
   dishModelId: number | null;
   name: string;
@@ -114,6 +120,8 @@ export type DishOptionGroup = {
 };
 
 export type Order = {
+  stripeChargeCurrency?: string | null;
+  stripeChargeMinor?: number | null;
   id: number;
   restaurantId: number;
   customerId: number;
@@ -148,6 +156,9 @@ export function deliveryMethodCustomerLabel(method?: string | null, fulfillment?
 }
 
 export type DishModel = {
+  updatedAt?: string;
+  ingredients?: string;
+  prepMinutes?: number;
   categoryAttributes?: Record<string, unknown>;
   id: number;
   restaurantId: number;
@@ -322,7 +333,8 @@ export async function fetchRestaurants(
   const path = params.mine ? `/restaurants/mine` : `/restaurants?${qs.toString()}`;
   const res = await fetch(`${getApiBase()}${path}`, { headers: headers(opts.token), signal: opts.signal });
   const data = await parseJson<{ restaurants?: Restaurant[] }>(res, "Failed to load restaurants");
-  const rows = data.restaurants ?? [];
+  if (!Array.isArray(data.restaurants)) throw new Error("Invalid restaurants response");
+  const rows = data.restaurants;
   // Never show QA-ISO / E2E seed fixtures on Accueil / Découvrir (admin screens use /admin).
   if (params.mine) return rows;
   return rows.filter((r) => {
@@ -366,9 +378,10 @@ export async function fetchRestaurant(
 export async function fetchDailyMenu(
   restaurantId: number,
   menuDate: string | undefined,
-  opts: AuthOpts & { country?: string | null },
+  opts: AuthOpts & { country?: string | null; catalog?: boolean },
 ) {
   const params = new URLSearchParams();
+  if (opts.catalog) params.set("catalog", "1");
   if (menuDate) params.set("date", menuDate);
   const country = String(opts.country || "").trim();
   if (!opts.token && country) params.set("country", country);
@@ -377,16 +390,21 @@ export async function fetchDailyMenu(
     headers: headers(opts.token),
     signal: opts.signal,
   });
-  return parseJson<{ menuDate: string; items: DailyMenuItem[] }>(res, "Failed to load menu");
+  const data = await parseJson<{ menuDate: string; items: DailyMenuItem[]; openNow?: boolean }>(res, "Failed to load menu");
+  if (!Array.isArray(data.items)) throw new Error("Invalid menu response");
+  return data;
 }
 
-export async function fetchDishOptions(restaurantId: number, dishId: number, opts: AuthOpts) {
-  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/dish-models/${dishId}/options`, {
+export async function fetchDishOptions(restaurantId: number, dishId: number, opts: AuthOpts & { country?: string | null }) {
+  const country = opts.country?.trim();
+  const query = !opts.token && country ? `?country=${encodeURIComponent(country)}` : "";
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/dish-models/${dishId}/options${query}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
   const data = await parseJson<{ groups?: DishOptionGroup[] }>(res, "Failed to load options");
-  return data.groups ?? [];
+  if (!Array.isArray(data.groups)) throw new Error("Invalid options response");
+  return data.groups;
 }
 
 export async function createRestaurant(
@@ -497,6 +515,26 @@ export async function fetchMyReservations(opts: AuthOpts) {
   return data.reservations ?? [];
 }
 
+export async function reserveRestaurantDish(restaurantId: number, token: string, body: {
+  dailyMenuItemId: number;
+  quantity: number;
+  reservationDate: string;
+  reservationTime: string;
+  deliveryAddress?: string;
+  optionIds?: number[];
+  notes?: string;
+  fulfillment: "pickup" | "delivery";
+}) {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/reservations`, {
+    method: "POST", headers: headers(token), body: JSON.stringify(body),
+  });
+  const { reservation } = await parseJson<{reservation: {id:number;reservationDate:string}}>(
+    res, "Reservation failed",
+  );
+  if (!reservation?.id || reservation.reservationDate !== body.reservationDate) throw new Error("Invalid reservation");
+  return reservation;
+}
+
 export async function fetchRestaurantReservations(restaurantId: number, opts: AuthOpts) {
   const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/reservations`, {
     headers: headers(opts.token),
@@ -573,7 +611,8 @@ export async function fetchRestaurantOrders(
     signal: opts.signal,
   });
   const data = await parseJson<{ orders?: Order[] }>(res, "Failed to load orders");
-  return data.orders ?? [];
+  if (!Array.isArray(data.orders)) throw new Error("Invalid orders response");
+  return data.orders;
 }
 
 /** Customer-side order lookup for payment verification after Stripe / hosted checkout. */
@@ -743,6 +782,8 @@ export async function placeRestaurantOrder(
   body: {
     fulfillment: "pickup" | "delivery";
     deliveryMethod?: "pickup" | "merchant" | "flexa";
+    expectedTotal?: number;
+    expectedCurrency?: string;
     items: Array<{ dailyMenuItemId: number; quantity: number; notes?: string; optionIds?: number[] }>;
     specialInstructions?: string;
     deliveryAddress?: string;
@@ -805,7 +846,8 @@ export async function fetchDishModels(restaurantId: number, opts: AuthOpts): Pro
     signal: opts.signal,
   });
   const data = await parseJson<{ dishes?: DishModel[] }>(res, "Failed to load dishes");
-  return data.dishes ?? [];
+  if (!Array.isArray(data.dishes)) throw new Error("Invalid dish response");
+  return data.dishes;
 }
 
 export async function createDishModel(

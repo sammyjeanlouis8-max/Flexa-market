@@ -12,7 +12,10 @@ import {
   type Restaurant,
 } from "@/lib/restaurantApi";
 import {
+  acknowledgeReservation,
   cartTotals,
+  cartLineKey,
+  reservationRequest,
   clearRestaurantCart,
   getRestaurantCart,
   setCartMeta,
@@ -28,14 +31,26 @@ function newIdempotencyKey() {
 }
 
 export default function RestaurantCheckoutPage() {
+  const { user } = useAuth();
+  return <AccountView key={user?.id ?? "guest"} />;
+}
+
+function AccountView() {
+  // A response from the previous account must not start payment or clear a new cart.
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   const { t } = useTranslation();
   const { user } = useAuth();
   const [, setLocation] = useLocation();
-  const [cart, setCart] = useState<RestaurantCartState | null>(null);
+  const [cart, setCart] = useState<RestaurantCartState | null>(getRestaurantCart);
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [doneMsg, setDoneMsg] = useState<string | null>(null);
+  const [sentReservations, setSentReservations] = useState<string[]>([]);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [publishableKey, setPublishableKey] = useState<string | null>(null);
   const [orderId, setOrderId] = useState<number | null>(null);
@@ -43,13 +58,24 @@ export default function RestaurantCheckoutPage() {
   const checkoutAttempt = useRef({ scope: "", key: "" });
   const submitLock = useRef(false);
 
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   useEffect(() => {
     const c = getRestaurantCart();
     setCart(c);
-    if (c) {
-      fetchRestaurant(c.restaurantId).then(setRestaurant).catch(() => setRestaurant(null));
-    }
-  }, []);
+    setRestaurant(null);
+    setLoadFailed(false);
+    if (!c) return;
+    let cancelled = false;
+    fetchRestaurant(c.restaurantId).then(result => {
+      if (cancelled) return;
+      if (result?.id === c.restaurantId) setRestaurant(result);
+      else setLoadFailed(true);
+    }).catch(() => {
+      if (!cancelled) setLoadFailed(true);
+    });
+    return () => { cancelled = true; };
+  }, [loadAttempt]);
 
   const totals = cartTotals(cart, restaurant?.deliveryFee || 0, {
     freeDeliveryMin: (restaurant as any)?.freeDeliveryMin ?? null,
@@ -76,10 +102,27 @@ export default function RestaurantCheckoutPage() {
     try {
       const orderLines = cart.lines.filter((l) => l.mode === "order");
       const reserveLines = cart.lines.filter((l) => l.mode === "reserve");
-      const messages: string[] = [];
-
-      if (orderLines.length) {
-        const scope = JSON.stringify([user.id, cart.restaurantId, cart.updatedAt]);
+      const messages = [...sentReservations];
+      // Each confirmed request is independent. Persist the remaining basket
+      // before the next request, so a partial failure never holds order stock.
+      let remaining: RestaurantCartState | null = cart;
+      for (const line of reserveLines) {
+        if (!remaining) return;
+        const reservation = await createRestaurantReservation(cart.restaurantId, reservationRequest(cart, line));
+        if (!active.current) return;
+        messages.push(`${t("restaurant.dishReserve")} #${reservation.id}`);
+        setSentReservations([...messages]);
+        const next: RestaurantCartState | null | undefined = acknowledgeReservation(remaining, line);
+        if (next === undefined) {
+          setCart(getRestaurantCart());
+          setError(t("restaurant.checkoutExpired"));
+          return;
+        }
+        remaining = next;
+        setCart(remaining);
+      }
+      if (orderLines.length && remaining) {
+        const scope = JSON.stringify([user.id, remaining.restaurantId, remaining.updatedAt]);
         if (checkoutAttempt.current.scope !== scope) {
           const storageKey = "restaurant-checkout:" + scope;
           let key = newIdempotencyKey();
@@ -94,6 +137,8 @@ export default function RestaurantCheckoutPage() {
         const result = await placeRestaurantOrder(cart.restaurantId, {
           fulfillment: cart.fulfillment,
           deliveryMethod: cart.fulfillment === "delivery" ? "merchant" : "pickup",
+          expectedTotal: totals.total,
+          expectedCurrency: totals.currency,
           items: orderLines.map((l) => ({
             dailyMenuItemId: l.dailyMenuItemId,
             quantity: l.quantity,
@@ -104,19 +149,20 @@ export default function RestaurantCheckoutPage() {
           deliveryAddress: cart.fulfillment === "delivery" ? cart.deliveryAddress : undefined,
           idempotencyKey: checkoutAttempt.current.key,
         });
+        if (!active.current) return;
         setOrderId(result.order.id);
-        messages.push(
-          `${t("restaurant.serverOrderId", { defaultValue: "Order ID" })} #${result.order.id}`,
-        );
-        for (const line of reserveLines) {
-          const reservation = await createRestaurantReservation(cart.restaurantId, {
-            dailyMenuItemId: line.dailyMenuItemId,
-            quantity: line.quantity,
-            fulfillment: cart.fulfillment,
-            specialInstructions: cart.specialInstructions,
-            reservationTime: line.availableFrom,
-          });
-          messages.push(`${t("restaurant.reserve")} #${reservation.id}`);
+        if (result.order.paymentStatus === "paid") {
+          // The first response may have been lost after payment succeeded.
+          if (getRestaurantCart()?.updatedAt === remaining.updatedAt) clearRestaurantCart();
+          try { sessionStorage.removeItem("restaurant-checkout:" + checkoutAttempt.current.scope); } catch { /* optional */ }
+          setCart(null);
+          setDoneMsg([...messages, t("restaurant.paymentReceived")].join(" · "));
+          return;
+        }
+        const charge = result.order.stripeChargeMinor;
+        if (result.order.currency === "HTG" && result.order.stripeChargeCurrency === "USD"
+            && charge != null && charge > 0) {
+          messages.push(`${t("restaurant.cardCharge")} ${formatMoney(charge / 100, "USD")} USD`);
         }
         if (result.payment?.clientSecret) {
           const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
@@ -124,6 +170,7 @@ export default function RestaurantCheckoutPage() {
             country: restaurant?.country || user.country,
             token,
           });
+          if (!active.current) return;
           setPublishableKey(cfg.publishableKey);
           setClientSecret(result.payment.clientSecret);
           // Keep cart until Stripe onPaid — do not clearRestaurantCart here.
@@ -145,24 +192,13 @@ export default function RestaurantCheckoutPage() {
         return;
       }
 
-      for (const line of reserveLines) {
-        const reservation = await createRestaurantReservation(cart.restaurantId, {
-          dailyMenuItemId: line.dailyMenuItemId,
-          quantity: line.quantity,
-          fulfillment: cart.fulfillment,
-          specialInstructions: cart.specialInstructions,
-          reservationTime: line.availableFrom,
-        });
-        messages.push(`${t("restaurant.reserve")} #${reservation.id}`);
-      }
-
-      // Reservations-only success may clear the cart.
-      clearRestaurantCart();
-      setCart(null);
       setDoneMsg(messages.join(" · "));
     } catch (e) {
       const code = (e as { code?: string } | null)?.code;
-      if (code === "ORDER_CLOSED" || code === "CHECKOUT_CONFLICT") {
+      if (!active.current) return;
+      if (code === "PRICE_CHANGED") {
+        setError(t("restaurant.totalChanged"));
+      } else if (code === "ORDER_CLOSED" || code === "CHECKOUT_CONFLICT") {
         try {
           sessionStorage.removeItem("restaurant-checkout:" + checkoutAttempt.current.scope);
         } catch { /* Use a fresh in-memory attempt on retry. */ }
@@ -189,12 +225,11 @@ export default function RestaurantCheckoutPage() {
     );
   const canPickup =
     methods?.pickup
-    ?? (
+    ?? ((
       restaurant?.fulfillment === "pickup"
       || restaurant?.fulfillment === "both"
       || !restaurant?.fulfillment
-      || (restaurant as any)?.pickupAvailable !== false
-    );
+    ) && (restaurant as any)?.pickupAvailable !== false);
 
   // Auto-align fulfillment when a restaurant only supports Delivery Only or Pickup Only.
   useEffect(() => {
@@ -236,17 +271,15 @@ export default function RestaurantCheckoutPage() {
                   clientSecret={clientSecret}
                   publishableKey={publishableKey}
                   onPaid={() => {
+                    if (!active.current) return;
                     if (getRestaurantCart()?.updatedAt === cart?.updatedAt) clearRestaurantCart();
                     try {
                       sessionStorage.removeItem("restaurant-checkout:" + checkoutAttempt.current.scope);
                     } catch { /* Storage is optional. */ }
                     setCart(null);
                     setClientSecret(null);
-                    setDoneMsg(
-                      orderId
-                        ? `${t("restaurant.paymentReceived", { defaultValue: "Payment received" })} · ${t("restaurant.serverOrderId", { defaultValue: "Order ID" })} #${orderId}`
-                        : t("restaurant.paymentReceived", { defaultValue: "Payment received" }),
-                    );
+                    setError(null);
+                    setDoneMsg([...sentReservations, t("restaurant.paymentReceived", { defaultValue: "Payment received" })].join(" · "));
                   }}
                   onFailed={(message) => {
                     setError(
@@ -257,9 +290,9 @@ export default function RestaurantCheckoutPage() {
                   }}
                 />
               </div>
-            ) : (
-              <RestaurantNotice>{t("restaurant.paymentNote")}</RestaurantNotice>
-            )}
+            ) : !orderId ? (
+              <RestaurantNotice>{t("restaurant.reserveSeparate")}</RestaurantNotice>
+            ) : null}
             <div className="mt-4 flex justify-center gap-2">
               <Link href="/restaurant/cart" className="rounded-full border px-4 py-2 text-sm font-bold">
                 {t("restaurant.backToCart", { defaultValue: "Back to cart" })}
@@ -291,13 +324,31 @@ export default function RestaurantCheckoutPage() {
     );
   }
 
+  if (!restaurant) {
+    return (
+      <RestaurantPageGate requireAuth>
+        <RestaurantShell title={t("restaurant.checkout")} subtitle={cart.restaurantName}>
+          {loadFailed ? (
+            <button type="button" className="w-full rounded-xl border p-4 font-semibold"
+              onClick={() => setLoadAttempt(n => n + 1)}>
+              {t("restaurant.retryLoad")}
+            </button>
+          ) : <p role="status">{t("common.loading")}</p>}
+          <Link href="/restaurant/cart">{t("restaurant.backToCart")}</Link>
+        </RestaurantShell>
+      </RestaurantPageGate>
+    );
+  }
+
+  const hasReservations = cart.lines.some(line => line.mode === "reserve");
+  const reservationOnly = cart.lines.every(line => line.mode === "reserve");
   return (
     <RestaurantPageGate requireAuth>
       <RestaurantShell
-        title={t("restaurant.placeOrderTitle", { defaultValue: "Place Order" })}
+        title={reservationOnly ? t("restaurant.dishReserve") : t("restaurant.placeOrderTitle", { defaultValue: "Place Order" })}
         subtitle={cart.restaurantName}
       >
-        <RestaurantNotice>{t("restaurant.paymentNote")}</RestaurantNotice>
+        {hasReservations && <RestaurantNotice>{t("restaurant.reserveSeparate")}</RestaurantNotice>}
         <RestaurantNotice>
           {t("restaurant.deliveryManagedByBusiness", {
             defaultValue: "Delivery is managed directly by this business.",
@@ -317,7 +368,7 @@ export default function RestaurantCheckoutPage() {
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <button
                 type="button"
-                disabled={!canPickup}
+                disabled={submitting || !canPickup}
                 onClick={() => updateMeta({ fulfillment: "pickup" })}
                 className={cn(
                   "rounded-xl border px-3 py-3 text-left text-sm font-bold disabled:opacity-40",
@@ -331,7 +382,7 @@ export default function RestaurantCheckoutPage() {
               </button>
               <button
                 type="button"
-                disabled={!canDelivery}
+                disabled={submitting || !canDelivery}
                 onClick={() => updateMeta({ fulfillment: "delivery" })}
                 className={cn(
                   "rounded-xl border px-3 py-3 text-left text-sm font-bold disabled:opacity-40",
@@ -354,6 +405,8 @@ export default function RestaurantCheckoutPage() {
                   className="mt-3 w-full rounded-xl border px-3 py-2 text-sm"
                   rows={2}
                   placeholder={t("restaurant.deliveryAddress", { defaultValue: "Delivery address" })}
+                  maxLength={500}
+                  disabled={submitting}
                   value={cart.deliveryAddress}
                   onChange={(e) => updateMeta({ deliveryAddress: e.target.value })}
                 />
@@ -372,11 +425,12 @@ export default function RestaurantCheckoutPage() {
             </p>
             <ul className="space-y-2">
               {cart.lines.map((line) => (
-                <li key={`${line.mode}-${line.dailyMenuItemId}-${(line.optionIds || []).join("-")}`} className="flex justify-between text-sm">
+                <li key={cartLineKey(line)} className="flex justify-between text-sm">
                   <span>
                     {line.quantity} × {line.name}
+                    {line.notes && <span className="block break-words text-xs">{line.notes}</span>}
                     {line.optionLabels?.length ? ` (${line.optionLabels.join(", ")})` : ""}
-                    {line.mode === "reserve" ? ` (${t("restaurant.reserve")})` : ""}
+                    {line.mode === "reserve" ? ` (${t("restaurant.dishReserve")} ${line.reservationDate ?? ""})` : ""}
                   </span>
                   <span className="font-semibold">{formatMoney(line.price * line.quantity, line.currency)}</span>
                 </li>
@@ -387,14 +441,14 @@ export default function RestaurantCheckoutPage() {
                 <span>{t("restaurant.subtotal", { defaultValue: "Subtotal" })}</span>
                 <span>{formatMoney(totals.subtotal, totals.currency)}</span>
               </div>
-              {cart.fulfillment === "delivery" && (
+              {!reservationOnly && cart.fulfillment === "delivery" && (
                 <div className="flex justify-between">
                   <span>{t("restaurant.merchantDeliveryFee", { defaultValue: "Merchant delivery fee" })}</span>
                   <span>{formatMoney(totals.deliveryFee, totals.currency)}</span>
                 </div>
               )}
               <div className="flex justify-between text-base font-extrabold">
-                <span>{t("restaurant.total", { defaultValue: "Total" })}</span>
+                <span>{t("restaurant.payNow")}</span>
                 <span>{formatMoney(totals.total, totals.currency)}</span>
               </div>
               <p className="text-xs text-muted-foreground">
@@ -412,27 +466,34 @@ export default function RestaurantCheckoutPage() {
             <textarea
               className="w-full rounded-xl border px-3 py-2 text-sm"
               rows={3}
+              maxLength={1000}
+              disabled={submitting}
               value={cart.specialInstructions}
               onChange={(e) => updateMeta({ specialInstructions: e.target.value })}
               placeholder={t("restaurant.orderNotesPlaceholder", { defaultValue: "No spicy please" })}
             />
           </div>
 
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {sentReservations.length > 0 && (
+            <p role="status" className="text-sm font-semibold">{sentReservations.join(" · ")}</p>
+          )}
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
           <button
             type="button"
             disabled={
               submitting
+              || !restaurant
               || !(cart.fulfillment === "delivery" ? canDelivery : canPickup)
-              || (cart.fulfillment === "delivery" && !cart.deliveryAddress.trim())
+              || (cart.fulfillment === "delivery" && cart.deliveryAddress.trim().length < 4)
             }
             onClick={() => void submit()}
             className="w-full rounded-2xl bg-[hsl(152,55%,28%)] py-3.5 text-sm font-extrabold text-white disabled:opacity-60"
           >
             {submitting
               ? t("common.loading", { defaultValue: "Loading…" })
-              : `${t("restaurant.placeOrder")} — ${formatMoney(totals.total, totals.currency)}`}
+              : reservationOnly ? t("restaurant.dishReserve")
+              : t("restaurant.placeOrder") + " · " + formatMoney(totals.total, totals.currency)}
           </button>
           <button type="button" onClick={() => setLocation("/restaurant/cart")} className="w-full text-sm font-semibold text-muted-foreground">
             {t("restaurant.backToCart", { defaultValue: "Back to cart" })}

@@ -123,6 +123,7 @@ export function RestaurantProfileCard({
   name,
   logoUrl,
   coverUrl,
+  onOpenCover,
   address,
   cuisine,
   verified,
@@ -133,6 +134,7 @@ export function RestaurantProfileCard({
   name: string;
   logoUrl?: string | null;
   coverUrl?: string | null;
+  onOpenCover?: () => void;
   address: string;
   cuisine: string;
   verified?: boolean;
@@ -142,7 +144,11 @@ export function RestaurantProfileCard({
 }) {
   return (
     <View style={S.profileCard}>
-      <FoodImage uri={coverUrl} style={S.cover} />
+      {coverUrl && onOpenCover ? (
+        <Pressable accessibilityRole="imagebutton" accessibilityLabel={name} onPress={onOpenCover}>
+          <FoodImage uri={coverUrl} style={S.cover} />
+        </Pressable>
+      ) : <FoodImage uri={coverUrl} style={S.cover} />}
       <View style={S.profileBody}>
         <FoodImage uri={logoUrl} style={S.restaurantLogo} />
         <View style={S.profileInfo}>

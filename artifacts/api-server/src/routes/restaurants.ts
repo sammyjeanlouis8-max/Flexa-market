@@ -1,5 +1,5 @@
 import { canonicalizeMarketplaceCountry } from "../lib/marketplaceCountryEligibility";
-import { canMoveReservation } from "../lib/restaurantReservationFlow";
+import { canMoveReservation, reservationInstructions } from "../lib/restaurantReservationFlow";
 /**
  * Flexa Restaurant API — free launch (no commission / no mandatory subscription).
  * Restaurant delivery is owner-managed — never Flexa Market drivers.
@@ -68,11 +68,13 @@ import {
 } from "../lib/restaurantFoodSafety";
 import {
   addDaysYmd,
+  reservationSlot,
   dishAvailabilityLabel,
   dishIsOrderableNow,
   getRestaurantAvailabilityStatus,
   isRestaurantOpenNow,
   localYmd,
+  localMinutes,
   parseHm,
 } from "../lib/restaurantSchedule";
 import {
@@ -198,6 +200,27 @@ function maybeRestartRestaurantItemReview(
   if (status === "approved" && existing.defaultAvailable) return;
   Object.assign(patch, startRestaurantItemReviewClockFields());
 }
+
+function validDishFields(body: Record<string,unknown>) {
+  if (body.price !== undefined && (typeof body.price !== "number" && typeof body.price !== "string" ||
+      !String(body.price).trim() || !Number.isFinite(Number(body.price)) || Number(body.price)<0)) return false;
+  if (Array.isArray(body.photos) && body.photos.some(value=>typeof value!=="string")) return false;
+  if ((body.name !== undefined && (typeof body.name !== "string" || body.name.trim().length < 2 || body.name.length > 200)) ||
+      (body.prepMinutes !== undefined && (!Number.isInteger(Number(body.prepMinutes)) || Number(body.prepMinutes) < 1 || Number(body.prepMinutes) > 1440)) ||
+      (body.defaultAvailable !== undefined && typeof body.defaultAvailable !== "boolean") ||
+      (body.photos !== undefined && (!Array.isArray(body.photos) || body.photos.length > 8 ||
+        sanitizeRestaurantMediaUrls(body.photos, 8).length !== body.photos.length)) ||
+      ["description", "ingredients", "allergens"].some(k => body[k] !== undefined && (typeof body[k] !== "string" || body[k].length > 10000))) return false;
+  return true;
+}
+
+// A daily snapshot may outlive a deleted, archived or moderated template.
+const visibleSource = sql`(${restaurantDailyMenuItemsTable.dishModelId} is null or exists (
+  select 1 from restaurant_dish_models m
+  where m.id = ${restaurantDailyMenuItemsTable.dishModelId}
+    and m.restaurant_id = ${restaurantDailyMenuItemsTable.restaurantId}
+    and not m.is_deleted and m.default_available and m.review_status='approved'
+))`;
 
 function shapeDishModel(row: typeof restaurantDishModelsTable.$inferSelect) {
   return {
@@ -471,12 +494,107 @@ function shapePublicRestaurant(
   };
 }
 
-async function loadOwnerRestaurant(ownerId: number, restaurantId?: number) {
-  const cond = restaurantId
-    ? and(eq(restaurantsTable.id, restaurantId), eq(restaurantsTable.ownerId, ownerId))
-    : eq(restaurantsTable.ownerId, ownerId);
-  const [row] = await db.select().from(restaurantsTable).where(cond!).limit(1);
+async function loadOwnerRestaurant(ownerId: number, restaurantId: number) {
+  if (!Number.isSafeInteger(restaurantId) || restaurantId <= 0) return null;
+  const [row] = await db.select().from(restaurantsTable).where(and(
+    eq(restaurantsTable.id, restaurantId),
+    eq(restaurantsTable.ownerId, ownerId),
+  )).limit(1);
   return row ?? null;
+}
+
+// Reservations share stock with orders. Cancellations and rejections release
+// capacity without adjusting the paid-order counter or a merchant's sold-out flag.
+const heldStates = ["pending", "confirmed", "preparing", "ready", "completed"];
+type RestaurantTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+// The order and reservation APIs accept IDs only. Resolve names, constraints
+// and price adjustments against the same restaurant inside the transaction.
+async function resolveDishOptions(tx: RestaurantTransaction, id: number,
+  item: typeof restaurantDailyMenuItemsTable.$inferSelect, optionIds: unknown) {
+  const customizations: { optionId: number; groupId: number; name: string; groupName: string; priceDeltaMinor: number }[] = [];
+  if (optionIds != null && !Array.isArray(optionIds)) throw new Error("OPTION_REQUIRED");
+  const selected = Array.isArray(optionIds) ? optionIds.map(Number) : [];
+  if (selected.length && (!item.dishModelId || selected.some((v: number) => !Number.isSafeInteger(v) || v <= 0)
+      || new Set(selected).size !== selected.length)) throw new Error("OPTION_REQUIRED");
+  if (selected.length && item.dishModelId) {
+    const { rows: optRows } = await tx.execute(sql`
+      SELECT o.id, o.name, o.price_delta_minor, o.sold_out, g.id AS group_id, g.name AS group_name
+      FROM restaurant_dish_options o
+      JOIN restaurant_dish_option_groups g ON g.id = o.group_id
+      WHERE o.id IN (${sql.join(selected.map((v: number) => sql`${v}`), sql`, `)})
+        AND g.dish_model_id = ${item.dishModelId}
+        AND g.restaurant_id = ${id} AND o.is_deleted = FALSE
+      ORDER BY o.id
+      FOR SHARE OF o, g
+    `);
+    if (optRows.length !== selected.length) throw new Error("OPTION_REQUIRED");
+    for (const o of optRows as any[]) {
+      if (o.sold_out) throw new Error("OPTION_SOLD_OUT");
+      const delta = Number(o.price_delta_minor) || 0;
+
+      customizations.push({
+        optionId: o.id,
+        groupId: o.group_id,
+        name: o.name,
+        groupName: o.group_name,
+        priceDeltaMinor: delta,
+      });
+    }
+  }
+  if (item.dishModelId) {
+    const { rows: groups } = await tx.execute(sql`
+      SELECT id, required, min_select, max_select
+      FROM restaurant_dish_option_groups g
+      WHERE dish_model_id = ${item.dishModelId} AND restaurant_id = ${id}
+        AND EXISTS (SELECT 1 FROM restaurant_dish_options o WHERE o.group_id = g.id AND NOT o.is_deleted)
+    `);
+    for (const group of groups as Array<{ id: number; required: boolean; min_select: number; max_select: number }>) {
+      const count = customizations.filter((c) => Number(c.groupId) === Number(group.id)).length;
+      const min = Math.max(group.required ? 1 : 0, Number(group.min_select) || 0);
+      const max = Math.max(min, Number(group.max_select) || 1);
+      if (count < min || count > max) throw new Error("OPTION_REQUIRED");
+    }
+  }
+  return customizations;
+}
+
+async function heldPortions(tx: RestaurantTransaction, itemId: number, restaurantId: number) {
+  const r = restaurantReservationsTable;
+  const [row] = await tx.select({ count: sql<number>`coalesce(sum(${r.quantity}),0)::int` })
+    .from(r).where(and(eq(r.restaurantId, restaurantId), eq(r.dailyMenuItemId, itemId),
+      inArray(r.status, heldStates)));
+  return Number(row?.count ?? 0);
+}
+
+// Keep the previous evening's stock identity until the end of its service.
+// The owner's editing view still targets exactly the requested calendar date.
+async function servingRows(restaurant: typeof restaurantsTable.$inferSelect, day: string,
+  manage = false, limit?: number) {
+  const i = restaurantDailyMenuItemsTable;
+  const m = restaurantDailyMenusTable;
+  const r = restaurantReservationsTable;
+  const now = new Date();
+  const minutes = localMinutes(restaurant.timezone, now);
+  const dates = !manage && day === localYmd(restaurant.timezone, now) ? [addDaysYmd(day,-1), day] : [day];
+  const rows = await db.select({ item: i, serviceDate: m.menuDate,
+    held: sql<number>`(select coalesce(sum(rr.quantity),0)::int from ${r} rr
+      where rr.restaurant_id = ${i.restaurantId} and rr.daily_menu_item_id = ${i.id}
+        and rr.status in (${sql.join(heldStates.map(s => sql`${s}`), sql`, `) }))`,
+  }).from(i).innerJoin(m,eq(m.id,i.dailyMenuId))
+    .where(and(eq(m.restaurantId,restaurant.id),eq(i.restaurantId,restaurant.id),
+      inArray(m.menuDate,dates),manage ? undefined : and(eq(i.reviewStatus,"approved"),visibleSource)))
+    .orderBy(m.menuDate,desc(i.id));
+  return rows.filter(({item, serviceDate}) => {
+    if (serviceDate === day) return true;
+    const start = parseHm(item.availableFrom), end = parseHm(item.availableUntil);
+    return start != null && end != null && start > end && minutes < end &&
+      (!item.recurringWeekdays?.length || item.recurringWeekdays.includes(new Date(serviceDate+"T12:00Z").getUTCDay()));
+  }).slice(0,limit).map(({item, serviceDate, held}) => {
+    const committed = item.soldCount + Number(held);
+    const full = item.availablePortions != null && committed >= item.availablePortions;
+    return { ...item, serviceDate, soldCount: committed, soldOut: item.soldOut || full };
+  });
 }
 
 function shapeMenuItem(
@@ -719,26 +837,15 @@ router.get("/restaurants/home-feed", optionalAuth, requireRestaurantAccess, asyn
 
       const today = localYmd(row.timezone);
       await ensureTodayMenuFromAvailableDishes(row, today);
-      const [menu] = await db.select().from(restaurantDailyMenusTable)
-        .where(and(eq(restaurantDailyMenusTable.restaurantId, row.id), eq(restaurantDailyMenusTable.menuDate, today)))
-        .limit(1);
-      if (!menu || dishOut.length >= dishLimit) continue;
-
-      const items = await db.select().from(restaurantDailyMenuItemsTable)
-        .where(and(
-          eq(restaurantDailyMenuItemsTable.dailyMenuId, menu.id),
-          eq(restaurantDailyMenuItemsTable.reviewStatus, "approved"),
-        ))
-        .orderBy(desc(restaurantDailyMenuItemsTable.id))
-        .limit(24);
-
+      if (dishOut.length >= dishLimit) continue;
+      const items = await servingRows(row, today, false, 24);
       for (const item of items) {
         if (dishOut.length >= dishLimit) break;
         if (!publicMayViewRestaurantMenuItem(row, item)) continue;
         if (item.soldOut || item.paused) continue;
         const photos = item.photos ?? [];
         if (!Array.isArray(photos) || photos.length < 1) continue;
-        const shaped = shapeMenuItem(item, row, today);
+        const shaped = shapeMenuItem(item, row, item.serviceDate);
         if (
           !shaped.orderableNow
           && shaped.availability !== "available_later_today"
@@ -962,24 +1069,10 @@ router.get("/restaurants", optionalAuth, requireRestaurantAccess, async (req, re
         let menuPreview: Array<ReturnType<typeof shapeMenuItem>> | undefined;
         if (includeMenuPreview) {
           const today = localYmd(row.timezone);
-          const [menu] = await db.select().from(restaurantDailyMenusTable)
-            .where(and(eq(restaurantDailyMenusTable.restaurantId, row.id), eq(restaurantDailyMenusTable.menuDate, today)))
-            .limit(1);
-          if (menu) {
-            const items = await db.select().from(restaurantDailyMenuItemsTable)
-              .where(and(
-                eq(restaurantDailyMenuItemsTable.dailyMenuId, menu.id),
-                eq(restaurantDailyMenuItemsTable.reviewStatus, "approved"),
-              ))
-              .limit(12);
-            const shapedPreview = items
-              .filter((i) => publicMayViewRestaurantMenuItem(row, i))
-              .map((i) => shapeMenuItem(i, row, today));
-            // Collapse duplicate publications of the same template/name for one restaurant.
-            menuPreview = uniqueByCanonicalId(shapedPreview, dishCanonicalId).slice(0, 4);
-          } else {
-            menuPreview = [];
-          }
+          const items = await servingRows(row, today, false, 12);
+          const shapedPreview = items.filter(i => publicMayViewRestaurantMenuItem(row,i))
+            .map(i => shapeMenuItem(i,row,i.serviceDate));
+          menuPreview = uniqueByCanonicalId(shapedPreview,dishCanonicalId).slice(0,4);
         }
 
         out.push(shapePublicRestaurant(row, {
@@ -1065,7 +1158,7 @@ router.patch("/restaurants/me/orders/:orderId", requireRestaurantAuthAccess, asy
   }
   // Idempotent status PATCH — skip history + notify when nothing changed.
   if (status && status === normalizeRestaurantOrderStatus(order.status)) {
-    res.json({ order, deduped: true });
+    res.json({ order: shapeRestaurantOrderForViewer(order, isCustomer && !isOwner ? "customer" : "owner"), deduped: true });
     return;
   }
   const ownerStatuses = [
@@ -1100,18 +1193,30 @@ router.patch("/restaurants/me/orders/:orderId", requireRestaurantAuthAccess, asy
     return;
   }
 
-  const [updated] = await db.update(restaurantOrdersTable).set({
-    status,
-    usesFlexaDrivers: false,
-    rejectionReason: status === "rejected" ? String(req.body?.rejectionReason || "") : order.rejectionReason,
-    updatedAt: new Date(),
-  }).where(eq(restaurantOrdersTable.id, orderId)).returning();
-  if (status === "canceled" || status === "cancelled" || status === "rejected") {
-    await releaseRestaurantOrderStock(orderId);
+  const canceling = status === "canceled" || status === "cancelled" || status === "rejected";
+  const updated = await db.transaction(async tx => {
+    const [changed] = await tx.update(restaurantOrdersTable).set({
+      status,
+      usesFlexaDrivers: false,
+      rejectionReason: status === "rejected" ? String(req.body?.rejectionReason || "") : order.rejectionReason,
+      updatedAt: new Date(),
+    }).where(and(
+      eq(restaurantOrdersTable.id, orderId),
+      eq(restaurantOrdersTable.status, order.status),
+      eq(restaurantOrdersTable.paymentStatus, order.paymentStatus),
+    )).returning();
+    if (changed && canceling) await releaseRestaurantOrderStock(orderId, tx);
+    return changed;
+  });
+  if (!updated) {
+    res.status(409).json({ error: "Order changed. Refresh before trying again.", code: "ORDER_CHANGED" });
+    return;
+  }
+  if (canceling) {
     if (order.paymentStatus === "paid" || order.paymentStatus === "partially_refunded") {
       const refund = await refundRestaurantOrder(orderId, req.userId!, status === "rejected" ? "Order rejected" : "Order canceled");
       if (!refund.ok) {
-        res.status(502).json({ error: refund.error || "Refund failed", order: updated });
+        res.status(502).json({ error: refund.error || "Refund failed", order: shapeRestaurantOrderForViewer(updated, isCustomer && !isOwner ? "customer" : "owner") });
         return;
       }
       const [refunded] = await db.select().from(restaurantOrdersTable).where(eq(restaurantOrdersTable.id, orderId)).limit(1);
@@ -1202,9 +1307,25 @@ router.patch("/restaurants/me/reservations/:reservationId", requireAuth, async (
     res.status(409).json({ error: "Invalid reservation transition", code: "RESERVATION_STATE_CONFLICT" });
     return;
   }
-  const [updated] = await db.update(restaurantReservationsTable).set({ status, updatedAt: new Date() })
-    .where(and(eq(restaurantReservationsTable.id, reservationId), eq(restaurantReservationsTable.status, row.status))).returning();
-  if (!updated) { res.status(409).json({ error: "Reservation already updated" }); return; }
+  const r = restaurantReservationsTable;
+  const transition = and(eq(r.id,reservationId), eq(r.status,row.status));
+  // Old pending requests can predate stock holds. Serialize their acceptance
+  // with other customers and orders, even if the old queue is oversubscribed.
+  const [updated] = status === "confirmed" ? await db.transaction(async tx => {
+    if (!row.dailyMenuItemId) return [];
+    const i = restaurantDailyMenuItemsTable;
+    const [item] = await tx.select().from(i).where(and(eq(i.id,row.dailyMenuItemId),
+      eq(i.restaurantId,row.restaurantId))).for("update");
+    if (!item || item.soldOut || item.paused) return [];
+    if (item.availablePortions != null) {
+      const [allocated] = await tx.select({count:sql<number>`coalesce(sum(${r.quantity}),0)::int`})
+        .from(r).where(and(eq(r.dailyMenuItemId,item.id),eq(r.restaurantId,row.restaurantId),
+          inArray(r.status,["confirmed","preparing","ready","completed"])));
+      if (item.soldCount + Number(allocated?.count ?? 0) + row.quantity > item.availablePortions) return [];
+    }
+    return tx.update(r).set({status,updatedAt:new Date()}).where(transition).returning();
+  }) : await db.update(r).set({status,updatedAt:new Date()}).where(transition).returning();
+  if (!updated) { res.status(409).json({ error: "Reservation changed or portions unavailable" }); return; }
   const notifyUser = isOwner || isStaff(req.user) ? row.customerId : restaurant!.ownerId;
   await notify(notifyUser, {
     restaurantId: row.restaurantId,
@@ -1231,16 +1352,12 @@ function sameRestaurantCountry(left: string, right: string): boolean {
   return String(left || "").trim().toLowerCase() === String(right || "").trim().toLowerCase();
 }
 
-router.get("/restaurants/:id", optionalAuth, requireRestaurantAccess, async (req, res): Promise<void> => {
-  const id = Number(req.params.id);
-  if (!Number.isFinite(id)) { res.status(400).json({ error: "Invalid id" }); return; }
-  const [row] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
-  if (!row) { res.status(404).json({ error: "Restaurant not found" }); return; }
-  // Compare as numbers — JWT userId and DB ownerId types can differ (string vs number).
-  const isOwner = Number(req.userId) === Number(row.ownerId);
-  if (!RESTAURANT_PUBLIC_LISTING_STATUSES.has(row.status) && !isOwner && !isStaff(req.user)) {
-    res.status(404).json({ error: "Restaurant not found" }); return;
-  }
+async function allowRestaurantRead(
+  req: Parameters<typeof requireAuth>[0],
+  res: Parameters<typeof requireAuth>[1],
+  row: typeof restaurantsTable.$inferSelect,
+  isOwner: boolean,
+) {
   if (!isOwner && !isStaff(req.user)) {
     const profileCountry = String(req.user?.country || "").trim();
     const queryCountry = String(req.query.country || "").trim();
@@ -1252,23 +1369,37 @@ router.get("/restaurants/:id", optionalAuth, requireRestaurantAccess, async (req
           ? "Your account country is required to view this restaurant."
           : "Select a marketplace country.",
       });
-      return;
+      return false;
     }
     if (profileCountry && queryCountry && !sameRestaurantCountry(profileCountry, queryCountry)) {
       res.status(403).json({ error: "Cannot browse restaurants outside your selected country" });
-      return;
+      return false;
     }
     if (row.country && !sameRestaurantCountry(String(row.country), effective)) {
       res.status(404).json({ error: "Restaurant not found" });
-      return;
+      return false;
     }
     const countryRow = await getRestaurantCountry(effective);
     const gate = assertCountryAllowsPublicOps(countryRow);
     if (!gate.ok) {
       res.status(403).json({ error: gate.error, code: gate.code });
-      return;
+      return false;
     }
   }
+  return true;
+}
+
+router.get("/restaurants/:id", optionalAuth, requireRestaurantAccess, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isFinite(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+  const [row] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
+  if (!row) { res.status(404).json({ error: "Restaurant not found" }); return; }
+  // Compare as numbers — JWT userId and DB ownerId types can differ (string vs number).
+  const isOwner = Number(req.userId) === Number(row.ownerId);
+  if (!RESTAURANT_PUBLIC_LISTING_STATUSES.has(row.status) && !isOwner && !isStaff(req.user)) {
+    res.status(404).json({ error: "Restaurant not found" }); return;
+  }
+  if (!(await allowRestaurantRead(req, res, row, isOwner))) return;
   await db.update(restaurantsTable).set({ profileViews: sql`${restaurantsTable.profileViews} + 1` }).where(eq(restaurantsTable.id, id));
   const hours = await db.select().from(restaurantOpeningHoursTable).where(eq(restaurantOpeningHoursTable.restaurantId, id));
   const [delivery] = await db.select().from(restaurantDeliverySettingsTable).where(eq(restaurantDeliverySettingsTable.restaurantId, id)).limit(1);
@@ -1417,6 +1548,24 @@ router.post("/restaurants/:id/conversations", requireAuth, requireNotRestricted,
   });
 });
 
+function canReserveServing(
+  restaurant: typeof restaurantsTable.$inferSelect,
+  item: typeof restaurantDailyMenuItemsTable.$inferSelect,
+  date: string,
+  time = item.availableFrom,
+) {
+  const start = parseHm(item.availableFrom);
+  const end = parseHm(item.availableUntil);
+  const requested = parseHm(time);
+  if (start == null || end == null || start === end || requested == null ||
+      (end > start ? requested < start || requested >= end : requested < start && requested >= end)) return false;
+  if (item.availablePortions != null && item.soldCount >= item.availablePortions) return false;
+  if (item.recurringWeekdays?.length && !item.recurringWeekdays.includes(new Date(date+"T12:00:00Z").getUTCDay())) return false;
+  const serviceDay = end < start && requested < end ? addDaysYmd(date, 1) : date;
+  const slot = reservationSlot(serviceDay, time, restaurant.timezone);
+  return slot !== null && slot >= Date.now() + Math.max(0, restaurant.reservationDeadlineHours) * 3600000;
+}
+
 router.get("/restaurants/:id/daily-menu", optionalAuth, requireRestaurantAccess, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const [restaurant] = await db.select().from(restaurantsTable).where(eq(restaurantsTable.id, id)).limit(1);
@@ -1428,41 +1577,53 @@ router.get("/restaurants/:id/daily-menu", optionalAuth, requireRestaurantAccess,
   if (!publiclyListed && !isOwner && !isStaff(req.user)) {
     res.status(404).json({ error: "Restaurant not found" }); return;
   }
-  const date = String(req.query.date || localYmd(restaurant.timezone));
-  if (publiclyListed) {
-    await ensureTodayMenuFromAvailableDishes(restaurant, date);
+  if (!(await allowRestaurantRead(req, res, restaurant, isOwner))) return;
+  res.set("Cache-Control", "private, no-store");
+  const today = localYmd(restaurant.timezone);
+  const date = String(req.query.date || today);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) ||
+      new Date(date).toISOString().slice(0,10) !== date) {
+    res.status(400).json({error: "Invalid menu date"}); return;
   }
+  if (publiclyListed && date === today) await ensureTodayMenuFromAvailableDishes(restaurant, date);
   const [menu] = await db.select().from(restaurantDailyMenusTable)
     .where(and(eq(restaurantDailyMenusTable.restaurantId, id), eq(restaurantDailyMenusTable.menuDate, date)))
     .limit(1);
-  if (!menu) { res.json({ menuDate: date, items: [] }); return; }
-  const items = await db.select().from(restaurantDailyMenuItemsTable)
-    .where(eq(restaurantDailyMenuItemsTable.dailyMenuId, menu.id));
-  const shaped = uniqueByCanonicalId(
-    items
-      .filter((i: typeof restaurantDailyMenuItemsTable.$inferSelect) => {
-        if (isOwner || isStaff(req.user)) return true;
-        if (!publicMayViewRestaurantMenuItem(restaurant, i)) return false;
-        const photos = i.photos ?? [];
-        if (!Array.isArray(photos) || photos.length < 1 || i.soldOut) return false;
-        const shapedItem = shapeMenuItem(i, restaurant, date);
-        // Currently-available browse hides paused / finished windows; reservation-capable
-        // dishes remain visible when they can still be reserved for another slot.
-        if (shapedItem.orderableNow) return true;
-        if (shapedItem.availability === "available_later_today") return true;
-        if (shapedItem.availability === "reserve_tomorrow" && shapedItem.acceptsReservations) return true;
-        return false;
-      })
-      .map((i: typeof restaurantDailyMenuItemsTable.$inferSelect) => shapeMenuItem(i, restaurant, date)),
-    dishCanonicalId,
-  );
-  res.json({
-    menuDate: date,
-    title: menu.title,
-    items: shaped,
-    serverTime: new Date().toISOString(),
-    restaurantTimezone: restaurant.timezone,
-  });
+  const hours = await db.select().from(restaurantOpeningHoursTable)
+    .where(eq(restaurantOpeningHoursTable.restaurantId, id));
+  const openNow = isRestaurantOpenNow(hours, restaurant.timezone, new Date(), restaurant);
+  const catalog = req.query.catalog === "1";
+  const manage = !catalog && (isOwner || isStaff(req.user));
+  const items = await servingRows(restaurant, date, manage);
+  const models = await db.select().from(restaurantDishModelsTable).where(and(
+    eq(restaurantDishModelsTable.restaurantId, id), eq(restaurantDishModelsTable.isDeleted, false),
+    eq(restaurantDishModelsTable.defaultAvailable, true), eq(restaurantDishModelsTable.reviewStatus, "approved"),
+  ));
+  const published = new Map(models.filter(d => d.photos?.length).map(d => [d.id, d]));
+  const daily = uniqueByCanonicalId(items.filter(item => manage || (
+    publicMayViewRestaurantMenuItem(restaurant,item) && item.photos?.length &&
+    (item.dishModelId == null || published.has(item.dishModelId))
+  )).map(item => {
+    const model = item.dishModelId ? published.get(item.dishModelId) : undefined;
+    const shaped = shapeMenuItem(item, restaurant, item.serviceDate);
+    return { ...shaped, prepMinutes: model?.prepMinutes, portionInfo: model?.portionInfo,
+      acceptsReservations: shaped.acceptsReservations && !item.soldOut && !item.paused &&
+        (date === today || (date > today && !restaurant.vacationMode && !restaurant.temporarilyClosed &&
+          canReserveServing(restaurant,item,date))),
+      orderableNow: shaped.orderableNow && openNow };
+  }), dishCanonicalId);
+  // Catalog entries have no daily stock or checkout identity. Only profile clients opt in.
+  const represented = new Set(daily.map(item => item.dishModelId));
+  const extras = catalog && date === today && publiclyListed
+    ? Array.from(published.values()).filter(d => !represented.has(d.id)).map(d => ({
+      id: -d.id, catalogOnly: true, restaurantId: id, dishModelId: d.id, name: d.name,
+      description: d.description, photos: d.photos, price: d.price, currency: d.currency,
+      category: d.category, ingredients: d.ingredients, allergens: d.allergens, portionInfo: d.portionInfo,
+      prepMinutes: d.prepMinutes, orderableNow: false, acceptsReservations: false,
+      soldOut: false, availability: "unavailable", availableFrom: "", availableUntil: "",
+    })) : [];
+  res.json({openNow, menuDate: date, title: menu?.title, items: [...daily, ...extras],
+    serverTime: new Date().toISOString(), restaurantTimezone: restaurant.timezone });
 });
 
 /* ─── Create / update restaurant ─────────────────────────────────────────── */
@@ -2471,6 +2632,10 @@ router.post("/restaurants/:id/dish-models", requireRestaurantAuthAccess, require
   const restaurant = await loadOwnerRestaurant(req.userId!, id);
   if (!restaurant) { res.status(404).json({ error: "Not found" }); return; }
   const body = req.body ?? {};
+  if (!validDishFields(body)) {
+    res.status(400).json({error:"Invalid dish fields", code:"INVALID_DISH"}); return;
+  }
+
   const name = String(body.name || "").trim();
   const price = Number(body.price);
   const photos = sanitizeRestaurantMediaUrls(body.photos, 8);
@@ -2574,6 +2739,10 @@ router.patch("/restaurants/:id/dish-models/:dishId", requireAuth, async (req, re
   const restaurant = await loadOwnerRestaurant(req.userId!, id);
   if (!restaurant) { res.status(404).json({ error: "Not found" }); return; }
   const body = req.body ?? {};
+  if (!validDishFields(body)) {
+    res.status(400).json({error:"Invalid dish fields", code:"INVALID_DISH"}); return;
+  }
+
   if (body.duplicate === true) {
     const [src] = await db.select().from(restaurantDishModelsTable)
       .where(and(eq(restaurantDishModelsTable.id, dishId), eq(restaurantDishModelsTable.restaurantId, id))).limit(1);
@@ -2658,7 +2827,7 @@ router.patch("/restaurants/:id/dish-models/:dishId", requireAuth, async (req, re
   }
   if (body.category != null || body.categoryAttributes != null) {
     const category = String(body.category ?? existingDish.category ?? "").trim().toLowerCase();
-    const changed = category !== existingDish.category;
+    const changed = category !== (existingDish.category ?? "").trim().toLowerCase();
     if (!changed && !isOfficialRestaurantMenuCategory(category)) {
       delete patch.category; // Keep legacy categories readable until explicitly replaced.
     } else {
@@ -2694,6 +2863,9 @@ router.patch("/restaurants/:id/dish-models/:dishId", requireAuth, async (req, re
     patch.prepMinutes = Math.floor(prep);
   }
   if (Array.isArray(body.photos)) {
+    if (!body.photos.length && (body.defaultAvailable ?? existingDish.defaultAvailable)) {
+      res.status(400).json({error:"Photo required"}); return;
+    }
     patch.photos = sanitizeRestaurantMediaUrls(body.photos, 8);
   }
   if (Array.isArray(body.dietaryTags)) patch.dietaryTags = body.dietaryTags.map(String);
@@ -2726,9 +2898,41 @@ router.patch("/restaurants/:id/dish-models/:dishId", requireAuth, async (req, re
       }
     }
   }
-  const [dish] = await db.update(restaurantDishModelsTable).set(patch as any)
-    .where(and(eq(restaurantDishModelsTable.id, dishId), eq(restaurantDishModelsTable.restaurantId, id)))
-    .returning();
+  const dish = await db.transaction(async tx => {
+    const d = restaurantDishModelsTable;
+    const [original] = await tx.select().from(d).where(and(eq(d.id,dishId),
+      eq(d.restaurantId,id),eq(d.isDeleted,false))).for("update");
+    if (!original) return null;
+    const [updated] = await tx.update(d).set(patch as Partial<typeof d.$inferInsert>)
+      .where(and(eq(d.id,dishId),eq(d.restaurantId,id))).returning();
+    if (!updated) return null;
+    // Copy only inherited fields. Keep day-specific photos/descriptions, stock,
+    // price and historical orders intact, including customized daily specials.
+    if (patch.photos !== undefined || patch.description !== undefined) {
+      const i = restaurantDailyMenuItemsTable, m = restaurantDailyMenusTable;
+      const today = localYmd(restaurant.timezone);
+      const minutes = localMinutes(restaurant.timezone);
+      const active = await tx.select({id:i.id, photos:i.photos, description:i.description,
+        from:i.availableFrom, until:i.availableUntil, date:m.menuDate})
+        .from(i).innerJoin(m,eq(m.id,i.dailyMenuId))
+        .where(and(eq(i.restaurantId,id),eq(i.dishModelId,dishId),eq(m.restaurantId,id),
+          sql`${m.menuDate} >= ${addDaysYmd(today,-1)}`)).orderBy(i.id).for("update",{of:i});
+      for (const row of active) {
+        if (row.date < today) {
+          const from = parseHm(row.from), until = parseHm(row.until);
+          if (from == null || until == null || from <= until || minutes >= until) continue;
+        }
+        const sync: Partial<typeof i.$inferInsert> = {};
+        if (patch.photos !== undefined && updated.photos.length &&
+            JSON.stringify(row.photos) === JSON.stringify(original.photos)) sync.photos = updated.photos;
+        if (patch.description !== undefined && row.description === original.description)
+          sync.description = updated.description;
+        if (Object.keys(sync).length) await tx.update(i).set(sync).where(eq(i.id,row.id));
+      }
+    }
+    return updated;
+  });
+  if (!dish) { res.status(404).json({ error: "Dish not found" }); return; }
   res.json({ dish: shapeDishModel(dish) });
 });
 
@@ -2875,8 +3079,17 @@ router.patch("/restaurants/:id/daily-menu/items/:itemId", requireAuth, async (re
 
   const body = req.body ?? {};
   if (body.delete === true) {
-    await db.delete(restaurantDailyMenuItemsTable)
-      .where(eq(restaurantDailyMenuItemsTable.id, itemId));
+    const removed = await db.transaction(async tx => {
+      const i = restaurantDailyMenuItemsTable, r = restaurantReservationsTable;
+      const condition = and(eq(i.id,itemId),eq(i.restaurantId,id));
+      await tx.select({id:i.id}).from(i).where(condition).for("update");
+      const [booking] = await tx.select({id:r.id}).from(r).where(and(eq(r.dailyMenuItemId,itemId),
+        eq(r.restaurantId,id),inArray(r.status,["pending","confirmed","preparing","ready"]))).limit(1);
+      if (booking) return false;
+      await tx.delete(i).where(condition);
+      return true;
+    });
+    if (!removed) {res.status(409).json({error:"This dish has active reservations"});return;}
     res.json({ ok: true, deleted: true });
     return;
   }
@@ -2927,10 +3140,17 @@ router.patch("/restaurants/:id/daily-menu/items/:itemId", requireAuth, async (re
     if (body[k] != null) patch[k] = String(body[k]);
   }
 
-  const [item] = await db.update(restaurantDailyMenuItemsTable)
-    .set(patch as any)
-    .where(eq(restaurantDailyMenuItemsTable.id, itemId))
-    .returning();
+  const item = await db.transaction(async tx => {
+    const i = restaurantDailyMenuItemsTable;
+    const condition = and(eq(i.id,itemId),eq(i.restaurantId,id));
+    if (typeof patch.availablePortions === "number") {
+      const [locked] = await tx.select().from(i).where(condition).for("update");
+      if (!locked || patch.availablePortions < locked.soldCount + await heldPortions(tx,itemId,id)) return null;
+    }
+    const [changed] = await tx.update(i).set(patch as Partial<typeof i.$inferInsert>).where(condition).returning();
+    return changed;
+  });
+  if (!item) {res.status(409).json({error:"Check the dish and its allocated portions"});return;}
   const [menu] = await db.select().from(restaurantDailyMenusTable)
     .where(eq(restaurantDailyMenusTable.id, item.dailyMenuId))
     .limit(1);
@@ -3010,7 +3230,7 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
         res.status(409).json({ error: "Checkout conflict", code: "CHECKOUT_CONFLICT" });
         return;
       }
-      if (["canceled", "cancelled", "rejected", "refunded", "refund_pending"].includes(existing.status)) {
+      if (existing.stockReleased || ["canceled", "cancelled", "rejected", "refunded", "refund_pending"].includes(existing.status)) {
         res.status(409).json({ error: "Order closed", code: "ORDER_CLOSED" });
         return;
       }
@@ -3079,7 +3299,7 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
   }
 
   const deliveryAddress = fulfillment === "delivery" ? String(body.deliveryAddress || "").trim() : "";
-  if (fulfillment === "delivery" && deliveryAddress.length < 4) {
+  if (fulfillment === "delivery" && (deliveryAddress.length < 4 || deliveryAddress.length > 500)) {
     res.status(400).json({ error: "Delivery address required" }); return;
   }
   if (fulfillment === "delivery" && !zoneAllowsAddress(delivery?.deliveryZones, deliveryAddress)) {
@@ -3105,6 +3325,12 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
 
   const lines = Array.isArray(body.items) ? body.items : [];
   if (!lines.length) { res.status(400).json({ error: "Cart is empty" }); return; }
+  if (lines.length > 30 || lines.some((line: any) =>
+    !Number.isSafeInteger(line?.dailyMenuItemId) || line.dailyMenuItemId < 1 ||
+    !Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 20
+  )) {
+    res.status(400).json({ error: "Invalid cart items or quantities", code: "INVALID_CART" }); return;
+  }
   let currency = defaultCurrencyForCountry(restaurant.country);
 
   try {
@@ -3124,12 +3350,23 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
         customizations: Array<Record<string, unknown>>;
       }> = [];
 
-      for (const line of lines.slice(0, 30)) {
-        const itemId = Number(line.dailyMenuItemId);
-        const qty = Math.min(20, Math.max(1, Math.floor(Number(line.quantity) || 1)));
-        const [item] = await tx.select().from(restaurantDailyMenuItemsTable)
-          .where(eq(restaurantDailyMenuItemsTable.id, itemId)).limit(1);
-        if (!item || item.restaurantId !== id) throw new Error("INVALID_ITEM");
+      // Lock finite inventory in a stable order across concurrent carts.
+      for (const line of [...lines].sort((a,b) => a.dailyMenuItemId - b.dailyMenuItemId)) {
+        const itemId = line.dailyMenuItemId;
+        const qty = line.quantity;
+        const i = restaurantDailyMenuItemsTable;
+        const sameItem = and(eq(i.id, itemId), eq(i.restaurantId, id));
+        const [source] = await tx.select({ modelId: i.dishModelId }).from(i).where(sameItem);
+        if (!source) throw new Error("INVALID_ITEM");
+        if (source.modelId != null) {
+          const [model] = await tx.select().from(restaurantDishModelsTable).where(and(
+            eq(restaurantDishModelsTable.restaurantId,id), eq(restaurantDishModelsTable.id,source.modelId)
+          )).for("share");
+          if (!model || model.isDeleted || !model.defaultAvailable || model.reviewStatus !== "approved") throw new Error("NOT_AVAILABLE");
+        }
+        // Read prices, pause flags and portions only after waiting for competing edits.
+        const [item] = await tx.select().from(i).where(sameItem).for("update");
+        if (!item || item.dishModelId !== source.modelId) throw new Error("NOT_AVAILABLE");
         if (!isPubliclyVisibleModulePublication({ reviewStatus: item.reviewStatus })) {
           throw new Error("NOT_AVAILABLE");
         }
@@ -3146,7 +3383,7 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
         if (seenCurrencies.size > 1) throw new Error("MIXED_CURRENCY");
         currency = itemCurrency;
         if (item.availablePortions != null) {
-          // Atomic stock check — prevents concurrent oversell.
+          const held = await heldPortions(tx,item.id,id);
           const { rows: stockRows } = await tx.execute(sql`
             UPDATE restaurant_daily_menu_items
                SET sold_count = sold_count + ${qty},
@@ -3156,54 +3393,15 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
                AND restaurant_id = ${id}
                AND sold_out = FALSE
                AND available_portions IS NOT NULL
-               AND sold_count + ${qty} <= available_portions
+               AND sold_count + ${qty} + ${held} <= available_portions
          RETURNING id
           `);
           if (!(stockRows as any[])?.length) throw new Error("INSUFFICIENT");
         }
         // Never trust client prices — always recompute from DB (+ selected option deltas).
         let unitMinor = item.priceMinor || toMinorUnits(item.price, item.currency || currency);
-        const customizations: Array<Record<string, unknown>> = [];
-        const selected = Array.isArray(line.optionIds) ? line.optionIds.map(Number) : [];
-        if (selected.length && (!item.dishModelId || selected.some((v: number) => !Number.isSafeInteger(v) || v <= 0)
-            || new Set(selected).size !== selected.length)) throw new Error("OPTION_REQUIRED");
-        if (selected.length && item.dishModelId) {
-          const { rows: optRows } = await tx.execute(sql`
-            SELECT o.id, o.name, o.price_delta_minor, o.sold_out, g.id AS group_id, g.name AS group_name
-            FROM restaurant_dish_options o
-            JOIN restaurant_dish_option_groups g ON g.id = o.group_id
-            WHERE o.id IN (${sql.join(selected.map((v: number) => sql`${v}`), sql`, `)})
-              AND g.dish_model_id = ${item.dishModelId}
-              AND o.is_deleted = FALSE
-          `);
-          if (optRows.length !== selected.length) throw new Error("OPTION_REQUIRED");
-          for (const o of optRows as any[]) {
-            if (o.sold_out) throw new Error("OPTION_SOLD_OUT");
-            const delta = Number(o.price_delta_minor) || 0;
-            unitMinor += delta;
-            customizations.push({
-              optionId: o.id,
-              groupId: o.group_id,
-              name: o.name,
-              groupName: o.group_name,
-              priceDeltaMinor: delta,
-            });
-          }
-        }
-        if (item.dishModelId) {
-          const { rows: groups } = await tx.execute(sql`
-            SELECT id, required, min_select, max_select
-            FROM restaurant_dish_option_groups g
-            WHERE dish_model_id = ${item.dishModelId} AND restaurant_id = ${id}
-              AND EXISTS (SELECT 1 FROM restaurant_dish_options o WHERE o.group_id = g.id AND NOT o.is_deleted)
-          `);
-          for (const group of groups as Array<{ id: number; required: boolean; min_select: number; max_select: number }>) {
-            const count = customizations.filter((c) => Number(c.groupId) === Number(group.id)).length;
-            const min = Math.max(group.required ? 1 : 0, Number(group.min_select) || 0);
-            const max = Math.max(min, Number(group.max_select) || 1);
-            if (count < min || count > max) throw new Error("OPTION_REQUIRED");
-          }
-        }
+        const customizations = await resolveDishOptions(tx,id,item,line.optionIds);
+        for (const option of customizations) unitMinor += option.priceDeltaMinor;
         const lineTotalMinor = unitMinor * qty;
         subtotalMinor += lineTotalMinor;
         prepared.push({
@@ -3235,6 +3433,12 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
         merchantDeliveryFeeMinor = fee.feeMinor;
       }
       const totalMinor = subtotalMinor + deliveryFeeMinor;
+      // Older clients omit the quote. A quote can only veto a change, never set the price.
+      if ((body.expectedTotal != null || body.expectedCurrency != null) &&
+          (body.expectedCurrency !== currency || !Number.isFinite(body.expectedTotal) ||
+            toMinorUnits(body.expectedTotal, currency) !== totalMinor)) {
+        throw new Error("PRICE_CHANGED");
+      }
 
       const [created] = await tx.insert(restaurantOrdersTable).values({
         restaurantId: id,
@@ -3323,9 +3527,10 @@ router.post("/restaurants/:id/orders", requireRestaurantAuthAccess, async (req, 
       OPTION_SOLD_OUT: [409, "A selected option is sold out"],
       OPTION_REQUIRED: [400, "Choose the required dish options"],
       MIXED_CURRENCY: [409, "Cart items must use one currency"],
+      PRICE_CHANGED: [409, "The total changed. Review the menu and delivery fee before paying."],
     };
     const hit = map[code];
-    if (hit) { res.status(hit[0]).json({ error: hit[1] }); return; }
+    if (hit) { res.status(hit[0]).json({ error: hit[1], code }); return; }
     throw err;
   }
 });
@@ -3416,7 +3621,7 @@ router.post("/restaurants/me/orders/:orderId/pay", requireRestaurantAuthAccess, 
     res.json({ order: shapeRestaurantOrderForViewer(order, "customer"), payment: { clientSecret: null } });
     return;
   }
-  if (["canceled", "cancelled", "rejected", "refunded"].includes(order.status)) {
+  if (order.stockReleased || ["canceled", "cancelled", "rejected", "refunded", "refund_pending"].includes(order.status)) {
     res.status(409).json({ error: "Order closed", code: "ORDER_CLOSED" }); return;
   }
   const payment = await createRestaurantPaymentIntent({
@@ -3453,9 +3658,30 @@ router.post("/restaurants/me/orders/:orderId/refund", requireRestaurantAuthAcces
 
 /* ─── Dish option groups (sizes / toppings / extras) ─────────────────────── */
 
-router.get("/restaurants/:id/dish-models/:dishId/options", requireRestaurantAccess, async (req, res): Promise<void> => {
+router.get("/restaurants/:id/dish-models/:dishId/options", optionalAuth, requireRestaurantAccess, async (req, res): Promise<void> => {
   const restaurantId = Number(req.params.id);
   const dishId = Number(req.params.dishId);
+  res.set("Cache-Control", "private, no-store");
+  if (![restaurantId, dishId].every(n => Number.isSafeInteger(n) && n > 0)) {
+    res.status(404).json({ error: "Not found" }); return;
+  }
+  const [restaurant] = await db.select().from(restaurantsTable)
+    .where(eq(restaurantsTable.id, restaurantId)).limit(1);
+  if (!restaurant) { res.status(404).json({ error: "Not found" }); return; }
+  const owner = Number(req.userId) === Number(restaurant.ownerId);
+  const manage = owner || isStaff(req.user);
+  if (!manage && !RESTAURANT_PUBLIC_LISTING_STATUSES.has(restaurant.status)) {
+    res.status(404).json({ error: "Not found" }); return;
+  }
+  if (!(await allowRestaurantRead(req, res, restaurant, owner))) return;
+  const [dish] = await db.select().from(restaurantDishModelsTable).where(and(
+    eq(restaurantDishModelsTable.restaurantId, restaurantId),
+    eq(restaurantDishModelsTable.id, dishId),
+    eq(restaurantDishModelsTable.isDeleted, false),
+  )).limit(1);
+  if (!dish || (!manage && (!dish.defaultAvailable || dish.reviewStatus !== "approved" || !dish.photos?.length))) {
+    res.status(404).json({ error: "Not found" }); return;
+  }
   const { rows: groups } = await db.execute(sql`
     SELECT id, name, kind, required, min_select, max_select, sort_order
     FROM restaurant_dish_option_groups
@@ -3609,6 +3835,12 @@ router.post("/restaurants/:id/reservations", requireRestaurantAuthAccess, async 
   if (restaurant.vacationMode || restaurant.temporarilyClosed) {
     res.status(409).json({ error: "Restaurant is closed" }); return;
   }
+  if (restaurant.ownerId === req.userId) {
+    res.status(400).json({error:"Owners cannot reserve their own dishes"}); return;
+  }
+  if (!isStaff(req.user) && !sameRestaurantCountry(String(req.user?.country || ""),restaurant.country)) {
+    res.status(403).json({error:"Restaurant unavailable in this country"}); return;
+  }
   const reservationCountry = await getRestaurantCountry(restaurant.country);
   const reservationGate = assertCountryAllowsPublicOps(reservationCountry, { businessType: restaurant.businessType });
   if (!reservationGate.ok) {
@@ -3624,35 +3856,87 @@ router.post("/restaurants/:id/reservations", requireRestaurantAuthAccess, async 
     res.status(400).json({ error: "Reservation date must be today or later" }); return;
   }
   const itemId = Number(body.dailyMenuItemId);
-  const [item] = await db.select().from(restaurantDailyMenuItemsTable).where(eq(restaurantDailyMenuItemsTable.id, itemId)).limit(1);
-  if (!item || item.restaurantId !== id || !item.acceptsReservations) {
-    res.status(400).json({ error: "Dish is not reservable" }); return;
+  const qty = Number(body.quantity ?? 1);
+  const fulfillment = String(body.fulfillment || "pickup");
+  if (!Number.isSafeInteger(itemId) || itemId <= 0 || !Number.isSafeInteger(qty) || qty < 1 || qty > 20) {
+    res.status(400).json({error:"Invalid reservation quantity or dish"}); return;
   }
-  const qty = Math.min(20, Math.max(1, Math.floor(Number(body.quantity) || 1)));
-  const deadlineHours = Number(restaurant.reservationDeadlineHours) || 0;
-  if (deadlineHours > 0) {
-    const slot = new Date(`${reservationDate}T${String(body.reservationTime || item.availableFrom || "12:00")}:00`);
-    if (Number.isFinite(slot.getTime()) && slot.getTime() - Date.now() < deadlineHours * 3600_000) {
-      res.status(409).json({ error: "Reservation deadline has passed" }); return;
+  const [settings] = await db.select().from(restaurantDeliverySettingsTable)
+    .where(eq(restaurantDeliverySettingsTable.restaurantId,id)).limit(1);
+  const pickup = fulfillment === "pickup" && settings?.pickupAvailable !== false && settings?.fulfillment !== "delivery";
+  const delivery = fulfillment === "delivery" && settings?.deliveryAvailable && settings.fulfillment !== "pickup"
+    && settings.ownerManagedDelivery && !settings.deliverySuspended;
+  if (!pickup && !delivery) {
+    res.status(409).json({error:"Fulfillment unavailable"}); return;
+  }
+  const address = delivery ? String(body.deliveryAddress ?? "").trim() : "";
+  if (delivery && (address.length < 4 || address.length > 500 || !zoneAllowsAddress(settings?.deliveryZones,address))) {
+    res.status(400).json({error:"Valid delivery address required"}); return;
+  }
+  const notes = String(body.notes ?? "").trim();
+  const instructions = String(body.specialInstructions ?? "").trim();
+  if (notes.length > 500 || instructions.length > 1000) {
+    res.status(400).json({error:"Instructions too long"}); return;
+  }
+  const customerId = req.userId!;
+  const result = await db.transaction(async tx => {
+    const i = restaurantDailyMenuItemsTable;
+    // Take the model lock first, matching the menu editor and order paths.
+    const [source] = await tx.select({modelId:i.dishModelId}).from(i)
+      .where(and(eq(i.id,itemId),eq(i.restaurantId,id)));
+    if (source?.modelId) {
+      const d = restaurantDishModelsTable;
+      const [model] = await tx.select().from(d).where(and(eq(d.restaurantId,id),eq(d.id,source.modelId))).for("share");
+      if (!model || model.isDeleted || !model.defaultAvailable || model.reviewStatus !== "approved")
+        return {status:409,error:"Dish unavailable"} as const;
     }
-  }
-  const [created] = await db.insert(restaurantReservationsTable).values({
-    restaurantId: id,
-    customerId: req.userId!,
-    dailyMenuItemId: item.id,
-    dishName: item.name,
-    quantity: qty,
-    reservationDate,
-    reservationTime: String(body.reservationTime || item.availableFrom),
-    fulfillment: String(body.fulfillment || "pickup"),
-    specialInstructions: String(body.specialInstructions || "").slice(0, 1000),
-    status: "pending",
-  }).returning();
+    const [item] = await tx.select().from(i).where(and(eq(i.id,itemId),eq(i.restaurantId,id))).for("update");
+    if (!item || item.dishModelId !== source?.modelId || item.paused || item.soldOut ||
+        !publicMayViewRestaurantMenuItem(restaurant,item) || !item.acceptsReservations) {
+      return {status:400,error:"Dish is not reservable"} as const;
+    }
+    const time = String(body.reservationTime || item.availableFrom);
+    const [menu] = await tx.select().from(restaurantDailyMenusTable).where(and(
+      eq(restaurantDailyMenusTable.id, item.dailyMenuId), eq(restaurantDailyMenusTable.restaurantId, id)));
+    if (!menu || menu.menuDate !== reservationDate || !canReserveServing(restaurant,item,reservationDate,time)) {
+      return {status:409,error:"Reservation date or serving window unavailable"} as const;
+    }
+    let options: Awaited<ReturnType<typeof resolveDishOptions>>;
+    try {
+      options = await resolveDishOptions(tx,id,item,body.optionIds);
+    } catch (error) {
+      if (error instanceof Error && ["OPTION_REQUIRED","OPTION_SOLD_OUT"].includes(error.message))
+        return {status:409,error:"Check the selected dish options"} as const;
+      throw error;
+    }
+    const detail = reservationInstructions(address, options, notes, instructions);
+    const r = restaurantReservationsTable;
+    const [existing] = await tx.select().from(r).where(and(
+      eq(r.restaurantId,id), eq(r.customerId,customerId), eq(r.dailyMenuItemId,item.id),
+      eq(r.reservationDate,reservationDate), eq(r.reservationTime,time), eq(r.quantity,qty),
+      eq(r.fulfillment,fulfillment), eq(r.specialInstructions,detail),
+      inArray(r.status, ["pending","confirmed","preparing","ready"]),
+    )).limit(1);
+    // An identical retry is successful even if it took the last portion.
+    if (existing) return {created:existing,replay:true};
+    if (item.availablePortions != null &&
+        item.soldCount + qty + await heldPortions(tx,item.id,id) > item.availablePortions) {
+      return {status:409,error:"Not enough portions left"} as const;
+    }
+    const [created] = await tx.insert(r).values({
+      restaurantId:id, customerId, dailyMenuItemId:item.id, dishName:item.name, quantity:qty,
+      reservationDate, reservationTime:time, fulfillment, specialInstructions:detail, status:"pending",
+    }).returning();
+    return {created,replay:false};
+  });
+  if (result.error !== undefined) { res.status(result.status).json({error:result.error}); return; }
+  const {created, replay} = result;
+  if (replay) { res.status(200).json({reservation:created}); return; }
   await notify(restaurant.ownerId, {
     restaurantId: id,
     type: "new_reservation",
     title: "New reservation",
-    body: `${item.name} × ${qty} on ${reservationDate}`,
+    body: `${created.dishName} × ${qty} on ${reservationDate}`,
     href: "/restaurant/owner/reservations",
   });
   res.status(201).json({ reservation: created });

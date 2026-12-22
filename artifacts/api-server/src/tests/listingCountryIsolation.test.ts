@@ -37,13 +37,16 @@ describe("direct ID country isolation", () => {
     for (const [label, src, marker] of [
       ["autoparts", autoparts, 'router.get("/autoparts/listings/:id"'],
       ["services", services, 'router.get("/services/businesses/:id"'],
-      ["restaurants", restaurants, 'router.get("/restaurants/:id"'],
+      ["restaurants", restaurants, "async function allowRestaurantRead"],
     ] as const) {
       const idx = src.indexOf(marker);
       expect(idx, label).toBeGreaterThan(-1);
       const slice = src.slice(idx, idx + 1800);
       expect(slice, label).toContain("COUNTRY_REQUIRED");
     }
+
+    const restaurantDetail = restaurants.slice(restaurants.indexOf('router.get("/restaurants/:id"'));
+    expect(restaurantDetail.slice(0,1800)).toContain("if (!(await allowRestaurantRead(req, res, row, isOwner))) return;");
 
     // Beauty: approved deep links may open without a country pick, but when a
     // shopper country IS known the detail handler still isolates markets.

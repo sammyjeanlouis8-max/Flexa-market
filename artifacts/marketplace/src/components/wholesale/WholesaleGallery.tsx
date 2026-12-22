@@ -92,7 +92,7 @@ function Pager({ photos, title, index, select, copy, open }: GalleryProps & { op
   });
 
   return (
-    <div ref={pagerRef} className={fullscreen ? "relative h-full" : "relative h-[clamp(10rem,27dvh,18rem)] overflow-hidden rounded-lg bg-slate-50 dark:bg-slate-900 lg:h-[min(55dvh,28rem)]"}>
+    <div ref={pagerRef} className={fullscreen ? "relative h-full" : "relative h-[clamp(10rem,27dvh,18rem)] overflow-hidden rounded-lg bg-slate-50 dark:bg-slate-900 lg:h-[360px] lg:max-h-[55dvh]"}>
       <button type="button" data-testid="wholesale-swipe" aria-label={copy(fullscreen ? (scale > 1 ? "shrink" : "magnify") : "zoom")}
         className="relative block h-full w-full select-none overflow-hidden"
         style={{ touchAction: fullscreen ? "none" : "pan-y pinch-zoom", cursor: scale > 1 ? "zoom-out" : "zoom-in" }}

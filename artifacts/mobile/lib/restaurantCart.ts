@@ -47,9 +47,13 @@ function enqueueWrite<T>(fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
+function nextVersion(previous: string): string {
+  return new Date(Math.max(Date.now(), (Date.parse(previous) || 0) + 1)).toISOString();
+}
+
 function sanitizeQuantity(qty: number): number {
   if (!Number.isFinite(qty)) return 0;
-  return Math.max(0, Math.floor(qty));
+  return Math.min(20, Math.max(0, Math.floor(qty)));
 }
 
 function sanitizeLine(line: RestaurantCartLine): RestaurantCartLine {
@@ -100,6 +104,7 @@ export async function cartConflictsWithRestaurant(restaurantId: number): Promise
 export async function upsertCartLine(
   restaurant: { id: number; name: string },
   line: RestaurantCartLine,
+  operation: "set" | "add" = "set",
 ): Promise<RestaurantCartState> {
   return enqueueWrite(async () => {
     const existing = await getRestaurantCart();
@@ -126,13 +131,15 @@ export async function upsertCartLine(
       (l) =>
         l.dailyMenuItemId === clean.dailyMenuItemId
         && l.mode === clean.mode
+        && (l.notes?.trim() || "") === (clean.notes?.trim() || "")
         && optionKey(l.optionIds) === optionKey(clean.optionIds),
     );
     const lines = [...base.lines];
     if (clean.quantity <= 0) {
       if (idx >= 0) lines.splice(idx, 1);
     } else if (idx >= 0) {
-      lines[idx] = { ...lines[idx], ...clean };
+      const quantity = operation === "add" ? sanitizeQuantity(lines[idx].quantity + clean.quantity) : clean.quantity;
+      lines[idx] = { ...lines[idx], ...clean, quantity };
     } else {
       lines.push(clean);
     }
@@ -141,7 +148,7 @@ export async function upsertCartLine(
       ...base,
       restaurantName: restaurant.name,
       lines,
-      updatedAt: new Date().toISOString(),
+      updatedAt: nextVersion(base.updatedAt),
     };
     if (lines.length === 0) await AsyncStorage.removeItem(KEY);
     else await AsyncStorage.setItem(KEY, JSON.stringify(next));
@@ -170,7 +177,7 @@ export async function setCartMeta(
         patch.fulfillment === "delivery" || patch.fulfillment === "pickup"
           ? patch.fulfillment
           : existing.fulfillment,
-      updatedAt: new Date().toISOString(),
+      updatedAt: nextVersion(existing.updatedAt),
     };
     await AsyncStorage.setItem(KEY, JSON.stringify(next));
     return next;
@@ -182,11 +189,13 @@ export function orderableLines(cart: RestaurantCartState | null): RestaurantCart
   return (cart?.lines ?? []).filter((l) => l.mode === "order" && l.quantity > 0);
 }
 
-export function cartTotals(cart: RestaurantCartState | null, deliveryFee = 0) {
+export function cartTotals(cart: RestaurantCartState | null, deliveryFee = 0, freeDeliveryMin?: number | null) {
   if (!cart) return { itemCount: 0, subtotal: 0, deliveryFee: 0, total: 0, currency: "USD" };
   const lines = orderableLines(cart);
   const subtotal = lines.reduce((s, l) => s + l.price * l.quantity, 0);
-  const fee = cart.fulfillment === "delivery" ? Math.max(0, deliveryFee) : 0;
+  const waived = freeDeliveryMin != null && Number.isFinite(freeDeliveryMin)
+    && Math.round(subtotal * 100) >= Math.round(freeDeliveryMin * 100);
+  const fee = lines.length && !waived && cart.fulfillment === "delivery" ? Math.max(0, deliveryFee) : 0;
   const currency = lines[0]?.currency || cart.lines[0]?.currency || "USD";
   return {
     itemCount: lines.reduce((s, l) => s + l.quantity, 0),
@@ -220,6 +229,21 @@ export async function savePendingCheckout(data: PendingCheckoutRecovery): Promis
 
 export async function clearPendingCheckout(): Promise<void> {
   await enqueueWrite(async () => {
+    await AsyncStorage.removeItem(PENDING_ORDER_KEY);
+  });
+}
+
+/** A late provider response can only settle its own pending checkout. */
+export async function finishPaidCheckout(customerId: number, orderId: number): Promise<void> {
+  await enqueueWrite(async () => {
+    const raw = await AsyncStorage.getItem(PENDING_ORDER_KEY);
+    if (!raw) return;
+    const pending = JSON.parse(raw) as PendingCheckoutRecovery;
+    if (pending.customerId !== customerId || pending.orderId !== orderId || !pending.cartVersion) return;
+    const current = await getRestaurantCart();
+    if (current?.restaurantId === pending.restaurantId && current.updatedAt === pending.cartVersion) {
+      await AsyncStorage.removeItem(KEY);
+    }
     await AsyncStorage.removeItem(PENDING_ORDER_KEY);
   });
 }

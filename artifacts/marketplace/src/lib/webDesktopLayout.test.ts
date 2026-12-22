@@ -57,10 +57,14 @@ describe("global web desktop layout", () => {
     assert.match(read("pages/Cart.tsx"), /md:max-w-\[1100px\]/);
     assert.match(read("pages/Settings.tsx"), /md:max-w-\[880px\]/);
     assert.match(read("components/Footer.tsx"), /max-w-\[1440px\]/);
-    assert.match(read("pages/WholesaleProduct.tsx"), /lg:h-\[360px\]/);
+    assert.match(read("components/wholesale/WholesaleGallery.tsx"), /lg:h-\[360px\]/);
     assert.match(read("pages/autoparts/ProductDetail.tsx"), /max-h-\[240px\]/);
     assert.match(read("App.tsx"), /MyListingsRedirect/);
-    assert.match(read("pages/WholesaleProduct.tsx"), /product\.images\?\.length/);
+    assert.match(read("pages/WholesaleProduct.tsx"), /<WholesaleGallery[^>]+photos=\{product\.images \?\? \[\]\}/);
+    const gallery = read("components/wholesale/WholesaleGallery.tsx");
+    assert.match(gallery, /photos\.length > 1/);
+    assert.match(gallery, /photos\.map\(/);
+    assert.match(gallery, /lg:max-h-\[55dvh\]/);
   });
 
   it("matches promotional homepage grids to the regular product grid columns", () => {

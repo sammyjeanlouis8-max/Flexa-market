@@ -1,0 +1,6 @@
+--- a/rimraf.js
++++ b/rimraf.js
+@@ -113,2 +113,2 @@
+-    glob(p, options.glob, afterGlob)
++    glob.glob(p, options.glob).then(results => afterGlob(null, results), afterGlob)
+   })

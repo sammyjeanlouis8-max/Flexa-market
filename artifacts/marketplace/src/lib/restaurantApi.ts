@@ -30,6 +30,7 @@ export type Restaurant = {
   description: string;
   logoUrl: string | null;
   coverUrl: string | null;
+  galleryPhotos?: string[];
   cuisineTags: string[];
   phone: string | null;
   whatsapp: string | null;
@@ -100,6 +101,9 @@ export type DishModel = {
 };
 
 export type DailyMenuItem = {
+  catalogOnly?: boolean;
+  prepMinutes?: number;
+  portionInfo?: string;
   id: number;
   dailyMenuId: number;
   restaurantId: number;
@@ -134,6 +138,8 @@ export type RestaurantOrderItem = {
 };
 
 export type Order = {
+  stripeChargeCurrency?: string | null;
+  stripeChargeMinor?: number | null;
   paymentStatus?: string;
   id: number;
   restaurantId: number;
@@ -250,7 +256,8 @@ export async function fetchRestaurants(params?: {
   const path = params?.mine ? "/api/restaurants/mine" : `/api/restaurants?${qs.toString()}`;
   const res = await fetch(path, { headers: authHeaders() });
   const data = await parseJson<{ restaurants?: Restaurant[] }>(res, "Failed to load restaurants");
-  return data.restaurants ?? [];
+  if (!Array.isArray(data.restaurants)) throw new Error("Invalid restaurants response");
+  return data.restaurants;
 }
 
 export async function fetchRestaurantHomeFeed(params?: {
@@ -366,7 +373,7 @@ export function availabilityLabelKey(availability?: string): string {
   return map[availability || ""] || "availUnavailable";
 }
 
-function restaurantBrowseCountry(): string {
+export function restaurantBrowseCountry(): string {
   try {
     const raw = localStorage.getItem("flexamarket_shopping_location");
     if (raw) {
@@ -386,8 +393,8 @@ function restaurantDetailQuery(): string {
   return country ? `?country=${encodeURIComponent(country)}` : "";
 }
 
-export async function fetchRestaurant(id: number): Promise<Restaurant> {
-  const res = await fetch(`/api/restaurants/${id}${restaurantDetailQuery()}`, { headers: authHeaders() });
+export async function fetchRestaurant(id: number, signal?: AbortSignal): Promise<Restaurant> {
+  const res = await fetch(`/api/restaurants/${id}${restaurantDetailQuery()}`, { headers: authHeaders(), signal });
   const data = await parseJson<{ restaurant: Restaurant }>(res, "Restaurant not found");
   return data.restaurant;
 }
@@ -415,7 +422,8 @@ export async function updateRestaurant(id: number, body: Record<string, unknown>
 export async function fetchDishModels(restaurantId: number): Promise<DishModel[]> {
   const res = await fetch(`/api/restaurants/${restaurantId}/dish-models`, { headers: authHeaders() });
   const data = await parseJson<{ dishes?: DishModel[] }>(res, "Failed to load dishes");
-  return data.dishes ?? [];
+  if (!Array.isArray(data.dishes)) throw new Error("Invalid dish response");
+  return data.dishes;
 }
 
 export async function createDishModel(restaurantId: number, body: Record<string, unknown>): Promise<DishModel> {
@@ -452,11 +460,13 @@ export async function deleteDishModel(restaurantId: number, dishId: number): Pro
   await parseJson(res, "Could not delete dish");
 }
 
-export async function fetchDailyMenu(restaurantId: number, menuDate?: string): Promise<{
+export async function fetchDailyMenu(restaurantId: number, menuDate?: string, catalog = false, signal?: AbortSignal): Promise<{
   menuDate: string;
   items: DailyMenuItem[];
+  openNow?: boolean;
 }> {
   const params = new URLSearchParams();
+  if (catalog) params.set("catalog", "1");
   if (menuDate) params.set("date", menuDate);
   const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
   if (!token) {
@@ -464,9 +474,11 @@ export async function fetchDailyMenu(restaurantId: number, menuDate?: string): P
     if (country) params.set("country", country);
   }
   const qs = params.toString() ? `?${params.toString()}` : "";
-  const res = await fetch(`/api/restaurants/${restaurantId}/daily-menu${qs}`, { headers: authHeaders() });
-  const data = await parseJson<{ menuDate: string; items: DailyMenuItem[] }>(res, "Failed to load menu");
-  return { menuDate: data.menuDate, items: data.items ?? [] };
+  const res = await fetch(`/api/restaurants/${restaurantId}/daily-menu${qs}`, { headers: authHeaders(), signal });
+  const data = await parseJson<{ menuDate: string; items: DailyMenuItem[]; openNow?: boolean }>(res, "Failed to load menu");
+
+  if (!Array.isArray(data.items)) throw new Error("Invalid menu response");
+  return data;
 }
 
 export async function saveDailyMenuItem(
@@ -518,7 +530,8 @@ export async function fetchRestaurantOrders(params?: {
       : `/api/restaurants/${params.restaurantId}/orders`;
   const res = await fetch(`${path}?${qs.toString()}`, { headers: authHeaders() });
   const data = await parseJson<{ orders?: Order[] }>(res, "Failed to load orders");
-  return data.orders ?? [];
+  if (!Array.isArray(data.orders)) throw new Error("Invalid orders response");
+  return data.orders;
 }
 
 export async function patchOrderStatus(orderId: number, status: string, rejectionReason?: string): Promise<Order> {
@@ -636,6 +649,8 @@ export async function placeRestaurantOrder(
   body: {
     fulfillment: "pickup" | "delivery";
     deliveryMethod?: "pickup" | "merchant" | "flexa";
+    expectedTotal?: number;
+    expectedCurrency?: string;
     items: Array<{
       dailyMenuItemId: number;
       quantity: number;
@@ -699,11 +714,12 @@ export type DishOptionGroup = {
 };
 
 export async function fetchDishOptions(restaurantId: number, dishId: number): Promise<DishOptionGroup[]> {
-  const res = await fetch(`/api/restaurants/${restaurantId}/dish-models/${dishId}/options`, {
+  const res = await fetch(`/api/restaurants/${restaurantId}/dish-models/${dishId}/options${restaurantDetailQuery()}`, {
     headers: authHeaders(),
   });
   const data = await parseJson<{ groups?: DishOptionGroup[] }>(res, "Failed to load options");
-  return data.groups ?? [];
+  if (!Array.isArray(data.groups)) throw new Error("Invalid options response");
+  return data.groups;
 }
 
 export async function setDishOptionSoldOut(
@@ -845,8 +861,13 @@ export async function uploadRestaurantFoodImage(file: File): Promise<string> {
     const err = await presignRes.json().catch(() => ({}));
     throw new Error((err as { error?: string }).error || "Upload URL failed");
   }
-  const { uploadURL, objectPath } = await presignRes.json();
+  const { uploadURL } = await presignRes.json();
+  // Never send an account bearer token outside the application's upload proxy.
+  if (typeof uploadURL !== "string" || !/^\/api\/storage\/uploads\/put-proxy\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)?$/.test(uploadURL)) {
+    throw new Error("Invalid upload destination");
+  }
   const putRes = await fetch(uploadURL, {
+    redirect: "error",
     method: "PUT",
     headers: {
       "Content-Type": file.type,
@@ -856,11 +877,11 @@ export async function uploadRestaurantFoodImage(file: File): Promise<string> {
   });
   if (!putRes.ok) throw new Error("Food image upload failed");
   const data = await putRes.json().catch(() => ({} as { url?: string }));
-  if (typeof data?.url === "string" && (data.url.startsWith("http") || data.url.startsWith("/api/storage/"))) {
-    return data.url;
+  // objectPath from request-url is a placeholder, never a completed photo.
+  if (typeof data?.url !== "string" || !data.url.startsWith("/api/storage/")) {
+    throw new Error("Missing uploaded photo");
   }
-  const path = String(objectPath || "").replace(/^\/objects/, "");
-  return `/api/storage/objects${path.startsWith("/") ? path : `/${path}`}`;
+  return data.url;
 }
 
 export async function createRestaurantReservation(
@@ -870,6 +891,9 @@ export async function createRestaurantReservation(
     quantity: number;
     reservationDate?: string;
     reservationTime?: string;
+    deliveryAddress?: string;
+    optionIds?: number[];
+    notes?: string;
     fulfillment?: "pickup" | "delivery";
     specialInstructions?: string;
   },

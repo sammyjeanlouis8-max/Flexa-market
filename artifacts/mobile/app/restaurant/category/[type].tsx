@@ -1,3 +1,4 @@
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -128,7 +129,7 @@ export default function RestaurantCategoryScreen() {
                   <View style={styles.thumb}>
                     {r.coverUrl || r.menuPreview?.[0]?.photos?.[0] ? (
                       <Image
-                        source={{ uri: (r.coverUrl || r.menuPreview![0].photos[0]) as string }}
+                        source={{ uri: resolveMediaUrl((r.coverUrl || r.menuPreview![0].photos[0]) as string) }}
                         style={styles.thumbImg}
                       />
                     ) : null}

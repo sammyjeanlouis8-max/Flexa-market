@@ -1,3 +1,4 @@
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -69,7 +70,7 @@ export function RestaurantFeaturedCard({
     >
       <View style={[styles.coverWrap, compact && styles.coverCompact]}>
         {cover ? (
-          <Image source={{ uri: cover }} style={styles.cover} contentFit="cover" />
+          <Image source={{ uri: resolveMediaUrl(cover) }} style={styles.cover} contentFit="cover" />
         ) : (
           <View style={[styles.cover, styles.coverEmpty]}>
             <Feather name="coffee" size={28} color={T.accent} />

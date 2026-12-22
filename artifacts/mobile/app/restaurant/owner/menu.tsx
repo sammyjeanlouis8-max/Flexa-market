@@ -1,7 +1,9 @@
+import { accessRevoked } from "../../../../../lib/restaurant/menuSafety";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -43,11 +45,16 @@ type MenuTarget = ItemMenuTarget | TemplateMenuTarget | null;
 type EditMode = "full" | "price" | "availability" | null;
 
 export default function OwnerMenuScreen() {
+  const { user } = useAuth();
+  return <AccountView key={[user?.id, useLocalSearchParams<{rid?:string}>().rid].join(":")} />;
+}
+
+function AccountView() {
   const { t } = useLanguage();
-  const tx = (key: string, fallback: string) => {
+  const tx = useCallback((key: string, fallback: string) => {
     const value = t(key);
     return !value || value === key ? fallback : value;
-  };
+  }, [t]);
   const { token } = useAuth();
   const router = useRouter();
   const { rid } = useLocalSearchParams<{ rid?: string }>();
@@ -75,25 +82,36 @@ export default function OwnerMenuScreen() {
   const [editFrom, setEditFrom] = useState("08:00");
   const [editUntil, setEditUntil] = useState("20:00");
 
+  const latest = useRef(0);
   const load = useCallback(async () => {
-    if (!restaurantId) return;
+    const request = ++latest.current;
+    if (!restaurantId || !token) {
+      setMenuDate(""); setItems([]); setDishes([]);
+      setError(tx("restaurant_loadError", "Could not load menu."));
+      return;
+    }
     setError(null);
     try {
       const [menu, models] = await Promise.all([
         fetchDailyMenu(restaurantId, undefined, { token }),
         fetchDishModels(restaurantId, { token }),
       ]);
-      setItems(menu.items || []);
+      if (request !== latest.current) return;
+      setItems(menu.items);
       setMenuDate(menu.menuDate || "");
       setDishes(models.filter(d => d.defaultAvailable !== false));
     } catch (e: any) {
-      setError(e?.message || tx("restaurant_loadError", "Could not load menu."));
+      if (request !== latest.current) return;
+      if (accessRevoked(e)) {
+        setItems([]); setDishes([]); setMenuDate("");
+        setEditItem(null); setConfirmDish(null); setMenuTarget(null);
+      }
+      setError(tx("restaurant_dishRetry", "Could not refresh menu."));
     }
-  }, [restaurantId, token, t]);
+  }, [restaurantId, token, tx]);
 
   useFocusEffect(
     useCallback(() => {
-      setLoading(true);
       void load().finally(() => setLoading(false));
     }, [load]),
   );
@@ -122,7 +140,7 @@ export default function OwnerMenuScreen() {
         kind: "templates" as const,
       },
     ],
-    [items, dishes, t],
+    [items, dishes, tx],
   );
 
   function openCreate() {
@@ -363,7 +381,7 @@ export default function OwnerMenuScreen() {
       <View style={styles.row} testID={`restaurant-menu-today-${item.id}`}>
         {thumb ? (
           <Image
-            source={{ uri: thumb }}
+            source={{ uri: resolveMediaUrl(thumb) }}
             style={styles.thumb}
             contentFit="cover"
             recyclingKey={`daily-${item.id}`}
@@ -420,7 +438,7 @@ export default function OwnerMenuScreen() {
       <View style={styles.row} testID={`restaurant-menu-template-${dish.id}`}>
         {thumb ? (
           <Image
-            source={{ uri: thumb }}
+            source={{ uri: resolveMediaUrl(thumb) }}
             style={styles.thumb}
             contentFit="cover"
             recyclingKey={`dish-${dish.id}`}
@@ -506,7 +524,7 @@ export default function OwnerMenuScreen() {
         <ActivityIndicator color={T.accent} style={{ marginVertical: 24 }} />
       ) : (
         <SectionList
-          sections={sections}
+          sections={menuDate ? sections : []}
           keyExtractor={(row, index) =>
             "photos" in row && "defaultAvailable" in (row as DishModel)
               ? `t-${(row as DishModel).id}`

@@ -1,10 +1,7 @@
 /**
- * Session-token storage.
- *
- * Prefers the OS keychain/keystore (expo-secure-store). Falls back to
- * AsyncStorage when the native module is not in the installed binary
- * (older builds, web) so an OTA update can never crash on import.
- * Tokens previously saved in AsyncStorage are migrated on first read.
+ * Only SecureStore may persist a new session token. AsyncStorage holds a
+ * non-secret restore flag and may contain a legacy JWT until first migration.
+ * AuthContext keeps a session in memory if native storage is unavailable.
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -14,69 +11,93 @@ type SecureStoreModule = {
   deleteItemAsync: (key: string) => Promise<void>;
 };
 
-let cached: SecureStoreModule | null | undefined;
-
 function secureStore(): SecureStoreModule | null {
-  if (cached !== undefined) return cached;
   try {
+    // Older native builds may not include this module.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const mod = require("expo-secure-store") as SecureStoreModule;
-    cached = typeof mod?.getItemAsync === "function" ? mod : null;
+    return typeof mod?.getItemAsync === "function" ? mod : null;
   } catch {
-    cached = null;
+    return null;
   }
-  return cached;
 }
 
-/** SecureStore keys allow only [A-Za-z0-9._-]. */
-function secureKey(key: string): string {
-  return key.replace(/[^A-Za-z0-9._-]/g, "_");
+// Serialize migration, login and logout so a late write cannot undo a logout.
+let pending: Promise<void> = Promise.resolve();
+function serialize<T>(operation: () => Promise<T>): Promise<T> {
+  const result = pending.then(operation);
+  pending = result.then(() => undefined, () => undefined);
+  return result;
 }
 
-export async function getStoredToken(key: string): Promise<string | null> {
+const flagKey = (key: string) => key + ".secure-session-v1";
+const secureKey = (key: string) => key.replace(/[^A-Za-z0-9._-]/g, "_");
+
+async function replaceToken(key: string, token: string | null): Promise<void> {
   const store = secureStore();
-  if (store) {
-    try {
-      const value = await store.getItemAsync(secureKey(key));
-      if (value) return value;
-    } catch {
-      /* keychain unavailable — fall through to legacy storage */
-    }
+  const target = secureKey(key);
+  // Disable restoration BEFORE touching the native entry. Even if a keychain
+  // delete fails, the previous credential must not be loaded on next launch.
+  try {
+    await AsyncStorage.setItem(flagKey(key), "blocked");
+  } catch {
+    // Some storage failures (such as a full disk) still permit deletion.
+    // Remove the legacy token before removing the flag that guards it.
+    const [legacy, native] = await Promise.allSettled([
+      AsyncStorage.removeItem(key),
+      store?.deleteItemAsync(target),
+    ]);
+    if (legacy.status === "rejected") throw legacy.reason;
+    if (!store || native.status === "rejected") await AsyncStorage.removeItem(flagKey(key));
+    return;
   }
-  const legacy = await AsyncStorage.getItem(key);
-  if (legacy && store) {
-    try {
-      await store.setItemAsync(secureKey(key), legacy);
-      await AsyncStorage.removeItem(key);
-    } catch {
-      /* keep the legacy copy if migration fails; user stays signed in */
-    }
-  }
-  return legacy;
-}
 
-export async function setStoredToken(key: string, value: string): Promise<void> {
-  const store = secureStore();
-  if (store) {
+  await AsyncStorage.removeItem(key).catch(() => {
+    // A blocked or active flag always prevents reading the legacy entry.
+  });
+  if (!store) return;
+
+  if (token !== null) {
     try {
-      await store.setItemAsync(secureKey(key), value);
-      await AsyncStorage.removeItem(key);
+      await store.setItemAsync(target, token);
+      await AsyncStorage.setItem(flagKey(key), "active");
       return;
     } catch {
-      /* fall back below */
+      // Leave restoration blocked. The live token stays in AuthContext only.
     }
   }
-  await AsyncStorage.setItem(key, value);
+  try {
+    await store.deleteItemAsync(target);
+  } catch {
+    // Restoration was already disabled. Never fall back to a legacy JWT.
+  }
 }
 
-export async function clearStoredToken(key: string): Promise<void> {
-  const store = secureStore();
-  if (store) {
-    try {
-      await store.deleteItemAsync(secureKey(key));
-    } catch {
-      /* ignore */
+export function getStoredToken(key: string): Promise<string | null> {
+  return serialize(async () => {
+    const state = await AsyncStorage.getItem(flagKey(key));
+    if (state === "active") {
+      const store = secureStore();
+      if (!store) return null;
+      try {
+        return await store.getItemAsync(secureKey(key));
+      } catch {
+        return null;
+      }
     }
-  }
-  await AsyncStorage.removeItem(key);
+    if (state !== null) return null;
+    // A missing flag is the only state eligible for one-time legacy migration.
+    // Never restore an unmarked Keychain entry after an iOS reinstall.
+    const legacy = await AsyncStorage.getItem(key);
+    if (legacy) await replaceToken(key, legacy);
+    return legacy;
+  });
+}
+
+export function setStoredToken(key: string, value: string): Promise<void> {
+  return serialize(() => replaceToken(key, value));
+}
+
+export function clearStoredToken(key: string): Promise<void> {
+  return serialize(() => replaceToken(key, null));
 }

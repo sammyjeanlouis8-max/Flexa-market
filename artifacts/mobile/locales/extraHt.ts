@@ -1378,6 +1378,8 @@ export const EXTRA_HT: Record<string, string> = {
   autoparts_blockFailed: "Blòkaj echwe",
   autoparts_cartUnavailableTitle: "Panier",
   autoparts_cartUnavailableBody: "Enfòmasyon vandè manke pou pwodui sa a.",
+  autoparts_search: "Chèche pyès",
+  autoparts_partsSubtotalOnly: "Se sèlman sou-total pyès yo. Frè livrezon yo separe.",
   autoparts_garageHint: "Sove machin pou rechèch pi rapid. Dekode yon VIN pou ranpli mak, modèl, ane, trim ak motè.",
   autoparts_decodeVin: "Dekode VIN",
   autoparts_vinPlaceholder: "VIN (17 karaktè)",

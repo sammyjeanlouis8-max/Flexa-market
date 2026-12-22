@@ -1378,6 +1378,8 @@ export const EXTRA_ES: Record<string, string> = {
   autoparts_blockFailed: "Error al bloquear",
   autoparts_cartUnavailableTitle: "Carrito",
   autoparts_cartUnavailableBody: "Falta información del vendedor para este producto.",
+  autoparts_search: "Buscar repuestos",
+  autoparts_partsSubtotalOnly: "Solo subtotal de repuestos. Los gastos de envío son aparte.",
   autoparts_garageHint: "Guarda vehículos para buscar más rápido. Decodifica un VIN para rellenar marca, modelo, año, acabado y motor.",
   autoparts_decodeVin: "Decodificar VIN",
   autoparts_vinPlaceholder: "VIN (17 caracteres)",

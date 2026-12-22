@@ -1367,6 +1367,8 @@ export const EXTRA_EN: Record<string, string> = {
   autoparts_blockFailed: "Block failed",
   autoparts_cartUnavailableTitle: "Cart",
   autoparts_cartUnavailableBody: "Seller information is missing for this product.",
+  autoparts_search: "Search parts",
+  autoparts_partsSubtotalOnly: "Parts subtotal only. Delivery charges are separate.",
   autoparts_garageHint:
     "Save vehicles for faster part search. Decode a VIN to fill make, model, year, trim, and engine.",
   autoparts_decodeVin: "Decode VIN",

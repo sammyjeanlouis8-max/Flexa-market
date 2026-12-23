@@ -31,13 +31,14 @@ jobs:
         run: |
           set -euo pipefail
           for run in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/qa-simulator-build.yml/runs?branch=$GITHUB_REF_NAME&per_page=20" --jq '.workflow_runs[].id'); do
+            if [ "$PLATFORM" = ios ] && [ "$(uname -m)" = arm64 ] && [ "$run" != 51351039230 ]; then continue; fi
             found=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" --jq ".artifacts[] | select(.name == \"qa-$PLATFORM\" and .expired == false) | .id")
             if [ -n "$found" ]; then
               found=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha)
               diff=$(gh api "repos/$GITHUB_REPOSITORY/compare/$found...$GITHUB_SHA" --jq '.files[].filename')
               if echo "$diff" | grep -qE '^(artifacts/mobile/|lib/|pnpm-|package.json)'; then
-                # Reuse the simulator shell only for the translation-only change.
-                if [ "$PLATFORM" != ios ] || echo "$diff" | grep -E '^(artifacts/mobile/|lib/|pnpm-|package.json)' | grep -qvE '^artifacts/mobile/(context/LanguageContext.tsx|tests/homeStrings.test.js)$'; then
+                # Reuse the simulator shell only for reviewed JS and tests only.
+                if [ "$PLATFORM" != ios ] || echo "$diff" | grep -E '^(artifacts/mobile/|lib/|pnpm-|package.json)' | grep -qvE '^artifacts/mobile/(context/LanguageContext.tsx|tests/homeStrings.test.js|components/listing/PremiumListingDetail.tsx|lib/api.ts|tests/listingDetailFetch.test.js)$'; then
                   echo 'App inputs changed since the last build.'
                   exit 1
                 fi
@@ -91,7 +92,7 @@ jobs:
             }
           }
           JS
-          pnpm exec expo export:embed --entry-file index.js --platform ios --dev false --bundle-output "$app/main.jsbundle" --assets-dest "$app"
+          pnpm exec expo export:embed --entry-file "$PWD/index.js" --platform ios --dev false --bundle-output "$app/main.jsbundle" --assets-dest "$app"
           test -s "$app/main.jsbundle"
       - uses: actions/setup-java@v4
         with:

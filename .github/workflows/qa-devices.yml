@@ -18,6 +18,7 @@ jobs:
     env:
       APP_ID: ${{ matrix.platform == 'ios' && 'com.flexamarket.mobile' || 'com.flexamarket.app' }}
       CONTINUOUS: ${{ matrix.platform == 'android' && contains(github.event.head_commit.message, '[continuous]') }}
+      COMPACT_ONLY: ${{ matrix.platform == 'ios' && contains(github.event.head_commit.message, '[compact-only]') }}
       MAESTRO_CLI_NO_ANALYTICS: '1'
       MAESTRO_DRIVER_STARTUP_TIMEOUT: '180000'
     steps:
@@ -187,9 +188,12 @@ jobs:
           fi
           xcrun simctl list devices available -j > phones.json
           python3 - <<'PY' >> "$GITHUB_ENV"
-          import json
+          import json, os
           devices=[d for k,v in json.load(open("phones.json"))["devices"].items() if "iOS" in k for d in v if d["name"].startswith("iPhone")]
-          print("UDID="+next((d for d in devices if "Pro Max" in d["name"]),devices[-1])["udid"])
+          primary=next((d for d in devices if "Pro Max" in d["name"]),devices[-1])
+          if os.environ["COMPACT_ONLY"] == "true":
+              primary=next(d for d in devices if "SE" in d["name"] or "mini" in d["name"])
+          print("UDID="+primary["udid"])
           print("SMALL="+next((d for d in devices if "SE" in d["name"] or "mini" in d["name"]),devices[0])["udid"])
           PY
           UDID=$(grep "^UDID=" "$GITHUB_ENV" | cut -d= -f2)
@@ -199,7 +203,7 @@ jobs:
           ps -axo pid,rss,comm | grep -E "FlexaMarket.app/FlexaMarket" || true
           sleep 8
           xcrun simctl list devices | grep Booted
-          echo "Simulator source $GITHUB_SHA, standard $UDID"
+          echo "Simulator source $GITHUB_SHA, initial $UDID"
       - name: Install Maestro locally
         timeout-minutes: 7
         id: tools
@@ -225,19 +229,22 @@ jobs:
             proof/maestro/**/takeScreenshot/proof/*.png
           retention-days: 3
       - name: Probe anonymous links and measure frames
+        if: env.COMPACT_ONLY != 'true'
         id: scan
         continue-on-error: true
         env:
           FOCUSED: ${{ contains(github.event.head_commit.message, '[auth-check]') || (matrix.platform == 'ios' && contains(github.event.head_commit.message, '[ios-focus]')) }}
         run: python -u scripts/device-qa/sweep.py
       - name: Save the first screen size independently of the second boot
-        if: always() && matrix.platform == 'ios'
+        if: always() && matrix.platform == 'ios' && env.COMPACT_ONLY != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ios-standard
           path: proof/standard*
           retention-days: 3
       - name: Change screen size
+        if: env.COMPACT_ONLY != 'true'
+        timeout-minutes: 12
         run: |
           if [ "$RUNNER_OS" = macOS ]; then
             ps -axo pid,rss,comm | grep -E "FlexaMarket.app/FlexaMarket" || true
@@ -275,6 +282,8 @@ jobs:
             fi
           fi
       - name: Compact frame check
+        id: compact
+        timeout-minutes: 14
         run: python -u scripts/device-qa/sweep.py --compact
       - name: Assert compact checkout labels, login navigation and process continuity
         if: "!cancelled() && matrix.platform == 'android' && steps.interaction.outcome != 'skipped'"
@@ -297,4 +306,5 @@ jobs:
       - name: Require successful interactions and probes
         run: |
           test "${{ steps.interaction.outcome }}" = success
-          test "${{ steps.scan.outcome }}" = success
+          test "${{ steps.compact.outcome }}" = success
+          if [ "$COMPACT_ONLY" != true ]; then test "${{ steps.scan.outcome }}" = success; fi

@@ -8,10 +8,15 @@ const test = require("node:test");
 const root = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-test("Android chat lifts composer by keyboard height (OTA)", () => {
+test("Android chat responds to keyboard and viewport changes", () => {
   const chat = read("app/chat/[id].tsx");
-  assert.match(chat, /keyboardDidShow/);
-  assert.match(chat, /androidKeyboardPad/);
+  const frame = read("components/chat/ChatKeyboardFrame.tsx");
+  assert.match(chat, /<ChatKeyboardFrame/);
+  assert.match(frame, /keyboardDidShow/);
+  assert.match(frame, /keyboardDidHide/);
+  assert.match(frame, /onLayout=\{refresh\}/);
+  assert.match(frame, /measureInWindow/);
+  assert.match(frame, /chatKeyboardInset\(y \+ height, metrics\)/);
   assert.match(chat, /barStyle="dark-content"/);
   assert.match(chat, /onPressProduct/);
 });
@@ -48,4 +53,26 @@ test("digitalServicesChatCard parses gig JSON used in Market chat", () => {
   assert.match(src, /digital_service_card/);
   assert.match(src, /digital_services_card/);
   assert.match(src, /parseDigitalServicesCard/);
+});
+
+test("Android IME padding handles overlay, partial and full resize, closing, and rotation", async () => {
+  const { chatKeyboardInset } = await import("../lib/chatKeyboardInset.ts");
+  const keyboard = { screenY: 500, height: 300 };
+  assert.equal(chatKeyboardInset(800, keyboard), 300);
+  assert.equal(chatKeyboardInset(620, keyboard), 120);
+  assert.equal(chatKeyboardInset(500, keyboard), 0);
+  assert.equal(chatKeyboardInset(480, keyboard), 0);
+  assert.equal(chatKeyboardInset(800, undefined), 0);
+  assert.equal(chatKeyboardInset(380, { screenY: 188, height: 192 }), 192);
+  assert.equal(chatKeyboardInset(820, keyboard), 300);
+  assert.equal(chatKeyboardInset(800, { screenY: NaN, height: 280 }), 280);
+  assert.equal(chatKeyboardInset(800, { screenY: 500, height: 0 }), 0);
+});
+
+test("audio bubbles shrink on narrow screens and keep the seek control usable", () => {
+  const bubble = read("components/chat/MessageBubble.tsx");
+  assert.match(bubble, /wrapAudio: \{ width: 204, maxWidth: "74%"/);
+  assert.doesNotMatch(bubble, /bubbleAudio: \{ minWidth/);
+  assert.match(bubble, /audioMeta: \{\s*flexWrap: "wrap"/);
+  assert.match(bubble, /progressHit: \{\s*height: 48/);
 });

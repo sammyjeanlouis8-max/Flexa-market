@@ -509,8 +509,8 @@ const styles = StyleSheet.create({
   tickRow: { flexDirection: "row", width: 16 },
   tickOverlap: { marginRight: -6 },
   tickSecond: {},
-  wrapAudio: { maxWidth: "82%" },
-  bubbleAudio: { minWidth: 220, paddingRight: 10, paddingTop: 10, paddingBottom: 8 },
+  wrapAudio: { width: 204, maxWidth: "74%" },
+  bubbleAudio: { width: "100%", paddingHorizontal: 9, paddingTop: 2, paddingBottom: 4 },
   bubbleVoiceMine: {
     backgroundColor: T.voiceBubbleMine,
     borderWidth: StyleSheet.hairlineWidth,
@@ -519,7 +519,7 @@ const styles = StyleSheet.create({
   bubbleVoiceTheirs: {
     backgroundColor: T.white,
   },
-  audioBlock: { flexDirection: "row", alignItems: "center", gap: 10 },
+  audioBlock: { flexDirection: "row", alignItems: "center", gap: 8 },
   playBtnEmerald: {
     width: 34,
     height: 34,
@@ -528,7 +528,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  audioBody: { flex: 1, minWidth: 0, gap: 6 },
+  audioBody: { flex: 1, minWidth: 0, gap: 0 },
   progressHit: {
     height: 48,
     justifyContent: "center",
@@ -561,6 +561,8 @@ const styles = StyleSheet.create({
     borderColor: T.emerald,
   },
   audioMeta: {
+    flexWrap: "wrap",
+    rowGap: 4,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",

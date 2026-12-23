@@ -182,3 +182,32 @@ for code, label, title, checkout in [
     timeout: 15000
 - takeScreenshot: proof/restaurant-private
 """)
+
+# Protected seller pages must route guests to login exactly where expected.
+# A retained gate must not take over the next language or catalog route.
+(target / "wholesale.yaml").write_text(
+    header + initial_link("wholesale", "wholesale-search-input") + """- extendedWaitUntil:
+    visible:
+      id: "wholesale-search-input"
+    timeout: 15000
+- assertNotVisible:
+    id: "input-email"
+- takeScreenshot: proof/wholesale-public
+""" + link("wholesale/seller") + """- extendedWaitUntil:
+    visible:
+      id: "input-email"
+    timeout: 15000
+- assertNotVisible:
+    id: "wholesale-seller-add-warehouse"
+- takeScreenshot: proof/wholesale-login
+""" + link("language-picker") + """- extendedWaitUntil:
+    visible:
+      id: "auto-language-picker-62ef9fd6"
+    timeout: 15000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: "input-email"
+- assertVisible:
+    id: "auto-language-picker-62ef9fd6"
+- takeScreenshot: proof/wholesale-exit
+""")

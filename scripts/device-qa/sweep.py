@@ -86,7 +86,7 @@ def scan():
     if not routes:
         raise RuntimeError("No route files found")
     errors = 0
-    failures, flat, distinct = [], [], set()
+    failures, flat, distinct, initial = [], [], set(), set()
     trace = out / (group + "-routes.jsonl")
     for index, (file, path) in enumerate(routes):
         tag = group + "-" + {0:"lang",1:"login",2:"reset"}.get(index, str(index))
@@ -109,6 +109,8 @@ def scan():
             if deviation < 1:
                 flat.append(path)
             distinct.add(digest)
+            if index < 3:
+                initial.add(digest)
             record.update(sd=deviation, frame=digest, alive=alive(),
                           capture_ms=round((time.monotonic()-before)*1000))
             # This measures the probe including settle time, never startup latency.
@@ -136,7 +138,9 @@ def scan():
     summary = dict(count=len(routes), distinct=len(distinct), failures=failures, flat=flat)
     print("REPORT", group, json.dumps(summary))
     (out / (group + ".json")).write_text(json.dumps(summary, indent=2))
-    if failures or len(distinct) < 2 or (small and flat):
+    # The picker, login and reset must differ. Home followed by a system
+    # confirmation on every link previously appeared to pass with two frames.
+    if failures or len(initial) != min(3, len(routes)) or (small and flat):
         raise RuntimeError("Inspect missing, identical, or blank frames in " + group)
 
 

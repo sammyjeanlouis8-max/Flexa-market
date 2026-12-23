@@ -17,7 +17,8 @@ if android:
     commands:
       - takeScreenshot: proof/launcher-dialog
       - tapOn:
-          id: "android:id/aerr_wait"
+          id: "android:id/aerr_close"
+          text: "Close app"
       - assertNotVisible: "Pixel Launcher isn['’]t responding"
 """
 
@@ -26,9 +27,16 @@ def link(path):
     if android:
         return f'- openLink: "flexamarket:///{path}"\n'
     return f"""- openLink: "flexamarket:///{path}"
+- waitForAnimationToEnd
 - tapOn:
     text: "Open|Ouvrir"
     optional: true
+- runFlow:
+    when:
+      visible: "Open in .*Flexa Market.*[?]"
+    commands:
+      - tapOn: "Open"
+      - assertNotVisible: "Open in .*Flexa Market.*[?]"
 """
 
 
@@ -51,6 +59,16 @@ def initial_link(path, target_id):
       id: "{target_id}"
     timeout: 15000
 """
+
+
+# Every fresh simulator has its own one-time URL confirmation. Keep setup
+# outside the six test cases. Home with a system alert is not a valid page.
+if not android:
+    Path("ios-ready.yaml").write_text(
+        header + initial_link("language-picker", "auto-language-picker-62ef9fd6")
+        + '- assertNotVisible: "Open in .*Flexa Market.*[?]"\n'
+        + '- takeScreenshot: proof/ready-picker\n'
+    )
 
 
 guest = {
@@ -134,4 +152,28 @@ for code, label, title, checkout in [
 - assertVisible:
     id: "auto-login-phone-fa95120d"
 - takeScreenshot: proof/phone
+""")
+
+# The preceding global path used to send a guest from Settings to Login
+# while Restaurant mounted. Its public hub and private owner area differ.
+(target / "restaurant.yaml").write_text(
+    header + initial_link("settings", "auto-settings-9d80ab01") + """- extendedWaitUntil:
+    visible:
+      id: "auto-settings-9d80ab01"
+    timeout: 15000
+""" + link("restaurant") + """- extendedWaitUntil:
+    visible:
+      id: "restaurant-home-search"
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible:
+    id: "restaurant-home-search"
+- assertNotVisible:
+    id: "input-email"
+- takeScreenshot: proof/restaurant-guest
+""" + link("restaurant/owner") + """- extendedWaitUntil:
+    visible:
+      id: "input-email"
+    timeout: 15000
+- takeScreenshot: proof/restaurant-private
 """)

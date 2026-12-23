@@ -171,7 +171,12 @@ jobs:
         if: matrix.platform == 'android'
         timeout-minutes: 3
         run: |
-          adb shell input keyevent 82
+          # Do not dispatch input before the launcher owns a window at boot.
+          for i in {1..30}; do
+            if adb shell dumpsys window windows | grep -E 'mCurrentFocus=.*(nexuslauncher|launcher3)' >/dev/null; then break; fi
+            sleep 1
+          done
+          adb shell wm dismiss-keyguard
           adb install --no-streaming binary/qa-android.apk
           adb shell pm revoke "$APP_ID" android.permission.POST_NOTIFICATIONS || true
           adb shell wm size
@@ -213,10 +218,14 @@ jobs:
           bash "$RUNNER_TEMP/maestro.sh"
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
           "$HOME/.maestro/bin/maestro" --version
-      - name: Verify keyboard, password recovery and checkout in four languages
+      - name: Confirm the first Flexa link on a fresh iPhone and require the picker
+        if: matrix.platform == 'ios'
+        timeout-minutes: 6
+        run: maestro test --test-output-dir proof/first-setup ios-ready.yaml
+      - name: Verify guest access, keyboard, password recovery, checkout and tracking
         id: interaction
         continue-on-error: true
-        timeout-minutes: 14
+        timeout-minutes: 20
         run: |
           maestro test --format junit --output proof/results.xml --test-output-dir proof/maestro flows
       - name: Preserve interaction evidence before the route scan
@@ -227,6 +236,7 @@ jobs:
           path: |
             proof/results.xml
             proof/maestro/**/takeScreenshot/proof/*.png
+            proof/maestro/**/screenshots/*assert*.png
           retention-days: 3
       - name: Probe anonymous links and measure frames
         if: env.COMPACT_ONLY != 'true'
@@ -281,6 +291,10 @@ jobs:
               adb shell dumpsys meminfo "$APP_ID" > proof/live-resize-memory.txt
             fi
           fi
+      - name: Verify the system confirmation on the second iPhone before probing
+        if: matrix.platform == 'ios' && env.COMPACT_ONLY != 'true'
+        timeout-minutes: 6
+        run: maestro test --test-output-dir proof/second-setup ios-ready.yaml
       - name: Compact frame check
         id: compact
         timeout-minutes: 14

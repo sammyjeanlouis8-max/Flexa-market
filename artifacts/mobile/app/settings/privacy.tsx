@@ -10,24 +10,27 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
+import { fillI18n } from "@/lib/i18nLabel";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
 const MINT = "#ECFDF5";
 
 const LINKS = [
-  { title: "Privacy policy", href: "/legal/privacy", icon: "file-text" as const },
-  { title: "Terms of service", href: "/legal/terms", icon: "book" as const },
-  { title: "EULA", href: "/legal/eula", icon: "layers" as const },
-  { title: "Cookie policy", href: "/legal/cookies", icon: "cpu" as const },
-  { title: "Data deletion", href: "/legal/data-deletion", icon: "database" as const },
-  { title: "Delete account", href: "/delete-account", icon: "trash-2" as const, destructive: true },
+  { titleKey: "settings_privacyPolicy", href: "/legal/privacy", icon: "file-text" as const },
+  { titleKey: "settings_termsOfService", href: "/legal/terms", icon: "book" as const },
+  { titleKey: "auth_eula", href: "/legal/eula", icon: "layers" as const },
+  { titleKey: "settings_cookiePolicy", href: "/legal/cookies", icon: "cpu" as const },
+  { titleKey: "settings_dataDeletion", href: "/legal/data-deletion", icon: "database" as const },
+  { titleKey: "settings_delete", href: "/delete-account", icon: "trash-2" as const, destructive: true },
 ];
 
 export default function SettingsPrivacyScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { token, isLoading: authLoading } = useAuth();
+  const { t } = useLanguage();
 
   const docCount = useMemo(() => LINKS.filter((l) => !l.destructive).length, []);
 
@@ -37,7 +40,7 @@ export default function SettingsPrivacyScreen() {
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Privacy" showBack showCart={false} />
+      <AppHeader title={t("settings_privacy")} showBack showCart={false} />
       <ScrollView
         contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}
         showsVerticalScrollIndicator={false}
@@ -48,13 +51,13 @@ export default function SettingsPrivacyScreen() {
           end={{ x: 1, y: 1 }}
           style={styles.hero}
         >
-          <Text style={styles.heroEyebrow}>Your data</Text>
+          <Text style={styles.heroEyebrow}>{t("settings_privacyHeroEyebrow")}</Text>
           <Text style={styles.heroTitle}>
-            Control how Flexa Market uses your data. Review policies or request deletion.
+            {t("settings_privacyHero")}
           </Text>
           <View style={styles.heroPill}>
             <Feather name="shield" size={13} color={FOREST_DARK} />
-            <Text style={styles.heroPillText}>{docCount} policy documents</Text>
+            <Text style={styles.heroPillText}>{fillI18n(t("settings_privacyDocs"), { count: docCount })}</Text>
           </View>
         </LinearGradient>
 
@@ -68,7 +71,7 @@ export default function SettingsPrivacyScreen() {
             <View style={[styles.iconTile, l.destructive && styles.iconTileDestructive]}>
               <Feather name={l.icon} size={18} color={l.destructive ? "#DC2626" : FOREST_DARK} />
             </View>
-            <Text style={[styles.title, l.destructive && styles.titleDestructive]}>{l.title}</Text>
+            <Text style={[styles.title, l.destructive && styles.titleDestructive]}>{t(l.titleKey)}</Text>
             <Feather name="chevron-right" size={18} color="#94A3B8" />
           </Pressable>
         ))}

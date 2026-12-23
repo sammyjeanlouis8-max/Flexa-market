@@ -16,6 +16,7 @@ import AuthShell, {
   AUTH,
   AuthPrimaryButton,
 } from "../../components/auth/AuthShell";
+import { useLanguage } from "../../context/LanguageContext";
 import { registerAccount } from "../../lib/authApi";
 import { COUNTRY_FLAGS, SUPPORTED_COUNTRIES } from "../../lib/countries";
 import {
@@ -39,6 +40,7 @@ export default function RegisterScreen({
   initialPromoCode = "",
 }: RegisterScreenProps) {
   const router = useRouter();
+  const { t } = useLanguage();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -95,29 +97,28 @@ export default function RegisterScreen({
     const trimmedPassword = password.trim();
     const digits = phoneNumber.trim().replace(/[\s\-().]/g, "");
 
-    if (trimmedName.length < 2) next.name = "Name must be at least 2 characters";
+    if (trimmedName.length < 2) next.name = t("auth_nameMin2");
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      next.email = "Invalid email address";
+      next.email = t("auth_invalidEmail");
     }
     if (trimmedPassword.length < 8) {
-      next.password = "Password must be at least 8 characters";
+      next.password = t("auth_passwordMin8");
     }
     if (!confirmPassword.trim()) {
-      next.confirmPassword = "Please confirm your password";
+      next.confirmPassword = t("auth_confirmPasswordRequired");
     } else if (trimmedPassword !== confirmPassword.trim()) {
-      next.confirmPassword = "Passwords don't match";
+      next.confirmPassword = t("auth_passwordsMismatch");
     }
-    if (!country) next.country = "Please select your country";
+    if (!country) next.country = t("auth_selectCountryRequired");
     if (digits && !/^[0-9]{6,15}$/.test(digits)) {
-      next.phone = "Enter digits only for your national number";
+      next.phone = t("auth_phoneDigits");
     }
     const trimmedPromo = promoCode.trim().toUpperCase();
     if (trimmedPromo && !/^[A-Z0-9]{4,16}$/.test(trimmedPromo)) {
-      next.promoCode =
-        "Promo code must be 4–16 letters or numbers (leave blank if you don't have one).";
+      next.promoCode = t("auth_promoInvalid");
     }
     if (!eulaAccepted) {
-      next.eulaAccepted = "You must accept the EULA and Terms of Service";
+      next.eulaAccepted = t("auth_mustAcceptEula");
     }
 
     setFieldErrors(next);
@@ -144,10 +145,7 @@ export default function RegisterScreen({
     if (!result.ok) {
       const { status, error: msg, field } = result.error;
       if (status >= 500 || status === 0) {
-        setError(
-          msg ||
-            "Can't reach the server right now. Check your connection and try again.",
-        );
+        setError(msg || t("auth_registerUnreachable"));
         return;
       }
       if (field) {
@@ -155,7 +153,7 @@ export default function RegisterScreen({
       } else if (/promo/i.test(msg || "")) {
         setFieldErrors({ promoCode: msg });
       } else {
-        setError(msg || "Could not create account");
+        setError(msg || t("auth_registerFailed"));
       }
       return;
     }
@@ -165,25 +163,25 @@ export default function RegisterScreen({
 
   return (
     <AuthShell
-      title="Create Account"
-      subtitle="Join to buy and sell in your country or anywhere in the world."
+      title={t("auth_createAccount")}
+      subtitle={t("auth_registerSubtitle")}
       footer={
         <Text style={styles.footerMuted}>
-          Already have an account?{" "}
+          {t("auth_alreadyAccount")}{" "}
           <Text style={styles.footerLink} onPress={onGoLogin}>
-            Sign In
+            {t("auth_signIn")}
           </Text>
         </Text>
       }
     >
-      <Text style={styles.sectionLabel}>Your account</Text>
+      <Text style={styles.sectionLabel}>{t("auth_yourAccount")}</Text>
 
       <Field
-        label="Full Name"
+        label={t("auth_fullName")}
         error={fieldErrors.name}
         value={name}
         onChangeText={setName}
-        placeholder="Your full name"
+        placeholder={t("auth_fullNamePlaceholder")}
         autoComplete="name"
         returnKeyType="next"
         blurOnSubmit={false}
@@ -192,7 +190,7 @@ export default function RegisterScreen({
       />
 
       <Field
-        label="Email"
+        label={t("auth_email")}
         error={fieldErrors.email}
         value={email}
         onChangeText={setEmail}
@@ -210,7 +208,7 @@ export default function RegisterScreen({
       <View style={styles.passwordRow}>
         <View style={styles.passwordCol}>
           <Field
-            label="Password"
+            label={t("auth_password")}
             error={fieldErrors.password}
             value={password}
             onChangeText={setPassword}
@@ -233,7 +231,7 @@ export default function RegisterScreen({
         </View>
         <View style={styles.passwordCol}>
           <Field
-            label="Confirm Password"
+            label={t("auth_confirmPassword")}
             error={fieldErrors.confirmPassword}
             value={confirmPassword}
             onChangeText={setConfirmPassword}
@@ -255,16 +253,14 @@ export default function RegisterScreen({
         </View>
       </View>
       {!fieldErrors.password && !fieldErrors.confirmPassword ? (
-        <Text style={styles.hint}>Password must be at least 8 characters</Text>
+        <Text style={styles.hint}>{t("auth_passwordMin8")}</Text>
       ) : null}
 
       <View style={styles.divider} />
-      <Text style={styles.sectionLabel}>Location & contact</Text>
+      <Text style={styles.sectionLabel}>{t("auth_locationContact")}</Text>
 
-      <Text style={styles.label}>
-        Your Country{" "}
-        <Text style={styles.labelHint}>You&apos;ll see listings from your country</Text>
-      </Text>
+      <Text style={styles.label}>{t("auth_yourCountry")}</Text>
+      <Text style={styles.labelHint}>{t("auth_countryListingsHint")}</Text>
       <Pressable
         testID="select-country"
         onPress={() => setCountryOpen(true)}
@@ -274,7 +270,7 @@ export default function RegisterScreen({
         <Text style={country ? styles.selectValue : styles.selectPlaceholder}>
           {country
             ? `${COUNTRY_FLAGS[country] ?? ""}  ${country}`
-            : "Select your country"}
+            : t("auth_selectCountry")}
         </Text>
         <Feather name="chevron-down" size={18} color={AUTH.muted} />
       </Pressable>
@@ -283,21 +279,21 @@ export default function RegisterScreen({
       ) : null}
 
       <Field
-        label="City"
-        labelHint="(Optional)"
+        label={t("auth_city")}
+        labelHint={t("auth_optional")}
         value={location}
         onChangeText={setLocation}
-        placeholder="e.g. Port-au-Prince"
+        placeholder={t("auth_cityPlaceholder")}
         autoComplete="postal-address-locality"
         testID="input-register-city"
         editable={!loading}
       />
       <Text style={styles.hintBelow}>
-        Street address is only needed when you place your first order.
+        {t("auth_streetLater")}
       </Text>
 
       <Text style={styles.label}>
-        Phone <Text style={styles.labelHint}>(Optional)</Text>
+        {t("auth_phone")} <Text style={styles.labelHint}>{t("auth_optional")}</Text>
       </Text>
       <View style={styles.phoneRow}>
         <Pressable
@@ -330,14 +326,14 @@ export default function RegisterScreen({
 
       <View style={styles.promoBlock}>
         <Text style={styles.label}>
-          <Feather name="gift" size={14} color={AUTH.accent} /> Promo Code{" "}
-          <Text style={styles.labelHint}>(Optional)</Text>
+          <Feather name="gift" size={14} color={AUTH.accent} /> {t("auth_promoCode")}{" "}
+          <Text style={styles.labelHint}>{t("auth_optional")}</Text>
         </Text>
         <TextInput
           testID="input-promo"
           value={promoCode}
           onChangeText={(v) => setPromoCode(v.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
-          placeholder="e.g. FXAB1234"
+          placeholder={t("auth_promoPlaceholder")}
           placeholderTextColor="#9ca3af"
           autoCapitalize="characters"
           maxLength={16}
@@ -352,7 +348,7 @@ export default function RegisterScreen({
           <Text style={styles.fieldError}>{fieldErrors.promoCode}</Text>
         ) : (
           <Text style={styles.hintBelow}>
-            Enter a referral or promo code if you have one (4–16 letters/numbers).
+            {t("auth_promoHint")}
           </Text>
         )}
       </View>
@@ -375,17 +371,17 @@ export default function RegisterScreen({
           {eulaAccepted ? <Feather name="check" size={12} color="#fff" /> : null}
         </View>
         <Text style={styles.eulaText}>
-          I confirm I am at least 18 years old and agree to the{" "}
+          {t("auth_agreeAge")}{" "}
           <Text style={styles.inlineLink} onPress={() => openPath("/eula")}>
-            EULA
+            {t("auth_eula")}
           </Text>
           ,{" "}
           <Text style={styles.inlineLink} onPress={() => openPath("/terms")}>
-            Terms of Service
+            {t("auth_terms")}
           </Text>
-          , and{" "}
+          , {t("auth_and")}{" "}
           <Text style={styles.inlineLink} onPress={() => openPath("/privacy")}>
-            Privacy Policy
+            {t("auth_privacyPolicy")}
           </Text>
           .
         </Text>
@@ -396,7 +392,7 @@ export default function RegisterScreen({
 
       <AuthPrimaryButton
         testID="button-register"
-        title={loading ? "Creating account..." : "Create Account"}
+        title={loading ? t("auth_creatingAccount") : t("auth_createAccount")}
         onPress={submit}
         loading={loading}
         disabled={loading}
@@ -410,7 +406,7 @@ export default function RegisterScreen({
       >
         <Pressable style={styles.modalBackdrop} onPress={() => setCountryOpen(false)}>
           <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>Select your country</Text>
+            <Text style={styles.modalTitle}>{t("auth_selectCountry")}</Text>
             <FlatList
               data={countries}
               keyExtractor={(item) => item.name}
@@ -442,7 +438,7 @@ export default function RegisterScreen({
       >
         <Pressable style={styles.modalBackdrop} onPress={() => setDialOpen(false)}>
           <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>Calling code</Text>
+            <Text style={styles.modalTitle}>{t("auth_callingCode")}</Text>
             <FlatList
               data={[...PHONE_COUNTRIES]}
               keyExtractor={(item) => item.iso}

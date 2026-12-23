@@ -7,6 +7,7 @@ import { useRouter } from "expo-router";
 import React from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AppHeader } from "@/components/shell/AppHeader";
+import { useLanguage } from "@/context/LanguageContext";
 
 const FOREST = "#146C43";
 const FOREST_DARK = "#0F5434";
@@ -21,13 +22,13 @@ const TONE_BG = {
 } as const;
 
 const LINKS = [
-  { title: "Help Center", href: "/help-center", icon: "help-circle" as const, tone: "blue" as const },
-  { title: "Support tickets", href: "/support", icon: "message-circle" as const, tone: "emerald" as const },
-  { title: "FlexaBot", href: "/chatbot", icon: "cpu" as const, tone: "violet" as const },
-  { title: "Track a package", href: "/track", icon: "map-pin" as const, tone: "emerald" as const },
-  { title: "CalcAI", href: "/calculator", icon: "percent" as const, tone: "amber" as const },
+  { titleKey: "settings_helpCenter", href: "/help-center", icon: "help-circle" as const, tone: "blue" as const },
+  { titleKey: "settings_supportTickets", href: "/support", icon: "message-circle" as const, tone: "emerald" as const },
+  { titleKey: "settings_flexaBot", href: "/chatbot", icon: "cpu" as const, tone: "violet" as const },
+  { titleKey: "settings_trackPackage", href: "/track", icon: "map-pin" as const, tone: "emerald" as const },
+  { titleKey: "settings_calcAi", href: "/calculator", icon: "percent" as const, tone: "amber" as const },
   {
-    title: "Community guidelines",
+    titleKey: "settings_communityGuidelines",
     href: "/legal/community-guidelines",
     icon: "book" as const,
     tone: "slate" as const,
@@ -36,9 +37,10 @@ const LINKS = [
 
 export default function SettingsHelpScreen() {
   const router = useRouter();
+  const { t } = useLanguage();
   return (
     <View style={styles.root}>
-      <AppHeader title="Help" showBack showCart={false} />
+      <AppHeader title={t("settings_helpTitle")} showBack showCart={false} />
       <ScrollView contentContainerStyle={styles.content}>
         <LinearGradient
           colors={[FOREST, FOREST_DARK]}
@@ -46,9 +48,9 @@ export default function SettingsHelpScreen() {
           end={{ x: 1, y: 1 }}
           style={styles.hero}
         >
-          <Text style={styles.heroEyebrow}>Support</Text>
-          <Text style={styles.heroTitle}>Help & answers</Text>
-          <Text style={styles.heroSub}>Get answers fast or talk to a human agent.</Text>
+          <Text style={styles.heroEyebrow}>{t("sSupport")}</Text>
+          <Text style={styles.heroTitle}>{t("settings_helpHeroTitle")}</Text>
+          <Text style={styles.heroSub}>{t("settings_helpHeroSub")}</Text>
         </LinearGradient>
 
         <View style={styles.list}>
@@ -64,7 +66,7 @@ export default function SettingsHelpScreen() {
                 <View style={[styles.iconTile, { backgroundColor: tone.bg }]}>
                   <Feather name={l.icon} size={17} color={tone.fg} />
                 </View>
-                <Text style={styles.title}>{l.title}</Text>
+                <Text style={styles.title}>{t(l.titleKey)}</Text>
                 <Feather name="chevron-right" size={18} color="#94A3B8" />
               </Pressable>
             );
@@ -76,7 +78,7 @@ export default function SettingsHelpScreen() {
             <Feather name="zap" size={16} color={FOREST_DARK} />
           </View>
           <Text style={styles.tipText}>
-            FlexaBot answers order and account questions 24/7. For sensitive changes, open a support ticket.
+            {t("settings_helpTip")}
           </Text>
         </View>
       </ScrollView>

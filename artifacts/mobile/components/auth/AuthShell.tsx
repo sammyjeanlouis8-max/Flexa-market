@@ -57,13 +57,15 @@ export default function AuthShell({
   subtitle,
   children,
   footer,
-  brandTitle = "Buy & sell with confidence worldwide.",
-  brandSubtitle = "One secure account for shoppers, sellers, drivers, and admins.",
+  brandTitle,
+  brandSubtitle,
   globeActive = true,
 }: AuthShellProps) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { lang } = useLanguage();
+  const { lang, t } = useLanguage();
+  const resolvedBrandTitle = brandTitle ?? t("auth_brandTitle");
+  const resolvedBrandSubtitle = brandSubtitle ?? t("auth_brandSubtitle");
   const { width, height } = useWindowDimensions();
   const isWide = width >= 900;
   const scrollRef = useRef<ScrollView>(null);
@@ -223,7 +225,7 @@ export default function AuthShell({
                         shortViewport && { fontSize: 22, lineHeight: 26 },
                       ]}
                     >
-                      {brandTitle}
+                      {resolvedBrandTitle}
                     </Text>
                     <Text
                       style={[
@@ -232,7 +234,7 @@ export default function AuthShell({
                         shortViewport && { marginTop: 6, lineHeight: 17, fontSize: 12 },
                       ]}
                     >
-                      {brandSubtitle}
+                      {resolvedBrandSubtitle}
                     </Text>
                   </View>
                   <AuthGlobe size={globeSize} active={globeActive && !keyboardOpen} deferMount />

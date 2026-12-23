@@ -103,7 +103,9 @@ test("PremiumListingDetail exposes Report listing / Report seller / Block user",
 
 test("register EULA confirms 18+ age", () => {
   const src = read("screens/auth/RegisterScreen.tsx");
-  assert.match(src, /at least 18 years old/);
+  const en = read("locales/extraEn.ts");
+  assert.match(src, /auth_agreeAge/);
+  assert.match(en, /at least 18 years old/);
 });
 
 test("fintech loans and credit-score routes redirect to orders", () => {
@@ -499,8 +501,8 @@ test("auth legal links stay in-app /legal routes", () => {
   const register = read("screens/auth/RegisterScreen.tsx");
   assert.match(login, /\/legal\/\$\{slug\}|\/legal\/\$\{/);
   assert.match(register, /\/legal\/\$\{slug\}|\/legal\/\$\{/);
-  assert.match(register, /Privacy Policy/);
-  assert.match(login, /Privacy Policy/);
+  assert.match(register, /auth_privacyPolicy/);
+  assert.match(login, /auth_privacyPolicy/);
 });
 
 test("delete-account links forgot password for re-auth", () => {

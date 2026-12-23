@@ -70,8 +70,8 @@ test("cart screen is no longer a placeholder", () => {
   const cart = read("app/(tabs)/cart.tsx");
   assert.match(alias, /Redirect/);
   assert.equal(cart.includes("NativePlaceholder"), false);
-  assert.match(cart, /Checkout/);
-  assert.match(cart, /updateQuantity|Qty/);
+  assert.match(cart, /cart_checkoutCard|stripe-checkout|\/checkout/);
+  assert.match(cart, /updateQuantity|cart_qty/);
 });
 
 test("recovery consumes only the verified buyer's paid quantity once", async () => {

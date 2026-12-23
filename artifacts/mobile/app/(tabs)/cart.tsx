@@ -19,12 +19,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/shell/AppHeader";
 import { useAuth } from "@/context/AuthContext";
 import { useCart, type CartItem } from "@/context/CartContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import {
   cartHasDominicanItems,
   isDominicanListingCountry,
 } from "@/lib/checkoutApi";
 import { cartTotalsByCurrency, formatCompactAmount } from "@/lib/flexaCurrency";
+import { fillI18n } from "@/lib/i18nLabel";
 
 const QTY_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30];
 const FOREST = "#146C43";
@@ -53,6 +55,7 @@ export default function CartScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, token, isLoading: authLoading } = useAuth();
+  const { t } = useLanguage();
   const { country } = useMarketplace();
   const {
     items,
@@ -114,10 +117,10 @@ export default function CartScreen() {
   };
 
   const onClear = () => {
-    Alert.alert("Clear cart?", "Remove all items from your cart.", [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(t("cart_clearTitle"), t("cart_clearBody"), [
+      { text: t("cart_cancel"), style: "cancel" },
       {
-        text: "Clear",
+        text: t("cart_clear"),
         style: "destructive",
         onPress: () => {
           clearCart();
@@ -129,7 +132,7 @@ export default function CartScreen() {
 
   const onCheckout = () => {
     if (selectedItems.length === 0) {
-      Alert.alert("Select items", "Choose at least one item to checkout.");
+      Alert.alert(t("cart_selectItems"), t("cart_selectItemsBody"));
       return;
     }
     if (!token || !user) {
@@ -141,7 +144,7 @@ export default function CartScreen() {
       const selectedItem = selectedItems[0];
       const qty = Number(selectedItem.quantity);
       if (!Number.isSafeInteger(qty) || qty < 1) {
-        Alert.alert("Invalid quantity", "Choose a valid quantity before checkout.");
+        Alert.alert(t("cart_invalidQty"), t("cart_invalidQtyBody"));
         return;
       }
       router.push({
@@ -200,20 +203,20 @@ export default function CartScreen() {
             {formatMoney(item.price, item.currency)}
           </Text>
           {dominican ? (
-            <Text style={styles.warnText}>Buy on listing page</Text>
+            <Text style={styles.warnText}>{t("cart_buyOnListing")}</Text>
           ) : null}
           <View style={styles.qtyRow}>
             <Pressable testID="auto-cart-536bbb8a"
               style={styles.qtyBtn}
               onPress={() => setQtyPickerFor(item.listingId)}
             >
-              <Text style={styles.qtyBtnText}>Qty {item.quantity}</Text>
+              <Text style={styles.qtyBtnText}>{fillI18n(t("cart_qty"), { count: item.quantity })}</Text>
               <Feather name="chevron-down" size={14} color="#475569" />
             </Pressable>
             <Pressable testID="auto-cart-8c08f06a"
               onPress={() => removeItem(item.listingId)}
               hitSlop={8}
-              accessibilityLabel="Remove from cart"
+              accessibilityLabel={t("cart_remove")}
             >
               <Feather name="trash-2" size={18} color="#EF4444" />
             </Pressable>
@@ -225,12 +228,12 @@ export default function CartScreen() {
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Cart" showBrand={false} />
+      <AppHeader title={t("cart_title")} showBrand={false} />
       <View style={styles.topBar}>
-        <Text style={styles.topTitle}>Your cart</Text>
+        <Text style={styles.topTitle}>{t("cart_yourCart")}</Text>
         {items.length > 0 ? (
           <Pressable testID="auto-cart-ef4095d5" onPress={onClear} hitSlop={8}>
-            <Text style={styles.clearText}>Clear</Text>
+            <Text style={styles.clearText}>{t("cart_clear")}</Text>
           </Pressable>
         ) : (
           <View style={{ width: 48 }} />
@@ -244,22 +247,25 @@ export default function CartScreen() {
           <View style={styles.emptyIconWrap}>
             <Feather name="shopping-bag" size={32} color={FOREST} />
           </View>
-          <Text style={styles.emptyTitle}>Your cart is empty</Text>
+          <Text style={styles.emptyTitle}>{t("cart_emptyTitle")}</Text>
           <Text style={styles.emptySub}>
             {hiddenCount > 0
-              ? `${hiddenCount} item(s) are hidden because they belong to another marketplace country (${country}).`
-              : "Browse listings and tap Add to Cart. Prices shown are from each seller's listing."}
+              ? fillI18n(t("cart_emptyHidden"), { count: hiddenCount, country })
+              : t("cart_emptyHint")}
           </Text>
           <Pressable testID="auto-cart-1c2ff2e8" style={styles.primaryBtn} onPress={() => router.replace("/")}>
-            <Text style={styles.primaryBtnText}>Continue shopping</Text>
+            <Text style={styles.primaryBtnText}>{t("cart_continueShopping")}</Text>
           </Pressable>
         </View>
       ) : (
         <>
           {hiddenCount > 0 ? (
             <Text style={styles.countryNote}>
-              Showing {visibleItems.length} for {country}. {hiddenCount} item(s)
-              from other countries are hidden.
+              {fillI18n(t("cart_showingHidden"), {
+                visible: visibleItems.length,
+                country,
+                hidden: hiddenCount,
+              })}
             </Text>
           ) : null}
           <FlatList
@@ -271,8 +277,9 @@ export default function CartScreen() {
                 <View style={styles.sellerHeader}>
                   <Feather name="user" size={12} color={FOREST} />
                   <Text style={styles.sellerHeaderText}>
-                    Seller #{group.sellerId}
-                    {group.items.length > 1 ? ` · ${group.items.length} items` : ""}
+                    {group.items.length > 1
+                      ? fillI18n(t("cart_sellerItems"), { id: group.sellerId, count: group.items.length })
+                      : fillI18n(t("cart_seller"), { id: group.sellerId })}
                   </Text>
                 </View>
                 {group.items.map((line, li) => (
@@ -286,9 +293,9 @@ export default function CartScreen() {
             ListFooterComponent={
               <View style={styles.trustRow}>
                 <Feather name="shield" size={12} color={FOREST} />
-                <Text style={styles.trustText}>Secure card checkout via Stripe</Text>
+                <Text style={styles.trustText}>{t("cart_secureStripe")}</Text>
                 <Feather name="truck" size={12} color="#2563EB" />
-                <Text style={styles.trustText}>Delivery per seller</Text>
+                <Text style={styles.trustText}>{t("cart_deliveryPerSeller")}</Text>
               </View>
             }
           />
@@ -303,7 +310,7 @@ export default function CartScreen() {
             <View style={styles.summaryCard}>
               <View style={styles.footerMeta}>
                 <Text style={styles.footerLabel}>
-                  {selectedItems.length} selected · Subtotal
+                  {fillI18n(t("cart_selectedSubtotal"), { count: selectedItems.length })}
                 </Text>
                 {currencyTotals.length > 1 ? (
                   <View style={{ alignItems: "flex-end", gap: 2 }}>
@@ -323,18 +330,18 @@ export default function CartScreen() {
               </View>
               {currencyTotals.length > 1 ? (
                 <Text style={styles.multiSellerNote}>
-                  Mixed currencies — totals stay separate (no automatic conversion)
+                  {t("cart_mixedCurrencies")}
                 </Text>
               ) : null}
               {sellerGroups.length > 1 ? (
                 <Text style={styles.multiSellerNote}>
-                  {sellerGroups.length} sellers · checkout may group delivery fees separately
+                  {fillI18n(t("cart_multiSeller"), { count: sellerGroups.length })}
                 </Text>
               ) : null}
             </View>
             {hasDominican ? (
               <Text style={styles.footerWarn}>
-                Dominican items use Stripe card checkout with seller shipping.
+                {t("cart_dominicanNote")}
               </Text>
             ) : null}
             <Pressable testID="auto-cart-cc35c590"
@@ -346,7 +353,7 @@ export default function CartScreen() {
               disabled={selectedItems.length === 0}
             >
               <Text style={styles.checkoutBtnText}>
-                {!token ? "Sign in to checkout" : "Checkout with card"}
+                {!token ? t("cart_signInCheckout") : t("cart_checkoutCard")}
               </Text>
             </Pressable>
           </View>
@@ -360,7 +367,7 @@ export default function CartScreen() {
             onPress={() => setQtyPickerFor(null)}
           />
           <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
-            <Text style={styles.sheetTitle}>Quantity</Text>
+            <Text style={styles.sheetTitle}>{t("cart_quantity")}</Text>
             <View style={styles.qtyGrid}>
               {QTY_OPTIONS.map((q) => (
                 <Pressable testID="auto-cart-bed64e69"
@@ -402,7 +409,7 @@ const styles = StyleSheet.create({
     borderColor: "#E2E8F0",
   },
   topTitle: { fontSize: 17, fontWeight: "800", color: "#0F172A" },
-  clearText: { color: "#EF4444", fontWeight: "700", fontSize: 14, width: 48 },
+  clearText: { color: "#EF4444", fontWeight: "700", fontSize: 14, minWidth: 48, textAlign: "right" },
   countryNote: {
     marginHorizontal: 16,
     marginBottom: 8,

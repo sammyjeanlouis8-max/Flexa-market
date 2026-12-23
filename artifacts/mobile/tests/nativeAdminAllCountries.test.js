@@ -13,12 +13,12 @@ const read = (rel) => readFileSync(join(root, rel), "utf8");
 test("settings sheet exposes All Countries for super admin", () => {
   const src = read("app/settings.tsx");
   assert.match(src, /settings-country-all/);
-  assert.match(src, /All Countries/);
+  assert.match(src, /settings_allCountries/);
   assert.match(src, /canAdminSelectAllCountries/);
   assert.match(src, /isSuperAdminUser/);
   assert.match(src, /MARKETPLACE_ALL_COUNTRIES/);
   assert.match(src, /ListHeaderComponent/);
-  assert.match(src, /Browse market/);
+  assert.match(src, /settings_browseMarket/);
 });
 
 test("MarketplaceContext latches staffOverride before country write", () => {

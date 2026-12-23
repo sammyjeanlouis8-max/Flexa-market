@@ -18,12 +18,15 @@ import AuthShell, {
 } from "@/components/auth/AuthShell";
 import { useAuth } from "@/context/AuthContext";
 import { getBaseUrl } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { getOrCreateDeviceId } from "@/lib/authApi";
+import { fillI18n } from "@/lib/i18nLabel";
 import { ISO_TO_COUNTRY, PHONE_COUNTRIES, getPhoneCountry } from "@/lib/phoneCountries";
 
 export default function LoginPhoneScreen() {
   const router = useRouter();
   const { login } = useAuth();
+  const { t } = useLanguage();
   const [step, setStep] = useState<1 | 2>(1);
   const [phoneIso, setPhoneIso] = useState("HT");
   const [phoneLocal, setPhoneLocal] = useState("");
@@ -41,7 +44,7 @@ export default function LoginPhoneScreen() {
 
   const sendOtp = async (_nextChannel: "sms" | "email" = "email") => {
     if (!phoneLocal.trim()) {
-      setError("Enter your phone number");
+      setError(t("auth_enterPhone"));
       return;
     }
     setLoading(true);
@@ -58,8 +61,8 @@ export default function LoginPhoneScreen() {
         throw new Error(
           data.error ||
             (res.status === 404
-              ? "Phone OTP is temporarily unavailable on the server. Use email login."
-              : `Could not send code (${res.status})`),
+              ? t("auth_otpUnavailable")
+              : fillI18n(t("auth_sendCodeStatus"), { status: res.status })),
         );
       }
       setChannel("email");
@@ -67,7 +70,7 @@ export default function LoginPhoneScreen() {
       setDevCode(typeof data.devCode === "string" ? data.devCode : null);
       setStep(2);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not send code");
+      setError(e instanceof Error ? e.message : t("auth_sendCodeFailed"));
     } finally {
       setLoading(false);
     }
@@ -75,11 +78,11 @@ export default function LoginPhoneScreen() {
 
   const verifyAndLogin = async () => {
     if (otp.trim().length < 4) {
-      setError("Enter the verification code");
+      setError(t("auth_enterCode"));
       return;
     }
     if (!eulaAccepted) {
-      setError("Accept the EULA and Terms to continue");
+      setError(t("auth_acceptEulaContinue"));
       return;
     }
     setLoading(true);
@@ -95,12 +98,12 @@ export default function LoginPhoneScreen() {
         throw new Error(
           verifyData.error ||
             (verifyRes.status === 404
-              ? "Phone verification endpoint unavailable. Use email login."
-              : "Invalid code"),
+              ? t("auth_verifyUnavailable")
+              : t("auth_invalidCode")),
         );
       }
       const phoneToken = verifyData.phoneToken;
-      if (!phoneToken) throw new Error("Verification succeeded but no phone token returned");
+      if (!phoneToken) throw new Error(t("auth_noPhoneToken"));
 
       const deviceId = await getOrCreateDeviceId();
       const loginRes = await fetch(`${getBaseUrl()}/auth/login-phone`, {
@@ -110,13 +113,13 @@ export default function LoginPhoneScreen() {
       });
       const loginData = await loginRes.json().catch(() => ({}));
       if (!loginRes.ok) {
-        throw new Error(loginData.error || "Phone login failed");
+        throw new Error(loginData.error || t("auth_phoneLoginFailed"));
       }
-      if (!loginData.token) throw new Error("Login failed");
+      if (!loginData.token) throw new Error(t("auth_loginFailed"));
       await login(loginData.token, loginData.user);
       router.replace("/");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Login failed");
+      setError(e instanceof Error ? e.message : t("auth_loginFailed"));
     } finally {
       setLoading(false);
     }
@@ -124,18 +127,18 @@ export default function LoginPhoneScreen() {
 
   return (
     <AuthShell
-      title="Sign in with phone"
-      subtitle="No password needed — we'll email a code to the address linked to this phone."
+      title={t("auth_phoneTitle")}
+      subtitle={t("auth_phoneSubtitle")}
       footer={
         <View style={{ gap: 8, alignItems: "center" }}>
-          <AuthLink label="Use email instead" onPress={() => router.push("/auth/login")} />
-          <AuthLink label="Create an account" onPress={() => router.push("/auth/register")} />
+          <AuthLink label={t("auth_useEmail")} onPress={() => router.push("/auth/login")} />
+          <AuthLink label={t("auth_createAccount")} onPress={() => router.push("/auth/register")} />
         </View>
       }
     >
       {step === 1 ? (
         <>
-          <Text style={styles.label}>Country</Text>
+          <Text style={styles.label}>{t("auth_country")}</Text>
           <View style={styles.isoRow}>
             {PHONE_COUNTRIES.slice(0, 4).map((c) => (
               <Pressable testID="auto-login-phone-fa95120d"
@@ -149,7 +152,7 @@ export default function LoginPhoneScreen() {
               </Pressable>
             ))}
           </View>
-          <Text style={styles.label}>Phone</Text>
+          <Text style={styles.label}>{t("auth_phone")}</Text>
           <View style={styles.phoneRow}>
             <Text style={styles.dial}>{countryDef.dialCode}</Text>
             <TextInput
@@ -162,43 +165,43 @@ export default function LoginPhoneScreen() {
             />
           </View>
           {error ? <Text style={styles.error}>{error}</Text> : null}
-          <AuthPrimaryButton title="Send code to email" onPress={() => void sendOtp("email")} disabled={loading} loading={loading} />
+          <AuthPrimaryButton title={t("auth_sendCodeEmail")} onPress={() => void sendOtp("email")} disabled={loading} loading={loading} />
         </>
       ) : (
         <>
           <Text style={styles.hint}>
-            {`Kòd voye nan email ${maskedEmail || "ou"}`}
+            {fillI18n(t("auth_codeSentEmail"), { email: maskedEmail || t("auth_yourEmail") })}
           </Text>
-          {devCode ? <Text style={styles.dev}>Dev code: {devCode}</Text> : null}
-          <Text style={styles.label}>Verification code</Text>
+          {devCode ? <Text style={styles.dev}>{fillI18n(t("auth_devCode"), { code: devCode })}</Text> : null}
+          <Text style={styles.label}>{t("auth_verificationCode")}</Text>
           <TextInput
             style={styles.input}
             value={otp}
             onChangeText={setOtp}
             keyboardType="number-pad"
             maxLength={8}
-            placeholder="6-digit code"
+            placeholder={t("auth_codePlaceholder")}
             placeholderTextColor="#9CA3AF"
           />
           <Pressable testID="auto-login-phone-5c70e94c" style={styles.checkRow} onPress={() => setEulaAccepted((v) => !v)}>
             <View style={[styles.check, eulaAccepted && styles.checkOn]} />
             <Text style={styles.checkText}>
-              I accept the EULA and Terms of Service
+              {t("auth_acceptEulaTerms")}
             </Text>
           </Pressable>
           <Pressable testID="auto-login-phone-5bfcb068" onPress={() => router.push("/legal/eula")}>
-            <Text style={styles.legalLink}>Read EULA</Text>
+            <Text style={styles.legalLink}>{t("auth_readEula")}</Text>
           </Pressable>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <AuthPrimaryButton
-            title="Verify & sign in"
+            title={t("auth_verifySignIn")}
             onPress={() => void verifyAndLogin()}
             disabled={loading}
             loading={loading}
           />
-          <AuthLink label="Pa resevwa kòd la? Voye ankò nan email" onPress={() => void sendOtp("email")} />
+          <AuthLink label={t("auth_resendEmail")} onPress={() => void sendOtp("email")} />
           <AuthLink
-            label="Change number"
+            label={t("auth_changeNumber")}
             onPress={() => {
               setStep(1);
               setError(null);

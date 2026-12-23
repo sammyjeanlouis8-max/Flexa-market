@@ -1,0 +1,53 @@
+FLEXA MARKET | TELEFÒN REYÈL | PR #845
+
+Tann yon build tès ak sèvè tès izole. Nimewo build, vèsyon iOS oswa Android, modèl, lang, peyi ak kalite kont dwe parèt nan nòt ou. Pa sèvi ak kont kliyan, kat reyèl oswa dokiman pèsonèl. Sispann nenpòt acha si sistèm nan pa make sandbox oswa mòd tès. Pou chak etap make PASE, ECHWE oswa BLOKE.
+
+01. Kamera ak galri
+Peze Vann, Ajoute foto, Kamera. Refize pèmisyon an. Aktive li nan reglaj telefòn nan epi reprann. Ajoute yon lòt foto nan galri a. Glise pou chanje foto epi efase youn. Rapòte si kamera a nwa, foto a vire oswa carousel la rete sou menm imaj la.
+
+02. Selfie ak idantite
+Peze Pwofil, Reglaj, Idantite, Selfie. Anile epi rekòmanse. Kamera devan an dwe ouvri epi bouton retou a dwe mache. Sèvi sèlman ak dokiman demonstrasyon otorize. Sou kont tès deja verifye, antre nan Restaurant, Services ak Livrezon. Rapòte yon dezyèm demann san rezon.
+
+03. Mesaj ak mikwofòn
+Nan yon konvèsasyon achtè ak vandè tès, peze mikwofòn nan, anrejistre 10 segonn, voye epi koute sou lòt telefòn nan. Eseye anile. Voye foto ak videyo. Louvri epi fèmen klavye a. Dènye mesaj la ak bouton Voye dwe vizib. Rapòte son ki manke, chajman san fen oswa mesaj doub. Support dwe rete tèks sèlman.
+
+04. Videyo ak rezo
+Louvri yon videyo sou Akèy ak sou detay pwodwi. Limen son, fè poz epi glise. Kòmanse yon bouyon videyo tès, pase soti Wi-Fi sou done mobil, koupe rezo a epi retounen. Verifye rekiperasyon san kopi. Rapòte pèt bouyon, blokaj, chalè oswa aplikasyon ki fèmen.
+
+05. GPS
+Nan Restaurant oswa Services Local peze Toupre mwen. Eseye refi, pozisyon apeprè ak pozisyon presi. Dwe gen yon solisyon san GPS epi rezilta lokal yo dwe respekte peyi a. Rapòte move peyi ak demann pèmisyon san fen.
+
+06. Notifikasyon ak de kont
+Sou kont A, pèmèt notifikasyon. Fè yon kont tès voye yon mesaj. Peze notifikasyon an ak aplikasyon ouvè, an aryè plan epi fèmen. Li dwe ouvri bon konvèsasyon an. Dekonekte A epi konekte B. Voye yon nouvo mesaj pou A epi eseye yon ansyen notifikasyon A. B pa dwe wè done A. Rapòte nenpòt flit san kopye kontni prive.
+
+07. Face ID oswa anprent
+Si opsyon an prezan, peze Reglaj, Sekirite epi aktive l. Relanse, anile, fè yon echèk epi eseye ankò. Pa dwe gen aksè san otantifikasyon. Si opsyon an absan, note sa.
+
+08. Peman Stripe
+Nan Stripe test sèlman, chwazi yon pwodwi tès, Panier, Adrès, Livrezon, Peman epi Konfimasyon. Eseye anile, yon refi ak yon siksè avèk mwayen tès. Verifye deviz, montan, stock, yon sèl kòmann ak yon sèl peman. Rapòte si Wallet oswa FM Card parèt sou aplikasyon natif.
+
+09. Abònman ak resi
+Sèvi ak Apple Sandbox oswa Google Play license tester konfime. Nan Pwofil, Abònman, verifye Basic 5 USD, Business 7.99 USD ak Professional 14.99 USD pa mwa pou magazen USD. Achte yon plan tès, relanse epi peze Restore purchases. Dwa yo dwe retounen yon sèl fwa sou bon kont lan. Chanje kont, verifye dwa yo pa transfere. Anile renouvèlman nan magazen an epi tcheke dat ekspirasyon an.
+
+10. Boost
+Nan Pwodwi mwen yo, chwazi yon atik epi peze Boost. Opsyon pou pwodwi sèlman pa dwe fòse videyo. Pou Video Boost chwazi 1 jou pou 5 USD epi 7 jou pou 15 USD. Pri a dwe chanje anvan konfimasyon. Anile. Nan sandbox sèlman, relanse pandan validasyon resi pou yon acha tès. Rapòte si gen de aktivasyon oswa si Restore reaktive yon Boost ki fini.
+
+11. Lang ak ekran
+Nan Reglaj, Lang, pase sou HT, FR, EN ak ES. Eseye Akèy, Rechèch, Vann, Referans, Panier, Checkout, Chat ak Retounen. Aktive gwo tèks ak klavye. Rapòte kle brit, tit koupe, bouton kache, move lang ak tèks ki tonbe sou lè, batri oswa ba anba a.
+
+12. Konsantman AI
+Ouvri FlexaBot, CalcAI, tradiksyon ak rechèch pa foto. Nan CalcAI ekri 2 + 3 epi peze Voye. Refize epi tcheke bouyon an. Aksepte pou yon demann tès, verifye 5. Eseye yon dezyèm fwa. Dyalòg la dwe parèt ankò sou CalcAI. Dekonekte anvan repons lan epi tcheke okenn lòt kont pa resevwa li. Music dwe rete envizib.
+
+13. Restaurant, Beauty ak Services
+San konekte, peze Reglaj epi Restaurant. Rechèch piblik la dwe parèt. Espas pwopriyetè a dwe mande koneksyon. Repete sou Beauty ak Services. Rapòte login sou paj piblik oswa aksè prive kòm envite. Avèk yon kont tès, chwazi yon sèvis, dat ak lè. Verifye yon plas deja rezève pa disponib de fwa.
+
+14. Chanjman gwosè
+Sou Android tès peze Reglaj sistèm, Ekran, Gwosè afichaj. Chanje yon nivo pandan Flexa rete ouvè. Retounen nan Flexa, peze Lang, English, Sant èd epi Track. Verifye bon paj la ouvri. Note konbyen segonn sa pran. Remete gwosè orijinal la.
+
+15. Angro ak peyi
+Kòm envite, ouvri lyen tès flexamarket:///wholesale/country/HT epi peze Ouvri katalòg Angro a. Rechèch la dwe parèt. Espas vandè dwe mande koneksyon. Avèk yon kont tès Ayiti, eseye lyen yon lòt peyi. Pa dwe gen pwodwi lòt peyi. Chanje kont epi verifye ansyen lis la disparèt. Rapòte lang melanje, chajman san fen oswa move peyi.
+
+16. Ansyen vèsyon
+Sou telefòn tès ki gen ansyen vèsyon an, sove yon bouyon ak yon lang. Enstale nouvo build tès la sou li san efase done. Verifye bouyon, lang, kont, opsyon konsantman ak dwa acha. Teste premye notifikasyon apre mizajou. Rapòte done ki disparèt oswa aksè san dwa.
+
+Pou chak pwoblèm voye nimewo etap / platfòm / build / lang / peyi / bouton / sa ou espere / sa ou jwenn / konbyen fwa sou 3 esè / lè lokal. Kache figi, non, adrès, mesaj, kòd, dokiman, nimewo kat ak resi anvan pataje prèv.

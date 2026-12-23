@@ -79,7 +79,7 @@ def scan():
         route = f.relative_to("artifacts/mobile/app").with_suffix("").as_posix()
         url = re.sub(r"(^|/)index$", "", route.replace("(tabs)/", ""))
         url = re.sub(r"\[\w+\]", "1", url).replace("[", "").replace("]", "")
-        if not small or url in priority:
+        if (not small and os.getenv("FOCUSED") != "true") or url in priority:
             routes.append((route, url))
     routes.sort(key=lambda item: priority.index(item[1]) if item[1] in priority else 100)
     if not routes:

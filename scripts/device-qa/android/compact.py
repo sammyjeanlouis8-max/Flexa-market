@@ -108,18 +108,43 @@ def check():
         screen(code + "-checkout")
         print("Verified language and checkout", code, flush=True)
         passed.append(code)
-    for link, target in [("link-forgot-password", "input-reset-identifier"),
-                         ("link-login-phone", "Sign in with phone")]:
-        open_page("auth/login")
-        if link == "link-login-phone":
-            shell("input", "swipe", "368", "1020", "368", "384", "350")
-            time.sleep(1)
-        tap(expect(link))
-        if link == "link-login-phone":
-            expect(target, "auto-login-phone-fa95120d")
-        else:
-            expect(target)
-        screen(link)
+    # The animated login globe can prevent uiautomator dump from reaching
+    # idle. Request both the controls and their destinations via Maestro.
+    flow = OUT / "compact-auth.yaml"
+    flow.write_text(f"""appId: {APP}
+---
+- openLink: "flexamarket:///auth/login"
+- extendedWaitUntil:
+    visible:
+      id: "input-email"
+    timeout: 12000
+- takeScreenshot: proof/compact-audit/login
+- tapOn:
+    id: "link-forgot-password"
+- extendedWaitUntil:
+    visible:
+      id: "input-reset-identifier"
+    timeout: 12000
+- takeScreenshot: proof/compact-audit/link-forgot-password
+- openLink: "flexamarket:///auth/login"
+- scrollUntilVisible:
+    element:
+      id: "link-login-phone"
+    direction: DOWN
+    timeout: 12000
+- tapOn:
+    id: "link-login-phone"
+- extendedWaitUntil:
+    visible:
+      id: "auto-login-phone-fa95120d"
+    timeout: 12000
+- assertVisible: "Sign in with phone"
+- takeScreenshot: proof/compact-audit/link-login-phone
+""")
+    subprocess.run(["maestro", "test", "--format", "junit", "--output",
+                    str(OUT / "auth.xml"), "--test-output-dir", str(OUT / "screens"),
+                    str(flow)], check=True, timeout=240)
+    for link in ["link-forgot-password", "link-login-phone"]:
         print("Verified native navigation", link, flush=True)
         passed.append(link)
     measure("final")

@@ -212,6 +212,8 @@ jobs:
       - name: Probe anonymous links and measure frames
         id: scan
         continue-on-error: true
+        env:
+          FOCUSED: ${{ contains(github.event.head_commit.message, '[auth-check]') }}
         run: python -u scripts/device-qa/sweep.py
       - name: Change screen size
         run: |

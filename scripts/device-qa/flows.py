@@ -65,7 +65,9 @@ def initial_link(path, target_id):
 # outside the six test cases. Home with a system alert is not a valid page.
 if not android:
     Path("ios-ready.yaml").write_text(
-        header + initial_link("language-picker", "auto-language-picker-62ef9fd6")
+        header
+        + '- extendedWaitUntil:\n    visible:\n      id: "home-sell-chip"\n    timeout: 60000\n'
+        + initial_link("language-picker", "auto-language-picker-62ef9fd6")
         + '- assertNotVisible: "Open in .*Flexa Market.*[?]"\n'
         + '- takeScreenshot: proof/ready-picker\n'
     )

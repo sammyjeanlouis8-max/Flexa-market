@@ -55,7 +55,12 @@ jobs:
             if jq -e --arg p "$plugin" 'any(.files[]; .filename == $p)' "$RUNNER_TEMP/base.json" >/dev/null; then
               test "$(git rev-parse "HEAD:$plugin")" = 9af8f604fecc7c57a1e0212134563858f3994185
             fi
-            jq -r --arg p "$plugin" '.files[].filename | select(. != $p)' "$RUNNER_TEMP/base.json" > "$RUNNER_TEMP/changes"
+            # The #851 Firebase registration is confined to Android's finalized mod.
+            firebase=artifacts/mobile/plugins/withOptionalGoogleServices.js
+            if jq -e --arg p "$firebase" 'any(.files[]; .filename == $p)' "$RUNNER_TEMP/base.json" >/dev/null; then
+              test "$(git rev-parse "HEAD:$firebase")" = 5ae2304d1460157cb7779c003e149a95e8fd2236
+            fi
+            jq -r --arg p "$plugin" --arg f "$firebase" '.files[].filename | select(. != $p and . != $f)' "$RUNNER_TEMP/base.json" > "$RUNNER_TEMP/changes"
             if grep -Ev '^(\.github/workflows/qa-|scripts/device-qa/|artifacts/api-server/|artifacts/marketplace/src/(lib/blockedUsers(\.test)?\.ts|pages/SettingsPrivacy\.tsx|i18n/(autopartsKeysDefined\.test|autopartsLocales|sellerVerificationLocales|locales/(en|es|fr|ht))\.ts|pages/autoparts/Compatibility\.tsx)$|artifacts/mobile/(app|components|context|lib|locales|screens|tests)/.+\.[jt]sx?$)' "$RUNNER_TEMP/changes"; then
               echo "Changes outside approved JS and test paths. A new native build is required."
               exit 1
@@ -229,7 +234,7 @@ jobs:
           "$HOME/.maestro/bin/maestro" --version
       - name: Confirm the first Flexa link on a fresh iPhone and require the picker
         if: matrix.platform == 'ios'
-        timeout-minutes: 6
+        timeout-minutes: 9
         run: maestro test --test-output-dir proof/first-setup ios-ready.yaml
       - name: Verify guest access, keyboard, password recovery, checkout and tracking
         id: interaction

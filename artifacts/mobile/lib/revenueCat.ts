@@ -195,7 +195,7 @@ export async function loadStoreProducts(userId: number): Promise<{
   // Ask the store directly when RevenueCat has no matching package. On Play
   // only use a direct product whose returned identifier confirms the monthly base plan.
   if (Purchases.getProducts && Purchases.purchaseStoreProduct) {
-    const missing = Object.values(NATIVE_PLAN_STORE_PRODUCTS).map(p => ios ? p.ios : p.androidProductId)
+    const missing: string[] = Object.values(NATIVE_PLAN_STORE_PRODUCTS).map(p => ios ? p.ios : p.androidProductId)
       .filter(id => !products[PRODUCT_TO_PLAN[id]]);
     if (missing.length) {
       try {

@@ -1,0 +1,52 @@
+name: Isolated Flexa QA
+on:
+  push:
+    branches: [qa/ios-simulator-844-20261223]
+    paths:
+      - '.github/workflows/qa-device-audit.yml'
+      - 'artifacts/api-server/**'
+      - 'lib/db/**'
+      - 'scripts/device-qa/api*'
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16
+        ports: ['5432:5432']
+        env:
+          POSTGRES_PASSWORD: isolated
+          POSTGRES_DB: flexa_vitest
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:isolated@127.0.0.1:5432/flexa_vitest
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inventory Expo route sources
+        run: git ls-files artifacts/mobile/app | grep -E '\.[jt]sx?$' | sed 's/^/ROUTE /'
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile --prod=false
+      - run: pnpm run typecheck:libs
+      - id: schema
+        name: Apply schema to temporary local Postgres
+        run: pnpm --filter @workspace/db run push
+      - name: Run entire API suite
+        if: success() || failure()
+        working-directory: artifacts/api-server
+        run: pnpm exec vitest run --reporter=default --reporter=json --outputFile.json=/tmp/api.json
+      - name: Summarize individual test outcomes
+        if: always()
+        run: |
+          if [ -f /tmp/api.json ]; then
+            node -e 'for(const f of require("/tmp/api.json").testResults)console.log("RESULT", f.name.split("/src/tests/").pop(), JSON.stringify(f.assertionResults.map(t=>t.status)))'
+          fi

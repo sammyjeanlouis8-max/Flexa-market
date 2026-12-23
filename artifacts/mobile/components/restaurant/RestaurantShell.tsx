@@ -161,9 +161,9 @@ export function RestaurantShell({
           {!atHome ? (
             <Pressable
               hitSlop={6}
-              onPress={() => router.push("/restaurant")}
+              onPress={() => router.canGoBack() ? router.back() : router.replace("/restaurant" as any)}
               style={styles.iconBtn}
-              accessibilityLabel="Back to restaurant home"
+              accessibilityLabel={t("back")}
               testID="restaurant-back"
             >
               <Feather name="arrow-left" size={18} color={T.white} />

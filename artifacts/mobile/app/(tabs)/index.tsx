@@ -55,6 +55,7 @@ import { FEED_TABS, WHY_REASON_LABELS, type FeedMode } from "@/lib/feedModes";
 import { getOrCreateBoostGuestId } from "@/lib/boostGuestId";
 import { COUNTRY_FLAGS } from "@/lib/countries";
 import { useTabContentPaddingBottom } from "@/hooks/useTabContentInsets";
+import { marketCategoryLabel } from "@/lib/marketCategoryLabels";
 import { getGridMetrics } from "@/lib/getGridMetrics";
 import { resolveMediaUrl, toPlayableVideoUrl } from "@/lib/mediaUrl";
 import { planBoosts } from "@/lib/planBoosts";
@@ -151,10 +152,11 @@ function HomePromoVideoCell({
   }, [video.id, onImpressed, visibleMsRef, impressionsEnabled]);
 
   useEffect(() => {
+    const player = videoRef.current;
     return () => {
-      void videoRef.current?.unloadAsync().catch(() => {});
+      void player?.unloadAsync().catch(() => {});
     };
-  }, []);
+  }, [playableUrl]);
 
   return (
     <View ref={cellRef} style={promoStyles.cell} collapsable={false}>
@@ -210,17 +212,6 @@ function formatPrice(listing: Listing) {
   const currency = listing.currency?.toUpperCase() || "USD";
   return `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${currency}`;
 }
-
-const categoryLabels: Record<string, string[]> = {
-  "Appliances": ["Électroménager", "Aparèy kay", "Electrodomésticos"],
-  "Art & Collectibles": ["Art et collections", "Atizay ak koleksyon", "Arte y colecciones"],
-  "Baby & Kids": ["Bébé et enfants", "Tibebe ak timoun", "Bebés y niños"],
-  "Beauty & Health": ["Beauté et santé", "Bote ak sante", "Belleza y salud"],
-  "Books & Education": ["Livres et éducation", "Liv ak edikasyon", "Libros y educación"],
-  "Electronics": ["Électronique", "Elektwonik", "Electrónica"],
-  "Fashion": ["Mode", "Mòd", "Moda"],
-  "Food & Agriculture": ["Alimentation et agriculture", "Manje ak agrikilti", "Alimentos y agricultura"],
-};
 
 export default function HomeTab() {
   const router = useRouter();
@@ -937,7 +928,7 @@ export default function HomeTab() {
       }, 7000);
 
       return () => clearInterval(timer);
-    }, [count, country]),
+    }, [count]),
   );
 
   useEffect(() => {
@@ -1122,14 +1113,14 @@ export default function HomeTab() {
                 key={String(cat.id)}
                 style={[styles.catTile, (windowWidth < 360 || fontScale > 1.15) && { width: "32%" }]}
                 onPress={() => {
-                  router.push({ pathname: "/search", params: { category: cat.slug } } as any);
+                  router.push({ pathname: "/search", params: { category: cat.slug, q: "", boosted: "false" } } as any);
                 }}
               >
                 <View style={styles.catTileIconWrap}>
                   <Text style={styles.catTileIcon}>{cat.icon || "📦"}</Text>
                 </View>
                 <Text style={styles.catTileName} numberOfLines={2}>
-                  {categoryLabels[cat.name]?.[["fr", "ht", "es"].indexOf(lang)] ?? cat.name}
+                  {marketCategoryLabel(cat, lang)}
                 </Text>
               </Pressable>
             ))}

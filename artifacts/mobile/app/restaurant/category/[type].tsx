@@ -1,9 +1,9 @@
+import { CategoryResultImage } from "@/components/CategoryResultImage";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -32,7 +32,7 @@ const TYPE_META: Record<string, { labelKey: string; nearKey: string }> = {
 export default function RestaurantCategoryScreen() {
   const { t, tx } = useLanguage();
   const { token, user } = useAuth();
-  const { country: marketCountry } = useMarketplace();
+  const { country: marketCountry, isReady } = useMarketplace();
   const browse = resolveStaffBrowseCountry({ user, marketCountry });
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -55,31 +55,40 @@ export default function RestaurantCategoryScreen() {
 
   const title = useMemo(() => t(meta.nearKey), [meta.nearKey, t]);
 
+  const requestVersion = useRef(0);
   const load = useCallback(async () => {
+    const version = ++requestVersion.current;
+    setLoading(true);
     setError(null);
     try {
-      setRows(
-        await fetchRestaurants(
-          {
-            country: browse.country,
-            allCountries: browse.allCountries,
-            businessType,
-            menuPreview: true,
-            status: "published",
-          },
-          { token },
-        ),
+      if (!Object.prototype.hasOwnProperty.call(TYPE_META, businessType) || (!browse.country && !browse.allCountries)) {
+        setRows([]);
+        setError(t("restaurant_loadError"));
+        return;
+      }
+      const result = await fetchRestaurants(
+        {
+          country: browse.country,
+          allCountries: browse.allCountries,
+          businessType,
+          menuPreview: true,
+          status: "published",
+        },
+        { token },
       );
+      if (version !== requestVersion.current) return;
+      setRows(result);
     } catch (e: any) {
+      if (version !== requestVersion.current) return;
       setError(e?.message || t("restaurant_loadError"));
       setRows([]);
     }
   }, [token, browse.country, browse.allCountries, businessType, t]);
 
   useEffect(() => {
-    setLoading(true);
-    void load().finally(() => setLoading(false));
-  }, [load]);
+    if (isReady) void load();
+    return () => { requestVersion.current += 1; };
+  }, [load, isReady]);
 
   return (
     <RestaurantShell title={t(meta.labelKey)} subtitle={title} scroll={false}>
@@ -119,20 +128,13 @@ export default function RestaurantCategoryScreen() {
           ) : (
             rows.map((r) => (
               <Pressable
-                testID="auto-type-4373fec2"
+                testID={`restaurant-result-${r.id}`}
                 key={r.id}
                 style={styles.card}
                 onPress={() => router.push(`/restaurant/${r.id}` as any)}
               >
                 <View style={styles.cardRow}>
-                  <View style={styles.thumb}>
-                    {r.coverUrl || r.menuPreview?.[0]?.photos?.[0] ? (
-                      <Image
-                        source={{ uri: (r.coverUrl || r.menuPreview![0].photos[0]) as string }}
-                        style={styles.thumbImg}
-                      />
-                    ) : null}
-                  </View>
+                  <CategoryResultImage uri={r.coverUrl || r.menuPreview?.[0]?.photos?.[0]} style={styles.thumb} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.cardTitle}>{r.name}</Text>
                     <Text style={styles.muted}>{r.serviceArea || `${r.city}, ${r.country}`}</Text>
@@ -171,7 +173,6 @@ const styles = StyleSheet.create({
   },
   cardRow: { flexDirection: "row", gap: 12 },
   thumb: { width: 88, height: 88, borderRadius: 14, backgroundColor: "rgba(26,107,71,0.08)", overflow: "hidden" },
-  thumbImg: { width: "100%", height: "100%" },
   cardTitle: { fontWeight: "800", color: T.ink, fontSize: 15 },
   muted: { color: T.muted, fontSize: 12, marginTop: 2 },
   open: { marginTop: 6, color: T.accent, fontSize: 11, fontWeight: "800", textTransform: "uppercase" },

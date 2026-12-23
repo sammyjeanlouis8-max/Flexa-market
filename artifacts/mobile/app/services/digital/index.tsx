@@ -1,9 +1,9 @@
+import { CategoryResultImage } from "@/components/CategoryResultImage";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -12,6 +12,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { servicesCategoryBySlug } from "@/lib/servicesCategoriesCatalog";
 import { GigFavoriteButton } from "@/components/services/GigCard";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
@@ -37,13 +38,7 @@ function GigCarouselCard({
   return (
     <Pressable style={styles.gigCard} onPress={onPress} testID={`digital-trend-${item.id}`}>
       <View style={styles.gigCoverWrap}>
-        {item.coverImage ? (
-          <Image source={{ uri: item.coverImage }} style={styles.gigCover} />
-        ) : (
-          <View style={[styles.gigCover, styles.gigCoverFallback]}>
-            <Feather name="zap" size={28} color={T.green} />
-          </View>
-        )}
+        <CategoryResultImage uri={item.coverImage} style={styles.gigCover} />
         <GigFavoriteButton id={item.id} />
       </View>
       <View style={styles.gigBody}>
@@ -73,43 +68,51 @@ function GigCarouselCard({
 
 export default function DigitalServicesHomeScreen() {
   const { t } = useLanguage();
-  const { token, user } = useAuth();
+  const { token } = useAuth();
   const router = useRouter();
   const params = useLocalSearchParams<{ q?: string; category?: string }>();
-  const [q, setQ] = useState(String(params.q || params.category || ""));
+  const [q, setQ] = useState(String(params.q || ""));
   const [listings, setListings] = useState<DigitalListing[]>([]);
   const [mine, setMine] = useState<DigitalListing[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const country = user?.country || undefined;
+  const category = params.category?.trim() || undefined;
+  const selected = category ? servicesCategoryBySlug(category) : undefined;
+  const request = useRef(0);
 
   useEffect(() => {
-    const incoming = String(params.q || params.category || "").trim();
-    if (incoming) setQ(incoming);
-  }, [params.q, params.category]);
+    const incoming = String(params.q || "").trim();
+    setQ(incoming);
+  }, [params.q]);
 
   const load = useCallback(async () => {
+    const version = ++request.current;
     setError(null);
+    setLoading(true);
     try {
       const [rows, own] = await Promise.all([
-        fetchDigitalListings({ q: q.trim() || undefined, country, limit: 40 }, { token }),
-        token
+        fetchDigitalListings({ q: q.trim() || undefined, category, limit: 40 }, { token }),
+        token && !category && !q.trim()
           ? fetchDigitalListings({ mine: true, limit: 40 }, { token }).catch(() => [] as DigitalListing[])
           : Promise.resolve([] as DigitalListing[]),
       ]);
+      if (version !== request.current) return;
       setListings(rows);
       setMine(own);
     } catch (e: any) {
+      if (version !== request.current) return;
       setError(e?.message || t("services_loadError") || "Could not load listings");
       setListings([]);
       setMine([]);
+    } finally {
+      if (version === request.current) setLoading(false);
     }
-  }, [q, country, token, t]);
+  }, [q, category, token, t]);
 
   useEffect(() => {
-    setLoading(true);
-    void load().finally(() => setLoading(false));
+    void load();
+    return () => { request.current += 1; };
   }, [load]);
 
   const trending = useMemo(() => listings.slice(0, 12), [listings]);
@@ -135,6 +138,13 @@ export default function DigitalServicesHomeScreen() {
         contentContainerStyle={{ paddingBottom: 36 }}
         testID="digital-fiverr-home"
       >
+        {category ? (
+          <Pressable accessibilityRole="button" onPress={() => router.setParams({ category: "" })}
+            style={styles.searchRow} testID="digital-clear-category">
+            <Feather name="x-circle" size={18} color={T.accent} />
+            <Text style={{ flexShrink: 1 }}>{selected ? t(selected.labelKey) : category}</Text>
+          </Pressable>
+        ) : null}
         <View style={styles.searchRow}>
           <Feather name="search" size={16} color={T.muted} />
           <TextInput
@@ -174,7 +184,7 @@ export default function DigitalServicesHomeScreen() {
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
 
-        {mine.length > 0 ? (
+        {!loading && mine.length > 0 ? (
           <View style={{ marginBottom: 18 }} testID="digital-my-gigs">
             <View style={styles.rowBetween}>
               <Text style={[styles.sectionHead, { marginBottom: 0 }]}>
@@ -199,13 +209,7 @@ export default function DigitalServicesHomeScreen() {
                   onPress={() => router.push(`/services/digital/${item.id}` as any)}
                   testID={`digital-mine-${item.id}`}
                 >
-                  {item.coverImage ? (
-                    <Image source={{ uri: item.coverImage }} style={styles.mineCover} />
-                  ) : (
-                    <View style={[styles.mineCover, styles.gigCoverFallback]}>
-                      <Feather name="image" size={16} color={T.muted} />
-                    </View>
-                  )}
+                  <CategoryResultImage uri={item.coverImage} style={styles.mineCover} />
                   <Text style={styles.mineTitle} numberOfLines={2}>
                     {item.title}
                   </Text>
@@ -220,7 +224,7 @@ export default function DigitalServicesHomeScreen() {
         </Text>
         {loading ? (
           <ActivityIndicator color={T.accent} style={{ marginVertical: 20 }} />
-        ) : trending.length === 0 ? (
+        ) : error ? null : trending.length === 0 ? (
           <View style={styles.empty}>
             <Feather name="zap" size={26} color={T.muted} />
             <Text style={styles.emptyTitle}>
@@ -266,13 +270,7 @@ export default function DigitalServicesHomeScreen() {
                 testID={`digital-listing-${item.id}`}
               >
                 <View style={styles.listCoverWrap}>
-                  {item.coverImage ? (
-                    <Image source={{ uri: item.coverImage }} style={styles.listCover} />
-                  ) : (
-                    <View style={[styles.listCover, styles.gigCoverFallback]}>
-                      <Feather name="image" size={22} color={T.muted} />
-                    </View>
-                  )}
+                  <CategoryResultImage uri={item.coverImage} style={styles.listCover} />
                   <GigFavoriteButton id={item.id} />
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
@@ -361,7 +359,6 @@ const styles = StyleSheet.create({
   },
   gigCoverWrap: { position: "relative" },
   gigCover: { width: "100%", height: 118, backgroundColor: T.blushSoft },
-  gigCoverFallback: { alignItems: "center", justifyContent: "center" },
   gigBody: { padding: 10, gap: 4 },
   gigSeller: { fontSize: 11, color: T.muted, fontWeight: "600" },
   gigTitle: { fontSize: 13, fontWeight: "800", color: T.ink, minHeight: 34 },

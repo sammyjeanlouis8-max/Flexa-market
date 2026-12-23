@@ -2,7 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -20,6 +20,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { restaurantCanonicalId, uniqueByCanonicalId } from "@/lib/restaurantHomeDedupe";
 import { fetchRestaurants, type Restaurant } from "@/lib/restaurantApi";
+import { canAdminSelectAllCountries } from "@/lib/adminCountryAccess";
 import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
 
@@ -60,12 +61,12 @@ export default function RestaurantDiscoverScreen() {
   const [lat, setLat] = useState<number | null>(null);
   const [lng, setLng] = useState<number | null>(null);
   const [radiusKm, setRadiusKm] = useState(40);
-  const { country: marketCountry, setCountry: setMarketCountry } = useMarketplace();
+  const { country: marketCountry, isReady, setCountry: setMarketCountry } = useMarketplace();
   const staffBrowse = resolveStaffBrowseCountry({ user, marketCountry });
   const [country, setCountry] = useState(
-    staffBrowse.allCountries ? "" : (staffBrowse.country || user?.country || "Haiti"),
+    staffBrowse.allCountries ? "" : (staffBrowse.country || ""),
   );
-  const [allCountries, setAllCountries] = useState(staffBrowse.allCountries || staffBrowse.staffBrowse);
+  const [allCountries, setAllCountries] = useState(staffBrowse.allCountries);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   const [previewAsCustomer, setPreviewAsCustomer] = useState(false);
   const [adminStatus, setAdminStatus] = useState<string>("all");
@@ -96,11 +97,18 @@ export default function RestaurantDiscoverScreen() {
     };
   }, []);
 
+  const requestVersion = useRef(0);
   const load = useCallback(async () => {
+    const version = ++requestVersion.current;
     setLoading(true);
     setError(null);
     try {
       const staffOps = staffBrowse.staffBrowse && !previewAsCustomer;
+      if (!country && !allCountries) {
+        setRows([]);
+        setError("restricted");
+        return;
+      }
       const list = await fetchRestaurants(
         {
           q: q.trim() || undefined,
@@ -126,8 +134,10 @@ export default function RestaurantDiscoverScreen() {
         },
         { token },
       );
+      if (version !== requestVersion.current) return;
       setRows(uniqueByCanonicalId(list, (r) => restaurantCanonicalId(r)));
     } catch (e: any) {
+      if (version !== requestVersion.current) return;
       const raw = String(e?.message || "");
       const code = String(e?.code || "");
       if (/401|unauthorized/i.test(raw)) setError("auth");
@@ -138,7 +148,7 @@ export default function RestaurantDiscoverScreen() {
       } else setError("load");
       setRows([]);
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
   }, [
     token,
@@ -163,11 +173,10 @@ export default function RestaurantDiscoverScreen() {
       return;
     }
     setAllCountries(false);
-    if (staffBrowse.country) setCountry(staffBrowse.country);
-    else if (user?.country) setCountry(user.country);
-  }, [staffBrowse.allCountries, staffBrowse.country, user?.country]);
+    setCountry(staffBrowse.country || "");
+  }, [staffBrowse.allCountries, staffBrowse.country]);
 
-  async function useMyLocation() {
+  async function requestMyLocation() {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") return;
@@ -180,11 +189,14 @@ export default function RestaurantDiscoverScreen() {
   }
 
   useEffect(() => {
-    const id = setTimeout(() => {
-      void load();
-    }, 200);
-    return () => clearTimeout(id);
-  }, [load]);
+    setLoading(true);
+    if (!isReady) return;
+    const id = setTimeout(() => void load(), 200);
+    return () => {
+      clearTimeout(id);
+      requestVersion.current += 1;
+    };
+  }, [load, isReady]);
 
   const staffOps = staffBrowse.staffBrowse && !previewAsCustomer;
   const title = useMemo(
@@ -260,13 +272,15 @@ export default function RestaurantDiscoverScreen() {
           {CATEGORIES.map((cat) => {
             const active = businessType === cat.id;
             return (
-              <Pressable testID="auto-discover-cedf5978"
+              <Pressable testID={`restaurant-category-${cat.id}`}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
                 key={cat.id}
                 onPress={() => setBusinessType(cat.id)}
                 style={[styles.cat, active && styles.catActive]}
               >
                 <Image source={cat.photo} style={[styles.catPhoto, active && styles.catPhotoActive]} />
-                <Text style={[styles.catText, active && styles.catTextActive]} numberOfLines={1}>
+                <Text style={[styles.catText, active && styles.catTextActive]}>
                   {t(cat.labelKey)}
                 </Text>
               </Pressable>
@@ -341,7 +355,7 @@ export default function RestaurantDiscoverScreen() {
         ) : error === "load" ? (
           <View style={styles.emptyCard}>
             <Feather name="alert-circle" size={22} color="#b91c1c" />
-            <Text style={styles.err}>Unable to load nearby businesses. Please try again.</Text>
+            <Text style={styles.err}>{t("restaurant_loadError")}</Text>
             <Pressable testID="auto-discover-2c66851b" style={styles.retry} onPress={() => void load()}>
               <Text style={styles.retryText}>{t("common_retry") || "Retry"}</Text>
             </Pressable>
@@ -364,7 +378,7 @@ export default function RestaurantDiscoverScreen() {
             </Text>
             {showLocationPicker ? (
               <View style={styles.row}>
-                {staffBrowse.staffBrowse ? (
+                {canAdminSelectAllCountries(user) ? (
                   <Pressable
                     testID="restaurant-country-all"
                     style={[styles.chip, allCountries && styles.chipOn]}
@@ -376,7 +390,7 @@ export default function RestaurantDiscoverScreen() {
                     }}
                   >
                     <Text style={[styles.chipText, allCountries && styles.chipTextOn]}>
-                      🌍 All Countries
+                      🌍 {t("restaurant_allCountries")}
                     </Text>
                   </Pressable>
                 ) : null}
@@ -412,7 +426,7 @@ export default function RestaurantDiscoverScreen() {
                   {t("restaurant_expandRadius") || "Expand search radius"}
                 </Text>
               </Pressable>
-              <Pressable testID="auto-discover-736d0ba7" style={styles.secondaryBtn} onPress={() => void useMyLocation()}>
+              <Pressable testID="auto-discover-736d0ba7" style={styles.secondaryBtn} onPress={() => void requestMyLocation()}>
                 <Feather name="navigation" size={14} color={FOREST} />
                 <Text style={styles.secondaryBtnText}>
                   {t("restaurant_useMyLocation") || "Use my current location"}
@@ -525,7 +539,8 @@ const styles = StyleSheet.create({
   },
   cats: { gap: 10, paddingBottom: 8 },
   cat: {
-    width: 82,
+    minWidth: 96,
+    maxWidth: 152,
     backgroundColor: T.white,
     borderRadius: 16,
     paddingHorizontal: 8,

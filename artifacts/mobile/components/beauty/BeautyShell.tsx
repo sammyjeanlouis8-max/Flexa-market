@@ -61,8 +61,9 @@ export function BeautyShell({
         <View style={styles.brandRow}>
           {!atHome ? (
             <Pressable
-              onPress={() => router.push("/beauty" as any)}
+              onPress={() => router.canGoBack() ? router.back() : router.replace("/beauty" as any)}
               style={styles.backBtn}
+              accessibilityLabel={t("back")}
               accessibilityRole="button"
               hitSlop={8}
             >

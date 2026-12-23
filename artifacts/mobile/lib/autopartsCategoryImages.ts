@@ -2,9 +2,7 @@
  * Local Autoparts category tile images — unique professional assets per slug.
  * Paths mirror marketplace /images/autoparts/categories/{slug}.jpg
  */
-import type { ImageSourcePropType } from "react-native";
-
-const LOCAL: Record<string, ImageSourcePropType> = {
+const LOCAL: Record<string, number> = {
   braking: require("../assets/autoparts/categories/braking.jpg"),
   suspension: require("../assets/autoparts/categories/suspension.jpg"),
   batteries: require("../assets/autoparts/categories/batteries.jpg"),
@@ -30,8 +28,8 @@ const LOCAL: Record<string, ImageSourcePropType> = {
 export function autopartsCategoryImageSource(
   slug: string,
   remoteUrl?: string | null,
-): ImageSourcePropType | { uri: string } | null {
-  if (LOCAL[slug]) return LOCAL[slug];
+): number | { uri: string } | null {
+  if (Object.prototype.hasOwnProperty.call(LOCAL, slug)) return LOCAL[slug];
   if (remoteUrl) return { uri: remoteUrl };
   return null;
 }

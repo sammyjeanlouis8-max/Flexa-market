@@ -111,7 +111,10 @@ for code, label, title, checkout in [
 - assertNotVisible: "{title}"
 """ + link("checkout") + f"""- assertVisible: "{checkout}"
 - takeScreenshot: proof/checkout-{code}
-""" + link("help-center") + f"""- assertVisible: "{help_title.replace('?', '[?]')}"
+""" + link("help-center") + f"""- extendedWaitUntil:
+    visible: "{help_title.replace('?', '[?]')}"
+    timeout: 20000
+- assertNotVisible: "{checkout}"
 - tapOn:
     id: "auto-help-center-780a8a6e"
 - extendedWaitUntil:

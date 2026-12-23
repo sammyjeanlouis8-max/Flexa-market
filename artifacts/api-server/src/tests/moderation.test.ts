@@ -8,9 +8,11 @@ describe("live-animal listing moderation", () => {
     ["Puppies", "Healthy puppies looking for a home"],
     ["Perro en venta", "Cachorro saludable"],
     ["Filhote à venda", "Animal saudável"],
-  ])("automatically rejects a live-animal offer: %s", (title, description) => {
+  ])("sends a possible live-animal offer to manual review (never auto-rejects on keywords): %s", (title, description) => {
     const result = ruleBasedModerate(title, description, 2);
-    expect(result.decision).toBe("rejected");
+    // Keyword evidence alone is not proof (toy, picture book, costume…): a human decides.
+    expect(result.decision).toBe("pending");
+    expect(result.decision).not.toBe("rejected");
     expect(result.flags).toContain("animals");
   });
 

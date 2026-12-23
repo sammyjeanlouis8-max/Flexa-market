@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, real, integer, boolean, uniqueIndex, index } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, real, integer, boolean, jsonb, uniqueIndex, index } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -68,6 +68,12 @@ export const listingsTable = pgTable("listings", {
    * (or reject clear high-risk) once this timestamp is due (5–10 min window).
    */
   autoApproveAt: timestamp("auto_approve_at", { withTimezone: true }),
+  // AI moderation workflow: null = awaiting first AI pass; "manual_review" = stopped for a human;
+  // "technical_retry" = AI failed technically and is backing off.
+  aiReviewState: text("ai_review_state"),
+  aiReviewAttempts: integer("ai_review_attempts").notNull().default(0),
+  aiReviewNextAt: timestamp("ai_review_next_at", { withTimezone: true }),
+  aiReviewResult: jsonb("ai_review_result"),
   /** allowed | requires_review | prohibited — durable eligibility class */
   eligibilityClass: text("eligibility_class").notNull().default("allowed"),
   /**

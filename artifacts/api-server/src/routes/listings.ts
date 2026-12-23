@@ -89,6 +89,8 @@ import {
   isMediaPubliclyAllowed,
 } from "../lib/mediaReviewService";
 import { notifySellerListingModeration } from "../lib/listingModerationNotify";
+import { recordListingModerationEvent } from "../lib/listingModerationEvents";
+import { syncAdminReviewQueueNotice } from "../lib/adminReviewQueueNotice";
 import { startListingAiReviewClock } from "../lib/listingAiAutoReview";
 import {
   getAdminScopeCities,
@@ -2757,6 +2759,11 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
       appealStatus: null,
       appealNote: null,
       appealAt: null,
+      // New content = a fresh AI cycle. Any older AI/manual-review state is void.
+      aiReviewState: null,
+      aiReviewAttempts: 0,
+      aiReviewNextAt: null,
+      aiReviewResult: null,
     };
   }
 
@@ -2796,6 +2803,16 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
       imageUrls: imagesChanged ? updatedImages : undefined,
       listingVideoUrl: videoChanged ? listing.listingVideoUrl : undefined,
     }).catch((err) => logger.warn({ err, listingId: listing.id }, "enqueue listing media failed"));
+  }
+
+  if (contentChanged) {
+    void recordListingModerationEvent({
+      listingId: listing.id,
+      event: "content_changed",
+      actorId: req.userId!,
+      reason: "Seller edited the listing; moderation restarted on the new content",
+    });
+    void syncAdminReviewQueueNotice().catch(() => undefined);
   }
 
   if (contentChanged && eligibilityPatch.moderationStatus) {

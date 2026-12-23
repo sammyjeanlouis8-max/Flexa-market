@@ -1,3 +1,5 @@
+import { confirmAiSharing } from "@/lib/aiConsent";
+import { useLanguage } from "@/context/LanguageContext";
 /**
  * CalcAI — marketplace math assistant.
  * POST /api/calculator/ask  { messages: [{role, content}] } → { content }
@@ -24,29 +26,31 @@ import { apiRequest, ApiError } from "@/lib/request";
 
 type Msg = { id: string; role: "user" | "assistant"; content: string };
 
-const SUGGESTIONS = [
-  "7% commission on a $50 sale?",
-  "Delivery moto same commune?",
-  "Convert $20 to HTG",
-  "Boost budget $10 for 5 days",
-];
-
 export default function CalculatorScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { lang, t, tx } = useLanguage();
+  const suggestions = [t("guest_calcRate"), t("guest_calcMoto"), t("guest_calcUsd"), t("guest_calcBoost")];
   const { token, isLoading: authLoading } = useAuth();
   const [messages, setMessages] = useState<Msg[]>([
     {
       id: "welcome",
       role: "assistant",
-      content:
-        "Hi — I'm CalcAI. Ask about commissions, delivery fees, currency (≈130 HTG/USD), or listing boost estimates. Wallet transfers and BNPL are not available in this app.",
+      content: "",
     },
   ]);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<FlatList<Msg>>(null);
+
+  // Reject stale responses to the consent dialog after logout or unmount.
+  const activeToken = useRef(token);
+  const asking = useRef(false);
+  React.useEffect(() => {
+    activeToken.current = token;
+    return () => { activeToken.current = null; };
+  }, [token]);
 
   const send = useCallback(
     async (text: string) => {
@@ -55,6 +59,13 @@ export default function CalculatorScreen() {
       if (!token) {
         router.push("/auth/login");
         return;
+      }
+      if (asking.current) return;
+      asking.current = true;
+      try {
+        if (!await confirmAiSharing(lang, "calculator") || activeToken.current !== token) return;
+      } finally {
+        asking.current = false;
       }
       setError(null);
       setDraft("");
@@ -101,7 +112,7 @@ export default function CalculatorScreen() {
         setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
       }
     },
-    [messages, sending, token, router],
+    [messages, sending, token, router, lang],
   );
 
   if (!authLoading && !token) {
@@ -109,9 +120,9 @@ export default function CalculatorScreen() {
       <View style={styles.root}>
         <AppHeader title="CalcAI" showBack showCart={false} />
         <View style={styles.center}>
-          <Text style={styles.emptyTitle}>Sign in to use CalcAI</Text>
+          <Text style={styles.emptyTitle}>{t("guest_calc")}</Text>
           <Pressable testID="auto-calculator-6f0f50cb" style={styles.cta} onPress={() => router.push("/auth/login")}>
-            <Text style={styles.ctaText}>Log in</Text>
+            <Text style={styles.ctaText}>{t("guest_signIn")}</Text>
           </Pressable>
         </View>
       </View>
@@ -145,7 +156,7 @@ export default function CalculatorScreen() {
                   item.role === "user" ? styles.userText : styles.botText,
                 ]}
               >
-                {item.content}
+                {item.id === "welcome" ? t("guest_welcome") + " " + tx("guest_unavailable", "Wallet transfers and BNPL are not available in this app.") : item.content}
               </Text>
             </View>
           )}
@@ -154,7 +165,7 @@ export default function CalculatorScreen() {
               {sending ? (
                 <View style={styles.typing}>
                   <ActivityIndicator color={colors.flexaGreen} size="small" />
-                  <Text style={styles.typingText}>Calculating…</Text>
+                  <Text style={styles.typingText}>{t("guest_calculating")}</Text>
                 </View>
               ) : null}
               {error ? <Text style={styles.err}>{error}</Text> : null}
@@ -162,7 +173,7 @@ export default function CalculatorScreen() {
           }
         />
         <View style={styles.chips}>
-          {SUGGESTIONS.map((s) => (
+          {suggestions.map((s) => (
             <Pressable testID="auto-calculator-a1d40684" key={s} style={styles.chip} onPress={() => void send(s)} disabled={sending}>
               <Text style={styles.chipText}>{s}</Text>
             </Pressable>
@@ -173,7 +184,7 @@ export default function CalculatorScreen() {
             style={styles.input}
             value={draft}
             onChangeText={setDraft}
-            placeholder="Ask a calculation…"
+            placeholder={t("guest_askCalc")}
             placeholderTextColor="#94A3B8"
             multiline
             maxLength={2000}

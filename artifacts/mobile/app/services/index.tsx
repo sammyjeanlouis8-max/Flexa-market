@@ -18,6 +18,7 @@ import { ServicesFeedCard } from "@/components/services/ServicesFeedCard";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { networkErrorLabel } from "@/lib/i18nLabel";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import {
   SERVICES_DIGITAL_CATEGORIES,
@@ -74,7 +75,8 @@ export default function ServicesHubScreen() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setError] = useState<string | null>(null);
+  const error = networkErrorLabel(rawError, t);
   const requestSeq = useRef(0);
   const browse = resolveStaffBrowseCountry({ user, marketCountry: shoppingCountry });
   const country = browse.country;

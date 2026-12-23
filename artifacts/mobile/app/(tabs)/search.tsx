@@ -24,6 +24,7 @@ import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { networkErrorLabel } from "@/lib/i18nLabel";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { fetchCategories, fetchListings, recordHomeSearch, type Listing } from "@/lib/api";
@@ -75,7 +76,8 @@ export default function CategoriesTab() {
   const [globalHits, setGlobalHits] = useState<GlobalSearchHit[]>([]);
   const [usingGlobal, setUsingGlobal] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setError] = useState<string | null>(null);
+  const error = networkErrorLabel(rawError, t);
   const abortRef = useRef<AbortController | null>(null);
   const listRef = useRef<FlatList<any>>(null);
   const scrollOffsetRef = useRef(restored?.scrollOffset ?? 0);

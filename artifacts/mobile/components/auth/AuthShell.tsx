@@ -10,8 +10,8 @@ import {
 } from "@expo-google-fonts/space-grotesk";
 import { useFonts } from "expo-font";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
-import React, { useEffect, useRef, useState, type ReactNode } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Image,
   Keyboard,
@@ -70,6 +70,17 @@ export default function AuthShell({
   const isWide = width >= 900;
   const scrollRef = useRef<ScrollView>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
+
+  // A screen can stay mounted under another route for the whole session.
+  // Release its GL context and keyboard listeners until the user returns.
+  useFocusEffect(useCallback(() => {
+    setFocused(true);
+    return () => {
+      setFocused(false);
+      setKeyboardOpen(false);
+    };
+  }, []));
   // Short phones (e.g. 360×640): tighten hero so Sign In clears the gesture bar on first paint.
   const shortViewport = !isWide && height <= 680;
   // Web CSS: .auth-globe-wrap is 7.75rem (124) below lg; 5.75rem (92) under 360px.
@@ -89,8 +100,9 @@ export default function AuthShell({
   // Always clear the Android gesture / home indicator; short phones need a bit more air.
   const formPadBottom =
     Math.max(insets.bottom, shortViewport ? 20 : 16) + (shortViewport ? 16 : 12);
-  // Match WebView overlap (~-1.35rem) so brand subtitle stays readable above the card.
-  const formOverlapY = -22;
+  // Keep a gap below the last subtitle line, including when the keyboard
+  // collapses the hero. A fixed 22px overlap covered 4px on short phones.
+  const formOverlapY = -Math.min(22, Math.max(0, brandPadBottom - 8));
 
   const [fontsLoaded] = useFonts({
     SpaceGrotesk_500Medium,
@@ -106,21 +118,28 @@ export default function AuthShell({
   }, []);
 
   useEffect(() => {
+    if (!focused) return;
+    let scrollTimer: ReturnType<typeof setTimeout> | undefined;
     const showEvt = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
     const hideEvt = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
     const show = Keyboard.addListener(showEvt, () => {
       setKeyboardOpen(true);
       // Scroll past brand chrome so Create Account / Sign In CTAs clear the keyboard.
-      setTimeout(() => {
+      clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(() => {
         scrollRef.current?.scrollTo({ y: Math.max(0, globeSize * 0.85), animated: true });
       }, Platform.OS === "android" ? 140 : 80);
     });
-    const hide = Keyboard.addListener(hideEvt, () => setKeyboardOpen(false));
+    const hide = Keyboard.addListener(hideEvt, () => {
+      clearTimeout(scrollTimer);
+      setKeyboardOpen(false);
+    });
     return () => {
+      clearTimeout(scrollTimer);
       show.remove();
       hide.remove();
     };
-  }, [globeSize]);
+  }, [focused, globeSize]);
 
   const titleFont = fontsLoaded ? "SpaceGrotesk_700Bold" : undefined;
   const bodyFont = fontsLoaded ? "DMSans_400Regular" : undefined;
@@ -237,7 +256,11 @@ export default function AuthShell({
                       {resolvedBrandSubtitle}
                     </Text>
                   </View>
-                  <AuthGlobe size={globeSize} active={globeActive && !keyboardOpen} deferMount />
+                  {focused ? (
+                    <AuthGlobe size={globeSize} active={globeActive && !keyboardOpen} deferMount />
+                  ) : (
+                    <View style={{ width: globeSize, height: globeSize }} />
+                  )}
                 </View>
               ) : null}
             </LinearGradient>

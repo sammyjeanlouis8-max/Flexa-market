@@ -62,3 +62,15 @@ export function formOptionLabel(
   const key = labelKey.replace(/\./g, "_");
   return translateOr(t, key, humanizeKey(value || key));
 }
+
+/** Translate transport failures only. Preserve specific server and validation messages. */
+export function networkErrorLabel(
+  message: string | null,
+  t: (key: string) => string,
+): string | null {
+  if (typeof message !== "string") return message;
+  if (!/^(?:Network request failed|Failed to fetch|NetworkError when attempting to fetch resource\.?)$/i.test(message.trim())) {
+    return message;
+  }
+  return translateOr(t, "errConnection", "Connection error");
+}

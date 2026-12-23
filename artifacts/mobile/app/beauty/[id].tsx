@@ -25,6 +25,7 @@ import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { CustomerHomeIdentityGate } from "@/components/CustomerHomeIdentityGate";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { networkErrorLabel } from "@/lib/i18nLabel";
 import {
   BARBERSHOP_FILTER_CHIPS,
   barbershopCategoryLabelKey,
@@ -78,7 +79,8 @@ export default function BeautyBusinessProfileScreen() {
   const [reviews, setReviews] = useState<Array<{ id: number; userId?: number | null; overallRating: number; comment?: string; ownerReply?: string | null }>>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setError] = useState<string | null>(null);
+  const error = networkErrorLabel(rawError, t);
   const [busy, setBusy] = useState<"msg" | "call" | "fav" | null>(null);
   const [galleryUrl, setGalleryUrl] = useState<string | null>(null);
   const [tab, setTab] = useState<TabKey>("services");

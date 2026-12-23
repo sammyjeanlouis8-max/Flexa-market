@@ -14,6 +14,7 @@ import {
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { networkErrorLabel } from "@/lib/i18nLabel";
 import {
   fetchAutopartsStoreDetail,
   formatAutopartsMoney,
@@ -32,7 +33,8 @@ export default function AutopartsStoreDetailScreen() {
   const [store, setStore] = useState<AutopartsStore | null>(null);
   const [listings, setListings] = useState<AutopartsListing[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setError] = useState<string | null>(null);
+  const error = networkErrorLabel(rawError, t);
 
   useEffect(() => {
     if (!id) return;

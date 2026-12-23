@@ -1,3 +1,4 @@
+import { useLanguage } from "@/context/LanguageContext";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
 import React, { type ReactNode } from "react";
@@ -50,6 +51,7 @@ export function FlexaControlShell({
   activeTab?: (typeof BOTTOM_TABS)[number]["id"];
 }) {
   const router = useRouter();
+  const { t } = useLanguage();
   const pathname = usePathname();
   const { section } = useLocalSearchParams<{section?: string}>();
   const currentReport = section === "videos" || section === "avis" ? section : "annonces";
@@ -95,13 +97,13 @@ export function FlexaControlShell({
           </View>
         </View>
         <GateState
-          title={phase === "session_expired" ? "Session expired" : "Sign in required"}
+          title={phase === "session_expired" ? t("guest_expired") : t("guest_signRequired")}
           subtitle={
             phase === "session_expired"
-              ? "Your staff session ended. Sign in again to continue."
-              : "Sign in with a staff account to open Flexa Control."
+              ? t("guest_again")
+              : t("guest_staff")
           }
-          actionLabel="Sign in"
+          actionLabel={t("guest_signIn")}
           onAction={() => router.replace("/auth/login")}
           icon="lock"
         />

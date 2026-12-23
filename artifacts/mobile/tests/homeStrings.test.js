@@ -13,3 +13,29 @@ for (const language of ["ht","fr","es","en"]) {
     }
   });
 }
+
+for (const [language, title, prompt] of [
+  ["Ht", "Chwa Lang", "Chwazi lang ou"],
+  ["Fr", "Langues", "Choisissez votre langue"],
+  ["Es", "Idiomas", "Elige tu idioma"],
+  ["En", "Languages", "Select your language"],
+]) {
+  test(language + " preserves picker text when extra translations are applied", () => {
+    const extra = fs.readFileSync(path.join(__dirname, "../locales/extra" + language + ".ts"), "utf8");
+    assert.ok(extra.includes("languagesTitle: " + JSON.stringify(title)));
+    assert.ok(extra.includes("selectLanguage: " + JSON.stringify(prompt)));
+  });
+}
+test("login opens phone and recovery locally before considering an external URL", () => {
+  const src = fs.readFileSync(path.join(__dirname, "../screens/auth/LoginScreen.tsx"), "utf8");
+  const handler = src.split("const openPath = (path: string) => {")[1].split("// Store-safe")[0];
+  const navigated = [];
+  const website = [];
+  const open = new Function("router", "onOpenWebsite", "return (path) => {" + handler + "}")(
+    {push: path => navigated.push(path)}, path => website.push(path)
+  );
+  open("/auth/forgot-password");
+  open("/auth/login-phone");
+  assert.deepEqual(navigated, ["/auth/forgot-password", "/auth/login-phone"]);
+  assert.deepEqual(website, []);
+});

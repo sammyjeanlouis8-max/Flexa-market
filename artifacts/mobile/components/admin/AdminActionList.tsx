@@ -1,3 +1,4 @@
+import { ListingDecisions } from "@/components/admin/ListingDecisions";
 import { moderationSummary, visibleListingIds } from "@/lib/adminModeration";
 import { useMusicEnabled } from "@/lib/musicFeature";
 /**
@@ -1355,6 +1356,13 @@ function ScopedActionList({
                     {l.isBoosted ? " · boosted" : ""}
                     {l.isFeatured ? " · featured" : ""}
                   </Text>
+                  <ListingDecisions
+                    id={Number(l.id)}
+                    title={l.title || "#" + l.id}
+                    rejected={l.moderationStatus === "rejected"}
+                    disabled={busyId != null}
+                    onComplete={() => void load("refresh")}
+                  />
                   <AdminListingPhotoGallery
                     listingId={Number(l.id)}
                     images={l.images}

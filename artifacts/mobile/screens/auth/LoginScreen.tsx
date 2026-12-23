@@ -46,6 +46,11 @@ export default function LoginScreen({
   }>({});
 
   const openPath = (path: string) => {
+    // These screens are native even when a host supplies a website callback.
+    if (path === "/auth/forgot-password" || path === "/auth/login-phone") {
+      router.push(path);
+      return;
+    }
     if (onOpenWebsite) {
       onOpenWebsite(path);
       return;

@@ -202,6 +202,7 @@ export default function ForgotPasswordScreen() {
           <Text style={styles.label}>{t("auth_emailOrPhone")}</Text>
           <TextInput
             style={styles.input}
+            testID="input-reset-identifier"
             value={identifier}
             onChangeText={setIdentifier}
             autoCapitalize="none"

@@ -40,14 +40,13 @@ type Msg = {
 export default function ChatbotScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { lang } = useLanguage();
+  const { lang, t } = useLanguage();
   const { token, isLoading: authLoading } = useAuth();
   const [messages, setMessages] = useState<Msg[]>([
     {
       id: "hi",
       role: "assistant",
-      content:
-        "Hi — I'm FlexaBot. I can help with orders, delivery, payments (card), and account questions. Wallet tools are not available in the app. For account changes I'll point you to Support.",
+      content: "",
     },
   ]);
   const [draft, setDraft] = useState("");
@@ -136,9 +135,9 @@ export default function ChatbotScreen() {
           <View style={styles.emptyIcon}>
             <Feather name="cpu" size={28} color={FOREST} />
           </View>
-          <Text style={styles.emptyTitle}>Sign in to chat with FlexaBot</Text>
+          <Text style={styles.emptyTitle}>{t("guest_bot")}</Text>
           <Pressable testID="auto-chatbot-1eeb54c8" style={styles.cta} onPress={() => router.push("/auth/login")}>
-            <Text style={styles.ctaText}>Log in</Text>
+            <Text style={styles.ctaText}>{t("guest_signIn")}</Text>
           </Pressable>
         </View>
       </View>
@@ -158,7 +157,7 @@ export default function ChatbotScreen() {
           status ? (
             <View style={styles.statusPill}>
               <View style={[styles.statusDot, { backgroundColor: statusDot }]} />
-              <Text style={styles.status}>{status}</Text>
+              <Text style={styles.status}>{status === "Online" ? t("guest_online") : status === "Limited" ? t("guest_limited") : t("guest_offline")}</Text>
             </View>
           ) : null
         }
@@ -174,7 +173,7 @@ export default function ChatbotScreen() {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.shellTitle}>FlexaBot</Text>
-          <Text style={styles.shellSub}>Verified answers · orders, delivery & account</Text>
+          <Text style={styles.shellSub}>{t("guest_botSub")}</Text>
         </View>
       </LinearGradient>
       <ChatKeyboardFrame top={0} bottom={insets.bottom} backgroundColor="#F8FAFC">
@@ -204,7 +203,7 @@ export default function ChatbotScreen() {
                   </View>
                   <Text style={styles.botLabel}>FlexaBot</Text>
                 </View>
-                <Text style={[styles.text, { color: colors.light.text }]}>{item.content}</Text>
+                <Text style={[styles.text, { color: colors.light.text }]}>{item.id === "hi" ? t("guest_intro") : item.content}</Text>
                 {item.deepLinks?.length ? (
                   <View style={styles.links}>
                     {item.deepLinks.map((l) => (
@@ -222,7 +221,7 @@ export default function ChatbotScreen() {
             sending ? (
               <View style={styles.typing}>
                 <ActivityIndicator color={FOREST} size="small" />
-                <Text style={styles.typingText}>Thinking…</Text>
+                <Text style={styles.typingText}>{t("guest_thinking")}</Text>
               </View>
             ) : null
           }
@@ -233,7 +232,7 @@ export default function ChatbotScreen() {
             style={styles.input}
             value={draft}
             onChangeText={setDraft}
-            placeholder="Ask FlexaBot…"
+            placeholder={t("guest_askBot")}
             placeholderTextColor="#94A3B8"
             multiline
             maxLength={2000}

@@ -1233,7 +1233,7 @@ export default function HomeTab() {
 
       {feedError && usePersonalizedFeed && homeRows.length === 0 ? (
         <View style={{ gap: 8, paddingBottom: 4 }}>
-          <Text style={styles.error}>{feedError}</Text>
+          <Text style={styles.error}>{t("market_feedUnavailable")}</Text>
           <Pressable
             onPress={() => {
               resetFeedSession();
@@ -1247,7 +1247,9 @@ export default function HomeTab() {
         </View>
       ) : null}
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error && homeRows.some(item => !homePromoFillerIds.has(item.id)) ? (
+        <Text style={styles.error}>{t("market_loadRetryHint")}</Text>
+      ) : null}
     </View>
   );
 
@@ -1393,7 +1395,7 @@ export default function HomeTab() {
               <ActivityIndicator style={{ marginVertical: 16 }} color={colors.flexaGreen} />
             ) : paginationError ? (
               <View style={{ paddingVertical: 16, alignItems: "center", gap: 8 }}>
-                <Text style={styles.error}>{paginationError}</Text>
+                <Text style={styles.error}>{t("market_moreUnavailable")}</Text>
                 <Pressable
                   onPress={() => void loadMore()}
                   style={styles.emptyCta}
@@ -1417,7 +1419,7 @@ export default function HomeTab() {
                 </Text>
                 <Text style={styles.empty}>
                   {error
-                    ? error
+                    ? t("market_loadRetryHint")
                     : (t("market_noListingsCountry") || "No products for {country}.").replace(
                         "{country}",
                         isAllCountries ? (t("market_allCountries") || "All Countries") : country,

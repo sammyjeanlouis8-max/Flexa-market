@@ -2243,75 +2243,37 @@ router.get("/listings/personalized", requireAuth, async (req, res): Promise<void
         categoryId: row.listings.categoryId,
       });
 
-      // Build a long mixed stream then slice by cursor offset.
+      // Pin within the recent pool only. Keep the same ordering on every
+      // cursor page so a pinned listing cannot reappear on the next page.
+      const recentCutoff = new Date(rankingNow.getTime() - 7 * 86_400_000);
+      const ownRecent = await selectPersonalized()
+        .where(and(
+          ...baseConditions,
+          eq(listingsTable.sellerId, uid),
+          gte(listingsTable.createdAt, recentCutoff),
+        ))
+        .orderBy(desc(listingsTable.createdAt), desc(listingsTable.id))
+        .limit(1);
+      const countryRecent = [...ownRecent, ...recent].map(wrap);
+      const matchPool = matches.map((m) => wrap(m.row));
+      const popularPool = popular.map(wrap);
+      // Diversify within sources before mixing. Reordering the combined
+      // stream across page boundaries can change quotas and duplicate IDs.
       ranked = mixHomePicks(
-        matches.map((m) => wrap(m.row)),
-        popular.map(wrap),
-        recent.map(wrap),
+        diversifyProducts(matchPool, matchPool.length),
+        diversifyProducts(popularPool, popularPool.length),
+        diversifyProducts(countryRecent, countryRecent.length),
         offset + limit + 20,
       );
     }
 
-    let pageSlice = diversifyProducts(
-      ranked.slice(offset),
-      limit,
-      ranked.slice(Math.max(0, offset - 5), offset),
-    );
-
-    // First page: surface both the seller's own newest listings AND recent
-    // country-wide listings (≤7 days) so every user in that country sees
-    // newly posted products in Pour toi — not only the listing owner.
-    // Then weave additional marketplace-fresh listings via injectFreshExploration.
-    if (offset === 0 && mode === "for_you") {
-      let pinCount = 0;
-      const recentCutoff = new Date(rankingNow.getTime() - 7 * 86_400_000);
-      const [ownRecent, countryRecent] = await Promise.all([
-        selectPersonalized()
-          .where(and(
-            ...baseConditions,
-            eq(listingsTable.sellerId, uid),
-            gte(listingsTable.createdAt, recentCutoff),
-          ))
-          .orderBy(desc(listingsTable.createdAt), desc(listingsTable.id))
-          .limit(3),
-        selectPersonalized()
-          .where(and(
-            ...baseConditions,
-            gte(listingsTable.createdAt, recentCutoff),
-          ))
-          .orderBy(desc(listingsTable.createdAt), desc(listingsTable.id))
-          .limit(12),
-      ]);
-      const freshCombined = [...ownRecent, ...countryRecent].map((row) => ({
-        id: row.listings.id,
-        row,
-        sellerId: row.listings.sellerId,
-        categoryId: row.listings.categoryId,
-      }));
-      const pinnedFresh = diversifyProducts(
-        freshCombined,
-        Math.min(8, Math.max(4, Math.floor(limit / 2))),
-      );
-      if (pinnedFresh.length) {
-        const pinnedIds = new Set(pinnedFresh.map((p) => p.id));
-        const rest = pageSlice.filter((item) => !pinnedIds.has(item.id));
-        pageSlice = [...pinnedFresh, ...rest].slice(0, limit);
-        pinCount = pinnedFresh.length;
-      }
-
-      const freshRows = await candidates("new", 12);
-      const fresh = freshRows.map((row) => ({
-        id: row.listings.id,
-        row,
-        sellerId: row.listings.sellerId,
-        categoryId: row.listings.categoryId,
-      }));
-      pageSlice = injectFreshExploration(pageSlice, fresh, {
-        maxFresh: 4,
-        limit,
-        pinCount,
-      });
-    }
+    const pageSlice = mode === "for_you"
+      ? ranked.slice(offset, offset + limit)
+      : diversifyProducts(
+          ranked.slice(offset),
+          limit,
+          ranked.slice(Math.max(0, offset - 5), offset),
+        );
 
     const nextOffset = offset + pageSlice.length;
     const hasMore = nextOffset < ranked.length && pageSlice.length > 0;

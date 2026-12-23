@@ -206,6 +206,7 @@ export default {
     helpSupport: "Help & Support",
     backToMarketplace: "Back to marketplace",
     taglineShort: "Buy · Sell · Delivery",
+    notifications: "Notifications",
   },
   wholesale: wholesaleEn,
   sellerVerification: sellerVerificationEn,

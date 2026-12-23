@@ -14,6 +14,7 @@ import {
 import { BeautyShell } from "@/components/beauty/BeautyShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { networkErrorLabel } from "@/lib/i18nLabel";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchBeautyBusinesses, type BeautyBusiness } from "@/lib/beautyApi";
 import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
@@ -28,7 +29,8 @@ export default function BeautyMapScreen() {
   const [rows, setRows] = useState<BeautyBusiness[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setError] = useState<string | null>(null);
+  const error = networkErrorLabel(rawError, t);
   const [lat, setLat] = useState<number | null>(null);
   const [lng, setLng] = useState<number | null>(null);
 

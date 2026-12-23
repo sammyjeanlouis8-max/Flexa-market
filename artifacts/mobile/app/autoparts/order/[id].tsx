@@ -12,6 +12,7 @@ import {
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { networkErrorLabel } from "@/lib/i18nLabel";
 import {
   confirmAutopartsOrderDelivered,
   fetchAutopartsOrder,
@@ -33,7 +34,8 @@ export default function AutopartsOrderDetailScreen() {
   const [order, setOrder] = useState<AutopartsOrder | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setError] = useState<string | null>(null);
+  const error = networkErrorLabel(rawError, t);
   const [rating, setRating] = useState("5");
   const [comment, setComment] = useState("");
   const [carrier, setCarrier] = useState("");

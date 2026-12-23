@@ -43,10 +43,11 @@ export default function AdminProductsScreen() {
     }, [load]),
   );
 
-  if (!allowed) return null;
+  // Let the gate redirect guests and render its restrictions for non-admins.
+  // Keep the data and UI checks even while navigation is transitioning.
   return (
-    <WholesaleGate>
-      <WholesaleShell title={t("wholesale_titleAdminProducts") || "Admin · products"} subtitle={t("wholesale_subtitleAdminProducts") || "Active wholesale catalog"}>
+    <WholesaleGate requireAuth>
+      {allowed && <WholesaleShell title={t("wholesale_titleAdminProducts") || "Admin · products"} subtitle={t("wholesale_subtitleAdminProducts") || "Active wholesale catalog"}>
         {loading ? (
           <ActivityIndicator color={T.accent} />
         ) : error ? (
@@ -72,7 +73,7 @@ export default function AdminProductsScreen() {
             ))}
           </View>
         )}
-      </WholesaleShell>
+      </WholesaleShell>}
     </WholesaleGate>
   );
 }

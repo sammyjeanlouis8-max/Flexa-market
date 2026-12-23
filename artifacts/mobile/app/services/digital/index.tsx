@@ -16,6 +16,7 @@ import { GigFavoriteButton } from "@/components/services/GigCard";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { networkErrorLabel } from "@/lib/i18nLabel";
 import {
   fetchDigitalListings,
   formatDigitalStartingPrice,
@@ -81,7 +82,8 @@ export default function DigitalServicesHomeScreen() {
   const [mine, setMine] = useState<DigitalListing[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setError] = useState<string | null>(null);
+  const error = networkErrorLabel(rawError, t);
   const country = user?.country || undefined;
 
   useEffect(() => {

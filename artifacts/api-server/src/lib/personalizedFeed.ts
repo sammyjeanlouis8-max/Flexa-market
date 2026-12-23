@@ -12,15 +12,11 @@ export type WeightedSearchTerm = {
   weight: number;
 };
 
-/**
- * Organic mix targets — less strict than 70/20/10 so brand-new listings
- * surface for other accounts (not only interest matches).
- * ~50% personalized / 20% popular / 30% recent.
- */
+/** Home organic slots when all three sources have distinct candidates. */
 export const ORGANIC_FEED_MIX = {
-  personalized: 0.5,
+  personalized: 0.7,
   popular: 0.2,
-  recent: 0.3,
+  recent: 0.1,
 } as const;
 
 /** Initial configurable interaction weights (not validated production metrics). */

@@ -230,6 +230,7 @@ export default {
     invalid: "Vérifiez le nom anglais et l’identifiant unique.",
     confirm: "Masquer cette catégorie ? Les articles existants seront conservés.",
     error: "Impossible d’enregistrer la catégorie.",
+    notifications: "Notifications",
   },
   restaurant: restaurantFr,
   beauty: beautyFr,

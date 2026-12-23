@@ -1,5 +1,6 @@
 """Run isolated checks on a small Android screen with no account or payment requests."""
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -82,6 +83,28 @@ def measure(name):
     print("METRICS", name, rows[:4], flush=True)
 
 
+def check_live_resize():
+    """Check tap targets at 360x640 dp without restarting the process."""
+    OUT.mkdir(exist_ok=True, parents=True)
+    pid = shell("pidof", APP)
+    if not pid or "720x1280" not in shell("wm", "size") or "320" not in shell("wm", "density"):
+        raise RuntimeError("Missing process or expected size/density override")
+    label, prompt, how, secure = LOCALES["en"]
+    open_page("language-picker")
+    choice = expect(label)
+    screen("live-before-tap")
+    tap(choice)
+    open_page("language-picker")
+    expect(prompt)
+    screen("live-picker")
+    open_page("checkout")
+    expect(how, secure)
+    screen("live-checkout")
+    if shell("pidof", APP) != pid:
+        raise RuntimeError("Process restarted during live-density navigation")
+    print("Verified live resize, picker tap and checkout before restart", flush=True)
+
+
 def check():
     OUT.mkdir(exist_ok=True, parents=True)
     # Isolate a fresh launch from the delivery of configuration-change events
@@ -154,8 +177,17 @@ def check():
 
 
 if __name__ == "__main__":
+    live_error = None
+    if os.getenv("CONTINUOUS") == "true":
+        try:
+            check_live_resize()
+        except Exception as exc:
+            print("Live resize failed", exc, flush=True)
+            live_error = exc
     try:
         check()
     except Exception:
         screen("failure")
         raise
+    if live_error is not None:
+        raise live_error

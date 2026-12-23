@@ -28,14 +28,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PLATFORM: ${{ matrix.platform }}
+          INTEL_SHELL: ${{ contains(github.event.head_commit.message, '[intel-shell]') }}
         run: |
           set -euo pipefail
-          # Optional preview on an ARM simulator while the full Intel build compiles.
+          # Allow a verified local shell for a JS-only change between builds.
           # Reject changes to native inputs and regenerate JS from the tested revision.
-          if [ "$PLATFORM" = ios ] && [ "$(uname -m)" = arm64 ]; then
+          if [ "$PLATFORM" = ios ] && { [ "$(uname -m)" = arm64 ] || [ "$INTEL_SHELL" = true ]; }; then
             run=51351039230
+            expected=ce3b0bdd96922c645ce7a14b524718b842c82fe2
+            if [ "$(uname -m)" = x86_64 ]; then
+              run=51359724279
+              expected=9436326d7f06e2eeb1e3f054583b360d3963938c
+            fi
             source=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha)
-            test "$source" = "ce3b0bdd96922c645ce7a14b524718b842c82fe2"
+            test "$source" = "$expected"
             gh api "repos/$GITHUB_REPOSITORY/compare/$source...$GITHUB_SHA" > "$RUNNER_TEMP/base.json"
             jq -e '.status == "ahead" and (.files | length < 300)' "$RUNNER_TEMP/base.json"
             jq -r '.files[].filename' "$RUNNER_TEMP/base.json" > "$RUNNER_TEMP/changes"
@@ -185,6 +191,7 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" binary/*.app
           time xcrun simctl launch "$UDID" "$APP_ID"
+          ps -axo pid,rss,comm | grep -E "FlexaMarket.app/FlexaMarket" || true
           sleep 8
           xcrun simctl list devices | grep Booted
       - name: Install Maestro locally
@@ -208,6 +215,7 @@ jobs:
       - name: Change screen size
         run: |
           if [ "$RUNNER_OS" = macOS ]; then
+            ps -axo pid,rss,comm | grep -E "FlexaMarket.app/FlexaMarket" || true
             xcrun simctl shutdown "$UDID"
             test "$SMALL" != "$UDID"
             xcrun simctl bootstatus "$SMALL" -b

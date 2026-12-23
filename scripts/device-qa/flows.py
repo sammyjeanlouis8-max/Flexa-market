@@ -64,3 +64,22 @@ for code, label, title, checkout in [
     id: "input-reset-identifier"
 - takeScreenshot: proof/reset
 """)
+
+(target / "phone.yaml").write_text(header + link("auth/login") + """- scrollUntilVisible:
+    element:
+      id: "link-login-phone"
+    direction: DOWN
+    timeout: 12000
+- tapOn:
+    id: "link-login-phone"
+- extendedWaitUntil:
+    visible:
+      id: "auto-login-phone-fa95120d"
+    timeout: 12000
+- tapOn:
+    id: "auto-login-phone-fa95120d"
+    index: 0
+- assertVisible:
+    id: "auto-login-phone-fa95120d"
+- takeScreenshot: proof/phone
+""")

@@ -65,7 +65,7 @@ def open_path(path):
                 "-d", url, "-p", bundle)
         if b"Error:" in s:
             raise ValueError(s[:180])
-    time.sleep(1.3 if small else 0.95)
+    time.sleep(1.65 if small or path.startswith("auth/") else 1.05)
 
 
 def scan():
@@ -90,6 +90,12 @@ def scan():
         tag = group + "-" + {0:"lang",1:"login",2:"reset"}.get(index, str(index))
         record = dict(file=file, path=path, tag=tag)
         try:
+            if index and index % 45 == 0:
+                if ios:
+                    sp.run(["xcrun", "simctl", "terminate", device, bundle], capture_output=True, timeout=18)
+                else:
+                    run("adb", "shell", "am", "force-stop", bundle)
+                launch()
             open_path(path)
             deviation, digest = snapshot(tag)
             # Recheck a possible blank after loading and navigation settle.

@@ -69,5 +69,12 @@ jobs:
             for (const state of states) state === "passed" ? passed++ : other++
           }
           console.log({files: testResults.length, passed, other})
-          if (passed === 0 || other !== 0) process.exitCode = 1
+          const critical = ["homeMix", "homePage.integration", "accountChange.integration", "nativePrivacy.integration", "listingCountryIsolation", "reviewBilling.integration"]
+          const missing = critical.filter(name => !testResults.some(f =>
+            f.name.endsWith("/" + name + ".test.ts") && f.assertionResults.length > 0))
+          require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            "### Isolated API results\n" + process.env.GITHUB_SHA + "\n\n" +
+            testResults.length + " files, " + passed + " passed, " + other + " other.\n\n" +
+            "Required suites missing: " + (missing.join(", ") || "none") + "\n")
+          if (passed === 0 || other !== 0 || missing.length) process.exitCode = 1
           JS

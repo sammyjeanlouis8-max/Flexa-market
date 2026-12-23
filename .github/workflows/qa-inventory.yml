@@ -29,3 +29,7 @@ jobs:
       - name: Check native types
         if: success() || failure()
         run: pnpm --filter @workspace/mobile run typecheck
+      - name: Verify web privacy retry, Auto Parts and seller translation coverage
+        if: success() || failure()
+        working-directory: artifacts/marketplace
+        run: node --experimental-strip-types --test src/lib/blockedUsers.test.ts src/i18n/autopartsKeysDefined.test.ts

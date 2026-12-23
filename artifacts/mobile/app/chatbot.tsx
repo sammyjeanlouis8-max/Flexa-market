@@ -9,7 +9,6 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
   Linking,
   Platform,
   Pressable,
@@ -19,6 +18,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ChatKeyboardFrame } from "@/components/chat/ChatKeyboardFrame";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useLanguage } from "@/context/LanguageContext";
@@ -177,11 +177,10 @@ export default function ChatbotScreen() {
           <Text style={styles.shellSub}>Verified answers · orders, delivery & account</Text>
         </View>
       </LinearGradient>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      <ChatKeyboardFrame top={0} bottom={insets.bottom} backgroundColor="#F8FAFC">
         <FlatList
+          style={{ flex: 1 }}
+          keyboardShouldPersistTaps="handled"
           ref={listRef}
           data={messages}
           keyExtractor={(m) => m.id}
@@ -228,8 +227,9 @@ export default function ChatbotScreen() {
             ) : null
           }
         />
-        <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+        <View style={[styles.composer, { paddingBottom: Platform.OS === "android" ? 8 : Math.max(insets.bottom, 10) }]}>
           <TextInput
+            testID="flexabot-input"
             style={styles.input}
             value={draft}
             onChangeText={setDraft}
@@ -248,7 +248,7 @@ export default function ChatbotScreen() {
             <Feather name="send" size={18} color="#fff" />
           </Pressable>
         </View>
-      </KeyboardAvoidingView>
+      </ChatKeyboardFrame>
     </View>
   );
 }

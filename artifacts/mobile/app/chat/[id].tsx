@@ -12,8 +12,6 @@ import {
   Alert,
   AppState,
   FlatList,
-  Keyboard,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -22,12 +20,12 @@ import {
   StyleSheet,
   Text,
   View,
-  type KeyboardEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ChatProductPreview } from "@/lib/chatProductCard";
 import { ChatBackground } from "@/components/chat/ChatBackground";
 import { ChatComposer } from "@/components/chat/ChatComposer";
+import { ChatKeyboardFrame } from "@/components/chat/ChatKeyboardFrame";
 import { ChatHeader } from "@/components/chat/ChatHeader";
 import { MessageBubble } from "@/components/chat/MessageBubble";
 import { ProductContextBar } from "@/components/chat/ProductContextBar";
@@ -989,31 +987,7 @@ export default function ChatThreadScreen() {
     ]);
   }, [meta?.otherUserId, isSystemThread, token, router]);
 
-  // Android: translucent status bar breaks adjustResize — lift composer by
-  // keyboard height (OTA). iOS keeps KeyboardAvoidingView padding.
-  const [androidKeyboardPad, setAndroidKeyboardPad] = useState(0);
-  useEffect(() => {
-    if (Platform.OS !== "android") return;
-    const onShow = (e: KeyboardEvent) => {
-      const h = Math.max(0, e.endCoordinates?.height ?? 0);
-      setAndroidKeyboardPad(h);
-      if (stickToBottom && !userScrolledUp.current) {
-        requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
-      }
-    };
-    const onHide = () => setAndroidKeyboardPad(0);
-    const showSub = Keyboard.addListener("keyboardDidShow", onShow);
-    const hideSub = Keyboard.addListener("keyboardDidHide", onHide);
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, [stickToBottom]);
-
-  const composerBottomInset =
-    Platform.OS === "android" && androidKeyboardPad > 0
-      ? 8
-      : Math.max(insets.bottom, 8);
+  const composerBottomInset = Platform.OS === "android" ? 8 : Math.max(insets.bottom, 8);
 
   const openProductCard = useCallback(
     (card: ChatProductPreview) => {
@@ -1023,11 +997,7 @@ export default function ChatThreadScreen() {
   );
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.root, { paddingTop: insets.top }]}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={0}
-    >
+    <ChatKeyboardFrame top={insets.top} bottom={insets.bottom} backgroundColor={T.cream}>
       <StatusBar barStyle="dark-content" backgroundColor={T.cream} translucent={Platform.OS === "android"} />
       <ChatHeader
         title={title}
@@ -1077,6 +1047,11 @@ export default function ChatThreadScreen() {
         ) : (
           <FlatList
             ref={listRef}
+            onLayout={() => {
+              if (stickToBottom && !userScrolledUp.current) {
+                listRef.current?.scrollToEnd({ animated: false });
+              }
+            }}
             data={data}
             keyExtractor={(item) => String(item.id)}
             contentContainerStyle={styles.listContent}
@@ -1135,14 +1110,7 @@ export default function ChatThreadScreen() {
         )}
       </View>
 
-      <View
-        style={[
-          styles.composerWrap,
-          Platform.OS === "android" && androidKeyboardPad > 0
-            ? { paddingBottom: androidKeyboardPad }
-            : null,
-        ]}
-      >
+      <View style={styles.composerWrap}>
         {recording ? (
           <VoiceRecordingOverlay
             visible
@@ -1200,12 +1168,11 @@ export default function ChatThreadScreen() {
           ) : null}
         </Pressable>
       </Modal>
-    </KeyboardAvoidingView>
+    </ChatKeyboardFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.cream },
   thread: { flex: 1 },
   listContent: {
     paddingHorizontal: 12,

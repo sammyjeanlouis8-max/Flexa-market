@@ -626,6 +626,10 @@ router.post(
     const country = requireMarketplaceCountry(req, res);
     if (country === null && !(req.user?.isSuperAdmin || req.user?.isAdmin)) return;
 
+    if (req.body?.aiConsent !== "photo-v1") {
+      res.status(403).json({ code: "AI_CONSENT_REQUIRED", error: "Confirm AI sharing first." });
+      return;
+    }
     const wasabiKeyRaw = String(req.body?.wasabiKey || req.body?.imageKey || "").trim();
 
     if (!req.file && !wasabiKeyRaw) {

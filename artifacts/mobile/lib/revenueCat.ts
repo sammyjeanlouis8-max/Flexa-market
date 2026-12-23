@@ -37,6 +37,10 @@ type PurchasesModule = {
   configure: (opts: { apiKey: string; appUserID?: string }) => void;
   logIn: (appUserID: string) => Promise<{ customerInfo: unknown }>;
   logOut: () => Promise<{ customerInfo: unknown }>;
+  invalidateCustomerInfoCache?: () => Promise<void>;
+  getCustomerInfo?: () => Promise<{ nonSubscriptionTransactions: Array<{
+    transactionIdentifier: string; productIdentifier: string; purchaseDate: string;
+  }> }>;
   getOfferings: () => Promise<{ current: Offering | null; all?: Record<string, Offering> }>;
   purchasePackage: (pkg: unknown) => Promise<{ customerInfo: unknown }>;
   getProducts?: (productIds: string[], category: "SUBSCRIPTION" | "NON_SUBSCRIPTION") => Promise<StoreRow[]>;
@@ -181,21 +185,26 @@ export async function loadStoreProducts(userId: number): Promise<{
   };
   try {
     const offerings = await Purchases.getOfferings();
-    const offers = ios ? [offerings.current, offerings.all?.default, offerings.all?.seller_plans] : [offerings.current];
+    const offers = [offerings.current, offerings.all?.default, offerings.all?.seller_plans];
     for (const offer of offers) {
       for (const pkg of offer?.availablePackages ?? []) accept(pkg.product, pkg);
     }
   } catch (error) {
-    if (!ios || !Purchases.getProducts || !Purchases.purchaseStoreProduct) throw error;
+    if (!Purchases.getProducts || !Purchases.purchaseStoreProduct) throw error;
   }
-  // StoreKit can still resolve individual plans if the selected offering is incomplete.
-  if (ios && Purchases.getProducts && Purchases.purchaseStoreProduct) {
-    const missing = Object.values(NATIVE_PLAN_STORE_PRODUCTS).map(p => p.ios)
+  // Ask the store directly when RevenueCat has no matching package. On Play
+  // only use a direct product whose returned identifier confirms the monthly base plan.
+  if (Purchases.getProducts && Purchases.purchaseStoreProduct) {
+    const missing = Object.values(NATIVE_PLAN_STORE_PRODUCTS).map(p => ios ? p.ios : p.androidProductId)
       .filter(id => !products[PRODUCT_TO_PLAN[id]]);
     if (missing.length) {
       try {
         const rows = await Purchases.getProducts(missing, "SUBSCRIPTION");
-        for (const product of rows) accept(product, { directProduct: product });
+        for (const product of rows) {
+          if (!ios && !product.identifier.endsWith(":monthly")) continue;
+          if (!missing.includes(ios ? product.identifier : product.identifier.split(":")[0])) continue;
+          accept(product, { directProduct: product });
+        }
       } catch (error) {
         if (!Object.keys(products).length) throw error;
       }
@@ -233,7 +242,7 @@ export async function purchaseNativePlan(
 
 function purchaseCancelled(error: unknown): boolean {
   const e = error as { userCancelled?: boolean; code?: string | number; message?: string };
-  return !!e?.userCancelled || e?.code === "1" || e?.code === 1 || /cancel/i.test(String(e?.message || ""));
+  return !!e?.userCancelled || e?.code === "1" || e?.code === 1;
 }
 
 /** Load Video Boost consumables from StoreKit / Play through RevenueCat. Never invents a price. */
@@ -265,8 +274,9 @@ export async function loadVideoBoostProducts(userId: number): Promise<{
 export async function purchaseVideoBoostProduct(
   userId: number,
   product: VideoBoostStoreProduct,
-): Promise<{ transactionId: string } | "cancelled"> {
-  const Purchases = await ensureConfigured(String(userId));
+): Promise<{ transactionId: string } | "cancelled" | "unavailable"> {
+  // Any failure before opening the store is safe to retry without a receipt.
+  const Purchases = await ensureConfigured(String(userId)).catch(() => null);
   const row = product.storeProduct as StoreRow | undefined;
   if (!row || row.identifier !== product.productId || row.productCategory === "SUBSCRIPTION" ||
       !row.priceString?.trim() || product.priceString !== row.priceString.trim() ||
@@ -274,16 +284,31 @@ export async function purchaseVideoBoostProduct(
       videoBoostPlanIdForProduct(row.identifier) !== product.planId) {
     throw new Error("Invalid Video Boost selection.");
   }
-  if (!Purchases.purchaseStoreProduct) {
-    throw new Error("This app build cannot complete Video Boost purchases.");
-  }
+  if (!Purchases?.purchaseStoreProduct || configuredUserId !== String(userId)) return "unavailable";
   try {
     const result = await Purchases.purchaseStoreProduct(product.storeProduct);
     return { transactionId: result.transaction?.transactionIdentifier?.trim() ?? "" };
   } catch (e) {
     if (purchaseCancelled(e)) return "cancelled";
+    // RevenueCat PURCHASE_NOT_ALLOWED / PRODUCT_NOT_AVAILABLE are definitive refusals.
+    if (["3", "5"].includes(String((e as { code?: unknown })?.code))) return "unavailable";
     throw e instanceof Error ? e : new Error(String(e));
   }
+}
+
+/** A candidate still has to pass the API's exact receipt, user, product and replay checks. */
+export async function recoverBoostReceipt(userId: number, productId: string, startedAt: number) {
+  const sdk = await ensureConfigured(String(userId));
+  if (!sdk.getCustomerInfo || !Number.isSafeInteger(startedAt) || startedAt <= 0) return null;
+  await sdk.invalidateCustomerInfoCache?.();
+  const info = await sdk.getCustomerInfo();
+  if (configuredUserId !== String(userId)) return null;
+  const candidates = info.nonSubscriptionTransactions.filter(row => {
+    const date = Date.parse(row.purchaseDate);
+    return row.productIdentifier === productId && row.transactionIdentifier?.trim() &&
+      date >= Math.floor(startedAt / 1000) * 1000 && date <= startedAt + 30 * 60_000;
+  });
+  return candidates.length === 1 ? candidates[0].transactionIdentifier.trim() : null;
 }
 
 export async function restoreNativePurchases(userId: number): Promise<void> {

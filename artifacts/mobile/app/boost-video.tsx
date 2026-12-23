@@ -38,6 +38,7 @@ import {
 import {
   loadVideoBoostProducts,
   purchaseVideoBoostProduct,
+  recoverBoostReceipt,
   purchasesAvailability,
   type VideoBoostStoreProduct,
 } from "@/lib/revenueCat";
@@ -493,7 +494,8 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
         const saved = await prepareDraft(token);
         return { boostId: saved.boostId, productId: product.productId,
           buy: () => purchaseVideoBoostProduct(user.id, product) };
-      }, record => activateNativeVideoBoost(record, { token }));
+      }, record => activateNativeVideoBoost(record, { token }),
+      (productId, startedAt) => recoverBoostReceipt(user.id, productId, startedAt));
       if (!activated) return;
       setPending(null);
       setStep("configure");
@@ -543,11 +545,9 @@ export default function BoostVideoScreen({ productFirst = false }: { productFirs
           <View>
             <Text style={styles.title}>{t("boost_title")} #{pending.boostId}</Text>
             <Text style={styles.sub}>{t(pending.transactionId ? "videoDraft_pending" : "videoDraft_unknown")}</Text>
-            {pending.transactionId ? (
-              <Pressable style={styles.primaryBtn} disabled={purchaseBusy} onPress={onPurchase}>
-                <Text style={styles.primaryText}>{t("videoDraft_activate")}</Text>
-              </Pressable>
-            ) : null}
+            <Pressable testID="boost-check-payment" style={styles.primaryBtn} disabled={purchaseBusy} onPress={onPurchase}>
+              <Text style={styles.primaryText}>{t(pending.transactionId ? "videoDraft_activate" : "videoDraft_check")}</Text>
+            </Pressable>
             <Pressable style={styles.listingRow} onPress={() => router.push("/support" as any)}>
               <Text style={styles.retryText}>{t("videoDraft_support")}</Text>
             </Pressable>

@@ -176,9 +176,10 @@ export async function smartScanQr(payload: string): Promise<SmartScanResult> {
   return normalizeResult(data, "qr", payload);
 }
 
-export async function smartScanPhoto(file: Blob, filename = "scan.jpg", autoParts = false): Promise<SmartScanResult> {
+export async function smartScanPhoto(file: Blob, aiConsent: "photo-v1", filename = "scan.jpg", autoParts = false): Promise<SmartScanResult> {
   const form = new FormData();
   // Backend expects multipart field name `image`.
+  form.append("aiConsent", aiConsent);
   if (autoParts) form.append("module", "autoparts");
   form.append("image", file, filename);
   const res = await fetch("/api/smart-scan/photo", {

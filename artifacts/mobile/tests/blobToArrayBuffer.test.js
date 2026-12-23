@@ -16,11 +16,12 @@ describe("blobToArrayBuffer", () => {
     );
     const boost = fs.readFileSync(path.join(mobile, "app/boost-video.tsx"), "utf8");
     const helper = fs.readFileSync(path.join(mobile, "lib/blobToArrayBuffer.ts"), "utf8");
-    assert.match(listing, /blobToArrayBuffer/);
-    assert.match(listing, /readLocalUriAsBlob/);
+    const source = fs.readFileSync(path.join(mobile, "lib/chunkSource.ts"), "utf8");
+    assert.match(listing, /await openChunkSource\(/);
+    assert.match(source, /await readLocalUriAsBlob\(/);
     assert.doesNotMatch(listing, /chunk\.arrayBuffer\(\)/);
-    assert.match(boost, /blobToArrayBuffer/);
-    assert.match(boost, /readLocalUriAsBlob/);
+    assert.match(boost, /await openChunkSource\(/);
+    assert.match(source, /await blobToArrayBuffer\(blob\.slice/);
     assert.doesNotMatch(boost, /chunk\.arrayBuffer\(\)/);
     assert.match(helper, /FileReader/);
     assert.match(helper, /readAsArrayBuffer/);

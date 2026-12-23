@@ -30,6 +30,11 @@ describe("mixHomePicks", () => {
     expect(rows).toHaveLength(20);
   });
 
+  it("keeps filling the page when only popular inventory is left", () => {
+    const rows = mixHomePicks(pool(1, 1), pool(101), [], 10);
+    expect(rows.map(row => row.id)).toEqual([1, 101, 102, 103, 104, 105, 106, 107, 108, 109]);
+  });
+
   it("small market and exhausted pools", () => {
     expect(mixHomePicks([], [], [])).toEqual([]);
     expect(mixHomePicks(pool(1, 1), pool(1, 1), pool(2, 1))).toEqual(pool(1, 2));

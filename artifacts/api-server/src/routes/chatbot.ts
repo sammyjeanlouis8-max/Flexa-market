@@ -157,6 +157,10 @@ router.get("/chatbot/status", (_req, res) => {
 });
 
 router.post("/chatbot/message", requireAuth, chatbotLimiter, async (req: Request, res: Response) => {
+  if (req.body?.aiConsent !== "chat-v1") {
+    res.status(403).json({ code: "AI_CONSENT_REQUIRED", error: "Confirm AI sharing first." });
+    return;
+  }
   const parsed = parseBody(req.body);
   if (!parsed.ok) {
     res.status(400).json({ error: parsed.error });

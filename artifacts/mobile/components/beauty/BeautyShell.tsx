@@ -11,7 +11,7 @@ const TABS = [
   { key: "hub", labelKey: "beauty_tabHome", fallback: "Home", href: "/beauty", icon: "home" as const },
   { key: "explore", labelKey: "beauty_tabDiscover", fallback: "Discover", href: "/beauty/discover", icon: "search" as const },
   { key: "appointments", labelKey: "beauty_tabAppointments", fallback: "Appointments", href: "/beauty/my-appointments", icon: "calendar" as const },
-  { key: "messages", labelKey: "beauty_tabMessages", fallback: "Messages", href: "/messages", icon: "message-circle" as const },
+  { key: "messages", labelKey: "beauty_tabMessages", fallback: "Messages", href: "/inbox", icon: "message-circle" as const },
   { key: "profile", labelKey: "beauty_tabCenter", fallback: "Center", href: "/beauty/center", icon: "user" as const },
 ];
 
@@ -105,8 +105,8 @@ export function BeautyShell({
                     || pathname.startsWith("/beauty/center/")
                     || pathname.startsWith("/beauty/center-")
                     || pathname.startsWith("/beauty/onboarding")
-                  : tab.href === "/messages"
-                    ? pathname.startsWith("/messages") || pathname.startsWith("/chat")
+                  : tab.href === "/inbox"
+                    ? pathname.startsWith("/inbox") || pathname.startsWith("/chat")
                     : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
             return (
               <Pressable

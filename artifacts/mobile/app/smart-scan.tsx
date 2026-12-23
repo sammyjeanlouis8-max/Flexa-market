@@ -1,3 +1,4 @@
+import { confirmAiSharing } from "@/lib/aiConsent";
 import { Feather } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
@@ -76,7 +77,7 @@ function isSafeInternalHref(href: string | null | undefined): href is string {
 
 export default function SmartScanScreen() {
   const insets = useSafeAreaInsets();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
   const params = useLocalSearchParams<{ mode?: string; module?: string }>();
@@ -119,10 +120,12 @@ export default function SmartScanScreen() {
     }
     const picked = { canceled: assets.length === 0, assets };
     if (picked.canceled || !picked.assets?.[0]?.uri) return;
+    if (!await confirmAiSharing(lang, "photo")) return;
     setResult(null);
     setBusy(true);
     try {
       const scan = await smartScanPhotoUri(picked.assets[0].uri, {
+        aiConsent: "photo-v1",
         token,
         autoParts: params.module === "autoparts",
         mimeType: picked.assets[0].mimeType || "image/jpeg",
@@ -146,10 +149,12 @@ export default function SmartScanScreen() {
     }
     const cam = { canceled: camAssets.length === 0, assets: camAssets };
     if (cam.canceled || !cam.assets?.[0]?.uri) return;
+    if (!await confirmAiSharing(lang, "photo")) return;
     setResult(null);
     setBusy(true);
     try {
       const scan = await smartScanPhotoUri(cam.assets[0].uri, {
+        aiConsent: "photo-v1",
         token,
         autoParts: params.module === "autoparts",
         mimeType: cam.assets[0].mimeType || "image/jpeg",

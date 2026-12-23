@@ -129,11 +129,15 @@ afterAll(async () => {
   if (warehouseId) {
     await db.delete(wholesaleWarehousesTable).where(eq(wholesaleWarehousesTable.id, warehouseId));
   }
-  if (sellerA && sellerB) {
-    await db.execute(sql`delete from notifications where user_id = ${sellerA} and actor_id = ${sellerB} and type = 'wholesale_dispute'`);
+  // Both temporary accounts participate as recipient and actor. Other local
+  // suites can notify all test admins, so removing only disputes is insufficient.
+  for (const id of [sellerA, sellerB]) {
+    if (!id) continue;
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`DELETE FROM notifications WHERE user_id = ${id} OR actor_id = ${id}`);
+      await tx.delete(usersTable).where(eq(usersTable.id, id));
+    });
   }
-  if (sellerA) await db.delete(usersTable).where(eq(usersTable.id, sellerA));
-  if (sellerB) await db.delete(usersTable).where(eq(usersTable.id, sellerB));
 });
 
 describe("wholesale seller product edit + stock 0", () => {

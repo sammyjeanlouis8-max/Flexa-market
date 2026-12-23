@@ -1,3 +1,4 @@
+import { confirmAiSharing } from "@/lib/aiConsent";
 import { DigitalInvoice } from "@/pages/services/digital/DigitalInvoice";
 import React, { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { useRestriction } from "@/hooks/useRestriction";
@@ -2437,15 +2438,16 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   }, [messages]);
 
   // ── Translation helpers ────────────────────────────────────────────────────
-  const translateMessage = useCallback(async (msgId: number) => {
+  const translateMessage = useCallback(async (msgId: number, cachedOnly = false) => {
     if (translatingIds.has(msgId) || translations.has(msgId)) return;
+    if (!cachedOnly && !confirmAiSharing(user?.preferredLanguage || document.documentElement.lang || "en", "translation")) return;
     setTranslatingIds(prev => { const n = new Set(prev); n.add(msgId); return n; });
     try {
       const tk = localStorage.getItem("flexamarket_token") ?? "";
       const res = await fetch(`/api/messages/${msgId}/translate`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${tk}` },
-        body: JSON.stringify({ targetLanguage: user?.preferredLanguage || "en" }),
+        body: JSON.stringify({ targetLanguage: user?.preferredLanguage || "en", aiConsent: cachedOnly ? undefined : "translation-v1" }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -3172,7 +3174,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     });
   }, [msgList]);
 
-  // Auto-translate all incoming text messages to match the user's app language
+  // Only read existing translations automatically. New AI requests need explicit consent.
   // eslint-disable-next-line react-hooks/rules-of-hooks
   useEffect(() => {
     if (!user?.preferredLanguage || !msgList.length) return;
@@ -3180,7 +3182,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     for (const m of received) {
       if (!autoTranslatedRef.current.has(m.id) && !translations.has(m.id)) {
         autoTranslatedRef.current.add(m.id);
-        translateMessage(m.id);
+        translateMessage(m.id, true);
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps

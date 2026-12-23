@@ -1,3 +1,4 @@
+import { ensureTranslationIndex } from "./translationIndex";
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
 import { logger } from "./logger";
@@ -1347,7 +1348,7 @@ export async function runStartupMigrations(): Promise<void> {
   // ── AI Chat Translation System ──────────────────────────────────────────────
   migrations.push({ name: "users.translate_messages", sql: "ALTER TABLE users ADD COLUMN IF NOT EXISTS translate_messages boolean NOT NULL DEFAULT false" });
   migrations.push({ name: "message_translations.create_table", sql: `CREATE TABLE IF NOT EXISTS message_translations (id serial PRIMARY KEY, message_id integer NOT NULL REFERENCES messages(id) ON DELETE CASCADE, target_language text NOT NULL, translated_text text NOT NULL, detected_language text, created_at timestamptz NOT NULL DEFAULT now())` });
-  migrations.push({ name: "message_translations.unique_idx", sql: "CREATE UNIQUE INDEX IF NOT EXISTS message_translations_msg_lang_idx ON message_translations(message_id, target_language)" });
+  migrations.push({ name: "message_translations.unique_idx", sql: ensureTranslationIndex });
 
   // ── Comment Likes ───────────────────────────────────────────────────────────
   migrations.push({ name: "comment_likes.create_table", sql: `CREATE TABLE IF NOT EXISTS comment_likes (id serial PRIMARY KEY, comment_id integer NOT NULL REFERENCES comments(id) ON DELETE CASCADE, user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE(comment_id, user_id))` });

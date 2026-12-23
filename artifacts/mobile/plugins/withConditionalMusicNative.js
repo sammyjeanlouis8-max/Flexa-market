@@ -13,6 +13,17 @@ function stripMediaPlaybackPermission(config) {
   return withAndroidManifest(config, (configured) => {
     const manifest = configured.modResults;
     AndroidConfig.Permissions.removePermissions(manifest, [MEDIA_PLAYBACK]);
+    // Autolinked libraries contribute entries after Expo writes the app manifest.
+    const root = manifest.manifest;
+    root.$["xmlns:tools"] = "http://schemas.android.com/tools";
+    const app = AndroidConfig.Manifest.getMainApplicationOrThrow(manifest);
+    function remove(nodes, name) {
+      return [...(nodes ?? []).filter(node => node.$["android:name"] !== name),
+        { $: { "android:name": name, "tools:node": "remove" } }];
+    }
+    root["uses-permission"] = remove(root["uses-permission"], MEDIA_PLAYBACK);
+    app.service = remove(app.service, "expo.modules.flexamusicnowplaying.FlexaMusicPlaybackService");
+    app.receiver = remove(app.receiver, "androidx.media.session.MediaButtonReceiver");
     return configured;
   });
 }

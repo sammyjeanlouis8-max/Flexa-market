@@ -141,9 +141,10 @@ export async function smartScanManual(
 /** Upload a local photo URI via multipart form (ImagePicker / Camera capture). */
 export async function smartScanPhotoUri(
   uri: string,
-  opts: AuthOpts & { filename?: string; mimeType?: string; autoParts?: boolean } = {},
+  opts: AuthOpts & { filename?: string; mimeType?: string; autoParts?: boolean; aiConsent: "photo-v1" },
 ) {
   const form = new FormData();
+  form.append("aiConsent", opts.aiConsent);
   if (opts.autoParts) form.append("module", "autoparts");
   form.append("image", {
     uri,

@@ -8,6 +8,7 @@ import React, { useEffect, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -22,6 +23,16 @@ import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/lib/request";
 
+import { manageSubscriptionUrl } from "@/lib/revenueCat";
+import { useLanguage } from "@/context/LanguageContext";
+
+const billing = {
+  ht: ["Efase kont lan pa anile abònman ou. Apple oswa Google Play ap kontinye faktire w si w pa anile l nan magazen kote w te achte l la.", "Jere abònman mwen"],
+  fr: ["Supprimer le compte ne résilie pas votre abonnement. Apple ou Google Play continuera de vous facturer jusqu’à la résiliation dans la boutique d’origine.", "Gérer mes abonnements"],
+  es: ["Eliminar tu cuenta no cancela tu suscripción. Apple o Google Play seguirá cobrándote hasta que la canceles en la tienda original.", "Gestionar suscripciones"],
+  en: ["Deleting your account does not cancel subscriptions. Apple or Google Play will keep billing you until you cancel in the original store.", "Manage subscriptions"],
+};
+
 const FOREST_DARK = "#0F5434";
 const MINT = "#ECFDF5";
 
@@ -29,6 +40,8 @@ const REMOVED_ITEMS = ["Profile & photos", "Listings visibility", "Notifications
 
 export default function DeleteAccountScreen() {
   const router = useRouter();
+  const { lang } = useLanguage();
+  const [notice, manage] = billing[lang as keyof typeof billing] ?? billing.en;
   const insets = useSafeAreaInsets();
   const { token, logout, isLoading: authLoading } = useAuth();
   const [password, setPassword] = useState("");
@@ -51,7 +64,7 @@ export default function DeleteAccountScreen() {
     }
     Alert.alert(
       "Delete account permanently?",
-      "This anonymizes your profile. Some transaction records may be retained for legal reasons.",
+      notice + "\n\nSome payment and verification records may be retained for legal or fraud prevention purposes.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -122,6 +135,14 @@ export default function DeleteAccountScreen() {
           ))}
         </View>
 
+        <View style={styles.infoCard}>
+          <Text style={styles.bullet}>{notice}</Text>
+          <Pressable accessibilityRole="link" testID="delete-manage-subscriptions"
+            style={{ paddingVertical: 12 }}
+            onPress={() => Linking.openURL(manageSubscriptionUrl()).catch(() => Alert.alert(manage, manageSubscriptionUrl()))}>
+            <Text style={styles.link}>{manage}</Text>
+          </Pressable>
+        </View>
         <View style={styles.confirmCard}>
           <Text style={styles.section}>Confirm deletion</Text>
           <Text style={styles.label}>Type DELETE</Text>

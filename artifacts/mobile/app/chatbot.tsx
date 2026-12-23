@@ -1,6 +1,7 @@
 /**
  * FlexaBot — POST /api/chatbot/message
  */
+import { confirmAiSharing } from "@/lib/aiConsent";
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
@@ -20,6 +21,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
+import { useLanguage } from "@/context/LanguageContext";
 import { useAuth } from "@/context/AuthContext";
 import { mapWebPathToNative } from "@/lib/nativePath";
 import { apiRequest } from "@/lib/request";
@@ -38,6 +40,7 @@ type Msg = {
 export default function ChatbotScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { lang } = useLanguage();
   const { token, isLoading: authLoading } = useAuth();
   const [messages, setMessages] = useState<Msg[]>([
     {
@@ -78,6 +81,7 @@ export default function ChatbotScreen() {
         router.push("/auth/login");
         return;
       }
+      if (!await confirmAiSharing(lang, "chat")) return;
       setDraft("");
       const userMsg: Msg = { id: `u-${Date.now()}`, role: "user", content };
       setMessages((prev) => [...prev, userMsg]);
@@ -93,7 +97,7 @@ export default function ChatbotScreen() {
         }>("/chatbot/message", {
           token,
           method: "POST",
-          body: { messages: history },
+          body: { messages: history, aiConsent: "chat-v1" },
         });
         const links = Array.isArray(res.deepLinks) ? res.deepLinks : [];
         if (res.escalateSuggested && !links.includes("/support")) links.push("/support");
@@ -121,7 +125,7 @@ export default function ChatbotScreen() {
         setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
       }
     },
-    [messages, sending, token, router],
+    [messages, sending, token, router, lang],
   );
 
   if (!authLoading && !token) {

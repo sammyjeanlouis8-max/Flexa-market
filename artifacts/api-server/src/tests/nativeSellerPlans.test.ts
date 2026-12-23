@@ -102,6 +102,39 @@ describe("resolveSellerEntitlement", () => {
 });
 
 describe("RevenueCat product maps", () => {
+  const current = {
+    app_id: "app29f5b3dabd", store: "PLAY_STORE", environment: "PRODUCTION",
+    product_id: "flexa_basic_monthly:monthly",
+  };
+
+  it.each(["SANDBOX", "PRODUCTION"])("accepts the new Play seller catalog in %s", environment => {
+    for (const [plan, product] of Object.entries(NATIVE_PLAN_STORE_PRODUCTS)) {
+      for (const id of [product.androidProductId, product.androidProductId + ":monthly"]) {
+        expect(getAndroidRevenueCatPlan({ ...current, environment, product_id: id })).toBe(plan);
+      }
+    }
+  });
+
+  it("rejects other apps, missing fields, cross-store and non-subscription events", () => {
+    for (const patch of [
+      { app_id: undefined }, { app_id: "appdc19c7d7f1" }, { app_id: "unknown" },
+      { store: "APP_STORE" }, { store: undefined }, { environment: undefined },
+      { environment: "OTHER" }, { product_id: [current.product_id] },
+    ]) {
+      expect(getAndroidRevenueCatPlan({ ...current, ...patch })).toBeUndefined();
+    }
+    for (const product_id of [
+      "flexa_standard_monthly", "flexa_premium_monthly:monthly", "flexa_basic_monthly:yearly",
+      NATIVE_PLAN_STORE_PRODUCTS.native_basic.ios, "com.flexamarket.mobile.boost.video.1day",
+      "com.flexamarket.mobile.boost.video.7day", "constructor", "__proto__",
+    ]) {
+      expect(getAndroidRevenueCatPlan({ ...current, product_id })).toBeUndefined();
+    }
+    expect(getAndroidRevenueCatPlan({
+      ...current, app_id: "app516a5c6a4b", product_id: "flexa_premium_monthly:monthly",
+    })).toBe("premium");
+  });
+
   it("maps iOS and Android products without name inference", () => {
     expect(mapIosRevenueCatProduct(NATIVE_PLAN_STORE_PRODUCTS.native_basic.ios)).toBe("native_basic");
     expect(mapIosRevenueCatProduct("com.flexamarket.subscription.premium.monthly")).toBe("premium");

@@ -20,11 +20,12 @@ function adapter(file, deps = {}, fetch = () => assert.fail("Unexpected request"
   return exports;
 }
 
-test("store products accept only known plan IDs and nonempty localized prices", async () => {
+test("Play uses the current app, matching monthly IDs and localized prices", async () => {
   const plans = adapter("lib/sellerPlanIds.ts");
   let identifiers;
+  let configured;
   const sdk = {
-    configure() {},
+    configure(config) { configured = config; },
     async getOfferings() {
       const availablePackages = identifiers.map(([identifier, priceString]) => ({
         product: { identifier, priceString },
@@ -39,15 +40,42 @@ test("store products accept only known plan IDs and nonempty localized prices", 
     "react-native-purchases": sdk,
   });
   for (const [plan, ids] of Object.entries(plans.NATIVE_PLAN_STORE_PRODUCTS)) {
-    for (const id of [ids.ios, ids.androidProductId, ids.androidProductId + ":monthly"]) {
+    for (const id of [ids.androidProductId, ids.androidProductId + ":monthly"]) {
       identifiers = [[id, "7,99 €"]];
       const result = await rc.loadStoreProducts(42);
       assert.equal(result.products[plan].priceString, "7,99 €");
       assert.equal(result.packages[plan].product.identifier, id);
     }
-    identifiers = [[ids.androidProductId + ":yearly", "$99"], [ids.ios, " "], ["constructor", "$1"]];
+    identifiers = [[ids.androidProductId + ":yearly", "$99"], [ids.ios, "$5"],
+      [ids.androidProductId, " "], ["constructor", "$1"]];
     assert.deepEqual(await rc.loadStoreProducts(42), { products: {}, packages: {} });
+    await assert.rejects(rc.purchaseNativePlan(42, plan, {
+      [plan]: { product: { identifier: ids.ios, priceString: "$5" } },
+    }), /unavailable/);
   }
+  assert.deepEqual(configured, { apiKey: "goog_LDBmezxnxQTEhrlQOCYknGfJNoR", appUserID: "42" });
+});
+
+test("Android requests only the two Play Video Boost consumables", async () => {
+  const ids = ["com.flexamarket.mobile.boost.video.1day", "com.flexamarket.mobile.boost.video.7day"];
+  const rc = adapter("lib/revenueCat.ts", {
+    "./sellerPlanIds": adapter("lib/sellerPlanIds.ts"),
+    "./videoBoostStoreProducts": adapter("lib/videoBoostStoreProducts.ts"),
+    "react-native": { Platform: { OS: "android" } },
+    "react-native-purchases": {
+      configure() {},
+      async getProducts(requested, category) {
+        assert.deepEqual(requested, ids);
+        assert.equal(category, "NON_SUBSCRIPTION");
+        return ids.map((identifier, i) => ({
+          identifier, priceString: ["$5.00", "$15.00"][i], productCategory: category,
+        }));
+      },
+    },
+  });
+  const { products } = await rc.loadVideoBoostProducts(42);
+  assert.equal(products["1day"].productId, ids[0]);
+  assert.equal(products["7day"].productId, ids[1]);
 });
 
 test("confirmation requires the requested active plan and handles failed polls", async () => {

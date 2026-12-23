@@ -27,7 +27,7 @@ Keep existing legacy products (`…standard.monthly`, `…premium.monthly`) mapp
 
 ## Google Play Console (Android)
 
-Package `com.flexamarket.app`. Create subscriptions with base plan id `monthly`:
+Package `com.flexamarket.app`. Subscriptions use base plan ID `monthly`:
 
 | Product ID | Base plan | Maps to |
 |------------|-----------|---------|
@@ -35,18 +35,18 @@ Package `com.flexamarket.app`. Create subscriptions with base plan id `monthly`:
 | `flexa_business_monthly` | `monthly` | `native_business` |
 | `flexa_professional_monthly` | `monthly` | `native_professional` |
 
-Legacy: `flexa_standard_monthly`, `flexa_premium_monthly` (keep).
+Keep `flexa_standard_monthly` and `flexa_premium_monthly` on the legacy package.
 
 ## RevenueCat
 
-1. Link App Store + Play apps (existing Android app id used in mapping: `app516a5c6a4b`).
-2. Add the three new products to an Offering (e.g. `seller_plans` or `current`).
-3. Packages: map each store product to entitlements if used for client UI; **server ignores entitlement claims** and maps `product_id` only.
+1. Use `app29f5b3dabd` for `com.flexamarket.app`. Keep `app516a5c6a4b` for `com.flexa.market`.
+2. Use the three monthly packages in the `default` offering. See [product IDs](revenuecat-setup-sheet.md).
+3. Attach each monthly product to its seller entitlement. The server validates the Play app and product independently.
 4. Webhooks:
    - iOS / shared: `POST /api/subscription/revenuecat/webhook` — Authorization header = `REVENUECAT_WEBHOOK_AUTH`
    - Android dedicated (existing): `POST /api/subscription/revenuecat/android/webhook` — `REVENUECAT_ANDROID_WEBHOOK_AUTH`
 5. App User ID = Flexa numeric user id (string). Never email.
-6. Mobile env (next binary): `EXPO_PUBLIC_REVENUECAT_IOS_API_KEY`, `EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY` (public SDK keys only).
+6. Verify the Android public SDK key in `artifacts/mobile/lib/revenueCat.ts` matches the current package. iOS can use `EXPO_PUBLIC_REVENUECAT_IOS_API_KEY`.
 
 ## Server env
 
@@ -55,7 +55,7 @@ Legacy: `flexa_standard_monthly`, `flexa_premium_monthly` (keep).
 
 ## What still needs console / device access
 
-- Creating the three products in ASC / Play
-- Attaching products to a RevenueCat offering
+- Confirm Play credentials, notification delivery and webhook app filters for both Android apps.
+- Verify the current Play app reports all five store products correctly in RevenueCat.
 - Sandbox purchase on a device build that includes `react-native-purchases`
 - Confirming localized price strings from the store (never hardcode USD as the button price when store returns another)

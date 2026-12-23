@@ -59,15 +59,16 @@ let configured = false;
 // Public, distributable iOS SDK identifier for com.flexamarket.mobile (appdc19c7d7f1).
 // A server key or a Test Store key must never be used to initialize the iOS SDK.
 const IOS_PUBLIC_SDK_KEY = "appl_uwCdAGjnZnpJgnwhOKCFHRYMewP";
+// Public Play SDK key for com.flexamarket.app (app29f5b3dabd). Pin it to this
+// package so legacy Expo variables cannot point purchases at com.flexa.market.
+const ANDROID_PUBLIC_SDK_KEY = "goog_LDBmezxnxQTEhrlQOCYknGfJNoR";
 
 function apiKey(): string | null {
   if (Platform.OS === "ios") {
     const configuredKey = process.env.EXPO_PUBLIC_REVENUECAT_IOS_API_KEY?.trim();
     return configuredKey && /^appl_[A-Za-z0-9]+$/.test(configuredKey) ? configuredKey : IOS_PUBLIC_SDK_KEY;
   }
-  const key = process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY || process.env.EXPO_PUBLIC_REVENUECAT_API_KEY;
-  if (!key || !key.trim() || key.includes("$(")) return null;
-  return key.trim();
+  return Platform.OS === "android" ? ANDROID_PUBLIC_SDK_KEY : null;
 }
 
 function loadSdk(): PurchasesModule | null {
@@ -153,6 +154,13 @@ const PRODUCT_TO_PLAN: Record<string, StoreProductInfo["planId"]> = {
   "com.flexamarket.subscription.professional.monthly": "native_professional",
 };
 
+function matchesStorePlan(id: string, planId: StoreProductInfo["planId"]): boolean {
+  const plan = NATIVE_PLAN_STORE_PRODUCTS[planId];
+  if (Platform.OS === "ios") return id === plan.ios;
+  return Platform.OS === "android" && (id === plan.androidProductId ||
+    id === `${plan.androidProductId}:${plan.androidBasePlanId}`);
+}
+
 export async function loadStoreProducts(userId: number): Promise<{
   products: Partial<Record<StoreProductInfo["planId"], StoreProductInfo>>;
   packages: Record<string, unknown>;
@@ -165,7 +173,7 @@ export async function loadStoreProducts(userId: number): Promise<{
     const id = product.identifier;
     if (!Object.hasOwn(PRODUCT_TO_PLAN, id)) return;
     const planId = PRODUCT_TO_PLAN[id];
-    if (ios && id !== NATIVE_PLAN_STORE_PRODUCTS[planId].ios) return;
+    if (!matchesStorePlan(id, planId)) return;
     if (products[planId] || !product.priceString?.trim() || product.productCategory === "NON_SUBSCRIPTION") return;
     packages[planId] = selection;
     products[planId] = { planId, productId: id, priceString: product.priceString.trim(),
@@ -205,7 +213,7 @@ export async function purchaseNativePlan(
   const row = pkg?.directProduct ?? pkg?.product;
   if (!row?.priceString?.trim() || PRODUCT_TO_PLAN[row.identifier] !== planId ||
       row.productCategory === "NON_SUBSCRIPTION" ||
-      (Platform.OS === "ios" && row.identifier !== NATIVE_PLAN_STORE_PRODUCTS[planId].ios)) {
+      !matchesStorePlan(row.identifier, planId)) {
     throw new Error("This plan is unavailable in the store right now.");
   }
   const Purchases = await ensureConfigured(String(userId));

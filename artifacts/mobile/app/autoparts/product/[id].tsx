@@ -18,6 +18,7 @@ import {
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { networkErrorLabel } from "@/lib/i18nLabel";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { addAutopartsCartItem } from "@/lib/autopartsCart";
 import { blockUser } from "@/lib/engagementApi";
@@ -86,7 +87,8 @@ export default function AutopartsProductScreen() {
   const [item, setItem] = useState<AutopartsListing | null>(null);
   const [fitment, setFitment] = useState<AutopartsListingFitment[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setError] = useState<string | null>(null);
+  const error = networkErrorLabel(rawError, t);
   const [chatting, setChatting] = useState(false);
   const attempt = useRef<{ details: string; key: string; confirmedKey?: string } | null>(null);
   const [buying, setBuying] = useState(false);

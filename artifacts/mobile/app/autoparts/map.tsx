@@ -5,6 +5,7 @@ import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { networkErrorLabel } from "@/lib/i18nLabel";
 import { fetchAutopartsStores, type AutopartsStore } from "@/lib/autopartsApi";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 
@@ -15,7 +16,8 @@ export default function AutopartsMapScreen() {
   const router = useRouter();
   const [rows, setRows] = useState<AutopartsStore[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setError] = useState<string | null>(null);
+  const error = networkErrorLabel(rawError, t);
 
   useEffect(() => {
     fetchAutopartsStores({ country: user?.country || country || undefined, limit: 48 }, { token })

@@ -39,3 +39,14 @@ test("login opens phone and recovery locally before considering an external URL"
   assert.deepEqual(navigated, ["/auth/forgot-password", "/auth/login-phone"]);
   assert.deepEqual(website, []);
 });
+
+test("checkout and Home expose localized descriptions without native wallet references", () => {
+  for (const code of ["Ht", "En", "Fr", "Es"]) {
+    const copy = fs.readFileSync(path.join(__dirname, "../locales/extra" + code + ".ts"), "utf8");
+    for (const key of ["cart_secureStripe","market_checkoutHow","market_loadRetryHint","market_feedUnavailable","market_moreUnavailable","market_checkoutSequentialNote"]) {
+      const line = copy.split("\n").find(row => row.trim().startsWith(key + ":"));
+      assert.ok(line, key + " " + code);
+      assert.doesNotMatch(line, /Wallet|FM Card|MonCash/i);
+    }
+  }
+});

@@ -263,6 +263,7 @@ country_action = "Ouvri katalòg Angro a|Abrir el catálogo mayorista|Ouvrir le 
     timeout: 20000
 - assertNotVisible:
     id: "input-email"
+- assertNotVisible: "{country_action}"
 - takeScreenshot: proof/wholesale-country-return
 """)
 

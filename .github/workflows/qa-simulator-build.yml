@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(contains(github.event.head_commit.message, '[qa-android]') && '["android"]' || contains(github.event.head_commit.message, '[qa-ios]') && '["ios"]' || '["ios","android"]') }}
-    runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || 'ubuntu-latest' }}
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-15-intel' || 'ubuntu-latest' }}
     timeout-minutes: 75
     env:
       EXPO_NO_TELEMETRY: '1'
@@ -71,13 +71,14 @@ jobs:
           cd ios
           workspace=$(find . -maxdepth 1 -name '*.xcworkspace' | head -1)
           scheme=$(basename "$workspace" .xcworkspace)
-          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf build > "$RUNNER_TEMP/build.log" 2>&1 || {
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf build > "$RUNNER_TEMP/build.log" 2>&1 || {
             grep -iE 'error:|fatal|unable to resolve' "$RUNNER_TEMP/build.log" | tail -60
             tail -40 "$RUNNER_TEMP/build.log"
             exit 1
           }
           cd "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator"
-          tar czf "$RUNNER_TEMP/qa-ios.tar.gz" ./*.app
+          uname -m > target-arch.txt
+          tar czf "$RUNNER_TEMP/qa-ios.tar.gz" target-arch.txt ./*.app
       - name: Build Android x86_64 emulator APK
         if: matrix.platform == 'android'
         run: |

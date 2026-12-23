@@ -11,20 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        androidOnly: [${{ contains(github.event.head_commit.message, '[qa-android]') }}]
-        iosOnly: [${{ contains(github.event.head_commit.message, '[qa-ios]') }}]
-        platform: [ios, android]
-        exclude:
-          - androidOnly: true
-            platform: ios
-          - iosOnly: true
-            platform: android
-        include:
-          - platform: ios
-            os: macos-15
-          - platform: android
-            os: ubuntu-latest
-    runs-on: ${{ matrix.os }}
+        platform: ${{ fromJSON(contains(github.event.head_commit.message, '[qa-android]') && '["android"]' || contains(github.event.head_commit.message, '[qa-ios]') && '["ios"]' || '["ios","android"]') }}
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-15' || 'ubuntu-latest' }}
     timeout-minutes: 75
     env:
       EXPO_NO_TELEMETRY: '1'

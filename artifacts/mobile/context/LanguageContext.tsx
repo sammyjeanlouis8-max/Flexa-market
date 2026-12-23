@@ -1045,6 +1045,43 @@ Object.assign(T.ht, BOOST_HT);
 Object.assign(T.fr, BOOST_FR);
 Object.assign(T.es, BOOST_ES);
 
+Object.assign(T.en, {
+  "errorTitle": "Could not load products",
+  "market.subcategory": "Subcategory",
+  "referral.loadError": "Could not load referrals",
+  "referral.copied": "Code copied",
+  "referral.payoutOnWeb": "Payout unavailable in this app",
+  "referral.payoutWebHint": "You can invite friends and track earnings here. Request payouts on the website when available.",
+  "referral.retry": "Try again"
+});
+Object.assign(T.ht, {
+  "errorTitle": "Nou pa ka chaje pwodwi yo",
+  "market.subcategory": "Soukategori",
+  "referral.loadError": "Nou pa ka chaje enfòmasyon sou referans yo",
+  "referral.copied": "Kòd la kopye",
+  "referral.payoutOnWeb": "Ou pa ka retire lajan nan aplikasyon an",
+  "referral.payoutWebHint": "Ou ka envite zanmi epi swiv sa w touche isit la. Lè retrè disponib, mande l sou sit la.",
+  "referral.retry": "Eseye ankò"
+});
+Object.assign(T.fr, {
+  "errorTitle": "Impossible de charger les produits",
+  "market.subcategory": "Sous-catégorie",
+  "referral.loadError": "Impossible de charger les parrainages",
+  "referral.copied": "Code copié",
+  "referral.payoutOnWeb": "Retrait indisponible dans l’application",
+  "referral.payoutWebHint": "Invitez vos amis et suivez vos gains ici. Demandez un retrait sur le site lorsque cette option est disponible.",
+  "referral.retry": "Réessayer"
+});
+Object.assign(T.es, {
+  "errorTitle": "No se pudieron cargar los productos",
+  "market.subcategory": "Subcategoría",
+  "referral.loadError": "No se pudieron cargar las recomendaciones",
+  "referral.copied": "Código copiado",
+  "referral.payoutOnWeb": "Los retiros no están disponibles en la aplicación",
+  "referral.payoutWebHint": "Invita a tus amigos y consulta tus ganancias aquí. Solicita el retiro en el sitio web cuando esté disponible.",
+  "referral.retry": "Reintentar"
+});
+
 // Catalog copy only fills gaps. Feature dictionaries own their existing text.
 for (const [lang, catalog] of Object.entries({fr: CATALOG_FR, en: CATALOG_EN, ht: CATALOG_HT, es: CATALOG_ES})) {
   const dictionary = T[lang as Lang];

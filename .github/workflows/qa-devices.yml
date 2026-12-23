@@ -246,6 +246,10 @@ jobs:
             mkdir -p focus
             cp flows/en.yaml flows/restaurant.yaml focus/
             tests=focus
+          elif [ "$COMPACT_ONLY" = true ] && [ "${{ contains(github.event.head_commit.message, '[wholesale-focus]') }}" = true ]; then
+            mkdir -p focus
+            cp flows/wholesale-country.yaml flows/wholesale.yaml focus/
+            tests=focus
           fi
           maestro test --format junit --output proof/results.xml --test-output-dir proof/maestro "$tests"
       - name: Preserve interaction evidence before the route scan

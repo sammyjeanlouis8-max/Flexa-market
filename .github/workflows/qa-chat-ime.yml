@@ -1,0 +1,204 @@
+name: Android keyboard checks
+on:
+  push:
+    branches: [qa/chat-ime-847-20261223]
+    paths: ['.github/workflows/qa-chat-ime.yml']
+permissions:
+  contents: read
+jobs:
+  keyboard:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_NO_DOTENV: '1'
+      EXPO_PUBLIC_DOMAIN: qa.invalid
+      FLEXA_MUSIC_NATIVE: 'false'
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+      CI: '1'
+    defaults:
+      run:
+        working-directory: artifacts/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: pnpm install --frozen-lockfile
+        working-directory: .
+      - name: Disable OTA and production fallback in disposable build tree
+        run: |
+          node <<'JS'
+          const fs = require('node:fs')
+          const config = require('./app.json')
+          config.expo.updates = {enabled:false}
+          fs.writeFileSync('app.json',JSON.stringify(config))
+          for(const root of ['app','components','lib','contexts','hooks']) {
+            if(!fs.existsSync(root)) continue
+            for(const file of fs.readdirSync(root,{recursive:true})) {
+              if(!/\.[jt]sx?$/.test(file)) continue
+              const path=root+'/'+file
+              const original=fs.readFileSync(path,'utf8')
+              const sanitized=original.replace(/https:\/\/(?:[\w.-]+\.)?flexamarket\.com\b|https:\/\/lionfish-app-feohg\.ondigitalocean\.app/g,'https://qa.invalid')
+              if(original!==sanitized) fs.writeFileSync(path,sanitized)
+            }
+          }
+          // Isolated fixture. Only replace account, networking and navigation dependencies.
+          for (const path of ['app/chatbot.tsx','components/shell/AppHeader.tsx']) {
+            const src = fs.readFileSync(path,'utf8')
+              .replace(/^import .* from "(expo-router|@\/context\/(AuthContext|CartContext|NavigationContext)|@\/lib\/request)";$/gm,'')
+            fs.writeFileSync(path, 'import {useRouter,useAuth,useCart,useNavigationChrome,apiRequest} from "@/fixture";\n'+src)
+          }
+          JS
+          cat > fixture.js <<'JS'
+          export const useRouter = () => ({back(){}, push(){}})
+          export const useAuth = () => ({token:"fixture", isLoading:false})
+          export const useCart = () => ({count:0})
+          export const useNavigationChrome = () => ({openDrawer(){}})
+          export const apiRequest = async () => ({configured:false})
+          JS
+          cat > index.js <<'JS'
+          import React, {useState} from 'react'
+          import {registerRootComponent} from 'expo'
+          import {View,Text,Pressable,Keyboard} from 'react-native'
+          import {SafeAreaProvider,useSafeAreaInsets} from 'react-native-safe-area-context'
+          import {ChatKeyboardFrame} from './components/chat/ChatKeyboardFrame'
+          import {ChatComposer} from './components/chat/ChatComposer'
+          import {MessageBubble} from './components/chat/MessageBubble'
+          import Bot from './app/chatbot'
+          function Thread(){
+            const [draft,setDraft] = useState('')
+            const insets = useSafeAreaInsets()
+            return <ChatKeyboardFrame top={insets.top} bottom={insets.bottom} backgroundColor="#fff">
+              <View style={{flex:1}}>
+                <Text>Offline chat</Text>
+                <MessageBubble mine message={{id:1,content:'',messageType:'audio',durationMs:5400,mediaUrl:'https://qa.invalid/audio.m4a',createdAt:new Date().toISOString()}} />
+              </View>
+              <ChatComposer draft={draft} onChangeDraft={setDraft} onSend={()=>{}} onOpenGallery={()=>{}} onOpenCamera={()=>{}} />
+            </ChatKeyboardFrame>
+          }
+          function Demo(){
+            const [bot,setBot] = useState(true)
+            const insets = useSafeAreaInsets()
+            return <View style={{flex:1}}>
+              <Pressable accessibilityLabel="Switch screen" style={{paddingTop:insets.top,height:insets.top+44}} onPress={()=>{Keyboard.dismiss();setBot(!bot)}}>
+                <Text>{bot?'Open chat':'Open bot'}</Text>
+              </Pressable>
+              {bot?<Bot/>:<Thread/>}
+            </View>
+          }
+          registerRootComponent(()=> <SafeAreaProvider><Demo/></SafeAreaProvider>)
+          JS
+          pnpm exec expo prebuild --platform android --no-install
+      - name: Build Android x86_64 emulator APK
+        run: |
+          cd android
+          free -h
+          ./gradlew '-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8' :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2 --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/qa-android.apk"
+      - name: Prepare Android system image
+        timeout-minutes: 6
+        run: |
+          sudo chown "$(id -u)" /dev/kvm
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image='system-images;android-34;google_apis;x86_64'
+          timeout 260 "$sdk/sdkmanager" --install "emulator" "platform-tools" "$image" >/dev/null
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$sdk/avdmanager" create avd --force -n qa -k "$image" -d pixel_5
+          "$sdk/avdmanager" list avd
+          if [ ! -e "$ANDROID_AVD_HOME/qa.ini" ]; then
+            ini=$(find "$HOME" "$RUNNER_TEMP" -name qa.ini -print -quit)
+            test -n "$ini" || exit 1
+            export ANDROID_AVD_HOME=$(dirname "$ini")
+          fi
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          emulator -list-avds | grep -Fx qa
+          adb version
+      - name: Boot Pixel 5 API 34
+        timeout-minutes: 6
+        run: |
+          adb start-server
+          nohup "$ANDROID_HOME/emulator/emulator" -avd qa -no-audio -no-window -no-snapshot -no-boot-anim -gpu swiftshader -memory 3072 > "$RUNNER_TEMP/avd.log" 2>&1 </dev/null &
+          pid=$!
+          for i in {1..80}; do
+            kill -0 "$pid" || { tail -50 "$RUNNER_TEMP/avd.log"; exit 1; }
+            if timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then exit 0; fi
+            sleep 3
+          done
+          tail -50 "$RUNNER_TEMP/avd.log"
+          exit 1
+      - name: Check visible draft versus Android IME on two screens and two sizes
+        timeout-minutes: 9
+        run: |
+          mkdir -p proof
+          adb shell wm dismiss-keyguard
+          adb shell settings put secure show_ime_with_hard_keyboard 1
+          adb install --no-streaming "$RUNNER_TEMP/qa-android.apk"
+          python3 -u <<'PY'
+          import re, subprocess as sp, time, xml.etree.ElementTree as ET
+          from pathlib import Path
+          def adb(*args):
+              return sp.check_output(['adb', *map(str,args)],timeout=20).decode()
+          def dump():
+              adb('shell','uiautomator','dump','/sdcard/qa.xml')
+              return ET.fromstring(adb('exec-out','cat','/sdcard/qa.xml'))
+          def bounds(node):
+              return list(map(int,re.findall(r'\d+',node.get('bounds'))))
+          def tap(node):
+              l,t,r,b=bounds(node)
+              adb('shell','input','tap',(l+r)//2,(t+b)//2)
+              time.sleep(1)
+          def screen(label):
+              Path('proof/'+label+'.png').write_bytes(sp.check_output(['adb','exec-out','screencap','-p']))
+          pkg='com.flexamarket.app'
+          for size in ['normal','compact']:
+              adb('shell','am','force-stop',pkg)
+              if size=='compact':
+                  adb('shell','wm','size','720x1280')
+                  adb('shell','wm','density','320')
+                  time.sleep(3)
+              adb('shell','am','start','-W','-n',pkg+'/.MainActivity')
+              time.sleep(7)
+              for kind in ['flexabot-input','chat-input']:
+                  label=size+'-'+kind
+                  screen(label+'-closed')
+                  root=dump()
+                  nodes=[n for n in root.iter() if n.get('class')=='android.widget.EditText']
+                  assert len(nodes)==1 and nodes[0].get('resource-id','').endswith(kind), ET.tostring(root)[:1200]
+                  tap(nodes[0])
+                  for extra in ['FlexaTest','%ssecond%stest%sline%sand%sthird%sline%sfor%sthe%scomposer%s123456789']:
+                      adb('shell','input','text',extra)
+                      time.sleep(1)
+                      tag=label+('-short' if extra=='FlexaTest' else '-long')
+                      screen(tag)
+                      node=dump().find(".//*[@class='android.widget.EditText']")
+                      assert node is not None and 'FlexaTest' in node.get('text','')
+                      info=adb('shell','dumpsys','window','displays')
+                      lines=[line for line in info.splitlines() if re.search(r'(type=ime\b|ITYPE_IME\b)',line,re.I)]
+                      Path('proof/'+tag+'.txt').write_text('\n'.join(lines))
+                      tops=[int(m[1]) for line in lines if re.search(r'visible=true',line,re.I) for m in [re.search(r'frame=\[\d+,(\d+)\]',line,re.I)] if m and int(m[1])>0]
+                      print(tag, bounds(node), tops)
+                      assert tops and bounds(node)[3] <= min(tops)+2, lines
+                  adb('shell','input','keyevent','BACK')
+                  time.sleep(1)
+                  if kind=='flexabot-input':
+                      tap(dump().find(".//*[@content-desc='Switch screen']"))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: offline-chat-keyboard
+          path: artifacts/mobile/proof/
+          retention-days: 3

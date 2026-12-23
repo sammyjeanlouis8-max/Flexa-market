@@ -10,6 +10,7 @@ export function getApiBase(): string {
 }
 
 export type Listing = {
+  isFavorited?: boolean;
   id: number;
   title: string;
   description?: string;
@@ -140,7 +141,12 @@ export async function fetchListing(
   // Production gate: GET /listings/:id returns 400 COUNTRY_REQUIRED without ?country=
   const country = (opts.country || "").trim();
   const q = country ? `?${new URLSearchParams({ country }).toString()}` : "";
-  const res = await apiFetch(`/listings/${id}${q}`, opts);
+  const path = `/listings/${id}${q}`;
+  let res = await apiFetch(path, opts);
+  // Recheck a potentially cached 404 once with the same account and market.
+  if (res.status === 404 && !opts.signal?.aborted) {
+    res = await apiFetch(`${path}${q ? "&" : "?"}_refresh=${Date.now()}`, opts);
+  }
   if (!res.ok) {
     let detail = "";
     let code: string | undefined;
@@ -161,7 +167,9 @@ export async function fetchListing(
       detail || `Listing ${id} failed (${res.status})`,
     ) as Error & { status?: number; code?: string; listingCountry?: string };
     err.status = res.status;
-    if (code) err.code = code;
+    if (res.status === 404 && detail === "Listing not found") {
+      err.code = "LISTING_NOT_FOUND";
+    } else if (code) err.code = code;
     else if (detail.includes("COUNTRY") || detail.toLowerCase().includes("country")) {
       err.code = "COUNTRY_REQUIRED";
     }

@@ -32,7 +32,6 @@ import { isDominicanListingCountry } from "@/lib/checkoutApi";
 import { createOffer } from "@/lib/offersApi";
 import {
   addFavorite,
-  isFavorite,
   removeFavorite,
 } from "@/lib/favoritesApi";
 import { cleanListingImageUrls } from "@/lib/listingImages";
@@ -599,19 +598,14 @@ export default function PremiumListingDetail() {
         });
         if (cancelled) return;
         setListing(data);
-        if (token) {
-          const liked = await isFavorite(listingId, { token }).catch(() => false);
-          if (!cancelled) setFavorited(liked);
-        } else {
-          setFavorited(false);
-        }
+        setFavorited(Boolean(token && data.isFavorited));
       } catch (e) {
-        if (cancelled && !timedOut) return;
+        if (cancelled) return;
         const msg = e instanceof Error ? e.message : "Could not load listing";
         const status = (e as { status?: number })?.status;
         const code = (e as { code?: string })?.code;
         const listingCountry = (e as { listingCountry?: string })?.listingCountry ?? null;
-        if (!cancelled) setListing(null);
+        setListing(null);
         if (timedOut) {
           setError("Product details took too long to load. Check your connection and try again.");
         } else if (code === "LISTING_COUNTRY_MISMATCH" || status === 403) {
@@ -623,8 +617,10 @@ export default function PremiumListingDetail() {
           );
         } else if (code === "COUNTRY_REQUIRED" || status === 400) {
           setError("Select a marketplace country to view this product, then try again.");
-        } else if (status === 404 || /not found/i.test(msg)) {
+        } else if (status === 404 && code === "LISTING_NOT_FOUND") {
           setError("This product is unavailable or was removed.");
+        } else if (status === 404) {
+          setError("Could not load product details. Please retry.");
         } else if (!status) {
           setError("Network error. Check your connection and retry.");
         } else if (status >= 500) {
@@ -634,7 +630,7 @@ export default function PremiumListingDetail() {
         }
       } finally {
         clearTimeout(timeout);
-        if (!cancelled || timedOut) setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
     return () => {

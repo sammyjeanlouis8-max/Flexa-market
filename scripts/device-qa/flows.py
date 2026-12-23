@@ -17,6 +17,27 @@ def link(path):
 """
 
 
+def initial_link(path, target_id):
+    # The first iOS confirmation can return to Home. Reopen once if the
+    # expected control is absent, then require the actual destination.
+    first = link(path)
+    if android:
+        return first
+    retry = "\n".join("      " + line for line in first.splitlines())
+    return first + f"""- waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible:
+        id: "{target_id}"
+    commands:
+{retry}
+- extendedWaitUntil:
+    visible:
+      id: "{target_id}"
+    timeout: 15000
+"""
+
+
 for code, label, title, checkout in [
     ("ht", "Kreyòl Ayisyen", "Chwazi lang ou", "Kijan peman an fèt"),
     ("fr", "Français", "Choisissez votre langue", "Comment payer"),
@@ -26,7 +47,7 @@ for code, label, title, checkout in [
     pick = link("language-picker")
     indented = "\n".join("      " + line for line in pick.splitlines())
     row = ".*" + label + ".*"
-    (target / (code + ".yaml")).write_text(header + pick + f"""- assertVisible:
+    (target / (code + ".yaml")).write_text(header + initial_link("language-picker", "auto-language-picker-62ef9fd6") + f"""- assertVisible:
     id: "auto-language-picker-62ef9fd6"
 - runFlow:
     when:
@@ -50,7 +71,7 @@ for code, label, title, checkout in [
 - takeScreenshot: proof/checkout-{code}
 """)
 
-(target / "account.yaml").write_text(header + link("auth/login") + """- assertVisible:
+(target / "account.yaml").write_text(header + initial_link("auth/login", "input-email") + """- assertVisible:
     id: "input-email"
 - tapOn:
     id: "input-email"
@@ -65,7 +86,7 @@ for code, label, title, checkout in [
 - takeScreenshot: proof/reset
 """)
 
-(target / "phone.yaml").write_text(header + link("auth/login") + """- scrollUntilVisible:
+(target / "phone.yaml").write_text(header + initial_link("auth/login", "input-email") + """- scrollUntilVisible:
     element:
       id: "link-login-phone"
     direction: DOWN

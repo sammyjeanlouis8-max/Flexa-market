@@ -20,13 +20,13 @@ group = "compact" if small else "standard"
 device = os.getenv("UDID", "booted")
 
 
-def run(*args, timeout=18):
+def run(*args, timeout=45 if ios else 18):
     return sp.run(args, capture_output=True, check=True, timeout=timeout).stdout
 
 
 def launch():
     if ios:
-        run("xcrun", "simctl", "launch", device, bundle)
+        run("xcrun", "simctl", "launch", device, bundle, timeout=100)
     else:
         print(run("adb", "shell", "am", "start", "-W", "-n", bundle + "/.MainActivity").decode())
     time.sleep(6)
@@ -90,7 +90,7 @@ def scan():
         tag = group + "-" + {0:"lang",1:"login",2:"reset"}.get(index, str(index))
         record = dict(file=file, path=path, tag=tag)
         try:
-            if index and index % 45 == 0 and os.getenv("CONTINUOUS") != "true":
+            if index and index % (15 if ios else 45) == 0 and os.getenv("CONTINUOUS") != "true":
                 if ios:
                     sp.run(["xcrun", "simctl", "terminate", device, bundle], capture_output=True, timeout=18)
                 else:

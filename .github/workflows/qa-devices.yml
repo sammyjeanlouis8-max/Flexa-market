@@ -195,6 +195,7 @@ jobs:
           ps -axo pid,rss,comm | grep -E "FlexaMarket.app/FlexaMarket" || true
           sleep 8
           xcrun simctl list devices | grep Booted
+          echo "Simulator source $GITHUB_SHA, standard $UDID"
       - name: Install Maestro locally
         id: tools
         continue-on-error: true
@@ -209,6 +210,15 @@ jobs:
         timeout-minutes: 14
         run: |
           maestro test --format junit --output proof/results.xml --test-output-dir proof/maestro flows
+      - name: Preserve interaction evidence before the route scan
+        if: always() && matrix.platform == 'ios'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-interactions
+          path: |
+            proof/results.xml
+            proof/maestro/**/takeScreenshot/proof/*.png
+          retention-days: 3
       - name: Probe anonymous links and measure frames
         id: scan
         continue-on-error: true
@@ -224,6 +234,7 @@ jobs:
             xcrun simctl bootstatus "$SMALL" -b
             xcrun simctl install "$SMALL" binary/*.app
             echo "UDID=$SMALL" >> "$GITHUB_ENV"
+            echo "Compact simulator: $SMALL"
             xcrun simctl list devices | grep Booted
           else
             adb shell dumpsys meminfo "$APP_ID" | sed -n '1,45p'

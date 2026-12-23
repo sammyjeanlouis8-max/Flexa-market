@@ -59,6 +59,15 @@ jobs:
       - name: Summarize individual test outcomes
         if: always()
         run: |
-          if [ -f /tmp/api.json ]; then
-            node -e 'for(const f of require("/tmp/api.json").testResults)console.log("RESULT", f.name.split("/src/tests/").pop(), JSON.stringify(f.assertionResults.map(t=>t.status)))'
-          fi
+          test -s /tmp/api.json
+          node <<'JS'
+          const { testResults } = require("/tmp/api.json")
+          let passed = 0, other = 0
+          for (const f of testResults) {
+            const states = f.assertionResults.map(t => t.status)
+            console.log("RESULT", f.name.split("/src/tests/").pop(), JSON.stringify(states))
+            for (const state of states) state === "passed" ? passed++ : other++
+          }
+          console.log({files: testResults.length, passed, other})
+          if (passed === 0 || other !== 0) process.exitCode = 1
+          JS

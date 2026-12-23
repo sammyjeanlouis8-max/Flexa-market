@@ -1017,10 +1017,14 @@ const T: Record<Lang, Record<string, string>> = {
 };
 
 // Hub / media keys used across Services, Beauty, Restaurant, Autoparts, chat media.
-Object.assign(T.en, EXTRA_EN, GUEST.en);
-Object.assign(T.ht, EXTRA_HT, GUEST.ht);
-Object.assign(T.fr, EXTRA_FR, GUEST.fr);
-Object.assign(T.es, EXTRA_ES, GUEST.es);
+Object.assign(T.en, EXTRA_EN);
+Object.assign(T.en, GUEST.en);
+Object.assign(T.ht, EXTRA_HT);
+Object.assign(T.ht, GUEST.ht);
+Object.assign(T.fr, EXTRA_FR);
+Object.assign(T.fr, GUEST.fr);
+Object.assign(T.es, EXTRA_ES);
+Object.assign(T.es, GUEST.es);
 Object.assign(T.en, MUSIC_EN);
 Object.assign(T.ht, MUSIC_HT);
 Object.assign(T.fr, MUSIC_FR);

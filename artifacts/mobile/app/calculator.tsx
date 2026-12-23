@@ -29,7 +29,7 @@ type Msg = { id: string; role: "user" | "assistant"; content: string };
 export default function CalculatorScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { lang, t } = useLanguage();
+  const { lang, t, tx } = useLanguage();
   const suggestions = [t("guest_calcRate"), t("guest_calcMoto"), t("guest_calcUsd"), t("guest_calcBoost")];
   const { token, isLoading: authLoading } = useAuth();
   const [messages, setMessages] = useState<Msg[]>([
@@ -156,7 +156,7 @@ export default function CalculatorScreen() {
                   item.role === "user" ? styles.userText : styles.botText,
                 ]}
               >
-                {item.id === "welcome" ? t("guest_welcome") : item.content}
+                {item.id === "welcome" ? t("guest_welcome") + " " + tx("guest_unavailable", "Wallet transfers and BNPL are not available in this app.") : item.content}
               </Text>
             </View>
           )}

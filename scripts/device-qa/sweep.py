@@ -82,13 +82,24 @@ def scan():
         if not small or url in priority:
             routes.append((route, url))
     routes.sort(key=lambda item: priority.index(item[1]) if item[1] in priority else 100)
+    if not routes:
+        raise RuntimeError("No route files found")
     errors = 0
+    failures, flat, distinct = [], [], set()
     for index, (file, path) in enumerate(routes):
         tag = group + "-" + {0:"lang",1:"login",2:"reset"}.get(index, str(index))
         record = dict(file=file, path=path, tag=tag)
         try:
             open_path(path)
             deviation, digest = snapshot(tag)
+            # Recheck a possible blank after loading and navigation settle.
+            if deviation < 1:
+                time.sleep(2.5)
+                deviation, digest = snapshot(tag)
+                record["resampled"] = True
+            if deviation < 1:
+                flat.append(path)
+            distinct.add(digest)
             record.update(sd=deviation, frame=digest, alive=alive())
             if not record["alive"]:
                 launch()
@@ -98,10 +109,18 @@ def scan():
         except Exception as exc:
             record["error"] = str(exc)[:200]
             errors += 1
+        if not record.get("alive"):
+            failures.append(path)
         print("PROBE", json.dumps(record), flush=True)
         if errors >= 4:
             raise RuntimeError("four successive route or process failures")
     snapshot(group + "-end")
+    summary = dict(count=len(routes), distinct=len(distinct), failures=failures, flat=flat)
+    print("REPORT", group, json.dumps(summary))
+    (out / (group + ".json")).write_text(json.dumps(summary, indent=2))
+    if failures or len(distinct) < 2 or (small and flat):
+        raise RuntimeError("Inspect missing, identical, or blank frames in " + group)
+
 
 
 if __name__ == "__main__":

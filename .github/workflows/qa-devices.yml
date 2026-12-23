@@ -13,8 +13,8 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(contains(github.event.head_commit.message, '[qa-android]') && '["android"]' || contains(github.event.head_commit.message, '[qa-ios]') && '["ios"]' || '["ios","android"]') }}
-    runs-on: ${{ matrix.platform == 'ios' && 'macos-15-intel' || 'ubuntu-24.04' }}
-    timeout-minutes: 45
+    runs-on: ${{ matrix.platform == 'ios' && (contains(github.event.head_commit.message, '[arm-shell]') && 'macos-15' || 'macos-15-intel') || 'ubuntu-24.04' }}
+    timeout-minutes: 55
     env:
       APP_ID: ${{ matrix.platform == 'ios' && 'com.flexamarket.mobile' || 'com.flexamarket.app' }}
       MAESTRO_CLI_NO_ANALYTICS: '1'
@@ -23,9 +23,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          sparse-checkout: |
-            scripts/device-qa
-            artifacts/mobile/app
       - name: Resolve the latest successful platform build for the current native sources
         id: resolve
         env:
@@ -33,6 +30,23 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
         run: |
           set -euo pipefail
+          # Optional preview on an ARM simulator while the full Intel build compiles.
+          # Reject changes to native inputs and regenerate JS from the tested revision.
+          if [ "$PLATFORM" = ios ] && [ "$(uname -m)" = arm64 ]; then
+            run=51351039230
+            source=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha)
+            test "$source" = "ce3b0bdd96922c645ce7a14b524718b842c82fe2"
+            gh api "repos/$GITHUB_REPOSITORY/compare/$source...$GITHUB_SHA" > "$RUNNER_TEMP/base.json"
+            jq -e '.status == "ahead" and (.files | length < 300)' "$RUNNER_TEMP/base.json"
+            jq -r '.files[].filename' "$RUNNER_TEMP/base.json" > "$RUNNER_TEMP/changes"
+            if grep -Ev '^(\.github/workflows/qa-|scripts/device-qa/|artifacts/api-server/|artifacts/mobile/(app|components|context|lib|locales|screens|tests)/.+\.[jt]sx?$)' "$RUNNER_TEMP/changes"; then
+              echo "Changes outside approved JS and test paths. A new native build is required."
+              exit 1
+            fi
+            echo "build=$run" >> "$GITHUB_OUTPUT"
+            echo "refresh=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           for run in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/qa-simulator-build.yml/runs?branch=$GITHUB_REF_NAME&per_page=20" --jq '.workflow_runs[].id'); do
             found=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" --jq ".artifacts[] | select(.name == \"qa-$PLATFORM\" and .expired == false) | .id")
             if [ -n "$found" ]; then
@@ -55,6 +69,45 @@ jobs:
           run-id: ${{ steps.resolve.outputs.build }}
           name: qa-${{ matrix.platform }}
           path: binary
+      - uses: pnpm/action-setup@v4
+        if: steps.resolve.outputs.refresh == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.resolve.outputs.refresh == 'true'
+        with:
+          node-version: 22
+      - name: Embed current localized JS in the unchanged native simulator shell
+        if: steps.resolve.outputs.refresh == 'true'
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          EXPO_NO_DOTENV: '1'
+          EXPO_PUBLIC_DOMAIN: qa.invalid
+          FLEXA_MUSIC_NATIVE: 'false'
+        run: |
+          pnpm install --frozen-lockfile
+          tar xzf binary/qa-ios.tar.gz -C binary
+          app=$(find "$PWD/binary" -maxdepth 1 -name '*.app' | head -1)
+          test -f "$app/main.jsbundle"
+          cd artifacts/mobile
+          node <<'JS'
+          const fs = require('node:fs')
+          const config = require('./app.json')
+          config.expo.updates = {enabled:false}
+          fs.writeFileSync('app.json',JSON.stringify(config))
+          for(const root of ['app','components','lib','context','contexts','screens','hooks']) {
+            if(!fs.existsSync(root)) continue
+            for(const file of fs.readdirSync(root,{recursive:true})) {
+              if(!/\.[jt]sx?$/.test(file)) continue
+              const path=root+'/'+file
+              const original=fs.readFileSync(path,'utf8')
+              const sanitized=original.replace(/https:\/\/(?:[\w.-]+\.)?flexamarket\.com\b|https:\/\/lionfish-app-feohg\.ondigitalocean\.app/g,'https://qa.invalid')
+              if(original!==sanitized) fs.writeFileSync(path,sanitized)
+            }
+          }
+          JS
+          pnpm exec expo export:embed --entry-file "$PWD/index.js" --platform ios --dev false --bundle-output "$app/main.jsbundle" --assets-dest "$app"
+          test -s "$app/main.jsbundle"
+          echo "Current simulator JS source: $GITHUB_SHA"
+          shasum -a 256 "$app/main.jsbundle"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -117,8 +170,10 @@ jobs:
       - name: Boot and install on iPhone
         if: matrix.platform == 'ios'
         run: |
-          tar xzf binary/qa-ios.tar.gz -C binary
-          test "$(cat binary/target-arch.txt)" = "$(uname -m)"
+          if [ "${{ steps.resolve.outputs.refresh }}" != true ]; then
+            tar xzf binary/qa-ios.tar.gz -C binary
+            test "$(cat binary/target-arch.txt)" = "$(uname -m)"
+          fi
           xcrun simctl list devices available -j > phones.json
           python3 - <<'PY' >> "$GITHUB_ENV"
           import json
@@ -140,12 +195,12 @@ jobs:
           bash "$RUNNER_TEMP/maestro.sh"
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
           "$HOME/.maestro/bin/maestro" --version
-      - name: Exercise keyboard, recovery navigation and four language choices
+      - name: Verify keyboard, password recovery and checkout in four languages
         id: interaction
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 14
         run: |
-          maestro test --format junit --output proof/results.xml flows
+          maestro test --format junit --output proof/results.xml --test-output-dir proof/maestro flows
       - name: Probe anonymous links and measure frames
         id: scan
         continue-on-error: true
@@ -161,17 +216,24 @@ jobs:
             xcrun simctl list devices | grep Booted
           else
             adb shell dumpsys meminfo "$APP_ID" | sed -n '1,45p'
+            adb shell am force-stop "$APP_ID"
             adb shell wm size 720x1280
             adb shell wm density 320
             adb shell wm size
           fi
       - name: Compact frame check
         run: python -u scripts/device-qa/sweep.py --compact
+      - name: Assert compact checkout labels, login navigation and process continuity
+        if: "!cancelled() && matrix.platform == 'android' && steps.interaction.outcome != 'skipped'"
+        timeout-minutes: 9
+        run: python -u scripts/device-qa/android/compact.py
       - name: Android crash diagnostics
         if: always() && matrix.platform == 'android'
         run: |
           tail -30 "$RUNNER_TEMP/avd.log" || true
-          timeout 12 adb logcat -b crash -d | tail -80
+          timeout 12 adb logcat -b crash -d > proof/crash.txt
+          tail -80 proof/crash.txt
+          if grep -F "$APP_ID" proof/crash.txt; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

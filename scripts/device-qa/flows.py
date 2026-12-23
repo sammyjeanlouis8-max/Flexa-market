@@ -3,10 +3,13 @@ from pathlib import Path
 
 target = Path("flows")
 target.mkdir(exist_ok=True)
+android = os.environ["APP_ID"] == "com.flexamarket.app"
 header = "appId: " + os.environ["APP_ID"] + "\n---\n- launchApp\n- tapOn:\n    text: \"Don’t Allow|Don't allow|Don’t allow|Not now\"\n    optional: true\n"
 
 
 def link(path):
+    if android:
+        return f'- openLink: "flexamarket:///{path}"\n'
     return f"""- openLink: "flexamarket:///{path}"
 - tapOn:
     text: "Open|Ouvrir"
@@ -14,15 +17,18 @@ def link(path):
 """
 
 
-for code, label, title in [
-    ("ht", "Kreyòl Ayisyen", "Chwazi lang ou"),
-    ("fr", "Français", "Choisissez votre langue"),
-    ("es", "Español", "Elige tu idioma"),
-    ("en", "English", "Select your language"),
+for code, label, title, checkout in [
+    ("ht", "Kreyòl Ayisyen", "Chwazi lang ou", "Kijan peman an fèt"),
+    ("fr", "Français", "Choisissez votre langue", "Comment payer"),
+    ("es", "Español", "Elige tu idioma", "Cómo pagar"),
+    ("en", "English", "Select your language", "How checkout works"),
 ]:
     pick = link("language-picker")
+    indented = "\n".join("      " + line for line in pick.splitlines())
     row = ".*" + label + ".*"
-    (target / (code + ".yaml")).write_text(header + pick + f"""- runFlow:
+    (target / (code + ".yaml")).write_text(header + pick + f"""- assertVisible:
+    id: "auto-language-picker-62ef9fd6"
+- runFlow:
     when:
       notVisible: "{title}"
     commands:
@@ -34,15 +40,14 @@ for code, label, title in [
       - tapOn:
           text: "{row}"
       - waitForAnimationToEnd
-      - openLink: "flexamarket:///language-picker"
-      - tapOn:
-          text: "Open|Ouvrir"
-          optional: true
+{indented}
 - assertVisible: "{title}"
 - takeScreenshot: proof/picker-{code}
 - tapOn:
     id: "auto-language-picker-62ef9fd6"
 - assertNotVisible: "{title}"
+""" + link("checkout") + f"""- assertVisible: "{checkout}"
+- takeScreenshot: proof/checkout-{code}
 """)
 
 (target / "account.yaml").write_text(header + link("auth/login") + """- assertVisible:
@@ -55,6 +60,7 @@ for code, label, title in [
 - takeScreenshot: proof/email
 - tapOn:
     id: "link-forgot-password"
-- assertVisible: "you@email.com"
+- assertVisible:
+    id: "input-reset-identifier"
 - takeScreenshot: proof/reset
 """)

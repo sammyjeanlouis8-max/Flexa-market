@@ -96,6 +96,7 @@ def scan():
                 else:
                     run("adb", "shell", "am", "force-stop", bundle)
                 launch()
+            before = time.monotonic()
             open_path(path)
             deviation, digest = snapshot(tag)
             # Recheck a possible blank after loading and navigation settle.
@@ -106,7 +107,14 @@ def scan():
             if deviation < 1:
                 flat.append(path)
             distinct.add(digest)
-            record.update(sd=deviation, frame=digest, alive=alive())
+            record.update(sd=deviation, frame=digest, alive=alive(),
+                          capture_ms=round((time.monotonic()-before)*1000))
+            # This measures the probe including settle time, never startup latency.
+            if not ios and index % 45 == 0:
+                memory = run("adb", "shell", "dumpsys", "meminfo", bundle).decode()
+                pss = re.search(r"TOTAL PSS:\s+(\d+)", memory)
+                if pss:
+                    record["pss_kb"] = int(pss.group(1))
             if not record["alive"]:
                 launch()
                 errors += 1

@@ -139,6 +139,7 @@ vi.mock("../lib/boostVideoUploadReadiness", () => ({
 }));
 
 vi.mock("../middlewares/auth", () => ({
+  hasRole: () => false,
   requireAuth: (req: Request, _res: Response, next: NextFunction) => {
     req.userId = Number(req.headers["x-test-user"] ?? 42);
     next();
@@ -299,6 +300,7 @@ describe("Boost video ingestion", () => {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-test-user": "42" },
       body: JSON.stringify({
+        purpose: "boost",
         totalChunks: 1,
         totalBytes: 3,
         contentType: "text/plain",
@@ -307,11 +309,24 @@ describe("Boost video ingestion", () => {
     expect(response.status).toBe(400);
   });
 
+  it("keeps listing-only video permissions when the purpose is omitted or set to listing", async () => {
+    for (const purpose of [undefined, "listing"]) {
+      const response = await fetch(`${baseUrl}/api/storage/uploads/chunk-init`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-test-user": "42" },
+        body: JSON.stringify({ purpose, totalChunks: 1, totalBytes: 3, contentType: "video/mp4" }),
+      });
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ errorCode: "LISTING_VIDEO_PLAN_REQUIRED" });
+    }
+  });
+
   it("binds sessions to one owner and rejects incomplete or duplicate chunks", async () => {
     const initResponse = await fetch(`${baseUrl}/api/storage/uploads/chunk-init`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-test-user": "42" },
       body: JSON.stringify({
+        purpose: "boost",
         totalChunks: 1,
         totalBytes: 3,
         contentType: "video/mp4",
@@ -381,6 +396,7 @@ describe("Boost video ingestion", () => {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-test-user": "42" },
       body: JSON.stringify({
+        purpose: "boost",
         totalChunks: 1,
         totalBytes: hevcMov.byteLength,
         contentType: "video/quicktime",
@@ -458,6 +474,7 @@ describe("Boost video ingestion", () => {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-test-user": "42" },
       body: JSON.stringify({
+        purpose: "boost",
         totalChunks: 1,
         totalBytes: hevcMov.byteLength,
         contentType: "video/quicktime",

@@ -1,5 +1,6 @@
+import { localPhrase } from "../lib/legacyAi";
 import { Router } from "express";
-import { hasRole, requireAuth } from "../middlewares/auth";
+import { isAdminAccessSuspended, hasRole, requireAuth } from "../middlewares/auth";
 import { db, messagesTable, usersTable, platformSettingsTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { completeChat } from "../lib/flexaAi";
@@ -58,6 +59,30 @@ router.post("/messages/:id/translate", requireAuth, async (req, res): Promise<vo
     const targetLang = (req.body?.targetLanguage as string | undefined) || req.user!.preferredLanguage || "en";
     const targetLangName = LANG_NAMES[targetLang] ?? "English";
 
+    // Fetch message
+    const [msg] = await db
+      .select({ isDeleted: messagesTable.isDeleted, content: messagesTable.content, messageType: messagesTable.messageType, conversationId: messagesTable.conversationId })
+      .from(messagesTable)
+      .where(eq(messagesTable.id, msgId));
+
+    if (!msg || msg.isDeleted) { res.status(404).json({ error: "Message not found" }); return; }
+    // Verify caller has access to the conversation (staff may translate for support).
+    const isStaff = !isAdminAccessSuspended(req.user) && hasRole(req.user, "moderator");
+    if (!isStaff) {
+      const access = await db.execute(sql`
+        SELECT id FROM conversations
+        WHERE id = ${msg.conversationId}
+          AND (buyer_id = ${req.userId!} OR seller_id = ${req.userId!})
+        LIMIT 1
+      `);
+      if (!access.rows.length) { res.status(403).json({ error: "Access denied" }); return; }
+    }
+
+    if (msg.messageType !== "text" || !msg.content?.trim()) {
+      res.status(400).json({ error: "Only text messages can be translated" });
+      return;
+    }
+
     // Serve from cache when available
     const cached = await db.execute(sql`
       SELECT translated_text, detected_language
@@ -71,28 +96,21 @@ router.post("/messages/:id/translate", requireAuth, async (req, res): Promise<vo
       return;
     }
 
-    // Fetch message
-    const [msg] = await db
-      .select({ content: messagesTable.content, messageType: messagesTable.messageType, conversationId: messagesTable.conversationId })
-      .from(messagesTable)
-      .where(eq(messagesTable.id, msgId));
-
-    if (!msg) { res.status(404).json({ error: "Message not found" }); return; }
-    if (msg.messageType !== "text" || !msg.content?.trim()) {
-      res.status(400).json({ error: "Only text messages can be translated" });
-      return;
+    if (req.body?.aiConsent === undefined) {
+      const local = localPhrase(msg.content, targetLang);
+      if (local) {
+        res.json({
+          translatedText: local.translatedText,
+          detectedLanguage: LANG_NAMES[local.source],
+          fromCache: false,
+          provider: "local",
+        });
+        return;
+      }
     }
-
-    // Verify caller has access to the conversation (staff may translate for support).
-    const isStaff = hasRole(req.user, "moderator") || !!req.user?.isAdmin || !!req.user?.isSuperAdmin;
-    if (!isStaff) {
-      const access = await db.execute(sql`
-        SELECT id FROM conversations
-        WHERE id = ${msg.conversationId}
-          AND (buyer_id = ${req.userId!} OR seller_id = ${req.userId!})
-        LIMIT 1
-      `);
-      if (!access.rows.length) { res.status(403).json({ error: "Access denied" }); return; }
+    if (req.body?.aiConsent !== "translation-v1") {
+      res.status(403).json({ code: "AI_CONSENT_REQUIRED", error: "Confirm AI translation first." });
+      return;
     }
 
     const result = await completeChat({
@@ -130,13 +148,20 @@ router.post("/messages/:id/translate", requireAuth, async (req, res): Promise<vo
       } catch { /* try next */ }
     }
 
-    await db.execute(sql`
+    // Serialize with deletion. Never repopulate the cache after the text is removed.
+    const saved = await db.execute(sql`
+      WITH original AS (
+        SELECT id FROM messages WHERE id = ${msgId} AND NOT is_deleted
+          AND content = ${msg.content} FOR UPDATE
+      )
       INSERT INTO message_translations (message_id, target_language, translated_text, detected_language, created_at)
-      VALUES (${msgId}, ${targetLang}, ${translatedText}, ${detectedLanguage}, NOW())
+      SELECT id, ${targetLang}, ${translatedText}, ${detectedLanguage}, NOW() FROM original
       ON CONFLICT (message_id, target_language)
       DO UPDATE SET translated_text = EXCLUDED.translated_text, detected_language = EXCLUDED.detected_language
+      RETURNING message_id
     `);
 
+    if (!saved.rows.length) { res.status(404).json({ error: "Message removed" }); return; }
     res.json({
       translatedText,
       detectedLanguage,
@@ -160,7 +185,6 @@ router.post("/messages/:id/translate", requireAuth, async (req, res): Promise<vo
     res.status(status).json({
       error: message,
       code: timedOut ? "TRANSLATE_TIMEOUT" : notConfigured ? "TRANSLATE_NOT_CONFIGURED" : "TRANSLATE_FAILED",
-      detail: String(err?.message ?? "").slice(0, 200) || undefined,
     });
   }
 });

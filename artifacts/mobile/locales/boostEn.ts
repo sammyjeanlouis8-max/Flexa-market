@@ -43,6 +43,7 @@ export const BOOST_EN: Record<string, string> = {
   common_keep: "Keep",
   videoDraft_activate: "Retry activation",
   videoDraft_support: "Contact support",
+  videoDraft_check: "Check payment",
   videoDraft_unknown: "Payment status unknown. Contact support with your campaign number before paying again.",
   videoDraft_pending: "Activation pending. Retry without paying again.",
   videoDraft_uploadError: "Video upload failed. Please try again.",

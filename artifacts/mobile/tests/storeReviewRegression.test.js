@@ -367,3 +367,85 @@ test("native Boost shares a single store selection for photo and video and links
     }
   }
 });
+
+test("Play falls back to seller_plans and receipt recovery refuses ambiguous history", async () => {
+  const plans = adapter("lib/sellerPlanIds.ts");
+  const availablePackages = Object.values(plans.NATIVE_PLAN_STORE_PRODUCTS).map(p => ({
+    product: {identifier: p.androidProductId + ":monthly", priceString:"7,99 €"},
+  }));
+  const productId = "com.flexamarket.mobile.boost.video.1day";
+  const now = Date.now();
+  const tx = {productIdentifier: productId, transactionIdentifier:"tx", purchaseDate:new Date(now).toISOString()};
+  const rows = [{...tx, purchaseDate:new Date(now-60_000).toISOString()}, {...tx, productIdentifier:"other"}];
+  const rc = adapter("lib/revenueCat.ts", {
+    "./sellerPlanIds": plans, "./videoBoostStoreProducts": adapter("lib/videoBoostStoreProducts.ts"),
+    "react-native": { Platform: { OS: "android" } },
+    "react-native-purchases": {
+      configure() {},
+      async getOfferings() { return {current:null, all:{seller_plans:{availablePackages}}}; },
+      async getCustomerInfo() { return {nonSubscriptionTransactions:rows}; },
+    },
+  });
+  assert.equal(Object.keys((await rc.loadStoreProducts(42)).products).length, 3);
+  assert.equal(await rc.recoverBoostReceipt(42, productId, now), null);
+  rows.push(tx);
+  assert.equal(await rc.recoverBoostReceipt(42, productId, now), "tx");
+  rows.push({...tx, transactionIdentifier:"another"});
+  assert.equal(await rc.recoverBoostReceipt(42, productId, now), null);
+});
+
+test("AI sharing is opt-in and module inbox links resolve", async () => {
+  const consent = adapter("lib/aiConsent.ts", {"react-native": { Alert: {
+    alert(title, body, actions) {
+      assert.match(body, /Gemini/);
+      actions[0].onPress();
+    },
+  }}});
+  for (const locale of ["ht","fr","es","en"]) for (const purpose of ["chat","translation","photo"])
+    assert.equal(await consent.confirmAiSharing(locale,purpose),false);
+  for (const file of ["app/autoparts/center.tsx","components/beauty/BeautyShell.tsx"]) {
+    assert.match(read(file), /"\/inbox"/);
+    assert.doesNotMatch(read(file), /"\/messages"/);
+  }
+  assert.ok(read("app/(tabs)/inbox.tsx"));
+});
+
+test("Play can recover monthly products directly with no usable offering", async () => {
+  const plans = adapter("lib/sellerPlanIds.ts");
+  const purchased = [];
+  const rc = adapter("lib/revenueCat.ts", {
+    "./sellerPlanIds": plans, "./videoBoostStoreProducts": adapter("lib/videoBoostStoreProducts.ts"),
+    "react-native": { Platform: { OS: "android" } },
+    "react-native-purchases": {
+      configure() {},
+      async getOfferings() { throw new Error("no offering"); },
+      async getProducts(ids, category) {
+        assert.equal(category, "SUBSCRIPTION");
+        assert.deepEqual(ids, Object.values(plans.NATIVE_PLAN_STORE_PRODUCTS).map(p => p.androidProductId));
+        return ids.flatMap(id => ["", ":yearly", ":monthly"].map(suffix => ({
+          identifier: id + suffix, productCategory: category, priceString: suffix === ":monthly" ? "7,99 €" : "99 €",
+        })));
+      },
+      async purchaseStoreProduct(row) { purchased.push(row.identifier); },
+    },
+  });
+  const { products, packages } = await rc.loadStoreProducts(42);
+  assert.equal(Object.keys(products).length, 3);
+  assert.equal(products.native_business.priceString, "7,99 €");
+  assert.equal(await rc.purchaseNativePlan(42, "native_business", packages), "purchased");
+  assert.deepEqual(purchased, ["flexa_business_monthly:monthly"]);
+});
+
+test("a preflight error never leaves an uncharged Boost waiting for a receipt", async () => {
+  const rc = adapter("lib/revenueCat.ts", {
+    "./sellerPlanIds": adapter("lib/sellerPlanIds.ts"),
+    "./videoBoostStoreProducts": adapter("lib/videoBoostStoreProducts.ts"),
+    "react-native": { Platform: { OS: "ios" } },
+    "react-native-purchases": { configure() { throw Error("no store"); } },
+  });
+  const productId = "com.flexamarket.mobile.boost.video.1day";
+  assert.equal(await rc.purchaseVideoBoostProduct(3, {
+    productId, planId: "1day", priceString: "$5",
+    storeProduct: { identifier: productId, priceString: "$5" },
+  }), "unavailable");
+});

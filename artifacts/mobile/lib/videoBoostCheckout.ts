@@ -5,11 +5,12 @@ type Storage = {
   removeItem(key: string): Promise<void>;
 };
 
-const pending = new Map<number, Activation>();
+type Pending = Activation & { startedAt?: number };
+const pending = new Map<number, Pending>();
 const busy = new Set<number>();
 const key = (id: number) => "videoBoost.pending.v1." + id;
 
-export async function pendingActivation(storage: Storage, id: number): Promise<Activation | null> {
+export async function pendingActivation(storage: Storage, id: number): Promise<Pending | null> {
   const cached = pending.get(id);
   if (cached) return cached;
   const raw = await storage.getItem(key(id));
@@ -24,8 +25,9 @@ export async function pendingActivation(storage: Storage, id: number): Promise<A
 export async function checkoutVideoBoost(
   storage: Storage,
   id: number,
-  prepare: () => Promise<(Activation & { buy: () => Promise<"cancelled" | { transactionId: string }> }) | null>,
+  prepare: () => Promise<(Activation & { buy: () => Promise<"cancelled" | "unavailable" | { transactionId: string }> }) | null>,
   activate: (record: Required<Activation>) => Promise<unknown>,
+  recover?: (productId: string, startedAt: number) => Promise<string | null>,
 ) {
   if (busy.has(id)) return null;
   busy.add(id);
@@ -34,17 +36,26 @@ export async function checkoutVideoBoost(
     if (!record) {
       const draft = await prepare();
       if (!draft) return null;
-      record = { boostId: draft.boostId, productId: draft.productId };
+      record = { boostId: draft.boostId, productId: draft.productId, startedAt: Date.now() };
       // Never open the store unless an interrupted purchase can be detected on restart.
       await storage.setItem(key(id), JSON.stringify(record));
       pending.set(id, record);
       const receipt = await draft.buy();
-      if (receipt === "cancelled") {
+      if (receipt === "cancelled" || receipt === "unavailable") {
         await storage.removeItem(key(id));
         pending.delete(id);
+        if (receipt === "unavailable") throw new Error("Store purchase unavailable");
         return null;
       }
-      record = { ...record, transactionId: receipt.transactionId };
+      if (receipt.transactionId?.trim()) {
+        record = { boostId: record.boostId, productId: record.productId, transactionId: receipt.transactionId.trim() };
+      }
+    }
+    if (!record.transactionId && recover && record.startedAt) {
+      const transactionId = await recover(record.productId, record.startedAt);
+      if (transactionId) record = { boostId: record.boostId, productId: record.productId, transactionId };
+    }
+    if (record.transactionId) {
       pending.set(id, record);
       await storage.setItem(key(id), JSON.stringify(record)).catch(() => undefined);
     }

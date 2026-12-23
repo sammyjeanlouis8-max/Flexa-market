@@ -191,46 +191,76 @@ router.delete("/users/me", requireAuth, async (req, res): Promise<void> => {
 
   const placeholderEmail = `deleted_${user.id}_${Date.now()}@deleted.local`;
   const randomHash = `!deleted!${crypto.randomBytes(16).toString("hex")}`;
-  // Clear profile details. Financial and verification records have separate retention rules.
-  // Listings/messages/etc. retain a foreign-key to the row but show
-  // "[Deleted Account]" everywhere via the user join.
-  await db.update(usersTable).set({
-    name: "[Deleted Account]",
-    username: null,
-    videoBio: null,
-    dateOfBirth: null,
-    gender: null,
-    pickupSchedule: null,
-    isVerified: false,
-    isVerifiedEmployer: false,
-    email: placeholderEmail,
-    phone: null,
-    isPhoneVerified: false,
-    avatar: null,
-    bio: null,
-    country: null,
-    location: null,
-    state: null,
-    neighborhood: null,
-    latitude: null,
-    longitude: null,
-    isBanned: true,
-    isAdmin: false,
-    isSuperAdmin: false,
-    role: "user",
-    isFlagged: false,
-    flagReason: null,
-    deviceId: null,
-    registrationIp: null,
-    isTrusted: false,
-    countryChangedAt: null,
-    countryLockedBy: null,
-    notifyPush: false,
-    notifyEmail: false,
-    notifySms: false,
-    passwordHash: randomHash,
-    tokenInvalidatedAt: new Date(),
-  }).where(eq(usersTable.id, user.id));
+  // Preserve order/payment references, but remove personal content atomically.
+  await db.transaction(async tx => {
+    await tx.update(usersTable).set({
+      name: "[Deleted Account]",
+      username: null,
+      videoBio: null,
+      dateOfBirth: null,
+      gender: null,
+      pickupSchedule: null,
+      isVerified: false,
+      isVerifiedEmployer: false,
+      email: placeholderEmail,
+      phone: null,
+      isPhoneVerified: false,
+      avatar: null,
+      bio: null,
+      country: null,
+      location: null,
+      state: null,
+      neighborhood: null,
+      latitude: null,
+      longitude: null,
+      isBanned: true,
+      isAdmin: false,
+      isSuperAdmin: false,
+      role: "user",
+      isFlagged: false,
+      flagReason: null,
+      deviceId: null,
+      registrationIp: null,
+      isTrusted: false,
+      countryChangedAt: null,
+      countryLockedBy: null,
+      notifyPush: false,
+      notifyEmail: false,
+      notifySms: false,
+      passwordHash: randomHash,
+      tokenInvalidatedAt: new Date(),
+    }).where(eq(usersTable.id, user.id));
+    await tx.update(listingsTable).set({
+      status: "deleted", lifecycleStatus: "archived", autoApproveAt: null,
+      title: "[Deleted]", description: "", location: "", city: null, state: null,
+      country: null, neighborhood: null, latitude: null, longitude: null,
+      images: [], listingVideoUrl: null, boostVideoUrl: null, boostImageUrl: null,
+      isFeatured: false, isBoosted: false, boostWhatsappNumber: null,
+      boostExternalLink: null, boostCtaText: null, appealNote: null,
+    }).where(eq(listingsTable.sellerId, user.id));
+    await tx.execute(sql`UPDATE boosts SET video_url = NULL, ad_title = NULL, ad_description = NULL,
+      campaign_status = CASE WHEN campaign_status IN ('draft','pending','active') THEN 'cancelled' ELSE campaign_status END
+      WHERE user_id = ${user.id}`);
+    await tx.execute(sql`UPDATE messages SET is_deleted = true, deleted_at = now(), content = '',
+      image_url = NULL, media_url = NULL, media_duration = NULL, client_message_id = NULL
+      WHERE sender_id = ${user.id}`);
+    await tx.execute(sql`DELETE FROM message_translations t USING messages m
+      WHERE t.message_id = m.id AND m.sender_id = ${user.id}`);
+    await tx.execute(sql`UPDATE conversations SET last_message = NULL
+      WHERE (buyer_id = ${user.id} OR seller_id = ${user.id}) AND
+        (SELECT sender_id FROM messages WHERE conversation_id = conversations.id
+         ORDER BY created_at DESC, id DESC LIMIT 1) = ${user.id}`);
+    await tx.delete(notificationsTable).where(eq(notificationsTable.userId, user.id));
+    await tx.update(notificationsTable).set({ message: null }).where(eq(notificationsTable.actorId, user.id));
+    await tx.execute(sql`UPDATE comments SET content = '', is_deleted = true WHERE user_id = ${user.id}`);
+    await tx.update(reviewsTable).set({ comment: "" }).where(eq(reviewsTable.reviewerId, user.id));
+    await tx.execute(sql`DELETE FROM expo_push_tokens WHERE user_id = ${user.id}`);
+    await tx.execute(sql`DELETE FROM push_subscriptions WHERE user_id = ${user.id}`);
+    await tx.execute(sql`DELETE FROM user_addresses WHERE user_id = ${user.id}`);
+    await tx.execute(sql`DELETE FROM smart_scan_events WHERE user_id = ${user.id}`);
+    await tx.execute(sql`DELETE FROM favorites WHERE user_id = ${user.id}`);
+  });
+  phoneOtpStore.delete(user.id);
   res.json({ message: "Account deleted" });
 });
 

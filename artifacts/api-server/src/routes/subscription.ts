@@ -769,6 +769,7 @@ router.post(["/subscription/revenuecat/webhook", "/subscription/revenuecat/andro
   if (!subscriptionEnvironmentAllowed(event.environment, userId)) {
     // Acknowledge genuine sandbox webhooks without ever granting a live plan.
     if (event.environment === "SANDBOX") {
+      logger.warn({ androidEvent, type }, "Sandbox purchase ignored. Check the dedicated review account in REVENUECAT_SANDBOX_USER_IDS.");
       res.json({ ignored: "sandbox_account_not_enabled" });
     } else {
       res.status(400).json({ error: "Missing or invalid purchase environment" });

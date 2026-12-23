@@ -14,16 +14,16 @@ import {
 } from "../../../marketplace/src/lib/audioUnlocked";
 
 describe("promoVideoContact", () => {
-  it("builds a stable production watch URL", () => {
-    expect(getPublicPromoVideoUrl(42)).toBe(`${FLEXA_PUBLIC_ORIGIN}/videos/watch?video=42`);
+  it("builds the production preview URL for the shared video", () => {
+    expect(getPublicPromoVideoUrl(42)).toBe(`${FLEXA_PUBLIC_ORIGIN}/api/og/video/42`);
     expect(getPublicPromoVideoUrl(42, "https://flexamarket.com/")).toBe(
-      `${FLEXA_PUBLIC_ORIGIN}/videos/watch?video=42`,
+      `${FLEXA_PUBLIC_ORIGIN}/api/og/video/42`,
     );
   });
 
   it("maps localhost origins to the production domain for outbound shares", () => {
     expect(getPublicPromoVideoUrl(7, "http://127.0.0.1:5175")).toBe(
-      `${FLEXA_PUBLIC_ORIGIN}/videos/watch?video=7`,
+      `${FLEXA_PUBLIC_ORIGIN}/api/og/video/7`,
     );
   });
 
@@ -31,10 +31,10 @@ describe("promoVideoContact", () => {
     const wa = buildPromoWhatsAppMessage({ videoId: 9, title: "tshot for man" });
     expect(wa).toContain("Hello, I am interested in this advertisement on Flexa Market.");
     expect(wa).toContain("Video: tshot for man");
-    expect(wa).toContain(`${FLEXA_PUBLIC_ORIGIN}/videos/watch?video=9`);
+    expect(wa).toContain(`${FLEXA_PUBLIC_ORIGIN}/api/og/video/9`);
 
     const chat = buildPromoChatDraft({ videoId: 9, title: "tshot for man" });
-    expect(chat).toContain("Link: https://flexamarket.com/videos/watch?video=9");
+    expect(chat).toContain("Link: https://flexamarket.com/api/og/video/9");
   });
 });
 

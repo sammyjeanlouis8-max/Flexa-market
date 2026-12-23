@@ -1,3 +1,4 @@
+import { confirmAiSharing } from "@/lib/aiConsent";
 import { useMusicEnabled } from "@/lib/musicFeature";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, Link } from "wouter";
@@ -326,7 +327,7 @@ export default function Chatbot() {
 
   async function send(text: string) {
     const trimmed = text.trim();
-    if (!trimmed || sending) return;
+    if (!trimmed || sending || !confirmAiSharing(lang, "chat")) return;
     setError(null);
 
     if (needsEscalation(trimmed)) {
@@ -348,7 +349,7 @@ export default function Chatbot() {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         credentials: "include",
-        body: JSON.stringify({ messages: next, preferredLang: lang }),
+        body: JSON.stringify({ messages: next, preferredLang: lang, aiConsent: "chat-v1" }),
       });
 
       const data = await resp.json().catch(() => ({}));

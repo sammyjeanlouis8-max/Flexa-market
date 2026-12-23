@@ -254,6 +254,12 @@ function mapPortfolioProject(r: Record<string, unknown>) {
 }
 
 /** GET /services/digital/profiles/:userId — public freelancer card (id or @username) */
+function visibleProvider(viewer: number | undefined, seller = sql`l.seller_id`) {
+  return viewer ? sql`NOT EXISTS (SELECT 1 FROM user_blocks b
+    WHERE (b.blocker_id = ${viewer} AND b.blocked_id = ${seller})
+       OR (b.blocked_id = ${viewer} AND b.blocker_id = ${seller}))` : sql`TRUE`;
+}
+
 router.get("/services/digital/profiles/:userId", optionalAuth, async (req, res): Promise<void> => {
   const userId = await resolveDigitalProviderUserId(String(req.params.userId || ""));
   if (!userId) {
@@ -263,7 +269,7 @@ router.get("/services/digital/profiles/:userId", optionalAuth, async (req, res):
   try {
     const user = rowOne(await db.execute(sql`
       SELECT id, name, username, avatar, country, created_at
-      FROM users WHERE id = ${userId} LIMIT 1
+      FROM users WHERE id = ${userId} AND NOT is_banned AND ${visibleProvider(req.userId, sql`users.id`)} LIMIT 1
     `));
     if (!user) {
       res.status(404).json({ error: "Profile not found" });
@@ -730,6 +736,7 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
         ${mine
           ? sql`l.seller_id = ${req.userId!} AND COALESCE(l.status, '') <> 'deleted'`
           : sql`l.status = 'published'`}
+        AND NOT u.is_banned AND ${visibleProvider(req.userId)}
         ${pat ? sql`AND (l.title ILIKE ${pat} OR COALESCE(l.description, '') ILIKE ${pat} OR COALESCE(l.category, '') ILIKE ${pat})` : sql``}
         ${catPat ? sql`AND COALESCE(l.category, '') ILIKE ${catPat}` : sql``}
         ${Number.isFinite(sellerId) && sellerId > 0 ? sql`AND l.seller_id = ${sellerId}` : sql``}
@@ -813,6 +820,7 @@ router.get("/services/digital/listings/:id", optionalAuth, async (req, res): Pro
       LEFT JOIN users u ON u.id = l.seller_id
       WHERE l.id = ${id}
         AND COALESCE(l.status, '') <> 'deleted'
+        AND NOT u.is_banned AND ${visibleProvider(req.userId)}
         AND (l.status = 'published' OR l.seller_id = ${req.userId ?? 0})
       LIMIT 1
     `));
@@ -1632,6 +1640,10 @@ router.post(
       res.status(400).json({ error: "Cannot message yourself", code: "SELF_INTERACTION_NOT_ALLOWED" });
       return;
     }
+
+    const allowed = rowOne(await db.execute(sql`SELECT id FROM users
+      WHERE id = ${sellerId} AND NOT is_banned AND ${visibleProvider(req.userId, sql`users.id`)}`));
+    if (!allowed) { res.status(403).json({ error: "Provider unavailable" }); return; }
 
     let listing: Record<string, unknown> | null = null;
     if (listingIdRaw != null && Number.isFinite(listingIdRaw) && listingIdRaw > 0) {

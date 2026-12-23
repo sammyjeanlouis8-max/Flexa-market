@@ -2,6 +2,7 @@
  * Flexa Market premium native chat — WhatsApp-inspired orange/white thread.
  * Preserves DigitalOcean messaging API + Socket.IO; no WebView.
  */
+import { confirmAiSharing } from "@/lib/aiConsent";
 import { Audio } from "expo-av";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -896,7 +897,8 @@ export default function ChatThreadScreen() {
       });
       return;
     }
-    const result = await translateMessage(msg.id, lang, { token });
+    if (!await confirmAiSharing(lang, "translation")) return;
+    const result = await translateMessage(msg.id, lang, { token, aiConsent: "translation-v1" });
     if (!result) {
       Alert.alert("Translate", "Translation is unavailable right now.");
       return;

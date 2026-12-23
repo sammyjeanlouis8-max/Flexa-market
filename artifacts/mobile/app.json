@@ -58,7 +58,7 @@
         "NSSupportsLiveActivities": true,
         "NSSupportsLiveActivitiesFrequentUpdates": true,
         "ITSAppUsesNonExemptEncryption": false,
-        "NSCameraUsageDescription": "Use your camera to photograph a listing, scan a part, record a product video or take an ID photo and selfie for verification.",
+        "NSCameraUsageDescription": "Use your camera to photograph a listing or a Restaurant dish, scan a part, record a product video or take an ID photo and selfie for verification.",
         "NSPhotoLibraryUsageDescription": "Choose photos and videos with the system photo picker for listings, Restaurant menus, Beauty portfolios, your profile, chat, or verification. Flexa Market may need library access to import a selected original video.",
         "NSPhotoLibraryAddUsageDescription": "Flexa Market saves photos to your library after you take them for listings, Restaurant, Beauty, and Services.",
         "NSLocationWhenInUseUsageDescription": "Use your location to find nearby listings and businesses, place a pin for a listing or delivery, or share your live location with a service contact when you choose.",
@@ -66,7 +66,6 @@
         "NSFaceIDUsageDescription": "Flexa Market uses Face ID so you can sign in quickly and securely without typing your password.",
         "UIBackgroundModes": [
           "remote-notification",
-          "fetch",
           "audio"
         ]
       }
@@ -160,6 +159,27 @@
       "./plugins/withConditionalMusicNative.js",
       "@bacons/apple-targets",
       "./plugins/withOptionalGoogleServices.js",
+      [
+        "expo-location",
+        {
+          "locationAlwaysPermission": false,
+          "locationAlwaysAndWhenInUsePermission": false,
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "android": {
+            "image": "./assets/images/icon.png",
+            "imageWidth": 200,
+            "resizeMode": "contain",
+            "backgroundColor": "#0F172A"
+          }
+        }
+      ],
       "expo-asset",
       "expo-font",
       [
@@ -189,7 +209,7 @@
     },
     "androidStatusBar": {
       "barStyle": "light-content",
-      "backgroundColor": "#146C43",
+      "backgroundColor": "#0F172A",
       "translucent": true
     }
   }

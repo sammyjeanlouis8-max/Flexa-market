@@ -232,7 +232,7 @@ export function diversifyProducts<T extends DiverseListing>(
 
 /**
  * Mix personalized / popular / recent with configurable page size.
- * Pattern (~50/20/30): [P,P,R,P,Pop,P,R,P,Pop,R] repeating.
+ * With enough distinct items, each ten have seven matches, two popular and one recent.
  * Music and home both depend on default limit=20.
  */
 export function mixHomePicks<T extends { id: number }>(
@@ -258,10 +258,10 @@ export function mixHomePicks<T extends { id: number }>(
     return false;
   }
 
+  const slots = [0, 0, 2, 0, 1, 0, 0, 0, 1, 0];
   for (let n = 0; n < max; n++) {
-    // 5 personalized / 2 popular / 3 recent per 10 when match pool is warm.
-    const slot = matched.length ? [0, 0, 2, 0, 1, 0, 2, 0, 1, 2][n % 10] : (n % 2) + 1;
-    if (!(take(slot) || take(2) || take((n % 2) + 1) || take(0))) break;
+    const slot = matched.length ? slots[n % slots.length] : (n % 2) + 1;
+    if (!(take(slot) || take(2) || take(1) || take(0))) break;
   }
   return result;
 }

@@ -87,7 +87,7 @@ export default function AutopartsCenterScreen() {
       labelKey: "autoparts_customerMessages",
       fallback: "Customer Messages",
       icon: "message-circle",
-      href: "/messages",
+      href: "/inbox",
     },
     {
       key: "requests",

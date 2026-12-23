@@ -151,12 +151,12 @@ export async function sendMessage(
 export async function translateMessage(
   messageId: number,
   targetLanguage: string,
-  opts: AuthOpts,
+  opts: AuthOpts & { aiConsent: "translation-v1" },
 ): Promise<{ translatedText: string; detectedLanguage?: string } | null> {
   const res = await authedFetch(`/messages/${messageId}/translate`, {
     ...opts,
     method: "POST",
-    body: { targetLanguage },
+    body: { targetLanguage, aiConsent: opts.aiConsent },
   });
   const data = await readJson(res);
   if (!res.ok) return null;

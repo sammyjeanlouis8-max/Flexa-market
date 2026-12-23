@@ -100,12 +100,15 @@ function HomePromoVideoCell({
   const firedRef = useRef(alreadyImpressed);
   const videoRef = useRef<Video>(null);
   const [posterFailed, setPosterFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const [inView, setInView] = useState(false);
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
   const posterUri = resolvePromoVideoPoster(video);
   const playableUrl = toPlayableVideoUrl(video.videoUrl) || video.videoUrl?.trim() || "";
   // Always keep the Video Promo tile — muted loop when URL exists; poster otherwise.
-  const shouldPlay = Boolean(playableUrl) && inView && appActive && impressionsEnabled;
+  const canPlay = Boolean(playableUrl) && failedUrl !== playableUrl;
+  const shouldPlay = canPlay && inView && appActive && impressionsEnabled;
+  useEffect(() => { setPosterFailed(false); }, [posterUri]);
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (next) => {
@@ -161,7 +164,7 @@ function HomePromoVideoCell({
         onPress={onOpen}
         testID={`home-promo-video-${video.id}`}
       >
-        {playableUrl ? (
+        {canPlay ? (
           <Video
             ref={videoRef}
             source={{ uri: playableUrl }}
@@ -175,7 +178,7 @@ function HomePromoVideoCell({
             posterSource={posterUri && !posterFailed ? { uri: posterUri } : undefined}
             posterStyle={promoStyles.poster}
             pointerEvents="none"
-            onError={() => setPosterFailed(true)}
+            onError={() => setFailedUrl(playableUrl)}
             testID={`home-promo-video-${video.id}-player`}
           />
         ) : posterUri && !posterFailed ? (

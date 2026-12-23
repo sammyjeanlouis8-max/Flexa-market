@@ -1,3 +1,4 @@
+import { DigitalSafetyActions } from "@/components/DigitalSafetyActions";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -609,6 +610,7 @@ export default function DigitalServiceDetailScreen() {
 
             </>
           )}
+          {listing && !isOwner ? <DigitalSafetyActions sellerId={Number(listing.sellerId)} listingId={id} /> : null}
         </ScrollView>
 
         {!loading && listing ? (

@@ -1,3 +1,4 @@
+import { DigitalSafetyActions } from "@/components/DigitalSafetyActions";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -673,6 +674,7 @@ export default function DigitalProviderProfileScreen() {
               </View>
             ) : null}
           </View>
+          {profile && !isOwner ? <DigitalSafetyActions sellerId={providerId} /> : null}
         </ScrollView>
       )}
 

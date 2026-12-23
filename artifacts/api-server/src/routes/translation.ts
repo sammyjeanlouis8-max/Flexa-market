@@ -1,3 +1,4 @@
+import { localPhrase } from "../lib/legacyAi";
 import { Router } from "express";
 import { isAdminAccessSuspended, hasRole, requireAuth } from "../middlewares/auth";
 import { db, messagesTable, usersTable, platformSettingsTable } from "@workspace/db";
@@ -95,6 +96,18 @@ router.post("/messages/:id/translate", requireAuth, async (req, res): Promise<vo
       return;
     }
 
+    if (req.body?.aiConsent === undefined) {
+      const local = localPhrase(msg.content, targetLang);
+      if (local) {
+        res.json({
+          translatedText: local.translatedText,
+          detectedLanguage: LANG_NAMES[local.source],
+          fromCache: false,
+          provider: "local",
+        });
+        return;
+      }
+    }
     if (req.body?.aiConsent !== "translation-v1") {
       res.status(403).json({ code: "AI_CONSENT_REQUIRED", error: "Confirm AI translation first." });
       return;

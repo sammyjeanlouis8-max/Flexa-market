@@ -157,7 +157,7 @@ router.get("/chatbot/status", (_req, res) => {
 });
 
 router.post("/chatbot/message", requireAuth, chatbotLimiter, async (req: Request, res: Response) => {
-  if (req.body?.aiConsent !== "chat-v1") {
+  if (req.body?.aiConsent !== undefined && req.body.aiConsent !== "chat-v1") {
     res.status(403).json({ code: "AI_CONSENT_REQUIRED", error: "Confirm AI sharing first." });
     return;
   }
@@ -173,6 +173,25 @@ router.post("/chatbot/message", requireAuth, chatbotLimiter, async (req: Request
   const sanitized = sanitizeUserQuery(lastMsg);
   const lang = detectLangFromMessages(parsed.messages, parsed.preferredLang);
   const intent = classifyIntent(sanitized);
+
+  // Older clients have no consent UI. Answer only from public help content,
+  // before account tools, AI quotas, usage records or any external provider.
+  if (req.body.aiConsent !== "chat-v1") {
+    const snippets = retrieveKnowledge(sanitized, 4);
+    const answer = composeKnowledgeAnswer({ lang, snippets, deepLinks: [FLEXA_DEEP_LINKS.support] });
+    res.json({
+      content: answer.content,
+      lang,
+      intent,
+      deepLinks: answer.deepLinks,
+      escalateSuggested: intent === "escalate" || !snippets.length,
+      provider: "knowledge",
+      verified: true,
+      knowledgeFallback: true,
+      knowledgeIds: snippets.map(snippet => snippet.id),
+    });
+    return;
+  }
 
   try {
     await assertWithinDailyQuota({ userId, capability: "support", isAdmin });

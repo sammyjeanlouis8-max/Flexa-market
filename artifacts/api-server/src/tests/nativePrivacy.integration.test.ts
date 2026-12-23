@@ -14,6 +14,16 @@ import messages from "../routes/messages";
 import chatbot from "../routes/chatbot";
 import scan from "../routes/smartScan";
 import { completeChat } from "../lib/flexaAi";
+import { fetchSmartScanWasabiImage } from "../lib/smartScanWasabi";
+import { runSupportTools } from "../lib/chatbotTools";
+
+vi.mock("../lib/smartScanWasabi", () => ({
+  fetchSmartScanWasabiImage: vi.fn(),
+}));
+vi.mock("../lib/chatbotTools", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/chatbotTools")>()),
+  runSupportTools: vi.fn(),
+}));
 
 vi.mock("../lib/flexaAi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/flexaAi")>()),
@@ -34,13 +44,20 @@ describe.runIf(process.env.FLEXA_LOCAL_PRIVACY_TEST === "1")(
         await client.query(`CREATE TEMP TABLE message_translations (
           id serial PRIMARY KEY, message_id integer, target_language text, translated_text text
         ) ON COMMIT DROP`);
-        await client.query("CREATE INDEX message_translations_msg_lang_idx ON message_translations(message_id, target_language)");
+        await client.query(
+          "CREATE INDEX message_translations_msg_lang_idx ON message_translations(message_id, target_language)",
+        );
         await client.query(`INSERT INTO message_translations(message_id, target_language, translated_text)
           VALUES (1,'ht','old'),(1,'ht','new'),(1,'en','other')`);
         await client.query(ensureTranslationIndex);
         await client.query(ensureTranslationIndex);
-        const rows = await client.query("SELECT translated_text FROM message_translations ORDER BY id");
-        expect(rows.rows.map(row => row.translated_text)).toEqual(["new", "other"]);
+        const rows = await client.query(
+          "SELECT translated_text FROM message_translations ORDER BY id",
+        );
+        expect(rows.rows.map((row) => row.translated_text)).toEqual([
+          "new",
+          "other",
+        ]);
         await client.query(`INSERT INTO message_translations(message_id, target_language, translated_text)
           VALUES (1,'ht','next') ON CONFLICT (message_id,target_language) DO UPDATE SET translated_text = EXCLUDED.translated_text`);
       } finally {
@@ -140,9 +157,47 @@ describe.runIf(process.env.FLEXA_LOCAL_PRIVACY_TEST === "1")(
             targetLanguage: "ht",
             aiConsent,
           });
+        const legacyChat = await request(owner, "/chatbot/message", {
+          messages: [{ role: "user", content: "I need help with my order" }],
+        });
+        expect(legacyChat.status).toBe(200);
+        expect(await legacyChat.json()).toMatchObject({
+          content: expect.any(String),
+          deepLinks: expect.arrayContaining(["/support"]),
+          knowledgeFallback: true,
+          provider: "knowledge",
+        });
+        expect(runSupportTools).not.toHaveBeenCalled();
+        expect(
+          (await request(owner, "/chatbot/message", { messages: [] })).status,
+        ).toBe(400);
+        const photo = await request(admin, "/smart-scan/photo", {
+          wasabiKey: "uploads/smart-scan/test.jpg",
+        });
+        expect(photo.status).toBe(403);
+        expect(await photo.json()).toMatchObject({
+          code: "AI_CONSENT_REQUIRED",
+          error: expect.stringContaining("flexamarket.com/smart-scan"),
+        });
+        expect(fetchSmartScanWasabiImage).not.toHaveBeenCalled();
+        expect((await translate(first, buyer)).status).toBe(403);
+        await query("UPDATE messages SET content='Hello' WHERE id=$1", first);
+        expect((await translate(first, other)).status).toBe(403);
+        expect(await (await translate(first, buyer)).json()).toMatchObject({
+          translatedText: "Bonjou",
+          provider: "local",
+          fromCache: false,
+        });
+        expect(
+          await query(
+            "SELECT * FROM message_translations WHERE message_id=$1",
+            first,
+          ),
+        ).toBeUndefined();
         expect(
           (
             await request(owner, "/chatbot/message", {
+              aiConsent: "photo-v1",
               messages: [{ role: "user", content: "test" }],
             })
           ).status,

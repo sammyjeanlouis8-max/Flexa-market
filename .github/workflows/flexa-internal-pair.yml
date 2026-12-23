@@ -1,0 +1,85 @@
+name: Flexa internal iOS and Android QA
+on:
+  push:
+    branches: ['build/internal-pair-9ff4edfe']
+    paths: ['.github/workflows/flexa-internal-pair.yml']
+permissions:
+  contents: read
+concurrency:
+  group: flexa-internal-9ff4edfe8dcdb60866f654ad5762e61c2302e61b
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.run_attempt == 1
+    name: Internal ${{ matrix.platform }} from 9ff4edfe8dcdb60866f654ad5762e61c2302e61b
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [android, ios]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Verify reviewed main revision
+        run: test "$(git rev-parse HEAD)" = 9ff4edfe8dcdb60866f654ad5762e61c2302e61b
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Verify internal profile and install EAS CLI
+        working-directory: artifacts/mobile
+        run: |
+          node -e 'const p=require("./eas.json").build.preview; if(p.distribution!=="internal" || p.android.buildType!=="apk" || p.ios.simulator) process.exit(1)'
+          npm install -g eas-cli@latest --no-audit --no-fund
+          eas --version
+      - name: Start internal device build
+        id: launch
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          TARGET: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPO_TOKEN" || { echo "Missing EXPO_TOKEN"; exit 1; }
+          eas build --platform "$TARGET" --profile preview --non-interactive --no-wait --json --message "Flexa internal QA 9ff4edfe8dcdb60866f654ad5762e61c2302e61b" > "$RUNNER_TEMP/build.json"
+          node <<'NODE'
+          const fs=require("fs")
+          const data=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/build.json","utf8"))
+          const build=Array.isArray(data)?data[0]:data
+          if(!/^[0-9a-f-]{36}$/.test(build?.id)) throw Error("Missing build id")
+          console.log("Build ID", build.id, "Status", build.status, "Source", build.gitCommitHash)
+          fs.appendFileSync(process.env.GITHUB_ENV, "BUILD_ID="+build.id+"\n")
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, "id="+build.id+"\n")
+          NODE
+      - name: Wait for EAS ${{ steps.launch.outputs.id }} and verify revision
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          TARGET: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          while true; do
+            eas build:view "$BUILD_ID" --json > "$RUNNER_TEMP/result.json"
+            state=$(node -p "require(process.env.RUNNER_TEMP+'/result.json').status")
+            echo "$TARGET $BUILD_ID $state"
+            case "$state" in
+              FINISHED) break ;;
+              ERRORED|CANCELED|CANCELLED) node -e 'console.log(require(process.env.RUNNER_TEMP+"/result.json").error?.errorCode)' ; exit 1 ;;
+              *) sleep 60 ;;
+            esac
+          done
+          node <<'NODE'
+          const b=require(process.env.RUNNER_TEMP+"/result.json")
+          console.log("Result",b.id,b.platform,b.distribution,b.buildProfile,b.gitCommitHash,b.appVersion,b.appBuildVersion)
+          if (b.gitCommitHash!=="9ff4edfe8dcdb60866f654ad5762e61c2302e61b" || b.platform.toLowerCase()!==process.env.TARGET ||
+            b.distribution!=="INTERNAL" || b.buildProfile!=="preview" || !(b.artifacts?.applicationArchiveUrl || b.artifacts?.buildUrl)) process.exit(1)
+          NODE

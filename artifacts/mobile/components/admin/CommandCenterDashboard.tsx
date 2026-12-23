@@ -1,3 +1,5 @@
+import { useLanguage } from "@/context/LanguageContext";
+import { controlCopy } from "@/locales/controlCopy";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -153,12 +155,12 @@ function SimpleChart({ series }: { series: { date: string; visits: number }[] })
 }
 
 export function CommandCenterDashboard() {
+  const { lang } = useLanguage();
+  const labels = controlCopy(lang);
   const router = useRouter();
   const { token } = useAuth();
   const {
-    me,
     role,
-    roleLabel,
     isSuperAdmin,
     can,
     selectedCountry,
@@ -334,17 +336,11 @@ export function CommandCenterDashboard() {
     ? stats?.totalUsers
     : (stats?.globalTotalRegisteredUsers ?? stats?.totalUsers);
 
-  const todayLabel = new Date().toLocaleDateString(undefined, {
+  const todayLabel = new Date().toLocaleDateString(labels.locale, {
     day: "numeric",
     month: "short",
     year: "numeric",
   });
-
-  const scopeCaption = canSelectAll
-    ? selectedCountry
-      ? selectedCountry
-      : "All Countries"
-    : effectiveCountry || me?.scopeLevel || "Assigned scope";
 
   if (role === "support") return (
     <View style={styles.pad}>
@@ -366,23 +362,16 @@ export function CommandCenterDashboard() {
         />
       }
     >
-      <Text style={[styles.pageTitle, { color: surface.text }]}>{isSuperAdmin ? "Global overview" : isModerator ? "Moderation" : "Operations"}</Text>
-      <Text style={[styles.pageSub, { color: surface.muted }]}>
-        {roleLabel} — {isSuperAdmin ? "full access" : scopeCaption}
-      </Text>
+      <Text style={[styles.pageTitle, { color: surface.text }]}>{isSuperAdmin ? labels.overview : isModerator ? labels.moderation : labels.operations}</Text>
 
       <View style={[styles.contextBar, { backgroundColor: surface.card, borderColor: surface.border }]}>
-        <View style={styles.rolePill}>
-          <Feather name="shield" size={12} color="#fff" />
-          <Text style={styles.rolePillText}>{roleLabel}</Text>
-        </View>
         {canSelectAll ? (
           <Pressable style={[styles.countryPill, { backgroundColor: surface.chip, borderColor: surface.border }]} onPress={() => setCountryOpen((v) => !v)}>
             <Feather name="globe" size={14} color="#0F172A" />
             <Text style={[styles.countryPillText, { color: surface.text }]}>
               {selectedCountry
                 ? `${COUNTRY_FLAGS[selectedCountry] ?? ""} ${selectedCountry}`
-                : "🌍 All Countries"}
+                : labels.all}
             </Text>
             <Feather name="chevron-down" size={14} color="#64748B" />
           </Pressable>
@@ -403,7 +392,7 @@ export function CommandCenterDashboard() {
               setCountryOpen(false);
             }}
           >
-            <Text style={styles.countryItemText}>🌍 All Countries</Text>
+            <Text style={styles.countryItemText}>{labels.all}</Text>
           </Pressable>
           {pickerCountries.map((c) => (
             <Pressable
@@ -423,16 +412,16 @@ export function CommandCenterDashboard() {
       ) : null}
 
       <Text style={styles.hint}>
-        Live metrics from Flexa Market. A dash means the service did not return that figure.
+        {labels.metrics}
       </Text>
 
       <View style={styles.periodRow}>
         {(
           [
-            ["today", "Today"],
-            ["7d", "7 Days"],
-            ["30d", "30 Days"],
-            ["year", "Year"],
+            ["today", labels.today],
+            ["7d", labels.week],
+            ["30d", labels.month],
+            ["year", labels.year],
           ] as [PeriodKey, string][]
         ).map(([id, label]) => (
           <Pressable
@@ -466,13 +455,13 @@ export function CommandCenterDashboard() {
             testID="admin-global-registered-users-card"
           >
             <Text style={styles.heroEyebrow}>
-              {effectiveCountry ? `Registered users · ${effectiveCountry}` : "Total registered users"}
+              {effectiveCountry ? `${labels.registered} · ${effectiveCountry}` : labels.registered}
             </Text>
             <Text style={styles.heroValue} testID="admin-global-registered-users-value">
               {fmtInt(registeredUsers)}
             </Text>
             <Text style={styles.heroHint}>
-              {effectiveCountry ? "Accounts in the selected country" : "Unique accounts across the platform"} · tap to open Users
+              {effectiveCountry ? labels.local : labels.global}
             </Text>
             {(onlineUsers ?? summary?.activeNow ?? summary?.activeSessions ?? summary?.onlineUsers ?? stats?.onlineUsers) != null ? (
             <View style={styles.heroOnlineRow}>
@@ -485,17 +474,17 @@ export function CommandCenterDashboard() {
                     summary?.onlineUsers ??
                     stats?.onlineUsers,
                 )}{" "}
-                online now
+                {labels.online}
               </Text>
             </View>
             ) : (
-            <Text style={styles.heroHint}>Online count is not available for this country view.</Text>
+            <Text style={styles.heroHint}>{labels.unavailable}</Text>
             )}
           </Pressable>
 
           <View style={styles.kpiGrid}>
             {adminPathAllowed("/admin/users", role, can) && (<KpiTile
-              label="USERS"
+              label={labels.users.toUpperCase()}
               value={fmtInt(registeredUsers)}
               unavailable={statsUnavailable}
               tone="green"
@@ -503,7 +492,7 @@ export function CommandCenterDashboard() {
               onPress={() => router.push("/admin/users" as any)}
             />)}
             {adminPathAllowed("/admin/activity", role, can) && (<KpiTile
-              label="ONLINE NOW"
+              label={labels.online.toUpperCase()}
               value={fmtInt(
                 onlineUsers ??
                   summary?.activeNow ??
@@ -517,7 +506,7 @@ export function CommandCenterDashboard() {
               onPress={() => router.push("/admin/activity" as any)}
             />)}
             {adminPathAllowed("/admin/users", role, can) && (<KpiTile
-              label="ACTIVE 30D"
+              label={labels.active.toUpperCase()}
               value={fmtInt(stats?.activeUsers)}
               unavailable={statsUnavailable}
               tone="green"
@@ -525,7 +514,7 @@ export function CommandCenterDashboard() {
               onPress={() => router.push("/admin/users" as any)}
             />)}
             {adminPathAllowed("/admin/users", role, can) && (<KpiTile
-              label="NEW THIS WEEK"
+              label={labels.newWeek.toUpperCase()}
               value={fmtInt(stats?.newRegistrationsThisWeek)}
               unavailable={statsUnavailable}
               tone="blue"
@@ -533,7 +522,7 @@ export function CommandCenterDashboard() {
               onPress={() => router.push("/admin/users" as any)}
             />)}
             {adminPathAllowed("/admin/users", role, can) && (<KpiTile
-              label="NEW THIS MONTH"
+              label={labels.newMonth.toUpperCase()}
               value={fmtInt(stats?.newRegistrationsThisMonth)}
               unavailable={statsUnavailable}
               tone="purple"
@@ -541,7 +530,7 @@ export function CommandCenterDashboard() {
               onPress={() => router.push("/admin/users" as any)}
             />)}
             {adminPathAllowed("/admin/users", role, can) && (<KpiTile
-              label="NEW TODAY"
+              label={labels.newToday.toUpperCase()}
               value={fmtInt(stats?.newRegistrationsToday)}
               unavailable={statsUnavailable}
               tone="orange"
@@ -797,7 +786,6 @@ export function CommandCenterDashboard() {
 const styles = StyleSheet.create({
   pad: { width: "100%", maxWidth: 820, alignSelf: "center", padding: 16, paddingBottom: 40, gap: 10 },
   pageTitle: { fontSize: 22, fontWeight: "900", color: "#0F172A" },
-  pageSub: { color: "#64748B", marginTop: -4, marginBottom: 4 },
   contextBar: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -809,17 +797,8 @@ const styles = StyleSheet.create({
     borderColor: "#E2E8F0",
     padding: 10,
   },
-  rolePill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: colors.flexaGreen,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  rolePillText: { color: "#fff", fontWeight: "800", fontSize: 12 },
   countryPill: {
+    maxWidth: "100%",
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
@@ -830,7 +809,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 999,
   },
-  countryPillText: { fontWeight: "700", fontSize: 12, color: "#0F172A" },
+  countryPillText: { flexShrink: 1, fontWeight: "700", fontSize: 12, color: "#0F172A" },
   lockedCountry: { fontWeight: "700", fontSize: 12, color: "#64748B" },
   dateLabel: { marginLeft: "auto", fontSize: 12, color: "#64748B", fontWeight: "600" },
   countryMenu: {
@@ -851,7 +830,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   realBadgeText: { fontSize: 10, fontWeight: "800", color: "#64748B", letterSpacing: 0.4 },
-  periodRow: { flexDirection: "row", gap: 8 },
+  periodRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   periodChip: {
     borderRadius: 999,
     borderWidth: 1,

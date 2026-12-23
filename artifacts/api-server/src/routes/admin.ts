@@ -1,7 +1,7 @@
 import { Router } from "express";
 import crypto from "node:crypto";
 import { db, usersTable, listingsTable, boostsTable, reportsTable, adminLogsTable, adminAuditLogsTable, categoriesTable, loginLogsTable, notificationsTable, transactionsTable, jobsTable, platformSettingsTable, messagesTable, conversationsTable, listingViewsTable, userRestrictionsTable, deliveriesTable, vendorSubscriptionsTable, promoWalletTable, flexCardDebtsTable, siteDailyVisitsTable, adminAppealsTable, walletTransactionsTable } from "@workspace/db";
-import { eq, count, sql, desc, asc, and, ilike, or, ne, inArray, gte, lte, like, isNotNull, isNull } from "drizzle-orm";
+import { getTableColumns, eq, count, sql, desc, asc, and, ilike, or, ne, inArray, gte, lte, like, isNotNull, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { requireAdmin, requireSuperAdmin, requireRole, requireFinanceAdmin, getRole, getOnlineUserCount, hasFinanceAdminAccess } from "../middlewares/auth";
 import { countActiveSessions, getVisitorBreakdown } from "./analytics";
@@ -1161,17 +1161,21 @@ router.get("/admin/users", requireAdmin, async (req, res): Promise<void> => {
     );
   }
   // Server-side search across the full authorized set — no LIMIT / page window.
-  const users = await db.select().from(usersTable)
+  const users = await db.select({
+    ...getTableColumns(usersTable),
+    identityStatus: sql<string>`coalesce(kyc_status, 'not_submitted')`,
+    identityComplete: sql<boolean>`coalesce(kyc_document_url, '') <> '' AND coalesce(kyc_selfie_url, '') <> ''`,
+  }).from(usersTable)
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(usersTable.createdAt));
   const nowMs = Date.now();
   res.json(
-    users.map((u) =>
-      formatControlUserListRow(u, {
-        isOnline: isUserOnline(u.id),
-        nowMs,
-      }),
-    ),
+    users.map((u) => ({
+      ...formatControlUserListRow(u, { isOnline: isUserOnline(u.id), nowMs }),
+      isVerified: u.isVerified,
+      kycStatus: u.identityStatus,
+      hasIdentityEvidence: u.identityComplete,
+    })),
   );
 });
 

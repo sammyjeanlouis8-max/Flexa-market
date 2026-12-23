@@ -1,3 +1,7 @@
+import { controlIdentity } from "@/lib/controlIdentity";
+import { getCanonicalRole, roleDisplayLabel } from "@/lib/adminAccess";
+import { controlCopy } from "@/locales/controlCopy";
+import { ListingDecisions } from "@/components/admin/ListingDecisions";
 import { moderationSummary, visibleListingIds } from "@/lib/adminModeration";
 import { useMusicEnabled } from "@/lib/musicFeature";
 /**
@@ -138,7 +142,8 @@ function ScopedActionList({
   }), [surface.muted, surface.text, surface.border, surface.input]);
   const router = useRouter();
   const { token } = useAuth();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const labels = controlCopy(lang);
   const { isAdmin, isSuperAdmin, effectiveCountry, me, period, setPeriod } = useAdminControl();
   const [items, setItems] = useState<any[]>([]);
   const [extra, setExtra] = useState<any>(null);
@@ -1290,10 +1295,16 @@ function ScopedActionList({
                 <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                   <Text style={[styles.rowTitle, { color: surface.text }]}>{u.name || u.email}</Text>
                   <Text style={styles.meta}>
-                    {u.email} · {u.country || "—"} · {u.role || "user"}
-                    {u.isBanned ? " · banned" : ""}
+                    {u.email} · {u.country || "—"} · {getCanonicalRole(u) === "user" ? (u.role || "user") : roleDisplayLabel(getCanonicalRole(u))}
+                    </Text>
+                  <Text style={[styles.meta, { color: surface.text }]}>
+                    {u.isBanned ? labels.banned : u.isRestricted ? labels.restricted : labels.activeAccount}
+                    {" · "}{labels[controlIdentity(u)]}
+                    {u.isBanned && u.flagReason ? " · " + u.flagReason : ""}
+                    {!u.isBanned && u.isRestricted && u.restrictionReason ? " · " + u.restrictionReason : ""}
                   </Text>
                   <View style={styles.actions}>
+                    {getCanonicalRole(u) !== "superadmin" && <>
                     {u.isBanned ? (
                       <ActionChip
                         label="Unban"
@@ -1331,16 +1342,21 @@ function ScopedActionList({
                         )
                       }
                     />
-                    <ActionChip
-                      label={u.isVerified ? "Unverify" : "Verify"}
-                      disabled={busyId === `u-${u.id}`}
-                      onPress={() =>
-                        void runAction(
-                          `u-${u.id}`,
-                          `/admin/users/${u.id}/${u.isVerified ? "unverify" : "verify"}`,
-                        )
-                      }
-                    />
+                    </>}
+                    {isAdmin && (controlIdentity(u) === "pending" || (controlIdentity(u) === "approved" && u.isVerified)) && (
+                      <ActionChip
+                        label={controlIdentity(u) === "pending" ? labels.approve : labels.revoke}
+                        disabled={busyId != null}
+                        onPress={() => {
+                          const approve = controlIdentity(u) === "pending";
+                          void runAction(
+                            `u-${u.id}`,
+                            `/admin/users/${u.id}/${approve ? "verify" : "unverify"}`,
+                            { method: "POST", confirm: (approve ? labels.confirmApprove : labels.confirmRevoke) + "\n" + (u.name || u.email) },
+                          );
+                        }}
+                      />
+                    )}
                   </View>
                 </View>
               ))
@@ -1355,6 +1371,13 @@ function ScopedActionList({
                     {l.isBoosted ? " · boosted" : ""}
                     {l.isFeatured ? " · featured" : ""}
                   </Text>
+                  <ListingDecisions
+                    id={Number(l.id)}
+                    title={l.title || "#" + l.id}
+                    rejected={l.moderationStatus === "rejected"}
+                    disabled={busyId != null}
+                    onComplete={() => void load("refresh")}
+                  />
                   <AdminListingPhotoGallery
                     listingId={Number(l.id)}
                     images={l.images}

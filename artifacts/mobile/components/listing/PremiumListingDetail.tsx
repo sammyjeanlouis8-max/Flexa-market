@@ -1,3 +1,4 @@
+import { ListingDecisions } from "@/components/admin/ListingDecisions";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -1488,6 +1489,13 @@ export default function PremiumListingDetail() {
               </View>
             </View>
 
+            <ListingDecisions
+              key={listing.id}
+              id={Number(listing.id)}
+              title={listing.title}
+              rejected={listing.moderationStatus === "rejected"}
+              onComplete={() => router.canGoBack() ? router.back() : router.replace("/")}
+            />
             <View style={styles.protectBanner} testID="pdp-buyer-protection">
               <Feather name="shield" size={16} color="#0B5F4B" />
               <Text style={styles.protectText}>Secure checkout & buyer protection</Text>

@@ -268,7 +268,8 @@ jobs:
           tail -30 "$RUNNER_TEMP/avd.log" || true
           timeout 12 adb logcat -b crash -d > proof/crash.txt
           tail -80 proof/crash.txt
-          if grep -F "$APP_ID" proof/crash.txt; then exit 1; fi
+          timeout 12 adb logcat -b events -d -s 'am_anr:I' > proof/anr.txt
+          if grep -F "$APP_ID" proof/crash.txt proof/anr.txt; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

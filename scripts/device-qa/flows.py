@@ -6,6 +6,21 @@ target.mkdir(exist_ok=True)
 android = os.environ["APP_ID"] == "com.flexamarket.app"
 header = "appId: " + os.environ["APP_ID"] + "\n---\n- launchApp\n- tapOn:\n    text: \"Don’t Allow|Don't allow|Don’t allow|Not now\"\n    optional: true\n"
 
+# A newly booted API 34 image can put its launcher dialog over the foreground app.
+# Never acknowledge an ANR of the app under test or any unrelated system dialog.
+if android:
+    header += """- runFlow:
+    when:
+      visible:
+        id: "android:id/alertTitle"
+        text: "Pixel Launcher isn['’]t responding"
+    commands:
+      - takeScreenshot: proof/launcher-dialog
+      - tapOn:
+          id: "android:id/aerr_wait"
+      - assertNotVisible: "Pixel Launcher isn['’]t responding"
+"""
+
 
 def link(path):
     if android:

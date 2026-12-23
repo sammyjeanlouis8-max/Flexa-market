@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, it } from "node:test";
+import { describe, it } from "vitest";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const authRoute = readFileSync(resolve(__dirname, "../routes/auth.ts"), "utf8");

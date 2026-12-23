@@ -48,7 +48,8 @@ describe("global Open Graph share coverage", () => {
       join(__dirname, "../../../mobile/app/listing/[id].tsx"),
       "utf8",
     );
-    expect(listing).toMatch(/\/api\/og\/\$\{listingId\}/);
+    // The route file is a thin wrapper; the share URL lives in PremiumListingDetail (asserted below).
+    expect(listing).toMatch(/PremiumListingDetail/);
 
     const premium = readFileSync(
       join(__dirname, "../../../mobile/components/listing/PremiumListingDetail.tsx"),

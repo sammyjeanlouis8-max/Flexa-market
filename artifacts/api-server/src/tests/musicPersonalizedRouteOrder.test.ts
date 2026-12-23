@@ -18,7 +18,7 @@ describe("music personalized For You", () => {
     expect(personalized).toBeLessThan(byId);
   });
 
-  it("mixes seven interest, two popular, one new per ten", () => {
+  it("mixes five interest, two popular, three new per ten", () => {
     const pool = (start: number, count = 20) =>
       Array.from({ length: count }, (_, i) => ({ id: start + i }));
     const rows = mixHomePicks(pool(1), pool(101), pool(201));
@@ -26,6 +26,6 @@ describe("music personalized For You", () => {
     const page = rows.slice(0, 10);
     expect(
       [0, 1, 2].map((n) => page.filter((r) => Math.floor(r.id / 100) === n).length),
-    ).toEqual([7, 2, 1]);
+    ).toEqual([5, 2, 3]);
   });
 });

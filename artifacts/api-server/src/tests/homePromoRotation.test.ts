@@ -96,7 +96,10 @@ describe("home personalized promo video rotation", () => {
     expect(mobileHomeSrc).toMatch(/onError=\{\(\) => setPosterFailed\(true\)\}/);
     expect(mobileHomeSrc).toMatch(/resolvePromoVideoPoster\(video\)/);
     expect(mobileHomeSrc).toMatch(/from "expo-av"/);
-    expect(mobileHomeSrc).toMatch(/useVideoFrame/);
+    // #780 replaced the useVideoFrame hook with the expo-av <Video> native poster (usePoster/posterSource).
+    expect(mobileHomeSrc).toMatch(/usePoster=\{Boolean\(posterUri\) && !posterFailed\}/);
+    expect(mobileHomeSrc).toMatch(/posterSource=/);
+    expect(mobileHomeSrc).not.toMatch(/useVideoFrame/);
     expect(mobileHomeSrc).not.toMatch(/if \(!resolvePromoVideoPoster\(video\)\) return false/);
   });
 });

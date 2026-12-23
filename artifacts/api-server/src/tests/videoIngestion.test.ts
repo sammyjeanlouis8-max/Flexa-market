@@ -138,18 +138,34 @@ vi.mock("../lib/boostVideoUploadReadiness", () => ({
   getBoostVideoUploadReadiness: () => ({ ready: true, lastError: null }),
 }));
 
-vi.mock("../middlewares/auth", () => ({
-  requireAuth: (req: Request, _res: Response, next: NextFunction) => {
+// Keep the REAL role helpers (hasRole/getRole…): storage.ts uses them for the listing-video
+// entitlement gate. Only authentication itself is replaced; the caller's role/plan come from
+// request headers so the entitlement contract can be exercised end to end.
+vi.mock("../middlewares/auth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../middlewares/auth")>();
+  const attachTestUser = (req: Request) => {
     req.userId = Number(req.headers["x-test-user"] ?? 42);
-    next();
-  },
-  optionalAuth: (req: Request, _res: Response, next: NextFunction) => {
-    if (req.headers["x-test-user"]) {
-      req.userId = Number(req.headers["x-test-user"]);
-    }
-    next();
-  },
-}));
+    (req as any).user = {
+      id: req.userId,
+      role: String(req.headers["x-test-role"] ?? "user"),
+      subscriptionPlan: req.headers["x-test-plan"] ? String(req.headers["x-test-plan"]) : null,
+      subscriptionExpiresAt: req.headers["x-test-plan"]
+        ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+        : null,
+    };
+  };
+  return {
+    ...actual,
+    requireAuth: (req: Request, _res: Response, next: NextFunction) => {
+      attachTestUser(req);
+      next();
+    },
+    optionalAuth: (req: Request, _res: Response, next: NextFunction) => {
+      if (req.headers["x-test-user"]) attachTestUser(req);
+      next();
+    },
+  };
+});
 
 import { verifyAndCanonicalizeBoostVideoUrl } from "../lib/boostVideoAsset";
 import { convertVideoFileToH264 } from "../lib/videoConvert";
@@ -307,6 +323,38 @@ describe("Boost video ingestion", () => {
     expect(response.status).toBe(400);
   });
 
+  describe("chunk-init purpose contract", () => {
+    const init = (headers: Record<string, string>, body: Record<string, unknown>) =>
+      fetch(`${baseUrl}/api/storage/uploads/chunk-init`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-test-user": "42", ...headers },
+        body: JSON.stringify({ totalChunks: 1, totalBytes: 3, contentType: "video/mp4", ...body }),
+      });
+
+    it("treats a missing purpose as a listing video and requires a video-enabled plan", async () => {
+      const response = await init({}, {});
+      expect(response.status).toBe(403);
+      const json = await response.json() as { errorCode?: string; upgradeRequired?: boolean };
+      expect(json.errorCode).toBe("LISTING_VIDEO_PLAN_REQUIRED");
+      expect(json.upgradeRequired).toBe(true);
+    });
+
+    it("allows a listing video for a seller on a video-enabled plan", async () => {
+      const response = await init({ "x-test-plan": "native_business" }, { purpose: "listing" });
+      expect(response.status).toBe(200);
+    });
+
+    it("allows staff to upload listing videos without a plan", async () => {
+      const response = await init({ "x-test-role": "admin" }, { purpose: "listing" });
+      expect(response.status).toBe(200);
+    });
+
+    it("keeps the paid Boost flow free of the listing entitlement gate", async () => {
+      const response = await init({}, { purpose: "boost" });
+      expect(response.status).toBe(200);
+    });
+  });
+
   it("binds sessions to one owner and rejects incomplete or duplicate chunks", async () => {
     const initResponse = await fetch(`${baseUrl}/api/storage/uploads/chunk-init`, {
       method: "POST",
@@ -315,6 +363,7 @@ describe("Boost video ingestion", () => {
         totalChunks: 1,
         totalBytes: 3,
         contentType: "video/mp4",
+        purpose: "boost",
       }),
     });
     expect(initResponse.status).toBe(200);
@@ -384,6 +433,7 @@ describe("Boost video ingestion", () => {
         totalChunks: 1,
         totalBytes: hevcMov.byteLength,
         contentType: "video/quicktime",
+        purpose: "boost",
       }),
     });
     expect(initResponse.status).toBe(200);
@@ -461,6 +511,7 @@ describe("Boost video ingestion", () => {
         totalChunks: 1,
         totalBytes: hevcMov.byteLength,
         contentType: "video/quicktime",
+        purpose: "boost",
       }),
     });
     expect(initResponse.status).toBe(200);

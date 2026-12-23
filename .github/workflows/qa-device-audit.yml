@@ -36,12 +36,19 @@ jobs:
         with:
           node-version: 22
       - run: pnpm install --frozen-lockfile --prod=false
+      - name: Install video toolchain
+        run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
       - run: pnpm run typecheck:libs
       - id: schema
         name: Apply schema to temporary local Postgres
         run: pnpm --filter @workspace/db run push
       - name: Run entire API suite
-        if: success() || failure()
+        env:
+          FLEXA_LOCAL_PRIVACY_TEST: '1'
+          CATALOG_DB_TEST: '1'
+          RESTAURANT_DB_TEST: '1'
+          BOOST_TEST_DATABASE: local
+          FLEXA_HOME_DB_TEST: '1'
         working-directory: artifacts/api-server
         run: pnpm exec vitest run --reporter=default --reporter=json --outputFile.json=/tmp/api.json
       - name: Summarize individual test outcomes

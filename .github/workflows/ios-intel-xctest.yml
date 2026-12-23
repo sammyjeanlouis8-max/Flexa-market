@@ -1,0 +1,150 @@
+name: Flexa Firebase XCTest on Intel
+on:
+  push:
+    branches: ['build/ios-intel-testlab-9ff4edfe']
+    paths: ['.github/workflows/ios-intel-xctest.yml']
+permissions:
+  contents: read
+jobs:
+  xctest:
+    runs-on: macos-15-intel
+    timeout-minutes: 75
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_DOMAIN: flexamarket.com
+      EXPO_PUBLIC_OTA_CHANNEL: preview
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+      CI: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9ff4edfe8dcdb60866f654ad5762e61c2302e61b
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = 9ff4edfe8dcdb60866f654ad5762e61c2302e61b
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - name: Generate iOS device project
+        working-directory: artifacts/mobile
+        run: |
+          pnpm exec expo prebuild --platform ios --no-install
+          cd ios
+          pod install
+          xcodebuild -version
+      - name: Add launch and read-only navigation tests in the temporary Xcode project
+        working-directory: artifacts/mobile/ios
+        run: |
+          cat > FlexaUITests.swift <<'SWIFT'
+          import XCTest
+
+          final class FlexaUITests: XCTestCase {
+            func testLaunchAndResume() throws {
+              let app = XCUIApplication()
+              app.launch()
+              XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+              let country = app.descendants(matching: .any)["home-country-chip"]
+              XCTAssertTrue(country.waitForExistence(timeout: 45))
+              XCUIDevice.shared.press(.home)
+              app.activate()
+              XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20))
+              XCTAssertTrue(country.waitForExistence(timeout: 20))
+            }
+
+            func testLanguagePickerLink() throws {
+              guard #available(iOS 16.4, *) else { throw XCTSkip("Requires URL launch support") }
+              let app = XCUIApplication()
+              app.launch()
+              XCTAssertTrue(app.descendants(matching: .any)["home-country-chip"].waitForExistence(timeout: 45))
+              app.open(URL(string: "flexamarket:///language-picker")!)
+              let back = app.descendants(matching: .any)["auto-language-picker-62ef9fd6"]
+              XCTAssertTrue(back.waitForExistence(timeout: 20))
+            }
+          }
+          SWIFT
+          ruby <<'RUBY'
+          require 'xcodeproj'
+          file = Dir['*.xcodeproj'].first
+          project = Xcodeproj::Project.open(file)
+          app = project.targets.find { |t| t.product_type == 'com.apple.product-type.application' }
+          ui = project.new_target(:ui_test_bundle, 'FlexaUITests', :ios, '16.0')
+          ui.add_dependency(app)
+          ui.add_file_references([project.main_group.new_file('FlexaUITests.swift')])
+          ui.build_configurations.each do |c|
+            c.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.flexamarket.mobile.FlexaUITests'
+            c.build_settings['GENERATE_INFOPLIST_FILE'] = 'YES'
+            c.build_settings['TEST_TARGET_NAME'] = app.name
+            c.build_settings['SWIFT_VERSION'] = '5.0'
+          end
+          project.root_object.attributes['TargetAttributes'] ||= {}
+          project.root_object.attributes['TargetAttributes'][ui.uuid] = {'TestTargetID'=>app.uuid}
+          project.save
+          scheme = Xcodeproj::XCScheme.new
+          scheme.add_build_target(app)
+          scheme.add_build_target(ui, false)
+          scheme.set_launch_target(app)
+          scheme.add_test_target(ui)
+          scheme.test_action.build_configuration = 'Release'
+          scheme.save_as(file, 'FlexaDeviceTests', true)
+          RUBY
+      - name: Build arm64 iPhone test products
+        working-directory: artifacts/mobile/ios
+        run: |
+          workspace=$(find . -maxdepth 1 -name '*.xcworkspace' | head -1)
+          xcodebuild -workspace "$workspace" -scheme FlexaDeviceTests -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf build-for-testing > "$RUNNER_TEMP/xcode.log" 2>&1 || {
+            grep -iE 'error:|fatal|unable to resolve' "$RUNNER_TEMP/xcode.log" | tail -30 | cut -c1-250
+            tail -10 "$RUNNER_TEMP/xcode.log" | cut -c1-250
+            exit 1
+          }
+          cd "$RUNNER_TEMP/dd/Build/Products"
+          test -d Release-iphoneos/FlexaUITests-Runner.app
+          for app in Release-iphoneos/*.app; do
+            codesign --force --deep --sign - "$app"
+            codesign --verify --deep --verbose "$app"
+          done
+          ls -l *.xctestrun
+          zip -qry "$RUNNER_TEMP/Flexa-XCTest.zip" Release-iphoneos/*.app *.xctestrun
+          shasum -a 256 "$RUNNER_TEMP/Flexa-XCTest.zip"
+      - name: Protect the test artifact before transfer
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          cat > recipient.pem <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIEHzCCAoegAwIBAgIUWn2TSjAsJQxocnupQMV3MgOmaNcwDQYJKoZIhvcNAQEL
+          BQAwHzEdMBsGA1UEAwwURmxleGEgVGVzdCBBcnRpZmFjdHMwHhcNMjYxMjIzMTgx
+          NjQyWhcNMjYxMjI2MTgxNjQyWjAfMR0wGwYDVQQDDBRGbGV4YSBUZXN0IEFydGlm
+          YWN0czCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAOO2Sv2kKjPl8wj4
+          Ps3nryHgD4H1unSXwZ5nVNwuUR23nD22qSr2stqFRMzgaorz90PZHFk4etEQB39m
+          OLOpTCWf/xVpAqkKm1HyQflwSpWojUlR8/2GuxGVHgT2SeFgqmb13L2Q9WtbwhN1
+          oVM9DX2IRXP0OfNUlKeYhH2eDkMetXsdV83UbIAlI/EO1wmmqIZQk9nsQTJ/sM1b
+          FooXMtqOOC/VAJmGVN3Gg5U8I2XG+b8VsRI0MGbkxroWoHmiZXgWtCKy/V1ortOj
+          ROwlqsxcYEFTwkINlIyTmfInNCEYLsd+g9ovOJ/oh0P527aWApda/CGe3v1tLnjH
+          IqgiQP67+CxVMFt/draB7C38PXI6DKVBuh5I0uY3jBFrA8rzTFMEjAPYUV1x4p1O
+          m/YXib/R1TUPdpNU3Qvrq4YuFj3oKj74QCLguL2Z6iwyFhki9RjX+/Rg9VKt45Ej
+          MgDjMbc3lEza9FuSr7SboHoh0oFDQ1kKaX1713Gdw4GP2TcChwIDAQABo1MwUTAd
+          BgNVHQ4EFgQU8+ohYYRBkC85PxAsxmMPgFvTDzowHwYDVR0jBBgwFoAU8+ohYYRB
+          kC85PxAsxmMPgFvTDzowDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOC
+          AYEARP1NXBnU0ZepNZnrnW7QTZMEkJ5L0gdHFdQX8lpUDeMw4g6Hj3lEH05HwxHn
+          R4Q+6MGOR7UDwoBqgfmoauJM8Vli+mMR8EWaLzTsVbEU0y0k758FcQyDmyswGCEo
+          GScHRwAyCtPh0GV1YE1PAGAq6IYHZdssHSojuAstglAyNy2YCcyryjT/1JTze8Ra
+          GA+gqKL68cvKGm7Zt++LReBiSIt36mok5dnxINR+4e6nnidpjf7XBVtxkdyEO07V
+          RfMl/NRnUwhdoXGZzeBAnADxcNJPRgkOIo587RXRj/ma937qewklc3iPo4o5gqie
+          /ancRGVh9u5NcuKSkS5BilTMhk8l5fABC4z0CP/J0Ad+X76Itant27GN9BXUZNle
+          ChXPDi35wtFqntc/MoW3vqzz2qhe8iepJQoXCDlvkY4nq1c+Fr0IsopLX1i1gJoL
+          qYXqcRXEFFZtLC/UP3vQmdMozioyftQLHeiRthUkgxMZCVL060WHSHpH/VbA/aEG
+          wUh8
+          -----END CERTIFICATE-----
+          CERT
+          if [[ "$RUNNER_OS" == "macOS" ]]; then export PATH="$(brew --prefix openssl@3)/bin:$PATH"; fi
+          openssl cms -encrypt -binary -aes-256-gcm -stream -in "Flexa-XCTest.zip" -outform DER -out "flexa-ios-test-9ff4edfe.cms" recipient.pem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flexa-ios-test-9ff4edfe
+          path: ${{ runner.temp }}/flexa-ios-test-9ff4edfe.cms
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error

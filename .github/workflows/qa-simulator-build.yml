@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(contains(github.event.head_commit.message, '[qa-android]') && '["android"]' || contains(github.event.head_commit.message, '[qa-ios]') && '["ios"]' || '["ios","android"]') }}
-    runs-on: ${{ matrix.platform == 'ios' && 'macos-15' || 'ubuntu-latest' }}
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || 'ubuntu-latest' }}
     timeout-minutes: 75
     env:
       EXPO_NO_TELEMETRY: '1'
@@ -58,16 +58,20 @@ jobs:
           }
           JS
           pnpm exec expo prebuild --platform ${{ matrix.platform }} --no-install
-      - name: Build iPhone Simulator app
+      - name: Resolve CocoaPods for simulator
         if: matrix.platform == 'ios'
         run: |
           xcodebuild -version
           xcrun simctl list devices available
           cd ios
           pod install
+      - name: Compile app with Xcode
+        if: matrix.platform == 'ios'
+        run: |
+          cd ios
           workspace=$(find . -maxdepth 1 -name '*.xcworkspace' | head -1)
           scheme=$(basename "$workspace" .xcworkspace)
-          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/build.log" 2>&1 || {
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf build > "$RUNNER_TEMP/build.log" 2>&1 || {
             grep -iE 'error:|fatal|unable to resolve' "$RUNNER_TEMP/build.log" | tail -60
             tail -40 "$RUNNER_TEMP/build.log"
             exit 1

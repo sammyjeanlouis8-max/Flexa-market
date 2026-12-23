@@ -76,3 +76,14 @@ test("audio bubbles shrink on narrow screens and keep the seek control usable", 
   assert.match(bubble, /audioMeta: \{\s*flexWrap: "wrap"/);
   assert.match(bubble, /progressHit: \{\s*height: 48/);
 });
+
+test("FlexaBot keeps its multiline draft and send control inside the measured keyboard frame", () => {
+  const bot = read("app/chatbot.tsx");
+  const frame = bot.match(/<ChatKeyboardFrame[\s\S]*?<\/ChatKeyboardFrame>/)?.[0] ?? "";
+  assert.match(frame, /top=\{0\} bottom=\{insets\.bottom\}/);
+  assert.match(frame, /<FlatList\s+style=\{\{ flex: 1 \}\}/);
+  assert.match(frame, /<TextInput\s+testID="flexabot-input"[\s\S]*?value=\{draft\}[\s\S]*?multiline/);
+  assert.match(frame, /onPress=\{\(\) => void send\(draft\)\}/);
+  assert.match(frame, /Platform\.OS === "android" \? 8 : Math\.max\(insets\.bottom, 10\)/);
+  assert.doesNotMatch(bot, /KeyboardAvoidingView/);
+});

@@ -1,0 +1,110 @@
+"""Anonymous route probes. Opening a link is never counted as a functional pass."""
+import base64
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import subprocess as sp
+import sys
+import time
+from PIL import Image, ImageStat
+
+ios = sys.platform == "darwin"
+bundle = "com.flexamarket.mobile" if ios else "com.flexamarket.app"
+out = Path("proof")
+out.mkdir(exist_ok=True)
+small = "--compact" in sys.argv
+group = "compact" if small else "standard"
+device = os.getenv("UDID", "booted")
+
+
+def run(*args, timeout=18):
+    return sp.run(args, capture_output=True, check=True, timeout=timeout).stdout
+
+
+def launch():
+    if ios:
+        run("xcrun", "simctl", "launch", device, bundle)
+    else:
+        print(run("adb", "shell", "am", "start", "-W", "-n", bundle + "/.MainActivity").decode())
+    time.sleep(6)
+
+
+def snapshot(tag):
+    if ios:
+        raw = run("xcrun", "simctl", "io", device, "screenshot", "--type=png", "-")
+    else:
+        raw = run("adb", "exec-out", "screencap", "-p")
+    img = Image.open(io.BytesIO(raw)).convert("RGB")
+    img.thumbnail((420, 900))
+    img.save(out / (tag + ".jpg"), quality=85)
+    w, h = img.size
+    body = img.crop((0, h // 10, w, h * 9 // 10)).convert("L")
+    if tag.split("-")[-1] in ("boot", "lang", "login", "reset", "end"):
+        img.thumbnail((220, 480))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=67)
+        print("PREVIEW", tag, base64.b64encode(buf.getvalue()).decode())
+    return round(ImageStat.Stat(body).stddev[0], 1), hashlib.sha256(body.tobytes()).hexdigest()[:12]
+
+
+def alive():
+    if ios:
+        return bundle in run("xcrun", "simctl", "spawn", device, "launchctl", "list").decode()
+    return bool(run("adb", "shell", "pidof", bundle).strip())
+
+
+def open_path(path):
+    url = "flexamarket:///" + path
+    if ios:
+        run("xcrun", "simctl", "openurl", device, url)
+    else:
+        s = run("adb", "shell", "am", "start", "-W", "-a", "android.intent.action.VIEW",
+                "-d", url, "-p", bundle)
+        if b"Error:" in s:
+            raise ValueError(s[:180])
+    time.sleep(1.3 if small else 0.95)
+
+
+def scan():
+    priority = ["language-picker", "auth/login", "auth/forgot-password", "auth/register", "search", "settings",
+                "restaurant", "beauty", "services", "services/digital", "autoparts", "wholesale", "subscription",
+                "boost-video", "cart", "checkout", "support", "notifications", "profile"]
+    routes = []
+    for f in sorted(Path("artifacts/mobile/app").rglob("*.tsx")):
+        if f.stem in ("_layout", "+not-found") or "music" in f.parts or f.stem == "music":
+            continue
+        route = f.relative_to("artifacts/mobile/app").with_suffix("").as_posix()
+        url = re.sub(r"(^|/)index$", "", route.replace("(tabs)/", ""))
+        url = re.sub(r"\[\w+\]", "1", url).replace("[", "").replace("]", "")
+        if not small or url in priority:
+            routes.append((route, url))
+    routes.sort(key=lambda item: priority.index(item[1]) if item[1] in priority else 100)
+    errors = 0
+    for index, (file, path) in enumerate(routes):
+        tag = group + "-" + {0:"lang",1:"login",2:"reset"}.get(index, str(index))
+        record = dict(file=file, path=path, tag=tag)
+        try:
+            open_path(path)
+            deviation, digest = snapshot(tag)
+            record.update(sd=deviation, frame=digest, alive=alive())
+            if not record["alive"]:
+                launch()
+                errors += 1
+            else:
+                errors = 0
+        except Exception as exc:
+            record["error"] = str(exc)[:200]
+            errors += 1
+        print("PROBE", json.dumps(record), flush=True)
+        if errors >= 4:
+            raise RuntimeError("four successive route or process failures")
+    snapshot(group + "-end")
+
+
+if __name__ == "__main__":
+    launch()
+    print("INITIAL", snapshot(group + "-boot"))
+    scan()

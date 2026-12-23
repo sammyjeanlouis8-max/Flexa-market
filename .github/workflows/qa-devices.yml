@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(contains(github.event.head_commit.message, '[qa-android]') && '["android"]' || contains(github.event.head_commit.message, '[qa-ios]') && '["ios"]' || '["ios","android"]') }}
-    runs-on: ${{ matrix.platform == 'ios' && 'macos-15' || 'ubuntu-24.04' }}
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-15-intel' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     env:
       APP_ID: ${{ matrix.platform == 'ios' && 'com.flexamarket.mobile' || 'com.flexamarket.app' }}
@@ -23,6 +23,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          sparse-checkout: |
+            scripts/device-qa
+            artifacts/mobile/app
       - name: Resolve the latest successful platform build for the current native sources
         id: resolve
         env:
@@ -31,18 +34,13 @@ jobs:
         run: |
           set -euo pipefail
           for run in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/qa-simulator-build.yml/runs?branch=$GITHUB_REF_NAME&per_page=20" --jq '.workflow_runs[].id'); do
-            if [ "$PLATFORM" = ios ] && [ "$(uname -m)" = arm64 ] && [ "$run" != 51351039230 ]; then continue; fi
             found=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" --jq ".artifacts[] | select(.name == \"qa-$PLATFORM\" and .expired == false) | .id")
             if [ -n "$found" ]; then
               found=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha)
               diff=$(gh api "repos/$GITHUB_REPOSITORY/compare/$found...$GITHUB_SHA" --jq '.files[].filename')
               if echo "$diff" | grep -qE '^(artifacts/mobile/|lib/|pnpm-|package.json)'; then
-                # Reuse the simulator shell only for reviewed JS and tests only.
-                if [ "$PLATFORM" != ios ] || echo "$diff" | grep -E '^(artifacts/mobile/|lib/|pnpm-|package.json)' | grep -qvE '^artifacts/mobile/(context/LanguageContext.tsx|tests/homeStrings.test.js|components/listing/PremiumListingDetail.tsx|lib/api.ts|tests/listingDetailFetch.test.js)$'; then
-                  echo 'App inputs changed since the last build.'
-                  exit 1
-                fi
-                echo "refresh=true" >> "$GITHUB_OUTPUT"
+                echo 'App inputs changed since the last build. Rebuild the selected target first.'
+                exit 1
               fi
               echo "Using qa-$PLATFORM from $run ($found)"
               echo "build=$run" >> "$GITHUB_OUTPUT"
@@ -57,44 +55,7 @@ jobs:
           run-id: ${{ steps.resolve.outputs.build }}
           name: qa-${{ matrix.platform }}
           path: binary
-      - uses: pnpm/action-setup@v4
-        if: steps.resolve.outputs.refresh == 'true'
-      - uses: actions/setup-node@v4
-        if: steps.resolve.outputs.refresh == 'true'
-        with:
-          node-version: 22
-      - name: Embed current localized JS in the unchanged native simulator shell
-        if: steps.resolve.outputs.refresh == 'true'
-        env:
-          EXPO_NO_TELEMETRY: '1'
-          EXPO_NO_DOTENV: '1'
-          EXPO_PUBLIC_DOMAIN: qa.invalid
-          FLEXA_MUSIC_NATIVE: 'false'
-        run: |
-          pnpm install --frozen-lockfile
-          tar xzf binary/qa-ios.tar.gz -C binary
-          app=$(find "$PWD/binary" -maxdepth 1 -name '*.app' | head -1)
-          test -f "$app/main.jsbundle"
-          cd artifacts/mobile
-          node <<'JS'
-          const fs = require('node:fs')
-          const config = require('./app.json')
-          config.expo.updates = {enabled:false}
-          fs.writeFileSync('app.json',JSON.stringify(config))
-          for(const root of ['app','components','lib','contexts','hooks']) {
-            if(!fs.existsSync(root)) continue
-            for(const file of fs.readdirSync(root,{recursive:true})) {
-              if(!/\.[jt]sx?$/.test(file)) continue
-              const path=root+'/'+file
-              const original=fs.readFileSync(path,'utf8')
-              const sanitized=original.replace(/https:\/\/(?:[\w.-]+\.)?flexamarket\.com\b|https:\/\/lionfish-app-feohg\.ondigitalocean\.app/g,'https://qa.invalid')
-              if(original!==sanitized) fs.writeFileSync(path,sanitized)
-            }
-          }
-          JS
-          pnpm exec expo export:embed --entry-file "$PWD/index.js" --platform ios --dev false --bundle-output "$app/main.jsbundle" --assets-dest "$app"
-          test -s "$app/main.jsbundle"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -156,7 +117,8 @@ jobs:
       - name: Boot and install on iPhone
         if: matrix.platform == 'ios'
         run: |
-          if [ "${{ steps.resolve.outputs.refresh }}" != true ]; then tar xzf binary/qa-ios.tar.gz -C binary; fi
+          tar xzf binary/qa-ios.tar.gz -C binary
+          test "$(cat binary/target-arch.txt)" = "$(uname -m)"
           xcrun simctl list devices available -j > phones.json
           python3 - <<'PY' >> "$GITHUB_ENV"
           import json

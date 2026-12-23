@@ -62,8 +62,9 @@ jobs:
               jq -e '(.status == "ahead" or .status == "identical") and (.files | length < 300)' "$RUNNER_TEMP/qa-compare.json"
               diff=$(jq -r '.files[].filename' "$RUNNER_TEMP/qa-compare.json")
               if echo "$diff" | grep -qE '^(artifacts/mobile/|lib/|pnpm-|package.json)'; then
-                echo 'App inputs changed since the last build. Rebuild the selected target first.'
-                exit 1
+                # Builds can finish out of order. Never install an APK with different inputs.
+                echo "Skipping build $run because app inputs differ."
+                continue
               fi
               echo "Using qa-$PLATFORM from $run ($found)"
               echo "build=$run" >> "$GITHUB_OUTPUT"

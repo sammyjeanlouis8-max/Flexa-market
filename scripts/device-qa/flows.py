@@ -38,12 +38,21 @@ def initial_link(path, target_id):
 """
 
 
+guest = {
+    "ht": ("Kijan nou ka ede w?", "Nimewo swivi"),
+    "fr": ("Comment pouvons-nous vous aider ?", "Numéro de suivi"),
+    "es": ("¿Cómo podemos ayudarte?", "Número de seguimiento"),
+    "en": ("How can we help?", "Tracking Number"),
+}
+
+
 for code, label, title, checkout in [
     ("ht", "Kreyòl Ayisyen", "Chwazi lang ou", "Kijan peman an fèt"),
     ("fr", "Français", "Choisissez votre langue", "Comment payer"),
     ("es", "Español", "Elige tu idioma", "Cómo pagar"),
     ("en", "English", "Select your language", "How checkout works"),
 ]:
+    help_title, number = guest[code]
     pick = link("language-picker")
     indented = "\n".join("      " + line for line in pick.splitlines())
     row = ".*" + label + ".*"
@@ -69,6 +78,13 @@ for code, label, title, checkout in [
 - assertNotVisible: "{title}"
 """ + link("checkout") + f"""- assertVisible: "{checkout}"
 - takeScreenshot: proof/checkout-{code}
+""" + link("help-center") + f"""- assertVisible: "{help_title.replace('?', '[?]')}"
+- tapOn:
+    id: "auto-help-center-780a8a6e"
+- extendedWaitUntil:
+    visible: "{number}"
+    timeout: 15000
+- takeScreenshot: proof/tracking-{code}
 """)
 
 (target / "account.yaml").write_text(header + initial_link("auth/login", "input-email") + """- assertVisible:

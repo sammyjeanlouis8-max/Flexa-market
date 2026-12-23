@@ -71,7 +71,8 @@ def open_path(path):
 def scan():
     priority = ["language-picker", "auth/login", "auth/forgot-password", "auth/register", "search", "settings",
                 "restaurant", "beauty", "services", "services/digital", "autoparts", "wholesale", "subscription",
-                "boost-video", "cart", "checkout", "support", "notifications", "profile"]
+                "boost-video", "cart", "checkout", "support", "notifications", "profile",
+                "wholesale/admin/products", "help-center", "track", "calculator", "chatbot", "admin", "tv"]
     routes = []
     for f in sorted(Path("artifacts/mobile/app").rglob("*.tsx")):
         if f.stem in ("_layout", "+not-found") or "music" in f.parts or f.stem == "music":

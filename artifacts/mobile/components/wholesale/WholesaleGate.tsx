@@ -1,5 +1,5 @@
-import { usePathname, useRouter } from "expo-router";
-import React, { useEffect, type ReactNode } from "react";
+import { useFocusEffect, usePathname, useRouter } from "expo-router";
+import React, { useCallback, type ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -39,12 +39,17 @@ export function WholesaleGate({
 
   const needsAuth = pathNeedsAuth || !WHOLESALE_PUBLIC_LAUNCH;
 
-  useEffect(() => {
-    if (isLoading) return;
-    if (needsAuth && !token) {
-      router.replace("/auth/login");
-    }
-  }, [isLoading, needsAuth, token, router]);
+  // All retained screens see the same global pathname. Only the focused
+  // Wholesale screen may redirect, and only after its own route is current.
+  const inModule = pathname === "/wholesale" || pathname.startsWith("/wholesale/");
+  useFocusEffect(
+    useCallback(() => {
+      if (isLoading || !inModule) return;
+      if (needsAuth && !token) {
+        router.replace("/auth/login");
+      }
+    }, [inModule, isLoading, needsAuth, token, router]),
+  );
 
   if (isLoading || (needsAuth && !token)) {
     return (

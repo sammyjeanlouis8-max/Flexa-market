@@ -1,0 +1,80 @@
+name: Isolated Flexa QA
+on:
+  push:
+    branches: [qa/ios-simulator-844-20261223]
+    paths:
+      - '.github/workflows/qa-device-audit.yml'
+      - 'artifacts/api-server/**'
+      - 'lib/db/**'
+      - 'scripts/device-qa/api*'
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16
+        ports: ['5432:5432']
+        env:
+          POSTGRES_PASSWORD: isolated
+          POSTGRES_DB: flexa_vitest
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:isolated@127.0.0.1:5432/flexa_vitest
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inventory Expo route sources
+        run: git ls-files artifacts/mobile/app | grep -E '\.[jt]sx?$' | sed 's/^/ROUTE /'
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile --prod=false
+      - name: Install video toolchain
+        timeout-minutes: 5
+        run: |
+          sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 update -qq
+          sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 install -y --no-install-recommends ffmpeg
+          ffmpeg -version
+          ffprobe -version
+      - run: pnpm run typecheck:libs
+      - id: schema
+        name: Apply schema to temporary local Postgres
+        run: pnpm --filter @workspace/db run push
+      - name: Run entire API suite
+        env:
+          FLEXA_LOCAL_PRIVACY_TEST: '1'
+          CATALOG_DB_TEST: '1'
+          RESTAURANT_DB_TEST: '1'
+          BOOST_TEST_DATABASE: local
+          FLEXA_HOME_DB_TEST: '1'
+        working-directory: artifacts/api-server
+        run: pnpm exec vitest run --reporter=default --reporter=json --outputFile.json=/tmp/api.json
+      - name: Summarize individual test outcomes
+        if: always()
+        run: |
+          test -s /tmp/api.json
+          node <<'JS'
+          const { testResults } = require("/tmp/api.json")
+          let passed = 0, other = 0
+          for (const f of testResults) {
+            const states = f.assertionResults.map(t => t.status)
+            console.log("RESULT", f.name.split("/src/tests/").pop(), JSON.stringify(states))
+            for (const state of states) state === "passed" ? passed++ : other++
+          }
+          console.log({files: testResults.length, passed, other})
+          const critical = ["homeMix", "homePage.integration", "accountChange.integration", "nativePrivacy.integration", "listingCountryIsolation", "reviewBilling.integration"]
+          const missing = critical.filter(name => !testResults.some(f =>
+            f.name.endsWith("/" + name + ".test.ts") && f.assertionResults.length > 0))
+          require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            "### Isolated API results\n" + process.env.GITHUB_SHA + "\n\n" +
+            testResults.length + " files, " + passed + " passed, " + other + " other.\n\n" +
+            "Required suites missing: " + (missing.join(", ") || "none") + "\n")
+          if (passed === 0 || other !== 0 || missing.length) process.exitCode = 1
+          JS

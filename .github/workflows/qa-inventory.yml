@@ -1,0 +1,35 @@
+name: QA native source audit
+on:
+  push:
+    branches: [qa/ios-simulator-844-20261223]
+    paths: ['.github/workflows/qa-inventory.yml', 'scripts/device-qa/inventory.cjs', 'artifacts/mobile/**']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - name: Inventory native routes and literal translations
+        working-directory: artifacts/mobile
+        run: node ../../scripts/device-qa/inventory.cjs
+      - name: Run all native node tests
+        if: success() || failure()
+        working-directory: artifacts/mobile
+        run: node --experimental-strip-types --test --test-concurrency=4 tests/*.test.* lib/*.test.ts
+      - name: Check native types
+        if: success() || failure()
+        run: pnpm --filter @workspace/mobile run typecheck
+      - name: Verify web privacy retry, Auto Parts and seller translation coverage
+        if: success() || failure()
+        working-directory: artifacts/marketplace
+        run: node --experimental-strip-types --test src/lib/blockedUsers.test.ts src/i18n/autopartsKeysDefined.test.ts

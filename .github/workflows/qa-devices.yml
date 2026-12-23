@@ -1,0 +1,356 @@
+name: Flexa anonymous device checks
+on:
+  push:
+    branches: [qa/ios-simulator-844-20261223]
+    paths: ['.github/workflows/qa-devices.yml', 'scripts/device-qa/*.py', 'scripts/device-qa/android/*.py']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  devices:
+    if: github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(contains(github.event.head_commit.message, '[qa-android]') && '["android"]' || contains(github.event.head_commit.message, '[qa-ios]') && '["ios"]' || '["ios","android"]') }}
+    runs-on: ${{ matrix.platform == 'ios' && (contains(github.event.head_commit.message, '[arm-shell]') && 'macos-15' || 'macos-15-intel') || 'ubuntu-24.04' }}
+    timeout-minutes: 55
+    env:
+      APP_ID: ${{ matrix.platform == 'ios' && 'com.flexamarket.mobile' || 'com.flexamarket.app' }}
+      CONTINUOUS: ${{ matrix.platform == 'android' && contains(github.event.head_commit.message, '[continuous]') }}
+      COMPACT_ONLY: ${{ matrix.platform == 'ios' && contains(github.event.head_commit.message, '[compact-only]') }}
+      MAESTRO_CLI_NO_ANALYTICS: '1'
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '180000'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Resolve the latest successful platform build for the current native sources
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLATFORM: ${{ matrix.platform }}
+          INTEL_SHELL: ${{ contains(github.event.head_commit.message, '[intel-shell]') }}
+        run: |
+          set -euo pipefail
+          # Allow a verified local shell for a JS-only change between builds.
+          # Reject changes to native inputs and regenerate JS from the tested revision.
+          if [ "$PLATFORM" = ios ] && { [ "$(uname -m)" = arm64 ] || [ "$INTEL_SHELL" = true ]; }; then
+            run=51351039230
+            expected=ce3b0bdd96922c645ce7a14b524718b842c82fe2
+            if [ "$(uname -m)" = x86_64 ]; then
+              run=51367927786
+              expected=5f11c7a62da9921f8d8befa39476a23ca8bd8045
+            fi
+            source=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha)
+            test "$source" = "$expected"
+            gh api "repos/$GITHUB_REPOSITORY/compare/$source...$GITHUB_SHA" > "$RUNNER_TEMP/base.json" || {
+              sleep 8
+              gh api "repos/$GITHUB_REPOSITORY/compare/$source...$GITHUB_SHA" > "$RUNNER_TEMP/base.json"
+            }
+            jq -e '.status == "ahead" and (.files | length < 300)' "$RUNNER_TEMP/base.json"
+            # The marketplace sources selected for #849 and #850 are web-only. The reviewed Android manifest plugin has no
+            # iOS hooks. Require a fresh shell if that plugin ever changes.
+            plugin=artifacts/mobile/plugins/withAndroidAdaptiveLayout.js
+            if jq -e --arg p "$plugin" 'any(.files[]; .filename == $p)' "$RUNNER_TEMP/base.json" >/dev/null; then
+              test "$(git rev-parse "HEAD:$plugin")" = 9af8f604fecc7c57a1e0212134563858f3994185
+            fi
+            # The #851 Firebase registration is confined to Android's finalized mod.
+            firebase=artifacts/mobile/plugins/withOptionalGoogleServices.js
+            if jq -e --arg p "$firebase" 'any(.files[]; .filename == $p)' "$RUNNER_TEMP/base.json" >/dev/null; then
+              test "$(git rev-parse "HEAD:$firebase")" = 5ae2304d1460157cb7779c003e149a95e8fd2236
+            fi
+            jq -r --arg p "$plugin" --arg f "$firebase" '.files[].filename | select(. != $p and . != $f)' "$RUNNER_TEMP/base.json" > "$RUNNER_TEMP/changes"
+            if grep -Ev '^(\.github/workflows/qa-|scripts/device-qa/|artifacts/api-server/|artifacts/marketplace/src/(lib/blockedUsers(\.test)?\.ts|pages/SettingsPrivacy\.tsx|i18n/(autopartsKeysDefined\.test|autopartsLocales|sellerVerificationLocales|locales/(en|es|fr|ht))\.ts|pages/autoparts/Compatibility\.tsx)$|artifacts/mobile/(app|components|context|lib|locales|screens|tests)/.+\.[jt]sx?$)' "$RUNNER_TEMP/changes"; then
+              echo "Changes outside approved JS and test paths. A new native build is required."
+              exit 1
+            fi
+            echo "build=$run" >> "$GITHUB_OUTPUT"
+            echo "refresh=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          for run in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/qa-simulator-build.yml/runs?branch=$GITHUB_REF_NAME&per_page=20" --jq '.workflow_runs[].id'); do
+            found=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" --jq ".artifacts[] | select(.name == \"qa-$PLATFORM\" and .expired == false) | .id")
+            if [ -n "$found" ]; then
+              found=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha)
+              gh api "repos/$GITHUB_REPOSITORY/compare/$found...$GITHUB_SHA" > "$RUNNER_TEMP/qa-compare.json"
+              jq -e '(.status == "ahead" or .status == "identical") and (.files | length < 300)' "$RUNNER_TEMP/qa-compare.json"
+              diff=$(jq -r '.files[].filename' "$RUNNER_TEMP/qa-compare.json")
+              if echo "$diff" | grep -qE '^(artifacts/mobile/|lib/|pnpm-|package.json)'; then
+                # Builds can finish out of order. Never install an APK with different inputs.
+                echo "Skipping build $run because app inputs differ."
+                continue
+              fi
+              echo "Using qa-$PLATFORM from $run ($found)"
+              echo "build=$run" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "No QA binary available for this platform."
+          exit 1
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.resolve.outputs.build }}
+          name: qa-${{ matrix.platform }}
+          path: binary
+      - uses: pnpm/action-setup@v4
+        if: steps.resolve.outputs.refresh == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.resolve.outputs.refresh == 'true'
+        with:
+          node-version: 22
+      - name: Embed current localized JS in the unchanged native simulator shell
+        if: steps.resolve.outputs.refresh == 'true'
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          EXPO_NO_DOTENV: '1'
+          EXPO_PUBLIC_DOMAIN: qa.invalid
+          FLEXA_MUSIC_NATIVE: 'false'
+        run: |
+          pnpm install --frozen-lockfile
+          tar xzf binary/qa-ios.tar.gz -C binary
+          app=$(find "$PWD/binary" -maxdepth 1 -name '*.app' | head -1)
+          test -f "$app/main.jsbundle"
+          cd artifacts/mobile
+          node <<'JS'
+          const fs = require('node:fs')
+          const config = require('./app.json')
+          config.expo.updates = {enabled:false}
+          fs.writeFileSync('app.json',JSON.stringify(config))
+          for(const root of ['app','components','lib','context','contexts','screens','hooks']) {
+            if(!fs.existsSync(root)) continue
+            for(const file of fs.readdirSync(root,{recursive:true})) {
+              if(!/\.[jt]sx?$/.test(file)) continue
+              const path=root+'/'+file
+              const original=fs.readFileSync(path,'utf8')
+              const sanitized=original.replace(/https:\/\/(?:[\w.-]+\.)?flexamarket\.com\b|https:\/\/lionfish-app-feohg\.ondigitalocean\.app/g,'https://qa.invalid')
+              if(original!==sanitized) fs.writeFileSync(path,sanitized)
+            }
+          }
+          JS
+          pnpm exec expo export:embed --entry-file "$PWD/index.js" --platform ios --dev false --bundle-output "$app/main.jsbundle" --assets-dest "$app"
+          test -s "$app/main.jsbundle"
+          echo "Current simulator JS source: $GITHUB_SHA"
+          shasum -a 256 "$app/main.jsbundle"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Prepare screenshot and interaction tools
+        run: |
+          mkdir -p proof
+          python3 -m venv "$RUNNER_TEMP/env"
+          "$RUNNER_TEMP/env/bin/pip" install Pillow
+          echo "$RUNNER_TEMP/env/bin" >> "$GITHUB_PATH"
+          python3 scripts/device-qa/flows.py
+      - name: Prepare Android system image
+        timeout-minutes: 6
+        if: matrix.platform == 'android'
+        run: |
+          sudo chown "$(id -u)" /dev/kvm
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image='system-images;android-34;google_apis;x86_64'
+          timeout 260 "$sdk/sdkmanager" --install "emulator" "platform-tools" "$image" >/dev/null
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$sdk/avdmanager" create avd --force -n qa -k "$image" -d pixel_5
+          "$sdk/avdmanager" list avd
+          if [ ! -e "$ANDROID_AVD_HOME/qa.ini" ]; then
+            ini=$(find "$HOME" "$RUNNER_TEMP" -name qa.ini -print -quit)
+            test -n "$ini" || exit 1
+            export ANDROID_AVD_HOME=$(dirname "$ini")
+          fi
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          emulator -list-avds | grep -Fx qa
+          adb version
+      - name: Boot Pixel 5 API 34
+        if: matrix.platform == 'android'
+        timeout-minutes: 6
+        run: |
+          adb start-server
+          nohup "$ANDROID_HOME/emulator/emulator" -avd qa -no-audio -no-window -no-snapshot -no-boot-anim -gpu swiftshader -memory 3072 > "$RUNNER_TEMP/avd.log" 2>&1 </dev/null &
+          pid=$!
+          for i in {1..80}; do
+            kill -0 "$pid" || { tail -50 "$RUNNER_TEMP/avd.log"; exit 1; }
+            if timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then exit 0; fi
+            sleep 3
+          done
+          tail -50 "$RUNNER_TEMP/avd.log"
+          exit 1
+      - name: Install and launch the emulator APK
+        if: matrix.platform == 'android'
+        timeout-minutes: 3
+        run: |
+          # Do not dispatch input before the launcher owns a window at boot.
+          for i in {1..30}; do
+            if adb shell dumpsys window windows | grep -E 'mCurrentFocus=.*(nexuslauncher|launcher3)' >/dev/null; then break; fi
+            sleep 1
+          done
+          adb shell wm dismiss-keyguard
+          adb install --no-streaming binary/qa-android.apk
+          adb shell pm revoke "$APP_ID" android.permission.POST_NOTIFICATIONS || true
+          adb shell wm size
+          timeout 65 adb shell am start -W -n "$APP_ID/.MainActivity"
+          sleep 8
+          adb shell dumpsys meminfo "$APP_ID" | sed -n '1,45p'
+      - name: Boot and install on iPhone
+        timeout-minutes: 15
+        if: matrix.platform == 'ios'
+        run: |
+          if [ "${{ steps.resolve.outputs.refresh }}" != true ]; then
+            tar xzf binary/qa-ios.tar.gz -C binary
+            test "$(cat binary/target-arch.txt)" = "$(uname -m)"
+          fi
+          xcrun simctl list devices available -j > phones.json
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import json, os
+          devices=[d for k,v in json.load(open("phones.json"))["devices"].items() if "iOS" in k for d in v if d["name"].startswith("iPhone")]
+          primary=next((d for d in devices if "Pro Max" in d["name"]),devices[-1])
+          if os.environ["COMPACT_ONLY"] == "true":
+              primary=next(d for d in devices if "SE" in d["name"] or "mini" in d["name"])
+          print("UDID="+primary["udid"])
+          print("SMALL="+next((d for d in devices if "SE" in d["name"] or "mini" in d["name"]),devices[0])["udid"])
+          PY
+          UDID=$(grep "^UDID=" "$GITHUB_ENV" | cut -d= -f2)
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" binary/*.app
+          time xcrun simctl launch "$UDID" "$APP_ID"
+          ps -axo pid,rss,comm | grep -E "FlexaMarket.app/FlexaMarket" || true
+          sleep 8
+          xcrun simctl list devices | grep Booted
+          echo "Simulator source $GITHUB_SHA, initial $UDID"
+      - name: Install Maestro locally
+        timeout-minutes: 7
+        id: tools
+        continue-on-error: true
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev -o "$RUNNER_TEMP/maestro.sh"
+          bash "$RUNNER_TEMP/maestro.sh"
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          "$HOME/.maestro/bin/maestro" --version
+      - name: Confirm the first Flexa link on a fresh iPhone and require the picker
+        if: matrix.platform == 'ios'
+        timeout-minutes: 9
+        run: maestro test --test-output-dir proof/first-setup ios-ready.yaml
+      - name: Verify guest access, keyboard, password recovery, checkout and tracking
+        id: interaction
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          tests=flows
+          if [ "$COMPACT_ONLY" = true ] && [ "${{ contains(github.event.head_commit.message, '[help-focus]') }}" = true ]; then
+            mkdir -p focus
+            cp flows/en.yaml flows/restaurant.yaml focus/
+            tests=focus
+          elif [ "$COMPACT_ONLY" = true ] && [ "${{ contains(github.event.head_commit.message, '[wholesale-focus]') }}" = true ]; then
+            mkdir -p focus
+            cp flows/wholesale-country.yaml flows/wholesale.yaml focus/
+            tests=focus
+          fi
+          maestro test --format junit --output proof/results.xml --test-output-dir proof/maestro "$tests"
+      - name: Preserve interaction evidence before the route scan
+        if: always() && steps.interaction.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}-interactions
+          path: |
+            proof/results.xml
+            proof/maestro/**/takeScreenshot/proof/*.png
+            proof/maestro/**/screenshots/*assert*.png
+            proof/maestro/**/screenshots/*scrollUntil*.png
+          retention-days: 3
+      - name: Probe anonymous links and measure frames
+        if: env.COMPACT_ONLY != 'true'
+        id: scan
+        continue-on-error: true
+        env:
+          FOCUSED: ${{ contains(github.event.head_commit.message, '[auth-check]') || (matrix.platform == 'ios' && contains(github.event.head_commit.message, '[ios-focus]')) }}
+        run: python -u scripts/device-qa/sweep.py
+      - name: Save the first screen size independently of the second boot
+        if: always() && matrix.platform == 'ios' && env.COMPACT_ONLY != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-standard
+          path: proof/standard*
+          retention-days: 3
+      - name: Change screen size
+        if: env.COMPACT_ONLY != 'true'
+        timeout-minutes: 12
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            ps -axo pid,rss,comm | grep -E "FlexaMarket.app/FlexaMarket" || true
+            xcrun simctl shutdown "$UDID"
+            test "$SMALL" != "$UDID"
+            xcrun simctl bootstatus "$SMALL" -b
+            xcrun simctl install "$SMALL" binary/*.app
+            echo "UDID=$SMALL" >> "$GITHUB_ENV"
+            echo "Compact simulator: $SMALL"
+            xcrun simctl list devices | grep Booted
+          else
+            adb shell dumpsys meminfo "$APP_ID" | sed -n '1,45p'
+            adb shell dumpsys gfxinfo "$APP_ID" > proof/standard-frames.txt
+            if [ "$CONTINUOUS" != true ]; then adb shell am force-stop "$APP_ID"; fi
+            # Measure the effects of screen size and density separately.
+            if [ "$CONTINUOUS" = true ]; then
+              adb shell dumpsys activity activities | grep -m 2 'mResumedActivity\|topResumedActivity' > proof/before-resize.txt || true
+            fi
+            adb shell wm size 720x1280
+            if [ "$CONTINUOUS" = true ]; then
+              sleep 6
+              adb exec-out screencap -p > proof/resize-before-density.png
+              adb shell dumpsys activity activities | grep -m 2 'mResumedActivity\|topResumedActivity' > proof/size-only.txt || true
+            fi
+            adb shell wm density 320
+            adb shell wm density
+            adb shell wm size
+            if [ "$CONTINUOUS" = true ]; then
+              sleep 6
+              adb shell am start -W -a android.intent.action.VIEW -d flexamarket:///language-picker -p "$APP_ID"
+              sleep 5
+              adb exec-out screencap -p > proof/live-resize.png
+              adb shell dumpsys activity activities | grep -m 2 'mResumedActivity\|topResumedActivity' > proof/size-and-density.txt || true
+              adb logcat -b events -d -s wm_relaunch_activity:I wm_relaunch_resume_activity:I wm_on_create_called:I wm_on_destroy_called:I | grep -F "$APP_ID" > proof/activity-events.txt || true
+              adb shell dumpsys meminfo "$APP_ID" > proof/live-resize-memory.txt
+              adb shell dumpsys gfxinfo "$APP_ID" > proof/live-resize-frames.txt
+            fi
+          fi
+      - name: Verify the system confirmation on the second iPhone before probing
+        if: matrix.platform == 'ios' && env.COMPACT_ONLY != 'true'
+        timeout-minutes: 6
+        run: maestro test --test-output-dir proof/second-setup ios-ready.yaml
+      - name: Compact frame check
+        id: compact
+        timeout-minutes: 14
+        run: python -u scripts/device-qa/sweep.py --compact
+      - name: Preserve frame timings for compact rendering
+        if: "!cancelled() && matrix.platform == 'android' && steps.compact.outcome != 'skipped'"
+        run: |
+          adb shell dumpsys gfxinfo "$APP_ID" > proof/compact-frames.txt
+          adb shell dumpsys meminfo "$APP_ID" > proof/compact-memory.txt
+      - name: Assert compact checkout labels, login navigation and process continuity
+        if: "!cancelled() && matrix.platform == 'android' && steps.interaction.outcome != 'skipped'"
+        timeout-minutes: 9
+        run: python -u scripts/device-qa/android/compact.py
+      - name: Android crash diagnostics
+        if: always() && matrix.platform == 'android'
+        run: |
+          tail -30 "$RUNNER_TEMP/avd.log" || true
+          timeout 12 adb logcat -b crash -d > proof/crash.txt
+          tail -80 proof/crash.txt
+          timeout 12 adb logcat -b events -d -s 'am_anr:I' > proof/anr.txt
+          if grep -F "$APP_ID" proof/crash.txt proof/anr.txt; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: anonymous-${{ matrix.platform }}
+          path: proof/
+          retention-days: 3
+      - name: Require successful interactions and probes
+        run: |
+          test "${{ steps.interaction.outcome }}" = success
+          test "${{ steps.compact.outcome }}" = success
+          if [ "$COMPACT_ONLY" != true ]; then test "${{ steps.scan.outcome }}" = success; fi

@@ -86,6 +86,7 @@ def scan():
         raise RuntimeError("No route files found")
     errors = 0
     failures, flat, distinct = [], [], set()
+    trace = out / (group + "-routes.jsonl")
     for index, (file, path) in enumerate(routes):
         tag = group + "-" + {0:"lang",1:"login",2:"reset"}.get(index, str(index))
         record = dict(file=file, path=path, tag=tag)
@@ -110,7 +111,7 @@ def scan():
             record.update(sd=deviation, frame=digest, alive=alive(),
                           capture_ms=round((time.monotonic()-before)*1000))
             # This measures the probe including settle time, never startup latency.
-            if not ios and index % 45 == 0:
+            if not ios and (index % 45 == 0 or index == len(routes) - 1):
                 memory = run("adb", "shell", "dumpsys", "meminfo", bundle).decode()
                 pss = re.search(r"TOTAL PSS:\s+(\d+)", memory)
                 if pss:
@@ -125,6 +126,8 @@ def scan():
             errors += 1
         if not record.get("alive"):
             failures.append(path)
+        with trace.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(record) + "\n")
         print("PROBE", json.dumps(record), flush=True)
         if errors >= 4:
             raise RuntimeError("four successive route or process failures")

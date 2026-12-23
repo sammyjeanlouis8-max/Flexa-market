@@ -1,0 +1,97 @@
+name: Flexa Android local EAS preview
+on:
+  push:
+    branches: ['build/android-local-9ff4edfe']
+    paths: ['.github/workflows/internal-android-local.yml']
+permissions:
+  contents: read
+jobs:
+  android:
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9ff4edfe8dcdb60866f654ad5762e61c2302e61b
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = 9ff4edfe8dcdb60866f654ad5762e61c2302e61b
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Prepare Android build environment
+        run: |
+          df -h .
+          npm install -g eas-cli@latest --no-fund --no-audit
+          pnpm install --frozen-lockfile
+      - name: Build signed preview APK on runner
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+          GRADLE_OPTS: '-Dorg.gradle.workers.max=2 -Dorg.gradle.jvmargs=-Xmx5g'
+        run: |
+          set -euo pipefail
+          eas build --local --non-interactive --profile preview --platform android --output "$RUNNER_TEMP/Flexa-Market.apk" > "$RUNNER_TEMP/eas-local.log" 2>&1 || {
+            grep -E 'FAILURE:|What went wrong|^Error:|[[:space:]]error:|Execution failed for task|ERR_PNPM|No space left|^> |Could not resolve|BUILD FAILED|^\[RUN_GRADLEW\] > ' "$RUNNER_TEMP/eas-local.log" | sed -E 's,https?://[^ ]+,[url],g' | grep -viE 'token|password|secret|credential|api.key|authorization' | tail -20 | cut -c1-220
+            exit 1
+          }
+      - name: Verify signature, package and embedded registration
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/Flexa-Market.apk"
+          bin="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)"
+          "$bin/apksigner" verify --verbose "$apk"
+          "$bin/aapt" dump badging "$apk" > "$RUNNER_TEMP/manifest"
+          grep "^package: name='com.flexamarket.app'" "$RUNNER_TEMP/manifest"
+          "$bin/aapt2" dump resources "$apk" > "$RUNNER_TEMP/resources"
+          grep -qF '1:349131066560:android:1e6c62287e11387fb3b125' "$RUNNER_TEMP/resources"
+          sha256sum "$apk"
+      - name: Protect the test artifact before transfer
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          cat > recipient.pem <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIEHzCCAoegAwIBAgIUWn2TSjAsJQxocnupQMV3MgOmaNcwDQYJKoZIhvcNAQEL
+          BQAwHzEdMBsGA1UEAwwURmxleGEgVGVzdCBBcnRpZmFjdHMwHhcNMjYxMjIzMTgx
+          NjQyWhcNMjYxMjI2MTgxNjQyWjAfMR0wGwYDVQQDDBRGbGV4YSBUZXN0IEFydGlm
+          YWN0czCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAOO2Sv2kKjPl8wj4
+          Ps3nryHgD4H1unSXwZ5nVNwuUR23nD22qSr2stqFRMzgaorz90PZHFk4etEQB39m
+          OLOpTCWf/xVpAqkKm1HyQflwSpWojUlR8/2GuxGVHgT2SeFgqmb13L2Q9WtbwhN1
+          oVM9DX2IRXP0OfNUlKeYhH2eDkMetXsdV83UbIAlI/EO1wmmqIZQk9nsQTJ/sM1b
+          FooXMtqOOC/VAJmGVN3Gg5U8I2XG+b8VsRI0MGbkxroWoHmiZXgWtCKy/V1ortOj
+          ROwlqsxcYEFTwkINlIyTmfInNCEYLsd+g9ovOJ/oh0P527aWApda/CGe3v1tLnjH
+          IqgiQP67+CxVMFt/draB7C38PXI6DKVBuh5I0uY3jBFrA8rzTFMEjAPYUV1x4p1O
+          m/YXib/R1TUPdpNU3Qvrq4YuFj3oKj74QCLguL2Z6iwyFhki9RjX+/Rg9VKt45Ej
+          MgDjMbc3lEza9FuSr7SboHoh0oFDQ1kKaX1713Gdw4GP2TcChwIDAQABo1MwUTAd
+          BgNVHQ4EFgQU8+ohYYRBkC85PxAsxmMPgFvTDzowHwYDVR0jBBgwFoAU8+ohYYRB
+          kC85PxAsxmMPgFvTDzowDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOC
+          AYEARP1NXBnU0ZepNZnrnW7QTZMEkJ5L0gdHFdQX8lpUDeMw4g6Hj3lEH05HwxHn
+          R4Q+6MGOR7UDwoBqgfmoauJM8Vli+mMR8EWaLzTsVbEU0y0k758FcQyDmyswGCEo
+          GScHRwAyCtPh0GV1YE1PAGAq6IYHZdssHSojuAstglAyNy2YCcyryjT/1JTze8Ra
+          GA+gqKL68cvKGm7Zt++LReBiSIt36mok5dnxINR+4e6nnidpjf7XBVtxkdyEO07V
+          RfMl/NRnUwhdoXGZzeBAnADxcNJPRgkOIo587RXRj/ma937qewklc3iPo4o5gqie
+          /ancRGVh9u5NcuKSkS5BilTMhk8l5fABC4z0CP/J0Ad+X76Itant27GN9BXUZNle
+          ChXPDi35wtFqntc/MoW3vqzz2qhe8iepJQoXCDlvkY4nq1c+Fr0IsopLX1i1gJoL
+          qYXqcRXEFFZtLC/UP3vQmdMozioyftQLHeiRthUkgxMZCVL060WHSHpH/VbA/aEG
+          wUh8
+          -----END CERTIFICATE-----
+          CERT
+          if [[ "$RUNNER_OS" == "macOS" ]]; then export PATH="$(brew --prefix openssl@3)/bin:$PATH"; fi
+          openssl cms -encrypt -binary -aes-256-gcm -stream -in "Flexa-Market.apk" -outform DER -out "flexa-android-9ff4edfe.cms" recipient.pem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flexa-android-9ff4edfe
+          path: ${{ runner.temp }}/flexa-android-9ff4edfe.cms
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error

@@ -89,8 +89,9 @@ export default function AuthShell({
   // Always clear the Android gesture / home indicator; short phones need a bit more air.
   const formPadBottom =
     Math.max(insets.bottom, shortViewport ? 20 : 16) + (shortViewport ? 16 : 12);
-  // Match WebView overlap (~-1.35rem) so brand subtitle stays readable above the card.
-  const formOverlapY = -22;
+  // Keep a gap below the last subtitle line, including when the keyboard
+  // collapses the hero. A fixed 22px overlap covered 4px on short phones.
+  const formOverlapY = -Math.min(22, Math.max(0, brandPadBottom - 8));
 
   const [fontsLoaded] = useFonts({
     SpaceGrotesk_500Medium,

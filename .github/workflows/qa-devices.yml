@@ -38,8 +38,8 @@ jobs:
             run=51351039230
             expected=ce3b0bdd96922c645ce7a14b524718b842c82fe2
             if [ "$(uname -m)" = x86_64 ]; then
-              run=51359724279
-              expected=9436326d7f06e2eeb1e3f054583b360d3963938c
+              run=51367927786
+              expected=5f11c7a62da9921f8d8befa39476a23ca8bd8045
             fi
             source=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .head_sha)
             test "$source" = "$expected"
@@ -228,8 +228,15 @@ jobs:
         id: scan
         continue-on-error: true
         env:
-          FOCUSED: ${{ contains(github.event.head_commit.message, '[auth-check]') }}
+          FOCUSED: ${{ contains(github.event.head_commit.message, '[auth-check]') || (matrix.platform == 'ios' && contains(github.event.head_commit.message, '[ios-focus]')) }}
         run: python -u scripts/device-qa/sweep.py
+      - name: Save the first screen size independently of the second boot
+        if: always() && matrix.platform == 'ios'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-standard
+          path: proof/standard*
+          retention-days: 3
       - name: Change screen size
         run: |
           if [ "$RUNNER_OS" = macOS ]; then
@@ -245,7 +252,16 @@ jobs:
             adb shell dumpsys meminfo "$APP_ID" | sed -n '1,45p'
             adb shell dumpsys gfxinfo "$APP_ID" > proof/standard-frames.txt
             if [ "$CONTINUOUS" != true ]; then adb shell am force-stop "$APP_ID"; fi
+            # Measure the effects of screen size and density separately.
+            if [ "$CONTINUOUS" = true ]; then
+              adb shell dumpsys activity activities | grep -m 2 'mResumedActivity\|topResumedActivity' > proof/before-resize.txt || true
+            fi
             adb shell wm size 720x1280
+            if [ "$CONTINUOUS" = true ]; then
+              sleep 6
+              adb exec-out screencap -p > proof/resize-before-density.png
+              adb shell dumpsys activity activities | grep -m 2 'mResumedActivity\|topResumedActivity' > proof/size-only.txt || true
+            fi
             adb shell wm density 320
             adb shell wm size
             if [ "$CONTINUOUS" = true ]; then
@@ -253,6 +269,8 @@ jobs:
               adb shell am start -W -a android.intent.action.VIEW -d flexamarket:///language-picker -p "$APP_ID"
               sleep 5
               adb exec-out screencap -p > proof/live-resize.png
+              adb shell dumpsys activity activities | grep -m 2 'mResumedActivity\|topResumedActivity' > proof/size-and-density.txt || true
+              adb logcat -b events -d -s wm_relaunch_activity:I wm_relaunch_resume_activity:I wm_on_create_called:I wm_on_destroy_called:I | grep -F "$APP_ID" > proof/activity-events.txt || true
               adb shell dumpsys meminfo "$APP_ID" > proof/live-resize-memory.txt
             fi
           fi

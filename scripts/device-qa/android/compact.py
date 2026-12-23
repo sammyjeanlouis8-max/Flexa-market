@@ -91,7 +91,17 @@ def check_live_resize():
         raise RuntimeError("Missing process or expected size/density override")
     label, prompt, how, secure = LOCALES["en"]
     open_page("language-picker")
-    choice = expect(label)
+    # A retained login screen can also expose an English accessibility label.
+    # Verify the actual picker and the same visible row twice before tapping.
+    started = time.monotonic()
+    picker = "auto-language-picker-62ef9fd6"
+    choice = expect(label, picker, "Français", "Español")
+    screen("live-picker-first-frame")
+    stable = expect(label, picker, "Français", "Español")
+    if stable.get("bounds") != choice.get("bounds"):
+        raise AssertionError("Language row moved before tap")
+    choice = stable
+    print("Live picker ready (ms)", round((time.monotonic() - started) * 1000), flush=True)
     screen("live-before-tap")
     tap(choice)
     open_page("language-picker")

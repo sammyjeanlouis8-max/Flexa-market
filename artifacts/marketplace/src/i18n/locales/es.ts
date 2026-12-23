@@ -211,6 +211,7 @@ export default {
     emptyMine: "Aún no has publicado ni tomado ningún trabajo",
     emptyMineHint: "Publica un trabajo para recibir ayuda, o toma uno para ganar.",
     haitiOnly: "La función de Trabajos (Djòb) está disponible actualmente solo en Haití. ¡Pronto nos expandimos!",
+    notifications: "Notificaciones",
   },
   auth: {
     welcomeBack: "Bienvenido de nuevo",

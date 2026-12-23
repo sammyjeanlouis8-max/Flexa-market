@@ -166,6 +166,7 @@ export default {
     helpSupport: "Èd & Sipò",
     backToMarketplace: "Retounen nan mache a",
     taglineShort: "Achte · Vann · Livrezon",
+    notifications: "Notifikasyon",
   },
   wholesale: wholesaleHt,
   sellerVerification: sellerVerificationHt,

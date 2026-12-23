@@ -897,27 +897,31 @@ export default function WholesaleProductScreen() {
                 />
               ) : isOwner ? (
                 <>
-                  <Pressable
-                    style={styles.cta}
-                    onPress={() =>
-                      router.push(`/wholesale/seller/products/${product.id}/edit` as any)
-                    }
-                    testID="wholesale-pdp-edit"
-                  >
-                    <Text style={styles.ctaText}>
-                      {tx("wholesale_editProduct", "Edit listing")}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    style={styles.messageCta}
-                    onPress={() => router.push(`/wholesale/stores/${product.sellerId}` as any)}
-                    testID="wholesale-pdp-my-store"
-                  >
-                    <Feather name="home" size={18} color={C.white} />
-                    <Text style={styles.messageCtaText}>
-                      {tx("wholesale_myStore", "My store")}
-                    </Text>
-                  </Pressable>
+                  <View style={styles.secondaryRow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      style={[styles.secondaryBtn, styles.editBtn]}
+                      onPress={() =>
+                        router.push(`/wholesale/seller/products/${product.id}/edit` as any)
+                      }
+                      testID="wholesale-pdp-edit"
+                    >
+                      <Text style={styles.ownerButtonText}>
+                        {tx("wholesale_editProduct", "Edit listing")}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      style={[styles.secondaryBtn, styles.storeBtn]}
+                      onPress={() => router.push(`/wholesale/stores/${product.sellerId}` as any)}
+                      testID="wholesale-pdp-my-store"
+                    >
+                      <Feather name="home" size={15} color={C.white} />
+                      <Text style={styles.ownerButtonText}>
+                        {tx("wholesale_myStore", "My store")}
+                      </Text>
+                    </Pressable>
+                  </View>
                   <View style={styles.secondaryRow}>
                     <Pressable
                       testID="wholesale-pdp-seller-center"
@@ -1121,6 +1125,9 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: C.border,
   },
+  editBtn: { backgroundColor: C.primary, paddingHorizontal: 6 },
+  storeBtn: { backgroundColor: C.primaryDark, flexDirection: "row", gap: 5, paddingHorizontal: 6 },
+  ownerButtonText: { color: C.white, textAlign: "center", flexShrink: 1, fontWeight: "800", fontSize: 13 },
   secondaryText: { textAlign: "center", flexShrink: 1, color: C.primary, fontWeight: "800", fontSize: 13 },
   qtyRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
   qtyBtn: {

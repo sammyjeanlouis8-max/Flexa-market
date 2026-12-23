@@ -141,7 +141,8 @@ export function WholesaleShell({
   const pathname = usePathname();
   const { t, tx } = useLanguage();
   const compactHeader = width - insets.left - insets.right < (headerRight ? 480 : 360);
-  const showSubtitle = width >= 430 && !compactHeader;
+  const isHome = pathname === "/wholesale" || pathname === "/wholesale/";
+  const showSubtitle = !isHome && width >= 430 && !compactHeader;
   const tabs = useMemo(() => TABS, []);
   const backVisible = showBack ?? !isWholesaleTabRoot(pathname);
 

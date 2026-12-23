@@ -368,15 +368,6 @@ export default function WholesaleCatalogScreen() {
           t={t}
         />
       )}
-      {!q && activeCat === "all" && (
-        <View style={styles.banner}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 18, fontWeight: "700", color: "#fff" }}>{copy("headline")}</Text>
-            <Text style={{ fontSize: 13, color: "#E1F6EB", marginTop: 5 }}>{copy("intro")}</Text>
-          </View>
-          <Feather name="package" size={46} color="#B3EDCB" />
-        </View>
-      )}
 
       <ScrollView
         horizontal
@@ -638,7 +629,6 @@ const styles = StyleSheet.create({
     gap: 8,
     backgroundColor: WHOLESALE_COLORS.white,
   },
-  banner: {backgroundColor:"#005C40",borderRadius:16,padding:16,gap:14,flexDirection:"row",alignItems:"center",marginVertical:8},
   categoryChip: {
     flexDirection:"row",
     gap:6,

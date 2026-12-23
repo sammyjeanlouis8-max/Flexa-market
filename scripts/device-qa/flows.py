@@ -240,3 +240,29 @@ for code, label, title, checkout in [
     id: "auto-language-picker-62ef9fd6"
 - takeScreenshot: proof/wholesale-exit
 """)
+
+# A public country URL used to hang forever without a token. Exercise the
+# guest exit and the real catalog control, not just the top-level shell.
+country_action = "Ouvri katalòg Angro a|Abrir el catálogo mayorista|Ouvrir le catalogue de gros|Open wholesale catalog"
+(target / "wholesale-country.yaml").write_text(
+    header + initial_link("wholesale", "wholesale-search-input") + """- extendedWaitUntil:
+    visible:
+      id: "wholesale-search-input"
+    timeout: 20000
+""" + link("wholesale/country/HT") + f"""- extendedWaitUntil:
+    visible: "{country_action}"
+    timeout: 20000
+- assertNotVisible:
+    id: "input-email"
+- assertNotVisible: "Requested .*"
+- takeScreenshot: proof/wholesale-country-guest
+- tapOn: "{country_action}"
+- extendedWaitUntil:
+    visible:
+      id: "wholesale-search-input"
+    timeout: 20000
+- assertNotVisible:
+    id: "input-email"
+- takeScreenshot: proof/wholesale-country-return
+""")
+

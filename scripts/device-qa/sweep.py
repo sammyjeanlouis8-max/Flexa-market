@@ -90,7 +90,7 @@ def scan():
         tag = group + "-" + {0:"lang",1:"login",2:"reset"}.get(index, str(index))
         record = dict(file=file, path=path, tag=tag)
         try:
-            if index and index % 45 == 0:
+            if index and index % 45 == 0 and os.getenv("CONTINUOUS") != "true":
                 if ios:
                     sp.run(["xcrun", "simctl", "terminate", device, bundle], capture_output=True, timeout=18)
                 else:

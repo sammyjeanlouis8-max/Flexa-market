@@ -2,7 +2,7 @@ name: Flexa anonymous device checks
 on:
   push:
     branches: [qa/ios-simulator-844-20261223]
-    paths: ['.github/workflows/qa-devices.yml', 'scripts/device-qa/*.py']
+    paths: ['.github/workflows/qa-devices.yml', 'scripts/device-qa/*.py', 'scripts/device-qa/android/*.py']
 permissions:
   actions: read
   contents: read
@@ -17,6 +17,7 @@ jobs:
     timeout-minutes: 55
     env:
       APP_ID: ${{ matrix.platform == 'ios' && 'com.flexamarket.mobile' || 'com.flexamarket.app' }}
+      CONTINUOUS: ${{ matrix.platform == 'android' && contains(github.event.head_commit.message, '[continuous]') }}
       MAESTRO_CLI_NO_ANALYTICS: '1'
       MAESTRO_DRIVER_STARTUP_TIMEOUT: '180000'
     steps:
@@ -224,10 +225,18 @@ jobs:
             xcrun simctl list devices | grep Booted
           else
             adb shell dumpsys meminfo "$APP_ID" | sed -n '1,45p'
-            adb shell am force-stop "$APP_ID"
+            adb shell dumpsys gfxinfo "$APP_ID" > proof/standard-frames.txt
+            if [ "$CONTINUOUS" != true ]; then adb shell am force-stop "$APP_ID"; fi
             adb shell wm size 720x1280
             adb shell wm density 320
             adb shell wm size
+            if [ "$CONTINUOUS" = true ]; then
+              sleep 6
+              adb shell am start -W -a android.intent.action.VIEW -d flexamarket:///language-picker -p "$APP_ID"
+              sleep 5
+              adb exec-out screencap -p > proof/live-resize.png
+              adb shell dumpsys meminfo "$APP_ID" > proof/live-resize-memory.txt
+            fi
           fi
       - name: Compact frame check
         run: python -u scripts/device-qa/sweep.py --compact

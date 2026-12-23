@@ -12,7 +12,7 @@ permissions:
 jobs:
   regression:
     if: github.event.repository.private == false
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     services:
       postgres:
@@ -37,7 +37,12 @@ jobs:
           node-version: 22
       - run: pnpm install --frozen-lockfile --prod=false
       - name: Install video toolchain
-        run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+        timeout-minutes: 5
+        run: |
+          sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 update -qq
+          sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 install -y --no-install-recommends ffmpeg
+          ffmpeg -version
+          ffprobe -version
       - run: pnpm run typecheck:libs
       - id: schema
         name: Apply schema to temporary local Postgres

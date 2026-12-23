@@ -322,6 +322,11 @@ jobs:
         id: compact
         timeout-minutes: 14
         run: python -u scripts/device-qa/sweep.py --compact
+      - name: Preserve frame timings for compact rendering
+        if: "!cancelled() && matrix.platform == 'android' && steps.compact.outcome != 'skipped'"
+        run: |
+          adb shell dumpsys gfxinfo "$APP_ID" > proof/compact-frames.txt
+          adb shell dumpsys meminfo "$APP_ID" > proof/compact-memory.txt
       - name: Assert compact checkout labels, login navigation and process continuity
         if: "!cancelled() && matrix.platform == 'android' && steps.interaction.outcome != 'skipped'"
         timeout-minutes: 9

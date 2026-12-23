@@ -229,14 +229,15 @@ jobs:
         run: |
           maestro test --format junit --output proof/results.xml --test-output-dir proof/maestro flows
       - name: Preserve interaction evidence before the route scan
-        if: always() && matrix.platform == 'ios'
+        if: always() && steps.interaction.outcome != 'skipped'
         uses: actions/upload-artifact@v4
         with:
-          name: ios-interactions
+          name: ${{ matrix.platform }}-interactions
           path: |
             proof/results.xml
             proof/maestro/**/takeScreenshot/proof/*.png
             proof/maestro/**/screenshots/*assert*.png
+            proof/maestro/**/screenshots/*scrollUntil*.png
           retention-days: 3
       - name: Probe anonymous links and measure frames
         if: env.COMPACT_ONLY != 'true'
@@ -280,6 +281,7 @@ jobs:
               adb shell dumpsys activity activities | grep -m 2 'mResumedActivity\|topResumedActivity' > proof/size-only.txt || true
             fi
             adb shell wm density 320
+            adb shell wm density
             adb shell wm size
             if [ "$CONTINUOUS" = true ]; then
               sleep 6
@@ -289,6 +291,7 @@ jobs:
               adb shell dumpsys activity activities | grep -m 2 'mResumedActivity\|topResumedActivity' > proof/size-and-density.txt || true
               adb logcat -b events -d -s wm_relaunch_activity:I wm_relaunch_resume_activity:I wm_on_create_called:I wm_on_destroy_called:I | grep -F "$APP_ID" > proof/activity-events.txt || true
               adb shell dumpsys meminfo "$APP_ID" > proof/live-resize-memory.txt
+              adb shell dumpsys gfxinfo "$APP_ID" > proof/live-resize-frames.txt
             fi
           fi
       - name: Verify the system confirmation on the second iPhone before probing

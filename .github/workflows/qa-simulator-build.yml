@@ -11,6 +11,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        androidOnly: [${{ contains(github.event.head_commit.message, '[qa-android]') }}]
+        iosOnly: [${{ contains(github.event.head_commit.message, '[qa-ios]') }}]
+        platform: [ios, android]
+        exclude:
+          - androidOnly: true
+            platform: ios
+          - iosOnly: true
+            platform: android
         include:
           - platform: ios
             os: macos-15
@@ -82,7 +90,8 @@ jobs:
         if: matrix.platform == 'android'
         run: |
           cd android
-          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2 --no-daemon
+          free -h
+          ./gradlew '-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8' :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2 --no-daemon
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/qa-android.apk"
       - uses: actions/upload-artifact@v4
         with:

@@ -1,0 +1,92 @@
+name: QA simulator builds
+on:
+  push:
+    branches: [qa/ios-simulator-844-20261223]
+    paths: ['.github/workflows/qa-simulator-build.yml', 'artifacts/mobile/**']
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ios
+            os: macos-15
+          - platform: android
+            os: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_NO_DOTENV: '1'
+      EXPO_PUBLIC_DOMAIN: qa.invalid
+      FLEXA_MUSIC_NATIVE: 'false'
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+      CI: '1'
+    defaults:
+      run:
+        working-directory: artifacts/mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        if: matrix.platform == 'android'
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: pnpm install --frozen-lockfile
+        working-directory: .
+      - name: Disable OTA and production fallback in disposable build tree
+        run: |
+          node <<'JS'
+          const fs = require('node:fs')
+          const config = require('./app.json')
+          config.expo.updates = {enabled:false}
+          fs.writeFileSync('app.json',JSON.stringify(config))
+          for(const root of ['app','components','lib','contexts','hooks']) {
+            if(!fs.existsSync(root)) continue
+            for(const file of fs.readdirSync(root,{recursive:true})) {
+              if(!/\.[jt]sx?$/.test(file)) continue
+              const path=root+'/'+file
+              const original=fs.readFileSync(path,'utf8')
+              const sanitized=original.replace(/https:\/\/(?:[\w.-]+\.)?flexamarket\.com\b|https:\/\/lionfish-app-feohg\.ondigitalocean\.app/g,'https://qa.invalid')
+              if(original!==sanitized) fs.writeFileSync(path,sanitized)
+            }
+          }
+          JS
+          pnpm exec expo prebuild --platform ${{ matrix.platform }} --no-install
+      - name: Build iPhone Simulator app
+        if: matrix.platform == 'ios'
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available
+          cd ios
+          pod install
+          workspace=$(find . -maxdepth 1 -name '*.xcworkspace' | head -1)
+          scheme=$(basename "$workspace" .xcworkspace)
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/build.log" 2>&1 || {
+            grep -iE 'error:|fatal|unable to resolve' "$RUNNER_TEMP/build.log" | tail -60
+            tail -40 "$RUNNER_TEMP/build.log"
+            exit 1
+          }
+          cd "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator"
+          tar czf "$RUNNER_TEMP/qa-ios.tar.gz" ./*.app
+      - name: Build Android x86_64 emulator APK
+        if: matrix.platform == 'android'
+        run: |
+          cd android
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2 --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/qa-android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-${{ matrix.platform }}
+          path: ${{ runner.temp }}/qa-${{ matrix.platform }}.*
+          if-no-files-found: error
+          retention-days: 1

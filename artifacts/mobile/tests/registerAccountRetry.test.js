@@ -20,7 +20,8 @@ test("registerAccount retries transient network/5xx like login", () => {
 test("RegisterScreen enforces 8-char password and promo format", () => {
   const src = read("screens/auth/RegisterScreen.tsx");
   assert.match(src, /trimmedPassword\.length < 8/);
-  assert.match(src, /Password must be at least 8 characters/);
+  assert.match(src, /auth_passwordMin8/);
+  assert.match(read("locales/extraEn.ts"), /Password must be at least 8 characters/);
   assert.match(src, /\/\^\[A-Z0-9\]\{4,16\}\$/);
   assert.doesNotMatch(src, /trimmedPassword\.length < 6/);
 });

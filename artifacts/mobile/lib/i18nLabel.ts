@@ -13,6 +13,17 @@ export function translateOr(
   return value;
 }
 
+/** Replace `{{name}}` placeholders in a translated string. */
+export function fillI18n(
+  template: string,
+  vars: Record<string, string | number>,
+): string {
+  return Object.entries(vars).reduce(
+    (text, [name, value]) => text.replaceAll(`{{${name}}}`, String(value)),
+    template,
+  );
+}
+
 /** Turn serviceTypes / brake_pads / form.opt.fixed into readable English. */
 export function humanizeKey(raw: string): string {
   const base = String(raw || "")

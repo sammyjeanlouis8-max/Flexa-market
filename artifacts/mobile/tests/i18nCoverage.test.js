@@ -30,6 +30,10 @@ const required = [
   "nativeVideo_permMic",
   "common_retry",
   "tabMessages",
+  "auth_welcomeBack",
+  "cart_emptyTitle",
+  "inbox_title",
+  "settings_browseMarket",
 ];
 for (const key of required) {
   assert(extra.includes(`${key}:`), `extraEn missing ${key}`);

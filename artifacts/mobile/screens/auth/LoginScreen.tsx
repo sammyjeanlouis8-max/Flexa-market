@@ -14,6 +14,7 @@ import AuthShell, {
   AuthLink,
   AuthPrimaryButton,
 } from "../../components/auth/AuthShell";
+import { useLanguage } from "../../context/LanguageContext";
 import { loginWithEmail } from "../../lib/authApi";
 
 type LoginScreenProps = {
@@ -31,6 +32,7 @@ export default function LoginScreen({
   onOpenWebsite,
 }: LoginScreenProps) {
   const router = useRouter();
+  const { t } = useLanguage();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [eulaAccepted, setEulaAccepted] = useState(false);
@@ -68,13 +70,13 @@ export default function LoginScreen({
     const nextField: typeof fieldErrors = {};
     const trimmedEmail = email.trim().toLowerCase();
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      nextField.email = "Invalid email address";
+      nextField.email = t("auth_invalidEmail");
     }
     if (!password.trim()) {
-      nextField.password = "Please enter your password";
+      nextField.password = t("auth_enterPassword");
     }
     if (!eulaAccepted) {
-      nextField.eula = "You must accept the EULA and Terms of Service";
+      nextField.eula = t("auth_mustAcceptEula");
     }
     setFieldErrors(nextField);
     if (Object.keys(nextField).length) {
@@ -94,24 +96,15 @@ export default function LoginScreen({
     if (!result.ok) {
       const { status, error: msg, field } = result.error;
       if (status === 0) {
-        setError(
-          msg ||
-            "Can't reach the server right now. Check your connection and try again in a moment.",
-        );
+        setError(msg || t("auth_serverUnreachable"));
         return;
       }
       if (status >= 500) {
-        setError(
-          msg ||
-            "The server is temporarily unavailable. Please try again in a moment.",
-        );
+        setError(msg || t("auth_serverUnavailable"));
         return;
       }
       if (status === 429) {
-        setError(
-          msg ||
-            "Too many attempts. Please wait a few minutes and try again.",
-        );
+        setError(msg || t("auth_tooManyAttempts"));
         return;
       }
       const lower = msg.toLowerCase();
@@ -120,7 +113,7 @@ export default function LoginScreen({
         lower.includes("sispann") ||
         lower.includes("banned")
       ) {
-        setError("Your account has been suspended. Contact support.");
+        setError(t("auth_accountSuspended"));
         return;
       }
       if (field === "email") {
@@ -128,7 +121,7 @@ export default function LoginScreen({
       } else if (field === "password") {
         setFieldErrors({ password: msg });
       } else {
-        setError(msg || "Incorrect email or password");
+        setError(msg || t("auth_incorrectCredentials"));
       }
       return;
     }
@@ -138,26 +131,26 @@ export default function LoginScreen({
 
   return (
     <AuthShell
-      title="Welcome back"
-      subtitle="Sign in to buy, sell, and chat"
+      title={t("auth_welcomeBack")}
+      subtitle={t("auth_signInSubtitle")}
       footer={
         <View style={styles.footerBlock}>
           <AuthLink
-            label="Sign in with phone number"
+            label={t("auth_signInPhone")}
             onPress={() => openPath("/auth/login-phone")}
             testID="link-login-phone"
           />
           <Text style={styles.footerMuted}>
-            Don&apos;t have an account?{" "}
+            {t("auth_noAccount")}{" "}
             <Text style={styles.footerLink} onPress={onGoRegister}>
-              Sign up
+              {t("auth_signUp")}
             </Text>
           </Text>
         </View>
       }
     >
       <View style={styles.field}>
-        <Text style={styles.label}>Email</Text>
+        <Text style={styles.label}>{t("auth_email")}</Text>
         <TextInput
           testID="input-email"
           value={email}
@@ -180,9 +173,9 @@ export default function LoginScreen({
 
       <View style={styles.field}>
         <View style={styles.labelRow}>
-          <Text style={styles.label}>Password</Text>
+          <Text style={styles.label}>{t("auth_password")}</Text>
           <AuthLink
-            label="Forgot password?"
+            label={t("auth_forgotPassword")}
             onPress={() => openPath("/auth/forgot-password")}
             testID="link-forgot-password"
           />
@@ -210,7 +203,7 @@ export default function LoginScreen({
           />
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+            accessibilityLabel={showPassword ? t("auth_hidePassword") : t("auth_showPassword")}
             onPress={() => setShowPassword((v) => !v)}
             style={styles.eyeBtn}
             hitSlop={8}
@@ -238,7 +231,7 @@ export default function LoginScreen({
           testID="checkbox-eula"
           accessibilityRole="checkbox"
           accessibilityState={{ checked: eulaAccepted }}
-          accessibilityLabel="I agree to the EULA and Terms of Service"
+          accessibilityLabel={t("auth_mustAcceptEula")}
           onPress={() => setEulaAccepted((v) => !v)}
           hitSlop={8}
           disabled={loading}
@@ -249,13 +242,13 @@ export default function LoginScreen({
           </View>
         </Pressable>
         <Text style={styles.eulaText}>
-          I agree to the{" "}
+          {t("auth_agreePrefix")}{" "}
           <Text
             style={styles.inlineLink}
             onPress={() => openPath("/eula")}
             accessibilityRole="link"
           >
-            EULA
+            {t("auth_eula")}
           </Text>
           ,{" "}
           <Text
@@ -263,15 +256,15 @@ export default function LoginScreen({
             onPress={() => openPath("/terms")}
             accessibilityRole="link"
           >
-            Terms of Service
+            {t("auth_terms")}
           </Text>
-          , and{" "}
+          , {t("auth_and")}{" "}
           <Text
             style={styles.inlineLink}
             onPress={() => openPath("/privacy")}
             accessibilityRole="link"
           >
-            Privacy Policy
+            {t("auth_privacyPolicy")}
           </Text>
           .
         </Text>
@@ -282,7 +275,7 @@ export default function LoginScreen({
 
       <AuthPrimaryButton
         testID="button-login"
-        title={loading ? "Signing in..." : "Sign In"}
+        title={loading ? t("auth_signingIn") : t("auth_signIn")}
         onPress={submit}
         loading={loading}
         disabled={loading}

@@ -15,12 +15,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import {
   MARKETPLACE_ALL_COUNTRIES,
   isMarketplaceAllCountries,
   useMarketplace,
 } from "@/context/MarketplaceContext";
 import { useTheme } from "@/context/ThemeContext";
+import { fillI18n } from "@/lib/i18nLabel";
 import { hasMinRole } from "@/lib/adminAccess";
 import {
   canAdminSelectAllCountries,
@@ -29,45 +31,46 @@ import {
 import { COUNTRY_FLAGS, SUPPORTED_COUNTRIES } from "@/lib/countries";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 
-type Row = { label: string; value: string; href: string; icon: keyof typeof Feather.glyphMap };
+type Row = { labelKey: string; valueKey: string; href: string; icon: keyof typeof Feather.glyphMap };
 
 const ACCOUNT_ROWS: Row[] = [
-  { label: "Profile & Identity", value: "Edit profile & KYC", href: "/edit-profile", icon: "user" },
-  { label: "Security & Login", value: "Password & recovery", href: "/settings/security", icon: "lock" },
-  { label: "Delivery addresses", value: "Address book", href: "/addresses", icon: "map-pin" },
-  { label: "Add a product", value: "Create a listing", href: "/sell", icon: "plus-square" },
-  { label: "My videos", value: "Promotional clips", href: "/my-videos", icon: "video" },
-  { label: "My boosts", value: "Active campaigns", href: "/my-boosts", icon: "zap" },
-  { label: "My Drafts", value: "Unpublished listings", href: "/my-drafts", icon: "file-text" },
-  { label: "My listings", value: "Manage products", href: "/my-listings", icon: "package" },
-  { label: "Analytics & Statistics", value: "Seller insights", href: "/analytics", icon: "bar-chart-2" },
+  { labelKey: "settings_profileIdentity", valueKey: "settings_profileIdentitySub", href: "/edit-profile", icon: "user" },
+  { labelKey: "settings_securityLogin", valueKey: "settings_securityLoginSub", href: "/settings/security", icon: "lock" },
+  { labelKey: "settings_addresses", valueKey: "settings_addressesSub", href: "/addresses", icon: "map-pin" },
+  { labelKey: "settings_addProduct", valueKey: "settings_addProductSub", href: "/sell", icon: "plus-square" },
+  { labelKey: "settings_myVideos", valueKey: "settings_myVideosSub", href: "/my-videos", icon: "video" },
+  { labelKey: "settings_myBoosts", valueKey: "settings_myBoostsSub", href: "/my-boosts", icon: "zap" },
+  { labelKey: "settings_myDrafts", valueKey: "settings_myDraftsSub", href: "/my-drafts", icon: "file-text" },
+  { labelKey: "settings_myListings", valueKey: "settings_myListingsSub", href: "/my-listings", icon: "package" },
+  { labelKey: "settings_analytics", valueKey: "settings_analyticsSub", href: "/analytics", icon: "bar-chart-2" },
 ];
 
 const PREF_ROWS: Row[] = [
-  { label: "Notifications", value: "Push, email, SMS", href: "/settings/notifications", icon: "bell" },
-  { label: "Privacy", value: "Policies & data", href: "/settings/privacy", icon: "eye-off" },
-  { label: "Appearance & Accessibility", value: "Theme & text size", href: "/language-picker", icon: "sliders" },
-  { label: "Language", value: "App language", href: "/language-picker", icon: "globe" },
+  { labelKey: "sNotifications", valueKey: "settings_notificationsSub", href: "/settings/notifications", icon: "bell" },
+  { labelKey: "settings_privacy", valueKey: "settings_privacySub", href: "/settings/privacy", icon: "eye-off" },
+  { labelKey: "settings_appearance", valueKey: "settings_appearanceSub", href: "/language-picker", icon: "sliders" },
+  { labelKey: "sLanguage", valueKey: "settings_languageSub", href: "/language-picker", icon: "globe" },
 ];
 
-const QUICK_ACTIONS: { label: string; href: string; icon: keyof typeof Feather.glyphMap }[] = [
-  { label: "Sell", href: "/sell", icon: "plus-square" },
-  { label: "Boost", href: "/my-boosts", icon: "zap" },
-  { label: "Orders", href: "/orders", icon: "package" },
-  { label: "Payments", href: "/settings/payments", icon: "credit-card" },
+const QUICK_ACTIONS: { labelKey: string; href: string; icon: keyof typeof Feather.glyphMap }[] = [
+  { labelKey: "tabSell", href: "/sell", icon: "plus-square" },
+  { labelKey: "settings_myBoosts", href: "/my-boosts", icon: "zap" },
+  { labelKey: "ordersTitle", href: "/orders", icon: "package" },
+  { labelKey: "settings_payments", href: "/settings/payments", icon: "credit-card" },
 ];
 
 const SUPPORT_ROWS: Row[] = [
-  { label: "Help & Support", value: "FAQ & tickets", href: "/settings/help", icon: "help-circle" },
-  { label: "Orders and delivery tracking", value: "Track purchases", href: "/orders", icon: "truck" },
-  { label: "Payments", value: "Stripe & orders", href: "/settings/payments", icon: "credit-card" },
-  { label: "Delete account", value: "Permanent removal", href: "/delete-account", icon: "trash-2" },
+  { labelKey: "sHelpSupport", valueKey: "settings_helpSub", href: "/settings/help", icon: "help-circle" },
+  { labelKey: "settings_ordersTrack", valueKey: "settings_ordersTrackSub", href: "/orders", icon: "truck" },
+  { labelKey: "settings_payments", valueKey: "settings_paymentsSub", href: "/settings/payments", icon: "credit-card" },
+  { labelKey: "settings_delete", valueKey: "settings_deleteSub", href: "/delete-account", icon: "trash-2" },
 ];
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, logout } = useAuth();
+  const { t } = useLanguage();
   const { country, setCountry, isAllCountries } = useMarketplace();
   const { isDark, toggleDark } = useTheme();
   const [open, setOpen] = useState(false);
@@ -81,7 +84,7 @@ export default function SettingsScreen() {
     canAdminSelectAllCountries(user) || isSuperAdminUser(user);
   const allCountriesOn = isAllCountries || isMarketplaceAllCountries(country);
   const countryLabel = allCountriesOn
-    ? "🌍 All Countries"
+    ? `🌍 ${t("settings_allCountries")}`
     : `${COUNTRY_FLAGS[country] ?? ""} ${country}`.trim();
   const heroMarketLabel = canSwitchMarket
     ? countryLabel.replace(/^🌍\s*/, "")
@@ -91,7 +94,7 @@ export default function SettingsScreen() {
     rows.map((item) => (
       <Pressable
         testID="auto-settings-91e21bdb"
-        key={item.href + item.label}
+        key={item.href + item.labelKey}
         style={styles.row}
         onPress={() => router.push(item.href as any)}
       >
@@ -99,8 +102,8 @@ export default function SettingsScreen() {
           <Feather name={item.icon} size={16} color={colors.flexaGreen} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.label}>{item.label}</Text>
-          <Text style={styles.value}>{item.value}</Text>
+          <Text style={styles.label}>{t(item.labelKey)}</Text>
+          <Text style={styles.value}>{t(item.valueKey)}</Text>
         </View>
         <Feather name="chevron-right" size={18} color="#94A3B8" />
       </Pressable>
@@ -108,7 +111,7 @@ export default function SettingsScreen() {
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Settings" showBack showMenu={false} showBell={false} showCart={false} showProfile={false} />
+      <AppHeader title={t("mySettings")} showBack showMenu={false} showBell={false} showCart={false} showProfile={false} />
 
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: Math.max(insets.bottom, 12) + 24 }}
@@ -129,7 +132,7 @@ export default function SettingsScreen() {
               )}
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.heroName} numberOfLines={1}>
-                  {user.name || "Account"}
+                  {user.name || t("settings_accountFallback")}
                   {verified ? " ✓" : ""}
                 </Text>
                 {user.email ? (
@@ -138,9 +141,9 @@ export default function SettingsScreen() {
                   </Text>
                 ) : null}
                 <Text style={styles.heroMeta}>
-                  {verified ? "Verified" : "Unverified"} · {heroMarketLabel}
+                  {verified ? t("verified") : t("notVerified")} · {heroMarketLabel}
                   {user.country && !allCountriesOn && user.country !== country
-                    ? ` (profile ${user.country})`
+                    ? ` ${fillI18n(t("settings_profileCountry"), { country: user.country })}`
                     : ""}
                 </Text>
               </View>
@@ -158,13 +161,13 @@ export default function SettingsScreen() {
               <View style={styles.quickIcon}>
                 <Feather name={action.icon} size={18} color={colors.flexaGreen} />
               </View>
-              <Text style={styles.quickLabel}>{action.label}</Text>
+              <Text style={styles.quickLabel}>{t(action.labelKey)}</Text>
             </Pressable>
           ))}
         </View>
 
         <View style={styles.groupCard}>
-          <Text style={styles.section}>Country & Region</Text>
+          <Text style={styles.section}>{t("settings_countryRegion")}</Text>
           <Pressable
             testID="auto-settings-9d80ab01"
             style={styles.row}
@@ -178,7 +181,7 @@ export default function SettingsScreen() {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.label}>
-                {canSwitchMarket ? "Browse market" : "Country & Region"}
+                {canSwitchMarket ? t("settings_browseMarket") : t("settings_countryRegion")}
               </Text>
               <Text style={styles.value}>{countryLabel}</Text>
             </View>
@@ -189,26 +192,26 @@ export default function SettingsScreen() {
         </View>
 
         <View style={styles.groupCard}>
-          <Text style={styles.section}>Account</Text>
+          <Text style={styles.section}>{t("sAccount")}</Text>
           {renderRows(ACCOUNT_ROWS)}
         </View>
 
         <View style={styles.groupCard}>
-          <Text style={styles.section}>Preferences</Text>
+          <Text style={styles.section}>{t("sPreferences")}</Text>
           {renderRows(PREF_ROWS)}
           <Pressable testID="auto-settings-332c36b2" style={styles.row} onPress={() => toggleDark()}>
             <View style={styles.iconBox}>
               <Feather name={isDark ? "sun" : "moon"} size={16} color={colors.flexaGreen} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Dark mode</Text>
-              <Text style={styles.value}>{isDark ? "On" : "Off"}</Text>
+              <Text style={styles.label}>{t("sDarkMode")}</Text>
+              <Text style={styles.value}>{isDark ? t("settings_darkOn") : t("settings_darkOff")}</Text>
             </View>
           </Pressable>
         </View>
 
         <View style={styles.groupCard}>
-          <Text style={styles.section}>Support</Text>
+          <Text style={styles.section}>{t("sSupport")}</Text>
           {renderRows(SUPPORT_ROWS)}
         </View>
 
@@ -221,17 +224,16 @@ export default function SettingsScreen() {
             }}
           >
             <Feather name="log-out" size={16} color="#EF4444" />
-            <Text style={styles.signOutText}>Sign out</Text>
+            <Text style={styles.signOutText}>{t("sLogout")}</Text>
           </Pressable>
         ) : null}
 
         <Text style={styles.hint}>
-          Wallet, MonCash, FM Card, recharge and transfers are not available in the native apps.
-          All users can switch the storefront browsing country independently of their account registration country.
+          {t("settings_hintWallet")}
           {canAllCountries
-            ? " Super Admin can pick All Countries or any single market for ops preview."
+            ? ` ${t("settings_hintSuperAdmin")}`
             : isStaff
-              ? " Staff can preview another market without changing the profile country."
+              ? ` ${t("settings_hintStaff")}`
               : ""}
         </Text>
       </ScrollView>
@@ -239,7 +241,7 @@ export default function SettingsScreen() {
       <Modal visible={open} animationType="slide" transparent onRequestClose={() => setOpen(false)}>
         <Pressable testID="auto-settings-fa270bba" style={styles.backdrop} onPress={() => setOpen(false)}>
           <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
-            <Text style={styles.sheetTitle}>Country & Region</Text>
+            <Text style={styles.sheetTitle}>{t("settings_countryRegion")}</Text>
             <FlatList
               data={SUPPORTED_COUNTRIES}
               keyExtractor={(item) => item}
@@ -255,7 +257,7 @@ export default function SettingsScreen() {
                     }}
                   >
                     <Text style={styles.flag}>🌍</Text>
-                    <Text style={styles.countryName}>All Countries</Text>
+                    <Text style={styles.countryName}>{t("settings_allCountries")}</Text>
                     {allCountriesOn ? (
                       <Feather name="check" size={18} color="#F97316" />
                     ) : null}

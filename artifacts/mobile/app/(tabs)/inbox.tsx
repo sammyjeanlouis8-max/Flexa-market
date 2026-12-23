@@ -18,6 +18,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import {
   fetchConversations,
   formatMessageTime,
@@ -43,6 +44,7 @@ export default function InboxTab() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { token, user, isLoading: authLoading } = useAuth();
+  const { t } = useLanguage();
   const [rows, setRows] = useState<Conversation[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -59,14 +61,14 @@ export default function InboxTab() {
         setError(null);
       } catch (e) {
         if (mode !== "silent") {
-          setError(e instanceof Error ? e.message : "Could not load messages");
+          setError(e instanceof Error ? e.message : t("inbox_loadFailed"));
         }
         setRows((prev) => prev ?? []);
       } finally {
         setRefreshing(false);
       }
     },
-    [token],
+    [token, t],
   );
 
   useFocusEffect(
@@ -148,7 +150,7 @@ export default function InboxTab() {
         <View style={styles.meta}>
           <View style={styles.topLine}>
             <Text style={[styles.name, unread && styles.nameUnread]} numberOfLines={1}>
-              {item.otherUserName || "Chat"}
+              {item.otherUserName || t("inbox_chatFallback")}
             </Text>
             <Text style={styles.time}>{formatMessageTime(item.lastMessageAt)}</Text>
           </View>
@@ -156,7 +158,7 @@ export default function InboxTab() {
             {item.listingTitle}
           </Text>
           <Text style={[styles.preview, unread && styles.previewUnread]} numberOfLines={1}>
-            {item.lastMessage || "No messages yet"}
+            {item.lastMessage || t("inbox_noMessages")}
           </Text>
         </View>
         {unread ? (
@@ -182,8 +184,8 @@ export default function InboxTab() {
       >
         <View style={styles.heroTop}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.heroTitle}>Messages</Text>
-            <Text style={styles.heroSubtitle}>Chat with buyers & sellers.</Text>
+            <Text style={styles.heroTitle}>{t("inbox_title")}</Text>
+            <Text style={styles.heroSubtitle}>{t("inbox_subtitle")}</Text>
           </View>
           <Pressable
             hitSlop={3}
@@ -199,10 +201,10 @@ export default function InboxTab() {
           <View style={styles.statsRow}>
             {(
               [
-                ["unread", inboxStats.unread, "Unread", "message-circle"] as const,
-                ["all", inboxStats.total, "Threads", "layers"] as const,
-                ["buyer", inboxStats.buying, "Buying", "shopping-cart"] as const,
-                ["seller", inboxStats.selling, "Selling", "tag"] as const,
+                ["unread", inboxStats.unread, t("inbox_unread"), "message-circle"] as const,
+                ["all", inboxStats.total, t("inbox_threads"), "layers"] as const,
+                ["buyer", inboxStats.buying, t("inbox_buying"), "shopping-cart"] as const,
+                ["seller", inboxStats.selling, t("inbox_selling"), "tag"] as const,
               ]
             ).map(([key, value, label, icon]) => {
               const on =
@@ -233,9 +235,9 @@ export default function InboxTab() {
       <View style={styles.filters}>
         {(
           [
-            ["all", "All"],
-            ["buyer", "Buying"],
-            ["seller", "Selling"],
+            ["all", t("inbox_all")],
+            ["buyer", t("inbox_buying")],
+            ["seller", t("inbox_selling")],
           ] as const
         ).map(([key, label]) => (
           <Pressable
@@ -284,9 +286,9 @@ export default function InboxTab() {
               <View style={styles.emptyIcon}>
                 <Feather name="message-circle" size={32} color={FOREST} />
               </View>
-              <Text style={styles.emptyTitle}>No conversations yet</Text>
+              <Text style={styles.emptyTitle}>{t("inbox_emptyTitle")}</Text>
               <Text style={styles.emptyBody}>
-                Open a listing and tap Message to start a real buyer–seller chat.
+                {t("inbox_emptyBody")}
               </Text>
             </View>
           }

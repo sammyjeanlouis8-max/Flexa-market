@@ -14,6 +14,7 @@ test("i18nLabel helper exists with humanize + translateOr + formLabel", () => {
   assert.match(src, /export function humanizeKey/);
   assert.match(src, /export function translateOr/);
   assert.match(src, /export function formLabel/);
+  assert.match(src, /export function fillI18n/);
   assert.match(src, /value === key/);
   assert.match(src, /replace\(\/_\/g,\s*" "\)/);
 });

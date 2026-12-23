@@ -18,6 +18,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/shell/AppHeader";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
+import { fillI18n } from "@/lib/i18nLabel";
 import { apiRequest } from "@/lib/request";
 
 const FOREST = "#146C43";
@@ -27,15 +29,16 @@ const MINT = "#ECFDF5";
 type Prefs = { notifyPush?: boolean; notifyEmail?: boolean; notifySms?: boolean };
 
 const ROWS = [
-  { key: "notifyPush" as const, title: "Push notifications", sub: "Order updates, chat, and alerts", icon: "bell" as const },
-  { key: "notifyEmail" as const, title: "Email", sub: "Receipts and security notices", icon: "mail" as const },
-  { key: "notifySms" as const, title: "SMS", sub: "OTP and delivery texts where available", icon: "message-square" as const },
+  { key: "notifyPush" as const, titleKey: "settings_notifyPush", subKey: "settings_notifyPushSub", icon: "bell" as const },
+  { key: "notifyEmail" as const, titleKey: "settings_notifyEmail", subKey: "settings_notifyEmailSub", icon: "mail" as const },
+  { key: "notifySms" as const, titleKey: "settings_notifySms", subKey: "settings_notifySmsSub", icon: "message-square" as const },
 ];
 
 export default function SettingsNotificationsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { token, isLoading: authLoading } = useAuth();
+  const { t } = useLanguage();
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -46,10 +49,10 @@ export default function SettingsNotificationsScreen() {
       setPrefs(await apiRequest<Prefs>("/users/me/preferences", { token }));
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load preferences");
+      setError(e instanceof Error ? e.message : t("settings_notifyLoadFailed"));
       setPrefs({ notifyPush: true, notifyEmail: true, notifySms: false });
     }
-  }, [token]);
+  }, [token, t]);
 
   useEffect(() => {
     if (!authLoading && !token) router.replace("/auth/login");
@@ -71,7 +74,7 @@ export default function SettingsNotificationsScreen() {
       setError(null);
     } catch (e) {
       setPrefs(prefs);
-      setError(e instanceof Error ? e.message : "Save failed");
+      setError(e instanceof Error ? e.message : t("settings_notifySaveFailed"));
     } finally {
       setSaving(false);
     }
@@ -83,7 +86,7 @@ export default function SettingsNotificationsScreen() {
 
   return (
     <View style={styles.root}>
-      <AppHeader title="Notifications" showBack showCart={false} />
+      <AppHeader title={t("sNotifications")} showBack showCart={false} />
       {!prefs ? (
         <View style={styles.center}>
           <ActivityIndicator color={FOREST} />
@@ -99,11 +102,11 @@ export default function SettingsNotificationsScreen() {
             end={{ x: 1, y: 1 }}
             style={styles.hero}
           >
-            <Text style={styles.heroEyebrow}>Preferences</Text>
-            <Text style={styles.heroTitle}>Stay in the loop on orders, chat, and security</Text>
+            <Text style={styles.heroEyebrow}>{t("sPreferences")}</Text>
+            <Text style={styles.heroTitle}>{t("settings_notifyHero")}</Text>
             <View style={styles.heroPill}>
               <Feather name="sliders" size={13} color={FOREST_DARK} />
-              <Text style={styles.heroPillText}>{enabledCount} of 3 channels on</Text>
+              <Text style={styles.heroPillText}>{fillI18n(t("settings_notifyChannels"), { count: enabledCount })}</Text>
             </View>
           </LinearGradient>
 
@@ -114,14 +117,14 @@ export default function SettingsNotificationsScreen() {
             </View>
           ) : null}
 
-          {ROWS.map(({ key, title, sub, icon }) => (
+          {ROWS.map(({ key, titleKey, subKey, icon }) => (
             <View key={key} style={styles.row}>
               <View style={styles.iconTile}>
                 <Feather name={icon} size={18} color={FOREST_DARK} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.title}>{title}</Text>
-                <Text style={styles.sub}>{sub}</Text>
+                <Text style={styles.title}>{t(titleKey)}</Text>
+                <Text style={styles.sub}>{t(subKey)}</Text>
               </View>
               <Switch
                 value={!!prefs[key]}
@@ -139,7 +142,7 @@ export default function SettingsNotificationsScreen() {
             onPress={() => router.push("/notifications")}
           >
             <Feather name="inbox" size={18} color={FOREST} />
-            <Text style={styles.link}>Open notification center</Text>
+            <Text style={styles.link}>{t("settings_openNotifyCenter")}</Text>
             <Feather name="chevron-right" size={18} color="#94A3B8" />
           </Pressable>
         </ScrollView>

@@ -1,0 +1,252 @@
+name: Flexa TestFlight and Play Alpha 72414b7
+on:
+  push:
+    branches: ['build/flexa-test-72414b7']
+    paths: ['.github/workflows/flexa-test-72414b7.yml']
+permissions:
+  contents: read
+env:
+  SOURCE: 72414b794df6e4da1fdc8b34bbc93dab0b66b4ac
+  FLEXA_MUSIC_NATIVE: 'false'
+  SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+jobs:
+  android:
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 72414b794df6e4da1fdc8b34bbc93dab0b66b4ac
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = 72414b794df6e4da1fdc8b34bbc93dab0b66b4ac
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Prepare Android build environment
+        run: |
+          df -h .
+          npm install -g eas-cli@19.1.0 --no-fund --no-audit
+          pnpm install --frozen-lockfile
+      - name: Build signed AAB for Play closed testing
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+          GRADLE_OPTS: '-Dorg.gradle.workers.max=2 -Dorg.gradle.jvmargs=-Xmx5g'
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require('node:fs');
+          const app = require('./app.json');
+          const feature = 'lib/musicFeature.ts';
+          const src = fs.readFileSync(feature, 'utf8');
+          const locked = src.replace('let enabled: boolean | undefined;', 'let enabled: boolean | undefined = false;').replace('    let pending: AbortController', '    if (enabled === false) return;\n    let pending: AbortController');
+          if (!locked.includes('if (enabled === false) return;')) throw Error('Music gate changed');
+          fs.writeFileSync(feature, locked);
+          app.expo.runtimeVersion = 'github-test-' + process.env.SOURCE;
+          fs.writeFileSync('app.json', JSON.stringify(app, null, 2));
+          NODE
+          eas build --local --non-interactive --profile preview-testflight --platform android --output "$RUNNER_TEMP/Flexa-Market.aab" > "$RUNNER_TEMP/eas-local.log" 2>&1 || {
+            grep -E 'FAILURE:|What went wrong|^Error:|[[:space:]]error:|Execution failed for task|ERR_PNPM|No space left|^> |Could not resolve|BUILD FAILED|^\[RUN_GRADLEW\] > ' "$RUNNER_TEMP/eas-local.log" | sed -E 's,https?://[^ ]+,[url],g' | grep -viE 'token|password|secret|credential|api.key|authorization' | tail -20 | cut -c1-220
+            exit 1
+          }
+      - name: Verify Android bundle, upload signature and billing products
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          jarsigner -verify Flexa-Market.aab > verify.log
+          grep -i 'jar verified' verify.log
+          grep -Ei 'Incremented versionCode|Incrementing versionCode' eas-local.log | tail -2 || true
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('Flexa-Market.aab') as f:
+              assert b'com.flexamarket.app' in f.read('base/manifest/AndroidManifest.xml')
+              assert b'1:349131066560:android:1e6c62287e11387fb3b125' in f.read('base/resources.pb')
+              js = f.read('base/assets/index.android.bundle')
+              for item in ('flexa_basic_monthly','flexa_business_monthly','flexa_professional_monthly','com.flexamarket.mobile.boost.video.1day','com.flexamarket.mobile.boost.video.7day'):
+                  assert item.encode() in js, item
+              print('Verified application, Firebase client and 5 Play identifiers')
+          PY
+          sha256sum Flexa-Market.aab
+      - name: Encrypt the AAB for private transfer to the Play Console
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          cat > recipient.pem <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIERTCCAq2gAwIBAgIUA+ifSyQ6W2FAGNHxtSff+ihIffcwDQYJKoZIhvcNAQEL
+          BQAwMjEwMC4GA1UEAwwnRmxleGEgTWFya2V0IHRlbXBvcmFyeSBBbmRyb2lkIGFy
+          dGlmYWN0MB4XDTI2MTIyNDAzNDUwMFoXDTI2MTIyNzAzNDUwMFowMjEwMC4GA1UE
+          AwwnRmxleGEgTWFya2V0IHRlbXBvcmFyeSBBbmRyb2lkIGFydGlmYWN0MIIBojAN
+          BgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAyJEht95r7Y5FT5YNQesT/YJPz8fC
+          p8RgRLRraoPBwA5JgbwM8F0SsLL9o/xvXBLNx32CJFiyoL3mfBqGu87y9jv5c0Se
+          Gf0E250c9PfAX8T/3rTGhMtHuXHG/sOQD3G6DI2EIP+hy3UtaG6qgj5U7mNZylr+
+          ybdS1hN/mEoTO8WSPo1XRdabhPsx6yyfnpZ2pl1z//XFF/1K2/24MYQRNJAXP4fR
+          2vHlFV13cXvjuyACLKnRO0/+Ilf/zDmr/k+8t1aOFgi2PjCMWlZuwjH2EtWHCW/a
+          3fRYedZPLdNSIrv4Pkc1S8mzUfkBm8Jm5ep6EKoTzJEad0wBWt8A/hiJe9AMTGK2
+          FpbWc44aJ+R5AXGBUrJzPP6e9HJorYXeW6rgNITCTIaik8ESAPhIbsphdfS7EGsJ
+          NuquXJ6sEe15OQY8bG+2sMgTRa1L7u4LR0wJOUr58TmNZU+HCCwBJ1rxdYzimsbE
+          wqKQJCOGH7uCNkb8JvVhrjp4bodSgBT+86ChAgMBAAGjUzBRMB0GA1UdDgQWBBQH
+          SgVWZlxvZRly6M8uOb99mPQg5TAfBgNVHSMEGDAWgBQHSgVWZlxvZRly6M8uOb99
+          mPQg5TAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBgQA57w53xVw8
+          9tD6r8xkOG6REa9Axo+jDSP0bBPx449HJMY1+LqPZ3LH7aWc0Tak7J7pYe1y8y1n
+          vHiF6n1LAvsQHYgOYtY5tW82PsAhHNMCuS2A2jZh3uqBS8TuzSYd5BB7WSFmuIWm
+          7JCs9WronvJ08kBllnGCYtUT/9nz0y3SZE8VIU2JmRqTLlHo23s8Y5qvWShAz/Gu
+          Px3YsACE9T4gXUPJjBh4W7IcVL5h1dXHd3iOkK3rChCc4fJ9BO5ShvpKLvLt8+hc
+          iCl5+ouHqwhP0slJ/0mYjs2QjzMOyNNemVmSBMdyCiH0rTVfZmwPVSniQUak7QmZ
+          yOfPuSqLhd/r3o3qw/zRqtG67W0+LwnbWgh53jFcnbpquAHiGTfYm9ZPIrzbn21N
+          Sptt22iQ6Yu47ZNZhsjNcEk+cyq4MSHzNQM747WjtPqYNYEk37jEWZN6+kZ/2vr6
+          XID9dwz1cpnUNkPgFX9WlfCyLni6zzSAeMamwBMBd+gMabrk/xmrG70=
+          -----END CERTIFICATE-----
+          CERT
+          openssl cms -encrypt -binary -aes-256-gcm -stream -in Flexa-Market.aab -outform DER -out flexa-72414b7.cms recipient.pem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flexa-alpha-72414b7
+          path: ${{ runner.temp }}/flexa-72414b7.cms
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+  ios:
+    name: Build on GitHub macOS and submit to TestFlight
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.run_attempt == 1
+    concurrency: ios-eas-testflight
+    runs-on: macos-15
+    timeout-minutes: 150
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: 72414b794df6e4da1fdc8b34bbc93dab0b66b4ac
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$SOURCE"
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Select Xcode compatible with React Native 0.81
+        run: |
+          ls -d /Applications/Xcode*.app
+          for v in 26.2 26.1.1 26.1 26.0.1 26.0 26.3; do
+            if [ -d "/Applications/Xcode_$v.app" ]; then
+              sudo xcode-select -s "/Applications/Xcode_$v.app/Contents/Developer"
+              xcodebuild -version
+              exit 0
+            fi
+          done
+          exit 1
+      - name: Build signed IPA on macOS
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PROFILE: preview-testflight
+        run: |
+          set -euo pipefail
+          if [[ "$PROFILE" == preview-testflight ]]; then
+          node <<'NODE'
+          const fs = require('node:fs');
+          const app = require('./app.json');
+          // Match the prior internal preview profile. Do not change main or production capabilities.
+          delete app.expo.ios.associatedDomains;
+          app.expo.ios.buildNumber = '143';
+          const feature = 'lib/musicFeature.ts';
+          const src = fs.readFileSync(feature, 'utf8');
+          const locked = src.replace('let enabled: boolean | undefined;', 'let enabled: boolean | undefined = false;').replace('    let pending: AbortController', '    if (enabled === false) return;\n    let pending: AbortController');
+          if (!locked.includes('if (enabled === false) return;')) throw Error('Music gate changed');
+          fs.writeFileSync(feature, locked);
+          app.expo.runtimeVersion = 'github-test-' + process.env.SOURCE;
+          fs.writeFileSync('app.json', JSON.stringify(app, null, 2));
+          NODE
+          fi
+          npx --yes eas-cli@19.1.0 build --local --platform ios --profile "$PROFILE" --non-interactive --output "$RUNNER_TEMP/Flexa.ipa" > "$RUNNER_TEMP/ios.log" 2>&1 || {
+            grep -Ei 'error:|error \[|^Error|^ *Error:|Provisioning profile|^.*Incremented buildNumber|PhaseScriptExecution failed|does not support|❌' "$RUNNER_TEMP/ios.log" | grep -viE 'secret|token|password|api.key|private|authorization|keychain' | sed -E 's,https?://[^ ]+,[url],g' | tail -25 | cut -c1-250
+            exit 1
+          }
+          unzip -tq "$RUNNER_TEMP/Flexa.ipa"
+          python3 - "$RUNNER_TEMP/Flexa.ipa" <<'PY'
+          import plistlib, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as ipa:
+              info = plistlib.loads(ipa.read('Payload/FlexaMarket.app/Info.plist'))
+              if info['CFBundleIdentifier'] != 'com.flexamarket.mobile':
+                  sys.exit('Unexpected application')
+              print('Verified build', info['CFBundleShortVersionString'], info['CFBundleVersion'])
+              if int(info['CFBundleVersion']) <= 142:
+                  sys.exit('A newer build number is required')
+              with open(__import__('os').environ['GITHUB_ENV'], 'a') as env:
+                  print('APPLE_BUILD=' + str(int(info['CFBundleVersion'])),file=env)
+              products = ('boost.video.1day', 'boost.video.7day', 'subscription.basic.monthly',
+                          'subscription.business.monthly', 'subscription.professional.monthly')
+              bundles = [ipa.read(path) for path in ipa.namelist() if path.endswith(('.jsbundle', '.hbc'))]
+              for suffix in products:
+                  sku = 'com.flexamarket.mobile.' + suffix
+                  if not any(sku.encode() in bundle for bundle in bundles):
+                      sys.exit('Missing iOS product in the embedded JS bundle: ' + sku)
+              print('Verified 5 Flexa iOS product identifiers in the signed IPA')
+          PY
+      - name: Upload to TestFlight
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PROFILE: preview-testflight
+        run: npx --yes eas-cli@19.1.0 submit --platform ios --profile "$PROFILE" --path "$RUNNER_TEMP/Flexa.ipa" --non-interactive --wait
+      - name: Read back the processing state from App Store Connect
+        continue-on-error: true
+        timeout-minutes: 16
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          node --input-type=module <<'NODE'
+          import {sign} from 'node:crypto'
+          import {setTimeout as delay} from 'node:timers/promises'
+          const {ASC_KEY_ID:kid, ASC_ISSUER_ID:iss, ASC_KEY_P8, APPLE_BUILD:build} = process.env
+          if (!kid || !iss || !ASC_KEY_P8) {console.log('Processing status unavailable'); process.exit(0)}
+          const key = ASC_KEY_P8.trim().replace(/\\n/g, '\n')
+          const enc = v => Buffer.from(JSON.stringify(v)).toString('base64url')
+          const iat=Math.floor(Date.now()/1000)-10
+          const msg=enc({alg:'ES256',kid,typ:'JWT'})+'.'+enc({iss,iat,exp:iat+1170,aud:'appstoreconnect-v1'})
+          const token=msg+'.'+sign('sha256',Buffer.from(msg),{key,dsaEncoding:'ieee-p1363'}).toString('base64url')
+          const read=async path=>{
+            const res=await fetch('https://api.appstoreconnect.apple.com/v1/'+path,{headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(20000)})
+            if(!res.ok) throw new Error('ASC status '+res.status)
+            return (await res.json()).data
+          }
+          for(let i=0; i<29;i++) {
+            let rows=await read('builds?filter[app]=6754947270&filter[version]='+build+'&sort=-uploadedDate&limit=1')
+            const row=rows[0]
+            console.log('Apple build',build,row?.attributes?.processingState ?? 'pending')
+            if(row?.attributes?.processingState==='VALID'){
+              const status=await read('builds/'+row.id+'/buildBetaDetail')
+              console.log('TestFlight states',status.attributes.internalBuildState,status.attributes.externalBuildState)
+              const groups=await read('builds/'+row.id+'/betaGroups')
+              console.log('TestFlight groups linked', groups.length)
+              break
+            }
+            if(row && row.attributes.processingState!=='PROCESSING') break
+            await delay(30000)
+          }
+          NODE

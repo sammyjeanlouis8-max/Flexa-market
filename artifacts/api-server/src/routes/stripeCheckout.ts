@@ -28,6 +28,7 @@ import { quoteStripeMarketplacePurchase } from "../lib/commission";
 import { requireAuth, optionalAuth, requireFinanceAdmin, requireSuperAdmin } from "../middlewares/auth";
 import { getStripeClient, getStripePublishableKey, getStripeWebhookSecret } from "../lib/stripeClient";
 import { logger } from "../lib/logger";
+import { createFraudAlert } from "../lib/fraudEngine";
 import type { Request, Response } from "express";
 import Stripe from "stripe";
 import { deriveStripeConnectStatus } from "../lib/stripeConnectStatus";
@@ -1462,7 +1463,7 @@ async function handleDisputeCreated(dispute: Stripe.Dispute): Promise<void> {
     `);
     const claimed = userId ? await tx.execute(sql`
       UPDATE chargebacks
-      SET wallet_deducted = true, user_restricted = true, user_id = COALESCE(user_id, ${userId})
+      SET wallet_deducted = true, user_id = COALESCE(user_id, ${userId})
       WHERE stripe_dispute_id = ${dispute.id}
         AND wallet_deducted = false
       RETURNING id
@@ -1476,10 +1477,6 @@ async function handleDisputeCreated(dispute: Stripe.Dispute): Promise<void> {
       }).where(eq(transactionsTable.id, linkedTransaction.id));
     }
     if (userId && claimed.rows.length) {
-      const userState = await tx.execute(sql`
-        SELECT is_restricted, restriction_reason FROM users WHERE id = ${userId} FOR UPDATE
-      `);
-      const wasRestricted = Boolean((userState.rows[0] as any)?.is_restricted);
       const walletResult = await tx.execute(sql`
         SELECT balance_usd FROM promo_wallets WHERE user_id = ${userId} FOR UPDATE
       `);
@@ -1506,25 +1503,27 @@ async function handleDisputeCreated(dispute: Stripe.Dispute): Promise<void> {
             outstanding_debt_usd = ${outstandingDebtUsd}
         WHERE stripe_dispute_id = ${dispute.id}
       `);
-      if (!wasRestricted) {
-        await tx.execute(sql`
-          UPDATE users SET is_restricted = true,
-            restriction_reason = ${"Chargeback dispute ouvè: " + dispute.id}
-          WHERE id = ${userId}
-        `);
-        await tx.execute(sql`
-          UPDATE chargebacks SET restriction_applied = true
-          WHERE stripe_dispute_id = ${dispute.id}
-        `);
-      }
+      // A dispute is not a proven violation. Keep the financial hold/recovery
+      // above, but only flag the account for human review. Preserve any manual block.
+      await tx.execute(sql`
+        UPDATE users SET is_flagged = true,
+          flag_reason = COALESCE(NULLIF(flag_reason, ''), ${"Open Stripe payment dispute " + dispute.id + " — admin review required"})
+        WHERE id = ${userId} AND is_banned = false AND is_restricted = false
+      `);
       await tx.insert(notificationsTable).values({
         userId, actorId: userId, type: "system_alert",
-        message: `⚠️ Yon dispute chajbak ouvè sou kont ou pou $${amountUsd.toFixed(2)}. Kont ou sispann tanporèman. Kontakte sipò.`,
+        message: `⚠️ Yon dispute chajbak ouvè sou kont ou pou $${amountUsd.toFixed(2)}. Ekip sipò a ap revize dosye a. Kontakte sipò si ou bezwen asistans.`,
       });
     }
   });
 
-  logger.warn({ disputeId: dispute.id, userId, amountUsd, chargeId }, "Stripe chargeback dispute created — wallet deducted, user restricted");
+  if (userId != null) {
+    await createFraudAlert(userId, "chargeback_review", "high",
+      "Payment dispute — admin review required",
+      "A Stripe payment dispute opened. Financial recovery protections remain active; no automatic account restriction was applied.",
+      { disputeId: dispute.id, amountUsd });
+  }
+  logger.warn({ disputeId: dispute.id, userId, amountUsd, chargeId }, "Stripe chargeback dispute created — financial recovery recorded, account review requested");
 }
 
 async function handleDisputeClosed(dispute: Stripe.Dispute): Promise<void> {

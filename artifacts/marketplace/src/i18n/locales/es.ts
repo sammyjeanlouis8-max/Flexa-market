@@ -4356,6 +4356,10 @@ moduleReview: {
     reload: "Recargar",
   },
   restriction: {
+    reasonRecorded: "Motivo registrado: {{reason}}",
+    reasonMissing: "No se registró un motivo específico. Puedes pedir una revisión; esto no demuestra que hayas cometido una infracción.",
+    reasonCategoryOnly: "Categoría registrada: {{category}}. No se proporcionó un motivo específico. Puedes solicitar una revisión.",
+    categories: {"spam":"spam","abuse":"conducta abusiva","suspicious_activity":"actividad reportada","other":"otro","policy_violation":"incumplimiento de normas","fraud":"sospecha de fraude","fake_account":"cuenta sospechosa"},
     title: "Solicitudes pendientes — Acción requerida",
     desc: "Has publicado {{current}} artículos. Publica {{needed}} artículos para comenzar a ganar puntos de puntaje de listado.",
     cannotAction: "No puedes {{action}} en este momento.",

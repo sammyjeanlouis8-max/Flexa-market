@@ -3957,6 +3957,10 @@ export default {
     reload: "Rekòmanse",
   },
   restriction: {
+    reasonRecorded: "Recorded reason: {{reason}}",
+    reasonMissing: "No specific reason was recorded. You can request a review; this is not proof of wrongdoing.",
+    reasonCategoryOnly: "Recorded category: {{category}}. No specific explanation was provided. You can request a review.",
+    categories: {"spam":"spam","abuse":"abusive conduct","suspicious_activity":"reported activity","other":"other","policy_violation":"policy violation","fraud":"suspected fraud","fake_account":"suspected fake account"},
     title: "Your account has limited access.",
     desc: "Your account has a restriction. Contact support for help or to request a review.",
     contactSupport: "Contact support",

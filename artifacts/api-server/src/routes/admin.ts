@@ -9,6 +9,7 @@ import { countActiveSessions, getVisitorBreakdown } from "./analytics";
 import { hashPassword } from "../lib/auth";
 import { logAdminAction } from "../lib/auditLogger";
 import { sendEmailBatch, sendEmail } from "../lib/email";
+import { parseAccountModerationReason } from "../lib/accountModerationReason";
 import { accountRestrictedEmail, broadcastEmail } from "../lib/emailTemplates";
 import { verifyAndCanonicalizeBoostVideoUrl } from "../lib/boostVideoAsset";
 import { listingAudienceFieldsForActivation } from "../lib/boostDelivery";
@@ -120,6 +121,8 @@ function formatControlUserListRow(
     restrictedUntil: user.restrictedUntil,
     restrictionReason: user.restrictionReason,
     flagReason: user.flagReason,
+    isFlagged: user.isFlagged,
+    isVerified: user.isVerified,
     // Verified presence timestamp only (null for system / never-seen humans).
     lastSeenAt: isSystem ? null : user.lastSeenAt,
     createdAt: user.createdAt,
@@ -1833,7 +1836,7 @@ router.post("/admin/users/:id/trust", requireAdmin, async (req, res): Promise<vo
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
   const scopeErr = assertUserInScope(req.user!, target);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-  await db.update(usersTable).set({ isTrusted: true, isFlagged: false, flagReason: null }).where(eq(usersTable.id, id));
+  await db.update(usersTable).set({ isTrusted: true, isFlagged: false, flagReason: target.isBanned ? target.flagReason : null }).where(eq(usersTable.id, id));
   await log(req.userId!, "trust_user", "user", id, `Marked ${target.name} as trusted`);
   res.json({ message: "User marked as trusted" });
 });
@@ -1858,9 +1861,9 @@ router.post("/admin/users/:id/ban", requireAdmin, async (req, res): Promise<void
   if (target.isBanned) { res.status(409).json({ error: "User is already blocked" }); return; }
   const scopeErr = assertUserInScope(req.user!, target);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-  const reasonRaw = req.body?.reason != null ? String(req.body.reason).trim() : "";
-  if (!reasonRaw) { res.status(400).json({ error: "A reason is required to block a user" }); return; }
-  const reason = reasonRaw.slice(0, 500);
+  const reason = parseAccountModerationReason(req.body?.reason, req.body?.notes);
+  if (!reason) { res.status(400).json({ error: "A clear explanation of 10-500 characters is required to block a user" }); return; }
+  if (id === req.userId || isMessageSystemAccount(target)) { res.status(403).json({ error: "Cannot block this account" }); return; }
   const now = new Date();
   // Block keeps isRestricted untouched so suspension expiry never lifts a block.
   await db.update(usersTable).set({
@@ -1881,6 +1884,8 @@ router.post("/admin/users/:id/ban", requireAdmin, async (req, res): Promise<void
     riskLevel: "critical",
     metadata: { reason },
   });
+  await db.insert(notificationsTable).values({ userId: id, actorId: req.userId!, type: "system_alert", message: `Your account was blocked by an administrator. Reason: ${reason}. Contact Flexa support if you believe this is a mistake.` });
+  void sendEmail({ to: target.email, subject: "Your Flexa Market account has been blocked", html: `<p>Your account has been blocked by an administrator.</p><p>Reason: ${reason.replace(/[&<>"\x27]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "\x27": "&#39;" }[char] ?? char))}</p><p><a href="https://flexamarket.com/support">Contact Flexa support</a> if you believe this is a mistake.</p>`, text: `An administrator blocked your account. Reason: ${reason}. Contact https://flexamarket.com/support if you believe this is a mistake.` }).catch(() => {});
   res.json({ message: "User blocked", reason });
 });
 
@@ -1907,29 +1912,25 @@ router.post("/admin/users/:id/restrict", requireRole("moderator"), async (req, r
   const scopeErr = assertUserInScope(req.user!, target);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
 
-  const VALID_REASONS = ["spam", "abuse", "suspicious_activity", "other", "policy_violation", "fraud"];
-  const reasonRaw = req.body?.reason != null ? String(req.body.reason).trim() : "";
-  if (!reasonRaw) { res.status(400).json({ error: "A reason is required to suspend a user" }); return; }
-  const reason = VALID_REASONS.includes(reasonRaw) ? reasonRaw : "other";
-  const notes = req.body?.notes
-    ? String(req.body.notes).slice(0, 500)
-    : (reason === "other" ? reasonRaw.slice(0, 500) : null);
-
-  const durationDays = req.body?.durationDays != null ? parseInt(req.body.durationDays, 10) : NaN;
-  if (!Number.isFinite(durationDays) || durationDays <= 0) {
-    res.status(400).json({ error: "Suspension requires a positive number of days" });
+  const VALID_REASONS = ["spam", "abuse", "suspicious_activity", "other", "policy_violation", "fraud", "fake_account"];
+  const explanation = parseAccountModerationReason(req.body?.reason, req.body?.notes);
+  if (!explanation) { res.status(400).json({ error: "A clear explanation of 10-500 characters is required to suspend a user" }); return; }
+  if (id === req.userId || isMessageSystemAccount(target)) { res.status(403).json({ error: "Cannot suspend this account" }); return; }
+  const reason = VALID_REASONS.includes(req.body?.reason) ? req.body.reason : "other";
+  const notes = explanation;
+  const durationDays = Number(req.body?.durationDays);
+  if (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 3650) {
+    res.status(400).json({ error: "Suspension requires 1-3650 whole days" });
     return;
   }
 
   const expiresAt = new Date(Date.now() + durationDays * 86_400_000);
-  const now = new Date();
-
+  // Keep the session available for the restriction notice and support. Each
+  // protected request reloads account state; the restriction guard enforces it.
   await db.update(usersTable).set({
     isRestricted: true,
     restrictedUntil: expiresAt,
-    restrictionReason: reason,
-    // Invalidate active sessions for the suspension window
-    tokenInvalidatedAt: now,
+    restrictionReason: explanation,
   }).where(eq(usersTable.id, id));
 
   await db.update(userRestrictionsTable).set({ isActive: false })
@@ -1946,7 +1947,7 @@ router.post("/admin/users/:id/restrict", requireRole("moderator"), async (req, r
   });
 
   const durLabel = `${durationDays} days`;
-  await log(req.userId!, "restrict_user", "user", id, `Suspended ${target.name} — reason: ${reason}, until: ${expiresAt.toISOString()}`);
+  await log(req.userId!, "restrict_user", "user", id, `Suspended ${target.name} — reason: ${explanation}, until: ${expiresAt.toISOString()}`);
   await logAdminAction(req, {
     actionType: "user_suspend",
     actionCategory: "user",
@@ -1958,16 +1959,16 @@ router.post("/admin/users/:id/restrict", requireRole("moderator"), async (req, r
     metadata: { reason, durationDays, expiresAt: expiresAt.toISOString(), notes },
   });
 
-  void (async () => {
-    const tpl = accountRestrictedEmail({ name: target.name, reason, durationLabel: durLabel });
-    await sendEmail({ to: target.email, ...tpl });
-  })();
+  await db.insert(notificationsTable).values({ userId: id, actorId: req.userId!, type: "system_alert", message: `Your account was suspended by an administrator until ${expiresAt.toISOString()}. Reason: ${explanation}. Contact Flexa support if you believe this is a mistake.` });
+  const escapeHtml = (value: string) => value.replace(/[&<>"\x27]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "\x27": "&#39;" }[char] ?? char));
+  const tpl = accountRestrictedEmail({ name: escapeHtml(target.name), reason: escapeHtml(explanation), durationLabel: durLabel });
+  void sendEmail({ to: target.email, ...tpl, text: `Your account has been restricted for ${durLabel}. Reason: ${explanation}. Contact https://flexamarket.com/support if you need help.` }).catch(() => {});
 
   res.json({
     message: "User suspended",
     restrictedUntil: expiresAt.toISOString(),
     durationDays,
-    reason,
+    reason: explanation,
   });
 });
 
@@ -2056,7 +2057,7 @@ router.post("/admin/users/:id/unflag", requireRole("moderator"), async (req, res
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
   const scopeErr = assertUserInScope(req.user!, target);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-  await db.update(usersTable).set({ isFlagged: false, flagReason: null }).where(eq(usersTable.id, id));
+  await db.update(usersTable).set({ isFlagged: false, flagReason: target.isBanned ? target.flagReason : null }).where(eq(usersTable.id, id));
   await log(req.userId!, "unflag_user", "user", id, `Cleared flag on: ${target.name}`);
   await logAdminAction(req, { actionType: "user_unflag", actionCategory: "user", description: `Retire flag sou ${target.name}`, targetType: "user", targetId: id, targetName: target.name, riskLevel: "low" });
   res.json({ message: "User cleared" });
@@ -4260,6 +4261,12 @@ router.post("/admin/chargebacks/:id/resolve", requireSuperAdmin, async (req, res
   const cb = (rows.rows as any[])[0];
   if (!cb) { res.status(404).json({ error: "Chargeback not found" }); return; }
   if (cb.status === "admin_resolved") { res.status(400).json({ error: "Already resolved" }); return; }
+  const banReason = banUser ? parseAccountModerationReason(notes) : null;
+  if (banUser && !banReason) { res.status(400).json({ error: "A clear explanation is required to block an account" }); return; }
+  if (banUser && cb.user_id) {
+    const [target] = await db.select().from(usersTable).where(eq(usersTable.id, cb.user_id));
+    if (!target || target.isSuperAdmin || target.id === req.userId || isMessageSystemAccount(target)) { res.status(403).json({ error: "Cannot block this account" }); return; }
+  }
 
   if (restoreWallet && cb.wallet_deducted && cb.user_id) {
     await db.execute(sql`
@@ -4281,7 +4288,8 @@ router.post("/admin/chargebacks/:id/resolve", requireSuperAdmin, async (req, res
   }
 
   if (banUser && cb.user_id) {
-    await db.update(usersTable).set({ isBanned: true }).where(eq(usersTable.id, cb.user_id));
+    await db.update(usersTable).set({ isBanned: true, isFlagged: false, flagReason: banReason, tokenInvalidatedAt: new Date() }).where(eq(usersTable.id, cb.user_id));
+    await db.insert(notificationsTable).values({ userId: cb.user_id, actorId: req.userId!, type: "system_alert", message: `Your account was blocked by an administrator. Reason: ${banReason}. Contact Flexa support if you need help.` });
   }
 
   await db.execute(sql`

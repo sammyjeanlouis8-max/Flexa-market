@@ -178,7 +178,8 @@ function UserActionModal({ userId, userName, onClose, onSuccess }: {
             ))}
           </div>
           <Textarea
-            placeholder="Rezon (opsyonèl)…"
+            placeholder={action === "ban" ? "Rezon klè (obligatwa, 10–500 karaktè)" : "Rezon (opsyonèl)…"}
+            maxLength={500}
             value={reason}
             onChange={e => setReason(e.target.value)}
             rows={2}
@@ -187,7 +188,7 @@ function UserActionModal({ userId, userName, onClose, onSuccess }: {
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Anile</Button>
-          <Button onClick={handleSubmit} disabled={loading}>
+          <Button onClick={handleSubmit} disabled={loading || (action === "ban" && reason.trim().length < 10)}>
             {loading ? "Ap aplike…" : "Aplike"}
           </Button>
         </DialogFooter>

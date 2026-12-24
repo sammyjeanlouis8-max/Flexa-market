@@ -140,7 +140,7 @@ httpServer.listen(port, () => {
     // Auto-reject admin test loan applications after 24h
     setInterval(() => { runLoanAdminRejectionJob().catch(() => {}); }, 60 * 60 * 1000);
     runLoanAdminRejectionJob().catch(() => {});
-    // AI Guardian — auto-block high-risk users every 30 min
+    // AI Guardian — flag high-risk accounts for administrator review every 30 min
     setInterval(() => { runHighRiskAutoBlock().catch(() => {}); }, 30 * 60 * 1000);
     runHighRiskAutoBlock().catch(() => {});
     // AI Guardian — Claude activity monitor every 2 hours

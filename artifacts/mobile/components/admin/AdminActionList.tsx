@@ -158,7 +158,8 @@ function ScopedActionList({
   }), [surface.muted, surface.text, surface.border, surface.input]);
   const router = useRouter();
   const { token,user } = useAuth();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const moderationUi = lang === "fr" ? ["Bloquer le compte", "Suspendre le compte", "Expliquez clairement le motif (10–500 caractères).", "Motif obligatoire", "Durée en jours (1–3650)", "Annuler", "Confirmer le blocage", "Confirmer la suspension"] : lang === "ht" ? ["Bloke kont", "Sispann kont", "Eksplike rezon an klè (10–500 karaktè).", "Rezon obligatwa", "Kantite jou (1–3650)", "Anile", "Konfime blokaj", "Konfime sispansyon"] : lang === "es" ? ["Bloquear cuenta", "Suspender cuenta", "Explique claramente el motivo (10–500 caracteres).", "Motivo obligatorio", "Duración en días (1–3650)", "Cancelar", "Confirmar bloqueo", "Confirmar suspensión"] : ["Block account", "Suspend account", "Enter a clear reason (10–500 characters).", "Reason required", "Duration in days (1–3650)", "Cancel", "Confirm block", "Confirm suspension"];
   const { role, can, isAdmin, isSuperAdmin, effectiveCountry, me, period, setPeriod } = useAdminControl();
   const finance=isSuperAdmin || (role==="admin" && !!user?.isAdmin && can("payments"));
   const [items, setItems] = useState<any[]>([]);
@@ -167,6 +168,14 @@ function ScopedActionList({
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [userModeration, setUserModeration] = useState<{ id: number; name: string; action: "ban" | "restrict" } | null>(null);
+  const [userModerationReason, setUserModerationReason] = useState("");
+  const [userModerationDays, setUserModerationDays] = useState("7");
+  function openUserModeration(u: any, action: "ban" | "restrict") {
+    setUserModerationReason("");
+    setUserModerationDays("7");
+    setUserModeration({ id: u.id, name: u.name || u.email, action });
+  }
   const [note, setNote] = useState<string | null>(null);
   const [watchingBoost, setWatchingBoost] = useState<{
     id: number;
@@ -465,7 +474,7 @@ function ScopedActionList({
             break;
           }
           case "flagged": {
-            const res = await apiRequest<any>("/admin/users?limit=100", { token });
+            const res = await apiRequest<any>(join("/admin/users?limit=100"), { token });
             const all = Array.isArray(res) ? res : res.users ?? res.items ?? [];
             next = all.filter(
               (u: any) =>
@@ -892,6 +901,7 @@ function ScopedActionList({
             body: opts.body,
           });
           setSelected(null);
+          if (key.startsWith("user-moderation-")) setUserModeration(null);
           if (key.startsWith("payment-")) {
             setReview(null);
             setCode("");
@@ -1331,6 +1341,7 @@ function ScopedActionList({
                     {u.email} · {u.country || "—"} · {u.role || "user"}
                     {u.isBanned ? " · banned" : ""}
                   </Text>
+                  <AccountModerationStatus user={u} />
                   <View style={styles.actions}>
                     {u.isBanned ? (
                       <ActionChip
@@ -1348,26 +1359,13 @@ function ScopedActionList({
                         label="Ban"
                         tone="danger"
                         disabled={busyId === `u-${u.id}` || !isAdmin}
-                        onPress={() =>
-                          void runAction(`u-${u.id}`, `/admin/users/${u.id}/ban`, {
-                            body: { reason: "Banned from native Flexa Control" },
-                            confirm: `Ban ${u.email || u.name}?`,
-                          })
-                        }
+                        onPress={() => openUserModeration(u, "ban")}
                       />
                     )}
                     <ActionChip
                       label={u.isRestricted ? "Unrestrict" : "Restrict"}
                       disabled={busyId === `u-${u.id}`}
-                      onPress={() =>
-                        void runAction(
-                          `u-${u.id}`,
-                          `/admin/users/${u.id}/${u.isRestricted ? "unrestrict" : "restrict"}`,
-                          u.isRestricted
-                            ? {}
-                            : { body: { reason: "Restricted from native Flexa Control" } },
-                        )
-                      }
+                      onPress={() => u.isRestricted ? void runAction(`u-${u.id}`, `/admin/users/${u.id}/unrestrict`) : openUserModeration(u, "restrict")}
                     />
                     <ActionChip
                       label={u.isVerified ? "Unverify" : "Verify"}
@@ -2824,7 +2822,12 @@ function ScopedActionList({
                     {u.email} · {u.isBanned ? "banned" : ""} {u.isRestricted ? "restricted" : ""}{" "}
                     {u.isFlagged || u.flagged ? "flagged" : ""}
                   </Text>
+                  <AccountModerationStatus user={u} />
                   <View style={styles.actions}>
+                    {!u.isBanned && !u.isRestricted && <>
+                      <ActionChip label="Ban" tone="danger" disabled={!!busyId || !isAdmin} onPress={() => openUserModeration(u, "ban")} />
+                      <ActionChip label="Restrict" disabled={!!busyId} onPress={() => openUserModeration(u, "restrict")} />
+                    </>}
                     {u.isBanned ? (
                       <ActionChip
                         label="Unban"
@@ -3197,8 +3200,36 @@ function ScopedActionList({
           ) : null}
         </ScrollView>
       )}
+      {userModeration && <ControlSheet title={moderationUi[userModeration.action === "ban" ? 0 : 1]} close={() => { if (!busyId) setUserModeration(null); }}>
+        <Text style={styles.rowTitle}>{userModeration.name}</Text>
+        <Text style={styles.meta}>{moderationUi[2]}</Text>
+        <TextInput style={[styles.input, { color: surface.text }]} accessibilityLabel="Account moderation reason" placeholder={moderationUi[3]} placeholderTextColor={surface.muted} multiline maxLength={500} value={userModerationReason} onChangeText={setUserModerationReason} editable={!busyId} />
+        {userModeration.action === "restrict" && <>
+          <Text style={styles.meta}>{moderationUi[4]}</Text>
+          <TextInput style={[styles.input, { color: surface.text }]} accessibilityLabel="Suspension days" keyboardType="number-pad" maxLength={4} value={userModerationDays} onChangeText={setUserModerationDays} editable={!busyId} />
+        </>}
+        <View style={styles.actions}>
+          <ActionChip label={moderationUi[5]} disabled={!!busyId} onPress={() => setUserModeration(null)} />
+          <ActionChip label={moderationUi[userModeration.action === "ban" ? 6 : 7]} tone="danger" disabled={!!busyId || userModerationReason.trim().length < 10 || (userModeration.action === "restrict" && (!Number.isInteger(Number(userModerationDays)) || Number(userModerationDays) < 1 || Number(userModerationDays) > 3650))} onPress={() => void runAction(`user-moderation-${userModeration.id}`, `/admin/users/${userModeration.id}/${userModeration.action}`, { body: { reason: userModerationReason.trim(), ...(userModeration.action === "restrict" ? { durationDays: Number(userModerationDays) } : {}) } })} />
+        </View>
+      </ControlSheet>}
     </View>
   );
+}
+
+function AccountModerationStatus({ user }: { user: any }) {
+  const { lang } = useLanguage();
+  const { isDark } = useTheme();
+  const surface = adminSurface(isDark);
+  const words = lang === "fr" ? ["Bloqué", "Suspendu", "Signalé — à vérifier", "Aucun motif enregistré — à vérifier", "Jusqu’au"] : lang === "ht" ? ["Bloke", "Sispann", "Siyale — pou revize", "Pa gen rezon anrejistre — verifye", "Jiska"] : lang === "es" ? ["Bloqueado", "Suspendido", "Marcado — por revisar", "Sin motivo registrado — revisar", "Hasta"] : ["Blocked", "Suspended", "Flagged — review only", "No recorded reason — review required", "Until"];
+  if (!user.isBanned && !user.isRestricted && !user.isFlagged && !user.flagged) return null;
+  const label = words[user.isBanned ? 0 : user.isRestricted ? 1 : 2];
+  const reason = user.isRestricted && !user.isBanned ? user.restrictionReason : user.flagReason;
+  return <View style={{ gap: 4 }}>
+    <Text style={{ color: surface.text, fontWeight: "700" }}>{label}</Text>
+    <Text style={{ color: surface.muted }}>{reason || words[3]}</Text>
+    {user.isRestricted && user.restrictedUntil ? <Text style={{ color: surface.muted }}>{words[4]}: {formatWhen(user.restrictedUntil)}</Text> : null}
+  </View>;
 }
 
 function RatesCompose({

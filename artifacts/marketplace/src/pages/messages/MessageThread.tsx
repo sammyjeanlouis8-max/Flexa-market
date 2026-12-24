@@ -2,6 +2,7 @@ import { confirmAiSharing } from "@/lib/aiConsent";
 import { DigitalInvoice } from "@/pages/services/digital/DigitalInvoice";
 import React, { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { useRestriction } from "@/hooks/useRestriction";
+import { isRestrictionError } from "@/lib/restrictionNotice";
 import { RestrictionBanner } from "@/components/RestrictionBanner";
 import { AdminBlockButton } from "@/components/AdminBlockModal";
 import { useLocation } from "wouter";
@@ -2106,7 +2107,9 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   onToggleTheme: () => void;
   onBack?: () => void;
 }) {
-  const { user, token, isLoading: authLoading } = useAuth();
+  const { user, token, isLoading: authLoading, refreshUser } = useAuth();
+  const refreshRestrictionRef = useRef(refreshUser);
+  refreshRestrictionRef.current = refreshUser;
   const { isRestricted } = useRestriction();
   const queryClient = useQueryClient();
   const { t } = useTranslation();
@@ -2479,13 +2482,14 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
         setTimeout(() => scrollToBottom(true), 100);
       },
       onError: (err: any) => {
+        if (isRestrictionError(err)) refreshRestrictionRef.current();
         opts?.onFail?.(err?.message ?? "Send failed");
       },
     });
   }, [convId, queryClient, sendChatMutation, socket, user]);
 
   const flushPendingTexts = useCallback(async () => {
-    if (!navigator.onLine) return;
+    if (!navigator.onLine || isRestricted) return;
     if (flushLockRef.current) return;
     flushLockRef.current = true;
     try {
@@ -2536,7 +2540,9 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
           setPendingTexts((cur) => cur.filter((p) => p.id !== item.id));
           queryClient.invalidateQueries({ queryKey: getGetMessagesQueryKey(convId) });
         } catch (e: any) {
-          const errMsg = e?.message ?? "Waiting for connection";
+          const restrictionDenied = isRestrictionError(e);
+          if (restrictionDenied) refreshRestrictionRef.current();
+          const errMsg = restrictionDenied ? "USER_RESTRICTED" : e?.message ?? "Waiting for connection";
           await updatePendingMessage(item.id, {
             status: "failed",
             lastError: errMsg,
@@ -2548,6 +2554,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
                 : p,
             ),
           );
+          if (restrictionDenied) break;
         } finally {
           inFlightSendIdsRef.current.delete(item.id);
         }
@@ -2555,7 +2562,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
     } finally {
       flushLockRef.current = false;
     }
-  }, [convId, queryClient, sendChatMutation]);
+  }, [convId, queryClient, sendChatMutation, isRestricted]);
 
   useEffect(() => {
     listPendingMessages(convId)

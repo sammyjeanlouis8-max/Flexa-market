@@ -3,6 +3,7 @@
  * Realtime is handled separately via socket.io (/api/socket.io).
  */
 import { getApiBase } from "./api";
+import { ApiError } from "./request";
 
 export type Conversation = {
   id: number;
@@ -144,7 +145,7 @@ export async function sendMessage(
     },
   });
   const data = await readJson(res);
-  if (!res.ok) throw new Error(data.error || `Send failed (${res.status})`);
+  if (!res.ok) throw new ApiError(res.status, data.error || `Send failed (${res.status})`, data);
   return data as ChatMessage;
 }
 

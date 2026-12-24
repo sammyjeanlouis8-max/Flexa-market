@@ -3905,6 +3905,10 @@ export default {
     reload: "Rekòmanse",
   },
   restriction: {
+    reasonRecorded: "Rezon ki anrejistre: {{reason}}",
+    reasonMissing: "Pa gen rezon presi ki anrejistre. Ou ka mande yon revizyon; sa pa vle di ou fè yon fot.",
+    reasonCategoryOnly: "Kategori ki anrejistre: {{category}}. Yo pa bay eksplikasyon presi. Ou ka mande yon revizyon.",
+    categories: {"spam":"spam","abuse":"konpòtman abizif","suspicious_activity":"aktivite siyale","other":"lòt","policy_violation":"vyolasyon règ","fraud":"sispisyon fwòd","fake_account":"kont sispèk"},
     title: "Fonksyon sa a limite sou kont ou kounye a.",
     desc: "Kont ou gen yon restriksyon. Kontakte sipò pou jwenn èd oswa mande yon revizyon.",
     contactSupport: "Kontakte sipò",

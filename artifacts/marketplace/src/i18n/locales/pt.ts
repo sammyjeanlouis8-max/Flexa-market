@@ -2721,6 +2721,10 @@ export default {
     reload: "Recarregar",
   },
   restriction: {
+    reasonRecorded: "Motivo registrado: {{reason}}",
+    reasonMissing: "Nenhum motivo específico foi registrado. Você pode solicitar uma revisão; isso não comprova uma infração.",
+    reasonCategoryOnly: "Categoria registrada: {{category}}. Nenhum motivo específico foi informado. Você pode solicitar uma revisão.",
+    categories: {"spam":"spam","abuse":"conduta abusiva","suspicious_activity":"atividade sinalizada","other":"outro","policy_violation":"violação de regras","fraud":"suspeita de fraude","fake_account":"conta suspeita"},
     title: "Solicitações pendentes — Ação necessária",
     desc: "Você publicou {{current}} itens. Publique {{needed}} itens para começar a ganhar pontos de listagem.",
     cannotAction: "Você não pode {{action}} agora.",

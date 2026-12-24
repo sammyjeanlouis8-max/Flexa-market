@@ -1,0 +1,40 @@
+name: Flexa current web visual smoke
+on:
+  push:
+    branches: [qa/barbershop-cross-platform-20261224]
+    paths: ['.github/workflows/qa-barbershop-web.yml', 'artifacts/marketplace/**', 'scripts/device-qa/web-catalog.cjs']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck:libs
+      - name: Strict Web typecheck
+        run: pnpm --filter @workspace/marketplace run typecheck
+      - name: Build the candidate Web bundle
+        run: pnpm --filter @workspace/marketplace run build
+      - name: Install isolated browser test tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qa-pw" playwright@1.51.1
+          "$RUNNER_TEMP/qa-pw/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Serve and test locally (all API calls intercepted)
+        run: |
+          PORT=5173 pnpm --filter @workspace/marketplace run serve > /tmp/flexa-web.log 2>&1 &
+          for i in {1..40}; do if curl -fsS http://127.0.0.1:5173/ >/dev/null; then break; fi; sleep 1; done
+          PW_MODULE="$RUNNER_TEMP/qa-pw/node_modules/playwright" node scripts/device-qa/web-catalog.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-catalog-visual-proof
+          path: proof-web/
+          retention-days: 3

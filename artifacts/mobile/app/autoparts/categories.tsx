@@ -57,7 +57,8 @@ export default function AutopartsCategoriesScreen() {
     vehicleTrim?: string;
   }>();
 
-  const [categories, setCategories] = useState<AutopartsCategory[]>([]);
+  const [categories, setCategories] = useState<AutopartsCategory[] | null>(null);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
   const [products, setProducts] = useState<AutopartsListing[]>([]);
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(true);
@@ -111,13 +112,21 @@ export default function AutopartsCategoriesScreen() {
     setLoadingMore(false);
     loadingMoreRef.current = false;
     setError(null);
+    setCategoryError(null);
     setPaginationError(null);
     setOffset(0);
     setHasMore(true);
     try {
-      const cats = await fetchAutopartsCategories({ token });
-      if (version !== requestVersion.current) return;
-      setCategories(cats);
+      // Metadata failure must not hide bundled navigation or prevent an
+      // independent country-scoped product search.
+      try {
+        const cats = await fetchAutopartsCategories({ token });
+        if (version !== requestVersion.current) return;
+        setCategories(cats);
+      } catch (cause: any) {
+        if (version !== requestVersion.current) return;
+        setCategoryError(cause?.message || "Categories unavailable");
+      }
       if (!hasQuery) {
         setProducts([]);
         return;
@@ -168,15 +177,14 @@ export default function AutopartsCategoriesScreen() {
   }, [hasQuery, loading, loadingMore, hasMore, offset, searchParams, token, t]);
 
   const tiles = useMemo(() => {
-    const bySlug = new Map(categories.map((c) => [c.slug, c]));
+    const bySlug = new Map((categories || []).map((c) => [c.slug, c]));
     const order = AUTOPARTS_CATEGORY_VISUALS.map((v) => v.slug);
     const slugs =
-      categories.length > 0
+      categories !== null
         ? [...categories]
             .sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999) || a.id - b.id)
             .map((c) => c.slug)
         : order;
-    const seen = new Set(slugs);
     // Do not append unsupported category slugs to a successful server response.
     return slugs.map((slug) => {
       const cat = bySlug.get(slug);
@@ -194,7 +202,7 @@ export default function AutopartsCategoriesScreen() {
 
   const subtitle = [
     params.q ? `"${params.q}"` : null,
-    params.c ? localizedName(categories.find((c) => c.slug === params.c), params.c, lang) : null,
+    params.c ? localizedName(categories?.find((c) => c.slug === params.c), params.c, lang) : null,
     params.vehicleMake
       ? [params.vehicleYear, params.vehicleMake, params.vehicleModel, params.vehicleEngine, params.vehicleTrim].filter(Boolean).join(" ")
       : null,
@@ -204,6 +212,11 @@ export default function AutopartsCategoriesScreen() {
 
   const header = (
     <View>
+      {showAllGrid && categoryError ? (
+        <Pressable accessibilityRole="button" testID="autoparts-category-retry" onPress={() => void loadFirstPage()} style={[styles.retry, { marginBottom: 10 }]}>
+          <Text style={styles.retryText}>{categoryError} · {t("autoparts_retry") || "Retry"}</Text>
+        </Pressable>
+      ) : null}
       {showAllGrid ? (
         <View style={styles.grid}>
           {tiles.map((tile) => (
@@ -230,7 +243,7 @@ export default function AutopartsCategoriesScreen() {
     return (
       <AutopartsShell title={title} subtitle={subtitle || undefined}>
         <View style={{ flex: 1, minHeight: 280 }}>
-          {loading ? <ActivityIndicator color={T.accent} style={{ marginTop: 12 }} /> : error ? <Pressable onPress={()=>void loadFirstPage()} style={styles.retry}><Text style={styles.retryText}>{error} · {t("autoparts_retry")}</Text></Pressable> : header}
+          {loading && categories === null && !categoryError ? <ActivityIndicator color={T.accent} style={{ marginTop: 12 }} /> : header}
         </View>
       </AutopartsShell>
     );

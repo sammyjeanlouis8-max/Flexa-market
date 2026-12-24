@@ -116,16 +116,17 @@ test("OTA: no new native modules required for onboarding wizard", () => {
   assert.doesNotMatch(pkg, /react-native-document-picker/);
 });
 
-test("Home exposes a single accessible store registration CTA directly after search", () => {
+test("Store registration is discoverable from My Account; seller tools require approval", () => {
   const home = read("app/autoparts/index.tsx");
-  const search = home.indexOf("{/* Search */}");
-  const register = home.indexOf('testID="auto-index-d848e8cf"');
-  const scan = home.indexOf("{/* Photo + unified Scan Code */}");
-  const vehicle = home.indexOf("{/* Shop by Vehicle */}");
-  const nearby = home.indexOf("{/* Nearby stores */}");
-  assert.ok(search >= 0 && search < register && register < scan && scan < vehicle && vehicle < nearby);
-  assert.equal((home.match(/testID="auto-index-d848e8cf"/g) || []).length, 1);
-  const cta = home.slice(register, home.indexOf("</Pressable>", register));
+  const shell = read("components/autoparts/AutopartsShell.tsx");
+  const center = read("app/autoparts/center.tsx");
+  assert.doesNotMatch(home, /auto-index-d848e8cf/);
+  assert.match(shell, /key: "account".*href: "\/autoparts\/center"/);
+  const register = center.indexOf('testID="autoparts-center-register"');
+  assert.ok(register >= 0);
+  const cta = center.slice(register, center.indexOf("</Pressable>", register));
   assert.match(cta, /accessibilityRole="button"/);
   assert.ok(cta.includes('router.push("/autoparts/register" as any)'));
+  assert.match(center, /const approved = store\?\.status === "approved"/);
+  assert.match(center, /!approved \? \(/);
 });

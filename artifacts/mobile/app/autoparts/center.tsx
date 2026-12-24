@@ -160,6 +160,7 @@ export default function AutopartsCenterScreen() {
       ) : !store ? (
         <Pressable
           testID="autoparts-center-register"
+          accessibilityRole="button"
           style={styles.btn}
           onPress={() => router.push("/autoparts/register" as any)}
         >

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import express, { type NextFunction, type Request, type Response } from "express";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 const s3Mocks = vi.hoisted(() => ({
   streamToWasabi: vi.fn(),
@@ -309,16 +309,38 @@ describe("Boost video ingestion", () => {
     expect(response.status).toBe(400);
   });
 
-  it("keeps listing-only video permissions when the purpose is omitted or set to listing", async () => {
-    for (const purpose of [undefined, "listing"]) {
-      const response = await fetch(`${baseUrl}/api/storage/uploads/chunk-init`, {
+  describe("listing video permissions", () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    const initListing = (purpose: "listing" | undefined) =>
+      fetch(`${baseUrl}/api/storage/uploads/chunk-init`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-test-user": "42" },
         body: JSON.stringify({ purpose, totalChunks: 1, totalBytes: 3, contentType: "video/mp4" }),
       });
-      expect(response.status).toBe(403);
-      expect(await response.json()).toMatchObject({ errorCode: "LISTING_VIDEO_PLAN_REQUIRED" });
-    }
+
+    it("enforces listing permissions when paid seller subscriptions are enabled", async () => {
+      vi.stubEnv("FLEXA_SELLER_SUBSCRIPTIONS", "1");
+      for (const purpose of [undefined, "listing"] as const) {
+        const response = await initListing(purpose);
+        expect(response.status).toBe(403);
+        expect(await response.json()).toMatchObject({ errorCode: "LISTING_VIDEO_PLAN_REQUIRED" });
+      }
+    });
+
+    it.each([undefined, "0"])("allows ordinary listing videos during free launch (flag %s)", async (flag) => {
+      vi.stubEnv("FLEXA_SELLER_SUBSCRIPTIONS", flag);
+      for (const purpose of [undefined, "listing"] as const) {
+        const response = await initListing(purpose);
+        expect(response.status).toBe(200);
+        const { uploadId } = await response.json() as { uploadId: string };
+        expect(durableUploadStore.sessions.get(uploadId)).toMatchObject({
+          ownerId: 42,
+          purpose: "listing",
+          status: "uploading",
+        });
+      }
+    });
   });
 
   it("binds sessions to one owner and rejects incomplete or duplicate chunks", async () => {

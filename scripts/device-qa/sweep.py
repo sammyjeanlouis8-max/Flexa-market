@@ -59,7 +59,18 @@ def alive():
 def open_path(path):
     url = "flexamarket:///" + path
     if ios:
-        run("xcrun", "simctl", "openurl", device, url)
+        # Slow Intel runners sometimes return a CoreSimulator timeout (60)
+        # during link delivery. Retry only this transport failure and only
+        # while the same app is alive; propagate other errors immediately.
+        try:
+            run("xcrun", "simctl", "openurl", device, url)
+        except (sp.CalledProcessError, sp.TimeoutExpired) as exc:
+            if getattr(exc, "returncode", 60) != 60 or not alive():
+                raise
+            print("SIMULATOR URL TIMEOUT", path, flush=True)
+            time.sleep(4)
+            run("xcrun", "simctl", "openurl", device, url, timeout=80)
+        time.sleep(2.5)
     else:
         s = run("adb", "shell", "am", "start", "-W", "-a", "android.intent.action.VIEW",
                 "-d", url, "-p", bundle)

@@ -194,7 +194,12 @@ export async function requireNotRestricted(req: Request, res: Response, next: Ne
       next();
       return;
     }
-    res.status(403).json({ error: "USER_RESTRICTED", code: "USER_RESTRICTED" });
+    // This is the authenticated user's own moderation notice, never a public profile.
+    res.status(403).json({
+      error: "USER_RESTRICTED", code: "USER_RESTRICTED",
+      restrictionReason: user.restrictionReason?.trim().slice(0, 500) || null,
+      restrictedUntil: user.restrictedUntil?.toISOString() ?? null,
+    });
     return;
   }
   next();

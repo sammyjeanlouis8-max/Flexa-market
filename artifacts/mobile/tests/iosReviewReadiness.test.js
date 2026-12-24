@@ -90,7 +90,7 @@ function pushHarness() {
     },
   }, async (_, req) => {
     requests.push([req.method,req.headers.Authorization]);
-    return { ok:true };
+    return { ok: true, json: async () => ({ ok: true }) };
   });
   return { prep, requests, pending, resolve, handle: id => handler.handleNotification({
     request:{content:{data:{intendedUserId:id}}}

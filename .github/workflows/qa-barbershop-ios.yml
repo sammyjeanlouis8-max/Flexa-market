@@ -1,0 +1,235 @@
+name: Flexa current iPhone simulator QA
+on:
+  push:
+    branches: [qa/barbershop-cross-platform-20261224]
+    paths: ['.github/workflows/qa-barbershop-ios.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    if: github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ios]
+    runs-on: macos-26
+    timeout-minutes: 140
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_NO_DOTENV: '1'
+      EXPO_PUBLIC_DOMAIN: qa.invalid
+      FLEXA_MUSIC_NATIVE: 'false'
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+      CI: '1'
+      APP_ID: com.flexamarket.mobile
+      CONTINUOUS: 'false'
+      COMPACT_ONLY: 'false'
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '240000'
+      MAESTRO_CLI_NO_ANALYTICS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        if: matrix.platform == 'android'
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: pnpm install --frozen-lockfile
+        working-directory: .
+      - name: Disable OTA and production fallback in disposable build tree
+        working-directory: artifacts/mobile
+        run: |
+          node <<'JS'
+          const fs = require('node:fs')
+          const config = require('./app.json')
+          config.expo.updates = {enabled:false}
+          fs.writeFileSync('app.json',JSON.stringify(config))
+          for(const root of ['app','components','lib','context','contexts','screens','hooks']) {
+            if(!fs.existsSync(root)) continue
+            for(const file of fs.readdirSync(root,{recursive:true})) {
+              if(!/\.[jt]sx?$/.test(file)) continue
+              const path=root+'/'+file
+              const original=fs.readFileSync(path,'utf8')
+              const sanitized=original.replace(/https:\/\/(?:[\w.-]+\.)?flexamarket\.com\b|https:\/\/lionfish-app-feohg\.ondigitalocean\.app/g,'https://qa.invalid')
+              if(original!==sanitized) fs.writeFileSync(path,sanitized)
+            }
+          }
+          JS
+          pnpm exec expo prebuild --platform ${{ matrix.platform }} --no-install
+      - name: Resolve CocoaPods for simulator
+        if: matrix.platform == 'ios'
+        working-directory: artifacts/mobile
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available
+          cd ios
+          export COCOAPODS_DISABLE_STATS=true
+          for attempt in 1 2 3; do
+            if pod install --no-repo-update > "$RUNNER_TEMP/pods.log" 2>&1; then
+              tail -30 "$RUNNER_TEMP/pods.log"
+              exit 0
+            fi
+            tail -30 "$RUNNER_TEMP/pods.log"
+            if ! grep -Eq '429|Too Many Requests' "$RUNNER_TEMP/pods.log" || [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep $((attempt * 60))
+          done
+          exit 1
+      - name: Compile app with Xcode
+        if: matrix.platform == 'ios'
+        working-directory: artifacts/mobile
+        run: |
+          cd ios
+          workspace=$(find . -maxdepth 1 -name '*.xcworkspace' | head -1)
+          scheme=$(basename "$workspace" .xcworkspace)
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf build > "$RUNNER_TEMP/build.log" 2>&1 || {
+            grep -iE 'error:|fatal|unable to resolve' "$RUNNER_TEMP/build.log" | tail -60
+            tail -40 "$RUNNER_TEMP/build.log"
+            exit 1
+          }
+          cd "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator"
+          uname -m > target-arch.txt
+          tar czf "$RUNNER_TEMP/qa-ios.tar.gz" target-arch.txt ./*.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-${{ matrix.platform }}
+          path: ${{ runner.temp }}/qa-${{ matrix.platform }}.*
+          if-no-files-found: error
+          retention-days: 1
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Prepare screenshot and interaction tools
+        run: |
+          mkdir -p proof
+          python3 -m venv "$RUNNER_TEMP/env"
+          "$RUNNER_TEMP/env/bin/pip" install Pillow
+          echo "$RUNNER_TEMP/env/bin" >> "$GITHUB_PATH"
+          python3 scripts/device-qa/flows.py
+          # An iOS alert can expose the button independently of the title.
+          # Limit this action to the hardcoded app deep link in the setup file.
+          python3 - <<'PY'
+          from pathlib import Path
+          ready=Path("ios-ready.yaml")
+          content=ready.read_text().replace('visible: "Open in .*Flexa Market.*[?]"','visible: "Open|Ouvrir"').replace('tapOn: "Open"', 'tapOn: "Open|Ouvrir"')
+          ready.write_text(content)
+          PY
+      - name: Boot and install on iPhone
+        timeout-minutes: 15
+        if: matrix.platform == 'ios'
+        run: |
+          mkdir -p binary
+          tar xzf "$RUNNER_TEMP/qa-ios.tar.gz" -C binary
+          test "$(cat binary/target-arch.txt)" = "$(uname -m)"
+          xcrun simctl list devices available -j > phones.json
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import json, os
+          devices=[d for k,v in json.load(open("phones.json"))["devices"].items() if "iOS" in k for d in v if d["name"].startswith("iPhone")]
+          primary=next((d for d in devices if "Pro Max" in d["name"]),devices[-1])
+          if os.environ["COMPACT_ONLY"] == "true":
+              primary=next(d for d in devices if "SE" in d["name"] or "mini" in d["name"])
+          print("UDID="+primary["udid"])
+          print("SMALL="+next((d for d in devices if "SE" in d["name"] or "mini" in d["name"]),next(d for d in devices if d["udid"] != primary["udid"]))["udid"])
+          PY
+          UDID=$(grep "^UDID=" "$GITHUB_ENV" | cut -d= -f2)
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" binary/*.app
+          time xcrun simctl launch "$UDID" "$APP_ID"
+          ps -axo pid,rss,comm | grep -E "FlexaMarket.app/FlexaMarket" || true
+          sleep 8
+          xcrun simctl list devices | grep Booted
+          echo "Simulator source $GITHUB_SHA, initial $UDID"
+      - name: Install Maestro locally
+        timeout-minutes: 7
+        id: tools
+        continue-on-error: true
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev -o "$RUNNER_TEMP/maestro.sh"
+          bash "$RUNNER_TEMP/maestro.sh"
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          "$HOME/.maestro/bin/maestro" --version
+      - name: Confirm the first Flexa link on a fresh iPhone and require the picker
+        if: matrix.platform == 'ios'
+        timeout-minutes: 9
+        run: maestro test --test-output-dir proof/first-setup ios-ready.yaml
+      - name: Verify guest access, keyboard, password recovery, checkout and tracking
+        id: interaction
+        continue-on-error: true
+        timeout-minutes: 42
+        run: |
+          tests=flows
+          if [ "$COMPACT_ONLY" = true ] && [ "${{ contains(github.event.head_commit.message, '[help-focus]') }}" = true ]; then
+            mkdir -p focus
+            cp flows/en.yaml flows/restaurant.yaml focus/
+            tests=focus
+          elif [ "$COMPACT_ONLY" = true ] && [ "${{ contains(github.event.head_commit.message, '[wholesale-focus]') }}" = true ]; then
+            mkdir -p focus
+            cp flows/wholesale-country.yaml flows/wholesale.yaml focus/
+            tests=focus
+          fi
+          maestro test --format junit --output proof/results.xml --test-output-dir proof/maestro "$tests"
+      - name: Preserve interaction evidence before the route scan
+        if: always() && steps.interaction.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}-interactions
+          path: |
+            proof/results.xml
+            proof/maestro/**/takeScreenshot/proof/*.png
+            proof/maestro/**/screenshots/*assert*.png
+            proof/maestro/**/screenshots/*scrollUntil*.png
+          retention-days: 3
+      - name: Probe anonymous links and measure frames
+        if: env.COMPACT_ONLY != 'true'
+        id: scan
+        continue-on-error: true
+        env:
+          FOCUSED: 'true'
+        run: python -u scripts/device-qa/sweep.py
+      - name: Save the first screen size independently of the second boot
+        if: always() && matrix.platform == 'ios' && env.COMPACT_ONLY != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-standard
+          path: proof/standard*
+          retention-days: 3
+      - name: Change screen size
+        if: env.COMPACT_ONLY != 'true'
+        timeout-minutes: 12
+        run: |
+          ps -axo pid,rss,comm | grep -E "FlexaMarket.app/FlexaMarket" || true
+          xcrun simctl shutdown "$UDID"
+          test "$SMALL" != "$UDID"
+          xcrun simctl bootstatus "$SMALL" -b
+          xcrun simctl install "$SMALL" binary/*.app
+          echo "UDID=$SMALL" >> "$GITHUB_ENV"
+          echo "Compact simulator: $SMALL"
+          xcrun simctl list devices | grep Booted
+      - name: Verify the system confirmation on the second iPhone before probing
+        if: matrix.platform == 'ios' && env.COMPACT_ONLY != 'true'
+        timeout-minutes: 12
+        run: maestro test --test-output-dir proof/second-setup ios-ready.yaml
+      - name: Compact frame check
+        id: compact
+        timeout-minutes: 22
+        run: python -u scripts/device-qa/sweep.py --compact
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: anonymous-${{ matrix.platform }}
+          path: proof/
+          retention-days: 3
+      - name: Require successful interactions and probes
+        run: |
+          test "${{ steps.interaction.outcome }}" = success
+          test "${{ steps.compact.outcome }}" = success
+          if [ "$COMPACT_ONLY" != true ]; then test "${{ steps.scan.outcome }}" = success; fi

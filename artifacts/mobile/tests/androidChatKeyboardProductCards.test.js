@@ -87,3 +87,13 @@ test("FlexaBot keeps its multiline draft and send control inside the measured ke
   assert.match(frame, /Platform\.OS === "android" \? 8 : Math\.max\(insets\.bottom, 10\)/);
   assert.doesNotMatch(bot, /KeyboardAvoidingView/);
 });
+
+test("Android measures remaining IME height independently of a shifted window origin", async () => {
+  const { remainingImeHeight } = await import("../lib/chatKeyboardInset.ts");
+  assert.equal(remainingImeHeight(800, 800, 320), 320);
+  assert.equal(remainingImeHeight(800, 540, 320), 60);
+  assert.equal(remainingImeHeight(800, 480, 320), 0);
+  assert.equal(remainingImeHeight(800, 450, 320), 0);
+  assert.equal(remainingImeHeight(0, 360, 200), 0);
+  assert.equal(remainingImeHeight(800, 800, 0), 0);
+});

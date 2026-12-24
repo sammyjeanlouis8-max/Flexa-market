@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Keyboard, KeyboardAvoidingView, Platform, View, type KeyboardEvent } from "react-native";
-import { chatKeyboardInset } from "@/lib/chatKeyboardInset";
+import { chatKeyboardInset, remainingImeHeight } from "@/lib/chatKeyboardInset";
 
 type Props = {
   top: number;
@@ -12,18 +12,26 @@ type Props = {
 /** Measure a fixed outer frame so changing the inner padding cannot feed back into its height. */
 export function ChatKeyboardFrame({ top, bottom, backgroundColor, children }: Props) {
   const frame = useRef<View>(null);
+  const restingFrame = useRef({ width: 0, height: 0 });
   const generation = useRef(0);
   const [androidKeyboardPad, setPad] = useState(0);
   const [open, setOpen] = useState(false);
   const measure = useCallback((metrics: ReturnType<typeof Keyboard.metrics>) => {
     const request = ++generation.current;
     setOpen(!!metrics && metrics.height > 0);
-    if (!metrics || metrics.height <= 0) {
-      setPad(0);
-      return;
-    }
-    frame.current?.measureInWindow((_x, y, _width, height) => {
-      if (request === generation.current) setPad(chatKeyboardInset(y + height, metrics));
+    if (!metrics || metrics.height <= 0) setPad(0);
+    frame.current?.measureInWindow((_x, y, width, height) => {
+      if (request !== generation.current || !width || !height) return;
+      const resting = restingFrame.current;
+      if (resting.width !== width) restingFrame.current = { width, height: 0 };
+      if (!metrics || metrics.height <= 0) {
+        // adjustResize can shrink the frame before keyboardDidShow fires.
+        restingFrame.current.height = Math.max(restingFrame.current.height, height);
+        return;
+      }
+      const overlap = chatKeyboardInset(y + height, metrics);
+      const unhandled = remainingImeHeight(restingFrame.current.height, height, metrics.height);
+      setPad(Math.max(overlap, unhandled));
     });
   }, []);
   const refresh = useCallback(() => {
@@ -31,11 +39,18 @@ export function ChatKeyboardFrame({ top, bottom, backgroundColor, children }: Pr
   }, [measure]);
   useEffect(() => {
     if (Platform.OS !== "android") return;
-    const show = Keyboard.addListener("keyboardDidShow", (event: KeyboardEvent) => measure(event.endCoordinates));
+    let settled: ReturnType<typeof setTimeout> | undefined;
+    const show = Keyboard.addListener("keyboardDidShow", (event: KeyboardEvent) => {
+      measure(event.endCoordinates);
+      // Recheck after the native window and suggestion strip finish resizing.
+      clearTimeout(settled);
+      settled = setTimeout(refresh, 250);
+    });
     const hide = Keyboard.addListener("keyboardDidHide", () => measure(undefined));
     refresh();
     return () => {
       ++generation.current;
+      clearTimeout(settled);
       show.remove();
       hide.remove();
     };

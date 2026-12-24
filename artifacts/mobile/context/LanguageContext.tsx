@@ -48,6 +48,8 @@ export const LANGUAGES: { code: Lang; label: string; native: string; flag: strin
 
 const T: Record<Lang, Record<string, string>> = {
   en: {
+    push_openAndroid: "Enable message alerts in Android settings",
+    push_retry: "Push registration failed. Tap to retry.",
     "sell_selfDelivery": "I’ll deliver it myself",
     "sell_selfDeliveryHint": "You’re responsible for handing over the package.",
     "sell_flexaDelivery": "Flexa delivery",
@@ -162,6 +164,8 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   ht: {
+    push_openAndroid: "Aktive alèt mesaj nan paramèt Android",
+    push_retry: "Enskripsyon pou notifikasyon an echwe. Peze pou eseye ankò.",
     "sell_selfDelivery": "M ap fè livrezon an mwen menm",
     "sell_selfDeliveryHint": "Ou responsab pou remèt pakè a.",
     "sell_flexaDelivery": "Livrezon Flexa",
@@ -274,6 +278,8 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   fr: {
+    push_openAndroid: "Activer les alertes de messages dans les paramètres Android",
+    push_retry: "Échec de l’inscription aux notifications. Appuyez pour réessayer.",
     "sell_selfDelivery": "Je fais la livraison moi-même",
     "sell_selfDeliveryHint": "Vous devez remettre le colis en personne.",
     "sell_flexaDelivery": "Livraison Flexa",
@@ -386,6 +392,8 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   es: {
+    push_openAndroid: "Activa las alertas de mensajes en los ajustes de Android",
+    push_retry: "No se pudieron activar las notificaciones. Toca para reintentar.",
     "sell_selfDelivery": "Haré la entrega personalmente",
     "sell_selfDeliveryHint": "Te encargas de entregar el paquete.",
     "sell_flexaDelivery": "Entrega de Flexa",
@@ -498,6 +506,8 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   pt: {
+    push_openAndroid: "Ative os alertas de mensagens nas configurações do Android",
+    push_retry: "Falha ao ativar notificações. Toque para tentar novamente.",
     "sell_selfDelivery": "Vou fazer a entrega pessoalmente",
     "sell_selfDeliveryHint": "Você é responsável por entregar o pacote.",
     "sell_flexaDelivery": "Entrega Flexa",
@@ -584,6 +594,8 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   de: {
+    push_openAndroid: "Nachrichten in den Android-Einstellungen aktivieren",
+    push_retry: "Push-Anmeldung fehlgeschlagen. Zum Wiederholen tippen.",
     "sell_selfDelivery": "Ich liefere selbst",
     "sell_selfDeliveryHint": "Du bist für die Übergabe des Pakets verantwortlich.",
     "sell_flexaDelivery": "Lieferung durch Flexa",
@@ -670,6 +682,8 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   hi: {
+    push_openAndroid: "Android सेटिंग में मैसेज की सूचनाएँ चालू करें",
+    push_retry: "सूचनाएँ चालू नहीं हुईं। फिर से कोशिश करने के लिए टैप करें।",
     "sell_selfDelivery": "मैं खुद डिलीवरी करूँगा/करूँगी",
     "sell_selfDeliveryHint": "पैकेज सौंपना आपकी ज़िम्मेदारी है।",
     "sell_flexaDelivery": "Flexa डिलीवरी",
@@ -756,6 +770,8 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   fil: {
+    push_openAndroid: "I-on ang mga alerto sa mensahe sa mga setting ng Android",
+    push_retry: "Hindi na-activate ang mga abiso. I-tap para subukang muli.",
     "sell_selfDelivery": "Ako mismo ang maghahatid",
     "sell_selfDeliveryHint": "Ikaw ang responsable sa pag-abot ng pakete.",
     "sell_flexaDelivery": "Paghahatid ng Flexa",
@@ -842,6 +858,8 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   ha: {
+    push_openAndroid: "Kunna sanarwar saƙonni a saitunan Android",
+    push_retry: "An kasa kunna sanarwa. Taɓa don sake gwadawa.",
     "sell_selfDelivery": "Zan kai kayan da kaina",
     "sell_selfDeliveryHint": "Miƙa kunshin alhakinka ne.",
     "sell_flexaDelivery": "Isar da kaya ta Flexa",
@@ -928,6 +946,8 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   zu: {
+    push_openAndroid: "Vula izaziso zemiyalezo kuzilungiselelo ze-Android",
+    push_retry: "Izaziso azivulekanga. Thepha ukuze uzame futhi.",
     "sell_selfDelivery": "Ngizoletha mina mathupha",
     "sell_selfDeliveryHint": "Kuwumthwalo wakho ukunikeza umamukeli iphasela.",
     "sell_flexaDelivery": "Ukulethwa nge-Flexa",
@@ -1014,6 +1034,8 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   af: {
+    push_openAndroid: "Skakel boodskapkennisgewings in Android-instellings aan",
+    push_retry: "Registrasie het misluk. Tik om weer te probeer.",
     "sell_selfDelivery": "Ek lewer self af",
     "sell_selfDeliveryHint": "Jy is verantwoordelik vir die oorhandiging van die pakkie.",
     "sell_flexaDelivery": "Flexa-aflewering",

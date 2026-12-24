@@ -57,6 +57,8 @@ let activeJwt: string | null = null;
 let activeUserId: number | null = null;
 let registerInFlight: Promise<string | null> | null = null;
 let registrationEpoch = 0;
+let lastConfirmedAt = 0;
+const RENEW_AFTER_MS = 6 * 60 * 60 * 1000;
 let registeringJwt: string | null = null;
 let registeringPost: Promise<void> | null = null;
 
@@ -201,13 +203,16 @@ function ensureHandler() {
         (activeUserId == null || Number(intended) !== Number(activeUserId))
       ) {
         return {
+          shouldShowAlert: false,
           shouldShowBanner: false,
           shouldShowList: false,
           shouldPlaySound: false,
           shouldSetBadge: false,
         };
       }
+      // A chat body or sender name can contain "music" without being a music alert.
       const show =
+        data.screen === "messages" ||
         musicEnabled() ||
         !/Flexa Music|\/music\b|^music/im.test(
           [data?.type, data?.screen, data?.url, data?.route, data?.deepLink, content.title, content.body].join(
@@ -215,6 +220,7 @@ function ensureHandler() {
           ),
         );
       return {
+        shouldShowAlert: show,
         shouldShowBanner: show,
         shouldShowList: show,
         shouldPlaySound: show,
@@ -230,24 +236,36 @@ async function postToken(
   token: string,
   deviceId: string,
 ): Promise<void> {
-  const res = await fetch(`${getApiBase()}/push/expo-token`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${jwt}`,
-      Accept: "application/json",
-    },
-    body: JSON.stringify({
-      token,
-      platform: Platform.OS,
-      deviceId,
-    }),
-  });
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new Error(
-      `Token save failed (${res.status})${body ? `: ${body.slice(0, 80)}` : ""}`,
-    );
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(`${getApiBase()}/push/expo-token`, {
+      signal: controller.signal,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${jwt}`,
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        token,
+        platform: Platform.OS,
+        deviceId,
+      }),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      throw new Error(
+        `Token save failed (${res.status})${body ? `: ${body.slice(0, 80)}` : ""}`,
+      );
+    }
+    const result = await res.json();
+    if (result?.ok !== true) throw new Error("Push registration not confirmed");
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error("Push registration timeout");
+    throw error;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -383,6 +401,7 @@ export async function registerExpoPushToken(
       if (!current()) return null;
       await storeExpoPushToken(token);
       if (!current()) return null;
+      lastConfirmedAt = Date.now();
       lastStatus.tokenRegistered = true;
       registrationRetryAttempt = 0;
       return token;
@@ -482,7 +501,9 @@ function attachTokenRefreshListener() {
           registrationRetryAttempt = 0;
           void registerExpoPushToken(jwt, activeUserId);
         }).catch(() => {});
-      } else if (!lastStatus.tokenRegistered) {
+      } else if (!lastStatus.tokenRegistered ||
+        (Platform.OS === "android" && Date.now() - lastConfirmedAt >= RENEW_AFTER_MS)) {
+        // A server-side token can expire while the app stays signed in.
         registrationRetryAttempt = 0;
         void registerExpoPushToken(jwt, activeUserId);
       }

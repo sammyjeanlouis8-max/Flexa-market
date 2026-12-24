@@ -1,8 +1,8 @@
-name: Five-module iOS simulator verification on Apple silicon
+name: Five-module iOS final device verification
 on:
   push:
     branches: [qa/five-modules-20261224]
-    paths: ['.github/workflows/qa-five-modules-ios-retry.yml']
+    paths: ['.github/workflows/qa-five-modules-ios-retry.yml', 'artifacts/mobile/**']
 permissions:
   contents: read
   actions: read

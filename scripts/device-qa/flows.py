@@ -279,6 +279,8 @@ country_action = "Ouvri katalòg Angro a|Abrir el catálogo mayorista|Ouvrir le 
     visible:
       id: "auto-categories-be001855"
     timeout: 20000
+- assertVisible: "Freins|Fren|Frenos|Brakes"
+- assertNotVisible: ".*Network request failed.*"
 - takeScreenshot: proof/autoparts-categories
 - tapOn:
     id: "auto-categories-be001855"

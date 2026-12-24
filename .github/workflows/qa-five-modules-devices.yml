@@ -1,4 +1,4 @@
-name: Five-module simulator and emulator verification
+name: Five-module Android final device verification
 on:
   push:
     branches: [qa/five-modules-20261224]
@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [ios, android]
-    runs-on: ${{ matrix.platform == 'ios' && 'macos-15-intel' || 'ubuntu-latest' }}
+        platform: [android]
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-15' || 'ubuntu-latest' }}
     timeout-minutes: 75
     env:
       EXPO_NO_TELEMETRY: '1'
@@ -105,12 +105,12 @@ jobs:
 
   devices:
     needs: build
-    if: always() && github.event.repository.private == false
+    if: needs.build.result == 'success' && github.event.repository.private == false
     strategy:
       fail-fast: false
       matrix:
-        platform: [ios, android]
-    runs-on: ${{ matrix.platform == 'ios' && 'macos-15-intel' || 'ubuntu-24.04' }}
+        platform: [android]
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-15' || 'ubuntu-24.04' }}
     timeout-minutes: 55
     env:
       APP_ID: ${{ matrix.platform == 'ios' && 'com.flexamarket.mobile' || 'com.flexamarket.app' }}

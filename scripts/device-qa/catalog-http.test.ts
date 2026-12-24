@@ -63,7 +63,8 @@ cases("%s regional admin and seller HTTP lifecycle with disposable PostgreSQL", 
       expect((await request(owner,url)).pin).toBeUndefined();
       expect((await request(admin,"/admin"+url)).pin).toBeUndefined();
       if (door) {
-        expect(view.pin).toBeNull();
+        expect(view.doorstep).toBe(true);
+        expect(view).not.toHaveProperty('pin');
         const proof={place:"front",checked:true};
         await act("finish",409,proof);
         const picture=async(background:string)=>(await sharp({create:{width:200,height:200,channels:3,background}}).jpeg().toBuffer()).toString("base64");

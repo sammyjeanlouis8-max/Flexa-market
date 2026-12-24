@@ -13,3 +13,20 @@ test("Auto Parts displays bundled navigation after taxonomy failure without skip
   assert.match(src, /loading && categories === null && !categoryError[\s\S]*? : header/);
   assert.match(src, /country: browseCountry \|\| undefined/);
 });
+
+test("Offline Auto Parts labels cover every tile and retain API translations", async () => {
+  const { categoryName } = await import("../lib/autopartsCategoryNames.ts");
+  const catalog = read("lib/autopartsCategoriesCatalog.ts");
+  const slugs = Array.from(catalog.matchAll(/\{ slug: "([^"]+)", homeOrder:/g), m => m[1]);
+  assert.equal(slugs.length, 20);
+  for (const slug of slugs) {
+    for (const language of ["ht", "fr", "es"]) {
+      assert.ok(categoryName(undefined, slug, language, "").trim(), slug + "/" + language);
+    }
+  }
+  assert.equal(categoryName(undefined, "braking", "ht", "Brakes"), "Fren");
+  assert.equal(categoryName({nameHt: "Fren ak disk"}, "braking", "ht", "Brakes"), "Fren ak disk");
+  assert.equal(categoryName({nameEs: "  "}, "filters", "es", "Filters"), "Filtros");
+  assert.equal(categoryName({nameEn: "New"}, "new", "fr", "new"), "New");
+  assert.equal(categoryName(undefined, "braking", "en", "Brakes"), "Brakes");
+});

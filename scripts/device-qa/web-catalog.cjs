@@ -58,6 +58,26 @@ async function fixtures(route) {
         assert.ok((await page.locator("body").innerText()).trim().length>40,`${module}: empty content`);
         const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+4);
         assert.equal(overflow,false,`${module}: horizontal page overflow at ${width}`);
+        if(module==="autoparts"||module==="beauty"){
+          const folder=module+"/categories/";
+          const mobile="artifacts/mobile/assets/"+folder;
+          const pics=fs.readdirSync(mobile).filter(n=>n.endsWith(".jpg"));
+          assert.equal(pics.length,module==="beauty"?12:20);
+          for (const name of pics){
+            const original=fs.readFileSync(mobile+name);
+            assert.ok(original.equals(fs.readFileSync("artifacts/marketplace/public/images/"+folder+name)),name);
+            if(module==="autoparts") assert.ok(original.equals(fs.readFileSync("artifacts/marketplace/public/"+folder+name)),name);
+          }
+          const count=await page.evaluate(async paths=>{
+            for (const src of paths) {
+              const img=new Image(); img.src=src; await img.decode();
+              if(img.naturalWidth<200||img.naturalHeight<200) throw Error("Invalid: "+src);
+            }
+            return paths.length;
+          },pics.map(name=>"/images/"+folder+name));
+          assert.equal(count,pics.length);
+          console.log("PASS", width, module, count, "decoded photos, identical on web and mobile");
+        }
         if(module==="autoparts"){
           const account=width===390?page.getByTestId("autoparts-mobile-account"):page.locator(".ap-navigation .ap-seller");
           await account.waitFor({state:"visible"});

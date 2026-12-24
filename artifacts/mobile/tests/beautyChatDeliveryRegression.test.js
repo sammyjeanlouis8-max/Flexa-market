@@ -142,7 +142,8 @@ test("Web: live-send failure with unavailable storage restores unsent text", asy
 test("API: Beauty conversation checks both block directions before any insert", async () => {
   const route = section(apiSource, 'router.post("/beauty/conversations"', '/* ─── REPORTS');
   const guard = section(route, "  const blocked = await db.execute", "  const appointmentId");
-  assert.ok(route.indexOf(guard) < route.indexOf("db.insert(conversationsTable)"));
+  assert.ok(route.indexOf(guard) < route.indexOf("db.transaction"));
+  assert.ok(route.indexOf("tx.insert(conversationsTable)") > route.indexOf(guard));
   assert.ok(route.indexOf(guard) < route.indexOf("db.insert(messagesTable)"));
   for (const blocked of [true, false]) {
     let status = 0, payload, continued = false, bindings;
@@ -169,4 +170,46 @@ test("API: regular message route validates participant, identity and block befor
   assert.match(route, /sendExpoPushToUser\(recipientId/);
   assert.match(route, /BEAUTY_SOURCE_LABEL/);
   assert.match(route, /intendedUserId: recipientId/);
+});
+
+
+test("API: simultaneous Beauty conversation opens reuse one ID", async () => {
+  const route = section(apiSource, 'router.post("/beauty/conversations"', '/* ─── REPORTS');
+  const create = section(route, "  const { conversationId, createdConversation } = await db.transaction", "  const [otherUser]");
+  assert.ok(create.indexOf("pg_advisory_xact_lock") < create.indexOf("tx.select()"));
+  let tail = Promise.resolve(), inserts = 0, row;
+  const lockKeys = [];
+  const db = { transaction: async (fn) => {
+    let unlock = () => {};
+    const tx = {
+      execute: async (key) => {
+        lockKeys.push(key);
+        const next = deferred();
+        const previous = tail;
+        tail = next.promise;
+        unlock = next.resolve;
+        await previous;
+      },
+      select: () => ({ from: () => ({ where: () => ({ limit: async () => {
+        // Yield to expose a check-then-insert race if the lock is removed.
+        await Promise.resolve();
+        return row ? [row] : [];
+      } }) }) }),
+      insert: () => ({ values: () => ({ returning: async () => {
+        inserts++;
+        row = { id: 500 + inserts };
+        return [row];
+      } }) }),
+    };
+    try { return await fn(tx); } finally { unlock(); }
+  } };
+  const ctx = { db, businessId: 44, sellerId: 22, req: { userId: 11 },
+    conversationsTable: {}, eq: () => true, and: () => true,
+    sql: (_strings, value) => value };
+  const open = vm.runInNewContext(`(async () => { ${create.replaceAll("req.userId!", "req.userId")}\nreturn { conversationId, createdConversation }; })`, ctx);
+  const results = await Promise.all([open(), open()]);
+  assert.equal(inserts, 1);
+  assert.equal(results[0].conversationId, results[1].conversationId);
+  assert.equal(results.filter((r) => r.createdConversation).length, 1);
+  assert.deepEqual(lockKeys, ["beauty-chat-44-11-22", "beauty-chat-44-11-22"]);
 });

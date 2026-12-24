@@ -3972,12 +3972,29 @@ router.post("/beauty/conversations", requireBeautyAuthAccess, requireNotRestrict
     }
   }
 
-  const [existing] = await db.select().from(conversationsTable).where(and(
-    eq(conversationsTable.beautyBusinessId, businessId),
-    eq(conversationsTable.buyerId, req.userId!),
-    eq(conversationsTable.sellerId, sellerId),
-    eq(conversationsTable.conversationType, "beauty"),
-  )).limit(1);
+  // Serialize concurrent opens of the same buyer/business/seller thread. Without
+  // the lock, two requests can both see no conversation and insert separate IDs.
+  const { conversationId, createdConversation } = await db.transaction(async (tx) => {
+    const lockKey = `beauty-chat-${businessId}-${req.userId!}-${sellerId}`;
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+    const [existing] = await tx.select().from(conversationsTable).where(and(
+      eq(conversationsTable.beautyBusinessId, businessId),
+      eq(conversationsTable.buyerId, req.userId!),
+      eq(conversationsTable.sellerId, sellerId),
+      eq(conversationsTable.conversationType, "beauty"),
+    )).limit(1);
+    if (existing) return { conversationId: existing.id, createdConversation: false };
+
+    const [conv] = await tx.insert(conversationsTable).values({
+      listingId: null,
+      restaurantId: null,
+      beautyBusinessId: businessId,
+      buyerId: req.userId!,
+      sellerId,
+      conversationType: "beauty",
+    }).returning();
+    return { conversationId: conv.id, createdConversation: true };
+  });
 
   const [otherUser] = await db.select().from(usersTable).where(eq(usersTable.id, sellerId)).limit(1);
   const preview = {
@@ -3989,22 +4006,6 @@ router.post("/beauty/conversations", requireBeautyAuthAccess, requireNotRestrict
     conversationType: "beauty" as const,
     sourceLabel: BEAUTY_SOURCE_LABEL,
   };
-
-  let conversationId = existing?.id ?? 0;
-  let createdConversation = false;
-
-  if (!conversationId) {
-    const [conv] = await db.insert(conversationsTable).values({
-      listingId: null,
-      restaurantId: null,
-      beautyBusinessId: businessId,
-      buyerId: req.userId!,
-      sellerId,
-      conversationType: "beauty",
-    }).returning();
-    conversationId = conv.id;
-    createdConversation = true;
-  }
 
   // Persist lightweight conversation link metadata (server-side, non-destructive).
   try {

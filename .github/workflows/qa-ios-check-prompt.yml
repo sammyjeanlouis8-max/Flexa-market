@@ -1,0 +1,38 @@
+name: Inspect iPhone link test evidence
+on:
+  push:
+    branches: [qa/five-modules-20261224]
+    paths: ['.github/workflows/qa-ios-check-prompt.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: anonymous-ios
+          path: evidence
+          run-id: 51589859238
+          github-token: ${{ github.token }}
+      - name: Read disposable simulator evidence
+        run: |
+          python3 -m pip install Pillow
+          python3 - <<'PY'
+          import base64, io, json
+          from PIL import Image
+          from pathlib import Path
+          for path in sorted(Path("evidence").glob("**/screenshots/*.png"))[-3:]:
+              img=Image.open(path).convert("RGB")
+              img.thumbnail((350,740))
+              buf=io.BytesIO()
+              img.save(buf,format="JPEG",quality=72)
+              print("FRAME",path.name,base64.b64encode(buf.getvalue()).decode())
+          for path in sorted(Path("evidence").glob("**/screen-hierarchy/*json"))[-2:]:
+              print(path.name)
+              for line in path.read_text().splitlines():
+                  if "accessibilityText" in line or "accessibilityIdentifier" in line:
+                      print(line.strip()[:100])
+          PY

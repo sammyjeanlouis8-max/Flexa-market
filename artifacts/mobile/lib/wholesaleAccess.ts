@@ -37,7 +37,8 @@ export function canAccessWholesale(user: WholesaleUser): boolean {
 /** Admin / Super Admin Wholesale ops — never for ordinary buyers/sellers. */
 export function canAccessWholesaleAdmin(user: WholesaleUser): boolean {
   if (!user) return false;
-  if (user.isSuperAdmin || user.isAdmin) return true;
   const role = staffRole(user);
+  if (role === "moderator" || role === "support") return false;
+  if (user.isSuperAdmin || user.isAdmin) return true;
   return role === "superadmin" || role === "admin";
 }

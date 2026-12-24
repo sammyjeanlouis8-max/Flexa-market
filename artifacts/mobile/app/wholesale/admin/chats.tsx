@@ -1,6 +1,6 @@
 import { useAdminPage, AdminPager } from "@/components/wholesale/AdminPager";
-import { useRouter } from "expo-router";
-import React from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { useLanguage } from "@/context/LanguageContext";
@@ -12,8 +12,9 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 export default function AdminChatModerationScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
+  const { country } = useLocalSearchParams<{ country?: string }>();
   const router = useRouter();
-  const { rows, loading, error, retry, pager } = useAdminPage(fetchAdminChats, token);
+  const { rows, loading, error, retry, pager } = useAdminPage(useCallback((opts: Parameters<typeof fetchAdminChats>[0]) => fetchAdminChats({...opts,country}), [country]), token);
 
   return (
     <WholesaleGate>

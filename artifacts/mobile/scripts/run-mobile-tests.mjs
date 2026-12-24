@@ -13,6 +13,7 @@ const testsDir = path.join(mobileDir, "tests");
 
 const PREFLIGHT_TESTS = [
   "controlDesign.test.js",
+  "nativeModuleRefinement.test.ts",
   "walletRemovalNative.test.js",
   "permissionsNative.test.js",
   "wholesaleRelease.test.mjs",

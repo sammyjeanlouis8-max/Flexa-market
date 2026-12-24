@@ -115,6 +115,8 @@ export async function fetchListings(
     boosted?: boolean;
     /** Geographic expansion: nearby → city → state → country. */
     scope?: "nearby" | "city" | "state" | "country";
+    /** Stable catalog pagination, without Home discovery pins. */
+    catalogBrowse?: boolean;
   },
   opts: FetchOpts = {},
 ): Promise<ListingsPage> {
@@ -131,6 +133,7 @@ export async function fetchListings(
   if (params.category) q.set("category", params.category);
   if (params.boosted) q.set("boosted", "true");
   if (params.scope) q.set("scope", params.scope);
+  if (params.catalogBrowse) q.set("catalogBrowse", "1");
   const res = await apiFetch(`/listings?${q}`, opts);
   if (!res.ok) throw new Error(`Listings failed (${res.status})`);
   return res.json();

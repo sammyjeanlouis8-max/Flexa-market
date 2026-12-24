@@ -36,6 +36,7 @@ import {
   AUTOPARTS_VEHICLE_IMAGE,
   labelForAutopartsCategory,
   photoForAutopartsCategory,
+  localAutopartsCategoryImage, LOCAL_AUTOPARTS_VEHICLE,
 } from "@/lib/autopartsCategoriesCatalog";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 
@@ -83,6 +84,7 @@ export default function AutopartsHubScreen() {
   const [make, setMake] = useState("");
   const [model, setModel] = useState("");
   const [year, setYear] = useState("");
+  const [engine, setEngine] = useState("");
   const [picker, setPicker] = useState<PickerKind>(null);
   const [fitmentEmpty, setFitmentEmpty] = useState(false);
 
@@ -224,9 +226,9 @@ export default function AutopartsHubScreen() {
 
   function runSearch() {
     const query = q.trim();
-    router.push(
-      `/autoparts/categories${query ? `?q=${encodeURIComponent(query)}` : ""}` as any,
-    );
+    const search = new URLSearchParams(query ? {q:query} : {});
+    if (make && model) { search.set("vehicleMake", make); search.set("vehicleModel", model); if (year) search.set("vehicleYear", year); if(engine.trim()) search.set("vehicleEngine",engine.trim()); }
+    router.push(`/autoparts/categories?${search}` as any);
   }
 
   function findPartsByVehicle() {
@@ -235,6 +237,7 @@ export default function AutopartsHubScreen() {
       vehicleMake: make,
       vehicleModel: model,
       ...(year ? { vehicleYear: year } : {}),
+      ...(engine.trim() ? { vehicleEngine: engine.trim() } : {}),
     });
     router.push(`/autoparts/categories?${qs.toString()}` as any);
   }
@@ -265,62 +268,6 @@ export default function AutopartsHubScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {/* Promotional banner carousel */}
-        <View style={styles.bannerWrap}>
-          <ScrollView
-            ref={bannerRef}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            onMomentumScrollEnd={onBannerScroll}
-            decelerationRate="fast"
-            snapToInterval={BANNER_WIDTH}
-          >
-            {AUTOPARTS_BANNER_SLIDES.map((slide) => {
-              const headline = t(slide.headlineKey) || slide.headlineFallback;
-              const highlight = slide.highlightFallback;
-              const parts = headline.includes(highlight)
-                ? headline.split(highlight)
-                : [headline, ""];
-              return (
-                <View key={slide.id} style={[styles.bannerSlide, { width: BANNER_WIDTH }]}>
-                  <Image
-                    source={{ uri: slide.image }}
-                    style={StyleSheet.absoluteFillObject}
-                    contentFit="cover"
-                  />
-                  <View style={styles.bannerOverlay} />
-                  <View style={styles.bannerCopy}>
-                    <Text style={styles.bannerTitle}>
-                      {parts[0]}
-                      {parts[1] !== undefined && highlight ? (
-                        <Text style={styles.bannerHighlight}>{highlight}</Text>
-                      ) : null}
-                      {parts[1] || ""}
-                    </Text>
-                    <Text style={styles.bannerBody}>
-                      {t(slide.bodyKey) || slide.bodyFallback}
-                    </Text>
-                    <Pressable testID="auto-index-858f6738"
-                      style={styles.bannerCta}
-                      onPress={() => router.push("/autoparts/categories" as any)}
-                    >
-                      <Text style={styles.bannerCtaText}>
-                        {(t(slide.ctaKey) || slide.ctaFallback) + " →"}
-                      </Text>
-                    </Pressable>
-                  </View>
-                </View>
-              );
-            })}
-          </ScrollView>
-          <View style={styles.dots}>
-            {AUTOPARTS_BANNER_SLIDES.map((s, i) => (
-              <View key={s.id} style={[styles.dot, i === bannerIndex && styles.dotActive]} />
-            ))}
-          </View>
-        </View>
-
         {/* Search */}
         <View style={styles.searchRow}>
           <View style={styles.searchField}>
@@ -384,7 +331,7 @@ export default function AutopartsHubScreen() {
               </Text>
             </View>
             <Image
-              source={{ uri: AUTOPARTS_VEHICLE_IMAGE }}
+              source={LOCAL_AUTOPARTS_VEHICLE}
               style={styles.vehicleImg}
               contentFit="cover"
             />
@@ -403,6 +350,7 @@ export default function AutopartsHubScreen() {
                   setMake(value);
                   setModel("");
                   setYear("");
+                  setEngine("");
                 }}
                 placeholder={t("autoparts_make") || "Make"}
                 placeholderTextColor={T.muted}
@@ -450,6 +398,10 @@ export default function AutopartsHubScreen() {
             ))}
           </View>
 
+          <TextInput style={styles.vehicleInput} value={engine} onChangeText={setEngine} placeholder={t("autoparts_engineOptional")} placeholderTextColor={T.muted}/>
+          <Pressable accessibilityRole="button" style={styles.garageLink} onPress={() => router.push(token ? "/autoparts/garage" : "/auth/login" as any)}>
+            <Feather name="plus-circle" size={18} color={T.green}/><Text style={styles.seeAll}>{t("autoparts_myGarage")}</Text><Feather name="chevron-right" size={16} color={T.green}/>
+          </Pressable>
           <Pressable testID="auto-index-73eac5ef"
             style={[styles.findPartsBtn, (!make || !model) && styles.findPartsDisabled]}
             disabled={!make || !model}
@@ -468,7 +420,7 @@ export default function AutopartsHubScreen() {
             <Text style={styles.seeAll}>
               {(t("autoparts_seeAllCount") || "See All ({count}) >").replace(
                 "{count}",
-                String(Math.max(categories.length, 20)),
+                String(categories.length || AUTOPARTS_HOME_CATEGORY_SLUGS.length),
               )}
             </Text>
           </Pressable>
@@ -479,14 +431,74 @@ export default function AutopartsHubScreen() {
             <Pressable testID="auto-index-b4c095dc"
               key={c.slug}
               style={styles.catTile}
-              onPress={() => router.push(`/autoparts/categories?c=${encodeURIComponent(c.slug)}` as any)}
+              onPress={() => {
+                const params = new URLSearchParams({c:c.slug});
+                if(make && model) { params.set("vehicleMake",make); params.set("vehicleModel",model); if(year)params.set("vehicleYear",year); if(engine.trim())params.set("vehicleEngine",engine.trim()); }
+                router.push(`/autoparts/categories?${params}` as any);
+              }}
             >
-              <Image source={{ uri: c.photo }} style={styles.catImg} contentFit="cover" />
+              <Image source={localAutopartsCategoryImage(c.slug)} style={styles.catImg} contentFit="cover" />
               <Text style={styles.catLabel} numberOfLines={2}>
                 {c.label}
               </Text>
             </Pressable>
           ))}
+        </View>
+
+        {/* Promotional banner carousel */}
+        <View style={styles.bannerWrap}>
+          <ScrollView
+            ref={bannerRef}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onMomentumScrollEnd={onBannerScroll}
+            decelerationRate="fast"
+            snapToInterval={BANNER_WIDTH}
+          >
+            {AUTOPARTS_BANNER_SLIDES.map((slide) => {
+              const headline = t(slide.headlineKey) || slide.headlineFallback;
+              const highlight = slide.highlightFallback;
+              const parts = headline.includes(highlight)
+                ? headline.split(highlight)
+                : [headline, ""];
+              return (
+                <View key={slide.id} style={[styles.bannerSlide, { width: BANNER_WIDTH }]}>
+                  <Image
+                    source={{ uri: slide.image }}
+                    style={StyleSheet.absoluteFillObject}
+                    contentFit="cover"
+                  />
+                  <View style={styles.bannerOverlay} />
+                  <View style={styles.bannerCopy}>
+                    <Text style={styles.bannerTitle}>
+                      {parts[0]}
+                      {parts[1] !== undefined && highlight ? (
+                        <Text style={styles.bannerHighlight}>{highlight}</Text>
+                      ) : null}
+                      {parts[1] || ""}
+                    </Text>
+                    <Text style={styles.bannerBody}>
+                      {t(slide.bodyKey) || slide.bodyFallback}
+                    </Text>
+                    <Pressable testID="auto-index-858f6738"
+                      style={styles.bannerCta}
+                      onPress={() => router.push("/autoparts/categories" as any)}
+                    >
+                      <Text style={styles.bannerCtaText}>
+                        {(t(slide.ctaKey) || slide.ctaFallback) + " →"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              );
+            })}
+          </ScrollView>
+          <View style={styles.dots}>
+            {AUTOPARTS_BANNER_SLIDES.map((s, i) => (
+              <View key={s.id} style={[styles.dot, i === bannerIndex && styles.dotActive]} />
+            ))}
+          </View>
         </View>
 
         {/* Nearby stores */}
@@ -669,9 +681,11 @@ export default function AutopartsHubScreen() {
                         setMake(opt);
                         setModel("");
                         setYear("");
+                  setEngine("");
                       } else if (picker === "model") {
                         setModel(opt);
                         setYear("");
+                  setEngine("");
                       } else if (picker === "year") {
                         setYear(opt);
                       }
@@ -829,6 +843,7 @@ const styles = StyleSheet.create({
   seeAll: { fontSize: 12, fontWeight: "700", color: T.greenSoft },
   nearbySub: { fontSize: 11, color: T.muted, marginTop: 2 },
 
+  garageLink:{flexDirection:"row",gap:8,alignItems:"center",paddingVertical:12},
   catGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -836,7 +851,7 @@ const styles = StyleSheet.create({
     rowGap: 10,
   },
   catTile: {
-    width: "18.5%",
+    width: "31.5%",
     backgroundColor: T.white,
     borderRadius: 12,
     borderWidth: 1,
@@ -846,7 +861,7 @@ const styles = StyleSheet.create({
   },
   catImg: { width: "100%", aspectRatio: 1, backgroundColor: T.blushSoft },
   catLabel: {
-    fontSize: 9,
+    fontSize: 12,
     fontWeight: "700",
     color: T.ink,
     textAlign: "center",

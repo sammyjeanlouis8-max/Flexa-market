@@ -499,7 +499,7 @@ async function formatListing(
 
 router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
   try {
-  const { q, category, subcategory, minPrice, maxPrice, condition, location, city, country: countryRaw, boosted, scope, hourKey, promaxDemotedIds, promaxDemotionsPinned, promaxFreshIds, promaxFreshIdsPinned, promaxResolvedScope, promaxDisabled, page = "1", limit = "20" } = req.query as Record<string, string>;
+  const { q, category, subcategory, minPrice, maxPrice, condition, location, city, country: countryRaw, boosted, scope, hourKey, promaxDemotedIds, promaxDemotionsPinned, promaxFreshIds, promaxFreshIdsPinned, promaxResolvedScope, promaxDisabled, catalogBrowse, page = "1", limit = "20" } = req.query as Record<string, string>;
   const country = canonicalizeMarketplaceCountry(countryRaw) ?? "";
   const pageNum = parseInt(page, 10) || 1;
   const limitNum = Math.min(parseInt(limit, 10) || 20, 50);
@@ -549,7 +549,7 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
   const requestedHourKey = typeof hourKey === "string" && hourKey.trim() ? hourKey.trim() : undefined;
   const promaxResolution = await getPromaxOrderMetadataForHour(requestedHourKey);
   const promaxOrder = promaxResolution.order;
-  const promaxSnapshot = promaxDisabled === "1" || promaxDisabled === "true"
+  const promaxSnapshot = catalogBrowse === "1" || promaxDisabled === "1" || promaxDisabled === "true"
     ? null
     : promaxResolution.snapshot;
   if (!promaxSnapshot && requestedHourKey) {
@@ -745,7 +745,7 @@ router.get("/listings", optionalAuth, async (req, res): Promise<void> => {
     effectiveCountry || canonicalizeMarketplaceCountry(req.user?.country) || null;
   // Fresh discovery pins belong on the open Home feed only. A category, search,
   // or other browse filter must not pull in products from outside that filter.
-  const pinFreshDiscovery = !(
+  const pinFreshDiscovery = catalogBrowse !== "1" && !(
     q || category || subcategory || minPrice || maxPrice || condition || location || city || boosted === "true"
   );
 

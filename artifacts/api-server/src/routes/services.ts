@@ -3,6 +3,7 @@
  * Prices are always recomputed from DB. Private residential addresses never go public.
  */
 import { Router } from "express";
+import { catalogFilter, selectedCatalogCountries, serviceBookingFilter, serviceReportFilter } from "../lib/catalogScope";
 import { logAdminAction } from "../lib/auditLogger";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import {
@@ -4309,23 +4310,24 @@ router.post("/services/reports", requireServicesAuthAccess, requireNotRestricted
 
 /* ─── ADMIN ──────────────────────────────────────────────────────────────── */
 
-router.get("/services/admin/overview", requireAuth, requireSuperAdmin, async (_req, res) => {
+router.get("/services/admin/overview", requireAuth, requireSuperAdmin, async (req, res) => {
+  const countries = selectedCatalogCountries(req.user!, req.query.country);
   const [bizCounts] = await db.select({
     total: sql<number>`count(*)::int`,
     approved: sql<number>`count(*) FILTER (WHERE status = 'approved')::int`,
     submitted: sql<number>`count(*) FILTER (WHERE status IN ('submitted', 'under_review'))::int`,
     suspended: sql<number>`count(*) FILTER (WHERE status = 'suspended')::int`,
-  }).from(servicesBusinessesTable);
+  }).from(servicesBusinessesTable).where(catalogFilter("services_businesses", countries));
 
   const [apptCounts] = await db.select({
     total: sql<number>`count(*)::int`,
     completed: sql<number>`count(*) FILTER (WHERE status = 'completed')::int`,
     pending: sql<number>`count(*) FILTER (WHERE status IN ('requested','pending_confirmation'))::int`,
-  }).from(servicesBookingsTable);
+  }).from(servicesBookingsTable).where(serviceBookingFilter(countries));
 
   const [reportCounts] = await db.select({
     open: sql<number>`count(*) FILTER (WHERE status = 'open')::int`,
-  }).from(servicesReportsTable);
+  }).from(servicesReportsTable).where(serviceReportFilter(countries));
 
   res.json({
     businesses: bizCounts,
@@ -4335,13 +4337,32 @@ router.get("/services/admin/overview", requireAuth, requireSuperAdmin, async (_r
   });
 });
 
+// Read-only summaries using the same Super Admin authorization as the module overview.
+router.get("/services/admin/offerings", requireAuth, requireSuperAdmin, async (req, res) => {
+  const countries = selectedCatalogCountries(req.user!, req.query.country);
+  const offerings = await db.select({ id: servicesOfferingsTable.id, name: servicesOfferingsTable.name,
+    status: servicesOfferingsTable.status, serviceLocation: servicesOfferingsTable.serviceLocation,
+    businessId: servicesOfferingsTable.businessId })
+    .from(servicesOfferingsTable).where(catalogFilter("services_offerings", countries))
+    .orderBy(desc(servicesOfferingsTable.id)).limit(200);
+  res.json({ offerings });
+});
+
+router.get("/services/admin/bookings", requireAuth, requireSuperAdmin, async (req, res) => {
+  const bookings = await db.select({ id: servicesBookingsTable.id, name: servicesBookingsTable.serviceNameSnapshot,
+    status: servicesBookingsTable.status, createdAt: servicesBookingsTable.startsAt, businessId: servicesBookingsTable.businessId })
+    .from(servicesBookingsTable).where(serviceBookingFilter(selectedCatalogCountries(req.user!, req.query.country)))
+    .orderBy(desc(servicesBookingsTable.startsAt)).limit(200);
+  res.json({ bookings });
+});
+
 router.get("/services/admin/businesses", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
   const status = String(req.query.status || "").trim();
   const conds = status
     ? [eq(servicesBusinessesTable.status, status)]
     : [];
   const rows = await db.select().from(servicesBusinessesTable)
-    .where(conds.length ? and(...conds) : sql`true`)
+    .where(and(catalogFilter("services_businesses", selectedCatalogCountries(req.user!, req.query.country)), ...conds))
     .orderBy(desc(servicesBusinessesTable.updatedAt))
     .limit(200);
   res.json({ businesses: rows.map(shapeOwnerBusiness) });
@@ -4539,7 +4560,7 @@ router.get("/services/admin/reports", requireAuth, requireSuperAdmin, async (req
   const status = String(req.query.status || "").trim();
   const conds = status ? [eq(servicesReportsTable.status, status)] : [];
   const rows = await db.select().from(servicesReportsTable)
-    .where(conds.length ? and(...conds) : sql`true`)
+    .where(and(serviceReportFilter(selectedCatalogCountries(req.user!, req.query.country)), ...conds))
     .orderBy(desc(servicesReportsTable.createdAt))
     .limit(200);
   res.json({ reports: rows });

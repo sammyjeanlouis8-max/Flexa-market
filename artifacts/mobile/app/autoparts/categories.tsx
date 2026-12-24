@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -26,7 +26,9 @@ import {
   AUTOPARTS_CATEGORY_VISUALS,
   labelForAutopartsCategory,
   photoForAutopartsCategory,
+  localAutopartsCategoryImage,
 } from "@/lib/autopartsCategoriesCatalog";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 
 const PAGE_SIZE = 20;
@@ -42,8 +44,9 @@ function localizedName(cat: AutopartsCategory | undefined, slug: string, lang: s
 export default function AutopartsCategoriesScreen() {
   const { t, tx, lang } = useLanguage();
   const { token, user } = useAuth();
-  const { country: marketCountry } = useMarketplace();
-  const browseCountry = String(user?.country || marketCountry || "").trim();
+  const { country: marketCountry, isReady } = useMarketplace();
+  const browse = resolveStaffBrowseCountry({user, marketCountry});
+  const browseCountry = browse.country;
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
@@ -95,6 +98,7 @@ export default function AutopartsCategoriesScreen() {
       vehicleEngine: params.vehicleEngine,
       vehicleTrim: params.vehicleTrim,
       country: browseCountry || undefined,
+      allCountries: browse.allCountries ? "1" : undefined,
       limit: PAGE_SIZE,
       offset: nextOffset,
     }),
@@ -106,13 +110,17 @@ export default function AutopartsCategoriesScreen() {
       params.vehicleYear,
       params.vehicleEngine,
       params.vehicleTrim,
-      browseCountry,
+      browseCountry, browse.allCountries,
     ],
   );
 
   const loadFirstPage = useCallback(async () => {
+    if (!isReady) return;
     const version = ++requestVersion.current;
     setLoading(true);
+    setProducts([]);
+    setLoadingMore(false);
+    loadingMoreRef.current = false;
     setError(null);
     setPaginationError(null);
     setOffset(0);
@@ -137,11 +145,11 @@ export default function AutopartsCategoriesScreen() {
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
-  }, [hasQuery, searchParams, token]);
-
-  useEffect(() => {
+  }, [hasQuery, searchParams, token, isReady]);
+  useFocusEffect(useCallback(() => {
     void loadFirstPage();
-  }, [loadFirstPage]);
+    return () => { requestVersion.current++; };
+  }, [loadFirstPage]));
 
   const loadMore = useCallback(async () => {
     if (!hasQuery || loading || loadingMore || loadingMoreRef.current || !hasMore) return;
@@ -166,8 +174,7 @@ export default function AutopartsCategoriesScreen() {
         );
       }
     } finally {
-      loadingMoreRef.current = false;
-      if (version === requestVersion.current) setLoadingMore(false);
+      if (version === requestVersion.current) { loadingMoreRef.current = false; setLoadingMore(false); }
     }
   }, [hasQuery, loading, loadingMore, hasMore, offset, searchParams, token, t]);
 
@@ -181,7 +188,7 @@ export default function AutopartsCategoriesScreen() {
             .map((c) => c.slug)
         : order;
     const seen = new Set(slugs);
-    for (const s of order) if (!seen.has(s)) slugs.push(s);
+    // Do not append unsupported category slugs to a successful server response.
     return slugs.map((slug) => {
       const cat = bySlug.get(slug);
       return {
@@ -219,7 +226,7 @@ export default function AutopartsCategoriesScreen() {
                 router.push(`/autoparts/categories?c=${encodeURIComponent(tile.slug)}` as any)
               }
             >
-              <Image source={{ uri: tile.photo }} style={styles.tileImg} contentFit="cover" />
+              <Image source={localAutopartsCategoryImage(tile.slug)} style={styles.tileImg} contentFit="cover" />
               <Text style={styles.tileLabel} numberOfLines={2}>
                 {tile.label}
               </Text>
@@ -247,7 +254,7 @@ export default function AutopartsCategoriesScreen() {
     return (
       <AutopartsShell title={title} subtitle={subtitle || undefined}>
         <View style={{ flex: 1, minHeight: 280 }}>
-          {loading ? <ActivityIndicator color={T.accent} style={{ marginTop: 12 }} /> : header}
+          {loading ? <ActivityIndicator color={T.accent} style={{ marginTop: 12 }} /> : error ? <Pressable onPress={()=>void loadFirstPage()} style={styles.retry}><Text style={styles.retryText}>{error} · {t("autoparts_retry")}</Text></Pressable> : header}
           {addFab}
         </View>
       </AutopartsShell>
@@ -268,7 +275,7 @@ export default function AutopartsCategoriesScreen() {
             <Pressable
               testID="auto-categories-70d26886"
               style={styles.row}
-              onPress={() => router.push(`/autoparts/product/${item.id}` as any)}
+              onPress={() => router.push({ pathname: "/autoparts/product/[id]", params: { id: String(item.id), vehicleMake: params.vehicleMake, vehicleModel: params.vehicleModel, vehicleYear: params.vehicleYear, vehicleEngine: params.vehicleEngine, vehicleTrim: params.vehicleTrim } } as any)}
             >
               {item.imageUrl ? (
                 <Image source={{ uri: item.imageUrl }} style={styles.thumb} contentFit="cover" />
@@ -284,6 +291,10 @@ export default function AutopartsCategoriesScreen() {
                     {[item.brand, item.oemNumber].filter(Boolean).join(" · ")}
                   </Text>
                 ) : null}
+                {item.store?.name ? <Text style={styles.meta} numberOfLines={1}>{item.store.name}</Text> : null}
+                {item.stockQuantity != null ? <Text style={styles.meta}>{t("autoparts_stock")}: {item.stockQuantity}</Text> : null}
+                {item.condition ? <Text style={styles.meta}>{t("autoparts_condition")}: {item.condition}</Text> : null}
+                {params.vehicleMake && params.vehicleModel ? <Text style={[styles.meta,{color:T.greenSoft}]}>{t("autoparts_vehicleFilterMatch")}</Text> : null}
                 <Text style={styles.price}>
                   {formatAutopartsMoney(item.price, item.currency)}
                 </Text>
@@ -340,7 +351,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   tile: {
-    width: "18.5%",
+    width: "31.5%",
     backgroundColor: T.white,
     borderRadius: 12,
     borderWidth: 1,
@@ -350,7 +361,7 @@ const styles = StyleSheet.create({
   },
   tileImg: { width: "100%", aspectRatio: 1, backgroundColor: T.blushSoft },
   tileLabel: {
-    fontSize: 9,
+    fontSize: 12,
     fontWeight: "700",
     color: T.ink,
     textAlign: "center",
@@ -368,7 +379,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     alignItems: "center",
   },
-  thumb: { width: 64, height: 64, borderRadius: 10, overflow: "hidden" },
+  thumb: { width: 86, height: 86, borderRadius: 10, overflow: "hidden" },
   thumbEmpty: { backgroundColor: T.blushSoft },
   title: { fontSize: 14, fontWeight: "800", color: T.ink },
   meta: { marginTop: 2, fontSize: 11, color: T.muted },

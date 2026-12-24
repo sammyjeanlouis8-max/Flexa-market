@@ -50,7 +50,7 @@ export default function CategoriesTab() {
   const router = useRouter();
   const params = useLocalSearchParams<{ category?: string; q?: string; boosted?: string }>();
   const { token } = useAuth();
-  const { country, isAllCountries } = useMarketplace();
+  const { country, isAllCountries, isReady } = useMarketplace();
   const { width: windowWidth } = useWindowDimensions();
   const gridMetrics = getGridMetrics(windowWidth);
   const categoryColumns = gridMetrics.columns;
@@ -75,6 +75,15 @@ export default function CategoriesTab() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [globalHits, setGlobalHits] = useState<GlobalSearchHit[]>([]);
   const [usingGlobal, setUsingGlobal] = useState(false);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState(false);
+  const moreRef = useRef(false);
+  const focused = useRef(false);
+  const successfulBrowse = useRef<{ key: string; updatedAt: number } | null>(null);
+  const latestBrowse = useRef({ query, category, boostedOnly });
+  latestBrowse.current = { query, category, boostedOnly };
   const [loading, setLoading] = useState(true);
   const [rawError, setError] = useState<string | null>(null);
   const error = networkErrorLabel(rawError, t);
@@ -103,113 +112,139 @@ export default function CategoriesTab() {
     minimumViewTime: 120,
   }).current;
 
-  const load = useCallback(async () => {
+  // Do not re-run focus restoration when a filter changes. The old cleanup
+  // used to save stale state, immediately restore it and start a render loop.
+  const persistBrowseState = useCallback(() => {
+    saveSearchBrowseState({
+      ...latestBrowse.current,
+      scrollOffset: scrollOffsetRef.current,
+    });
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    if (pendingRestoreScroll.current > 0) {
+      const offset = pendingRestoreScroll.current;
+      pendingRestoreScroll.current = 0;
+      requestAnimationFrame(() => {
+        if (focused.current) listRef.current?.scrollToOffset({ offset, animated: false });
+      });
+    }
+    return () => {
+      focused.current = false;
+      abortRef.current?.abort();
+      persistBrowseState();
+      pendingRestoreScroll.current = scrollOffsetRef.current;
+      setActiveProductVideoId(null);
+    };
+  }, [persistBrowseState]));
+
+  const load = useCallback(async (force = false) => {
+    if (!isReady || !focused.current) return;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+    const requestKey = JSON.stringify([token, country, isAllCountries, debouncedQuery, category, boostedOnly]);
+    if (!force && successfulBrowse.current?.key === requestKey && Date.now() - successfulBrowse.current.updatedAt < 60_000) {
+      setLoadingMore(false);
+      moreRef.current = false;
+      return;
+    }
+    successfulBrowse.current = null;
+    const timeout = setTimeout(() => controller.abort(), 25000);
     setLoading(true);
+    setLoadingMore(false);
+    setMoreError(false);
+    moreRef.current = false;
+    setPage(1);
+    setTotalPages(1);
     setError(null);
+    setListings([]);
+    setGlobalHits([]);
+    setActiveProductVideoId(null);
     const q = debouncedQuery.trim();
+    // Global search is cross-module, whereas category/boost filters apply to
+    // Market listings. Never silently ignore an active filter.
+    const globalMode = q.length >= 2 && !category && !boostedOnly;
+    setUsingGlobal(globalMode);
     try {
-      if (q.length >= 2) {
-        const global = await fetchGlobalSearch(
-          { q, country: isAllCountries ? undefined : country, limit: 40 },
-          { token, signal: controller.signal },
-        );
-        if (controller.signal.aborted) return;
-        setUsingGlobal(true);
-        setGlobalHits(global.results || []);
-        setListings([]);
-        if (global.error) setError(global.error);
-        const cats = await fetchCategories({ token, signal: controller.signal }).catch(() => []);
-        if (!controller.signal.aborted) {
-          const catList = Array.isArray(cats)
-            ? cats
-            : Array.isArray((cats as any)?.categories)
-              ? (cats as any).categories
-              : [];
-          setCategories(catList as Category[]);
-        }
-      } else {
-        setUsingGlobal(false);
-        setGlobalHits([]);
-        const [cats, page1] = await Promise.all([
-          fetchCategories({ token, signal: controller.signal }).catch(() => []),
-          fetchListings(
-            {
-              country: isAllCountries ? undefined : country,
-              allCountries: isAllCountries,
-              q: q || undefined,
-              category: category || undefined,
-              page: 1,
-              limit: 40,
-              boosted: boostedOnly || undefined,
-            },
-            { token, signal: controller.signal },
-          ),
+      const catsPromise = fetchCategories({ token, signal: controller.signal });
+      if (globalMode) {
+        const [cats, global] = await Promise.all([
+          catsPromise,
+          fetchGlobalSearch({ q, country: isAllCountries ? undefined : country, limit: 40 },
+            { token, signal: controller.signal }),
         ]);
         if (controller.signal.aborted) return;
-        const catList = Array.isArray(cats)
-          ? cats
-          : Array.isArray((cats as any)?.categories)
-            ? (cats as any).categories
-            : [];
-        setCategories(catList as Category[]);
-        setListings(page1.listings ?? []);
+        setCategories(Array.isArray(cats) ? cats : cats?.categories ?? []);
+        setGlobalHits(global.results || []);
+        if (global.error) setError(global.error);
+        else successfulBrowse.current = { key: requestKey, updatedAt: Date.now() };
+      } else {
+        const [cats, first] = await Promise.all([
+          catsPromise,
+          fetchListings({
+            country: isAllCountries ? undefined : country,
+            allCountries: isAllCountries, scope: "country", catalogBrowse: true, q: q || undefined,
+            category: category || undefined, boosted: boostedOnly || undefined,
+            page: 1, limit: 40,
+          }, { token, signal: controller.signal }),
+        ]);
+        if (controller.signal.aborted) return;
+        setCategories(Array.isArray(cats) ? cats : cats?.categories ?? []);
+        setListings(first.listings ?? []);
+        setTotalPages(first.totalPages ?? 1);
+        successfulBrowse.current = { key: requestKey, updatedAt: Date.now() };
       }
     } catch (e) {
-      if ((e as any)?.name === "AbortError") return;
-      setError(e instanceof Error ? e.message : t("market_searchFailed"));
+      if (abortRef.current !== controller || !focused.current) return;
+      setError(e instanceof Error && !controller.signal.aborted ? e.message : t("market_searchFailed"));
     } finally {
-      if (!controller.signal.aborted) setLoading(false);
+      clearTimeout(timeout);
+      if (abortRef.current === controller && focused.current) setLoading(false);
     }
-  }, [boostedOnly, category, country, debouncedQuery, isAllCountries, token, t]);
+  }, [boostedOnly, category, country, debouncedQuery, isAllCountries, isReady, token, t]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     void load();
     return () => {
       abortRef.current?.abort();
+      abortRef.current = null;
     };
-  }, [load]);
+  }, [load]));
 
   useEffect(() => {
-    if (params.category) setCategory(String(params.category));
-    if (params.q) setQuery(String(params.q));
-    if (params.boosted === "true") setBoostedOnly(true);
+    if (params.category !== undefined) setCategory(String(params.category) || null);
+    if (params.q !== undefined) setQuery(String(params.q));
+    if (params.boosted !== undefined) setBoostedOnly(params.boosted === "true");
   }, [params.boosted, params.category, params.q]);
 
-  const persistBrowseState = useCallback(() => {
-    saveSearchBrowseState({
-      query,
-      category,
-      boostedOnly,
-      scrollOffset: scrollOffsetRef.current,
-    });
-  }, [boostedOnly, category, query]);
-
-  useFocusEffect(
-    useCallback(() => {
-      const snap = peekSearchBrowseState();
-      if (snap) {
-        setQuery((q) => (q === snap.query ? q : snap.query));
-        setCategory((c) => (c === snap.category ? c : snap.category));
-        setBoostedOnly((b) => (b === snap.boostedOnly ? b : snap.boostedOnly));
-        pendingRestoreScroll.current = snap.scrollOffset;
-        if (snap.scrollOffset > 0) {
-          requestAnimationFrame(() => {
-            listRef.current?.scrollToOffset({
-              offset: snap.scrollOffset,
-              animated: false,
-            });
-          });
-        }
+  const loadMore = useCallback(async () => {
+    if (!focused.current || loading || usingGlobal || error || moreRef.current || page >= totalPages) return;
+    const controller = abortRef.current;
+    if (!controller || controller.signal.aborted) return;
+    moreRef.current = true;
+    setLoadingMore(true);
+    setMoreError(false);
+    try {
+      const next = await fetchListings({
+        country: isAllCountries ? undefined : country, allCountries: isAllCountries, scope: "country", catalogBrowse: true,
+        q: debouncedQuery.trim() || undefined, category: category || undefined,
+        boosted: boostedOnly || undefined, page: page + 1, limit: 40,
+      }, { token, signal: controller.signal });
+      if (controller.signal.aborted || abortRef.current !== controller) return;
+      setListings(previous => Array.from(new Map([...previous, ...(next.listings ?? [])].map(row => [row.id, row])).values()));
+      setPage(page + 1);
+      setTotalPages(next.totalPages ?? 1);
+    } catch {
+      if (!controller.signal.aborted && abortRef.current === controller) setMoreError(true);
+    } finally {
+      if (abortRef.current === controller) {
+        moreRef.current = false;
+        setLoadingMore(false);
       }
-      return () => {
-        persistBrowseState();
-        setActiveProductVideoId(null);
-      };
-    }, [persistBrowseState]),
-  );
+    }
+  }, [loading, usingGlobal, error, page, totalPages, country, isAllCountries, debouncedQuery, category, boostedOnly, token]);
 
   const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
@@ -259,7 +294,17 @@ export default function CategoriesTab() {
             <Pressable
               testID="auto-search-378d1bba"
               key={String(item.id)}
-              onPress={() => setCategory(item.slug || null)}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              onPress={() => {
+                pendingRestoreScroll.current = 0;
+                scrollOffsetRef.current = 0;
+                setCategory(item.slug || null);
+                if (!item.slug) {
+                  setQuery("");
+                  setBoostedOnly(false);
+                }
+              }}
               style={[styles.tile, selected && styles.tileActive]}
             >
               <Text style={styles.tileIcon}>{item.icon || "📦"}</Text>
@@ -302,7 +347,12 @@ export default function CategoriesTab() {
           </View>
         </View>
       ) : error ? (
-        <Text style={styles.message}>{error}</Text>
+        <View>
+          <Text style={styles.message}>{error}</Text>
+          <Pressable accessibilityRole="button" onPress={() => void load(true)} style={styles.retry}>
+            <Text style={styles.retryText}>{t("common_retry")}</Text>
+          </Pressable>
+        </View>
       ) : null}
     </View>
   );
@@ -323,7 +373,7 @@ export default function CategoriesTab() {
           onScroll={onScroll}
           scrollEventThrottle={16}
           refreshControl={
-            <RefreshControl refreshing={loading} onRefresh={load} tintColor={FOREST} />
+            <RefreshControl refreshing={loading} onRefresh={() => void load(true)} tintColor={FOREST} />
           }
           ListEmptyComponent={<Text style={styles.message}>{t("searchNoResults")}</Text>}
           renderItem={({ item }) => (
@@ -352,6 +402,8 @@ export default function CategoriesTab() {
           ref={listRef}
           data={showResults ? listings : []}
           keyExtractor={(item) => String(item?.id ?? "")}
+          onEndReached={() => { if (!moreError) void loadMore(); }}
+          onEndReachedThreshold={0.4}
           numColumns={categoryColumns}
           key={`categories-grid-${categoryColumns}`}
           columnWrapperStyle={[styles.row, { gap: gridMetrics.gap }]}
@@ -362,7 +414,7 @@ export default function CategoriesTab() {
           viewabilityConfig={productViewabilityConfig}
           onViewableItemsChanged={onViewableProductsChanged}
           refreshControl={
-            <RefreshControl refreshing={loading} onRefresh={load} tintColor={FOREST} />
+            <RefreshControl refreshing={loading} onRefresh={() => void load(true)} tintColor={FOREST} />
           }
           ListEmptyComponent={
             showResults ? (
@@ -381,7 +433,11 @@ export default function CategoriesTab() {
               />
             );
           }}
-          ListFooterComponent={<View style={{ height: 24 }} />}
+          ListFooterComponent={loadingMore ? <Text style={styles.message}>…</Text> : moreError ? (
+            <Pressable accessibilityRole="button" onPress={() => void loadMore()} style={styles.retry}>
+              <Text style={styles.retryText}>{t("common_retry")}</Text>
+            </Pressable>
+          ) : <View style={{ height: 24 }} />}
         />
       )}
     </View>
@@ -452,6 +508,8 @@ const styles = StyleSheet.create({
   skeletonGrid: { gap: 8, marginTop: 4 },
   row: { gap: 8, marginBottom: 8, flexDirection: "row" },
   list: { paddingHorizontal: 12, paddingBottom: 40, paddingTop: 4 },
+  retry: { alignSelf: "center", padding: 12, marginVertical: 8, borderRadius: 10, backgroundColor: FOREST },
+  retryText: { color: "#fff", fontWeight: "700" },
   message: { textAlign: "center", color: "#64748B", marginTop: 32 },
   hit: {
     flexDirection: "row",

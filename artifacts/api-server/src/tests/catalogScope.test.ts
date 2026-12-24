@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { catalogCountries, matchesCatalogCountry, mayManageCatalog } from "../lib/catalogScope";
+import { catalogCountries, matchesCatalogCountry, mayManageCatalog, selectedCatalogCountries } from "../lib/catalogScope";
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
 import beauty from "../routes/beauty";
@@ -260,3 +260,12 @@ it.runIf(process.env.CATALOG_DB_TEST === "1")(
     });
   },
 );
+
+it("country drilldowns can narrow but never broaden a regional role", () => {
+  expect(selectedCatalogCountries(regional, "HT")).toEqual(["Haiti"]);
+  expect(selectedCatalogCountries(regional, "Canada")).toEqual([]);
+  expect(selectedCatalogCountries(regional, "all")).toEqual(["Haiti"]);
+  expect(selectedCatalogCountries({ ...regional, adminScopeCountries: "invalid" }, "Haiti")).toEqual([]);
+  expect(selectedCatalogCountries({ role: "superadmin" }, "Canada")).toEqual(["Canada"]);
+  expect(selectedCatalogCountries({ role: "superadmin" }, "all")).toBeNull();
+});

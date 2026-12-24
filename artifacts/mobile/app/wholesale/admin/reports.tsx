@@ -1,4 +1,4 @@
-import { useFocusEffect } from "expo-router";
+import { useLocalSearchParams, useFocusEffect } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
@@ -17,6 +17,7 @@ function reportPages(data: Awaited<ReturnType<typeof fetchAdminReports>>) {
 export default function AdminReportsScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
+  const { country } = useLocalSearchParams<{ country?: string }>();
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchAdminReports>> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +31,7 @@ export default function AdminReportsScreen() {
     const { signal } = controller;
     setLoading(true);
     setError(null);
-    fetchAdminReports({ token, page, signal })
+    fetchAdminReports({ token, page, signal, country })
       .then(result => {
         if (signal.aborted) return;
         const last = reportPages(result);
@@ -43,7 +44,7 @@ export default function AdminReportsScreen() {
       .catch(() => { if (!signal.aborted) setError(t("wholesale_adminLoadFailed")); })
       .finally(() => { if (!signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [token, page, attempt, t]));
+  }, [token, page, attempt, t, country]));
 
   const pages = data ? reportPages(data) : 1;
 

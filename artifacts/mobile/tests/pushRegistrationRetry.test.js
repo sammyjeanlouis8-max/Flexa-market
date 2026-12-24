@@ -23,7 +23,8 @@ async function load(modules, http, timers) {
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-async function harness({ permission = "granted", canAskAgain = true, fail = 0 } = {}) {
+async function harness({ permission = "granted", canAskAgain = true, fail = 0, confirmed = true } = {}) {
+  let handler;
   let requests = [], pending = new Map(), nextId = 0, foreground, tokenListener;
   let attempts = 0, permissionRequests = 0;
   const appState = { currentState: "active", addEventListener: (_, fn) => { foreground = fn; } };
@@ -37,7 +38,7 @@ async function harness({ permission = "granted", canAskAgain = true, fail = 0 } 
     "expo-device": { isDevice: true },
     "react-native": { Platform: { OS: "android" }, AppState: appState },
     "expo-notifications": {
-      setNotificationHandler: () => {},
+      setNotificationHandler: value => { handler = value; },
       AndroidImportance: { MAX: 5, HIGH: 4, DEFAULT: 3 },
       setNotificationChannelAsync: ok,
       getPermissionsAsync: async () => ({ status: permission, canAskAgain }),
@@ -63,10 +64,13 @@ async function harness({ permission = "granted", canAskAgain = true, fail = 0 } 
   };
   const prep = await load(modules, async (_, req) => {
     requests.push([req.method, req.headers.Authorization]);
-    return { ok: true };
+    return { ok: true, json: async () => ({ ok: confirmed }) };
   }, timers);
   return {
     prep, requests, pending,
+    present: intendedUserId => handler.handleNotification({
+      request: { content: { body: "Music lessons", data: { intendedUserId, screen: "messages" } } },
+    }),
     attempts: () => attempts, permissionRequests: () => permissionRequests,
     setPermission: status => { permission = status; },
     foreground: async () => {
@@ -143,4 +147,34 @@ test("failed token acquisition stops after bounded scheduled retries", async () 
   assert.equal(h.pending.size, 0);
   assert.equal(h.attempts(), 4);
   assert.equal(h.requests.length, 0);
+});
+
+test("foreground Android alerts appear for the signed-in recipient only", async () => {
+  const h = await harness();
+  await h.prep.registerExpoPushToken("a", 1);
+  for (const id of [1, 2]) {
+    const result = await h.present(id);
+    for (const key of ["shouldShowAlert", "shouldShowBanner", "shouldPlaySound"]) {
+      assert.equal(result[key], id === 1);
+    }
+  }
+});
+
+test("a successful HTTP response without server confirmation schedules recovery", async () => {
+  const h = await harness({ confirmed: false });
+  assert.equal(await h.prep.registerExpoPushToken("a", 1), null);
+  assert.equal(h.prep.getPushPrepStatus().tokenRegistered, false);
+  assert.equal(h.pending.size, 1);
+});
+
+test("Android refreshes stale registrations but skips ordinary foreground events", async t => {
+  let now = 1000;
+  t.mock.method(Date, "now", () => now);
+  const h = await harness();
+  await h.prep.registerExpoPushToken("a", 1);
+  await h.foreground();
+  assert.equal(h.requests.length, 1);
+  now += 6 * 60 * 60 * 1000;
+  await h.foreground();
+  assert.equal(h.requests.length, 2);
 });

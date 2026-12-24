@@ -7,6 +7,9 @@ import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
+  Linking,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,6 +23,9 @@ import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { fillI18n } from "@/lib/i18nLabel";
+import * as Notifications from "expo-notifications";
+import { PUSH_CHANNELS } from "@/lib/pushChannels";
+import { getActivePushUserId, getPushPrepStatus, registerExpoPushToken } from "@/lib/pushPrep";
 import { apiRequest } from "@/lib/request";
 
 const FOREST = "#146C43";
@@ -37,11 +43,53 @@ const ROWS = [
 export default function SettingsNotificationsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { token, isLoading: authLoading } = useAuth();
+  const { token, user, isLoading: authLoading } = useAuth();
   const { t } = useLanguage();
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const [issue, setIssue] = useState<"blocked" | "retry" | null>(null);
+  const userId = user?.id;
+  const [pushSaving, setPushSaving] = useState(false);
+  const enabled = prefs?.notifyPush;
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    setIssue(null);
+    if (Platform.OS !== "android" || !enabled || !token || !userId || pushSaving) return;
+    let disposed = false;
+    let checking = false;
+    const check = async () => {
+      if (checking) return;
+      checking = true;
+      try {
+        const permission = await Notifications.getPermissionsAsync();
+        if (disposed || getActivePushUserId() !== userId) return;
+        if (!permission.granted && permission.status === "denied") {
+          setIssue("blocked");
+          return;
+        }
+        const registered = await registerExpoPushToken(token, userId);
+        if (disposed) return;
+        if (!registered) {
+          setIssue(getPushPrepStatus().permissionStatus === "denied" ? "blocked" : "retry");
+          return;
+        }
+        const channel = await Notifications.getNotificationChannelAsync(PUSH_CHANNELS.MESSAGES);
+        if (!disposed) setIssue(channel?.importance === Notifications.AndroidImportance.NONE ? "blocked" : null);
+      } catch {
+        if (!disposed) setIssue("retry");
+      } finally {
+        checking = false;
+      }
+    };
+    void check();
+    const subscription = AppState.addEventListener("change", state => {
+      if (state === "active") void check();
+    });
+    return () => { disposed = true; subscription.remove(); };
+  }, [token, userId, enabled, pushSaving, retry]);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -64,6 +112,7 @@ export default function SettingsNotificationsScreen() {
     const next = { ...prefs, [key]: value };
     setPrefs(next);
     setSaving(true);
+    if (key === "notifyPush") setPushSaving(true);
     try {
       const saved = await apiRequest<Prefs>("/users/me/preferences", {
         token,
@@ -77,6 +126,7 @@ export default function SettingsNotificationsScreen() {
       setError(e instanceof Error ? e.message : t("settings_notifySaveFailed"));
     } finally {
       setSaving(false);
+      if (key === "notifyPush") setPushSaving(false);
     }
   };
 
@@ -115,6 +165,23 @@ export default function SettingsNotificationsScreen() {
               <Feather name="alert-circle" size={16} color="#DC2626" />
               <Text style={styles.err}>{error}</Text>
             </View>
+          ) : null}
+
+          {issue && enabled ? (
+            <Pressable
+              accessibilityRole="button"
+              style={styles.linkCard}
+              onPress={() => {
+                if (issue === "retry") setRetry(n => n + 1);
+                else void Linking.sendIntent("android.settings.APP_NOTIFICATION_SETTINGS", [
+                  { key: "android.provider.extra.APP_PACKAGE", value: getPushPrepStatus().androidPackage },
+                ]).catch(() => Linking.openSettings()).catch(() => setError(t("settings_notifyLoadFailed")));
+              }}
+            >
+              <Feather name="bell-off" size={18} color={FOREST_DARK} />
+              <Text style={styles.link}>{t(issue === "blocked" ? "push_openAndroid" : "push_retry")}</Text>
+              <Feather name="chevron-right" size={18} color={FOREST_DARK} />
+            </Pressable>
           ) : null}
 
           {ROWS.map(({ key, titleKey, subKey, icon }) => (

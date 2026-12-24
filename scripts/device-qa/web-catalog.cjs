@@ -72,7 +72,10 @@ async function fixtures(route) {
           const card=page.getByTestId("digital-listing-88");
           await card.waitFor({state:"visible"});
           assert.ok((await card.innerText()).includes("QA Designer"));
-          assert.ok((await card.innerText()).includes("7.99"));
+          const cardText = await card.innerText();
+          assert.match(cardText, /From\s+\$7\.99/);
+          assert.doesNotMatch(cardText, /\{\{|\}\}/);
+          assert.equal((cardText.match(/7\.99/g)||[]).length, 1);
           assert.equal(await card.getAttribute("href"),"/services/digital/88");
           const create=page.getByTestId("digital-create-gig");
           assert.ok((await create.getAttribute("href")).includes("/auth/login?next="));

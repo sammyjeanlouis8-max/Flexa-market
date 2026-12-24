@@ -294,9 +294,14 @@ country_action = "Ouvri katalòg Angro a|Abrir el catálogo mayorista|Ouvrir le 
     id: "autoparts-tab-account"
 - extendedWaitUntil:
     visible:
-      id: "autoparts-account-profile"
+      id: "input-email"
     timeout: 15000
-- takeScreenshot: proof/autoparts-account
+- waitForAnimationToEnd
+- assertVisible:
+    id: "input-email"
+- assertNotVisible:
+    id: "autoparts-account-profile"
+- takeScreenshot: proof/autoparts-guest-login
 """)
 
 (target / "beauty.yaml").write_text(

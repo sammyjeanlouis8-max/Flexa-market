@@ -1629,6 +1629,8 @@ export const EXTRA_FR: Record<string, string> = {
   chat_typeMessage: "Écrire un message",
   market_boostedFilter: "Flexa Picks / Boostés",
   market_globalSearchActive: "Recherche globale dans les modules Flexa",
+  market_catalogLoadMore: "Afficher plus",
+  market_catalogRefreshPages: "Actualiser les résultats",
   market_searchFailed: "Recherche échouée",
   market_noProductsIn: "Aucun produit dans",
   market_buyNow: "Acheter",

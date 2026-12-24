@@ -1629,6 +1629,8 @@ export const EXTRA_HT: Record<string, string> = {
   chat_typeMessage: "Ekri yon mesaj",
   market_boostedFilter: "Flexa Picks / Boosted",
   market_globalSearchActive: "Rechèch global atravè modil Flexa",
+  market_catalogLoadMore: "Chaje plis",
+  market_catalogRefreshPages: "Rechaje rezilta yo",
   market_searchFailed: "Rechèch echwe",
   market_noProductsIn: "Pa gen pwodwi nan",
   market_buyNow: "Achte kounye a",

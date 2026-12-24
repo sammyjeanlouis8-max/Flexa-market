@@ -19,11 +19,12 @@ test("fitment requires seller evidence and the correct vehicle", () => {
 });
 test("category focus cleanup uses stable latest state and aborts obsolete requests", () => {
   const src = readFileSync(new URL("../app/(tabs)/search.tsx", import.meta.url), "utf8");
-  assert.match(src, /\.\.\.latestBrowse\.current/);
+  const params = readFileSync(new URL("../lib/searchCatalog.ts", import.meta.url), "utf8");
+  assert.match(src, /\.\.\.latestFilters\.current/);
   assert.match(src, /persistBrowseState = useCallback\([\s\S]*?\}, \[\]\)/);
-  assert.match(src, /abortRef\.current\?\.abort\(\)/);
-  assert.match(src, /if \(!item\.slug\) \{\s*setQuery\(""\);\s*setBoostedOnly\(false\)/);
-  assert.match(src, /scope: "country", catalogBrowse: true/);
+  assert.match(src, /listingSlot\.cancel\(\);\s*categorySlot\.cancel\(\);/);
+  assert.match(src, /if \(!next\) \{\s*setQuery\(""\);\s*setSearchQuery\(""\);\s*setBoostedOnly\(false\)/);
+  assert.match(params, /scope: "country" as const,\s*catalogBrowse: true/);
   assert.match(src, /onEndReached=/);
 });
 test("wholesale product counts have a scoped native drilldown", () => {

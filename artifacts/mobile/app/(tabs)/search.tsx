@@ -407,7 +407,7 @@ export default function CategoriesTab() {
             >
               <Text style={styles.tileIcon}>{item.icon || "📦"}</Text>
               <Text style={[styles.tileText, selected && styles.tileTextActive]} numberOfLines={2}>
-                {item.name}
+                {item.slug === "real-estate" ? t("market.real-estate") : item.name}
               </Text>
             </Pressable>
           );

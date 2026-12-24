@@ -48,6 +48,13 @@ export const LANGUAGES: { code: Lang; label: string; native: string; flag: strin
 
 const T: Record<Lang, Record<string, string>> = {
   en: {
+    "sell_selfDelivery": "I’ll deliver it myself",
+    "sell_selfDeliveryHint": "You’re responsible for handing over the package.",
+    "sell_flexaDelivery": "Flexa delivery",
+    "sell_shippingCarrier": "Shipping carrier",
+    "market.real-estate": "Real estate",
+    "market.houses-for-rent": "Houses for rent",
+    "market.houses-for-sale": "Houses for sale",
     tabHome: "Home", tabSearch: "Search", tabCategories: "Categories", tabSell: "Sell",
     tabMessages: "Messages", tabMusic: "Music", tabCart: "Cart", tabProfile: "Profile",
     tabAccount: "My Account",
@@ -155,6 +162,13 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   ht: {
+    "sell_selfDelivery": "M ap fè livrezon an mwen menm",
+    "sell_selfDeliveryHint": "Ou responsab pou remèt pakè a.",
+    "sell_flexaDelivery": "Livrezon Flexa",
+    "sell_shippingCarrier": "Konpayi transpò",
+    "market.real-estate": "Imobilye",
+    "market.houses-for-rent": "Kay pou lwe",
+    "market.houses-for-sale": "Kay pou vann",
     tabHome: "Akèy", tabSearch: "Chèche", tabCategories: "Kategori", tabSell: "Vann", tabMessages: "Mesaj", tabMusic: "Mizik", tabCart: "Panye", tabProfile: "Pwofil", tabAccount: "Kont mwen",
     back: "Retounen", loading: "Ap chaje...", cancel: "Anile", save: "Sove", ok: "OK", greeting: "Bonjou",
     allCategories: "Tout", noListings: "Pa gen annons",
@@ -260,6 +274,13 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   fr: {
+    "sell_selfDelivery": "Je fais la livraison moi-même",
+    "sell_selfDeliveryHint": "Vous devez remettre le colis en personne.",
+    "sell_flexaDelivery": "Livraison Flexa",
+    "sell_shippingCarrier": "Transporteur",
+    "market.real-estate": "Immobilier",
+    "market.houses-for-rent": "Maisons à louer",
+    "market.houses-for-sale": "Maisons à vendre",
     tabHome: "Accueil", tabSearch: "Rechercher", tabCategories: "Catégories", tabSell: "Vendre", tabMessages: "Messages", tabMusic: "Musique", tabCart: "Panier", tabProfile: "Profil", tabAccount: "Mon compte",
     back: "Retour", loading: "Chargement...", cancel: "Annuler", save: "Enregistrer", ok: "OK", greeting: "Bonjour",
     allCategories: "Tout", noListings: "Aucune annonce",
@@ -365,6 +386,13 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   es: {
+    "sell_selfDelivery": "Haré la entrega personalmente",
+    "sell_selfDeliveryHint": "Te encargas de entregar el paquete.",
+    "sell_flexaDelivery": "Entrega de Flexa",
+    "sell_shippingCarrier": "Empresa de transporte",
+    "market.real-estate": "Bienes raíces",
+    "market.houses-for-rent": "Casas en alquiler",
+    "market.houses-for-sale": "Casas en venta",
     tabHome: "Inicio", tabSearch: "Buscar", tabCategories: "Categorías", tabSell: "Vender", tabMessages: "Mensajes", tabMusic: "Música", tabCart: "Carrito", tabProfile: "Perfil", tabAccount: "Mi cuenta",
     back: "Atrás", loading: "Cargando...", cancel: "Cancelar", save: "Guardar", ok: "OK", greeting: "Hola",
     allCategories: "Todo", noListings: "Sin anuncios",
@@ -470,6 +498,14 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   pt: {
+    "sell_selfDelivery": "Vou fazer a entrega pessoalmente",
+    "sell_selfDeliveryHint": "Você é responsável por entregar o pacote.",
+    "sell_flexaDelivery": "Entrega Flexa",
+    "sell_shippingCarrier": "Transportadora",
+    "market.real-estate": "Imóveis",
+    "market.houses-for-rent": "Casas para alugar",
+    "market.houses-for-sale": "Casas à venda",
+    "market.subcategory": "Subcategoria",
     tabHome: "Início", tabSearch: "Pesquisar", tabCategories: "Categorias", tabSell: "Vender", tabMessages: "Mensagens", tabMusic: "Música", tabCart: "Carrinho", tabProfile: "Perfil", tabAccount: "Minha conta",
     back: "Voltar", loading: "Carregando...", cancel: "Cancelar", save: "Salvar", ok: "OK", greeting: "Olá",
     allCategories: "Tudo", noListings: "Sem anúncios",
@@ -548,6 +584,14 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   de: {
+    "sell_selfDelivery": "Ich liefere selbst",
+    "sell_selfDeliveryHint": "Du bist für die Übergabe des Pakets verantwortlich.",
+    "sell_flexaDelivery": "Lieferung durch Flexa",
+    "sell_shippingCarrier": "Versanddienstleister",
+    "market.real-estate": "Immobilien",
+    "market.houses-for-rent": "Häuser zur Miete",
+    "market.houses-for-sale": "Häuser zum Kauf",
+    "market.subcategory": "Unterkategorie",
     tabHome: "Startseite", tabSearch: "Suchen", tabCategories: "Kategorien", tabSell: "Verkaufen", tabMessages: "Nachrichten", tabMusic: "Musik", tabCart: "Warenkorb", tabProfile: "Profil", tabAccount: "Mein Konto",
     back: "Zurück", loading: "Laden...", cancel: "Abbrechen", save: "Speichern", ok: "OK", greeting: "Hallo",
     allCategories: "Alle", noListings: "Keine Anzeigen",
@@ -626,6 +670,14 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   hi: {
+    "sell_selfDelivery": "मैं खुद डिलीवरी करूँगा/करूँगी",
+    "sell_selfDeliveryHint": "पैकेज सौंपना आपकी ज़िम्मेदारी है।",
+    "sell_flexaDelivery": "Flexa डिलीवरी",
+    "sell_shippingCarrier": "कूरियर कंपनी",
+    "market.real-estate": "अचल संपत्ति",
+    "market.houses-for-rent": "किराए के लिए मकान",
+    "market.houses-for-sale": "बिक्री के लिए मकान",
+    "market.subcategory": "उपश्रेणी",
     tabHome: "होम", tabSearch: "खोजें", tabCategories: "श्रेणियाँ", tabSell: "बेचें", tabMessages: "संदेश", tabMusic: "संगीत", tabCart: "कार्ट", tabProfile: "प्रोफाइल", tabAccount: "मेरा खाता",
     back: "वापस", loading: "लोड हो रहा है...", cancel: "रद्द करें", save: "सहेजें", ok: "ठीक है", greeting: "नमस्ते",
     allCategories: "सभी", noListings: "कोई लिस्टिंग नहीं",
@@ -704,6 +756,14 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   fil: {
+    "sell_selfDelivery": "Ako mismo ang maghahatid",
+    "sell_selfDeliveryHint": "Ikaw ang responsable sa pag-abot ng pakete.",
+    "sell_flexaDelivery": "Paghahatid ng Flexa",
+    "sell_shippingCarrier": "Kumpanya ng paghahatid",
+    "market.real-estate": "Lupa at bahay",
+    "market.houses-for-rent": "Mga bahay na pinapaupahan",
+    "market.houses-for-sale": "Mga bahay na ibinebenta",
+    "market.subcategory": "Subkategorya",
     tabHome: "Tahanan", tabSearch: "Maghanap", tabCategories: "Mga Kategorya", tabSell: "Ibenta", tabMessages: "Mga Mensahe", tabMusic: "Musika", tabCart: "Cart", tabProfile: "Profile", tabAccount: "Aking Account",
     back: "Bumalik", loading: "Naglo-load...", cancel: "Kanselahin", save: "I-save", ok: "OK", greeting: "Kumusta",
     allCategories: "Lahat", noListings: "Walang listahan",
@@ -782,6 +842,14 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   ha: {
+    "sell_selfDelivery": "Zan kai kayan da kaina",
+    "sell_selfDeliveryHint": "Miƙa kunshin alhakinka ne.",
+    "sell_flexaDelivery": "Isar da kaya ta Flexa",
+    "sell_shippingCarrier": "Kamfanin sufuri",
+    "market.real-estate": "Gidaje da filaye",
+    "market.houses-for-rent": "Gidajen haya",
+    "market.houses-for-sale": "Gidajen sayarwa",
+    "market.subcategory": "Ƙaramin rukuni",
     tabHome: "Gida", tabSearch: "Bincika", tabCategories: "Rukuni", tabSell: "Siyar", tabMessages: "Saƙonni", tabMusic: "Waƙa", tabCart: "Kaya", tabProfile: "Bayani", tabAccount: "Asusuna",
     back: "Komawa", loading: "Ana lodawa...", cancel: "Soke", save: "Ajiye", ok: "Yawwa", greeting: "Sannu",
     allCategories: "Duka", noListings: "Babu tallace-tallace",
@@ -860,6 +928,14 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   zu: {
+    "sell_selfDelivery": "Ngizoletha mina mathupha",
+    "sell_selfDeliveryHint": "Kuwumthwalo wakho ukunikeza umamukeli iphasela.",
+    "sell_flexaDelivery": "Ukulethwa nge-Flexa",
+    "sell_shippingCarrier": "Inkampani yokuthutha",
+    "market.real-estate": "Izindlu nomhlaba",
+    "market.houses-for-rent": "Izindlu eziqashisayo",
+    "market.houses-for-sale": "Izindlu ezidayiswayo",
+    "market.subcategory": "Isigatshana",
     tabHome: "Ikhaya", tabSearch: "Sesha", tabCategories: "Izigaba", tabSell: "Thengisa", tabMessages: "Imiyalezo", tabMusic: "Umculo", tabCart: "Inqola", tabProfile: "Iphrofayili", tabAccount: "I-akhawunti yami",
     back: "Emuva", loading: "Iyalayisha...", cancel: "Khansela", save: "Londoloza", ok: "KULUNGILE", greeting: "Sawubona",
     allCategories: "Konke", noListings: "Ayikho imikhangiso",
@@ -938,6 +1014,14 @@ const T: Record<Lang, Record<string, string>> = {
   },
 
   af: {
+    "sell_selfDelivery": "Ek lewer self af",
+    "sell_selfDeliveryHint": "Jy is verantwoordelik vir die oorhandiging van die pakkie.",
+    "sell_flexaDelivery": "Flexa-aflewering",
+    "sell_shippingCarrier": "Koerierdiens",
+    "market.real-estate": "Eiendom",
+    "market.houses-for-rent": "Huise te huur",
+    "market.houses-for-sale": "Huise te koop",
+    "market.subcategory": "Subkategorie",
     tabHome: "Tuis", tabSearch: "Soek", tabCategories: "Kategorieë", tabSell: "Verkoop", tabMessages: "Boodskappe", tabMusic: "Musiek", tabCart: "Mandjie", tabProfile: "Profiel", tabAccount: "My rekening",
     back: "Terug", loading: "Laai...", cancel: "Kanselleer", save: "Stoor", ok: "OK", greeting: "Hallo",
     allCategories: "Almal", noListings: "Geen lyste",

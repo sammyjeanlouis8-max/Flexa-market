@@ -1,3 +1,5 @@
+import { recordSellerSettlement } from "../lib/sellerSettlementLedger";
+import { hasSettlementHold } from "../lib/settlementHold";
 import { openSellerAlert } from "../lib/handoffJobs";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import crypto from "node:crypto";
@@ -19,7 +21,7 @@ import { isDomesticHaitiPinDelivery } from "../lib/deliveryConfirmationPolicy";
 import { getStripeClient } from "../lib/stripeClient";
 import { requireActiveStripeDestination } from "../lib/usSellerPayoutPolicy";
 import { requireNewSalePayout, NEW_SALE_PAYOUT_ERROR } from "../lib/newSalePayoutPolicy";
-import { escrowTransferGroup, escrowTransferIdempotencyKey, resolveSettlementRoute } from "../lib/escrowSettlement";
+import { sellerSettlementUsd, sellerTransferParams, matchingSellerTransfer, escrowTransferIdempotencyKey, resolveSettlementRoute } from "../lib/escrowSettlement";
 import {
   getDefaultCommissionRate, setDefaultCommissionRate,
   getMoncashRate, setMoncashRate, getStripeRate, setStripeRate,
@@ -88,6 +90,7 @@ export async function releaseEscrow(
     logger.warn({ txId, paymentStatus: tx.paymentStatus, triggeredBy }, "Escrow release blocked: payment is not completed");
     return;
   }
+  if (tx.stripeTransferId || !["pending", "failed", "legacy_review"].includes(tx.settlementStatus)) return;
   if (tx.paymentMethod === "stripe" && tx.settlementStatus !== "legacy_review") {
     const expectedCents = Math.round((tx.buyerTotal ?? tx.amount) * 100);
     const verifiedPaymentMatches =
@@ -139,7 +142,7 @@ export async function releaseEscrow(
     return;
   }
 
-  const sellerEarnings = tx.sellerEarnings ?? tx.amount;
+  const sellerEarnings = sellerSettlementUsd(tx);
   const [sellerRecord] = await db
     .select({
       stripeAccountId: usersTable.stripeAccountId,
@@ -152,7 +155,15 @@ export async function releaseEscrow(
     .from(sellerPayoutAccountsTable)
     .where(eq(sellerPayoutAccountsTable.userId, tx.sellerUserId));
 
-  if (tx.requiresStripePayout) {
+  // A retry must keep the claimed payment rail even after a preference change.
+  const route = resolveSettlementRoute({
+    paymentMethod: tx.paymentMethod,
+    requiresStripePayout: tx.requiresStripePayout || tx.settlementMethod === "stripe_connect",
+    payoutPreference: payoutAccount?.cardPayoutMethod,
+    stripeAccountId: sellerRecord?.stripeAccountId,
+    stripeAccountStatus: sellerRecord?.stripeAccountStatus,
+  });
+  if (route === "stripe_connect") {
     try {
       await requireActiveStripeDestination(sellerRecord?.stripeAccountId);
     } catch (err) {
@@ -237,13 +248,6 @@ export async function releaseEscrow(
       throw err;
     }
   }
-  const route = resolveSettlementRoute({
-    paymentMethod: tx.paymentMethod,
-    requiresStripePayout: tx.requiresStripePayout,
-    payoutPreference: payoutAccount?.cardPayoutMethod,
-    stripeAccountId: sellerRecord?.stripeAccountId,
-    stripeAccountStatus: sellerRecord?.stripeAccountStatus,
-  });
   const now = new Date();
   // Claim the settlement while holding the transaction row lock. Refund
   // reservations use the same lock, so neither side can pass its eligibility
@@ -256,22 +260,43 @@ export async function releaseEscrow(
         !PAYOUT_BLOCKED_ORDER_STATUSES.every(status => lockedTx.orderStatus !== status) ||
         !PAYOUT_BLOCKED_PAYMENT_STATUSES.every(status => lockedTx.paymentStatus !== status) ||
         lockedTx.paymentStatus !== "completed") return [];
-    // A PIN or seller photo can prove delivery, never authorize early settlement.
-    const gate = await claimTx.execute(sql`SELECT 1 FROM market_handoffs WHERE order_id=${txId}
-      AND (delivered_at IS NULL OR coalesce(claim,'') NOT IN ('','dismissed')
-       OR (final_at IS NULL AND (release_at IS NULL OR release_at>now())))`);
-    if(gate.rows.length || (lockedTx.deliveryMethod==="self_delivery" && lockedTx.orderStatus!=="delivered"))return [];
+    if (lockedTx.settlementMethod !== tx.settlementMethod ||
+        lockedTx.paymentMethod !== tx.paymentMethod || tx.requiresStripePayout !== lockedTx.requiresStripePayout ||
+        lockedTx.stripeTransferId || lockedTx.sellerUserId !== sellerUserId || sellerSettlementUsd(lockedTx) !== sellerEarnings ||
+        await hasSettlementHold(claimTx, lockedTx)) return [];
     const settlementStateAllowed = lockedTx.settlementStatus === "legacy_review"
       ? eq(transactionsTable.settlementStatus, "legacy_review")
       : inArray(transactionsTable.settlementStatus, ["pending", "failed"]);
-    const [activeRefund] = await claimTx.select({ id: stripeRefundLedgerTable.id })
-      .from(stripeRefundLedgerTable)
-      .where(and(
-        eq(stripeRefundLedgerTable.transactionId, txId),
-        inArray(stripeRefundLedgerTable.providerStatus, ["succeeded", "pending", "processing", "approval_required", "reconciliation_required"]),
-      ))
-      .limit(1);
-    if (activeRefund) return [];
+    // Offline mobile money is one manual obligation. It must never also
+    // create a spendable wallet credit or a second payout after Connect.
+    if (route === "fm_wallet" && ["moncash", "natcash"].includes(lockedTx.paymentMethod)) {
+      if (!["pending", "failed"].includes(lockedTx.settlementStatus)) return [];
+      const [account] = await claimTx.select().from(sellerPayoutAccountsTable)
+        .where(eq(sellerPayoutAccountsTable.userId, sellerUserId)).for("share");
+      if (!account?.moncashVerified || !account.moncashNumber) {
+        await claimTx.update(transactionsTable).set({
+          settlementStatus: "failed", settlementError: "Verified mobile money number required",
+          autoReleaseAt: sql`coalesce(${transactionsTable.autoReleaseAt}, now())`,
+        }).where(eq(transactionsTable.id, txId));
+        return [];
+      }
+      const [prior] = await claimTx.select({ id: walletTransactionsTable.id }).from(walletTransactionsTable)
+        .where(eq(walletTransactionsTable.paymentRef, `order-${txId}`));
+      if (prior) return [];
+      const [queued] = await claimTx.insert(marketplaceSellerPayoutsTable).values({
+        transactionId: txId, sellerId: sellerUserId, grossAmount: lockedTx.amount,
+        commissionRate: lockedTx.commissionRate ?? 0, commissionAmount: lockedTx.commissionAmount ?? 0,
+        netAmount: sellerEarnings, paymentMethod: lockedTx.paymentMethod,
+        payoutMoncashNumber: account.moncashNumber, status: "pending",
+      }).onConflictDoNothing().returning({ id: marketplaceSellerPayoutsTable.id });
+      if (queued) {
+        await claimTx.update(transactionsTable).set({
+          settlementMethod: "manual_mobile", settlementStatus: "manual_pending",
+          settlementAttemptedAt: now, autoReleaseAt: null, settlementError: null,
+        }).where(eq(transactionsTable.id, txId));
+      }
+      return [];
+    }
     return claimTx.update(transactionsTable)
       .set({
         settlementStatus: "processing",
@@ -293,23 +318,16 @@ export async function releaseEscrow(
   if (!isLegacyPrepaid && route === "stripe_connect") {
     try {
       const stripe = await getStripeClient();
-      const transferGroup = escrowTransferGroup(txId);
-      const existing = await stripe.transfers.list({ transfer_group: transferGroup, limit: 1 });
-      const transfer = existing.data[0] ?? await stripe.transfers.create({
-          amount: Math.round(sellerEarnings * 100),
-          currency: "usd",
-          destination: sellerRecord!.stripeAccountId!,
-          description: `FlexaMarket escrow release — order #${txId}`,
-          transfer_group: transferGroup,
-          metadata: { transactionId: String(txId), triggeredBy },
-        }, {
-          idempotencyKey: escrowTransferIdempotencyKey(txId),
-        });
-      stripeTransferId = transfer.id;
+      const params = sellerTransferParams(txId, sellerRecord!.stripeAccountId!, sellerEarnings);
+      const existing = await stripe.transfers.list({ transfer_group: params.transfer_group, limit: 2 });
+      stripeTransferId = matchingSellerTransfer(existing.data, params) ?? (await stripe.transfers.create(
+        params, { idempotencyKey: escrowTransferIdempotencyKey(txId) },
+      )).id;
     } catch (err: any) {
       await db.update(transactionsTable)
         .set({ settlementStatus: "failed", settlementError: String(err?.message ?? err).slice(0, 500) })
-        .where(and(eq(transactionsTable.id, txId), eq(transactionsTable.escrowReleased, false)));
+        .where(and(eq(transactionsTable.id, txId), eq(transactionsTable.escrowReleased, false),
+          eq(transactionsTable.settlementStatus, "processing")));
       throw err;
     }
   }
@@ -336,60 +354,7 @@ export async function releaseEscrow(
       .returning({ id: transactionsTable.id });
 
     if (marked.length === 0) return false;
-    // Settle a seller takeover fee once, alongside the order, never at PIN entry.
-    const [self]=await dbtx.update(deliveriesTable).set({sellerPaymentReleased:true,sellerPaymentReleasedAt:new Date()})
-      .where(and(eq(deliveriesTable.transactionId,txId),eq(deliveriesTable.sellerId,sellerUserId),
-         eq(deliveriesTable.driverUserId,sellerUserId),eq(deliveriesTable.status,"delivered"),
-         inArray(deliveriesTable.deliveryMethod,["motorcycle","car"]),eq(deliveriesTable.sellerPaymentReleased,false),
-         sql`exists(select 1 from market_handoffs where order_id=${txId} and place='hand')`))
-      .returning({id:deliveriesTable.id,feeUsd:deliveriesTable.feeUsd});
-    const deliveryFeeEarnings=Math.round((self?.feeUsd??0)*80)/100;
-    if(self && deliveryFeeEarnings>0){
-      const credited=await dbtx.insert(walletTransactionsTable).values({userId:sellerUserId,type:"delivery_earnings",amountUsd:deliveryFeeEarnings,
-        paymentRef:"seller-delivery-"+self.id,status:"completed",note:"Kòb livrezon #FL-"+self.id}).onConflictDoNothing().returning({id:walletTransactionsTable.id});
-      if(credited.length){
-        const existing=await dbtx.update(promoWalletTable).set({balanceUsd:sql`${promoWalletTable.balanceUsd} + ${deliveryFeeEarnings}`,updatedAt:new Date()})
-          .where(eq(promoWalletTable.userId,sellerUserId)).returning({id:promoWalletTable.id});
-        if(!existing.length)await dbtx.insert(promoWalletTable).values({userId:sellerUserId,balanceUsd:deliveryFeeEarnings});
-      }
-    }
-
-    if (!isLegacyPrepaid && route === "fm_wallet") {
-      const [existing] = await dbtx
-        .select({ id: promoWalletTable.id })
-        .from(promoWalletTable)
-        .where(eq(promoWalletTable.userId, sellerUserId));
-
-      if (existing) {
-        await dbtx
-          .update(promoWalletTable)
-          .set({ balanceUsd: sql`${promoWalletTable.balanceUsd} + ${sellerEarnings}`, updatedAt: new Date() })
-          .where(eq(promoWalletTable.userId, sellerUserId));
-      } else {
-        await dbtx.insert(promoWalletTable).values({ userId: sellerUserId, balanceUsd: sellerEarnings });
-      }
-
-      await dbtx.insert(walletTransactionsTable).values({
-        userId: sellerUserId,
-        type: "sale_earnings",
-        amountUsd: sellerEarnings,
-        paymentRef: `order-${txId}`,
-        status: "completed",
-        note: `Sale earnings — order #${txId} (released by: ${triggeredBy})`,
-      }).onConflictDoNothing();
-    } else {
-      await dbtx.insert(walletTransactionsTable).values({
-        userId: sellerUserId,
-        type: "sale_earnings",
-        amountUsd: sellerEarnings,
-        paymentRef: `order-${txId}-${isLegacyPrepaid ? "legacy" : "stripe"}-release`,
-        status: "completed",
-        note: isLegacyPrepaid
-          ? `Legacy Stripe checkout payment — order #${txId}; escrow marked released without a second payment`
-          : `Stripe Connect escrow transfer ${stripeTransferId} — order #${txId} (released by: ${triggeredBy})`,
-      }).onConflictDoNothing();
-    }
-
+    await recordSellerSettlement(dbtx, tx, isLegacyPrepaid ? "legacy_checkout" : route, stripeTransferId);
     return true;
   });
 
@@ -421,32 +386,6 @@ export async function releaseEscrow(
     listingId: tx.listingId ?? undefined,
     referenceId: tx.id,
   }).catch(() => {});
-
-  // Auto-create a MonCash payout record for mobile-money orders so the admin
-  // can track outstanding seller payments and mark them paid after the manual
-  // MonCash transfer. Duplicate guard: UNIQUE on transaction_id prevents double-
-  // inserts if releaseEscrow somehow runs twice (e.g. race between auto + buyer).
-  if (tx.paymentMethod === "moncash" || tx.paymentMethod === "natcash") {
-    const [payoutAccount] = await db
-      .select()
-      .from(sellerPayoutAccountsTable)
-      .where(eq(sellerPayoutAccountsTable.userId, tx.sellerUserId));
-
-    await db
-      .insert(marketplaceSellerPayoutsTable)
-      .values({
-        transactionId: txId,
-        sellerId: tx.sellerUserId,
-        grossAmount: tx.amount,
-        commissionRate: tx.commissionRate ?? 0,
-        commissionAmount: tx.commissionAmount ?? 0,
-        netAmount: sellerEarnings,
-        paymentMethod: tx.paymentMethod,
-        payoutMoncashNumber: payoutAccount?.moncashVerified ? payoutAccount.moncashNumber : null,
-        status: "pending",
-      })
-      .onConflictDoNothing();
-  }
 
   void sendPushToUser(tx.sellerUserId, {
     title: "Lajan ou lage!",
@@ -1772,6 +1711,11 @@ router.post("/orders/:id/pickup-update", requireAuth, async (req, res): Promise<
     return;
   }
 
+  if ((tx.deliveryType !== "pickup" && tx.deliveryMethod !== "pickup") ||
+      tx.deliveryMethod === "self_delivery" || tx.paymentStatus !== "completed") {
+    res.status(409).json({ error: "A paid pickup order is required" }); return;
+  }
+
   // Validate allowed state transitions
   const allowedFrom: Record<PickupStatus, string[]> = {
     en_route:  ["ready_to_ship", "pending"],
@@ -1785,21 +1729,23 @@ router.post("/orders/:id/pickup-update", requireAuth, async (req, res): Promise<
   }
 
   if (status === "collected") {
-    // Buyer collected the item — release escrow immediately
-    await db.update(transactionsTable).set({
-      orderStatus: "delivered",
-      deliveredAt: new Date(),
-      buyerConfirmedAt: new Date(),
-      shippedAt: tx.shippedAt ?? new Date(),
-    }).where(eq(transactionsTable.id, orderId));
-
+    // Keep retries possible if the provider is temporarily unavailable.
+    const now = new Date();
+    const [collected] = await db.update(transactionsTable).set({
+      orderStatus: "delivered", deliveredAt: now, buyerConfirmedAt: now,
+      shippedAt: tx.shippedAt ?? now, autoReleaseAt: now,
+    }).where(and(eq(transactionsTable.id, orderId), eq(transactionsTable.orderStatus, "arrived"),
+      payoutEligibilityPredicate())).returning({ id: transactionsTable.id });
+    if (!collected) { res.status(409).json({ error: "Order is no longer available" }); return; }
     await releaseEscrow(orderId, "buyer");
-
-    res.json({ ok: true, orderStatus: "completed" });
+    const [current] = await db.select({ orderStatus: transactionsTable.orderStatus })
+      .from(transactionsTable).where(eq(transactionsTable.id, orderId));
+    res.json({ ok: true, orderStatus: current?.orderStatus ?? "delivered" });
   } else {
-    await db.update(transactionsTable).set({
-      orderStatus: status,
-    }).where(eq(transactionsTable.id, orderId));
+    const [updated] = await db.update(transactionsTable).set({ orderStatus: status })
+      .where(and(eq(transactionsTable.id, orderId), eq(transactionsTable.orderStatus, tx.orderStatus),
+        payoutEligibilityPredicate())).returning({ id: transactionsTable.id });
+    if (!updated) { res.status(409).json({ error: "Order is no longer available" }); return; }
 
     // Notify seller of buyer's pickup progress
     await db.insert(notificationsTable).values({

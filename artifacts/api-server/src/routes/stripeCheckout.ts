@@ -381,9 +381,9 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
     if (!listingId) return res.status(400).json({ error: "listingId is required" });
     if (!String(shippingName ?? "").trim()
       || !String(shippingPhone ?? "").trim()
-      || !String(shippingStreet ?? "").trim()
+      || (deliveryMethod !== "pickup" && !String(shippingStreet ?? "").trim())
       || !String(shippingCity ?? "").trim()) {
-      return res.status(400).json({ error: "shippingName, shippingPhone, shippingStreet, and shippingCity are required" });
+      return res.status(400).json({ error: "Name, phone and city are required. Delivery also requires a street address." });
     }
 
     const quantity = validateCheckoutQuantity(req.body.quantity);
@@ -639,6 +639,7 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       deliveryFeeUsd: safeDeliveryFee > 0 ? safeDeliveryFee : null,
       ...handoffFields(safeDeliveryMethod,req.body),
       deliveryMethod: safeDeliveryMethod,
+      deliveryType: safeDeliveryMethod === "pickup" ? "pickup" : "delivery",
       deliveryPickupCity: safePickupCity,
       deliveryDestCity: shippingCity ?? null,
       buyerTotal: buyerTotalUsd,
@@ -696,9 +697,9 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
     if (!listingId) return res.status(400).json({ error: "listingId is required" });
     if (!String(shippingName ?? "").trim()
       || !String(shippingPhone ?? "").trim()
-      || !String(shippingStreet ?? "").trim()
+      || (deliveryMethod !== "pickup" && !String(shippingStreet ?? "").trim())
       || !String(shippingCity ?? "").trim()) {
-      return res.status(400).json({ error: "shippingName, shippingPhone, shippingStreet, and shippingCity are required" });
+      return res.status(400).json({ error: "Name, phone and city are required. Delivery also requires a street address." });
     }
 
     const quantity = validateCheckoutQuantity(req.body.quantity);
@@ -887,6 +888,7 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
       deliveryFeeUsd: safeDeliveryFee > 0 ? safeDeliveryFee : null,
       ...handoffFields(safeDeliveryMethod,req.body),
       deliveryMethod: safeDeliveryMethod,
+      deliveryType: safeDeliveryMethod === "pickup" ? "pickup" : "delivery",
       deliveryPickupCity: safePickupCity,
       deliveryDestCity: shippingCity ?? null,
       buyerTotal: buyerTotalUsd,

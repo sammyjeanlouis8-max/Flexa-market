@@ -20,6 +20,7 @@ async function fixtures(route) {
   else if (p === "/api/restaurants/home-feed") data = { restaurants:[restaurant],dailyMenu:[dish] };
   else if (p === "/api/restaurants/42") data = {restaurant};
   else if (p === "/api/restaurants/42/daily-menu") data = {menuDate:"2026-12-24",items:[dish]};
+  else if (p === "/api/services/digital/listings") data = { listings:[{id:88,title:"QA logo design",description:"Test digital listing",sellerName:"QA Designer",category:"Graphic design",coverImage:photo("#48996C"),startingPriceCents:799,startingCurrency:"USD",avgRating:4.5,reviewCount:2,status:"published"}],limit:40,hasMore:false };
   else if (p.endsWith("/launch")) data = {publicLaunch:true,native:true,freeLaunch:true,countries:[]};
   else if (p.endsWith("/me") || p.includes("/auth/me")) { await route.fulfill({status:401,json:{error:"Guest QA session"}});return; }
   else data = {items:[],products:[],listings:[],stores:[],restaurants:[],businesses:[],categories:[],services:[],offerings:[],favorites:[],countries:[],orders:[],rows:[],results:[],videos:[],notifications:[],total:0};
@@ -63,6 +64,26 @@ async function fixtures(route) {
           const b=await account.boundingBox();
           assert.ok(b&&b.x>=0&&b.x+b.width<=width+1&&b.y<200, "Account must be visible above the fold");
           assert.equal(await account.getAttribute("href"),"/autoparts/merchant");
+        }
+        if(module==="services/digital"){
+          const response=page.waitForResponse(r=>r.url().includes("/api/services/digital/listings?")&&new URL(r.url()).searchParams.get("q")==="logo");
+          await page.goto(base+"/services/digital?q=logo",{waitUntil:"domcontentloaded"});
+          await response;
+          const card=page.getByTestId("digital-listing-88");
+          await card.waitFor({state:"visible"});
+          assert.ok((await card.innerText()).includes("QA Designer"));
+          assert.ok((await card.innerText()).includes("7.99"));
+          assert.equal(await card.getAttribute("href"),"/services/digital/88");
+          const create=page.getByTestId("digital-create-gig");
+          assert.ok((await create.getAttribute("href")).includes("/auth/login?next="));
+          assert.equal(await create.isVisible(),true);
+          const fail=/\/api\/services\/digital\/listings\?/;
+          await page.route(fail,route=>route.fulfill({status:500,json:{error:"Isolated test outage"}}));
+          await page.reload({waitUntil:"domcontentloaded"});
+          await page.getByRole("alert").waitFor({state:"visible"});
+          await page.unroute(fail);
+          await page.getByRole("button",{name:"Retry",exact:true}).click();
+          await page.getByTestId("digital-listing-88").waitFor({state:"visible"});
         }
         if(module==="beauty"){
           const images=page.getByTestId("beauty-home-categories").locator("img");

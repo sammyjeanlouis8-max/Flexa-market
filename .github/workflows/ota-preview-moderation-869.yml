@@ -1,0 +1,355 @@
+name: Flexa one-time preview OTA for test builds 144 and 90 (Account moderation #869)
+on:
+  push:
+    branches: ['ota/preview-moderation-869-c28d659']
+    paths: ['.github/workflows/ota-preview-moderation-869.yml']
+permissions:
+  contents: read
+concurrency:
+  group: flexa-preview-local-runtime-aab6558
+  cancel-in-progress: false
+env:
+  BASE_BUILD_SOURCE: 'aab65584e88657231b6d0b931df922756dae7604'
+  UPDATE_SOURCE: 'c28d6594f0543361eef689630aef72d82a94ab42'
+  EXPECTED_RUNTIME: 'github-test-aab65584e88657231b6d0b931df922756dae7604'
+  FLEXA_MUSIC_NATIVE: 'false'
+  SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+  CI: '1'
+jobs:
+  preview:
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'c28d6594f0543361eef689630aef72d82a94ab42'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify successful local store build source and exact JavaScript and asset changes
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$UPDATE_SOURCE"
+          git merge-base --is-ancestor "$BASE_BUILD_SOURCE" "$UPDATE_SOURCE"
+          # Pin all reviewed heads and the complete set of changed files.
+          for commit in 2ac9a5030af634745d6e355e90f747d8fcfd5721 597fd702cf5818e74d44f83863937c95d5970d27 2481c542c93d5561ae8411bbcb982c05283504ee 5a6dd2b32a656a8c8e620f65023070fb531699c9 c46de714977b0246df8ba6bfb04f0b01bbb1511d 2b21a953cef556705b2e5fcf4f855464f090cfb7 9ffcaf3d298a55ba64d68cca5e749281eac0abaf 1273255970ce9e815c956cfe53000ec4c3ef42be 000893f6cb7c8f67738c317bdd2a5d9c573a044c 135accbf5743ea5c6cbd182dadb5c3b2b23b7fbe 1b997cbaf33bab6a250da75464ac0f06911bc475 2398223ef04361366214f0b4815f4db910833b66 0c56752bb349e407a57212e66445cf6ed9a6dbad 8df68cb48f3998bc1569bfeb2923fc99655a88c6 162baccfae9ff03168691473cc70476f01d03c30 44cc5ddb6b491828e13ab8a1d91c87a0c4bf90d2 c28d6594f0543361eef689630aef72d82a94ab42; do
+            git merge-base --is-ancestor "$commit" HEAD
+          done
+          expected="$(printf '%s\n' \
+            'artifacts/api-server/src/index.ts' \
+            'artifacts/api-server/src/lib/accountModerationReason.ts' \
+            'artifacts/api-server/src/lib/ai-guardian.ts' \
+            'artifacts/api-server/src/lib/catalogScope.ts' \
+            'artifacts/api-server/src/lib/deleteModulePublicationEntity.ts' \
+            'artifacts/api-server/src/lib/digitalCatalogModeration.ts' \
+            'artifacts/api-server/src/lib/fraudEngine.ts' \
+            'artifacts/api-server/src/lib/modulePublicationReviewSweep.ts' \
+            'artifacts/api-server/src/lib/sellerPlans.ts' \
+            'artifacts/api-server/src/lib/webPlans.test.mjs' \
+            'artifacts/api-server/src/lib/webPlans.ts' \
+            'artifacts/api-server/src/middlewares/auth.ts' \
+            'artifacts/api-server/src/middlewares/sellerModules.ts' \
+            'artifacts/api-server/src/routes/admin.ts' \
+            'artifacts/api-server/src/routes/adminOperations.ts' \
+            'artifacts/api-server/src/routes/autoparts.ts' \
+            'artifacts/api-server/src/routes/digitalServices.ts' \
+            'artifacts/api-server/src/routes/fraud.ts' \
+            'artifacts/api-server/src/routes/modulePublicationReviews.ts' \
+            'artifacts/api-server/src/routes/restaurants.ts' \
+            'artifacts/api-server/src/routes/services.ts' \
+            'artifacts/api-server/src/routes/stripeCheckout.ts' \
+            'artifacts/api-server/src/routes/subscription.ts' \
+            'artifacts/api-server/src/tests/accountModerationReviewOnly.test.ts' \
+            'artifacts/api-server/src/tests/accountRestrictionNotice.test.ts' \
+            'artifacts/api-server/src/tests/autopartsPublishGate.test.ts' \
+            'artifacts/api-server/src/tests/catalogScope.test.ts' \
+            'artifacts/api-server/src/tests/digitalCatalogModeration.test.ts' \
+            'artifacts/api-server/src/tests/digitalListingCatalog.test.ts' \
+            'artifacts/api-server/src/tests/listingProductVideoCaps.test.ts' \
+            'artifacts/api-server/src/tests/nativeSellerPlans.test.ts' \
+            'artifacts/api-server/src/tests/sellerLaunch.test.ts' \
+            'artifacts/api-server/src/tests/smartScan.smoke.test.ts' \
+            'artifacts/api-server/src/tests/videoIngestion.test.ts' \
+            'artifacts/api-server/src/tests/webPlansCatalog.test.ts' \
+            'artifacts/marketplace/public/autoparts/categories/accessories.jpg' \
+            'artifacts/marketplace/public/autoparts/categories/batteries.jpg' \
+            'artifacts/marketplace/public/autoparts/categories/body.jpg' \
+            'artifacts/marketplace/public/autoparts/categories/braking.jpg' \
+            'artifacts/marketplace/public/autoparts/categories/cooling.jpg' \
+            'artifacts/marketplace/public/autoparts/categories/electrical.jpg' \
+            'artifacts/marketplace/public/autoparts/categories/engine.jpg' \
+            'artifacts/marketplace/public/autoparts/categories/exhaust.jpg' \
+            'artifacts/marketplace/public/autoparts/categories/filters.jpg' \
+            'artifacts/marketplace/public/autoparts/categories/fuel.jpg' \
+            'artifacts/marketplace/public/autoparts/categories/interior.jpg' \
+            'artifacts/marketplace/public/autoparts/categories/lighting.jpg' \
+            'artifacts/marketplace/public/autoparts/categories/lubricants.jpg' \
+            'artifacts/marketplace/public/autoparts/categories/other.jpg' \
+            'artifacts/marketplace/public/autoparts/categories/steering.jpg' \
+            'artifacts/marketplace/public/autoparts/categories/suspension.jpg' \
+            'artifacts/marketplace/public/autoparts/categories/tires.jpg' \
+            'artifacts/marketplace/public/autoparts/categories/tools.jpg' \
+            'artifacts/marketplace/public/autoparts/categories/transmission.jpg' \
+            'artifacts/marketplace/public/autoparts/categories/wipers.jpg' \
+            'artifacts/marketplace/public/images/autoparts/ATTRIBUTION.md' \
+            'artifacts/marketplace/public/images/autoparts/categories/accessories.jpg' \
+            'artifacts/marketplace/public/images/autoparts/categories/batteries.jpg' \
+            'artifacts/marketplace/public/images/autoparts/categories/body.jpg' \
+            'artifacts/marketplace/public/images/autoparts/categories/braking.jpg' \
+            'artifacts/marketplace/public/images/autoparts/categories/cooling.jpg' \
+            'artifacts/marketplace/public/images/autoparts/categories/electrical.jpg' \
+            'artifacts/marketplace/public/images/autoparts/categories/engine.jpg' \
+            'artifacts/marketplace/public/images/autoparts/categories/exhaust.jpg' \
+            'artifacts/marketplace/public/images/autoparts/categories/filters.jpg' \
+            'artifacts/marketplace/public/images/autoparts/categories/fuel.jpg' \
+            'artifacts/marketplace/public/images/autoparts/categories/interior.jpg' \
+            'artifacts/marketplace/public/images/autoparts/categories/lighting.jpg' \
+            'artifacts/marketplace/public/images/autoparts/categories/lubricants.jpg' \
+            'artifacts/marketplace/public/images/autoparts/categories/other.jpg' \
+            'artifacts/marketplace/public/images/autoparts/categories/steering.jpg' \
+            'artifacts/marketplace/public/images/autoparts/categories/suspension.jpg' \
+            'artifacts/marketplace/public/images/autoparts/categories/tires.jpg' \
+            'artifacts/marketplace/public/images/autoparts/categories/tools.jpg' \
+            'artifacts/marketplace/public/images/autoparts/categories/transmission.jpg' \
+            'artifacts/marketplace/public/images/autoparts/categories/wipers.jpg' \
+            'artifacts/marketplace/public/images/beauty/categories/barbershop.jpg' \
+            'artifacts/marketplace/public/images/beauty/categories/beauty-studio.jpg' \
+            'artifacts/marketplace/public/images/beauty/categories/braids-locs.jpg' \
+            'artifacts/marketplace/public/images/beauty/categories/bridal-beauty.jpg' \
+            'artifacts/marketplace/public/images/beauty/categories/lashes-brows.jpg' \
+            'artifacts/marketplace/public/images/beauty/categories/makeup-studio.jpg' \
+            'artifacts/marketplace/public/images/beauty/categories/mobile-beauty.jpg' \
+            'artifacts/marketplace/public/images/beauty/categories/nail-studio.jpg' \
+            'artifacts/marketplace/public/images/beauty/categories/skin-care.jpg' \
+            'artifacts/marketplace/public/images/beauty/categories/spa-massage.jpg' \
+            'artifacts/marketplace/public/images/beauty/categories/waxing-studio.jpg' \
+            'artifacts/marketplace/public/images/beauty/categories/wigs-extensions.jpg' \
+            'artifacts/marketplace/src/components/AdminBlockModal.tsx' \
+            'artifacts/marketplace/src/components/RestrictionBanner.tsx' \
+            'artifacts/marketplace/src/components/admin/AdminModuleModelsPanel.tsx' \
+            'artifacts/marketplace/src/components/admin/AdminUserDetails.tsx' \
+            'artifacts/marketplace/src/components/admin/ModulePublicationReviewCounters.tsx' \
+            'artifacts/marketplace/src/components/autoparts/AutoPartsDesktopHome.tsx' \
+            'artifacts/marketplace/src/components/autoparts/AutopartsShell.tsx' \
+            'artifacts/marketplace/src/components/autoparts/autoparts-desktop.css' \
+            'artifacts/marketplace/src/components/autoparts/autopartsDesktopHome.test.ts' \
+            'artifacts/marketplace/src/components/beauty/BeautyCategoryCard.tsx' \
+            'artifacts/marketplace/src/components/restaurant/RestaurantDishDetails.tsx' \
+            'artifacts/marketplace/src/components/wholesale/WholesaleProductCard.tsx' \
+            'artifacts/marketplace/src/components/wholesale/WholesaleShell.tsx' \
+            'artifacts/marketplace/src/hooks/useRestriction.ts' \
+            'artifacts/marketplace/src/i18n/autopartsLocales.ts' \
+            'artifacts/marketplace/src/i18n/locales/en.ts' \
+            'artifacts/marketplace/src/i18n/locales/es.ts' \
+            'artifacts/marketplace/src/i18n/locales/fr.ts' \
+            'artifacts/marketplace/src/i18n/locales/ht.ts' \
+            'artifacts/marketplace/src/i18n/locales/pt.ts' \
+            'artifacts/marketplace/src/lib/autopartsApi.ts' \
+            'artifacts/marketplace/src/lib/beautyCategoriesCatalog.ts' \
+            'artifacts/marketplace/src/lib/modulePublicationReviewApi.ts' \
+            'artifacts/marketplace/src/lib/restrictionNotice.ts' \
+            'artifacts/marketplace/src/pages/Admin.tsx' \
+            'artifacts/marketplace/src/pages/AdminFraudPanel.tsx' \
+            'artifacts/marketplace/src/pages/FlexaAutoparts.tsx' \
+            'artifacts/marketplace/src/pages/FlexaRestaurant.tsx' \
+            'artifacts/marketplace/src/pages/FlexaServices.tsx' \
+            'artifacts/marketplace/src/pages/FlexaWholesale.tsx' \
+            'artifacts/marketplace/src/pages/Sell.tsx' \
+            'artifacts/marketplace/src/pages/Subscription.tsx' \
+            'artifacts/marketplace/src/pages/autoparts/AddProduct.tsx' \
+            'artifacts/marketplace/src/pages/autoparts/Categories.tsx' \
+            'artifacts/marketplace/src/pages/autoparts/MerchantDashboard.tsx' \
+            'artifacts/marketplace/src/pages/autoparts/StoreDetail.tsx' \
+            'artifacts/marketplace/src/pages/messages/MessageThread.tsx' \
+            'artifacts/marketplace/src/pages/restaurant/RestaurantDetail.tsx' \
+            'artifacts/marketplace/src/pages/services/digital/DigitalServiceDetail.tsx' \
+            'artifacts/marketplace/src/pages/services/digital/DigitalServicesHome.tsx' \
+            'artifacts/marketplace/src/pages/wholesale/WholesaleCategories.tsx' \
+            'artifacts/marketplace/src/pages/wholesale/WholesaleSearch.tsx' \
+            'artifacts/mobile/app/(tabs)/index.tsx' \
+            'artifacts/mobile/app/(tabs)/search.tsx' \
+            'artifacts/mobile/app/(tabs)/sell.tsx' \
+            'artifacts/mobile/app/admin/restaurants.tsx' \
+            'artifacts/mobile/app/autoparts/[id].tsx' \
+            'artifacts/mobile/app/autoparts/add-product.tsx' \
+            'artifacts/mobile/app/autoparts/categories.tsx' \
+            'artifacts/mobile/app/autoparts/center.tsx' \
+            'artifacts/mobile/app/autoparts/index.tsx' \
+            'artifacts/mobile/app/autoparts/register.tsx' \
+            'artifacts/mobile/app/chat/[id].tsx' \
+            'artifacts/mobile/app/restaurant/[id].tsx' \
+            'artifacts/mobile/app/sell.tsx' \
+            'artifacts/mobile/app/services/digital/[id].tsx' \
+            'artifacts/mobile/app/services/onboarding.tsx' \
+            'artifacts/mobile/app/subscription.tsx' \
+            'artifacts/mobile/app/wholesale/admin/products.tsx' \
+            'artifacts/mobile/app/wholesale/categories/index.tsx' \
+            'artifacts/mobile/app/wholesale/country/[code].tsx' \
+            'artifacts/mobile/app/wholesale/index.tsx' \
+            'artifacts/mobile/app/wholesale/search.tsx' \
+            'artifacts/mobile/assets/autoparts/ATTRIBUTION.md' \
+            'artifacts/mobile/assets/autoparts/categories/accessories.jpg' \
+            'artifacts/mobile/assets/autoparts/categories/batteries.jpg' \
+            'artifacts/mobile/assets/autoparts/categories/body.jpg' \
+            'artifacts/mobile/assets/autoparts/categories/braking.jpg' \
+            'artifacts/mobile/assets/autoparts/categories/cooling.jpg' \
+            'artifacts/mobile/assets/autoparts/categories/electrical.jpg' \
+            'artifacts/mobile/assets/autoparts/categories/engine.jpg' \
+            'artifacts/mobile/assets/autoparts/categories/exhaust.jpg' \
+            'artifacts/mobile/assets/autoparts/categories/filters.jpg' \
+            'artifacts/mobile/assets/autoparts/categories/fuel.jpg' \
+            'artifacts/mobile/assets/autoparts/categories/interior.jpg' \
+            'artifacts/mobile/assets/autoparts/categories/lighting.jpg' \
+            'artifacts/mobile/assets/autoparts/categories/lubricants.jpg' \
+            'artifacts/mobile/assets/autoparts/categories/other.jpg' \
+            'artifacts/mobile/assets/autoparts/categories/steering.jpg' \
+            'artifacts/mobile/assets/autoparts/categories/suspension.jpg' \
+            'artifacts/mobile/assets/autoparts/categories/tires.jpg' \
+            'artifacts/mobile/assets/autoparts/categories/tools.jpg' \
+            'artifacts/mobile/assets/autoparts/categories/transmission.jpg' \
+            'artifacts/mobile/assets/autoparts/categories/wipers.jpg' \
+            'artifacts/mobile/assets/beauty/categories/braids-locs.jpg' \
+            'artifacts/mobile/assets/beauty/categories/bridal-beauty.jpg' \
+            'artifacts/mobile/assets/beauty/categories/lashes-brows.jpg' \
+            'artifacts/mobile/assets/beauty/categories/mobile-beauty.jpg' \
+            'artifacts/mobile/assets/beauty/categories/waxing-studio.jpg' \
+            'artifacts/mobile/assets/beauty/categories/wigs-extensions.jpg' \
+            'artifacts/mobile/components/admin/AdminActionList.tsx' \
+            'artifacts/mobile/components/admin/AdminPromoVideoPlayer.tsx' \
+            'artifacts/mobile/components/admin/CatalogReview.tsx' \
+            'artifacts/mobile/components/autoparts/AutopartsShell.tsx' \
+            'artifacts/mobile/components/chat/AccountRestrictionNotice.tsx' \
+            'artifacts/mobile/components/restaurant/RestaurantDishCard.tsx' \
+            'artifacts/mobile/components/restaurant/RestaurantDishDetails.tsx' \
+            'artifacts/mobile/components/wholesale/WholesaleProductCard.tsx' \
+            'artifacts/mobile/components/wholesale/WholesaleShell.tsx' \
+            'artifacts/mobile/context/AuthContext.tsx' \
+            'artifacts/mobile/context/LanguageContext.tsx' \
+            'artifacts/mobile/i18n/nativeScreens.ts' \
+            'artifacts/mobile/lib/autopartsApi.ts' \
+            'artifacts/mobile/lib/autopartsCategoryNames.ts' \
+            'artifacts/mobile/lib/chatApi.ts' \
+            'artifacts/mobile/lib/digitalServicesApi.ts' \
+            'artifacts/mobile/lib/mediaUrl.test.ts' \
+            'artifacts/mobile/lib/mediaUrl.ts' \
+            'artifacts/mobile/lib/pushPrep.ts' \
+            'artifacts/mobile/lib/restaurantApi.ts' \
+            'artifacts/mobile/lib/restrictionNotice.ts' \
+            'artifacts/mobile/lib/sellerSubscriptionView.ts' \
+            'artifacts/mobile/lib/subscriptionApi.ts' \
+            'artifacts/mobile/locales/extraEn.ts' \
+            'artifacts/mobile/locales/extraEs.ts' \
+            'artifacts/mobile/locales/extraFr.ts' \
+            'artifacts/mobile/locales/extraHt.ts' \
+            'artifacts/mobile/tests/autopartsOfflineCategories.test.js' \
+            'artifacts/mobile/tests/autopartsP0P1Ota.test.js' \
+            'artifacts/mobile/tests/autopartsPremiumSellerOnboardingOta.test.js' \
+            'artifacts/mobile/tests/autopartsScopedDetail.test.js' \
+            'artifacts/mobile/tests/autopartsSearchVehicleFlow.test.js' \
+            'artifacts/mobile/tests/catalogReviewParity.test.js' \
+            'artifacts/mobile/tests/i18nLabelAndModuleFixes.test.js' \
+            'artifacts/mobile/tests/pushRegistrationRetry.test.js' \
+            'artifacts/mobile/tests/restaurantAddMenuFix.test.js' \
+            'artifacts/mobile/tests/restaurantDishDetails.test.js' \
+            'artifacts/mobile/tests/sellerSubscriptionView.test.ts' \
+            'artifacts/mobile/tests/wholesaleGuestCountryNavigation.test.js' \
+            'lib/db/src/schema/digitalServices.ts' \
+            'lib/db/src/schema/index.ts' \
+            'lib/wholesale/catalog.ts' \
+            'scripts/wholesale-browser-regression.cjs' \
+            'scripts/wholesale-catalog-reference.test.ts' \
+            'web-plans/ROLLOUT.txt' | LC_ALL=C sort)"
+          actual="$(git diff --name-only "$BASE_BUILD_SOURCE" "$UPDATE_SOURCE" | LC_ALL=C sort)"
+          test "$actual" = "$expected"
+          git diff --check "$BASE_BUILD_SOURCE" "$UPDATE_SOURCE" -- artifacts/mobile
+          git diff --name-only "$BASE_BUILD_SOURCE" "$UPDATE_SOURCE" -- artifacts/mobile > "$RUNNER_TEMP/preview-paths"
+          if grep -Ev '^artifacts/mobile/((app|components|context|lib|i18n|locales|tests)/.+\.(ts|tsx|js)|assets/(autoparts|beauty)/(categories/.+\.jpg|ATTRIBUTION.md))$' "$RUNNER_TEMP/preview-paths"; then
+            echo "::error::Unexpected mobile file outside the reviewed JS and asset changes"
+            exit 1
+          fi
+          # Successful signed store builds in run 51541223295: iOS 144 and Android 90.
+          git show 'f797cce6feaeb45eab0c778521e5447c1e5f17b2:.github/workflows/flexa-test-aab6558.yml' > "$RUNNER_TEMP/verified-build-workflow.yml"
+          node <<'NODE'
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          const workflow = fs.readFileSync(process.env.RUNNER_TEMP + '/verified-build-workflow.yml', 'utf8');
+          assert.ok(workflow.includes('SOURCE: ' + process.env.BASE_BUILD_SOURCE));
+          assert.equal(workflow.split("app.expo.runtimeVersion = 'github-test-' + process.env.SOURCE;").length - 1, 2);
+          assert.ok(workflow.includes('--profile preview-testflight --platform android'));
+          assert.ok(workflow.includes('PROFILE: preview-testflight'));
+          const eas = require('./artifacts/mobile/eas.json');
+          assert.equal(eas.build['preview-testflight'].channel, 'preview');
+          assert.equal(eas.build['preview-testflight'].distribution, 'store');
+          console.log('Verified exact source, JavaScript and asset changes, test runtime and preview channel.');
+          NODE
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @workspace/mobile run release:check
+      - run: pnpm --filter @workspace/mobile run typecheck
+      - name: Target verified test runtime in temporary checkout and preserve disabled music
+        working-directory: artifacts/mobile
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          const app = require('./app.json');
+          const feature = 'lib/musicFeature.ts';
+          const src = fs.readFileSync(feature, 'utf8');
+          assert.ok(src.includes('let enabled: boolean | undefined;'));
+          assert.ok(src.includes('    let pending: AbortController'));
+          const locked = src.replace('let enabled: boolean | undefined;', 'let enabled: boolean | undefined = false;')
+            .replace('    let pending: AbortController', '    if (enabled === false) return;\n    let pending: AbortController');
+          assert.ok(locked.includes('if (enabled === false) return;'));
+          fs.writeFileSync(feature, locked);
+          // Only select the runtime the two signed preview-testflight builds already have.
+          // No native binary, associatedDomains, build numbers, main, or production config are edited.
+          assert.equal(app.expo.runtimeVersion.policy, 'fingerprint');
+          app.expo.runtimeVersion = process.env.EXPECTED_RUNTIME;
+          fs.writeFileSync('app.json', JSON.stringify(app, null, 2));
+          NODE
+          pnpm exec expo config --type public --json > "$RUNNER_TEMP/ota-config.json"
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const config = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/ota-config.json', 'utf8'));
+          const expo = config.expo || config;
+          assert.equal(expo.runtimeVersion, process.env.EXPECTED_RUNTIME);
+          assert.equal(expo.extra.eas.projectId, '45ba4fe9-5e46-42cc-aea4-7a15d9b45f7e');
+          assert.equal(expo.updates.enabled, true);
+          assert.equal(expo.updates.url, 'https://u.expo.dev/45ba4fe9-5e46-42cc-aea4-7a15d9b45f7e');
+          console.log('Verified preview update runtime: ' + expo.runtimeVersion);
+          NODE
+      - name: Confirm launch API and public health before publishing
+        run: |
+          set -euo pipefail
+          for attempt in {1..50}; do
+            if curl -fsS --max-time 12 https://flexamarket.com/api/healthz | jq -e '.status == "ok"' >/dev/null &&
+              curl -fsS --max-time 12 https://flexamarket.com/api/subscription/policy | jq -e '.sellerSubscriptionsEnabled == false' >/dev/null &&
+              curl -fsS --max-time 12 https://flexamarket.com/api/subscription/native/plans | jq -e '.sellerSubscriptionsEnabled == false and .storeProducts == {} and (.plans | length) == 1 and (.plans[0] | .id == "free" and has("marketListingLimit") and .marketListingLimit == null and .professionalModules == true and .videoEnabled == true)' >/dev/null; then
+              echo "Public launch policy and free unlimited catalog verified"
+              exit 0
+            fi
+            sleep 12
+          done
+          exit 1
+      - name: Publish only to the explicitly approved preview runtime
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          NODE_ENV: production
+          EXPO_PUBLIC_DOMAIN: flexamarket.com
+          EXPO_PUBLIC_OTA_CHANNEL: preview
+        run: |
+          set -euo pipefail
+          test -n "${EXPO_TOKEN:-}"
+          npx --yes eas-cli@28.5.0 update --channel preview --platform all --message "Flexa preview test builds 144 and 90: Human account moderation and clear restriction notices #869 and all merged changes on c28d659" --non-interactive
+

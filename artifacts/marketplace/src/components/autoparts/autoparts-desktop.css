@@ -1165,3 +1165,11 @@
     transition: none !important;
   }
 }
+
+/* Search-only vehicle filters; never occupy the Auto Parts home. */
+.ap-tools.ap-tools-search-only { grid-template-columns: minmax(0, 1fr); }
+.ap-search-vehicle { margin: 0 0 16px; }
+.ap-search-vehicle-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.ap-search-vehicle-fields label { flex: 1 1 130px; min-width: 0; display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+.ap-search-vehicle-fields input { width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--ap-border, #d7ded9); border-radius: 8px; background: white; color: #172b22; }
+.ap-search-vehicle-fields .ap-btn { min-height: 40px; }

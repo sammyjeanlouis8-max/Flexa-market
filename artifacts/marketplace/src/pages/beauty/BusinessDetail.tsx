@@ -209,6 +209,8 @@ function BusinessDetailBody({ id }: { id: number }) {
       serviceId != null && Number.isFinite(serviceId) && serviceId > 0
         ? serviceId
         : undefined;
+    const service = services.find((item) => item.id === resolvedServiceId);
+    const serviceLocation = service?.serviceLocation || biz!.serviceLocationMode;
     try {
       const { saveBeautyNavContext } = await import("@/lib/beautyNavContext");
       saveBeautyNavContext(
@@ -222,7 +224,7 @@ function BusinessDetailBody({ id }: { id: number }) {
       const conv = await startBeautyConversation({
         businessId: biz!.id,
         serviceId: resolvedServiceId,
-        serviceLocation: biz!.serviceLocationMode,
+        serviceLocation,
       });
       window.location.assign(`/messages/${conv.id}`);
     } catch (e) {
@@ -231,7 +233,7 @@ function BusinessDetailBody({ id }: { id: number }) {
           module: "beauty",
           businessId: biz!.id,
           serviceId: resolvedServiceId ?? null,
-          serviceLocation: "at_customer",
+          serviceLocation: serviceLocation || "at_customer",
           returnPath,
         });
         setShowIdvGate(true);

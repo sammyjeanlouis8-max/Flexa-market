@@ -152,6 +152,10 @@ export function AutoPartsDesktopHome({
         </form>
 
         <div className="ap-header-actions">
+          <Link href="/autoparts/merchant" className="ap-mobile-account" data-testid="autoparts-mobile-account" aria-label={t("nav.myAccount", { defaultValue: "My Account" })}>
+            <User size={19} />
+            <span>{t("nav.myAccount", { defaultValue: "My Account" })}</span>
+          </Link>
           <Link href="/autoparts/orders">
             <Package size={19} />
             <span>{t("autoparts.trackOrder", { defaultValue: "Track Order" })}</span>

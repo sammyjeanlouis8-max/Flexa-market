@@ -47,7 +47,7 @@ async function fixtures(route) {
       assert.equal(await gallery.locator("img").count(),2);
       await gallery.evaluate(el=>el.scrollTo({left:el.clientWidth,behavior:"instant"}));
       await page.waitForFunction(()=>document.querySelector('[data-testid="restaurant-dish-detail"]')?.textContent?.includes("2 / 2"));
-      await page.screenshot({path:path.join(proof,`restaurant-dish-${width}.png`),fullPage:true});
+      await page.screenshot({path:path.join(proof,`restaurant-dish-${width}.png`),fullPage:true,animations:'disabled'});
       assert.equal(await detail.getByTestId("restaurant-dish-detail-add").isEnabled(),true);
       for(const module of ["autoparts","wholesale","beauty","services","services/digital"]) {
         await page.goto(base+"/"+module,{waitUntil:"domcontentloaded"});
@@ -57,7 +57,29 @@ async function fixtures(route) {
         assert.ok((await page.locator("body").innerText()).trim().length>40,`${module}: empty content`);
         const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+4);
         assert.equal(overflow,false,`${module}: horizontal page overflow at ${width}`);
-        await page.screenshot({path:path.join(proof,`${module.replaceAll("/","-")}-${width}.png`),fullPage:true});
+        if(module==="autoparts"){
+          const account=width===390?page.getByTestId("autoparts-mobile-account"):page.locator(".ap-navigation .ap-seller");
+          await account.waitFor({state:"visible"});
+          const b=await account.boundingBox();
+          assert.ok(b&&b.x>=0&&b.x+b.width<=width+1&&b.y<200, "Account must be visible above the fold");
+          assert.equal(await account.getAttribute("href"),"/autoparts/merchant");
+        }
+        if(module==="beauty"){
+          const images=page.getByTestId("beauty-home-categories").locator("img");
+          assert.equal(await images.count(),12);
+          await images.evaluateAll(list=>{for(const img of list) img.loading="eager";});
+          await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-testid="beauty-home-categories"] img')).every(img=>img.complete&&img.naturalWidth>0));
+          for(const src of await images.evaluateAll(list=>list.map(img=>img.getAttribute("src")))) assert.ok(src.startsWith("/images/beauty/categories/"),"Photo must be bundled");
+        }
+        await page.screenshot({path:path.join(proof,`${module.replaceAll("/","-")}-${width}.png`),fullPage:true,animations:'disabled'});
+        if(module==="beauty"){
+          const failed="**/images/beauty/categories/beauty-studio.jpg";
+          await page.route(failed,route=>route.abort());
+          await page.reload({waitUntil:"domcontentloaded"});
+          await page.waitForFunction(()=>document.querySelector('img[src="/images/beauty/categories/beauty-studio.jpg"]')?.style.visibility==="hidden");
+          assert.ok(await page.getByTestId("beauty-category--beauty-c-beauty-studio").locator("svg").first().isVisible());
+          await page.unroute(failed);
+        }
       }
       assert.deepEqual(errors,[],`Uncaught browser exceptions at ${width}`);
       await context.close();

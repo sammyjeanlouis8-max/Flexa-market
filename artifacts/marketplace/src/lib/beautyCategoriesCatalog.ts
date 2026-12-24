@@ -21,7 +21,7 @@ export const BEAUTY_PRIMARY_CATEGORIES: BeautyPrimaryCategoryDef[] = [
     labelKey: "beauty.catBeautyStudio",
     href: "/beauty/c/beauty-studio",
     photo:
-      "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=900&q=80",
+      "/images/beauty/categories/beauty-studio.jpg",
     featuredOnHome: true,
     icon: "scissors",
   },
@@ -31,7 +31,7 @@ export const BEAUTY_PRIMARY_CATEGORIES: BeautyPrimaryCategoryDef[] = [
     labelKey: "beauty.catBarbershop",
     href: "/beauty/c/barbershop",
     photo:
-      "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=900&q=80",
+      "/images/beauty/categories/barbershop.jpg",
     featuredOnHome: true,
     icon: "barber",
   },
@@ -41,7 +41,7 @@ export const BEAUTY_PRIMARY_CATEGORIES: BeautyPrimaryCategoryDef[] = [
     labelKey: "beauty.catNailStudio",
     href: "/beauty/c/nail-studio",
     photo:
-      "https://images.unsplash.com/photo-1604654894610-df63bc536371?auto=format&fit=crop&w=900&q=80",
+      "/images/beauty/categories/nail-studio.jpg",
     featuredOnHome: true,
     icon: "nail",
   },
@@ -51,7 +51,7 @@ export const BEAUTY_PRIMARY_CATEGORIES: BeautyPrimaryCategoryDef[] = [
     labelKey: "beauty.catMakeupStudio",
     href: "/beauty/c/makeup-studio",
     photo:
-      "https://images.unsplash.com/photo-1487412947147-5cebf100ffc2?auto=format&fit=crop&w=900&q=80",
+      "/images/beauty/categories/makeup-studio.jpg",
     featuredOnHome: true,
     icon: "makeup",
   },
@@ -61,7 +61,7 @@ export const BEAUTY_PRIMARY_CATEGORIES: BeautyPrimaryCategoryDef[] = [
     labelKey: "beauty.catBraidsLocs",
     href: "/beauty/c/braids-locs",
     photo:
-      "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=900&q=80",
+      "/images/beauty/categories/braids-locs.jpg",
     featuredOnHome: true,
     icon: "braids",
   },
@@ -71,7 +71,7 @@ export const BEAUTY_PRIMARY_CATEGORIES: BeautyPrimaryCategoryDef[] = [
     labelKey: "beauty.catSpaMassage",
     href: "/beauty/c/spa-massage",
     photo:
-      "https://images.unsplash.com/photo-1544161515-4ab6ce6db874?auto=format&fit=crop&w=900&q=80",
+      "/images/beauty/categories/spa-massage.jpg",
     featuredOnHome: true,
     icon: "spa",
   },
@@ -81,7 +81,7 @@ export const BEAUTY_PRIMARY_CATEGORIES: BeautyPrimaryCategoryDef[] = [
     labelKey: "beauty.catLashesBrows",
     href: "/beauty/c/lashes-brows",
     photo:
-      "https://images.unsplash.com/photo-1583001931096-959e9a1a6223?auto=format&fit=crop&w=900&q=80",
+      "/images/beauty/categories/lashes-brows.jpg",
     featuredOnHome: false,
     icon: "lashes",
   },
@@ -91,7 +91,7 @@ export const BEAUTY_PRIMARY_CATEGORIES: BeautyPrimaryCategoryDef[] = [
     labelKey: "beauty.catSkinCare",
     href: "/beauty/c/skin-care",
     photo:
-      "https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?auto=format&fit=crop&w=900&q=80",
+      "/images/beauty/categories/skin-care.jpg",
     featuredOnHome: false,
     icon: "skin",
   },
@@ -101,7 +101,7 @@ export const BEAUTY_PRIMARY_CATEGORIES: BeautyPrimaryCategoryDef[] = [
     labelKey: "beauty.catWigsExtensions",
     href: "/beauty/c/wigs-extensions",
     photo:
-      "https://images.unsplash.com/photo-1522336572468-97b06e8ef143?auto=format&fit=crop&w=900&q=80",
+      "/images/beauty/categories/wigs-extensions.jpg",
     featuredOnHome: false,
     icon: "wig",
   },
@@ -111,7 +111,7 @@ export const BEAUTY_PRIMARY_CATEGORIES: BeautyPrimaryCategoryDef[] = [
     labelKey: "beauty.catBridalBeauty",
     href: "/beauty/c/bridal-beauty",
     photo:
-      "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=900&q=80",
+      "/images/beauty/categories/bridal-beauty.jpg",
     featuredOnHome: false,
     icon: "bridal",
   },
@@ -121,7 +121,7 @@ export const BEAUTY_PRIMARY_CATEGORIES: BeautyPrimaryCategoryDef[] = [
     labelKey: "beauty.catWaxingStudio",
     href: "/beauty/c/waxing-studio",
     photo:
-      "https://images.unsplash.com/photo-1516975080664-ed2fc6a32937?auto=format&fit=crop&w=900&q=80",
+      "/images/beauty/categories/waxing-studio.jpg",
     featuredOnHome: false,
     icon: "wax",
   },
@@ -131,7 +131,7 @@ export const BEAUTY_PRIMARY_CATEGORIES: BeautyPrimaryCategoryDef[] = [
     labelKey: "beauty.catMobileBeauty",
     href: "/beauty/c/mobile-beauty",
     photo:
-      "https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=900&q=80",
+      "/images/beauty/categories/mobile-beauty.jpg",
     featuredOnHome: false,
     icon: "mobile",
     mobileDelivery: true,

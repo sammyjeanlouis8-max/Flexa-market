@@ -54,11 +54,14 @@ export function BeautyCategoryCard({
       )}
       data-testid={`beauty-category-${href.replace(/\W+/g, "-")}`}
     >
-      <div className="relative h-[120px] w-full overflow-hidden md:h-[150px] lg:h-[200px]">
+      <div className="relative flex h-[120px] w-full items-center justify-center overflow-hidden bg-[hsl(350,30%,94%)] md:h-[150px] lg:h-[200px]">
+        <Icon className="h-10 w-10 text-[hsl(350,28%,66%)]" aria-hidden />
         <img
           src={photo}
           alt=""
-          className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
+          className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
+          onError={(e) => { e.currentTarget.style.visibility = "hidden"; }}
+          onLoad={(e) => { e.currentTarget.style.visibility = "visible"; }}
           style={{ objectFit: "cover" }}
           loading="lazy"
         />

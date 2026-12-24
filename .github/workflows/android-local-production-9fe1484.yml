@@ -1,0 +1,189 @@
+name: Flexa signed Android local production 9fe1484 and TestFlight 147 status
+on:
+  push:
+    branches: ['release/android-local-production-9fe1484-20261224']
+    paths: ['.github/workflows/android-local-production-9fe1484.yml']
+permissions:
+  contents: read
+concurrency:
+  group: flexa-android-production-local-9fe1484
+  cancel-in-progress: false
+env:
+  SOURCE: '9fe1484534a52f4074081918d8110414eafc6bc5'
+  EXPO_PUBLIC_DOMAIN: 'flexamarket.com'
+  EXPO_PUBLIC_OTA_CHANNEL: 'production'
+  CI: '1'
+jobs:
+  testflight:
+    name: Read TestFlight 147 status from Apple
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check Apple processing and TestFlight availability (read only)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          node --input-type=module <<'NODE'
+          import {sign} from 'node:crypto';
+          import {setTimeout as delay} from 'node:timers/promises';
+          const {ASC_KEY_ID:kid,ASC_ISSUER_ID:iss,ASC_KEY_P8}=process.env;
+          if(!kid||!iss||!ASC_KEY_P8) throw Error('App Store Connect API credentials unavailable');
+          const key=ASC_KEY_P8.trim().replace(/\\n/g,'\n');
+          const enc=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
+          const iat=Math.floor(Date.now()/1000)-10;
+          const msg=enc({alg:'ES256',kid,typ:'JWT'})+'.'+enc({iss,iat,exp:iat+1100,aud:'appstoreconnect-v1'});
+          const token=msg+'.'+sign('sha256',Buffer.from(msg),{key,dsaEncoding:'ieee-p1363'}).toString('base64url');
+          const read=async path=>{
+            const res=await fetch('https://api.appstoreconnect.apple.com/v1/'+path,{headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(20000)});
+            if(!res.ok) throw Error('Apple read HTTP '+res.status);
+            return (await res.json()).data;
+          };
+          for(let i=0;i<15;i++){
+            const [row]=await read('builds?filter[app]=6754947270&filter[version]=147&sort=-uploadedDate&limit=1');
+            console.log('Apple build 147 processing:',row?.attributes?.processingState??'pending');
+            if(row?.attributes?.processingState==='VALID'){
+              const detail=await read('builds/'+row.id+'/buildBetaDetail');
+              console.log('TestFlight internal:',detail.attributes.internalBuildState,'external:',detail.attributes.externalBuildState);
+              const groups=await read('builds/'+row.id+'/betaGroups');
+              console.log('TestFlight groups linked:',groups.length);
+              break;
+            }
+            if(row && row.attributes.processingState!=='PROCESSING') throw Error('Apple build did not validate');
+            await delay(30000);
+          }
+          NODE
+  android:
+    name: Compile, verify and register actual production AAB — free standard runner
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '9fe1484534a52f4074081918d8110414eafc6bc5'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact source and production configuration
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          node <<'NODE'
+          const assert=require('node:assert/strict');
+          const app=require('./artifacts/mobile/app.json').expo;
+          const eas=require('./artifacts/mobile/eas.json');
+          assert.equal(app.runtimeVersion.policy,'fingerprint');
+          assert.equal(app.updates.enabled,true);
+          assert.equal(app.android.package,'com.flexamarket.app');
+          assert.equal(eas.build.production.channel,'production');
+          assert.equal(eas.build.production.android.buildType,'app-bundle');
+          assert.equal(eas.build.production.android.credentialsSource,'remote');
+          console.log('Source, production channel and original fingerprint policy verified.');
+          NODE
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install pinned CLI and locked dependencies
+        run: |
+          set -euo pipefail
+          npm install -g eas-cli@28.5.0 --no-fund --no-audit
+          pnpm install --frozen-lockfile
+      - name: Re-run release checks, native fingerprint and translations
+        run: |
+          set -euo pipefail
+          pnpm --filter @workspace/mobile run release:check
+          pnpm --filter @workspace/mobile run typecheck
+          CI=1 pnpm --filter @workspace/mobile exec expo install --check
+          node --test artifacts/mobile/tests/otaBuildMatch.test.mjs
+          cd artifacts/mobile
+          npx --no-install expo-updates fingerprint:generate --platform android > "$RUNNER_TEMP/android-fingerprint.json"
+          node <<'NODE'
+          const fs=require('node:fs');
+          const a=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/android-fingerprint.json','utf8'));
+          const hash=a.hash||a.fingerprintHash||a.id;
+          if(!/^[a-f0-9]{40}$/.test(hash)) throw Error('Invalid Android fingerprint');
+          console.log('Actual Android fingerprint:',hash);
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/android-fingerprint.txt',hash);
+          NODE
+      - name: Prepare Android NDK used by production profile
+        run: |
+          set -euo pipefail
+          if [ ! -d "$ANDROID_HOME/ndk/27.1.12297006" ]; then sdkmanager "ndk;27.1.12297006"; fi
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
+      - name: Build production signed AAB locally (no Expo cloud build)
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+          GRADLE_OPTS: '-Dorg.gradle.workers.max=2 -Dorg.gradle.jvmargs=-Xmx5g'
+        run: |
+          set -euo pipefail
+          test -n "$EXPO_TOKEN"
+          eas build --local --platform android --profile production --freeze-credentials --non-interactive --output "$RUNNER_TEMP/Flexa-Market.aab" > "$RUNNER_TEMP/eas-local.log" 2>&1 || {
+            grep -Ei 'FAILURE:|What went wrong|^Error:|[[:space:]]error:|Execution failed for task|ERR_PNPM|No space left|^> |Could not resolve|BUILD FAILED' "$RUNNER_TEMP/eas-local.log" | sed -E 's,https?://[^ ]+,[url],g' | grep -viE 'token|password|secret|credential|api.key|authorization' | tail -30 | cut -c1-250 || true
+            exit 1
+          }
+      - name: Verify signed AAB, package, Firebase configuration and embedded runtime
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          jarsigner -verify Flexa-Market.aab > verify.log
+          grep -i 'jar verified' verify.log
+          keytool -printcert -jarfile Flexa-Market.aab | grep -E 'SHA256:' | head -1
+          code=$(sed -nE 's/.*Incremented versionCode from [0-9]+ to ([0-9]+).*/\1/p' eas-local.log | tail -1)
+          test -n "$code" && test "$code" -gt 90
+          echo "Android versionCode: $code"
+          python3 - <<'PY'
+          import zipfile, re
+          from pathlib import Path
+          expected=Path("android-fingerprint.txt").read_text().strip()
+          with zipfile.ZipFile("Flexa-Market.aab") as f:
+              assert f.testzip() is None
+              manifest=f.read("base/manifest/AndroidManifest.xml")
+              resources=f.read("base/resources.pb")
+              assert b"com.flexamarket.app" in manifest, "package mismatch"
+              assert b"1:349131066560:android:1e6c62287e11387fb3b125" in resources, "Firebase app mismatch"
+              assert expected.encode() in resources or expected.encode() in manifest, "Missing expected runtime in signed bundle"
+              assert b"production" in manifest or b"production" in resources, "Missing production channel"
+              names=[n for n in f.namelist() if n.endswith("/fingerprint")]
+              if names:
+                  matches=[n for n in names if f.read(n).decode().strip()==expected]
+                  assert matches, "Embedded native fingerprint mismatch"
+              print("Verified actual signed bundle runtime:",expected)
+          PY
+          sha256sum Flexa-Market.aab
+      - name: Use Expo official local build upload and inspect whether production is recognized
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          # This is the actual fingerprint already verified inside the signed AAB.
+          # There is no change to the fingerprint, runtime policy or compatibility gate.
+          fp=$(cat "$RUNNER_TEMP/android-fingerprint.txt")
+          if ! eas upload --platform android --build-path "$RUNNER_TEMP/Flexa-Market.aab" --fingerprint "$fp" --json --non-interactive > "$RUNNER_TEMP/eas-upload.json" 2>"$RUNNER_TEMP/eas-upload.log"; then
+            echo "Expo did not accept local AAB upload; No artifact will be exposed publicly."
+            exit 1
+          fi
+          id=$(node -e 'const a=require(process.env.RUNNER_TEMP+"/eas-upload.json"); const x=new URL(a.url); const id=x.pathname.split("/").pop(); if(!/^[a-f0-9-]{36}$/.test(id)) throw Error("Invalid Expo build ID"); console.log(id)')
+          echo "Expo accepted the local Android upload."
+          eas build:view "$id" --json > "$RUNNER_TEMP/uploaded-build.json"
+          node <<'NODE'
+          const a=require(process.env.RUNNER_TEMP+'/uploaded-build.json');
+          console.log(JSON.stringify({status:a.status,platform:a.platform,channel:a.channel,runtimeVersion:a.runtimeVersion,fingerprint:a.fingerprint?.hash,appBuildVersion:a.appBuildVersion,distribution:a.distribution},null,2));
+          NODE
+          # Check the unchanged, normal production gate and do not publish here.
+          OTA_BASE_SHA="$SOURCE" node scripts/ota-native-compat-gate.mjs --channel production

@@ -120,10 +120,29 @@ describe("smart scan smoke", () => {
     expect(mobileApi).toContain("data.listing");
   });
 
-  it("native search debounce + abort + Smart Scan camera entry", () => {
-    expect(mobileSearch).toContain("useDebouncedValue");
-    expect(mobileSearch).toContain("AbortController");
+  it("native search debounce + abort + Smart Scan camera entry", async () => {
+    // The category navigation fix replaced the old debounce hook and inline
+    // controller with a stable request slot; verify the behavior, not old names.
+    expect(mobileSearch).toMatch(/setTimeout\(\(\) => setSearchQuery\(query\.trim\(\)\), 350\)/);
+    expect(mobileSearch).toContain("return () => clearTimeout(timer)");
+    expect(mobileSearch).toContain("createCatalogRequestSlot()");
+    expect(mobileSearch).toContain("request.run((signal) => fetchGlobalSearch(");
+    expect(mobileSearch).toContain("listingSlot.cancel()");
     expect(mobileSearch).toContain('onCameraPress={() => router.push("/smart-scan"');
+    const { createCatalogRequestSlot } = await import("../../../mobile/lib/searchCatalog");
+    const slot = createCatalogRequestSlot(1000);
+    const old = slot.start();
+    const pending = old.run(() => new Promise<never>(() => {}));
+    const cancelled = expect(pending).rejects.toThrow("Catalog request cancelled");
+    await Promise.resolve();
+    const next = slot.start();
+    expect(old.signal.aborted).toBe(true);
+    expect(old.isCurrent()).toBe(false);
+    await cancelled;
+    expect(await next.run(async () => "new query")).toBe("new query");
+    old.finish();
+    expect(next.isCurrent()).toBe(true);
+    next.finish();
   });
 
   it("validates barcode checksums without inventing expansion", () => {

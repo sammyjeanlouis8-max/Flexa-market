@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
@@ -25,15 +25,19 @@ export default function AutopartsCenterScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetchMyAutopartsStores({ token })
-      .then((rows) => {
-        setStore(rows.find((s) => s.status === "approved") || rows[0] || null);
-        setError(null);
-      })
-      .catch((e) => setError(e?.message || "Error"))
-      .finally(() => setLoading(false));
-  }, [token]);
+  useFocusEffect(useCallback(() => {
+    let live = true;
+    setStore(null);
+    setError(null);
+    setLoading(Boolean(token));
+    if (token) {
+      fetchMyAutopartsStores({ token })
+        .then((rows) => { if (live) setStore(rows.find((s) => s.status === "approved") || rows[0] || null); })
+        .catch((e) => { if (live) setError(e?.message || "Error"); })
+        .finally(() => { if (live) setLoading(false); });
+    }
+    return () => { live = false; };
+  }, [token]));
 
   const approved = store?.status === "approved";
   const sid = store?.id;
@@ -128,18 +132,35 @@ export default function AutopartsCenterScreen() {
 
   return (
     <AutopartsShell
-      title={t("autoparts_merchantTitle") || "Auto Parts Seller Center"}
-      subtitle={t("autoparts_merchantSubtitle") || "Manage catalog, orders, and store profile"}
-      hideTabs={!approved}
-      hideCartActions={!approved}
+      title={t("tabAccount") || "My Account"}
     >
-      {loading ? (
+      <View style={[styles.grid, { marginBottom: 18 }]}>
+        {([
+          { key: "profile", labelKey: "tabProfile", fallback: "Profile", icon: "user", href: "/settings" },
+          { key: "garage", labelKey: "autoparts_myGarage", fallback: "My Garage", icon: "truck", href: "/autoparts/garage" },
+          { key: "favorites", labelKey: "autoparts_tabFavorites", fallback: "Favorites", icon: "heart", href: "/autoparts/favorites" },
+          { key: "orders", labelKey: "autoparts_tabOrders", fallback: "Orders", icon: "package", href: "/autoparts/orders" },
+          { key: "requests", labelKey: "autoparts_tabRequest", fallback: "Part request", icon: "clipboard", href: "/autoparts/request" },
+        ] as Tile[]).map((tile) => (
+          <Pressable key={tile.key} testID={`autoparts-account-${tile.key}`} style={styles.tile}
+            onPress={() => router.navigate((token ? tile.href : "/auth/login") as any)}>
+            <Feather name={tile.icon} size={18} color={T.green} />
+            <Text style={styles.tileText}>{t(tile.labelKey) || tile.fallback}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {!token ? (
+        <Pressable style={styles.btn} onPress={() => router.push("/auth/login" as any)}>
+          <Text style={styles.btnText}>{t("loginBtn") || "Sign in"}</Text>
+        </Pressable>
+      ) : loading ? (
         <ActivityIndicator color={T.accent} />
       ) : error ? (
         <Text style={styles.err}>{error}</Text>
       ) : !store ? (
         <Pressable
           testID="autoparts-center-register"
+          accessibilityRole="button"
           style={styles.btn}
           onPress={() => router.push("/autoparts/register" as any)}
         >

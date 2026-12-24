@@ -17,7 +17,7 @@ import {
   ScanSearch,
   Search,
   ShoppingCart,
-  Store,
+  User,
 } from "lucide-react";
 import type { AutopartsListing } from "@/lib/autopartsApi";
 import "./autoparts-desktop.css";
@@ -152,6 +152,10 @@ export function AutoPartsDesktopHome({
         </form>
 
         <div className="ap-header-actions">
+          <Link href="/autoparts/merchant" className="ap-mobile-account" data-testid="autoparts-mobile-account" aria-label={t("nav.myAccount", { defaultValue: "My Account" })}>
+            <User size={19} />
+            <span>{t("nav.myAccount", { defaultValue: "My Account" })}</span>
+          </Link>
           <Link href="/autoparts/orders">
             <Package size={19} />
             <span>{t("autoparts.trackOrder", { defaultValue: "Track Order" })}</span>
@@ -184,9 +188,10 @@ export function AutoPartsDesktopHome({
             {t(item.labelKey, { defaultValue: item.fallback })}
           </Link>
         ))}
-        <Link href="/autoparts/register" className="ap-btn ap-primary ap-seller">
-          <Store size={16} />
-          {t("autoparts.becomeSeller", { defaultValue: "Become a Seller" })}
+        <Link href="/messages">{t("nav.messages", { defaultValue: "Messages" })}</Link>
+        <Link href="/autoparts/merchant" className="ap-btn ap-primary ap-seller">
+          <User size={16} />
+          {t("nav.myAccount", { defaultValue: "My Account" })}
         </Link>
       </nav>
 

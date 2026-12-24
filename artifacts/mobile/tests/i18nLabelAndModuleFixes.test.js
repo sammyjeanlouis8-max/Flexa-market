@@ -65,17 +65,23 @@ test("Beauty center link titles use tx with body fallbacks", () => {
   assert.match(src, /fallbackBody:\s*"Manage services/);
 });
 
-test("Category Add FABs exist for wholesale, restaurant, services, autoparts", () => {
+test("Seller Add access remains available; Auto Parts uses the approved-store account", () => {
   assert.match(read("app/wholesale/categories/[slug].tsx"), /wholesale-category-add/);
   assert.match(read("app/restaurant/category/[type].tsx"), /restaurant-category-add/);
   assert.match(read("app/services/categories.tsx"), /services-categories-add/);
-  assert.match(read("app/autoparts/categories.tsx"), /autoparts-categories-add/);
+  assert.doesNotMatch(read("app/autoparts/categories.tsx"), /autoparts-categories-add/);
+  const center = read("app/autoparts/center.tsx");
+  assert.match(center, /const approved = store\?\.status === "approved"/);
+  assert.match(center, /!approved \? \(/);
+  assert.match(center, /\/autoparts\/add-product/);
 });
 
-test("Autoparts shell includes Seller Center tab", () => {
+test("Autoparts shell includes the account tab with seller registration/status access", () => {
   const src = read("components/autoparts/AutopartsShell.tsx");
-  assert.match(src, /autoparts_tabCenter/);
-  assert.match(src, /\/autoparts\/status/);
+  assert.match(src, /key: "account".*href: "\/autoparts\/center"/);
+  const center = read("app/autoparts/center.tsx");
+  assert.match(center, /\/autoparts\/status/);
+  assert.match(center, /autoparts-center-register/);
 });
 
 test("Critical beauty/restaurant/wholesale keys exist in extraEn", () => {

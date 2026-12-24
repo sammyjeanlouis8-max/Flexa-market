@@ -1,4 +1,4 @@
-import { Feather } from "@expo/vector-icons";
+import { categoryName } from "@/lib/autopartsCategoryNames";
 import { Image } from "expo-image";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -10,7 +10,6 @@ import {
   Text,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -34,29 +33,16 @@ import { autopartsTheme as T } from "@/lib/autopartsTheme";
 const PAGE_SIZE = 20;
 
 function localizedName(cat: AutopartsCategory | undefined, slug: string, lang: string): string {
-  if (lang === "en" || !lang) return labelForAutopartsCategory(slug);
-  if (lang === "fr" && cat?.nameFr) return cat.nameFr;
-  if (lang === "ht" && cat?.nameHt) return cat.nameHt;
-  if (lang === "es" && cat?.nameEs) return cat.nameEs;
-  return cat?.nameEn || labelForAutopartsCategory(slug);
+  return categoryName(cat, slug, lang, labelForAutopartsCategory(slug));
 }
 
 export default function AutopartsCategoriesScreen() {
-  const { t, tx, lang } = useLanguage();
+  const { t, lang } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry, isReady } = useMarketplace();
   const browse = resolveStaffBrowseCountry({user, marketCountry});
   const browseCountry = browse.country;
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-
-  const goAdd = () => {
-    if (!token) {
-      router.push("/auth/login" as any);
-      return;
-    }
-    router.push("/autoparts/status" as any);
-  };
   const params = useLocalSearchParams<{
     q?: string;
     c?: string;
@@ -68,7 +54,8 @@ export default function AutopartsCategoriesScreen() {
     vehicleTrim?: string;
   }>();
 
-  const [categories, setCategories] = useState<AutopartsCategory[]>([]);
+  const [categories, setCategories] = useState<AutopartsCategory[] | null>(null);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
   const [products, setProducts] = useState<AutopartsListing[]>([]);
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(true);
@@ -122,13 +109,21 @@ export default function AutopartsCategoriesScreen() {
     setLoadingMore(false);
     loadingMoreRef.current = false;
     setError(null);
+    setCategoryError(null);
     setPaginationError(null);
     setOffset(0);
     setHasMore(true);
     try {
-      const cats = await fetchAutopartsCategories({ token });
-      if (version !== requestVersion.current) return;
-      setCategories(cats);
+      // Metadata failure must not hide bundled navigation or prevent an
+      // independent country-scoped product search.
+      try {
+        const cats = await fetchAutopartsCategories({ token });
+        if (version !== requestVersion.current) return;
+        setCategories(cats);
+      } catch (cause: any) {
+        if (version !== requestVersion.current) return;
+        setCategoryError(cause?.message || "Categories unavailable");
+      }
       if (!hasQuery) {
         setProducts([]);
         return;
@@ -170,7 +165,7 @@ export default function AutopartsCategoriesScreen() {
     } catch {
       if (version === requestVersion.current) {
         setPaginationError(
-          t("autoparts_loadMoreFailed") || "Impossible de charger les autres produits.",
+          t("autoparts_loadError"),
         );
       }
     } finally {
@@ -179,15 +174,14 @@ export default function AutopartsCategoriesScreen() {
   }, [hasQuery, loading, loadingMore, hasMore, offset, searchParams, token, t]);
 
   const tiles = useMemo(() => {
-    const bySlug = new Map(categories.map((c) => [c.slug, c]));
+    const bySlug = new Map((categories || []).map((c) => [c.slug, c]));
     const order = AUTOPARTS_CATEGORY_VISUALS.map((v) => v.slug);
     const slugs =
-      categories.length > 0
+      categories !== null
         ? [...categories]
             .sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999) || a.id - b.id)
             .map((c) => c.slug)
         : order;
-    const seen = new Set(slugs);
     // Do not append unsupported category slugs to a successful server response.
     return slugs.map((slug) => {
       const cat = bySlug.get(slug);
@@ -205,7 +199,7 @@ export default function AutopartsCategoriesScreen() {
 
   const subtitle = [
     params.q ? `"${params.q}"` : null,
-    params.c ? localizedName(categories.find((c) => c.slug === params.c), params.c, lang) : null,
+    params.c ? localizedName(categories?.find((c) => c.slug === params.c), params.c, lang) : null,
     params.vehicleMake
       ? [params.vehicleYear, params.vehicleMake, params.vehicleModel, params.vehicleEngine, params.vehicleTrim].filter(Boolean).join(" ")
       : null,
@@ -215,6 +209,11 @@ export default function AutopartsCategoriesScreen() {
 
   const header = (
     <View>
+      {showAllGrid && categoryError ? (
+        <Pressable accessibilityRole="button" testID="autoparts-category-retry" onPress={() => void loadFirstPage()} style={[styles.retry, { marginBottom: 10 }]}>
+          <Text style={styles.retryText}>{t("autoparts_categoryLoadError")} · {t("autoparts_retry") || "Retry"}</Text>
+        </Pressable>
+      ) : null}
       {showAllGrid ? (
         <View style={styles.grid}>
           {tiles.map((tile) => (
@@ -237,25 +236,11 @@ export default function AutopartsCategoriesScreen() {
     </View>
   );
 
-  const addFab = (
-    <Pressable
-      testID="autoparts-categories-add"
-      style={[styles.fab, { bottom: Math.max(insets.bottom, 12) + 8 }]}
-      onPress={goAdd}
-      accessibilityRole="button"
-      accessibilityLabel={tx("autoparts_addProductCta", "Add product")}
-    >
-      <Feather name="plus" size={22} color="#fff" />
-      <Text style={styles.fabText}>{tx("autoparts_addProductCta", "Add")}</Text>
-    </Pressable>
-  );
-
   if (!hasQuery) {
     return (
       <AutopartsShell title={title} subtitle={subtitle || undefined}>
         <View style={{ flex: 1, minHeight: 280 }}>
-          {loading ? <ActivityIndicator color={T.accent} style={{ marginTop: 12 }} /> : error ? <Pressable onPress={()=>void loadFirstPage()} style={styles.retry}><Text style={styles.retryText}>{error} · {t("autoparts_retry")}</Text></Pressable> : header}
-          {addFab}
+          {loading && categories === null && !categoryError ? <ActivityIndicator color={T.accent} style={{ marginTop: 12 }} /> : header}
         </View>
       </AutopartsShell>
     );
@@ -268,7 +253,7 @@ export default function AutopartsCategoriesScreen() {
           data={products}
           keyExtractor={(item) => String(item.id)}
           ListHeaderComponent={header}
-          contentContainerStyle={{ paddingBottom: 88 }}
+          contentContainerStyle={{ paddingBottom: 24 }}
           onEndReached={() => void loadMore()}
           onEndReachedThreshold={0.4}
           renderItem={({ item }) => (
@@ -306,7 +291,7 @@ export default function AutopartsCategoriesScreen() {
               <ActivityIndicator color={T.accent} style={{ marginTop: 16 }} />
             ) : error ? (
               <View style={styles.empty}>
-                <Text style={styles.err}>{error}</Text>
+                <Text style={styles.err}>{t("autoparts_loadError")}</Text>
                 <Pressable
                   testID="auto-categories-ce3b21dd"
                   style={styles.retry}
@@ -336,7 +321,6 @@ export default function AutopartsCategoriesScreen() {
             )
           }
         />
-        {addFab}
       </View>
     </AutopartsShell>
   );
@@ -395,17 +379,5 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   retryText: { color: T.white, fontWeight: "800", fontSize: 12 },
-  fab: {
-    position: "absolute",
-    right: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: T.green,
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    zIndex: 2,
-  },
-  fabText: { color: "#fff", fontWeight: "900", fontSize: 15 },
+
 });

@@ -13,6 +13,8 @@ import {
 } from "react-native";
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
+import { useMarketplace } from "@/context/MarketplaceContext";
+import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import { useLanguage } from "@/context/LanguageContext";
 import { networkErrorLabel } from "@/lib/i18nLabel";
 import {
@@ -29,6 +31,8 @@ export default function AutopartsStoreDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t } = useLanguage();
   const { token, user } = useAuth();
+  const { country: marketplaceCountry } = useMarketplace();
+  const browseCountry = resolveStaffBrowseCountry({ user, marketCountry: marketplaceCountry }).country;
   const router = useRouter();
   const [store, setStore] = useState<AutopartsStore | null>(null);
   const [listings, setListings] = useState<AutopartsListing[]>([]);
@@ -38,18 +42,25 @@ export default function AutopartsStoreDetailScreen() {
 
   useEffect(() => {
     if (!id) return;
-    fetchAutopartsStoreDetail(id, { token })
+    let cancelled = false;
+    setLoading(true);
+    setStore(null);
+    setListings([]);
+    fetchAutopartsStoreDetail(id, { token, country: browseCountry })
       .then((detail) => {
+        if (cancelled) return;
         setStore(detail.store);
         setListings(detail.listings);
         setError(null);
       })
       .catch((e) => {
+        if (cancelled) return;
         setError(e?.message || "Error");
         setStore(null);
       })
-      .finally(() => setLoading(false));
-  }, [id, token]);
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [id, token, browseCountry]);
 
   const gallery = store?.photos?.length
     ? store.photos

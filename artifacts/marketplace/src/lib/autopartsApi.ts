@@ -248,15 +248,17 @@ export async function fetchAutopartsStores(params?: {
   };
 }
 
-export async function fetchAutopartsStore(id: number | string): Promise<AutopartsStore> {
-  const detail = await fetchAutopartsStoreDetail(id);
+export async function fetchAutopartsStore(id: number | string, country?: string | null): Promise<AutopartsStore> {
+  const detail = await fetchAutopartsStoreDetail(id, country);
   return detail.store;
 }
 
 export async function fetchAutopartsStoreDetail(
   id: number | string,
+  country?: string | null,
 ): Promise<{ store: AutopartsStore; listings: AutopartsListing[] }> {
-  const res = await fetch(`/api/autoparts/stores/${id}`, { headers: authHeaders() });
+  const qs = country ? `?country=${encodeURIComponent(country)}` : "";
+  const res = await fetch(`/api/autoparts/stores/${encodeURIComponent(String(id))}${qs}`, { headers: authHeaders() });
   const data = await parseJson<{ store?: any; listings?: any[] }>(res, "Failed to load store");
   return {
     store: normalizeStore(data.store ?? data),

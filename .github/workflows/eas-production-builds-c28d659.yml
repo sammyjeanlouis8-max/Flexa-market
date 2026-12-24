@@ -1,4 +1,4 @@
-name: Flexa production EAS Cloud builds c28d659
+name: Flexa production iOS EAS Cloud build 9fe1484
 on:
   push:
     branches: ['release/eas-production-870-869-c28d659']
@@ -9,7 +9,7 @@ concurrency:
   group: flexa-production-eas-cloud-c28d659
   cancel-in-progress: false
 env:
-  SOURCE: 'c28d6594f0543361eef689630aef72d82a94ab42'
+  SOURCE: '9fe1484534a52f4074081918d8110414eafc6bc5'
   CI: '1'
 jobs:
   qualify:
@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 'c28d6594f0543361eef689630aef72d82a94ab42'
+          ref: '9fe1484534a52f4074081918d8110414eafc6bc5'
           fetch-depth: 0
           persist-credentials: false
       - run: test "$(git rev-parse HEAD)" = "$SOURCE"
@@ -75,7 +75,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 'c28d6594f0543361eef689630aef72d82a94ab42'
+          ref: '9fe1484534a52f4074081918d8110414eafc6bc5'
           fetch-depth: 0
           persist-credentials: false
       - run: test "$(git rev-parse HEAD)" = "$SOURCE"
@@ -126,7 +126,7 @@ jobs:
           const v = require(process.env.RUNNER_TEMP+'/remote-version.json');
           const ios = process.env.PLATFORM === 'ios';
           const n = Number(ios ? v.buildNumber : v.versionCode);
-          if (!Number.isInteger(n) || n < (ios ? 144 : 90)) throw new Error('Remote version is lower than the verified last store build; reconcile the counter before paying for a new build.');
+          if (!Number.isInteger(n) || n < (ios ? 146 : 90)) throw new Error('Remote version is lower than the verified last store build; reconcile the counter before paying for a new build.');
           console.log('Remote '+process.env.PLATFORM+' build version: '+n+'; production autoIncrement enabled.');
           NODE
           npx --yes eas-cli@28.5.0 build --platform "$PLATFORM" --profile production --non-interactive --wait --json > "$RUNNER_TEMP/build.json"
@@ -143,7 +143,7 @@ jobs:
           assert.equal(b.distribution,'STORE');
           const runtime=b.runtime?.version??b.runtimeVersion;
           assert.equal(runtime, '31b24400de23286065e1dc8a86bce46a72db3ed3');
-          assert.ok(Number(b.appBuildVersion)>(platform==='ios'?144:90));
+          assert.ok(Number(b.appBuildVersion)>(platform==='ios'?146:90));
           const url='https://expo.dev/accounts/muelsa89/projects/mobile/builds/'+b.id;
           console.log('Verified cloud binary '+JSON.stringify({id:b.id,platform,version:b.appVersion,build:b.appBuildVersion,runtime,url}));
           fs.appendFileSync(process.env.GITHUB_OUTPUT,'id='+b.id+'\n');

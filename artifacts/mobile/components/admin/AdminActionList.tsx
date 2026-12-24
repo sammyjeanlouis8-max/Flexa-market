@@ -27,38 +27,40 @@ import { adminSurface } from "@/lib/adminTheme";
 import { AdminPushNotificationsPanel } from "@/components/admin/AdminPushNotificationsPanel";
 import { apiRequest, formatWhen, money } from "@/lib/request";
 import colors from "@/constants/colors";
-import { AdminListingPhotoGallery } from "@/components/admin/AdminListingPhotoGallery";
+import { Blank, ControlSheet, Heading, SearchField, Segments, TileIcon, useControlUI } from "./ControlUI";
+import { Avatar, ListingRecord, MoneyRecord, Status } from "./ControlRecords";
+import { amountText } from "@/lib/controlDesign";
+import { MORE_MODULES, adminPathAllowed } from "@/lib/adminModules";
 import {
   AdminPromoVideoPlayer,
   AdminPromoVideoThumbRow,
 } from "@/components/admin/AdminPromoVideoPlayer";
 
 function ActionChip({
+  wide,
   label,
   tone = "neutral",
   onPress,
   disabled,
 }: {
+  wide?: boolean;
   label: string;
   tone?: "neutral" | "danger" | "ok";
   onPress: () => void;
   disabled?: boolean;
 }) {
-  const { isDark } = useTheme();
-  const bg = isDark
-    ? tone === "danger" ? "#3F1D1D" : tone === "ok" ? "#143024" : "#1F2937"
-    : tone === "danger" ? "#FEE2E2" : tone === "ok" ? "#DCFCE7" : "#F1F5F9";
-  const fg = isDark
-    ? tone === "danger" ? "#FECACA" : tone === "ok" ? "#BBF7D0" : "#E2E8F0"
-    : tone === "danger" ? "#B91C1C" : tone === "ok" ? "#166534" : "#334155";
+  const c = useControlUI();
+  const bg=tone==="ok"?"#096841":tone==="danger"?c.card:c.chip;
+  const fg=tone==="ok"?"#fff":tone==="danger"?c.danger:c.text;
   return (
     <Pressable
       accessibilityRole="button" accessibilityState={{ disabled: !!disabled }}
-      style={[baseStyles.chip, { backgroundColor: bg }, disabled && { opacity: 0.45 }]}
+      style={[baseStyles.chip,wide&&{flex:1,flexDirection:"row",gap:7,minHeight:50}, { backgroundColor: bg,borderWidth:1,borderColor:tone==="danger"?fg:bg }, disabled && { opacity: 0.45 }]}
       onPress={onPress}
       disabled={disabled}
     >
-      <Text style={[baseStyles.chipText, { color: fg }]}>{label}</Text>
+      {wide&&<Feather name={tone==="ok"?"check":"x"} color={fg} size={18}/>}
+      <Text style={[baseStyles.chipText,wide&&{fontSize:16,flexShrink:1}, { color: fg }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -109,7 +111,7 @@ export type ModuleKind =
   | "stripe" | "activity" | "ai"
   | "generic";
 
-export function AdminActionList(props: { kind: ModuleKind; title: string; emptyHint?: string }) {
+export function AdminActionList(props: { slug?:string; kind: ModuleKind; title: string; emptyHint?: string }) {
   const { effectiveCountry } = useAdminControl();
   // Scope changes invalidate page offsets, pending reviews and the previous result set.
   return <ScopedActionList key={JSON.stringify([props.kind, effectiveCountry])} {...props} />;
@@ -117,13 +119,21 @@ export function AdminActionList(props: { kind: ModuleKind; title: string; emptyH
 
 function ScopedActionList({
   kind,
+  slug,
   title,
   emptyHint,
 }: {
   kind: ModuleKind;
+  slug?:string;
   title: string;
   emptyHint?: string;
 }) {
+  const ui=useControlUI();
+  const moduleKey=slug??kind;
+  const def=MORE_MODULES.find(m=>m.slug===moduleKey);
+  const [selected,setSelected]=useState<number|null>(null);
+  const [filter,setFilter]=useState(kind==="moderation"?"pending":"all");
+  const [bulk,setBulk]=useState(false);
   const [rejectNotes,setRejectNotes]=useState<Record<string,string>>({});
   const enabled = useMusicEnabled();
   const { isDark } = useTheme();
@@ -131,6 +141,11 @@ function ScopedActionList({
   const styles = useMemo(() => ({
     ...baseStyles,
     ...StyleSheet.create({
+      rowTitle:{...baseStyles.rowTitle,color:surface.text},
+      row:{...baseStyles.row,borderColor:surface.border,backgroundColor:surface.card,gap:12},
+      stat:{...baseStyles.stat,borderColor:surface.border,backgroundColor:surface.card},
+      statValue:{...baseStyles.statValue,color:ui.green},
+      statLabel:{...baseStyles.statLabel,color:surface.muted},
       meta: { ...baseStyles.meta, color: surface.muted },
       scope: { ...baseStyles.scope, color: surface.muted },
       empty: { ...baseStyles.empty, color: surface.muted },
@@ -140,9 +155,10 @@ function ScopedActionList({
     }),
   }), [surface.muted, surface.text, surface.border, surface.input]);
   const router = useRouter();
-  const { token } = useAuth();
+  const { token,user } = useAuth();
   const { t } = useLanguage();
-  const { isAdmin, isSuperAdmin, effectiveCountry, me, period, setPeriod } = useAdminControl();
+  const { role, can, isAdmin, isSuperAdmin, effectiveCountry, me, period, setPeriod } = useAdminControl();
+  const finance=isSuperAdmin || (role==="admin" && !!user?.isAdmin && can("payments"));
   const [items, setItems] = useState<any[]>([]);
   const [extra, setExtra] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -239,7 +255,7 @@ function ScopedActionList({
             break;
           }
           case "moderation": {
-            const res = await apiRequest<any>(join(`/admin/moderation?status=pending&limit=25&page=${page}`), { token });
+            const res = await apiRequest<any>(join(`/admin/moderation?status=${filter}&limit=25&page=${page}`), { token });
             if (!Array.isArray(res.items)) throw new Error("Invalid moderation response");
             next = res.items;
             extraData = { total: res.total };
@@ -254,7 +270,7 @@ function ScopedActionList({
           }
           case "payments":
           case "refunds": {
-            const path = `/admin/payments?limit=50&offset=${(page-1)*50}${kind === "refunds" ? "&status=refunded" : ""}`;
+            const path = `/admin/payments?limit=50&offset=${(page-1)*50}${kind === "refunds" ? "&status=refunded" : filter==="all"?"":"&status="+filter}`;
             const res = await apiRequest<any>(join(path), { token });
             if (!Array.isArray(res)) throw new Error("Invalid payment response");
             next = res;
@@ -795,7 +811,7 @@ function ScopedActionList({
         setRefreshing(false);
       }
     },
-    [token, kind, countryQs, effectiveCountry, isSuperAdmin, period, page, activityId, enabled],
+    [token, kind, filter, countryQs, effectiveCountry, isSuperAdmin, period, page, activityId, enabled],
   );
 
   useEffect(() => {
@@ -818,15 +834,17 @@ function ScopedActionList({
   const listKinds = useMemo(() => new Set([
     "users", "listings", "moderation", "boosts", "support", "promo-videos", "deliveries",
     "driver-applications", "reports", "appeals", "flagged", "live-support", "security",
-    "audit-logs", "activity", "team", "vip", "delivery-live",
+    "audit-logs", "activity", "team", "vip", "delivery-live","orders","payments","stripe","refunds",
   ]), []);
   const filteredItems = useMemo(() => {
     if (!listKinds.has(kind)) return items;
     const q = listQuery.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter((row) => JSON.stringify(row).toLowerCase().includes(q));
-  }, [items, kind, listKinds, listQuery]);
-  const pageSize = 25;
+    const matches=kind==="listings"&&filter!=="all"?items.filter(row=>row.moderationStatus===filter):items;
+    if(!q)return matches;
+    return matches.filter((row) => JSON.stringify(row).toLowerCase().includes(q));
+  }, [items, kind, filter, listKinds, listQuery]);
+  const amounts=["orders","payments","stripe","refunds"].includes(kind);
+  const pageSize = amounts?50:25;
   const visibleItems = useMemo(() => {
     if (!listKinds.has(kind)) return items;
     const start = (listPage - 1) * pageSize;
@@ -834,6 +852,11 @@ function ScopedActionList({
   }, [filteredItems, items, kind, listKinds, listPage]);
   const listPageCount = Math.max(1, Math.ceil(filteredItems.length / pageSize));
 
+  useEffect(()=>{if(listPage>listPageCount)setListPage(listPageCount)},[listPage,listPageCount]);
+  function changeFilter(next:string){
+    if(filter===next || busyId)return;
+    setSelected(null);setBulk(false);setItems([]);setExtra(null);setPage(1);setListPage(1);setFilter(next);
+  }
   const visibleIds = kind === "moderation" ? visibleListingIds(visibleItems) : [];
   const pages = Math.max(1, Math.ceil((extra?.total ?? 0) / pageSize));
   useEffect(() => {
@@ -868,6 +891,7 @@ function ScopedActionList({
             method: opts.method || "POST",
             body: opts.body,
           });
+          setSelected(null);
           if (key.startsWith("payment-")) {
             setReview(null);
             setCode("");
@@ -976,37 +1000,17 @@ function ScopedActionList({
     );
   }
 
+  const titleBar=<View style={styles.head}>
+    <Heading title={ui.tr(moduleKey,title)} icon={["listings","moderation","payments","orders","analytics"].includes(kind)?undefined:def?.icon}/>
+    {["ai","stripe","audit-logs"].includes(kind) ? <Text style={styles.scope}>{ui.tr("global")}</Text> :
+      !effectiveCountry && me?.scopeLevel && <Text style={styles.scope}>{me.scopeLevel}</Text>}
+  </View>;
   if (kind === "push-notifications") {
-    return (
-      <View style={styles.root} testID="admin-push-notifications-module">
-        <View style={styles.head}>
-          <Text style={styles.title}>{title}</Text>
-          {effectiveCountry ? (
-            <Text style={styles.scope}>Scope: {effectiveCountry}</Text>
-          ) : me ? (
-            <Text style={styles.scope}>
-              Scope: {me.scopeLevel || "All countries"}
-            </Text>
-          ) : null}
-        </View>
-        <AdminPushNotificationsPanel />
-      </View>
-    );
+    return <View style={styles.root} testID="admin-push-notifications-module">{titleBar}<AdminPushNotificationsPanel/></View>;
   }
-
   return (
     <View style={[styles.root, { backgroundColor: surface.bg }]}>
-      <View style={styles.head}>
-        <Text style={[styles.title, { color: surface.text }]}>{title}</Text>
-        {["ai","stripe","audit-logs"].includes(kind) ? <Text style={styles.scope}>Global</Text> : effectiveCountry ? (
-          <Text style={styles.scope}>Scope: {effectiveCountry}</Text>
-        ) : me ? (
-          <Text style={styles.scope}>
-            Scope: {me.scopeLevel || "All countries"}
-          </Text>
-        ) : null}
-      </View>
-
+      {titleBar}
       {loading && !refreshing ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.flexaGreen} />
@@ -1038,32 +1042,28 @@ function ScopedActionList({
           {note ? <Text style={styles.note}>{note}</Text> : null}
           {listKinds.has(kind) ? (
             <View style={{ gap: 8, marginBottom: 10 }}>
-              <TextInput
-                value={listQuery}
-                onChangeText={(value) => { setListQuery(value); setListPage(1); }}
-                placeholder={serverList ? "Search this page" : "Search this list"}
-                placeholderTextColor={surface.faint}
-                style={[styles.input, { backgroundColor: surface.input, color: surface.text, borderColor: surface.border }]}
-                autoCapitalize="none"
-              />
+              <SearchField value={listQuery} onChange={value=>{setListQuery(value);setListPage(1);}}
+                placeholder={ui.tr(kind==="listings"?"findListing":serverList||amounts?"findPage":"find")}/>
+              {kind==="listings"&&<Segments choices={["all","pending","approved","rejected"]} value={filter} change={changeFilter}/>}
+              {kind==="moderation"&&<Segments choices={["pending","approved","rejected"]} value={filter} change={changeFilter}/>}
+              {kind==="payments"&&<Segments choices={["all","pending","completed","refunded"]} value={filter} change={changeFilter}/>}
               <Text style={styles.meta}>
-                {filteredItems.length} record{filteredItems.length === 1 ? "" : "s"}
+                {filteredItems.length} · {ui.tr(moduleKey,title)}
                 {serverList && extra ? ` on this page · ${extra.total} total` : null}
                 {filteredItems.length > pageSize ? ` · page ${listPage} of ${listPageCount}` : ""}
               </Text>
             </View>
           ) : null}
 
-          {kind === "analytics" && <View style={styles.actions}>
-            {(["today","7d","30d","year"] as const).map(value =>
-              <ActionChip key={value} label={value} tone={period === value ? "ok" : "neutral"} onPress={() => setPeriod(value)} />)}
+          {kind === "analytics" && <View style={{marginBottom:14}}>
+            <Segments filled choices={["today","7d","30d","year"] as const} value={period} change={setPeriod}/>
           </View>}
           {kind === "analytics" && extra?.summary ? (
             <View style={styles.grid}>
               {Object.entries(extra.summary)
                 .map(([k, v]) => (
                   <View key={k} style={styles.stat}>
-                    <Text style={styles.statLabel}>{k}</Text>
+                    <Text style={styles.statLabel}>{k.replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,x=>x.toUpperCase())}</Text>
                     <Text style={styles.statValue}>{String(v)}</Text>
                   </View>
                 ))}
@@ -1234,9 +1234,11 @@ function ScopedActionList({
                 }
                 return (
                   <View key={it.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                    <Text style={[styles.rowTitle, { color: surface.text }]}>{title}</Text>
+                    <View style={styles.record}><TileIcon name={def?.icon??"shopping-bag"}/>
+                      <View style={{flex:1}}><Text style={styles.rowTitle}>{title}</Text><Status value={status}/></View>
+                    </View>
                     <Text style={styles.meta}>
-                      {status} · {it.country || it.city || "—"} · #{it.id ?? "—"}
+                      {it.country || it.city || "—"} · #{it.id ?? "—"}
                     </Text>
                     {decidePath && (kind === "beauty" ? isAdmin : isSuperAdmin) ? (
                       <View style={styles.actions}>
@@ -1291,7 +1293,7 @@ function ScopedActionList({
           {kind === "users"
             ? visibleItems.map((u) => (
                 <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>{u.name || u.email}</Text>
+                  <View style={styles.record}><Avatar name={u.name||u.email||"?"} uri={u.avatar}/><Text style={styles.rowTitle}>{u.name || u.email}</Text></View>
                   <Text style={styles.meta}>
                     {u.email} · {u.country || "—"} · {u.role || "user"}
                     {u.isBanned ? " · banned" : ""}
@@ -1351,26 +1353,22 @@ function ScopedActionList({
 
           {kind === "listings"
             ? visibleItems.map((l) => (
-                <View key={l.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]} testID={`admin-listings-card-${l.id}`}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>{l.title || `Listing #${l.id}`}</Text>
+                <ListingRecord key={l.id} row={l} testID={`admin-listings-card-${l.id}`} open={selected===l.id}
+                   select={()=>setSelected(l.id)} close={()=>setSelected(null)}>
                   <Text style={styles.meta}>
-                    #{l.id} · {l.country || "—"} · {l.status || "—"} · {money(l.price)}
+                    #{l.id} · {l.country || "—"} · {ui.tr(l.status||"—")}
                     {l.isBoosted ? " · boosted" : ""}
                     {l.isFeatured ? " · featured" : ""}
                   </Text>
-                  <ListingDecisions
+                  {isAdmin && <ListingDecisions
                     id={Number(l.id)}
                     title={l.title || "#" + l.id}
                     rejected={l.moderationStatus === "rejected"}
                     disabled={busyId != null}
-                    onComplete={() => void load("refresh")}
-                  />
-                  <AdminListingPhotoGallery
-                    listingId={Number(l.id)}
-                    images={l.images}
-                    testID={`admin-listings-gallery-${l.id}`}
-                  />
+                    onComplete={()=>{setSelected(null);void load("refresh");}}
+                  />}
                   <View style={styles.actions}>
+                    {isAdmin && <>
                     <ActionChip
                       label={t("admin_listings_feature") || "Feature"}
                       tone="ok"
@@ -1404,6 +1402,7 @@ function ScopedActionList({
                         })
                       }
                     />
+                    </>}
                     <ActionChip
                       label={t("admin_listings_suspend") || "Suspend"}
                       tone="danger"
@@ -1428,18 +1427,24 @@ function ScopedActionList({
                     />
                     <ActionChip
                       label={t("admin_listings_open") || "Open"}
-                      onPress={() => router.push(`/listing/${l.id}`)}
+                      onPress={()=>{setSelected(null);router.push(`/listing/${l.id}`);}}
                     />
                   </View>
-                </View>
+                </ListingRecord>
               ))
             : null}
 
           {kind === "moderation" && items.length > 0 ? (
             <>
-              <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+              {filter==="pending"&&<Pressable style={[styles.row,{alignItems:"center"}]} accessibilityRole="button"
+                onPress={()=>setBulk(!bulk)} accessibilityState={{expanded:bulk}}>
+                <TileIcon name="check-square"/>
+                <Text style={[styles.rowTitle,{flex:1}]}>{ui.lang==="ht"?"Aksyon pou tout anons ki parèt yo":"Bulk review"} · {visibleIds.length}</Text>
+                <Feather name={bulk?"chevron-up":"chevron-down"} color={ui.green} size={18}/>
+              </Pressable>}
+              {bulk&&filter==="pending"&&<View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                 <Text style={[styles.rowTitle, { color: surface.text }]}>Review visible listings · {visibleIds.length}</Text>
-                <TextInput accessibilityLabel="Rezon rejè a" style={[styles.input,{color:surface.text}]} multiline maxLength={450} placeholder="Eksplike rezon rejè a ak sa machann nan dwe korije" value={rejectNotes["bulk"]??""} onChangeText={value=>setRejectNotes(prev=>({...prev,["bulk"]:value}))}/>
+                <TextInput accessibilityLabel="Rezon rejè a" style={[styles.input,{color:surface.text}]} multiline maxLength={450} placeholderTextColor={surface.muted} placeholder="Eksplike rezon rejè a ak sa machann nan dwe korije" value={rejectNotes["bulk"]??""} onChangeText={value=>setRejectNotes(prev=>({...prev,["bulk"]:value}))}/>
                     <View style={styles.actions}>
                   <ActionChip
                     label="Approve all shown"
@@ -1473,33 +1478,31 @@ function ScopedActionList({
                     }
                   />
                 </View>
-              </View>
+              </View>}
               {visibleItems.map((m, i) => {
                 const id = m.listingId ?? m.id;
                 return (
-                  <View key={m.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                    <Text style={[styles.rowTitle, { color: surface.text }]}>
-                      {m.title || m.reason || `Listing #${id}`}
-                    </Text>
+                  <ListingRecord key={m.id??i} row={m} open={selected===id} select={()=>setSelected(id)} close={()=>setSelected(null)}>
                     <Text style={styles.meta}>
-                      #{id} · {m.moderationStatus || m.status || "pending"} ·{" "}
+                      #{id} ·{" "}
                       {formatWhen(m.createdAt)}
                       {m.moderationReason || m.aiReason
                         ? ` · ${m.moderationReason || m.aiReason}`
                         : ""}
                     </Text>
-                    <TextInput accessibilityLabel="Rezon rejè a" style={[styles.input,{color:surface.text}]} multiline maxLength={450} placeholder="Eksplike rezon rejè a ak sa machann nan dwe korije" value={rejectNotes[String(id)]??""} onChangeText={value=>setRejectNotes(prev=>({...prev,[String(id)]:value}))}/>
-                    <View style={styles.actions}>
-                      <ActionChip
-                        label="Approve"
+                    {filter==="pending"&&<>
+                    <TextInput accessibilityLabel="Rezon rejè a" style={[styles.input,{color:surface.text}]} multiline maxLength={450} placeholderTextColor={surface.muted} placeholder="Eksplike rezon rejè a ak sa machann nan dwe korije" value={rejectNotes[String(id)]??""} onChangeText={value=>setRejectNotes(prev=>({...prev,[String(id)]:value}))}/>
+                    <View style={[styles.actions,{flexDirection:"row-reverse"}]}>
+                      <ActionChip wide
+                        label={ui.tr("approve")}
                         tone="ok"
-                        disabled={!id || busyId === `m-${id}`}
+                        disabled={!id || !!busyId || refreshing}
                         onPress={() => void runAction(`m-${id}`, `/admin/moderation/${id}/approve`)}
                       />
-                      <ActionChip
-                        label="Reject"
+                      <ActionChip wide
+                        label={ui.tr("reject")}
                         tone="danger"
-                        disabled={!rejectNotes[String(id)]?.trim() || !id || busyId === `m-${id}`}
+                        disabled={!rejectNotes[String(id)]?.trim() || !id || !!busyId || refreshing}
                         onPress={() =>
                           void runAction(`m-${id}`, `/admin/moderation/${id}/reject`, {
                             body: { reason: rejectNotes[String(id)]?.trim() },
@@ -1507,8 +1510,10 @@ function ScopedActionList({
                           })
                         }
                       />
+                    </View></>}
+                    <View style={styles.actions}>
                       <ActionChip
-                        label="Suspend"
+                        label={t("admin_listings_suspend") || "Suspend"}
                         tone="danger"
                         disabled={!id || busyId === `m-sus-${id}`}
                         onPress={() =>
@@ -1519,8 +1524,8 @@ function ScopedActionList({
                           })
                         }
                       />
-                      <ActionChip
-                        label="Boost 7d"
+                      {isAdmin && <ActionChip
+                        label={t("admin_listings_boost7d") || "Boost 7d"}
                         tone="ok"
                         disabled={!id || !isAdmin || busyId === `m-boost-${id}`}
                         onPress={() =>
@@ -1529,30 +1534,43 @@ function ScopedActionList({
                             body: { days: 7 },
                           })
                         }
-                      />
+                      />}
                     </View>
-                  </View>
+                  </ListingRecord>
                 );
               })}
             </>
           ) : null}
 
           {kind === "orders" && visibleItems.map(order => (
-            <View key={order.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-              <Text style={[styles.rowTitle, { color: surface.text }]}>{order.orderRef} · {order.orderStatus}</Text>
-              <Text style={styles.meta}>{order.listingTitle || "Listing title unavailable"} · {order.listingCountry || "—"}</Text>
-              <Text style={styles.meta}>{order.paymentMethod} · {formatWhen(order.createdAt)}</Text>
+            <View key={order.id} style={[styles.card,{backgroundColor:surface.card,borderColor:surface.border}]}>
+              <View style={styles.record}>
+                <TileIcon name="box"/>
+                <View style={{flex:1}}>
+                  <Text style={styles.rowTitle}>{order.orderRef}</Text>
+                  <Status value={order.orderStatus||"—"}/>
+                </View>
+              </View>
+              <Text style={styles.rowTitle}>{order.listingTitle || "Listing title unavailable"}</Text>
+              <Text style={styles.meta}>{order.listingCountry || "—"} · {order.paymentMethod} · {formatWhen(order.createdAt)}</Text>
             </View>
           ))}
           {["payments","refunds","stripe"].includes(kind) && visibleItems.map(p => (
-            <View key={p.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-              <Text style={[styles.rowTitle, { color: surface.text }]}>{p.listingTitle || `Payment #${p.id}`} · {p.paymentStatus || p.status || "—"}</Text>
-              <Text style={styles.meta}>{p.currency || "USD"} {Number(kind === "stripe" ? p.amountCents / 100 : p.amount).toFixed(2)} · {p.paymentMethod || p.type || "—"} · {formatWhen(p.createdAt)}</Text>
-              {kind === "payments" && isAdmin && p.status === "pending" &&
+            <React.Fragment key={p.id}>
+              <MoneyRecord title={p.listingTitle || p.userName || ui.tr("payments")+" #"+p.id}
+                subtitle={"#"+p.id+" · "+(p.paymentMethod||p.type||"—")} name={p.userName}
+                status={p.paymentStatus||p.status||"—"}
+                amount={amountText(kind==="stripe"?p.amountCents/100:p.amount,p.currency||"USD")}
+                onPress={()=>setSelected(p.id)}/>
+              {selected===p.id&&<ControlSheet title={ui.tr("paymentDetail")} close={()=>{setSelected(null);setReview(null);setCode("");setReason("");setReference("");}}>
+              <Text style={styles.rowTitle}>{p.listingTitle || `Payment #${p.id}`} · {p.paymentStatus || p.status || "—"}</Text>
+              <Text style={styles.statValue}>{amountText(kind==="stripe"?p.amountCents/100:p.amount,p.currency||"USD")}</Text>
+              <Text style={styles.meta}>#{p.id} · {p.paymentMethod || p.type || "—"} · {formatWhen(p.createdAt)}</Text>
+              {kind === "payments" && finance && p.status === "pending" &&
                 <ActionChip label={p.stripeManaged ? "Check with Stripe" : "Review receipt"} onPress={() => reviewPayment(p.id,false)} />}
               {kind === "payments" && isSuperAdmin && p.status === "completed" && p.stripeManaged === false && Number(p.amount) > 0 &&
                 <ActionChip label="Record offline refund" tone="danger" onPress={() => reviewPayment(p.id,true)} />}
-              {kind === "payments" && review?.id === p.id && <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
+              {kind === "payments" && finance && review?.id === p.id && <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                 {review?.refund && <Text style={styles.meta}>Only record funds already returned. This action does not transfer money.</Text>}
                 {!p.stripeManaged && <>
                   <TextInput style={styles.input} placeholder="Receipt reference" value={reference} onChangeText={setReference} maxLength={100} />
@@ -1571,8 +1589,9 @@ function ScopedActionList({
                 </View>
               </View>}
               {kind === "payments" && isSuperAdmin && p.stripeManaged &&
-                <ActionChip label="Stripe transactions" onPress={() => router.push("/admin/stripe-transactions" as any)} />}
-            </View>
+                <ActionChip label="Stripe transactions" onPress={()=>{setSelected(null);router.push("/admin/stripe-transactions" as any);}} />}
+              </ControlSheet>}
+            </React.Fragment>
           ))}
           {["orders","stripe","payments","refunds"].includes(kind) && <View style={styles.actions}>
             <ActionChip label="Previous" disabled={page === 1} onPress={() => setPage(page - 1)} />
@@ -1631,6 +1650,7 @@ function ScopedActionList({
                   style={styles.row}
                   onPress={() => router.push(`/admin/support/${t.id}` as any)}
                 >
+                  <TileIcon name="message-square"/>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.rowTitle, { color: surface.text }]}>
                       #{t.ticketRef || t.id} · {t.subject}
@@ -1722,7 +1742,7 @@ function ScopedActionList({
           {kind === "team"
             ? visibleItems.map((u) => (
                 <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>{u.name || u.email}</Text>
+                  <View style={styles.record}><Avatar name={u.name||u.email||"?"} uri={u.avatar}/><Text style={styles.rowTitle}>{u.name || u.email}</Text></View>
                   <Text style={styles.meta}>
                     {u.role || (u.isSuperAdmin ? "superadmin" : "admin")} ·{" "}
                     {u.adminScopeCountry || u.country || "global"}
@@ -1746,9 +1766,7 @@ function ScopedActionList({
           {kind === "deliveries"
             ? visibleItems.map((d, i) => (
                 <View key={d.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>
-                    Delivery #{d.id} · {d.status || "—"}
-                  </Text>
+                  <View style={styles.record}><TileIcon name="truck"/><Text style={styles.rowTitle}>{ui.tr("deliveries")} #{d.id}</Text><Status value={d.status||"—"}/></View>
                   <Text style={styles.meta}>
                     {d.driverName || d.driver?.name || "No driver"} ·{" "}
                     {d.country || "—"} · {formatWhen(d.createdAt)}
@@ -2767,7 +2785,7 @@ function ScopedActionList({
           {kind === "flagged"
             ? visibleItems.map((u) => (
                 <View key={u.id} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                  <Text style={[styles.rowTitle, { color: surface.text }]}>{u.name || u.email}</Text>
+                  <View style={styles.record}><Avatar name={u.name||u.email||"?"} uri={u.avatar}/><Text style={styles.rowTitle}>{u.name || u.email}</Text></View>
                   <Text style={styles.meta}>
                     {u.email} · {u.isBanned ? "banned" : ""} {u.isRestricted ? "restricted" : ""}{" "}
                     {u.isFlagged || u.flagged ? "flagged" : ""}
@@ -2943,7 +2961,12 @@ function ScopedActionList({
                             `/admin/global-search?q=${encodeURIComponent(searchQ.trim())}`,
                             { token: token! },
                           );
-                          setItems(res?.results ?? []);
+                          const results = Array.isArray(res?.results) ? res.results : [];
+                          setItems(results.flatMap((hit:{href?:string;bucket:string;id:number})=>{
+                            const href=hit.bucket==="orders"?"/admin/orders?orderId="+hit.id:String(hit.href??"");
+                            const target=href.split("?")[0];
+                            return adminPathAllowed(target,role,can) && (target!=="/admin/music" || enabled) ? [{...hit,href}]:[];
+                          }));
                           setNote(null);
                         } catch (e) {
                           Alert.alert("Search failed", e instanceof Error ? e.message : "Try again");
@@ -3120,10 +3143,10 @@ function ScopedActionList({
           kind !== "finance" &&
           kind !== "delivery-live" &&
           kind !== "generic" ? (
-            <Text style={styles.empty}>{emptyHint || "No records for this module."}</Text>
+            <Blank message={kind==="moderation"?ui.tr("none"):emptyHint||ui.tr("none")}/>
           ) : null}
           {listKinds.has(kind) && !!items.length && !filteredItems.length && (
-            <Text style={styles.empty}>No matches. Try a different search.</Text>
+            <Blank icon="search" message={ui.tr("none")}/>
           )}
           {serverList && extra && pages > 1 ? (
             <View style={styles.pager}>
@@ -3283,10 +3306,11 @@ function BroadcastSmsCompose({
 
 const baseStyles = StyleSheet.create({
   root: { flex: 1 },
+  record: { flexDirection:"row",gap:12,alignItems:"center" },
   head: { width: "100%", maxWidth: 820, alignSelf: "center", paddingHorizontal: 16, paddingVertical: 12 },
   content: { width: "100%", maxWidth: 820, alignSelf: "center", paddingHorizontal: 16, paddingBottom: 40 },
   pager: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "space-between", alignItems: "center", marginVertical: 12 },
-  title: { fontSize: 20, fontWeight: "900", color: "#0F172A" },
+  title: { fontSize: 20, fontWeight: "800", color: "#0F172A" },
   scope: { color: "#64748B", fontSize: 12, marginTop: 2 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   banner: { backgroundColor: "#FEF2F2", padding: 10, borderRadius: 10, marginBottom: 10 },
@@ -3296,7 +3320,7 @@ const baseStyles = StyleSheet.create({
   sectionHeading: {
     marginTop: 8,
     marginBottom: 8,
-    fontSize: 13,
+    fontSize: 18,
     fontWeight: "800",
     color: "#0F172A",
     letterSpacing: 0.2,
@@ -3305,19 +3329,19 @@ const baseStyles = StyleSheet.create({
   stat: {
     width: "47%",
     backgroundColor: "#fff",
-    borderRadius: 12,
+    borderRadius: 15,
     borderWidth: 1,
     borderColor: "#E2E8F0",
     padding: 12,
   },
-  statLabel: { color: "#94A3B8", fontSize: 11, fontWeight: "800" },
-  statValue: { marginTop: 4, fontSize: 20, fontWeight: "900", color: "#0F172A" },
+  statLabel: { color: "#536071", fontSize: 13, fontWeight: "600" },
+  statValue: { marginTop: 4, fontSize: 20, fontWeight: "800", color: "#0F172A" },
   card: {
     backgroundColor: "#fff",
-    borderRadius: 12,
+    borderRadius: 15,
     borderWidth: 1,
     borderColor: "#E2E8F0",
-    padding: 15,
+    padding: 14,
     marginBottom: 12,
     gap: 8,
   },
@@ -3325,7 +3349,7 @@ const baseStyles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#fff",
-    borderRadius: 12,
+    borderRadius: 15,
     borderWidth: 1,
     borderColor: "#E2E8F0",
     padding: 12,
@@ -3333,14 +3357,16 @@ const baseStyles = StyleSheet.create({
   },
   rowTitle: { fontSize: 16, lineHeight: 22, flexShrink: 1, fontWeight: "700", color: "#0F172A" },
   meta: { color: "#64748B", fontSize: 13, lineHeight: 19, marginTop: 2 },
-  actions: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 },
-  chip: { minHeight: 44, minWidth: 44, maxWidth: "100%", justifyContent: "center", alignItems: "center", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
+  chip: { minHeight: 44, minWidth: 44, maxWidth: "100%", justifyContent: "center", alignItems: "center", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 11 },
   chipText: { textAlign: "center", fontSize: 13, fontWeight: "700" },
   input: {
     borderWidth: 1,
     borderColor: "#E2E8F0",
     borderRadius: 10,
     paddingHorizontal: 12,
+    minHeight: 46,
+    fontSize: 16,
     paddingVertical: 10,
     backgroundColor: "#fff",
     color: "#0F172A",

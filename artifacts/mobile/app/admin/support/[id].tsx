@@ -1,9 +1,10 @@
+import { useControlUI } from "@/components/admin/ControlUI";
 /**
  * Flexa Control — administrative support ticket detail.
  * Uses staff support APIs; stays inside /admin (does not open customer /support).
  */
 import { Feather } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -17,7 +18,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { adminPathAllowed } from "@/lib/adminModules";
 import { FlexaControlShell } from "@/components/admin/FlexaControlShell";
 import colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
@@ -44,10 +45,18 @@ type Thread = {
 };
 
 export default function AdminSupportTicketScreen() {
+  const {role,phase,can,me}=useAdminControl();
+  const {id}=useLocalSearchParams<{id:string}>();
+  if(phase==="allowed"&&!adminPathAllowed("/admin/support",role,can))return <Redirect href="/admin"/>;
+  return <FlexaControlShell activeTab="more"><Ticket key={String(me?.id)+":"+id}/></FlexaControlShell>;
+}
+
+function Ticket(){
+  const styles=useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const threadId = Number(id);
-  const insets = useSafeAreaInsets();
-  const router = useRouter();
+
+
   const { token } = useAuth();
   const { isAdmin, can } = useAdminControl();
   const [thread, setThread] = useState<Thread | null>(null);
@@ -107,16 +116,13 @@ export default function AdminSupportTicketScreen() {
   const staffOk = isAdmin || can("reports");
 
   return (
-    <FlexaControlShell activeTab="more">
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         keyboardVerticalOffset={80}
       >
         <View style={styles.head}>
-          <Pressable testID="auto-id-fc9d29a5" onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
-            <Feather name="arrow-left" size={20} color="#0F172A" />
-          </Pressable>
+          <View style={styles.backBtn}><Feather name="message-square" size={20} color="#0C9761" /></View>
           <View style={{ flex: 1 }}>
             <Text style={styles.title} numberOfLines={1}>
               {thread?.ticketRef || `Ticket #${threadId}`}
@@ -193,7 +199,7 @@ export default function AdminSupportTicketScreen() {
               )}
             />
 
-            <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+            <View style={[styles.composer, { paddingBottom: 12 }]}>
               <TextInput
                 style={styles.input}
                 value={draft}
@@ -213,11 +219,12 @@ export default function AdminSupportTicketScreen() {
           </>
         )}
       </KeyboardAvoidingView>
-    </FlexaControlShell>
   );
 }
 
-const styles = StyleSheet.create({
+function useStyles(){
+  const ui=useControlUI();
+  return React.useMemo(()=>StyleSheet.create({
   head: {
     flexDirection: "row",
     alignItems: "center",
@@ -225,19 +232,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
-    backgroundColor: "#fff",
+    borderBottomColor: ui.border,
+    backgroundColor: ui.card,
   },
   backBtn: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F1F5F9",
+    backgroundColor: ui.chip,
   },
-  title: { fontSize: 16, fontWeight: "800", color: "#0F172A" },
-  sub: { fontSize: 12, color: "#64748B", marginTop: 2 },
+  title: { fontSize: 20, fontWeight: "800", color: ui.text },
+  sub: { fontSize: 12, color: ui.muted, marginTop: 2 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8 },
   error: { color: "#B91C1C", textAlign: "center", paddingHorizontal: 24 },
   retry: { color: colors.flexaGreen, fontWeight: "700" },
@@ -247,41 +254,41 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: ui.bg,
     borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
+    borderBottomColor: ui.border,
   },
   chip: {
-    backgroundColor: "#ECFDF5",
+    backgroundColor: ui.mint,
     borderWidth: 1,
-    borderColor: "#A7F3D0",
+    borderColor: ui.border,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 999,
+    borderRadius: 11,minHeight:44,justifyContent:"center",
   },
   chipDisabled: { opacity: 0.4 },
-  chipText: { color: "#065F46", fontWeight: "700", fontSize: 12 },
+  chipText: { color: ui.green, fontWeight: "700", fontSize: 12 },
   bubble: {
     borderRadius: 14,
     padding: 12,
     marginBottom: 10,
-    maxWidth: "92%",
+    maxWidth: "86%",
   },
   bubbleAdmin: {
     alignSelf: "flex-end",
-    backgroundColor: "#ECFDF5",
+    backgroundColor: ui.mint,
     borderWidth: 1,
-    borderColor: "#A7F3D0",
+    borderColor: ui.border,
   },
   bubbleUser: {
     alignSelf: "flex-start",
-    backgroundColor: "#F1F5F9",
+    backgroundColor: ui.chip,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: ui.border,
   },
-  bubbleMeta: { fontSize: 11, color: "#64748B", marginBottom: 4 },
-  bubbleText: { color: "#0F172A", fontSize: 14, lineHeight: 20 },
-  muted: { color: "#64748B", textAlign: "center", marginTop: 24 },
+  bubbleMeta: { fontSize: 12, color: ui.muted, marginBottom: 4 },
+  bubbleText: { color: ui.text, fontSize: 16, lineHeight: 22 },
+  muted: { color: ui.muted, textAlign: "center", marginTop: 24 },
   composer: {
     flexDirection: "row",
     alignItems: "flex-end",
@@ -289,27 +296,28 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: "#E2E8F0",
-    backgroundColor: "#fff",
+    borderTopColor: ui.border,
+    backgroundColor: ui.card,
   },
   input: {
     flex: 1,
-    minHeight: 42,
+    minHeight: 46,fontSize:16,
     maxHeight: 120,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: ui.border,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    color: "#0F172A",
-    backgroundColor: "#F8FAFC",
+    color: ui.text,
+    backgroundColor: ui.bg,
   },
   send: {
-    width: 42,
-    height: 42,
+    width: 46,
+    height: 46,
     borderRadius: 21,
     backgroundColor: colors.flexaGreen,
     alignItems: "center",
     justifyContent: "center",
   },
-});
+}),[ui.isDark]);
+}

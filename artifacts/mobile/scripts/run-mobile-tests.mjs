@@ -12,6 +12,7 @@ const mobileDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 const testsDir = path.join(mobileDir, "tests");
 
 const PREFLIGHT_TESTS = [
+  "controlDesign.test.js",
   "walletRemovalNative.test.js",
   "permissionsNative.test.js",
   "wholesaleRelease.test.mjs",

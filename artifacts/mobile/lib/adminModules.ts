@@ -559,7 +559,7 @@ export const MORE_MODULES: AdminModuleDef[] = [
 ];
 
 export const BOTTOM_TABS = [
-  { id: "dashboard", label: "Dashboard", icon: "grid" as FeatherName, href: "/admin" },
+  { id: "dashboard", label: "Dashboard", icon: "home", href: "/admin" },
   { id: "orders", label: "Orders", icon: "box" as FeatherName, href: "/admin/orders" },
   { id: "payments", label: "Payments", icon: "credit-card" as FeatherName, href: "/admin/payments" },
   { id: "analytics", label: "Analytics", icon: "bar-chart-2" as FeatherName, href: "/admin/analytics" },

@@ -19,32 +19,32 @@ export function adminSurface(isDark: boolean): AdminSurface {
       border: "#1F2937",
       text: "#F8FAFC",
       muted: "#94A3B8",
-      faint: "#64748B",
+      faint: "#536071",
       header: "#0F3D2E",
       tab: "#111827",
       chip: "#1F2937",
-      input: "#0F172A",
+      input: "#0B1220",
     };
   }
   return {
-    bg: "#F4F7F6",
+    bg: "#FAFBFB",
     card: "#FFFFFF",
-    border: "#E2E8F0",
-    text: "#0F172A",
-    muted: "#64748B",
+    border: "#DCE3E4",
+    text: "#0B1220",
+    muted: "#536071",
     faint: "#94A3B8",
     header: "#146C43",
     tab: "#FFFFFF",
-    chip: "#F1F5F9",
+    chip: "#EEF2F3",
     input: "#FFFFFF",
   };
 }
 
 export const ADMIN_MODULE_GROUPS: { title: string; slugs: string[] }[] = [
-  { title: "People", slugs: ["users", "team", "flagged", "activity", "sellers"] },
-  { title: "Catalog", slugs: ["listings", "moderation", "signalements", "boosts", "promo-videos", "wholesale", "beauty", "services", "autoparts", "restaurants"] },
-  { title: "Commerce", slugs: ["stripe-payments", "refunds", "finance", "rates", "vip"] },
-  { title: "Fulfillment", slugs: ["deliveries", "delivery-live", "driver-applications"] },
+  { title: "People", slugs: ["users", "team", "security", "flagged", "activity", "sellers"] },
+  { title: "Commerce", slugs: ["listings", "deliveries", "stripe-payments", "refunds", "finance", "rates", "vip"] },
+  { title: "Catalog", slugs: ["moderation", "signalements", "boosts", "promo-videos", "wholesale", "beauty", "services", "autoparts", "restaurants"] },
+  { title: "Fulfillment", slugs: ["delivery-live", "driver-applications"] },
   { title: "Support", slugs: ["support", "live-support", "reports", "appeals", "operations"] },
-  { title: "Platform", slugs: ["push-notifications", "search", "system-health", "security", "audit-logs", "actions", "ai", "emergency", "mfa", "tv", "music", "broadcast-email", "broadcast-sms"] },
+  { title: "Platform", slugs: ["push-notifications", "search", "system-health", "audit-logs", "actions", "ai", "emergency", "mfa", "tv", "music", "broadcast-email", "broadcast-sms"] },
 ];

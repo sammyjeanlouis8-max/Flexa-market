@@ -1,0 +1,153 @@
+name: Flexa production EAS Cloud builds c28d659
+on:
+  push:
+    branches: ['release/eas-production-870-869-c28d659']
+    paths: ['.github/workflows/eas-production-builds-c28d659.yml']
+permissions:
+  contents: read
+concurrency:
+  group: flexa-production-eas-cloud-c28d659
+  cancel-in-progress: false
+env:
+  SOURCE: 'c28d6594f0543361eef689630aef72d82a94ab42'
+  CI: '1'
+jobs:
+  qualify:
+    name: Production quality and native fingerprint checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'c28d6594f0543361eef689630aef72d82a94ab42'
+          fetch-depth: 0
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$SOURCE"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @workspace/mobile run release:check
+      - run: pnpm --filter @workspace/mobile run typecheck
+      - run: CI=1 pnpm --filter @workspace/mobile exec expo install --check
+      - run: node --test artifacts/mobile/tests/otaBuildMatch.test.mjs
+      - name: Expo Doctor
+        working-directory: artifacts/mobile
+        run: pnpm dlx expo-doctor@1.18.0
+      - name: Verify production config, runtime policy, and local fingerprint inputs
+        working-directory: artifacts/mobile
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const eas = require('./eas.json');
+          const { expo } = require('./app.json');
+          assert.equal(expo.runtimeVersion.policy, 'fingerprint');
+          assert.equal(expo.extra.eas.projectId, '45ba4fe9-5e46-42cc-aea4-7a15d9b45f7e');
+          assert.equal(expo.ios.bundleIdentifier, 'com.flexamarket.mobile');
+          assert.equal(expo.android.package, 'com.flexamarket.app');
+          assert.equal(expo.updates.enabled, true);
+          assert.equal(eas.cli.appVersionSource, 'remote');
+          assert.equal(eas.build.production.channel, 'production');
+          assert.equal(eas.build.production.autoIncrement, true);
+          assert.equal(eas.build.production.android.buildType, 'app-bundle');
+          assert.equal(eas.submit.production.ios.ascAppId, '6754947270');
+          NODE
+          for platform in ios android; do
+            npx --no-install expo-updates fingerprint:generate --platform "$platform" > "$RUNNER_TEMP/$platform-fingerprint.json"
+            node -e 'const a=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); const hash=a.hash||a.fingerprintHash||a.id; if(!/^[a-f0-9]{40}$/i.test(hash))throw Error("Invalid fingerprint"); console.log(process.argv[2]+" fingerprint: "+hash)' "$RUNNER_TEMP/$platform-fingerprint.json" "$platform"
+          done
+  cloud-build:
+    name: EAS Cloud production ${{ matrix.platform }}
+    needs: qualify
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ios, android]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'c28d6594f0543361eef689630aef72d82a94ab42'
+          fetch-depth: 0
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$SOURCE"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Verify remote version and start signed production build on EAS Cloud
+        id: build
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          test -n "${EXPO_TOKEN:-}"
+          npx --yes eas-cli@28.5.0 build:version:get --platform "$PLATFORM" --profile production --json --non-interactive > "$RUNNER_TEMP/remote-version.json"
+          node <<'NODE'
+          const v = require(process.env.RUNNER_TEMP+'/remote-version.json');
+          const ios = process.env.PLATFORM === 'ios';
+          const n = Number(ios ? v.buildNumber : v.versionCode);
+          if (!Number.isInteger(n) || n < (ios ? 144 : 90)) throw new Error('Remote version is lower than the verified last store build; reconcile the counter before paying for a new build.');
+          console.log('Remote '+process.env.PLATFORM+' build version: '+n+'; production autoIncrement enabled.');
+          NODE
+          npx --yes eas-cli@28.5.0 build --platform "$PLATFORM" --profile production --non-interactive --wait --json > "$RUNNER_TEMP/build.json"
+          BUILD_ID="$(node -e 'const x=require(process.env.RUNNER_TEMP+"/build.json"); const b=Array.isArray(x)?x[0]:x; if(!b?.id)throw Error("No build ID"); process.stdout.write(b.id)')"
+          npx --yes eas-cli@28.5.0 build:view "$BUILD_ID" --json > "$RUNNER_TEMP/build-view.json"
+          node <<'NODE'
+          const fs=require('node:fs'); const assert=require('node:assert/strict');
+          const b=require(process.env.RUNNER_TEMP+'/build-view.json');
+          const platform=process.env.PLATFORM;
+          assert.equal(b.status,'FINISHED');
+          assert.equal(b.platform.toLowerCase(),platform);
+          assert.equal(b.gitCommitHash,process.env.SOURCE);
+          assert.equal(b.updateChannel?.name??b.channel,'production');
+          assert.equal(b.distribution,'STORE');
+          const runtime=b.runtime?.version??b.runtimeVersion;
+          assert.match(runtime,/^[a-f0-9]{40}$/i);
+          assert.ok(Number(b.appBuildVersion)>(platform==='ios'?144:90));
+          const url='https://expo.dev/accounts/muelsa89/projects/mobile/builds/'+b.id;
+          console.log('Verified cloud binary '+JSON.stringify({id:b.id,platform,version:b.appVersion,build:b.appBuildVersion,runtime,url}));
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,'id='+b.id+'\n');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'### '+platform+' production '+b.appVersion+' ('+b.appBuildVersion+')\n'+url+'\nRuntime: '+runtime+'\n');
+          NODE
+      - name: Submit exact completed iOS build to TestFlight
+        if: matrix.platform == 'ios'
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          BUILD_ID: ${{ steps.build.outputs.id }}
+        run: |
+          set -euo pipefail
+          test -n "$BUILD_ID"
+          npx --yes eas-cli@28.5.0 submit --platform ios --profile production --id "$BUILD_ID" --non-interactive --wait
+          echo "TestFlight submission succeeded for verified build $BUILD_ID." >> "$GITHUB_STEP_SUMMARY"
+      - name: Confirm Android AAB prepared; leave Play Console submission to user
+        if: matrix.platform == 'android'
+        working-directory: artifacts/mobile
+        env:
+          BUILD_ID: ${{ steps.build.outputs.id }}
+        run: |
+          set -euo pipefail
+          test -n "$BUILD_ID"
+          node <<'NODE'
+          const b=require(process.env.RUNNER_TEMP+'/build-view.json');
+          const assert=require('node:assert/strict');
+          assert.ok(b.artifacts?.applicationArchiveUrl || b.artifacts?.buildUrl, 'Android archive is missing');
+          console.log('Android production store AAB available from Expo build '+b.id);
+          NODE

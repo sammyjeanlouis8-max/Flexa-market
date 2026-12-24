@@ -192,6 +192,7 @@ export default function DigitalServiceDetail() {
       <div className="space-y-2">
         <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">{listing.category}</p>
         <h1 className="break-words text-2xl font-black leading-tight tracking-tight">{listing.title}</h1>
+        {isOwner && listing.status === "rejected" && <div role="status" className="mt-2 rounded-xl bg-red-50 p-3 text-sm text-red-800"><p className="font-bold">{t("common.rejected", { defaultValue: "Rejected" })}</p>{listing.rejectionReason && <p>{listing.rejectionReason}</p>}</div>}
         <p className="text-sm font-semibold">{[listing.sellerName, listing.country].filter(Boolean).join(" · ")}</p>
       </div>
       {images.length > 0 && (

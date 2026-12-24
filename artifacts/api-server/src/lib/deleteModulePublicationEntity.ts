@@ -16,6 +16,7 @@ import {
 const ITEM_TABLES = new Set([
   "beauty_services",
   "services_offerings",
+  "digital_service_listings",
   "restaurant_dish_models",
   "restaurant_daily_menu_items",
   "autoparts_listings",

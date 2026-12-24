@@ -104,8 +104,8 @@ export default function ChatThreadScreen() {
   const activeOverride = restrictionOverride?.userId === user?.id ? restrictionOverride?.state : null;
   const restrictionState: RestrictionState = activeOverride ? {
     isRestricted: true,
-    restrictionReason: activeOverride.restrictionReason ?? user?.restrictionReason,
-    restrictedUntil: activeOverride.restrictedUntil ?? user?.restrictedUntil,
+    restrictionReason: activeOverride.restrictionReason !== undefined ? activeOverride.restrictionReason : user?.restrictionReason,
+    restrictedUntil: activeOverride.restrictedUntil !== undefined ? activeOverride.restrictedUntil : user?.restrictedUntil,
   } : user ?? {};
   const restricted = activeRestriction(restrictionState, restrictionNow);
   useEffect(() => { setRestrictionOverride(null); }, [user?.id, user?.isRestricted, user?.restrictedUntil, user?.restrictionReason]);

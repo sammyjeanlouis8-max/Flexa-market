@@ -1,3 +1,4 @@
+import { checkDelivery, handoffFields } from "../lib/handoffPolicy";
 import { verifiedListingPhotos } from "../lib/verifiedListingPhotos";
 import { marketLimitPayload } from "../lib/webPlans";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
@@ -1461,6 +1462,10 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     || verification.verificationDecision === "CORRECTION_REQUIRED"
     || verification.verificationDecision === "REJECTED"
   ) {
+    if (verification.verificationDecision === "REJECTED") {
+      await notifySellerListingModeration({ sellerId: req.userId!, listingId: null, listingTitle: trimListingText(parsed.data.title),
+        event:"rejected", code:eligibility.rejectionCode, reason:eligibility.reason, flags:eligibility.flags });
+    }
     res.status(400).json({
       error: eligibility.reason,
       code: eligibility.rejectionCode || verification.verificationDecision,
@@ -1471,7 +1476,9 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     return;
   }
 
-  const moderationStatus = eligibility.decision;
+  // Eligible new listings must pass the scheduled review before becoming public.
+  const scheduled = eligibility.decision==="approved" && eligibility.publishStatus==="available" && eligibility.lifecycleOnInsert==="published";
+  const moderationStatus = scheduled ? "pending" : eligibility.decision;
   const insertStatus = eligibility.publishStatus;
 
   // Derive state from city if not explicitly provided
@@ -1480,7 +1487,7 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
   // Quota only when this insert would create an active Market listing.
   const lifecycle = String(eligibility.lifecycleOnInsert || "");
   const willBeActive =
-    moderationStatus === "approved" &&
+    eligibility.decision === "approved" &&
     insertStatus === "available" &&
     lifecycle !== "suspended" &&
     lifecycle !== "archived";
@@ -1543,7 +1550,7 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
         moderatedAt: new Date(),
         autoApproveAt: aiReviewClock.autoApproveAt,
         eligibilityClass: eligibility.eligibilityClass.toLowerCase(),
-        lifecycleStatus: eligibility.lifecycleOnInsert,
+        lifecycleStatus: scheduled?"pending_review":eligibility.lifecycleOnInsert,
         rejectionCode: eligibility.rejectionCode,
       }).returning();
       return row;
@@ -1669,7 +1676,7 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
       })));
     }
     // Seller: Message System + bell — under review / rejected (localized).
-    void notifySellerListingModeration({
+    await notifySellerListingModeration({
       sellerId: req.userId!,
       listingId: listing.id,
       listingTitle: listing.title,
@@ -1678,7 +1685,7 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
     });
   } else {
     // Auto-approved on create — confirm in Message System too.
-    void notifySellerListingModeration({
+    await notifySellerListingModeration({
       sellerId: req.userId!,
       listingId: listing.id,
       listingTitle: listing.title,
@@ -1696,9 +1703,9 @@ router.post("/listings", requireAuth, requireListingPublicationAccess, async (re
   res.status(201).json({
     ...formatted,
     verification: {
-      decision: verification.verificationDecision,
+      decision: scheduled?"UNDER_REVIEW":verification.verificationDecision,
       suggestions: verification.suggestions,
-      allowsPublication: verification.allowsPublication,
+      allowsPublication: !scheduled&&verification.allowsPublication,
       mode: verification.mode,
       categoryRecommendationMandatory: false,
       challengeAllowed: true,
@@ -2688,6 +2695,10 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
       || verification.verificationDecision === "CORRECTION_REQUIRED"
       || verification.verificationDecision === "REJECTED"
     ) {
+      if (verification.verificationDecision === "REJECTED") {
+        await notifySellerListingModeration({ sellerId: existing.sellerId, listingId: null, listingTitle: nextTitle,
+          event:"rejected", code:eligibility.rejectionCode, reason:eligibility.reason, flags:eligibility.flags });
+      }
       res.status(400).json({
         error: eligibility.reason,
         code: eligibility.rejectionCode || verification.verificationDecision,
@@ -2770,7 +2781,7 @@ async function updateListingHandler(req: any, res: any): Promise<void> {
             ? "approved"
             : null;
     if (event) {
-      void notifySellerListingModeration({
+      await notifySellerListingModeration({
         sellerId: listing.sellerId,
         listingId: listing.id,
         listingTitle: listing.title,
@@ -2870,6 +2881,10 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
     || verification.verificationDecision === "REJECTED"
     || eligibility.rejectionCode === "VALIDATION_FAILED"
   ) {
+    if (verification.verificationDecision === "REJECTED") {
+      await notifySellerListingModeration({ sellerId: existing.sellerId, listingId: null, listingTitle: existing.title,
+        event:"rejected", code:eligibility.rejectionCode, reason:eligibility.reason, flags:eligibility.flags });
+    }
     res.status(400).json({
       error: eligibility.reason,
       code: eligibility.rejectionCode || verification.verificationDecision,
@@ -2914,21 +2929,21 @@ router.post("/listings/:id/resubmit", requireAuth, requireListingPublicationAcce
     throw updateErr;
   }
   if (eligibility.decision === "pending") {
-    void notifySellerListingModeration({
+    await notifySellerListingModeration({
       sellerId: listing.sellerId,
       listingId: listing.id,
       listingTitle: listing.title,
       event: "pending",
     });
   } else if (eligibility.decision === "approved") {
-    void notifySellerListingModeration({
+    await notifySellerListingModeration({
       sellerId: listing.sellerId,
       listingId: listing.id,
       listingTitle: listing.title,
       event: "approved",
     });
   } else if (eligibility.decision === "rejected") {
-    void notifySellerListingModeration({
+    await notifySellerListingModeration({
       sellerId: listing.sellerId,
       listingId: listing.id,
       listingTitle: listing.title,
@@ -3370,6 +3385,8 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
   let safeDeliveryFee = rawDeliveryFee !== null && rawDeliveryFee > 0 && rawDeliveryFee < 500 ? rawDeliveryFee : 0;
   let deliveryMethodForTx = typeof req.body?.deliveryMethod === "string" ? req.body.deliveryMethod : null;
   try {
+    const personalFee = checkDelivery(listing,deliveryMethodForTx, req.body?.shippingCountry);
+    if(personalFee!==null) safeDeliveryFee=personalFee;
     const shipping = resolveDominicanCheckout(listing, deliveryMethodForTx);
     if (shipping) { safeDeliveryFee = shipping.fee; deliveryMethodForTx = shipping.method; }
   } catch (error) {
@@ -3493,6 +3510,7 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
         buyerFeeAmount: commission.buyerFeeAmount,
         // Delivery fee — charged to buyer at checkout; paid to driver on delivery
         deliveryFeeUsd: safeDeliveryFee > 0 ? safeDeliveryFee : null,
+        ...handoffFields(deliveryMethodForTx,req.body),
         deliveryMethod: deliveryMethodForTx,
         deliveryPickupCity: deliveryPickupCityForTx,
         deliveryDestCity: shippingCity ?? null,
@@ -3590,12 +3608,6 @@ router.post("/listings/:id/purchase", requireAuth, async (req, res): Promise<voi
   const sellerPushBody = requiresManualVerification
     ? `New ${paymentMethod.toUpperCase()} order for "${listing.title}" — wait for payment verification before shipping.`
     : `You received a new order for "${listing.title}". Get the package ready!`;
-  void sendPushToUser(listing.sellerId, {
-    title: requiresManualVerification ? "Order pending payment verification" : "🛍️ New Order Received!",
-    body: sellerPushBody,
-    url: insertedTxId ? `/orders/${insertedTxId}` : "/sales",
-    tag: `new-order-${insertedTxId ?? Date.now()}`,
-  });
   void sendNewOrderAlertsForSeller(listing.sellerId, {
     title: requiresManualVerification ? "Order pending payment verification" : "🛍️ New Order Received!",
     body: sellerPushBody,

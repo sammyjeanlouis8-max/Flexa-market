@@ -74,9 +74,15 @@ export default function StripeCheckoutScreen() {
   const [city, setCity] = useState(user?.city ?? user?.location ?? "");
   const [region, setRegion] = useState("");
   const [zip, setZip] = useState("");
-  const [deliveryMethod, setDeliveryMethod] = useState<"motorcycle" | "car" | "pickup">(
-    "motorcycle",
-  );
+  const [deliveryMethod,setDeliveryMethod]=useState<string>("");
+  const [doorstep,setDoorstep]=useState(false);
+  const [unit,setUnit]=useState("");
+  const [instructions,setInstructions]=useState("");
+  const optionsFor=(item:{country?:string|null,deliveryMethod?:string|null,shippingCarriers?:string[]|null}):[string,string][]=>{
+    if(item.deliveryMethod==="self_delivery")return [["self_delivery","Livrezon machann nan"]];
+    if(item.country==="Haiti")return [["motorcycle",tx("market_motorcycle","Motorcycle")],["car",tx("market_car","Car")]];
+    return (item.shippingCarriers?.length?item.shippingCarriers:item.country==="Dominican Republic"?[]:["Other"]).filter(c=>!["motorcycle","car","bus","self_delivery"].includes(c)).map(c=>[c,c] as [string,string]);
+  };
   const [deliveryStatus, setDeliveryStatus] = useState<DeliveryStatus>("idle");
   const [deliveryFee, setDeliveryFee] = useState<number | null>(null);
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
@@ -150,6 +156,8 @@ export default function StripeCheckoutScreen() {
           return;
         }
         setListing(row);
+        setDeliveryMethod(optionsFor(row)[0]?.[0] ?? "pickup");
+        setDoorstep(false);setUnit("");setInstructions("");
         setLoadError(null);
       } catch (e) {
         if (!cancelled) {
@@ -297,6 +305,7 @@ export default function StripeCheckoutScreen() {
     shippingRegion: region.trim() || undefined,
     shippingZip: zip.trim() || undefined,
     shippingCountry: listing!.country || user?.country || undefined,
+    ...(deliveryMethod==="self_delivery"?{doorstep,unit,instructions}:{}),
     deliveryFeeUsd: deliveryFee != null && deliveryFee > 0 ? deliveryFee : undefined,
     deliveryMethod,
     deliveryPickupCity: listing!.city || listing!.location || undefined,
@@ -562,14 +571,14 @@ export default function StripeCheckoutScreen() {
 
           <View style={styles.sectionCard}>
             <SectionHeader icon="navigation" title={tx("market_deliveryMethod", "Delivery method")} />
+            {deliveryMethod==="self_delivery" && <>
+              <Field label="Nimewo pòt oswa apatman" value={unit} onChangeText={v=>setUnit(v.slice(0,40))}/>
+              <Field label="Etaj, aksè oswa enstriksyon" value={instructions} onChangeText={v=>setInstructions(v.slice(0,320))}/>
+              <Pressable accessibilityRole="checkbox" accessibilityState={{checked:doorstep}} onPress={()=>setDoorstep(v=>!v)} style={{paddingVertical:14}}><Text style={{color:"#126848",fontWeight:"700"}}>{doorstep?"✓ ":"○ "}Mwen otorize depo devan pòt mwen.</Text></Pressable>
+              {!doorstep&&<Text>Resevwa pakè a an men avèk kòd ou.</Text>}
+            </>}
             <View style={styles.methods}>
-              {(
-                [
-                  ["motorcycle", tx("market_motorcycle", "Motorcycle")],
-                  ["car", tx("market_car", "Car")],
-                  ["pickup", tx("market_pickup", "Pickup")],
-                ] as const
-              ).map(([key, label]) => (
+              {([...optionsFor(listing),["pickup",tx("market_pickup","Pickup")]] as [string,string][]).map(([key, label]) => (
                 <Pressable
                   testID="auto-stripe-checkout-aca13a53"
                   key={key}

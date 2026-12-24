@@ -1,3 +1,4 @@
+import {Handoff} from "@/components/Handoff";
 /**
  * Native Order Details — GET /api/orders/:id
  * Haiti domestic = Livrezon / FM driver (PIN).
@@ -146,6 +147,7 @@ export default function OrderDetailScreen() {
     }
   };
 
+  const handoff = !!order && (order.hasHandoff || order.deliveryMethod==="self_delivery" && order.orderStatus==="ready_to_ship");
   const haitiShip =
     !!order &&
     order.isSeller &&
@@ -428,7 +430,8 @@ export default function OrderDetailScreen() {
             ) : null}
           </View>
 
-          {pin ? (
+          {handoff?<Handoff id={order.orderId} refresh={()=>void load("refresh")}/>:null}
+          {!handoff && pin ? (
             <View style={[styles.card, styles.pinCard]} testID="order-haiti-pin">
               <Text style={styles.section}>{t("market_haitiPin")}</Text>
               <Text style={styles.pin}>{pin}</Text>
@@ -436,7 +439,7 @@ export default function OrderDetailScreen() {
             </View>
           ) : null}
 
-          {haitiShip ? (
+          {!handoff && haitiShip ? (
             <View style={styles.card} testID="order-ship-haiti">
               <Text style={styles.section}>{t("market_shipOrder")}</Text>
               <Text style={styles.muted}>{t("market_shipHaitiHint")}</Text>
@@ -512,7 +515,7 @@ export default function OrderDetailScreen() {
             </View>
           ) : null}
 
-          {dominicanShip ? (
+          {!handoff && dominicanShip ? (
             <View style={styles.card} testID="order-ship-dominican">
               <Text style={styles.section}>{t("market_shipOrder")}</Text>
               <Text style={styles.muted}>{t("market_shipDominicanHint")}</Text>
@@ -543,7 +546,7 @@ export default function OrderDetailScreen() {
             </View>
           ) : null}
 
-          {carrierShip ? (
+          {!handoff && carrierShip ? (
             <View style={styles.card} testID="order-ship-carrier">
               <Text style={styles.section}>{t("market_shipOrder")}</Text>
               <Text style={styles.muted}>{t("market_shipCarrierHint")}</Text>
@@ -658,7 +661,7 @@ export default function OrderDetailScreen() {
             </View>
           ) : null}
 
-          {order.isBuyer &&
+          {!handoff && order.isBuyer &&
           !["delivered", "completed", "cancelled", "return_refunded"].includes(order.orderStatus) &&
           (order.fmDelivery?.status === "arrived" ||
             order.trackingStatus === "delivered" ||

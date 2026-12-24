@@ -204,7 +204,7 @@ router.post("/stripe/connect/dashboard", requireAuth, async (req: any, res) => {
 
     const stripe = await getStripeClient();
     const loginLink = await stripe.accounts.createLoginLink(user.stripeAccountId);
-    return res.json({ url: loginLink.url });
+    return res.set("Cache-Control","private, no-store").json({ url: loginLink.url });
   } catch (err) {
     logger.error({ err }, "stripe/connect/dashboard error");
     return res.status(500).json({ error: "Failed to create dashboard link" });

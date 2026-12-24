@@ -11,7 +11,7 @@ export function resolveListingDeliveryMethod(
   if (submitted && submitted !== "self_delivery") {
     throw new Error("FM motorcycle, car and bus delivery is only available in Haiti.");
   }
-  if (country === "Dominican Republic") {
+  if (country) {
     if (submitted !== undefined) return submitted === "self_delivery" ? "self_delivery" : null;
     return existing === "self_delivery" ? "self_delivery" : null;
   }

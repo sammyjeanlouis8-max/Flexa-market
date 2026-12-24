@@ -10,6 +10,8 @@ export function getApiBase(): string {
 }
 
 export type Listing = {
+  deliveryMethod?: string | null;
+  shippingCarriers?: string[] | null;
   isFavorited?: boolean;
   id: number;
   title: string;

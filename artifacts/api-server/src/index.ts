@@ -1,3 +1,4 @@
+import {flushHandoffs} from "./lib/handoffJobs";
 import { musicEnabled } from "./lib/musicFeature";
 import { createServer } from "http";
 import app from "./app";
@@ -157,12 +158,13 @@ httpServer.listen(port, () => {
     // Restaurant identity: auto-approve after 5-minute review window
     setInterval(() => { sweepRestaurantIdentityAutoReviews().catch(() => {}); }, 60_000);
     sweepRestaurantIdentityAutoReviews().catch(() => {});
-    // Market listings: AI rapid review auto-approve (5–10 minute window)
+    // Market listings: AI rapid review auto-approve (16 minute review)
     setInterval(() => { sweepListingAiAutoReviews().catch(() => {}); }, 60_000);
     sweepListingAiAutoReviews().catch(() => {});
     logger.info("API server ready");
       startAfterShipPollingWorker();
       startSettlementRecoveryWorker();
+      setInterval(flushHandoffs,60_000).unref();
       startServicesSafetyMonitor();
 
     // ── Graceful shutdown ──────────────────────────────────────────────────

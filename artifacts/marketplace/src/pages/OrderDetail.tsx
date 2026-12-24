@@ -1,3 +1,4 @@
+import {Handoff} from "@/components/Handoff";
 import { useEffect, useState, useCallback } from "react";
 import { useRoute, useLocation } from "wouter";
 import {
@@ -473,6 +474,7 @@ export default function OrderDetail() {
 
   const [trackingNumber, setTrackingNumber] = useState("");
   const [carrier, setCarrier] = useState("");
+  const handoff = !!order && ((order as Order & {hasHandoff?:boolean}).hasHandoff || order.deliveryMethod==="self_delivery" && order.orderStatus==="ready_to_ship");
   const isDominicanSellerDelivery = order?.listingCountry === "Dominican Republic" && order.deliveryMethod === "self_delivery";
   const isDominicanCompanyDelivery = order?.listingCountry === "Dominican Republic" && !order.isHaiti;
   useEffect(() => {
@@ -918,6 +920,7 @@ export default function OrderDetail() {
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-6 space-y-4 pb-28" data-testid="order-detail-page">
+      {handoff&&<Handoff id={orderId} refresh={()=>void load()}/> }
       <div className="flex items-center justify-between gap-2">
         <Button variant="ghost" size="sm" onClick={() => history.back()} className="-ml-2">
           <ChevronLeft className="h-4 w-4 mr-1" /> {t("orderDetail.back")}
@@ -1627,7 +1630,7 @@ export default function OrderDetail() {
           )}
 
           {/* ── Bus delivery: seller enters code sent by buyer ── */}
-          {(order.fmDelivery?.deliveryMethod === "bus" || isDominicanSellerDelivery) &&
+          {!handoff && (order.fmDelivery?.deliveryMethod === "bus" || isDominicanSellerDelivery) &&
            order.orderStatus === "shipped" &&
            !order.escrowReleased &&
            !["delivered", "returned", "cancelled"].includes(order.fmDelivery?.status ?? "") && (
@@ -1710,7 +1713,7 @@ export default function OrderDetail() {
             </div>
           )}
 
-          {order.orderStatus === "ready_to_ship" && !order.isHaiti && order.deliveryType !== "pickup" && (
+          {!handoff && order.orderStatus === "ready_to_ship" && !order.isHaiti && order.deliveryType !== "pickup" && (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">{t("orderDetail.shipNonHaitiDesc")}</p>
               <div className="grid grid-cols-2 gap-3">
@@ -1747,7 +1750,7 @@ export default function OrderDetail() {
             </div>
           )}
 
-          {order.orderStatus === "ready_to_ship" && isDominicanSellerDelivery && order.deliveryType !== "pickup" && (
+          {!handoff && order.orderStatus === "ready_to_ship" && isDominicanSellerDelivery && order.deliveryType !== "pickup" && (
             <div className="space-y-3" data-testid="seller-self-delivery-panel">
               <p className="text-sm font-semibold">{t("sell.deliverySelf")}</p>
               <Label>{t("sell.deliverySelf")}</Label>
@@ -1759,7 +1762,7 @@ export default function OrderDetail() {
               </Button>
             </div>
           )}
-          {order.orderStatus === "ready_to_ship" && order.isHaiti && !isDominicanSellerDelivery && order.deliveryType !== "pickup" && (
+          {!handoff && order.orderStatus === "ready_to_ship" && order.isHaiti && !isDominicanSellerDelivery && order.deliveryType !== "pickup" && (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">{t("orderDetail.shipHaitiDesc")}</p>
 
@@ -2091,7 +2094,7 @@ export default function OrderDetail() {
       )}
 
       {/* ── Buyer actions: regular delivery confirm ── */}
-      {order.isBuyer && !isDominicanSellerDelivery && !order.escrowReleased && order.deliveryType !== "pickup" && (
+      {!handoff && order.isBuyer && !isDominicanSellerDelivery && !order.escrowReleased && order.deliveryType !== "pickup" && (
         order.isHaiti
           // Haiti / DR: buyer can confirm from any active status — no need to wait for seller to "ship"
           ? ["pending", "ready_to_ship", "shipped", "delivered"].includes(order.orderStatus)

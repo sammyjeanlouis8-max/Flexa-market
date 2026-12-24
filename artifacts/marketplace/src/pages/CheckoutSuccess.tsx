@@ -135,7 +135,7 @@ export default function CheckoutSuccess() {
               quantity: next.quantity,
               expectedTotalCents: next.expectedTotalCents,
               ...remaining.shipping,
-              deliveryMethod: remaining.deliveryMethod,
+              deliveryMethod: next.deliveryMethod ?? remaining.deliveryMethod,
             }),
             signal: controller.signal,
           });

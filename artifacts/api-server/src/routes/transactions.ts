@@ -1,3 +1,4 @@
+import { openSellerAlert } from "../lib/handoffJobs";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import crypto from "node:crypto";
 import { Router } from "express";
@@ -75,6 +76,7 @@ export async function releaseEscrow(
     .where(eq(transactionsTable.id, txId));
 
   if (!tx || tx.escrowReleased || !tx.sellerUserId) return;
+  if(tx.deliveryMethod==="self_delivery" && tx.orderStatus!=="delivered")return;
   const sellerUserId = tx.sellerUserId;
   // Carrier delivery is evidence of movement, not permission to pay. These
   // guards run before every payment-method-specific settlement branch.
@@ -254,6 +256,11 @@ export async function releaseEscrow(
         !PAYOUT_BLOCKED_ORDER_STATUSES.every(status => lockedTx.orderStatus !== status) ||
         !PAYOUT_BLOCKED_PAYMENT_STATUSES.every(status => lockedTx.paymentStatus !== status) ||
         lockedTx.paymentStatus !== "completed") return [];
+    // A PIN or seller photo can prove delivery, never authorize early settlement.
+    const gate = await claimTx.execute(sql`SELECT 1 FROM market_handoffs WHERE order_id=${txId}
+      AND (delivered_at IS NULL OR coalesce(claim,'') NOT IN ('','dismissed')
+       OR (final_at IS NULL AND (release_at IS NULL OR release_at>now())))`);
+    if(gate.rows.length || (lockedTx.deliveryMethod==="self_delivery" && lockedTx.orderStatus!=="delivered"))return [];
     const settlementStateAllowed = lockedTx.settlementStatus === "legacy_review"
       ? eq(transactionsTable.settlementStatus, "legacy_review")
       : inArray(transactionsTable.settlementStatus, ["pending", "failed"]);
@@ -329,6 +336,23 @@ export async function releaseEscrow(
       .returning({ id: transactionsTable.id });
 
     if (marked.length === 0) return false;
+    // Settle a seller takeover fee once, alongside the order, never at PIN entry.
+    const [self]=await dbtx.update(deliveriesTable).set({sellerPaymentReleased:true,sellerPaymentReleasedAt:new Date()})
+      .where(and(eq(deliveriesTable.transactionId,txId),eq(deliveriesTable.sellerId,sellerUserId),
+         eq(deliveriesTable.driverUserId,sellerUserId),eq(deliveriesTable.status,"delivered"),
+         inArray(deliveriesTable.deliveryMethod,["motorcycle","car"]),eq(deliveriesTable.sellerPaymentReleased,false),
+         sql`exists(select 1 from market_handoffs where order_id=${txId} and place='hand')`))
+      .returning({id:deliveriesTable.id,feeUsd:deliveriesTable.feeUsd});
+    const deliveryFeeEarnings=Math.round((self?.feeUsd??0)*80)/100;
+    if(self && deliveryFeeEarnings>0){
+      const credited=await dbtx.insert(walletTransactionsTable).values({userId:sellerUserId,type:"delivery_earnings",amountUsd:deliveryFeeEarnings,
+        paymentRef:"seller-delivery-"+self.id,status:"completed",note:"Kòb livrezon #FL-"+self.id}).onConflictDoNothing().returning({id:walletTransactionsTable.id});
+      if(credited.length){
+        const existing=await dbtx.update(promoWalletTable).set({balanceUsd:sql`${promoWalletTable.balanceUsd} + ${deliveryFeeEarnings}`,updatedAt:new Date()})
+          .where(eq(promoWalletTable.userId,sellerUserId)).returning({id:promoWalletTable.id});
+        if(!existing.length)await dbtx.insert(promoWalletTable).values({userId:sellerUserId,balanceUsd:deliveryFeeEarnings});
+      }
+    }
 
     if (!isLegacyPrepaid && route === "fm_wallet") {
       const [existing] = await dbtx
@@ -991,7 +1015,8 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
   const listingCountry = tx.listingCountry ?? listing.country ?? null;
   // Manual delivery flow: Haiti and Dominican Republic both use driver-based delivery (no carrier tracking)
   const dominicanMode = dominicanOrderMode(listingCountry, tx.deliveryMethod);
-  const isHaiti = listingCountry === "Haiti" || (listingCountry === "Dominican Republic" && dominicanMode !== "company");
+  if(isSeller)await openSellerAlert(req.userId!,orderId).catch(()=>{});
+  const isHaiti = listingCountry === "Haiti";
 
   // Destination + service-type confirmation policy (never GPS / IP / account country).
   // Domestic Haiti → PIN only; carrier POD photos never enabled for Haiti domestic.
@@ -1006,8 +1031,10 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
 
   // FM delivery: fetch linked delivery + driver info if it's an FM driver order
   const fmDelivery = await loadFmDelivery(orderId);
+  const hasHandoff=!!(await db.execute(sql`select 1 from market_handoffs where order_id=${orderId}`)).rows.length;
 
   res.json({
+    hasHandoff,
     orderId: tx.id,
     orderRef: `BZH-${String(tx.id).padStart(6, "0")}`,
     createdAt: tx.createdAt,
@@ -1106,6 +1133,7 @@ router.patch("/orders/:id/shipping-address", requireAuth, async (req, res): Prom
       const [order] = await tx.select().from(transactionsTable)
         .where(eq(transactionsTable.id, orderId)).for("update").limit(1);
       if (!order || order.type !== "purchase" || order.userId !== req.userId) return "not_found" as const;
+      if (order.deliveryMethod==="self_delivery" && (await tx.execute(sql`SELECT 1 FROM market_handoffs WHERE order_id=${orderId} AND stage<>'ready'`)).rows.length) return "locked" as const;
       if (
         order.shippedAt ||
         order.trackingNumber ||
@@ -1218,6 +1246,7 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
   if (!ctx.isSeller) { res.status(403).json({ error: "Only the seller can update this order" }); return; }
 
   const { tx, listing } = ctx;
+  if (tx.deliveryMethod==="self_delivery") {res.status(409).json({error:"Use the seller delivery panel.",code:"HANDOFF_REQUIRED"});return;}
   if (tx.orderStatus !== "ready_to_ship") {
     res.status(409).json({ error: "Order is not in ready_to_ship state" });
     return;
@@ -1226,10 +1255,13 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
   const listingCountry = tx.listingCountry ?? listing.country ?? null;
   // Manual delivery flow: Haiti and Dominican Republic both use driver-based delivery (no carrier tracking)
   const dominicanMode = dominicanOrderMode(listingCountry, tx.deliveryMethod);
-  const isHaiti = listingCountry === "Haiti" || (listingCountry === "Dominican Republic" && dominicanMode !== "company");
+  const isHaiti = listingCountry === "Haiti";
 
   const body = req.body as Record<string, string | undefined>;
   const now = new Date();
+  if ((req.body.useFmDriver || req.body.useBus) && (listingCountry !== "Haiti" || (tx.shippingCountry && !["Haiti","HT"].includes(tx.shippingCountry)))) {
+    res.status(400).json({error:"Flexa drivers operate only in Haiti."}); return;
+  }
   if (dominicanMode === "company") {
     const trackingNumber = body.trackingNumber?.trim();
     if (!trackingNumber || trackingNumber.length > 200 || body.carrier !== tx.deliveryMethod) {
@@ -1302,19 +1334,19 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
     if (!deliveryDescription?.trim()) {
       res.status(400).json({ error: "Delivery description is required" }); return;
     }
-    if (cardPayment(tx.paymentMethod)) {
-      if ((!useFmDriver || useBus) && !driverPhone?.trim()) {
-        res.status(400).json({ error: "Driver phone number is required" }); return;
-      }
-      // The seller's first shipment write and buyer cancellation compete on
-      // the same order row. No delivery side effect may precede this claim.
-      const [shippingClaim] = await db.update(transactionsTable).set({ orderStatus: "shipped", shippedAt: now })
-        .where(and(eq(transactionsTable.id, orderId), eq(transactionsTable.orderStatus, "ready_to_ship"),
-          notInArray(transactionsTable.settlementStatus, ["refund_requested", "refund_processing", "refunded"])))
-        .returning({ id: transactionsTable.id });
-      if (!shippingClaim) { res.status(409).json({ error: "Kòmand anile oswa peman an bloke; pa voye li." }); return; }
+    // One transaction prevents a shipped order without its delivery record.
+    async function recordShipment(values:typeof deliveriesTable.$inferInsert) {
+      return db.transaction(async q=>{
+        const [claim]=await q.update(transactionsTable).set({orderStatus:"shipped",shippedAt:now})
+          .where(and(eq(transactionsTable.id,orderId),eq(transactionsTable.orderStatus,"ready_to_ship"),
+            eq(transactionsTable.paymentStatus,"completed"),notInArray(transactionsTable.settlementStatus,["refund_requested","refund_processing","refunded"])))
+          .returning({id:transactionsTable.id});
+        if(!claim)return null;
+        const [delivery]=await q.insert(deliveriesTable).values(values).returning({id:deliveriesTable.id});
+        if(!delivery)throw Error("Missing delivery");
+        return delivery;
+      });
     }
-
     if (useBus) {
       // ── Bus / External transport: code-based confirmation, same security as personal driver ──
       if (!driverPhone?.trim()) {
@@ -1325,7 +1357,7 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
       const busFeeUsd = typeof tx.deliveryFeeUsd === "number" && tx.deliveryFeeUsd > 0 ? tx.deliveryFeeUsd : null;
       const busCountry = listingCountry ?? "Haiti";
 
-      const [busDelivery] = await db.insert(deliveriesTable).values({
+      const busDelivery = await recordShipment({
         transactionId: orderId,
         listingId: listing.id,
         sellerId: listing.sellerId,
@@ -1341,7 +1373,8 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
         sellerNote: deliveryDescription.trim(),
         feeUsd: busFeeUsd,
         driverPhone: driverPhone.trim(),
-      } as any).returning({ id: deliveriesTable.id }).catch(() => [null]);
+      } as any);
+      if(!busDelivery){res.status(409).json({error:"Order no longer available"});return;}
 
       const cityLine = busDestCity?.trim() ? ` → ${busDestCity.trim()}` : "";
       const notifNote = busTrackingLink?.trim()
@@ -1400,7 +1433,7 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
 
       const fmFeeUsd = typeof tx.deliveryFeeUsd === "number" && tx.deliveryFeeUsd > 0 ? tx.deliveryFeeUsd : null;
       const fmDriverEarnings = fmFeeUsd != null ? Math.round(fmFeeUsd * 0.85 * 100) / 100 : null;
-      await db.insert(deliveriesTable).values({
+      const fmDelivery = await recordShipment({
         transactionId: orderId,
         listingId: listing.id,
         sellerId: listing.sellerId,
@@ -1416,7 +1449,8 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
         currency: "USD",
         feeUsd: fmFeeUsd,
         driverEarnings: fmDriverEarnings,
-      } as any).catch(() => {});
+      } as any);
+      if(!fmDelivery){res.status(409).json({error:"Order no longer available"});return;}
 
       updateData = {
         ...updateData,
@@ -1438,7 +1472,8 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
       const personalFeeUsd = typeof tx.deliveryFeeUsd === "number" && tx.deliveryFeeUsd > 0 ? tx.deliveryFeeUsd : null;
       const personalDriverEarnings = personalFeeUsd != null ? Math.round(personalFeeUsd * 0.85 * 100) / 100 : null;
       const personalCountry = listingCountry ?? "Haiti";
-      const [personalDelivery] = await db.insert(deliveriesTable).values({
+      const personalDelivery = await recordShipment({
+        deliveryMethod:"personal_driver",
         transactionId: orderId,
         listingId: listing.id,
         sellerId: listing.sellerId,
@@ -1453,7 +1488,8 @@ router.post("/orders/:id/ship", requireAuth, async (req, res): Promise<void> => 
         sellerNote: deliveryDescription.trim(),
         feeUsd: personalFeeUsd,
         driverEarnings: personalDriverEarnings,
-      } as any).returning({ id: deliveriesTable.id }).catch(() => [null]);
+      });
+      if(!personalDelivery){res.status(409).json({error:"Order no longer available"});return;}
 
       // Notify buyer with the secret code
       await db.insert(notificationsTable).values({
@@ -1646,6 +1682,7 @@ router.post("/orders/:id/confirm-delivery", requireAuth, async (req, res): Promi
     return;
   }
 
+  if(tx.deliveryMethod==="self_delivery" || (await db.execute(sql`select 1 from market_handoffs where order_id=${orderId}`)).rows.length){res.status(409).json({error:"Open the delivery review."});return;}
   // FM-pool deliveries (Flexa driver: motorcycle/car) release escrow ONLY through
   // the driver's on-delivery secret-code verification — never via a buyer self-
   // confirm. Block this path for any such order whose delivery is not yet
@@ -1831,6 +1868,7 @@ router.post("/orders/:id/deliver", requireAuth, async (req, res): Promise<void> 
   if (!ctx.isSeller) { res.status(403).json({ error: "Only the seller can update this order" }); return; }
 
   const { tx } = ctx;
+  if(tx.deliveryMethod==="self_delivery"){res.status(409).json({error:"Delivery proof required."});return;}
   if (!["shipped", "ready_to_ship"].includes(tx.orderStatus)) {
     res.status(409).json({ error: "Order cannot be marked delivered from its current state" });
     return;
@@ -1849,7 +1887,7 @@ router.post("/orders/:id/deliver", requireAuth, async (req, res): Promise<void> 
     referenceId: orderId,
   }).catch(() => {});
 
-  void sendPushToUser(tx.userId, {
+  void sendOrderPush(tx.userId, {
     title: "Kòmand ou rive!",
     body: `"${ctx.listing.title}" make kòm rive.`,
     url: `/orders/${orderId}`,
@@ -2811,6 +2849,10 @@ router.post("/cart/checkout", requireAuth, requireCardNotBlocked, async (req, re
     });
     return;
   }
+  if (listings.some(l=>l.country!=="Haiti" || l.deliveryMethod==="self_delivery") ||
+      !["car","motorcycle"].includes(deliveryMethod) || (req.body.shippingCountry && !["Haiti","HT"].includes(req.body.shippingCountry))) {
+    res.status(409).json({error:"Choose the delivery method on each product page.",code:"ITEM_CHECKOUT_REQUIRED"}); return;
+  }
   const payoutRequirements = new Map<number, boolean>();
   try {
     for (const listing of listings) {
@@ -3002,12 +3044,6 @@ router.post("/cart/checkout", requireAuth, requireCardNotBlocked, async (req, re
       referenceId: txRow.id,
       message: `You received a new cart order for "${listing.title}" — $${itemTotal.toFixed(2)} + delivery $${itemDeliveryFeeUsd.toFixed(2)}. Payment held in escrow.`,
     } as any).catch(() => {});
-    void sendPushToUser(listing.sellerId, {
-      title: "🛍️ New Order Received!",
-      body: `Cart order for "${listing.title}" — $${itemTotal.toFixed(2)}. Get the package ready!`,
-      url: `/orders/${txRow.id}`,
-      tag: `new-order-cart-${txRow.id}`,
-    });
     void sendNewOrderAlertsForSeller(listing.sellerId, {
       title: "🛍️ New Order Received!",
       body: `Cart order for "${listing.title}" — $${itemTotal.toFixed(2)}. Get the package ready!`,

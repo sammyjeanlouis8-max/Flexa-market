@@ -1,3 +1,4 @@
+import { reviewNotice } from "@/lib/reviewNotice";
 /**
  * Native Sell — create listing via POST /api/listings + Wasabi media upload.
  * Drafts persist to AsyncStorage (`flexa_sell_draft_v2`) on Back / Save Draft.
@@ -47,7 +48,7 @@ type DraftBlob = ListingEditorValues & { savedAt?: string };
 
 export default function SellScreen() {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const insets = useSafeAreaInsets();
   const { categorySlug } = useLocalSearchParams<{ categorySlug?: string }>();
   const { token, user, isLoading: authLoading } = useAuth();
@@ -78,7 +79,7 @@ export default function SellScreen() {
   const cities = useMemo(() => citiesForCountry(listingCountry), [listingCountry]);
 
   const buildDefaults = useCallback((): ListingEditorValues => {
-    const local = listingCountry === "Haiti" || listingCountry === "Dominican Republic";
+    const local = listingCountry === "Haiti";
     return {
       title: "",
       description: "",
@@ -239,7 +240,8 @@ export default function SellScreen() {
           : mod === "pending"
             ? "Your listing was submitted for moderation. It will appear on Home after approval."
             : "Your listing is live. It should appear on Home for buyers in your country.";
-      Alert.alert(title, message, [
+      const review = reviewNotice(lang);
+      Alert.alert(mod === "pending" ? review.title : title, mod === "pending" ? review.description : message, [
         { text: "View listings", onPress: () => router.replace("/my-listings") },
         ...(mod !== "rejected"
           ? [{ text: "Open listing", onPress: () => router.replace(`/listing/${listing.id}`) }]

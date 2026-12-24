@@ -160,7 +160,7 @@ export default function DigitalServicesHome() {
                       {mine && item.status && <p className="text-xs font-semibold capitalize text-slate-600">{item.status.replaceAll("_"," ")}</p>}
                       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
                         {(item.reviewCount || 0) > 0 && <span className="flex items-center gap-1 text-xs text-slate-700"><Star className="h-4 w-4 fill-amber-500 text-amber-500" />{Number(item.avgRating || 0).toFixed(1)} ({item.reviewCount})</span>}
-                        {price && <span className="ml-auto text-sm font-bold text-[var(--services-charcoal)]">{t("services.fromPrice", { defaultValue: "From" })} {price}</span>}
+                        {price && <span className="ml-auto text-sm font-bold text-[var(--services-charcoal)]">{t("services.fromPrice", { price, defaultValue: "From {{price}}" })}</span>}
                       </div>
                     </div>
                   </Link>

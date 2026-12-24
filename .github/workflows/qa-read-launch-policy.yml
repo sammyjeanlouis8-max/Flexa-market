@@ -1,0 +1,22 @@
+name: Read public launch policy after deployment
+on:
+  push:
+    branches: [qa/verify-merged-000893f-20261224]
+    paths: ['.github/workflows/qa-read-launch-policy.yml']
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Check public health and seller policy without credentials
+        run: |
+          set -euo pipefail
+          for endpoint in healthz subscription/policy; do
+            curl --fail --silent --show-error --retry 2 --max-time 20 "https://flexamarket.com/api/$endpoint" -o "$RUNNER_TEMP/status.json"
+            if [ "$endpoint" = healthz ]; then
+              jq -e '{status} | select(.status == "ok")' "$RUNNER_TEMP/status.json"
+            else
+              jq -e '{sellerSubscriptionsEnabled} | select(.sellerSubscriptionsEnabled == false)' "$RUNNER_TEMP/status.json"
+            fi
+          done

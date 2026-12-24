@@ -1,0 +1,134 @@
+name: Submit existing Flexa AAB to Play Alpha aab6558
+on:
+  push:
+    branches: ['build/submit-alpha-aab6558']
+    paths: ['.github/workflows/submit-alpha-aab6558.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  submit:
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check existing Expo Google Play submission credential
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          if (!process.env.EXPO_TOKEN) throw Error('Missing existing Expo token')
+          const query = 'query AlphaCredentialCheck($projectFullName:String!,$applicationIdentifier:String){app{byFullName(fullName:$projectFullName){id androidAppCredentials(filter:{applicationIdentifier:$applicationIdentifier}){applicationIdentifier googleServiceAccountKeyForSubmissions{id}}}}}'
+          const res = await fetch('https://api.expo.dev/graphql', {method:'POST',redirect:'error',signal:AbortSignal.timeout(30000),headers:{Authorization:'Bearer '+process.env.EXPO_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({query,variables:{projectFullName:'@muelsa89/mobile',applicationIdentifier:'com.flexamarket.app'}})})
+          if (!res.ok) throw Error('Expo credential status HTTP '+res.status)
+          const result=await res.json()
+          if(result.errors?.length) throw Error('Expo credential query returned errors; no credential data disclosed')
+          const app=result.data?.app?.byFullName
+          if(app?.id!=='45ba4fe9-5e46-42cc-aea4-7a15d9b45f7e') throw Error('Unexpected Expo project')
+          const row=app.androidAppCredentials?.find(c=>c.applicationIdentifier==='com.flexamarket.app')
+          if(!row?.googleServiceAccountKeyForSubmissions?.id) throw Error('No Google Play submissions service account is assigned to this Expo app')
+          console.log('Existing Google Play submissions credential assigned to Flexa Market')
+          NODE
+      - name: Generate ephemeral submission-runner transfer certificate
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/alpha-transfer"
+          cd "$RUNNER_TEMP/alpha-transfer"
+          openssl req -new -x509 -nodes -newkey rsa:3072 -days 1 -subj '/CN=Flexa Alpha aab6558 submission runner' -keyout runner.key -out runner.pem 2>/dev/null
+          openssl x509 -in runner.pem -noout -fingerprint -sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alpha-submission-public-cert-aab6558
+          path: ${{ runner.temp }}/alpha-transfer/runner.pem
+          retention-days: 1
+          if-no-files-found: error
+      - name: Wait for encrypted transfer capsule and verified original Android build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs/promises'
+          import {setTimeout as delay} from 'node:timers/promises'
+          const base='https://api.github.com/repos/sammyjeanlouis8-max/Flexa-market'
+          const get=async(path)=>{
+            const r=await fetch(base+path,{redirect:'error',signal:AbortSignal.timeout(20000),headers:{Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}})
+            if(r.status===404)return null
+            if(!r.ok)throw Error('GitHub response '+r.status)
+            return r.json()
+          }
+          for(let attempt=0;attempt<100;attempt++){
+            const [source,jobs,capsule]=await Promise.all([get('/actions/runs/51541223295'),get('/actions/runs/51541223295/jobs'),get('/contents/.github/release-capsules/aab6558.cms.b64?ref=build%2Fsubmit-alpha-aab6558')])
+            if(source?.head_sha!=='f797cce6feaeb45eab0c778521e5447c1e5f17b2')throw Error('Unexpected source build')
+            const android=jobs?.jobs?.find(j=>j.name==='android')
+            if(android?.status==='completed'&&android.conclusion!=='success')throw Error('Original Android build did not pass')
+            if(android?.conclusion==='success'&&capsule?.content){
+              const data=Buffer.from(capsule.content,'base64').toString('ascii').trim()
+              if(!/^[A-Za-z0-9+/=\r\n]+$/.test(data)||data.length>20000)throw Error('Invalid encrypted capsule')
+              await fs.writeFile(process.env.RUNNER_TEMP+'/alpha-transfer/capsule.cms',Buffer.from(data,'base64'),{mode:0o600})
+              console.log('Verified original Android job and encrypted capsule')
+              process.exit(0)
+            }
+            if(attempt%5===0)console.log('Waiting for source Android build and encrypted capsule')
+            await delay(20000)
+          }
+          throw Error('Timed out waiting for source build or capsule')
+          NODE
+      - uses: actions/download-artifact@v4
+        with:
+          name: flexa-alpha-aab6558
+          path: ${{ runner.temp }}/alpha-transfer
+          run-id: 51541223295
+          github-token: ${{ github.token }}
+          repository: 'sammyjeanlouis8-max/Flexa-market'
+      - name: Decrypt and verify original signed AAB
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/alpha-transfer"
+          trap 'rm -f source.key runner.key capsule.cms' EXIT
+          openssl cms -decrypt -binary -inform DER -in capsule.cms -recip runner.pem -inkey runner.key -out source.key
+          openssl cms -decrypt -binary -inform DER -in flexa-aab6558.cms -inkey source.key -out Flexa-Market.aab
+          jarsigner -verify Flexa-Market.aab > verify.log
+          grep -qi 'jar verified' verify.log
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('Flexa-Market.aab') as f:
+              assert f.testzip() is None
+              assert b'com.flexamarket.app' in f.read('base/manifest/AndroidManifest.xml')
+              assert b'1:349131066560:android:1e6c62287e11387fb3b125' in f.read('base/resources.pb')
+              js=f.read('base/assets/index.android.bundle')
+              for sku in ('flexa_basic_monthly','flexa_business_monthly','flexa_professional_monthly','com.flexamarket.mobile.boost.video.1day','com.flexamarket.mobile.boost.video.7day'):
+                  assert sku.encode() in js
+          print('Verified signed original Flexa Android app and 5 billing identifiers')
+          PY
+          sha256sum Flexa-Market.aab
+      - uses: actions/checkout@v4
+        with:
+          ref: 'aab65584e88657231b6d0b931df922756dae7604'
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = 'aab65584e88657231b6d0b931df922756dae7604'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - name: Submit original AAB to closed Alpha only using official Expo Submit
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs=require('node:fs');
+          const j=JSON.parse(fs.readFileSync('eas.json','utf8'));
+          j.submit={...j.submit,'play-alpha-only':{android:{applicationId:'com.flexamarket.app',track:'alpha',releaseStatus:'completed',changesNotSentForReview:false}}};
+          fs.writeFileSync('eas.json',JSON.stringify(j,null,2));
+          console.log('Target: com.flexamarket.app / alpha / completed / submitted for review');
+          NODE
+          npx --yes eas-cli@19.1.0 submit --platform android --profile play-alpha-only --path "$RUNNER_TEMP/alpha-transfer/Flexa-Market.aab" --non-interactive --wait
+      - name: Clean up transient release material
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/alpha-transfer"

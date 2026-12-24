@@ -1,0 +1,157 @@
+name: PR 852 iPhone guest navigation on ARM
+on:
+  push:
+    branches: [qa/ios-852-862c5e5]
+    paths: ['.github/workflows/qa-852-ios.yml', 'scripts/device-qa/flows.py']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  device:
+    runs-on: macos-15
+    timeout-minutes: 55
+    strategy:
+      matrix:
+        platform: [ios]
+    env:
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
+      MAESTRO_CLI_NO_ANALYTICS: '1'
+      APP_ID: com.flexamarket.mobile
+      COMPACT_ONLY: 'false'
+      EXPO_PUBLIC_DOMAIN: qa.invalid
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the native inputs and the full current mobile tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD:artifacts/mobile)" = e70178dfd701422bae1be7fd8b990a13cefa466a
+          test "$(git rev-parse HEAD:artifacts/mobile/plugins/withAndroidAdaptiveLayout.js)" = 9af8f604fecc7c57a1e0212134563858f3994185
+          test "$(git rev-parse HEAD:artifacts/mobile/plugins/withOptionalGoogleServices.js)" = 5ae2304d1460157cb7779c003e149a95e8fd2236
+          source=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/51351039230" --jq .head_sha)
+          test "$source" = ce3b0bdd96922c645ce7a14b524718b842c82fe2
+          git fetch --depth=1 origin "$source"
+          git diff --name-only "$source" HEAD -- artifacts/mobile package.json pnpm-lock.yaml pnpm-workspace.yaml > "$RUNNER_TEMP/native-inputs"
+          if grep -Ev '^artifacts/mobile/(plugins/(withAndroidAdaptiveLayout|withOptionalGoogleServices)\.js|tests/.*|((app|components|lib|context|contexts|hooks|locales|screens)/.*)\.tsx?)$' "$RUNNER_TEMP/native-inputs"; then exit 1; fi
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51351039230
+          name: qa-ios
+          path: binary
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Embed current localized JS in the unchanged native simulator shell
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          EXPO_NO_DOTENV: '1'
+          EXPO_PUBLIC_DOMAIN: qa.invalid
+          FLEXA_MUSIC_NATIVE: 'false'
+        run: |
+          pnpm install --frozen-lockfile
+          tar xzf binary/qa-ios.tar.gz -C binary
+          app=$(find "$PWD/binary" -maxdepth 1 -name '*.app' | head -1)
+          test -f "$app/main.jsbundle"
+          cd artifacts/mobile
+          node <<'JS'
+          const fs = require('node:fs')
+          const config = require('./app.json')
+          config.expo.updates = {enabled:false}
+          fs.writeFileSync('app.json',JSON.stringify(config))
+          for(const root of ['app','components','lib','context','contexts','screens','hooks']) {
+            if(!fs.existsSync(root)) continue
+            for(const file of fs.readdirSync(root,{recursive:true})) {
+              if(!/\.[jt]sx?$/.test(file)) continue
+              const path=root+'/'+file
+              const original=fs.readFileSync(path,'utf8')
+              const sanitized=original.replace(/https:\/\/(?:[\w.-]+\.)?flexamarket\.com\b|https:\/\/lionfish-app-feohg\.ondigitalocean\.app/g,'https://qa.invalid')
+              if(original!==sanitized) fs.writeFileSync(path,sanitized)
+            }
+          }
+          JS
+          pnpm exec expo export:embed --entry-file "$PWD/index.js" --platform ios --dev false --bundle-output "$app/main.jsbundle" --assets-dest "$app"
+          test -s "$app/main.jsbundle"
+          codesign --force --deep --sign - "$app"
+          echo "Current simulator JS source: $GITHUB_SHA"
+          shasum -a 256 "$app/main.jsbundle"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Prepare screenshot and interaction tools
+        run: |
+          mkdir -p proof
+          python3 -m venv "$RUNNER_TEMP/env"
+          "$RUNNER_TEMP/env/bin/pip" install Pillow
+          echo "$RUNNER_TEMP/env/bin" >> "$GITHUB_PATH"
+          python3 scripts/device-qa/flows.py
+      - name: Boot and install on iPhone
+        timeout-minutes: 15
+        if: matrix.platform == 'ios'
+        run: |
+          if [ -f binary/target-arch.txt ]; then
+            test "$(cat binary/target-arch.txt)" = "$(uname -m)"
+          fi
+          xcrun simctl list devices available -j > phones.json
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import json, os
+          devices=[d for k,v in json.load(open("phones.json"))["devices"].items() if "iOS" in k for d in v if d["name"].startswith("iPhone")]
+          primary=next((d for d in devices if "Pro Max" in d["name"]),devices[-1])
+          if os.environ["COMPACT_ONLY"] == "true":
+              primary=next(d for d in devices if "SE" in d["name"] or "mini" in d["name"])
+          print("UDID="+primary["udid"])
+          print("SMALL="+next((d for d in devices if "SE" in d["name"] or "mini" in d["name"]),devices[0])["udid"])
+          PY
+          UDID=$(grep "^UDID=" "$GITHUB_ENV" | cut -d= -f2)
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" binary/*.app
+          time xcrun simctl launch "$UDID" "$APP_ID"
+          ps -axo pid,rss,comm | grep -E "FlexaMarket.app/FlexaMarket" || true
+          sleep 8
+          xcrun simctl list devices | grep Booted
+          echo "Simulator source $GITHUB_SHA, initial $UDID"
+      - name: Install Maestro locally
+        timeout-minutes: 7
+        id: tools
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev -o "$RUNNER_TEMP/maestro.sh"
+          bash "$RUNNER_TEMP/maestro.sh"
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          "$HOME/.maestro/bin/maestro" --version
+      - name: Open the picker and wait for the iOS confirmation
+        id: warmup
+        timeout-minutes: 9
+        continue-on-error: true
+        run: |
+          maestro --device "$UDID" test --test-output-dir proof/first-setup ios-ready.yaml || {
+            xcrun simctl io "$UDID" screenshot proof/first-attempt.png
+            xcrun simctl openurl "$UDID" flexamarket:///language-picker
+            maestro --device "$UDID" test --test-output-dir proof/retry ios-ready.yaml
+          }
+      - name: Run all 11 navigation tests even if the one-time setup failed
+        id: tests
+        timeout-minutes: 26
+        run: |
+          set -euo pipefail
+          test "$(ls flows/*.yaml | wc -l | tr -d ' ')" = 11
+          maestro --device "$UDID" test --format junit --output proof/results.xml --test-output-dir proof/maestro flows
+      - name: Capture the final simulator screen
+        if: always()
+        run: xcrun simctl io "$UDID" screenshot proof/final.png || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-interactions
+          path: |
+            proof/*.png
+            proof/results.xml
+            proof/**/takeScreenshot/proof/*.png
+            proof/**/screenshots/*.png
+          retention-days: 2

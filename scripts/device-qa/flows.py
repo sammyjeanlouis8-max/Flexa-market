@@ -61,44 +61,37 @@ def initial_link(path, target_id):
 """
 
 
-# Every fresh simulator has its own one-time URL confirmation. Keep setup
-# outside the test cases. Home with a system alert is not a valid page.
+# A clean simulator may show a one-time prompt, handle the URL directly,
+# or return to Home first. The destination is mandatory in all cases.
 if not android:
     Path("ios-ready.yaml").write_text(
         header
-        + '- extendedWaitUntil:\n    visible:\n      id: "home-sell-chip"\n    timeout: 60000\n'
-        # The iOS prompt can arrive after Maestro has already returned
-        # from openLink. Do not enqueue a second URL over a pending alert.
-        + """- openLink: "flexamarket:///language-picker"
-- runFlow:
-    when:
-      notVisible:
-        id: "auto-language-picker-62ef9fd6"
-    commands:
-      - extendedWaitUntil:
-          visible: "Open in .*Flexa Market.*[?]"
-          timeout: 45000
-      - repeat:
-          times: 3
-          while:
-            visible: "Open in .*Flexa Market.*[?]"
-          commands:
-            - tapOn: "Open"
-            - waitForAnimationToEnd
-      - assertNotVisible: "Open in .*Flexa Market.*[?]"
-- runFlow:
-    when:
+        + '- extendedWaitUntil:\n    visible:\n      id: "home-sell-chip"\n    timeout: 90000\n'
+        + """- repeat:
+    times: 3
+    while:
       notVisible:
         id: "auto-language-picker-62ef9fd6"
     commands:
       - openLink: "flexamarket:///language-picker"
+      - waitForAnimationToEnd
+      - tapOn:
+          text: "Open|Ouvrir"
+          optional: true
+      - waitForAnimationToEnd
+      - runFlow:
+          when:
+            visible: "Open in .*Flexa Market.*[?]"
+          commands:
+            - tapOn: "Open"
+            - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
       id: "auto-language-picker-62ef9fd6"
-    timeout: 30000
+    timeout: 45000
+- assertNotVisible: "Open in .*Flexa Market.*[?]"
+- takeScreenshot: proof/ready-picker
 """
-        + '- assertNotVisible: "Open in .*Flexa Market.*[?]"\n'
-        + '- takeScreenshot: proof/ready-picker\n'
     )
 
 

@@ -1,0 +1,162 @@
+name: Five-module iPhone verification on macOS Intel
+on:
+  push:
+    branches: [qa/five-modules-20261224]
+    paths: ['.github/workflows/qa-five-modules-iphone-retest.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    if: github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ios]
+    runs-on: macos-15-intel
+    timeout-minutes: 135
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_NO_DOTENV: '1'
+      EXPO_PUBLIC_DOMAIN: qa.invalid
+      FLEXA_MUSIC_NATIVE: 'false'
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+      CI: '1'
+      APP_ID: com.flexamarket.mobile
+      CONTINUOUS: 'false'
+      COMPACT_ONLY: 'false'
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '240000'
+      MAESTRO_CLI_NO_ANALYTICS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa-ios
+          path: binary
+          run-id: 51589859238
+          github-token: ${{ github.token }}
+      - name: Ensure the app source matches this build
+        run: test "$(git rev-parse HEAD:artifacts/mobile)" = a87dc58c0cb92ac16fe2e21d94b7da44b17d3a0e
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Prepare screenshot and interaction tools
+        run: |
+          mkdir -p proof
+          python3 -m venv "$RUNNER_TEMP/env"
+          "$RUNNER_TEMP/env/bin/pip" install Pillow
+          echo "$RUNNER_TEMP/env/bin" >> "$GITHUB_PATH"
+          python3 scripts/device-qa/flows.py
+      - name: Boot and install on iPhone
+        timeout-minutes: 15
+        if: matrix.platform == 'ios'
+        run: |
+          mkdir -p binary
+          tar xzf binary/qa-ios.tar.gz -C binary
+          test "$(cat binary/target-arch.txt)" = "$(uname -m)"
+          xcrun simctl list devices available -j > phones.json
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import json, os
+          devices=[d for k,v in json.load(open("phones.json"))["devices"].items() if "iOS" in k for d in v if d["name"].startswith("iPhone")]
+          primary=next((d for d in devices if "Pro Max" in d["name"]),devices[-1])
+          if os.environ["COMPACT_ONLY"] == "true":
+              primary=next(d for d in devices if "SE" in d["name"] or "mini" in d["name"])
+          print("UDID="+primary["udid"])
+          print("SMALL="+next((d for d in devices if "SE" in d["name"] or "mini" in d["name"]),next(d for d in devices if d["udid"] != primary["udid"]))["udid"])
+          PY
+          UDID=$(grep "^UDID=" "$GITHUB_ENV" | cut -d= -f2)
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" binary/*.app
+          time xcrun simctl launch "$UDID" "$APP_ID"
+          ps -axo pid,rss,comm | grep -E "FlexaMarket.app/FlexaMarket" || true
+          sleep 8
+          xcrun simctl list devices | grep Booted
+          echo "Simulator source $GITHUB_SHA, initial $UDID"
+      - name: Install Maestro locally
+        timeout-minutes: 7
+        id: tools
+        continue-on-error: true
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev -o "$RUNNER_TEMP/maestro.sh"
+          bash "$RUNNER_TEMP/maestro.sh"
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          "$HOME/.maestro/bin/maestro" --version
+      - name: Confirm the first Flexa link on a fresh iPhone and require the picker
+        if: matrix.platform == 'ios'
+        timeout-minutes: 13
+        run: maestro test --test-output-dir proof/first-setup ios-ready.yaml
+      - name: Verify guest access, keyboard, password recovery, checkout and tracking
+        id: interaction
+        continue-on-error: true
+        timeout-minutes: 55
+        run: |
+          tests=flows
+          if [ "$COMPACT_ONLY" = true ] && [ "${{ contains(github.event.head_commit.message, '[help-focus]') }}" = true ]; then
+            mkdir -p focus
+            cp flows/en.yaml flows/restaurant.yaml focus/
+            tests=focus
+          elif [ "$COMPACT_ONLY" = true ] && [ "${{ contains(github.event.head_commit.message, '[wholesale-focus]') }}" = true ]; then
+            mkdir -p focus
+            cp flows/wholesale-country.yaml flows/wholesale.yaml focus/
+            tests=focus
+          fi
+          maestro test --format junit --output proof/results.xml --test-output-dir proof/maestro "$tests"
+      - name: Preserve interaction evidence before the route scan
+        if: always() && steps.interaction.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}-interactions
+          path: |
+            proof/results.xml
+            proof/maestro/**/takeScreenshot/proof/*.png
+            proof/maestro/**/screenshots/*assert*.png
+            proof/maestro/**/screenshots/*scrollUntil*.png
+          retention-days: 3
+      - name: Probe anonymous links and measure frames
+        if: env.COMPACT_ONLY != 'true'
+        id: scan
+        continue-on-error: true
+        env:
+          FOCUSED: 'true'
+        run: python -u scripts/device-qa/sweep.py
+      - name: Save the first screen size independently of the second boot
+        if: always() && matrix.platform == 'ios' && env.COMPACT_ONLY != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-standard
+          path: proof/standard*
+          retention-days: 3
+      - name: Change screen size
+        if: env.COMPACT_ONLY != 'true'
+        timeout-minutes: 12
+        run: |
+          ps -axo pid,rss,comm | grep -E "FlexaMarket.app/FlexaMarket" || true
+          xcrun simctl shutdown "$UDID"
+          test "$SMALL" != "$UDID"
+          xcrun simctl bootstatus "$SMALL" -b
+          xcrun simctl install "$SMALL" binary/*.app
+          echo "UDID=$SMALL" >> "$GITHUB_ENV"
+          echo "Compact simulator: $SMALL"
+          xcrun simctl list devices | grep Booted
+      - name: Verify the system confirmation on the second iPhone before probing
+        if: matrix.platform == 'ios' && env.COMPACT_ONLY != 'true'
+        timeout-minutes: 12
+        run: maestro test --test-output-dir proof/second-setup ios-ready.yaml
+      - name: Compact frame check
+        id: compact
+        timeout-minutes: 28
+        run: python -u scripts/device-qa/sweep.py --compact
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: anonymous-${{ matrix.platform }}
+          path: proof/
+          retention-days: 3
+      - name: Require successful interactions and probes
+        run: |
+          test "${{ steps.interaction.outcome }}" = success
+          test "${{ steps.compact.outcome }}" = success
+          if [ "$COMPACT_ONLY" != true ]; then test "${{ steps.scan.outcome }}" = success; fi

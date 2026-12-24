@@ -92,7 +92,7 @@ export default function SellTab() {
   const [videoProgress, setVideoProgress] = useState<number | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
   const [videoPlaying, setVideoPlaying] = useState(false);
-  const [videoEnabled, setVideoEnabled] = useState(false);
+  const [videoEnabled, setVideoEnabled] = useState<boolean | null>(null);
   const [entitlementLoading, setEntitlementLoading] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const videoRef = useRef<Video>(null);
@@ -129,7 +129,7 @@ export default function SellTab() {
           setVideoEnabled(!!ent.entitlement?.videoEnabled);
         })
         .catch(() => {
-          if (mounted.current) setVideoEnabled(false);
+          if (mounted.current) setVideoEnabled(null);
         })
         .finally(() => {
           if (mounted.current) setEntitlementLoading(false);
@@ -284,6 +284,10 @@ export default function SellTab() {
 
   const pickProductVideo = async () => {
     if (!token) return;
+    if (!isSuperAdmin && (entitlementLoading || videoEnabled == null)) {
+      if (!entitlementLoading) Alert.alert(t("common_error"), t("sub_loadError"));
+      return;
+    }
     if (!canUploadProductVideo) {
       Alert.alert(
         t("sell_videoUpgradeTitle") || "Upgrade to add video",
@@ -597,7 +601,7 @@ export default function SellTab() {
           {entitlementLoading ? (
             <ActivityIndicator color={colors.flexaGreen} style={{ marginVertical: 8 }} />
           ) : null}
-          {!canUploadProductVideo ? (
+          {!entitlementLoading && videoEnabled === false && !canUploadProductVideo ? (
             <View style={styles.videoUpgradeBox}>
               <Text style={styles.videoUpgradeText}>
                 {t("sell_videoUpgradeBody") ||

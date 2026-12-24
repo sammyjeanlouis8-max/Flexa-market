@@ -309,6 +309,7 @@ export async function fetchAutopartsLaunch(opts: AuthOpts = {}) {
     publicLaunch?: boolean;
     module?: string;
     subscription?: {
+      sellerSubscriptionsEnabled?: boolean;
       freeTrialDays?: number;
       paymentGraceDays?: number;
       freeTrialStartsOn?: string;

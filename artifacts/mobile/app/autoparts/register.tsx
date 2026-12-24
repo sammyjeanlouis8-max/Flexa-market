@@ -217,7 +217,9 @@ export default function AutopartsRegisterScreen() {
     fetchAutopartsLaunch({ token })
       .then((launch) => {
         const sub = launch?.subscription;
-        if (sub?.authorizedLaunchPromotionNote) {
+        if (sub?.sellerSubscriptionsEnabled === false) {
+          setSubNote(t("sub_freeLaunch"));
+        } else if (sub?.authorizedLaunchPromotionNote) {
           setSubNote(String(sub.authorizedLaunchPromotionNote));
         } else if (sub?.freeTrialDays) {
           setSubNote(

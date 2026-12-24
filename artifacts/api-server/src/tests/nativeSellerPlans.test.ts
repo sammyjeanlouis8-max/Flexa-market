@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getAndroidRevenueCatPlan } from "../routes/androidSubscriptionMapping";
 import {
   marketLimitPayload,
@@ -11,6 +11,9 @@ import {
   mapIosRevenueCatProduct,
   NATIVE_PLAN_STORE_PRODUCTS,
 } from "../lib/nativeRevenueCatProducts";
+
+beforeEach(() => { vi.stubEnv("FLEXA_SELLER_SUBSCRIPTIONS", "1"); });
+afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("resolveSellerEntitlement", () => {
   it("maps legacy basic to Free (not paid Basic)", () => {

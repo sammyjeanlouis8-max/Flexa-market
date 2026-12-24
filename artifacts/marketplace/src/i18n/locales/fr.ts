@@ -3908,6 +3908,10 @@ export default {
     reload: "Rekòmanse",
   },
   restriction: {
+    reasonRecorded: "Motif enregistré : {{reason}}",
+    reasonMissing: "Aucun motif précis n’a été enregistré. Demandez un réexamen ; cela ne signifie pas que vous avez commis une faute.",
+    reasonCategoryOnly: "Catégorie enregistrée : {{category}}. Aucun motif précis n’a été fourni. Vous pouvez demander un réexamen.",
+    categories: {"spam":"spam","abuse":"comportement abusif","suspicious_activity":"activité signalée","other":"autre","policy_violation":"non-respect des règles","fraud":"suspicion de fraude","fake_account":"compte suspect"},
     title: "Votre compte a un accès limité.",
     desc: "Votre compte fait l’objet d’une restriction. Contactez le support pour obtenir de l’aide ou demander un réexamen.",
     contactSupport: "Contacter le support",

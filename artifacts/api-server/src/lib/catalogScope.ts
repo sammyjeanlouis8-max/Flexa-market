@@ -43,6 +43,7 @@ const entities = {
   beauty_services: ["beauty", "beauty_businesses", "business_id"],
   services_businesses: ["services"],
   services_offerings: ["services", "services_businesses", "business_id"],
+  digital_service_listings: ["services", "users", "seller_id"],
   restaurants: ["restaurant"],
   restaurant_dish_models: ["restaurant", "restaurants", "restaurant_id"],
   restaurant_daily_menu_items: ["restaurant", "restaurants", "restaurant_id"],
@@ -65,11 +66,13 @@ export function catalogFilter(table: CatalogTable, countries?: string[] | null):
   return scopedCountry(country, countries);
 }
 
-export async function mayManageCatalog(user: Staff, module: string, name: string, id: number) {
+export async function mayManageCatalog(user: Staff, module: string, name: string, id: number, requestedCountry?: unknown) {
   if (!Object.hasOwn(entities, name) || !Number.isSafeInteger(id) || id < 1) return false;
   const table = name as CatalogTable;
   if (entities[table][0] !== module) return false;
-  const where = catalogFilter(table, catalogCountries(user));
+  const countries = selectedCatalogCountries(user, requestedCountry);
+  if (countries && !countries.length) return false;
+  const where = catalogFilter(table, countries);
   if (!where) return true;
   const rows = await db.execute(sql`select id from ${sql.identifier(table)} where id = ${id} and ${where}`);
   return rows.rows.length === 1;

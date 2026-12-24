@@ -1,3 +1,4 @@
+import { CatalogReviewButton } from "@/components/admin/CatalogReview";
 import { ControlSheet, Heading, SearchField } from "@/components/admin/ControlUI";
 import { ModuleMetric } from "@/components/admin/ModuleMetric";
 import { AdminPager, useAdminPage } from "@/components/wholesale/AdminPager";
@@ -148,6 +149,7 @@ export default function AdminRestaurantsScreen() {
         ListHeaderComponent={
           <View>
             <Heading title={t("restaurant_adminManagement") || "Restaurant Management"}/>
+            <CatalogReviewButton module="restaurant" country={countryFilter === "all" ? null : countryFilter} />
             <View style={styles.counterGrid}>
               {counters.map((c) => (
                 <ModuleMetric key={c.label} label={c.label} value={c.value ?? "—"} pending={c.label==="ID pending"}

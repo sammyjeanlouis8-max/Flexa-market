@@ -1,4 +1,4 @@
-name: Five-module iOS retry after CocoaPods rate limit
+name: Five-module iOS simulator verification on Apple silicon
 on:
   push:
     branches: [qa/five-modules-20261224]
@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: [ios]
-    runs-on: ${{ matrix.platform == 'ios' && 'macos-15-intel' || 'ubuntu-latest' }}
+    runs-on: macos-15
     timeout-minutes: 75
     env:
       EXPO_NO_TELEMETRY: '1'
@@ -108,12 +108,12 @@ jobs:
 
   devices:
     needs: build
-    if: always() && github.event.repository.private == false
+    if: needs.build.result == 'success' && github.event.repository.private == false
     strategy:
       fail-fast: false
       matrix:
         platform: [ios]
-    runs-on: ${{ matrix.platform == 'ios' && 'macos-15-intel' || 'ubuntu-24.04' }}
+    runs-on: macos-15
     timeout-minutes: 55
     env:
       APP_ID: ${{ matrix.platform == 'ios' && 'com.flexamarket.mobile' || 'com.flexamarket.app' }}
@@ -207,7 +207,7 @@ jobs:
           if os.environ["COMPACT_ONLY"] == "true":
               primary=next(d for d in devices if "SE" in d["name"] or "mini" in d["name"])
           print("UDID="+primary["udid"])
-          print("SMALL="+next((d for d in devices if "SE" in d["name"] or "mini" in d["name"]),devices[0])["udid"])
+          print("SMALL="+next((d for d in devices if "SE" in d["name"] or "mini" in d["name"]),next(d for d in devices if d["udid"] != primary["udid"]))["udid"])
           PY
           UDID=$(grep "^UDID=" "$GITHUB_ENV" | cut -d= -f2)
           xcrun simctl bootstatus "$UDID" -b

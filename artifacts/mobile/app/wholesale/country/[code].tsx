@@ -1,6 +1,6 @@
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
-import { Text, StyleSheet } from "react-native";
+import { Pressable, Text, StyleSheet } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleProductList } from "@/components/wholesale/WholesaleProductList";
 import { useLanguage } from "@/context/LanguageContext";
@@ -10,7 +10,8 @@ import { fetchWholesaleProductsPage, type WholesaleProduct } from "@/lib/wholesa
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function CountryProductsScreen() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const router = useRouter();
   const { code } = useLocalSearchParams<{ code: string }>();
   const { token, user } = useAuth();
   const accountCountry = user?.country || "";
@@ -24,7 +25,13 @@ export default function CountryProductsScreen() {
   const limit = 20;
 
   const load = useCallback(async (nextOffset = 0, append = false) => {
-    if (!token) return;
+    if (!token) {
+      setLoading(false);
+      setProducts([]);
+      setHasMore(false);
+      setError(null);
+      return;
+    }
     if (!accountCountry) {
       setError("Your account country is required.");
       setLoading(false);
@@ -58,6 +65,28 @@ export default function CountryProductsScreen() {
 
   useFocusEffect(useCallback(() => { void load(0, false); }, [load]));
 
+  // Guests browse the public catalog, whose marketplace resolver determines
+  // the safe country. Never use an arbitrary country from a guest deep link.
+  if (!token) {
+    const labels = {
+      ht: "Ouvri katalòg Angro a",
+      fr: "Ouvrir le catalogue de gros",
+      es: "Abrir el catálogo mayorista",
+      en: "Open wholesale catalog",
+    };
+    const label = labels[lang as keyof typeof labels] || labels.en;
+    return (
+      <WholesaleGate>
+        <WholesaleShell>
+          <Pressable accessibilityRole="button" testID="wholesale-country-open-catalog"
+            style={styles.catalogButton} onPress={() => router.replace("/wholesale")}>
+            <Text style={styles.catalogButtonText}>{label}</Text>
+          </Pressable>
+        </WholesaleShell>
+      </WholesaleGate>
+    );
+  }
+
   return (
     <WholesaleGate>
       <WholesaleShell title={accountCountry || "Country products"} subtitle={t("wholesale_subtitleCountryProducts") || "Verified warehouse stock in your marketplace country"}>
@@ -80,4 +109,6 @@ export default function CountryProductsScreen() {
 
 const styles = StyleSheet.create({
   note: { marginBottom: 10, color: T.muted, fontSize: 12 },
+  catalogButton: { backgroundColor: T.accent, borderRadius: 12, minHeight: 48, alignItems: "center", justifyContent: "center", padding: 14 },
+  catalogButtonText: { color: T.white, fontSize: 15, fontWeight: "700", textAlign: "center" },
 });

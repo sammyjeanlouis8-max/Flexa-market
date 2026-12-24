@@ -20,48 +20,76 @@ export function ListingDecisions({ id, title, rejected, disabled, onComplete }: 
   const labels = controlCopy(lang);
   const phase = useRef<"idle" | "confirming" | "sending">("idle");
   const [busy, setBusy] = useState(false);
-  if (!token || !hasMinRole(user, "admin") || isAdminAccessSuspended(user) ||
-      !Number.isSafeInteger(id) || id <= 0) return null;
+  if (
+    !token ||
+    !hasMinRole(user, "admin") ||
+    isAdminAccessSuspended(user) ||
+    !Number.isSafeInteger(id) ||
+    id <= 0
+  )
+    return null;
 
   const confirm = (remove: boolean) => {
     if (phase.current !== "idle" || disabled) return;
     phase.current = "confirming";
     const label = remove ? labels.del : labels.reject;
     Alert.alert(label + " #" + id, title + "\n\n" + (remove ? labels.deletePrompt : labels.rejectPrompt), [
-      { text: labels.cancel, style: "cancel", onPress: () => { phase.current = "idle"; } },
-      { text: label, style: "destructive", onPress: async () => {
-        if (phase.current !== "confirming") return;
-        phase.current = "sending";
-        setBusy(true);
-        try {
-          if (remove) {
-            await apiRequest(`/listings/${id}`, { method: "DELETE", token });
-          } else {
-            await apiRequest(`/admin/moderation/${id}/reject`, {
-              method: "POST", token, body: { reason: labels.reason },
-            });
-          }
-          onComplete();
-          Alert.alert(labels.success, title);
-        } catch (error) {
-          Alert.alert(labels.failure, error instanceof Error ? error.message : "");
-        } finally {
+      {
+        text: labels.cancel,
+        style: "cancel",
+        onPress: () => {
           phase.current = "idle";
-          setBusy(false);
-        }
-      } },
+        },
+      },
+      {
+        text: label,
+        style: "destructive",
+        onPress: async () => {
+          if (phase.current !== "confirming") return;
+          phase.current = "sending";
+          setBusy(true);
+          try {
+            if (remove) {
+              await apiRequest(`/listings/${id}`, { method: "DELETE", token });
+            } else {
+              await apiRequest(`/admin/moderation/${id}/reject`, {
+                method: "POST",
+                token,
+                body: { reason: labels.reason },
+              });
+            }
+            onComplete();
+            Alert.alert(labels.success, title);
+          } catch (error) {
+            Alert.alert(labels.failure, error instanceof Error ? error.message : "");
+          } finally {
+            phase.current = "idle";
+            setBusy(false);
+          }
+        },
+      },
     ]);
   };
   return (
     <View style={styles.row}>
       {!rejected && (
-        <Pressable testID={`admin-reject-${id}`} accessibilityRole="button" disabled={busy || disabled}
-          style={styles.action} onPress={() => confirm(false)}>
+        <Pressable
+          testID={`admin-reject-${id}`}
+          accessibilityRole="button"
+          disabled={busy || disabled}
+          style={styles.action}
+          onPress={() => confirm(false)}
+        >
           <Text style={styles.label}>{labels.reject}</Text>
         </Pressable>
       )}
-      <Pressable testID={`admin-delete-${id}`} accessibilityRole="button" disabled={busy || disabled}
-        style={[styles.action, styles.danger]} onPress={() => confirm(true)}>
+      <Pressable
+        testID={`admin-delete-${id}`}
+        accessibilityRole="button"
+        disabled={busy || disabled}
+        style={[styles.action, styles.danger]}
+        onPress={() => confirm(true)}
+      >
         <Text style={[styles.label, { color: "#fff" }]}>{labels.del}</Text>
       </Pressable>
     </View>
@@ -70,7 +98,17 @@ export function ListingDecisions({ id, title, rejected, disabled, onComplete }: 
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 8 },
-  action: { backgroundColor: "#FEF2F2", borderRadius: 12, minHeight: 44, paddingHorizontal: 16, justifyContent: "center" },
-  danger: { backgroundColor: "#B91C1C" },
+  action: {
+    backgroundColor: "#FFF",
+    borderWidth: 1,
+    borderColor: "#B91C1C",
+    alignItems: "center",
+    flex: 1,
+    borderRadius: 11,
+    minHeight: 46,
+    paddingHorizontal: 12,
+    justifyContent: "center",
+  },
+  danger: { backgroundColor: "#9F231C" },
   label: { fontSize: 14, fontWeight: "700", color: "#991B1B" },
 });

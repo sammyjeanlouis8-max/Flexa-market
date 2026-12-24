@@ -242,6 +242,7 @@ async function call<T>(token: string, path: string, body?: object): Promise<T> {
 export function Handoff(props: {
   id: number;
   admin?: boolean;
+  readOnly?: boolean;
   refresh?: () => void;
   close?: () => void;
 }) {
@@ -253,12 +254,14 @@ export function Handoff(props: {
 function Detail({
   id,
   admin,
+  readOnly,
   refresh,
   close,
   token,
 }: {
   id: number;
   admin?: boolean;
+  readOnly?: boolean;
   refresh?: () => void;
   close?: () => void;
   token: string;
@@ -598,7 +601,7 @@ function Detail({
                 when(o.gps.time)
               : "Pa gen pozisyon GPS pou depo sa a."}
           </Line>
-          {o.claim === "open" ? (
+          {!readOnly && o.claim === "open" ? (
             <>
               <Field
                 hint="Rezon desizyon an"

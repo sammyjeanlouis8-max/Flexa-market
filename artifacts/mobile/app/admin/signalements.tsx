@@ -1,3 +1,4 @@
+import { useControlUI } from "@/components/admin/ControlUI";
 import { useAdminControl } from "@/context/AdminControlContext";
 import { useMusicEnabled } from "@/lib/musicFeature";
 /**
@@ -20,7 +21,8 @@ import {
   View,
 } from "react-native";
 import { useFocusEffect } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { adminPathAllowed } from "@/lib/adminModules";
+import { SearchField } from "@/components/admin/ControlUI";
 import { FlexaControlShell } from "@/components/admin/FlexaControlShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -53,12 +55,18 @@ function tx(t: (k: string) => string, key: string, fallback: string) {
   return !v || v === key ? fallback : v;
 }
 
-export default function AdminSignalementsScreen() {
+export default function AdminSignalementsScreen(){
+  const {me,effectiveCountry,role}=useAdminControl();
+  return <ReportInbox key={JSON.stringify([me?.id,effectiveCountry,role])}/>;
+}
+function ReportInbox() {
+  const styles=useStyles();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const {isAdmin, isModerator, phase} = useAdminControl();
+  const [query,setQuery]=useState("");
+  const {isAdmin,isModerator,phase,role,can,effectiveCountry}=useAdminControl();
+  const allowed=adminPathAllowed("/admin/signalements",role,can);
   const musicOn = useMusicEnabled();
   const { section } = useLocalSearchParams<{section?: string}>();
   const tab: TabKey = section === "videos" || section === "avis" ? section : "annonces";
@@ -71,15 +79,16 @@ export default function AdminSignalementsScreen() {
   const [refuseNote, setRefuseNote] = useState("");
 
   const load = useCallback(async () => {
-    if (!token || phase !== "allowed" || (!isAdmin && !isModerator)) return;
+    if (!token || !allowed || phase !== "allowed" || (!isAdmin && !isModerator)) return;
     setError(null);
     try {
+      const country=effectiveCountry?"&country="+encodeURIComponent(effectiveCountry):"";
       const [modRes, reportsRes, boostsRes] = await Promise.all([
-        apiRequest<any>("/admin/moderation?status=pending&limit=40", { token }).catch(() =>
-          apiRequest<any>("/admin/moderation", { token }),
+        apiRequest<any>("/admin/moderation?status=pending&limit=40"+country, { token }).catch(() =>
+          country?Promise.reject(new Error("Queue unavailable")):apiRequest<any>("/admin/moderation", { token }),
         ),
         apiRequest<any>("/admin/reports", { token }),
-        isAdmin ? apiRequest<any>("/admin/boosts?status=pending&limit=40", { token }) : null,
+        isAdmin ? apiRequest<any>("/admin/boosts?status=pending&limit=40"+country, { token }) : null,
       ]);
 
       const listingsRaw = Array.isArray(modRes) ? modRes : modRes?.items ?? [];
@@ -145,7 +154,7 @@ export default function AdminSignalementsScreen() {
       setItems([]);
       setSelected(null);
     }
-  }, [token, t, isAdmin, isModerator, phase]);
+  }, [token,t,isAdmin,isModerator,phase,allowed,effectiveCountry]);
 
   useFocusEffect(
     useCallback(() => {
@@ -154,7 +163,7 @@ export default function AdminSignalementsScreen() {
     }, [load]),
   );
 
-  const filtered = useMemo(() => {
+  const inTab = useMemo(() => {
     if (tab === "annonces") {
       return items.filter(
         (i) =>
@@ -178,9 +187,10 @@ export default function AdminSignalementsScreen() {
     );
   }, [items, tab, musicOn]);
 
+  const filtered=useMemo(()=>inTab.filter(item=>[item.title,item.reason,item.id].join(" ").toLowerCase().includes(query.toLowerCase().trim())),[inTab,query]);
   const active = useMemo(() => {
     if (selected && filtered.some((f) => f.kind === selected.kind && f.id === selected.id)) {
-      return selected;
+      return filtered.find(f=>f.kind===selected.kind && f.id===selected.id)!;
     }
     return filtered[0] ?? null;
   }, [filtered, selected]);
@@ -328,7 +338,7 @@ export default function AdminSignalementsScreen() {
     active?.reason?.trim() ||
     tx(t, "admin_signal_defaultWarning", "Signalement en attente de revue");
 
-  if (phase === "allowed" && !isAdmin && !isModerator) {
+  if (phase === "allowed" && (!allowed || (!isAdmin && !isModerator))) {
     return (
       <FlexaControlShell activeTab="more">
         <View style={{ padding: 20, gap: 8 }}>
@@ -341,16 +351,8 @@ export default function AdminSignalementsScreen() {
 
   return (
     <FlexaControlShell activeTab="more">
-      <View style={[styles.root, { paddingBottom: Math.max(insets.bottom, 8) }]} testID="admin-signalements">
+      <View style={styles.root} testID="admin-signalements">
         <View style={styles.headerRow}>
-          <Pressable
-            hitSlop={12}
-            onPress={() => router.back()}
-            testID="admin-signalements-back"
-            style={styles.backBtn}
-          >
-            <Feather name="arrow-left" size={20} color={GREEN} />
-          </Pressable>
           <View style={{ flex: 1 }}>
             <Text style={styles.title}>{tx(t, "admin_reports_title", "Signalements")}</Text>
             <Text style={styles.subtitle}>
@@ -359,6 +361,7 @@ export default function AdminSignalementsScreen() {
           </View>
         </View>
 
+        <View style={{paddingHorizontal:16}}><SearchField value={query} onChange={v=>{setQuery(v);setRefuseNote("");}} placeholder={tx(t,"common_search","Search")}/></View>
         <View style={styles.tabs}>
           {tabs.map((tabDef) => {
             const on = tab === tabDef.id;
@@ -517,7 +520,7 @@ export default function AdminSignalementsScreen() {
                         disabled={busy}
                         onPress={() => void runRefuse()}
                       >
-                        <Text style={styles.btnText}>
+                        <Text style={[styles.btnText,{color:DANGER}]}>
                           {tx(t, "admin_signal_refuse", "Refuser")}
                         </Text>
                       </Pressable>
@@ -544,8 +547,10 @@ export default function AdminSignalementsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#F8FAFC" },
+function useStyles(){
+  const ui=useControlUI();
+  return React.useMemo(()=>StyleSheet.create({
+  root: { flex: 1,width:"100%",maxWidth:820,alignSelf:"center", backgroundColor: ui.bg },
   headerRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -562,34 +567,27 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: GREEN_SOFT,
   },
-  title: { fontSize: 20, fontWeight: "900", color: "#0F172A" },
-  subtitle: { fontSize: 12, color: "#64748B", marginTop: 2, fontWeight: "600" },
+  title: { fontSize: 25, fontWeight: "800", color: ui.text },
+  subtitle: { fontSize: 12, color: ui.muted, marginTop: 2, fontWeight: "600" },
   tabs: {
     flexDirection: "row",
     gap: 8,
     paddingHorizontal: 16,
     paddingVertical: 8,
   },
-  tab: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: "#fff",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
-  },
-  tabOn: { backgroundColor: GREEN, borderColor: GREEN },
-  tabText: { fontSize: 12, fontWeight: "800", color: "#475569" },
-  tabTextOn: { color: "#fff" },
+  tab:{flex:1,minHeight:46,alignItems:"center",justifyContent:"center",borderBottomWidth:2,borderColor:ui.border},
+  tabOn:{borderColor:ui.green},
+  tabText:{fontSize:14,fontWeight:"600",textAlign:"center",color:ui.muted},
+  tabTextOn:{fontWeight:"800",color:ui.green},
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   scroll: { padding: 16, paddingBottom: 40, gap: 12 },
-  empty: { textAlign: "center", color: "#64748B", marginTop: 40, fontWeight: "600" },
+  empty: { textAlign: "center", color: ui.muted, marginTop: 40, fontWeight: "600" },
   listRow: { gap: 8, paddingBottom: 4 },
   chip: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    maxWidth: 200,
+    minHeight:44,maxWidth: 200,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 12,
@@ -601,21 +599,21 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 12, fontWeight: "700", color: "#9A3412", maxWidth: 160 },
   chipTextOn: { color: "#fff" },
   card: {
-    backgroundColor: "#fff",
+    backgroundColor: ui.card,
     borderRadius: 18,
     padding: 14,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
+    borderColor: ui.border,
     gap: 10,
   },
   hero: {
     width: "100%",
-    height: 220,
+    aspectRatio:1.42,
     borderRadius: 14,
-    backgroundColor: "#E2E8F0",
+    backgroundColor: ui.border,
   },
   heroEmpty: { alignItems: "center", justifyContent: "center" },
-  cardTitle: { fontSize: 18, fontWeight: "900", color: "#0F172A" },
+  cardTitle: { fontSize: 18, fontWeight: "800", color: ui.text },
   warnRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -625,15 +623,15 @@ const styles = StyleSheet.create({
     padding: 10,
   },
   warnText: { flex: 1, fontSize: 13, fontWeight: "700", color: "#92400E" },
-  meta: { fontSize: 12, color: "#64748B", fontWeight: "600" },
+  meta: { fontSize: 12, color: ui.muted, fontWeight: "600" },
   note: {
     minHeight: 64,
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
-    backgroundColor: "#F8FAFC",
+    borderColor: ui.border,
+    backgroundColor: ui.bg,
     padding: 12,
-    color: "#0F172A",
+    color: ui.text,
     textAlignVertical: "top",
   },
   actionsRow: { flexDirection: "row", gap: 10 },
@@ -644,16 +642,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   btnApprove: { backgroundColor: GREEN },
-  btnRefuse: { backgroundColor: DANGER },
-  btnText: { color: "#fff", fontWeight: "900", fontSize: 14 },
+  btnRefuse: { backgroundColor:ui.card,borderWidth:1,borderColor:ui.danger },
+  btnText: { color: "#fff", fontWeight: "800", fontSize: 14 },
   btnTransfer: {
     borderRadius: 14,
     paddingVertical: 14,
     alignItems: "center",
     borderWidth: 1.5,
     borderColor: GREEN,
-    backgroundColor: "#fff",
+    backgroundColor: ui.card,
   },
-  btnTransferText: { color: GREEN, fontWeight: "900", fontSize: 14 },
+  btnTransferText: { color: ui.green, fontWeight: "800", fontSize: 14 },
   err: { color: DANGER, fontWeight: "700", marginTop: 8 },
-});
+}),[ui.isDark]);
+}

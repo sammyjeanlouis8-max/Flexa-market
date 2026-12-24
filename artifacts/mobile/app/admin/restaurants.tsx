@@ -1,3 +1,5 @@
+import { Heading, SearchField } from "@/components/admin/ControlUI";
+import { useControlUI } from "@/components/admin/ControlUI";
 import { useAdminControl } from "@/context/AdminControlContext";
 /**
  * Super Admin — Flexa Restaurant Management (native, no WebView).
@@ -12,7 +14,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
+  ScrollView,
   View,
 } from "react-native";
 import { FlexaControlShell } from "@/components/admin/FlexaControlShell";
@@ -30,6 +32,7 @@ import {
 type Dash = Record<string, number>;
 
 export default function AdminRestaurantsScreen() {
+  const styles=useStyles();
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
@@ -46,10 +49,14 @@ export default function AdminRestaurantsScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
-  const { isSuperAdmin: isStaff } = useAdminControl();
+  const {isSuperAdmin,phase,effectiveCountry}=useAdminControl();
+  const isStaff=phase==="allowed" && isSuperAdmin;
+  const revision=React.useRef(0);
+  React.useEffect(()=>{setCountryFilter(effectiveCountry??"all");},[effectiveCountry]);
 
   const load = useCallback(async () => {
     if (!token || !isStaff) return;
+    const version=++revision.current;
     setErr(null);
     try {
       const identityFilter = filter === "pending_identity" ? "pending_review" : undefined;
@@ -71,10 +78,12 @@ export default function AdminRestaurantsScreen() {
         ),
         fetchRestaurantIdentityPending({ token }),
       ]);
+      if(version!==revision.current)return;
       setDash(d);
       setRows(list);
       setPending(idv);
     } catch (e: any) {
+      if(version!==revision.current)return;
       setErr(e?.message || "Failed to load");
     }
   }, [token, isStaff, q, filter, countryFilter, categoryFilter]);
@@ -128,7 +137,7 @@ export default function AdminRestaurantsScreen() {
         contentContainerStyle={styles.pad}
         ListHeaderComponent={
           <View>
-            <Text style={styles.title}>{t("restaurant_adminManagement") || "Restaurant Management"}</Text>
+            <Heading title={t("restaurant_adminManagement") || "Restaurant Management"}/>
             <View style={styles.counterGrid}>
               {counters.map((c) => (
                 <View key={c.label} style={styles.counter}>
@@ -138,15 +147,8 @@ export default function AdminRestaurantsScreen() {
               ))}
             </View>
 
-            <TextInput
-              value={q}
-              onChangeText={setQ}
-              onSubmitEditing={() => void load()}
-              placeholder="Search name or city"
-              placeholderTextColor="#94A3B8"
-              style={styles.search}
-            />
-            <View style={styles.filters}>
+            <SearchField value={q} onChange={setQ} submit={()=>void load()} placeholder="Search name or city"/>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
               {(
                 [
                   ["all", "All statuses"],
@@ -166,8 +168,8 @@ export default function AdminRestaurantsScreen() {
                   <Text style={[styles.chipText, filter === k && styles.chipTextOn]}>{label}</Text>
                 </Pressable>
               ))}
-            </View>
-            <View style={styles.filters}>
+            </ScrollView>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
               {(
                 [
                   ["all", "All countries"],
@@ -176,6 +178,7 @@ export default function AdminRestaurantsScreen() {
                   ["USA", "USA"],
                   ["Canada", "Canada"],
                   ["France", "France"],
+                  ...(effectiveCountry && !["Haiti","Dominican Republic","USA","Canada","France"].includes(effectiveCountry)?[[effectiveCountry,effectiveCountry] as const]:[]),
                 ] as const
               ).map(([k, label]) => (
                 <Pressable
@@ -186,8 +189,8 @@ export default function AdminRestaurantsScreen() {
                   <Text style={[styles.chipText, countryFilter === k && styles.chipTextOn]}>{label}</Text>
                 </Pressable>
               ))}
-            </View>
-            <View style={styles.filters}>
+            </ScrollView>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
               {(
                 [
                   ["all", "All categories"],
@@ -209,7 +212,7 @@ export default function AdminRestaurantsScreen() {
               <Pressable style={styles.chip} onPress={() => void load()}>
                 <Text style={styles.chipText}>Refresh</Text>
               </Pressable>
-            </View>
+            </ScrollView>
 
             {pending.length ? (
               <View style={styles.section}>
@@ -375,6 +378,7 @@ function Action({
   danger?: boolean;
   disabled?: boolean;
 }) {
+  const styles=useStyles();
   return (
     <Pressable
       onPress={onPress}
@@ -386,69 +390,71 @@ function Action({
   );
 }
 
-const styles = StyleSheet.create({
-  pad: { padding: 14, paddingBottom: 40 },
-  title: { fontSize: 22, fontWeight: "900", color: "#0F172A", marginBottom: 12 },
-  counterGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
+function useStyles(){
+  const ui=useControlUI();
+  return React.useMemo(()=>StyleSheet.create({
+  pad: { width:"100%",maxWidth:820,alignSelf:"center",padding:16, paddingBottom: 40 },
+  title: { fontSize: 26, fontWeight: "800", color: ui.text, marginBottom: 12 },
+  counterGrid: { marginTop:12, flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
   counter: {
-    width: "30%",
-    minWidth: 96,
-    backgroundColor: "#F8FAFC",
+    width:"31%",flexGrow:1,
+    backgroundColor: ui.mint,
     borderRadius: 12,
     padding: 10,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
+    borderColor: ui.border,
   },
-  counterVal: { fontSize: 18, fontWeight: "900", color: "#0F172A" },
-  counterLabel: { fontSize: 11, color: "#64748B", fontWeight: "600", marginTop: 2 },
+  counterVal: { fontSize: 20, fontWeight: "800", color: ui.green },
+  counterLabel: { fontSize: 12, color: ui.muted, fontWeight: "600", marginTop: 2 },
   search: {
-    backgroundColor: "#fff",
+    backgroundColor: ui.card,
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
+    borderColor: ui.border,
     paddingHorizontal: 12,
     paddingVertical: 10,
     marginBottom: 8,
     minHeight: 44,
-    color: "#0F172A",
+    color: ui.text,
   },
-  filters: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
+  filters: { gap: 7, paddingVertical: 5 },
   chip: {
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 14,
-    backgroundColor: "#fff",
+    backgroundColor: ui.card,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
-    minHeight: 36,
+    borderColor: ui.border,
+    minHeight: 44, justifyContent:"center",
   },
-  chipOn: { backgroundColor: "#0F766E", borderColor: "#0F766E" },
-  chipText: { fontSize: 12, fontWeight: "700", color: "#0F172A" },
+  chipOn: { backgroundColor: "#096841", borderColor: "#096841" },
+  chipText: { fontSize: 12, fontWeight: "700", color: ui.text },
   chipTextOn: { color: "#fff" },
   section: { marginBottom: 8 },
-  sectionTitle: { fontSize: 15, fontWeight: "800", color: "#0F172A", marginBottom: 8 },
+  sectionTitle: { fontSize: 15, fontWeight: "800", color: ui.text, marginBottom: 8 },
   card: {
-    backgroundColor: "#fff",
+    backgroundColor: ui.card,
     borderRadius: 14,
     padding: 12,
     marginBottom: 10,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#E2E8F0",
+    borderColor: ui.border,
   },
   row: { flexDirection: "row", gap: 10 },
-  thumb: { width: 56, height: 56, borderRadius: 10, backgroundColor: "#E2E8F0" },
-  rowTitle: { fontSize: 15, fontWeight: "800", color: "#0F172A" },
-  meta: { fontSize: 12, color: "#64748B", marginTop: 2 },
+  thumb: { width: 70, height: 70, borderRadius: 10, backgroundColor: ui.border },
+  rowTitle: { fontSize: 15, fontWeight: "800", color: ui.text },
+  meta: { fontSize: 12, color: ui.muted, marginTop: 2 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
   actionBtn: {
-    backgroundColor: "#0F766E",
+    backgroundColor: "#096841",
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    minHeight: 40,
+    minHeight: 44,
     justifyContent: "center",
   },
   actionDanger: { backgroundColor: "#B91C1C" },
   actionText: { color: "#fff", fontWeight: "800", fontSize: 12 },
   err: { color: "#B91C1C", fontWeight: "700", marginBottom: 8 },
-});
+}),[ui.isDark]);
+}

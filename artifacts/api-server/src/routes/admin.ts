@@ -1,3 +1,4 @@
+import { readControlPayouts } from "../lib/controlPayouts";
 import { Router } from "express";
 import crypto from "node:crypto";
 import { db, usersTable, listingsTable, boostsTable, reportsTable, adminLogsTable, adminAuditLogsTable, categoriesTable, loginLogsTable, notificationsTable, transactionsTable, jobsTable, platformSettingsTable, messagesTable, conversationsTable, listingViewsTable, userRestrictionsTable, deliveriesTable, vendorSubscriptionsTable, promoWalletTable, flexCardDebtsTable, siteDailyVisitsTable, adminAppealsTable, walletTransactionsTable } from "@workspace/db";
@@ -3740,6 +3741,8 @@ router.post("/admin/users/:id/reset-password", requireSuperAdmin, async (req, re
 });
 
 // ─── Payments / Transactions ─────────────────────────────────────────────────
+
+router.get("/admin/control-payouts", requireFinanceAdmin, readControlPayouts);
 
 router.get("/admin/payments", requireRole("admin"), async (req, res): Promise<void> => {
   const { status, method, suspicious } = req.query as Record<string, string>;

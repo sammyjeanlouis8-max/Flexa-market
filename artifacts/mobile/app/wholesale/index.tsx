@@ -432,7 +432,7 @@ export default function WholesaleCatalogScreen() {
       ) : null}
       <View style={styles.sectionHead}>
         <Text style={styles.sectionTitle}>
-          {copy("offers")}
+          {t("wholesale.home.offers") || copy("offers")}
         </Text>
         <Pressable onPress={openWholesaleSearch} style={styles.viewAllHit} testID="wholesale-offers-filters">
           <Feather name="sliders" size={15} color={WHOLESALE_COLORS.primary} />

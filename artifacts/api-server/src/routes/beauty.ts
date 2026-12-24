@@ -3930,6 +3930,14 @@ router.post("/beauty/conversations", requireBeautyAuthAccess, requireNotRestrict
   }
 
   const sellerId = business.ownerId;
+  // The service-card insert below bypasses the regular message POST, so enforce
+  // the same bidirectional block rule before creating or changing a conversation.
+  const blocked = await db.execute(sql`SELECT 1 FROM user_blocks WHERE
+    (blocker_id = ${req.userId!} AND blocked_id = ${sellerId}) OR
+    (blocker_id = ${sellerId} AND blocked_id = ${req.userId!}) LIMIT 1`);
+  if (blocked.rows.length) {
+    res.status(403).json({ error: "Messaging unavailable" }); return;
+  }
   const appointmentId = body.appointmentId != null ? Number(body.appointmentId) : null;
   const serviceId = body.serviceId != null ? Number(body.serviceId) : null;
   const professionalId = body.professionalId != null ? Number(body.professionalId) : null;

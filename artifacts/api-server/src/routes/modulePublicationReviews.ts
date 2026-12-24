@@ -1,4 +1,5 @@
 import { catalogCountries, mayManageCatalog, selectedCatalogCountries } from "../lib/catalogScope";
+import { moderateDigitalListing } from "../lib/digitalCatalogModeration";
 /**
  * Admin APIs for 5-minute module publication review queues + catalog model
  * reject/delete (admin + super admin).
@@ -55,7 +56,8 @@ router.get("/admin/module-reviews/:module/items", requireAdmin, async (req, res)
   }
   const reviewStatus = typeof req.query.reviewStatus === "string" ? req.query.reviewStatus : "";
   const limit = Math.min(300, Math.max(1, Math.floor(Number(req.query.limit) || 200)));
-  const items = await listModuleCatalogItems(module as ModulePublicationKey, { reviewStatus, limit, countries: selectedCatalogCountries(req.user!, req.query.country) });
+  const catalog = req.query.catalog === "local" || req.query.catalog === "digital" ? req.query.catalog : undefined;
+  const items = await listModuleCatalogItems(module as ModulePublicationKey, { reviewStatus, limit, countries: selectedCatalogCountries(req.user!, req.query.country), catalog });
   res.json({ module, items });
 });
 
@@ -157,12 +159,9 @@ router.post(
       return;
     }
 
-    const result = await rejectModulePublicationEntity({
-      entityTable,
-      entityId,
-      reason,
-      rejectedBy: req.userId!,
-    });
+    const result = entityTable === "digital_service_listings"
+      ? await moderateDigitalListing({ id: entityId, actor: req.userId!, decision: "reject", reason, countries: selectedCatalogCountries(req.user!, req.body?.country) })
+      : await rejectModulePublicationEntity({ entityTable, entityId, reason, rejectedBy: req.userId! });
     if (!result.ok) {
       res.status(result.status).json({ error: result.error });
       return;
@@ -195,12 +194,9 @@ router.post(
         ? req.body.reason.trim()
         : "Deleted by admin";
 
-    const result = await deleteModulePublicationEntity({
-      entityTable,
-      entityId,
-      reason,
-      deletedBy: req.userId!,
-    });
+    const result = entityTable === "digital_service_listings"
+      ? await moderateDigitalListing({ id: entityId, actor: req.userId!, decision: "delete", reason, countries: selectedCatalogCountries(req.user!, req.body?.country) })
+      : await deleteModulePublicationEntity({ entityTable, entityId, reason, deletedBy: req.userId! });
     if (!result.ok) {
       res.status(result.status).json({ error: result.error });
       return;
@@ -208,6 +204,17 @@ router.post(
     res.json({ ok: true, module, entityTable, entityId });
   },
 );
+
+router.post("/admin/module-reviews/services/digital_service_listings/:entityId/approve", requireAdmin, async (req, res): Promise<void> => {
+  const entityId = Number(req.params.entityId);
+  if (!await mayManageCatalog(req.user!, "services", "digital_service_listings", entityId, req.body?.country)) {
+    res.status(403).json({ error: "Outside authorized catalog" }); return;
+  }
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+  const result = await moderateDigitalListing({ id: entityId, actor: req.userId!, decision: "approve", reason, countries: selectedCatalogCountries(req.user!, req.body?.country) });
+  if (!result.ok) { res.status(result.status).json({ error: result.error }); return; }
+  res.json({ ok: true, module: "services", entityTable: "digital_service_listings", entityId });
+});
 
 router.post("/admin/module-reviews/sweep", requireSuperAdmin, async (_req, res) => {
   const result = await sweepModulePublicationReviews();

@@ -104,6 +104,53 @@ async function fixtures(route) {
       }
       assert.deepEqual(errors,[],`Uncaught browser exceptions at ${width}`);
       await context.close();
+      const adminContext=await browser.newContext({viewport:{width,height:width===390?844:900}});
+      await adminContext.addInitScript(()=>{
+        localStorage.setItem("flexamarket_token","qa-fake-admin-token");
+        localStorage.setItem("flexamarket_lang","en");
+        localStorage.setItem("flexamarket_lang_modal_dismissed","1");
+        localStorage.setItem("flexamarket_shopping_location",JSON.stringify({country:"Haiti",city:"Port-au-Prince",manual:true}));
+      });
+      const decisions=[];
+      let state="approved";
+      await adminContext.route("**/*",async route=>{
+        const u=new URL(route.request().url());
+        if(u.origin!==base)return route.abort();
+        const p=u.pathname;
+        if(p==="/api/auth/me"){
+          return route.fulfill({json:{id:99,name:"QA Regional Admin",email:"qa@example.invalid",country:"Haiti",adminScopeCountry:"Haiti",role:"admin",isAdmin:true,isSuperAdmin:false,isPhoneVerified:true,isVerified:true,isBanned:false,isRestricted:false,profileCompleted:true,preferredLanguage:"en",createdAt:"2026-12-24T00:00:00Z"}});
+        }
+        if(p==="/api/admin/module-reviews/services/items"){
+          assert.equal(route.request().headers().authorization,"Bearer qa-fake-admin-token");
+          const eligible=u.searchParams.get("catalog")==="digital"&&state!=="deleted"&&(!u.searchParams.get("reviewStatus")||u.searchParams.get("reviewStatus")===state);
+          return route.fulfill({json:{module:"services",items:eligible?[{module:"services",entityKind:"item",entityTable:"digital_service_listings",entityId:88,ownerId:7,country:"Haiti",title:"QA moderated gig",description:"Disposable moderation test",coverImage:photo("#48996C"),status:state,rejectionReason:state==="rejected"?"QA reason":null}]:[]}});
+        }
+        if(p.startsWith("/api/admin/module-reviews/services/digital_service_listings/88/")&&route.request().method()==="POST"){
+          const action=p.split("/").pop();
+          const body=route.request().postDataJSON();
+          assert.equal(route.request().headers().authorization,"Bearer qa-fake-admin-token");
+          assert.equal(body.country,"Haiti"); assert.ok(body.reason);
+          decisions.push(action);
+          state=action==="reject"?"rejected":action==="approve"?"approved":"deleted";
+          return route.fulfill({json:{ok:true}});
+        }
+        if(p==="/api/admin/module-reviews/counters")return route.fulfill({json:{counters:[{module:"services",totalSubmitted:1,underReview:0,approved:state==="approved"?1:0,rejected:state==="rejected"?1:0}]}});
+        return fixtures(route);
+      });
+      const adminPage=await adminContext.newPage();
+      adminPage.on("dialog", d=>d.type()==="prompt"?d.accept("QA moderation reason"):d.accept());
+      await adminPage.goto(base+"/admin/services?country=Haiti",{waitUntil:"domcontentloaded"});
+      await adminPage.getByTestId("admin-services-catalog-kind").selectOption("digital",{timeout:20000});
+      await adminPage.getByText("QA moderated gig",{exact:true}).waitFor({state:"visible"});
+      await adminPage.screenshot({path:path.join(proof,`admin-digital-${width}.png`),fullPage:true,animations:"disabled"});
+      await adminPage.getByTestId("admin-catalog-reject-88").click();
+      await adminPage.getByTestId("admin-catalog-approve-88").waitFor({state:"visible"});
+      await adminPage.getByTestId("admin-catalog-approve-88").click();
+      await adminPage.getByTestId("admin-catalog-approve-88").waitFor({state:"hidden"});
+      await adminPage.getByTestId("admin-catalog-delete-88").click();
+      await adminPage.getByText("QA moderated gig",{exact:true}).waitFor({state:"hidden"});
+      assert.deepEqual(decisions,["reject","approve","delete"]);
+      await adminContext.close();
       console.log("PASS",width,"restaurant photo gallery + five-module guest snapshots");
     }
   } finally { await browser.close(); }

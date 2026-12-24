@@ -873,8 +873,11 @@ router.get("/services/digital/listings/:id", optionalAuth, async (req, res): Pro
         : listing.starting_price_cents != null
           ? Number(listing.starting_price_cents)
           : null;
+    const moderation = listing.status === "rejected" && Number(listing.seller_id) === req.userId
+      ? rowOne<{ details: string }>(await db.execute(sql`SELECT details FROM admin_logs WHERE target_type = 'digital_service_listing' AND target_id = ${id} AND action = 'digital_service_listing_reject' ORDER BY id DESC LIMIT 1`)) : null;
     res.json({
       listing: {
+        rejectionReason: moderation?.details ?? null,
         ...listing,
         sellerId: listing.seller_id,
         sellerName: listing.seller_name,
@@ -966,10 +969,10 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
     res.status(400).json({ error: "Invalid id" });
     return;
   }
-  const owner = rowOne<{ seller_id: number }>(await db.execute(sql`
-    SELECT seller_id FROM digital_service_listings WHERE id = ${id} LIMIT 1
+  const owner = rowOne<{ seller_id: number; status: string }>(await db.execute(sql`
+    SELECT seller_id, status FROM digital_service_listings WHERE id = ${id} LIMIT 1
   `));
-  if (!owner || owner.seller_id !== userId) {
+  if (!owner || owner.seller_id !== userId || owner.status === "deleted") {
     res.status(404).json({ error: "Listing not found" });
     return;
   }
@@ -993,6 +996,11 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
     return;
   }
 
+  if (owner.status === "rejected" && status && !["draft", "deleted"].includes(status)) {
+    res.status(409).json({ error: "Rejected listing requires admin approval. Save corrections as a draft.", code: "DIGITAL_REVIEW_REQUIRED" });
+    return;
+  }
+
   try {
     const keywordsArr = keywords != null ? pgTextArray(keywords) : null;
     const galleryArr = gallery != null ? pgTextArray(gallery) : null;
@@ -1007,7 +1015,7 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
     if (galleryArr != null) sets.push(sql`gallery = ${galleryArr}`);
     if (countryProvided) sets.push(sql`country = ${country}`);
     if (language != null) sets.push(sql`language = ${language}`);
-    if (status != null) sets.push(sql`status = ${status}`);
+    if (status != null) sets.push(sql`status = CASE WHEN status = 'rejected' AND ${status} = 'draft' THEN 'rejected' ELSE ${status} END`);
     const basic = req.body?.basicPackage;
     if ((title != null && title.length < 3) || (basic != null &&
         (!Number.isInteger(basic.priceCents) || basic.priceCents < 1 || basic.priceCents > 50_000_000 ||
@@ -1019,6 +1027,7 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
       const listing = rowOne<{title: string}>(await tx.execute(sql`
         UPDATE digital_service_listings SET ${sql.join(sets, sql`, `)}
         WHERE id = ${id} AND seller_id = ${userId} AND status <> 'deleted'
+          AND (status <> 'rejected' OR ${status ?? ''} IN ('', 'draft', 'deleted'))
         RETURNING title
       `));
       if (!listing) return false;
@@ -1036,7 +1045,7 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
       return true;
     });
     if (!updated) {
-      res.status(404).json({ error: "Listing not found" });
+      res.status(409).json({ error: "Listing changed or is no longer eligible. Refresh and try again." });
       return;
     }
     res.json({ ok: true });
@@ -1054,7 +1063,7 @@ router.put("/services/digital/listings/:id/packages", requireAuth, async (req, r
     return;
   }
   const owner = rowOne<{ seller_id: number }>(await db.execute(sql`
-    SELECT seller_id FROM digital_service_listings WHERE id = ${listingId} LIMIT 1
+    SELECT seller_id FROM digital_service_listings WHERE id = ${listingId} AND status <> 'deleted' LIMIT 1
   `));
   if (!owner || owner.seller_id !== userId) {
     res.status(404).json({ error: "Listing not found" });
@@ -1079,8 +1088,13 @@ router.put("/services/digital/listings/:id/packages", requireAuth, async (req, r
 router.get("/services/digital/listings/:id/packages", optionalAuth, async (req, res): Promise<void> => {
   const listingId = Number(req.params.id);
   const packages = rowsOf(await db.execute(sql`
-    SELECT * FROM digital_service_packages WHERE listing_id = ${listingId}
-    ORDER BY CASE tier WHEN 'basic' THEN 1 WHEN 'standard' THEN 2 WHEN 'premium' THEN 3 ELSE 4 END
+    SELECT p.* FROM digital_service_packages p
+    JOIN digital_service_listings l ON l.id = p.listing_id
+    JOIN users u ON u.id = l.seller_id
+    WHERE p.listing_id = ${listingId} AND l.status <> 'deleted'
+      AND (l.status = 'published' OR l.seller_id = ${req.userId ?? 0})
+      AND NOT u.is_banned AND ${visibleProvider(req.userId)}
+    ORDER BY CASE p.tier WHEN 'basic' THEN 1 WHEN 'standard' THEN 2 WHEN 'premium' THEN 3 ELSE 4 END
   `));
   res.json({
     packages: packages.map((p) => ({ ...p, price: Number(p.price_cents) / 100 })),

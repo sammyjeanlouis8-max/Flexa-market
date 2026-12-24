@@ -43,6 +43,7 @@ const entities = {
   beauty_services: ["beauty", "beauty_businesses", "business_id"],
   services_businesses: ["services"],
   services_offerings: ["services", "services_businesses", "business_id"],
+  digital_service_listings: ["services", "users", "seller_id"],
   restaurants: ["restaurant"],
   restaurant_dish_models: ["restaurant", "restaurants", "restaurant_id"],
   restaurant_daily_menu_items: ["restaurant", "restaurants", "restaurant_id"],

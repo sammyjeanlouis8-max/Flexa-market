@@ -283,6 +283,7 @@ export default function DigitalServiceDetailScreen() {
               </View>
 
               <Text style={styles.title}>{listing.title}</Text>
+              {isOwner && listing.status === "rejected" && <View style={{backgroundColor:"#FEF2F2",borderRadius:12,padding:12,gap:4}}><Text style={{color:"#991B1B",fontWeight:"800"}}>{t("rejected") || "Rejected"}</Text>{listing.rejectionReason && <Text style={{color:"#991B1B"}}>{listing.rejectionReason}</Text>}</View>}
 
               <View style={styles.proofRow}>
                 {Number(listing.reviewCount) > 0 ? (

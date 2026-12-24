@@ -32,8 +32,18 @@ test("server intersects country scope on both list and individual decisions", ()
 test("web sends the selected country and hides worldwide bulk controls in a specific country", () => {
   const panel = read("marketplace/src/components/admin/AdminModuleModelsPanel.tsx");
   const api = read("marketplace/src/lib/modulePublicationReviewApi.ts");
-  assert.match(panel, /fetchModuleCatalogItems\(module, filter \|\| undefined, scope\)/);
+  assert.match(panel, /fetchModuleCatalogItems\(module, filter \|\| undefined, scope, catalog \|\| undefined\)/);
   assert.match(panel, /isSa && !scope/);
   assert.match(api, /params\.set\("country", country\)/);
   assert.match(api, /JSON\.stringify\(\{ reason, country: country \|\| undefined \}\)/);
+});
+
+test("digital services use the same scoped review interface and explicit approval", () => {
+  const native = read("mobile/components/admin/CatalogReview.tsx");
+  const web = read("marketplace/src/components/admin/AdminModuleModelsPanel.tsx");
+  const route = read("api-server/src/routes/modulePublicationReviews.ts");
+  assert.match(native, /digital_service_listings" && status === "rejected"/);
+  assert.match(native, /qs\.set\("catalog", catalog\)/);
+  assert.match(web, /approveDigitalCatalogItem\(row\.entityId, reason, scope\)/);
+  assert.match(route, /digital_service_listings\/:entityId\/approve/);
 });

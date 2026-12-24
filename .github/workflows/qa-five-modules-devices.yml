@@ -65,7 +65,16 @@ jobs:
           xcodebuild -version
           xcrun simctl list devices available
           cd ios
-          pod install
+          export COCOAPODS_DISABLE_STATS=true
+          for attempt in 1 2 3; do
+            if pod install --no-repo-update > "$RUNNER_TEMP/pods.log" 2>&1; then
+              tail -30 "$RUNNER_TEMP/pods.log"; exit 0
+            fi
+            tail -30 "$RUNNER_TEMP/pods.log"
+            if ! grep -Eq '429|Too Many Requests' "$RUNNER_TEMP/pods.log" || [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep $((attempt * 60))
+          done
+          exit 1
       - name: Compile app with Xcode
         if: matrix.platform == 'ios'
         run: |

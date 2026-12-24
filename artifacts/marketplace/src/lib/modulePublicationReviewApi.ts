@@ -65,6 +65,8 @@ export type ModuleCatalogItem = {
   rejectionReason: string | null;
   rejectedAt: string | null;
   rejectedBy: number | null;
+  coverImage?: string | null;
+  description?: string | null;
 };
 
 async function parseJson<T>(res: Response, fallback: string): Promise<T> {
@@ -80,9 +82,11 @@ export async function fetchModuleCatalogItems(
   module: ModulePublicationKey,
   reviewStatus?: string,
   country?: string | null,
+  catalog?: "local" | "digital",
 ): Promise<ModuleCatalogItem[]> {
   const params = new URLSearchParams();
   if (reviewStatus) params.set("reviewStatus", reviewStatus);
+  if (catalog) params.set("catalog", catalog);
   if (country) params.set("country", country);
   const qs = params.size ? `?${params.toString()}` : "";
   const res = await fetch(`/api/admin/module-reviews/${module}/items${qs}`, {
@@ -150,4 +154,10 @@ export async function deleteAllModuleCatalogItems(
     body: JSON.stringify(body || { scope: "all" }),
   });
   return parseJson(res, "Delete all failed");
+}
+export async function approveDigitalCatalogItem(entityId: number, reason: string, country?: string | null): Promise<void> {
+  const res = await fetch(`/api/admin/module-reviews/services/digital_service_listings/${entityId}/approve`, {
+    method: "POST", headers: authHeaders(), body: JSON.stringify({ reason, country: country || undefined }),
+  });
+  await parseJson(res, "Approval failed");
 }

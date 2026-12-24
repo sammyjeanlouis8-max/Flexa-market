@@ -1,9 +1,10 @@
-import { Link } from "wouter";
+import { Link, useSearch } from "wouter";
+import { useAdminCountry } from "@/contexts/admin-country";
 import { updateWholesaleProduct } from "@/lib/wholesaleApi";
 import { catalogText } from "../../../../../lib/wholesale/catalog";
 import { useAuth } from "@/contexts/auth";
 import { isSuperAdminUser } from "@/lib/adminCountryAccess";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   deleteAllModuleCatalogItems,
@@ -28,27 +29,39 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
   const { t, i18n } = useTranslation();
   const copy = catalogText(i18n.language);
   const isSa = isSuperAdminUser(useAuth().user);
+  const { effectiveCountry } = useAdminCountry();
+  const search = useSearch();
+  const scope = effectiveCountry || new URLSearchParams(search).get("country") || null;
+  const requestRevision = useRef(0);
   const [items, setItems] = useState<ModuleCatalogItem[]>([]);
   const [filter, setFilter] = useState("under_review");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [loadedKey, setLoadedKey] = useState("");
+  const requestKey = JSON.stringify([module, filter, scope]);
+  const currentRequestKey = useRef(requestKey);
+  currentRequestKey.current = requestKey;
 
   const load = useCallback(async () => {
+    if (currentRequestKey.current !== requestKey) return;
+    const revision = ++requestRevision.current;
     setLoading(true);
     setError(null);
+    setItems([]);
     try {
-      const rows = await fetchModuleCatalogItems(module, filter || undefined);
-      setItems(rows);
+      const rows = await fetchModuleCatalogItems(module, filter || undefined, scope);
+      if (requestRevision.current === revision) { setItems(rows); setLoadedKey(requestKey); }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Error");
+      if (requestRevision.current === revision) { setError(e instanceof Error ? e.message : "Error"); setLoadedKey(requestKey); }
     } finally {
-      setLoading(false);
+      if (requestRevision.current === revision) setLoading(false);
     }
-  }, [module, filter]);
+  }, [module, filter, scope, requestKey]);
 
   useEffect(() => {
     void load();
+    return () => { requestRevision.current += 1; };
   }, [load]);
 
   async function rejectOne(row: ModuleCatalogItem) {
@@ -56,7 +69,7 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
     if (!reason) return;
     setBusy(`reject-${row.entityTable}-${row.entityId}`);
     try {
-      await rejectModuleCatalogItem(module, row.entityTable, row.entityId, reason);
+      await rejectModuleCatalogItem(module, row.entityTable, row.entityId, reason, scope);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error");
@@ -70,7 +83,7 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
     const reason = window.prompt("Delete reason (optional):")?.trim() || "Deleted by admin";
     setBusy(`delete-${row.entityTable}-${row.entityId}`);
     try {
-      await deleteModuleCatalogItem(module, row.entityTable, row.entityId, reason);
+      await deleteModuleCatalogItem(module, row.entityTable, row.entityId, reason, scope);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error");
@@ -114,6 +127,7 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
   return (
     <div className="space-y-3" data-testid={`admin-${module}-models`}>
       <div className="flex flex-wrap items-center gap-2">
+        {scope && <span className="text-xs font-semibold text-muted-foreground">{scope}</span>}
         <select
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
@@ -124,7 +138,7 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
           <option value="approved">Approved</option>
           <option value="rejected">Rejected</option>
         </select>
-        {isSa && (
+        {isSa && !scope && (
           <>
             <button
               type="button"
@@ -148,7 +162,7 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
 
       {error ? <p className="text-sm font-semibold text-[hsl(0,55%,40%)]">{error}</p> : null}
 
-      {loading ? (
+      {loading || loadedKey !== requestKey ? (
         <p className="text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
       ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">No {itemLabel}.</p>
@@ -200,7 +214,7 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
               )}
               <button
                 type="button"
-                disabled={busy === `reject-${row.entityTable}-${row.entityId}` || row.status === "rejected"}
+                disabled={!!busy || row.status === "rejected"}
                 onClick={() => void rejectOne(row)}
                 className="rounded-lg border border-[hsl(0,40%,80%)] px-2 py-1 text-[11px] font-semibold text-[hsl(0,50%,40%)] disabled:opacity-40"
               >
@@ -208,7 +222,7 @@ export default function AdminModuleModelsPanel({ module, itemLabel = "models" }:
               </button>
               <button
                 type="button"
-                disabled={busy === `delete-${row.entityTable}-${row.entityId}`}
+                disabled={!!busy}
                 onClick={() => void deleteOne(row)}
                 className="rounded-lg bg-[hsl(0,55%,42%)] px-2 py-1 text-[11px] font-bold text-white disabled:opacity-40"
               >

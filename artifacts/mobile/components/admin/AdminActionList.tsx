@@ -1,4 +1,5 @@
 import {AdminHandoffs} from "@/components/Handoff";
+import { CatalogReviewButton } from "@/components/admin/CatalogReview";
 import { ListingDecisions } from "@/components/admin/ListingDecisions";
 import { moderationSummary, visibleListingIds } from "@/lib/adminModeration";
 import { useMusicEnabled } from "@/lib/musicFeature";
@@ -1010,6 +1011,9 @@ function ScopedActionList({
   return (
     <View style={[styles.root, { backgroundColor: surface.bg }]}>
       {titleBar}
+      {isAdmin && (kind === "wholesale" || kind === "beauty" || kind === "services" || kind === "autoparts" || kind === "restaurants") && (
+        <View style={{ paddingHorizontal: 14 }}><CatalogReviewButton module={kind === "restaurants" ? "restaurant" : kind} country={effectiveCountry} /></View>
+      )}
       {loading && !refreshing ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.flexaGreen} />

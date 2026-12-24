@@ -1,0 +1,67 @@
+// Run the actual web bundle against disposable fixtures. Do not contact production.
+const { chromium } = require(process.env.PW_MODULE || "playwright");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const base = "http://127.0.0.1:5173";
+const path = require("node:path");
+const proof = path.resolve("proof-web");
+fs.mkdirSync(proof, { recursive: true });
+const photo = color => "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><rect width="480" height="360" fill="' + color + '"/></svg>');
+const restaurant = { id:42, ownerId:79, name:"QA Restaurant", city:"Port-au-Prince", country:"Haiti", description:"Disposable QA fixture", cuisineTags:["Haitian"], businessType:"traditional", status:"published", identityStatus:"verified", openNow:true, isOpenNow:true, acceptsReservations:true, avgRating:4.5, ratingCount:2, timezone:"America/Port-au-Prince", hours:[], deliveryFee:0, logoUrl:photo("#187B4B"), coverUrl:photo("#F8A94A") };
+const dish = { id:7, dailyMenuId:4, restaurantId:42, restaurantName:restaurant.name, dishModelId:null, name:"QA test dish", description:"Full test dish description, visible without truncation. Prepared only for the isolated browser test.", photos:[photo("#EBB45D"),photo("#48996C")], ingredients:"Rice and vegetables", allergens:"None in fixture", price:12, currency:"USD", category:"Lunch", soldOut:false, paused:false, acceptsReservations:true, availableFrom:"08:00", availableUntil:"23:00", availability:"available_now", orderableNow:true };
+async function fixtures(route) {
+  const u = new URL(route.request().url());
+  if (u.origin !== base) { await route.abort(); return; }
+  if (!u.pathname.startsWith("/api/")) { await route.continue(); return; }
+  if (route.request().method() !== "GET") { await route.fulfill({status:403,json:{error:"QA forbids external writes"}}); return; }
+  const p = u.pathname;
+  let data;
+  if (p === "/api/auth/detect-country") data = { country:"Haiti",city:"Port-au-Prince" };
+  else if (p === "/api/restaurants/home-feed") data = { restaurants:[restaurant],dailyMenu:[dish] };
+  else if (p === "/api/restaurants/42") data = {restaurant};
+  else if (p === "/api/restaurants/42/daily-menu") data = {menuDate:"2026-12-24",items:[dish]};
+  else if (p.endsWith("/launch")) data = {publicLaunch:true,native:true,freeLaunch:true,countries:[]};
+  else if (p.endsWith("/me") || p.includes("/auth/me")) { await route.fulfill({status:401,json:{error:"Guest QA session"}});return; }
+  else data = {items:[],products:[],listings:[],stores:[],restaurants:[],businesses:[],categories:[],services:[],offerings:[],favorites:[],countries:[],orders:[],rows:[],results:[],videos:[],notifications:[],total:0};
+  await route.fulfill({json:data});
+}
+(async () => {
+  const browser = await chromium.launch({headless:true});
+  try {
+    for (const width of [390,1440]) {
+      const context = await browser.newContext({viewport:{width,height:width===390?844:900}});
+      await context.addInitScript(() => localStorage.setItem("flexamarket_shopping_location",JSON.stringify({country:"Haiti",city:"Port-au-Prince",manual:true})));
+      await context.route("**/*",fixtures);
+      const page = await context.newPage();
+      const errors=[];
+      page.on("pageerror",e=>errors.push(e.message));
+      await page.goto(base+"/restaurant",{waitUntil:"domcontentloaded"});
+      const card = page.getByTestId("restaurant-home-dish-7");
+      await card.waitFor({state:"visible",timeout:20000});
+      await card.click();
+      const detail=page.getByTestId("restaurant-dish-detail");
+      await detail.waitFor({state:"visible",timeout:20000});
+      assert.ok((await detail.innerText()).includes(dish.description));
+      assert.ok((await detail.innerText()).includes(dish.ingredients));
+      const gallery=page.getByTestId("restaurant-dish-gallery");
+      assert.equal(await gallery.locator("img").count(),2);
+      await gallery.evaluate(el=>el.scrollTo({left:el.clientWidth,behavior:"instant"}));
+      await page.waitForFunction(()=>document.querySelector('[data-testid="restaurant-dish-detail"]')?.textContent?.includes("2 / 2"));
+      await page.screenshot({path:path.join(proof,`restaurant-dish-${width}.png`),fullPage:true});
+      assert.equal(await detail.getByTestId("restaurant-dish-detail-add").isEnabled(),true);
+      for(const module of ["autoparts","wholesale","beauty","services","services/digital"]) {
+        await page.goto(base+"/"+module,{waitUntil:"domcontentloaded"});
+        await page.locator("body").waitFor({state:"visible"});
+        await page.waitForTimeout(1200);
+        assert.ok(!page.url().includes("/auth/login"),`${module}: guest unexpectedly redirected to login`);
+        assert.ok((await page.locator("body").innerText()).trim().length>40,`${module}: empty content`);
+        const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+4);
+        assert.equal(overflow,false,`${module}: horizontal page overflow at ${width}`);
+        await page.screenshot({path:path.join(proof,`${module.replaceAll("/","-")}-${width}.png`),fullPage:true});
+      }
+      assert.deepEqual(errors,[],`Uncaught browser exceptions at ${width}`);
+      await context.close();
+      console.log("PASS",width,"restaurant photo gallery + five-module guest snapshots");
+    }
+  } finally { await browser.close(); }
+})().catch(err=>{console.error(err);process.exitCode=1;});

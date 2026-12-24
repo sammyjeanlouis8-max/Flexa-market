@@ -79,8 +79,12 @@ async function parseJson<T>(res: Response, fallback: string): Promise<T> {
 export async function fetchModuleCatalogItems(
   module: ModulePublicationKey,
   reviewStatus?: string,
+  country?: string | null,
 ): Promise<ModuleCatalogItem[]> {
-  const qs = reviewStatus ? `?reviewStatus=${encodeURIComponent(reviewStatus)}` : "";
+  const params = new URLSearchParams();
+  if (reviewStatus) params.set("reviewStatus", reviewStatus);
+  if (country) params.set("country", country);
+  const qs = params.size ? `?${params.toString()}` : "";
   const res = await fetch(`/api/admin/module-reviews/${module}/items${qs}`, {
     headers: authHeaders(),
   });
@@ -93,13 +97,14 @@ export async function rejectModuleCatalogItem(
   entityTable: string,
   entityId: number,
   reason: string,
+  country?: string | null,
 ): Promise<void> {
   const res = await fetch(
     `/api/admin/module-reviews/${module}/${encodeURIComponent(entityTable)}/${entityId}/reject`,
     {
       method: "POST",
       headers: authHeaders(),
-      body: JSON.stringify({ reason }),
+      body: JSON.stringify({ reason, country: country || undefined }),
     },
   );
   await parseJson(res, "Reject failed");
@@ -110,13 +115,14 @@ export async function deleteModuleCatalogItem(
   entityTable: string,
   entityId: number,
   reason?: string,
+  country?: string | null,
 ): Promise<void> {
   const res = await fetch(
     `/api/admin/module-reviews/${module}/${encodeURIComponent(entityTable)}/${entityId}/delete`,
     {
       method: "POST",
       headers: authHeaders(),
-      body: JSON.stringify({ reason: reason || "Deleted by admin" }),
+      body: JSON.stringify({ reason: reason || "Deleted by admin", country: country || undefined }),
     },
   );
   await parseJson(res, "Delete failed");

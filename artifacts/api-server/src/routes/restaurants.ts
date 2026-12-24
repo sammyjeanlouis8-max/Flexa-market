@@ -1428,6 +1428,34 @@ router.get("/restaurants/:id/daily-menu", optionalAuth, requireRestaurantAccess,
   if (!publiclyListed && !isOwner && !isStaff(req.user)) {
     res.status(404).json({ error: "Restaurant not found" }); return;
   }
+  if (!isOwner && !isStaff(req.user)) {
+    const profileCountry = String(req.user?.country || "").trim();
+    const queryCountry = String(req.query.country || "").trim();
+    const effective = profileCountry || queryCountry;
+    if (!effective) {
+      res.status(400).json({
+        code: "COUNTRY_REQUIRED",
+        error: req.userId
+          ? "Your account country is required to view this restaurant."
+          : "Select a marketplace country.",
+      });
+      return;
+    }
+    if (profileCountry && queryCountry && !sameRestaurantCountry(profileCountry, queryCountry)) {
+      res.status(403).json({ error: "Cannot browse restaurants outside your selected country" });
+      return;
+    }
+    if (restaurant.country && !sameRestaurantCountry(String(restaurant.country), effective)) {
+      res.status(404).json({ error: "Restaurant not found" });
+      return;
+    }
+    const countryRow = await getRestaurantCountry(effective);
+    const gate = assertCountryAllowsPublicOps(countryRow);
+    if (!gate.ok) {
+      res.status(403).json({ error: gate.error, code: gate.code });
+      return;
+    }
+  }
   const date = String(req.query.date || localYmd(restaurant.timezone));
   if (publiclyListed) {
     await ensureTodayMenuFromAvailableDishes(restaurant, date);

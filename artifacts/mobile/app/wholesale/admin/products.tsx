@@ -3,6 +3,7 @@ import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { CatalogReviewActions } from "@/components/admin/CatalogReview";
 import { AdminPager, useAdminPage } from "@/components/wholesale/AdminPager";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
@@ -52,6 +53,7 @@ function Products({ country, initialStatus }: { country?: string; initialStatus?
           {p.status==="active" && p.reviewStatus==="approved" && <Pressable testID="auto-products-c28959d0" onPress={()=>router.push(`/wholesale/products/${p.id}`)} style={styles.action}><Feather name="eye" size={18} color={T.forest}/></Pressable>}
           <Pressable accessibilityRole="button" onPress={()=>router.push(`/wholesale/seller/products/${p.id}/edit`)} style={styles.action}><Text style={styles.price}>{copy("edit")}</Text><Feather name="chevron-right" color={T.forest} size={16}/></Pressable>
         </View>
+        {canAccessWholesaleAdmin(user) && p.status !== "archived" && <CatalogReviewActions module="wholesale" entityTable="wholesale_products" entityId={p.id} status={p.reviewStatus} country={country} onChanged={retry} />}
       </View>
     )}
     {!loading && !error && <AdminPager {...pager}/>}

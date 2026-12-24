@@ -87,6 +87,7 @@ export type DailyMenuItem = {
   price: number;
   currency: string;
   category: string | null;
+  ingredients?: string;
   allergens?: string;
   soldOut: boolean;
   availableFrom: string;

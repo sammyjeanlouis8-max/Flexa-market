@@ -16,15 +16,18 @@ export function RestaurantDishCard({
   const router = useRouter();
   const photo = dish.photos?.[0] || null;
   const restaurantId = Number(dish.restaurantId);
+  const dishId = Number(dish.id);
 
   return (
     <Pressable
       style={[styles.card, { width }]}
       onPress={() => {
-        if (Number.isFinite(restaurantId) && restaurantId > 0) {
-          router.push(`/restaurant/${restaurantId}` as any);
+        if (Number.isSafeInteger(restaurantId) && restaurantId > 0 && Number.isSafeInteger(dishId) && dishId > 0) {
+          router.push(`/restaurant/${restaurantId}?dishId=${dishId}` as any);
         }
       }}
+      accessibilityRole="button"
+      accessibilityLabel={dish.name}
       testID={`restaurant-dish-card-${dish.id}`}
     >
       <View style={styles.coverWrap}>

@@ -1,4 +1,4 @@
-import { catalogCountries, mayManageCatalog } from "../lib/catalogScope";
+import { catalogCountries, mayManageCatalog, selectedCatalogCountries } from "../lib/catalogScope";
 /**
  * Admin APIs for 5-minute module publication review queues + catalog model
  * reject/delete (admin + super admin).
@@ -55,7 +55,7 @@ router.get("/admin/module-reviews/:module/items", requireAdmin, async (req, res)
   }
   const reviewStatus = typeof req.query.reviewStatus === "string" ? req.query.reviewStatus : "";
   const limit = Math.min(300, Math.max(1, Math.floor(Number(req.query.limit) || 200)));
-  const items = await listModuleCatalogItems(module as ModulePublicationKey, { reviewStatus, limit, countries: catalogCountries(req.user!) });
+  const items = await listModuleCatalogItems(module as ModulePublicationKey, { reviewStatus, limit, countries: selectedCatalogCountries(req.user!, req.query.country) });
   res.json({ module, items });
 });
 
@@ -132,7 +132,7 @@ router.get("/admin/module-reviews/:module", requireModerator, async (req, res): 
     return;
   }
   const limit = Math.min(200, Math.max(1, Math.floor(Number(req.query.limit) || 100)));
-  const items = await listModuleUnderReview(module as ModulePublicationKey, limit, catalogCountries(req.user!));
+  const items = await listModuleUnderReview(module as ModulePublicationKey, limit, selectedCatalogCountries(req.user!, req.query.country));
   res.json({ module, items });
 });
 
@@ -147,7 +147,7 @@ router.post(
     }
     const entityTable = String(req.params.entityTable || "").trim().toLowerCase();
     const entityId = Number(req.params.entityId);
-    if (!await mayManageCatalog(req.user!, module, entityTable, entityId)) {
+    if (!await mayManageCatalog(req.user!, module, entityTable, entityId, req.body?.country)) {
       res.status(403).json({ error: "Outside authorized catalog" });
       return;
     }
@@ -186,7 +186,7 @@ router.post(
       return;
     }
     const entityId = Number(req.params.entityId);
-    if (!await mayManageCatalog(req.user!, module, entityTable, entityId)) {
+    if (!await mayManageCatalog(req.user!, module, entityTable, entityId, req.body?.country)) {
       res.status(403).json({ error: "Outside authorized catalog" });
       return;
     }

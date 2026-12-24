@@ -65,11 +65,13 @@ export function catalogFilter(table: CatalogTable, countries?: string[] | null):
   return scopedCountry(country, countries);
 }
 
-export async function mayManageCatalog(user: Staff, module: string, name: string, id: number) {
+export async function mayManageCatalog(user: Staff, module: string, name: string, id: number, requestedCountry?: unknown) {
   if (!Object.hasOwn(entities, name) || !Number.isSafeInteger(id) || id < 1) return false;
   const table = name as CatalogTable;
   if (entities[table][0] !== module) return false;
-  const where = catalogFilter(table, catalogCountries(user));
+  const countries = selectedCatalogCountries(user, requestedCountry);
+  if (countries && !countries.length) return false;
+  const where = catalogFilter(table, countries);
   if (!where) return true;
   const rows = await db.execute(sql`select id from ${sql.identifier(table)} where id = ${id} and ${where}`);
   return rows.rows.length === 1;

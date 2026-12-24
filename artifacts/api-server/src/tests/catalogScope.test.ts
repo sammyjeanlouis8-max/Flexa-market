@@ -26,6 +26,7 @@ it("rejects invalid table, module and id even for global staff", async () => {
   expect(await mayManageCatalog(staff, "services", "toString", 1)).toBe(false);
   expect(await mayManageCatalog(staff, "services", "services_offerings", 0)).toBe(false);
   expect(await mayManageCatalog(staff, "services", "services_offerings", 1)).toBe(true);
+  expect(await mayManageCatalog(regional, "services", "services_offerings", 1, "Canada")).toBe(false);
 });
 
 it.runIf(process.env.CATALOG_DB_TEST === "1")("checks regional filters against the catalog schema", async () => {
@@ -166,6 +167,9 @@ it.runIf(process.env.CATALOG_DB_TEST === "1")(
         for (const id of [1, 3])
           expect(await mayManageCatalog(regional, "beauty", "beauty_businesses", id)).toBe(true);
         expect(await mayManageCatalog(regional, "beauty", "beauty_businesses", 2)).toBe(false);
+        const globalStaff = { role: "superadmin" };
+        expect(await mayManageCatalog(globalStaff, "beauty", "beauty_businesses", 1, "Haiti")).toBe(true);
+        expect(await mayManageCatalog(globalStaff, "beauty", "beauty_businesses", 2, "Haiti")).toBe(false);
         expect((await request(beauty, "/beauty/admin/businesses/:id/decide", regional, "post")).status).toBe(403);
         expect(
           (await request(beauty, "/beauty/admin/reports/:id/decide", { ...regional, role: "moderator" }, "patch"))

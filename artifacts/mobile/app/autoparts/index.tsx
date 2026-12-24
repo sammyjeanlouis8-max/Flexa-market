@@ -290,6 +290,26 @@ export default function AutopartsHubScreen() {
           </Pressable>
         </View>
 
+        {/* Seller registration — visible near the top of Home */}
+        <Pressable testID="auto-index-d848e8cf"
+          style={styles.registerCta}
+          accessibilityRole="button"
+          accessibilityLabel={t("autoparts_registerCta") || "Register your Auto Parts store"}
+          onPress={() => router.push("/autoparts/register" as any)}
+        >
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.registerTitle}>
+              {t("autoparts_registerCta") || "Register your Auto Parts store"}
+            </Text>
+            <Text style={styles.registerBody}>
+              {t("autoparts_registerHint") || "Sell parts and accessories on Flexa."}
+            </Text>
+          </View>
+          <View style={styles.registerPill}>
+            <Text style={styles.registerPillText}>{t("autoparts_register") || "Register"}</Text>
+          </View>
+        </Pressable>
+
         {/* Photo + unified Scan Code */}
         <View style={styles.scanRow}>
           <Pressable
@@ -636,24 +656,6 @@ export default function AutopartsHubScreen() {
             })}
           </ScrollView>
         )}
-
-        {/* Seller registration — preserved, below approved hierarchy */}
-        <Pressable testID="auto-index-d848e8cf"
-          style={styles.registerCta}
-          onPress={() => router.push("/autoparts/register" as any)}
-        >
-          <View style={{ flex: 1 }}>
-            <Text style={styles.registerTitle}>
-              {t("autoparts_registerCta") || "Register your Auto Parts store"}
-            </Text>
-            <Text style={styles.registerBody}>
-              {t("autoparts_registerHint") || "Sell parts and accessories on Flexa."}
-            </Text>
-          </View>
-          <View style={styles.registerPill}>
-            <Text style={styles.registerPillText}>{t("autoparts_register") || "Register"}</Text>
-          </View>
-        </Pressable>
       </ScrollView>
 
       <Modal visible={picker != null} transparent animationType="fade" onRequestClose={() => setPicker(null)}>
@@ -926,13 +928,14 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: T.border,
-    padding: 14,
-    marginTop: 18,
+    padding: 12,
+    minHeight: 48,
+    marginBottom: 12,
   },
   registerTitle: { fontSize: 14, fontWeight: "800", color: T.ink },
   registerBody: { fontSize: 12, color: T.muted, marginTop: 2 },
-  registerPill: { backgroundColor: T.orange, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
-  registerPillText: { color: T.white, fontSize: 11, fontWeight: "800" },
+  registerPill: { backgroundColor: T.orange, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, maxWidth: "44%" },
+  registerPillText: { color: T.white, fontSize: 11, fontWeight: "800", textAlign: "center" },
 
   empty: { padding: 20, alignItems: "center" },
   emptyTitle: { fontSize: 15, fontWeight: "800", color: T.ink, textAlign: "center" },

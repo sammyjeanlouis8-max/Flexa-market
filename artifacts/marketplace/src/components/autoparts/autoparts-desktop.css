@@ -183,6 +183,10 @@
   text-decoration: none;
 }
 
+.ap-header-actions .ap-mobile-account {
+  display: none;
+}
+
 .ap-navigation {
   min-height: 44px;
   display: flex;
@@ -739,6 +743,17 @@
   .ap-navigation {
     overflow-x: auto;
   }
+
+  .ap-navigation .ap-seller { display: none; }
+  .ap-header-actions .ap-mobile-account {
+    display: inline-flex;
+    padding: 7px 10px;
+    min-height: 36px;
+    border-radius: 8px;
+    background: #008c4b;
+    font-weight: 700;
+  }
+  .ap-header-actions .ap-mobile-account span { display: inline; }
 
   .ap-layout {
     grid-template-columns: 1fr;

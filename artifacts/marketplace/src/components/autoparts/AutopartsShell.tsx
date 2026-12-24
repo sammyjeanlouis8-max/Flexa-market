@@ -204,6 +204,9 @@ export function AutopartsShell({
           >
             <ShoppingCart className="h-4 w-4" />
           </Link>
+          <Link href="/autoparts/merchant" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white/10 hover:bg-white/15 lg:hidden" aria-label={t("nav.myAccount", { defaultValue: "My Account" })} data-testid="autoparts-account-shortcut">
+            <User className="h-4 w-4" />
+          </Link>
           {actions}
         </div>
 

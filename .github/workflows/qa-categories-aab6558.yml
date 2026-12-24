@@ -1,0 +1,284 @@
+name: Flexa Categories touch regression aab6558
+on:
+  push:
+    branches: [qa/categories-aab6558]
+    paths: ['.github/workflows/qa-categories-aab6558.yml']
+permissions:
+  contents: read
+env:
+  SOURCE: aab65584e88657231b6d0b931df922756dae7604
+jobs:
+  catalog-api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Read-only check of live country-wide catalog
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const api='https://flexamarket.com/api';
+          async function get(path) {
+            const r=await fetch(api+path,{signal:AbortSignal.timeout(20000),headers:{Accept:'application/json'}});
+            assert.equal(r.status,200,'HTTP '+r.status);
+            return r.json();
+          }
+          const raw=await get('/categories');
+          const cats=Array.isArray(raw)?raw:raw.categories;
+          assert.ok(Array.isArray(cats)&&cats.length>1,'Category metadata unavailable');
+          console.log('Category metadata count:',cats.length);
+          function normalize(s) {
+            const v=String(s??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+            if(['ht','hti','haiti','ayiti'].includes(v))return 'ht';
+            if(['do','dom','dominican republic','republica dominicana','republique dominicaine'].includes(v))return 'do';
+            if(['us','usa','united states','united states of america','etats-unis','estados unidos'].includes(v))return 'us';
+            return v;
+          }
+          for(const country of ['Dominican Republic','Haiti','United States']) {
+            const params=new URLSearchParams({country,page:'1',limit:'20',scope:'country',catalogBrowse:'1'});
+            const all=await get('/listings?'+params);
+            assert.ok(Array.isArray(all.listings),'Listings page missing');
+            assert.equal(Number(all.page),1);
+            const ids=all.listings.map(row=>String(row.id));
+            assert.equal(new Set(ids).size,ids.length,'Duplicate listing IDs');
+            for(const row of all.listings)assert.equal(normalize(row.country),normalize(country),'Cross-country listing');
+            console.log(country,'ALL count on page 1:',ids.length,'total pages:',all.totalPages);
+            if(Number(all.totalPages)>1){
+              params.set('page','2');
+              const next=await get('/listings?'+params);
+              assert.equal(Number(next.page),2);
+              assert.ok(Array.isArray(next.listings));
+              const nextIds=next.listings.map(row=>String(row.id));
+              assert.equal(new Set(nextIds).size,nextIds.length);
+              for(const row of next.listings)assert.equal(normalize(row.country),normalize(country),'Cross-country listing on page 2');
+              console.log(country,'ALL count on page 2:',nextIds.length,'overlap IDs:',nextIds.filter(id=>ids.includes(id)).length);
+            }
+            params.set('page','1');
+            for(const cat of cats.filter(c=>typeof c.slug==='string' && c.slug && c.slug!=='all').slice(0,2)){
+              params.set('category',cat.slug);
+              const filtered=await get('/listings?'+params);
+              assert.ok(Array.isArray(filtered.listings));
+              for(const row of filtered.listings){
+                assert.equal(normalize(row.country),normalize(country),'Cross-country filtered listing');
+                const slug=row.categorySlug??row.category?.slug;
+                if(slug)assert.equal(slug,cat.slug,'Wrong category');
+              }
+              console.log(country,'category',cat.slug,'count on page 1:',filtered.listings.length);
+            }
+          }
+          NODE
+  device:
+    name: Categories guest navigation (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: android
+            runner: ubuntu-24.04
+            app_id: com.flexamarket.app
+          - platform: ios
+            runner: macos-15
+            app_id: com.flexamarket.mobile
+    env:
+      APP_ID: ${{ matrix.app_id }}
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_DOMAIN: flexamarket.com
+      EXPO_PUBLIC_OTA_CHANNEL: preview
+      FLEXA_MUSIC_NATIVE: 'false'
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+      MAESTRO_CLI_NO_ANALYTICS: '1'
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: aab65584e88657231b6d0b931df922756dae7604
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$SOURCE"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: pnpm install --frozen-lockfile
+      - name: Prepare isolated store-equivalent QA bundle
+        working-directory: artifacts/mobile
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs');
+          const app=require('./app.json');
+          app.expo.updates={enabled:false};
+          app.expo.runtimeVersion='qa-'+process.env.SOURCE;
+          delete app.expo.ios.associatedDomains;
+          fs.writeFileSync('app.json',JSON.stringify(app,null,2));
+          const file='lib/musicFeature.ts';
+          const src=fs.readFileSync(file,'utf8');
+          const locked=src.replace('let enabled: boolean | undefined;','let enabled: boolean | undefined = false;').replace('    let pending: AbortController','    if (enabled === false) return;\n    let pending: AbortController');
+          if(!locked.includes('if (enabled === false) return;'))throw Error('Music gate changed');
+          fs.writeFileSync(file,locked);
+          NODE
+      - name: Install Maestro from its official distribution
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev -o "$RUNNER_TEMP/maestro.sh"
+          bash "$RUNNER_TEMP/maestro.sh"
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          "$HOME/.maestro/bin/maestro" --version
+      - name: Create guest navigation flow
+        run: |
+          mkdir -p "$RUNNER_TEMP/proof"
+          cat > "$RUNNER_TEMP/categories.yaml" <<FLOW
+          appId: $APP_ID
+          name: Categories changes and Home recovery
+          ---
+          - launchApp:
+              clearState: true
+          - tapOn:
+              text: "Don’t Allow|Don't allow|Don’t allow|Not now"
+              optional: true
+          - extendedWaitUntil:
+              visible:
+                id: "home-country-chip"
+              timeout: 90000
+          - scrollUntilVisible:
+              element:
+                id: "home-cat-.*"
+              direction: DOWN
+              timeout: 30000
+          - tapOn:
+              id: "home-cat-.*"
+              index: 0
+          - extendedWaitUntil:
+              visible:
+                id: "auto-search-378d1bba"
+              timeout: 30000
+          - extendedWaitUntil:
+              notVisible:
+                id: "category-loading"
+              timeout: 30000
+          - assertNotVisible:
+              id: "category-retry"
+          - tapOn:
+              id: "auto-search-378d1bba"
+              index: 0
+          - tapOn:
+              id: "auto-search-378d1bba"
+              index: 1
+          - tapOn:
+              id: "auto-search-378d1bba"
+              index: 0
+          - tapOn:
+              id: "auto-search-378d1bba"
+              index: 1
+          - extendedWaitUntil:
+              visible:
+                id: "auto-search-23226daa"
+              timeout: 30000
+          - assertNotVisible:
+              id: "category-retry"
+          - assertNotVisible:
+              id: "search-retry"
+          - tapOn:
+              text: "^(Home|Accueil|Akèy|Inicio)$"
+          - extendedWaitUntil:
+              visible:
+                id: "home-country-chip"
+              timeout: 20000
+          - tapOn:
+              text: "^(Categories|Catégories|Kategori|Categorías)$"
+          - extendedWaitUntil:
+              visible:
+                id: "auto-search-378d1bba"
+              timeout: 20000
+          - tapOn:
+              id: "auto-search-378d1bba"
+              index: 0
+          - tapOn:
+              text: "^(Home|Accueil|Akèy|Inicio)$"
+          - extendedWaitUntil:
+              visible:
+                id: "home-country-chip"
+              timeout: 20000
+          FLOW
+      - name: Generate and build Android release QA APK
+        if: matrix.platform == 'android'
+        working-directory: artifacts/mobile
+        run: |
+          pnpm exec expo prebuild --platform android --no-install
+          cd android
+          ./gradlew :app:assembleRelease --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g > "$RUNNER_TEMP/android-build.log" 2>&1 || {
+            grep -Ei 'failure:|what went wrong|error:|execution failed|build failed' "$RUNNER_TEMP/android-build.log" | tail -25
+            exit 1
+          }
+          test -f app/build/outputs/apk/release/app-release.apk
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/qa.apk"
+      - name: Enable KVM on ephemeral Ubuntu runner
+        if: matrix.platform == 'android'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Execute category touches on Android emulator
+        if: matrix.platform == 'android'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            adb install -r "$RUNNER_TEMP/qa.apk"
+            maestro test --format junit --output "$RUNNER_TEMP/proof/results.xml" "$RUNNER_TEMP/categories.yaml"
+      - name: Select Xcode and generate iPhone simulator project
+        if: matrix.platform == 'ios'
+        working-directory: artifacts/mobile
+        run: |
+          for v in 26.2 26.1.1 26.1 26.0.1 26.0 26.3; do
+            if [ -d "/Applications/Xcode_$v.app" ]; then sudo xcode-select -s "/Applications/Xcode_$v.app/Contents/Developer"; break; fi
+          done
+          xcodebuild -version
+          pnpm exec expo prebuild --platform ios --no-install
+          cd ios
+          pod install
+      - name: Build iOS release for simulator
+        if: matrix.platform == 'ios'
+        working-directory: artifacts/mobile/ios
+        run: |
+          workspace=$(find . -maxdepth 1 -name '*.xcworkspace' | head -1)
+          test -n "$workspace"
+          xcodebuild -workspace "$workspace" -scheme FlexaMarket -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build > "$RUNNER_TEMP/ios-build.log" 2>&1 || {
+            grep -iE 'error:|fatal|unable to resolve|BUILD FAILED' "$RUNNER_TEMP/ios-build.log" | tail -25
+            exit 1
+          }
+          app=$(find "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator" -maxdepth 1 -name 'FlexaMarket.app' | head -1)
+          test -d "$app"
+          codesign --force --deep --sign - "$app"
+          echo "QA_APP=$app" >> "$GITHUB_ENV"
+      - name: Execute category touches on iPhone simulator
+        if: matrix.platform == 'ios'
+        run: |
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/phones.json"
+          udid=$(python3 - "$RUNNER_TEMP/phones.json" <<'PY'
+          import json, sys
+          d=[dev for runtime,devices in json.load(open(sys.argv[1]))["devices"].items() if "iOS" in runtime for dev in devices if dev["name"].startswith("iPhone")]
+          assert d, "No iPhone simulator"
+          print(next((dev["udid"] for dev in d if "Pro Max" in dev["name"]),d[0]["udid"]))
+          PY
+          )
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$QA_APP"
+          maestro --device "$udid" test --format junit --output "$RUNNER_TEMP/proof/results.xml" "$RUNNER_TEMP/categories.yaml"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: categories-qa-${{ matrix.platform }}
+          path: ${{ runner.temp }}/proof/results.xml
+          retention-days: 2
+          if-no-files-found: warn

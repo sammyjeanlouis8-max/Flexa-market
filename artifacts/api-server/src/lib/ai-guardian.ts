@@ -1,31 +1,16 @@
 /**
- * AI Guardian — Automatic security enforcement for FlexaMarket.
- *
- * Two background jobs:
- *  1. runHighRiskAutoBlock()  — Runs every 30 min.
- *     Scans every non-trusted, non-banned user.  Computes the same risk
- *     formula used in the Admin Security Panel.  When score ≥ 60 ("high")
- *     the user is automatically restricted for 72 h and an
- *     ai_guardian_decisions record is written.
- *
- *  2. runAiActivityMonitor()  — Runs every 2 h.
- *     Collects behavioural signals from the last 24 h (reports, rapid
- *     logins, flagged listings, large transfers) and sends a compact
- *     summary to Claude Haiku for threat assessment.  Claude returns a
- *     structured verdict per suspect and the action is applied immediately.
+ * AI Guardian: risk detection and proposals for human review only.
+ * Neither scheduled scans nor model responses change account access.
  */
-
 import Anthropic from "@anthropic-ai/sdk";
 import { db } from "@workspace/db";
 import {
   usersTable,
-  loginLogsTable,
   reportsTable,
-  notificationsTable,
-  userRestrictionsTable,
 } from "@workspace/db";
 import { eq, and, gte, ne, sql, inArray, count } from "drizzle-orm";
 import { logger } from "./logger";
+import { createFraudAlert } from "./fraudEngine";
 import { isIsolatedQaEmail } from "./isoQa";
 
 export { isIsolatedQaEmail } from "./isoQa";
@@ -52,69 +37,44 @@ function computeRiskScore(
 }
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
-const SYSTEM_ADMIN_ID = 1; // used as the "admin" for auto-actions in the restrictions table
-
-async function autoRestrict(
+async function recordReview(
   userId: number,
   reason: string,
-  triggeredBy: string,
+  triggeredBy: "high_risk_score" | "ai_monitor",
   aiAnalysis?: string,
 ) {
-  const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000); // 72 h
-
-  // 1. Update users table
-  await db.update(usersTable).set({
-    isRestricted:      true,
-    restrictedUntil:   expiresAt,
-    restrictionReason: reason,
-  }).where(eq(usersTable.id, userId));
-
-  // 2. Log in user_restrictions (admin_id = SYSTEM_ADMIN_ID)
-  await db.insert(userRestrictionsTable).values({
-    userId,
-    adminId:      SYSTEM_ADMIN_ID,
-    reason,
-    durationDays: 3,
-    notes:        `[AI Guardian — ${triggeredBy}]${aiAnalysis ? " " + aiAnalysis : ""}`,
-    isActive:     true,
-    expiresAt,
+  // Serialize scans for each account, keep an unresolved identical signal once,
+  // and never overwrite a manual block/suspension or its reason.
+  const created = await db.transaction(async (tx) => {
+    const [user] = await tx.select().from(usersTable).where(eq(usersTable.id, userId)).for("update");
+    if (!user || user.isBanned || user.isRestricted || user.isTrusted || user.isAdmin || user.isSuperAdmin || ["moderator", "support", "admin", "superadmin"].includes(user.role || "") || isIsolatedQaEmail(user.email)) return false;
+    const prior = await tx.execute(sql`
+      SELECT 1 FROM ai_guardian_decisions
+      WHERE user_id = ${userId} AND action = 'flag'
+        AND triggered_by = ${triggeredBy} AND reason = ${reason}
+        AND (admin_reviewed = false OR created_at >= NOW() - INTERVAL '24 hours')
+      LIMIT 1
+    `);
+    if (prior.rows.length) return false;
+    await tx.update(usersTable).set({
+      isFlagged: true,
+      flagReason: user.flagReason || reason,
+    }).where(eq(usersTable.id, userId));
+    await tx.execute(sql`
+      INSERT INTO ai_guardian_decisions (user_id, action, reason, triggered_by, ai_analysis)
+      VALUES (${userId}, 'flag', ${reason}, ${triggeredBy}, ${aiAnalysis ?? null})
+    `);
+    return true;
   });
-
-  // 3. Log in ai_guardian_decisions
-  await db.execute(sql.raw(`
-    INSERT INTO ai_guardian_decisions
-      (user_id, action, reason, triggered_by, ai_analysis, expires_at)
-    VALUES
-      (${userId}, 'restrict', ${JSON.stringify(reason)}, ${JSON.stringify(triggeredBy)},
-       ${aiAnalysis ? JSON.stringify(aiAnalysis) : "NULL"}, '${expiresAt.toISOString()}')
-  `));
-
-  // 4. Notify user
-  await db.insert(notificationsTable).values({
-    userId,
-    type:    "system_alert",
-    title:   "⚠️ Kont ou an anba revizyon",
-    message: `Kont ou an te sispann pou 72 èdtan akòz aktivite sispèk. Rezon: ${reason}`,
-  } as any);
-}
-
-async function autoFlag(userId: number, reason: string, aiAnalysis?: string) {
-  await db.update(usersTable).set({
-    isFlagged:  true,
-    flagReason: reason,
-  }).where(eq(usersTable.id, userId));
-
-  await db.execute(sql.raw(`
-    INSERT INTO ai_guardian_decisions
-      (user_id, action, reason, triggered_by, ai_analysis)
-    VALUES
-      (${userId}, 'flag', ${JSON.stringify(reason)}, 'ai_monitor',
-       ${aiAnalysis ? JSON.stringify(aiAnalysis) : "NULL"})
-  `));
+  if (created) {
+    await createFraudAlert(userId, `guardian_${triggeredBy}`, "high",
+      "Account review requested", reason, { triggeredBy });
+  }
+  return created;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// JOB 1 — High Risk Auto-Block
+// JOB 1 — High Risk Review (legacy exported name retained for callers)
 // ─────────────────────────────────────────────────────────────────────────────
 export async function runHighRiskAutoBlock(): Promise<void> {
   // Fetch candidates: not banned, not trusted, not already restricted, not admin
@@ -143,7 +103,7 @@ export async function runHighRiskAutoBlock(): Promise<void> {
     )
     .limit(500);
 
-  let blocked = 0;
+  let flagged = 0;
 
   for (const user of candidates) {
     // Skip admins just in case
@@ -186,24 +146,25 @@ export async function runHighRiskAutoBlock(): Promise<void> {
 
     if (score >= 60) {
       const reasons: string[] = [];
-      if (user.isFlagged)      reasons.push("kont te flagged pandan enskripsyon");
+      if (user.isFlagged)      reasons.push("kont deja siyal pou revizyon");
       if (linkedByIp >= 3)     reasons.push(`${linkedByIp} lòt kont pataje menm IP`);
       else if (linkedByIp >= 1) reasons.push(`${linkedByIp} kont lòt pataje menm IP`);
       if (linkedByDevice >= 2) reasons.push(`${linkedByDevice} kont lòt pataje menm aparèy`);
       else if (linkedByDevice >= 1) reasons.push("yon lòt kont pataje menm aparèy");
 
-      await autoRestrict(
+      if (await recordReview(
         user.id,
         `Risk leve (skor ${score}/100) — ${reasons.join("; ")}`,
         "high_risk_score",
-      );
-      blocked++;
-      logger.info({ userId: user.id, score, linkedByIp, linkedByDevice }, "ai-guardian: auto-restricted high-risk user");
+      )) {
+        flagged++;
+        logger.info({ userId: user.id, score, linkedByIp, linkedByDevice }, "ai-guardian: account flagged for admin review");
+      }
     }
   }
 
-  if (blocked > 0) {
-    logger.info({ blocked }, "ai-guardian: high-risk auto-block complete");
+  if (flagged > 0) {
+    logger.info({ flagged }, "ai-guardian: high-risk review complete");
   }
 }
 
@@ -247,9 +208,10 @@ export async function runAiActivityMonitor(): Promise<void> {
 
   // 3. Users with flagged listings in last 24h
   const flaggedListingRows = await db.execute(sql.raw(`
-    SELECT DISTINCT user_id
+    SELECT DISTINCT seller_id AS user_id
     FROM listings
-    WHERE is_flagged = true AND created_at >= NOW() - INTERVAL '24 hours'
+    WHERE (moderation_status = 'rejected' OR moderation_risk_level = 'high')
+      AND created_at >= NOW() - INTERVAL '24 hours'
   `));
   const flaggedListingUsers = (flaggedListingRows.rows as any[]).map(r => Number(r.user_id));
 
@@ -295,6 +257,7 @@ export async function runAiActivityMonitor(): Promise<void> {
       isRestricted:usersTable.isRestricted,
       isTrusted:   usersTable.isTrusted,
       isAdmin:     usersTable.isAdmin,
+      isSuperAdmin: usersTable.isSuperAdmin,
       isFlagged:   usersTable.isFlagged,
       createdAt:   usersTable.createdAt,
     })
@@ -307,6 +270,7 @@ export async function runAiActivityMonitor(): Promise<void> {
       !u.isBanned &&
       !u.isTrusted &&
       !u.isAdmin &&
+      !u.isSuperAdmin &&
       !u.isRestricted &&
       !isIsolatedQaEmail(u.email),
   );
@@ -335,20 +299,18 @@ For each suspect, respond with ONLY a JSON array (no markdown):
 [
   {
     "userId": <number>,
-    "action": "restrict" | "flag" | "warn" | "clear",
+    "action": "flag" | "warn" | "clear",
     "confidence": "high" | "medium" | "low",
     "reason": "<short English reason, max 20 words>"
   }
 ]
 
 Rules:
-- "restrict": account is clearly malicious (multiple strong signals) — auto-applies 72h restriction
 - "flag": suspicious but not certain — marks account for admin review  
 - "warn": mild concern — no action, just log
 - "clear": signals are not actually suspicious — no action
-- Only use "restrict" when confidence is "high" AND multiple independent signals exist
-- Never restrict a user based on a single signal alone
-- Prefer "flag" over "restrict" when signals are ambiguous`,
+- All suspicious activity is a proposal for human review, never account enforcement
+- Describe evidence from the supplied signals; do not invent facts`,
       }],
     });
 
@@ -357,26 +319,22 @@ Rules:
     const decisions: Array<{ userId: number; action: string; confidence: string; reason: string }> =
       JSON.parse(match?.[0] ?? "[]");
 
-    for (const d of decisions) {
-      if (!d.userId || !d.action) continue;
+    for (const d of Array.isArray(decisions) ? decisions : []) {
+      if (!d || !Number.isSafeInteger(d.userId) || !["flag", "restrict", "warn", "clear"].includes(d.action)) continue;
       const user = actionable.find(u => u.id === d.userId);
-      if (!user) continue;
-
-      if (d.action === "restrict" && d.confidence === "high") {
-        await autoRestrict(d.userId, d.reason, "ai_monitor", `AI confidence: ${d.confidence}`);
-        logger.info({ userId: d.userId, reason: d.reason }, "ai-guardian: AI auto-restricted user");
-      } else if (d.action === "flag") {
-        await autoFlag(d.userId, d.reason, `AI confidence: ${d.confidence}`);
-        logger.info({ userId: d.userId, reason: d.reason }, "ai-guardian: AI flagged user");
+      const evidence = suspectMap.get(d.userId)?.signals;
+      if (!user || !evidence?.length) continue;
+      const reason = typeof d.reason === "string" ? d.reason.trim().slice(0, 350) : "";
+      const confidence = ["high", "medium", "low"].includes(d.confidence) ? d.confidence : "unknown";
+      // Even a legacy or unexpected model "restrict" verdict is review-only.
+      if (d.action === "flag" || d.action === "restrict") {
+        await recordReview(d.userId, `Signals: ${evidence.join("; ")}`.slice(0, 500), "ai_monitor", `AI confidence: ${confidence}. ${reason}`);
+        logger.info({ userId: d.userId, confidence }, "ai-guardian: AI requested account review");
       } else {
-        // warn / clear — just log
-        await db.execute(sql.raw(`
-          INSERT INTO ai_guardian_decisions
-            (user_id, action, reason, triggered_by, ai_analysis)
-          VALUES
-            (${d.userId}, ${JSON.stringify(d.action)}, ${JSON.stringify(d.reason)},
-             'ai_monitor', ${JSON.stringify(`confidence: ${d.confidence}`)})
-        `));
+        await db.execute(sql`
+          INSERT INTO ai_guardian_decisions (user_id, action, reason, triggered_by, ai_analysis)
+          VALUES (${d.userId}, ${d.action}, ${reason || evidence.join("; ").slice(0, 500)}, 'ai_monitor', ${`confidence: ${confidence}`})
+        `);
       }
     }
 

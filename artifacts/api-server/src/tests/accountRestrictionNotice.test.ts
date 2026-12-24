@@ -37,6 +37,8 @@ describe("clear account restriction notices", () => {
   it("preserves server reason and expiry and rejects unrelated errors", () => {
     const body = { code: "USER_RESTRICTED", restrictionReason: "Repeated documented spam", restrictedUntil: "2026-12-27T12:00:00Z" };
     expect(restrictionFromError({ status: 403, body })).toMatchObject({ isRestricted: true, restrictionReason: body.restrictionReason, restrictedUntil: body.restrictedUntil });
+    expect(restrictionFromError({ status: 403, body: { code: "USER_RESTRICTED", restrictionReason: null, restrictedUntil: null } })).toMatchObject({ restrictionReason: null, restrictedUntil: null });
+    expect(restrictionFromError({ status: 403, body: { code: "USER_RESTRICTED" } })?.restrictedUntil).toBeUndefined();
     expect(restrictionFromError({ status: 403, body: { error: "FORBIDDEN" } })).toBeNull();
     expect(isRestrictionError({ status: 403, data: body })).toBe(true);
     expect(isRestrictionError({ status: 500, data: body })).toBe(false);

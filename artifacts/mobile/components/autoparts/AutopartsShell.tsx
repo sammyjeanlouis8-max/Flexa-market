@@ -8,11 +8,10 @@ import { autopartsTheme as T } from "@/lib/autopartsTheme";
 
 const TABS = [
   { key: "home", labelKey: "autoparts_tabHome", href: "/autoparts", icon: "home" as const },
+  { key: "categories", labelKey: "tabCategories", href: "/autoparts/categories", icon: "grid" as const },
   { key: "stores", labelKey: "autoparts_tabStores", href: "/autoparts/stores", icon: "map-pin" as const },
-  { key: "products", labelKey: "autoparts_tabProducts", href: "/autoparts/categories", icon: "grid" as const },
-  { key: "request", labelKey: "autoparts_tabRequest", href: "/autoparts/request", icon: "clipboard" as const },
-  { key: "orders", labelKey: "autoparts_tabOrders", href: "/autoparts/orders", icon: "package" as const },
-  { key: "center", labelKey: "autoparts_tabCenter", href: "/autoparts/status", icon: "briefcase" as const },
+  { key: "messages", labelKey: "tabMessages", href: "/inbox", icon: "message-circle" as const },
+  { key: "account", labelKey: "tabAccount", href: "/autoparts/center", icon: "user" as const },
 ];
 
 export function AutopartsShell({
@@ -44,17 +43,18 @@ export function AutopartsShell({
   const body = scroll ? (
     <ScrollView
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 24 }]}
+      style={{ flex: 1 }}
+      contentContainerStyle={[styles.body, { paddingBottom: hideTabs ? insets.bottom + 24 : 24 }]}
     >
       {children}
     </ScrollView>
   ) : (
-    <View style={[styles.body, { flex: 1, paddingBottom: insets.bottom + 8 }]}>{children}</View>
+    <View style={[styles.body, { flex: 1, paddingBottom: hideTabs ? insets.bottom + 8 : 8 }]}>{children}</View>
   );
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
-      <View style={[styles.header, compactHeader && styles.headerCompact]}>
+    <View style={styles.root}>
+      <View style={[styles.header, compactHeader && styles.headerCompact, { paddingTop: insets.top + 8 }]}>
         <View style={styles.brandRow}>
           <Pressable
             onPress={() => (atHome ? router.replace("/" as any) : router.back())}
@@ -132,41 +132,33 @@ export function AutopartsShell({
           </View>
         ) : null}
 
-        {!hideTabs ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.tabs}
-            contentContainerStyle={styles.tabsContent}
-          >
-            {TABS.map((tab) => {
-              const active =
-                tab.href === "/autoparts"
-                  ? pathname === "/autoparts" || pathname === "/autoparts/"
-                  : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
-              return (
-                <Pressable
-                  key={tab.key}
-                  onPress={() => router.push(tab.href as any)}
-                  style={[styles.tab, active && styles.tabActive]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                >
-                  <Feather
-                    name={tab.icon}
-                    size={13}
-                    color={active ? T.green : "rgba(255,255,255,0.9)"}
-                  />
-                  <Text style={[styles.tabLabel, active && styles.tabLabelActive]} numberOfLines={1}>
-                    {t(tab.labelKey) || tab.key}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        ) : null}
       </View>
       {body}
+      {!hideTabs ? (
+        <View style={[styles.tabs, { paddingBottom: Math.max(8, insets.bottom) }]}>
+          {TABS.map((tab) => {
+            const active = tab.key === "home" ? atHome :
+              pathname === tab.href || pathname.startsWith(`${tab.href}/`) ||
+              (tab.key === "account" && /^\/autoparts\/(status|register|inventory|add-product|garage|orders|request|center-)/.test(pathname)) ||
+              (tab.key === "categories" && pathname.startsWith("/autoparts/product/"));
+            return (
+              <Pressable
+                key={tab.key}
+                testID={`autoparts-tab-${tab.key}`}
+                onPress={() => { if (!active || pathname !== tab.href) router.navigate(tab.href as any); }}
+                style={styles.tab}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+              >
+                <Feather name={tab.icon} size={21} color={active ? T.green : T.muted} />
+                <Text style={[styles.tabLabel, active && styles.tabLabelActive]} numberOfLines={1} adjustsFontSizeToFit>
+                  {t(tab.labelKey) || tab.key}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -230,19 +222,9 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   progressFill: { height: "100%", backgroundColor: T.white, borderRadius: 999 },
-  tabs: { marginTop: 10 },
-  tabsContent: { paddingRight: 8, alignItems: "center" },
-  tab: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 999,
-    marginRight: 5,
-  },
-  tabActive: { backgroundColor: T.white },
-  tabLabel: { color: "rgba(255,255,255,0.92)", fontSize: 11, fontWeight: "700" },
-  tabLabelActive: { color: T.green },
+  tabs: { flexDirection: "row", backgroundColor: T.white, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: T.border, paddingTop: 8 },
+  tab: { flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center", gap: 4, minHeight: 48, paddingHorizontal: 3 },
+  tabLabel: { color: T.muted, fontSize: 11, fontWeight: "700", textAlign: "center" },
+  tabLabelActive: { color: T.green, fontWeight: "900" },
   body: { paddingHorizontal: 14, paddingTop: 14 },
 });

@@ -290,26 +290,6 @@ export default function AutopartsHubScreen() {
           </Pressable>
         </View>
 
-        {/* Seller registration — visible near the top of Home */}
-        <Pressable testID="auto-index-d848e8cf"
-          style={styles.registerCta}
-          accessibilityRole="button"
-          accessibilityLabel={t("autoparts_registerCta") || "Register your Auto Parts store"}
-          onPress={() => router.push("/autoparts/register" as any)}
-        >
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.registerTitle}>
-              {t("autoparts_registerCta") || "Register your Auto Parts store"}
-            </Text>
-            <Text style={styles.registerBody}>
-              {t("autoparts_registerHint") || "Sell parts and accessories on Flexa."}
-            </Text>
-          </View>
-          <View style={styles.registerPill}>
-            <Text style={styles.registerPillText}>{t("autoparts_register") || "Register"}</Text>
-          </View>
-        </Pressable>
-
         {/* Photo + unified Scan Code */}
         <View style={styles.scanRow}>
           <Pressable
@@ -379,7 +359,7 @@ export default function AutopartsHubScreen() {
               <TextInput
                 style={styles.vehicleInput}
                 value={model}
-                onChangeText={setModel}
+                onChangeText={(value) => { setModel(value); setYear(""); setEngine(""); }}
                 placeholder={t("autoparts_model") || "Model"}
                 placeholderTextColor={T.muted}
                 testID="autoparts-vehicle-model"
@@ -394,8 +374,7 @@ export default function AutopartsHubScreen() {
                 testID="autoparts-vehicle-year"
               />
             </View>
-          ) : null}
-
+          ) : (
           <View style={styles.selectorRow}>
             {(
               [
@@ -417,6 +396,7 @@ export default function AutopartsHubScreen() {
               </Pressable>
             ))}
           </View>
+          )}
 
           <TextInput style={styles.vehicleInput} value={engine} onChangeText={setEngine} placeholder={t("autoparts_engineOptional")} placeholderTextColor={T.muted}/>
           <Pressable accessibilityRole="button" style={styles.garageLink} onPress={() => router.push(token ? "/autoparts/garage" : "/auth/login" as any)}>

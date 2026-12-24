@@ -1,4 +1,3 @@
-import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -10,7 +9,6 @@ import {
   Text,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AutopartsShell } from "@/components/autoparts/AutopartsShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -42,21 +40,12 @@ function localizedName(cat: AutopartsCategory | undefined, slug: string, lang: s
 }
 
 export default function AutopartsCategoriesScreen() {
-  const { t, tx, lang } = useLanguage();
+  const { t, lang } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry, isReady } = useMarketplace();
   const browse = resolveStaffBrowseCountry({user, marketCountry});
   const browseCountry = browse.country;
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-
-  const goAdd = () => {
-    if (!token) {
-      router.push("/auth/login" as any);
-      return;
-    }
-    router.push("/autoparts/status" as any);
-  };
   const params = useLocalSearchParams<{
     q?: string;
     c?: string;
@@ -237,25 +226,11 @@ export default function AutopartsCategoriesScreen() {
     </View>
   );
 
-  const addFab = (
-    <Pressable
-      testID="autoparts-categories-add"
-      style={[styles.fab, { bottom: Math.max(insets.bottom, 12) + 8 }]}
-      onPress={goAdd}
-      accessibilityRole="button"
-      accessibilityLabel={tx("autoparts_addProductCta", "Add product")}
-    >
-      <Feather name="plus" size={22} color="#fff" />
-      <Text style={styles.fabText}>{tx("autoparts_addProductCta", "Add")}</Text>
-    </Pressable>
-  );
-
   if (!hasQuery) {
     return (
       <AutopartsShell title={title} subtitle={subtitle || undefined}>
         <View style={{ flex: 1, minHeight: 280 }}>
           {loading ? <ActivityIndicator color={T.accent} style={{ marginTop: 12 }} /> : error ? <Pressable onPress={()=>void loadFirstPage()} style={styles.retry}><Text style={styles.retryText}>{error} · {t("autoparts_retry")}</Text></Pressable> : header}
-          {addFab}
         </View>
       </AutopartsShell>
     );
@@ -268,7 +243,7 @@ export default function AutopartsCategoriesScreen() {
           data={products}
           keyExtractor={(item) => String(item.id)}
           ListHeaderComponent={header}
-          contentContainerStyle={{ paddingBottom: 88 }}
+          contentContainerStyle={{ paddingBottom: 24 }}
           onEndReached={() => void loadMore()}
           onEndReachedThreshold={0.4}
           renderItem={({ item }) => (
@@ -336,7 +311,6 @@ export default function AutopartsCategoriesScreen() {
             )
           }
         />
-        {addFab}
       </View>
     </AutopartsShell>
   );
@@ -395,17 +369,5 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   retryText: { color: T.white, fontWeight: "800", fontSize: 12 },
-  fab: {
-    position: "absolute",
-    right: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: T.green,
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    zIndex: 2,
-  },
-  fabText: { color: "#fff", fontWeight: "900", fontSize: 15 },
+
 });

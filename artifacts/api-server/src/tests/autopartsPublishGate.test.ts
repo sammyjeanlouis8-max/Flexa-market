@@ -21,6 +21,10 @@ describe("autoparts publish gate", () => {
     expect(canPublishListing(base).ok).toBe(true);
   });
 
+  it.each(["draft", "submitted", "under_review", "rejected", "suspended"])("rejects publication when store is %s", (storeStatus) => {
+    expect(canPublishListing({ ...base, storeStatus }).ok).toBe(false);
+  });
+
   it("requires at least one photo", () => {
     const gate = canPublishListing({ ...base, photos: [] });
     expect(gate.ok).toBe(false);

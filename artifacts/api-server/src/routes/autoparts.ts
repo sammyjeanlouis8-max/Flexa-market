@@ -1347,6 +1347,10 @@ router.post("/autoparts/listings/me", requireAutopartsAuthAccess, requireNotRest
     res.status(400).json({ error: "Register a store before creating listings" });
     return;
   }
+  if (store.status !== "approved") {
+    res.status(403).json({ error: "STORE_NOT_APPROVED", message: "Your store must be approved before creating listings." });
+    return;
+  }
 
   const title = String(body.title || "").trim().slice(0, 200);
   if (!title) {

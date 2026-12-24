@@ -12,6 +12,8 @@ import {
   ShoppingBag,
   ShoppingCart,
   Store,
+  MessageCircle,
+  User,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import "./autoparts-desktop.css";
@@ -71,6 +73,14 @@ const TABS = [
     fallback: "My Orders",
     icon: ShoppingBag,
     match: (p: string) => p.startsWith("/autoparts/orders"),
+  },
+  {
+    href: "/messages", labelKey: "nav.messages", fallback: "Messages", icon: MessageCircle,
+    match: (p: string) => p.startsWith("/messages"),
+  },
+  {
+    href: "/autoparts/merchant", labelKey: "nav.myAccount", fallback: "My Account", icon: User,
+    match: (p: string) => p.startsWith("/autoparts/merchant") || p.startsWith("/autoparts/register"),
   },
 ] as const;
 

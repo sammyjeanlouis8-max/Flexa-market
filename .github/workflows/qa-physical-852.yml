@@ -1,0 +1,280 @@
+name: PR 852 Firebase physical test builds
+on:
+  push:
+    branches: ['qa/physical-852-ab563ac']
+    paths: ['.github/workflows/qa-physical-852.yml']
+permissions:
+  contents: read
+jobs:
+  xctest:
+    if: github.event.repository.private == false
+    runs-on: macos-15-intel
+    timeout-minutes: 105
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_DOMAIN: qa.invalid
+      EXPO_PUBLIC_OTA_CHANNEL: preview
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+      CI: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ab563ac47e751f12e962da73c97f556668fdc579
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = ab563ac47e751f12e962da73c97f556668fdc579
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - name: Generate iOS device project
+        working-directory: artifacts/mobile
+        run: |
+          node <<'JS'
+          const fs = require('node:fs')
+          const config = require('./app.json')
+          config.expo.updates = {enabled:false}
+          fs.writeFileSync('app.json',JSON.stringify(config))
+          for(const root of ['app','components','lib','context','contexts','hooks','screens']) {
+            if(!fs.existsSync(root)) continue
+            for(const file of fs.readdirSync(root,{recursive:true})) {
+              if(!/\.[jt]sx?$/.test(file)) continue
+              const path=root+'/'+file
+              const original=fs.readFileSync(path,'utf8')
+              const sanitized=original.replace(/https:\/\/(?:[\w.-]+\.)?flexamarket\.com\b|https:\/\/lionfish-app-feohg\.ondigitalocean\.app/g,'https://qa.invalid')
+              if(original!==sanitized) fs.writeFileSync(path,sanitized)
+            }
+          }
+          JS
+          pnpm exec expo prebuild --platform ios --no-install
+          cd ios
+          pod install
+          xcodebuild -version
+      - name: Add launch and read-only navigation tests in the temporary Xcode project
+        working-directory: artifacts/mobile/ios
+        run: |
+          cat > FlexaUITests.swift <<'SWIFT'
+          import XCTest
+
+          final class FlexaUITests: XCTestCase {
+            func testLaunchAndResume() throws {
+              let app = XCUIApplication()
+              app.launch()
+              XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+              let country = app.descendants(matching: .any)["home-country-chip"]
+              XCTAssertTrue(country.waitForExistence(timeout: 45))
+              XCUIDevice.shared.press(.home)
+              app.activate()
+              XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20))
+              XCTAssertTrue(country.waitForExistence(timeout: 20))
+            }
+
+            func testPrivateOrderAndPaymentsRequireLogin() throws {
+              guard #available(iOS 16.4, *) else {throw XCTSkip("Requires URL launch support")}
+              let app = XCUIApplication()
+              for path in ["orders/852", "settings/payments", "stripe-checkout?listingId=852"] {
+                app.launch()
+                XCTAssertTrue(app.descendants(matching: .any)["home-country-chip"].waitForExistence(timeout: 45))
+                app.open(URL(string: "flexamarket:///"+path)!)
+                XCTAssertTrue(app.descendants(matching: .any)["input-email"].waitForExistence(timeout: 25), path)
+                XCTAssertFalse(app.descendants(matching: .any)["stripe-checkout-summary"].exists)
+                XCTAssertFalse(app.descendants(matching: .any)["payments-stripe-connect"].exists)
+                app.terminate()
+              }
+            }
+            func testLanguagePickerLink() throws {
+              guard #available(iOS 16.4, *) else { throw XCTSkip("Requires URL launch support") }
+              let app = XCUIApplication()
+              app.launch()
+              XCTAssertTrue(app.descendants(matching: .any)["home-country-chip"].waitForExistence(timeout: 45))
+              app.open(URL(string: "flexamarket:///language-picker")!)
+              let back = app.descendants(matching: .any)["auto-language-picker-62ef9fd6"]
+              XCTAssertTrue(back.waitForExistence(timeout: 20))
+            }
+          }
+          SWIFT
+          ruby <<'RUBY'
+          require 'xcodeproj'
+          file = Dir['*.xcodeproj'].first
+          project = Xcodeproj::Project.open(file)
+          app = project.targets.find { |t| t.product_type == 'com.apple.product-type.application' }
+          ui = project.new_target(:ui_test_bundle, 'FlexaUITests', :ios, '16.0')
+          ui.product_name = 'FlexaUITests'
+          ui.add_dependency(app)
+          ui.add_file_references([project.main_group.new_file('FlexaUITests.swift')])
+          ui.build_configurations.each do |c|
+            c.build_settings['PRODUCT_NAME'] = 'FlexaUITests'
+            c.build_settings['PRODUCT_MODULE_NAME'] = 'FlexaUITests'
+            c.build_settings['TARGETED_DEVICE_FAMILY'] = '1,2'
+            c.build_settings['SUPPORTED_PLATFORMS'] = 'iphoneos iphonesimulator'
+            c.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.flexamarket.mobile.FlexaUITests'
+            c.build_settings['GENERATE_INFOPLIST_FILE'] = 'YES'
+            c.build_settings['TEST_TARGET_NAME'] = app.name
+            c.build_settings['SWIFT_VERSION'] = '5.0'
+          end
+          project.root_object.attributes['TargetAttributes'] ||= {}
+          project.root_object.attributes['TargetAttributes'][ui.uuid] = {'TestTargetID'=>app.uuid}
+          project.save
+          scheme = Xcodeproj::XCScheme.new
+          scheme.add_build_target(app)
+          scheme.add_build_target(ui, false)
+          scheme.set_launch_target(app)
+          scheme.add_test_target(ui)
+          scheme.test_action.build_configuration = 'Release'
+          scheme.save_as(file, 'FlexaDeviceTests', true)
+          RUBY
+      - name: Build arm64 iPhone test products
+        working-directory: artifacts/mobile/ios
+        run: |
+          workspace=$(find . -maxdepth 1 -name '*.xcworkspace' | head -1)
+          mkdir -p "$RUNNER_TEMP/dd/Build/Products"
+          xcodebuild -workspace "$workspace" -scheme FlexaDeviceTests -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf build-for-testing > "$RUNNER_TEMP/xcode.log" 2>&1 || {
+            grep -iE -A3 'error:|fatal|unable to resolve' "$RUNNER_TEMP/xcode.log" | tail -30 | cut -c1-250
+            tail -10 "$RUNNER_TEMP/xcode.log" | cut -c1-250
+            exit 1
+          }
+          cd "$RUNNER_TEMP/dd/Build/Products"
+          ls -d Release-iphoneos/*.app
+          test -d Release-iphoneos/FlexaUITests-Runner.app
+          for app in Release-iphoneos/*.app; do
+            codesign --force --deep --sign - "$app"
+            codesign --verify --deep --verbose "$app"
+          done
+          ls -l *.xctestrun
+          for suite in *.xctestrun; do plutil -lint "$suite"; done
+          zip -qry "$RUNNER_TEMP/Flexa-XCTest.zip" Release-iphoneos/*.app *.xctestrun
+          unzip -tq "$RUNNER_TEMP/Flexa-XCTest.zip"
+          shasum -a 256 "$RUNNER_TEMP/Flexa-XCTest.zip"
+      - name: Protect the test artifact before transfer
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          cat > recipient.pem <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIEFTCCAn2gAwIBAgIUcNk6F3ARueeNRLCV8FtWK/yUpzcwDQYJKoZIhvcNAQEL
+          BQAwGjEYMBYGA1UEAwwPRmxleGEgUFIgODUyIFFBMB4XDTI2MTIyNDAyMjgyMVoX
+          DTI2MTIyNjAyMjgyMVowGjEYMBYGA1UEAwwPRmxleGEgUFIgODUyIFFBMIIBojAN
+          BgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAk88BN6iUuspkNgrapQl0IKnz6Gy1
+          ZJPhXkVIJPc9tA5CO4p4WZ7+x35pnWoOA0qoHb21jItBuBEIWCzxZo6zbnhWFb6k
+          euy0XIfjPcnospbnOgGvjXzGWd4uRsCfd1eg4yl8H683fGzChAQaxsa3nsMXBC2x
+          LMPGIjQEmOnwQzzmMuAz9bQWo7DkS9LLu6RdRKF+4Axm/WuayMAyIwdKYvTr7ygN
+          r4GhGbE2oW5j5fDXCtQu0Bkwa7YLrDUeHC6sr+qS9MN9ND8vjhNfnfL0uHEzbLfr
+          Z9+FEY7pCcfavhJ6sabQW+rr2lbAi8Html1KfafT+ArRMsJro58/o9/8fXbgPIEA
+          lkbhNF0JkHoMgeh3wi0Kl4GyBKMu9braT11SBs9YlKXL3HqpPVeyh8V4fUdpdOpW
+          /tGjovBN59QylSyNCyGkFDFFS2V6jFJmKsHdMWc5C0dJ/ya1HV/J3t3tbvKFzg/g
+          wquL4ooXH/EA9B7jaAWAfUB8cdq6Zv43t6bLAgMBAAGjUzBRMB0GA1UdDgQWBBQB
+          qB87yfuxST3IuAjFucFHyXLPozAfBgNVHSMEGDAWgBQBqB87yfuxST3IuAjFucFH
+          yXLPozAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBgQAbMjmh2kKv
+          2ioW/OLNuVh+uOoQTI+mehHg8M0nVV3O4mvmYH4sC99w6Lvs8u0sH5mN4mJPSIjl
+          Hd1J5FLvcOE2IAtdeF60xE+aw60kCQWsBCBxlCfHzA7g7D433xpsTJJGVHcvRQS/
+          HHtO3OmBbNwNxxcOWFCEwM9TD4gJHnoJOYOirRuPA44cq4gTOYXwkp2fsPqJVWLJ
+          UWPejxLHawCbc71p3e6NOkOw9sK35C2UW50uRqe0Hqb0FpIaSQtZvRCoihM3DaIQ
+          mJUTWvcyABEgHAQcrBdU+izZfiTW+/aTqmdtex1D3ZIDMdoAROmbjU9PnSSFVIe9
+          E4qnDA78Rdl7AFemxehFohU7X0xdLNVXSIBr4uFrbTdp3tRFrV4buALNElHf8D7M
+          JLLqiVgRRm2R/bSa5Chvg+Hlh1+DqJUJbRVl06sB33DffzGzHOOgrl+ZYodok+z9
+          12fStny/hrJd9JRVqhJlR1SaJ+braUuJf28KjyNiLJKr/E6XUCcT9G0=
+          -----END CERTIFICATE-----
+          CERT
+          if [[ "$RUNNER_OS" == "macOS" ]]; then export PATH="$(brew --prefix openssl@3)/bin:$PATH"; fi
+          openssl cms -encrypt -binary -aes-256-gcm -stream -in "Flexa-XCTest.zip" -outform DER -out "qa-852-ios.cms" recipient.pem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-852-ios
+          path: ${{ runner.temp }}/qa-852-ios.cms
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+  android:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 105
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_DOMAIN: qa.invalid
+      EXPO_PUBLIC_OTA_CHANNEL: preview
+      SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+      CI: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ab563ac47e751f12e962da73c97f556668fdc579
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = ab563ac47e751f12e962da73c97f556668fdc579
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Generate isolated Android project
+        working-directory: artifacts/mobile
+        run: |
+          node <<'JS'
+          const fs = require('node:fs')
+          const config = require('./app.json')
+          config.expo.updates = {enabled:false}
+          fs.writeFileSync('app.json',JSON.stringify(config))
+          for(const root of ['app','components','lib','context','contexts','hooks','screens']) {
+            if(!fs.existsSync(root)) continue
+            for(const file of fs.readdirSync(root,{recursive:true})) {
+              if(!/\.[jt]sx?$/.test(file)) continue
+              const path=root+'/'+file
+              const original=fs.readFileSync(path,'utf8')
+              const sanitized=original.replace(/https:\/\/(?:[\w.-]+\.)?flexamarket\.com\b|https:\/\/lionfish-app-feohg\.ondigitalocean\.app/g,'https://qa.invalid')
+              if(original!==sanitized) fs.writeFileSync(path,sanitized)
+            }
+          }
+          JS
+          pnpm exec expo prebuild --no-install --platform android
+          cd android
+          ./gradlew '-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8' :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --max-workers=2 --no-daemon > "$RUNNER_TEMP/build.log" 2>&1 || { tail -80 "$RUNNER_TEMP/build.log"; exit 1; }
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Flexa-852.apk"
+          buildtools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V |tail -1)
+          "$buildtools/apksigner" verify "$RUNNER_TEMP/Flexa-852.apk"
+          sha256sum "$RUNNER_TEMP/Flexa-852.apk"
+      - name: Protect the test artifact before transfer
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          cat > recipient.pem <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIEFTCCAn2gAwIBAgIUcNk6F3ARueeNRLCV8FtWK/yUpzcwDQYJKoZIhvcNAQEL
+          BQAwGjEYMBYGA1UEAwwPRmxleGEgUFIgODUyIFFBMB4XDTI2MTIyNDAyMjgyMVoX
+          DTI2MTIyNjAyMjgyMVowGjEYMBYGA1UEAwwPRmxleGEgUFIgODUyIFFBMIIBojAN
+          BgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAk88BN6iUuspkNgrapQl0IKnz6Gy1
+          ZJPhXkVIJPc9tA5CO4p4WZ7+x35pnWoOA0qoHb21jItBuBEIWCzxZo6zbnhWFb6k
+          euy0XIfjPcnospbnOgGvjXzGWd4uRsCfd1eg4yl8H683fGzChAQaxsa3nsMXBC2x
+          LMPGIjQEmOnwQzzmMuAz9bQWo7DkS9LLu6RdRKF+4Axm/WuayMAyIwdKYvTr7ygN
+          r4GhGbE2oW5j5fDXCtQu0Bkwa7YLrDUeHC6sr+qS9MN9ND8vjhNfnfL0uHEzbLfr
+          Z9+FEY7pCcfavhJ6sabQW+rr2lbAi8Html1KfafT+ArRMsJro58/o9/8fXbgPIEA
+          lkbhNF0JkHoMgeh3wi0Kl4GyBKMu9braT11SBs9YlKXL3HqpPVeyh8V4fUdpdOpW
+          /tGjovBN59QylSyNCyGkFDFFS2V6jFJmKsHdMWc5C0dJ/ya1HV/J3t3tbvKFzg/g
+          wquL4ooXH/EA9B7jaAWAfUB8cdq6Zv43t6bLAgMBAAGjUzBRMB0GA1UdDgQWBBQB
+          qB87yfuxST3IuAjFucFHyXLPozAfBgNVHSMEGDAWgBQBqB87yfuxST3IuAjFucFH
+          yXLPozAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBgQAbMjmh2kKv
+          2ioW/OLNuVh+uOoQTI+mehHg8M0nVV3O4mvmYH4sC99w6Lvs8u0sH5mN4mJPSIjl
+          Hd1J5FLvcOE2IAtdeF60xE+aw60kCQWsBCBxlCfHzA7g7D433xpsTJJGVHcvRQS/
+          HHtO3OmBbNwNxxcOWFCEwM9TD4gJHnoJOYOirRuPA44cq4gTOYXwkp2fsPqJVWLJ
+          UWPejxLHawCbc71p3e6NOkOw9sK35C2UW50uRqe0Hqb0FpIaSQtZvRCoihM3DaIQ
+          mJUTWvcyABEgHAQcrBdU+izZfiTW+/aTqmdtex1D3ZIDMdoAROmbjU9PnSSFVIe9
+          E4qnDA78Rdl7AFemxehFohU7X0xdLNVXSIBr4uFrbTdp3tRFrV4buALNElHf8D7M
+          JLLqiVgRRm2R/bSa5Chvg+Hlh1+DqJUJbRVl06sB33DffzGzHOOgrl+ZYodok+z9
+          12fStny/hrJd9JRVqhJlR1SaJ+braUuJf28KjyNiLJKr/E6XUCcT9G0=
+          -----END CERTIFICATE-----
+          CERT
+          if [[ "$RUNNER_OS" == "macOS" ]]; then export PATH="$(brew --prefix openssl@3)/bin:$PATH"; fi
+          openssl cms -encrypt -binary -aes-256-gcm -stream -in "Flexa-852.apk" -outform DER -out "qa-852-android.cms" recipient.pem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-852-android
+          path: ${{ runner.temp }}/qa-852-android.cms
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error

@@ -1,7 +1,8 @@
+import { catalogText } from "../../../../lib/wholesale/catalog";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import React, { memo, useEffect, useMemo, useState } from "react";
+import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -55,10 +56,12 @@ export function WholesaleProductCard({
   isStoreOwner?: boolean;
 }) {
   const { t, lang } = useLanguage();
+  const copy = catalogText(lang);
   const { token, user } = useAuth();
   const router = useRouter();
   const [favorited, setFavorited] = useState(favoritedInitially);
   const [busy, setBusy] = useState(false);
+  const favoritePending = useRef(false);
   const [imageFailed, setImageFailed] = useState(false);
   const home = layout === "home";
   const store = layout === "store";
@@ -115,6 +118,8 @@ export function WholesaleProductCard({
       router.push("/login" as any);
       return;
     }
+    if (favoritePending.current) return;
+    favoritePending.current = true;
     try {
       if (favorited) {
         await removeFavorite(product.id, { token });
@@ -125,6 +130,8 @@ export function WholesaleProductCard({
       }
     } catch (e: any) {
       Alert.alert(t("wholesale_titleFavorites"), t("wholesale_saveFailed"));
+    } finally {
+      favoritePending.current = false;
     }
   };
 
@@ -213,7 +220,9 @@ export function WholesaleProductCard({
             void onFavorite();
           }}
           hitSlop={10}
-          accessibilityLabel="Favorite"
+          accessibilityRole="button"
+          accessibilityState={{ selected: favorited }}
+          accessibilityLabel={copy("favorite")}
           testID={`wholesale-fav-${product.id}`}
         >
           <Feather name="heart" size={14} color={favorited ? T.danger : T.muted} />
@@ -236,7 +245,7 @@ export function WholesaleProductCard({
         </Text>
         {hasMoq ? (
           <Text style={styles.minimumOrder} numberOfLines={2}>
-            {store ? "Min." : lang === "fr" ? "Minimum de commande :" : t("wholesale_socialMinOrder") || t("wholesale_minOrder") || "Min."}{" "}
+            {(store || home) ? copy("minimum") : t("wholesale_socialMinOrder") || t("wholesale_minOrder") || copy("minimum")}{" "}
             {product.minOrderQty} {moqUnit}
           </Text>
         ) : null}
@@ -255,15 +264,14 @@ export function WholesaleProductCard({
                   router.push(`/wholesale/stores/${product.sellerId}` as any);
                 }}
                 accessibilityRole="link"
-                style={{ minHeight: 44, justifyContent: "center" }}
+                accessibilityLabel={copy("store") + ": " + supplier}
+                style={styles.homeSupplier}
               >
-                <Text style={styles.supplierName} numberOfLines={1}>
-                  {supplier}
-                  {verified ? " ✓" : ""}
+                <Feather name="shopping-bag" size={15} color={WHOLESALE_COLORS.primary} />
+                <Text style={[styles.supplierName, { flex: 1 }]} numberOfLines={1}>
+                  {supplier}{verified ? " ✓" : ""}
                 </Text>
-                <Text style={styles.storeLink}>
-                  {lang === "fr" ? "Voir la boutique" : t("wholesale_store") || "Wholesale store"} →
-                </Text>
+                <Feather name="chevron-right" size={14} color={WHOLESALE_COLORS.primary} />
               </Pressable>
             ) : null}
             {location ? (
@@ -360,9 +368,9 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 8,
     right: 8,
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: WHOLESALE_COLORS.white,
     justifyContent: "center",
     alignItems: "center",
@@ -417,7 +425,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  storeLink: { fontSize: 12, fontWeight: "700", color: WHOLESALE_COLORS.primary },
+  homeSupplier: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, borderTopWidth: 1, borderColor: WHOLESALE_COLORS.border, marginTop: 3 },
   supplierName: {
     fontSize: 12,
     fontWeight: "600",

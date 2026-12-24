@@ -140,8 +140,10 @@ export function WholesaleShell({
   const router = useRouter();
   const pathname = usePathname();
   const { t, tx } = useLanguage();
-  const compactHeader = width - insets.left - insets.right < (headerRight ? 480 : 360);
-  const showSubtitle = width >= 430 && !compactHeader;
+  const homeRoot = pathname === "/wholesale" || pathname === "/wholesale/";
+  const usableWidth = width - insets.left - insets.right;
+  const compactHeader = usableWidth < (headerRight ? 480 : homeRoot ? 340 : 380);
+  const showSubtitle = homeRoot && usableWidth >= 375 && !compactHeader;
   const tabs = useMemo(() => TABS, []);
   const backVisible = showBack ?? !isWholesaleTabRoot(pathname);
 
@@ -210,8 +212,8 @@ export function WholesaleShell({
           {!compactHeader && <Image source={require("../../assets/images/flexa-logo-v2.png")} style={{width:32,height:32}} contentFit="contain" />}
           <Pressable
             style={styles.brandBlock}
-            onPress={() => router.push("/wholesale")}
-            accessibilityRole="header"
+            onPress={() => { if (!homeRoot) router.navigate("/wholesale"); }}
+            accessibilityRole="button"
             testID="wholesale-brand"
           >
             <Text style={styles.headerTitle} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>
@@ -264,7 +266,7 @@ export function WholesaleShell({
                   router.replace("/(tabs)" as any);
                   return;
                 }
-                router.push(tab.href as any);
+                if (pathname !== tab.href) router.navigate(tab.href as any);
               }}
               style={styles.tab}
               testID={
@@ -299,8 +301,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    gap: 8,
   },
   iconBtn: {
     width: 44,
@@ -314,7 +317,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     flexShrink: 1,
     color: WHOLESALE_COLORS.white,
-    fontSize: 21,
+    fontSize: 19,
     fontWeight: "800",
   },
   brandLine: { color: "rgba(255,255,255,0.78)", fontSize: 11, fontWeight: "600", marginTop: 1 },
@@ -348,7 +351,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   sellBtnText: { color: WHOLESALE_COLORS.white, fontSize: 11, fontWeight: "800" },
-  bodyWrap: { flex: 1, backgroundColor: WHOLESALE_COLORS.softBackground },
+  bodyWrap: { flex: 1, minHeight: 0, overflow: "hidden", backgroundColor: WHOLESALE_COLORS.softBackground },
   body: { flex: 1 },
   bodyContent: { padding: 14, paddingBottom: 28 },
   pageHead: { marginBottom: 12 },

@@ -36,6 +36,7 @@ export function WholesaleShell({
   alibabaBrowse = false,
   activeChip,
   hideChips,
+  homeCatalog = false,
 }: {
   children: ReactNode;
   /** Page section name — never replaces the Flexa Wholesale brand. */
@@ -53,6 +54,7 @@ export function WholesaleShell({
   alibabaBrowse?: boolean;
   activeChip?: string;
   hideChips?: boolean;
+  homeCatalog?: boolean;
 }) {
   const { t } = useTranslation();
   const { user } = useAuth();
@@ -175,7 +177,7 @@ export function WholesaleShell({
         <WholesaleMobileTopBar actions={actions} />
 
         {autoBrowse ? (
-          !/^\/wholesale\/(stores|products)\//.test(location) && <AlibabaPageFrame
+          !homeCatalog && !/^\/wholesale\/(stores|products)\//.test(location) && <AlibabaPageFrame
             searchValue={searchValue}
             onSearchChange={onSearchChange}
             onSearchSubmit={onSearchSubmit}

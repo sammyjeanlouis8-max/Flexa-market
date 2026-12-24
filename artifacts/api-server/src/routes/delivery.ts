@@ -1,3 +1,5 @@
+import {dueForCountry} from "../lib/handoffPolicy";
+import { userHasVerifiedIdentity } from "../lib/userIdentityEligibility";
 import { satellitePreview } from "../lib/driverSatellite";
 import { Router } from "express";
 import { db, autopartsOrdersTable, driverApplicationsTable, driversTable, deliveriesTable, usersTable, notificationsTable, promoWalletTable, walletTransactionsTable, transactionsTable, listingsTable, conversationsTable } from "@workspace/db";
@@ -110,7 +112,7 @@ async function pushBoth(
   ]);
 }
 
-const DELIVERY_COUNTRIES = ["Haiti", "Dominican Republic"];
+const DELIVERY_COUNTRIES = ["Haiti"];
 const DRIVER_PICKUP_TIMEOUT_MINUTES = 60;
 
 /**
@@ -536,8 +538,8 @@ router.post("/delivery/apply", requireAuth, async (req, res): Promise<void> => {
   const country = req.user?.country ?? null;
   const lang = String(req.headers["accept-language"] || req.body?.lang || "en").slice(0, 2).toLowerCase();
 
-  if (!country) {
-    res.status(400).json({ error: "Country not set on your account", code: "COUNTRY_REQUIRED" });
+  if (country !== "Haiti") {
+    res.status(400).json({ error: "Flexa drivers operate only in Haiti", code: "COUNTRY_REQUIRED" });
     return;
   }
 
@@ -1785,7 +1787,7 @@ router.post("/delivery/:id/accept", requireAuth, async (req, res): Promise<void>
       .from(driversTable)
       .where(eq(driversTable.id, driver.id))
       .for("update");
-    if (!locked?.isOnline || locked.status !== "active") return [];
+    if (!locked?.isOnline || locked.country !== "Haiti" || locked.status !== "active") return [];
     if (locked.country === "Haiti") {
       const [busy] = await tx
         .select({ id: deliveriesTable.id })
@@ -1932,9 +1934,10 @@ router.post("/delivery/:id/seller-accept", requireAuth, async (req, res): Promis
   if (!delivery) { res.status(404).json({ error: "Delivery not found" }); return; }
   if (delivery.sellerId !== userId) { res.status(403).json({ error: "You can only self-deliver your own orders" }); return; }
   if (!DELIVERY_COUNTRIES.includes(delivery.country) || !["motorcycle", "car"].includes(delivery.deliveryMethod)) {
-    res.status(400).json({ error: "Seller self-delivery is only available for FM deliveries in Haiti and Dominican Republic" });
+    res.status(400).json({ error: "Seller self-delivery is only available for FM deliveries in Haiti" });
     return;
   }
+  if (!(await userHasVerifiedIdentity(userId)).ok) { res.status(403).json({error:"VERIFY_IDENTITY"});return; }
   if (!delivery.transactionId) {
     res.status(409).json({ error: "Self-delivery requires a valid purchase order" });
     return;
@@ -2114,7 +2117,7 @@ router.patch("/delivery/:id/seller-status", requireAuth, async (req, res): Promi
   res.json({ delivery: updated });
 });
 
-// POST /api/delivery/:id/seller-verify-code — seller enters buyer's code → release payment + delivery fee to seller
+// POST /api/delivery/:id/seller-verify-code — seller enters buyer's code → record delivery and schedule settlement
 router.post("/delivery/:id/seller-verify-code", requireAuth, async (req, res): Promise<void> => {
   const userId = req.userId!;
   const deliveryId = parseInt(String(req.params.id), 10);
@@ -2172,18 +2175,24 @@ router.post("/delivery/:id/seller-verify-code", requireAuth, async (req, res): P
     return;
   }
 
+  if(!delivery.transactionId){res.status(409).json({error:"Missing purchase"});return}
+  const purchaseId=delivery.transactionId;
   const now = new Date();
+  const due=dueForCountry(now,delivery.country);
 
   // Idempotency guard: WHERE sellerPaymentReleased=false prevents concurrent calls
   // from double-crediting the seller if two requests race (e.g. network retry).
   const [marked] = await db.transaction(async (tx) => {
+    const [order]=await tx.select().from(transactionsTable).where(eq(transactionsTable.id,purchaseId)).for("update");
+    if(!order||order.type!=="purchase"||order.userId!==delivery.buyerId||order.sellerUserId!==userId||
+       order.paymentStatus!=="completed"||order.escrowReleased||!["shipped","ready_to_ship"].includes(order.orderStatus??""))return [];
     const rows = await tx.update(deliveriesTable).set({
       codeVerifiedAt: now,
       status: "delivered",
       deliveredAt: now,
-      paymentHeldUntil: now,
-      sellerPaymentReleased: true,
-      sellerPaymentReleasedAt: now,
+      paymentHeldUntil: due,
+      sellerPaymentReleased: false,
+      sellerPaymentReleasedAt: null,
       verificationCode: null,
       pinAttemptCount: 0,
       pinLockedUntil: null,
@@ -2196,46 +2205,23 @@ router.post("/delivery/:id/seller-verify-code", requireAuth, async (req, res): P
       eq(deliveriesTable.verificationCode, String(code)),
       eq(deliveriesTable.sellerPaymentReleased, false),
     )).returning({ id: deliveriesTable.id });
-    if (rows.length) await syncAutoPartsDelivery(tx, delivery, "delivered");
+    if(rows.length){
+      const address=[order.shippingStreet,order.shippingCity,order.shippingRegion,order.shippingZip,order.shippingCountry].filter(Boolean).join(", ");
+      await tx.execute(sql`insert into market_handoffs(order_id,buyer_id,seller_id,country,address_key,address,stage,place,delivered_at,release_at)
+        values(${purchaseId},${order.userId},${userId},${delivery.country},'',${address},'delivered','hand',${now},${due})`);
+      await tx.update(transactionsTable).set({orderStatus:"delivered",deliveredAt:now,autoReleaseAt:due}).where(eq(transactionsTable.id,purchaseId));
+      await syncAutoPartsDelivery(tx, delivery, "delivered");
+    }
     return rows;
   });
 
   if (!marked) {
-    // Already processed — return success so client doesn't retry
-    res.json({ ok: true, alreadyProcessed: true });
+    res.status(409).json({error:"Order is no longer available for confirmation."});
     return;
   }
 
-  // 1. Release product escrow to seller
-  if (delivery.transactionId) {
-    await releaseEscrow(delivery.transactionId, "buyer").catch((err: unknown) => {
-      req.log.error({ err, deliveryId }, "Escrow release failed on seller self-delivery confirm");
-    });
-  }
-
-  // 2. Credit seller's FM wallet with delivery fee (80% of feeUsd — Flexa keeps 20%)
-  const deliveryFeeEarnings = delivery.feeUsd != null ? Math.round(delivery.feeUsd * 0.80 * 100) / 100 : 0;
-  if (deliveryFeeEarnings > 0) {
-    const [existing] = await db.select({ id: promoWalletTable.id }).from(promoWalletTable).where(eq(promoWalletTable.userId, userId)).limit(1);
-    if (existing) {
-      await db.update(promoWalletTable)
-        .set({ balanceUsd: sql`${promoWalletTable.balanceUsd} + ${deliveryFeeEarnings}`, updatedAt: now })
-        .where(eq(promoWalletTable.userId, userId));
-    } else {
-      await db.insert(promoWalletTable).values({ userId, balanceUsd: deliveryFeeEarnings });
-    }
-    await db.insert(walletTransactionsTable).values({
-      userId,
-      type: "delivery_earnings",
-      amountUsd: deliveryFeeEarnings,
-      paymentRef: `seller-delivery-${deliveryId}`,
-      status: "completed",
-      note: `Kòb livrezon (machann) — #FL-${deliveryId}`,
-    }).onConflictDoNothing();
-  }
-
-  // 3. Release $10 buyer hold back to buyer FM wallet
-  const holdAmt = delivery.holdAmountUsd ?? 10;
+  // Release only the actual buyer hold, if present.
+  const holdAmt = delivery.holdReleased ? 0 : (delivery.holdAmountUsd ?? 0);
   if (holdAmt > 0 && delivery.buyerId) {
     const [buyerWallet] = await db.select({ id: promoWalletTable.id }).from(promoWalletTable).where(eq(promoWalletTable.userId, delivery.buyerId)).limit(1);
     if (buyerWallet) {
@@ -2264,22 +2250,10 @@ router.post("/delivery/:id/seller-verify-code", requireAuth, async (req, res): P
     message: `✅ Livrezon #FL-${deliveryId} konfime! Machann nan ban ou kòmand lan avèk siksè.`,
     }, req.log);
 
-  // 5. Notify seller — delivery fee credited
-  if (deliveryFeeEarnings > 0) {
-    await safeNotify({
-      referenceId: deliveryId,
-      actorId: delivery.buyerId,
-      userId,
-      type: "delivery_paid",
-      isRead: false,
-      message: `💰 $${deliveryFeeEarnings.toFixed(2)} kòb livrezon kredite nan FM Wallet ou — livrezon #FL-${deliveryId} konfime!`,
-    }, req.log);
-  }
-
   emitDeliveryStatus(deliveryId, { status: "delivered" });
   await pushBoth(delivery.buyerId, "Flexa Market ✅", `Livrezon #FL-${deliveryId} konfime!`, { deliveryId, type: "delivered" });
 
-  res.json({ success: true, deliveryFeeEarned: deliveryFeeEarnings });
+  res.json({ success: true, deliveryFeeEarned: 0, releaseAt:due });
 });
 
 // PATCH /api/delivery/:id/status — driver updates status
@@ -4237,7 +4211,7 @@ router.post("/delivery/calculate-price", requireAuth, async (req, res): Promise<
     return;
   }
   if (!DELIVERY_COUNTRIES.includes(country)) {
-    res.status(400).json({ error: "Delivery only available in Haiti and Dominican Republic" });
+    res.status(400).json({ error: "Flexa drivers are only available in Haiti" });
     return;
   }
   try {
@@ -4348,7 +4322,7 @@ router.post("/delivery", requireAuth, async (req, res): Promise<void> => {
   }
 
   if (!DELIVERY_COUNTRIES.includes(country)) {
-    res.status(400).json({ error: "Delivery only available in Haiti and Dominican Republic" });
+    res.status(400).json({ error: "Flexa drivers are only available in Haiti" });
     return;
   }
 
@@ -4410,6 +4384,7 @@ router.post("/delivery", requireAuth, async (req, res): Promise<void> => {
     return;
   }
   const canonicalDeliveryMethod = order.deliveryMethod ?? listing.deliveryMethod ?? String(deliveryMethod);
+  if(canonicalDeliveryMethod==="self_delivery"){res.status(409).json({error:"Use seller delivery"});return;}
   if (canonicalDeliveryMethod !== String(deliveryMethod)) {
     res.status(409).json({ error: "Delivery method does not match the purchase" });
     return;

@@ -1,3 +1,4 @@
+import {HandoffInbox} from "@/components/Handoff";
 import { Fragment } from "react";
 import { useMusicConfiguration, useMusicStatus } from "@/lib/musicFeature";
 import { lazy, Suspense, useEffect, useRef } from "react";
@@ -1029,6 +1030,7 @@ function App() {
             <FavoritesProvider>
             <VideoSavesProvider>
               <BroadcastProvider>
+                  <HandoffInbox/>
                 <UploadBoundary>
                   <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
                     <AuthIntentResume />

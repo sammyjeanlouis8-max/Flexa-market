@@ -33,7 +33,8 @@ export default function SettingsPaymentsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
-  const { token, isLoading: authLoading } = useAuth();
+  const { token, user, isLoading: authLoading } = useAuth();
+  const haiti = /^(ht|ha[iï]ti|ayiti)$/i.test(user?.country?.trim() ?? "");
   const [status, setStatus] = useState<StripeConnectStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -56,8 +57,8 @@ export default function SettingsPaymentsScreen() {
         router.replace("/auth/login");
         return;
       }
-      if (token) void load();
-    }, [authLoading, token, router, load]),
+      if (token && !haiti) void load();
+    }, [authLoading, token, router, load, haiti]),
   );
 
   const openUrl = async (url: string) => {
@@ -150,6 +151,7 @@ export default function SettingsPaymentsScreen() {
             <Feather name="arrow-left" size={22} color="#FFFFFF" />
           </Pressable>
           <Text style={styles.heroEyebrow}>{t("market_paymentsTitle")}</Text>
+          {haiti ? <Pressable style={styles.statusPill} onPress={() => router.push("/sales")}><Text style={styles.statusText}>{t("product_salesTab")} →</Text></Pressable> : <>
           <Text style={styles.heroTitle}>{t("market_stripeConnect")}</Text>
           {loading ? (
             <ActivityIndicator color="#FFFFFF" style={{ marginTop: 12, alignSelf: "flex-start" }} />
@@ -167,6 +169,7 @@ export default function SettingsPaymentsScreen() {
             </Text>
           ) : null}
           {status?.error ? <Text style={styles.heroError}>{status.error}</Text> : null}
+          </>}
         </LinearGradient>
 
         <View style={styles.body}>
@@ -182,7 +185,7 @@ export default function SettingsPaymentsScreen() {
 
           <Text style={styles.sectionLabel}>{t("uiQuick")}</Text>
           <View style={styles.quickGrid} testID="payments-stripe-connect">
-            {quickActions.map((qa) => {
+            {quickActions.filter(item => !haiti || !["onboard","dashboard"].includes(item.key)).map((qa) => {
               const disabled = Boolean(qa.disabled);
               return (
                 <Pressable
@@ -226,7 +229,7 @@ export default function SettingsPaymentsScreen() {
             </View>
             <View style={styles.trustBadge}>
               <Feather name="lock" size={14} color={FOREST} />
-              <Text style={styles.trustText}>Stripe Connect</Text>
+              <Text style={styles.trustText}>{haiti ? "Flexa Market" : "Stripe Connect"}</Text>
             </View>
           </View>
         </View>

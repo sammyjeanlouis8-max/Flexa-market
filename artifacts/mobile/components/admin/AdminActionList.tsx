@@ -1,3 +1,4 @@
+import {AdminHandoffs} from "@/components/Handoff";
 import { ListingDecisions } from "@/components/admin/ListingDecisions";
 import { moderationSummary, visibleListingIds } from "@/lib/adminModeration";
 import { useMusicEnabled } from "@/lib/musicFeature";
@@ -123,6 +124,7 @@ function ScopedActionList({
   title: string;
   emptyHint?: string;
 }) {
+  const [rejectNotes,setRejectNotes]=useState<Record<string,string>>({});
   const enabled = useMusicEnabled();
   const { isDark } = useTheme();
   const surface = adminSurface(isDark);
@@ -1437,7 +1439,8 @@ function ScopedActionList({
             <>
               <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                 <Text style={[styles.rowTitle, { color: surface.text }]}>Review visible listings · {visibleIds.length}</Text>
-                <View style={styles.actions}>
+                <TextInput accessibilityLabel="Rezon rejè a" style={[styles.input,{color:surface.text}]} multiline maxLength={450} placeholder="Eksplike rezon rejè a ak sa machann nan dwe korije" value={rejectNotes["bulk"]??""} onChangeText={value=>setRejectNotes(prev=>({...prev,["bulk"]:value}))}/>
+                    <View style={styles.actions}>
                   <ActionChip
                     label="Approve all shown"
                     tone="ok"
@@ -1456,14 +1459,14 @@ function ScopedActionList({
                   <ActionChip
                     label="Reject all shown"
                     tone="danger"
-                    disabled={!!busyId || refreshing || !visibleIds.length}
+                    disabled={!rejectNotes["bulk"]?.trim() || !!busyId || refreshing || !visibleIds.length}
                     onPress={() =>
                       void runAction("bulk-mod", "/admin/moderation/bulk", {
                         method: "POST",
                         body: {
                           action: "reject",
                           ids: visibleIds,
-                          reason: "Bulk rejected from native Flexa Control",
+                          reason: rejectNotes["bulk"]?.trim(),
                         },
                         confirm: `Reject ${visibleIds.length} visible ${visibleIds.length === 1 ? "listing" : "listings"}?`,
                       })
@@ -1485,6 +1488,7 @@ function ScopedActionList({
                         ? ` · ${m.moderationReason || m.aiReason}`
                         : ""}
                     </Text>
+                    <TextInput accessibilityLabel="Rezon rejè a" style={[styles.input,{color:surface.text}]} multiline maxLength={450} placeholder="Eksplike rezon rejè a ak sa machann nan dwe korije" value={rejectNotes[String(id)]??""} onChangeText={value=>setRejectNotes(prev=>({...prev,[String(id)]:value}))}/>
                     <View style={styles.actions}>
                       <ActionChip
                         label="Approve"
@@ -1495,10 +1499,10 @@ function ScopedActionList({
                       <ActionChip
                         label="Reject"
                         tone="danger"
-                        disabled={!id || busyId === `m-${id}`}
+                        disabled={!rejectNotes[String(id)]?.trim() || !id || busyId === `m-${id}`}
                         onPress={() =>
                           void runAction(`m-${id}`, `/admin/moderation/${id}/reject`, {
-                            body: { reason: "Rejected from native Flexa Control" },
+                            body: { reason: rejectNotes[String(id)]?.trim() },
                             confirm: "Reject this listing?",
                           })
                         }
@@ -1738,6 +1742,7 @@ function ScopedActionList({
               ))
             : null}
 
+{kind==="deliveries"?<AdminHandoffs/>:null}
           {kind === "deliveries"
             ? visibleItems.map((d, i) => (
                 <View key={d.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>

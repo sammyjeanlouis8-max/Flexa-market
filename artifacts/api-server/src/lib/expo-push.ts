@@ -386,8 +386,17 @@ export async function sendNewOrderAlertsForSeller(
   sellerId: number,
   payload: ExpoPushPayload,
 ): Promise<void> {
-  // Send to seller (Expo only — caller already sends web push to seller)
-  void sendExpoPushToUser(sellerId, payload);
+  const url=String(payload.data?.url??"");
+  const order=Number(/^\/orders\/(\d+)$/.exec(url)?.[1]);
+  if(!Number.isSafeInteger(order)||order<=0)return;
+  try {
+    const {claimOrderPush}=await import("./handoffJobs");
+    if(await claimOrderPush(sellerId,order)) {
+      void sendExpoPushToUser(sellerId,payload);
+      const {sendPushToUser}=await import("./push");
+      void sendPushToUser(sellerId,{title:payload.title,body:payload.body,url,tag:"new-order-"+order});
+    }
+  }catch{logger.warn({order},"Could not claim new-order push");}
 
   // Look up store manager linked to this seller and notify them via both channels
   try {

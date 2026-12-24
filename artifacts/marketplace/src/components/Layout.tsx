@@ -1,3 +1,4 @@
+import { CreditCard } from "lucide-react";
 import { useMusicEnabled } from "@/lib/musicFeature";
 import { ReactNode, Suspense, lazy, useState, useEffect, useRef, useCallback, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
@@ -500,7 +501,7 @@ function getPageTitle(loc: string, t: (key: string, options?: Record<string, unk
 export default function Layout({ children, inlineRoutes }: { children: ReactNode; inlineRoutes?: ReactNode }) {
   const [location, navigate] = useLocation();
   const [deliveryMenuCountry, setDeliveryMenuCountry] = useState<string | null | undefined>(undefined);
-  const { user, logout, showLanguageModal, dismissLanguageModal } = useAuth();
+  const { token: stripeToken, user, logout, showLanguageModal, dismissLanguageModal } = useAuth();
   const { t } = useTranslation();
   const unread = useUnreadMessageCount();
   const boostAd = useBoostAdTrigger();
@@ -606,7 +607,7 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
   const isAdmin = !!(user?.isAdmin || user?.isSuperAdmin || (user?.role && user.role !== "user"));
   const canSeeModeratorPanel = !!(user && (user.isAdmin || user.isSuperAdmin || user.role === "moderator"));
   const driverStatusDesktop = useDriverStatus(user);
-  const showDelivery = !!user && canShowFMDeliveryLinks(deliveryMenuCountry === undefined ? user.country : deliveryMenuCountry);
+  const showDelivery = !!user && (deliveryMenuCountry === undefined ? user.country : deliveryMenuCountry) === "Haiti" && canShowFMDeliveryLinks(deliveryMenuCountry === undefined ? user.country : deliveryMenuCountry);
   const canSeeLoan = !isNativeMobileApp() && !!(user && (user.isSuperAdmin || ["Haiti", "Dominican Republic"].includes(user.country ?? "")));
   const canSeeWholesale = canAccessWholesale(user);
   const canSeeRestaurant = canAccessRestaurant(user);
@@ -697,6 +698,7 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
       heading: t("nav.ordersSalesSection"),
       items: [
         { href: "/orders", icon: ShoppingBag, label: t("nav.myOrders", { defaultValue: t("nav.orders") }), key: "orders" },
+        { href: "/settings#payments", icon: CreditCard, label:t("settings.stripeDashboard",{defaultValue:"Stripe Dashboard"}),key:"seller-stripe" },
         { href: "/sales", icon: TrendingUp, label: t("nav.salesStats", { defaultValue: t("nav.sales") }), key: "sales" },
       ],
     }] : []),
@@ -1412,6 +1414,7 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
             <div className="rounded-xl border border-border/70 bg-card/60 overflow-hidden divide-y divide-border/50">
               {section.items.map((tab) => {
                 const { href, icon: Icon, label, key } = tab;
+                if(key==="seller-stripe") return !user?.country || /^(ht|ha[iï]ti|ayiti)$/i.test(user.country.trim()) ? null : <StripeMenuLink key={key} label={label} token={stripeToken} />;
                 const highlight = tab.highlight;
                 const adminHighlight = tab.adminHighlight;
                 const badge = tab.badge;
@@ -1504,4 +1507,24 @@ export default function Layout({ children, inlineRoutes }: { children: ReactNode
     </div>
     </DeliveryMenuCountryContext.Provider>
   );
+}
+
+function StripeMenuLink({token,label}:{token?:string|null;label:string}){
+ const [pending,setPending]=useState(false);
+ const [error,setError]=useState(false);
+ const {t}=useTranslation();
+ useEffect(()=>{setError(false)},[token]);
+ async function open(){
+   if(!token||pending)return;
+   setPending(true);
+   try {
+     const response=await fetch("/api/stripe/connect/dashboard",{method:"POST",headers:{Authorization:"Bearer "+token},cache:"no-store"});
+     if(!response.ok)throw Error();
+     const {url}=await response.json();
+     if(new URL(url).origin!=="https://connect.stripe.com") throw Error();
+     window.location.assign(url);
+   } catch{setError(true)} finally{setPending(false)}
+ }
+ return <div><button type="button" className="flex items-center w-full gap-2.5 p-3 text-[13px] font-medium hover:bg-accent" disabled={!token||pending} onClick={open}><CreditCard size={15}/>{label}{pending?" …":" ↗"}</button>
+ {error&&<Link href="/settings#payments" className="px-3 text-sm underline">{t("settings.stripeDashboardError")} · {t("nav.settings")}</Link>}</div>
 }

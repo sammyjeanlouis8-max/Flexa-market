@@ -118,7 +118,7 @@ WITH period AS (
       WHEN settlement_status = 'failed' OR payout_record_status = 'failed' THEN 'failed'
       WHEN settlement_status IN ('paid','legacy_review','legacy_checkout') OR escrow_released OR stripe_transfer_id IS NOT NULL OR
         settlement_status IN ('refund_recovery_required','dispute_recovery_required') THEN 'verification_required'
-      WHEN settlement_status = 'pending' AND (payout_record_status IS NULL OR payout_record_status = 'pending') THEN 'pending'
+      WHEN settlement_status IN ('pending','manual_pending') AND (payout_record_status IS NULL OR payout_record_status = 'pending') THEN 'pending'
       ELSE 'verification_required' END AS payout_status,
     CASE WHEN wallet_credit_id IS NOT NULL AND stripe_transfer_id IS NOT NULL THEN NULL
       WHEN UPPER(currency) <> 'USD' THEN NULL

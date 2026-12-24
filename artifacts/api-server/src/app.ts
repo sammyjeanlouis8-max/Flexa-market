@@ -50,6 +50,7 @@ app.use("/music", (_req, res, next) => {
   if (musicEnabled()) next();
   else res.set("Cache-Control", "no-store").redirect(302, "/");
 });
+app.use("/api/handoffs/:id", express.json({limit:"1500kb"}));
 app.use(express.json({
   verify: (req, _res, buffer) => {
     (req as Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer);

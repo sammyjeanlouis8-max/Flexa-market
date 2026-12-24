@@ -1,3 +1,4 @@
+import { handoffSchema } from "./handoffSchema";
 import { ensureTranslationIndex } from "./translationIndex";
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
@@ -104,6 +105,7 @@ export async function ensureBoostVideoUploadSchema(): Promise<void> {
  */
 export async function runStartupMigrations(): Promise<void> {
   const migrations: Array<{ name: string; sql: string }> = [
+    { name: "market.handoffs.v1", sql: handoffSchema },
     {
       name: "listings.requires_stripe_payout",
       sql: "ALTER TABLE listings ADD COLUMN IF NOT EXISTS requires_stripe_payout boolean NOT NULL DEFAULT false",
@@ -7874,7 +7876,7 @@ ALTER TABLE music_tracks
     logger.warn({ err: err?.message }, "Migration: global marketplace category form attributes failed (non-fatal)");
   }
 
-  // Market listings — AI rapid review auto-approve clock (5–10 minutes).
+  // Market listings — AI rapid review auto-approve clock (16 minutes).
   try {
     await db.execute(sql.raw(`
       ALTER TABLE listings
@@ -7885,7 +7887,7 @@ ALTER TABLE music_tracks
 
       -- Backfill existing pending listings so the sweep can pick them up soon.
       UPDATE listings
-        SET auto_approve_at = COALESCE(moderated_at, created_at) + INTERVAL '7 minutes'
+        SET auto_approve_at = COALESCE(moderated_at, created_at) + INTERVAL '16 minutes'
         WHERE moderation_status = 'pending'
           AND auto_approve_at IS NULL
           AND COALESCE(lifecycle_status, '') NOT IN ('rejected', 'suspended', 'archived');

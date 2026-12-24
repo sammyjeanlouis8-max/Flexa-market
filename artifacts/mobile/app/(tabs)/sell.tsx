@@ -1,3 +1,4 @@
+import { reviewNotice } from "@/lib/reviewNotice";
 /**
  * Native Sell — create listing with Wasabi image uploads (progress + cancel).
  * Optional product video (subscription / Super Admin) — not a paid Boost promo.
@@ -66,6 +67,7 @@ type LocalImage = {
 };
 
 export default function SellTab() {
+  const [personalDelivery,setPersonalDelivery]=useState(false);
   const { t, tx, lang } = useLanguage();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -427,6 +429,7 @@ export default function SellTab() {
       location: location.trim() || city.trim() || user.country || "Unknown",
       city: city.trim() || undefined,
       country: user.country || undefined,
+      deliveryMethod: personalDelivery ? "self_delivery" : user.country==="Haiti" ? "motorcycle" : undefined,
       stockQuantity: stock.trim() ? Number(stock) : 1,
       images: doneUrls,
       ...(canUploadProductVideo && videoRemoteUrl
@@ -470,7 +473,8 @@ export default function SellTab() {
               "Your listing was submitted for moderation. It will appear on Home after approval."
             : t("sell_liveMsg") ||
               "Your listing is live. It should appear on Home for buyers in your country.";
-      Alert.alert(alertTitle, message, [
+      const review = reviewNotice(lang);
+      Alert.alert(mod === "pending" ? review.title : alertTitle, mod === "pending" ? review.description : message, [
         {
           text: t("sell_viewMyListings") || "View my listings",
           onPress: () => router.push("/my-listings"),
@@ -486,6 +490,7 @@ export default function SellTab() {
           : []),
         { text: "OK" },
       ]);
+      setPersonalDelivery(false);
       setTitle("");
       setDescription("");
       setPrice("");
@@ -975,6 +980,10 @@ export default function SellTab() {
         />
         </View>
 
+        <Pressable accessibilityRole="checkbox" accessibilityState={{checked:personalDelivery}} onPress={()=>setPersonalDelivery(v=>!v)} style={{backgroundColor:personalDelivery?"#dbf4e9":"#f1f5f9",padding:16,borderRadius:14,marginVertical:12}}>
+          <Text style={{fontWeight:"700",color:"#115642"}}>{personalDelivery?"✓ ":"○ "}M ap fè livrezon an mwen menm</Text>
+          <Text style={{color:"#35473f"}}>{personalDelivery?"Ou responsab pou remèt pakè a.":user?.country==="Haiti"?"Livrezon Flexa":"Konpayi transpò"}</Text>
+        </Pressable>
         <Pressable testID="auto-sell-ceb760d0"
           style={[styles.publish, publishDisabled && { opacity: 0.5 }]}
           onPress={() => void onPublish()}

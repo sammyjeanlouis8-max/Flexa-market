@@ -1,3 +1,4 @@
+import {AdminHandoffs} from "@/components/Handoff";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/auth";
 import { useTranslation } from "react-i18next";
@@ -209,6 +210,7 @@ export default function AdminDeliveryPanel() {
 
   return (
     <div className="space-y-6">
+      <AdminHandoffs/>
 
       {/* ── Header ─────────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between gap-2 flex-wrap">

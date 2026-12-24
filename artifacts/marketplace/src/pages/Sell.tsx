@@ -1,3 +1,4 @@
+import { reviewNotice } from "@/lib/reviewNotice";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -641,7 +642,7 @@ export default function Sell() {
     }
     const minPhotos = isEditMode ? 1 : MIN_IMAGES;
     const isLocalDelivery = LOCAL_DELIVERY_COUNTRIES.has(values.country ?? "");
-    const isDominicanSelfDelivery = values.country === "Dominican Republic" && dominicanDeliveryChoice === "self_delivery";
+    const isDominicanSelfDelivery = !isLocalDelivery && dominicanDeliveryChoice === "self_delivery";
     const shippingCarriers = values.country === "Dominican Republic"
       ? intlCarriers.filter(carrier => listingCarriersForCountry(values.country).includes(carrier))
       : intlCarriers;
@@ -655,7 +656,7 @@ export default function Sell() {
         imageUrls,
         minPhotos,
         country: values.country ?? "",
-        dominicanDeliveryChoice: values.country === "Dominican Republic" ? dominicanDeliveryChoice : null,
+        dominicanDeliveryChoice: !isLocalDelivery ? dominicanDeliveryChoice : null,
         intlCarriers: shippingCarriers,
         sellerDeliveryMethod,
         isLocalDeliveryCountry: isLocalDelivery,
@@ -748,7 +749,7 @@ export default function Sell() {
         toast({ title: t("sell.moderation.rejectedTitle"), description: t("sell.moderation.rejectedDesc"), variant: "destructive" });
         setLocation(user?.id ? `/profile/${user.id}` : "/settings");
       } else if (l.moderationStatus === "pending") {
-        toast({ title: t("sell.moderation.pendingTitle"), description: t("sell.moderation.pendingDesc") });
+        toast(reviewNotice(i18n.language));
         queryClient.invalidateQueries({ queryKey: getGetListingsQueryKey() });
         setLocation(user?.id ? `/profile/${user.id}` : "/settings");
       } else {
@@ -912,7 +913,7 @@ export default function Sell() {
         imageUrls,
         minPhotos,
         country,
-        dominicanDeliveryChoice: country === "Dominican Republic" ? dominicanDeliveryChoice : null,
+        dominicanDeliveryChoice: !isLocalDelivery ? dominicanDeliveryChoice : null,
         intlCarriers: shippingCarriers,
         sellerDeliveryMethod,
         isLocalDeliveryCountry: isLocalDelivery,
@@ -988,7 +989,7 @@ export default function Sell() {
         imageUrls,
         minPhotos,
         country,
-        dominicanDeliveryChoice: country === "Dominican Republic" ? dominicanDeliveryChoice : null,
+        dominicanDeliveryChoice: !isLocalDelivery ? dominicanDeliveryChoice : null,
         intlCarriers: shippingCarriers,
         sellerDeliveryMethod,
         isLocalDeliveryCountry: isLocalDelivery,
@@ -2666,7 +2667,7 @@ export default function Sell() {
             </div>
           )}
 
-          {selectedCountry === "Dominican Republic" && (
+          {selectedCountry && !isLocalDeliveryCountry && (
             <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
               <p className="text-sm font-semibold">{t("sell.deliveryMethodTitle")}</p>
               <div className="grid grid-cols-2 gap-2">
@@ -2692,8 +2693,8 @@ export default function Sell() {
           {selectedCountry && !isLocalDeliveryCountry && (
             <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
               <div>
-                <p className="text-sm font-semibold">{t(selectedCountry === "Dominican Republic" && dominicanDeliveryChoice === "self_delivery" ? "sell.deliverySelf" : "sell.shippingOptionsTitle")}</p>
-                <p className="text-xs text-muted-foreground mt-0.5">{t(selectedCountry === "Dominican Republic" && dominicanDeliveryChoice === "self_delivery" ? "sell.deliverySelfDescription" : "sell.shippingOptionsDescription")}</p>
+                <p className="text-sm font-semibold">{t(!isLocalDeliveryCountry && dominicanDeliveryChoice === "self_delivery" ? "sell.deliverySelf" : "sell.shippingOptionsTitle")}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{t(!isLocalDeliveryCountry && dominicanDeliveryChoice === "self_delivery" ? "sell.deliverySelfDescription" : "sell.shippingOptionsDescription")}</p>
               </div>
               <div>
                 <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide block mb-1.5">{t("sell.shippingCostLabel")}</label>
@@ -2711,7 +2712,7 @@ export default function Sell() {
                   />
                 </div>
               </div>
-              {!(selectedCountry === "Dominican Republic" && dominicanDeliveryChoice === "self_delivery") && <div>
+              {!(!isLocalDeliveryCountry && dominicanDeliveryChoice === "self_delivery") && <div>
                 <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide block mb-1.5">{t("sell.acceptedCarriersLabel")}</label>
                 <div className="flex flex-wrap gap-2">
                   {listingCarriersForCountry(selectedCountry).map(carrier => {

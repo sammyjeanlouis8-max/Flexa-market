@@ -1,3 +1,4 @@
+import {sendNewOrderAlertsForSeller} from "./expo-push";
 /**
  * Flexa Market core Stripe PaymentIntent helpers.
  * flexaModule:"market" — physical listing purchases for native PaymentSheet.
@@ -211,6 +212,7 @@ export async function markMarketOrderPaidFromStripe(
       .catch(() => {});
   }
   if (sellerUserId) {
+    void sendNewOrderAlertsForSeller(sellerUserId,{title:"Flexa Market",body:"Ou resevwa yon nouvo kòmann.",data:{url:"/orders/"+updatedTx.id},channelId:"orders",priority:"high",sound:"default"});
     await db
       .insert(notificationsTable)
       .values({

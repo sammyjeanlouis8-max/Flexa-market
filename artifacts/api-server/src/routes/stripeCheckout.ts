@@ -1,3 +1,4 @@
+import { checkDelivery, handoffFields } from "../lib/handoffPolicy";
 import { listingPaymentKey, resolveListingAttempt } from "../lib/listingPaymentKey";
 import { contactOnlyError, hasContactOnlyListing } from "../lib/contactOnlyCheckout";
 import {
@@ -46,7 +47,7 @@ import {
 
 import { resolveDominicanCheckout } from "../lib/dominicanFulfillment";
 
-const FM_DELIVERY_COUNTRIES = new Set(["Haiti", "Dominican Republic"]);
+const FM_DELIVERY_COUNTRIES = new Set(["Haiti"]);
 
 const router = Router();
 
@@ -135,6 +136,7 @@ router.post("/stripe/checkout/quote", requireAuth, async (req: any, res) => {
       .where(eq(listingsTable.id, Number(listingId)));
 
     if (!listing) return res.status(404).json({ error: "Listing not found" });
+    if (listing.moderationStatus && listing.moderationStatus!=="approved")return res.status(409).json({error:"Listing under review"});
     if (listing.status !== "available") return res.status(400).json({ error: "Listing is not available" });
     if (listing.sellerId === req.userId) return res.status(400).json({ error: "Cannot buy your own listing" });
 
@@ -172,12 +174,17 @@ router.post("/stripe/checkout/quote", requireAuth, async (req: any, res) => {
 
     let safeDeliveryFee = 0;
     let safeDeliveryMethod = typeof deliveryMethod === "string" ? deliveryMethod : null;
+    if(safeDeliveryMethod==="auto"){
+      safeDeliveryMethod=listing.deliveryMethod==="self_delivery"?"self_delivery":listing.country==="Haiti"?(listing.deliveryMethod==="car"?"car":"motorcycle"):listing.shippingCarriers?.[0]??"Other";
+    }
     const safePickupCity = typeof deliveryPickupCity === "string" && deliveryPickupCity.trim()
       ? deliveryPickupCity.trim()
       : (listing.city || listing.location || null);
 
     try {
-      if (safeDeliveryMethod === "motorcycle" || safeDeliveryMethod === "car") {
+      const personalFee = checkDelivery(listing,safeDeliveryMethod,req.body.shippingCountry);
+      if (personalFee !== null) { safeDeliveryFee=personalFee; }
+      else if (safeDeliveryMethod === "motorcycle" || safeDeliveryMethod === "car") {
         if (FM_DELIVERY_COUNTRIES.has(marketplaceCountry)) {
           const pickupCity = safePickupCity || marketplaceCountry;
           const destCity = typeof shippingCity === "string" && shippingCity.trim()
@@ -374,9 +381,9 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
     if (!listingId) return res.status(400).json({ error: "listingId is required" });
     if (!String(shippingName ?? "").trim()
       || !String(shippingPhone ?? "").trim()
-      || !String(shippingStreet ?? "").trim()
+      || (deliveryMethod !== "pickup" && !String(shippingStreet ?? "").trim())
       || !String(shippingCity ?? "").trim()) {
-      return res.status(400).json({ error: "shippingName, shippingPhone, shippingStreet, and shippingCity are required" });
+      return res.status(400).json({ error: "Name, phone and city are required. Delivery also requires a street address." });
     }
 
     const quantity = validateCheckoutQuantity(req.body.quantity);
@@ -457,7 +464,9 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       ? deliveryPickupCity.trim()
       : (listing.city || listing.location || null);
     try {
-      if (safeDeliveryMethod === "motorcycle" || safeDeliveryMethod === "car") {
+      const personalFee = checkDelivery(listing,safeDeliveryMethod,req.body.shippingCountry);
+      if (personalFee !== null) { safeDeliveryFee=personalFee; }
+      else if (safeDeliveryMethod === "motorcycle" || safeDeliveryMethod === "car") {
         if (FM_DELIVERY_COUNTRIES.has(marketplaceCountry)) {
           const pickupCity = safePickupCity || marketplaceCountry;
           const destCity = typeof shippingCity === "string" && shippingCity.trim()
@@ -628,7 +637,9 @@ router.post("/stripe/checkout", requireAuth, async (req: any, res) => {
       buyerFeeRate: quote.buyerFeeRate,
       buyerFeeAmount: quote.buyerFeeAmount,
       deliveryFeeUsd: safeDeliveryFee > 0 ? safeDeliveryFee : null,
+      ...handoffFields(safeDeliveryMethod,req.body),
       deliveryMethod: safeDeliveryMethod,
+      deliveryType: safeDeliveryMethod === "pickup" ? "pickup" : "delivery",
       deliveryPickupCity: safePickupCity,
       deliveryDestCity: shippingCity ?? null,
       buyerTotal: buyerTotalUsd,
@@ -686,9 +697,9 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
     if (!listingId) return res.status(400).json({ error: "listingId is required" });
     if (!String(shippingName ?? "").trim()
       || !String(shippingPhone ?? "").trim()
-      || !String(shippingStreet ?? "").trim()
+      || (deliveryMethod !== "pickup" && !String(shippingStreet ?? "").trim())
       || !String(shippingCity ?? "").trim()) {
-      return res.status(400).json({ error: "shippingName, shippingPhone, shippingStreet, and shippingCity are required" });
+      return res.status(400).json({ error: "Name, phone and city are required. Delivery also requires a street address." });
     }
 
     const quantity = validateCheckoutQuantity(req.body.quantity);
@@ -766,7 +777,9 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
       ? deliveryPickupCity.trim()
       : (listing.city || listing.location || null);
     try {
-      if (safeDeliveryMethod === "motorcycle" || safeDeliveryMethod === "car") {
+      const personalFee = checkDelivery(listing,safeDeliveryMethod,req.body.shippingCountry);
+      if (personalFee !== null) { safeDeliveryFee=personalFee; }
+      else if (safeDeliveryMethod === "motorcycle" || safeDeliveryMethod === "car") {
         if (FM_DELIVERY_COUNTRIES.has(marketplaceCountry)) {
           const pickupCity = safePickupCity || marketplaceCountry;
           const destCity = typeof shippingCity === "string" && shippingCity.trim()
@@ -873,7 +886,9 @@ router.post("/stripe/payment-intent", requireAuth, async (req: any, res) => {
       buyerFeeRate: quote.buyerFeeRate,
       buyerFeeAmount: quote.buyerFeeAmount,
       deliveryFeeUsd: safeDeliveryFee > 0 ? safeDeliveryFee : null,
+      ...handoffFields(safeDeliveryMethod,req.body),
       deliveryMethod: safeDeliveryMethod,
+      deliveryType: safeDeliveryMethod === "pickup" ? "pickup" : "delivery",
       deliveryPickupCity: safePickupCity,
       deliveryDestCity: shippingCity ?? null,
       buyerTotal: buyerTotalUsd,
@@ -1981,12 +1996,6 @@ export async function handleCheckoutCompleted(session: Stripe.Checkout.Session):
       referenceId: updatedTx.id,
     }).catch(() => {});
 
-    void sendPushToUser(sellerUserId, {
-      title: "🛍️ New Order Received!",
-      body: `You received a new order for "${listingId ? `listing #${listingId}` : "your product"}". Get the package ready! Payment is held until delivery is confirmed.`,
-      url: updatedTx ? `/orders/${updatedTx.id}` : "/sales",
-      tag: `new-order-${sessionId}`,
-    });
     void sendNewOrderAlertsForSeller(sellerUserId, {
       title: "🛍️ New Order Received!",
       body: "You received a new order. Get the package ready! Payment is held until delivery is confirmed.",

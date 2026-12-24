@@ -1,3 +1,4 @@
+import handoffRouter from "./handoff";
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import rateLimit from "express-rate-limit";
 import healthRouter from "./health";
@@ -262,6 +263,7 @@ router.use(storageRouter);
 router.use(commentsRouter);
 router.use(engagementRouter);
 router.use(notificationsRouter);
+router.use(handoffRouter);
 router.use(transactionsRouter);
 router.use(paymentProvidersRouter);
 router.use(moncashPayRouter);

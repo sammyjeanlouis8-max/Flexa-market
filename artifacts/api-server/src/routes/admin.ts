@@ -2414,7 +2414,7 @@ router.put("/admin/listings/:id", requireRole("moderator"), async (req, res): Pr
       }
       await db.update(usersTable).set({ listingCount: sql`GREATEST(${usersTable.listingCount} - 1, 0)` }).where(eq(usersTable.id, existing.sellerId));
     }
-    void notifySellerListingModeration({
+    await notifySellerListingModeration({
       sellerId: existing.sellerId,
       listingId: id,
       listingTitle: existing.title,
@@ -2423,7 +2423,7 @@ router.put("/admin/listings/:id", requireRole("moderator"), async (req, res): Pr
       reason: String(updates.moderationReason || ""),
     });
   } else if (status === "available" && existing.status === "removed") {
-    void notifySellerListingModeration({
+    await notifySellerListingModeration({
       sellerId: existing.sellerId,
       listingId: id,
       listingTitle: existing.title,
@@ -2460,7 +2460,7 @@ router.post("/admin/listings/:id/remove", requireRole("moderator"), async (req, 
       }
       await db.update(usersTable).set({ listingCount: sql`GREATEST(${usersTable.listingCount} - 1, 0)` }).where(eq(usersTable.id, listing.sellerId));
     }
-    void notifySellerListingModeration({
+    await notifySellerListingModeration({
       sellerId: listing.sellerId,
       listingId: id,
       listingTitle: listing.title,
@@ -2920,7 +2920,7 @@ router.post("/admin/moderation/:id/approve", requireRole("moderator"), async (re
       await db.update(categoriesTable).set({ listingCount: sql`${categoriesTable.listingCount} + 1` }).where(eq(categoriesTable.id, listing.subcategoryId));
     }
     await db.update(usersTable).set({ listingCount: sql`${usersTable.listingCount} + 1` }).where(eq(usersTable.id, listing.sellerId));
-    void notifySellerListingModeration({
+    await notifySellerListingModeration({
       sellerId: listing.sellerId,
       listingId: id,
       listingTitle: listing.title,
@@ -2944,6 +2944,10 @@ router.post("/admin/moderation/:id/reject", requireRole("moderator"), async (req
   }
   const scopeErr = assertListingInScope(req.user!, listing);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
+  if(listing.moderationStatus==="rejected"){res.json({message:"Listing already rejected"});return;}
+  if(typeof reason!=="string"||!reason.trim()||reason.trim()==="Rejected from native Flexa Control"){
+    res.status(400).json({error:"Explain the reason for the rejection to the seller."});return;
+  }
   const wasApproved = listing.moderationStatus === "approved";
   await db.update(listingsTable).set({
     moderationStatus: "rejected",
@@ -2965,7 +2969,7 @@ router.post("/admin/moderation/:id/reject", requireRole("moderator"), async (req
     }
     await db.update(usersTable).set({ listingCount: sql`GREATEST(${usersTable.listingCount} - 1, 0)` }).where(eq(usersTable.id, listing.sellerId));
   }
-  void notifySellerListingModeration({
+  await notifySellerListingModeration({
     sellerId: listing.sellerId,
     listingId: id,
     listingTitle: listing.title,
@@ -4737,6 +4741,7 @@ router.post("/admin/moderation/bulk", requireRole("moderator"), async (req, res)
           lifecycleStatus: "published",
           moderationReason: null,
           moderationSource: "admin",
+          autoApproveAt: null,
           moderatedAt: new Date(),
           moderatedBy: req.userId!,
         } as any).where(eq(listingsTable.id, id));
@@ -4746,6 +4751,7 @@ router.post("/admin/moderation/bulk", requireRole("moderator"), async (req, res)
           moderationStatus: "rejected",
           moderationReason: reason,
           moderationSource: "admin",
+          autoApproveAt: null,
           status: "removed",
           lifecycleStatus: "rejected",
           moderatedAt: new Date(),
@@ -4758,10 +4764,15 @@ router.post("/admin/moderation/bulk", requireRole("moderator"), async (req, res)
           status: "unavailable",
           moderationReason: reason,
           moderationSource: "admin",
+          autoApproveAt: null,
           moderatedAt: new Date(),
           moderatedBy: req.userId!,
         } as any).where(eq(listingsTable.id, id));
         await log(req.userId!, "moderation_bulk_suspend", "listing", id, reason);
+      }
+      if ((action==="approve"&&listing.moderationStatus!=="approved") || (action==="reject"&&listing.moderationStatus!=="rejected")){
+        await notifySellerListingModeration({sellerId:listing.sellerId,listingId:id,listingTitle:listing.title,
+          event:action==="approve"?"approved":"rejected", actorId:req.userId!,reason:action==="reject"?reason:null});
       }
       results.push({ id, ok: true });
     } catch (e: any) {

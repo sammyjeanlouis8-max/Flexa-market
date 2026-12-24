@@ -66,7 +66,7 @@ export const EXTRA_ES: Record<string, string> = {
   autoparts_enterQr: "QR…",
   autoparts_exploreParts: "Explorar piezas",
   autoparts_findParts: "Buscar piezas",
-  autoparts_fitmentEmpty: "Verificado vehicle fitment data is aún no disponible. Compatible parts appear when sellers publish verified records.",
+  autoparts_fitmentEmpty: "Todavía no hay datos de compatibilidad verificados. Las piezas compatibles aparecerán cuando los vendedores publiquen referencias verificadas.",
   autoparts_hubTitle: "Flexa Auto Parts",
   autoparts_inventory: "Inventaire",
   autoparts_loadError: "No se pudieron cargar los datos.",

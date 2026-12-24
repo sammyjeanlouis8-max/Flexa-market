@@ -71,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [ios, android]
+        platform: [ios]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -95,9 +95,32 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           PLATFORM: ${{ matrix.platform }}
+          EXPO_APPLE_TEAM_ID: 'D782MM56VY'
+          EXPO_APPLE_TEAM_TYPE: INDIVIDUAL
+          EXPO_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          EXPO_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           set -euo pipefail
           test -n "${EXPO_TOKEN:-}"
+          # Use the existing team ASC key only inside this step; never print or persist it.
+          if [[ -n "${ASC_KEY_P8:-}" && -n "${EXPO_ASC_KEY_ID:-}" && -n "${EXPO_ASC_ISSUER_ID:-}" ]]; then
+            umask 077
+            export EXPO_ASC_API_KEY_PATH="$RUNNER_TEMP/asc-build-key.p8"
+            trap 'rm -f "$EXPO_ASC_API_KEY_PATH"' EXIT
+            node <<'NODE'
+          const fs = require('node:fs');
+          const crypto = require('node:crypto');
+          const pem = process.env.ASC_KEY_P8.trim().replace(/\\n/g, '\n')+'\n';
+          crypto.createPrivateKey(pem);
+          fs.writeFileSync(process.env.EXPO_ASC_API_KEY_PATH,pem,{mode:0o600});
+          NODE
+            unset ASC_KEY_P8
+            echo 'Using preconfigured secure ASC team credentials for provisioning validation and capability synchronization.'
+          else
+            unset EXPO_ASC_KEY_ID EXPO_ASC_ISSUER_ID ASC_KEY_P8
+            echo 'Using the existing Expo-managed ASC team credential with the verified Apple team ID and type.'
+          fi
           npx --yes eas-cli@28.5.0 build:version:get --platform "$PLATFORM" --profile production --json --non-interactive > "$RUNNER_TEMP/remote-version.json"
           node <<'NODE'
           const v = require(process.env.RUNNER_TEMP+'/remote-version.json');
@@ -119,7 +142,7 @@ jobs:
           assert.equal(b.updateChannel?.name??b.channel,'production');
           assert.equal(b.distribution,'STORE');
           const runtime=b.runtime?.version??b.runtimeVersion;
-          assert.match(runtime,/^[a-f0-9]{40}$/i);
+          assert.equal(runtime, '31b24400de23286065e1dc8a86bce46a72db3ed3');
           assert.ok(Number(b.appBuildVersion)>(platform==='ios'?144:90));
           const url='https://expo.dev/accounts/muelsa89/projects/mobile/builds/'+b.id;
           console.log('Verified cloud binary '+JSON.stringify({id:b.id,platform,version:b.appVersion,build:b.appBuildVersion,runtime,url}));

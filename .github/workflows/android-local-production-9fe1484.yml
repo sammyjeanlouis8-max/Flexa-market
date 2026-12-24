@@ -17,6 +17,12 @@ env:
   FLEXA_MUSIC_NATIVE: 'false'
   EXPO_PUBLIC_SENTRY_DSN: 'https://2856d4cf90237ab949185bc54e3fadd8@o4512642912944128.ingest.us.sentry.io/4512642947940352'
   npm_config_production: 'false'
+  # Root CI uses isolated pnpm; mobile/.npmrc requests a hoisted install.
+  # Override only in this release runner so EAS's nested install computes
+  # the same real native module paths as the unchanged main fingerprint.
+  npm_config_node_linker: 'isolated'
+  npm_config_shamefully_hoist: 'false'
+  npm_config_public_hoist_pattern: '!**'
 jobs:
   testflight:
     name: Read TestFlight 147 status from Apple
@@ -105,7 +111,10 @@ jobs:
           set -euo pipefail
           npm install -g eas-cli@28.5.0 --no-fund --no-audit
           test "$(pnpm --version)" = '10.26.1'
+          test "$(pnpm config get node-linker)" = 'isolated'
+          (cd artifacts/mobile && test "$(pnpm config get node-linker)" = 'isolated' && test "$(pnpm config get shamefully-hoist)" = 'false')
           pnpm install --frozen-lockfile --prod=false
+          (cd artifacts/mobile && node -e 'const p=require.resolve("expo/package.json"); if(!p.includes("/node_modules/.pnpm/")) throw Error("Unexpected flattened Expo path"); console.log("Isolated native dependency layout verified")')
       - name: Re-run release checks, native fingerprint and translations
         run: |
           set -euo pipefail
@@ -181,7 +190,7 @@ jobs:
           console.log('Builder runtime ('+process.env.MODE+'): '+b.runtimeVersion);
           const diff=[...new Set([...x.keys(),...y.keys()])].filter(k=>x.get(k)!==y.get(k));
           console.log('Fingerprint source differences: '+diff.length);
-          for(const k of diff.slice(0,80)) console.log(k+' '+(x.get(k)||'missing')+' -> '+(y.get(k)||'missing'));
+          for(const k of diff.slice(0,80)) console.log(k+' '+(x.has(k)?x.get(k):'missing')+' -> '+(y.has(k)?y.get(k):'missing'));
           NODE
               done
             done || true

@@ -23,9 +23,9 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           set -euo pipefail
-          node <<'NODE'
-          const assert=require('node:assert/strict');
-          const crypto=require('node:crypto');
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import crypto from 'node:crypto';
           const appId='com.flexamarket.mobile';
           const key=crypto.createPrivateKey(process.env.ASC_KEY_P8.trim().replace(/\\n/g,'\n'));
           const b64=o=>Buffer.from(JSON.stringify(o)).toString('base64url');

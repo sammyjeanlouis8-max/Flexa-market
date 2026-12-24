@@ -7,7 +7,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   Dimensions,
-  Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Pressable,
@@ -26,7 +25,6 @@ import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
 import {
   distanceKmBetween,
   fetchAutopartsCategories,
-  fetchAutopartsFitmentVehicles,
   fetchAutopartsStores,
   type AutopartsCategory,
   type AutopartsStore,
@@ -34,16 +32,13 @@ import {
 import {
   AUTOPARTS_BANNER_SLIDES,
   AUTOPARTS_HOME_CATEGORY_SLUGS,
-  AUTOPARTS_VEHICLE_IMAGE,
   labelForAutopartsCategory,
   photoForAutopartsCategory,
-  localAutopartsCategoryImage, LOCAL_AUTOPARTS_VEHICLE,
+  localAutopartsCategoryImage,
 } from "@/lib/autopartsCategoriesCatalog";
 import { autopartsTheme as T } from "@/lib/autopartsTheme";
 
 const BANNER_WIDTH = Dimensions.get("window").width - 28;
-
-type PickerKind = "make" | "model" | "year" | null;
 
 function categoryLabel(
   cat: AutopartsCategory | undefined,
@@ -74,16 +69,6 @@ export default function AutopartsHubScreen() {
   const [manualCity, setManualCity] = useState("");
   const [showManualLoc, setShowManualLoc] = useState(false);
 
-  const [makes, setMakes] = useState<string[]>([]);
-  const [modelsByMake, setModelsByMake] = useState<Record<string, string[]>>({});
-  const [yearsByMakeModel, setYearsByMakeModel] = useState<Record<string, number[]>>({});
-  const [make, setMake] = useState("");
-  const [model, setModel] = useState("");
-  const [year, setYear] = useState("");
-  const [engine, setEngine] = useState("");
-  const [picker, setPicker] = useState<PickerKind>(null);
-  const [fitmentEmpty, setFitmentEmpty] = useState(false);
-
   const catBySlug = useMemo(() => {
     const map = new Map<string, AutopartsCategory>();
     for (const c of categories) map.set(c.slug, c);
@@ -103,9 +88,6 @@ export default function AutopartsHubScreen() {
     }));
   }, [catBySlug, lang]);
 
-  const models = make ? modelsByMake[make] || [] : [];
-  const years = make && model ? yearsByMakeModel[`${make}||${model}`] || [] : [];
-
   const load = useCallback(async () => {
     setError(null);
     // Never invent a country (no Haiti hardcode). Prefer staff marketplace / All → profile → GPS.
@@ -114,7 +96,7 @@ export default function AutopartsHubScreen() {
       : String(browse.country || user?.country || marketCountry || locLabel || "").trim();
     setNeedsCountry(!country && !browse.allCountries);
     try {
-      const [storeRows, cats, fitment] = await Promise.all([
+      const [storeRows, cats] = await Promise.all([
         country || browse.allCountries
           ? fetchAutopartsStores(
               {
@@ -129,7 +111,6 @@ export default function AutopartsHubScreen() {
             )
           : Promise.resolve([] as AutopartsStore[]),
         fetchAutopartsCategories({ token }),
-        fetchAutopartsFitmentVehicles({ token }),
       ]);
 
       let withDist = storeRows.map((s) => ({ ...s }));
@@ -151,10 +132,6 @@ export default function AutopartsHubScreen() {
       }
       setStores(withDist);
       setCategories(cats);
-      setMakes(fitment.makes);
-      setModelsByMake(fitment.modelsByMake);
-      setYearsByMakeModel(fitment.yearsByMakeModel);
-      setFitmentEmpty(fitment.makes.length === 0);
     } catch (e: any) {
       setError(e?.message || t("autoparts_loadError") || "Could not load stores");
       setStores([]);
@@ -222,30 +199,10 @@ export default function AutopartsHubScreen() {
 
   function runSearch() {
     const query = q.trim();
-    const search = new URLSearchParams(query ? {q:query} : {});
-    if (make && model) { search.set("vehicleMake", make); search.set("vehicleModel", model); if (year) search.set("vehicleYear", year); if(engine.trim()) search.set("vehicleEngine",engine.trim()); }
+    const search = new URLSearchParams({ search: "1" });
+    if (query) search.set("q", query);
     router.push(`/autoparts/categories?${search}` as any);
   }
-
-  function findPartsByVehicle() {
-    if (!make || !model) return;
-    const qs = new URLSearchParams({
-      vehicleMake: make,
-      vehicleModel: model,
-      ...(year ? { vehicleYear: year } : {}),
-      ...(engine.trim() ? { vehicleEngine: engine.trim() } : {}),
-    });
-    router.push(`/autoparts/categories?${qs.toString()}` as any);
-  }
-
-  const pickerOptions: string[] =
-    picker === "make"
-      ? makes
-      : picker === "model"
-        ? models
-        : picker === "year"
-          ? years.map(String)
-          : [];
 
   return (
     <AutopartsShell compactHeader scroll={false}>
@@ -312,101 +269,6 @@ export default function AutopartsHubScreen() {
           </Pressable>
         </View>
 
-        {/* Shop by Vehicle */}
-        <View style={styles.vehicleCard}>
-          <View style={styles.vehicleHead}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <View style={styles.vehicleTitleRow}>
-                <Feather name="truck" size={16} color={T.green} />
-                <Text style={styles.vehicleTitle}>
-                  {t("autoparts_shopByVehicle") || "Shop by Vehicle"}
-                </Text>
-              </View>
-              <Text style={styles.vehicleSub}>
-                {t("autoparts_shopByVehicleSub") || "Find compatible parts for your car"}
-              </Text>
-            </View>
-            <Image
-              source={LOCAL_AUTOPARTS_VEHICLE}
-              style={styles.vehicleImg}
-              contentFit="cover"
-            />
-          </View>
-
-          {fitmentEmpty ? (
-            <View>
-              <Text style={styles.fitmentNote}>
-                {t("autoparts_fitmentEmpty") ||
-                  "Verified vehicle fitment data is not available yet. Compatible parts appear when sellers publish verified records."}
-              </Text>
-              <TextInput
-                style={styles.vehicleInput}
-                value={make}
-                onChangeText={(value) => {
-                  setMake(value);
-                  setModel("");
-                  setYear("");
-                  setEngine("");
-                }}
-                placeholder={t("autoparts_make") || "Make"}
-                placeholderTextColor={T.muted}
-                testID="autoparts-vehicle-make"
-              />
-              <TextInput
-                style={styles.vehicleInput}
-                value={model}
-                onChangeText={(value) => { setModel(value); setYear(""); setEngine(""); }}
-                placeholder={t("autoparts_model") || "Model"}
-                placeholderTextColor={T.muted}
-                testID="autoparts-vehicle-model"
-              />
-              <TextInput
-                style={styles.vehicleInput}
-                value={year}
-                onChangeText={setYear}
-                placeholder={t("autoparts_year") || "Year"}
-                placeholderTextColor={T.muted}
-                keyboardType="number-pad"
-                testID="autoparts-vehicle-year"
-              />
-            </View>
-          ) : (
-          <View style={styles.selectorRow}>
-            {(
-              [
-                { kind: "make" as const, value: make, label: t("autoparts_make") || "Make", disabled: makes.length === 0 },
-                { kind: "model" as const, value: model, label: t("autoparts_model") || "Model", disabled: !make || models.length === 0 },
-                { kind: "year" as const, value: year, label: t("autoparts_year") || "Year", disabled: !model || years.length === 0 },
-              ] as const
-            ).map((sel) => (
-              <Pressable testID="auto-index-884f24ff"
-                key={sel.kind}
-                style={[styles.selector, sel.disabled && styles.selectorDisabled]}
-                disabled={sel.disabled}
-                onPress={() => setPicker(sel.kind)}
-              >
-                <Text style={[styles.selectorText, !sel.value && styles.selectorPlaceholder]} numberOfLines={1}>
-                  {sel.value || sel.label}
-                </Text>
-                <Feather name="chevron-down" size={14} color={T.green} />
-              </Pressable>
-            ))}
-          </View>
-          )}
-
-          <TextInput style={styles.vehicleInput} value={engine} onChangeText={setEngine} placeholder={t("autoparts_engineOptional")} placeholderTextColor={T.muted}/>
-          <Pressable accessibilityRole="button" style={styles.garageLink} onPress={() => router.push(token ? "/autoparts/garage" : "/auth/login" as any)}>
-            <Feather name="plus-circle" size={18} color={T.green}/><Text style={styles.seeAll}>{t("autoparts_myGarage")}</Text><Feather name="chevron-right" size={16} color={T.green}/>
-          </Pressable>
-          <Pressable testID="auto-index-73eac5ef"
-            style={[styles.findPartsBtn, (!make || !model) && styles.findPartsDisabled]}
-            disabled={!make || !model}
-            onPress={findPartsByVehicle}
-          >
-            <Text style={styles.findPartsText}>{t("autoparts_findParts") || "Find Parts"}</Text>
-          </Pressable>
-        </View>
-
         {/* Popular Categories */}
         <View style={styles.sectionHead}>
           <Text style={styles.sectionTitle}>
@@ -427,11 +289,7 @@ export default function AutopartsHubScreen() {
             <Pressable testID="auto-index-b4c095dc"
               key={c.slug}
               style={styles.catTile}
-              onPress={() => {
-                const params = new URLSearchParams({c:c.slug});
-                if(make && model) { params.set("vehicleMake",make); params.set("vehicleModel",model); if(year)params.set("vehicleYear",year); if(engine.trim())params.set("vehicleEngine",engine.trim()); }
-                router.push(`/autoparts/categories?${params}` as any);
-              }}
+              onPress={() => router.push(`/autoparts/categories?c=${encodeURIComponent(c.slug)}` as any)}
             >
               <Image source={localAutopartsCategoryImage(c.slug)} style={styles.catImg} contentFit="cover" />
               <Text style={styles.catLabel} numberOfLines={2}>
@@ -634,50 +492,6 @@ export default function AutopartsHubScreen() {
         )}
       </ScrollView>
 
-      <Modal visible={picker != null} transparent animationType="fade" onRequestClose={() => setPicker(null)}>
-        <Pressable testID="auto-index-7712d520" style={styles.modalBackdrop} onPress={() => setPicker(null)}>
-          <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>
-              {picker === "make"
-                ? t("autoparts_make") || "Make"
-                : picker === "model"
-                  ? t("autoparts_model") || "Model"
-                  : t("autoparts_year") || "Year"}
-            </Text>
-            <ScrollView style={{ maxHeight: 320 }}>
-              {pickerOptions.length === 0 ? (
-                <Text style={styles.fitmentNote}>
-                  {t("autoparts_noOptions") || "No verified options"}
-                </Text>
-              ) : (
-                pickerOptions.map((opt) => (
-                  <Pressable testID="auto-index-19c3dccf"
-                    key={opt}
-                    style={styles.modalOption}
-                    onPress={() => {
-                      if (picker === "make") {
-                        setMake(opt);
-                        setModel("");
-                        setYear("");
-                  setEngine("");
-                      } else if (picker === "model") {
-                        setModel(opt);
-                        setYear("");
-                  setEngine("");
-                      } else if (picker === "year") {
-                        setYear(opt);
-                      }
-                      setPicker(null);
-                    }}
-                  >
-                    <Text style={styles.modalOptionText}>{opt}</Text>
-                  </Pressable>
-                ))
-              )}
-            </ScrollView>
-          </View>
-        </Pressable>
-      </Modal>
     </AutopartsShell>
   );
 }
@@ -763,52 +577,7 @@ const styles = StyleSheet.create({
   scanTitle: {
     flexShrink: 1, fontSize: 13, fontWeight: "700", color: T.ink, textAlign: "center" },
 
-  vehicleCard: {
-    backgroundColor: T.vehicleCard,
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 16,
-  },
-  vehicleHead: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 },
   vehicleTitleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  vehicleTitle: { fontSize: 15, fontWeight: "800", color: T.ink },
-  vehicleSub: { fontSize: 12, color: T.muted, marginTop: 4 },
-  vehicleImg: { width: 72, height: 48, borderRadius: 10 },
-  fitmentNote: { fontSize: 11, color: T.muted, marginBottom: 10, lineHeight: 15 },
-  vehicleInput: {
-    borderWidth: 1,
-    borderColor: T.border,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    marginBottom: 8,
-    color: T.ink,
-    backgroundColor: T.white,
-  },
-  selectorRow: { flexDirection: "row", gap: 8, marginBottom: 10 },
-  selector: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: T.white,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: T.border,
-    paddingHorizontal: 10,
-    paddingVertical: 11,
-  },
-  selectorDisabled: { opacity: 0.55 },
-  selectorText: { flex: 1, fontSize: 12, fontWeight: "700", color: T.ink },
-  selectorPlaceholder: { color: T.muted, fontWeight: "600" },
-  findPartsBtn: {
-    backgroundColor: T.green,
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  findPartsDisabled: { opacity: 0.45 },
-  findPartsText: { color: T.white, fontWeight: "800", fontSize: 14 },
 
   sectionHead: {
     flexDirection: "row",
@@ -821,7 +590,6 @@ const styles = StyleSheet.create({
   seeAll: { fontSize: 12, fontWeight: "700", color: T.greenSoft },
   nearbySub: { fontSize: 11, color: T.muted, marginTop: 2 },
 
-  garageLink:{flexDirection:"row",gap:8,alignItems:"center",paddingVertical:12},
   catGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -926,23 +694,5 @@ const styles = StyleSheet.create({
   },
   retryText: { color: T.white, fontWeight: "800", fontSize: 12 },
 
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(15,23,42,0.45)",
-    justifyContent: "flex-end",
-  },
-  modalSheet: {
-    backgroundColor: T.white,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
-    padding: 16,
-    paddingBottom: 28,
-  },
-  modalTitle: { fontSize: 16, fontWeight: "800", color: T.ink, marginBottom: 10 },
-  modalOption: {
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: T.border,
-  },
-  modalOptionText: { fontSize: 14, color: T.ink, fontWeight: "600" },
+
 });

@@ -7,8 +7,8 @@ permissions:
   contents: read
 jobs:
   xctest:
-    runs-on: macos-15
-    timeout-minutes: 75
+    runs-on: macos-15-intel
+    timeout-minutes: 105
     env:
       EXPO_NO_TELEMETRY: '1'
       EXPO_PUBLIC_DOMAIN: flexamarket.com
@@ -71,9 +71,14 @@ jobs:
           project = Xcodeproj::Project.open(file)
           app = project.targets.find { |t| t.product_type == 'com.apple.product-type.application' }
           ui = project.new_target(:ui_test_bundle, 'FlexaUITests', :ios, '16.0')
+          ui.product_name = 'FlexaUITests'
           ui.add_dependency(app)
           ui.add_file_references([project.main_group.new_file('FlexaUITests.swift')])
           ui.build_configurations.each do |c|
+            c.build_settings['PRODUCT_NAME'] = 'FlexaUITests'
+            c.build_settings['PRODUCT_MODULE_NAME'] = 'FlexaUITests'
+            c.build_settings['TARGETED_DEVICE_FAMILY'] = '1,2'
+            c.build_settings['SUPPORTED_PLATFORMS'] = 'iphoneos iphonesimulator'
             c.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.flexamarket.mobile.FlexaUITests'
             c.build_settings['GENERATE_INFOPLIST_FILE'] = 'YES'
             c.build_settings['TEST_TARGET_NAME'] = app.name
@@ -94,12 +99,14 @@ jobs:
         working-directory: artifacts/mobile/ios
         run: |
           workspace=$(find . -maxdepth 1 -name '*.xcworkspace' | head -1)
+          mkdir -p "$RUNNER_TEMP/dd/Build/Products"
           xcodebuild -workspace "$workspace" -scheme FlexaDeviceTests -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf build-for-testing > "$RUNNER_TEMP/xcode.log" 2>&1 || {
-            grep -iE 'error:|fatal|unable to resolve' "$RUNNER_TEMP/xcode.log" | tail -30 | cut -c1-250
+            grep -iE -A3 'error:|fatal|unable to resolve' "$RUNNER_TEMP/xcode.log" | tail -30 | cut -c1-250
             tail -10 "$RUNNER_TEMP/xcode.log" | cut -c1-250
             exit 1
           }
           cd "$RUNNER_TEMP/dd/Build/Products"
+          ls -d Release-iphoneos/*.app
           test -d Release-iphoneos/FlexaUITests-Runner.app
           for app in Release-iphoneos/*.app; do
             codesign --force --deep --sign - "$app"

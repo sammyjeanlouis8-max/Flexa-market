@@ -15,7 +15,7 @@ import { handoffSchema } from "../lib/handoffSchema";
 vi.mock("../lib/handoffJobs", () => ({flushHandoffs: vi.fn(), openSellerAlert: vi.fn()}));
 vi.mock("../routes/transactions", () => ({releaseEscrow: vi.fn(() => { throw Error("Unexpected transfer"); })}));
 
-const cases = it.runIf(process.env.CATALOG_DB_TEST === "1").each(["Digital Services","Auto Parts","PIN handoff","Doorstep handoff"]);
+const cases = it.runIf(process.env.CATALOG_DB_TEST === "1").each(["Digital Services","Auto Parts","PIN handoff","Doorstep handoff","beauty_services","services_offerings","restaurant_dish_models","restaurant_daily_menu_items","autoparts_listings","wholesale_products"]);
 cases("%s regional admin and seller HTTP lifecycle with disposable PostgreSQL", async (module) => {
   const db = new URL(process.env.DATABASE_URL!);
   expect([db.hostname,db.pathname]).toEqual(["127.0.0.1","/flexa_vitest"]);
@@ -39,6 +39,54 @@ cases("%s regional admin and seller HTTP lifecycle with disposable PostgreSQL", 
   };
   try {
     const owner=await user("Haiti"), other=await user("Canada"), admin=await user("Haiti","admin");
+    if (module.includes("_")) {
+      const add=async(q:string,args:unknown[])=>(await pool.query(q+" RETURNING id",args)).rows[0].id as number;
+      const seed=async(uid:number,country:string)=>{
+        switch(module) {
+          case "beauty_services": {
+            const shop=await add("INSERT INTO beauty_businesses(owner_id,business_type,name,country,city) VALUES($1,'salon','QA',$2,'QA')",[uid,country]);
+            return add("INSERT INTO beauty_services(business_id,name,price_minor,review_status) VALUES($1,'QA haircut',1250,'approved')",[shop]);
+          }
+          case "services_offerings": {
+            const shop=await add("INSERT INTO services_businesses(owner_id,business_type,name,country,city) VALUES($1,'local','QA',$2,'QA')",[uid,country]);
+            return add("INSERT INTO services_offerings(business_id,name,review_status) VALUES($1,'QA service','approved')",[shop]);
+          }
+          case "restaurant_dish_models":
+          case "restaurant_daily_menu_items": {
+            const shop=await add("INSERT INTO restaurants(owner_id,name,country,city) VALUES($1,'QA',$2,'QA')",[uid,country]);
+            if(module==="restaurant_dish_models") return add("INSERT INTO restaurant_dish_models(restaurant_id,name,price,review_status) VALUES($1,'QA soup',9,'approved')",[shop]);
+            const menu=await add("INSERT INTO restaurant_daily_menus(restaurant_id,menu_date) VALUES($1,'2026-12-24')",[shop]);
+            return add("INSERT INTO restaurant_daily_menu_items(restaurant_id,daily_menu_id,name,price,available_from,available_until,review_status) VALUES($1,$2,'QA soup',9,'11:00','18:00','approved')",[shop,menu]);
+          }
+          case "autoparts_listings": {
+            const shop=await add("INSERT INTO autoparts_stores(owner_id,name,country,city) VALUES($1,'QA',$2,'QA')",[uid,country]);
+            return add("INSERT INTO autoparts_listings(store_id,title,country,status,review_status) VALUES($1,'QA filter',$2,'published','approved')",[shop,country]);
+          }
+          case "wholesale_products":
+            return add("INSERT INTO wholesale_products(seller_id,title,country,unit_price,review_status) VALUES($1,'QA case',$2,7,'approved')",[uid,country]);
+          default: throw Error("Unexpected test fixture");
+        }
+      };
+      const own=await seed(owner,"Haiti"), foreign=await seed(other,"Canada");
+      const scope="/admin/module-reviews/"+module.split("_")[0];
+      const list=async(country:string)=> (await request(admin,scope+"/items?catalog=local&country="+country)).items.filter((item:any)=>item.entityTable===module).map((item:any)=>item.entityId);
+      const reason={country:"Haiti", reason:"QA review"};
+      const action=(id:number,name:string)=>scope+"/"+module+"/"+id+"/"+name;
+      const queue=await list("Haiti");
+      expect(queue).toContain(own);
+      expect(queue).not.toContain(foreign);
+      expect(await list("Canada")).toEqual([]);
+      await request(owner,action(own,"reject"),403,reason);
+      await request(admin,action(foreign,"reject"),403,reason);
+      await request(admin,action(foreign,"delete"),403,reason);
+      await request(admin,action(own,"reject"),400,{country:"Haiti"});
+      await request(admin,action(own,"reject"),200,reason);
+      expect((await pool.query("SELECT review_status FROM "+module+" WHERE id=$1",[own])).rows[0].review_status).toBe("rejected");
+      await request(admin,action(own,"delete"),200,reason);
+      expect(await list("Haiti")).not.toContain(own);
+      expect((await pool.query("SELECT review_status FROM "+module+" WHERE id=$1",[foreign])).rows[0].review_status).toBe("approved");
+      return;
+    }
     if (module.endsWith("handoff")) {
       await pool.query(handoffSchema);
       await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS kyc_status TEXT NOT NULL DEFAULT 'not_submitted'");
@@ -159,6 +207,10 @@ cases("%s regional admin and seller HTTP lifecycle with disposable PostgreSQL", 
       .toEqual(["digital_service_listing_reject","digital_service_listing_approve","digital_service_listing_delete"]);
   } finally {
     server.close();
+    await pool.query("DELETE FROM wholesale_products WHERE seller_id=ANY($1::int[])",[ids]);
+    for (const business of ["beauty_businesses","restaurants","services_businesses"]) {
+      await pool.query("DELETE FROM "+business+" WHERE owner_id=ANY($1::int[])",[ids]);
+    }
     await pool.query("DELETE FROM transactions WHERE seller_user_id=ANY($1::int[])",[ids]);
     await pool.query("DELETE FROM autoparts_admin_audit_logs WHERE actor_id=ANY($1::int[])",[ids]);
     await pool.query("DELETE FROM autoparts_stores WHERE owner_id=ANY($1::int[])",[ids]);

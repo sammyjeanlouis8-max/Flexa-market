@@ -1713,6 +1713,7 @@ function ScopedActionList({
                       boostId={Number(id)}
                       hasVideo={hasVideo}
                       posterUrl={poster}
+                        videoUrl={playUrl}
                       onWatch={() =>
                         setWatchingBoost({
                           id: Number(id),

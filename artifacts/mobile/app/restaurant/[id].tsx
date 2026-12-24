@@ -4,7 +4,7 @@
  */
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -28,6 +28,7 @@ import {
   RestaurantProfileCard,
   StatusBadge,
 } from "@/components/restaurant/premium/RestaurantPremium";
+import { RestaurantDishDetails } from "@/components/restaurant/RestaurantDishDetails";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -91,7 +92,7 @@ export default function RestaurantDetailScreen() {
   const browseCountry = user?.country || marketCountry || "Haiti";
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, dishId } = useLocalSearchParams<{ id: string; dishId?: string }>();
   const restaurantId = Number(id);
 
   const [row, setRow] = useState<Restaurant | null>(null);
@@ -107,6 +108,8 @@ export default function RestaurantDetailScreen() {
   const [tab, setTab] = useState<TabKey>("menu");
   const [pending, setPending] = useState<number | null>(null);
 
+  const [dishDetail, setDishDetail] = useState<DailyMenuItem | null>(null);
+  const handledDish = useRef<string | null>(null);
   const [customize, setCustomize] = useState<DailyMenuItem | null>(null);
   const [groups, setGroups] = useState<DishOptionGroup[]>([]);
   const [selected, setSelected] = useState<Record<number, number[]>>({});
@@ -150,6 +153,19 @@ export default function RestaurantDetailScreen() {
       .finally(() => setLoading(false));
     if (Number.isFinite(restaurantId)) void isFavorite(restaurantId).then(setFav);
   }, [load, t, restaurantId]);
+
+  // Home-feed cards point to the actual daily-menu item. Resolve it only from
+  // the country-scoped menu response, never from route-provided product data.
+  useEffect(() => {
+    if (!dishId) { handledDish.current = null; return; }
+    if (loading || error || row?.id !== restaurantId) return;
+    const key = `${restaurantId}:${dishId}`;
+    if (handledDish.current === key) return;
+    handledDish.current = key;
+    const item = items.find((entry) => entry.id === Number(dishId));
+    if (item) setDishDetail(item);
+    else Alert.alert(tx("restaurant_notFound", "Not found"), tx("restaurant_notOrderableNow", "Not available right now."));
+  }, [dishId, restaurantId, loading, error, row, items, t]);
 
   useFocusEffect(
     useCallback(() => {
@@ -224,6 +240,7 @@ export default function RestaurantDetailScreen() {
       },
     );
     setCustomize(null);
+    setDishDetail(null);
     await refreshCart();
   }
 
@@ -851,19 +868,17 @@ export default function RestaurantDetailScreen() {
             return (
               <View style={styles.menuCard}>
                 <Pressable
-                  onPress={() => {
-                    if (available) void openCustomize(item);
-                  }}
-                  disabled={!available}
+                  onPress={() => setDishDetail(item)}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.name}
                 >
                   <FoodImage uri={item.photos?.[0]} style={styles.menuThumb} />
                 </Pressable>
                 <Pressable
                   style={{ flex: 1, minWidth: 0, gap: 4 }}
-                  onPress={() => {
-                    if (available) void openCustomize(item);
-                  }}
-                  disabled={!available}
+                  onPress={() => setDishDetail(item)}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.name}
                 >
                   <Text style={styles.menuTitle} numberOfLines={2}>
                     {item.name}
@@ -926,9 +941,10 @@ export default function RestaurantDetailScreen() {
         </Pressable>
       ) : null}
 
-      <Modal visible={!!customize} animationType="slide" transparent>
+      <Modal visible={!!customize || !!dishDetail} animationType="slide" transparent onRequestClose={() => { setCustomize(null); setDishDetail(null); }}>
         <View style={styles.modalWrap}>
-          <View style={styles.modal}>
+          <View style={[styles.modal, { paddingBottom: Math.max(18, insets.bottom) }]}>
+            {customize ? <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <Text style={styles.menuTitle}>{customize?.name}</Text>
             {groups.map((g) => (
               <View key={g.id} style={{ marginTop: 10 }}>
@@ -969,6 +985,17 @@ export default function RestaurantDetailScreen() {
                 {t("common_close") || "Close"}
               </Text>
             </Pressable>
+            </ScrollView> : dishDetail ? (
+              <RestaurantDishDetails
+                key={dishDetail.id}
+                item={dishDetail}
+                restaurantName={row?.name || ""}
+                available={!!dishDetail.orderableNow && !dishDetail.soldOut && isOpen && published}
+                pending={pending === dishDetail.id}
+                onClose={() => setDishDetail(null)}
+                onAdd={() => void openCustomize(dishDetail)}
+              />
+            ) : null}
           </View>
         </View>
       </Modal>

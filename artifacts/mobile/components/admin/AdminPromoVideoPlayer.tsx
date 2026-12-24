@@ -4,7 +4,7 @@
  */
 import { Feather } from "@expo/vector-icons";
 import { Video, ResizeMode, Audio, type AVPlaybackStatus } from "expo-av";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -17,8 +17,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { apiRequest } from "@/lib/request";
-import { getApiBase } from "@/lib/api";
+import { ApiError, apiRequest } from "@/lib/request";
+import { adminPromoMediaSource, adminPromoVideoPosterUrl } from "@/lib/mediaUrl";
 
 export type AdminPromoVideoPlayerProps = {
   boostId: number;
@@ -28,13 +28,6 @@ export type AdminPromoVideoPlayerProps = {
   posterUrl?: string | null;
   title?: string | null;
 };
-
-function absoluteUrl(path: string | null | undefined): string | null {
-  if (!path) return null;
-  if (/^https?:\/\//i.test(path)) return path;
-  const base = getApiBase().replace(/\/$/, "");
-  return path.startsWith("/") ? `${base}${path}` : `${base}/${path}`;
-}
 
 export function AdminPromoVideoPlayer({
   boostId,
@@ -48,8 +41,12 @@ export function AdminPromoVideoPlayer({
   const { token } = useAuth();
   const insets = useSafeAreaInsets();
   const videoRef = useRef<Video>(null);
-  const [playUrl, setPlayUrl] = useState<string | null>(absoluteUrl(initialPlayUrl));
-  const [loading, setLoading] = useState(false);
+  const [playUrl, setPlayUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [buffering, setBuffering] = useState(true);
+  const [serverPoster, setServerPoster] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const loadController = useRef<AbortController | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -58,56 +55,73 @@ export function AdminPromoVideoPlayer({
   const [scrubWidth, setScrubWidth] = useState(280);
   const refreshedOnce = useRef(false);
 
-  const loadVideo = useCallback(async (forceRefresh = false) => {
+  const source = useMemo(() => adminPromoMediaSource(playUrl, token, "video"), [playUrl, token]);
+  const poster = useMemo(() => adminPromoMediaSource(
+    adminPromoVideoPosterUrl(playUrl || initialPlayUrl) || serverPoster || posterUrl, token,
+  ), [playUrl, initialPlayUrl, serverPoster, posterUrl, token]);
+
+  // Always ask the admin-scoped endpoint for a fresh playback URL. List
+  // payloads may contain expired asset proofs or out-of-date video URLs.
+  const loadVideo = useCallback(async () => {
+    loadController.current?.abort();
+    const controller = new AbortController();
+    loadController.current = controller;
+    const { signal } = controller;
     setLoading(true);
+    setBuffering(true);
     setError(null);
+    setPlayUrl(null);
+    setServerPoster(null);
+    setPlaying(false);
+    setPositionMs(0);
+    setDurationMs(0);
     try {
-      if (!forceRefresh && initialPlayUrl && !refreshedOnce.current) {
-        setPlayUrl(absoluteUrl(initialPlayUrl));
-        setLoading(false);
-        return;
-      }
       const data = await apiRequest<{
         playUrl: string;
         posterUrl?: string | null;
-        code?: string;
-      }>(`/admin/boosts/${boostId}/video`, { token });
-      setPlayUrl(absoluteUrl(data.playUrl));
-    } catch (e: any) {
-      const msg = String(e?.message || "");
-      if (/unavailable|not found|404/i.test(msg)) {
+      }>(`/admin/boosts/${boostId}/video`, { token, signal });
+      if (signal.aborted) return;
+      const playable = adminPromoMediaSource(data?.playUrl, token, "video");
+      if (!playable) {
         setError(t("admin_promo_videoUnavailable") || "Video unavailable");
-      } else {
-        setError(t("admin_promo_videoRetry") || "Try again");
+        return;
       }
-      setPlayUrl(null);
+      setPlayUrl(playable.uri);
+      setServerPoster(data.posterUrl ?? null);
+      setAttempt((n) => n + 1);
+    } catch (e: unknown) {
+      if (signal.aborted) return;
+      setError(e instanceof ApiError && e.status === 404
+        ? t("admin_promo_videoUnavailable") || "Video unavailable"
+        : t("admin_promo_videoRetry") || "Try again");
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  }, [boostId, initialPlayUrl, t, token]);
+  }, [boostId, t, token]);
 
   useEffect(() => {
-    if (!visible) {
-      void videoRef.current?.unloadAsync().catch(() => undefined);
-      setPlaying(false);
-      setPositionMs(0);
-      refreshedOnce.current = false;
-      return;
-    }
+    if (!visible) return;
+    refreshedOnce.current = false;
     void Audio.setAudioModeAsync({ playsInSilentModeIOS: true }).catch(() => undefined);
-    void loadVideo(false);
+    void loadVideo();
+    return () => {
+      loadController.current?.abort();
+    };
   }, [visible, loadVideo]);
 
   const onPlaybackStatus = (status: AVPlaybackStatus) => {
+    if (!visible || loadController.current?.signal.aborted) return;
     if (!status.isLoaded) {
       if (status.error && !refreshedOnce.current) {
         refreshedOnce.current = true;
-        void loadVideo(true);
+        void loadVideo();
       } else if (status.error) {
         setError(t("admin_promo_videoRetry") || "Try again");
+        setBuffering(false);
       }
       return;
     }
+    setBuffering(status.isBuffering);
     setPlaying(status.isPlaying);
     setPositionMs(status.positionMillis || 0);
     setDurationMs(status.durationMillis || 0);
@@ -120,6 +134,7 @@ export function AdminPromoVideoPlayer({
     const st = await v.getStatusAsync();
     if (!st.isLoaded) return;
     if (st.isPlaying) await v.pauseAsync();
+    else if (st.durationMillis && st.positionMillis >= st.durationMillis) await v.replayAsync();
     else await v.playAsync();
   };
 
@@ -166,20 +181,19 @@ export function AdminPromoVideoPlayer({
           ) : error ? (
             <View style={styles.errorBox}>
               <Text style={styles.errorText}>{error}</Text>
-              <Pressable style={styles.retryBtn} onPress={() => void loadVideo(true)} testID="admin-promo-video-retry">
+              <Pressable style={styles.retryBtn} onPress={() => { refreshedOnce.current = false; void loadVideo(); }} testID="admin-promo-video-retry">
                 <Text style={styles.retryText}>{t("admin_promo_videoRetry") || "Try again"}</Text>
               </Pressable>
             </View>
-          ) : playUrl ? (
+          ) : visible && source ? (
+            <>
             <Video
+              key={attempt}
               ref={videoRef}
               style={styles.video}
-              source={{
-                uri: playUrl,
-                headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-              }}
-              posterSource={posterUrl ? { uri: absoluteUrl(posterUrl)! } : undefined}
-              usePoster={!!posterUrl}
+              source={source}
+              posterSource={poster}
+              usePoster={!!poster}
               resizeMode={ResizeMode.CONTAIN}
               shouldPlay
               isLooping={false}
@@ -187,6 +201,8 @@ export function AdminPromoVideoPlayer({
               onPlaybackStatusUpdate={onPlaybackStatus}
               testID="admin-promo-video-player"
             />
+            {buffering && <ActivityIndicator style={styles.buffering} color="#FFF" size="large" />}
+            </>
           ) : (
             <Text style={styles.errorText}>{t("admin_promo_videoUnavailable") || "Video unavailable"}</Text>
           )}
@@ -200,7 +216,7 @@ export function AdminPromoVideoPlayer({
               if (!durationMs) return;
               const x = typeof e.nativeEvent.locationX === "number" ? e.nativeEvent.locationX : 0;
               const ratio = Math.max(0, Math.min(1, x / scrubWidth));
-              void videoRef.current?.setPositionAsync(Math.floor(durationMs * ratio));
+              void videoRef.current?.setPositionAsync(Math.floor(durationMs * ratio)).catch(() => undefined);
             }}
             testID="admin-promo-scrub"
           >
@@ -217,18 +233,18 @@ export function AdminPromoVideoPlayer({
             {fmt(positionMs)} / {fmt(durationMs)}
           </Text>
           <View style={styles.controlRow}>
-            <Pressable style={styles.ctrl} onPress={() => void seekBy(-10_000)} testID="admin-promo-seek-back">
+            <Pressable style={styles.ctrl} onPress={() => void seekBy(-10_000).catch(() => undefined)} testID="admin-promo-seek-back">
               <Feather name="rotate-ccw" size={20} color="#FFF" />
               <Text style={styles.ctrlLabel}>-10s</Text>
             </Pressable>
-            <Pressable style={[styles.ctrl, styles.playBtn]} onPress={() => void togglePlay()} testID="admin-promo-play-pause">
+            <Pressable style={[styles.ctrl, styles.playBtn]} onPress={() => void togglePlay().catch(() => undefined)} testID="admin-promo-play-pause">
               <Feather name={playing ? "pause" : "play"} size={26} color="#0F172A" />
             </Pressable>
-            <Pressable style={styles.ctrl} onPress={() => void seekBy(10_000)} testID="admin-promo-seek-fwd">
+            <Pressable style={styles.ctrl} onPress={() => void seekBy(10_000).catch(() => undefined)} testID="admin-promo-seek-fwd">
               <Feather name="rotate-cw" size={20} color="#FFF" />
               <Text style={styles.ctrlLabel}>+10s</Text>
             </Pressable>
-            <Pressable style={styles.ctrl} onPress={() => void toggleMute()} testID="admin-promo-mute">
+            <Pressable style={styles.ctrl} onPress={() => void toggleMute().catch(() => undefined)} testID="admin-promo-mute">
               <Feather name={muted ? "volume-x" : "volume-2"} size={20} color="#FFF" />
             </Pressable>
           </View>
@@ -238,19 +254,32 @@ export function AdminPromoVideoPlayer({
   );
 }
 
-/** Compact card media row: thumb + Watch video (native parity with web AdminPromoVideoWatch). */
+/** Actual campaign preview with a dedicated play action. */
 export function AdminPromoVideoThumbRow({
   boostId,
   hasVideo,
+  videoUrl,
   posterUrl,
   onWatch,
 }: {
   boostId?: number;
   hasVideo: boolean;
+  videoUrl?: string | null;
   posterUrl?: string | null;
   onWatch: () => void;
 }) {
   const { t } = useLanguage();
+  const { token } = useAuth();
+  const primary = useMemo(() => adminPromoMediaSource(adminPromoVideoPosterUrl(videoUrl), token), [videoUrl, token]);
+  const fallback = useMemo(() => adminPromoMediaSource(posterUrl, token), [posterUrl, token]);
+  const [failedPrimary, setFailedPrimary] = useState(false);
+  const [failedFallback, setFailedFallback] = useState(false);
+  useEffect(() => {
+    setFailedPrimary(false);
+    setFailedFallback(false);
+  }, [videoUrl, posterUrl, token]);
+  const showPrimary = !!primary && !failedPrimary;
+  const image = showPrimary ? primary : !failedFallback ? fallback : undefined;
   if (!hasVideo) {
     return (
       <View style={styles.noVideoRow} testID={boostId != null ? `admin-promo-no-video-${boostId}` : "admin-promo-no-video"}>
@@ -269,20 +298,22 @@ export function AdminPromoVideoThumbRow({
         accessibilityLabel={t("admin_promo_watchVideo") || "Watch video"}
         testID={boostId != null ? `admin-promo-thumb-${boostId}` : "admin-promo-thumb"}
       >
-        {posterUrl ? (
-          <Image source={{ uri: absoluteUrl(posterUrl)! }} style={styles.thumb} />
+        {image ? (
+          <Image source={image} style={styles.thumb} resizeMode="contain"
+            onError={() => showPrimary ? setFailedPrimary(true) : setFailedFallback(true)} />
         ) : (
           <View style={[styles.thumb, styles.thumbFallback]}>
-            <Feather name="film" size={18} color="#64748B" />
+            <Feather name="film" size={32} color="#94A3B8" />
           </View>
         )}
         <View style={styles.thumbPlay}>
-          <Feather name="play" size={10} color="#FFF" />
+          <Feather name="play" size={24} color="#FFF" />
         </View>
       </Pressable>
       <Pressable
         style={styles.watchBtn}
         onPress={onWatch}
+        accessibilityRole="button"
         testID={boostId != null ? `admin-promo-watch-${boostId}` : "admin-promo-watch-btn"}
       >
         <Feather name="play" size={12} color="#1D4ED8" />
@@ -315,6 +346,7 @@ const styles = StyleSheet.create({
   headerMeta: { color: "#94A3B8", fontSize: 12, fontWeight: "600" },
   stage: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#000" },
   video: { width: "100%", height: "100%" },
+  buffering: { position: "absolute", alignSelf: "center" },
   errorBox: { alignItems: "center", padding: 24, gap: 12 },
   errorText: { color: "#FCA5A5", fontSize: 14, fontWeight: "600", textAlign: "center" },
   retryBtn: {
@@ -345,7 +377,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  thumbRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 8, marginBottom: 4 },
+  thumbRow: { gap: 10, marginTop: 8, marginBottom: 4 },
   noVideoRow: {
     marginTop: 8,
     marginBottom: 4,
@@ -357,22 +389,24 @@ const styles = StyleSheet.create({
     borderColor: "#E2E8F0",
   },
   noVideoText: { fontSize: 12, fontWeight: "600", color: "#94A3B8" },
-  thumbWrap: { position: "relative" },
-  thumb: { width: 56, height: 56, borderRadius: 10, backgroundColor: "#E2E8F0" },
+  thumbWrap: { position: "relative", width: "100%", aspectRatio: 16 / 9, borderRadius: 12, overflow: "hidden", backgroundColor: "#0F172A" },
+  thumb: { width: "100%", height: "100%", backgroundColor: "#0F172A" },
   thumbFallback: { alignItems: "center", justifyContent: "center" },
   thumbPlay: {
     position: "absolute",
-    right: 4,
-    bottom: 4,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    top: "50%",
+    left: "50%",
+    marginLeft: -24,
+    marginTop: -24,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: "rgba(15,23,42,0.75)",
     alignItems: "center",
     justifyContent: "center",
   },
   watchBtn: {
-    flex: 1,
+    minHeight: 44,
     backgroundColor: "#EFF6FF",
     borderRadius: 999,
     paddingVertical: 10,

@@ -25,5 +25,7 @@ test("new orders and chat do not bypass public catalog visibility and buyer coun
   assert.match(api, /!isStaff && !isPublicAutopartsListing\(listing, store\)/);
   assert.match(api, /!buyerCountry \|\| !listingCountry \|\| !matchesCatalogCountry/);
   assert.match(api, /!accountCountry \|\| !matchesCatalogCountry\(\[accountCountry\], listingCountry\)/);
-  assert.ok(api.indexOf("if (receipt)") < api.indexOf("const accountCountry = storeCountry(req.user?.country)"));
+  const paidReceipt = api.indexOf("if (receipt)");
+  assert.ok(paidReceipt >= 0);
+  assert.ok(api.indexOf("const accountCountry = storeCountry(req.user?.country)", paidReceipt) > paidReceipt);
 });

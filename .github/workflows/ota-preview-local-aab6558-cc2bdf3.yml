@@ -1,0 +1,109 @@
+name: Flexa one-time preview OTA for test builds 144 and 90
+on:
+  push:
+    branches: ['ota/preview-local-aab6558-cc2bdf3']
+    paths: ['.github/workflows/ota-preview-local-aab6558-cc2bdf3.yml']
+permissions:
+  contents: read
+concurrency:
+  group: flexa-preview-local-runtime-aab6558
+  cancel-in-progress: false
+env:
+  BASE_BUILD_SOURCE: 'aab65584e88657231b6d0b931df922756dae7604'
+  UPDATE_SOURCE: 'cc2bdf3c01a8a058243886b31851c0b8d0c74d16'
+  EXPECTED_RUNTIME: 'github-test-aab65584e88657231b6d0b931df922756dae7604'
+  FLEXA_MUSIC_NATIVE: 'false'
+  SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+  CI: '1'
+jobs:
+  preview:
+    if: github.repository == 'sammyjeanlouis8-max/Flexa-market' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'cc2bdf3c01a8a058243886b31851c0b8d0c74d16'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify successful local store build source and exact JS-only delta
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$UPDATE_SOURCE"
+          git merge-base --is-ancestor "$BASE_BUILD_SOURCE" "$UPDATE_SOURCE"
+          expected="$(printf '%s\n' artifacts/mobile/app/autoparts/index.tsx artifacts/mobile/components/admin/AdminActionList.tsx artifacts/mobile/components/admin/AdminPromoVideoPlayer.tsx artifacts/mobile/lib/mediaUrl.test.ts artifacts/mobile/lib/mediaUrl.ts artifacts/mobile/tests/autopartsPremiumSellerOnboardingOta.test.js | sort)"
+          actual="$(git diff --name-only "$BASE_BUILD_SOURCE" "$UPDATE_SOURCE" | sort)"
+          test "$actual" = "$expected"
+          git diff --check "$BASE_BUILD_SOURCE" "$UPDATE_SOURCE"
+          # Successful signed store builds in run 51541223295: iOS 144 and Android 90.
+          git show 'f797cce6feaeb45eab0c778521e5447c1e5f17b2:.github/workflows/flexa-test-aab6558.yml' > "$RUNNER_TEMP/verified-build-workflow.yml"
+          node <<'NODE'
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          const workflow = fs.readFileSync(process.env.RUNNER_TEMP + '/verified-build-workflow.yml', 'utf8');
+          assert.ok(workflow.includes('SOURCE: ' + process.env.BASE_BUILD_SOURCE));
+          assert.equal(workflow.split("app.expo.runtimeVersion = 'github-test-' + process.env.SOURCE;").length - 1, 2);
+          assert.ok(workflow.includes('--profile preview-testflight --platform android'));
+          assert.ok(workflow.includes('PROFILE: preview-testflight'));
+          const eas = require('./artifacts/mobile/eas.json');
+          assert.equal(eas.build['preview-testflight'].channel, 'preview');
+          assert.equal(eas.build['preview-testflight'].distribution, 'store');
+          console.log('Verified exact source, JS-only delta, test runtime and preview channel.');
+          NODE
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @workspace/mobile run release:check
+      - run: pnpm --filter @workspace/mobile run typecheck
+      - name: Target verified test runtime in temporary checkout and preserve disabled music
+        working-directory: artifacts/mobile
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          const app = require('./app.json');
+          const feature = 'lib/musicFeature.ts';
+          const src = fs.readFileSync(feature, 'utf8');
+          assert.ok(src.includes('let enabled: boolean | undefined;'));
+          assert.ok(src.includes('    let pending: AbortController'));
+          const locked = src.replace('let enabled: boolean | undefined;', 'let enabled: boolean | undefined = false;')
+            .replace('    let pending: AbortController', '    if (enabled === false) return;\n    let pending: AbortController');
+          assert.ok(locked.includes('if (enabled === false) return;'));
+          fs.writeFileSync(feature, locked);
+          // Only select the runtime the two signed preview-testflight builds already have.
+          // No native binary, associatedDomains, build numbers, main, or production config are edited.
+          assert.equal(app.expo.runtimeVersion.policy, 'fingerprint');
+          app.expo.runtimeVersion = process.env.EXPECTED_RUNTIME;
+          fs.writeFileSync('app.json', JSON.stringify(app, null, 2));
+          NODE
+          pnpm exec expo config --type public --json > "$RUNNER_TEMP/ota-config.json"
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const config = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/ota-config.json', 'utf8'));
+          const expo = config.expo || config;
+          assert.equal(expo.runtimeVersion, process.env.EXPECTED_RUNTIME);
+          assert.equal(expo.extra.eas.projectId, '45ba4fe9-5e46-42cc-aea4-7a15d9b45f7e');
+          assert.equal(expo.updates.enabled, true);
+          assert.equal(expo.updates.url, 'https://u.expo.dev/45ba4fe9-5e46-42cc-aea4-7a15d9b45f7e');
+          console.log('Verified preview update runtime: ' + expo.runtimeVersion);
+          NODE
+      - name: Publish only to the explicitly approved preview runtime
+        working-directory: artifacts/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          NODE_ENV: production
+          EXPO_PUBLIC_DOMAIN: flexamarket.com
+          EXPO_PUBLIC_OTA_CHANNEL: preview
+        run: |
+          set -euo pipefail
+          test -n "${EXPO_TOKEN:-}"
+          npx --yes eas-cli@28.5.0 update --channel preview --platform all --message "Flexa preview test builds 144 and 90: PR 856 on cc2bdf3" --non-interactive

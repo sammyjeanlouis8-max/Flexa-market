@@ -13,6 +13,10 @@ env:
   EXPO_PUBLIC_DOMAIN: 'flexamarket.com'
   EXPO_PUBLIC_OTA_CHANNEL: 'production'
   CI: '1'
+  # Match the production profile and keep dev-time native dependencies installed.
+  FLEXA_MUSIC_NATIVE: 'false'
+  EXPO_PUBLIC_SENTRY_DSN: 'https://2856d4cf90237ab949185bc54e3fadd8@o4512642912944128.ingest.us.sentry.io/4512642947940352'
+  npm_config_production: 'false'
 jobs:
   testflight:
     name: Read TestFlight 147 status from Apple
@@ -100,7 +104,8 @@ jobs:
         run: |
           set -euo pipefail
           npm install -g eas-cli@28.5.0 --no-fund --no-audit
-          pnpm install --frozen-lockfile
+          test "$(pnpm --version)" = '10.26.1'
+          pnpm install --frozen-lockfile --prod=false
       - name: Re-run release checks, native fingerprint and translations
         run: |
           set -euo pipefail
@@ -110,11 +115,15 @@ jobs:
           node --test artifacts/mobile/tests/otaBuildMatch.test.mjs
           cd artifacts/mobile
           npx --no-install expo-updates fingerprint:generate --platform android > "$RUNNER_TEMP/android-fingerprint.json"
+          npx --no-install expo-updates runtimeversion:resolve --platform android --workflow managed > "$RUNNER_TEMP/android-runtime.json"
           node <<'NODE'
           const fs=require('node:fs');
           const a=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/android-fingerprint.json','utf8'));
           const hash=a.hash||a.fingerprintHash||a.id;
           if(!/^[a-f0-9]{40}$/.test(hash)) throw Error('Invalid Android fingerprint');
+          const resolved=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/android-runtime.json','utf8'));
+          if(resolved.workflow!=='managed'||resolved.runtimeVersion!==hash) throw Error('Clean source fingerprint and Expo runtime resolver disagree');
+          if(hash!=='9ad93dd9fe0b7d0d753ef868fd17981e465eedc1') throw Error('Production configuration changed the qualified source fingerprint');
           console.log('Actual Android fingerprint:',hash);
           fs.writeFileSync(process.env.RUNNER_TEMP+'/android-fingerprint.txt',hash);
           NODE
@@ -144,12 +153,38 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+          EAS_LOCAL_BUILD_SKIP_CLEANUP: '1'
           GRADLE_OPTS: '-Dorg.gradle.workers.max=2 -Dorg.gradle.jvmargs=-Xmx5g'
         run: |
           set -euo pipefail
           test -n "$EXPO_TOKEN"
+          # Preserve only the runner-private work directory long enough to compare
+          # the real builder inputs if EAS rejects the runtime. Never upload them.
+          export EAS_LOCAL_BUILD_WORKINGDIR="$RUNNER_TEMP/flexa-local-work"
+          mkdir -p "$EAS_LOCAL_BUILD_WORKINGDIR"
           eas build --local --platform android --profile production --freeze-credentials --non-interactive --output "$RUNNER_TEMP/Flexa-Market.aab" > "$RUNNER_TEMP/eas-local.log" 2>&1 || {
-            grep -Ei 'FAILURE:|What went wrong|^Error:|[[:space:]]error:|Execution failed for task|ERR_PNPM|No space left|^> |Could not resolve|BUILD FAILED' "$RUNNER_TEMP/eas-local.log" | sed -E 's,https?://[^ ]+,[url],g' | grep -viE 'token|password|secret|credential|api.key|authorization' | tail -30 | cut -c1-250 || true
+            grep -Ei 'FAILURE:|What went wrong|^Error:|[[:space:]]error:|Execution failed for task|ERR_PNPM|No space left|^> |Could not resolve|BUILD FAILED|Runtime version calculated on (local machine|EAS)|Runtime version mismatch|SKIPPING fingerprint diff' "$RUNNER_TEMP/eas-local.log" | sed -E 's,https?://[^ ]+,[url],g' | grep -viE 'token|password|secret|credential|api.key|authorization' | tail -30 | cut -c1-250 || true
+            # Report hashes and source identifiers only; never emit source contents,
+            # environment values, credentials, build inputs or complete build logs.
+            find "$EAS_LOCAL_BUILD_WORKINGDIR" -path '*/artifacts/mobile/fingerprint.config.js' -not -path '*/node_modules/*' -print0 | while IFS= read -r -d '' cfg; do
+              project="${cfg%/fingerprint.config.js}"
+              for mode in managed generic; do
+                (cd "$project" && npx --no-install expo-updates runtimeversion:resolve --platform android --workflow "$mode") > "$RUNNER_TEMP/builder-$mode.json" 2>/dev/null || continue
+                MODE="$mode" node <<'NODE'
+          const fs=require('node:fs');
+          const root=process.env.RUNNER_TEMP;
+          const a=JSON.parse(fs.readFileSync(root+'/android-runtime.json','utf8'));
+          const b=JSON.parse(fs.readFileSync(root+'/builder-'+process.env.MODE+'.json','utf8'));
+          const safe=s=>({type:s.type,key:String(s.filePath||s.id||'unknown').replace(/[^A-Za-z0-9_./:@-]/g,'?').slice(0,240),hash:s.hash});
+          const map=x=>new Map((x.fingerprintSources||[]).map(s=>{const t=safe(s);return [t.type+':'+t.key,t.hash]}));
+          const x=map(a),y=map(b);
+          console.log('Builder runtime ('+process.env.MODE+'): '+b.runtimeVersion);
+          const diff=[...new Set([...x.keys(),...y.keys()])].filter(k=>x.get(k)!==y.get(k));
+          console.log('Fingerprint source differences: '+diff.length);
+          for(const k of diff.slice(0,80)) console.log(k+' '+(x.get(k)||'missing')+' -> '+(y.get(k)||'missing'));
+          NODE
+              done
+            done || true
             exit 1
           }
       - name: Verify signed AAB, package, Firebase configuration and embedded runtime
@@ -203,3 +238,6 @@ jobs:
           NODE
           # Check the unchanged, normal production gate and do not publish here.
           OTA_BASE_SHA="$SOURCE" node scripts/ota-native-compat-gate.mjs --channel production
+      - name: Remove runner-private local build workspace
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/flexa-local-work" "$RUNNER_TEMP/eas-local.log" "$RUNNER_TEMP"/builder-*.json "$RUNNER_TEMP/android-runtime.json" "$RUNNER_TEMP/android-fingerprint.json"

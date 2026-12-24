@@ -41,3 +41,15 @@ test("web home and menu open the same scoped detail and preserve order customiza
   assert.match(detail, /item\.allergens/);
   assert.match(detail, /canOrder \?/);
 });
+
+test("daily menu enforces the same country gate as restaurant detail", () => {
+  const routes = read(path.resolve(mobile, "../api-server/src"), "routes/restaurants.ts");
+  const start = routes.indexOf('router.get("/restaurants/:id/daily-menu"');
+  const end = routes.indexOf("/* ─── Create / update restaurant", start);
+  assert.ok(start > 0 && end > start);
+  const menu = routes.slice(start, end);
+  assert.match(menu, /profileCountry \|\| queryCountry/);
+  assert.match(menu, /!sameRestaurantCountry\(profileCountry, queryCountry\)/);
+  assert.match(menu, /!sameRestaurantCountry\(String\(restaurant.country\), effective\)/);
+  assert.match(menu, /assertCountryAllowsPublicOps\(countryRow\)/);
+});

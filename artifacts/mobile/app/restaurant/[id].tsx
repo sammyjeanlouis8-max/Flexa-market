@@ -245,7 +245,7 @@ export default function RestaurantDetailScreen() {
   }
 
   async function openCustomize(item: DailyMenuItem) {
-    if (!item.orderableNow || !isOpen || !published) {
+    if (!item.orderableNow || item.soldOut || !isOpen || !published) {
       Alert.alert(
         t("common_error") || "Unavailable",
         t("restaurant_notOrderableNow") || "Not available right now.",

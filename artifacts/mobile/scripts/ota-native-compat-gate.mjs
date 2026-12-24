@@ -10,7 +10,8 @@
  *   EXPO_TOKEN — required to query EAS builds (optional with --allow-missing-binary for dry docs runs)
  *   OTA_BASE_SHA — optional git SHA to diff against (default: origin/main)
  */
-import { buildChannel, buildRuntime, matchingBuilds } from "./ota-build-match.mjs";
+import { buildChannel, buildRuntime, matchingBuilds, targetPlatforms } from "./ota-build-match.mjs";
+import { verifyLocalAndroidBuild } from "./verify-local-android-aab.mjs";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -24,6 +25,13 @@ const args = process.argv.slice(2);
 const channel =
   args.includes("--channel") ? args[args.indexOf("--channel") + 1] : "preview";
 const allowMissingBinary = args.includes("--allow-missing-binary");
+const target = args.includes("--platform") ? args[args.indexOf("--platform") + 1] : "all";
+if (!target) throw new Error("Missing OTA platform");
+const platforms = targetPlatforms(target);
+const localAndroid = args.includes("--verify-local-android-95");
+if (localAndroid && (channel !== "production" || target !== "android" || allowMissingBinary)) {
+  throw new Error("Verified local Android is restricted to a real Android-only production compatibility check.");
+}
 
 const NATIVE_GLOBS = [
   "artifacts/mobile/app.json",
@@ -81,7 +89,7 @@ function fingerprint(platform) {
   }
 }
 
-console.log(`OTA native compatibility gate (channel=${channel})`);
+console.log(`OTA native compatibility gate (channel=${channel}, platform=${target})`);
 
 const appJson = JSON.parse(readFileSync(path.join(mobileDir, "app.json"), "utf8"));
 const policy = appJson.expo?.runtimeVersion?.policy;
@@ -99,13 +107,12 @@ if (nativeChanged.length) {
   process.exit(2);
 }
 
-let iosFp;
-let androidFp;
+const fingerprints = {};
 try {
-  iosFp = fingerprint("ios");
-  androidFp = fingerprint("android");
-  console.log(`iOS fingerprint: ${iosFp}`);
-  console.log(`Android fingerprint: ${androidFp}`);
+  for (const platform of platforms) {
+    fingerprints[platform] = fingerprint(platform);
+    console.log(`${platform} fingerprint: ${fingerprints[platform]}`);
+  }
 } catch (e) {
   console.error(String(e.message || e));
   if (allowMissingBinary) {
@@ -144,7 +151,16 @@ try {
   process.exit(0);
 }
 
-const matches = matchingBuilds(builds, channel, { ios: iosFp, android: androidFp });
+const matches = matchingBuilds(builds, channel, fingerprints, target);
+if (localAndroid) {
+  // Do not trust the incomplete catalog metadata. Verify the actual, immutable signed AAB.
+  const proof = await verifyLocalAndroidBuild({
+    buildId: process.env.OTA_ANDROID_LOCAL_BUILD_ID,
+    fingerprint: fingerprints.android,
+    mobileDir,
+  });
+  matches[0].build = proof;
+}
 for (const { platform, hash, build } of matches) {
   if (build) {
     console.log(`Compatible binary found: id=${build.id} platform=${platform} runtimeVersion=${hash} build=${build.appBuildVersion}`);
@@ -159,5 +175,5 @@ if (matches.some(({ build }) => !build)) {
   if (allowMissingBinary) console.warn("Dry run only. Compatibility unverified.");
   else process.exit(3);
 } else {
-  console.log("Both platforms have matching finished builds.");
+  console.log(`All requested platforms have verified compatible binaries (${target}).`);
 }

@@ -147,9 +147,11 @@ function HubBody() {
         if (mode === "digital") {
           const qs = q.trim() ? `?q=${encodeURIComponent(q.trim())}&limit=12` : "?limit=12";
           const res = await fetch(`/api/services/digital/listings${qs}`);
-          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(`Request failed (${res.status})`);
+          const data = await res.json();
+          if (!Array.isArray(data?.listings)) throw new Error("Invalid digital listings response");
           if (cancelled) return;
-          setDigitalListings(Array.isArray(data.listings) ? data.listings : []);
+          setDigitalListings(data.listings);
           setNearby([]);
           setFeatured([]);
         } else {

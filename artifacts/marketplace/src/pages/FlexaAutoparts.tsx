@@ -6,14 +6,9 @@ import { useAuth } from "@/contexts/auth";
 import { useShoppingLocation } from "@/contexts/shopping-location";
 import {
   fetchAutopartsCategories,
-  fetchAutopartsGarage,
   fetchAutopartsSearch,
-  fetchAutopartsVehicleMakes,
-  fetchAutopartsVehicleModels,
-  fetchAutopartsVehicleYears,
   formatAutopartsPrice,
   type AutopartsCategory,
-  type AutopartsGarageVehicle,
   type AutopartsListing,
 } from "@/lib/autopartsApi";
 import {
@@ -51,16 +46,10 @@ function HubBody() {
   const { country: shopCountry } = useShoppingLocation();
   const browseCountry = user?.country || shopCountry || undefined;
   const [apiCategories, setApiCategories] = useState<AutopartsCategory[]>([]);
-  const [garage, setGarage] = useState<AutopartsGarageVehicle[]>([]);
   const [products, setProducts] = useState<AutopartsListing[]>([]);
   const [productsFailed, setProductsFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const [loadingProducts, setLoadingProducts] = useState(true);
-  const [selectedMake, setSelectedMake] = useState("");
-  const [makes, setMakes] = useState<string[]>([]);
-  const [models, setModels] = useState<string[]>([]);
-  const [years, setYears] = useState<string[]>([]);
-  const [engines, setEngines] = useState<string[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<number[]>([]);
 
   useEffect(() => {
@@ -74,14 +63,9 @@ function HubBody() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      fetchAutopartsCategories().catch(() => [] as AutopartsCategory[]),
-      fetchAutopartsGarage().catch(() => [] as AutopartsGarageVehicle[]),
-    ]).then(([cats, vehicles]) => {
-      if (cancelled) return;
-      setApiCategories(cats);
-      setGarage(vehicles);
-    });
+    fetchAutopartsCategories().then((cats) => {
+      if (!cancelled) setApiCategories(cats);
+    }).catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -106,41 +90,6 @@ function HubBody() {
     };
   }, [browseCountry, retry]);
 
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([fetchAutopartsVehicleMakes(), fetchAutopartsVehicleYears()])
-      .then(([m, y]) => {
-        if (cancelled) return;
-        const garageMakes = garage.map((v) => v.make).filter(Boolean);
-        setMakes([...new Set([...m.map((v) => v.name), ...garageMakes])].filter(Boolean).sort());
-        setYears(y.map(String).sort((a, b) => Number(b) - Number(a)));
-        setEngines([...new Set(garage.map((v) => v.engine).filter(Boolean) as string[])].sort());
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [garage]);
-
-  useEffect(() => {
-    setModels([]);
-    if (!selectedMake) return;
-    let cancelled = false;
-    fetchAutopartsVehicleModels(selectedMake)
-      .then((m) => {
-        if (cancelled) return;
-        const fromGarage = garage
-          .filter((v) => v.make === selectedMake)
-          .map((v) => v.model)
-          .filter(Boolean);
-        setModels([...new Set([...m.map((v) => v.name), ...fromGarage])].filter(Boolean).sort());
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedMake, garage]);
-
   const categories = useMemo(() => {
     if (apiCategories.length > 0) {
       const bySlug = new Map(apiCategories.map((c) => [c.slug, c]));
@@ -163,22 +112,11 @@ function HubBody() {
     }));
   }, [apiCategories, i18n.language, t]);
 
-  const vehicleOptions = useMemo(
-    () => ({
-      year: years,
-      make: makes,
-      model: models,
-      engine: engines.length ? engines : ["I4", "V6", "V8", "Electric", "Hybrid"],
-    }),
-    [years, makes, models, engines],
-  );
-
   return (
     <AutoPartsDesktopHome
       bannerUrl={AUTOPARTS_HERO_BANNER}
       categories={categories}
       products={products}
-      vehicleOptions={vehicleOptions}
       favoriteIds={favoriteIds}
       onFavorite={(id) => {
         setFavoriteIds((prev) => {
@@ -194,7 +132,6 @@ function HubBody() {
       formatPrice={(listing) => formatAutopartsPrice(Number(listing.price ?? 0), listing.currency || "USD")}
       loadingProducts={loadingProducts}
       retryProducts={productsFailed ? () => setRetry((n) => n + 1) : undefined}
-      onVehicleMakeChange={setSelectedMake}
     />
   );
 }

@@ -102,6 +102,7 @@ export const EXTRA_EN: Record<string, string> = {
   autoparts_registerHint: "Sell parts and accessories on Flexa.",
   autoparts_registrationStatus: "Statut",
   autoparts_requestPart: "Demande de pièce",
+  autoparts_categoryLoadError: "Categories not updated",
   autoparts_retry: "Retry",
   autoparts_scanBarcode: "Scan Barcode",
   autoparts_scanBarcodeSub: "Find by product barcode",

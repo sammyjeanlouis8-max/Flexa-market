@@ -1,3 +1,4 @@
+import { categoryName } from "@/lib/autopartsCategoryNames";
 import { Image } from "expo-image";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -32,11 +33,7 @@ import { autopartsTheme as T } from "@/lib/autopartsTheme";
 const PAGE_SIZE = 20;
 
 function localizedName(cat: AutopartsCategory | undefined, slug: string, lang: string): string {
-  if (lang === "en" || !lang) return labelForAutopartsCategory(slug);
-  if (lang === "fr" && cat?.nameFr) return cat.nameFr;
-  if (lang === "ht" && cat?.nameHt) return cat.nameHt;
-  if (lang === "es" && cat?.nameEs) return cat.nameEs;
-  return cat?.nameEn || labelForAutopartsCategory(slug);
+  return categoryName(cat, slug, lang, labelForAutopartsCategory(slug));
 }
 
 export default function AutopartsCategoriesScreen() {
@@ -168,7 +165,7 @@ export default function AutopartsCategoriesScreen() {
     } catch {
       if (version === requestVersion.current) {
         setPaginationError(
-          t("autoparts_loadMoreFailed") || "Impossible de charger les autres produits.",
+          t("autoparts_loadError"),
         );
       }
     } finally {
@@ -214,7 +211,7 @@ export default function AutopartsCategoriesScreen() {
     <View>
       {showAllGrid && categoryError ? (
         <Pressable accessibilityRole="button" testID="autoparts-category-retry" onPress={() => void loadFirstPage()} style={[styles.retry, { marginBottom: 10 }]}>
-          <Text style={styles.retryText}>{categoryError} · {t("autoparts_retry") || "Retry"}</Text>
+          <Text style={styles.retryText}>{t("autoparts_categoryLoadError")} · {t("autoparts_retry") || "Retry"}</Text>
         </Pressable>
       ) : null}
       {showAllGrid ? (
@@ -294,7 +291,7 @@ export default function AutopartsCategoriesScreen() {
               <ActivityIndicator color={T.accent} style={{ marginTop: 16 }} />
             ) : error ? (
               <View style={styles.empty}>
-                <Text style={styles.err}>{error}</Text>
+                <Text style={styles.err}>{t("autoparts_loadError")}</Text>
                 <Pressable
                   testID="auto-categories-ce3b21dd"
                   style={styles.retry}

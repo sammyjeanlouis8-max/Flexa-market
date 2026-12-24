@@ -1,3 +1,4 @@
+import { categoryName } from "@/lib/autopartsCategoryNames";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import * as Location from "expo-location";
@@ -49,12 +50,7 @@ function categoryLabel(
   slug: string,
   lang: string,
 ): string {
-  // Prefer curated home labels (e.g. Brakes vs API "Braking") for English.
-  if (lang === "en" || !lang) return labelForAutopartsCategory(slug);
-  if (lang === "fr" && cat?.nameFr) return cat.nameFr;
-  if (lang === "ht" && cat?.nameHt) return cat.nameHt;
-  if (lang === "es" && cat?.nameEs) return cat.nameEs;
-  return cat?.nameEn || labelForAutopartsCategory(slug);
+  return categoryName(cat, slug, lang, labelForAutopartsCategory(slug));
 }
 
 export default function AutopartsHubScreen() {
@@ -548,7 +544,7 @@ export default function AutopartsHubScreen() {
           <ActivityIndicator color={T.accent} style={{ marginTop: 16 }} />
         ) : error ? (
           <View style={styles.empty}>
-            <Text style={styles.err}>{error}</Text>
+            <Text style={styles.err}>{t("autoparts_loadError")}</Text>
             <Pressable testID="auto-index-cce3f569"
               style={styles.retryBtn}
               onPress={() => {

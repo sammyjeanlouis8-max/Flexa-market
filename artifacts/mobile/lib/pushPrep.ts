@@ -24,6 +24,7 @@ import {
 
 const EAS_PROJECT_ID = "45ba4fe9-5e46-42cc-aea4-7a15d9b45f7e";
 const RETRY_DELAYS_MS = [800, 2000, 5000];
+const REGISTRATION_RETRY_DELAYS_MS = [5000, 15000, 60000];
 
 export type PushPrepStatus = {
   googleServicesFileConfigured: boolean;
@@ -49,6 +50,9 @@ let lastStatus: PushPrepStatus = {
 
 let handlerConfigured = false;
 let tokenListenerAttached = false;
+let foregroundListenerAttached = false;
+let registrationRetryTimer: ReturnType<typeof setTimeout> | null = null;
+let registrationRetryAttempt = 0;
 let activeJwt: string | null = null;
 let activeUserId: number | null = null;
 let registerInFlight: Promise<string | null> | null = null;
@@ -71,11 +75,49 @@ export function setActivePushUser(userId: number | null) {
     activeJwt = null;
     registeringJwt = null;
     registrationEpoch++;
+    clearRegistrationRetry();
+    registrationRetryAttempt = 0;
   }
 }
 
 export function getActivePushUserId(): number | null {
   return activeUserId;
+}
+
+function clearRegistrationRetry() {
+  if (registrationRetryTimer !== null) {
+    clearTimeout(registrationRetryTimer);
+    registrationRetryTimer = null;
+  }
+}
+
+function scheduleRegistrationRetry(jwt: string, epoch: number) {
+  if (
+    registrationRetryTimer !== null ||
+    registrationRetryAttempt >= REGISTRATION_RETRY_DELAYS_MS.length ||
+    AppState.currentState !== "active" ||
+    lastStatus.permissionStatus !== "granted" ||
+    lastStatus.tokenRegistered
+  ) return;
+
+  const delay = REGISTRATION_RETRY_DELAYS_MS[registrationRetryAttempt++];
+  registrationRetryTimer = setTimeout(() => {
+    registrationRetryTimer = null;
+    if (activeJwt !== jwt || registrationEpoch !== epoch || AppState.currentState !== "active") return;
+    void registerExpoPushToken(jwt, activeUserId);
+  }, delay);
+}
+
+async function getExpoTokenWithTimeout(): Promise<Notifications.ExpoPushToken | null> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race<Notifications.ExpoPushToken | null>([
+      Notifications.getExpoPushTokenAsync({ projectId: EAS_PROJECT_ID }),
+      new Promise<null>((resolve) => { timeout = setTimeout(() => resolve(null), 30000); }),
+    ]);
+  } finally {
+    if (timeout !== undefined) clearTimeout(timeout);
+  }
 }
 
 async function sleep(ms: number) {
@@ -265,9 +307,15 @@ export async function registerExpoPushToken(
   jwt: string,
   userId?: number | null,
 ): Promise<string | null> {
+  if (activeJwt !== jwt) {
+    clearRegistrationRetry();
+    registrationRetryAttempt = 0;
+    lastStatus.tokenRegistered = false;
+  }
   activeJwt = jwt;
   if (userId != null) activeUserId = userId;
   if (registerInFlight && registeringJwt === jwt) return registerInFlight;
+  clearRegistrationRetry();
   // Serialize transfers so an older network response cannot reclaim this device.
   const previous = registerInFlight;
   const epoch = ++registrationEpoch;
@@ -286,20 +334,25 @@ export async function registerExpoPushToken(
 
     try {
       ensureHandler();
+      // Recovery must exist before requesting the first FCM/APNs token.
+      attachTokenRefreshListener();
       await ensureAndroidChannels();
       const deviceId = await getOrCreatePushDeviceId();
+      if (!current()) return null;
       lastStatus.deviceIdPresent = true;
 
       // If a previous logout was offline, this upsert still retires the
       // previous account's binding via deviceId — then clear the flag.
       await clearPendingUnregister().catch(() => {});
 
-      const { status: existing } = await Notifications.getPermissionsAsync();
+      const { status: existing, canAskAgain } = await Notifications.getPermissionsAsync();
+      if (!current()) return null;
       let finalStatus = existing;
-      if (existing !== "granted") {
+      if (existing !== "granted" && canAskAgain !== false) {
         const { status } = await Notifications.requestPermissionsAsync();
         finalStatus = status;
       }
+      if (!current()) return null;
       lastStatus.permissionStatus = finalStatus;
       if (finalStatus !== "granted") {
         lastStatus.lastError = "Notification permission not granted";
@@ -307,10 +360,8 @@ export async function registerExpoPushToken(
         return null;
       }
 
-      const tokenResult = await Promise.race<Notifications.ExpoPushToken | null>([
-        Notifications.getExpoPushTokenAsync({ projectId: EAS_PROJECT_ID }),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 30000)),
-      ]);
+      const tokenResult = await getExpoTokenWithTimeout();
+      if (!current()) return null;
       const token = tokenResult?.data ?? null;
       if (!token || !token.startsWith("Expo")) {
         lastStatus.lastError =
@@ -333,9 +384,10 @@ export async function registerExpoPushToken(
       await storeExpoPushToken(token);
       if (!current()) return null;
       lastStatus.tokenRegistered = true;
-      attachTokenRefreshListener();
+      registrationRetryAttempt = 0;
       return token;
     } catch (e) {
+      if (!current()) return null;
       lastStatus.lastError =
         e instanceof Error ? e.message : "Push registration failed";
       lastStatus.tokenRegistered = false;
@@ -349,6 +401,7 @@ export async function registerExpoPushToken(
     if (registerInFlight === task) {
       registerInFlight = null;
       registeringJwt = null;
+      if (current() && Device.isDevice) scheduleRegistrationRetry(jwt, epoch);
     }
   }
 }
@@ -415,26 +468,36 @@ export async function drainPendingUnregisterIfNeeded(): Promise<void> {
 }
 
 function attachTokenRefreshListener() {
-  if (tokenListenerAttached) return;
-  tokenListenerAttached = true;
-  Notifications.addPushTokenListener(() => {
-    const jwt = activeJwt;
-    if (!jwt) return;
-    void registerExpoPushToken(jwt, activeUserId);
-  });
+  if (!foregroundListenerAttached) {
+    AppState.addEventListener("change", (state) => {
+      if (state !== "active" || !activeJwt || registerInFlight) return;
+      const jwt = activeJwt;
+      const epoch = registrationEpoch;
+      // Return from Android Settings: recheck permission without prompting
+      // again if the user has chosen to deny it.
+      if (lastStatus.permissionStatus && lastStatus.permissionStatus !== "granted") {
+        void Notifications.getPermissionsAsync().then(({ status }) => {
+          if (activeJwt !== jwt || registrationEpoch !== epoch) return;
+          if (status !== "granted") return;
+          registrationRetryAttempt = 0;
+          void registerExpoPushToken(jwt, activeUserId);
+        }).catch(() => {});
+      } else if (!lastStatus.tokenRegistered) {
+        registrationRetryAttempt = 0;
+        void registerExpoPushToken(jwt, activeUserId);
+      }
+    });
+    foregroundListenerAttached = true;
+  }
 
-  AppState.addEventListener("change", (state) => {
-    if (state !== "active" || !activeJwt) return;
-    if (lastStatus.permissionStatus && lastStatus.permissionStatus !== "granted") {
-      void registerExpoPushToken(activeJwt, activeUserId);
-    } else if (
-      !lastStatus.tokenRegistered &&
-      lastStatus.lastError &&
-      isNetworkish(lastStatus.lastError)
-    ) {
-      void registerExpoPushToken(activeJwt, activeUserId);
-    }
-  });
+  if (!tokenListenerAttached) {
+    Notifications.addPushTokenListener(() => {
+      const jwt = activeJwt;
+      if (!jwt || (lastStatus.permissionStatus && lastStatus.permissionStatus !== "granted")) return;
+      void registerExpoPushToken(jwt, activeUserId);
+    });
+    tokenListenerAttached = true;
+  }
 }
 
 /** Test helper — not used in production UI. */
@@ -449,6 +512,8 @@ export async function __resetPushPrepForTests() {
     deviceIdPresent: false,
   };
   handlerConfigured = false;
+  clearRegistrationRetry();
+  registrationRetryAttempt = 0;
   activeJwt = null;
   activeUserId = null;
   registerInFlight = null;

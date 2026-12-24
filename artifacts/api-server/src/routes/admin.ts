@@ -1925,14 +1925,12 @@ router.post("/admin/users/:id/restrict", requireRole("moderator"), async (req, r
   }
 
   const expiresAt = new Date(Date.now() + durationDays * 86_400_000);
-  const now = new Date();
-
+  // Keep the session available for the restriction notice and support. Each
+  // protected request reloads account state; the restriction guard enforces it.
   await db.update(usersTable).set({
     isRestricted: true,
     restrictedUntil: expiresAt,
     restrictionReason: explanation,
-    // Invalidate active sessions for the suspension window
-    tokenInvalidatedAt: now,
   }).where(eq(usersTable.id, id));
 
   await db.update(userRestrictionsTable).set({ isActive: false })

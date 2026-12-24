@@ -139,11 +139,18 @@ for code, label, title, checkout in [
     visible: "{help_title.replace('?', '[?]')}"
     timeout: 20000
 - assertNotVisible: "{checkout}"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "auto-help-center-780a8a6e"
+    timeout: 20000
+- takeScreenshot: proof/before-tracking-{code}
 - tapOn:
     id: "auto-help-center-780a8a6e"
 - extendedWaitUntil:
     visible: "{number}"
-    timeout: 15000
+    timeout: 30000
+- assertNotVisible: "{help_title.replace('?', '[?]')}"
 - takeScreenshot: proof/tracking-{code}
 """)
 

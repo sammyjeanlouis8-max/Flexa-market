@@ -25,6 +25,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ChatProductPreview } from "@/lib/chatProductCard";
 import { ChatBackground } from "@/components/chat/ChatBackground";
 import { ChatComposer } from "@/components/chat/ChatComposer";
+import { AccountRestrictionNotice } from "@/components/chat/AccountRestrictionNotice";
+import { activeRestriction, restrictionFromError, type RestrictionState } from "@/lib/restrictionNotice";
 import { ChatKeyboardFrame } from "@/components/chat/ChatKeyboardFrame";
 import { ChatHeader } from "@/components/chat/ChatHeader";
 import { MessageBubble } from "@/components/chat/MessageBubble";
@@ -95,8 +97,38 @@ export default function ChatThreadScreen() {
   const convId = Number(id);
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { token, user, isLoading: authLoading } = useAuth();
+  const { token, user, isLoading: authLoading, refreshUser } = useAuth();
   const { lang } = useLanguage();
+  const [restrictionOverride, setRestrictionOverride] = useState<{ userId: number; state: RestrictionState } | null>(null);
+  const [restrictionNow, setRestrictionNow] = useState(Date.now);
+  const activeOverride = restrictionOverride?.userId === user?.id ? restrictionOverride?.state : null;
+  const restrictionState: RestrictionState = activeOverride ? {
+    isRestricted: true,
+    restrictionReason: activeOverride.restrictionReason ?? user?.restrictionReason,
+    restrictedUntil: activeOverride.restrictedUntil ?? user?.restrictedUntil,
+  } : user ?? {};
+  const restricted = activeRestriction(restrictionState, restrictionNow);
+  useEffect(() => { setRestrictionOverride(null); }, [user?.id, user?.isRestricted, user?.restrictedUntil, user?.restrictionReason]);
+  useEffect(() => {
+    if (!token) return;
+    void refreshUser();
+    const sub = AppState.addEventListener("change", state => { if (state === "active") void refreshUser(); });
+    return () => sub.remove();
+  }, [token, convId, refreshUser]);
+  useEffect(() => {
+    if (!restrictionState.isRestricted) return;
+    setRestrictionNow(Date.now());
+    const timer = setInterval(() => setRestrictionNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, [restrictionState.isRestricted, restrictionState.restrictedUntil]);
+  function applyRestrictionError(error: unknown): boolean {
+    const state = restrictionFromError(error);
+    if (!state || !user?.id) return false;
+    setRestrictionOverride({ userId: user.id, state });
+    setRestrictionNow(Date.now());
+    void refreshUser();
+    return true;
+  }
 
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [meta, setMeta] = useState<Conversation | null>(null);
@@ -152,7 +184,7 @@ export default function ChatThreadScreen() {
     );
   }, [meta?.conversationType]);
 
-  const voiceAllowed = metaReady && !isSupportChat;
+  const voiceAllowed = metaReady && !isSupportChat && !restricted;
 
   const loadMeta = useCallback(async () => {
     if (!token || !Number.isFinite(convId)) return;
@@ -292,7 +324,7 @@ export default function ChatThreadScreen() {
 
   const onChangeDraft = (text: string) => {
     setDraft(text);
-    if (!user?.id || !Number.isFinite(convId)) return;
+    if (!user?.id || !Number.isFinite(convId) || restricted) return;
     emitTyping(convId, user.id);
     if (typingTimer.current) clearTimeout(typingTimer.current);
     typingTimer.current = setTimeout(() => {
@@ -304,7 +336,7 @@ export default function ChatThreadScreen() {
 
   /** If buyer selected a beauty model before opening chat, seed its card before text. */
   const ensureBeautySelectedModelCard = useCallback(async () => {
-    if (!token || !Number.isFinite(convId)) return;
+    if (!token || !Number.isFinite(convId) || restricted) return;
     const type = String(meta?.conversationType || "").toLowerCase();
     const businessId = Number(meta?.beautyBusinessId);
     if (type !== "beauty" || !Number.isFinite(businessId) || businessId <= 0) return;
@@ -333,7 +365,7 @@ export default function ChatThreadScreen() {
     } catch {
       /* non-blocking — text send still proceeds */
     }
-  }, [token, convId, meta?.conversationType, meta?.beautyBusinessId, messages, loadMessages]);
+  }, [token, convId, meta?.conversationType, meta?.beautyBusinessId, messages, loadMessages, restricted]);
 
   useEffect(() => {
     beautyCardSeedAttempted.current = false;
@@ -345,7 +377,7 @@ export default function ChatThreadScreen() {
   }, [meta, messages, ensureBeautySelectedModelCard]);
 
   const onSend = async () => {
-    if (!token || !user || !Number.isFinite(convId)) return;
+    if (!token || !user || !Number.isFinite(convId) || restricted) return;
     const content = draft.trim();
     if (!content || sending) return;
     await ensureBeautySelectedModelCard();
@@ -389,7 +421,7 @@ export default function ChatThreadScreen() {
         (prev ?? []).filter((m) => m.clientMessageId !== clientMessageId),
       );
       setDraft(content);
-      Alert.alert("Send failed", e instanceof Error ? e.message : "Could not send");
+      if (!applyRestrictionError(e)) Alert.alert("Send failed", e instanceof Error ? e.message : "Could not send");
     } finally {
       setSending(false);
     }
@@ -503,6 +535,10 @@ export default function ChatThreadScreen() {
     }
   };
 
+  useEffect(() => {
+    if (restricted && recording) void stopToPreview();
+  }, [restricted, recording]);
+
   const discardPreview = () => {
     setVoicePreview(null);
   };
@@ -517,7 +553,7 @@ export default function ChatThreadScreen() {
     outboxId?: string;
     optimisticId?: number;
   }) => {
-    if (!token || !user || !Number.isFinite(convId)) return;
+    if (!token || !user || !Number.isFinite(convId) || restricted) return;
     const clientMessageId =
       input.clientMessageId || `a-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const optimisticId = input.optimisticId ?? -Date.now();
@@ -650,7 +686,7 @@ export default function ChatThreadScreen() {
           lastError: e instanceof Error ? e.message : "Upload failed",
         }).catch(() => {});
       }
-      if (!cancelled) {
+      if (!applyRestrictionError(e) && !cancelled) {
         Alert.alert(
           "Voice message failed",
           e instanceof Error ? e.message : "Could not send voice message. Tap Retry on the bubble.",
@@ -663,7 +699,7 @@ export default function ChatThreadScreen() {
   };
 
   const sendPreview = async () => {
-    if (!voicePreview || voiceSending) return;
+    if (!voicePreview || voiceSending || restricted) return;
     const preview = voicePreview;
     setVoicePreview(null);
     await deliverVoiceMessage({
@@ -676,7 +712,7 @@ export default function ChatThreadScreen() {
   };
 
   const retryVoiceMessage = async (msg: ChatMessage) => {
-    if (!msg.localUri || voiceSending) return;
+    if (!msg.localUri || voiceSending || restricted) return;
     await deliverVoiceMessage({
       localUri: msg.localUri,
       contentType: "audio/mp4",
@@ -817,7 +853,7 @@ export default function ChatThreadScreen() {
     fileName?: string | null;
     type?: string | null;
   }) => {
-    if (!token || !user || !Number.isFinite(convId) || sending) return;
+    if (!token || !user || !Number.isFinite(convId) || sending || restricted) return;
     const isVideo =
       String(asset.mimeType || "").startsWith("video") ||
       String(asset.type || "") === "video" ||
@@ -865,7 +901,7 @@ export default function ChatThreadScreen() {
         ),
       );
     } catch (e) {
-      Alert.alert("Upload failed", e instanceof Error ? e.message : "Could not send media", [
+      if (!applyRestrictionError(e)) Alert.alert("Upload failed", e instanceof Error ? e.message : "Could not send media", [
         { text: "OK" },
       ]);
     } finally {
@@ -874,12 +910,14 @@ export default function ChatThreadScreen() {
   };
 
   const onOpenGallery = async () => {
+    if (restricted) return;
     const assets = await pickFromLibrary({ mediaTypes: ["images", "videos"], quality: 0.85 });
     if (!assets[0]) return;
     await sendMediaAsset(assets[0]);
   };
 
   const onOpenCamera = async () => {
+    if (restricted) return;
     const assets = await pickFromCamera({ mediaTypes: ["images"], quality: 0.85 });
     if (!assets[0]) return;
     await sendMediaAsset(assets[0]);
@@ -1098,7 +1136,7 @@ export default function ChatThreadScreen() {
                 onPressAudio={() => void playAudio(item)}
                 onCycleSpeed={() => void cycleSpeed()}
                 onRetryUpload={
-                  item.uploadStatus === "failed"
+                  item.uploadStatus === "failed" && !restricted
                     ? () => void retryVoiceMessage(item)
                     : undefined
                 }
@@ -1111,7 +1149,9 @@ export default function ChatThreadScreen() {
       </View>
 
       <View style={styles.composerWrap}>
-        {recording ? (
+        {restricted && !recording ? (
+          <AccountRestrictionNotice state={restrictionState} language={lang} onSupport={() => router.push("/support")} bottomInset={composerBottomInset} />
+        ) : recording ? (
           <VoiceRecordingOverlay
             visible
             durationMs={recordMs}

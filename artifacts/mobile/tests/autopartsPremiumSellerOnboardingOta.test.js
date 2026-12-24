@@ -115,3 +115,17 @@ test("OTA: no new native modules required for onboarding wizard", () => {
   assert.doesNotMatch(pkg, /react-native-maps/);
   assert.doesNotMatch(pkg, /react-native-document-picker/);
 });
+
+test("Home exposes a single accessible store registration CTA directly after search", () => {
+  const home = read("app/autoparts/index.tsx");
+  const search = home.indexOf("{/* Search */}");
+  const register = home.indexOf('testID="auto-index-d848e8cf"');
+  const scan = home.indexOf("{/* Photo + unified Scan Code */}");
+  const vehicle = home.indexOf("{/* Shop by Vehicle */}");
+  const nearby = home.indexOf("{/* Nearby stores */}");
+  assert.ok(search >= 0 && search < register && register < scan && scan < vehicle && vehicle < nearby);
+  assert.equal((home.match(/testID="auto-index-d848e8cf"/g) || []).length, 1);
+  const cta = home.slice(register, home.indexOf("</Pressable>", register));
+  assert.match(cta, /accessibilityRole="button"/);
+  assert.ok(cta.includes('router.push("/autoparts/register" as any)'));
+});

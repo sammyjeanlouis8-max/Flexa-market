@@ -94,7 +94,7 @@ function DishCard({ dish }: { dish: HomeFeedDish }) {
   const photo = dish.photos?.[0];
   return (
     <Link
-      href={`/restaurant/${dish.restaurantId}`}
+      href={`/restaurant/${dish.restaurantId}?dishId=${dish.id}`}
       className="group overflow-hidden rounded-2xl border border-border bg-white shadow-sm"
       data-testid={`restaurant-home-dish-${dish.id}`}
     >

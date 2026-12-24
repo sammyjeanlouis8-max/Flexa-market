@@ -114,7 +114,7 @@ export function restrictionFromError(error: unknown): RestrictionState | null {
   if (e?.status !== 403 || (e.body?.code !== "USER_RESTRICTED" && e.body?.error !== "USER_RESTRICTED")) return null;
   return {
     isRestricted: true,
-    restrictionReason: typeof e.body?.restrictionReason === "string" ? e.body.restrictionReason : null,
-    restrictedUntil: typeof e.body?.restrictedUntil === "string" ? e.body.restrictedUntil : null,
+    restrictionReason: typeof e.body?.restrictionReason === "string" ? e.body.restrictionReason : e.body?.restrictionReason === null ? null : undefined,
+    restrictedUntil: typeof e.body?.restrictedUntil === "string" ? e.body.restrictedUntil : e.body?.restrictedUntil === null ? null : undefined,
   };
 }

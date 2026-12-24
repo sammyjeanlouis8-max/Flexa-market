@@ -66,7 +66,7 @@ export const EXTRA_HT: Record<string, string> = {
   autoparts_enterQr: "QR…",
   autoparts_exploreParts: "Eksplore pyès yo",
   autoparts_findParts: "Chèche pyès",
-  autoparts_fitmentEmpty: "Verifye vehicle fitment data is poko disponib. Compatible parts appear when sellers publish verified records.",
+  autoparts_fitmentEmpty: "Pa gen done konpatibilite verifye pou kounye a. Pyès konpatib yo ap parèt lè vandè yo pibliye referans verifye.",
   autoparts_hubTitle: "Flexa Auto Parts",
   autoparts_inventory: "Inventaire",
   autoparts_loadError: "Pa t kapab chaje done yo.",

@@ -5,12 +5,14 @@ import { it, expect } from "vitest";
 import { pool } from "@workspace/db";
 import { generateToken } from "../lib/auth";
 import catalog from "../routes/modulePublicationReviews";
+import autoparts from "../routes/autoparts";
 import digital from "../routes/digitalServices";
 
-it.runIf(process.env.CATALOG_DB_TEST === "1")("regional admin and seller HTTP lifecycle with disposable PostgreSQL", async () => {
+const cases = it.runIf(process.env.CATALOG_DB_TEST === "1").each(["Digital Services","Auto Parts"]);
+cases("%s regional admin and seller HTTP lifecycle with disposable PostgreSQL", async (module) => {
   const db = new URL(process.env.DATABASE_URL!);
   expect([db.hostname,db.pathname]).toEqual(["127.0.0.1","/flexa_vitest"]);
-  const server = express().use(express.json()).use(digital, catalog).listen(0,"127.0.0.1");
+  const server = express().use(express.json()).use(digital, catalog, autoparts).listen(0,"127.0.0.1");
   await once(server,"listening");
   const addr=server.address();
   if (!addr || typeof addr==="string") throw Error("No HTTP port");
@@ -30,6 +32,36 @@ it.runIf(process.env.CATALOG_DB_TEST === "1")("regional admin and seller HTTP li
   };
   try {
     const owner=await user("Haiti"), other=await user("Canada"), admin=await user("Haiti","admin");
+    if (module==="Auto Parts") {
+      const shop="/autoparts/stores/me", inventory="/autoparts/listings/me";
+      const registration={name:"QA Parts "+owner,country:"Haiti",city:"Port-au-Prince",streetAddress:"QA test street",phone:"+15005550123",email:"qa@example.invalid"};
+      await request(null,shop,401,registration);
+      await pool.query("UPDATE users SET subscription_plan='native_business',subscription_expires_at=now()+interval '1 day' WHERE id=$1",[owner]);
+      await request(owner,shop,403,{...registration,country:"Canada"});
+      const {store}=await request(owner,shop,201,registration);
+      expect(store.status).toBe("draft");
+      const product={title:"QA test filter",quantity:4,priceMinor:2500};
+      expect((await request(owner,inventory,403,product)).error).toBe("STORE_NOT_APPROVED");
+      // Fixture approval only. No remote account, uploaded docs or moderation jobs.
+      await pool.query("UPDATE autoparts_stores SET status='approved' WHERE id=$1",[store.id]);
+      const {listing}=await request(owner,inventory,201,product);
+      const manage=inventory+"/"+listing.id, detail="/autoparts/listings/"+listing.id;
+      expect(listing.status).toBe("draft");
+      await request(null,detail+"?country=Haiti",404);
+      await request(owner,detail);
+      await request(other,manage,403,{title:"QA change"},"PATCH");
+      expect((await request(owner,manage,200,{title:"QA edited filter",quantity:7},"PATCH")).listing.stockQuantity).toBe(7);
+      await pool.query("UPDATE autoparts_listings SET status='published',review_status='approved' WHERE id=$1",[listing.id]);
+      await request(null,detail,400);
+      expect((await request(null,detail+"?country=Haiti")).listing.title).toBe("QA edited filter");
+      await request(other,detail+"?country=Haiti",404);
+      await request(admin,detail+"?country=Canada",404);
+      await request(admin,detail+"?country=Haiti");
+      await request(other,manage,403,undefined,"DELETE");
+      expect((await request(owner,manage,200,undefined,"DELETE")).deletedId).toBe(listing.id);
+      await request(owner,detail,404);
+      return;
+    }
     const base="/services/digital/listings", review="/admin/module-reviews/services";
     const form={title:"QA graphic design",status:"published",country:"Canada",category:"Graphic Design",coverImage:"https://example.invalid/image.jpg"};
     await request(null,base+"?mine=1",401);
@@ -68,6 +100,8 @@ it.runIf(process.env.CATALOG_DB_TEST === "1")("regional admin and seller HTTP li
       .toEqual(["digital_service_listing_reject","digital_service_listing_approve","digital_service_listing_delete"]);
   } finally {
     server.close();
+    await pool.query("DELETE FROM autoparts_admin_audit_logs WHERE actor_id=ANY($1::int[])",[ids]);
+    await pool.query("DELETE FROM autoparts_stores WHERE owner_id=ANY($1::int[])",[ids]);
     await pool.query("DELETE FROM admin_logs WHERE admin_id=ANY($1::int[])",[ids]);
     await pool.query("DELETE FROM users WHERE id=ANY($1::int[])",[ids]);
   }

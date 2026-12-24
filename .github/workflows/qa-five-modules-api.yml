@@ -119,3 +119,13 @@ jobs:
       - run: pnpm --filter @workspace/mobile run typecheck
       - run: pnpm --filter @workspace/mobile run release:check
         if: success() || failure()
+      - name: Run all mobile test files, including the new navigation regressions
+        working-directory: artifacts/mobile
+        run: |
+          set -eo pipefail
+          node --experimental-strip-types --test --test-reporter=tap tests/*.test.{js,mjs,ts} > "$RUNNER_TEMP/native.tap" 2>&1 || {
+            grep -A20 '^not ok' "$RUNNER_TEMP/native.tap" | head -250 || true
+            tail -30 "$RUNNER_TEMP/native.tap"
+            exit 1
+          }
+          grep -E '^# (tests|pass|fail|cancelled|skipped|todo|duration_ms)|^ok [0-9]+ .*([Gg]uest Wholesale|Auto Parts displays bundled)' "$RUNNER_TEMP/native.tap"

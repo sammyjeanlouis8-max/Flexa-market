@@ -28,6 +28,7 @@ import { AdminPushNotificationsPanel } from "@/components/admin/AdminPushNotific
 import { apiRequest, formatWhen, money } from "@/lib/request";
 import colors from "@/constants/colors";
 import { Blank, ControlSheet, Heading, SearchField, Segments, TileIcon, useControlUI } from "./ControlUI";
+import { ModuleMetric } from "./ModuleMetric";
 import { Avatar, ListingRecord, MoneyRecord, Status } from "./ControlRecords";
 import { amountText } from "@/lib/controlDesign";
 import { MORE_MODULES, adminPathAllowed } from "@/lib/adminModules";
@@ -174,6 +175,7 @@ function ScopedActionList({
   } | null>(null);
   const [searchQ, setSearchQ] = useState("");
   const [listQuery, setListQuery] = useState("");
+  const [moduleSection, setModuleSection] = useState<string | null>(null);
   const [listPage, setListPage] = useState(1);
   const [mfaCode, setMfaCode] = useState("");
   const [emergencyConfirm, setEmergencyConfirm] = useState("");
@@ -563,7 +565,7 @@ function ScopedActionList({
               {
                 id: "sellers",
                 label: "SELLERS",
-                value: overview?.sellers ?? sellers.length ?? "—",
+                value: overview?.sellers ?? (sellersRes ? sellers.length : "—"),
               },
               {
                 id: "depots",
@@ -573,7 +575,7 @@ function ScopedActionList({
               {
                 id: "pending-depots",
                 label: "PENDING DEPOTS",
-                value: overview?.warehouses?.pending ?? pendingDepots.length ?? "—",
+                value: overview?.warehouses?.pending ?? (warehousesRes ? pendingDepots.length : "—"),
               },
               ...pendingDepots.slice(0, 30),
               ...sellers.slice(0, 40),
@@ -588,100 +590,104 @@ function ScopedActionList({
             break;
           }
           case "beauty": {
-            const [bizRes, overview, reports, categories, countries, identity] = await Promise.all([
+            const [bizRes, overview, reports, categories, countries, identity, services, appointments] = await Promise.all([
               apiRequest<any>(join("/beauty/admin/businesses?limit=50"), { token }).catch(() => missing("businesses")),
               apiRequest<any>(join("/beauty/admin/overview"), { token }).catch(() => missing("overview")),
               apiRequest<any>(join("/beauty/admin/reports?limit=20"), { token }).catch(() => missing("reports")),
               isSuperAdmin ? apiRequest<any>(join("/beauty/admin/categories"), { token }).catch(() => missing("categories")) : Promise.resolve(null),
               isSuperAdmin ? apiRequest<any>(join("/beauty/admin/countries"), { token }).catch(() => missing("countries")) : Promise.resolve(null),
               isSuperAdmin ? apiRequest<any>(join("/beauty/admin/identity/pending"), { token }).catch(() => missing("pending")) : Promise.resolve(null),
+              apiRequest<any>(join("/beauty/admin/services"), { token }).catch(() => missing("services")),
+              isSuperAdmin ? apiRequest<any>(join("/beauty/admin/appointments"), { token }).catch(() => missing("appointments")) : Promise.resolve(null),
             ]);
             const businessesRaw = Array.isArray(bizRes)
               ? bizRes
               : bizRes?.businesses ?? bizRes?.items ?? [];
-            const businesses = effectiveCountry
-              ? businessesRaw.filter((b: any) => {
-                  const country = String(b.country || "").toLowerCase();
-                  const code = String(b.countryCode || b.country_code || "").toUpperCase();
-                  return country === effectiveCountry.toLowerCase() || (effectiveCountry === "Haiti" && (country === "ht" || code === "HT"));
-                })
-              : businessesRaw;
+            const businesses = businessesRaw;
             const reportRows = Array.isArray(reports) ? reports : reports?.reports ?? [];
             const categoryRows = Array.isArray(categories) ? categories : categories?.categories ?? [];
-            const countryRows = Array.isArray(countries) ? countries : countries?.countries ?? [];
+            const countryRows = (Array.isArray(countries) ? countries : countries?.countries ?? []).filter((c:any) => c.enabled === true || c.status === "enabled" || c.status === "approved");
             const identityRows = Array.isArray(identity)
               ? identity
               : identity?.submissions ?? [];
-            extraData = { overview, reports: reportRows, categories: categoryRows, countries: countryRows, identity: identityRows };
+            extraData = { overview, reports: reportRows, categories: categoryRows, countries: countryRows, identity: identityRows, services: services?.services ?? [], appointments: appointments?.appointments ?? [] };
             next = [
               {
                 id: "businesses",
-                label: "BUSINESSES",
-                value: overview?.businesses?.total ?? overview?.businesses ?? businesses.length ?? "—",
+                label: overview?.businesses?.total > businesses.length ? "BUSINESSES · PARTIAL LIST" : "BUSINESSES",
+                value: overview?.businesses?.total ?? (bizRes ? businesses.length : "—"),
               },
               {
                 id: "pending",
                 label: "PENDING",
-                value: overview?.businesses?.submitted ?? overview?.pending ?? businesses.filter((b: any) => b.status === "submitted").length ?? "—",
+                value: overview?.businesses?.submitted ?? (bizRes ? businesses.filter((b: any) => ["submitted","under_review"].includes(b.status)).length : "—"),
               },
-              { id: "identity", label: "IDV QUEUE", value: identityRows.length || "—" },
-              { id: "reports", label: "REPORTS", value: reportRows.length || overview?.openReports || "—" },
-              { id: "categories", label: "CATEGORIES", value: categoryRows.length || "—" },
+              { id: "services", label: "SERVICES (LOADED)", value: services ? services.services?.length ?? 0 : "—" },
+              { id: "appointments", label: "APPOINTMENTS (LOADED)", value: appointments ? appointments.appointments?.length ?? 0 : "—" },
+              { id: "identity", label: "IDV QUEUE", value: identity ? identityRows.length : "—" },
+              { id: "reports", label: "REPORTS (LOADED)", value: reports ? reportRows.length : "—" },
+              { id: "categories", label: "CATEGORIES", value: categories ? categoryRows.length : "—" },
               {
                 id: "countries",
                 label: "COUNTRIES ON",
-                value: countryRows.filter((c: any) => c.enabled || c.status === "enabled" || c.status === "approved").length || countryRows.length || "—",
+                value: countries ? countryRows.length : "—",
               },
-              ...businesses.slice(0, 30),
+              ...businesses,
             ];
             break;
           }
           case "services": {
-            const [bizRes, overview, live, reports, categories, countries] = await Promise.all([
+            const [bizRes, overview, live, reports, categories, countries, offerings, bookings] = await Promise.all([
               apiRequest<any>(join("/services/admin/businesses?limit=50"), { token }).catch(() => missing("businesses")),
               apiRequest<any>(join("/services/admin/overview"), { token }).catch(() => missing("overview")),
               apiRequest<any>(join("/services/admin/live-monitoring"), { token }).catch(() => missing("live-monitoring")),
               apiRequest<any>(join("/services/admin/reports?limit=20"), { token }).catch(() => missing("reports")),
               apiRequest<any>(join("/services/admin/categories"), { token }).catch(() => missing("categories")),
               apiRequest<any>(join("/services/admin/countries"), { token }).catch(() => missing("countries")),
+              isSuperAdmin ? apiRequest<any>(join("/services/admin/offerings"), { token }).catch(() => missing("offerings")) : Promise.resolve(null),
+              isSuperAdmin ? apiRequest<any>(join("/services/admin/bookings"), { token }).catch(() => missing("bookings")) : Promise.resolve(null),
             ]);
             const businesses = Array.isArray(bizRes)
               ? bizRes
               : bizRes?.businesses ?? bizRes?.items ?? [];
-            const liveCounts = live?.counts || live?.summary || {};
             const reportRows = Array.isArray(reports) ? reports : reports?.reports ?? [];
             const categoryRows = Array.isArray(categories) ? categories : categories?.categories ?? [];
-            const countryRows = Array.isArray(countries) ? countries : countries?.countries ?? [];
-            extraData = { overview, live, reports: reportRows, categories: categoryRows, countries: countryRows };
+            const countryRows = (Array.isArray(countries) ? countries : countries?.countries ?? []).filter((c:any) => c.enabled === true || c.status === "enabled" || c.status === "approved");
+            extraData = { overview, live, reports: reportRows, categories: categoryRows, countries: countryRows, local: offerings?.offerings?.filter((r:any)=>r.serviceLocation!=="remote") ?? [], digital: offerings?.offerings?.filter((r:any)=>r.serviceLocation==="remote") ?? [], bookings: bookings?.bookings ?? [] };
             next = [
               {
                 id: "providers",
-                label: "PROVIDERS",
-                value: overview?.businesses ?? overview?.total ?? businesses.length ?? "—",
+                label: overview?.businesses?.total > businesses.length ? "PROVIDERS · PARTIAL LIST" : "PROVIDERS",
+                value: overview?.businesses?.total ?? (bizRes ? businesses.length : "—"),
               },
               {
                 id: "pending",
                 label: "PENDING",
-                value: overview?.pending ?? businesses.filter((b: any) => b.status === "pending").length ?? "—",
+                value: overview?.businesses?.submitted ?? (bizRes ? businesses.filter((b: any) => ["pending","submitted","under_review"].includes(b.status)).length : "—"),
               },
               {
                 id: "live",
-                label: "LIVE JOBS",
-                value: liveCounts.active ?? liveCounts.inProgress ?? (live?.bookings || []).length ?? "—",
+                label: "LIVE JOBS (LOADED)",
+                value: live ? (live.bookings ?? []).length : "—",
               },
               {
                 id: "alerts",
-                label: "SAFETY ALERTS",
-                value: liveCounts.safetyAlerts ?? (live?.alerts || []).length ?? "—",
+                label: "SAFETY ALERTS (LOADED)",
+                value: live ? (live.alerts ?? []).length : "—",
               },
-              { id: "reports", label: "REPORTS", value: reportRows.length || overview?.reports || "—" },
-              { id: "categories", label: "CATEGORIES", value: categoryRows.length || "—" },
+              { id: "reports", label: "REPORTS (LOADED)", value: reports ? reportRows.length : "—" },
+              { id: "categories", label: "CATEGORIES", value: categories ? categoryRows.length : "—" },
               {
                 id: "countries",
                 label: "COUNTRIES ON",
-                value: countryRows.filter((c: any) => c.enabled || c.status === "enabled").length || countryRows.length || "—",
+                value: countries ? countryRows.length : "—",
               },
-              ...businesses.slice(0, 30),
+              ...(isSuperAdmin ? [
+                { id: "local", label: "LOCAL SERVICES (LOADED)", value: offerings ? extraData.local.length : "—" },
+                { id: "digital", label: "DIGITAL SERVICES (LOADED)", value: offerings ? extraData.digital.length : "—" },
+                { id: "bookings", label: "BOOKINGS (LOADED)", value: bookings ? extraData.bookings.length : "—" },
+              ] : []),
+              ...businesses,
             ];
             break;
           }
@@ -711,34 +717,26 @@ function ScopedActionList({
             break;
           }
           case "autoparts": {
-            const [res, reports, audit] = await Promise.all([
-              apiRequest<any>(join("/autoparts/admin/stores?limit=50"), { token }).catch(
-                () => { missing("stores"); return apiRequest<any>(join("/autoparts/admin/metrics"), { token }); },
-              ),
-              apiRequest<any>(join("/autoparts/admin/reports"), { token }).catch(() => missing("reports")),
-              apiRequest<any>(join("/autoparts/admin/audit"), { token }).catch(() => missing("audit")),
+            const [res, metrics, catalog, reports, audit] = await Promise.all([
+              apiRequest<any>(join("/autoparts/admin/stores?limit=50"), { token }).catch(() => missing("stores")),
+              apiRequest<any>(join("/autoparts/admin/metrics"), { token }).catch(() => missing("metrics")),
+              apiRequest<any>(join("/autoparts/admin/catalog"), { token }).catch(() => missing("catalog")),
+              isSuperAdmin && !effectiveCountry ? apiRequest<any>("/autoparts/admin/reports", { token }).catch(() => missing("reports")) : Promise.resolve(null),
+              isSuperAdmin && !effectiveCountry ? apiRequest<any>("/autoparts/admin/audit", { token }).catch(() => missing("audit")) : Promise.resolve(null),
             ]);
-            if (Array.isArray(res)) next = res;
-            else if (Array.isArray(res?.stores)) next = res.stores;
-            else if (Array.isArray(res?.items)) next = res.items;
-            else {
-              extraData = res;
-              next = [
-                { id: "stores", label: "STORES", value: res?.stores ?? res?.storeCount ?? "—" },
-                { id: "catalog", label: "CATALOG", value: res?.catalog ?? res?.parts ?? "—" },
-                { id: "pending", label: "PENDING", value: res?.pending ?? "—" },
-                {
-                  id: "reports",
-                  label: "REPORTS QUEUE",
-                  value: Array.isArray(reports?.reports) ? reports.reports.length : "—",
-                },
-                {
-                  id: "audit",
-                  label: "AUDIT LOGS",
-                  value: Array.isArray(audit?.logs) ? audit.logs.length : "—",
-                },
-              ];
-            }
+            const stores = Array.isArray(res) ? res : res?.stores ?? res?.items ?? [];
+            const catalogRows = catalog?.products ?? [];
+            extraData = { catalog: catalogRows, reports: reports?.reports ?? [], audit: audit?.logs ?? [] };
+            next = [
+              { id: "stores", label: metrics?.stores?.total > stores.length ? "STORES · PARTIAL LIST" : "STORES", value: metrics?.stores?.total ?? (res ? stores.length : "—") },
+              { id: "pending", label: "PENDING", value: metrics?.stores?.submitted ?? (res ? stores.filter((r:any)=>["submitted","under_review"].includes(r.status)).length : "—") },
+              { id: "catalog", label: metrics?.catalog?.total > catalogRows.length ? "CATALOG · PARTIAL LIST" : "CATALOG", value: metrics?.catalog?.total ?? (catalog ? catalogRows.length : "—") },
+              ...(isSuperAdmin && !effectiveCountry ? [
+                { id: "reports", label: "REPORTS QUEUE", value: reports?.reports?.length ?? "—" },
+                { id: "audit", label: "AUDIT LOGS", value: audit?.logs?.length ?? "—" },
+              ] : []),
+              ...stores,
+            ];
             break;
           }
           case "system-health": {
@@ -839,7 +837,8 @@ function ScopedActionList({
   const filteredItems = useMemo(() => {
     if (!listKinds.has(kind)) return items;
     const q = listQuery.trim().toLowerCase();
-    const matches=kind==="listings"&&filter!=="all"?items.filter(row=>row.moderationStatus===filter):items;
+    const matches=kind==="listings"&&filter!=="all"?items.filter(row=>row.moderationStatus===filter):
+      (kind==="boosts"||kind==="promo-videos")&&filter!=="all"?items.filter(row=>String(row.status||row.reviewStatus)==filter):items;
     if(!q)return matches;
     return matches.filter((row) => JSON.stringify(row).toLowerCase().includes(q));
   }, [items, kind, filter, listKinds, listQuery]);
@@ -1044,6 +1043,12 @@ function ScopedActionList({
             <View style={{ gap: 8, marginBottom: 10 }}>
               <SearchField value={listQuery} onChange={value=>{setListQuery(value);setListPage(1);}}
                 placeholder={ui.tr(kind==="listings"?"findListing":serverList||amounts?"findPage":"find")}/>
+              {["listings","boosts","promo-videos"].includes(kind) && <View style={styles.grid}>
+                {["all",...Array.from(new Set(items.map(row=>String(kind==="listings"?row.moderationStatus:row.status||row.reviewStatus||"")).filter(Boolean))).slice(0,5)].map(status=><ModuleMetric key={status}
+                  label={`${ui.tr(status,status)} · ${ui.tr("onPage","loaded")}`}
+                  value={status==="all"?items.length:items.filter(row=>String(kind==="listings"?row.moderationStatus:row.status||row.reviewStatus||"")===status).length}
+                  onPress={()=>{setFilter(status);setListPage(1);setSelected(null);}}/> )}
+              </View>}
               {kind==="listings"&&<Segments choices={["all","pending","approved","rejected"]} value={filter} change={changeFilter}/>}
               {kind==="moderation"&&<Segments choices={["pending","approved","rejected"]} value={filter} change={changeFilter}/>}
               {kind==="payments"&&<Segments choices={["all","pending","completed","refunded"]} value={filter} change={changeFilter}/>}
@@ -1090,13 +1095,21 @@ function ScopedActionList({
                   <>
                     <View style={styles.grid}>
                       {stats.map((it) => (
-                        <View key={it.id} style={styles.stat} testID={`admin-wholesale-stat-${it.id}`}>
-                          <Text style={styles.statLabel}>{it.label}</Text>
-                          <Text style={styles.statValue}>{String(it.value)}</Text>
-                        </View>
+                        <ModuleMetric key={it.id} label={it.label} value={it.value} testID={`admin-wholesale-stat-${it.id}`}
+                          icon={it.id==="products"?"package":it.id==="sellers"?"users":it.id==="depots"?"box":"clock"} pending={it.id==="pending-depots"}
+                          onPress={isAdmin ? () => {
+                            const path = it.id==="products" ? "products" : it.id==="sellers" ? "sellers" : "warehouses";
+                            const params = new URLSearchParams(effectiveCountry ? {country: effectiveCountry} : {});
+                            if (it.id==="pending-depots") params.set("status","pending");
+                            else if (it.id==="depots") params.set("status","all");
+                            router.push(`/wholesale/admin/${path}?${params}` as any);
+                          } : undefined}/>
                       ))}
                     </View>
 
+                    {isAdmin && ["products","sellers","warehouses",...(isSuperAdmin && !effectiveCountry ? ["categories","countries"] : []),"reports","flags","chats"].map(path=><Pressable key={path} accessibilityRole="button" style={styles.row} onPress={()=>router.push(`/wholesale/admin/${path}${effectiveCountry ? "?country="+encodeURIComponent(effectiveCountry) : ""}` as any)}>
+                      <TileIcon name={path==="products"?"package":path==="sellers"?"users":"grid"}/><Text style={[styles.rowTitle,{flex:1}]}>{t(({products:"wholesale_titleAdminProducts",sellers:"wholesale_titleAdminSellers",warehouses:"wholesale_titleAdminDepots",categories:"wholesale_titleAdminCategories",countries:"wholesale_titleAdminCountries",reports:"wholesale_titleAdminReports",flags:"wholesale_titleAdminFlags",chats:"wholesale_titleAdminChats"} as Record<string,string>)[path]) || path}</Text><Feather name="chevron-right" size={18} color={ui.muted}/>
+                    </Pressable>)}
                     <View style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
                       <Text style={[styles.rowTitle, { color: surface.text }]}>{t("wholesale_subtitleAdminReports")}</Text>
                       <Text style={styles.meta}>
@@ -1187,18 +1200,34 @@ function ScopedActionList({
               })()
             : null}
 
-          {kind === "beauty" ||
-          kind === "services" ||
-          kind === "restaurants" ||
-          kind === "autoparts"
-            ? visibleItems.map((it, i) => {
-                if (it.label != null && it.value != null && !it.name && !it.businessName && !it.email) {
-                  return (
-                    <View key={it.id ?? i} style={[styles.card, { backgroundColor: surface.card, borderColor: surface.border }]}>
-                      <Text style={styles.statLabel}>{it.label}</Text>
-                      <Text style={styles.statValue}>{String(it.value)}</Text>
-                    </View>
-                  );
+          {["beauty","services","autoparts"].includes(kind) && (() => {
+            const metrics = items.filter(it=>it.label!=null && it.value!=null && !it.name && !it.businessName && !it.email);
+            const details = moduleSection==="live" ? extra?.live?.bookings : moduleSection==="alerts" ? extra?.live?.alerts : extra?.[moduleSection ?? ""];
+            const hasBusinesses = !moduleSection || ["businesses","providers","stores","pending"].includes(moduleSection);
+            return <>
+              <View style={styles.grid}>{metrics.map(it=><ModuleMetric key={it.id} label={it.label} value={it.value}
+                pending={it.id==="pending" || it.id==="alerts"} icon={it.id==="pending"?"clock":it.id==="reports"?"flag":it.id==="catalog"?"package":"grid"}
+                onPress={it.value !== "—" ? ()=>{setModuleSection(it.id);setListQuery("");} : undefined}/>)}</View>
+              {!!moduleSection && <Pressable accessibilityRole="button" style={styles.row} onPress={()=>{setModuleSection(null);setListQuery("");}}>
+                <Feather name="arrow-left" size={18} color={ui.green}/><Text style={styles.rowTitle}>{ui.tr("all")}</Text><Text style={styles.meta}>{metrics.find(it=>it.id===moduleSection)?.label}</Text>
+              </Pressable>}
+              <SearchField value={listQuery} onChange={setListQuery} placeholder={ui.tr("find")}/>
+              {!hasBusinesses && (Array.isArray(details) ? details.filter((row:any)=>!listQuery||[row.id,row.name,row.title,row.businessName,row.serviceName,row.country,row.status,row.reason,row.type,row.canonicalName].filter(Boolean).join(" ").toLowerCase().includes(listQuery.toLowerCase())).map((row:any,i:number)=>
+                <View key={String(row.id??i)} style={styles.row}><TileIcon name="file-text"/><View style={{flex:1,minWidth:0}}>
+                  <Text style={styles.rowTitle}>{row.name||row.businessName||row.serviceName||row.bookingRef||row.title||row.canonicalName||row.label||row.reason||row.type||`#${row.id??i+1}`}</Text>
+                  <Text style={styles.meta}>{[row.country||row.countryCode,row.city,row.status||row.verificationStatus,row.createdAt?formatWhen(row.createdAt):null].filter(Boolean).join(" · ")}</Text>
+                </View></View>) : <Text style={styles.empty}>{ui.tr("unavailable","Unavailable")}</Text>)}
+            </>;
+          })()}
+
+          {kind === "beauty" || kind === "services" || kind === "autoparts" || kind === "restaurants"
+            ? items.filter(it=>kind==="restaurants" || (!(it.label!=null && it.value!=null && !it.name && !it.businessName && !it.email)
+              && (!moduleSection || ["businesses","providers","stores","pending"].includes(moduleSection))
+              && (moduleSection!=="pending" || ["pending","submitted","under_review","pending_review"].includes(String(it.status||it.applicationStatus||it.reviewStatus||"")))
+              && (!listQuery || JSON.stringify(it).toLowerCase().includes(listQuery.toLowerCase()))))
+              .map((it, i) => {
+                if (kind === "restaurants" && it.label != null && it.value != null && !it.name && !it.businessName && !it.email && !it.href) {
+                  return <ModuleMetric key={it.id??i} label={it.label} value={it.value}/>;
                 }
                 const title =
                   it.name ||

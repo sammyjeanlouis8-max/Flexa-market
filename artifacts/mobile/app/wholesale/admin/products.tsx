@@ -1,94 +1,68 @@
-import { catalogText } from "../../../../../lib/wholesale/catalog";
-import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
-import { useFocusEffect, useRouter } from "expo-router";
+import { Feather } from "@expo/vector-icons";
+import { Image } from "expo-image";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { AdminPager, useAdminPage } from "@/components/wholesale/AdminPager";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
-import { useLanguage } from "@/context/LanguageContext";
 import { WholesaleShell } from "@/components/wholesale/WholesaleShell";
 import { useAuth } from "@/context/AuthContext";
-import {
-  fetchWholesaleProducts,
-  formatMoney,
-  type WholesaleProduct,
-} from "@/lib/wholesaleApi";
+import { useLanguage } from "@/context/LanguageContext";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { canAccessWholesaleAdmin } from "@/lib/wholesaleAccess";
+import { fetchAdminWholesaleProducts, formatMoney } from "@/lib/wholesaleApi";
 import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
+import { catalogText } from "../../../../../lib/wholesale/catalog";
 
 export default function AdminProductsScreen() {
-  const { t,lang } = useLanguage();
-  const copy=catalogText(lang);
-  const { token,user } = useAuth();
-  const allowed=canAccessWholesaleAdmin(user);
-  const router = useRouter();
-  const [rows, setRows] = useState<WholesaleProduct[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    if (!token || !allowed) return;
-    setLoading(true);
-    setError(null);
-    try {
-      setRows(await fetchWholesaleProducts({}, { token }));
-    } catch (e: any) {
-      setError(e?.message || "Failed to load products");
-    } finally {
-      setLoading(false);
-    }
-  }, [token,allowed]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
-
-  // Let the gate redirect guests and render its restrictions for non-admins.
-  // Keep the data and UI checks even while navigation is transitioning.
-  return (
-    <WholesaleGate requireAuth>
-      {allowed && <WholesaleShell title={t("wholesale_titleAdminProducts") || "Admin · products"} subtitle={t("wholesale_subtitleAdminProducts") || "Active wholesale catalog"}>
-        {loading ? (
-          <ActivityIndicator color={T.accent} />
-        ) : error ? (
-          <Text style={styles.error}>{error}</Text>
-        ) : rows.length === 0 ? (
-          <Text style={styles.empty}>No active products.</Text>
-        ) : (
-          <View style={styles.list}>
-            {rows.map((p) => (
-              <View key={p.id}><Pressable testID="auto-products-c28959d0"
-                style={styles.row}
-                onPress={() => router.push(`/wholesale/products/${p.id}`)}
-              >
-                <Text style={styles.title}>{p.title}</Text>
-                <Text style={styles.meta}>
-                  {formatMoney(p.unitPrice, p.currency)} · {p.sellerName || `#${p.sellerId}`} ·{" "}
-                  {p.country || "—"}
-                </Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" style={{padding:12}} onPress={()=>router.push(`/wholesale/seller/products/${p.id}/edit`)}>
-                <Text style={{color:T.forest}}>{copy("edit")}</Text>
-              </Pressable></View>
-            ))}
-          </View>
-        )}
-      </WholesaleShell>}
-    </WholesaleGate>
-  );
+  const { country, status } = useLocalSearchParams<{ country?: string; status?: string }>();
+  return <WholesaleGate requireAuth><Products key={JSON.stringify([country, status])} country={country} initialStatus={status}/></WholesaleGate>;
 }
 
-const styles = StyleSheet.create({
-  list: { gap: 8 },
-  row: {
-    backgroundColor: T.white,
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-  },
-  title: { fontSize: 14, fontWeight: "700", color: T.ink },
-  meta: { marginTop: 2, fontSize: 12, color: T.muted },
-  empty: { color: T.muted },
-  error: { color: T.danger, fontWeight: "700" },
+function Products({ country, initialStatus }: { country?: string; initialStatus?: string }) {
+  const { token, user } = useAuth();
+  const { t, lang } = useLanguage();
+  const copy = catalogText(lang);
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const search = useDebouncedValue(query, 300);
+  const [status, setStatus] = useState(initialStatus || "");
+  const fetchPage = useCallback(({ token, page, signal }: { token: string; page: number; signal: AbortSignal }) =>
+    fetchAdminWholesaleProducts({ country, status, q: search, page }, { token, signal }), [country, status, search]);
+  const { rows, loading, error, retry, pager } = useAdminPage(fetchPage, canAccessWholesaleAdmin(user) ? token : null);
+
+  return <WholesaleShell title={t("wholesale_titleAdminProducts")} subtitle={country || t("wholesale_titleAdmin")}>
+    <View style={styles.search}><Feather name="search" color={T.muted} size={18}/>
+      <TextInput style={styles.input} value={query} onChangeText={v => { setQuery(v); pager.setPage(1); }} placeholder={t("market_searchPlaceholder")} placeholderTextColor={T.muted}/>
+    </View>
+    <View style={styles.filters}>
+      {["", "active", "draft", "hidden", "archived"].map(value => <Pressable key={value} accessibilityRole="button" accessibilityState={{selected: status===value}}
+        style={[styles.filter, status===value && styles.selected]} onPress={() => { setStatus(value); pager.setPage(1); }}>
+        <Text style={{ color: status===value ? T.white : T.ink, fontWeight:"700" }}>{value || t("allCategories")}</Text>
+      </Pressable>)}
+    </View>
+    {loading ? <ActivityIndicator color={T.accent}/> : error ? <Pressable onPress={retry}><Text style={{color:T.danger}}>{error} · {t("wholesale_retry")}</Text></Pressable> : rows.length===0 ? <Text style={styles.meta}>{t("searchNoResults")}</Text> : rows.map(p =>
+      <View key={p.id} style={styles.row}>
+        <View style={styles.record}>
+          {p.images?.[0] ? <Image source={{uri:p.images[0]}} style={styles.photo} contentFit="cover"/> : <View style={styles.photo}><Feather name="package" size={22} color={T.muted}/></View>}
+          <View style={{flex:1, minWidth:0}}><Text style={styles.title}>{p.title}</Text><Text style={styles.meta}>{p.sellerName || `#${p.sellerId}`} · {p.country || "—"}</Text>
+          <Text style={styles.price}>{formatMoney(p.unitPrice,p.currency)}</Text><Text style={styles.meta}>Stock: {p.stockQuantity ?? "—"} · {p.status} · {p.reviewStatus || "—"}</Text></View>
+        </View>
+        <View style={styles.actions}>
+          {p.status==="active" && p.reviewStatus==="approved" && <Pressable testID="auto-products-c28959d0" onPress={()=>router.push(`/wholesale/products/${p.id}`)} style={styles.action}><Feather name="eye" size={18} color={T.forest}/></Pressable>}
+          <Pressable accessibilityRole="button" onPress={()=>router.push(`/wholesale/seller/products/${p.id}/edit`)} style={styles.action}><Text style={styles.price}>{copy("edit")}</Text><Feather name="chevron-right" color={T.forest} size={16}/></Pressable>
+        </View>
+      </View>
+    )}
+    {!loading && !error && <AdminPager {...pager}/>}
+  </WholesaleShell>;
+}
+
+const styles=StyleSheet.create({
+  search:{flexDirection:"row",alignItems:"center",gap:8,borderRadius:12,borderWidth:1,borderColor:T.line,backgroundColor:T.white,paddingHorizontal:12},
+  input:{flex:1,minHeight:44,color:T.ink},filters:{flexDirection:"row",flexWrap:"wrap",gap:6,marginVertical:12},
+  filter:{paddingHorizontal:10,minHeight:38,justifyContent:"center",borderRadius:10,borderColor:T.line,borderWidth:1,backgroundColor:T.white},
+  selected:{backgroundColor:T.forest,borderColor:T.forest},row:{borderWidth:1,borderColor:T.line,backgroundColor:T.white,borderRadius:14,padding:12,marginBottom:9},
+  record:{flexDirection:"row",gap:12,alignItems:"center"},photo:{width:72,height:72,borderRadius:10,backgroundColor:T.mintSoft,alignItems:"center",justifyContent:"center"},
+  title:{color:T.ink,fontWeight:"800",fontSize:15},price:{color:T.forest,fontWeight:"800",fontSize:14,marginTop:2},meta:{color:T.muted,fontSize:12,marginTop:3},actions:{flexDirection:"row",justifyContent:"flex-end",gap:12,marginTop:8},action:{flexDirection:"row",alignItems:"center",minHeight:40,paddingHorizontal:8,gap:6},
 });

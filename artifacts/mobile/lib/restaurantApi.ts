@@ -1021,8 +1021,8 @@ export async function suspendRestaurantAdmin(
   return parseJson(res, "Suspend failed");
 }
 
-export async function fetchRestaurantIdentityPending(opts: AuthOpts) {
-  const res = await fetch(`${getApiBase()}/admin/restaurants/identity/pending`, {
+export async function fetchRestaurantIdentityPending(opts: AuthOpts & {country?:string}) {
+  const res = await fetch(`${getApiBase()}/admin/restaurants/identity/pending?${new URLSearchParams(opts.country?{country:opts.country}:{})}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
@@ -1044,8 +1044,8 @@ export async function decideRestaurantIdentity(
   return parseJson(res, "Identity decision failed");
 }
 
-export async function fetchAdminRestaurantDashboard(opts: AuthOpts) {
-  const res = await fetch(`${getApiBase()}/admin/restaurants/dashboard`, {
+export async function fetchAdminRestaurantDashboard(opts: AuthOpts & {country?:string}) {
+  const res = await fetch(`${getApiBase()}/admin/restaurants/dashboard?${new URLSearchParams(opts.country?{country:opts.country}:{})}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
@@ -1130,7 +1130,7 @@ export async function moderateRestaurantMenuItem(
 
 export async function fetchAdminRestaurantsFiltered(
   query: {
-    q?: string;
+    q?: string; recent?: boolean; rejected?: boolean;
     status?: string;
     identityStatus?: string;
     country?: string;
@@ -1140,6 +1140,8 @@ export async function fetchAdminRestaurantsFiltered(
   opts: AuthOpts,
 ) {
   const qs = new URLSearchParams();
+  if(query.recent)qs.set("recent","1");
+  if(query.rejected)qs.set("rejected","1");
   if (query.q) qs.set("q", query.q);
   if (query.status) qs.set("status", query.status);
   if (query.identityStatus) qs.set("identityStatus", query.identityStatus);
@@ -1167,4 +1169,12 @@ export async function rateRestaurant(
     signal: opts.signal,
   });
   return parseJson(res, "Could not submit rating");
+}
+
+export async function fetchAdminRestaurantRecords(kind:"menu"|"orders"|"reports", params:{country?:string;q?:string;page:number},opts:AuthOpts) {
+  const qs=new URLSearchParams({page:String(params.page)});
+  if(params.country)qs.set("country",params.country);
+  if(params.q)qs.set("q",params.q);
+  const res=await fetch(`${getApiBase()}/admin/restaurants/records/${kind}?${qs}`,{headers:headers(opts.token),signal:opts.signal});
+  return parseJson<{rows:any[];hasMore:boolean}>(res,"Failed to load records");
 }

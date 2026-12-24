@@ -1,5 +1,5 @@
 import { garageFields } from "../lib/autopartsGarage";
-import { autoCatalogFilter, catalogCountries, catalogFilter } from "../lib/catalogScope";
+import { autoCatalogFilter, matchesCatalogCountry, catalogCountries, selectedCatalogCountries, catalogFilter } from "../lib/catalogScope";
 /**
  * Flexa Auto Parts API — stores, listings, garage, part requests, admin review.
  * Never invents stores/products for public lists; categories only are seeded.
@@ -656,6 +656,21 @@ router.get("/autoparts/listings/:id/fitment", requireAutopartsAccess, async (req
     .where(eq(autopartsListingsTable.id, id))
     .limit(1);
   if (!listing) {
+    res.status(404).json({ error: "Listing not found", fitment: [] });
+    return;
+  }
+  const [store] = await db.select().from(autopartsStoresTable).where(eq(autopartsStoresTable.id, listing.storeId)).limit(1);
+  const isOwner = store && Number(store.ownerId) === Number(req.userId);
+  const isStaff = canAccessAutopartsStaff(req.user) || hasRole(req.user, "moderator");
+  if (!isOwner && !isStaff) {
+    const country = trustedAutopartsCountry(req);
+    if (!country || !isPublicAutopartsListing(listing, store) ||
+        storeCountry(listing.country).toLowerCase() !== storeCountry(country).toLowerCase()) {
+      res.status(404).json({ error: "Listing not found", fitment: [] });
+      return;
+    }
+  }
+  if (!isOwner && isStaff && req.user && !matchesCatalogCountry(catalogCountries(req.user), listing.country)) {
     res.status(404).json({ error: "Listing not found", fitment: [] });
     return;
   }
@@ -1821,7 +1836,9 @@ router.get("/autoparts/products/search", optionalAuth, requireAutopartsAccess, a
   const vehicleYear = Number.isFinite(vehicleYearRaw) ? Math.floor(vehicleYearRaw) : null;
   const storeId = Number(req.query.storeId ?? NaN);
   const categoryIdNumeric = Number(req.query.categoryId ?? NaN);
-  const country = trustedAutopartsCountry(req);
+  const browse = resolveAutopartsBrowseCountry(req);
+  const country = browse.country;
+  if (!country && !browse.allCountries) { res.status(400).json({ error: "COUNTRY_REQUIRED" }); return; }
   const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 20));
   const offsetRaw = Number(req.query.offset ?? 0);
   const offset = Number.isFinite(offsetRaw) && offsetRaw > 0 ? Math.floor(offsetRaw) : 0;
@@ -1838,6 +1855,7 @@ router.get("/autoparts/products/search", optionalAuth, requireAutopartsAccess, a
       .where(sql`lower(${autopartsCategoriesTable.slug}) = ${categorySlug}`)
       .limit(1);
     categoryId = cat?.id ?? null;
+    if (categoryId == null) { res.json({catalog:[],listings:[],categorySlug,pagination:{limit,offset,hasMore:false},empty:true}); return; }
   }
 
   const catalogConds = [];
@@ -1897,6 +1915,10 @@ router.get("/autoparts/products/search", optionalAuth, requireAutopartsAccess, a
     eq(autopartsListingsTable.reviewStatus, "approved"),
     sql`lower(${autopartsStoresTable.status}) = 'approved'`,
   ];
+  if (req.user && (req.user.isAdmin || req.user.isSuperAdmin)) {
+    const staffScope = catalogFilter("autoparts_listings", catalogCountries(req.user));
+    if (staffScope) listingConds.push(staffScope);
+  }
   if (country) {
     listingConds.push(marketplaceCountrySqlCondition(autopartsListingsTable.country, canonicalizeMarketplaceCountry(country) || country));
   }
@@ -2262,7 +2284,7 @@ router.get("/autoparts/part-requests/:id/offers", requireAutopartsAuthAccess, as
 /* ─── Admin ──────────────────────────────────────────────────────────────── */
 
 router.get("/autoparts/admin/metrics", requireAdminOrModerator, async (req, res): Promise<void> => {
-  const countries = catalogCountries(req.user!);
+  const countries = selectedCatalogCountries(req.user!, req.query.country);
   const [storeCounts] = await db
     .select({
       total: sql<number>`count(*)::int`,
@@ -2305,7 +2327,7 @@ router.get("/autoparts/admin/stores", requireAdminOrModerator, async (req, res):
   const rows = await db
     .select()
     .from(autopartsStoresTable)
-    .where(and(catalogFilter("autoparts_stores", catalogCountries(req.user!)), ...conds))
+    .where(and(catalogFilter("autoparts_stores", selectedCatalogCountries(req.user!, req.query.country)), ...conds))
     .orderBy(desc(autopartsStoresTable.updatedAt))
     .limit(200);
 
@@ -2526,7 +2548,7 @@ router.get("/autoparts/admin/catalog", requireAdminOrModerator, async (req, res)
   const rows = await db
     .select()
     .from(autopartsCatalogProductsTable)
-    .where(and(autoCatalogFilter(catalogCountries(req.user!)), ...conds))
+    .where(and(autoCatalogFilter(selectedCatalogCountries(req.user!, req.query.country)), ...conds))
     .orderBy(desc(autopartsCatalogProductsTable.updatedAt))
     .limit(200);
   res.json({ products: rows });

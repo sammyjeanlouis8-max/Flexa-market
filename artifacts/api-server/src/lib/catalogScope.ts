@@ -28,6 +28,16 @@ export function catalogCountries(user: Staff): string[] | null {
   return single ? [canonicalizeMarketplaceCountry(single)!] : null;
 }
 
+/** A country selector can narrow existing staff scope, never expand it. */
+export function selectedCatalogCountries(user: Staff, requested: unknown): string[] | null {
+  const allowed = catalogCountries(user);
+  const value = typeof requested === "string" ? requested.trim() : "";
+  if (!value || value.toLowerCase() === "all") return allowed;
+  const country = canonicalizeMarketplaceCountry(value);
+  if (!country) return [];
+  return matchesCatalogCountry(allowed, country) ? [country] : [];
+}
+
 const entities = {
   beauty_businesses: ["beauty"],
   beauty_services: ["beauty", "beauty_businesses", "business_id"],
@@ -87,6 +97,32 @@ export function beautyReportFilter(countries: string[] | null) {
       ((select business_id from beauty_portfolio_items where id = beauty_reports.portfolio_item_id)),
       ((select business_id from beauty_appointments where id = beauty_reports.appointment_id))
     ) refs(id) join beauty_businesses b on b.id = refs.id)`;
+}
+
+/** Commercial service data follows the provider's registered country. */
+export function serviceBookingFilter(countries: string[] | null) {
+  if (!countries) return undefined;
+  return sql`exists (select 1 from services_businesses
+    where services_businesses.id = services_bookings.business_id
+      and ${catalogFilter("services_businesses", countries)})`;
+}
+
+export function serviceAlertFilter(countries: string[] | null) {
+  if (!countries) return undefined;
+  return sql`exists (select 1 from services_bookings
+    where services_bookings.id = services_safety_alerts.booking_id
+      and ${serviceBookingFilter(countries)})`;
+}
+
+export function serviceReportFilter(countries: string[] | null) {
+  if (!countries) return undefined;
+  return sql`(select bool_and(${scopedCountry(sql`b.country`, countries)})
+    from (values (services_reports.business_id),
+      ((select business_id from services_staff where id = services_reports.staff_id)),
+      ((select business_id from services_reviews where id = services_reports.review_id)),
+      ((select business_id from services_portfolio_items where id = services_reports.portfolio_item_id)),
+      ((select business_id from services_bookings where id = services_reports.booking_id))
+    ) refs(id) join services_businesses b on b.id = refs.id)`;
 }
 
 export function autoCatalogFilter(countries: string[] | null) {

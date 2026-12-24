@@ -1,5 +1,5 @@
 import { useAdminPage, AdminPager } from "@/components/wholesale/AdminPager";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import React from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { WholesaleGate } from "@/components/wholesale/WholesaleGate";
@@ -13,7 +13,9 @@ export default function AdminSellersScreen() {
   const { t } = useLanguage();
   const { token } = useAuth();
   const router = useRouter();
-  const { rows, loading, error, retry, pager } = useAdminPage(fetchAdminSellers, token);
+  const { country } = useLocalSearchParams<{ country?: string }>();
+  const fetchPage=React.useCallback((opts: {token:string;page:number;signal:AbortSignal})=>fetchAdminSellers({...opts,country}),[country]);
+  const { rows, loading, error, retry, pager } = useAdminPage(fetchPage, token);
 
   return (
     <WholesaleGate>

@@ -241,6 +241,22 @@ export async function fetchWholesaleProductsPage(
   };
 }
 
+export async function fetchAdminWholesaleProducts(
+  params: { country?: string; status?: string; q?: string; page: number },
+  opts: AuthOpts,
+): Promise<{ rows: WholesaleProduct[]; hasMore: boolean }> {
+  const qs = new URLSearchParams({ limit: "30", offset: String((params.page - 1) * 30) });
+  if (params.country) qs.set("country", params.country);
+  if (params.status) qs.set("status", params.status);
+  if (params.q) qs.set("q", params.q);
+  const res = await fetch(`${getApiBase()}/wholesale/admin/products?${qs}`, {
+    headers: headers(opts.token), signal: opts.signal,
+  });
+  const data = await readJson(res);
+  if (!res.ok || !Array.isArray(data.products)) throw new Error(data.error || "Failed to load admin products");
+  return { rows: data.products, hasMore: data.pagination?.hasMore === true };
+}
+
 export async function fetchWholesaleProducts(
   params: {
     q?: string;
@@ -347,7 +363,7 @@ export async function fetchWarehouseById(
   return data.warehouse;
 }
 
-export async function fetchWarehouses(
+export async function fetchWarehousesPage(
   params: {
     mine?: boolean;
     country?: string;
@@ -358,7 +374,7 @@ export async function fetchWarehouses(
     offset?: number;
   } | undefined,
   opts: AuthOpts,
-): Promise<WholesaleWarehouse[]> {
+): Promise<{ warehouses: WholesaleWarehouse[]; pagination: WholesalePagination }> {
   const qs = new URLSearchParams();
   if (params?.mine) qs.set("mine", "1");
   if (params?.country) qs.set("country", params.country);
@@ -373,7 +389,14 @@ export async function fetchWarehouses(
   });
   const data = await readJson(res);
   if (!res.ok) throw new Error(data.error || "Failed to load warehouses");
-  return data.warehouses ?? [];
+  return { warehouses: data.warehouses ?? [], pagination: data.pagination ?? { limit: 20, offset: 0, total: 0, hasMore: false } };
+}
+
+export async function fetchWarehouses(
+  params: Parameters<typeof fetchWarehousesPage>[0],
+  opts: AuthOpts,
+): Promise<WholesaleWarehouse[]> {
+  return (await fetchWarehousesPage(params, opts)).warehouses;
 }
 
 export type WholesaleMapPin = {
@@ -659,13 +682,13 @@ export async function fetchInquiries(
   return data.inquiries ?? [];
 }
 
-export async function fetchAdminOverview(opts: AuthOpts): Promise<{
+export async function fetchAdminOverview(opts: AuthOpts & { country?: string }): Promise<{
   products: { active: number; draft: number; total: number };
   warehouses: { pending: number; verified: number; total: number };
   sellers: number;
   publicLaunch: boolean;
 }> {
-  const res = await fetch(`${getApiBase()}/wholesale/admin/overview`, {
+  const res = await fetch(`${getApiBase()}/wholesale/admin/overview?${new URLSearchParams(opts.country ? { country: opts.country } : {})}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
@@ -1471,7 +1494,7 @@ export async function fetchAdminCountries(opts: AuthOpts): Promise<
   return data.countries ?? [];
 }
 
-export async function fetchAdminSellers(opts: AuthOpts & { page: number }): Promise<{
+export async function fetchAdminSellers(opts: AuthOpts & { page: number; country?: string }): Promise<{
   rows: Array<{
     sellerId: number;
     sellerName: string | null;
@@ -1484,7 +1507,7 @@ export async function fetchAdminSellers(opts: AuthOpts & { page: number }): Prom
   }>;
   hasMore: boolean;
 }> {
-  const res = await fetch(`${getApiBase()}/wholesale/admin/sellers?page=${opts.page}`, {
+  const res = await fetch(`${getApiBase()}/wholesale/admin/sellers?page=${opts.page}${opts.country ? "&country=" + encodeURIComponent(opts.country) : ""}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
@@ -1494,7 +1517,7 @@ export async function fetchAdminSellers(opts: AuthOpts & { page: number }): Prom
   return { rows: data.sellers, hasMore: data.hasMore === true };
 }
 
-export async function fetchAdminChats(opts: AuthOpts & { page: number }): Promise<{
+export async function fetchAdminChats(opts: AuthOpts & { page: number; country?: string }): Promise<{
   rows: Array<{
     id: number;
     buyerId: number;
@@ -1505,7 +1528,7 @@ export async function fetchAdminChats(opts: AuthOpts & { page: number }): Promis
   }>;
   hasMore: boolean;
 }> {
-  const res = await fetch(`${getApiBase()}/wholesale/admin/chats?page=${opts.page}`, {
+  const res = await fetch(`${getApiBase()}/wholesale/admin/chats?page=${opts.page}${opts.country ? "&country="+encodeURIComponent(opts.country) : ""}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
@@ -1515,8 +1538,8 @@ export async function fetchAdminChats(opts: AuthOpts & { page: number }): Promis
   return { rows: data.conversations, hasMore: data.hasMore === true };
 }
 
-export async function fetchAdminFlags(opts: AuthOpts & { page: number }): Promise<{ products: WholesaleProduct[]; hasMore: boolean }> {
-  const res = await fetch(`${getApiBase()}/wholesale/admin/flags?page=${opts.page}`, {
+export async function fetchAdminFlags(opts: AuthOpts & { page: number; country?: string }): Promise<{ products: WholesaleProduct[]; hasMore: boolean }> {
+  const res = await fetch(`${getApiBase()}/wholesale/admin/flags?page=${opts.page}${opts.country ? "&country="+encodeURIComponent(opts.country) : ""}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
@@ -1526,7 +1549,7 @@ export async function fetchAdminFlags(opts: AuthOpts & { page: number }): Promis
   return { products: data.products, hasMore: !!data.hasMore };
 }
 
-export async function fetchAdminReports(opts: AuthOpts & { page?: number }): Promise<{
+export async function fetchAdminReports(opts: AuthOpts & { page?: number; country?: string }): Promise<{
   pageSize: number;
   overview: { openDisputes: number; totalDisputes: number; openReports: number; totalReports: number };
   reports: Array<{
@@ -1549,7 +1572,7 @@ export async function fetchAdminReports(opts: AuthOpts & { page?: number }): Pro
     createdAt: string;
   }>;
 }> {
-  const res = await fetch(`${getApiBase()}/wholesale/admin/reports?page=${opts.page ?? 1}`, {
+  const res = await fetch(`${getApiBase()}/wholesale/admin/reports?page=${opts.page ?? 1}${opts.country ? "&country="+encodeURIComponent(opts.country) : ""}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });

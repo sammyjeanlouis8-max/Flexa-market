@@ -2,10 +2,10 @@ import { loadShowStockBySellerIds, wholesaleManagedSellerIds, viewerOwnsWholesal
 import { validCount, validListingCounts } from "../lib/wholesaleInput";
 import { wholesaleChatDenial, wholesaleChatScope } from "../lib/wholesaleChatAccess";
 import { transitionWholesaleOrder } from "../lib/wholesaleOrderState";
-import { catalogCountries, catalogFilter, matchesCatalogCountry, mayManageCatalog, wholesaleRecordFilter } from "../lib/catalogScope";
+import { catalogCountries, selectedCatalogCountries, catalogFilter, matchesCatalogCountry, mayManageCatalog, wholesaleRecordFilter } from "../lib/catalogScope";
 import { canonicalizeMarketplaceCountry } from "../lib/marketplaceCountryEligibility";
 import { Router } from "express";
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import {
   db,
   usersTable,
@@ -451,7 +451,9 @@ router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Pr
   const mine = String(req.query.mine ?? "") === "1";
   // Public Accueil/Fabricants: never auto-elevate into pending/unverified catalog.
   // Explicit ?admin=1 is required for staff audits (keeps QA fixtures off buyer UI).
-  const adminAll = !!req.user?.isSuperAdmin && String(req.query.admin ?? "") === "1";
+  const requestsAdmin = String(req.query.admin ?? "") === "1";
+  const adminAll = requestsAdmin && (getRole(req.user) === "admin" || getRole(req.user) === "superadmin") && !isAdminAccessSuspended(req.user);
+  if (requestsAdmin && !adminAll) { res.status(403).json({ error: "Admin only" }); return; }
   const staffBrowse = canWholesaleStaffBrowseCountry(req.user);
   if ((mine || adminAll) && !req.userId) {
     res.status(401).json({ error: "Authentication required" });
@@ -482,6 +484,7 @@ router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Pr
     // Sellers see all their depots across countries (pending / inactive included).
     // Optional country query is intentionally NOT applied — multi-country ownership.
   } else if (adminAll) {
+    conds.push(catalogFilter("wholesale_warehouses", selectedCatalogCountries(req.user!, req.query.country)));
     const status = String(req.query.status ?? "").trim();
     if (status) {
       conds.push(eq(wholesaleWarehousesTable.verificationStatus, status));
@@ -533,7 +536,7 @@ router.get("/wholesale/warehouses", requireWholesaleAccess, async (req, res): Pr
 
   res.json({
     warehouses: visible.map((r) =>
-      shapeWarehouse(r.warehouse, r.sellerName, { confidential: mine || adminAll }),
+      shapeWarehouse(r.warehouse, r.sellerName, { confidential: mine || (adminAll && !!req.user?.isSuperAdmin) }),
     ),
     pagination: {
       limit,
@@ -3693,13 +3696,7 @@ router.get("/wholesale/stores/:sellerId", requireWholesaleAccess, async (req, re
 /* ─── Admin overview ─────────────────────────────────────────────────────── */
 
 router.get("/wholesale/admin/overview", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
-  const role = String(getRole(req.user as any) || req.user?.role || "").trim().toLowerCase();
-  const isAdmin =
-    !!req.user?.isSuperAdmin ||
-    !!req.user?.isAdmin ||
-    role === "superadmin" ||
-    role === "admin";
-  if (!isAdmin) {
+  if (!hasRole(req.user, "admin") || isAdminAccessSuspended(req.user)) {
     res.status(403).json({ error: "Admin only" });
     return;
   }
@@ -3710,7 +3707,7 @@ router.get("/wholesale/admin/overview", requireWholesaleAuthAccess, async (req, 
       draft: sql<number>`count(*) filter (where ${wholesaleProductsTable.status} = 'draft')`,
       total: sql<number>`count(*)`,
     })
-    .from(wholesaleProductsTable).where(catalogFilter("wholesale_products", catalogCountries(req.user!)));
+    .from(wholesaleProductsTable).where(catalogFilter("wholesale_products", selectedCatalogCountries(req.user!, req.query.country)));
 
   const [warehouses] = await db
     .select({
@@ -3718,11 +3715,11 @@ router.get("/wholesale/admin/overview", requireWholesaleAuthAccess, async (req, 
       verified: sql<number>`count(*) filter (where ${wholesaleWarehousesTable.verificationStatus} = 'verified')`,
       total: sql<number>`count(*)`,
     })
-    .from(wholesaleWarehousesTable).where(catalogFilter("wholesale_warehouses", catalogCountries(req.user!)));
+    .from(wholesaleWarehousesTable).where(catalogFilter("wholesale_warehouses", selectedCatalogCountries(req.user!, req.query.country)));
 
   const sellers = await db
     .selectDistinct({ sellerId: wholesaleWarehousesTable.sellerId })
-    .from(wholesaleWarehousesTable).where(catalogFilter("wholesale_warehouses", catalogCountries(req.user!)));
+    .from(wholesaleWarehousesTable).where(catalogFilter("wholesale_warehouses", selectedCatalogCountries(req.user!, req.query.country)));
 
   res.json({
     products: {
@@ -3738,6 +3735,35 @@ router.get("/wholesale/admin/overview", requireWholesaleAuthAccess, async (req, 
     sellers: sellers.length,
     publicLaunch: WHOLESALE_PUBLIC_LAUNCH,
   });
+});
+
+// Separate staff catalog read. Public /wholesale/products remains approved-only.
+router.get("/wholesale/admin/products", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
+  const role = getRole(req.user);
+  if ((role !== "admin" && role !== "superadmin") || isAdminAccessSuspended(req.user)) {
+    res.status(403).json({ error: "Admin only" });
+    return;
+  }
+  const countries = selectedCatalogCountries(req.user!, req.query.country);
+  const status = String(req.query.status ?? "").trim();
+  const q = String(req.query.q ?? "").trim().slice(0, 100);
+  const { limit, offset } = parsePagination(req.query);
+  const where = and(
+    catalogFilter("wholesale_products", countries),
+    status ? eq(wholesaleProductsTable.status, status) : undefined,
+    q ? or(ilike(wholesaleProductsTable.title, '%' + q + '%'), ilike(usersTable.name, '%' + q + '%')) : undefined,
+  );
+  const [count] = await db.select({ total: sql<number>`count(*)::int` })
+    .from(wholesaleProductsTable).leftJoin(usersTable, eq(wholesaleProductsTable.sellerId, usersTable.id)).where(where);
+  const rows = await db.select({ product: wholesaleProductsTable, sellerName: usersTable.name, sellerAvatar: usersTable.avatar })
+    .from(wholesaleProductsTable).leftJoin(usersTable, eq(wholesaleProductsTable.sellerId, usersTable.id))
+    .where(where).orderBy(desc(wholesaleProductsTable.createdAt), desc(wholesaleProductsTable.id))
+    .limit(limit).offset(offset);
+  const total = Number(count?.total ?? 0);
+  res.json({ products: rows.map(r => ({
+    ...shapeProduct(r.product, { id: r.product.sellerId, name: r.sellerName ?? "", avatar: r.sellerAvatar }, [], null, { hideStock: false }),
+    viewerIsOwner: false,
+  })), pagination: { limit, offset, total, hasMore: offset + rows.length < total } });
 });
 
 /* ─── Derived seller/admin reads (real Postgres aggregates — no mock data) ─ */
@@ -3953,7 +3979,7 @@ router.get("/wholesale/admin/countries", requireWholesaleAuthAccess, async (req,
 });
 
 router.get("/wholesale/admin/sellers", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
-  if (!req.user?.isSuperAdmin && !req.user?.isAdmin) {
+  if (!hasRole(req.user, "admin") || isAdminAccessSuspended(req.user)) {
     res.status(403).json({ error: "Admin only" });
     return;
   }
@@ -3969,7 +3995,7 @@ router.get("/wholesale/admin/sellers", requireWholesaleAuthAccess, async (req, r
     })
     .from(wholesaleWarehousesTable)
     .leftJoin(usersTable, eq(wholesaleWarehousesTable.sellerId, usersTable.id))
-    .where(catalogFilter("wholesale_warehouses", catalogCountries(req.user!)))
+    .where(catalogFilter("wholesale_warehouses", selectedCatalogCountries(req.user!, req.query.country)))
     .groupBy(wholesaleWarehousesTable.sellerId, usersTable.name, usersTable.avatar)
     .orderBy(desc(sql`count(*)`), wholesaleWarehousesTable.sellerId)
     .limit(pageSize + 1)
@@ -3990,7 +4016,7 @@ router.get("/wholesale/admin/sellers", requireWholesaleAuthAccess, async (req, r
 });
 
 router.get("/wholesale/admin/chats", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
-  if (!req.user?.isSuperAdmin && !req.user?.isAdmin) {
+  if (!hasRole(req.user, "admin") || isAdminAccessSuspended(req.user)) {
     res.status(403).json({ error: "Admin only" });
     return;
   }
@@ -4006,7 +4032,7 @@ router.get("/wholesale/admin/chats", requireWholesaleAuthAccess, async (req, res
       conversationType: conversationsTable.conversationType,
     })
     .from(conversationsTable)
-    .where(and(eq(conversationsTable.conversationType, "wholesale"), wholesaleRecordFilter("chat", catalogCountries(req.user!))))
+    .where(and(eq(conversationsTable.conversationType, "wholesale"), wholesaleRecordFilter("chat", selectedCatalogCountries(req.user!, req.query.country))))
     .orderBy(desc(conversationsTable.lastMessageAt), desc(conversationsTable.id))
     .limit(pageSize + 1)
     .offset((page - 1) * pageSize);
@@ -4024,7 +4050,7 @@ router.get("/wholesale/admin/chats", requireWholesaleAuthAccess, async (req, res
 });
 
 router.get("/wholesale/admin/flags", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
-  if (!req.user?.isSuperAdmin && !req.user?.isAdmin) {
+  if (!hasRole(req.user, "admin") || isAdminAccessSuspended(req.user)) {
     res.status(403).json({ error: "Admin only" });
     return;
   }
@@ -4036,7 +4062,7 @@ router.get("/wholesale/admin/flags", requireWholesaleAuthAccess, async (req, res
     .select({ id: p.id, title: p.title, images: p.images, warehouseId: p.warehouseId, status: p.status })
     .from(p)
     .where(and(
-      catalogFilter("wholesale_products", catalogCountries(req.user!)),
+      catalogFilter("wholesale_products", selectedCatalogCountries(req.user!, req.query.country)),
       eq(p.status, "active"),
       or(sql`cardinality(${p.images}) = 0`, sql`${p.warehouseId} IS NULL`),
     ))
@@ -4047,7 +4073,7 @@ router.get("/wholesale/admin/flags", requireWholesaleAuthAccess, async (req, res
 });
 
 router.get("/wholesale/admin/reports", requireWholesaleAuthAccess, async (req, res): Promise<void> => {
-  if (!req.user?.isSuperAdmin && !req.user?.isAdmin) {
+  if (!hasRole(req.user, "admin") || isAdminAccessSuspended(req.user)) {
     res.status(403).json({ error: "Admin only" });
     return;
   }
@@ -4056,7 +4082,7 @@ router.get("/wholesale/admin/reports", requireWholesaleAuthAccess, async (req, r
   const pageSize = 100;
   const disputes = await db
     .select()
-    .from(wholesaleDisputesTable).where(wholesaleRecordFilter("dispute", catalogCountries(req.user!)))
+    .from(wholesaleDisputesTable).where(wholesaleRecordFilter("dispute", selectedCatalogCountries(req.user!, req.query.country)))
     .orderBy(desc(wholesaleDisputesTable.createdAt), desc(wholesaleDisputesTable.id))
     .limit(pageSize).offset((page - 1) * pageSize);
 
@@ -4065,11 +4091,11 @@ router.get("/wholesale/admin/reports", requireWholesaleAuthAccess, async (req, r
       open: sql<number>`count(*) filter (where ${wholesaleDisputesTable.status} = 'open')::int`,
       total: sql<number>`count(*)::int`,
     })
-    .from(wholesaleDisputesTable).where(wholesaleRecordFilter("dispute", catalogCountries(req.user!)));
+    .from(wholesaleDisputesTable).where(wholesaleRecordFilter("dispute", selectedCatalogCountries(req.user!, req.query.country)));
 
   const reports = await db
     .select()
-    .from(wholesaleReportsTable).where(wholesaleRecordFilter("report", catalogCountries(req.user!)))
+    .from(wholesaleReportsTable).where(wholesaleRecordFilter("report", selectedCatalogCountries(req.user!, req.query.country)))
     .orderBy(desc(wholesaleReportsTable.createdAt), desc(wholesaleReportsTable.id))
     .limit(pageSize).offset((page - 1) * pageSize);
 
@@ -4078,7 +4104,7 @@ router.get("/wholesale/admin/reports", requireWholesaleAuthAccess, async (req, r
       open: sql<number>`count(*) filter (where ${wholesaleReportsTable.status} = 'open')::int`,
       total: sql<number>`count(*)::int`,
     })
-    .from(wholesaleReportsTable).where(wholesaleRecordFilter("report", catalogCountries(req.user!)));
+    .from(wholesaleReportsTable).where(wholesaleRecordFilter("report", selectedCatalogCountries(req.user!, req.query.country)));
 
   res.json({
     page,

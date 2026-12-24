@@ -640,9 +640,9 @@ export async function deleteAutopartsFitment(fitmentId: number | string, opts: A
 /** Public seller-declared fitment for a listing — never AI-invented. */
 export async function fetchAutopartsListingFitment(
   listingId: number | string,
-  opts: AuthOpts = {},
+  opts: AuthOpts & { country?: string } = {},
 ) {
-  const res = await fetch(`${getApiBase()}/autoparts/listings/${listingId}/fitment`, {
+  const res = await fetch(`${getApiBase()}/autoparts/listings/${listingId}/fitment${opts.country ? "?country="+encodeURIComponent(opts.country) : ""}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });

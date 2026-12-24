@@ -1634,6 +1634,8 @@ export const EXTRA_EN: Record<string, string> = {
   chat_typeMessage: "Type a message",
   market_boostedFilter: "Flexa Picks / Boosted",
   market_globalSearchActive: "Global search across Flexa modules",
+  market_catalogLoadMore: "Load more",
+  market_catalogRefreshPages: "Refresh results",
   market_searchFailed: "Search failed",
   market_noProductsIn: "No products in",
   market_buyNow: "Buy now",

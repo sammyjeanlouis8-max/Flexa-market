@@ -1,4 +1,4 @@
-import { beautyReportFilter, catalogCountries, catalogFilter, mayManageCatalog } from "../lib/catalogScope";
+import { beautyReportFilter, catalogCountries, selectedCatalogCountries, catalogFilter, mayManageCatalog } from "../lib/catalogScope";
 /**
  * Séduire Beauty API — studios, barbershops, independents, and mobile beauty.
  * Prices are always recomputed from DB. Private residential addresses never go public.
@@ -4127,9 +4127,11 @@ router.post("/beauty/reports", requireBeautyAuthAccess, requireNotRestricted, as
 
 /* ─── ADMIN ──────────────────────────────────────────────────────────────── */
 
-router.get("/beauty/admin/identity/pending", requireAuth, requireSuperAdmin, async (_req, res) => {
+router.get("/beauty/admin/identity/pending", requireAuth, requireSuperAdmin, async (req, res) => {
+  const countries = selectedCatalogCountries(req.user!, req.query.country);
+  const scope = countries ? sql`exists (select 1 from beauty_businesses where id = beauty_identity_verifications.business_id and ${catalogFilter("beauty_businesses", countries)})` : undefined;
   const rows = await db.select().from(beautyIdentityVerificationsTable)
-    .where(eq(beautyIdentityVerificationsTable.status, "pending_review"))
+    .where(and(scope, eq(beautyIdentityVerificationsTable.status, "pending_review")))
     .orderBy(desc(beautyIdentityVerificationsTable.createdAt))
     .limit(100);
   const businessIds = [...new Set(rows.map((r) => r.businessId))];
@@ -4208,7 +4210,7 @@ router.patch("/beauty/admin/identity/:idvId/decide", requireAuth, requireSuperAd
 });
 
 router.get("/beauty/admin/overview", requireAuth, requireModerator, async (req, res) => {
-  const countries = catalogCountries(req.user!);
+  const countries = selectedCatalogCountries(req.user!, req.query.country);
   const [bizCounts] = await db.select({
     total: sql<number>`count(*)::int`,
     approved: sql<number>`count(*) FILTER (WHERE status = 'approved')::int`,
@@ -4235,6 +4237,18 @@ router.get("/beauty/admin/overview", requireAuth, requireModerator, async (req, 
     openReports: reportCounts?.open ?? 0,
     publicLaunch: BEAUTY_PUBLIC_LAUNCH,
   });
+});
+
+// Read-only appointment summary: no address, phone, payment details or identity documents.
+router.get("/beauty/admin/appointments", requireAuth, requireSuperAdmin, async (req, res) => {
+  const countries = selectedCatalogCountries(req.user!, req.query.country);
+  const scope = countries ? sql`exists (select 1 from beauty_businesses
+    where id = beauty_appointments.business_id and ${catalogFilter("beauty_businesses", countries)})` : undefined;
+  const appointments = await db.select({ id: beautyAppointmentsTable.id,
+    businessId: beautyAppointmentsTable.businessId, name: beautyAppointmentsTable.serviceNameSnapshot,
+    status: beautyAppointmentsTable.status, createdAt: beautyAppointmentsTable.startsAt })
+    .from(beautyAppointmentsTable).where(scope).orderBy(desc(beautyAppointmentsTable.startsAt)).limit(200);
+  res.json({ appointments });
 });
 
 router.get("/beauty/admin/businesses", requireAuth, requireModerator, async (req, res): Promise<void> => {
@@ -4367,7 +4381,7 @@ router.get("/beauty/admin/services", requireAuth, requireModerator, async (req, 
     conds.push(eq(beautyServicesTable.status, "deleted"));
   }
   const rows = await db.select().from(beautyServicesTable)
-    .where(and(catalogFilter("beauty_services", catalogCountries(req.user!)), ...conds))
+    .where(and(catalogFilter("beauty_services", selectedCatalogCountries(req.user!, req.query.country)), ...conds))
     .orderBy(desc(beautyServicesTable.updatedAt))
     .limit(300);
   res.json({
@@ -4661,7 +4675,7 @@ router.get("/beauty/admin/reports", requireAuth, requireModerator, async (req, r
   const status = String(req.query.status || "").trim();
   const conds = status ? [eq(beautyReportsTable.status, status)] : [];
   const rows = await db.select().from(beautyReportsTable)
-    .where(and(beautyReportFilter(catalogCountries(req.user!)), ...conds))
+    .where(and(beautyReportFilter(selectedCatalogCountries(req.user!, req.query.country)), ...conds))
     .orderBy(desc(beautyReportsTable.createdAt))
     .limit(200);
   res.json({ reports: rows });

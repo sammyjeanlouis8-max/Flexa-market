@@ -3894,7 +3894,9 @@ router.get("/admin/restaurants/regulatory-audit", requireAuth, requireSuperAdmin
   res.json({ logs });
 });
 
-router.get("/admin/restaurants/dashboard", requireAuth, requireSuperAdmin, async (_req, res) => {
+router.get("/admin/restaurants/dashboard", requireAuth, requireSuperAdmin, async (req, res) => {
+  const country = String(req.query.country || "").trim();
+  const scope = country ? restaurantCountryEqualsSql(restaurantsTable.country, country) : undefined;
   const [counts] = await db.select({
     total: sql<number>`count(*)::int`,
     active: sql<number>`count(*) filter (where ${restaurantsTable.status} = 'published')::int`,
@@ -3903,13 +3905,14 @@ router.get("/admin/restaurants/dashboard", requireAuth, requireSuperAdmin, async
     pendingVerification: sql<number>`count(*) filter (where ${restaurantsTable.identityStatus} = 'pending_review')::int`,
     rejected: sql<number>`count(*) filter (where ${restaurantsTable.status} = 'rejected' OR ${restaurantsTable.identityStatus} = 'rejected')::int`,
     suspended: sql<number>`count(*) filter (where ${restaurantsTable.status} = 'suspended')::int`,
-  }).from(restaurantsTable);
+  }).from(restaurantsTable).where(scope);
   const [menuCounts] = await db.select({
     totalMenuItems: sql<number>`count(*)::int`,
-  }).from(restaurantDailyMenuItemsTable);
+  }).from(restaurantDailyMenuItemsTable).innerJoin(restaurantsTable,eq(restaurantDailyMenuItemsTable.restaurantId,restaurantsTable.id)).where(scope);
   const [reportCounts] = await db.select({
     totalReports: sql<number>`count(*)::int`,
-  }).from(restaurantReportsTable);
+  }).from(restaurantReportsTable).leftJoin(restaurantsTable,eq(restaurantReportsTable.restaurantId,restaurantsTable.id)).where(scope);
+  const [orders] = await db.select({total:sql<number>`count(*)::int`}).from(restaurantOrdersTable).innerJoin(restaurantsTable,eq(restaurantOrdersTable.restaurantId,restaurantsTable.id)).where(scope);
   res.json({
     dashboard: {
       totalRestaurants: counts?.total ?? 0,
@@ -3920,9 +3923,43 @@ router.get("/admin/restaurants/dashboard", requireAuth, requireSuperAdmin, async
       rejected: counts?.rejected ?? 0,
       suspended: counts?.suspended ?? 0,
       totalMenuItems: menuCounts?.totalMenuItems ?? 0,
+      totalOrders: orders?.total ?? 0,
       totalRestaurantReports: reportCounts?.totalReports ?? 0,
     },
   });
+});
+
+// Read-only drilldowns share the dashboard's exact country selection and role.
+router.get("/admin/restaurants/records/:kind", requireAuth, requireSuperAdmin, async (req, res) => {
+  const country = String(req.query.country || "").trim();
+  const q = String(req.query.q || "").trim().slice(0, 100);
+  const scope = country ? restaurantCountryEqualsSql(restaurantsTable.country, country) : undefined;
+  const limit = 30;
+  const page = Math.max(1, Math.min(10000, Number(req.query.page) || 1));
+  const offset = (page - 1) * limit;
+  const kind = req.params.kind;
+  const search = q ? ilike(restaurantsTable.name, '%' + q + '%') : undefined;
+  if (kind === "menu") {
+    const rows = await db.select({id:restaurantDailyMenuItemsTable.id,restaurantId:restaurantsTable.id,name:restaurantDailyMenuItemsTable.name,restaurant:restaurantsTable.name,country:restaurantsTable.country,price:restaurantDailyMenuItemsTable.price,currency:restaurantDailyMenuItemsTable.currency,status:restaurantDailyMenuItemsTable.reviewStatus,photos:restaurantDailyMenuItemsTable.photos})
+      .from(restaurantDailyMenuItemsTable).innerJoin(restaurantsTable,eq(restaurantDailyMenuItemsTable.restaurantId,restaurantsTable.id))
+      .where(and(scope,q?or(search,ilike(restaurantDailyMenuItemsTable.name,'%'+q+'%')):undefined))
+      .orderBy(desc(restaurantDailyMenuItemsTable.id)).offset(offset).limit(limit+1);
+    res.json({rows:rows.slice(0,limit),hasMore:rows.length>limit}); return;
+  }
+  if (kind === "orders") {
+    const rows=await db.select({id:restaurantOrdersTable.id,restaurantId:restaurantsTable.id,restaurant:restaurantsTable.name,country:restaurantsTable.country,price:restaurantOrdersTable.total,currency:restaurantOrdersTable.currency,status:restaurantOrdersTable.status})
+      .from(restaurantOrdersTable).innerJoin(restaurantsTable,eq(restaurantOrdersTable.restaurantId,restaurantsTable.id))
+      .where(and(scope,search)).orderBy(desc(restaurantOrdersTable.id)).offset(offset).limit(limit+1);
+    res.json({rows:rows.slice(0,limit),hasMore:rows.length>limit}); return;
+  }
+  if (kind === "reports") {
+    const rows=await db.select({id:restaurantReportsTable.id,restaurantId:restaurantsTable.id,restaurant:restaurantsTable.name,country:restaurantsTable.country,name:restaurantReportsTable.reason,status:restaurantReportsTable.status})
+      .from(restaurantReportsTable).leftJoin(restaurantsTable,eq(restaurantReportsTable.restaurantId,restaurantsTable.id))
+      .where(and(scope,q?or(search,ilike(restaurantReportsTable.reason,'%'+q+'%')):undefined))
+      .orderBy(desc(restaurantReportsTable.id)).offset(offset).limit(limit+1);
+    res.json({rows:rows.slice(0,limit),hasMore:rows.length>limit}); return;
+  }
+  res.status(400).json({error:"Unknown record type"});
 });
 
 router.get("/admin/restaurants", requireAuth, requireSuperAdmin, async (req, res) => {
@@ -3943,6 +3980,8 @@ router.get("/admin/restaurants", requireAuth, requireSuperAdmin, async (req, res
   }
   if (status) conds.push(sql`lower(${restaurantsTable.status}) = ${status}`);
   if (identityStatus) conds.push(eq(restaurantsTable.identityStatus, identityStatus));
+  if (req.query.recent === "1") conds.push(sql`${restaurantsTable.createdAt} > now() - interval '7 days'`);
+  if (req.query.rejected === "1") conds.push(or(eq(restaurantsTable.status,"rejected"),eq(restaurantsTable.identityStatus,"rejected"))!);
   if (country) conds.push(restaurantCountryEqualsSql(restaurantsTable.country, country));
   if (businessType && businessType !== "all") {
     conds.push(sql`lower(replace(${restaurantsTable.businessType}, '-', '_')) = ${businessType}`);
@@ -3982,9 +4021,11 @@ router.get("/admin/restaurants", requireAuth, requireSuperAdmin, async (req, res
   });
 });
 
-router.get("/admin/restaurants/identity/pending", requireAuth, requireSuperAdmin, async (_req, res) => {
+router.get("/admin/restaurants/identity/pending", requireAuth, requireSuperAdmin, async (req, res) => {
+  const country = String(req.query.country || "").trim();
+  const scope = country ? sql`exists (select 1 from ${restaurantsTable} where ${restaurantsTable.id} = ${restaurantIdentityVerificationsTable.restaurantId} and ${restaurantCountryEqualsSql(restaurantsTable.country,country)})` : undefined;
   const rows = await db.select().from(restaurantIdentityVerificationsTable)
-    .where(eq(restaurantIdentityVerificationsTable.status, "pending_review"))
+    .where(and(eq(restaurantIdentityVerificationsTable.status, "pending_review"),scope))
     .orderBy(desc(restaurantIdentityVerificationsTable.createdAt))
     .limit(100);
   const restaurantIds = [...new Set(rows.map((r: typeof restaurantIdentityVerificationsTable.$inferSelect) => r.restaurantId))];

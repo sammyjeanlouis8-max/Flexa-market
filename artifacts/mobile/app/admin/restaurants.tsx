@@ -1,4 +1,7 @@
-import { Heading, SearchField } from "@/components/admin/ControlUI";
+import { ControlSheet, Heading, SearchField } from "@/components/admin/ControlUI";
+import { ModuleMetric } from "@/components/admin/ModuleMetric";
+import { AdminPager, useAdminPage } from "@/components/wholesale/AdminPager";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useControlUI } from "@/components/admin/ControlUI";
 import { useAdminControl } from "@/context/AdminControlContext";
 /**
@@ -24,6 +27,7 @@ import {
   decideRestaurantApplication,
   decideRestaurantIdentity,
   fetchAdminRestaurantDashboard,
+  fetchAdminRestaurantRecords,
   fetchAdminRestaurantsFiltered,
   fetchRestaurantIdentityPending,
   suspendRestaurantAdmin,
@@ -46,6 +50,8 @@ export default function AdminRestaurantsScreen() {
   >("all");
   const [countryFilter, setCountryFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [counterFilter,setCounterFilter]=useState<"recent"|"identity"|"rejected"|null>(null);
+  const [records,setRecords]=useState<"menu"|"orders"|"reports"|null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -59,16 +65,17 @@ export default function AdminRestaurantsScreen() {
     const version=++revision.current;
     setErr(null);
     try {
-      const identityFilter = filter === "pending_identity" ? "pending_review" : undefined;
+      const identityFilter = filter === "pending_identity" ? "pending_review" : counterFilter==="identity"?"verified":undefined;
       const statusFilter =
         filter === "all" || filter === "pending_identity"
           ? undefined
           : filter;
       const [d, list, idv] = await Promise.all([
-        fetchAdminRestaurantDashboard({ token }),
+        fetchAdminRestaurantDashboard({ token, country: countryFilter==="all"?undefined:countryFilter }),
         fetchAdminRestaurantsFiltered(
           {
             q: q.trim() || undefined,
+            recent: counterFilter==="recent", rejected:counterFilter==="rejected",
             status: statusFilter,
             identityStatus: identityFilter,
             country: countryFilter !== "all" ? countryFilter : undefined,
@@ -76,7 +83,7 @@ export default function AdminRestaurantsScreen() {
           },
           { token },
         ),
-        fetchRestaurantIdentityPending({ token }),
+        fetchRestaurantIdentityPending({ token, country:countryFilter==="all"?undefined:countryFilter }),
       ]);
       if(version!==revision.current)return;
       setDash(d);
@@ -86,12 +93,13 @@ export default function AdminRestaurantsScreen() {
       if(version!==revision.current)return;
       setErr(e?.message || "Failed to load");
     }
-  }, [token, isStaff, q, filter, countryFilter, categoryFilter]);
+  }, [token, isStaff, q, filter, countryFilter, categoryFilter,counterFilter]);
 
   useFocusEffect(
     useCallback(() => {
       setLoading(true);
       void load().finally(() => setLoading(false));
+      return ()=>{revision.current++;};
     }, [load]),
   );
 
@@ -126,11 +134,13 @@ export default function AdminRestaurantsScreen() {
     { label: "Rejected", value: dash.rejected },
     { label: "Suspended", value: dash.suspended },
     { label: "Menu items", value: dash.totalMenuItems },
+    { label: "Orders", value: dash.totalOrders },
     { label: "Reports", value: dash.totalRestaurantReports },
   ];
 
   return (
     <FlexaControlShell activeTab="more">
+      {records && <RestaurantRecords key={JSON.stringify([records,countryFilter])} kind={records} country={countryFilter==="all"?undefined:countryFilter} close={()=>setRecords(null)}/>}
       <FlatList
         data={rows}
         keyExtractor={(item) => String(item.id)}
@@ -140,10 +150,15 @@ export default function AdminRestaurantsScreen() {
             <Heading title={t("restaurant_adminManagement") || "Restaurant Management"}/>
             <View style={styles.counterGrid}>
               {counters.map((c) => (
-                <View key={c.label} style={styles.counter}>
-                  <Text style={styles.counterVal}>{c.value ?? "—"}</Text>
-                  <Text style={styles.counterLabel}>{c.label}</Text>
-                </View>
+                <ModuleMetric key={c.label} label={c.label} value={c.value ?? "—"} pending={c.label==="ID pending"}
+                  onPress={()=>{
+                    if(c.label==="Menu items"||c.label==="Reports"||c.label==="Orders"){
+                      setRecords(c.label==="Menu items"?"menu":c.label==="Orders"?"orders":"reports"); return;
+                    }
+                    setCategoryFilter("all");setQ("");
+                    setCounterFilter(c.label==="New 7d"?"recent":c.label==="ID OK"?"identity":c.label==="Rejected"?"rejected":null);
+                    setFilter(c.label==="Active"?"published":c.label==="ID pending"?"pending_identity":c.label==="Suspended"?"suspended":"all");
+                  }}/>
               ))}
             </View>
 
@@ -163,7 +178,7 @@ export default function AdminRestaurantsScreen() {
                 <Pressable
                   key={k}
                   style={[styles.chip, filter === k && styles.chipOn]}
-                  onPress={() => setFilter(k)}
+                  onPress={() => {setCounterFilter(null);setFilter(k);}}
                 >
                   <Text style={[styles.chipText, filter === k && styles.chipTextOn]}>{label}</Text>
                 </Pressable>
@@ -365,6 +380,24 @@ export default function AdminRestaurantsScreen() {
       />
     </FlexaControlShell>
   );
+}
+
+function RestaurantRecords({kind,country,close}:{kind:"menu"|"orders"|"reports";country?:string;close:()=>void}) {
+  const {token}=useAuth();const router=useRouter();const c=useControlUI();const {t}=useLanguage();
+  const [query,setQuery]=useState("");const q=useDebouncedValue(query,300);
+  const fetchPage=useCallback((opts:{token:string;page:number;signal:AbortSignal})=>fetchAdminRestaurantRecords(kind,{country,q,page:opts.page},opts),[kind,country,q]);
+  const {rows,loading,error,retry,pager}=useAdminPage(fetchPage,token);
+  return <ControlSheet title={kind==="menu"?"Menu items":kind==="orders"?"Orders":"Reports"} close={close}>
+    <View style={{padding:12,gap:10,flex:1}}>
+      <SearchField value={query} onChange={v=>{setQuery(v);pager.setPage(1);}} placeholder={c.tr("find")}/>
+      {loading?<ActivityIndicator color={c.green}/>:error?<Pressable onPress={retry}><Text style={{color:c.danger}}>{error}</Text></Pressable>:
+        <FlatList data={rows} keyExtractor={row=>String(row.id)} ListEmptyComponent={<Text style={{color:c.muted}}>{t("searchNoResults")}</Text>}
+          renderItem={({item:row})=><Pressable disabled={!row.restaurantId} onPress={()=>{close();router.push(`/admin/restaurant/${row.restaurantId}` as any)}} style={{padding:12,borderRadius:12,borderWidth:1,borderColor:c.border,marginBottom:8,flexDirection:"row",gap:12,alignItems:"center"}}>
+            {row.photos?.[0]&&<Image source={{uri:row.photos[0]}} style={{width:64,height:64,borderRadius:8}}/>}
+            <View style={{flex:1}}><Text style={{color:c.text,fontWeight:"800"}}>{row.name||`#${row.id}`}</Text><Text style={{color:c.muted}}>{row.restaurant||"—"} · {row.country||"—"} · {row.status||"—"}</Text>{row.price!=null&&<Text style={{color:c.green,fontWeight:"700"}}>{row.price} {row.currency}</Text>}</View>
+          </Pressable>} ListFooterComponent={<AdminPager {...pager}/>}/>}
+    </View>
+  </ControlSheet>;
 }
 
 function Action({

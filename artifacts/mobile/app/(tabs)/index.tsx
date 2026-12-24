@@ -1110,7 +1110,7 @@ export default function HomeTab() {
         <View style={styles.section}>
           <View style={styles.sectionHead}>
             <Text style={styles.sectionTitle}>{t("market_shopByCategory")}</Text>
-            <Pressable testID="auto-index-1eeb6e8c" onPress={() => router.push("/search")} style={styles.seeAll}>
+            <Pressable testID="auto-index-1eeb6e8c" onPress={() => router.navigate({ pathname: "/search", params: { category: "all", browseIntent: String(Date.now()) } } as any)} style={styles.seeAll}>
               <Text style={styles.seeAllText}>{t("seeAll")}</Text>
               <Feather name="chevron-right" size={14} color={colors.flexaGreen} />
             </Pressable>
@@ -1122,7 +1122,7 @@ export default function HomeTab() {
                 key={String(cat.id)}
                 style={[styles.catTile, (windowWidth < 360 || fontScale > 1.15) && { width: "32%" }]}
                 onPress={() => {
-                  router.push({ pathname: "/search", params: { category: cat.slug } } as any);
+                  router.navigate({ pathname: "/search", params: { category: cat.slug, browseIntent: String(Date.now()) } } as any);
                 }}
               >
                 <View style={styles.catTileIconWrap}>

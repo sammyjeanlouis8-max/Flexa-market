@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAdminCountry } from "@/contexts/admin-country";
 import {
   fetchModuleReviewCounters,
   type ModulePublicationKey,
@@ -16,13 +17,16 @@ type Props = {
  */
 export default function ModulePublicationReviewCounters({ module, country }: Props) {
   const { t } = useTranslation();
+  const { effectiveCountry } = useAdminCountry();
+  const scope = effectiveCountry || country;
   const [counters, setCounters] = useState<ModuleReviewCounters | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setError(null);
-    void fetchModuleReviewCounters({ module, country })
+    setCounters(null);
+    void fetchModuleReviewCounters({ module, country: scope })
       .then((rows) => {
         if (!cancelled) setCounters(rows.find((r) => r.module === module) ?? rows[0] ?? null);
       })
@@ -35,7 +39,7 @@ export default function ModulePublicationReviewCounters({ module, country }: Pro
     return () => {
       cancelled = true;
     };
-  }, [module, country]);
+  }, [module, scope]);
 
   if (error) {
     return (

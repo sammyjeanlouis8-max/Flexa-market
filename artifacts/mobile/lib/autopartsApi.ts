@@ -218,13 +218,14 @@ export async function fetchAutopartsStores(
   return Array.isArray(data) ? data : data.stores ?? [];
 }
 
-export async function fetchAutopartsStore(id: number | string, opts: AuthOpts = {}) {
+export async function fetchAutopartsStore(id: number | string, opts: AuthOpts & { country?: string | null } = {}) {
   const detail = await fetchAutopartsStoreDetail(id, opts);
   return detail.store;
 }
 
-export async function fetchAutopartsStoreDetail(id: number | string, opts: AuthOpts = {}) {
-  const res = await fetch(`${getApiBase()}/autoparts/stores/${id}`, {
+export async function fetchAutopartsStoreDetail(id: number | string, opts: AuthOpts & { country?: string | null } = {}) {
+  const query = opts.country ? `?country=${encodeURIComponent(opts.country)}` : "";
+  const res = await fetch(`${getApiBase()}/autoparts/stores/${encodeURIComponent(String(id))}${query}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });

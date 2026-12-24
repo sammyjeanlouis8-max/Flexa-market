@@ -1129,7 +1129,7 @@ export default function HomeTab() {
                   <Text style={styles.catTileIcon}>{cat.icon || "📦"}</Text>
                 </View>
                 <Text style={styles.catTileName} numberOfLines={2}>
-                  {categoryLabels[cat.name]?.[["fr", "ht", "es"].indexOf(lang)] ?? cat.name}
+                  {cat.slug === "real-estate" ? t("market.real-estate") : categoryLabels[cat.name]?.[["fr", "ht", "es"].indexOf(lang)] ?? cat.name}
                 </Text>
               </Pressable>
             ))}

@@ -891,7 +891,7 @@ export default function SellTab() {
               }}
             >
               <Text style={[styles.chipText, categoryId === c.id && styles.chipTextOn]}>
-                {c.name}
+                {c.slug === "real-estate" ? t("market.real-estate") : c.name}
               </Text>
             </Pressable>
           ))}
@@ -905,7 +905,7 @@ export default function SellTab() {
                 <Pressable testID="auto-sell-ddca9945" key={child.id} onPress={() => setSubcategoryId(child.id)}
                   style={[styles.chip, child.id === subcategoryId && styles.chipOn]}>
                   <Text style={[styles.chipText, child.id === subcategoryId && styles.chipTextOn]}>
-                    {["houses-for-rent", "houses-for-sale", "cars", "car-rentals", "motorcycles"].includes(child.slug ?? "") ? t(`market.${child.slug}`) : child.name}
+                    {tx(`market.${child.slug}`, child.name)}
                   </Text>
                 </Pressable>
               ))}
@@ -985,8 +985,14 @@ export default function SellTab() {
         </View>
 
         <Pressable accessibilityRole="checkbox" accessibilityState={{checked:personalDelivery}} onPress={()=>setPersonalDelivery(v=>!v)} style={{backgroundColor:personalDelivery?"#dbf4e9":"#f1f5f9",padding:16,borderRadius:14,marginVertical:12}}>
-          <Text style={{fontWeight:"700",color:"#115642"}}>{personalDelivery?"✓ ":"○ "}M ap fè livrezon an mwen menm</Text>
-          <Text style={{color:"#35473f"}}>{personalDelivery?"Ou responsab pou remèt pakè a.":user?.country==="Haiti"?"Livrezon Flexa":"Konpayi transpò"}</Text>
+          <Text style={{ fontWeight: "700", color: "#115642" }}>
+            {personalDelivery ? "✓ " : "○ "}{t("sell_selfDelivery")}
+          </Text>
+          <Text style={{ color: "#35473f" }}>
+            {personalDelivery
+              ? t("sell_selfDeliveryHint")
+              : user?.country === "Haiti" ? t("sell_flexaDelivery") : t("sell_shippingCarrier")}
+          </Text>
         </Pressable>
         <Pressable testID="auto-sell-ceb760d0"
           style={[styles.publish, publishDisabled && { opacity: 0.5 }]}

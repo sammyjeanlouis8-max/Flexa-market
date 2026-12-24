@@ -3,6 +3,9 @@ import { db, usersTable, notificationsTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { requireAdmin, requireAuth } from "../middlewares/auth";
 import { logger } from "../lib/logger";
+import { parseAccountModerationReason } from "../lib/accountModerationReason";
+import { userInAdminScope } from "../lib/adminScope";
+import { isMessageSystemAccount } from "../lib/adminUserPresence";
 import { getClientIp, upsertRiskScore, logFraudEvent, createFraudAlert, applyRiskActions, assessNewAccount, getUserRiskScore } from "../lib/fraudEngine";
 import type { RiskLevel } from "../lib/fraudEngine";
 
@@ -382,15 +385,20 @@ router.post("/admin/fraud/user/:id/action", requireAdmin, async (req, res): Prom
     const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
     if (!user) { res.status(404).json({ error: "User not found" }); return; }
 
-    const safeReason = typeof reason === "string" ? reason.slice(0, 500) : null;
+    if (!userInAdminScope(req.user!, user)) { res.status(403).json({ error: "Out of scope" }); return; }
+    if (user.isSuperAdmin || userId === adminId || isMessageSystemAccount(user) || (user.isAdmin && !req.user?.isSuperAdmin)) { res.status(403).json({ error: "Protected account" }); return; }
+    const safeReason = typeof reason === "string" ? reason.trim().slice(0, 500) : null;
+    const banReason = action === "ban" ? parseAccountModerationReason(reason) : null;
+    if (action === "ban" && !banReason) { res.status(400).json({ error: "A clear explanation of 10-500 characters is required to block an account" }); return; }
 
     switch (action) {
       case "ban":
-        await db.update(usersTable).set({ isBanned: true, isFlagged: true }).where(eq(usersTable.id, userId));
+        await db.update(usersTable).set({ isBanned: true, isFlagged: false, flagReason: banReason, tokenInvalidatedAt: new Date() }).where(eq(usersTable.id, userId));
+        await db.insert(notificationsTable).values({ userId, actorId: adminId, type: "system_alert", message: `Your account was blocked by an administrator. Reason: ${banReason}. Contact Flexa support if you need help.` });
         await logFraudEvent(userId, "admin_review", "high", 0, { action: "ban", adminId, reason: safeReason });
         break;
       case "unban":
-        await db.update(usersTable).set({ isBanned: false }).where(eq(usersTable.id, userId));
+        await db.update(usersTable).set({ isBanned: false, flagReason: null, tokenInvalidatedAt: null }).where(eq(usersTable.id, userId));
         await logFraudEvent(userId, "admin_review", "low", 0, { action: "unban", adminId, reason: safeReason });
         break;
       case "flag":

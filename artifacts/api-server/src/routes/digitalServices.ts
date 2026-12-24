@@ -693,6 +693,10 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
   const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 20));
   const offset = Math.max(0, Number(req.query.offset) || 0);
   const sellerId = Number(req.query.sellerId);
+  if (req.query.mine === "1" && !req.userId) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
   const mine = req.query.mine === "1" && req.userId;
 
   try {
@@ -776,7 +780,7 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
     });
   } catch (err) {
     logger.warn({ err: (err as Error).message }, "digital listings list failed");
-    res.json({ listings: [], limit, offset, hasMore: false });
+    res.status(500).json({ error: "Could not load digital listings" });
   }
 });
 router.get("/services/digital/listings/:id", optionalAuth, async (req, res): Promise<void> => {

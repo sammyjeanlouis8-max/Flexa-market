@@ -1,3 +1,4 @@
+import { catalogText } from "../../../../lib/wholesale/catalog";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -25,7 +26,8 @@ import { wholesaleTheme as T } from "@/lib/wholesaleTheme";
 
 export default function WholesaleSearchScreen() {
   const { token, user } = useAuth();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const copy = catalogText(lang);
   const { country: marketCountry } = useMarketplace();
   const browse = resolveStaffBrowseCountry({ user, marketCountry });
   const router = useRouter();
@@ -44,7 +46,7 @@ export default function WholesaleSearchScreen() {
   const [products, setProducts] = useState<WholesaleProduct[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [offset, setOffset] = useState(0);
-  const [searched, setSearched] = useState(Boolean(initialQ.trim() || initialCategory.trim()));
+  const [searched, setSearched] = useState(true);
   const [revision, setRevision] = useState(0);
   const active = useRef<AbortController | null>(null);
   const country = browse.allCountries
@@ -180,13 +182,13 @@ export default function WholesaleSearchScreen() {
   return (
     <WholesaleGate>
       <WholesaleShell title={undefined} subtitle={undefined}>
-        <Text style={styles.pageTitle}>Search</Text>
+        <Text style={styles.pageTitle}>{copy("search")}</Text>
         <Text style={styles.pageSub}>{country || "Your country"}</Text>
         <View style={styles.searchRow}>
           <TextInput
             value={q}
             onChangeText={setQ}
-            placeholder="Search products, suppliers…"
+            placeholder={copy("search")}
             placeholderTextColor={T.muted}
             style={styles.search}
             returnKeyType="search"
@@ -209,7 +211,7 @@ export default function WholesaleSearchScreen() {
             onPress={() => { setCategory(""); setSearched(true); }}
             testID="wholesale-search-cat-all"
           >
-            <Text style={[styles.chipText, !category && styles.chipTextOn]}>All</Text>
+            <Text style={[styles.chipText, !category && styles.chipTextOn]}>{copy("all")}</Text>
           </Pressable>
           {WHOLESALE_CATEGORIES.map((c) => {
             const on = category === c.slug;
@@ -221,7 +223,7 @@ export default function WholesaleSearchScreen() {
                 testID={`wholesale-search-cat-${c.slug}`}
               >
                 <Text style={[styles.chipText, on && styles.chipTextOn]} numberOfLines={1}>
-                  {c.name}
+                  {copy(c.slug)}
                 </Text>
               </Pressable>
             );
@@ -232,7 +234,7 @@ export default function WholesaleSearchScreen() {
           <TextInput
             value={minPrice}
             onChangeText={(value) => { setMinPrice(value); setSearched(true); }}
-            placeholder="Min $"
+            placeholder={copy("minPrice")}
             keyboardType="decimal-pad"
             placeholderTextColor={T.muted}
             style={styles.filterInput}
@@ -241,7 +243,7 @@ export default function WholesaleSearchScreen() {
           <TextInput
             value={maxPrice}
             onChangeText={(value) => { setMaxPrice(value); setSearched(true); }}
-            placeholder="Max $"
+            placeholder={copy("maxPrice")}
             keyboardType="decimal-pad"
             placeholderTextColor={T.muted}
             style={styles.filterInput}
@@ -250,7 +252,7 @@ export default function WholesaleSearchScreen() {
           <TextInput
             value={maxMoq}
             onChangeText={(value) => { setMaxMoq(value); setSearched(true); }}
-            placeholder="Max MOQ"
+            placeholder={copy("maxMoq")}
             keyboardType="number-pad"
             placeholderTextColor={T.muted}
             style={styles.filterInput}
@@ -261,7 +263,7 @@ export default function WholesaleSearchScreen() {
             onPress={() => { setInStockOnly((v) => !v); setSearched(true); }}
             testID="wholesale-search-in-stock"
           >
-            <Text style={[styles.chipText, inStockOnly && styles.chipTextOn]}>In stock</Text>
+            <Text style={[styles.chipText, inStockOnly && styles.chipTextOn]}>{copy("inStock")}</Text>
           </Pressable>
         </View>
 

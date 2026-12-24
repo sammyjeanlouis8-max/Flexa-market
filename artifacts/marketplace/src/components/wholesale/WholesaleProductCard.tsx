@@ -39,12 +39,13 @@ export function WholesaleProductCard({
 }) {
   const { t, i18n } = useTranslation();
   const rawUnit = product.wholesaleUnitType || "";
-  const unit = catalogText(i18n.language)(rawUnit);
+  const copy = catalogText(i18n.language);
+  const unit = copy(rawUnit);
   const img = product.images?.[0];
   const place = [product.warehouseCity || product.city, product.country].filter(Boolean).join(", ");
   const supplier = product.sellerName || t("wholesale.sellerFallback", { defaultValue: "Supplier" });
   const depot = product.warehouseName || product.warehouse?.name;
-  const avail = home ? null : availabilityLabel(product, t);
+  const avail = availabilityLabel(product, t);
   const href = `/wholesale/products/${product.id}`;
   const verified = product.warehouse?.verificationStatus === "verified";
 
@@ -95,13 +96,11 @@ export function WholesaleProductCard({
         ) : null}
         <p className="break-words text-base font-semibold text-[#005C40] sm:text-lg">
           {formatMoney(priceForQty(product,product.minOrderQty), product.currency)}
-          {compact && !home && <span className="text-xs font-medium text-slate-600"> / {unit}</span>}
+          {compact && <span className="text-xs font-medium text-slate-600"> / {unit}</span>}
         </p>
-        {!home && (
-          <p className="text-xs text-slate-600">
-            {t("wholesale.minOrder")}. {product.minOrderQty} × {unit}
-          </p>
-        )}
+        <p className="text-xs text-slate-600">
+          {home ? copy("minimum") : t("wholesale.minOrder")} {product.minOrderQty} × {unit}
+        </p>
         {!store && !home && <>
         <p className="flex items-center gap-1 text-[10px] text-[#8C8C8C] sm:text-[11px]">
           <Warehouse className="h-3 w-3 shrink-0" />

@@ -263,11 +263,15 @@ async function main() {
     assert(summary.startsWith(product.title));
     const price = summary.slice(product.title.length).trim();
     assert.match(price, /1[.,]00/);
-    assert.doesNotMatch(price, /Test|Haiti|bag|12|24|\n/);
+    assert.match(price, /12/);
+    assert.match(price, /24/);
+    const supplierLink = card.locator("..").locator('a[href="/wholesale/stores/2"]');
+    assert.equal(await supplierLink.count(), 1);
+    assert.match(await supplierLink.innerText(), /Test/);
     await card.click();
     await seller.waitFor();
     assert.equal(await input.inputValue(), String(product.minOrderQty));
-    console.log("PASS home shows only title and price, details retain seller and minimum");
+    console.log("PASS home shows unit price, minimum, visible inventory and supplier link");
     await p.setViewportSize({ width: 1440, height: 960 });
     await p.goto("http://localhost/wholesale/search?q=rice");
     const keyword = p.getByTestId("wholesale-desktop-search");

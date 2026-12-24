@@ -91,6 +91,7 @@ export default function WholesaleCatalogScreen() {
   const columns = wholesaleHomeColumns(containerWidth / Math.max(1, fontScale / 1.2));
   const cardWidth = getWholesaleCardWidth(containerWidth, columns);
   const request = useRef(0);
+  const activeRequest = useRef<AbortController | null>(null);
   const loadingMoreRef = useRef(false);
   const listRef = useRef<FlatList<WholesaleProduct>>(null);
   const alive = useRef(true);
@@ -101,6 +102,7 @@ export default function WholesaleCatalogScreen() {
     return () => {
       alive.current = false;
       request.current += 1;
+      activeRequest.current?.abort();
     };
   }, []);
 
@@ -114,6 +116,9 @@ export default function WholesaleCatalogScreen() {
         setProducts([]);
         return;
       }
+      activeRequest.current?.abort();
+      const controller = new AbortController();
+      activeRequest.current = controller;
       if (append) setLoadingMore(true);
       else {
         setLoading(true);
@@ -125,7 +130,7 @@ export default function WholesaleCatalogScreen() {
         let pageProducts: WholesaleProduct[] = [];
         let pageMeta: WholesalePagination | null = null;
         // Skip empty intermediate pages after client-side visibility filtering.
-        for (let guard = 0; guard < 5; guard += 1) {
+        while (!controller.signal.aborted) {
           const page = await fetchWholesaleProductsPage(
             {
               q: q.trim() || undefined,
@@ -134,12 +139,12 @@ export default function WholesaleCatalogScreen() {
               limit: PAGE_SIZE,
               offset: cursor,
             },
-            { token: token ?? null },
+            { token: token ?? null, signal: controller.signal },
           );
           if (id !== request.current || !alive.current) return;
           pageMeta = page.pagination;
           const next = page.pagination.offset + page.pagination.limit;
-          const more = page.pagination.hasMore && next > cursor;
+          const more = page.pagination.hasMore && Number.isSafeInteger(next) && next > cursor;
           pageProducts = page.products;
           cursor = next;
           if (!pageProducts.length && more) continue;
@@ -163,6 +168,7 @@ export default function WholesaleCatalogScreen() {
         if (!append) setProducts([]);
       } finally {
         if (id !== request.current || !alive.current) return;
+        activeRequest.current = null;
         setLoading(false);
         setLoadingMore(false);
         setRefreshing(false);
@@ -178,6 +184,7 @@ export default function WholesaleCatalogScreen() {
     return () => {
       clearTimeout(timer);
       request.current += 1;
+      activeRequest.current?.abort();
     };
   }, [load, q, activeCat]);
 
@@ -289,6 +296,13 @@ export default function WholesaleCatalogScreen() {
 
   const renderListHeader = () => (
     <View>
+      <View style={styles.banner}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.bannerTitle}>{copy("homeHeadline")}</Text>
+          <Text style={styles.bannerIntro}>{copy("intro")}</Text>
+        </View>
+        <Feather name="package" size={44} color="#B3EDCB" />
+      </View>
       <View style={styles.searchContainer} testID="alibaba-sticky-search">
         <View style={styles.searchInputContainer}>
           <Feather name="search" size={19} color="#667085" />
@@ -296,9 +310,7 @@ export default function WholesaleCatalogScreen() {
             value={q}
             onChangeText={setQ}
             placeholder={
-              t("wholesale.home.searchPlaceholder") ||
-              t("wholesale_searchProductsOrSuppliers") ||
-              "Rechercher un produit"
+              copy("search")
             }
             placeholderTextColor="#667085"
             style={styles.searchInput}
@@ -349,7 +361,7 @@ export default function WholesaleCatalogScreen() {
         {modeTabs.map((tab) => (
           <Pressable
             key={tab.key}
-            onPress={() => router.push(tab.href as any)}
+            onPress={() => { if (!tab.on) router.navigate(tab.href as any); }}
             style={styles.modeTab}
             accessibilityRole="button"
           >
@@ -368,15 +380,7 @@ export default function WholesaleCatalogScreen() {
           t={t}
         />
       )}
-      {!q && activeCat === "all" && (
-        <View style={styles.banner}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 18, fontWeight: "700", color: "#fff" }}>{copy("headline")}</Text>
-            <Text style={{ fontSize: 13, color: "#E1F6EB", marginTop: 5 }}>{copy("intro")}</Text>
-          </View>
-          <Feather name="package" size={46} color="#B3EDCB" />
-        </View>
-      )}
+
 
       <ScrollView
         horizontal
@@ -428,10 +432,11 @@ export default function WholesaleCatalogScreen() {
       ) : null}
       <View style={styles.sectionHead}>
         <Text style={styles.sectionTitle}>
-          {t("wholesale.home.offers") || t("wholesale_deals") || "Wholesale offers"}
+          {copy("offers")}
         </Text>
         <Pressable onPress={openWholesaleSearch} style={styles.viewAllHit} testID="wholesale-offers-filters">
-          <Text style={styles.viewAll}>{t("wholesale_filters") || "Filters"}</Text>
+          <Feather name="sliders" size={15} color={WHOLESALE_COLORS.primary} />
+          <Text style={styles.viewAll}>{copy("filters")}</Text>
         </Pressable>
       </View>
     </View>
@@ -531,7 +536,7 @@ export default function WholesaleCatalogScreen() {
           initialNumToRender={8}
           maxToRenderPerBatch={8}
           windowSize={7}
-          removeClippedSubviews
+          removeClippedSubviews={false}
           automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -541,7 +546,7 @@ export default function WholesaleCatalogScreen() {
           }}
           scrollEventThrottle={16}
           onContentSizeChange={() => {
-            if (!restoredScroll.current && wholesaleHomeScrollOffset > 0) {
+            if (!loading && !error && !restoredScroll.current && wholesaleHomeScrollOffset > 0) {
               restoredScroll.current = true;
               listRef.current?.scrollToOffset({ offset: wholesaleHomeScrollOffset, animated: false });
             }
@@ -567,22 +572,21 @@ export default function WholesaleCatalogScreen() {
 const styles = StyleSheet.create({
   content: {
     paddingHorizontal: WHOLESALE_UI.horizontalPadding,
-    paddingBottom: WHOLESALE_UI.bottomNavigationHeight + 24,
+    paddingBottom: 20,
   },
   searchContainer: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingVertical: 12,
-    backgroundColor: WHOLESALE_COLORS.white,
+    paddingVertical: 8,
   },
   searchInputContainer: {
     flex: 1,
     minHeight: WHOLESALE_UI.searchHeight,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: WHOLESALE_COLORS.softBackground,
-    borderRadius: 24,
+    backgroundColor: WHOLESALE_COLORS.white,
+    borderRadius: 16,
     paddingHorizontal: 14,
     gap: 10,
     borderWidth: 1,
@@ -607,9 +611,8 @@ const styles = StyleSheet.create({
   modeTabs: {
     flexDirection: "row",
     gap: 20,
-    paddingBottom: 4,
+    paddingBottom: 2,
     alignItems: "center",
-    backgroundColor: WHOLESALE_COLORS.white,
   },
   modeTab: {
     minHeight: 44,
@@ -634,11 +637,12 @@ const styles = StyleSheet.create({
     backgroundColor: WHOLESALE_COLORS.primary,
   },
   categoryRow: {
-    paddingVertical: 10,
+    paddingVertical: 8,
     gap: 8,
-    backgroundColor: WHOLESALE_COLORS.white,
   },
-  banner: {backgroundColor:"#005C40",borderRadius:16,padding:16,gap:14,flexDirection:"row",alignItems:"center",marginVertical:8},
+  banner: {backgroundColor:"#005C40",borderRadius:16,padding:14,gap:12,flexDirection:"row",alignItems:"center",marginTop:12,marginBottom:4},
+  bannerTitle: { fontSize: 21, fontWeight: "800", color: "#fff" },
+  bannerIntro: { fontSize: 13, lineHeight: 18, color: "#E1F6EB", marginTop: 4 },
   categoryChip: {
     flexDirection:"row",
     gap:6,
@@ -675,7 +679,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: WHOLESALE_COLORS.text,
   },
-  viewAllHit: { minHeight: 44, justifyContent: "center", paddingHorizontal: 4 },
+  viewAllHit: { minHeight: 44, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", paddingHorizontal: 12, borderRadius: 22, backgroundColor: WHOLESALE_COLORS.mint },
   viewAll: { color: WHOLESALE_COLORS.primary, fontWeight: "700", fontSize: 13 },
   skeletonGrid: {
     flexDirection: "row",

@@ -2,6 +2,7 @@
  * Flexa Services API — professional services marketplace (plumbing, electrical, etc.).
  * Prices are always recomputed from DB. Private residential addresses never go public.
  */
+import { freeSellerLaunch, sellerSubscriptionsEnabled } from "../lib/sellerPlans";
 import { Router } from "express";
 import { catalogFilter, selectedCatalogCountries, serviceBookingFilter, serviceReportFilter } from "../lib/catalogScope";
 import { logAdminAction } from "../lib/auditLogger";
@@ -834,7 +835,7 @@ router.get("/services/launch", async (_req, res) => {
       "Digital freelance transactions on iOS/Android require per-type store policy review before native checkout.",
     platformFees: { commission: 0, registrationFee: 0, monthlySubscription: 0 },
     /** Subscription policy for provider onboarding banners (not hardcoded in clients). */
-    subscription: {
+    subscription: sellerSubscriptionsEnabled() ? {
       freeTrialDays: 30,
       freeTrialStartsOn: "first_eligible_listing_publish",
       paymentGraceDays: 7,
@@ -844,7 +845,7 @@ router.get("/services/launch", async (_req, res) => {
       authorizedLaunchPromotionNote:
         "Authorized launch promotion: eligible providers may publish during the free trial without subscription fees.",
       storeBillingRequiredForDigitalIap: true,
-    },
+    } : { ...freeSellerLaunch, storeBillingRequiredForDigitalIap: true },
   });
 });
 

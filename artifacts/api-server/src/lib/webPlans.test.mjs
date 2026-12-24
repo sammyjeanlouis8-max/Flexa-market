@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { access, paid, catalog, validPrice, marketLimitPayload } from "./webPlans.ts";
+process.env.FLEXA_SELLER_SUBSCRIPTIONS = "1";
 for (const [id, cents, limit, modules] of [
   ["free", 0, 3, false],
   ["web_basic", 500, 15, false],

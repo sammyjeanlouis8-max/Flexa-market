@@ -19,6 +19,7 @@ import {
 } from "../lib/nativeRevenueCatProducts";
 import {
   nativePlansPublic,
+  sellerSubscriptionsEnabled,
   planRank,
   planTargetCents,
   resolveSellerEntitlement,
@@ -63,6 +64,23 @@ async function getDynamicPlanPrice(plan: SubscriptionPlan): Promise<number> {
 }
 
 const router = Router();
+
+// Pause only seller purchases. Leave cancellation, reconciliation and webhooks reachable.
+router.post([
+  "/subscription/checkout", "/subscription/web/checkout", "/subscription/web/retain",
+  "/subscription/wallet-pay", "/subscription/wallet-retry", "/subscription/uncancel",
+], (_req, res, next) => {
+  if (!sellerSubscriptionsEnabled()) {
+    res.status(409).json({ error: "SELLER_SUBSCRIPTIONS_PAUSED" });
+    return;
+  }
+  next();
+});
+
+router.get("/subscription/policy", (_req, res) => {
+  res.set("Cache-Control", "no-store").json({ sellerSubscriptionsEnabled: sellerSubscriptionsEnabled() });
+});
+
 router.use("/subscription", (req, res, next) => {
   if (req.path.toLowerCase().startsWith("/web") && !webEnabled()) {
     res.sendStatus(404);
@@ -144,7 +162,8 @@ router.get("/subscription/web", requireAuth, async (req: any, res, next) => {
     res
       .set("Cache-Control", "no-store")
       .json({
-        catalog,
+        sellerSubscriptionsEnabled: sellerSubscriptionsEnabled(),
+        catalog: sellerSubscriptionsEnabled() ? catalog : [{ ...catalog[0], limit: null, modules: true }],
         current: current.id,
         used: usage.n,
         end: u.subscriptionExpiresAt,
@@ -618,14 +637,22 @@ function buildFeatureList(id: SubscriptionPlan, p: typeof PLAN_CONFIG[Subscripti
 
 // ── GET /api/subscription/plans ──────────────────────────────────────────────
 router.get("/subscription/plans", (_req, res) => {
-  res.json(PLANS_PUBLIC);
+  res.set("Cache-Control", "no-store");
+  if (sellerSubscriptionsEnabled()) {
+    res.json(PLANS_PUBLIC);
+    return;
+  }
+  const free = { ...PLAN_CONFIG.basic, videoEnabled: true, maxListings: null };
+  res.json([{ ...PLANS_PUBLIC.find(p => p.id === "basic"), videoEnabled: true,
+    maxListings: null, professionalModules: true, features: buildFeatureList("basic", free) }]);
 });
 
 // ── Native seller catalog (Free / Basic / Business / Professional) ───────────
 router.get("/subscription/native/plans", (_req, res) => {
-  res.json({
+  res.set("Cache-Control", "no-store").json({
+    sellerSubscriptionsEnabled: sellerSubscriptionsEnabled(),
     plans: nativePlansPublic(),
-    storeProducts: NATIVE_PLAN_STORE_PRODUCTS,
+    storeProducts: sellerSubscriptionsEnabled() ? NATIVE_PLAN_STORE_PRODUCTS : {},
   });
 });
 
@@ -663,7 +690,8 @@ router.get("/subscription/native/entitlement", requireAuth, async (req: any, res
     const billingProvider = verified?.billingProvider ?? null;
     const source = verified?.source ?? null;
 
-    res.json({
+    res.set("Cache-Control", "no-store").json({
+      sellerSubscriptionsEnabled: sellerSubscriptionsEnabled(),
       entitlement: {
         planId: entitlement.planId,
         rawPlan: entitlement.rawPlan,
@@ -680,7 +708,7 @@ router.get("/subscription/native/entitlement", requireAuth, async (req: any, res
       billingProvider,
       source,
       paidActive,
-      canPurchaseNative: !paidActive,
+      canPurchaseNative: sellerSubscriptionsEnabled() && !paidActive,
       revenueCatAppUserId: String(req.userId),
       pendingSync: false,
     });
@@ -986,7 +1014,8 @@ router.get("/subscription/my", requireAuth, async (req: any, res: any) => {
 
     const activeCount = await countActiveMarketListings(req.userId);
 
-    res.json({
+    res.set("Cache-Control", "no-store").json({
+      sellerSubscriptionsEnabled: sellerSubscriptionsEnabled(),
       plan,
       planName: entitlement.displayName || legacyConfig?.name || plan,
       tier: legacyConfig?.tier ?? entitlement.rank,
@@ -1794,10 +1823,11 @@ export async function runSubscriptionExpiryJob(): Promise<void> {
     //    have no Stripe ID (wallet-paid) and have reached their billing date.
     //    Up to WALLET_MAX_ATTEMPTS retries spaced WALLET_RETRY_DAYS apart.
     //    Both "active" (first attempt) and "grace_period" (retry within grace) are queried.
-    const walletDue = await db.select()
+    const walletDue = !sellerSubscriptionsEnabled() ? [] : await db.select()
       .from(vendorSubscriptionsTable)
       .where(and(
         inArray(vendorSubscriptionsTable.status, ["active", "grace_period"]),
+        eq(vendorSubscriptionsTable.billingProvider, "fm_wallet"),
         sql`${vendorSubscriptionsTable.stripeSubscriptionId} IS NULL`,
         isNotNull(vendorSubscriptionsTable.expiresAt),
         // Due if: expiresAt < now AND (no retryAt OR retryAt < now)
@@ -1906,8 +1936,9 @@ export async function runSubscriptionExpiryJob(): Promise<void> {
         isNotNull(vendorSubscriptionsTable.expiresAt),
         lt(vendorSubscriptionsTable.expiresAt, new Date()),
         sql`${vendorSubscriptionsTable.source} <> 'web_v2'`,
-        // Skip wallet subs that still have retry attempts left
+        // Without wallet renewals, expire due wallet plans instead of billing them later.
         or(
+          !sellerSubscriptionsEnabled() ? eq(vendorSubscriptionsTable.billingProvider, "fm_wallet") : undefined,
           isNotNull(vendorSubscriptionsTable.stripeSubscriptionId),
           sql`(${vendorSubscriptionsTable.walletPaymentAttempts} >= ${WALLET_MAX_ATTEMPTS})`,
         ),
@@ -1960,6 +1991,7 @@ export async function runSubscriptionExpiryJob(): Promise<void> {
       .where(and(
         eq(vendorSubscriptionsTable.status, "active"),
         eq(vendorSubscriptionsTable.cancelAtPeriodEnd, false),
+        sellerSubscriptionsEnabled() ? undefined : sql`${vendorSubscriptionsTable.billingProvider} <> 'fm_wallet'`,
         isNotNull(vendorSubscriptionsTable.nextBillingDate),
         gte(vendorSubscriptionsTable.nextBillingDate, in3Days),
         lte(vendorSubscriptionsTable.nextBillingDate, in4Days)

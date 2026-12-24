@@ -1,3 +1,4 @@
+import { freeSellerLaunch, sellerSubscriptionsEnabled } from "../lib/sellerPlans";
 import { garageFields } from "../lib/autopartsGarage";
 import { autoCatalogFilter, matchesCatalogCountry, catalogCountries, selectedCatalogCountries, catalogFilter } from "../lib/catalogScope";
 /**
@@ -331,11 +332,11 @@ router.get("/autoparts/launch", requireAutopartsAccess, (_req, res) => {
   res.json({
     publicLaunch: AUTOPARTS_PUBLIC_LAUNCH,
     module: "autoparts",
-    subscription: {
+    subscription: sellerSubscriptionsEnabled() ? {
       ...AUTOPARTS_SUBSCRIPTION,
       authorizedLaunchPromotionNote:
         "Free trial: 30 days starts when you publish your first product. 7-day payment grace after trial.",
-    },
+    } : freeSellerLaunch,
   });
 });
 
@@ -1049,7 +1050,7 @@ router.post("/autoparts/stores/me", requireAutopartsAuthAccess, requireNotRestri
           ? Math.min(5, Math.max(1, Number(body.onboardingStep) || 1))
           : 1,
       status: "draft",
-      subscriptionPlan: "free_trial",
+      subscriptionPlan: sellerSubscriptionsEnabled() ? "free_trial" : "free",
       termsAcceptedAt: body.termsAccepted === true ? new Date() : null,
       privacyConsentAt: body.privacyConsent === true ? new Date() : null,
     })
@@ -1727,7 +1728,7 @@ router.post("/autoparts/listings/:id/publish", requireAutopartsAuthAccess, requi
     .returning();
 
   // Free trial begins on first published product — never at store registration.
-  if (!store.subscriptionTrialStartedAt) {
+  if (sellerSubscriptionsEnabled() && !store.subscriptionTrialStartedAt) {
     const trialStart = new Date();
     const graceEnd = new Date(
       trialStart.getTime() +

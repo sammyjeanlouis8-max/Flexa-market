@@ -6,6 +6,7 @@ import type { NativeEntitlement } from "../lib/subscriptionApi.ts";
 import { NATIVE_SCREEN_I18N } from "../i18n/nativeScreens.ts";
 
 const account: NativeEntitlement = {
+  sellerSubscriptionsEnabled: true,
   entitlement: { planId: "native_basic", displayName: "Basic", rawPlan: "native_basic",
     marketListingLimit: 15, professionalModules: false, videoEnabled: false, targetPriceUsd: 5 },
   activeMarketListings: 4, expiresAt: "2027-01-22T18:00:00Z", status: "active",
@@ -18,6 +19,17 @@ const offers: StoreOffers = {
   packages: { native_business: {} },
   products: { native_business: { planId: "native_business", productId: "plan", priceString: "7,99 €" } },
 };
+
+test("launch disables paid offers even for a stale purchase flag and preserves management", () => {
+  for (const sellerSubscriptionsEnabled of [false, undefined]) {
+    const view = sellerPlanView({ ...free, sellerSubscriptionsEnabled } as NativeEntitlement, "ios");
+    assert.deepEqual(view.alternatives, []);
+    assert.equal(view.actionFor("native_business", offers), "compare");
+  }
+  const paid = sellerPlanView({ ...account, sellerSubscriptionsEnabled: false }, "ios");
+  assert.equal(paid.canManage, true);
+  assert.deepEqual(paid.alternatives, []);
+});
 
 test("each current tier is shown once, even if its price is unavailable", () => {
   for (const { id } of NATIVE_CATALOG) {

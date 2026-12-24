@@ -256,23 +256,24 @@ export default function SellScreen() {
         setBlockingProvider(null);
         setProducts({});
         setPackages({});
+        if (!token || !user?.id) return;
+        const ent = await fetchNativeEntitlement({ token }).catch(() => null);
+        if (!ent?.sellerSubscriptionsEnabled || ent.entitlement.marketListingLimit === null) {
+          Alert.alert(t("common_error"), t("sub_loadError"));
+          return;
+        }
         setPaywall(true);
-        if (token && user?.id) {
-          void (async () => {
-            try {
-              await identifyRevenueCatUser(user.id);
-              const ent = await fetchNativeEntitlement({ token });
-              setCanPurchase(ent.canPurchaseNative);
-              setBlockingProvider(ent.billingProvider);
-              if (purchasesAvailability().ok) {
-                const store = await loadStoreProducts(user.id);
-                setProducts(store.products);
-                setPackages(store.packages);
-              }
-            } catch {
-              // Leave purchases disabled until the store returns a current offer.
-            }
-          })();
+        setBlockingProvider(ent.billingProvider);
+        if (ent.canPurchaseNative && purchasesAvailability().ok) {
+          try {
+            await identifyRevenueCatUser(user.id);
+            const store = await loadStoreProducts(user.id);
+            setProducts(store.products);
+            setPackages(store.packages);
+            setCanPurchase(true);
+          } catch {
+            // Leave purchases disabled until the store returns a current offer.
+          }
         }
         return;
       }
@@ -358,6 +359,12 @@ export default function SellScreen() {
             }
             setPayBusy(true);
             try {
+              const latest = await fetchNativeEntitlement({ token });
+              if (!latest.sellerSubscriptionsEnabled || !latest.canPurchaseNative ||
+                  latest.pendingSync || latest.revenueCatAppUserId !== String(user.id)) {
+                setPaywall(false);
+                return;
+              }
               const result = await purchaseNativePlan(user.id, planId, packages);
               if (result === "cancelled") return;
               setPayPending(true);

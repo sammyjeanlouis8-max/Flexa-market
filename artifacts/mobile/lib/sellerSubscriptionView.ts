@@ -18,14 +18,15 @@ export function sellerPlanView(account: NativeEntitlement, platform: string) {
     : account.source === "revenuecat_android" ? "android"
     : account.source === "revenuecat" ? "ios" : null;
   const localStore = store !== null && store === platform;
-  const canBuy = isFree && account.canPurchaseNative === true &&
+  const enabled = account.sellerSubscriptionsEnabled === true;
+  const canBuy = enabled && isFree && account.canPurchaseNative === true &&
     account.paidActive === false && account.pendingSync === false;
   const canManage = !isFree && localStore;
   return {
     current, isFree, canManage, store,
-    alternatives: NATIVE_CATALOG.filter(p => p !== current),
+    alternatives: enabled ? NATIVE_CATALOG.filter(p => p !== current) : [],
     actionFor(id: CatalogPlan["id"], offers: StoreOffers): PlanAction {
-      if (id === current?.id || account.pendingSync || (!canBuy && !canManage)) return "compare";
+      if (!enabled || id === current?.id || account.pendingSync || (!canBuy && !canManage)) return "compare";
       if (id === "free") return "manage";
       if (!offers.products[id]?.priceString?.trim() || !offers.packages[id]) return "unavailable";
       return canBuy ? "buy" : "manage";

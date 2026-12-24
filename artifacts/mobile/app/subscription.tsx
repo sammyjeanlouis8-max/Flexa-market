@@ -77,7 +77,7 @@ function SellerPlans({ userId, token }: { userId: number; token: string }) {
       setAccount(result);
       setFailed(false);
       if (result.paidActive && !result.pendingSync) setPendingPlan(null);
-      const next = available ? await loadStoreProducts(userId).catch(() => EMPTY) : EMPTY;
+      const next = result.sellerSubscriptionsEnabled && available ? await loadStoreProducts(userId).catch(() => EMPTY) : EMPTY;
       if (!signal.aborted) setOffers(next);
       return result;
     } catch {
@@ -115,7 +115,8 @@ function SellerPlans({ userId, token }: { userId: number; token: string }) {
 
   const view = account && sellerPlanView(account, Platform.OS);
   const pending = !!pendingPlan || !!account?.pendingSync;
-  const missingPrices = available && !!view && NATIVE_CATALOG.some(plan =>
+  const enabled = account?.sellerSubscriptionsEnabled === true;
+  const missingPrices = enabled && available && !!view && NATIVE_CATALOG.some(plan =>
     plan.id !== "free" && !offers.products[plan.id]?.priceString?.trim());
   const retry = failed || pending || missingPrices;
   const disabled = !!busy || loading || failed;
@@ -192,6 +193,11 @@ function SellerPlans({ userId, token }: { userId: number; token: string }) {
       {account && view && (
         <CurrentSubscription account={account} view={view} offers={offers} disabled={!!busy} onManage={manage} />
       )}
+      {account?.sellerSubscriptionsEnabled === false && (
+        <View style={styles.notice}>
+          <Text style={styles.message}>{t("sub_freeLaunch")}</Text>
+        </View>
+      )}
       {(busy || pending || (!loading && retry)) && (
         <View style={styles.notice}>
           {busy && <ActivityIndicator color={GREEN} />}
@@ -208,7 +214,7 @@ function SellerPlans({ userId, token }: { userId: number; token: string }) {
           )}
         </View>
       )}
-      {account && view && (
+      {enabled && account && view && (
         <>
           <Text accessibilityRole="header" style={styles.heading}>{t("sub_otherPlans")}</Text>
           <View style={styles.options}>
@@ -226,8 +232,8 @@ function SellerPlans({ userId, token }: { userId: number; token: string }) {
           : <Feather name="refresh-cw" size={19} color={available ? GREEN : "#596270"} />}
         <Text style={[styles.linkText, !available && styles.unavailable]}>{t("sub_restore")}</Text>
       </Pressable>
-      {!available && <Text style={styles.message}>{t("sellerPaywall_unavailable")}</Text>}
-      <SubscriptionDisclosure storeName={storeName} />
+      {enabled && !available && <Text style={styles.message}>{t("sellerPaywall_unavailable")}</Text>}
+      {enabled && <SubscriptionDisclosure storeName={storeName} />}
     </ScrollView>
   );
 }

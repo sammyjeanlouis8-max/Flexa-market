@@ -116,10 +116,10 @@ export default function AutopartsCenterScreen() {
     },
     {
       key: "subscription",
-      labelKey: "autoparts_subscriptionStatus",
-      fallback: "Trial & subscription status",
+      labelKey: "sub_currentPlan",
+      fallback: "Current plan",
       icon: "credit-card",
-      href: "/autoparts/status",
+      href: "/subscription",
     },
     {
       key: "settings",
@@ -187,17 +187,6 @@ export default function AutopartsCenterScreen() {
           <Text style={styles.title}>{store.name}</Text>
           <Text style={styles.meta}>
             {t("autoparts_statusApprovedTitle") || "Approved"} · {store.city}
-            {store.subscriptionPlan ? ` · ${store.subscriptionPlan}` : ""}
-          </Text>
-          <Text style={styles.trialNote}>
-            {t("autoparts_subscriptionTrialNote")
-              ?.replace("{days}", "30")
-              ?.replace("{grace}", "7") ||
-              "Free trial starts when you publish your first product · 7-day payment grace."}
-          </Text>
-          <Text style={styles.billingNote} testID="autoparts-billing-deferred">
-            {t("autoparts_subscriptionBillingDeferred") ||
-              "In-app subscription billing ships with the next native store build (StoreKit / Play Billing). Status here is trial metadata only — no fake checkout."}
           </Text>
 
           <View style={styles.grid}>
@@ -234,22 +223,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 18, fontWeight: "900", color: T.ink },
   meta: { color: T.muted, marginTop: 4, marginBottom: 8 },
   body: { color: T.muted, fontSize: 13, lineHeight: 18, marginBottom: 12 },
-  trialNote: {
-    backgroundColor: T.blushSoft,
-    color: T.green,
-    fontSize: 12,
-    fontWeight: "600",
-    padding: 10,
-    borderRadius: 12,
-    marginBottom: 8,
-    lineHeight: 17,
-  },
-  billingNote: {
-    color: T.muted,
-    fontSize: 11,
-    lineHeight: 16,
-    marginBottom: 12,
-  },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   tile: {
     width: "47%",

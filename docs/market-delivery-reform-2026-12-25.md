@@ -36,3 +36,11 @@ PR #876 head verifye `0ee7443bbf9af29c5408d603e5668e2dd88d5af5`, base menm main.
 ## Verifikasyon
 
 Unit ak shared form: 40 pase. API/DB ak JWT reyèl kont PostgreSQL 17.12 lokal izole: 7 pase. Provider mock sèlman; pa gen external carrier/route request, pa gen peman. Premye DB start te bloke pa Unix socket sandbox; dezyèm tès pa t jwenn postgres lè sesyon te fini; relanse server loopback ak suite nan menm sesyon epi 7/7 pase. Premye shared typecheck te manke node_modules nan lib/object-storage-web; apre kopi dependency lokal, pase. API ak mobile typecheck pase. Premye web typecheck te pran mismatch Wouter Route props; korije route wrapper epi reverifye. Existing mobile preflight 66 files pase. Rezilta final/CI rapòte nan PR.
+
+
+### Verifikasyon final commit faz 1 ak CI
+
+- Suite final lokal: 9 fichiers / 103 assertions pase (40 unit/form, 7 API JWT/PostgreSQL, 3 source UI, 53 regression delivery/checkout ki deja la). Native preflight 66/66 fichiers pase. Typecheck lib/API/mobile/web ak build API/web pase; web gen warning chunk > 600 kB. Pa gen build nativ siyen ni simulation fizik.
+- PR #877 head inisyal a290ef8ef9410bc5abaf04c57c44dd60d947a6ec: 4 workflow CI konplete success. Workflow espesyal Market Delivery la verifye schema + tests avèk PostgreSQL service izole. Runs 51783895629, 51783895715, 51783895572, 51783895550.
+- Limit: CI PR validation egzistan otomatikman kouri de GET health/auth probes san auth, read-only, sou API piblik pwodiksyon pandan premye PR checks yo. Sa pa t yon tès nouvo livrezon, pa gen ekriti ni peman. Pou respekte kondisyon pa itilize prod pou rès travay sa a, job public probe a sote sèlman pou branch delivery draft la; lòt checks ak branches rete entak.
+- PR #876 te avanse endepandamman rive head `3d1618935c0b0a039629003ab5ca591752a2079a`. Nou pa t modifye l. Nouvo overlap potansyèl: `.github/workflows/pr-validation.yml` (skip espesifik branch delivery) ak `routes/index.ts`. Reverifye 3-way kopi san merge.

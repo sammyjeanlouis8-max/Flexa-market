@@ -96,6 +96,8 @@ jobs:
 
   api-integration-readonly:
     name: API integration (read-only public)
+    # This draft must use only disposable local DB/provider fixtures.
+    if: github.head_ref != 'feature/delivery-reform-20261225'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

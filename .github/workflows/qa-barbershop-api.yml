@@ -1,7 +1,7 @@
 name: Flexa isolated API and native regression
 on:
   push:
-    branches: [qa/barbershop-cross-platform-20261224]
+    branches: [qa/barbershop-final-candidate-20261224]
     paths:
       - '.github/workflows/qa-barbershop-api.yml'
       - 'artifacts/api-server/**'

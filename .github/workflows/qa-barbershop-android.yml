@@ -1,7 +1,7 @@
 name: Flexa current Android emulator QA
 on:
   push:
-    branches: [qa/barbershop-cross-platform-20261224]
+    branches: [qa/barbershop-final-candidate-20261224]
     paths: ['.github/workflows/qa-barbershop-android.yml', 'artifacts/mobile/**']
 permissions:
   contents: read

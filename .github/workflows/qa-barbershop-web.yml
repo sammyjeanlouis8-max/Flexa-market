@@ -1,7 +1,7 @@
 name: Flexa current web visual smoke
 on:
   push:
-    branches: [qa/barbershop-cross-platform-20261224]
+    branches: [qa/barbershop-final-candidate-20261224]
     paths: ['.github/workflows/qa-barbershop-web.yml', 'artifacts/marketplace/**', 'scripts/device-qa/web-catalog.cjs']
 permissions:
   contents: read

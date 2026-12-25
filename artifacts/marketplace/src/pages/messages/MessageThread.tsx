@@ -2326,6 +2326,7 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   const { mutateAsync: sendVoiceMutation } = useSendMessage({ request: { timeoutMs: 20_000 } });
   const flushLockRef = useRef(false);
   const inFlightSendIdsRef = useRef(new Set<string>());
+  const textEnqueueLockRef = useRef(false);
 
   const clearPendingByClientId = useCallback((clientMessageId: string | null | undefined) => {
     if (!clientMessageId) return;
@@ -2579,53 +2580,70 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
   }, [convId, flushPendingTexts]);
 
   const sendText = async () => {
-    if (!text.trim() || isRestricted) return;
+    if (!text.trim() || isRestricted || textEnqueueLockRef.current) return;
+    // Prevent an Enter + click (or rapid taps) from queuing the same draft twice.
+    textEnqueueLockRef.current = true;
     const content = text.trim();
     const clientMessageId = newClientMessageId();
-    setText("");
-    setShowEmojiPanel(false);
-    if (promoDraft) {
-      clearPromoChatDraft(convId);
-      setPromoDraft(null);
-    }
-
-    // Persist first so refresh / offline never loses the draft send
-    try {
-      const queued = await savePendingMessage({
-        id: clientMessageId,
-        conversationId: convId,
-        messageType: "text",
-        content,
-      });
-      setPendingTexts((cur) => [...cur.filter((p) => p.id !== queued.id), queued]);
-      setTimeout(() => scrollToBottom(true), 40);
-    } catch {
-      // IndexedDB unavailable — still attempt live send
-    }
-
-    if (!navigator.onLine) return;
-
+    // Reserve the ID before persisting; reconnect/focus flush must not race live send.
     inFlightSendIdsRef.current.add(clientMessageId);
-    void updatePendingMessage(clientMessageId, { status: "sending" });
-    setPendingTexts((cur) =>
-      cur.map((p) => (p.id === clientMessageId ? { ...p, status: "sending" } : p)),
-    );
+    let handedOff = false;
+    try {
+      setText("");
+      setShowEmojiPanel(false);
+      if (promoDraft) {
+        clearPromoChatDraft(convId);
+        setPromoDraft(null);
+      }
 
-    doSend(
-      { content, messageType: "text", clientMessageId },
-      {
-        onSuccess: () => {
-          clearPendingByClientId(clientMessageId);
+      let persisted = false;
+      // Persist first so refresh / offline never loses the draft send.
+      try {
+        const queued = await savePendingMessage({
+          id: clientMessageId,
+          conversationId: convId,
+          messageType: "text",
+          content,
+        });
+        persisted = true;
+        setPendingTexts((cur) => [...cur.filter((p) => p.id !== queued.id), queued]);
+        setTimeout(() => scrollToBottom(true), 40);
+      } catch {
+        // IndexedDB unavailable — still attempt live send when online.
+      }
+
+      if (!navigator.onLine) {
+        // If storage failed while offline, keep the message in the composer.
+        if (!persisted) setText((current) => current ? `${content}\n${current}` : content);
+        return;
+      }
+
+      void updatePendingMessage(clientMessageId, { status: "sending" }).catch(() => {});
+      setPendingTexts((cur) =>
+        cur.map((p) => (p.id === clientMessageId ? { ...p, status: "sending" } : p)),
+      );
+
+      doSend(
+        { content, messageType: "text", clientMessageId },
+        {
+          onSuccess: () => {
+            clearPendingByClientId(clientMessageId);
+          },
+          onFail: (err) => {
+            inFlightSendIdsRef.current.delete(clientMessageId);
+            void updatePendingMessage(clientMessageId, { status: "failed", lastError: err }).catch(() => {});
+            setPendingTexts((cur) =>
+              cur.map((p) => (p.id === clientMessageId ? { ...p, status: "failed", lastError: err } : p)),
+            );
+            if (!persisted) setText((current) => current ? `${content}\n${current}` : content);
+          },
         },
-        onFail: (err) => {
-          inFlightSendIdsRef.current.delete(clientMessageId);
-          void updatePendingMessage(clientMessageId, { status: "failed", lastError: err });
-          setPendingTexts((cur) =>
-            cur.map((p) => (p.id === clientMessageId ? { ...p, status: "failed", lastError: err } : p)),
-          );
-        },
-      },
-    );
+      );
+      handedOff = true;
+    } finally {
+      if (!handedOff) inFlightSendIdsRef.current.delete(clientMessageId);
+      textEnqueueLockRef.current = false;
+    }
   };
 
   const stopRecordingTimer = () => {

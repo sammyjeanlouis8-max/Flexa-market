@@ -28,9 +28,19 @@ describe("admin users country read-only", () => {
   });
 
   it("requires reason + session invalidate on block, and positive days on suspend", () => {
-    expect(adminRoutes).toMatch(/A reason is required to block a user/);
-    expect(adminRoutes).toMatch(/Suspension requires a positive number of days/);
-    expect(adminRoutes).toMatch(/tokenInvalidatedAt:\s*now/);
+    const ban = adminRoutes.slice(
+      adminRoutes.indexOf('router.post("/admin/users/:id/ban"'),
+      adminRoutes.indexOf('router.post("/admin/users/:id/unban"'),
+    );
+    const suspend = adminRoutes.slice(
+      adminRoutes.indexOf('router.post("/admin/users/:id/restrict"'),
+      adminRoutes.indexOf('router.post("/admin/users/:id/unrestrict"'),
+    );
+    expect(ban).toContain("parseAccountModerationReason(req.body?.reason, req.body?.notes)");
+    expect(ban).toMatch(/if \(!reason\).*res\.status\(400\)/);
+    expect(ban).toMatch(/tokenInvalidatedAt:\s*now/);
+    expect(suspend).toContain("parseAccountModerationReason");
+    expect(suspend).toMatch(/!Number\.isInteger\(durationDays\) \|\| durationDays < 1 \|\| durationDays > 3650/);
     expect(adminRoutes).toMatch(/Never clear isBanned when lifting a suspension/);
   });
 

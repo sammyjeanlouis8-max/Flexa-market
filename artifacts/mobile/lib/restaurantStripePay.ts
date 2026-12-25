@@ -9,6 +9,7 @@
  */
 import * as WebBrowser from "expo-web-browser";
 import { getApiBase } from "./api";
+import { getCheckoutWebOrigin } from "./apiBase";
 
 export type RestaurantPaymentPresentResult =
   | { status: "completed" }
@@ -95,7 +96,7 @@ export async function presentRestaurantPayment(input: {
 
   // Hosted fallback: same PaymentIntent reconciled by Stripe webhooks.
   // Never treat browser dismiss as paid — return unavailable so UI stays pending.
-  const base = (process.env.EXPO_PUBLIC_WEB_ORIGIN || "https://flexamarket.com").replace(/\/$/, "");
+  const base = getCheckoutWebOrigin();
   const url = `${base}/restaurant/my-orders?payOrder=${input.orderId}`;
   try {
     const result = await WebBrowser.openBrowserAsync(url, {

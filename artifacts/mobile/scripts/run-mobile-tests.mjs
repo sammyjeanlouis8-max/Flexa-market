@@ -28,6 +28,7 @@ const PREFLIGHT_TESTS = [
   "nativeTouchLayout.test.js",
   "marketOfferPricing.test.js",
   "nativeMarketplace.test.js",
+  "apiBaseFailover.test.js",
   "phase3MigrationInventory.test.js",
   "phase3bWalletAddressesProfileStripe.test.js",
   "phase3cChatNotifications.test.js",

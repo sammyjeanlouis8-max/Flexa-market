@@ -1,0 +1,16 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.flexamarket.app",
+      "sha256_cert_fingerprints": [
+        "75:53:F5:D1:22:68:B3:BB:5C:BE:A2:D6:18:59:60:A2:B2:05:82:26:FF:54:BC:C3:1D:37:3B:4A:F3:FA:24:1D",
+        "6B:2D:E9:56:A8:E0:1A:B1:7E:79:69:84:8E:32:75:DE:09:00:2C:36:EC:DA:A7:B7:EC:B0:E8:69:AA:17:E7:1D",
+        "D0:4E:D5:63:FC:47:AF:3C:74:9C:6A:14:63:9D:92:C3:16:B7:E9:2A:6B:4C:B3:91:21:33:3D:97:5F:F2:35:67"
+      ]
+    }
+  }
+]

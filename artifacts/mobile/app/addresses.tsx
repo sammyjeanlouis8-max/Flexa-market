@@ -52,7 +52,7 @@ const emptyForm = (countryHint?: string, kind: AddressKind = "delivery"): Addres
   city: "",
   region: "",
   postalCode: "",
-  country: countryHint?.includes("Dominican") ? "Dominican Republic" : "Haiti",
+  country: kind === "ship_from" ? (countryHint || "") : countryHint?.includes("Dominican") ? "Dominican Republic" : "Haiti",
   isDefault: false,
 });
 
@@ -362,7 +362,7 @@ export default function AddressesScreen() {
             ))}
             <Text style={styles.fieldLabel}>Country</Text>
             <View style={styles.countryRow}>
-              {COUNTRIES.map((c) => (
+              {(addressKind === "ship_from" && user?.country ? [{ code: user.country, label: user.country }] : COUNTRIES).map((c) => (
                 <Pressable testID="auto-addresses-1bc6a839"
                   key={c.code}
                   style={[styles.countryChip, form.country === c.code && styles.countryChipOn]}

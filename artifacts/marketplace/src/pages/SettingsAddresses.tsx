@@ -20,7 +20,7 @@ import {
 
 const FOREST_GRADIENT = "linear-gradient(135deg, #146C43 0%, #0F5434 100%)";
 
-export default function SettingsAddresses() {
+export default function SettingsAddresses({ kind = "delivery" }: { kind?: "delivery" | "ship_from" } = {}) {
   const { user, token } = useAuth();
   const { t } = useTranslation();
   const { toast } = useToast();
@@ -31,7 +31,7 @@ export default function SettingsAddresses() {
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
-    label: "Home",
+    label: kind === "ship_from" ? "Warehouse / Depot" : "Home",
     fullName: "",
     phone: "",
     email: "",
@@ -47,7 +47,7 @@ export default function SettingsAddresses() {
     if (!token) return;
     setLoading(true);
     try {
-      const data = await fetchUserAddresses(token, "delivery");
+      const data = await fetchUserAddresses(token, kind);
       setAddresses(data.addresses);
     } catch (e: any) {
       toast({ title: e?.message || "Failed to load addresses", variant: "destructive" });
@@ -58,7 +58,7 @@ export default function SettingsAddresses() {
 
   useEffect(() => {
     void load();
-  }, [token]);
+  }, [token, kind]);
 
   const savedCount = addresses.length;
   const defaultCount = useMemo(
@@ -79,7 +79,7 @@ export default function SettingsAddresses() {
     setEditing(null);
     setCreating(true);
     setForm({
-      label: "Home",
+      label: kind === "ship_from" ? "Warehouse / Depot" : "Home",
       fullName: user.name || "",
       phone: user.phone || "",
       email: user.email || "",
@@ -113,7 +113,7 @@ export default function SettingsAddresses() {
     setBusy(true);
     try {
       const payload = {
-        kind: "delivery" as const,
+        kind,
         label: form.label,
         fullName: form.fullName,
         phone: form.phone,
@@ -151,7 +151,7 @@ export default function SettingsAddresses() {
       >
         <button
           type="button"
-          onClick={() => setLocation("/settings")}
+          onClick={() => setLocation(kind === "ship_from" ? "/settings/delivery" : "/settings")}
           className="flex items-center gap-1 text-sm text-white/85 hover:text-white mb-3"
         >
           <ChevronLeft className="h-4 w-4" /> {t("settings.backToSettings")}
@@ -160,10 +160,10 @@ export default function SettingsAddresses() {
           {t("settings.title", { defaultValue: "Settings" })}
         </p>
         <h1 className="text-2xl sm:text-3xl font-black tracking-tight mt-1">
-          {t("checkout.savedAddresses", { defaultValue: "Delivery addresses" })}
+          {kind === "ship_from" ? t("checkout.shipFromAddresses", { defaultValue: "Dispatch addresses" }) : t("checkout.savedAddresses", { defaultValue: "Delivery addresses" })}
         </h1>
         <p className="text-sm text-white/85 mt-2 max-w-md leading-relaxed">
-          {t("checkout.savedAddressesHint", {
+          {kind === "ship_from" ? t("checkout.shipFromHint", { defaultValue: "Private seller dispatch origins." }) : t("checkout.savedAddressesHint", {
             defaultValue: "Saved on your account — reused automatically at checkout on every device.",
           })}
         </p>
@@ -218,10 +218,10 @@ export default function SettingsAddresses() {
           </div>
           <div className="space-y-2">
             <p className="font-bold text-foreground">
-              {t("checkout.noSavedAddresses", { defaultValue: "No saved delivery addresses yet." })}
+              {kind === "ship_from" ? t("checkout.noShipFrom", { defaultValue: "No dispatch addresses yet." }) : t("checkout.noSavedAddresses", { defaultValue: "No saved delivery addresses yet." })}
             </p>
             <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-              {t("checkout.noSavedAddressesHint", {
+              {kind === "ship_from" ? t("checkout.addShipFrom", { defaultValue: "Add the address where your packages leave from." }) : t("checkout.noSavedAddressesHint", {
                 defaultValue: "Add your home or office so checkout stays one tap away.",
               })}
             </p>

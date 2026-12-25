@@ -1,3 +1,4 @@
+import { MARKET_DELIVERY_SETTINGS_MIGRATION } from "./marketDeliveryReformSchema";
 import { handoffSchema } from "./handoffSchema";
 import { ensureTranslationIndex } from "./translationIndex";
 import { db } from "@workspace/db";
@@ -3298,6 +3299,7 @@ export async function runStartupMigrations(): Promise<void> {
         ON user_addresses(user_id, kind) WHERE is_default = true
     `,
   });
+  migrations.push({ name: "market_delivery_settings.create", sql: MARKET_DELIVERY_SETTINGS_MIGRATION });
   migrations.push({
     name: "transactions.shipping_country",
     sql: "ALTER TABLE transactions ADD COLUMN IF NOT EXISTS shipping_country text",

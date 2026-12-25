@@ -38,6 +38,7 @@ const PREFLIGHT_TESTS = [
   "autopartsPremiumSellerOnboardingOta.test.js",
   "nativePhotoPickerAutoparts.test.js",
   "restaurantCheckoutCart.test.js",
+  "restaurantDishDetails.test.js",
   "nativeScreensI18n.test.js",
   "webviewPolicy.test.ts",
   "galleryArrowNav.test.js",

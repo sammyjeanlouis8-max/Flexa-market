@@ -54,6 +54,20 @@ test("web home and menu open the dish page with buy, cart, likes and comments", 
   assert.match(page, /item\.description/);
   assert.match(page, /item\.ingredients/);
   assert.match(page, /item\.allergens/);
+  assert.match(page, /pb-40/);
+  assert.match(page, /fixed inset-x-0 bottom-\[4\.75rem\]/);
+  assert.match(page, /scrollIntoView/);
+});
+
+test("web cart line shows dish hours instead of the place-order label", () => {
+  const cart = read(web, "pages/restaurant/Cart.tsx");
+  assert.match(cart, /restaurant\.todayMenu/);
+  assert.match(cart, /line\.availableFrom/);
+  assert.doesNotMatch(cart, /restaurant\.placeOrder/);
+  const locales = read(web, "i18n/restaurantLocales.ts");
+  for (const key of ["moreCuisines", "menuOfTheDay", "viewAll", "listCardTitle", "brandLineDesktop", "searchPlaceholderDesktop"]) {
+    assert.match(locales, new RegExp(`${key}:`));
+  }
 });
 
 test("daily menu enforces the same country gate as restaurant detail", () => {

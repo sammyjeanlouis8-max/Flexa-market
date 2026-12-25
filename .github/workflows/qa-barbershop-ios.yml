@@ -31,88 +31,36 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: actions/setup-java@v4
-        if: matrix.platform == 'android'
-        with:
-          distribution: temurin
-          java-version: 17
-      - run: pnpm install --frozen-lockfile
-        working-directory: .
-      - name: Disable OTA and production fallback in disposable build tree
-        working-directory: artifacts/mobile
+      # Reuse the already-compiled simulator app from the exact audited run.
+      # Only this isolated QA workflow may consume it; no production release.
+      - name: Validate simulator artifact provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: e6a00f3a6e0ab39455653574ef839e14a813f821
         run: |
-          node <<'JS'
-          const fs = require('node:fs')
-          const config = require('./app.json')
-          config.expo.updates = {enabled:false}
-          fs.writeFileSync('app.json',JSON.stringify(config))
-          for(const root of ['app','components','lib','context','contexts','screens','hooks']) {
-            if(!fs.existsSync(root)) continue
-            for(const file of fs.readdirSync(root,{recursive:true})) {
-              if(!/\.[jt]sx?$/.test(file)) continue
-              const path=root+'/'+file
-              const original=fs.readFileSync(path,'utf8')
-              const sanitized=original.replace(/https:\/\/(?:[\w.-]+\.)?flexamarket\.com\b|https:\/\/lionfish-app-feohg\.ondigitalocean\.app/g,'https://qa.invalid')
-              if(original!==sanitized) fs.writeFileSync(path,sanitized)
-            }
-          }
-          JS
-          pnpm exec expo prebuild --platform ${{ matrix.platform }} --no-install
-      - name: Select Xcode 16 toolchain for React Native 0.81 simulator
-        run: |
-          if [ -d /Applications/Xcode_16.4.app/Contents/Developer ]; then
-            echo "DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer" >> "$GITHUB_ENV"
-            /Applications/Xcode_16.4.app/Contents/Developer/usr/bin/xcodebuild -version
-          else
-            xcodebuild -version | tee "$RUNNER_TEMP/xcode.txt"
-            grep -q '^Xcode 16\.' "$RUNNER_TEMP/xcode.txt" || { ls /Applications | grep Xcode; exit 1; }
-          fi
-      - name: Resolve CocoaPods for simulator
-        if: matrix.platform == 'ios'
-        working-directory: artifacts/mobile
-        run: |
-          xcodebuild -version
-          xcrun simctl list devices available
-          cd ios
-          export COCOAPODS_DISABLE_STATS=true
-          for attempt in 1 2 3; do
-            if pod install --no-repo-update > "$RUNNER_TEMP/pods.log" 2>&1; then
-              tail -30 "$RUNNER_TEMP/pods.log"
-              exit 0
-            fi
-            tail -30 "$RUNNER_TEMP/pods.log"
-            if ! grep -Eq '429|Too Many Requests' "$RUNNER_TEMP/pods.log" || [ "$attempt" -eq 3 ]; then
-              exit 1
-            fi
-            sleep $((attempt * 60))
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51690923770" --jq '.head_sha' | grep -Fx "$SOURCE_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17813780914" --jq '.workflow_run.head_sha' | grep -Fx "$SOURCE_SHA"
+          git fetch --no-tags --depth=1 origin "$SOURCE_SHA"
+          set -o pipefail
+          git diff --name-only "$SOURCE_SHA" HEAD | while read -r path; do
+            case "$path" in
+              .github/workflows/qa-barbershop-ios.yml|artifacts/marketplace/src/i18n/beautyLocales.ts|artifacts/marketplace/src/pages/beauty/Book.tsx) ;;
+              *) echo "Unexpected source difference: $path"; exit 1 ;;
+            esac
           done
-          exit 1
-      - name: Compile app with Xcode
-        if: matrix.platform == 'ios'
-        working-directory: artifacts/mobile
-        run: |
-          cd ios
-          workspace=$(find . -maxdepth 1 -name '*.xcworkspace' | head -1)
-          scheme=$(basename "$workspace" .xcworkspace)
-          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf build > "$RUNNER_TEMP/build.log" 2>&1 || {
-            grep -iE 'error:|fatal|unable to resolve' "$RUNNER_TEMP/build.log" | tail -60
-            tail -40 "$RUNNER_TEMP/build.log"
-            exit 1
-          }
-          cd "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator"
-          uname -m > target-arch.txt
-          tar czf "$RUNNER_TEMP/qa-ios.tar.gz" target-arch.txt ./*.app
-      - uses: actions/upload-artifact@v4
+      - name: Download previously compiled, isolated iPhone archive
+        uses: actions/download-artifact@v4
         with:
-          name: qa-${{ matrix.platform }}
-          path: ${{ runner.temp }}/qa-${{ matrix.platform }}.*
-          if-no-files-found: error
-          retention-days: 1
-
+          name: qa-ios
+          run-id: 51690923770
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}
+      - name: Select original Xcode 16 toolchain and verify archive
+        run: |
+          test -d /Applications/Xcode_16.4.app/Contents/Developer
+          echo "DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer" >> "$GITHUB_ENV"
+          /Applications/Xcode_16.4.app/Contents/Developer/usr/bin/xcodebuild -version
+          test -s "$RUNNER_TEMP/qa-ios.tar.gz"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -131,6 +79,49 @@ jobs:
           ready=Path("ios-ready.yaml")
           content=ready.read_text().replace('visible: "Open in .*Flexa Market.*[?]"','visible: "Open|Ouvrir"').replace('tapOn: "Open"', 'tapOn: "Open|Ouvrir"')
           ready.write_text(content)
+          # This optional permission lookup timed out inside XCTest even with
+          # Home already rendered and no alert. Remove only that lookup on iOS;
+          # all mandatory destination, guest and security assertions remain.
+          optional = """- tapOn:\n    text: "Don’t Allow|Don't allow|Don’t allow|Not now"\n    optional: true\n"""
+          for flow in [ready, *Path("flows").glob("*.yaml")]:
+              original=flow.read_text()
+              if optional not in original:
+                  raise RuntimeError(f"Expected initial optional permission lookup missing: {flow}")
+              flow.write_text(original.replace(optional, "", 1))
+          PY
+          cat > "$RUNNER_TEMP/maestro_ready.py" <<'PY'
+          import os, re, signal, subprocess, sys, time
+          destination, udid, app_id = sys.argv[1:]
+          os.makedirs(destination, exist_ok=True)
+          for attempt in range(1, 3):
+              proof = os.path.join(destination, str(attempt))
+              os.makedirs(proof, exist_ok=True)
+              log = os.path.join(proof, "driver.log")
+              with open(log, "w") as f:
+                  proc = subprocess.Popen(["maestro", "test", "--test-output-dir", proof, "ios-ready.yaml"], stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
+                  try:
+                      code = proc.wait(timeout=420)
+                  except subprocess.TimeoutExpired:
+                      os.killpg(proc.pid, signal.SIGTERM)
+                      try:
+                          proc.wait(timeout=10)
+                      except subprocess.TimeoutExpired:
+                          os.killpg(proc.pid, signal.SIGKILL)
+                          proc.wait()
+                      code = 124
+              output = open(log).read()
+              print(output, flush=True)
+              if code == 0:
+                  sys.exit(0)
+              # Retry only an observed XCTest infrastructure error. A failed
+              # assertion or an unexplained timeout must remain a failure.
+              if attempt != 1 or not re.search(r"XCTPerformOnMainRunLoop work timed out|Request for viewHierarchy failed, code: 500", output):
+                  sys.exit(code or 1)
+              subprocess.run(["xcrun", "simctl", "terminate", udid, app_id], check=False)
+              subprocess.run(["xcrun", "simctl", "shutdown", udid], check=True)
+              subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], check=True)
+              time.sleep(10)
+          sys.exit(1)
           PY
       - name: Boot and install on iPhone
         timeout-minutes: 15
@@ -160,7 +151,6 @@ jobs:
       - name: Install Maestro locally
         timeout-minutes: 7
         id: tools
-        continue-on-error: true
         run: |
           curl -fsSL https://get.maestro.mobile.dev -o "$RUNNER_TEMP/maestro.sh"
           bash "$RUNNER_TEMP/maestro.sh"
@@ -168,8 +158,8 @@ jobs:
           "$HOME/.maestro/bin/maestro" --version
       - name: Confirm the first Flexa link on a fresh iPhone and require the picker
         if: matrix.platform == 'ios'
-        timeout-minutes: 9
-        run: maestro test --test-output-dir proof/first-setup ios-ready.yaml
+        timeout-minutes: 20
+        run: python3 "$RUNNER_TEMP/maestro_ready.py" proof/first-setup "$UDID" "$APP_ID"
       - name: Verify guest access, keyboard, password recovery, checkout and tracking
         id: interaction
         continue-on-error: true
@@ -225,8 +215,8 @@ jobs:
           xcrun simctl list devices | grep Booted
       - name: Verify the system confirmation on the second iPhone before probing
         if: matrix.platform == 'ios' && env.COMPACT_ONLY != 'true'
-        timeout-minutes: 12
-        run: maestro test --test-output-dir proof/second-setup ios-ready.yaml
+        timeout-minutes: 20
+        run: python3 "$RUNNER_TEMP/maestro_ready.py" proof/second-setup "$UDID" "$APP_ID"
       - name: Compact frame check
         id: compact
         timeout-minutes: 22

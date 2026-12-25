@@ -13,7 +13,8 @@ test("native restaurant home: search-first, no onboarding creation promo, respon
   assert.doesNotMatch(hub, /restaurant-onboarding-card/);
   assert.doesNotMatch(hub, /restaurant-start-listing/);
   assert.doesNotMatch(hub, /RestaurantHeroBanner/);
-  assert.match(hub, /RESTAURANT_HOME_CUISINES/);
+  assert.match(hub, /browseCategories/);
+  assert.match(hub, /fetchRestaurantBrowseCategories/);
   assert.match(hub, /RestaurantFeaturedCard/);
   // Premium Accueil: nearby + daily menu rails (no duplicate featured/open grids)
   assert.match(hub, /restaurant-nearby-rail/);

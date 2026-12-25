@@ -38,12 +38,15 @@ import { cartTotals, getRestaurantCart, upsertCartLine, type RestaurantCartState
 import { isRestaurantFavorite, toggleRestaurantFavorite } from "@/lib/restaurantFavorites";
 import { useAuth } from "@/contexts/auth";
 import { addDaysYmd } from "@/lib/restaurantScheduleClient";
+import { formatDishAvailabilityLine } from "@/lib/restaurantAvailability";
+import { localizeDishCategory } from "@/lib/restaurantCountryCuisines";
 import { cn } from "@/lib/utils";
 
 type Tab = "menu" | "info" | "photos" | "about";
 
 export default function RestaurantDetail() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = (i18n.language || "fr").slice(0, 2);
   const { user } = useAuth();
   const [, params] = useRoute("/restaurant/:id");
   const [, setLocation] = useLocation();
@@ -140,13 +143,13 @@ export default function RestaurantDetail() {
 
   const categories = useMemo(() => {
     const set = new Set<string>();
-    for (const item of items) if (item.category) set.add(item.category);
+    for (const item of items) set.add(localizeDishCategory(item.category, lang, item.name));
     return ["all", ...Array.from(set)];
-  }, [items]);
+  }, [items, lang]);
 
   const filteredItems = useMemo(
-    () => (category === "all" ? items : items.filter((i) => (i.category || "").toLowerCase() === category.toLowerCase())),
-    [items, category],
+    () => (category === "all" ? items : items.filter((i) => localizeDishCategory(i.category, lang, i.name).toLowerCase() === category.toLowerCase())),
+    [items, category, lang],
   );
 
   const totals = cartTotals(
@@ -609,7 +612,7 @@ export default function RestaurantDetail() {
                           </p>
                         </div>
                         <p className="mt-1 text-[11px] text-muted-foreground">
-                          {item.availableFrom} – {item.availableUntil}
+                          {formatDishAvailabilityLine(item, lang)}
                           {" · "}
                           {t(`restaurant.${availabilityLabelKey(item.availability)}`)}
                         </p>

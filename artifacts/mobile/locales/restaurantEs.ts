@@ -495,4 +495,5 @@ export const RESTAURANT_ES: Record<string, string> = {
   restaurant_form_restaurant_menu_item_combos: "Combos",
   restaurant_form_restaurant_menu_item_breakfast: "Desayuno",
   restaurant_form_restaurant_menu_item_sides: "Guarniciones",
+  restaurant_availableDays: "Días disponibles",
 };

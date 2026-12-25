@@ -4,6 +4,8 @@ import React, { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLanguage } from "@/context/LanguageContext";
 import { formatMoney, type DailyMenuItem } from "@/lib/restaurantApi";
+import { formatDishAvailabilityLine } from "@/lib/restaurantAvailability";
+import { localizeDishCategory } from "@/lib/restaurantCountryCuisines";
 import { C } from "@/lib/restaurantTheme";
 
 export function RestaurantDishDetails({ item, restaurantName, available, pending, onClose, onAdd }: {
@@ -14,7 +16,7 @@ export function RestaurantDishDetails({ item, restaurantName, available, pending
   onClose: () => void;
   onAdd: () => void;
 }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const photos = Array.from(new Set((item.photos || []).filter(Boolean)));
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(0);
@@ -43,10 +45,10 @@ export function RestaurantDishDetails({ item, restaurantName, available, pending
         <Text style={styles.restaurant}>{restaurantName}</Text>
         <Text style={styles.price}>{formatMoney(item.price, item.currency)}</Text>
         {item.description ? <Text style={styles.description}>{item.description}</Text> : null}
-        {item.category ? <Text style={styles.meta}>{item.category}</Text> : null}
+        {item.category ? <Text style={styles.meta}>{localizeDishCategory(item.category, lang, item.name)}</Text> : null}
         {item.ingredients ? <Text style={styles.meta}>{t("restaurant_ingredients")}: {item.ingredients}</Text> : null}
         {item.allergens ? <Text style={styles.meta}>{t("restaurant_allergens")}: {item.allergens}</Text> : null}
-        {item.availableFrom && item.availableUntil ? <Text style={styles.meta}>{item.availableFrom} – {item.availableUntil}</Text> : null}
+        <Text style={styles.meta}>{formatDishAvailabilityLine(item, lang)}</Text>
       </ScrollView>
       <Pressable accessibilityRole="button" accessibilityState={{ disabled: !available || pending }} disabled={!available || pending}
         onPress={onAdd} style={[styles.add, (!available || pending) && { opacity: 0.55 }]} testID="restaurant-dish-detail-add">

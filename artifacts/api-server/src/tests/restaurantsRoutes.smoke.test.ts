@@ -14,6 +14,7 @@ describe("restaurants routes smoke", () => {
 
   it("exposes core free-launch endpoints", () => {
     for (const path of [
+      '"/restaurants/browse-categories"',
       '"/restaurants/launch"',
       '"/restaurants/mine"',
       '"/restaurants/me/orders"',

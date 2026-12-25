@@ -29,6 +29,7 @@ import {
   type DishModel,
 } from "@/lib/restaurantApi";
 import { restaurantTheme as T } from "@/lib/restaurantTheme";
+import { formatDishAvailabilityLine, WEEKDAY_CHOICES } from "@/lib/restaurantAvailability";
 
 function parsePrice(raw: string): number | null {
   const amount = Number(String(raw || "").trim().replace(",", "."));
@@ -43,7 +44,7 @@ type MenuTarget = ItemMenuTarget | TemplateMenuTarget | null;
 type EditMode = "full" | "price" | "availability" | null;
 
 export default function OwnerMenuScreen() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const tx = (key: string, fallback: string) => {
     const value = t(key);
     return !value || value === key ? fallback : value;
@@ -68,12 +69,14 @@ export default function OwnerMenuScreen() {
   const [confirmCurrency, setConfirmCurrency] = useState("HTG");
   const [confirmFrom, setConfirmFrom] = useState("08:00");
   const [confirmUntil, setConfirmUntil] = useState("20:00");
+  const [confirmWeekdays, setConfirmWeekdays] = useState<number[]>([]);
 
   const [editItem, setEditItem] = useState<DailyMenuItem | null>(null);
   const [editMode, setEditMode] = useState<EditMode>(null);
   const [editPrice, setEditPrice] = useState("");
   const [editFrom, setEditFrom] = useState("08:00");
   const [editUntil, setEditUntil] = useState("20:00");
+  const [editWeekdays, setEditWeekdays] = useState<number[]>([]);
 
   const load = useCallback(async () => {
     if (!restaurantId) return;
@@ -181,6 +184,7 @@ export default function OwnerMenuScreen() {
           allergens: confirmDish.allergens,
           availableFrom: from,
           availableUntil: until,
+          recurringWeekdays: confirmWeekdays,
         },
         { token },
       );
@@ -210,6 +214,7 @@ export default function OwnerMenuScreen() {
     setEditPrice(String(item.price ?? ""));
     setEditFrom(item.availableFrom || "08:00");
     setEditUntil(item.availableUntil || "20:00");
+    setEditWeekdays(Array.isArray(item.recurringWeekdays) ? item.recurringWeekdays : []);
     setError(null);
   }
 
@@ -238,6 +243,7 @@ export default function OwnerMenuScreen() {
       }
       body.availableFrom = from;
       body.availableUntil = until;
+      body.recurringWeekdays = editWeekdays;
     }
     setPatchingId(editItem.id);
     setError(null);
@@ -379,9 +385,7 @@ export default function OwnerMenuScreen() {
           </Text>
           <Text style={styles.rowMeta} numberOfLines={1}>
             {formatMoney(item.price, item.currency)}
-            {item.availableFrom && item.availableUntil
-              ? ` · ${item.availableFrom}–${item.availableUntil}`
-              : ""}
+            {` · ${formatDishAvailabilityLine(item, lang)}`}
           </Text>
           <Text
             style={[
@@ -722,6 +726,33 @@ export default function OwnerMenuScreen() {
                     confirmLabel={tx("common_save", "Save")}
                   />
                 </View>
+                <Text style={styles.label}>{tx("restaurant_availableDays", "Available days")}</Text>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                  {WEEKDAY_CHOICES.map((day) => {
+                    const on = editWeekdays.includes(day.id);
+                    const label = lang === "ht" ? day.ht : lang === "es" ? day.es : lang === "en" ? day.en : day.fr;
+                    return (
+                      <Pressable
+                        key={day.id}
+                        onPress={() =>
+                          setEditWeekdays((prev) =>
+                            prev.includes(day.id) ? prev.filter((d) => d !== day.id) : [...prev, day.id],
+                          )
+                        }
+                        style={{
+                          borderWidth: 1,
+                          borderColor: on ? T.accent : T.border,
+                          backgroundColor: on ? T.mint : T.white,
+                          borderRadius: 16,
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                        }}
+                      >
+                        <Text style={{ fontWeight: "700", color: T.text }}>{label}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
               </>
             ) : null}
             <View style={styles.rowActions}>
@@ -802,6 +833,33 @@ export default function OwnerMenuScreen() {
                 cancelLabel={tx("common_cancel", "Cancel")}
                 confirmLabel={tx("common_save", "Save")}
               />
+            </View>
+            <Text style={styles.label}>{tx("restaurant_availableDays", "Available days")}</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+              {WEEKDAY_CHOICES.map((day) => {
+                const on = confirmWeekdays.includes(day.id);
+                const label = lang === "ht" ? day.ht : lang === "es" ? day.es : lang === "en" ? day.en : day.fr;
+                return (
+                  <Pressable
+                    key={day.id}
+                    onPress={() =>
+                      setConfirmWeekdays((prev) =>
+                        prev.includes(day.id) ? prev.filter((d) => d !== day.id) : [...prev, day.id],
+                      )
+                    }
+                    style={{
+                      borderWidth: 1,
+                      borderColor: on ? T.accent : T.border,
+                      backgroundColor: on ? T.mint : T.white,
+                      borderRadius: 16,
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                    }}
+                  >
+                    <Text style={{ fontWeight: "700", color: T.text }}>{label}</Text>
+                  </Pressable>
+                );
+              })}
             </View>
             <View style={styles.rowActions}>
               <Pressable

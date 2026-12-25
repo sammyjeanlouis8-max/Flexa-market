@@ -19,7 +19,12 @@ import { RestaurantShell } from "@/components/restaurant/RestaurantShell";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
-import { RESTAURANT_HERO_SLIDES, RESTAURANT_HOME_CUISINES } from "@/lib/restaurantHomeCatalog";
+import { RESTAURANT_HERO_SLIDES } from "@/lib/restaurantHomeCatalog";
+import {
+  browseCategoryLabel,
+  fallbackBrowseCategories,
+  type BrowseCuisineCategory,
+} from "@/lib/restaurantCountryCuisines";
 import {
   dishCanonicalId,
   mergeUniqueById,
@@ -27,6 +32,7 @@ import {
   uniqueByCanonicalId,
 } from "@/lib/restaurantHomeDedupe";
 import {
+  fetchRestaurantBrowseCategories,
   fetchRestaurantHomeFeed,
   fetchRestaurantLaunch,
   type HomeFeedDish,
@@ -40,7 +46,7 @@ const HORIZONTAL_PADDING = 16;
 const GAP = 12;
 
 export default function RestaurantHubScreen() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const tx = (key: string, fallback: string) => {
     const value = t(key);
     return !value || value === key ? fallback : value;
@@ -66,6 +72,9 @@ export default function RestaurantHubScreen() {
   const requestVersion = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const browse = resolveStaffBrowseCountry({ user, marketCountry });
+  const [browseCategories, setBrowseCategories] = useState<BrowseCuisineCategory[]>(
+    fallbackBrowseCategories(browse.country),
+  );
 
   const localizedDisclaimer = useMemo(() => {
     if (!disclaimer) return "";
@@ -99,6 +108,21 @@ export default function RestaurantHubScreen() {
     }, 350);
     return () => clearTimeout(timer);
   }, [q]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setBrowseCategories(fallbackBrowseCategories(browse.country));
+    void fetchRestaurantBrowseCategories(browse.country, { token })
+      .then((rows) => {
+        if (!cancelled && rows.length) setBrowseCategories(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setBrowseCategories(fallbackBrowseCategories(browse.country));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [browse.country, token]);
 
   useEffect(() => {
     let cancelled = false;
@@ -357,13 +381,13 @@ export default function RestaurantHubScreen() {
           contentContainerStyle={styles.cuisineRow}
           testID="restaurant-cuisine-grid"
         >
-          {RESTAURANT_HOME_CUISINES.map((c) => {
-            const selected = (c.cuisineQuery || "") === selectedCuisine;
+          {browseCategories.map((c) => {
+            const selected = (c.query || "") === selectedCuisine;
             return (
               <Pressable
                 key={c.slug}
                 style={[styles.cuisineItem, selected && styles.cuisineItemOn]}
-                onPress={() => setSelectedCuisine(c.cuisineQuery || "")}
+                onPress={() => setSelectedCuisine(c.query || "")}
                 testID={`restaurant-home-cuisine-${c.slug}`}
               >
                 <Image
@@ -376,7 +400,7 @@ export default function RestaurantHubScreen() {
                   style={[styles.cuisineLabel, selected && styles.cuisineLabelOn]}
                   numberOfLines={2}
                 >
-                  {t(c.labelKey) || c.fallback}
+                  {browseCategoryLabel(c, lang)}
                 </Text>
               </Pressable>
             );

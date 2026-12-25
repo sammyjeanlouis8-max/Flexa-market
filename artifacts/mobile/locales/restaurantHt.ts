@@ -491,4 +491,5 @@ export const RESTAURANT_HT: Record<string, string> = {
   restaurant_form_restaurant_menu_item_combos: "Konbo",
   restaurant_form_restaurant_menu_item_breakfast: "Dejene",
   restaurant_form_restaurant_menu_item_sides: "Akonpayman",
+  restaurant_availableDays: "Jou disponib",
 };

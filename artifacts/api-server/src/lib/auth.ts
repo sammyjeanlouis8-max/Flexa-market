@@ -77,17 +77,34 @@ export function getJwtExpiresIn(): string {
   return /^\d+[smhd]$/i.test(raw) ? raw : "7d";
 }
 
-export function generateToken(userId: number): string {
-  return jwt.sign({ userId }, JWT_SECRET, { expiresIn: getJwtExpiresIn() as jwt.SignOptions["expiresIn"] });
+type SessionTokenPayload = { userId: number; iat: number; issuedAtMs?: number };
+
+export function generateToken(userId: number, replacementCutoff?: Date | null): string {
+  // The replacement session must be strictly newer than a cutoff written by
+  // this request (even if the clock has not advanced by a millisecond).
+  const issuedAtMs = Math.max(Date.now(), replacementCutoff ? replacementCutoff.getTime() + 1 : 0);
+  return jwt.sign({ userId, issuedAtMs, iat: Math.floor(issuedAtMs / 1000) }, JWT_SECRET, {
+    expiresIn: getJwtExpiresIn() as jwt.SignOptions["expiresIn"],
+  });
 }
 
-export function verifyToken(token: string): { userId: number; iat: number } | null {
+export function verifyToken(token: string): SessionTokenPayload | null {
   try {
-    const payload = jwt.verify(token, JWT_SECRET) as { userId: number; iat: number };
+    const payload = jwt.verify(token, JWT_SECRET) as SessionTokenPayload;
+    if (!Number.isSafeInteger(payload.userId) || !Number.isSafeInteger(payload.iat)) return null;
     return payload;
   } catch {
     return null;
   }
+}
+
+/** Legacy sessions retain seconds precision; an ambiguous equal cutoff fails closed. */
+export function isSessionRevoked(payload: SessionTokenPayload, cutoff: Date | string | null | undefined): boolean {
+  if (!cutoff) return false;
+  const precise = payload.issuedAtMs;
+  const issuedAt = typeof precise === "number" && Number.isSafeInteger(precise)
+    && Math.floor(precise / 1000) === payload.iat ? precise : payload.iat * 1000;
+  return issuedAt <= new Date(cutoff).getTime();
 }
 
 export function extractToken(authHeader?: string): string | null {

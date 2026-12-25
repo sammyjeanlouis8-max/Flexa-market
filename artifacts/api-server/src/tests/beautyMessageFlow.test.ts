@@ -76,3 +76,23 @@ describe.each(["native", "web"] as const)("%s barbershop message flow", (platfor
     }
   });
 });
+
+// Clicking Verify must not replace the service-specific resume data saved by onMessage.
+it("keeps the selected web service through the Verify identity button", () => {
+  const start = webFile.indexOf("onVerify={() => {");
+  const end = webFile.indexOf("}}", start);
+  expect(start).toBeGreaterThan(0);
+  expect(end).toBeGreaterThan(start);
+  const body = webFile.slice(start + "onVerify={".length, end + 1);
+  const resume = {serviceId: 502, businessId: 71};
+  let stored = resume;
+  let destination = "";
+  runInNewContext("(" + body + ")()", {
+    biz: {id: 71},
+    setShowIdvGate: () => {},
+    saveHomeServiceResume: (value: typeof resume) => {stored = value;},
+    window: {location: {assign: (url: string) => {destination = url;}}},
+  });
+  expect(stored).toEqual(resume);
+  expect(destination).toBe("/kyc?resume=home-service");
+});

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useRoute } from "wouter";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Heart, ShoppingBag, UtensilsCrossed } from "lucide-react";
@@ -48,6 +48,7 @@ export default function DishDetail() {
   const [selected, setSelected] = useState<Record<number, number[]>>({});
   const [notes, setNotes] = useState("");
   const [cartCount, setCartCount] = useState(0);
+  const actionsRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!Number.isFinite(restaurantId) || !Number.isFinite(dishId)) return;
@@ -78,6 +79,11 @@ export default function DishDetail() {
       cancelled = true;
     };
   }, [restaurantId, dishId]);
+
+  useEffect(() => {
+    if (cartCount < 1) return;
+    actionsRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [cartCount]);
 
   const photos = useMemo(() => Array.from(new Set((item?.photos || []).filter(Boolean))), [item]);
   const isOpen = !!(restaurant && !restaurant.temporarilyClosed && (restaurant.openNow || restaurant.isOpenNow));
@@ -214,7 +220,7 @@ export default function DishDetail() {
   return (
     <RestaurantPageGate>
       <RestaurantShell dense>
-        <div className="mx-auto max-w-3xl px-4 pb-28 pt-3" data-testid="restaurant-dish-page">
+        <div className={`mx-auto max-w-3xl px-4 pt-3 ${cartCount > 0 ? "pb-40" : "pb-28"}`} data-testid="restaurant-dish-page">
           <button type="button" onClick={() => setLocation(restaurantId ? `/restaurant/${restaurantId}` : "/restaurant")} className="mb-3 inline-flex items-center gap-1 text-sm font-bold text-[hsl(152,55%,28%)]">
             <ArrowLeft className="h-4 w-4" />
             {t("common.back", { defaultValue: "Back" })}
@@ -251,7 +257,12 @@ export default function DishDetail() {
                 {likeCount}
               </button>
 
-              <div className="mt-4 grid grid-cols-2 gap-2">
+              <div
+                ref={actionsRef}
+                className={cartCount > 0
+                  ? "fixed inset-x-0 bottom-[4.75rem] z-30 mx-auto grid max-w-3xl grid-cols-2 gap-2 bg-[#F8FAFC]/95 px-4 py-2 lg:static lg:mt-4 lg:bg-transparent lg:px-0 lg:py-0"
+                  : "mt-4 grid grid-cols-2 gap-2"}
+              >
                 <button type="button" disabled={!available || busy} onClick={() => void startOrder(false)} data-testid="restaurant-dish-add" className="min-h-12 rounded-xl border-2 border-[hsl(152,55%,28%)] font-extrabold text-[hsl(152,55%,28%)] disabled:opacity-50">
                   {available ? t("restaurant.addToCart") : t("restaurant.notOrderableNow", { defaultValue: "Unavailable" })}
                 </button>
@@ -259,6 +270,7 @@ export default function DishDetail() {
                   {t("restaurant.buyNow", { defaultValue: "Buy" })}
                 </button>
               </div>
+              {cartCount > 0 ? <div className="h-16 lg:hidden" aria-hidden="true" /> : null}
               {message ? <p className="mt-3 text-sm font-semibold text-[hsl(152,55%,28%)]">{message}</p> : null}
 
               <h2 className="mt-8 text-lg font-extrabold">{t("restaurant.dishComments", { defaultValue: "Comments" })}</h2>

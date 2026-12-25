@@ -430,6 +430,17 @@ export const restaurantEn: RestaurantLocale = {
   heroLocal: "Local Restaurants",
   heroDeals: "Exclusive Deals",
   heroFast: "Fast Ordering",
+  brandLineDesktop: "Order · Discover · List Your Restaurant",
+  searchPlaceholderDesktop: "Search restaurants, cuisines or dishes...",
+  listCardTitle: "List Your Restaurant on Flexa Restaurant",
+  listCardBody: "Reach hungry customers and grow your kitchen online.",
+  listStep1: "Create your restaurant page",
+  listStep2: "Add your menu and dishes",
+  listStep3: "Receive orders and customers",
+  listStep4: "Grow your business online",
+  moreCuisines: "More Cuisines",
+  menuOfTheDay: "Daily menu",
+  viewAll: "View all",
 };
 
 export const restaurantHt: RestaurantLocale = {
@@ -571,6 +582,17 @@ export const restaurantHt: RestaurantLocale = {
   noDishComments: "Pa gen kòmantè pou kounye a.",
   ownerReply: "Pwopriyetè",
   customer: "Kliyan",
+  brandLineDesktop: "Kòmande · Dekouvri · Mete restoran ou",
+  searchPlaceholderDesktop: "Chèche restoran, kwizin oswa plat...",
+  listCardTitle: "Mete restoran ou sou Flexa Restaurant",
+  listCardBody: "Rive jwenn kliyan ki grangou epi grandi kwizin ou sou entènèt.",
+  listStep1: "Kreye paj restoran ou",
+  listStep2: "Ajoute meni ak plat ou yo",
+  listStep3: "Resevwa kòmand ak kliyan",
+  listStep4: "Grandi biznis ou sou entènèt",
+  moreCuisines: "Plis kwizin",
+  menuOfTheDay: "Meni jounen an",
+  viewAll: "Gade tout",
 };
 
 export const restaurantFr: RestaurantLocale = {
@@ -696,6 +718,17 @@ export const restaurantFr: RestaurantLocale = {
   noDishComments: "Aucun commentaire pour le moment.",
   ownerReply: "Propriétaire",
   customer: "Client",
+  brandLineDesktop: "Commander · Découvrir · Référencer votre restaurant",
+  searchPlaceholderDesktop: "Rechercher restaurants, cuisines ou plats...",
+  listCardTitle: "Référencez votre restaurant sur Flexa Restaurant",
+  listCardBody: "Touchez des clients affamés et développez votre cuisine en ligne.",
+  listStep1: "Créez la page de votre restaurant",
+  listStep2: "Ajoutez votre menu et vos plats",
+  listStep3: "Recevez des commandes et des clients",
+  listStep4: "Développez votre activité en ligne",
+  moreCuisines: "Plus de cuisines",
+  menuOfTheDay: "Menu du jour",
+  viewAll: "Voir tout",
 };
 
 export const restaurantEs: RestaurantLocale = {
@@ -821,4 +854,15 @@ export const restaurantEs: RestaurantLocale = {
   noDishComments: "Aún no hay comentarios.",
   ownerReply: "Propietario",
   customer: "Cliente",
+  brandLineDesktop: "Pedir · Descubrir · Publicar tu restaurante",
+  searchPlaceholderDesktop: "Buscar restaurantes, cocinas o platos...",
+  listCardTitle: "Publica tu restaurante en Flexa Restaurant",
+  listCardBody: "Llega a clientes con hambre y haz crecer tu cocina en línea.",
+  listStep1: "Crea la página de tu restaurante",
+  listStep2: "Añade tu menú y tus platos",
+  listStep3: "Recibe pedidos y clientes",
+  listStep4: "Haz crecer tu negocio en línea",
+  moreCuisines: "Más cocinas",
+  menuOfTheDay: "Menú del día",
+  viewAll: "Ver todo",
 };

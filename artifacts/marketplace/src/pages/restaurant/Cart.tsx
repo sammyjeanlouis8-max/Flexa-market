@@ -90,8 +90,8 @@ export default function RestaurantCartPage() {
                     <p className="text-[11px] text-muted-foreground">
                       {line.mode === "reserve"
                         ? t("restaurant.reserve", { defaultValue: "Reserve" })
-                        : t("restaurant.placeOrder")}
-                      {line.availableFrom ? ` · ${line.availableFrom}–${line.availableUntil}` : ""}
+                        : t("restaurant.todayMenu", { defaultValue: "Today's menu" })}
+                      {line.availableFrom ? ` · ${line.availableFrom}–${line.availableUntil || ""}` : ""}
                     </p>
                   </div>
                   <p className="font-extrabold text-[hsl(152,55%,28%)]">

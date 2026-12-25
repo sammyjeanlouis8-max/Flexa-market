@@ -36,7 +36,7 @@ const TABS = [
     labelKey: "restaurant.tabOrders",
     fallback: "Orders",
     icon: ShoppingBag,
-    match: (p: string) => p.startsWith("/restaurant/my-orders") || p.startsWith("/restaurant/cart"),
+    match: (p: string) => p.startsWith("/restaurant/my-orders"),
   },
   {
     href: "/restaurant/my-reservations",

@@ -1,7 +1,8 @@
 /**
  * Shared image upload via Wasabi request-url + put-proxy.
  */
-import { getApiBase } from "./api";
+import { getBaseUrl as getApiBase } from "./apiBase.ts";
+import { resolveUploadedMediaUrl, resolveUploadProxyUrl } from "./uploadOrigin.ts";
 
 type AuthOpts = { token: string; signal?: AbortSignal };
 
@@ -41,9 +42,7 @@ export async function uploadListingImage(
   const uploadURL: string = reqData.uploadURL;
   if (!uploadURL) throw new Error("No upload URL returned");
 
-  const absolutePut = uploadURL.startsWith("http")
-    ? uploadURL
-    : `${getApiBase().replace(/\/api$/, "")}${uploadURL}`;
+  const absolutePut = resolveUploadProxyUrl(uploadURL);
 
   const putRes = await fetch(absolutePut, {
     method: "PUT",
@@ -60,6 +59,5 @@ export async function uploadListingImage(
 
   const url: string = putData.url || putData.objectPath || "";
   if (!url) throw new Error("Upload succeeded but no URL returned");
-  if (url.startsWith("/")) return `https://flexamarket.com${url}`;
-  return url;
+  return resolveUploadedMediaUrl(url);
 }

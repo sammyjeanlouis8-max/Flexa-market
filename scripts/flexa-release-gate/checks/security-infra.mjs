@@ -1,6 +1,34 @@
 import { spawnSync } from "node:child_process";
 import { exists, readText } from "../lib/fs.mjs";
 
+/** Operator-only health observation. Isolated QA and CI must not hit production. */
+export function productionHealthEvidence({
+  allow = process.env.RELEASE_GATE_ALLOW_PRODUCTION_HEALTH === "1",
+  run = spawnSync,
+} = {}) {
+  if (!allow) {
+    return {
+      healthStatus: "MANUAL_REVIEW",
+      healthEvidence: "Production health probe skipped by default; authorized operator evidence required.",
+    };
+  }
+  const probe = run(
+    "curl",
+    ["-fsS", "--max-time", "8", "-H", "accept: application/json", "https://flexamarket.com/api/healthz"],
+    { encoding: "utf8" },
+  );
+  if (probe.status === 0 && /"status"\s*:\s*"ok"/i.test(probe.stdout || "")) {
+    return {
+      healthStatus: "PASS",
+      healthEvidence: `GET https://flexamarket.com/api/healthz → ${(probe.stdout || "").trim().slice(0, 120)}`,
+    };
+  }
+  return {
+    healthStatus: "MANUAL_REVIEW",
+    healthEvidence: "Authorized live health observation unavailable; confirm DO health independently.",
+  };
+}
+
 /**
  * @returns {import('../lib/types.mjs').GateFinding[]}
  */
@@ -56,21 +84,8 @@ export function checkSecurityInfra() {
     evidence: "No neon.tech hardcoding in api-server entry / db client",
   });
 
-  // Live probe is best-effort; do not fail the gate on transient network issues.
-  let healthStatus = "MANUAL_REVIEW";
-  let healthEvidence =
-    "Could not probe production /api/healthz from this runner — confirm DO App Platform healthy before store submit.";
-  const healthProbe = spawnSync(
-    "curl",
-    ["-fsS", "--max-time", "8", "-H", "accept: application/json", "https://flexamarket.com/api/healthz"],
-    { encoding: "utf8" },
-  );
-  if (healthProbe.status === 0 && /"status"\s*:\s*"ok"/i.test(healthProbe.stdout || "")) {
-    healthStatus = "PASS";
-    healthEvidence = `GET https://flexamarket.com/api/healthz → ${(healthProbe.stdout || "").trim().slice(0, 120)}`;
-  } else if ((healthProbe.stdout || healthProbe.stderr || "").trim()) {
-    healthEvidence = `Health probe non-ok: ${(healthProbe.stderr || healthProbe.stdout || "").trim().slice(0, 200)}`;
-  }
+  // Production probing is never implicit in QA, PR, or release-mode tests.
+  const { healthStatus, healthEvidence } = productionHealthEvidence();
   findings.push({
     id: "infra.do_health_live",
     title: "Production API health reachable (flexamarket.com)",

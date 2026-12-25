@@ -1,7 +1,8 @@
 /**
  * Edit profile — PUT /api/users/:id, language/theme/password, avatar upload via Wasabi proxy.
  */
-import { getApiBase } from "./api";
+import { getBaseUrl as getApiBase } from "./apiBase.ts";
+import { resolveUploadedMediaUrl, resolveUploadProxyUrl } from "./uploadOrigin.ts";
 
 export type ProfileUpdate = {
   name?: string;
@@ -139,9 +140,7 @@ export async function uploadAvatarImage(
   if (!uploadURL) throw new Error("No upload URL returned");
 
   // uploadURL is typically `/api/storage/uploads/put-proxy/...`
-  const absolutePut = uploadURL.startsWith("http")
-    ? uploadURL
-    : `${getApiBase().replace(/\/api$/, "")}${uploadURL}`;
+  const absolutePut = resolveUploadProxyUrl(uploadURL);
 
   const putRes = await fetch(absolutePut, {
     method: "PUT",
@@ -159,9 +158,6 @@ export async function uploadAvatarImage(
   const url: string = putData.url || putData.objectPath || "";
   if (!url) throw new Error("Upload succeeded but no URL returned");
 
-  // Persist absolute marketplace URL so avatars resolve outside the API host.
-  if (url.startsWith("/")) {
-    return `https://flexamarket.com${url}`;
-  }
-  return url;
+  // Persist the API environment that served the uploaded avatar.
+  return resolveUploadedMediaUrl(url);
 }

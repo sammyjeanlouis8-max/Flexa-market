@@ -2,7 +2,8 @@
  * Wasabi upload via request-url + put-proxy with progress callbacks.
  * Used by Sell + Chat attachments. Never invents URLs.
  */
-import { getApiBase } from "./api";
+import { getBaseUrl as getApiBase } from "./apiBase.ts";
+import { resolveUploadedMediaUrl, resolveUploadProxyUrl } from "./uploadOrigin.ts";
 
 export type UploadProgress = {
   loaded: number;
@@ -62,9 +63,7 @@ export async function uploadLocalFile(
   const uploadURL: string = reqData.uploadURL;
   if (!uploadURL) throw new Error("No upload URL returned");
 
-  const absolutePut = uploadURL.startsWith("http")
-    ? uploadURL
-    : `${getApiBase().replace(/\/api$/, "")}${uploadURL}`;
+  const absolutePut = resolveUploadProxyUrl(uploadURL);
 
   const putData = await new Promise<any>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -123,8 +122,7 @@ export async function uploadLocalFile(
     xhr.send(blob);
   });
 
-  let url: string = putData?.url || "";
+  const url: string = putData?.url || "";
   if (!url) throw new Error("Upload succeeded but no URL returned");
-  if (url.startsWith("/")) url = `https://flexamarket.com${url}`;
-  return { url, contentType };
+  return { url: resolveUploadedMediaUrl(url), contentType };
 }

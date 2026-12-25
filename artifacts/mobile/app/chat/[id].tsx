@@ -2,6 +2,7 @@
  * Flexa Market premium native chat — WhatsApp-inspired orange/white thread.
  * Preserves DigitalOcean messaging API + Socket.IO; no WebView.
  */
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { confirmAiSharing } from "@/lib/aiConsent";
 import { Audio } from "expo-av";
 import { Image } from "expo-image";
@@ -731,7 +732,8 @@ export default function ChatThreadScreen() {
   const playAudio = async (msg: ChatMessage) => {
     const uri = msg.mediaUrl || msg.imageUrl || msg.localUri;
     if (!uri || msg.uploadStatus === "uploading") return;
-    const absolute = uri.startsWith("/") ? `https://flexamarket.com${uri}` : uri;
+    const absolute = resolveMediaUrl(uri);
+    if (!absolute) return;
     try {
       // Pause current playing bubble — keep position; release music soft-hold.
       if (playingId === msg.id && soundRef.current) {

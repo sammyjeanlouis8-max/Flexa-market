@@ -22,6 +22,11 @@ import { checkWebviewNative } from "./checks/webview-native.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
+if (args.includes("--help") || args.includes("-h")) {
+  console.log("Usage: node scripts/flexa-release-gate/run.mjs [--mode pr|release] [--out directory]");
+  console.log("Production health probing is disabled by default; do not enable it in isolated QA.");
+  process.exit(0);
+}
 function flag(name) {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : undefined;

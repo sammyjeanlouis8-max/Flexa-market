@@ -4235,6 +4235,25 @@ ALTER TABLE restaurant_daily_menu_items ADD COLUMN IF NOT EXISTS paused BOOLEAN 
   });
 
   migrations.push({
+    name: "restaurant_dish_likes.create",
+    sql: `CREATE TABLE IF NOT EXISTS restaurant_dish_likes (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+      dish_key TEXT NOT NULL,
+      dish_model_id INTEGER REFERENCES restaurant_dish_models(id) ON DELETE SET NULL,
+      daily_menu_item_id INTEGER REFERENCES restaurant_daily_menu_items(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (user_id, dish_key)
+    )`,
+  });
+  migrations.push({
+    name: "restaurant_dish_likes.indexes",
+    sql: `CREATE INDEX IF NOT EXISTS restaurant_dish_likes_dish_idx ON restaurant_dish_likes (dish_key);
+CREATE INDEX IF NOT EXISTS restaurant_dish_likes_restaurant_idx ON restaurant_dish_likes (restaurant_id);`,
+  });
+
+  migrations.push({
     name: "restaurant_audit_fixes.v1",
     sql: `
 ALTER TABLE restaurant_orders ADD COLUMN IF NOT EXISTS stripe_charge_currency TEXT;

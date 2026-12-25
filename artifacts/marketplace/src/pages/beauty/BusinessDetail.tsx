@@ -282,12 +282,8 @@ function BusinessDetailBody({ id }: { id: number }) {
         onCancel={() => setShowIdvGate(false)}
         onVerify={() => {
           setShowIdvGate(false);
-          saveHomeServiceResume({
-            module: "beauty",
-            businessId: biz.id,
-            serviceLocation: "at_customer",
-            returnPath: `/beauty/${biz.id}`,
-          });
+          // The identity-required response already saved the specific service.
+          // Do not overwrite it with a business-only resume context.
           window.location.assign("/kyc?resume=home-service");
         }}
       />

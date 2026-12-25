@@ -14,6 +14,12 @@ import {
 import { restaurantCanonicalId, uniqueByCanonicalId } from "@/lib/restaurantHomeDedupe";
 import { SUPPORTED_COUNTRIES } from "@/lib/countries";
 import { cn } from "@/lib/utils";
+import { fetchRestaurantBrowseCategories } from "@/lib/restaurantApi";
+import {
+  browseCategoryLabel,
+  fallbackBrowseCategories,
+  type BrowseCuisineCategory,
+} from "@/lib/restaurantCountryCuisines";
 
 export default function RestaurantDiscover({
   embedded,
@@ -45,12 +51,16 @@ function DiscoverBody({
   initialType?: string;
   embedded?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = (i18n.language || "fr").slice(0, 2);
   const { user } = useAuth();
   const initial = readDiscoverQuery();
   const [q, setQ] = useState(initial.q);
   const [debouncedQ, setDebouncedQ] = useState(initial.q);
   const [cuisine, setCuisine] = useState(initial.cuisine);
+  const [browseCategories, setBrowseCategories] = useState<BrowseCuisineCategory[]>(
+    fallbackBrowseCategories("Haiti"),
+  );
   const [sortHint] = useState(initial.sort);
   // Never invent a marketplace country — prefer profile country, else Haiti guest default for Haiti-first launch.
   const [country, setCountry] = useState(user?.country || "Haiti");
@@ -95,6 +105,21 @@ function DiscoverBody({
   useEffect(() => {
     if (user?.country && !country) setCountry(user.country);
   }, [user?.country, country]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setBrowseCategories(fallbackBrowseCategories(country));
+    fetchRestaurantBrowseCategories(country)
+      .then((rows) => {
+        if (!cancelled && rows.length) setBrowseCategories(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setBrowseCategories(fallbackBrowseCategories(country));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [country]);
 
   useEffect(() => {
     requestGps();
@@ -337,6 +362,26 @@ function DiscoverBody({
               data-testid={`restaurant-cat-${cat.id}`}
             >
               {inner}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="-mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1" data-testid="restaurant-cuisine-filters">
+        {browseCategories.map((cat) => {
+          const active = (cat.query || "") === cuisine;
+          return (
+            <button
+              key={cat.slug}
+              type="button"
+              onClick={() => setCuisine(cat.query || "")}
+              className={cn(
+                "shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold",
+                active ? "border-[hsl(152,55%,28%)] bg-[hsl(152,55%,28%)] text-white" : "bg-white",
+              )}
+              data-testid={`restaurant-discover-cuisine-${cat.slug}`}
+            >
+              {browseCategoryLabel(cat, lang)}
             </button>
           );
         })}

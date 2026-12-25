@@ -58,6 +58,8 @@ import {
   upsertCartLine,
 } from "@/lib/restaurantCart";
 import { isFavorite, toggleFavorite } from "@/lib/restaurantFavorites";
+import { formatDishAvailabilityLine } from "@/lib/restaurantAvailability";
+import { localizeDishCategory } from "@/lib/restaurantCountryCuisines";
 import { C } from "@/lib/restaurantTheme";
 
 type TabKey = "menu" | "info" | "reviews";
@@ -82,7 +84,7 @@ function publicAddress(row: Restaurant): string {
 }
 
 export default function RestaurantDetailScreen() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const tx = (key: string, fallback: string) => {
     const value = t(key);
     return !value || value === key ? fallback : value;
@@ -176,21 +178,21 @@ export default function RestaurantDetailScreen() {
   const categories = useMemo(() => {
     const map = new Map<string, number>();
     for (const item of items) {
-      const key = (item.category || "Menu").trim() || "Menu";
+      const key = localizeDishCategory(item.category, lang, item.name);
       map.set(key, (map.get(key) || 0) + 1);
     }
     return Array.from(map.entries()).map(([name]) => ({ id: name, name }));
-  }, [items]);
+  }, [items, lang]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((item) => {
-      const cat = (item.category || "Menu").trim() || "Menu";
+      const cat = localizeDishCategory(item.category, lang, item.name);
       const categoryMatch = category === "all" || cat === category;
       const textMatch = `${item.name} ${item.description || ""}`.toLowerCase().includes(q);
       return categoryMatch && textMatch;
     });
-  }, [items, category, search]);
+  }, [items, category, search, lang]);
 
   const isOpen = !!(row && !row.temporarilyClosed && (row.openNow || row.isOpenNow));
   const published = String(row?.status || "").toLowerCase() === "published";
@@ -894,6 +896,9 @@ export default function RestaurantDetailScreen() {
                       <Text style={styles.smallText}>{row.estimatedPrepMinutes} min</Text>
                     </View>
                   ) : null}
+                  <Text style={styles.smallText} numberOfLines={2}>
+                    {formatDishAvailabilityLine(item, lang)}
+                  </Text>
                   <Text style={styles.menuPrice}>{formatMoney(item.price, item.currency)}</Text>
                   <StatusBadge
                     active={available}

@@ -13,16 +13,20 @@ import { RestaurantPageGate } from "@/components/restaurant/RestaurantPageGate";
 import { RestaurantCard, RestaurantCardSkeleton } from "@/components/restaurant/RestaurantCard";
 import RestaurantHeroCarousel from "@/components/restaurant/RestaurantHeroCarousel";
 import { RestaurantEmpty, RestaurantShell } from "@/components/restaurant/RestaurantShell";
+import { buildRestaurantHeroSlides } from "@/lib/restaurantHomepageCatalog";
 import {
-  buildRestaurantHeroSlides,
-  RESTAURANT_HOME_CUISINES,
-} from "@/lib/restaurantHomepageCatalog";
+  browseCategoryLabel,
+  fallbackBrowseCategories,
+  type BrowseCuisineCategory,
+} from "@/lib/restaurantCountryCuisines";
+import { formatDishAvailabilityLine } from "@/lib/restaurantAvailability";
 import {
   dishCanonicalId,
   restaurantCanonicalId,
   uniqueByCanonicalId,
 } from "@/lib/restaurantHomeDedupe";
 import {
+  fetchRestaurantBrowseCategories,
   fetchRestaurantHomeFeed,
   formatMoney,
   type HomeFeedDish,
@@ -91,6 +95,8 @@ function OnboardingCard() {
 }
 
 function DishCard({ dish }: { dish: HomeFeedDish }) {
+  const { i18n } = useTranslation();
+  const lang = (i18n.language || "fr").slice(0, 2);
   const photo = dish.photos?.[0];
   return (
     <Link
@@ -116,19 +122,24 @@ function DishCard({ dish }: { dish: HomeFeedDish }) {
         {dish.restaurantName ? (
           <p className="truncate text-xs font-semibold text-[#667085]">{dish.restaurantName}</p>
         ) : null}
+        <p className="text-[11px] font-semibold text-[#475569]">{formatDishAvailabilityLine(dish, lang)}</p>
       </div>
     </Link>
   );
 }
 
 function RestaurantHomeCatalog() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = (i18n.language || "fr").slice(0, 2);
   const { user } = useAuth();
   const shopping = useShoppingLocation();
   const [, setLocation] = useLocation();
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
   const [country, setCountry] = useState(user?.country || shopping.country || "Haiti");
+  const [browseCategories, setBrowseCategories] = useState<BrowseCuisineCategory[]>(
+    fallbackBrowseCategories(user?.country || shopping.country || "Haiti"),
+  );
   const [rows, setRows] = useState<Restaurant[]>([]);
   const [dailyMenu, setDailyMenu] = useState<HomeFeedDish[]>([]);
   const [loading, setLoading] = useState(true);
@@ -138,6 +149,21 @@ function RestaurantHomeCatalog() {
     if (user?.country) setCountry(user.country);
     else if (shopping.country) setCountry(shopping.country);
   }, [user?.country, shopping.country]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setBrowseCategories(fallbackBrowseCategories(country));
+    fetchRestaurantBrowseCategories(country)
+      .then((rows) => {
+        if (!cancelled && rows.length) setBrowseCategories(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setBrowseCategories(fallbackBrowseCategories(country));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [country]);
 
   useEffect(() => {
     const id = window.setTimeout(() => setDebouncedQ(q.trim()), 300);
@@ -228,10 +254,10 @@ function RestaurantHomeCatalog() {
 
       <section className="mb-7" data-testid="restaurant-cuisine-grid">
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-9">
-          {RESTAURANT_HOME_CUISINES.map((c) => (
+          {browseCategories.filter((c) => c.slug !== "all").map((c) => (
             <Link
               key={c.slug}
-              href={c.href}
+              href={c.query ? `/restaurant/discover?cuisine=${encodeURIComponent(c.query)}` : "/restaurant/discover"}
               className="group flex flex-col items-center gap-2 text-center"
               data-testid={`restaurant-home-cuisine-${c.slug}`}
             >
@@ -247,7 +273,7 @@ function RestaurantHomeCatalog() {
                 />
               </span>
               <span className="text-[11px] font-semibold leading-tight text-[#334155] sm:text-[12px]">
-                {c.label}
+                {browseCategoryLabel(c, lang)}
               </span>
             </Link>
           ))}

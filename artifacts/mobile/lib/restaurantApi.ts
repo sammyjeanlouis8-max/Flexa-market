@@ -14,11 +14,14 @@ export type MenuPreviewItem = {
   currency: string;
   availableFrom: string;
   availableUntil: string;
+  recurringWeekdays?: number[];
+  availableWeekdays?: number[];
   soldOut: boolean;
   availability?: string;
   orderableNow?: boolean;
   acceptsReservations?: boolean;
   restaurantName?: string;
+  category?: string | null;
 };
 
 export type HomeFeedDish = MenuPreviewItem & {
@@ -92,6 +95,8 @@ export type DailyMenuItem = {
   soldOut: boolean;
   availableFrom: string;
   availableUntil: string;
+  recurringWeekdays?: number[];
+  availableWeekdays?: number[];
   orderableNow?: boolean;
   acceptsReservations?: boolean;
   availability?: string;
@@ -219,6 +224,38 @@ export async function fetchRestaurantLaunch(opts: AuthOpts = {}) {
     driverPolicy: string;
     countryPolicy?: { defaultDeny: boolean; countries: Array<{ countryCode: string; status: string; enabled: boolean; publiclyActive: boolean }> };
   }>(res, "Launch config failed");
+}
+
+export async function fetchRestaurantBrowseCategories(
+  country?: string,
+  opts?: AuthOpts,
+): Promise<Array<{
+  slug: string;
+  query: string;
+  kind?: string;
+  labelEn: string;
+  labelFr: string;
+  labelHt: string;
+  labelEs: string;
+  image: string;
+}>> {
+  const qs = new URLSearchParams();
+  if (country) qs.set("country", country);
+  const res = await fetch(`${getApiBase()}/restaurants/browse-categories?${qs.toString()}`, {
+    headers: headers(opts?.token),
+    signal: opts?.signal,
+  });
+  const data = await parseJson<{ categories?: Array<{
+    slug: string;
+    query: string;
+    kind?: string;
+    labelEn: string;
+    labelFr: string;
+    labelHt: string;
+    labelEs: string;
+    image: string;
+  }> }>(res, "Failed to load restaurant categories");
+  return data.categories ?? [];
 }
 
 export async function fetchRestaurantHomeFeed(

@@ -9,11 +9,14 @@ export type MenuPreviewItem = {
   currency: string;
   availableFrom: string;
   availableUntil: string;
+  recurringWeekdays?: number[];
+  availableWeekdays?: number[];
   soldOut: boolean;
   availability?: string;
   orderableNow?: boolean;
   acceptsReservations?: boolean;
   restaurantName?: string;
+  category?: string | null;
 };
 
 export type HomeFeedDish = MenuPreviewItem & {
@@ -120,6 +123,7 @@ export type DailyMenuItem = {
   availableFrom: string;
   availableUntil: string;
   recurringWeekdays?: number[];
+  availableWeekdays?: number[];
   availability?: string;
   orderableNow?: boolean;
 };
@@ -251,6 +255,32 @@ export async function fetchRestaurants(params?: {
   const res = await fetch(path, { headers: authHeaders() });
   const data = await parseJson<{ restaurants?: Restaurant[] }>(res, "Failed to load restaurants");
   return data.restaurants ?? [];
+}
+
+export async function fetchRestaurantBrowseCategories(country?: string): Promise<Array<{
+  slug: string;
+  query: string;
+  kind?: string;
+  labelEn: string;
+  labelFr: string;
+  labelHt: string;
+  labelEs: string;
+  image: string;
+}>> {
+  const qs = new URLSearchParams();
+  if (country) qs.set("country", country);
+  const res = await fetch(`/api/restaurants/browse-categories?${qs.toString()}`, { headers: authHeaders() });
+  const data = await parseJson<{ categories?: Array<{
+    slug: string;
+    query: string;
+    kind?: string;
+    labelEn: string;
+    labelFr: string;
+    labelHt: string;
+    labelEs: string;
+    image: string;
+  }> }>(res, "Failed to load restaurant categories");
+  return data.categories ?? [];
 }
 
 export async function fetchRestaurantHomeFeed(params?: {

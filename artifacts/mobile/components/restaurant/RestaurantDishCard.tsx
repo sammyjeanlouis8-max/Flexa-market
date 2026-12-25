@@ -3,6 +3,8 @@ import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useLanguage } from "@/context/LanguageContext";
+import { formatDishAvailabilityLine } from "@/lib/restaurantAvailability";
 import { formatMoney, type HomeFeedDish } from "@/lib/restaurantApi";
 import { RESTAURANT_COLORS, restaurantTheme as T } from "@/lib/restaurantTheme";
 
@@ -14,7 +16,9 @@ export function RestaurantDishCard({
   width: number;
 }) {
   const router = useRouter();
+  const { lang } = useLanguage();
   const photo = dish.photos?.[0] || null;
+  const availability = formatDishAvailabilityLine(dish, lang);
   const restaurantId = Number(dish.restaurantId);
   const dishId = Number(dish.id);
 
@@ -52,6 +56,11 @@ export function RestaurantDishCard({
         <Text style={styles.price} numberOfLines={1}>
           {formatMoney(Number(dish.price) || 0, dish.currency || "USD")}
         </Text>
+        {availability ? (
+          <Text style={styles.meta} numberOfLines={2}>
+            {availability}
+          </Text>
+        ) : null}
         {dish.restaurantName ? (
           <Text style={styles.meta} numberOfLines={1}>
             {dish.restaurantName}

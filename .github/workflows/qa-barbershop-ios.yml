@@ -14,7 +14,7 @@ jobs:
       matrix:
         platform: [ios]
     runs-on: macos-15-intel
-    timeout-minutes: 140
+    timeout-minutes: 200
     env:
       EXPO_NO_TELEMETRY: '1'
       EXPO_NO_DOTENV: '1'
@@ -163,7 +163,7 @@ jobs:
       - name: Verify guest access, keyboard, password recovery, checkout and tracking
         id: interaction
         continue-on-error: true
-        timeout-minutes: 42
+        timeout-minutes: 105
         run: |
           tests=flows
           if [ "$COMPACT_ONLY" = true ] && [ "${{ contains(github.event.head_commit.message, '[help-focus]') }}" = true ]; then
@@ -175,7 +175,93 @@ jobs:
             cp flows/wholesale-country.yaml flows/wholesale.yaml focus/
             tests=focus
           fi
-          maestro test --format junit --output proof/results.xml --test-output-dir proof/maestro "$tests"
+          cat > "$RUNNER_TEMP/maestro_flows.py" <<'PY'
+          import json, os, re, subprocess, sys, time
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          
+          suite = Path(sys.argv[1])
+          proof = Path("proof")
+          udid = os.environ["UDID"]
+          app_id = os.environ["APP_ID"]
+          
+          def execute(tests, report, output, timeout):
+              result = subprocess.run(
+                  ["maestro", "test", "--format", "junit", "--output", str(report),
+                   "--test-output-dir", str(output), str(tests)],
+                  timeout=timeout, check=False)
+              return result.returncode
+          
+          def cases(report, expected):
+              items = list(ET.parse(report).iter("testcase"))
+              names = [item.get("name") for item in items]
+              if len(names) != len(expected) or set(names) != expected:
+                  raise RuntimeError(f"Incomplete/duplicate results in {report}: {names}")
+              return {item.get("name"): item for item in items}
+          
+          def passed(item):
+              return item.get("status") == "SUCCESS" and not any(
+                  item.find(tag) is not None for tag in ("failure", "error", "skipped"))
+          
+          def retryable_initial_url_timeout(output, name):
+              candidates = list(output.glob(f"**/{name}/commands.json"))
+              if len(candidates) != 1:
+                  return False
+              entries = json.loads(candidates[0].read_text())
+              failures = [item for item in entries if item.get("metadata", {}).get("status") == "FAILED"]
+              if len(failures) != 1:
+                  return False
+              item = failures[0]
+              command, meta = item["command"], item["metadata"]
+              link = command.get("openLinkCommand", {}).get("link", "")
+              message = meta.get("error", {}).get("message", "")
+              # Only retry the specific first URL-open infrastructure timeout. Never
+              # retry failed UI assertions, crashes, or other application errors.
+              return (
+                  meta.get("sequenceNumber") == 3
+                  and link.startswith("flexamarket:///")
+                  and "domain=NSPOSIXErrorDomain, code=60" in message
+                  and "Simulator device failed to open " + link in message
+                  and "Operation timed out" in message
+              )
+          
+          expected = {p.stem for p in suite.glob("*.yaml")}
+          if not expected:
+              raise RuntimeError("No required test flows")
+          initial_out = proof / "maestro"
+          initial_report = proof / "results.xml"
+          code = execute(suite, initial_report, initial_out, 2500)
+          initial = cases(initial_report, expected)
+          failed = {name for name, item in initial.items() if not passed(item)}
+          if not failed:
+              sys.exit(code)
+          if code == 0:
+              raise RuntimeError("Maestro reported success with failed flows")
+          if not all(retryable_initial_url_timeout(initial_out, name) for name in failed):
+              raise RuntimeError(f"Real or unclassified failure; not retrying: {sorted(failed)}")
+          remaining = set(failed)
+          for name in sorted(failed):
+              print(f"Retrying {name}: confirmed simulator NSPOSIX code 60", flush=True)
+              subprocess.run(["xcrun", "simctl", "terminate", udid, app_id], check=False)
+              subprocess.run(["xcrun", "simctl", "shutdown", udid], check=True, timeout=120)
+              subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], check=True, timeout=600)
+              subprocess.run(["xcrun", "simctl", "launch", udid, app_id], check=True, timeout=120)
+              time.sleep(15)
+              folder = proof / "retry" / name
+              folder.mkdir(parents=True)
+              report = folder / "results.xml"
+              result = execute(suite / f"{name}.yaml", report, folder / "maestro", 720)
+              if result == 0 and passed(cases(report, {name})[name]):
+                  remaining.remove(name)
+              print(f"{name}: {'FAIL' if name in remaining else 'PASS'}", flush=True)
+          summary = {"initial_passed": sorted(expected - failed), "retried": sorted(failed),
+                     "recovered": sorted(failed - remaining), "failed": sorted(remaining),
+                     "total": len(expected), "passed": len(expected) - len(remaining)}
+          (proof / "retry-summary.json").write_text(json.dumps(summary, indent=2))
+          print(json.dumps(summary), flush=True)
+          sys.exit(1 if remaining else 0)
+          PY
+          python3 "$RUNNER_TEMP/maestro_flows.py" "$tests"
       - name: Preserve interaction evidence before the route scan
         if: always() && steps.interaction.outcome != 'skipped'
         uses: actions/upload-artifact@v4
@@ -183,6 +269,9 @@ jobs:
           name: ${{ matrix.platform }}-interactions
           path: |
             proof/results.xml
+            proof/retry-summary.json
+            proof/retry/**/results.xml
+            proof/retry/**/takeScreenshot/proof/*.png
             proof/maestro/**/takeScreenshot/proof/*.png
             proof/maestro/**/screenshots/*assert*.png
             proof/maestro/**/screenshots/*scrollUntil*.png

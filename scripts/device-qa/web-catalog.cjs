@@ -174,6 +174,52 @@ async function fixtures(route) {
       await adminPage.getByText("QA moderated gig",{exact:true}).waitFor({state:"hidden"});
       assert.deepEqual(decisions,["reject","approve","delete"]);
       await adminContext.close();
+
+      // Actual web profile button -> API payload -> messages or identity gate.
+      // Every request remains intercepted; no customer accounts or production endpoint.
+      const beautyContext=await browser.newContext({viewport:{width,height:width===390?844:900}});
+      await beautyContext.addInitScript(()=>{
+        localStorage.setItem("flexamarket_token","qa-fake-buyer-token");
+        localStorage.setItem("flexamarket_lang","en");
+        localStorage.setItem("flexamarket_lang_modal_dismissed","1");
+        localStorage.setItem("flexamarket_shopping_location",JSON.stringify({country:"Haiti",city:"Port-au-Prince",manual:true}));
+      });
+      const service=(id,serviceLocation,name)=>({id,businessId:71,name,description:"Disposable QA service",imageUrl:photo("#48996C"),priceType:"fixed",priceMinor:1500,price:15,currency:"USD",durationMinutes:30,serviceLocation,status:"active",reviewStatus:"approved"});
+      const barbershop={id:71,ownerId:7,businessType:"barbershop",name:"QA Barbershop",description:"Disposable profile",logoUrl:photo("#187B4B"),coverUrl:photo("#F8A94A"),country:"Haiti",city:"Port-au-Prince",status:"approved",identityStatus:"verified",serviceLocationMode:"at_customer",openNow:true,avgRating:4.5,ratingCount:2,services:[service(501,"at_business","QA Shop haircut"),service(502,"at_customer","QA Home haircut")],professionals:[],hours:[],currency:"USD"};
+      const requests=[];
+      await beautyContext.route("**/*",async route=>{
+        const u=new URL(route.request().url());
+        if(u.origin!==base)return route.abort();
+        if(u.pathname==="/api/auth/me")return route.fulfill({json:{id:99,name:"QA Buyer",email:"buyer@example.invalid",country:"Haiti",role:"user",isAdmin:false,isSuperAdmin:false,isPhoneVerified:true,isVerified:false,isBanned:false,isRestricted:false,profileCompleted:true,preferredLanguage:"en",createdAt:"2026-12-24T00:00:00Z"}});
+        if(u.pathname==="/api/beauty/businesses/71")return route.fulfill({json:{business:barbershop}});
+        if(u.pathname==="/api/beauty/businesses/71/portfolio")return route.fulfill({json:{items:[],pagination:{total:0,hasMore:false}}});
+        if(u.pathname==="/api/beauty/businesses/71/reviews")return route.fulfill({json:{reviews:[],avgRating:4.5,ratingCount:2}});
+        if(u.pathname==="/api/beauty/conversations"&&route.request().method()==="POST"){
+          assert.equal(route.request().headers().authorization,"Bearer qa-fake-buyer-token");
+          const payload=route.request().postDataJSON(); requests.push(payload);
+          if(payload.serviceLocation==="at_customer")return route.fulfill({status:403,json:{error:"Identity verification is required before requesting a home service",code:"CUSTOMER_IDENTITY_REQUIRED",requiresVerification:true}});
+          return route.fulfill({status:201,json:{id:19,cardInserted:true}});
+        }
+        return fixtures(route);
+      });
+      const beautyPage=await beautyContext.newPage();
+      await beautyPage.goto(base+"/beauty/71",{waitUntil:"domcontentloaded"});
+      await beautyPage.getByTestId("beauty-business-identity").waitFor({state:"visible",timeout:20000});
+      await beautyPage.getByTestId("beauty-service-message-501").click();
+      await beautyPage.waitForURL("**/messages/19",{timeout:15000});
+      assert.deepEqual(requests[0],{businessId:71,serviceId:501,serviceLocation:"at_business"});
+      await beautyPage.goto(base+"/beauty/71",{waitUntil:"domcontentloaded"});
+      await beautyPage.getByTestId("beauty-service-message-502").click();
+      const gate=beautyPage.getByRole("dialog").filter({hasText:"Verify your identity"});
+      await gate.waitFor({state:"visible",timeout:15000});
+      assert.deepEqual(requests[1],{businessId:71,serviceId:502,serviceLocation:"at_customer"});
+      assert.equal((await beautyPage.evaluate(()=>JSON.parse(sessionStorage.getItem("flexa_home_service_idv_resume_v1")))).serviceId,502);
+      await beautyPage.screenshot({path:path.join(proof,`barbershop-identity-${width}.png`),fullPage:true,animations:"disabled"});
+      await gate.getByRole("button",{name:"Verify my identity"}).click();
+      await beautyPage.waitForURL("**/kyc?resume=home-service",{timeout:15000});
+      assert.equal((await beautyPage.evaluate(()=>JSON.parse(sessionStorage.getItem("flexa_home_service_idv_resume_v1")))).serviceId,502);
+      await beautyContext.close();
+      console.log("PASS",width,"Barbershop message button, shop navigation and home-service identity resume");
       console.log("PASS",width,"restaurant photo gallery + five-module guest snapshots");
     }
   } finally { await browser.close(); }

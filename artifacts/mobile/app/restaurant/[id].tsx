@@ -28,7 +28,6 @@ import {
   RestaurantProfileCard,
   StatusBadge,
 } from "@/components/restaurant/premium/RestaurantPremium";
-import { RestaurantDishDetails } from "@/components/restaurant/RestaurantDishDetails";
 import { useAuth } from "@/context/AuthContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -110,7 +109,6 @@ export default function RestaurantDetailScreen() {
   const [tab, setTab] = useState<TabKey>("menu");
   const [pending, setPending] = useState<number | null>(null);
 
-  const [dishDetail, setDishDetail] = useState<DailyMenuItem | null>(null);
   const handledDish = useRef<string | null>(null);
   const [customize, setCustomize] = useState<DailyMenuItem | null>(null);
   const [groups, setGroups] = useState<DishOptionGroup[]>([]);
@@ -156,8 +154,7 @@ export default function RestaurantDetailScreen() {
     if (Number.isFinite(restaurantId)) void isFavorite(restaurantId).then(setFav);
   }, [load, t, restaurantId]);
 
-  // Home-feed cards point to the actual daily-menu item. Resolve it only from
-  // the country-scoped menu response, never from route-provided product data.
+  // Home-feed and older links still arrive with ?dishId=. Open that dish page.
   useEffect(() => {
     if (!dishId) { handledDish.current = null; return; }
     if (loading || error || row?.id !== restaurantId) return;
@@ -165,9 +162,9 @@ export default function RestaurantDetailScreen() {
     if (handledDish.current === key) return;
     handledDish.current = key;
     const item = items.find((entry) => entry.id === Number(dishId));
-    if (item) setDishDetail(item);
+    if (item) router.replace(`/restaurant/dish/${item.id}?restaurantId=${restaurantId}` as any);
     else Alert.alert(tx("restaurant_notFound", "Not found"), tx("restaurant_notOrderableNow", "Not available right now."));
-  }, [dishId, restaurantId, loading, error, row, items, t]);
+  }, [dishId, restaurantId, loading, error, row, items, t, router]);
 
   useFocusEffect(
     useCallback(() => {
@@ -242,7 +239,6 @@ export default function RestaurantDetailScreen() {
       },
     );
     setCustomize(null);
-    setDishDetail(null);
     await refreshCart();
   }
 
@@ -870,7 +866,7 @@ export default function RestaurantDetailScreen() {
             return (
               <View style={styles.menuCard}>
                 <Pressable
-                  onPress={() => setDishDetail(item)}
+                  onPress={() => router.push(`/restaurant/dish/${item.id}?restaurantId=${restaurantId}` as any)}
                   accessibilityRole="button"
                   accessibilityLabel={item.name}
                 >
@@ -878,7 +874,7 @@ export default function RestaurantDetailScreen() {
                 </Pressable>
                 <Pressable
                   style={{ flex: 1, minWidth: 0, gap: 4 }}
-                  onPress={() => setDishDetail(item)}
+                  onPress={() => router.push(`/restaurant/dish/${item.id}?restaurantId=${restaurantId}` as any)}
                   accessibilityRole="button"
                   accessibilityLabel={item.name}
                 >
@@ -946,7 +942,7 @@ export default function RestaurantDetailScreen() {
         </Pressable>
       ) : null}
 
-      <Modal visible={!!customize || !!dishDetail} animationType="slide" transparent onRequestClose={() => { setCustomize(null); setDishDetail(null); }}>
+      <Modal visible={!!customize} animationType="slide" transparent onRequestClose={() => { setCustomize(null); }}>
         <View style={styles.modalWrap}>
           <View style={[styles.modal, { paddingBottom: Math.max(18, insets.bottom) }]}>
             {customize ? <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
@@ -990,17 +986,7 @@ export default function RestaurantDetailScreen() {
                 {t("common_close") || "Close"}
               </Text>
             </Pressable>
-            </ScrollView> : dishDetail ? (
-              <RestaurantDishDetails
-                key={dishDetail.id}
-                item={dishDetail}
-                restaurantName={row?.name || ""}
-                available={!!dishDetail.orderableNow && !dishDetail.soldOut && isOpen && published}
-                pending={pending === dishDetail.id}
-                onClose={() => setDishDetail(null)}
-                onAdd={() => void openCustomize(dishDetail)}
-              />
-            ) : null}
+            </ScrollView> : null}
           </View>
         </View>
       </Modal>

@@ -687,13 +687,61 @@ export type DishComment = {
   ownerReply?: string | null;
   ownerRepliedAt?: string | null;
   createdAt: string;
+  customerName?: string | null;
+  customerAvatar?: string | null;
 };
+
+export type DishPagePayload = {
+  item: DailyMenuItem;
+  menuDate: string;
+  restaurant: {
+    id: number;
+    name: string;
+    ownerId?: number;
+    status: string;
+    temporarilyClosed?: boolean;
+    acceptsReservations?: boolean;
+  };
+  likeCount: number;
+  liked: boolean;
+};
+
+export async function fetchDishPage(
+  restaurantId: number,
+  itemId: number,
+  opts: AuthOpts & { country?: string | null },
+): Promise<DishPagePayload> {
+  const country = String(opts.country || "").trim();
+  const qs = !opts.token && country ? `?country=${encodeURIComponent(country)}` : "";
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/menu-items/${itemId}${qs}`, {
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<DishPagePayload>(res, "Dish not found");
+}
+
+export async function toggleDishLike(
+  restaurantId: number,
+  itemId: number,
+  opts: AuthOpts,
+): Promise<{ likeCount: number; liked: boolean }> {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/menu-items/${itemId}/like`, {
+    method: "POST",
+    headers: headers(opts.token),
+    signal: opts.signal,
+  });
+  return parseJson<{ likeCount: number; liked: boolean }>(res, "Could not update like");
+}
 
 export async function fetchDishComments(
   restaurantId: number,
-  opts: AuthOpts = {},
+  opts: AuthOpts & { dailyMenuItemId?: number; dishModelId?: number | null } = {},
 ): Promise<DishComment[]> {
-  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/dish-comments`, {
+  const params = new URLSearchParams();
+  if (opts.dailyMenuItemId) params.set("dailyMenuItemId", String(opts.dailyMenuItemId));
+  if (opts.dishModelId) params.set("dishModelId", String(opts.dishModelId));
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/dish-comments${qs}`, {
     headers: headers(opts.token),
     signal: opts.signal,
   });
@@ -703,7 +751,7 @@ export async function fetchDishComments(
 
 export async function postDishComment(
   restaurantId: number,
-  body: { orderId: number; body: string; dishModelId?: number; dailyMenuItemId?: number },
+  body: { orderId?: number; body: string; dishModelId?: number; dailyMenuItemId?: number },
   opts: AuthOpts,
 ): Promise<DishComment> {
   const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/dish-comments`, {

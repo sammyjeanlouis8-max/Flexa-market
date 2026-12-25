@@ -244,6 +244,7 @@ const FlexaRestaurant                = lazy(() => import("@/pages/FlexaRestauran
 const RestaurantDiscover             = lazy(() => import("@/pages/restaurant/Discover"));
 const RestaurantMapPage              = lazy(() => import("@/pages/restaurant/RestaurantMap"));
 const RestaurantDetail               = lazy(() => import("@/pages/restaurant/RestaurantDetail"));
+const RestaurantDishDetail           = lazy(() => import("@/pages/restaurant/DishDetail"));
 const RestaurantAdd                  = lazy(() => import("@/pages/restaurant/AddRestaurant"));
 const RestaurantOwnerDashboard       = lazy(() => import("@/pages/restaurant/OwnerDashboard"));
 const RestaurantOwnerSettings        = lazy(() => import("@/pages/restaurant/OwnerSettings"));
@@ -739,6 +740,7 @@ function LayoutRoutes() {
             <Route path="/restaurant/home-kitchens" component={HomeKitchenCategoryPage} />
             <Route path="/restaurant/bakeries" component={BakeryCategoryPage} />
             <Route path="/restaurant/catering" component={CateringCategoryPage} />
+            <Route path="/restaurant/:restaurantId/dish/:dishId" component={RestaurantDishDetail} />
             <Route path="/restaurant/:id" component={RestaurantDetail} />
             <Route path="/restaurant" component={FlexaRestaurant} />
             <Route path="/beauty/center/:businessId/services" component={BeautyCenterServices} />

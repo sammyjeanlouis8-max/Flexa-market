@@ -362,6 +362,16 @@ export const restaurantEn: RestaurantLocale = {
   commissionZero: "Flexa commission: $0.00",
   backToCart: "Back to cart",
   addToCart: "Add to cart",
+  buyNow: "Buy",
+  dishComments: "Comments",
+  commentPlaceholder: "Write a comment",
+  signInToComment: "Sign in to comment",
+  postComment: "Post",
+  commentFailed: "Could not post comment",
+  likeFailed: "Could not update like",
+  noDishComments: "No comments yet.",
+  ownerReply: "Owner",
+  customer: "Customer",
   accept: "Accept",
   reject: "Reject",
   publish: "Publish",
@@ -551,6 +561,16 @@ export const restaurantHt: RestaurantLocale = {
   clearCart: "Efase",
   reserve: "Rezève",
   paymentNote: "Livrezon jere dirèkteman pa biznis sa a.",
+  buyNow: "Achte",
+  dishComments: "Kòmantè",
+  commentPlaceholder: "Ekri yon kòmantè",
+  signInToComment: "Konekte pou w kòmante",
+  postComment: "Voye",
+  commentFailed: "Nou pa t ka voye kòmantè a.",
+  likeFailed: "Nou pa t ka mete like la.",
+  noDishComments: "Pa gen kòmantè pou kounye a.",
+  ownerReply: "Pwopriyetè",
+  customer: "Kliyan",
 };
 
 export const restaurantFr: RestaurantLocale = {
@@ -666,6 +686,16 @@ export const restaurantFr: RestaurantLocale = {
   heroListSubtitle: "Développez-vous en ligne.",
   heroListBody:
     "Créez votre page restaurant, publiez votre menu et recevez des commandes sans commission Flexa.",
+  buyNow: "Acheter",
+  dishComments: "Commentaires",
+  commentPlaceholder: "Écrire un commentaire",
+  signInToComment: "Connectez-vous pour commenter",
+  postComment: "Publier",
+  commentFailed: "Impossible de publier le commentaire",
+  likeFailed: "Impossible de mettre à jour le like",
+  noDishComments: "Aucun commentaire pour le moment.",
+  ownerReply: "Propriétaire",
+  customer: "Client",
 };
 
 export const restaurantEs: RestaurantLocale = {
@@ -781,4 +811,14 @@ export const restaurantEs: RestaurantLocale = {
   heroListSubtitle: "Crece en línea.",
   heroListBody:
     "Crea tu página de restaurante, publica tu menú y recibe pedidos sin comisión de Flexa.",
+  buyNow: "Comprar",
+  dishComments: "Comentarios",
+  commentPlaceholder: "Escribe un comentario",
+  signInToComment: "Inicia sesión para comentar",
+  postComment: "Publicar",
+  commentFailed: "No se pudo publicar el comentario",
+  likeFailed: "No se pudo actualizar el me gusta",
+  noDishComments: "Aún no hay comentarios.",
+  ownerReply: "Propietario",
+  customer: "Cliente",
 };

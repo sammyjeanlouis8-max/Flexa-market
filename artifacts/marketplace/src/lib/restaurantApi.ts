@@ -499,6 +499,77 @@ export async function fetchDailyMenu(restaurantId: number, menuDate?: string): P
   return { menuDate: data.menuDate, items: data.items ?? [] };
 }
 
+export type DishComment = {
+  id: number;
+  restaurantId: number;
+  customerId: number;
+  orderId: number | null;
+  dishModelId: number | null;
+  dailyMenuItemId: number | null;
+  body: string;
+  ownerReply?: string | null;
+  ownerRepliedAt?: string | null;
+  createdAt: string;
+  customerName?: string | null;
+  customerAvatar?: string | null;
+};
+
+export type DishPagePayload = {
+  item: DailyMenuItem;
+  menuDate: string;
+  restaurant: {
+    id: number;
+    name: string;
+    ownerId?: number;
+    status: string;
+    temporarilyClosed?: boolean;
+    acceptsReservations?: boolean;
+  };
+  likeCount: number;
+  liked: boolean;
+};
+
+export async function fetchDishPage(restaurantId: number, itemId: number): Promise<DishPagePayload> {
+  const res = await fetch(`/api/restaurants/${restaurantId}/menu-items/${itemId}${restaurantDetailQuery()}`, {
+    headers: authHeaders(),
+  });
+  return parseJson<DishPagePayload>(res, "Dish not found");
+}
+
+export async function toggleDishLike(restaurantId: number, itemId: number): Promise<{ likeCount: number; liked: boolean }> {
+  const res = await fetch(`/api/restaurants/${restaurantId}/menu-items/${itemId}/like`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  return parseJson<{ likeCount: number; liked: boolean }>(res, "Could not update like");
+}
+
+export async function fetchDishComments(
+  restaurantId: number,
+  opts: { dailyMenuItemId?: number; dishModelId?: number | null } = {},
+): Promise<DishComment[]> {
+  const params = new URLSearchParams();
+  if (opts.dailyMenuItemId) params.set("dailyMenuItemId", String(opts.dailyMenuItemId));
+  if (opts.dishModelId) params.set("dishModelId", String(opts.dishModelId));
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  const res = await fetch(`/api/restaurants/${restaurantId}/dish-comments${qs}`, { headers: authHeaders() });
+  const data = await parseJson<{ comments?: DishComment[] }>(res, "Failed to load comments");
+  return data.comments ?? [];
+}
+
+export async function postDishComment(
+  restaurantId: number,
+  body: { body: string; dishModelId?: number | null; dailyMenuItemId?: number },
+): Promise<DishComment> {
+  const res = await fetch(`/api/restaurants/${restaurantId}/dish-comments`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = await parseJson<{ comment: DishComment }>(res, "Could not post comment");
+  return data.comment;
+}
+
 export async function saveDailyMenuItem(
   restaurantId: number,
   body: Record<string, unknown>,

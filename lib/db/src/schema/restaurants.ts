@@ -424,6 +424,20 @@ export const restaurantRatingsTable = pgTable("restaurant_ratings", {
   restaurantIdx: index("restaurant_ratings_restaurant_idx").on(t.restaurantId),
 }));
 
+export const restaurantDishLikesTable = pgTable("restaurant_dish_likes", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
+  restaurantId: integer("restaurant_id").notNull().references(() => restaurantsTable.id, { onDelete: "cascade" }),
+  dishKey: text("dish_key").notNull(),
+  dishModelId: integer("dish_model_id").references(() => restaurantDishModelsTable.id, { onDelete: "set null" }),
+  dailyMenuItemId: integer("daily_menu_item_id").references(() => restaurantDailyMenuItemsTable.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  userDishUnique: uniqueIndex("restaurant_dish_likes_user_dish_unique").on(t.userId, t.dishKey),
+  dishIdx: index("restaurant_dish_likes_dish_idx").on(t.dishKey),
+  restaurantIdx: index("restaurant_dish_likes_restaurant_idx").on(t.restaurantId),
+}));
+
 export const restaurantDishCommentsTable = pgTable("restaurant_dish_comments", {
   id: serial("id").primaryKey(),
   restaurantId: integer("restaurant_id").notNull().references(() => restaurantsTable.id, { onDelete: "cascade" }),

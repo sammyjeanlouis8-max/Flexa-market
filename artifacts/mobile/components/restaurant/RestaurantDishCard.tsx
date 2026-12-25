@@ -27,7 +27,7 @@ export function RestaurantDishCard({
       style={[styles.card, { width }]}
       onPress={() => {
         if (Number.isSafeInteger(restaurantId) && restaurantId > 0 && Number.isSafeInteger(dishId) && dishId > 0) {
-          router.push(`/restaurant/${restaurantId}?dishId=${dishId}` as any);
+          router.push(`/restaurant/dish/${dishId}?restaurantId=${restaurantId}` as any);
         }
       }}
       accessibilityRole="button"

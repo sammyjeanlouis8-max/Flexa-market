@@ -1896,7 +1896,8 @@ router.post("/admin/users/:id/unban", requireAdmin, async (req, res): Promise<vo
   if (!target.isBanned) { res.status(409).json({ error: "User is not blocked" }); return; }
   const scopeErr = assertUserInScope(req.user!, target);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-  await db.update(usersTable).set({ isBanned: false, flagReason: null, tokenInvalidatedAt: null }).where(eq(usersTable.id, id));
+  // Keep the session revocation cutoff: unblocking must not revive previously invalidated tokens.
+  await db.update(usersTable).set({ isBanned: false, flagReason: null }).where(eq(usersTable.id, id));
   await log(req.userId!, "unban_user", "user", id, `Unblocked user: ${target.name}`);
   await logAdminAction(req, { actionType: "user_unban", actionCategory: "user", description: `Unblock ${target.name}`, targetType: "user", targetId: id, targetName: target.name, riskLevel: "high" });
   res.json({ message: "User unblocked" });
@@ -1979,12 +1980,11 @@ router.post("/admin/users/:id/unrestrict", requireRole("moderator"), async (req,
   if (!target.isRestricted) { res.status(409).json({ error: "User is not suspended" }); return; }
   const scopeErr = assertUserInScope(req.user!, target);
   if (scopeErr) { res.status(403).json({ error: scopeErr }); return; }
-  // Never clear isBanned when lifting a suspension.
+  // Never clear isBanned or the session revocation cutoff when lifting a suspension.
   await db.update(usersTable).set({
     isRestricted: false,
     restrictedUntil: null,
     restrictionReason: null,
-    tokenInvalidatedAt: null,
   }).where(eq(usersTable.id, id));
   await db.update(userRestrictionsTable).set({ isActive: false })
     .where(and(eq(userRestrictionsTable.userId, id), eq(userRestrictionsTable.isActive, true)));

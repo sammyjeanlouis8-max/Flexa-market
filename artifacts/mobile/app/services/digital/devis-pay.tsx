@@ -28,18 +28,9 @@ export default function DigitalDevisPayScreen() {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`${getApiBase()}/chat/payment-requests/${id}/checkout`, {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          mode,
-          amountCents: mode === "partial" ? Math.round(Number(partial) * 100) : undefined,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || "Could not start payment");
+      const amount = mode === "partial" ? partial : "";
       setCardStep(true);
-      await Linking.openURL(String(data.checkoutUrl));
+      await Linking.openURL(`https://flexamarket.com/services/digital/devis-pay?id=${id}&mode=${mode}${amount ? `&amount=${amount}` : ""}`);
     } catch (err: any) {
       setError(err?.message || "Could not start payment");
     } finally {

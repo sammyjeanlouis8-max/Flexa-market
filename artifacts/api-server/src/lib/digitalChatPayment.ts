@@ -919,39 +919,47 @@ export async function startDigitalChatClientCheckout(input: {
   });
   if (!charge.ok) return { status: 400, body: { error: charge.error } };
 
-  const draft = buildCheckoutSessionDraft({
-    paymentRequestId: row.id,
-    orderId: Number(row.order_id),
-    conversationId: row.conversation_id,
-    providerId: row.provider_id,
-    clientId: row.client_id,
-    serviceId: row.service_id,
-    amountCents: charge.amountCents,
-    currency: row.currency,
-    description: row.title || row.description,
-  });
-  draft.metadata.chargeCents = String(charge.amountCents);
-  draft.payment_intent_data.metadata.chargeCents = String(charge.amountCents);
+  const metadata = {
+    flexaModule: DIGITAL_CHAT_PAYMENT_MODULE,
+    paymentRequestId: String(row.id),
+    orderId: String(row.order_id),
+    conversationId: String(row.conversation_id),
+    providerId: String(row.provider_id),
+    clientId: String(row.client_id),
+    serviceId: row.service_id == null ? "" : String(row.service_id),
+    chargeCents: String(charge.amountCents),
+  };
 
-  let session: { id: string; url: string };
+  let clientSecret = "";
+  let paymentIntentId = "";
   try {
-    session = await createStripeCheckoutSession(
-      draft,
-      `digital-chat-client-${row.id}-${charge.amountCents}-${Date.now()}`,
-      input.stripe,
-    );
+    const stripe = await getStripeClient();
+    const intent = await stripe.paymentIntents.create({
+      amount: charge.amountCents,
+      currency: String(row.currency).toLowerCase(),
+      automatic_payment_methods: { enabled: true },
+      description: row.title || row.description,
+      metadata,
+    }, { idempotencyKey: `digital-chat-client-${row.id}-${charge.amountCents}-${Date.now()}` });
+    if (!intent.client_secret) throw new Error("Stripe PaymentIntent missing client secret");
+    clientSecret = intent.client_secret;
+    paymentIntentId = intent.id;
   } catch (err) {
-    logger.error({ err, paymentRequestId: row.id }, "Client Stripe Checkout session failed");
-    return { status: 502, body: { error: "Could not create Stripe Checkout session" } };
+    logger.error({ err, paymentRequestId: row.id }, "Client Stripe PaymentIntent failed");
+    return { status: 502, body: { error: "Could not start card payment" } };
   }
+  const { getStripePublishableKey } = await import("./stripeClient");
+  const publishableKey = await getStripePublishableKey();
   await db.execute(sql`
     INSERT INTO digital_chat_checkout_sessions (stripe_session_id, payment_request_id, amount_cents, status)
-    VALUES (${session.id}, ${row.id}, ${charge.amountCents}, 'pending')
+    VALUES (${paymentIntentId}, ${row.id}, ${charge.amountCents}, 'pending')
   `);
   return {
     status: 201,
     body: {
-      checkoutUrl: session.url,
+      clientSecret,
+      publishableKey,
+      paymentIntentId,
       amountCents: charge.amountCents,
       remainingCents: remaining,
       currency: row.currency,
@@ -1221,15 +1229,23 @@ export async function handleDigitalChatStripeEvent(event: Stripe.Event): Promise
     });
     return true;
   }
+  if (event.type === "payment_intent.succeeded") {
+    const intent = event.data.object as Stripe.PaymentIntent;
+    if (!isDigitalChatPaymentMetadata(intent.metadata ?? undefined)) return false;
+    await confirmDigitalChatPayment({
+      id: intent.id,
+      payment_status: "paid",
+      amount_total: intent.amount_received || intent.amount,
+      currency: intent.currency,
+      payment_intent: intent.id,
+      metadata: intent.metadata ?? undefined,
+    });
+    return true;
+  }
   if (event.type === "payment_intent.payment_failed") {
     const intent = event.data.object as Stripe.PaymentIntent;
     if (!isDigitalChatPaymentMetadata(intent.metadata ?? undefined)) return false;
-    await closeDigitalChatPayment({
-      paymentIntentId: intent.id,
-      paymentRequestId: intent.metadata?.paymentRequestId,
-      status: "failed",
-      metadata: intent.metadata ?? undefined,
-    });
+    logger.info({ paymentIntentId: intent.id }, "Digital chat card payment failed; devis stays payable");
     return true;
   }
   return false;

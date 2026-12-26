@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { apiFetch } from "@/lib/api";
 import { digitalPaymentCanPay, type DigitalPaymentChatMessage } from "@/lib/digitalPaymentMessage";
 
 const COPY = {
@@ -124,29 +123,22 @@ export function DigitalDevisChatCard({
   const tone = statusTone(payment.status);
 
   async function start(mode: "full" | "partial") {
-    if (preview) {
-      const raw = mode === "partial" ? partial : (payment.remainingLabel || payment.amountLabel);
-      setPayAmount(displayMoney(raw.includes("USD") || raw.includes("DOP") ? raw : `${raw} USD`));
-      setCardStep(true);
-      return;
+    const raw = mode === "partial" ? partial : "";
+    const amount = mode === "partial" ? raw : "";
+    const currency = (payment.amountLabel.match(/USD|DOP/i)?.[0] || "USD").toUpperCase();
+    const params = new URLSearchParams({
+      mode,
+      currency,
+    });
+    if (preview) params.set("preview", "1");
+    if (payment.paymentRequestId) params.set("id", String(payment.paymentRequestId));
+    if (mode === "partial") params.set("amount", amount);
+    else {
+      const remaining = payment.remainingLabel || payment.amountLabel;
+      const match = remaining.match(/([0-9]+(?:\.[0-9]+)?)/);
+      if (match) params.set("amount", match[1]);
     }
-    if (!payment.paymentRequestId) {
-      if (payment.checkoutUrl) window.location.assign(payment.checkoutUrl);
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      const amountCents = mode === "partial" ? Math.round(Number(partial) * 100) : undefined;
-      const result = await apiFetch<{ checkoutUrl: string }>(`/api/chat/payment-requests/${payment.paymentRequestId}/checkout`, {
-        method: "POST",
-        body: JSON.stringify({ mode, amountCents }),
-      });
-      window.location.assign(result.checkoutUrl);
-    } catch (err) {
-      setError((err as Error).message);
-      setBusy(false);
-    }
+    window.location.assign(`/services/digital/devis-pay?${params.toString()}`);
   }
 
   if (payment.kind === "receipt") {

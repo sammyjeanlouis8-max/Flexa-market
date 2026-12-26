@@ -6,6 +6,7 @@ import { useFocusEffect, usePathname, useRouter } from "expo-router";
 import React, { type ReactNode, useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { getRestaurantCart, orderableLines } from "@/lib/restaurantCart";
@@ -156,6 +157,7 @@ export function RestaurantShell({
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]} testID="restaurant-native-shell">
+      <StatusBar style="light" />
       <View style={styles.header}>
         <View style={styles.headerRow}>
           {!atHome ? (
@@ -263,7 +265,7 @@ export function RestaurantShell({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#F4F6F5" },
+  root: { flex: 1, backgroundColor: RESTAURANT_COLORS.darkGreen },
   header: {
     backgroundColor: RESTAURANT_COLORS.darkGreen,
   },
@@ -340,8 +342,8 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   addBtnText: { color: T.ink, fontSize: 11, fontWeight: "900" },
-  body: { flex: 1 },
-  bodyContent: { padding: 16, paddingBottom: 28 },
+  body: { flex: 1, backgroundColor: "#F4F6F5" },
+  bodyContent: { padding: 16, paddingBottom: 28, backgroundColor: "#F4F6F5" },
   pageHead: { marginBottom: 10 },
   pageHeadRow: {
     flexDirection: "row",

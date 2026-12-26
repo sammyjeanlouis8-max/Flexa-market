@@ -42,3 +42,17 @@ test("API client exposes home-feed helper", () => {
   assert.match(api, /\/restaurants\/home-feed/);
   assert.match(api, /fetchRestaurantHomeFeed/);
 });
+
+test("home cuisine row keeps its height and falls back when only dish categories remain", () => {
+  assert.match(home, /restaurant-cuisine-grid/);
+  assert.match(home, /flexGrow:\s*0/);
+  assert.match(home, /flexShrink:\s*0/);
+  assert.match(home, /minHeight:\s*70/);
+  assert.match(home, /visible\.length \? visible : fallbackBrowseCategories/);
+});
+
+test("restaurant shell paints the status bar area with the header green", () => {
+  assert.match(shell, /backgroundColor:\s*RESTAURANT_COLORS\.darkGreen/);
+  assert.match(shell, /body:\s*\{\s*flex:\s*1,\s*backgroundColor:\s*"#F4F6F5"\s*\}/);
+  assert.match(shell, /StatusBar style="light"/);
+});

@@ -105,3 +105,22 @@ test("featured card shows real rating/fee/prep when present and favorite heart",
   assert.match(card, /restaurant-favorite-/);
   assert.match(card, /compact/);
 });
+
+test("home restaurant card has a fixed height and its image does not use height 100%", () => {
+  const card = read("components/restaurant/RestaurantFeaturedCard.tsx");
+  const homeStyles = card.slice(card.indexOf("homeCard:"));
+  assert.match(homeStyles, /homeCard:\s*\{[\s\S]*?height:\s*140/);
+  assert.match(card, /useWindowDimensions\(\)/);
+  assert.match(card, /fontScale/);
+  assert.match(card, /homeCoverImage:\s*\{\s*\.\.\.StyleSheet\.absoluteFillObject\s*\}/);
+  const homeStart = card.indexOf("if (home)");
+  const homeEnd = card.indexOf("style={[styles.card", homeStart);
+  const homeVariant = card.slice(homeStart, homeEnd);
+  assert.match(homeVariant, /styles\.homeCoverImage/);
+  assert.match(homeVariant, /contentFit="cover"/);
+  assert.match(homeVariant, /numberOfLines=\{1\}/);
+  assert.doesNotMatch(homeVariant, /style=\{styles\.cover\}/);
+  assert.doesNotMatch(homeVariant, /styles\.cover,/);
+  assert.doesNotMatch(homeVariant, /height:\s*["']100%["']/);
+  assert.match(card, /cover:\s*\{\s*width:\s*"100%",\s*height:\s*"100%"\s*\}/);
+});

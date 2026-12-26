@@ -15,7 +15,6 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { ServicesFeedCard } from "@/components/services/ServicesFeedCard";
 import { ServicesShell } from "@/components/services/ServicesShell";
 import { useGigFavorites } from "@/components/services/GigFavorites";
 import { useAuth } from "@/context/AuthContext";
@@ -476,13 +475,30 @@ export default function DigitalProviderProfileScreen() {
                         <Text style={styles.serviceFrom}>{t("services_startingFromShort") || "À partir de"}</Text>
                         <Text style={styles.servicePrice}>{formatDigitalStartingPrice(g)}</Text>
                         {isOwner ? (
-                          <Pressable
-                            style={styles.serviceEdit}
-                            onPress={() => router.push(`/services/digital/sell?id=${g.id}` as any)}
-                          >
-                            <Feather name="edit-2" size={14} color={C.green} />
-                            <Text style={styles.serviceEditText}>{t("services_editShort") || "Modifier"}</Text>
-                          </Pressable>
+                          <View style={styles.serviceOwnerRow}>
+                            <Pressable
+                              style={styles.serviceEdit}
+                              onPress={(e) => {
+                                e.stopPropagation?.();
+                                router.push(`/services/digital/sell?id=${g.id}` as any);
+                              }}
+                              testID={`provider-service-edit-${g.id}`}
+                            >
+                              <Feather name="edit-2" size={14} color={C.green} />
+                              <Text style={styles.serviceEditText}>{t("services_editShort") || "Modifier"}</Text>
+                            </Pressable>
+                            <Pressable
+                              style={styles.serviceDelete}
+                              onPress={(e) => {
+                                e.stopPropagation?.();
+                                confirmDeleteGig(g);
+                              }}
+                              testID={`provider-service-delete-${g.id}`}
+                            >
+                              <Feather name="trash-2" size={14} color="#b91c1c" />
+                              <Text style={styles.serviceDeleteText}>{t("common_delete") || "Supprimer"}</Text>
+                            </Pressable>
+                          </View>
                         ) : null}
                       </Pressable>
                     ))}
@@ -822,8 +838,8 @@ const styles = StyleSheet.create({
   serviceTitle: { marginTop: 8, fontSize: 14, fontWeight: "800", color: C.ink },
   serviceFrom: { marginTop: 4, fontSize: 11, color: "#667085", fontWeight: "600" },
   servicePrice: { fontSize: 16, fontWeight: "900", color: C.green },
+  serviceOwnerRow: { marginTop: 8, gap: 6 },
   serviceEdit: {
-    marginTop: 8,
     minHeight: 36,
     borderRadius: 999,
     borderWidth: 1,
@@ -834,6 +850,18 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   serviceEditText: { color: C.green, fontWeight: "800", fontSize: 13 },
+  serviceDelete: {
+    minHeight: 36,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    backgroundColor: "#FEF2F2",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  serviceDeleteText: { color: "#b91c1c", fontWeight: "800", fontSize: 13 },
   mesServicesRow: {
     flexDirection: "row",
     alignItems: "center",

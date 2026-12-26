@@ -18,8 +18,8 @@ test("feed card exposes visible Edit/Delete owner actions", () => {
 
 test("provider services Edit/Delete and Message only for non-owners", () => {
   const src = read("app/services/provider/[id].tsx");
-  assert.match(src, /onEdit=/);
-  assert.match(src, /onDelete=/);
+  assert.match(src, /provider-service-edit-/);
+  assert.match(src, /provider-service-delete-/);
   assert.match(src, /confirmDeleteGig|deleteDigitalListing/);
   assert.match(src, /!isOwner \?[\s\S]*provider-message-cta/);
 });

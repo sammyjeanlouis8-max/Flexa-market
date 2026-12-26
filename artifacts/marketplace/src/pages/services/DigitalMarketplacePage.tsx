@@ -31,6 +31,7 @@ import {
   writeGigFavorites,
   type DigitalMarketListing,
 } from "@/components/services/digitalMarketUi";
+import { digitalCategorySlug } from "@/lib/digitalCategorySlug";
 import {
   fetchServicesBusinesses,
   type ServicesBusiness,
@@ -146,7 +147,10 @@ function MarketplaceBody({ initialMode }: { initialMode: Mode }) {
   const incoming = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
   const [mode, setMode] = useState<Mode>(initialMode);
   const [query, setQuery] = useState(incoming.get("q") || "");
-  const [categoryId, setCategoryId] = useState("all");
+  const [categoryId, setCategoryId] = useState(() => {
+    const slug = incoming.get("category") || "";
+    return DIGITAL_HUB_CATEGORIES.find((item) => item.slug === slug)?.id || "all";
+  });
   const [digital, setDigital] = useState<DigitalMarketListing[]>([]);
   const [local, setLocal] = useState<ServicesBusiness[]>([]);
   const [loading, setLoading] = useState(true);
@@ -174,16 +178,33 @@ function MarketplaceBody({ initialMode }: { initialMode: Mode }) {
       try {
         if (mode === "digital") {
           const params = new URLSearchParams({ limit: "40" });
-          const q = query.trim() || selectedCategory.query || "";
-          if (q) params.set("q", q);
-          // Hub chips search title, description, and category text. Slug filters miss localized category names.
+          if (query.trim()) params.set("q", query.trim());
+          if (selectedCategory.slug) params.set("category", selectedCategory.slug);
+          const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
           const res = await fetch(`/api/services/digital/listings?${params}`, {
             signal: controller.signal,
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            headers,
           });
           const data = await res.json();
           if (!res.ok || !Array.isArray(data?.listings)) throw new Error("load");
-          if (!controller.signal.aborted) setDigital(data.listings);
+          let listings = data.listings as DigitalMarketListing[];
+          if (selectedCategory.slug && listings.length === 0) {
+            const fallback = new URLSearchParams({ limit: "40" });
+            if (query.trim()) fallback.set("q", query.trim());
+            const retry = await fetch(`/api/services/digital/listings?${fallback}`, {
+              signal: controller.signal,
+              headers,
+            });
+            const retryData = await retry.json();
+            if (retry.ok && Array.isArray(retryData?.listings)) listings = retryData.listings;
+          }
+          if (selectedCategory.slug) {
+            const wanted = selectedCategory.slug === "website-development"
+              ? ["website-development", "mobile-app-development", "software-development"]
+              : [selectedCategory.slug];
+            listings = listings.filter((item) => wanted.includes(digitalCategorySlug(item.category)));
+          }
+          if (!controller.signal.aborted) setDigital(listings);
         } else {
           const rows = await fetchServicesBusinesses({
             country: country || undefined,
@@ -365,7 +386,7 @@ function MarketplaceBody({ initialMode }: { initialMode: Mode }) {
         ) : empty ? (
           <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-600">
             {mode === "digital"
-              ? t("services.noDigitalListings", { defaultValue: "No digital services published yet." })
+              ? t("services.noDigitalListings", { defaultValue: "Aucun service numérique publié pour le moment." })
               : t("services.emptyNearbyTitle", { defaultValue: "No local pros yet." })}
           </div>
         ) : mode === "digital" ? (

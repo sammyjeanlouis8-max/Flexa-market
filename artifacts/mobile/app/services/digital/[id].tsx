@@ -247,18 +247,25 @@ export default function DigitalServiceDetailScreen() {
       showBottomNav={false}
     >
       <View style={{ flex: 1, backgroundColor: "#fff" }} testID="digital-service-detail">
-        <View style={[styles.detailTop, { paddingTop: insets.top + 6 }]}>
+        <View style={[styles.detailTop, { paddingTop: insets.top + 6, backgroundColor: "#008F5B" }]}>
           <Pressable onPress={() => router.back()} style={styles.detailIcon} accessibilityRole="button">
-            <Feather name="arrow-left" size={22} color={T.ink} />
+            <Feather name="arrow-left" size={22} color="#fff" />
           </Pressable>
-          <Text style={styles.detailTopTitle} numberOfLines={1}>
-            {listing?.sellerName || t("services_digitalServices") || "Flexa Services"}
-          </Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.detailTopTitle, { color: "#fff", textAlign: "center" }]} numberOfLines={1}>
+              {t("services_serviceDetail") || "Détail du service"}
+            </Text>
+            {isOwner ? (
+              <Text style={{ color: "rgba(255,255,255,0.82)", textAlign: "center", fontSize: 11, fontWeight: "700" }}>
+                {t("services_navMyServices") || "Mes services"}
+              </Text>
+            ) : null}
+          </View>
           <Pressable onPress={() => toggleFavorite(id)} style={styles.detailIcon} testID="digital-detail-fav">
-            <Feather name="heart" size={20} color={favorited ? T.green : T.ink} />
+            <Feather name="heart" size={20} color="#fff" />
           </Pressable>
           <Pressable onPress={() => void onShare()} style={styles.detailIcon}>
-            <Feather name="share-2" size={20} color={T.ink} />
+            <Feather name="share-2" size={20} color="#fff" />
           </Pressable>
         </View>
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 28 }}>

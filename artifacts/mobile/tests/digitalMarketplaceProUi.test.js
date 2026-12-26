@@ -45,6 +45,10 @@ test("digital detail has gallery, packages, sticky CTA, portfolio, reviews", () 
   assert.match(detail, /services_aboutThisService|services_about/);
   assert.match(detail, /services_contactProvider/);
   assert.match(detail, /gallery/);
+  assert.match(detail, /digital-service-gallery-pager/);
+  assert.match(detail, /pagingEnabled/);
+  assert.match(detail, /nestedScrollEnabled/);
+  assert.match(detail, /showGalleryPhoto/);
   assert.match(detail, /portfolioGrid|portfolioThumbs/);
   assert.match(detail, /services_clientReviews|services_reviews/);
   assert.match(detail, /localizeDigitalPackageText/);
@@ -75,6 +79,20 @@ test("digital detail empty-state copy is localized in Fr/Ht/Es", () => {
     assert.doesNotMatch(src, /services_noPortfolio:\s*"Non portfolio photos yet\."/);
     assert.doesNotMatch(src, /services_noReviews:\s*"Non reviews yet\."/);
   }
+});
+
+test("web digital detail gallery can slide between photos", () => {
+  const web = fs.readFileSync(
+    path.join(root, "../marketplace/src/pages/services/digital/DigitalServiceDetail.tsx"),
+    "utf8",
+  );
+  assert.match(web, /digital-service-gallery/);
+  assert.match(web, /snap-x snap-mandatory/);
+  assert.match(web, /overflow-x-auto/);
+  assert.match(web, /showPhoto/);
+  assert.match(web, /onPointerMove/);
+  assert.match(web, /ChevronLeft/);
+  assert.match(web, /ChevronRight/);
 });
 
 test("digital marketplace i18n keys present in En/Fr/Ht/Es", () => {

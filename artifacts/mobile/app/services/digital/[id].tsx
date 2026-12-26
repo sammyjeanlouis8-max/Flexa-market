@@ -1,17 +1,20 @@
 import { DigitalSafetyActions } from "@/components/DigitalSafetyActions";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Image,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Pressable,
   ScrollView,
   Share,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -38,6 +41,7 @@ import {
   localizeDigitalPackageText,
 } from "@/lib/digitalServiceDetailCopy";
 import { reportContent } from "@/lib/engagementApi";
+import { clampGalleryIndex } from "@/lib/galleryNav";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
 const TIER_ORDER = ["basic", "standard", "premium"];
@@ -52,6 +56,7 @@ export default function DigitalServiceDetailScreen() {
   const { token, user } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width: winW } = useWindowDimensions();
   const params = useLocalSearchParams<{ id?: string }>();
   const id = Number(params.id);
   const { favorites, toggleFavorite } = useGigFavorites();
@@ -62,6 +67,10 @@ export default function DigitalServiceDetailScreen() {
   const [portfolio, setPortfolio] = useState<DigitalPortfolioProject[]>([]);
   const [selectedPkgId, setSelectedPkgId] = useState<number | null>(null);
   const [galleryIndex, setGalleryIndex] = useState(0);
+  const [galleryWidth, setGalleryWidth] = useState(0);
+  const galleryRef = useRef<ScrollView>(null);
+  const galleryWidthRef = useRef(0);
+  const galleryIndexRef = useRef(0);
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
   const [requirements, setRequirements] = useState("");
@@ -118,6 +127,8 @@ export default function DigitalServiceDetailScreen() {
   useEffect(() => {
     setLoading(true);
     setGalleryIndex(0);
+    galleryIndexRef.current = 0;
+    galleryRef.current?.scrollTo({ x: 0, y: 0, animated: false });
     void load().finally(() => setLoading(false));
   }, [load]);
 
@@ -133,6 +144,16 @@ export default function DigitalServiceDetailScreen() {
     const all = [cover, ...extras].filter(Boolean) as string[];
     return [...new Set(all)];
   }, [listing]);
+
+  const showGalleryPhoto = useCallback((index: number, fromPager = false) => {
+    const next = clampGalleryIndex(index, gallery.length);
+    galleryIndexRef.current = next;
+    setGalleryIndex(next);
+    const width = galleryWidthRef.current || winW;
+    if (!fromPager && width > 0) {
+      galleryRef.current?.scrollTo({ x: next * width, y: 0, animated: true });
+    }
+  }, [gallery.length, winW]);
 
   const portfolioThumbs = useMemo(() => {
     const imgs: { uri: string; title: string; id: number }[] = [];
@@ -282,12 +303,49 @@ export default function DigitalServiceDetailScreen() {
               {isOwner && listing.status === "rejected" && <View style={{backgroundColor:"#FEF2F2",borderRadius:12,padding:12,gap:4, marginHorizontal: 16}}><Text style={{color:"#991B1B",fontWeight:"800"}}>{t("rejected") || "Rejected"}</Text>{listing.rejectionReason && <Text style={{color:"#991B1B"}}>{listing.rejectionReason}</Text>}</View>}
 
               {gallery.length > 0 ? (
-                <View style={styles.galleryBlock}>
-                  <Image
-                    source={{ uri: gallery[Math.min(galleryIndex, gallery.length - 1)] }}
-                    resizeMode="cover"
-                    style={styles.hero}
-                  />
+                <View style={styles.galleryBlock} testID="digital-service-gallery">
+                  <View
+                    onLayout={(event) => {
+                      const width = Math.round(event.nativeEvent.layout.width);
+                      if (width > 0 && width !== galleryWidthRef.current) {
+                        galleryWidthRef.current = width;
+                        setGalleryWidth(width);
+                        requestAnimationFrame(() => {
+                          galleryRef.current?.scrollTo({
+                            x: galleryIndexRef.current * width,
+                            y: 0,
+                            animated: false,
+                          });
+                        });
+                      }
+                    }}
+                  >
+                    <ScrollView
+                      ref={galleryRef}
+                      horizontal
+                      pagingEnabled
+                      nestedScrollEnabled
+                      directionalLockEnabled
+                      disableIntervalMomentum
+                      showsHorizontalScrollIndicator={false}
+                      decelerationRate="fast"
+                      testID="digital-service-gallery-pager"
+                      onMomentumScrollEnd={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
+                        const width = Math.max(1, galleryWidthRef.current || winW);
+                        const page = Math.round(event.nativeEvent.contentOffset.x / width);
+                        showGalleryPhoto(page, true);
+                      }}
+                    >
+                      {gallery.map((uri, idx) => (
+                        <Image
+                          key={`${uri}-${idx}`}
+                          source={{ uri }}
+                          resizeMode="cover"
+                          style={[styles.hero, { width: galleryWidth || winW }]}
+                        />
+                      ))}
+                    </ScrollView>
+                  </View>
                   {gallery.length > 1 ? (
                     <ScrollView
                       horizontal
@@ -297,8 +355,9 @@ export default function DigitalServiceDetailScreen() {
                       {gallery.map((uri, idx) => (
                         <Pressable
                           key={`${uri}-${idx}`}
-                          onPress={() => setGalleryIndex(idx)}
+                          onPress={() => showGalleryPhoto(idx)}
                           style={[styles.thumb, idx === galleryIndex && styles.thumbOn]}
+                          testID={`digital-service-gallery-thumb-${idx}`}
                         >
                           <Image source={{ uri }} style={styles.thumbImg} />
                         </Pressable>

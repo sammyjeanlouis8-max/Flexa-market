@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { DigitalMarketplaceCard } from "@/components/services/DigitalMarketplaceCard";
@@ -54,6 +55,11 @@ export function DigitalServicesHomeContent({
 }: Props) {
   const { t } = useLanguage();
   const router = useRouter();
+  const { width: winW } = useWindowDimensions();
+  const columns = winW >= 900 ? 3 : 2;
+  const gridGap = 12;
+  const gridPad = 16;
+  const cardWidth = Math.floor((winW - gridPad * 2 - gridGap * (columns - 1)) / columns);
 
   const recommended = useMemo(() => {
     return [...listings].sort((a, b) => {
@@ -147,9 +153,10 @@ export function DigitalServicesHomeContent({
         ) : (
           <View style={styles.grid} testID="services-digital-filtered-grid">
             {listings.map((g) => (
+              <View key={g.id} style={{ width: cardWidth }}>
                 <DigitalMarketplaceCard
-                  key={g.id}
                   id={g.id}
+                  width={cardWidth}
                   providerName={g.sellerName}
                   providerAvatarUrl={g.sellerAvatar}
                   verified={
@@ -158,14 +165,14 @@ export function DigitalServicesHomeContent({
                     Number(g.sellerCompletedOrders || 0) > 0
                   }
                   onProvider={g.sellerId ? () => router.push(`/services/provider/${g.sellerId}` as any) : undefined}
-                title={g.title}
-                imageUrl={g.coverImage}
-                formattedPrice={formatDigitalStartingPrice(g)}
-                rating={g.avgRating}
-                reviewCount={g.reviewCount}
-                fullWidth
-                onOpen={() => openGig(g.id)}
-              />
+                  title={g.title}
+                  imageUrl={g.coverImage}
+                  formattedPrice={formatDigitalStartingPrice(g)}
+                  rating={g.avgRating}
+                  reviewCount={g.reviewCount}
+                  onOpen={() => openGig(g.id)}
+                />
+              </View>
             ))}
           </View>
         )}
@@ -191,9 +198,9 @@ export function DigitalServicesHomeContent({
         ) : (
           <View style={styles.grid} testID="services-digital-recommended">
             {recommended.map((g) => (
-              <View key={g.id} style={styles.gridItem}>
+              <View key={g.id} style={{ width: cardWidth }}>
                 <DigitalMarketplaceCard
-                  fullWidth
+                  width={cardWidth}
                   id={g.id}
                   providerName={g.sellerName}
                   providerAvatarUrl={g.sellerAvatar}
@@ -282,7 +289,6 @@ const styles = StyleSheet.create({
   seeAll: { fontSize: 13, fontWeight: "800", color: C.green, marginTop: 2 },
   carouselPad: { gap: 12, paddingRight: 8 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
-  gridItem: { width: "48%", flexGrow: 1, maxWidth: "48%" },
   empty: { alignItems: "center", padding: 36, gap: 10 },
   emptyTitle: { color: C.muted, textAlign: "center", fontSize: 14 },
   err: { color: "#b91c1c", textAlign: "center", fontSize: 13 },

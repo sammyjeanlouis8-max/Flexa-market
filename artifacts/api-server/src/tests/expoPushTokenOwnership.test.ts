@@ -47,6 +47,17 @@ describe("Expo push token ownership + cross-account isolation", () => {
     expect(channels).toContain('"system"');
   });
 
+  it("pairs Expo receipts with the token that produced each ticket", () => {
+    expect(expoPush).toMatch(/expoReceiptTargets/);
+    expect(expoPush).toMatch(/newestPushRowsPerDevice/);
+    expect(expoPush).not.toMatch(/tokens: validTokens\.map/);
+  });
+
+  it("replaces an older token for the same install after rotation", () => {
+    expect(expoPush).toMatch(/rotated Expo or APNs token must replace/);
+    expect(expoPush).toMatch(/isApnsToken\(sibling\.token\) !== incomingApns/);
+  });
+
   it("adds device_id index migration for ownership transfers", () => {
     expect(migrations).toMatch(/expo_push_tokens\.device_id_idx/);
     expect(migrations).toMatch(/expo_push_tokens_device_id_idx/);

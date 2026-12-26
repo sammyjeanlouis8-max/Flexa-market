@@ -158,8 +158,10 @@ export async function sendApnsToTokensWithResults(
         accepted += 1;
       } else {
         failed += 1;
-        logger.warn({ token: token.slice(0, 16) + "…", error: result.error }, "[apns] send failed");
-        if (result.gone) dead.push(token);
+        logger.warn({ error: result.error ?? "unknown" }, "[apns] send failed");
+        if (result.gone || /BadDeviceToken|DeviceTokenNotForTopic|Unregistered/i.test(result.error ?? "")) {
+          dead.push(token);
+        }
       }
     }),
   );

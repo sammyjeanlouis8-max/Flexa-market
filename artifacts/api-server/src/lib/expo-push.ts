@@ -38,6 +38,43 @@ export function isApnsToken(token: string): boolean {
   return token.startsWith("apns:");
 }
 
+/** Keep the newest token of each kind for one install. Rows without a device id stay eligible. */
+export function newestPushRowsPerDevice<T extends { token: string; deviceId?: string | null; updatedAt?: Date | string | null }>(
+  rows: T[],
+): T[] {
+  const newest = new Map<string, T>();
+  const unbound: T[] = [];
+  for (const row of rows) {
+    if (!row.deviceId) {
+      unbound.push(row);
+      continue;
+    }
+    const key = `${row.deviceId}:${isApnsToken(row.token) ? "apns" : "expo"}`;
+    const previous = newest.get(key);
+    const rowTime = row.updatedAt ? new Date(row.updatedAt).getTime() : 0;
+    const previousTime = previous?.updatedAt ? new Date(previous.updatedAt).getTime() : 0;
+    if (!previous || rowTime >= previousTime) newest.set(key, row);
+  }
+  return [...unbound, ...newest.values()];
+}
+
+/** Pair each successful Expo ticket with the token at the same send index. */
+export function expoReceiptTargets(
+  tickets: Array<{ status?: string; id?: string } | null | undefined>,
+  tokens: string[],
+): { ticketIds: string[]; tokens: string[] } {
+  const ticketIds: string[] = [];
+  const mapped: string[] = [];
+  for (let i = 0; i < tickets.length; i++) {
+    const ticket = tickets[i];
+    if (ticket?.status === "ok" && ticket.id && tokens[i]) {
+      ticketIds.push(ticket.id);
+      mapped.push(tokens[i]);
+    }
+  }
+  return { ticketIds, tokens: mapped };
+}
+
 /**
  * Send an Expo push notification to every device a user has registered.
  * Prunes dead tokens (DeviceNotRegistered). Never throws — errors are
@@ -103,11 +140,12 @@ export async function sendExpoPushToUser(
       .select()
       .from(expoPushTokensTable)
       .where(eq(expoPushTokensTable.userId, userId));
-    summary.devicesFound = liveRows.length;
-    if (liveRows.length === 0) return summary;
+    const deliveryRows = newestPushRowsPerDevice(liveRows);
+    summary.devicesFound = deliveryRows.length;
+    if (deliveryRows.length === 0) return summary;
 
     // ── APNs (native Swift app) ────────────────────────────────────────────
-    const apnsRows = liveRows.filter((r) => isApnsToken(r.token));
+    const apnsRows = deliveryRows.filter((r) => isApnsToken(r.token));
     if (apnsRows.length > 0) {
       const apnsPayload: ApnsPayload = {
         title: payload.title,
@@ -130,7 +168,7 @@ export async function sendExpoPushToUser(
     }
 
     // ── Expo push (managed / React Native app) ─────────────────────────────
-    const validTokens = liveRows.filter((r) => isExpoPushToken(r.token));
+    const validTokens = deliveryRows.filter((r) => isExpoPushToken(r.token));
     if (validTokens.length === 0) return summary;
 
     const messages = validTokens.map((r) => ({
@@ -147,7 +185,7 @@ export async function sendExpoPushToUser(
     summary.attemptedDevices += messages.length;
 
     logger.info(
-      { userId, tokenCount: messages.length, tokens: validTokens.map(r => r.token.slice(0, 30)) },
+      { userId, tokenCount: messages.length },
       "[expo-push] Sending push notification",
     );
 
@@ -180,18 +218,18 @@ export async function sendExpoPushToUser(
     }
 
     const toDelete: string[] = [];
-    const ticketIds: string[] = [];
+    const receiptTargets = expoReceiptTargets(json.data, validTokens.map((r) => r.token));
+    const ticketIds = receiptTargets.ticketIds;
 
     for (let i = 0; i < json.data.length; i++) {
       const ticket = json.data[i];
       if (ticket?.status === "ok" && ticket?.id) {
-        ticketIds.push(ticket.id);
         summary.acceptedDevices += 1;
       } else if (ticket?.status === "error") {
         summary.failedDevices += 1;
         const errCode = ticket?.details?.error;
         logger.warn(
-          { userId, token: validTokens[i]?.token?.slice(0, 40), errCode, ticket },
+          { userId, errCode, ticketStatus: ticket?.status ?? null },
           "[expo-push] Ticket error from Expo",
         );
         if (errCode === "DeviceNotRegistered") {
@@ -208,7 +246,7 @@ export async function sendExpoPushToUser(
         .where(eq(expoPushTokensTable.token, token))
         .catch(() => {});
       logger.info(
-        { userId, token: token.slice(0, 40) },
+        { userId },
         "[expo-push] Pruned dead token",
       );
     }
@@ -220,7 +258,7 @@ export async function sendExpoPushToUser(
     // can log FCM-level failures without blocking the request.
     if (ticketIds.length > 0) {
       setTimeout(() => {
-        checkExpoReceipts(ticketIds, validTokens.map(r => r.token), userId).catch(() => {});
+        checkExpoReceipts(ticketIds, receiptTargets.tokens, userId).catch(() => {});
       }, 3 * 60 * 1000);
     }
     return summary;
@@ -260,12 +298,12 @@ async function checkExpoReceipts(
     const toDelete: string[] = [];
     for (const [id, receipt] of Object.entries(json.data as Record<string, any>)) {
       if (receipt?.status === "ok") {
-        logger.info({ userId, ticketId: id }, "[expo-push] FCM delivery confirmed ✓");
+        logger.info({ userId, ticketId: id }, "[expo-push] delivery confirmed");
       } else if (receipt?.status === "error") {
         const errCode = receipt?.details?.error;
         logger.error(
           { userId, ticketId: id, errCode, receipt },
-          "[expo-push] FCM delivery FAILED",
+          "[expo-push] delivery failed",
         );
         // Find the token that matches this ticket position
         const idx = ticketIds.indexOf(id);
@@ -280,7 +318,7 @@ async function checkExpoReceipts(
         .delete(expoPushTokensTable)
         .where(eq(expoPushTokensTable.token, token))
         .catch(() => {});
-      logger.info({ userId, token: token.slice(0, 40) }, "[expo-push] Pruned dead token (receipt)");
+      logger.info({ userId }, "[expo-push] Pruned dead token (receipt)");
     }
   } catch (err) {
     logger.warn({ err, userId }, "[expo-push] receipt check failed");
@@ -333,6 +371,29 @@ export async function upsertExpoPushToken(opts: {
       deviceId: opts.deviceId ?? null,
       platform: opts.platform ?? null,
     });
+  }
+
+  // A rotated Expo or APNs token must replace the previous token for this
+  // install. Leaving the old row sends the same alert twice.
+  if (opts.deviceId) {
+    const siblings = await db
+      .select({ token: expoPushTokensTable.token })
+      .from(expoPushTokensTable)
+      .where(
+        and(
+          eq(expoPushTokensTable.userId, opts.userId),
+          eq(expoPushTokensTable.deviceId, opts.deviceId),
+        ),
+      );
+    const incomingApns = isApnsToken(opts.token);
+    for (const sibling of siblings) {
+      if (sibling.token === opts.token) continue;
+      if (isApnsToken(sibling.token) !== incomingApns) continue;
+      await db
+        .delete(expoPushTokensTable)
+        .where(eq(expoPushTokensTable.token, sibling.token))
+        .catch(() => {});
+    }
   }
 }
 

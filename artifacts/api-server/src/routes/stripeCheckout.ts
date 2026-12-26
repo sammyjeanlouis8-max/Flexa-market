@@ -2142,7 +2142,12 @@ async function handlePaymentIntentSucceeded(pi: Stripe.PaymentIntent): Promise<v
   // Flexa Wholesale B2B quotation payments
   if (pi.metadata?.flexaModule === "wholesale" || pi.metadata?.wholesalePaymentRequestId) {
     const { markWholesalePaymentPaidFromStripe } = await import("../lib/wholesaleStripe");
-    await markWholesalePaymentPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
+    await markWholesalePaymentPaidFromStripe(
+      pi.id,
+      pi.amount_received || pi.amount,
+      pi.currency,
+      pi.metadata?.wholesalePaymentRequestId,
+    );
     return;
   }
   // Flexa Market core listing purchases (native PaymentSheet)

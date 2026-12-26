@@ -85,6 +85,7 @@ export function RestaurantShell({
   onCountryChange,
   dense = false,
   home = false,
+  detail = false,
 }: {
   children: ReactNode;
   title?: string;
@@ -97,6 +98,8 @@ export function RestaurantShell({
   onCountryChange?: (c: string) => void;
   dense?: boolean;
   home?: boolean;
+  /** Dish detail owns its own back / title / cart header. */
+  detail?: boolean;
 }) {
   const { t } = useTranslation();
   const [location, setLocation] = useLocation();
@@ -125,8 +128,8 @@ export function RestaurantShell({
   }, [home, location]);
 
   return (
-    <div className={`min-h-dvh ${home ? "bg-[#F4F6F5]" : "bg-[#F8FAFC] dark:bg-[hsl(152,14%,8%)]"}`} data-testid="restaurant-shell">
-      <div className={home ? "hidden lg:block" : undefined}>
+    <div className={`min-h-dvh ${home ? "bg-[#F4F6F5]" : detail ? "bg-white" : "bg-[#F8FAFC] dark:bg-[hsl(152,14%,8%)]"}`} data-testid="restaurant-shell">
+      <div className={home || detail ? "hidden lg:block" : undefined}>
         <RestaurantDesktopChrome
           searchValue={searchValue}
           onSearchChange={onSearchChange}
@@ -169,12 +172,12 @@ export function RestaurantShell({
             />
           </label>
         </header>
-      ) : (
+      ) : detail ? null : (
         <RestaurantMobileTopBar actions={actions} />
       )}
 
       <nav
-        className={`${home ? "hidden" : "flex"} gap-1 overflow-x-auto border-b border-border/60 bg-white px-3 py-2 lg:hidden`}
+        className={`${home || detail ? "hidden" : "flex"} gap-1 overflow-x-auto border-b border-border/60 bg-white px-3 py-2 lg:hidden`}
         aria-label="Flexa Restaurant"
       >
         {tabs.map((tab) => {
@@ -198,8 +201,12 @@ export function RestaurantShell({
 
       <main
         className={cn(
-          home ? "mx-auto w-full px-4 pb-28 pt-4 lg:px-5 lg:pb-8 lg:pt-5" : "mx-auto w-full px-3 py-4 pb-24 sm:px-4 sm:py-5",
-          !home && (dense ? "lg:px-5 lg:py-5" : "lg:px-5"),
+          home
+            ? "mx-auto w-full px-4 pb-28 pt-4 lg:px-5 lg:pb-8 lg:pt-5"
+            : detail
+              ? "mx-auto w-full px-0 py-0"
+              : "mx-auto w-full px-3 py-4 pb-24 sm:px-4 sm:py-5",
+          !home && !detail && (dense ? "lg:px-5 lg:py-5" : "lg:px-5"),
         )}
         style={{ maxWidth: home ? 720 : 1440 }}
       >

@@ -64,6 +64,7 @@ export default function DigitalServiceDetailScreen() {
   useEffect(() => setRequirements(""), [id, user?.id]);
   const [messaging, setMessaging] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!Number.isInteger(id) || id < 1) {
@@ -242,76 +243,38 @@ export default function DigitalServiceDetailScreen() {
       title={t("services_digitalServices") || "Numérique"}
       scroll={false}
       showBack
+      hideHeader
       showBottomNav={false}
     >
-      <View style={{ flex: 1 }} testID="digital-service-detail">
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 28 }}>
+      <View style={{ flex: 1, backgroundColor: "#fff" }} testID="digital-service-detail">
+        <View style={[styles.detailTop, { paddingTop: insets.top + 6 }]}>
+          <Pressable onPress={() => router.back()} style={styles.detailIcon} accessibilityRole="button">
+            <Feather name="arrow-left" size={22} color={T.ink} />
+          </Pressable>
+          <Text style={styles.detailTopTitle} numberOfLines={1}>
+            {listing?.sellerName || t("services_digitalServices") || "Flexa Services"}
+          </Text>
+          <Pressable onPress={() => toggleFavorite(id)} style={styles.detailIcon} testID="digital-detail-fav">
+            <Feather name="heart" size={20} color={favorited ? T.green : T.ink} />
+          </Pressable>
+          <Pressable onPress={() => void onShare()} style={styles.detailIcon}>
+            <Feather name="share-2" size={20} color={T.ink} />
+          </Pressable>
+        </View>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 28 }}>
           {loading ? (
             <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
           ) : error || !listing ? (
             <Text style={styles.error}>{error || "Not found"}</Text>
           ) : (
             <>
-              <View style={styles.crumbRow}>
-                <Pressable onPress={() => router.push("/services" as any)} hitSlop={6}>
-                  <Feather name="home" size={14} color={T.muted} />
-                </Pressable>
-                <Text style={styles.crumbSep}>›</Text>
-                <Text style={styles.crumb} numberOfLines={1}>
-                  {t("services_digitalFeedTitle") || "Services numériques"}
-                </Text>
-                {listing.category ? (
-                  <>
-                    <Text style={styles.crumbSep}>›</Text>
-                    <Text style={styles.crumb} numberOfLines={1}>
-                      {listing.category}
-                    </Text>
-                  </>
-                ) : null}
-                <View style={{ flex: 1 }} />
-                <Pressable onPress={() => void onShare()} hitSlop={8} style={styles.iconBtn}>
-                  <Feather name="share-2" size={18} color={T.ink} />
-                </Pressable>
-                <Pressable
-                  onPress={() => toggleFavorite(id)}
-                  hitSlop={8}
-                  style={styles.iconBtn}
-                  testID="digital-detail-fav"
-                >
-                  <Feather name="heart" size={18} color={favorited ? T.green : T.ink} />
-                </Pressable>
-              </View>
-
-              <Text style={styles.title}>{listing.title}</Text>
-              {isOwner && listing.status === "rejected" && <View style={{backgroundColor:"#FEF2F2",borderRadius:12,padding:12,gap:4}}><Text style={{color:"#991B1B",fontWeight:"800"}}>{t("rejected") || "Rejected"}</Text>{listing.rejectionReason && <Text style={{color:"#991B1B"}}>{listing.rejectionReason}</Text>}</View>}
-
-              <View style={styles.proofRow}>
-                {Number(listing.reviewCount) > 0 ? (
-                  <Text style={styles.proof}>
-                    ★ {(Number(listing.avgRating) || 0).toFixed(1)} ({listing.reviewCount}{" "}
-                    {t("services_reviews") || "avis"})
-                  </Text>
-                ) : (
-                  <Text style={styles.proofMuted}>{t("services_newSeller") || "New"}</Text>
-                )}
-                {Number(listing.sellerCompletedOrders) > 0 ? (
-                  <Text style={styles.proof}>
-                    · {listing.sellerCompletedOrders} {t("services_ordersCount") || "commandes"}
-                  </Text>
-                ) : null}
-                {verified ? (
-                  <Text style={styles.verified}>
-                    {" "}
-                    · ✓ {t("services_verifiedProvider") || "Prestataire vérifié"}
-                  </Text>
-                ) : null}
-              </View>
+              {isOwner && listing.status === "rejected" && <View style={{backgroundColor:"#FEF2F2",borderRadius:12,padding:12,gap:4, marginHorizontal: 16}}><Text style={{color:"#991B1B",fontWeight:"800"}}>{t("rejected") || "Rejected"}</Text>{listing.rejectionReason && <Text style={{color:"#991B1B"}}>{listing.rejectionReason}</Text>}</View>}
 
               {gallery.length > 0 ? (
                 <View style={styles.galleryBlock}>
                   <Image
                     source={{ uri: gallery[Math.min(galleryIndex, gallery.length - 1)] }}
-                    resizeMode="contain"
+                    resizeMode="cover"
                     style={styles.hero}
                   />
                   {gallery.length > 1 ? (
@@ -360,16 +323,42 @@ export default function DigitalServiceDetailScreen() {
                     <Text style={styles.sellerName} numberOfLines={1}>
                       {listing.sellerName || t("services_digitalServices") || "Seller"}
                     </Text>
-                    {verified ? <Feather name="check-circle" size={14} color="#7C3AED" /> : null}
+                    {verified ? <Feather name="check-circle" size={16} color={T.green} /> : null}
                   </View>
                   <Text style={styles.sellerMeta} numberOfLines={1}>
-                    {[listing.sellerLevel || t("services_newSeller") || "New", listing.country]
-                      .filter(Boolean)
-                      .join(" · ")}
+                    {Number(listing.reviewCount) > 0
+                      ? `★ ${(Number(listing.avgRating) || 0).toFixed(1)} (${listing.reviewCount} ${t("services_reviews") || "avis"})`
+                      : t("services_noReviews") || "Pas encore d'avis"}
                   </Text>
                 </View>
                 <Feather name="chevron-right" size={20} color={T.green} />
               </Pressable>
+
+              <View style={styles.detailPad}>
+                <Text style={styles.listingLead}>{listing.title}</Text>
+                {startingPrice ? (
+                  <Text style={styles.priceLine}>
+                    {t("services_fromPrice") || "À partir de"} {startingPrice}
+                  </Text>
+                ) : null}
+                {listing.category ? (
+                  <View style={styles.tagRow}>
+                    <Text style={styles.tag}>{listing.category}</Text>
+                  </View>
+                ) : null}
+                {!isOwner ? (
+                  <View style={styles.actionRow}>
+                    <Pressable style={styles.contactFill} onPress={() => void onChat()} disabled={messaging} testID="digital-chat-fab">
+                      <Feather name="message-circle" size={16} color="#fff" />
+                      <Text style={styles.orderBtnText}>{t("services_contactShort") || "Contacter"}</Text>
+                    </Pressable>
+                    <Pressable style={styles.orderOutline} onPress={onOrderBlocked} testID="digital-order-now">
+                      <Feather name="shopping-bag" size={16} color={T.green} />
+                      <Text style={styles.orderOutlineText}>{t("services_orderCta") || "Commander"}</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
 
               {packages.length > 0 ? (
                 <View style={styles.pkgWrap} testID="digital-package-tiers">
@@ -445,7 +434,6 @@ export default function DigitalServiceDetailScreen() {
                             style={[styles.orderBtnPrimary, messaging && { opacity: 0.7 }]}
                             onPress={() => void onChat()}
                             disabled={messaging}
-                            testID="digital-chat-fab"
                           >
                             {messaging ? (
                               <ActivityIndicator color={T.white} />
@@ -477,11 +465,22 @@ export default function DigitalServiceDetailScreen() {
               )}
 
               <Text style={styles.section}>
-                {t("services_aboutThisService") || "À propos de ce service"}
+                {t("services_about") || "À propos"}
               </Text>
               <Text style={styles.body}>
-                {listing.description?.trim() || t("services_noDescription") || "No description provided."}
+                {(() => {
+                  const text = listing.description?.trim() || t("services_noDescription") || "No description provided.";
+                  if (aboutOpen || text.length <= 180) return text;
+                  return `${text.slice(0, 180).trim()}…`;
+                })()}
               </Text>
+              {(listing.description || "").trim().length > 180 ? (
+                <Pressable onPress={() => setAboutOpen((v) => !v)}>
+                  <Text style={styles.seeAll}>
+                    {aboutOpen ? t("services_seeLess") || "Voir moins" : t("services_seeMore") || "Voir plus"}
+                  </Text>
+                </Pressable>
+              ) : null}
 
               <View style={styles.sectionHead}>
                 <Text style={styles.section}>
@@ -510,7 +509,7 @@ export default function DigitalServiceDetailScreen() {
 
               <View style={styles.sectionHead}>
                 <Text style={styles.section}>
-                  {t("services_clientReviews") || "Avis des clients"}
+                  {t("services_clientReviews") || "Commentaires clients"}
                   {Number(listing.reviewCount) > 0 ? ` (${listing.reviewCount})` : ""}
                 </Text>
               </View>
@@ -639,25 +638,13 @@ export default function DigitalServiceDetailScreen() {
             </View>
           ) : (
             <View style={[styles.stickyBar, { paddingBottom: stickyPad }]} testID="digital-sticky-order">
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.stickyFrom}>
-                  {t("services_fromPrice") || "À partir de"}{" "}
-                  <Text style={styles.stickyPrice}>
-                    {selected ? formatDigitalPackagePrice(selected) : startingPrice || "—"}
-                  </Text>
-                </Text>
-                {selected ? (
-                  <Text style={styles.stickyMeta} numberOfLines={1}>
-                    {selected.delivery_days ?? "—"}j ·{" "}
-                    {selected.revisions == null || Number(selected.revisions) < 0
-                      ? "∞"
-                      : selected.revisions}{" "}
-                    {t("services_revisions") || "révisions"}
-                  </Text>
-                ) : null}
-              </View>
-              <Pressable style={styles.stickyCta} onPress={onChat} disabled={messaging} testID="digital-sticky-cta">
-                <Text style={[styles.orderBtnText, { textAlign: "center" }]}>{t("services_contactProvider") || "Chat"}</Text>
+              <Pressable style={styles.stickyChat} onPress={() => void onChat()} disabled={messaging} testID="digital-sticky-cta">
+                <Feather name="message-circle" size={16} color={T.green} />
+                <Text style={styles.stickyChatText}>{t("services_chat") || "Chat"}</Text>
+              </Pressable>
+              <Pressable style={styles.stickyOrder} onPress={onOrderBlocked} testID="digital-order-now">
+                <Feather name="shopping-bag" size={16} color="#fff" />
+                <Text style={styles.orderBtnText}>{t("services_orderCta") || "Commander"}</Text>
               </Pressable>
             </View>
           )
@@ -668,7 +655,77 @@ export default function DigitalServiceDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  error: { color: "#b91c1c", marginTop: 16, fontSize: 13 },
+  error: { color: "#b91c1c", marginTop: 16, fontSize: 13, paddingHorizontal: 16 },
+  detailTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 8,
+    paddingBottom: 8,
+    backgroundColor: "#fff",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#E5E7EB",
+  },
+  detailIcon: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  detailTopTitle: { flex: 1, textAlign: "center", fontSize: 16, fontWeight: "800", color: T.ink },
+  detailPad: { paddingHorizontal: 16, gap: 10, marginBottom: 8 },
+  listingLead: { fontSize: 15, lineHeight: 22, color: T.ink, fontWeight: "600" },
+  priceLine: { fontSize: 18, fontWeight: "900", color: T.green },
+  tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  tag: {
+    backgroundColor: "#F3F4F6",
+    color: "#374151",
+    overflow: "hidden",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  actionRow: { flexDirection: "row", gap: 10, marginTop: 4 },
+  contactFill: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 14,
+    backgroundColor: T.green,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  orderOutline: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: T.green,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  orderOutlineText: { color: T.green, fontWeight: "800", fontSize: 14 },
+  stickyChat: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  stickyChatText: { color: T.green, fontWeight: "800", fontSize: 14 },
+  stickyOrder: {
+    flex: 1.2,
+    minHeight: 48,
+    borderRadius: 14,
+    backgroundColor: T.green,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
   crumbRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -691,11 +748,10 @@ const styles = StyleSheet.create({
   proof: { fontSize: 13, fontWeight: "700", color: T.ink },
   proofMuted: { fontSize: 13, fontWeight: "600", color: T.muted },
   verified: { fontSize: 13, fontWeight: "800", color: T.green },
-  galleryBlock: { marginBottom: 16 },
+  galleryBlock: { marginBottom: 12 },
   hero: {
     width: "100%",
-    aspectRatio: 16 / 9,
-    borderRadius: 16,
+    aspectRatio: 16 / 10,
     backgroundColor: T.blushSoft,
   },
   heroFallback: { alignItems: "center", justifyContent: "center", marginBottom: 16 },
@@ -714,11 +770,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    marginBottom: 18,
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
+    marginBottom: 8,
+    marginHorizontal: 16,
+    paddingVertical: 8,
     backgroundColor: T.white,
   },
   avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: T.blushSoft },
@@ -738,17 +792,17 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   followText: { color: T.green, fontWeight: "800", fontSize: 12 },
-  section: { marginTop: 16, marginBottom: 8, fontSize: 18, fontWeight: "900", color: T.ink },
+  section: { marginTop: 16, marginBottom: 8, marginHorizontal: 16, fontSize: 18, fontWeight: "900", color: T.ink },
   sectionHead: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     marginTop: 8,
   },
-  seeAll: { color: T.green, fontWeight: "800", fontSize: 13 },
-  body: { fontSize: 15, lineHeight: 24, color: T.ink, marginBottom: 8 },
+  seeAll: { color: T.green, fontWeight: "800", fontSize: 13, marginHorizontal: 16 },
+  body: { fontSize: 15, lineHeight: 24, color: T.ink, marginBottom: 8, paddingHorizontal: 16 },
   muted: { color: T.muted, fontSize: 13, lineHeight: 18 },
-  pkgWrap: { marginTop: 12, marginBottom: 8 },
+  pkgWrap: { marginTop: 12, marginBottom: 8, marginHorizontal: 16 },
   tierRow: {
     flexDirection: "row",
     backgroundColor: T.blushSoft,

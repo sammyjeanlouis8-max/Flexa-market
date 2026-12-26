@@ -994,6 +994,7 @@ export const EXTRA_EN: Record<string, string> = {
   services_chatSeller: "Chat",
   services_sellerProfileUnavailable: "Seller profile is unavailable.",
   services_unlimitedRevisions: "Unlimited revisions",
+  services_revision: "revision",
   services_revisions: "revisions",
   services_noPackagesYet: "No packages yet.",
   services_packagesAutoHint:
@@ -1188,6 +1189,7 @@ export const EXTRA_EN: Record<string, string> = {
   services_trustRevisions: "Revisions included",
   services_trustSupport: "Support after delivery",
   services_delivery: "Delivery",
+  services_day: "day",
   services_days: "days",
   services_newSeller: "New",
   services_sellDigital: "Sell a Digital Service →",

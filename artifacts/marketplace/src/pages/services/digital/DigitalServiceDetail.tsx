@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Heart,
   Laptop,
   Loader2,
@@ -76,6 +78,8 @@ export default function DigitalServiceDetail() {
   const [comment, setComment] = useState("");
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [galleryIndex, setGalleryIndex] = useState(0);
+  const galleryRef = useRef<HTMLDivElement>(null);
+  const galleryDragRef = useRef<{ x: number; left: number } | null>(null);
 
   const sellerId = Number(data?.listing?.sellerId ?? data?.listing?.seller_id);
   const isOwner = !!token && Number.isFinite(sellerId) && sellerId > 0 && sellerId === Number(user?.id);
@@ -119,6 +123,11 @@ export default function DigitalServiceDetail() {
     };
   }, [params.id, token]);
 
+  useEffect(() => {
+    setGalleryIndex(0);
+    galleryRef.current?.scrollTo({ left: 0 });
+  }, [params.id]);
+
   const listing = data?.listing;
   const packages = data?.packages || [];
   const reviews = data?.reviews || [];
@@ -129,7 +138,13 @@ export default function DigitalServiceDetail() {
       .filter(Boolean);
     return [...new Set(raw)];
   }, [listing]);
-  const cover = photos[Math.min(galleryIndex, Math.max(photos.length - 1, 0))] || null;
+  const showPhoto = (index: number) => {
+    const next = Math.max(0, Math.min(Math.max(photos.length - 1, 0), index));
+    setGalleryIndex(next);
+    const node = galleryRef.current;
+    if (!node) return;
+    node.scrollTo({ left: next * node.clientWidth, behavior: "smooth" });
+  };
   const categorySlug = digitalCategorySlug(String(listing?.categorySlug || listing?.category || ""));
   const categoryLabel = String(listing?.category || "").trim();
   const basicPackage = packages.find((pkg) => String(pkg.tier || "").toLowerCase() === "basic") || packages[0];
@@ -329,9 +344,55 @@ export default function DigitalServiceDetail() {
 
       <div className="mx-auto w-full" style={{ maxWidth: 960 }}>
         <div className="px-4 pt-3">
-          <div className="relative aspect-[16/10] overflow-hidden rounded-2xl bg-slate-900 shadow-sm">
-            {cover ? (
-              <img src={cover} alt={listing.title} className="h-full w-full object-cover" />
+          <div className="relative aspect-[16/10] overflow-hidden rounded-2xl bg-slate-900 shadow-sm" data-testid="digital-service-gallery">
+            {photos.length ? (
+              <div
+                ref={galleryRef}
+                className="flex h-full w-full cursor-grab snap-x snap-mandatory overflow-x-auto active:cursor-grabbing [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                onScroll={(event) => {
+                  const node = event.currentTarget;
+                  if (!node.clientWidth) return;
+                  const next = Math.round(node.scrollLeft / node.clientWidth);
+                  if (next !== galleryIndex && next >= 0 && next < photos.length) setGalleryIndex(next);
+                }}
+                onPointerDown={(event) => {
+                  if (event.pointerType !== "mouse" || event.button !== 0) return;
+                  galleryDragRef.current = { x: event.clientX, left: event.currentTarget.scrollLeft };
+                  event.currentTarget.classList.add("snap-none");
+                  event.currentTarget.classList.remove("snap-x", "snap-mandatory");
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                }}
+                onPointerMove={(event) => {
+                  const drag = galleryDragRef.current;
+                  if (!drag) return;
+                  event.preventDefault();
+                  event.currentTarget.scrollLeft = drag.left - (event.clientX - drag.x);
+                }}
+                onPointerUp={(event) => {
+                  if (!galleryDragRef.current) return;
+                  galleryDragRef.current = null;
+                  const node = event.currentTarget;
+                  node.classList.remove("snap-none");
+                  node.classList.add("snap-x", "snap-mandatory");
+                  if (!node.clientWidth) return;
+                  showPhoto(Math.round(node.scrollLeft / node.clientWidth));
+                }}
+                onPointerCancel={(event) => {
+                  galleryDragRef.current = null;
+                  event.currentTarget.classList.remove("snap-none");
+                  event.currentTarget.classList.add("snap-x", "snap-mandatory");
+                }}
+              >
+                {photos.map((photo, index) => (
+                  <img
+                    key={`${photo}-${index}`}
+                    src={photo}
+                    alt={listing.title}
+                    draggable={false}
+                    className="h-full w-full min-w-full shrink-0 snap-center object-cover"
+                  />
+                ))}
+              </div>
             ) : (
               <div className="flex h-full items-center justify-center text-white/70">
                 <Laptop className="h-10 w-10" />
@@ -344,9 +405,27 @@ export default function DigitalServiceDetail() {
             ) : null}
             {photos.length > 1 ? (
               <>
+                <button
+                  type="button"
+                  aria-label={t("search.previous", { defaultValue: "Previous" })}
+                  disabled={galleryIndex <= 0}
+                  onClick={() => showPhoto(galleryIndex - 1)}
+                  className="absolute left-2 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/95 p-2 shadow disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={t("search.next", { defaultValue: "Next" })}
+                  disabled={galleryIndex >= photos.length - 1}
+                  onClick={() => showPhoto(galleryIndex + 1)}
+                  className="absolute right-2 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/95 p-2 shadow disabled:opacity-40"
+                >
+                  <ChevronRight className="h-5 w-5" />
+                </button>
                 <div className="absolute inset-x-0 bottom-3 flex justify-center gap-1.5">
                   {photos.map((photo, index) => (
-                    <button key={photo} type="button" aria-label={`${index + 1}`} onClick={() => setGalleryIndex(index)} className={`h-2 w-2 rounded-full ${index === galleryIndex ? "bg-white" : "bg-white/50"}`} />
+                    <button key={photo} type="button" aria-label={`${index + 1}`} onClick={() => showPhoto(index)} className={`h-2 w-2 rounded-full ${index === galleryIndex ? "bg-white" : "bg-white/50"}`} />
                   ))}
                 </div>
                 <span className="absolute bottom-3 right-3 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-bold text-white">

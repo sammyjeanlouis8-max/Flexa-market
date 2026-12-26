@@ -9,7 +9,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
-import { AppState, Platform } from "react-native";
+import { Alert, AppState, Platform } from "react-native";
 import { getApiBase } from "./api";
 import { musicEnabled } from "./musicFeature";
 import { ALL_PUSH_CHANNEL_IDS, PUSH_CHANNELS } from "./pushChannels";
@@ -84,6 +84,47 @@ export function setActivePushUser(userId: number | null) {
 
 export function getActivePushUserId(): number | null {
   return activeUserId;
+}
+
+const PUSH_EXPLAINED_KEY = "flexa_push_permission_explained_v1";
+
+async function explainPushPermissionBeforePrompt(): Promise<boolean> {
+  try {
+    if (await AsyncStorage.getItem(PUSH_EXPLAINED_KEY) === "1") return true;
+  } catch {
+    /* ask below */
+  }
+  const lang = await AsyncStorage.getItem("flexa_lang").catch(() => null);
+  const copy = lang === "ht"
+    ? {
+        title: "Notifikasyon",
+        body: "Flexa Market voye alèt pou nouvo mesaj, kòmand ak livrezon. Ou ka chanje sa pita nan Settings.",
+        allow: "Kontinye",
+        later: "Pita",
+      }
+    : lang === "fr"
+      ? {
+          title: "Notifications",
+          body: "Flexa Market envoie des alertes pour les nouveaux messages, commandes et livraisons. Vous pourrez modifier ce choix plus tard dans Réglages.",
+          allow: "Continuer",
+          later: "Plus tard",
+        }
+      : {
+          title: "Notifications",
+          body: "Flexa Market sends alerts for new messages, orders, and deliveries. You can change this later in Settings.",
+          allow: "Continue",
+          later: "Not now",
+        };
+  const accepted = await new Promise<boolean>((resolve) => {
+    Alert.alert(copy.title, copy.body, [
+      { text: copy.later, style: "cancel", onPress: () => resolve(false) },
+      { text: copy.allow, onPress: () => resolve(true) },
+    ]);
+  });
+  if (accepted) {
+    await AsyncStorage.setItem(PUSH_EXPLAINED_KEY, "1").catch(() => {});
+  }
+  return accepted;
 }
 
 function clearRegistrationRetry() {
@@ -367,6 +408,13 @@ export async function registerExpoPushToken(
       if (!current()) return null;
       let finalStatus = existing;
       if (existing !== "granted" && canAskAgain !== false) {
+        const explained = await explainPushPermissionBeforePrompt();
+        if (!current()) return null;
+        if (!explained) {
+          lastStatus.lastError = "Notification permission explanation declined";
+          lastStatus.tokenRegistered = false;
+          return null;
+        }
         const { status } = await Notifications.requestPermissionsAsync();
         finalStatus = status;
       }
@@ -501,8 +549,7 @@ function attachTokenRefreshListener() {
           registrationRetryAttempt = 0;
           void registerExpoPushToken(jwt, activeUserId);
         }).catch(() => {});
-      } else if (!lastStatus.tokenRegistered ||
-        (Platform.OS === "android" && Date.now() - lastConfirmedAt >= RENEW_AFTER_MS)) {
+      } else if (!lastStatus.tokenRegistered || Date.now() - lastConfirmedAt >= RENEW_AFTER_MS) {
         // A server-side token can expire while the app stays signed in.
         registrationRetryAttempt = 0;
         void registerExpoPushToken(jwt, activeUserId);

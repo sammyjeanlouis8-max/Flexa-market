@@ -34,9 +34,9 @@ async function harness({ permission = "granted", canAskAgain = true, fail = 0, c
     clearTimeout: id => { pending.delete(id); },
   };
   const modules = {
-    "@react-native-async-storage/async-storage": { multiRemove: ok },
+    "@react-native-async-storage/async-storage": { multiRemove: ok, getItem: async () => "1", setItem: ok },
     "expo-device": { isDevice: true },
-    "react-native": { Platform: { OS: "android" }, AppState: appState },
+    "react-native": { Platform: { OS: "android" }, AppState: appState, Alert: { alert: (_title, _body, buttons) => buttons?.find(button => button.style !== "cancel")?.onPress?.() } },
     "expo-notifications": {
       setNotificationHandler: value => { handler = value; },
       AndroidImportance: { MAX: 5, HIGH: 4, DEFAULT: 3 },
@@ -167,7 +167,7 @@ test("a successful HTTP response without server confirmation schedules recovery"
   assert.equal(h.pending.size, 1);
 });
 
-test("Android refreshes stale registrations but skips ordinary foreground events", async t => {
+test("refreshes stale registrations but skips ordinary foreground events", async t => {
   let now = 1000;
   t.mock.method(Date, "now", () => now);
   const h = await harness();

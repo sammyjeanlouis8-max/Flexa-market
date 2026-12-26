@@ -27,6 +27,10 @@ test("services hub wires digital browse home with recommended grid", () => {
   assert.match(home, /services-digital-recommended/);
   assert.match(home, /services_recommendedServices/);
   assert.match(home, /DigitalMarketplaceCard/);
+  assert.match(home, /cardWidth/);
+  assert.match(home, /columns = winW >= 900 \? 3 : 2/);
+  assert.doesNotMatch(home, /fullWidth/);
+  assert.doesNotMatch(home, /flexGrow:\s*1/);
 });
 
 test("recommended grid ranks listings without duplicating the browse home", () => {

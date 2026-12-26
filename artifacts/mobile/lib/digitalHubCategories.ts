@@ -27,7 +27,7 @@ export const DIGITAL_HUB_ICON_CATEGORIES: DigitalHubIconCategory[] = [
     slug: "logo-design",
     shortLabelKey: "services_hubLogo",
     shortFallback: "Logo",
-    icon: "user",
+    icon: "pen-tool",
   },
   {
     slug: "digital-marketing",

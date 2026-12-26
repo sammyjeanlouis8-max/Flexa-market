@@ -1418,6 +1418,10 @@ router.patch("/services/digital/orders/:id", requireAuth, async (req, res): Prom
     res.status(404).json({ error: "Order not found" });
     return;
   }
+  if (order.status === "confirmed" && !["in_progress", "delivered", "completed", "cancelled"].includes(nextStatus)) {
+    res.status(400).json({ error: "Invalid status transition" });
+    return;
+  }
   if (order.status === "pending_payment" && nextStatus !== "cancelled") {
     // Legacy rows still in pending_payment: allow seller/buyer to advance while
     // checkout is deferred (same path as new in_progress orders).

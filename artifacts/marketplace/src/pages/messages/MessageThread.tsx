@@ -1,5 +1,8 @@
 import { confirmAiSharing } from "@/lib/aiConsent";
 import { DigitalInvoice } from "@/pages/services/digital/DigitalInvoice";
+import { DigitalPaymentRequest } from "@/pages/services/digital/DigitalPaymentRequest";
+import { digitalPaymentCanPay, parseDigitalPaymentMessage } from "@/lib/digitalPaymentMessage";
+import { DigitalDevisChatCard } from "@/pages/messages/DigitalDevisChatCard";
 import React, { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { useRestriction } from "@/hooks/useRestriction";
 import { isRestrictionError } from "@/lib/restrictionNotice";
@@ -1074,6 +1077,19 @@ function MsgBubble({
             </Link>
           </div>
         </div>
+      </div>
+    );
+  }
+
+  const digitalPayment = parseDigitalPaymentMessage(msgTypeRaw, msg.content);
+  if (digitalPayment) {
+    const canPay = digitalPayment.kind === "request" && digitalPaymentCanPay(digitalPayment.status) && !isMe;
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+      >
+        <DigitalDevisChatCard payment={digitalPayment} canPay={canPay} />
       </div>
     );
   }
@@ -3507,10 +3523,16 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
       </div>
 
       {String(conv?.conversationType) === "services_digital" && conv && "myRole" in conv && conv.myRole === "seller" && !isRestricted && (
-        <DigitalInvoice key={convId} conversationId={convId} onSent={() => {
-          void refetchMessages();
-          void queryClient.invalidateQueries({ queryKey: getGetConversationsQueryKey() });
-        }} />
+        <>
+          <DigitalPaymentRequest key={`quote-${convId}`} conversationId={convId} onSent={() => {
+            void refetchMessages();
+            void queryClient.invalidateQueries({ queryKey: getGetConversationsQueryKey() });
+          }} />
+          <DigitalInvoice key={convId} conversationId={convId} onSent={() => {
+            void refetchMessages();
+            void queryClient.invalidateQueries({ queryKey: getGetConversationsQueryKey() });
+          }} />
+        </>
       )}
       {/* Compact product / promo-video / services context */}
       {(conv?.listingId || conv?.servicesBusinessId || conv?.conversationType === "services") && (

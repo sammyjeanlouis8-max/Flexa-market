@@ -84,7 +84,8 @@ jobs:
             src/tests/beautyRoutes.smoke.test.ts \
             src/tests/autoparts.smoke.test.ts \
             src/tests/adminSecurityP0.test.ts \
-            src/tests/androidDigitalPurchaseGuard.test.ts
+            src/tests/androidDigitalPurchaseGuard.test.ts \
+            src/tests/digitalChatPayment.test.ts
           do
             [ -f "$f" ] && files+=("$f")
           done

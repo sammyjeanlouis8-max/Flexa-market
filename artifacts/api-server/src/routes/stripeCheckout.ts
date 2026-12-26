@@ -1304,6 +1304,9 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
 async function handleStripeEvent(event: Stripe.Event): Promise<void> {
   logger.info({ type: event.type }, "Processing Stripe event");
 
+  const { handleDigitalChatStripeEvent } = await import("../lib/digitalChatPayment");
+  if (await handleDigitalChatStripeEvent(event)) return;
+
   if (await syncWebPlan(event)) return;
   switch (event.type) {
     case "checkout.session.async_payment_succeeded":

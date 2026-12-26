@@ -8012,6 +8012,69 @@ ALTER TABLE music_tracks
     logger.warn({ err: err?.message }, "Migration: restaurant_reservation_payment failed (non-fatal)");
   }
 
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE digital_service_orders
+        ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'unpaid',
+        ADD COLUMN IF NOT EXISTS stripe_payment_intent_id TEXT,
+        ADD COLUMN IF NOT EXISTS receipt_url TEXT;
+      CREATE INDEX IF NOT EXISTS digital_service_orders_payment_intent_idx
+        ON digital_service_orders(stripe_payment_intent_id);
+
+      CREATE TABLE IF NOT EXISTS digital_chat_payment_requests (
+        id SERIAL PRIMARY KEY,
+        conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+        order_id INTEGER NOT NULL REFERENCES digital_service_orders(id) ON DELETE CASCADE,
+        service_id INTEGER REFERENCES digital_service_listings(id) ON DELETE SET NULL,
+        provider_id INTEGER NOT NULL REFERENCES users(id),
+        client_id INTEGER NOT NULL REFERENCES users(id),
+        amount_cents INTEGER NOT NULL,
+        currency TEXT NOT NULL,
+        description TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        idempotency_key TEXT NOT NULL,
+        stripe_session_id TEXT,
+        checkout_url TEXT,
+        stripe_payment_intent_id TEXT,
+        receipt_url TEXT,
+        payment_message_id INTEGER,
+        receipt_message_id INTEGER,
+        notice_message_id INTEGER,
+        paid_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (provider_id, idempotency_key)
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS digital_chat_payment_requests_session_idx
+        ON digital_chat_payment_requests(stripe_session_id)
+        WHERE stripe_session_id IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS digital_chat_payment_requests_conversation_idx
+        ON digital_chat_payment_requests(conversation_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS digital_chat_payment_requests_intent_idx
+        ON digital_chat_payment_requests(stripe_payment_intent_id);
+      ALTER TABLE digital_chat_payment_requests
+        ALTER COLUMN order_id DROP NOT NULL,
+        ADD COLUMN IF NOT EXISTS title TEXT,
+        ADD COLUMN IF NOT EXISTS deliverables TEXT,
+        ADD COLUMN IF NOT EXISTS delivery_days INTEGER,
+        ADD COLUMN IF NOT EXISTS revisions INTEGER,
+        ADD COLUMN IF NOT EXISTS send_checkout_link BOOLEAN NOT NULL DEFAULT TRUE,
+        ADD COLUMN IF NOT EXISTS amount_paid_cents INTEGER NOT NULL DEFAULT 0;
+      CREATE TABLE IF NOT EXISTS digital_chat_checkout_sessions (
+        stripe_session_id TEXT PRIMARY KEY,
+        payment_request_id INTEGER NOT NULL REFERENCES digital_chat_payment_requests(id) ON DELETE CASCADE,
+        amount_cents INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `));
+    applied += 1;
+    logger.info("Migration: digital_chat_payment_requests");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: digital_chat_payment_requests failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

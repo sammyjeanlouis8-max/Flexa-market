@@ -1,9 +1,11 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
+import { useRouter } from "expo-router";
 import React, { useMemo, useRef } from "react";
 import {
   ActivityIndicator,
   LayoutChangeEvent,
+  Linking,
   Pressable,
   StyleSheet,
   Text,
@@ -15,6 +17,7 @@ import {
   parseChatProductPreview,
   type ChatProductPreview,
 } from "@/lib/chatProductCard";
+import { digitalPaymentCanPay, parseDigitalPaymentMessage } from "@/lib/digitalPaymentMessage";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { chatTheme as T } from "./chatTheme";
 
@@ -168,6 +171,11 @@ export function MessageBubble({
       : null;
   const deleted = message.isDeleted;
   const card = useMemo(() => parseChatProductPreview(message.content), [message.content]);
+  const payment = useMemo(
+    () => parseDigitalPaymentMessage(message.messageType, message.content),
+    [message.messageType, message.content],
+  );
+  const router = useRouter();
   const time = useMemo(() => formatMessageTime(message.createdAt), [message.createdAt]);
   const progressTrackWidth = useRef(160);
   const frac = Math.max(0, Math.min(1, playbackProgress || 0));
@@ -186,6 +194,42 @@ export function MessageBubble({
     const w = Math.max(1, progressTrackWidth.current);
     onSeekAudio(Math.max(0, Math.min(1, locationX / w)));
   };
+
+  if (!deleted && payment) {
+    const canPay = payment.kind === "request" && digitalPaymentCanPay(payment.status) && !mine;
+    return (
+      <View style={[styles.wrap, mine ? styles.mine : styles.theirs]}>
+        <View style={styles.devisCard} testID={`digital-payment-${message.id}`}>
+          <View style={styles.devisTop}>
+            <Text style={styles.devisKicker}>{payment.kind === "receipt" ? "REÇU" : "DEVIS"}</Text>
+            <Text style={styles.devisBadge}>{payment.status === "Payé" ? "Payé" : payment.status === "Partiel" ? "Partiel" : "En attente"}</Text>
+          </View>
+          <Text style={styles.devisTitle}>{payment.description || payment.orderLabel}</Text>
+          {payment.description ? <Text style={styles.devisMeta}>{payment.orderLabel}</Text> : null}
+          <Text style={styles.devisAmount}>{payment.amountLabel}</Text>
+          {payment.remainingLabel ? <Text style={styles.devisMeta}>Reste à payer · {payment.remainingLabel}</Text> : null}
+          {canPay ? (
+            <Pressable
+              style={styles.devisPay}
+              onPress={() => {
+                if (payment.paymentRequestId) router.push(`/services/digital/devis-pay?id=${payment.paymentRequestId}` as any);
+                else if (payment.checkoutUrl) void Linking.openURL(payment.checkoutUrl);
+              }}
+              testID="digital-payment-pay"
+            >
+              <Text style={styles.devisPayText}>Payer</Text>
+            </Pressable>
+          ) : null}
+          {payment.receiptUrl ? (
+            <Pressable onPress={() => void Linking.openURL(payment.receiptUrl!)}>
+              <Text style={styles.devisLink}>Voir le reçu Stripe</Text>
+            </Pressable>
+          ) : null}
+          <Text style={styles.msgTime}>{time}</Text>
+        </View>
+      </View>
+    );
+  }
 
   if (!deleted && card) {
     return (
@@ -473,6 +517,24 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: T.muted,
   },
+  devisCard: {
+    width: 280,
+    backgroundColor: "#fff",
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#E3E8E5",
+    padding: 14,
+    gap: 4,
+  },
+  devisTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  devisKicker: { fontSize: 11, fontWeight: "800", color: "#0B3D32", letterSpacing: 0.6 },
+  devisBadge: { fontSize: 11, fontWeight: "800", color: "#8A5A00", backgroundColor: "#FFF6E5", overflow: "hidden", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
+  devisTitle: { marginTop: 8, fontSize: 16, fontWeight: "800", color: "#12201A" },
+  devisMeta: { fontSize: 13, color: "#5C6762" },
+  devisAmount: { marginTop: 6, fontSize: 24, fontWeight: "900", color: "#12201A" },
+  devisPay: { marginTop: 10, backgroundColor: "#0B3D32", borderRadius: 12, paddingVertical: 12, alignItems: "center" },
+  devisPayText: { color: "#fff", fontWeight: "800" },
+  devisLink: { marginTop: 8, color: "#0B3D32", fontWeight: "800" },
   msgText: { color: T.ink, fontSize: 15, lineHeight: 21 },
   msgTextMine: { color: T.white },
   deleted: { color: T.muted, fontStyle: "italic", fontSize: 13 },

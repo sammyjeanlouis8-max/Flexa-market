@@ -1078,16 +1078,9 @@ function MsgBubble({
     );
   }
 
-  const digitalServicesCard =
-    msgTypeRaw === DIGITAL_SERVICES_CARD_MESSAGE_TYPE ||
-    msgTypeRaw === "digital_services_card" ||
-    msgTypeRaw === "digital_service_card"
-      ? parseDigitalServicesCard(msg.content)
-      : parseDigitalServicesCard(
-          msgTypeRaw === "text" && msg.content?.includes('"digital_service_card"')
-            ? msg.content
-            : null,
-        );
+  // Always parse content (same pattern as market cards) so odd/cached
+  // messageType values still render the gig card instead of raw JSON.
+  const digitalServicesCard = parseDigitalServicesCard(msg.content);
 
   if (digitalServicesCard) {
     const img = digitalServicesCard.image || msg.imageUrl || msg.mediaUrl || "";

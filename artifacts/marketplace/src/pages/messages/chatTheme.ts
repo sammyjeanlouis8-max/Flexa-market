@@ -36,9 +36,11 @@ export type MsgType =
   | "audio"
   | "wholesale_card"
   | "services_card"
+  | "digital_services_card"
   | "beauty_card"
   | "autoparts_card"
-  | "restaurant_card";
+  | "restaurant_card"
+  | "market_card";
 
 export type ChatMessage = {
   id: number;

@@ -75,6 +75,7 @@ export default function DigitalDevisPay() {
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [publishableKey, setPublishableKey] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [returnedPaid, setReturnedPaid] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -86,6 +87,31 @@ export default function DigitalDevisPay() {
         if (preview) return;
         if (!Number.isInteger(paymentRequestId) || paymentRequestId <= 0) {
           setError("Devis introuvable.");
+          return;
+        }
+        const returnedIntent = params.get("payment_intent");
+        if (returnedIntent) {
+          const status = await apiFetch<{
+            status: string;
+            amountCents: number;
+            amountPaidCents: number;
+            currency: string;
+            clientSecret: string | null;
+          }>(`/api/chat/payment-requests/${paymentRequestId}/status`);
+          if (cancelled) return;
+          setAmountCents(Math.max(0, status.amountCents - status.amountPaidCents) || status.amountCents);
+          setCurrency(String(status.currency || "USD").toUpperCase() === "DOP" ? "DOP" : "USD");
+          if (status.status === "paid" || params.get("redirect_status") === "succeeded") {
+            setClientSecret(null);
+            setReturnedPaid(true);
+            setError("");
+            return;
+          }
+          if (status.clientSecret) {
+            setClientSecret(status.clientSecret);
+            return;
+          }
+          setError("Le paiement est en cours de confirmation. Aucun nouveau paiement n'a été créé.");
           return;
         }
         const result = await apiFetch<{ clientSecret: string; amountCents: number; currency: string }>(
@@ -133,12 +159,18 @@ export default function DigitalDevisPay() {
           <div style={{ fontSize: 13, color: "#5C6762" }}>Montant à payer</div>
           <div style={{ fontSize: 28, fontWeight: 900, marginTop: 4 }}>{amountLabel}</div>
         </section>
+        {returnedPaid ? (
+          <div style={panel}>
+            <div style={{ fontWeight: 800, fontSize: 18 }}>Paiement envoyé</div>
+            <p style={{ color: "#5C6762" }}>La confirmation apparaîtra dans le chat dès que Stripe aura validé le paiement.</p>
+          </div>
+        ) : null}
         {error ? <p role="alert" style={{ color: "#b91c1c", margin: 0 }}>{error}</p> : null}
-        {stripePromise && (clientSecret || preview) ? (
+        {stripePromise && (clientSecret || preview) && !returnedPaid ? (
           <Elements stripe={stripePromise} options={elementsOptions}>
             <CardForm amountLabel={amountLabel} preview={preview} />
           </Elements>
-        ) : !error ? (
+        ) : !error && !returnedPaid ? (
           <p style={{ color: "#5C6762" }}>Chargement du paiement sécurisé…</p>
         ) : null}
         <p style={{ fontSize: 12, color: "#5C6762", margin: 0 }}>Paiement traité par Stripe. Flexa ne conserve pas le numéro de carte.</p>

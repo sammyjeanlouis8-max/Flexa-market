@@ -8075,6 +8075,36 @@ ALTER TABLE music_tracks
     logger.warn({ err: err?.message }, "Migration: digital_chat_payment_requests failed (non-fatal)");
   }
 
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE digital_chat_payment_requests
+        ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS payment_attempt INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS open_payment_intent_id TEXT,
+        ADD COLUMN IF NOT EXISTS open_amount_cents INTEGER,
+        ADD COLUMN IF NOT EXISTS refunded_cents INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE digital_chat_checkout_sessions
+        ADD COLUMN IF NOT EXISTS refund_id TEXT,
+        ADD COLUMN IF NOT EXISTS refunded_cents INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE wholesale_payment_requests
+        ADD COLUMN IF NOT EXISTS refund_id TEXT,
+        ADD COLUMN IF NOT EXISTS refunded_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS refund_reason TEXT;
+      CREATE TABLE IF NOT EXISTS wholesale_payment_refunds (
+        payment_intent_id TEXT PRIMARY KEY,
+        payment_request_id INTEGER NOT NULL REFERENCES wholesale_payment_requests(id) ON DELETE CASCADE,
+        refund_id TEXT NOT NULL,
+        reason TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `));
+    applied += 1;
+    logger.info("Migration: quote_money_safety");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: quote_money_safety failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

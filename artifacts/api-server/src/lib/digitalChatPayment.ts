@@ -930,32 +930,89 @@ export async function startDigitalChatClientCheckout(input: {
     chargeCents: String(charge.amountCents),
   };
 
+  const open = rowOne<{
+    open_payment_intent_id: string | null;
+    open_amount_cents: number | null;
+    payment_attempt: number | null;
+    stripe_session_id: string | null;
+  }>(await db.execute(sql`
+    SELECT open_payment_intent_id, open_amount_cents, payment_attempt, stripe_session_id
+    FROM digital_chat_payment_requests WHERE id = ${row.id} LIMIT 1
+  `));
+
   let clientSecret = "";
   let paymentIntentId = "";
+  let reused = false;
   try {
     const stripe = await getStripeClient();
-    const intent = await stripe.paymentIntents.create({
-      amount: charge.amountCents,
-      currency: String(row.currency).toLowerCase(),
-      automatic_payment_methods: { enabled: true },
-      description: row.title || row.description,
-      metadata,
-    }, { idempotencyKey: `digital-chat-client-${row.id}-${charge.amountCents}-${Date.now()}` });
-    if (!intent.client_secret) throw new Error("Stripe PaymentIntent missing client secret");
-    clientSecret = intent.client_secret;
-    paymentIntentId = intent.id;
+    if (open?.open_payment_intent_id && Number(open.open_amount_cents) === charge.amountCents) {
+      const existing = await stripe.paymentIntents.retrieve(open.open_payment_intent_id);
+      if (
+        existing.client_secret
+        && ["requires_payment_method", "requires_confirmation", "requires_action", "processing"].includes(existing.status)
+      ) {
+        clientSecret = existing.client_secret;
+        paymentIntentId = existing.id;
+        reused = true;
+      }
+    }
+    if (!reused) {
+      const pending = await db.execute(sql`
+        SELECT stripe_session_id FROM digital_chat_checkout_sessions
+        WHERE payment_request_id = ${row.id} AND status = 'pending'
+      `);
+      const pendingRows = rowsOf<{ stripe_session_id: string }>(pending);
+      for (const session of pendingRows) {
+        const sessionId = String(session.stripe_session_id || "");
+        try {
+          if (sessionId.startsWith("cs_")) await stripe.checkout.sessions.expire(sessionId);
+          else if (sessionId.startsWith("pi_")) await stripe.paymentIntents.cancel(sessionId);
+        } catch (err) {
+          logger.warn({ err, sessionId }, "Could not close previous devis payment");
+        }
+        await db.execute(sql`
+          UPDATE digital_chat_checkout_sessions SET status = 'canceled'
+          WHERE stripe_session_id = ${sessionId} AND status = 'pending'
+        `);
+      }
+      if (row.stripe_session_id?.startsWith("cs_")) {
+        try { await stripe.checkout.sessions.expire(row.stripe_session_id); } catch (err) {
+          logger.warn({ err, sessionId: row.stripe_session_id }, "Could not expire devis Checkout Session");
+        }
+      }
+      const attempt = Number(open?.payment_attempt || 0) + 1;
+      const intent = await stripe.paymentIntents.create({
+        amount: charge.amountCents,
+        currency: String(row.currency).toLowerCase(),
+        automatic_payment_methods: { enabled: true },
+        description: row.title || row.description,
+        metadata,
+      }, { idempotencyKey: `digital-chat-pi-${row.id}-${charge.amountCents}-${attempt}` });
+      if (!intent.client_secret) throw new Error("Stripe PaymentIntent missing client secret");
+      clientSecret = intent.client_secret;
+      paymentIntentId = intent.id;
+      await db.execute(sql`
+        UPDATE digital_chat_payment_requests
+        SET payment_attempt = ${attempt},
+            open_payment_intent_id = ${paymentIntentId},
+            open_amount_cents = ${charge.amountCents},
+            updated_at = NOW()
+        WHERE id = ${row.id}
+      `);
+      await db.execute(sql`
+        INSERT INTO digital_chat_checkout_sessions (stripe_session_id, payment_request_id, amount_cents, status)
+        VALUES (${paymentIntentId}, ${row.id}, ${charge.amountCents}, 'pending')
+        ON CONFLICT (stripe_session_id) DO NOTHING
+      `);
+    }
   } catch (err) {
     logger.error({ err, paymentRequestId: row.id }, "Client Stripe PaymentIntent failed");
     return { status: 502, body: { error: "Could not start card payment" } };
   }
   const { getStripePublishableKey } = await import("./stripeClient");
   const publishableKey = await getStripePublishableKey();
-  await db.execute(sql`
-    INSERT INTO digital_chat_checkout_sessions (stripe_session_id, payment_request_id, amount_cents, status)
-    VALUES (${paymentIntentId}, ${row.id}, ${charge.amountCents}, 'pending')
-  `);
   return {
-    status: 201,
+    status: reused ? 200 : 201,
     body: {
       clientSecret,
       publishableKey,
@@ -963,6 +1020,43 @@ export async function startDigitalChatClientCheckout(input: {
       amountCents: charge.amountCents,
       remainingCents: remaining,
       currency: row.currency,
+    },
+  };
+}
+
+export async function getDigitalChatPaymentStatus(input: {
+  paymentRequestId: number;
+  clientId: number;
+}): Promise<{ status: number; body: Record<string, unknown> }> {
+  const row = rowOne<PaymentRow & {
+    open_payment_intent_id?: string | null;
+    amount_paid_cents?: number | null;
+  }>(await db.execute(sql`
+    SELECT * FROM digital_chat_payment_requests WHERE id = ${input.paymentRequestId} LIMIT 1
+  `));
+  if (!row) return { status: 404, body: { error: "Devis not found" } };
+  if (Number(row.client_id) !== input.clientId) {
+    return { status: 403, body: { error: "Only the client can read this devis" } };
+  }
+  let clientSecret: string | null = null;
+  if (row.open_payment_intent_id && row.status !== "paid") {
+    try {
+      const stripe = await getStripeClient();
+      const intent = await stripe.paymentIntents.retrieve(row.open_payment_intent_id);
+      clientSecret = intent.client_secret;
+    } catch (err) {
+      logger.warn({ err, paymentRequestId: row.id }, "Could not read open devis PaymentIntent");
+    }
+  }
+  return {
+    status: 200,
+    body: {
+      status: row.status,
+      amountCents: row.amount_cents,
+      amountPaidCents: Number(row.amount_paid_cents || 0),
+      currency: row.currency,
+      paymentIntentId: row.open_payment_intent_id ?? null,
+      clientSecret,
     },
   };
 }
@@ -1025,15 +1119,48 @@ export async function confirmDigitalChatPayment(session: {
     const alreadyPaidSession = rowOne<{ status: string }>(await tx.execute(sql`
       SELECT status FROM digital_chat_checkout_sessions WHERE stripe_session_id = ${session.id} LIMIT 1
     `));
-    if (alreadyPaidSession?.status === "paid" || locked.status === "paid") {
+    if (alreadyPaidSession?.status === "paid") {
       return { receiptSent: false, receipt: null };
     }
     const chargeCents = Number(expectedCharge);
     const remainingBefore = Number(locked.amount_cents) - Number(locked.amount_paid_cents || 0);
-    if (chargeCents <= 0 || chargeCents > remainingBefore) {
+    if (chargeCents <= 0) {
       return { receiptSent: false, receipt: null };
     }
-    const paidCents = Number(locked.amount_paid_cents || 0) + chargeCents;
+    const appliedCents = Math.min(chargeCents, Math.max(0, remainingBefore));
+    const excessCents = chargeCents - appliedCents;
+    if (excessCents > 0) {
+      logger.error({
+        paymentRequestId: locked.id,
+        sessionId: session.id,
+        chargeCents,
+        remainingBefore,
+        excessCents,
+      }, "Digital chat charge exceeded the remaining balance; refunding the excess");
+      try {
+        const stripe = await getStripeClient();
+        const refund = await stripe.refunds.create({
+          payment_intent: paymentIntentId || session.id,
+          amount: excessCents,
+        }, { idempotencyKey: `digital-chat-excess-${session.id}` });
+        await tx.execute(sql`
+          UPDATE digital_chat_checkout_sessions
+          SET refund_id = ${refund.id}, refunded_cents = ${excessCents}
+          WHERE stripe_session_id = ${session.id}
+        `);
+      } catch (err) {
+        logger.error({ err, paymentRequestId: locked.id, sessionId: session.id }, "Digital chat excess refund failed");
+      }
+    }
+    if (appliedCents <= 0) {
+      await tx.execute(sql`
+        INSERT INTO digital_chat_checkout_sessions (stripe_session_id, payment_request_id, amount_cents, status)
+        VALUES (${session.id}, ${locked.id}, ${chargeCents}, 'paid')
+        ON CONFLICT (stripe_session_id) DO UPDATE SET status = 'paid'
+      `);
+      return { receiptSent: false, receipt: null };
+    }
+    const paidCents = Number(locked.amount_paid_cents || 0) + appliedCents;
     const fullyPaid = paidCents >= Number(locked.amount_cents);
     await tx.execute(sql`
       INSERT INTO digital_chat_checkout_sessions (stripe_session_id, payment_request_id, amount_cents, status)
@@ -1168,13 +1295,23 @@ export async function closeDigitalChatPayment(input: {
     const locked = rowOne<PaymentRow>(await tx.execute(sql`
       SELECT * FROM digital_chat_payment_requests WHERE id = ${row.id} FOR UPDATE
     `));
-    if (!locked || locked.status !== "pending") return null;
+    if (!locked || (locked.status !== "pending" && locked.status !== "partial")) return null;
+    if (input.sessionId) {
+      await tx.execute(sql`
+        UPDATE digital_chat_checkout_sessions
+        SET status = ${input.status}
+        WHERE stripe_session_id = ${input.sessionId} AND status = 'pending'
+      `);
+    }
+    const expiresAt = (locked as PaymentRow & { expires_at?: Date | string | null }).expires_at;
+    const quoteExpired = expiresAt ? new Date(expiresAt).getTime() <= Date.now() : false;
+    if (!quoteExpired) return null;
     await tx.execute(sql`
       UPDATE digital_chat_payment_requests
       SET status = ${input.status},
           stripe_payment_intent_id = COALESCE(stripe_payment_intent_id, ${input.paymentIntentId ?? null}),
           updated_at = NOW()
-      WHERE id = ${locked.id} AND status = 'pending'
+      WHERE id = ${locked.id} AND status IN ('pending', 'partial')
     `);
     return locked;
   });

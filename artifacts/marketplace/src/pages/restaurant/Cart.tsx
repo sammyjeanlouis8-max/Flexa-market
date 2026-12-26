@@ -37,6 +37,7 @@ export default function RestaurantCartPage() {
     const next = upsertCartLine(
       { id: cart.restaurantId, name: cart.restaurantName },
       { ...nextLine, quantity },
+      { replaceQuantity: true },
     );
     setCart(next.lines.length ? next : null);
   }

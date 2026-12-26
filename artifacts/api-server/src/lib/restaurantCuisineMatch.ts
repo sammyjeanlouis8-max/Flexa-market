@@ -52,14 +52,29 @@ for (const [slug, aliases] of Object.entries(CUISINE_ALIASES)) {
   for (const alias of aliases) ALIAS_TO_SLUG.set(normalizeCuisineText(alias), slug);
 }
 
+/** Whole-phrase match so "Fruits" does not become "fruits de mer" / seafood. */
+export function cuisinePhraseIncludes(haystack: string, phrase: string): boolean {
+  const hay = normalizeCuisineText(haystack);
+  const needle = normalizeCuisineText(phrase);
+  if (!hay || !needle) return false;
+  if (hay === needle) return true;
+  return ` ${hay} `.includes(` ${needle} `);
+}
+
 export function canonicalCuisineSlug(value: string | null | undefined): string | null {
   const normalized = normalizeCuisineText(value);
   if (!normalized) return null;
   if (ALIAS_TO_SLUG.has(normalized)) return ALIAS_TO_SLUG.get(normalized)!;
+  let best: { slug: string; length: number } | null = null;
   for (const [alias, slug] of ALIAS_TO_SLUG) {
-    if (alias.length >= 4 && (normalized.includes(alias) || alias.includes(normalized))) return slug;
+    if (alias.length < 4) continue;
+    // Only match when the stored text contains the alias as a whole phrase.
+    // The reverse check (alias contains the user's short label) misclassified
+    // "Fruits" as seafood and "Créole" as poul-kreyol.
+    if (!cuisinePhraseIncludes(normalized, alias)) continue;
+    if (!best || alias.length > best.length) best = { slug, length: alias.length };
   }
-  return null;
+  return best?.slug ?? null;
 }
 
 export function expandCuisineSearchTokens(query: string | null | undefined): string[] {
@@ -80,12 +95,12 @@ export function textMatchesCuisineQuery(haystack: string | null | undefined, que
   const needle = normalizeCuisineText(query);
   const hay = normalizeCuisineText(haystack);
   if (!needle || !hay) return false;
-  if (hay.includes(needle) || needle.includes(hay)) return true;
+  if (cuisinePhraseIncludes(hay, needle) || cuisinePhraseIncludes(needle, hay)) return true;
   const querySlug = canonicalCuisineSlug(query);
   const haySlug = canonicalCuisineSlug(haystack);
   if (querySlug && haySlug && querySlug === haySlug) return true;
   const tokens = expandCuisineSearchTokens(query).map(normalizeCuisineText).filter((t) => t.length >= 3);
-  return tokens.some((token) => hay.includes(token));
+  return tokens.some((token) => cuisinePhraseIncludes(hay, token));
 }
 
 export function restaurantMatchesCuisineQuery(input: {

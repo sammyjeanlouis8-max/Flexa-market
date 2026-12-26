@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canonicalCuisineSlug,
   canonicalizeCuisineTags,
   dishMatchesCuisineQuery,
   restaurantMatchesCuisineQuery,
@@ -57,6 +58,15 @@ describe("restaurant cuisine matching", () => {
   it("canonicalizes free-text cuisine tags", () => {
     expect(canonicalizeCuisineTags(["Haitian Cuisine"])).toEqual(["haitian", "Haitian Cuisine"]);
   });
+
+  it("does not classify Fruits as seafood or Créole as creole chicken", () => {
+    expect(canonicalCuisineSlug("Fruits")).toBeNull();
+    expect(canonicalCuisineSlug("Créole")).toBeNull();
+    expect(textMatchesCuisineQuery("Fruits", "seafood")).toBe(false);
+    expect(textMatchesCuisineQuery("Créole", "poul kreyol")).toBe(false);
+    expect(canonicalCuisineSlug("Fruits de mer")).toBe("seafood");
+    expect(canonicalCuisineSlug("Poulet créole")).toBe("poul-kreyol");
+  });
 });
 
 describe("country dish categories", () => {
@@ -72,5 +82,8 @@ describe("country dish categories", () => {
     expect(inferCountryDishCategory("Griot haïtien avec riz collé", "Haiti")).toBe("griot");
     expect(inferCountryDishCategory("Bannann bouyi ak fwa", "Haiti")).toBe("bannann");
     expect(resolvePublicDishCategory(null, "Griot haïtien avec riz collé", "Haiti")).toBe("griot");
+    expect(resolvePublicDishCategory("Fruits", "Salade de fruits", "Haiti")).toBe("Fruits");
+    expect(resolvePublicDishCategory("Créole", "Riz", "Haiti")).toBe("Créole");
+    expect(inferCountryDishCategory("Poulet créole", "Haiti")).toBe("poul-kreyol");
   });
 });

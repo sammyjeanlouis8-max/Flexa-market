@@ -4,6 +4,7 @@
  */
 import { freeSellerLaunch, sellerSubscriptionsEnabled } from "../lib/sellerPlans";
 import { Router } from "express";
+import { limitModuleWrites } from "../lib/moduleWriteRateLimit";
 import { catalogFilter, selectedCatalogCountries, serviceBookingFilter, serviceReportFilter } from "../lib/catalogScope";
 import { logAdminAction } from "../lib/auditLogger";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
@@ -138,6 +139,7 @@ import {
 } from "../lib/modulePublicationReview";
 
 const router = Router();
+router.use(limitModuleWrites);
 
 /* ─── Access middleware ──────────────────────────────────────────────────── */
 

@@ -20,6 +20,7 @@ import {
 import { shapeRestaurantOrderForViewer } from "../lib/restaurantOrderView";
 import { releaseRestaurantOrderStock } from "../lib/restaurantOrderStock";
 import { Router } from "express";
+import { limitModuleWrites } from "../lib/moduleWriteRateLimit";
 import { logAdminAction } from "../lib/auditLogger";
 import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import {
@@ -162,6 +163,7 @@ import {
 } from "../lib/restaurantChatCard";
 
 const router = Router();
+router.use(limitModuleWrites);
 
 const RESTAURANT_BLOCKED_MENU_PARENT_STATUSES = new Set([
   "under_review",
@@ -4092,18 +4094,67 @@ router.post("/restaurants/:id/dish-comments", requireAuth, requireRestaurantAuth
     if (!loaded) return;
     dishModelId = loaded.item.dishModelId;
   }
+  const completedOrders = await db.select({
+    id: restaurantOrdersTable.id,
+    status: restaurantOrdersTable.status,
+    restaurantId: restaurantOrdersTable.restaurantId,
+    customerId: restaurantOrdersTable.customerId,
+  }).from(restaurantOrdersTable).where(and(
+    eq(restaurantOrdersTable.restaurantId, id),
+    eq(restaurantOrdersTable.customerId, req.userId!),
+    inArray(restaurantOrdersTable.status, ["completed", "delivered"]),
+  ));
+  if (!completedOrders.length) {
+    res.status(403).json({ error: "Completed order required for dish comments" }); return;
+  }
+  let linkedOrderId = orderId;
   if (orderId) {
-    const [order] = await db.select().from(restaurantOrdersTable).where(eq(restaurantOrdersTable.id, orderId)).limit(1);
-    if (!order || order.restaurantId !== id || Number(order.customerId) !== Number(req.userId) || !["completed", "delivered"].includes(order.status)) {
+    const order = completedOrders.find((row) => row.id === orderId);
+    if (!order) {
       res.status(400).json({ error: "Completed order required for dish comments" }); return;
     }
+  } else {
+    linkedOrderId = completedOrders[0].id;
+  }
+  const resolvedDishModelId = Number.isFinite(dishModelId) ? dishModelId : null;
+  const resolvedDailyMenuItemId = Number.isFinite(dailyMenuItemId) ? dailyMenuItemId : null;
+  if (resolvedDishModelId || resolvedDailyMenuItemId) {
+    const orderIds = completedOrders.map((row) => row.id);
+    const purchased = await db.select({
+      dishModelId: restaurantOrderItemsTable.dishModelId,
+      dailyMenuItemId: restaurantOrderItemsTable.dailyMenuItemId,
+    }).from(restaurantOrderItemsTable).where(inArray(restaurantOrderItemsTable.orderId, orderIds));
+    const boughtDish = purchased.some((item) =>
+      (resolvedDishModelId != null && item.dishModelId === resolvedDishModelId)
+      || (resolvedDailyMenuItemId != null && item.dailyMenuItemId === resolvedDailyMenuItemId),
+    );
+    if (!boughtDish) {
+      res.status(403).json({ error: "Order this dish before commenting" }); return;
+    }
+  }
+  const priorComments = await db.select({
+    id: restaurantDishCommentsTable.id,
+    dishModelId: restaurantDishCommentsTable.dishModelId,
+    dailyMenuItemId: restaurantDishCommentsTable.dailyMenuItemId,
+  }).from(restaurantDishCommentsTable).where(and(
+    eq(restaurantDishCommentsTable.restaurantId, id),
+    eq(restaurantDishCommentsTable.customerId, req.userId!),
+    eq(restaurantDishCommentsTable.isHidden, false),
+  ));
+  const alreadyCommented = priorComments.some((row) =>
+    (resolvedDishModelId != null && row.dishModelId === resolvedDishModelId)
+    || (resolvedDailyMenuItemId != null && row.dailyMenuItemId === resolvedDailyMenuItemId)
+    || (resolvedDishModelId == null && resolvedDailyMenuItemId == null),
+  );
+  if (alreadyCommented) {
+    res.status(409).json({ error: "You already commented on this dish" }); return;
   }
   const [comment] = await db.insert(restaurantDishCommentsTable).values({
     restaurantId: id,
     customerId: req.userId!,
-    orderId,
-    dishModelId: Number.isFinite(dishModelId) ? dishModelId : null,
-    dailyMenuItemId: Number.isFinite(dailyMenuItemId) ? dailyMenuItemId : null,
+    orderId: linkedOrderId,
+    dishModelId: resolvedDishModelId,
+    dailyMenuItemId: resolvedDailyMenuItemId,
     body: body.slice(0, 2000),
   }).returning();
   const [author] = await db.select({ name: usersTable.name, avatar: usersTable.avatar }).from(usersTable)

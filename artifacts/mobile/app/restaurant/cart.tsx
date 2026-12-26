@@ -55,6 +55,7 @@ export default function RestaurantCartScreen() {
     const next = await upsertCartLine(
       { id: cart.restaurantId, name: cart.restaurantName },
       { ...line, quantity: nextQty },
+      { replaceQuantity: true },
     );
     setCart(next.lines.length ? next : null);
   }

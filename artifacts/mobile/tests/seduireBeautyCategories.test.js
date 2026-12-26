@@ -67,6 +67,11 @@ test("all-categories screen and dynamic slug discover exist", () => {
   assert.match(cat, /beauty-category-add/);
   assert.match(cat, /beauty_addInCategory|beauty_add/);
   assert.match(cat, /\/beauty\/onboarding/);
+  assert.match(cat, /beauty-listing-grid/);
+  assert.match(cat, /resolveBeautyBrowseCountry/);
+  const picker = read("components/beauty/BeautyCountryPicker.tsx");
+  assert.match(picker, /canBrowseAllBeautyCountries/);
+  assert.doesNotMatch(picker, /hasMinRole\(user, \"moderator\"\)/);
 });
 
 test("onboarding supports multi-category + mobile delivery", () => {

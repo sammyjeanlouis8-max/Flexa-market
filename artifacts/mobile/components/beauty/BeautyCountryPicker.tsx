@@ -1,23 +1,22 @@
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { Feather } from "@expo/vector-icons";
+import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
 import { useAuth } from "@/context/AuthContext";
 import {
   MARKETPLACE_ALL_COUNTRIES,
   isMarketplaceAllCountries,
   useMarketplace,
 } from "@/context/MarketplaceContext";
-import { canAdminSelectAllCountries } from "@/lib/adminCountryAccess";
-import { hasMinRole } from "@/lib/adminAccess";
 import { COUNTRY_FLAGS } from "@/lib/countries";
 import { beautyTheme as T } from "@/lib/beautyTheme";
-
-const BEAUTY_COUNTRIES = ["Haiti", "Dominican Republic", "United States"] as const;
+import {
+  beautySelectableCountries,
+  canBrowseAllBeautyCountries,
+} from "@/lib/beautyBrowseCountry";
 
 /**
- * Native Beauty location switcher.
- * Shoppers stay on profile/marketplace country; Moderator+ can browse HT/DO.
- * Super Admin / global-country admin also get All Countries (matches Home web).
+ * Country chips for Séduire Beauty.
+ * Shown only to Super Admin and admins assigned more than one country.
+ * Shoppers, moderators, and single-country admins stay on their market.
  */
 export function BeautyCountryPicker({
   value,
@@ -28,63 +27,58 @@ export function BeautyCountryPicker({
 }) {
   const { user } = useAuth();
   const { setCountry } = useMarketplace();
-  const canSwitch = hasMinRole(user, "moderator");
-  const canAll = canAdminSelectAllCountries(user);
-  const active = (value || "").trim();
-  const allOn = isMarketplaceAllCountries(active);
+  if (!canBrowseAllBeautyCountries(user)) return null;
 
-  if (!canSwitch) {
-    if (!active || allOn) return null;
-    return (
-      <View style={styles.locked}>
-        <Feather name="map-pin" size={14} color={T.rose} />
-        <Text style={styles.lockedText} numberOfLines={1}>
-          {COUNTRY_FLAGS[active] ? `${COUNTRY_FLAGS[active]} ` : ""}
-          {active}
-        </Text>
-      </View>
-    );
-  }
+  const countries = beautySelectableCountries(user);
+  const active = (value || "").trim();
+  const allOn = isMarketplaceAllCountries(active) || active === "__ALL__" || !active;
 
   return (
-    <View style={styles.row}>
-      {canAll ? (
-        <Pressable
-          testID="beauty-country-all"
-          style={[styles.chip, allOn && styles.chipOn]}
-          onPress={() => {
-            onChange(MARKETPLACE_ALL_COUNTRIES);
-            void setCountry(MARKETPLACE_ALL_COUNTRIES);
-          }}
-        >
-          <Text style={[styles.chipText, allOn && styles.chipTextOn]}>🌍 All</Text>
-        </Pressable>
-      ) : null}
-      {BEAUTY_COUNTRIES.map((c) => {
-        const on = !allOn && active.toLowerCase() === c.toLowerCase();
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.row}
+      testID="beauty-country-chips"
+    >
+      <Pressable
+        testID="beauty-country-all"
+        style={[styles.chip, allOn && styles.chipOn]}
+        onPress={() => {
+          onChange(MARKETPLACE_ALL_COUNTRIES);
+          void setCountry(MARKETPLACE_ALL_COUNTRIES);
+        }}
+      >
+        <Text style={[styles.chipText, allOn && styles.chipTextOn]}>🌍 All</Text>
+      </Pressable>
+      {countries.map((country) => {
+        const stored = country === "United States" ? "USA" : country;
+        const on = !allOn && (
+          active.toLowerCase() === country.toLowerCase()
+          || active.toLowerCase() === stored.toLowerCase()
+        );
         return (
           <Pressable
-            key={c}
-            testID={`beauty-country-${c.replace(/\s+/g, "-").toLowerCase()}`}
+            key={country}
+            testID={`beauty-country-${country.replace(/\s+/g, "-").toLowerCase()}`}
             style={[styles.chip, on && styles.chipOn]}
             onPress={() => {
-              onChange(c);
-              void setCountry(c);
+              onChange(stored);
+              void setCountry(stored);
             }}
           >
             <Text style={[styles.chipText, on && styles.chipTextOn]}>
-              {COUNTRY_FLAGS[c] ? `${COUNTRY_FLAGS[c]} ` : ""}
-              {c === "Dominican Republic" ? "DR" : c}
+              {COUNTRY_FLAGS[country] || COUNTRY_FLAGS[stored] ? `${COUNTRY_FLAGS[country] || COUNTRY_FLAGS[stored]} ` : ""}
+              {country === "Dominican Republic" ? "DR" : country === "USA" ? "United States" : country}
             </Text>
           </Pressable>
         );
       })}
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 },
+  row: { flexDirection: "row", gap: 8, marginBottom: 10, paddingRight: 8 },
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -96,18 +90,4 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: T.rose, borderColor: T.rose },
   chipText: { fontSize: 12, fontWeight: "700", color: T.ink },
   chipTextOn: { color: T.white },
-  locked: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    alignSelf: "flex-start",
-    marginBottom: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: T.white,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: T.line,
-  },
-  lockedText: { fontSize: 12, fontWeight: "700", color: T.ink, maxWidth: 220 },
 });

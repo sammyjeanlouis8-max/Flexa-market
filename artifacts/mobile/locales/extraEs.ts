@@ -153,6 +153,8 @@ export const EXTRA_ES: Record<string, string> = {
   beauty_allCategoriesTitle: "Todas las categorías de belleza",
   beauty_anyPro: "Cualquier profesional",
   beauty_anyRating: "Todas ★",
+  beauty_openBadge: "Abierto",
+  beauty_homeMobile: "A domicilio / móvil",
   beauty_atBusiness: "En el salón",
   beauty_atCustomer: "A domicilio",
   beauty_backHome: "Volver a Séduire Beauty",

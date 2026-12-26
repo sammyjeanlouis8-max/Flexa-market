@@ -23,9 +23,35 @@ export function getBaseUrl(): string {
   return `https://${domain}/api`;
 }
 
+function isProductionApiBase(base: string): boolean {
+  return base === APEX_API || base === DO_APP_API;
+}
+
+/** Default hosted checkout stays in the same environment as the API. */
+export function getCheckoutWebOrigin(): string {
+  const api = getBaseUrl();
+  const production = isProductionApiBase(api);
+  const fallback = production ? "https://flexamarket.com" : api.replace(/\/api$/, "");
+  const configured = process.env.EXPO_PUBLIC_WEB_ORIGIN?.trim().replace(/\/+$/, "");
+  if (!configured) return fallback;
+  try {
+    const url = new URL(configured);
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) return fallback;
+    const productionHost = isProductionApiBase(`https://${url.hostname.replace(/^www\./i, "")}/api`);
+    // A staging API must not open a production payment page for its order ID.
+    if (!production && productionHost) return fallback;
+    return configured;
+  } catch {
+    return fallback;
+  }
+}
+
 /** Ordered bases to try when the primary host is unreachable. */
 export function getApiBaseCandidates(): string[] {
   const primary = getBaseUrl();
+  // A custom host (staging, local QA, or another environment) must never
+  // forward credentials or account creation to the production environment.
+  if (!isProductionApiBase(primary)) return [primary];
   const ordered = [primary, APEX_API, DO_APP_API];
   const seen = new Set<string>();
   const out: string[] = [];

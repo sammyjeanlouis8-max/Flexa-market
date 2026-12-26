@@ -881,14 +881,14 @@ router.post("/auth/set-new-password", requireAuth, async (req, res): Promise<voi
   }
 
   const passwordHash = hashPassword(newPassword);
-  const tokenInvalidatedAt = new Date(Math.floor(Date.now() / 1000) * 1000);
+  const tokenInvalidatedAt = new Date();
   const [updated] = await db.update(usersTable)
     .set({ passwordHash, tokenInvalidatedAt, mustChangePassword: false } as any)
     .where(eq(usersTable.id, user.id))
     .returning();
 
   await logAction(user.id, getClientIp(req), req.headers["user-agent"], "set-new-password");
-  const token = generateToken(user.id);
+  const token = generateToken(user.id, tokenInvalidatedAt);
   res.json({ message: "Modpas mete ajou avèk siksè", user: formatUser(updated), token });
 });
 
@@ -938,7 +938,7 @@ router.post("/auth/change-email", requireAuth, async (req, res): Promise<void> =
   try {
     const [result] = await db
       .update(usersTable)
-      .set({ email: rawEmail, tokenInvalidatedAt: new Date(Math.floor(Date.now() / 1000) * 1000) })
+      .set({ email: rawEmail, tokenInvalidatedAt: new Date() })
       .where(eq(usersTable.id, user.id))
       .returning();
     updatedUser = result;
@@ -948,7 +948,7 @@ router.post("/auth/change-email", requireAuth, async (req, res): Promise<void> =
     throw err;
   }
   await logAction(user.id, getClientIp(req), req.headers["user-agent"], "email-change");
-  const token = generateToken(user.id);
+  const token = generateToken(user.id, updatedUser.tokenInvalidatedAt);
   res.json({ message: "Email updated successfully", user: formatUser(updatedUser), token });
 });
 
@@ -971,17 +971,15 @@ router.post("/auth/change-password", requireAuth, async (req, res): Promise<void
   }
 
   const passwordHash = hashPassword(newPassword);
-  // Truncate to the current second boundary so that the new token (whose iat
-  // is in whole seconds) satisfies iat * 1000 >= tokenInvalidatedAt, while
-  // all older tokens (issued in prior seconds) are still rejected.
-  const tokenInvalidatedAt = new Date(Math.floor(Date.now() / 1000) * 1000);
+  // Revoke at full precision; only the replacement token is newer than this cutoff.
+  const tokenInvalidatedAt = new Date();
   const [updated] = await db
     .update(usersTable)
     .set({ passwordHash, tokenInvalidatedAt })
     .where(eq(usersTable.id, user.id))
     .returning();
   await logAction(user.id, getClientIp(req), req.headers["user-agent"], "password-change");
-  const token = generateToken(user.id);
+  const token = generateToken(user.id, tokenInvalidatedAt);
   res.json({ message: "Password updated successfully", user: formatUser(updated), token });
 });
 

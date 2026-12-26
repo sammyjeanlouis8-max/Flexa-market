@@ -103,7 +103,7 @@ import autopartsRouter from "./autoparts";
 import smartScanRouter from "./smartScan";
 import sellerVerificationRouter from "./sellerVerification";
 import homeBannersRouter from "./homeBanners";
-import { extractToken, verifyToken } from "../lib/auth";
+import { extractToken, verifyToken, isSessionRevoked } from "../lib/auth";
 import { loadAuthUser } from "../middlewares/auth";
 
 const router: IRouter = Router();
@@ -200,7 +200,7 @@ async function profileCompletionGuard(req: Request, res: Response, next: NextFun
   // Request-scoped load — requireAuth on the same request reuses req.user.
   const user = await loadAuthUser(payload.userId);
   if (!user || user.isBanned) { next(); return; }
-  if (user.tokenInvalidatedAt && payload.iat * 1000 < new Date(user.tokenInvalidatedAt).getTime()) {
+  if (user.tokenInvalidatedAt && isSessionRevoked(payload, user.tokenInvalidatedAt)) {
     next();
     return;
   }

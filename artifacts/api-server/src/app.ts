@@ -1,3 +1,4 @@
+import { serveAndroidAssetLinks } from "./lib/androidAssetLinks";
 import { musicEnabled, publicMusicGate } from "./lib/musicFeature";
 import express, { type Express, type Request, type Response, type NextFunction } from "express";
 import cors from "cors";
@@ -92,6 +93,8 @@ app.get("/", function(req, res, next) {
   res.json({ status: "ok" }); // health check bots get JSON
 });
 const publicDir = path.join(__dirname, "public");
+// Keep the exact well-known route outside SPA fallback and expose no other dotfiles.
+app.get("/.well-known/assetlinks.json", serveAndroidAssetLinks(publicDir));
 if (fs.existsSync(publicDir)) {
   // Admin auth-fix: wait for auth token before redirecting to /auth/login.
     // The compiled Admin JS redirects immediately when user===null, but user is null

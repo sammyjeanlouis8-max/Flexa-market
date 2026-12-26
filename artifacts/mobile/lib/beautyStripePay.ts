@@ -9,6 +9,7 @@
  */
 import * as WebBrowser from "expo-web-browser";
 import { getApiBase } from "./api";
+import { getCheckoutWebOrigin } from "./apiBase";
 
 export type BeautyPaymentPresentResult =
   | { status: "completed" }
@@ -95,7 +96,7 @@ export async function presentBeautyPayment(input: {
 
   // Hosted fallback: open confirmation with ?pay=1 only (no auth tokens in URL).
   // Same PaymentIntent is reconciled by Stripe webhooks + verify-payment.
-  const base = (process.env.EXPO_PUBLIC_WEB_ORIGIN || "https://flexamarket.com").replace(/\/$/, "");
+  const base = getCheckoutWebOrigin();
   const url = `${base}/beauty/booking/${input.appointmentId}?pay=1`;
   try {
     const result = await WebBrowser.openBrowserAsync(url, {

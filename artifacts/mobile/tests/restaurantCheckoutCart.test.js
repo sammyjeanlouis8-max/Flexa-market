@@ -92,8 +92,8 @@ test("restaurantStripePay mirrors payment result statuses", () => {
   for (const status of ["completed", "canceled", "failed", "unavailable"]) {
     assert.match(pay, new RegExp(`status: "${status}"`));
   }
-  assert.match(pay, /EXPO_PUBLIC_WEB_ORIGIN/);
-  assert.match(pay, /flexamarket\.com/);
+  assert.match(pay, /getCheckoutWebOrigin\(\)/);
+  assert.match(read("lib/apiBase.ts"), /EXPO_PUBLIC_WEB_ORIGIN/);
 });
 
 test("backend idempotent order resume returns payment for pending orders", () => {

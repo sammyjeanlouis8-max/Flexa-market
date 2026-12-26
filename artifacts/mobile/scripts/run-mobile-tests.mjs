@@ -28,6 +28,8 @@ const PREFLIGHT_TESTS = [
   "nativeTouchLayout.test.js",
   "marketOfferPricing.test.js",
   "nativeMarketplace.test.js",
+  "apiBaseFailover.test.js",
+  "uploadOriginIsolation.test.js",
   "phase3MigrationInventory.test.js",
   "phase3bWalletAddressesProfileStripe.test.js",
   "phase3cChatNotifications.test.js",
@@ -75,13 +77,27 @@ const PREFLIGHT_TESTS = [
   "iosReviewReadiness.test.js",
 ];
 
-const available = new Set(readdirSync(testsDir));
-const queue = PREFLIGHT_TESTS.filter((name) => available.has(name));
-const missing = PREFLIGHT_TESTS.filter((name) => !available.has(name));
+const LIB_SMOKE_TESTS = [
+  "lib/nativePath.test.ts",
+  "lib/serviceChatDraft.test.ts",
+  "lib/listingImages.test.ts",
+  "lib/mediaUrl.test.ts",
+  "lib/planBoosts.test.ts",
+  "lib/flexaCurrency.test.ts",
+];
 
+const available = new Set(readdirSync(testsDir));
+const missing = [
+  ...PREFLIGHT_TESTS.filter((name) => !available.has(name)).map((name) => `tests/${name}`),
+  ...LIB_SMOKE_TESTS.filter((rel) => !existsSync(path.join(mobileDir, rel))),
+];
+
+// A missing mandatory test is an incomplete release gate, not a passing test.
 if (missing.length) {
-  console.warn("Preflight test files missing (skipped):", missing.join(", "));
+  console.error("Required mobile preflight test files missing:", missing.join(", "));
+  process.exit(1);
 }
+const queue = PREFLIGHT_TESTS;
 
 function runNodeTest(file) {
   const isTs = file.endsWith(".ts") || file.endsWith(".tsx");
@@ -126,18 +142,9 @@ for (const name of queue) {
   }
 }
 
-const libSmoke = [
-  "lib/nativePath.test.ts",
-  "lib/serviceChatDraft.test.ts",
-  "lib/listingImages.test.ts",
-  "lib/mediaUrl.test.ts",
-  "lib/planBoosts.test.ts",
-  "lib/flexaCurrency.test.ts",
-];
 let libPassed = 0;
-for (const rel of libSmoke) {
+for (const rel of LIB_SMOKE_TESTS) {
   const file = path.join(mobileDir, rel);
-  if (!existsSync(file)) continue;
   const result = spawnSync(
     process.execPath,
     ["--experimental-strip-types", file],

@@ -95,31 +95,25 @@ jobs:
           pnpm exec vitest run "${files[@]}" --passWithNoTests
 
   api-integration-readonly:
-    name: API integration (read-only public)
+    name: API integration (isolated loopback)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: Public health / auth negative contract
-        run: |
-          set -euo pipefail
-          BASE="${API_BASE:-https://flexamarket.com/api}"
-          echo "Probing $BASE (read-only; no deploy)"
-          code=$(curl -sS -o /tmp/health.json -w "%{http_code}" --max-time 25 "$BASE/health" || true)
-          echo "GET /health -> $code"
-          if [ -z "$code" ] || [ "$code" = "000" ] || [ "${code:0:1}" = "5" ]; then
-            echo "::error::health probe failed ($code)"
-            exit 1
-          fi
-          code=$(curl -sS -o /tmp/admin.json -w "%{http_code}" --max-time 25 "$BASE/admin/wallet-monitor" || true)
-          echo "GET /admin/wallet-monitor (no auth) -> $code"
-          if [ "$code" = "200" ]; then
-            echo "::error::wallet-monitor accessible without auth"
-            exit 1
-          fi
-          if [ "$code" != "401" ] && [ "$code" != "403" ]; then
-            echo "::warning::expected 401/403 for unauth wallet-monitor, got $code"
-          fi
-          echo "Read-only integration OK"
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - name: Install workspace
+        run: pnpm install --frozen-lockfile
+      - name: Build workspace libs (declarations)
+        run: pnpm run typecheck:libs
+      - name: Health and unauthenticated / non-admin wallet contract (local HTTP, mock DB)
+        working-directory: artifacts/api-server
+        run: pnpm exec vitest run src/tests/isolatedPublicContract.test.ts
 
   mobile-store-quarantine:
     name: Mobile typecheck + wallet quarantine

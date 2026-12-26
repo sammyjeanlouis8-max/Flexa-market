@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from "express";
-import { extractToken, verifyToken } from "../lib/auth";
+import { extractToken, verifyToken, isSessionRevoked } from "../lib/auth";
 import { db, usersTable, flexCardDebtsTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 
@@ -55,13 +55,9 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     res.status(403).json({ error: "Your account has been suspended. Contact support for help.", suspended: true });
     return;
   }
-  if (user.tokenInvalidatedAt) {
-    const invalidatedAtMs = new Date(user.tokenInvalidatedAt).getTime();
-    const tokenIssuedAtMs = payload.iat * 1000;
-    if (tokenIssuedAtMs < invalidatedAtMs) {
-      res.status(401).json({ error: "Token has been invalidated" });
-      return;
-    }
+  if (isSessionRevoked(payload, user.tokenInvalidatedAt)) {
+    res.status(401).json({ error: "Token has been invalidated" });
+    return;
   }
   req.userId = user.id;
   req.user = user;
@@ -78,7 +74,7 @@ export async function optionalAuth(req: Request, _res: Response, next: NextFunct
     if (payload) {
       const user = req.user && req.userId === payload.userId ? req.user : await loadAuthUser(payload.userId);
       if (user && !user.isBanned) {
-        if (!user.tokenInvalidatedAt || payload.iat * 1000 >= new Date(user.tokenInvalidatedAt).getTime()) {
+        if (!isSessionRevoked(payload, user.tokenInvalidatedAt)) {
           req.userId = user.id;
           req.user = user;
           markSeen(user.id);

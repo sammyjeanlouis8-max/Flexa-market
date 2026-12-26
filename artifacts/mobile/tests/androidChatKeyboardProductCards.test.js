@@ -16,7 +16,8 @@ test("Android chat responds to keyboard and viewport changes", () => {
   assert.match(frame, /keyboardDidHide/);
   assert.match(frame, /onLayout=\{refresh\}/);
   assert.match(frame, /measureInWindow/);
-  assert.match(frame, /chatKeyboardInset\(y \+ height, metrics\)/);
+  assert.match(frame, /androidChatKeyboardPad/);
+  assert.match(frame, /Keyboard\.isVisible\(\)/);
   assert.match(chat, /barStyle="dark-content"/);
   assert.match(chat, /onPressProduct/);
 });
@@ -96,4 +97,35 @@ test("Android measures remaining IME height independently of a shifted window or
   assert.equal(remainingImeHeight(800, 450, 320), 0);
   assert.equal(remainingImeHeight(0, 360, 200), 0);
   assert.equal(remainingImeHeight(800, 800, 0), 0);
+});
+
+test("Android chat pad stays above the keyboard when the window does not shrink", async () => {
+  const { androidChatKeyboardPad } = await import("../lib/chatKeyboardInset.ts");
+  const overlay = {
+    keyboardHeight: 320,
+    restingHeight: 800,
+    currentHeight: 800,
+    frameBottom: 800,
+    // adjustResize reports screenY as the visible bottom. When the window
+    // does not shrink, that value matches the frame bottom and overlap is 0.
+    keyboardScreenY: 800,
+    bottomInset: 48,
+    screenHeight: 800,
+  };
+  assert.equal(androidChatKeyboardPad(overlay), 368);
+  assert.equal(androidChatKeyboardPad({ ...overlay, keyboardScreenY: 480 }), 368);
+  assert.equal(androidChatKeyboardPad({ ...overlay, restingHeight: 0, currentHeight: 800, frameBottom: 0, keyboardScreenY: 0, bottomInset: 0, screenHeight: 0 }), 320);
+  assert.equal(androidChatKeyboardPad({
+    ...overlay,
+    currentHeight: 480,
+    frameBottom: 480,
+    keyboardScreenY: 480,
+  }), 0);
+  assert.equal(androidChatKeyboardPad({
+    ...overlay,
+    currentHeight: 540,
+    frameBottom: 540,
+    keyboardScreenY: 480,
+  }), 60);
+  assert.equal(androidChatKeyboardPad({ ...overlay, keyboardHeight: 0 }), 0);
 });

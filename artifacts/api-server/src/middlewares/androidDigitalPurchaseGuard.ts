@@ -110,6 +110,7 @@ const PROTECTED_ROUTES: readonly ProtectedRoute[] = [
 
   // Digital services paid orders / offline settlement — block on store natives.
   { method: "POST", path: /^\/services\/digital\/orders\/?$/ },
+  { method: "POST", path: /^\/chat\/[^/]+\/payment-requests\/?$/ },
 
   // BNPL checkout and agent digital card purchase.
   { method: "POST", path: /^\/bnpl\/checkout\/?$/ },

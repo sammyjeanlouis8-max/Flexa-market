@@ -7,7 +7,7 @@ import { ServicesBottomNav } from "@/components/services/ServicesBottomNav";
 import { useLanguage } from "@/context/LanguageContext";
 
 const C = {
-  green: "#00583B",
+  green: "#16A34A",
   white: "#FFFFFF",
   soft: "#FFFFFF",
 };
@@ -23,6 +23,7 @@ export function ServicesShell({
   bottomNavActive,
   progress,
   showBack,
+  hideHeader = false,
 }: {
   children: ReactNode;
   title?: string;
@@ -38,6 +39,7 @@ export function ServicesShell({
   progress?: { step: number; total: number } | null;
   /** Force back arrow even on home-like screens. */
   showBack?: boolean;
+  hideHeader?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -58,7 +60,8 @@ export function ServicesShell({
   );
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
+    <View style={[styles.root, { paddingTop: hideHeader ? 0 : insets.top }]}>
+      {hideHeader ? null : (
       <View style={[styles.header, compactHeader && styles.headerCompact]}>
         <View style={styles.brandRow}>
           {withBack ? (
@@ -71,17 +74,24 @@ export function ServicesShell({
               <Feather name="arrow-left" size={20} color={C.white} />
             </Pressable>
           ) : null}
-          <Text style={styles.brand} numberOfLines={1}>
-            {t("services_hubTitle") || "Flexa Services"}
-          </Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.brand} numberOfLines={1}>
+              {t("services_hubTitle") || "Flexa Services"}
+            </Text>
+            <Pressable onPress={() => router.replace("/")} style={styles.marketLine} accessibilityRole="button">
+              <Feather name="shopping-bag" size={13} color={C.white} />
+              <Text style={styles.marketLineText}>{t("services_toFlexaMarket") || "Flexa Market"}</Text>
+            </Pressable>
+          </View>
           <Pressable
             onPress={() => router.replace("/")}
             style={styles.exitPill}
             accessibilityRole="button"
             testID="services-header-market"
           >
-            <Feather name="shopping-bag" size={13} color={C.white} />
-            <Text style={styles.exitText}>Flexa Market</Text>
+            <Feather name="grid" size={13} color={C.green} />
+            <Text style={styles.exitText}>Market</Text>
+            <Feather name="chevron-down" size={13} color={C.green} />
           </Pressable>
         </View>
 
@@ -111,6 +121,7 @@ export function ServicesShell({
           </View>
         ) : null}
       </View>
+      )}
       <View style={styles.content}>{body}</View>
       {showBottomNav ? <ServicesBottomNav forceActive={bottomNavActive} /> : null}
     </View>
@@ -129,18 +140,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  brand: { flex: 1, color: C.white, fontSize: 22, fontWeight: "900", letterSpacing: 0.2 },
+  brand: { color: C.white, fontSize: 26, fontWeight: "900", letterSpacing: 0.2 },
+  marketLine: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
+  marketLineText: { color: "rgba(255,255,255,0.95)", fontSize: 13, fontWeight: "700" },
   exitPill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    borderWidth: 1.5,
-    borderColor: "rgba(255,255,255,0.9)",
+    backgroundColor: C.white,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  exitText: { color: C.white, fontSize: 12, fontWeight: "700" },
+  exitText: { color: C.green, fontSize: 12, fontWeight: "800" },
   titleBlock: { marginTop: 10, gap: 2 },
   pageTitle: { color: C.white, fontSize: 20, fontWeight: "900" },
   pageSub: { color: "rgba(255,255,255,0.8)", fontSize: 13, fontWeight: "600" },

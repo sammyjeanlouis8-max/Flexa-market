@@ -7,7 +7,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 
 const C = {
-  green: "#00583B",
+  green: "#16A34A",
   ink: "#101020",
   muted: "#626877",
   border: "#DFE4E8",

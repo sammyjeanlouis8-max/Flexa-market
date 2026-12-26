@@ -129,18 +129,24 @@ router.post("/push/expo-token", requireAuth, async (req, res): Promise<void> => 
  * Ownership is enforced — another user's token is never deleted.
  */
 router.delete("/push/expo-token", requireAuth, async (req, res): Promise<void> => {
-  const { token, deviceId } = req.body ?? {};
-  const hasToken = typeof token === "string" && token.length > 0;
+  const { token, tokens, deviceId } = req.body ?? {};
+  const tokenList = [
+    ...(typeof token === "string" && token.length > 0 ? [token] : []),
+    ...(Array.isArray(tokens) ? tokens.filter((value: unknown): value is string => typeof value === "string" && value.length > 0) : []),
+  ];
+  const uniqueTokens = Array.from(new Set(tokenList)).slice(0, 4);
   const hasDevice = typeof deviceId === "string" && deviceId.length >= 8;
-  if (!hasToken && !hasDevice) {
+  if (uniqueTokens.length === 0 && !hasDevice) {
     res.status(400).json({ error: "token or deviceId required" });
     return;
   }
-  const deleted = await deleteExpoPushToken(
-    req.userId!,
-    hasToken ? token : null,
-    hasDevice ? deviceId : null,
-  );
+  let deleted = 0;
+  for (const value of uniqueTokens) {
+    deleted += await deleteExpoPushToken(req.userId!, value, null);
+  }
+  if (hasDevice) {
+    deleted += await deleteExpoPushToken(req.userId!, null, deviceId);
+  }
   res.json({ ok: true, deleted });
 });
 

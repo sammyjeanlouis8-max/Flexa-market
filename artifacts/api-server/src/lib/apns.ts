@@ -88,7 +88,10 @@ export async function sendApnsNotification(
     };
     if (payload.badge !== undefined) aps.badge = payload.badge;
 
-    const body = JSON.stringify({ aps, ...(payload.data ?? {}) });
+    // Expo reads remote notification data from userInfo.body. Keep the same
+    // keys at the top level so the native iOS shell can still open `url`.
+    const custom = payload.data ?? {};
+    const body = JSON.stringify({ aps, body: custom, ...custom });
     const jwt  = makeJwt(config.keyId, config.teamId, config.p8Key);
 
     const headers: Record<string, string | number> = {

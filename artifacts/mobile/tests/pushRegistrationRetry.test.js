@@ -48,6 +48,7 @@ async function harness({ permission = "granted", canAskAgain = true, fail = 0, c
         if (attempts <= fail) throw Error("FCM not ready");
         return { data: "ExpoPushToken[test]" };
       },
+      getDevicePushTokenAsync: async () => ({ data: "a".repeat(64) }),
       addPushTokenListener: fn => { tokenListener = fn; },
       dismissAllNotificationsAsync: ok, setBadgeCountAsync: ok,
     },

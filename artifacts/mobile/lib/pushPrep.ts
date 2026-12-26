@@ -272,6 +272,32 @@ function ensureHandler() {
   handlerConfigured = true;
 }
 
+async function readIosApnsToken(): Promise<string | null> {
+  if (Platform.OS !== "ios") return null;
+  try {
+    const result = await Notifications.getDevicePushTokenAsync();
+    const raw = typeof result?.data === "string" ? result.data.trim().toLowerCase() : "";
+    return /^[0-9a-f]{32,}$/.test(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+async function postApnsToken(jwt: string, token: string, deviceId: string): Promise<void> {
+  const res = await fetch(`${getApiBase()}/push/apns-token`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${jwt}`,
+      Accept: "application/json",
+    },
+    body: JSON.stringify({ token, deviceId }),
+  });
+  if (!res.ok) {
+    throw new Error(`APNs token save failed (${res.status})`);
+  }
+}
+
 async function postToken(
   jwt: string,
   token: string,
@@ -314,9 +340,15 @@ async function deleteTokenOnServer(
   jwt: string,
   token: string | null,
   deviceId?: string | null,
+  apnsToken?: string | null,
 ): Promise<void> {
-  const body: Record<string, string> = {};
-  if (token) body.token = token;
+  const tokens = [
+    ...(token ? [token] : []),
+    ...(apnsToken ? [`apns:${apnsToken}`] : []),
+  ];
+  const body: { token?: string; tokens?: string[]; deviceId?: string } = {};
+  if (tokens[0]) body.token = tokens[0];
+  if (tokens.length > 0) body.tokens = tokens;
   if (deviceId) body.deviceId = deviceId;
   if (!body.token && !body.deviceId) return;
 
@@ -449,6 +481,14 @@ export async function registerExpoPushToken(
       if (!current()) return null;
       await storeExpoPushToken(token);
       if (!current()) return null;
+      // Bind the raw APNs token to this install too. Older iPhone rows were
+      // saved without a device id, so logout-by-device left them delivering
+      // pushes after the account signed out.
+      const apnsToken = await readIosApnsToken();
+      if (apnsToken && current()) {
+        await postApnsToken(jwt, apnsToken, deviceId).catch(() => {});
+      }
+      if (!current()) return null;
       lastConfirmedAt = Date.now();
       lastStatus.tokenRegistered = true;
       registrationRetryAttempt = 0;
@@ -484,16 +524,22 @@ export async function unregisterExpoPushToken(
   const wasRegistering = !!jwt && registeringJwt === jwt;
   if (activeJwt === jwt || !activeJwt) setActivePushUser(null);
   const epoch = registrationEpoch;
+  // Snapshot credentials before any await. Logout clears local push state in
+  // parallel, and a late read would otherwise miss the token.
+  const tokenRead = getStoredExpoPushToken();
+  const deviceRead = getOrCreatePushDeviceId().catch(() => null);
+  const apnsRead = readIosApnsToken();
   // Finish an already dispatched POST before removing this account's binding.
   if (wasRegistering && registeringPost) await registeringPost.catch(() => {});
-  const token = await getStoredExpoPushToken();
-  const deviceId = await getOrCreatePushDeviceId().catch(() => null);
+  const token = await tokenRead;
+  const deviceId = await deviceRead;
+  const apnsToken = await apnsRead;
 
   if (jwt) {
     try {
       await withRetries(
         "unregister",
-        () => deleteTokenOnServer(jwt, token, deviceId),
+        () => deleteTokenOnServer(jwt, token, deviceId, apnsToken),
         isNetworkish,
       );
       await clearPendingUnregister();

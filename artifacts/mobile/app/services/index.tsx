@@ -59,11 +59,10 @@ export default function ServicesHubScreen() {
   const { country: shoppingCountry } = useMarketplace();
   const router = useRouter();
   const { width: winW } = useWindowDimensions();
-  const columns = winW >= 900 ? 3 : winW >= 640 ? 2 : 1;
+  const columns = winW >= 900 ? 3 : 2;
   const pad = 16;
   const gap = 12;
-  const cardWidth =
-    columns === 1 ? winW - pad * 2 : Math.floor((winW - pad * 2 - gap * (columns - 1)) / columns);
+  const cardWidth = Math.floor((winW - pad * 2 - gap * (columns - 1)) / columns);
 
   const [mode, setMode] = useState<Mode>("digital");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -416,7 +415,7 @@ export default function ServicesHubScreen() {
               rating={b.avgRating}
               reviewCount={b.ratingCount}
               verified={!!b.identityVerifiedBadge}
-              width={columns > 1 ? cardWidth : undefined}
+              width={cardWidth}
               onOpen={() => router.push(`/services/${b.id}` as any)}
               testID={`services-feed-local-${b.id}`}
             />

@@ -17,7 +17,7 @@ import {
   type DishOptionGroup,
   type Restaurant,
 } from "@/lib/restaurantApi";
-import { cartTotals, getRestaurantCart, upsertCartLine } from "@/lib/restaurantCart";
+import { cartConflictsWithRestaurant, cartTotals, clearRestaurantCart, getRestaurantCart, upsertCartLine } from "@/lib/restaurantCart";
 import { formatDishAvailabilityLine } from "@/lib/restaurantAvailability";
 import { localizeDishCategory } from "@/lib/restaurantCountryCuisines";
 import { useAuth } from "@/contexts/auth";
@@ -98,6 +98,13 @@ export default function DishDetail() {
     if (!available) {
       setMessage(t("restaurant.notOrderableNow", { defaultValue: "This meal is not available right now." }));
       return;
+    }
+    if (cartConflictsWithRestaurant(restaurant.id)) {
+      const replace = window.confirm(
+        `${t("restaurant.replaceCartTitle", { defaultValue: "Replace cart?" })}\n${t("restaurant.replaceCartBody", { defaultValue: "Your cart has items from another restaurant. Replace it?" })}`,
+      );
+      if (!replace) return;
+      clearRestaurantCart();
     }
     const next = upsertCartLine(
       { id: restaurant.id, name: restaurant.name },

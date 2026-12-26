@@ -33,7 +33,7 @@ import {
   type DishOptionGroup,
   type Restaurant,
 } from "@/lib/restaurantApi";
-import { cartTotals, getRestaurantCart, upsertCartLine, type RestaurantCartState } from "@/lib/restaurantCart";
+import { cartConflictsWithRestaurant, cartTotals, clearRestaurantCart, getRestaurantCart, upsertCartLine, type RestaurantCartState } from "@/lib/restaurantCart";
 import { isRestaurantFavorite, toggleRestaurantFavorite } from "@/lib/restaurantFavorites";
 import { useAuth } from "@/contexts/auth";
 import { addDaysYmd } from "@/lib/restaurantScheduleClient";
@@ -208,6 +208,13 @@ export default function RestaurantDetail() {
     if (mode === "order" && !item.orderableNow) {
       setActionMsg(t("restaurant.notOrderableNow", { defaultValue: "This meal is not available to order right now." }));
       return;
+    }
+    if (cartConflictsWithRestaurant(restaurant.id)) {
+      const replace = window.confirm(
+        `${t("restaurant.replaceCartTitle", { defaultValue: "Replace cart?" })}\n${t("restaurant.replaceCartBody", { defaultValue: "Your cart has items from another restaurant. Replace it?" })}`,
+      );
+      if (!replace) return;
+      clearRestaurantCart();
     }
     const next = upsertCartLine(
       { id: restaurant.id, name: restaurant.name },

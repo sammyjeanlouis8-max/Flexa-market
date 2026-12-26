@@ -343,6 +343,9 @@ export const restaurantEn: RestaurantLocale = {
   availUnavailable: "Unavailable",
   notOrderableNow: "This meal is not available to order right now.",
   addedCart: "Added to cart.",
+  replaceCartTitle: "Replace cart?",
+  replaceCartBody: "Your cart has items from another restaurant. Replace it?",
+  replaceCartConfirm: "Replace",
   addedReserve: "Added for reservation.",
   viewCart: "View Cart",
   cartTitle: "Cart",
@@ -445,6 +448,9 @@ export const restaurantEn: RestaurantLocale = {
 
 export const restaurantHt: RestaurantLocale = {
   ...restaurantEn,
+  replaceCartTitle: "Ranplase panye a?",
+  replaceCartBody: "Panye ou gen atik nan yon lòt restoran. Ranplase li?",
+  replaceCartConfirm: "Ranplase",
   cancelReservation: "Anile rezèvasyon an",
   cancelReservationError: "Nou pa t ka anile rezèvasyon an. Verifye estati li epi eseye ankò.",
   reservationPending: "Annatant",
@@ -597,6 +603,9 @@ export const restaurantHt: RestaurantLocale = {
 
 export const restaurantFr: RestaurantLocale = {
   ...restaurantEn,
+  replaceCartTitle: "Remplacer le panier ?",
+  replaceCartBody: "Votre panier contient des articles d’un autre restaurant. Le remplacer ?",
+  replaceCartConfirm: "Remplacer",
   cancelReservation: "Annuler la réservation",
   cancelReservationError: "Annulation impossible. Vérifiez le statut de la réservation et réessayez.",
   reservationPending: "En attente",
@@ -733,6 +742,9 @@ export const restaurantFr: RestaurantLocale = {
 
 export const restaurantEs: RestaurantLocale = {
   ...restaurantEn,
+  replaceCartTitle: "¿Reemplazar el carrito?",
+  replaceCartBody: "Su carrito tiene artículos de otro restaurante. ¿Reemplazarlo?",
+  replaceCartConfirm: "Reemplazar",
   cancelReservation: "Cancelar reserva",
   cancelReservationError: "No se pudo cancelar la reserva. Comprueba su estado e inténtalo de nuevo.",
   reservationPending: "Pendiente",

@@ -7,6 +7,7 @@ import { autoCatalogFilter, matchesCatalogCountry, catalogCountries, selectedCat
  */
 import { safeNotify } from "../lib/safeNotify";
 import { Router } from "express";
+import { limitModuleWrites } from "../lib/moduleWriteRateLimit";
 import { logAdminAction } from "../lib/auditLogger";
 import { validateMarketplaceCategoryForm, isOfficialMarketplaceCategory } from "../lib/marketplaceFormSchemas";
 import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
@@ -110,6 +111,7 @@ import {
 } from "../lib/modulePublicationReview";
 
 const router = Router();
+router.use(limitModuleWrites);
 
 function startAutopartsListingReviewClockFields() {
   const { status: _status, ...fields } = startModuleReviewClock();

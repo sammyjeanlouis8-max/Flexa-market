@@ -4,6 +4,7 @@ import { beautyReportFilter, catalogCountries, selectedCatalogCountries, catalog
  * Prices are always recomputed from DB. Private residential addresses never go public.
  */
 import { Router } from "express";
+import { limitModuleWrites } from "../lib/moduleWriteRateLimit";
 import { logAdminAction } from "../lib/auditLogger";
 import { validateMarketplaceCategoryForm, isOfficialMarketplaceCategory } from "../lib/marketplaceFormSchemas";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
@@ -116,6 +117,7 @@ import {
 import { rejectModulePublicationEntity } from "../lib/rejectModulePublicationEntity";
 
 const router = Router();
+router.use(limitModuleWrites);
 
 /* ─── Access middleware ──────────────────────────────────────────────────── */
 

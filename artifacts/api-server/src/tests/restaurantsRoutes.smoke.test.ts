@@ -33,6 +33,9 @@ describe("restaurants routes smoke", () => {
     expect(routes).toContain("resolveIdentityStatus");
     expect(routes).toContain("identity_submitted");
     expect(routes).toContain("notifyRestaurantReview");
+    expect(routes).toContain("limitModuleWrites");
+    expect(routes).toContain("Completed order required for dish comments");
+    expect(routes).toContain("Order this dish before commenting");
     // Express 5 / path-to-regexp rejects :id(\\d+) at boot — never ship that form.
     expect(routes).not.toMatch(/:id\(\\/);
   });

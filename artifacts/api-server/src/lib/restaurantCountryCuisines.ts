@@ -4,7 +4,7 @@
  */
 
 import { restaurantMenuCategoryBySlug } from "./restaurantMenuCategoriesCatalog";
-import { normalizeCuisineText } from "./restaurantCuisineMatch";
+import { cuisinePhraseIncludes, normalizeCuisineText } from "./restaurantCuisineMatch";
 
 export type CountryCuisineCategory = {
   slug: string;
@@ -128,7 +128,7 @@ const HAITI_CATEGORIES: CountryCuisineCategory[] = [
     labelHt: "Poul kreyòl",
     labelEs: "Pollo criollo",
     image: IMG.chicken,
-    keywords: ["poul kreyol", "poulet creole", "poule"],
+    keywords: ["poul kreyol", "poulet creole", "poule kreyol"],
   }),
   cat({
     slug: "lalo",
@@ -269,7 +269,7 @@ export function inferCountryDishCategory(
   if (!hay) return null;
   for (const category of countryCuisineCatalog(country)) {
     if (category.kind !== "dish-group") continue;
-    if (category.keywords.some((keyword) => hay.includes(normalizeCuisineText(keyword)))) {
+    if (category.keywords.some((keyword) => cuisinePhraseIncludes(hay, keyword))) {
       return category.slug;
     }
   }

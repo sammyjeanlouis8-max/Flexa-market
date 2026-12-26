@@ -8,6 +8,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useRouter } from "expo-router";
 import { useLanguage } from "@/context/LanguageContext";
 import { fetchDigitalListing, fetchDigitalListings, type DigitalPackage } from "@/lib/digitalServicesApi";
 import { getApiBase } from "@/lib/api";
@@ -31,6 +32,7 @@ export function DigitalPaymentRequestBar({
   token: string;
   onSent: () => void;
 }) {
+  const router = useRouter();
   const { t, lang } = useLanguage();
   const ht = lang === "ht";
   const [open, setOpen] = useState(false);
@@ -98,7 +100,7 @@ export function DigitalPaymentRequestBar({
 
   return (
     <View style={styles.wrap}>
-      <Pressable style={styles.open} onPress={() => void load()} testID="digital-send-quote">
+      <Pressable style={styles.open} onPress={() => router.push(`/services/digital/devis?conversationId=${conversationId}` as any)} testID="digital-send-quote">
         <Text style={styles.openText}>{ht ? "Voye devis" : t("services_sendQuote") || "Voye devis"}</Text>
       </Pressable>
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>

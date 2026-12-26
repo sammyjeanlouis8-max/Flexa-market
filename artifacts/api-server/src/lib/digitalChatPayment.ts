@@ -25,6 +25,12 @@ export type DigitalChatPaymentRequestInput = {
   amountCents: number;
   currency: string;
   description: string;
+  title: string;
+  deliverables: string;
+  deliveryDays: number | null;
+  revisions: number | null;
+  draft: boolean;
+  sendCheckoutLink: boolean;
   idempotencyKey: string;
 };
 
@@ -112,10 +118,26 @@ export function parsePaymentRequestInput(body: unknown, headerKey?: string | str
     return { ok: false, error: "Currency must be USD or DOP" };
   }
 
-  const description = String(src.description ?? "").trim();
-  if (description.length < 1 || description.length > 200) {
+  const title = String(src.title ?? "").trim().slice(0, 120);
+  const deliverables = String(src.deliverables ?? "").trim().slice(0, 800);
+  const description = String(src.description ?? title ?? "").trim();
+  if (description.length < 1 || description.length > 800) {
     return { ok: false, error: "Description required" };
   }
+  const deliveryDays = src.deliveryDays == null || src.deliveryDays === ""
+    ? null
+    : Number(src.deliveryDays);
+  if (deliveryDays != null && (!Number.isInteger(deliveryDays) || deliveryDays < 1 || deliveryDays > 90)) {
+    return { ok: false, error: "Invalid delivery days" };
+  }
+  const revisions = src.revisions == null || src.revisions === ""
+    ? null
+    : Number(src.revisions);
+  if (revisions != null && (!Number.isInteger(revisions) || revisions < 0 || revisions > 20)) {
+    return { ok: false, error: "Invalid revisions" };
+  }
+  const draft = src.draft === true || src.draft === "true";
+  const sendCheckoutLink = src.sendCheckoutLink !== false && src.sendCheckoutLink !== "false";
 
   const header = Array.isArray(headerKey) ? headerKey[0] : headerKey;
   const idempotencyKey = String(src.idempotencyKey ?? src.idempotency_key ?? header ?? "").trim();
@@ -125,7 +147,20 @@ export function parsePaymentRequestInput(body: unknown, headerKey?: string | str
 
   return {
     ok: true,
-    value: { orderId, serviceId, amountCents, currency, description, idempotencyKey },
+    value: {
+      orderId,
+      serviceId,
+      amountCents,
+      currency,
+      description,
+      title: title || description.slice(0, 120),
+      deliverables,
+      deliveryDays,
+      revisions,
+      draft,
+      sendCheckoutLink,
+      idempotencyKey,
+    },
   };
 }
 
@@ -155,7 +190,7 @@ export function paymentRequestMessageText(input: {
     input.description,
     `Montant : ${formatMoney(input.amountCents, input.currency)}`,
     `Statut : ${label}`,
-    input.status === "pending" ? `Payer : ${input.checkoutUrl}` : "",
+    input.status === "pending" && input.checkoutUrl ? `Payer : ${input.checkoutUrl}` : "",
   ].filter(Boolean).join("\n");
 }
 
@@ -300,6 +335,8 @@ async function resolvePricedService(input: {
   orderId: number | null;
   amountCents: number;
   currency: string;
+  deliveryDays?: number | null;
+  revisions?: number | null;
 }): Promise<
   | { error: string; status: number }
   | { orderId: number; serviceId: number | null; createdOrder: boolean }
@@ -342,14 +379,10 @@ async function resolvePricedService(input: {
     SELECT id, price_cents, currency, delivery_days, revisions
     FROM digital_service_packages
     WHERE listing_id = ${input.serviceId}
-      AND price_cents = ${input.amountCents}
-      AND UPPER(currency) = ${input.currency}
-    ORDER BY price_cents ASC
+    ORDER BY CASE WHEN price_cents = ${input.amountCents} AND UPPER(currency) = ${input.currency} THEN 0 ELSE 1 END,
+      price_cents ASC
     LIMIT 1
   `));
-  if (!pkg) {
-    return { error: "Amount or currency does not match this service", status: 400 };
-  }
 
   const existing = rowOne<{ id: number }>(await db.execute(sql`
     SELECT id FROM digital_service_orders
@@ -368,15 +401,15 @@ async function resolvePricedService(input: {
   }
 
   const { commissionCents, sellerNetCents } = digitalAmounts(input.amountCents);
-  const days = Number(pkg.delivery_days) || 3;
-  const revisions = Number(pkg.revisions) || 0;
+  const days = input.deliveryDays ?? (Number(pkg?.delivery_days) || 3);
+  const revisions = input.revisions ?? (Number(pkg?.revisions) || 0);
   const deadline = new Date(Date.now() + days * 86400_000);
   const created = rowOne<{ id: number }>(await db.execute(sql`
     INSERT INTO digital_service_orders
       (listing_id, package_id, seller_id, buyer_id, status, payment_status, amount_cents, currency,
        delivery_deadline, revisions_remaining, commission_cents, seller_net_cents)
     VALUES
-      (${input.serviceId}, ${Number(pkg.id)}, ${input.providerId}, ${input.clientId},
+      (${input.serviceId}, ${pkg?.id == null ? null : Number(pkg.id)}, ${input.providerId}, ${input.clientId},
        'pending_payment', 'unpaid', ${input.amountCents}, ${input.currency},
        ${deadline}, ${revisions}, ${commissionCents}, ${sellerNetCents})
     RETURNING id
@@ -436,6 +469,137 @@ function emitSavedMessage(conversationId: number, message: {
   });
 }
 
+async function saveDigitalChatDevisDraft(input: {
+  conversationId: number;
+  providerId: number;
+  clientId: number;
+  orderId: number;
+  serviceId: number | null;
+  value: DigitalChatPaymentRequestInput;
+}): Promise<{ status: number; body: Record<string, unknown> }> {
+  const existing = rowOne<{ id: number }>(await db.execute(sql`
+    SELECT id FROM digital_chat_payment_requests
+    WHERE conversation_id = ${input.conversationId}
+      AND provider_id = ${input.providerId}
+      AND status = 'draft'
+    ORDER BY id DESC
+    LIMIT 1
+  `));
+  if (existing) {
+    await db.execute(sql`
+      UPDATE digital_chat_payment_requests
+      SET order_id = ${input.orderId},
+          service_id = ${input.serviceId},
+          amount_cents = ${input.value.amountCents},
+          currency = ${input.value.currency},
+          description = ${input.value.description},
+          title = ${input.value.title},
+          deliverables = ${input.value.deliverables},
+          delivery_days = ${input.value.deliveryDays},
+          revisions = ${input.value.revisions},
+          send_checkout_link = ${input.value.sendCheckoutLink},
+          idempotency_key = ${input.value.idempotencyKey},
+          updated_at = NOW()
+      WHERE id = ${existing.id}
+    `);
+    return { status: 200, body: { draftId: existing.id, status: "draft" } };
+  }
+  const inserted = rowOne<{ id: number }>(await db.execute(sql`
+    INSERT INTO digital_chat_payment_requests
+      (conversation_id, order_id, service_id, provider_id, client_id, amount_cents, currency,
+       description, title, deliverables, delivery_days, revisions, send_checkout_link, status, idempotency_key)
+    VALUES
+      (${input.conversationId}, ${input.orderId}, ${input.serviceId}, ${input.providerId}, ${input.clientId},
+       ${input.value.amountCents}, ${input.value.currency}, ${input.value.description},
+       ${input.value.title}, ${input.value.deliverables}, ${input.value.deliveryDays}, ${input.value.revisions},
+       ${input.value.sendCheckoutLink}, 'draft', ${input.value.idempotencyKey})
+    RETURNING id
+  `));
+  if (!inserted) return { status: 500, body: { error: "Could not save draft" } };
+  return { status: 201, body: { draftId: inserted.id, status: "draft" } };
+}
+
+export async function getDigitalChatDevisContext(input: {
+  conversationId: number;
+  providerId: number;
+}): Promise<{ status: number; body: Record<string, unknown> }> {
+  const conversation = rowOne<Record<string, unknown>>(await db.execute(sql`
+    SELECT c.id, c.buyer_id, c.seller_id, c.conversation_type, u.name AS client_name
+    FROM conversations c
+    JOIN users u ON u.id = c.buyer_id
+    WHERE c.id = ${input.conversationId}
+    LIMIT 1
+  `));
+  if (!conversation || String(conversation.conversation_type) !== "services_digital") {
+    return { status: 404, body: { error: "Conversation not found" } };
+  }
+  if (Number(conversation.seller_id) !== input.providerId) {
+    return { status: 403, body: { error: "Only the provider in this conversation can open a devis" } };
+  }
+  const services = rowsOf<Record<string, unknown>>(await db.execute(sql`
+    SELECT l.id, l.title, l.cover_image, l.status,
+      (
+        SELECT p.delivery_days FROM digital_service_packages p
+        WHERE p.listing_id = l.id ORDER BY p.price_cents ASC LIMIT 1
+      ) AS delivery_days,
+      (
+        SELECT p.revisions FROM digital_service_packages p
+        WHERE p.listing_id = l.id ORDER BY p.price_cents ASC LIMIT 1
+      ) AS revisions,
+      (
+        SELECT p.price_cents FROM digital_service_packages p
+        WHERE p.listing_id = l.id ORDER BY p.price_cents ASC LIMIT 1
+      ) AS price_cents,
+      (
+        SELECT p.currency FROM digital_service_packages p
+        WHERE p.listing_id = l.id ORDER BY p.price_cents ASC LIMIT 1
+      ) AS currency
+    FROM digital_service_listings l
+    WHERE l.seller_id = ${input.providerId}
+      AND l.status = 'published'
+    ORDER BY l.updated_at DESC
+    LIMIT 40
+  `));
+  const draft = rowOne<Record<string, unknown>>(await db.execute(sql`
+    SELECT id, service_id, title, deliverables, delivery_days, revisions, amount_cents, currency, send_checkout_link
+    FROM digital_chat_payment_requests
+    WHERE conversation_id = ${input.conversationId}
+      AND provider_id = ${input.providerId}
+      AND status = 'draft'
+    ORDER BY id DESC
+    LIMIT 1
+  `));
+  return {
+    status: 200,
+    body: {
+      conversationId: input.conversationId,
+      clientId: Number(conversation.buyer_id),
+      clientName: String(conversation.client_name || ""),
+      services: services.map((row) => ({
+        id: Number(row.id),
+        title: String(row.title || ""),
+        coverImage: row.cover_image ? String(row.cover_image) : null,
+        deliveryDays: row.delivery_days == null ? null : Number(row.delivery_days),
+        revisions: row.revisions == null ? null : Number(row.revisions),
+        priceCents: row.price_cents == null ? null : Number(row.price_cents),
+        currency: row.currency ? String(row.currency).toUpperCase() : "USD",
+      })),
+      draft: draft ? {
+        id: Number(draft.id),
+        serviceId: draft.service_id == null ? null : Number(draft.service_id),
+        title: String(draft.title || ""),
+        deliverables: String(draft.deliverables || ""),
+        deliveryDays: draft.delivery_days == null ? null : Number(draft.delivery_days),
+        revisions: draft.revisions == null ? null : Number(draft.revisions),
+        amountCents: Number(draft.amount_cents),
+        currency: String(draft.currency || "USD"),
+        sendCheckoutLink: draft.send_checkout_link !== false,
+      } : null,
+      feePercent: 15,
+    },
+  };
+}
+
 export async function createDigitalChatPaymentRequest(input: {
   conversationId: number;
   providerId: number;
@@ -486,19 +650,34 @@ export async function createDigitalChatPaymentRequest(input: {
     orderId: parsed.value.orderId,
     amountCents: parsed.value.amountCents,
     currency: parsed.value.currency,
+    deliveryDays: parsed.value.deliveryDays,
+    revisions: parsed.value.revisions,
   });
   if ("error" in resolved) return { status: resolved.status, body: { error: resolved.error } };
+
+  if (parsed.value.draft) {
+    const saved = await saveDigitalChatDevisDraft({
+      conversationId: input.conversationId,
+      providerId: input.providerId,
+      clientId,
+      orderId: resolved.orderId,
+      serviceId: resolved.serviceId,
+      value: parsed.value,
+    });
+    return saved;
+  }
 
   let requestId: number;
   try {
     const inserted = rowOne<{ id: number }>(await db.execute(sql`
       INSERT INTO digital_chat_payment_requests
         (conversation_id, order_id, service_id, provider_id, client_id, amount_cents, currency,
-         description, status, idempotency_key)
+         description, title, deliverables, delivery_days, revisions, send_checkout_link, status, idempotency_key)
       VALUES
         (${input.conversationId}, ${resolved.orderId}, ${resolved.serviceId}, ${input.providerId}, ${clientId},
          ${parsed.value.amountCents}, ${parsed.value.currency}, ${parsed.value.description},
-         'pending', ${parsed.value.idempotencyKey})
+         ${parsed.value.title}, ${parsed.value.deliverables}, ${parsed.value.deliveryDays}, ${parsed.value.revisions},
+         ${parsed.value.sendCheckoutLink}, 'pending', ${parsed.value.idempotencyKey})
       RETURNING id
     `));
     if (!inserted) return { status: 500, body: { error: "Could not save payment request" } };
@@ -522,41 +701,42 @@ export async function createDigitalChatPaymentRequest(input: {
     return { status: 500, body: { error: "Could not save payment request" } };
   }
 
-  const draft = buildCheckoutSessionDraft({
-    paymentRequestId: requestId,
-    orderId: resolved.orderId,
-    conversationId: input.conversationId,
-    providerId: input.providerId,
-    clientId,
-    serviceId: resolved.serviceId,
-    amountCents: parsed.value.amountCents,
-    currency: parsed.value.currency,
-    description: parsed.value.description,
-  });
-
-  let session: { id: string; url: string };
-  try {
-    session = await createStripeCheckoutSession(
-      draft,
-      stripeChatIdempotencyKey(input.providerId, parsed.value.idempotencyKey),
-      input.stripe,
-    );
-  } catch (err) {
-    logger.error({ err, requestId }, "Stripe Checkout session creation failed");
-    await db.execute(sql`
-      UPDATE digital_chat_payment_requests
-      SET status = 'failed', updated_at = NOW()
-      WHERE id = ${requestId} AND status = 'pending'
-    `);
-    return { status: 502, body: { error: "Could not create Stripe Checkout session" } };
+  let session: { id: string; url: string } | null = null;
+  if (parsed.value.sendCheckoutLink) {
+    const checkoutDraft = buildCheckoutSessionDraft({
+      paymentRequestId: requestId,
+      orderId: resolved.orderId,
+      conversationId: input.conversationId,
+      providerId: input.providerId,
+      clientId,
+      serviceId: resolved.serviceId,
+      amountCents: parsed.value.amountCents,
+      currency: parsed.value.currency,
+      description: parsed.value.title || parsed.value.description,
+    });
+    try {
+      session = await createStripeCheckoutSession(
+        checkoutDraft,
+        stripeChatIdempotencyKey(input.providerId, parsed.value.idempotencyKey),
+        input.stripe,
+      );
+    } catch (err) {
+      logger.error({ err, requestId }, "Stripe Checkout session creation failed");
+      await db.execute(sql`
+        UPDATE digital_chat_payment_requests
+        SET status = 'failed', updated_at = NOW()
+        WHERE id = ${requestId} AND status = 'pending'
+      `);
+      return { status: 502, body: { error: "Could not create Stripe Checkout session" } };
+    }
   }
 
   const content = paymentRequestMessageText({
     orderId: resolved.orderId,
     amountCents: parsed.value.amountCents,
     currency: parsed.value.currency,
-    description: parsed.value.description,
-    checkoutUrl: session.url,
+    description: parsed.value.title || parsed.value.description,
+    checkoutUrl: session?.url || "",
     status: "pending",
   });
 
@@ -570,11 +750,18 @@ export async function createDigitalChatPaymentRequest(input: {
 
   await db.execute(sql`
     UPDATE digital_chat_payment_requests
-    SET stripe_session_id = ${session.id},
-        checkout_url = ${session.url},
+    SET stripe_session_id = ${session?.id ?? null},
+        checkout_url = ${session?.url ?? null},
         payment_message_id = ${message.id},
         updated_at = NOW()
     WHERE id = ${requestId}
+  `);
+  await db.execute(sql`
+    UPDATE digital_chat_payment_requests
+    SET status = 'sent', updated_at = NOW()
+    WHERE conversation_id = ${input.conversationId}
+      AND provider_id = ${input.providerId}
+      AND status = 'draft'
   `);
 
   if (!message.replay) {
@@ -593,8 +780,8 @@ export async function createDigitalChatPaymentRequest(input: {
       paymentRequestId: requestId,
       orderId: resolved.orderId,
       conversationId: input.conversationId,
-      checkoutUrl: session.url,
-      stripeSessionId: session.id,
+      checkoutUrl: session?.url ?? null,
+      stripeSessionId: session?.id ?? null,
       amountCents: parsed.value.amountCents,
       currency: parsed.value.currency,
       status: "pending",

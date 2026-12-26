@@ -8052,6 +8052,13 @@ ALTER TABLE music_tracks
         ON digital_chat_payment_requests(conversation_id, created_at DESC);
       CREATE INDEX IF NOT EXISTS digital_chat_payment_requests_intent_idx
         ON digital_chat_payment_requests(stripe_payment_intent_id);
+      ALTER TABLE digital_chat_payment_requests
+        ALTER COLUMN order_id DROP NOT NULL,
+        ADD COLUMN IF NOT EXISTS title TEXT,
+        ADD COLUMN IF NOT EXISTS deliverables TEXT,
+        ADD COLUMN IF NOT EXISTS delivery_days INTEGER,
+        ADD COLUMN IF NOT EXISTS revisions INTEGER,
+        ADD COLUMN IF NOT EXISTS send_checkout_link BOOLEAN NOT NULL DEFAULT TRUE;
     `));
     applied += 1;
     logger.info("Migration: digital_chat_payment_requests");

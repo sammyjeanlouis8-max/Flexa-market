@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { apiFetch } from "@/lib/api";
+import { DigitalDevisChatCard } from "@/pages/messages/DigitalDevisChatCard";
 
 type ServiceOption = {
   id: number;
@@ -237,13 +238,26 @@ export default function DigitalDevis() {
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "grid", placeItems: "end center" }}>
           <div style={{ width: "min(480px, 100%)", background: "#fff", borderRadius: "18px 18px 0 0", padding: 18 }}>
             <strong>Aperçu du devis</strong>
-            <p>Client : {ctx?.clientName}</p>
-            <p>{service?.title}</p>
-            <h2 style={{ margin: "8px 0" }}>{title || "Titre du devis"}</h2>
-            <p>{deliverables || "Description des livrables"}</p>
+            <p style={{ marginBottom: 8 }}>Sa kliyan an ap wè nan chat la</p>
+            <DigitalDevisChatCard
+              preview
+              canPay={stripeOn}
+              payment={{
+                kind: "request",
+                orderLabel: service?.title || "Service associé",
+                description: title || "Titre du devis",
+                amountLabel: amountCents > 0 ? `${(amountCents / 100).toFixed(2)} ${currency}` : `0.00 ${currency}`,
+                status: "En attente",
+                checkoutUrl: null,
+                receiptUrl: null,
+                paidAt: null,
+                paymentRequestId: null,
+                remainingLabel: amountCents > 0 ? `${(amountCents / 100).toFixed(2)} ${currency}` : null,
+                paidLabel: null,
+              }}
+            />
             <p>{deliveryDays} jour{deliveryDays > 1 ? "s" : ""} · {revisions} révision{revisions > 1 ? "s" : ""}</p>
-            <p style={{ fontWeight: 800 }}>{amountCents > 0 ? money(amountCents, currency) : money(0, currency)}</p>
-            <p>{stripeOn ? "Le lien Stripe Checkout sera envoyé dans le chat." : "Le devis sera envoyé sans lien de paiement."}</p>
+            <p>{deliverables || "Description des livrables"}</p>
             <button type="button" onClick={() => setPreview(false)} style={{ width: "100%", padding: 12, borderRadius: 12, border: 0, background: "#0B3D32", color: "#fff", fontWeight: 800 }}>Fermer</button>
           </div>
         </div>

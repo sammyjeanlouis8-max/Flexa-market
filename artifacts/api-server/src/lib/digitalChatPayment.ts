@@ -17,7 +17,7 @@ export const DIGITAL_CHAT_RECEIPT_MESSAGE_TYPE = "digital_payment_receipt";
 const CURRENCIES = new Set(["USD", "DOP"]);
 const IDEMPOTENCY_RE = /^[A-Za-z0-9._:-]{8,128}$/;
 
-export type DigitalChatPaymentStatus = "pending" | "paid" | "expired" | "failed";
+export type DigitalChatPaymentStatus = "pending" | "partial" | "paid" | "expired" | "failed";
 
 export type DigitalChatPaymentRequestInput = {
   orderId: number | null;
@@ -176,21 +176,31 @@ export function paymentRequestMessageText(input: {
   description: string;
   checkoutUrl: string;
   status: DigitalChatPaymentStatus;
+  paymentRequestId?: number;
+  paidCents?: number;
 }): string {
   const label = input.status === "paid"
     ? "Payé"
-    : input.status === "expired"
-      ? "Expiré"
-      : input.status === "failed"
-        ? "Échoué"
-        : "En attente";
+    : input.status === "partial"
+      ? "Partiel"
+      : input.status === "expired"
+        ? "Expiré"
+        : input.status === "failed"
+          ? "Échoué"
+          : "En attente";
+  const paidCents = Math.max(0, input.paidCents ?? 0);
+  const remaining = Math.max(0, input.amountCents - paidCents);
+  const payable = input.status === "pending" || input.status === "partial";
   return [
     "Demande de paiement",
+    input.paymentRequestId ? `Devis : ${input.paymentRequestId}` : "",
     `Commande FS-${input.orderId}`,
     input.description,
     `Montant : ${formatMoney(input.amountCents, input.currency)}`,
+    paidCents > 0 ? `Déjà payé : ${formatMoney(paidCents, input.currency)}` : "",
+    payable ? `Reste : ${formatMoney(remaining, input.currency)}` : "",
     `Statut : ${label}`,
-    input.status === "pending" && input.checkoutUrl ? `Payer : ${input.checkoutUrl}` : "",
+    payable && input.checkoutUrl ? `Payer : ${input.checkoutUrl}` : "",
   ].filter(Boolean).join("\n");
 }
 
@@ -318,6 +328,8 @@ type PaymentRow = {
   receipt_message_id: number | null;
   notice_message_id: number | null;
   paid_at: Date | string | null;
+  amount_paid_cents?: number | null;
+  title?: string | null;
 };
 
 async function loadRequestByIdempotency(providerId: number, key: string): Promise<PaymentRow | null> {
@@ -738,6 +750,8 @@ export async function createDigitalChatPaymentRequest(input: {
     description: parsed.value.title || parsed.value.description,
     checkoutUrl: session?.url || "",
     status: "pending",
+    paymentRequestId: requestId,
+    paidCents: 0,
   });
 
   const message = await insertChatMessage({
@@ -756,6 +770,13 @@ export async function createDigitalChatPaymentRequest(input: {
         updated_at = NOW()
     WHERE id = ${requestId}
   `);
+  if (session) {
+    await db.execute(sql`
+      INSERT INTO digital_chat_checkout_sessions (stripe_session_id, payment_request_id, amount_cents, status)
+      VALUES (${session.id}, ${requestId}, ${parsed.value.amountCents}, 'pending')
+      ON CONFLICT (stripe_session_id) DO NOTHING
+    `);
+  }
   await db.execute(sql`
     UPDATE digital_chat_payment_requests
     SET status = 'sent', updated_at = NOW()
@@ -814,6 +835,13 @@ async function findPaymentRequest(opts: {
       SELECT * FROM digital_chat_payment_requests WHERE stripe_session_id = ${opts.sessionId} LIMIT 1
     `));
     if (bySession) return bySession;
+    const linked = rowOne<PaymentRow>(await db.execute(sql`
+      SELECT r.* FROM digital_chat_checkout_sessions s
+      JOIN digital_chat_payment_requests r ON r.id = s.payment_request_id
+      WHERE s.stripe_session_id = ${opts.sessionId}
+      LIMIT 1
+    `));
+    if (linked) return linked;
   }
   const requestId = parsePositiveId(opts.paymentRequestId);
   if (requestId) {
@@ -838,14 +866,97 @@ async function updatePaymentMessage(row: PaymentRow, status: DigitalChatPaymentS
     orderId: row.order_id,
     amountCents: row.amount_cents,
     currency: row.currency,
-    description: row.description,
+    description: row.title || row.description,
     checkoutUrl: row.checkout_url,
     status,
+    paymentRequestId: row.id,
+    paidCents: Number(row.amount_paid_cents || 0),
   });
   await db.execute(sql`
     UPDATE messages SET content = ${content}
     WHERE id = ${row.payment_message_id} AND conversation_id = ${row.conversation_id}
   `);
+}
+
+export function clientChargeCents(input: {
+  remainingCents: number;
+  mode: "full" | "partial";
+  amountCents?: number | null;
+}): { ok: true; amountCents: number } | { ok: false; error: string } {
+  const remaining = input.remainingCents;
+  if (!Number.isInteger(remaining) || remaining <= 0) return { ok: false, error: "Nothing left to pay" };
+  const amount = input.mode === "full" ? remaining : Number(input.amountCents);
+  if (!Number.isInteger(amount) || amount < 50) return { ok: false, error: "Amount must be at least 0.50" };
+  if (amount > remaining) return { ok: false, error: "Amount is more than the remaining balance" };
+  const leftover = remaining - amount;
+  if (leftover > 0 && leftover < 50) return { ok: false, error: "Leave at least 0.50 or pay the full remaining amount" };
+  return { ok: true, amountCents: amount };
+}
+
+export async function startDigitalChatClientCheckout(input: {
+  paymentRequestId: number;
+  clientId: number;
+  body: unknown;
+  stripe?: StripeCheckoutCreator;
+}): Promise<{ status: number; body: Record<string, unknown> }> {
+  const row = rowOne<PaymentRow>(await db.execute(sql`
+    SELECT * FROM digital_chat_payment_requests WHERE id = ${input.paymentRequestId} LIMIT 1
+  `));
+  if (!row) return { status: 404, body: { error: "Devis not found" } };
+  if (Number(row.client_id) !== input.clientId) {
+    return { status: 403, body: { error: "Only the client can pay this devis" } };
+  }
+  if (row.status !== "pending" && row.status !== "partial") {
+    return { status: 409, body: { error: "This devis cannot be paid" } };
+  }
+  const src = input.body && typeof input.body === "object" ? input.body as Record<string, unknown> : {};
+  const mode = src.mode === "partial" ? "partial" : "full";
+  const remaining = Number(row.amount_cents) - Number(row.amount_paid_cents || 0);
+  const charge = clientChargeCents({
+    remainingCents: remaining,
+    mode,
+    amountCents: src.amountCents == null ? null : Number(src.amountCents),
+  });
+  if (!charge.ok) return { status: 400, body: { error: charge.error } };
+
+  const draft = buildCheckoutSessionDraft({
+    paymentRequestId: row.id,
+    orderId: Number(row.order_id),
+    conversationId: row.conversation_id,
+    providerId: row.provider_id,
+    clientId: row.client_id,
+    serviceId: row.service_id,
+    amountCents: charge.amountCents,
+    currency: row.currency,
+    description: row.title || row.description,
+  });
+  draft.metadata.chargeCents = String(charge.amountCents);
+  draft.payment_intent_data.metadata.chargeCents = String(charge.amountCents);
+
+  let session: { id: string; url: string };
+  try {
+    session = await createStripeCheckoutSession(
+      draft,
+      `digital-chat-client-${row.id}-${charge.amountCents}-${Date.now()}`,
+      input.stripe,
+    );
+  } catch (err) {
+    logger.error({ err, paymentRequestId: row.id }, "Client Stripe Checkout session failed");
+    return { status: 502, body: { error: "Could not create Stripe Checkout session" } };
+  }
+  await db.execute(sql`
+    INSERT INTO digital_chat_checkout_sessions (stripe_session_id, payment_request_id, amount_cents, status)
+    VALUES (${session.id}, ${row.id}, ${charge.amountCents}, 'pending')
+  `);
+  return {
+    status: 201,
+    body: {
+      checkoutUrl: session.url,
+      amountCents: charge.amountCents,
+      remainingCents: remaining,
+      currency: row.currency,
+    },
+  };
 }
 
 export async function confirmDigitalChatPayment(session: {
@@ -873,8 +984,17 @@ export async function confirmDigitalChatPayment(session: {
     logger.info({ sessionId: session.id, paymentStatus: session.payment_status }, "Digital chat checkout not paid yet");
     return { handled: true, receiptSent: false };
   }
-  if (session.amount_total != null && Number(session.amount_total) !== Number(row.amount_cents)) {
-    logger.error({ sessionId: session.id, amountTotal: session.amount_total, expected: row.amount_cents }, "Digital chat payment amount mismatch");
+  const sessionCharge = rowOne<{ amount_cents: number; status: string }>(await db.execute(sql`
+    SELECT amount_cents, status FROM digital_chat_checkout_sessions
+    WHERE stripe_session_id = ${session.id}
+    LIMIT 1
+  `));
+  const expectedCharge = sessionCharge?.amount_cents ?? row.amount_cents;
+  if (session.amount_total != null && Number(session.amount_total) !== Number(expectedCharge)) {
+    logger.error({ sessionId: session.id, amountTotal: session.amount_total, expected: expectedCharge }, "Digital chat payment amount mismatch");
+    return { handled: true, receiptSent: false };
+  }
+  if (sessionCharge?.status === "paid") {
     return { handled: true, receiptSent: false };
   }
   if (session.currency && session.currency.toUpperCase() !== String(row.currency).toUpperCase()) {
@@ -894,22 +1014,41 @@ export async function confirmDigitalChatPayment(session: {
     `));
     if (!locked) return { receiptSent: false, receipt: null as null | { id: number; content: string; createdAt: Date } };
 
+    const alreadyPaidSession = rowOne<{ status: string }>(await tx.execute(sql`
+      SELECT status FROM digital_chat_checkout_sessions WHERE stripe_session_id = ${session.id} LIMIT 1
+    `));
+    if (alreadyPaidSession?.status === "paid" || locked.status === "paid") {
+      return { receiptSent: false, receipt: null };
+    }
+    const chargeCents = Number(expectedCharge);
+    const remainingBefore = Number(locked.amount_cents) - Number(locked.amount_paid_cents || 0);
+    if (chargeCents <= 0 || chargeCents > remainingBefore) {
+      return { receiptSent: false, receipt: null };
+    }
+    const paidCents = Number(locked.amount_paid_cents || 0) + chargeCents;
+    const fullyPaid = paidCents >= Number(locked.amount_cents);
+    await tx.execute(sql`
+      INSERT INTO digital_chat_checkout_sessions (stripe_session_id, payment_request_id, amount_cents, status)
+      VALUES (${session.id}, ${locked.id}, ${chargeCents}, 'paid')
+      ON CONFLICT (stripe_session_id) DO UPDATE SET status = 'paid'
+    `);
     if (locked.status !== "paid") {
       await tx.execute(sql`
         UPDATE digital_chat_payment_requests
-        SET status = 'paid',
+        SET status = ${fullyPaid ? "paid" : "partial"},
+            amount_paid_cents = ${paidCents},
             stripe_payment_intent_id = ${paymentIntentId},
             receipt_url = ${receiptUrl},
-            paid_at = ${paidAt},
+            paid_at = ${fullyPaid ? paidAt : locked.paid_at},
             updated_at = NOW()
         WHERE id = ${locked.id}
       `);
       await tx.execute(sql`
         UPDATE digital_service_orders
-        SET payment_status = 'paid',
+        SET payment_status = ${fullyPaid ? "paid" : "partial"},
             stripe_payment_intent_id = ${paymentIntentId},
             receipt_url = ${receiptUrl},
-            status = CASE WHEN status = 'pending_payment' THEN 'confirmed' ELSE status END,
+            status = CASE WHEN ${fullyPaid ? 1 : 0} = 1 AND status = 'pending_payment' THEN 'confirmed' ELSE status END,
             updated_at = NOW()
         WHERE id = ${locked.order_id}
       `);
@@ -934,9 +1073,11 @@ export async function confirmDigitalChatPayment(session: {
       orderId: locked.order_id,
       amountCents: locked.amount_cents,
       currency: locked.currency,
-      description: locked.description,
+      description: locked.title || locked.description,
       checkoutUrl: locked.checkout_url || "",
-      status: "paid",
+      status: fullyPaid ? "paid" : "partial",
+      paymentRequestId: locked.id,
+      paidCents,
     });
     if (locked.payment_message_id) {
       await tx.execute(sql`
@@ -945,18 +1086,14 @@ export async function confirmDigitalChatPayment(session: {
       `);
     }
 
-    if (locked.receipt_message_id) {
-      return { receiptSent: false, receipt: null };
-    }
-
     const receiptText = paymentReceiptMessageText({
       orderId: locked.order_id,
-      amountCents: locked.amount_cents,
+      amountCents: chargeCents,
       currency: locked.currency,
       paidAt,
       receiptUrl,
     });
-    const clientMessageId = `digital-pay-receipt-${locked.id}`;
+    const clientMessageId = `digital-pay-receipt-${locked.id}-${session.id}`;
     const existingReceipt = rowOne<{ id: number }>(await tx.execute(sql`
       SELECT id FROM messages
       WHERE conversation_id = ${locked.conversation_id} AND client_message_id = ${clientMessageId}

@@ -8058,7 +8058,15 @@ ALTER TABLE music_tracks
         ADD COLUMN IF NOT EXISTS deliverables TEXT,
         ADD COLUMN IF NOT EXISTS delivery_days INTEGER,
         ADD COLUMN IF NOT EXISTS revisions INTEGER,
-        ADD COLUMN IF NOT EXISTS send_checkout_link BOOLEAN NOT NULL DEFAULT TRUE;
+        ADD COLUMN IF NOT EXISTS send_checkout_link BOOLEAN NOT NULL DEFAULT TRUE,
+        ADD COLUMN IF NOT EXISTS amount_paid_cents INTEGER NOT NULL DEFAULT 0;
+      CREATE TABLE IF NOT EXISTS digital_chat_checkout_sessions (
+        stripe_session_id TEXT PRIMARY KEY,
+        payment_request_id INTEGER NOT NULL REFERENCES digital_chat_payment_requests(id) ON DELETE CASCADE,
+        amount_cents INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
     `));
     applied += 1;
     logger.info("Migration: digital_chat_payment_requests");

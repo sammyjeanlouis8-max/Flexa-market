@@ -4,6 +4,7 @@ import { join } from "node:path";
 import Stripe from "stripe";
 import {
   applyPaidTransition,
+  clientChargeCents,
   buildCheckoutSessionDraft,
   createStripeCheckoutSession,
   parsePaymentRequestInput,
@@ -115,6 +116,13 @@ describe("digital chat Stripe payment", () => {
     const valid = await verifyStripeWebhookPayload(payload, header, "whsec_test");
     expect(valid.ok).toBe(true);
     if (valid.ok) expect(valid.event.id).toBe("evt_test");
+  });
+
+  it("lets the client pay the full remaining amount or a partial amount", () => {
+    expect(clientChargeCents({ remainingCents: 18000, mode: "full" })).toEqual({ ok: true, amountCents: 18000 });
+    expect(clientChargeCents({ remainingCents: 18000, mode: "partial", amountCents: 5000 })).toEqual({ ok: true, amountCents: 5000 });
+    expect(clientChargeCents({ remainingCents: 18000, mode: "partial", amountCents: 17980 }).ok).toBe(false);
+    expect(clientChargeCents({ remainingCents: 18000, mode: "partial", amountCents: 20000 }).ok).toBe(false);
   });
 
   it("sends one receipt and ignores a replayed paid webhook", () => {

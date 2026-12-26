@@ -1,5 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
+import { useRouter } from "expo-router";
 import React, { useMemo, useRef } from "react";
 import {
   ActivityIndicator,
@@ -16,7 +17,7 @@ import {
   parseChatProductPreview,
   type ChatProductPreview,
 } from "@/lib/chatProductCard";
-import { parseDigitalPaymentMessage } from "@/lib/digitalPaymentMessage";
+import { digitalPaymentCanPay, parseDigitalPaymentMessage } from "@/lib/digitalPaymentMessage";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { chatTheme as T } from "./chatTheme";
 
@@ -174,6 +175,7 @@ export function MessageBubble({
     () => parseDigitalPaymentMessage(message.messageType, message.content),
     [message.messageType, message.content],
   );
+  const router = useRouter();
   const time = useMemo(() => formatMessageTime(message.createdAt), [message.createdAt]);
   const progressTrackWidth = useRef(160);
   const frac = Math.max(0, Math.min(1, playbackProgress || 0));
@@ -194,7 +196,7 @@ export function MessageBubble({
   };
 
   if (!deleted && payment) {
-    const canPay = payment.kind === "request" && payment.status === "En attente" && !!payment.checkoutUrl && !mine;
+    const canPay = payment.kind === "request" && digitalPaymentCanPay(payment.status) && !mine;
     return (
       <View style={[styles.wrap, mine ? styles.mine : styles.theirs]}>
         <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]} testID={`digital-payment-${message.id}`}>
@@ -202,10 +204,18 @@ export function MessageBubble({
           <Text style={styles.msgText}>{payment.orderLabel}</Text>
           {payment.description ? <Text style={styles.msgText}>{payment.description}</Text> : null}
           <Text style={styles.msgText}>{payment.amountLabel}</Text>
+          {payment.paidLabel ? <Text style={styles.msgText}>Déjà payé : {payment.paidLabel}</Text> : null}
+          {payment.remainingLabel ? <Text style={styles.msgText}>Reste : {payment.remainingLabel}</Text> : null}
           <Text style={styles.msgText}>Statut : {payment.status}</Text>
           {canPay ? (
-            <Pressable onPress={() => void Linking.openURL(payment.checkoutUrl!)} testID="digital-payment-pay">
-              <Text style={[styles.msgText, { fontWeight: "800" }]}>Peye</Text>
+            <Pressable
+              onPress={() => {
+                if (payment.paymentRequestId) router.push(`/services/digital/devis-pay?id=${payment.paymentRequestId}` as any);
+                else if (payment.checkoutUrl) void Linking.openURL(payment.checkoutUrl);
+              }}
+              testID="digital-payment-pay"
+            >
+              <Text style={[styles.msgText, { fontWeight: "800" }]}>Peye tout oswa yon pati</Text>
             </Pressable>
           ) : null}
           {payment.receiptUrl ? (

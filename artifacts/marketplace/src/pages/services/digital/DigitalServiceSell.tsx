@@ -5,6 +5,8 @@ import { Loader2, Sparkles } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
 import { WasabiPhotoField } from "@/components/media/WasabiPhotoField";
 import { apiFetch } from "@/lib/api";
+import { SERVICES_DIGITAL_CATEGORIES } from "@/lib/servicesCategoriesCatalog";
+import { digitalCategorySlug } from "@/lib/digitalCategorySlug";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -56,7 +58,7 @@ function GigForm({ editId }: { editId: number | null }) {
         const basic = packages.find(pkg => pkg.tier === "basic");
         setTitle(listing.title);
         setDescription(listing.description || "");
-        setCategory(listing.category || "");
+        setCategory(digitalCategorySlug(listing.category || ""));
         setStatus(listing.status);
         setPhotos([listing.coverImage || listing.cover_image || "", ...(listing.gallery || [])].filter(Boolean));
         if (basic) {
@@ -124,6 +126,10 @@ function GigForm({ editId }: { editId: number | null }) {
     if (!loaded || saving || publishing) return;
     if (!Number.isInteger(Number(deliveryDays)) || Number(deliveryDays) < 1 || Number(deliveryDays) > 90) {
       setError(t("services.deliveryDays", { defaultValue: "Delivery days" }) + " (1–90)");
+      return;
+    }
+    if (!category.trim()) {
+      setError(t("services.categoryRequired", { defaultValue: "Choisir une catégorie" }));
       return;
     }
     if (!Number.isSafeInteger(priceCents) || priceCents < 1 || priceCents > 50_000_000) {
@@ -266,11 +272,23 @@ function GigForm({ editId }: { editId: number | null }) {
         onChange={(e) => setTitle(e.target.value)}
         placeholder={t("services.gigTitle", { defaultValue: "Offer title (e.g. Logo design)" })}
       />
-      <Input
+      <select
         value={category}
         onChange={(e) => setCategory(e.target.value)}
-        placeholder={t("services.categoryOptional", { defaultValue: "Category (optional)" })}
-      />
+        className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+        data-testid="digital-sell-category"
+        required
+      >
+        <option value="">{t("services.categoryRequired", { defaultValue: "Choisir une catégorie" })}</option>
+        {SERVICES_DIGITAL_CATEGORIES.map((item) => (
+          <option key={item.slug} value={item.slug}>
+            {t(item.labelKey, { defaultValue: item.slug })}
+          </option>
+        ))}
+        {category && !SERVICES_DIGITAL_CATEGORIES.some((item) => item.slug === category) ? (
+          <option value={category}>{category}</option>
+        ) : null}
+      </select>
       <Textarea
         value={description}
         onChange={(e) => setDescription(e.target.value)}

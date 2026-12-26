@@ -30,6 +30,11 @@ import {
   isValidUsernameCandidate,
   normalizeUsername,
 } from "../lib/videoProfileUsername";
+import {
+  digitalCategoryFilterSlugs,
+  digitalCategorySearchTerms,
+  resolveDigitalCategorySlug,
+} from "../lib/digitalCategoryMatch";
 
 const router = Router();
 
@@ -689,6 +694,8 @@ router.delete("/services/digital/providers/:userId/favorite", requireAuth, async
 router.get("/services/digital/listings", optionalAuth, async (req, res): Promise<void> => {
   const q = clampText(req.query.q, 200);
   const category = clampText(req.query.category, 120);
+  const categorySlugs = digitalCategoryFilterSlugs(category);
+  const categoryTerms = categorySlugs.flatMap((slug) => digitalCategorySearchTerms(slug));
   // Digital (Fiverr) gigs are worldwide — no country gate on browse (matchesServiceGeography).
   const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 20));
   const offset = Math.max(0, Number(req.query.offset) || 0);
@@ -701,9 +708,8 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
 
   try {
     const pat = q ? `%${q.replace(/[%_\\]/g, "\\$&")}%` : null;
-    const catPat = category
-      ? `%${category.replace(/[%_\\]/g, "\\$&").replace(/-/g, " ")}%`
-      : null;
+    const categoryPatterns = (categoryTerms.length ? categoryTerms : category ? [category] : [])
+      .map((term) => `%${term.replace(/[%_\\]/g, "\\$&")}%`);
     const rows = rowsOf(await db.execute(sql`
       SELECT l.*, u.name AS seller_name, u.avatar AS seller_avatar,
         (
@@ -742,7 +748,12 @@ router.get("/services/digital/listings", optionalAuth, async (req, res): Promise
           : sql`l.status = 'published'`}
         AND NOT u.is_banned AND ${visibleProvider(req.userId)}
         ${pat ? sql`AND (l.title ILIKE ${pat} OR COALESCE(l.description, '') ILIKE ${pat} OR COALESCE(l.category, '') ILIKE ${pat})` : sql``}
-        ${catPat ? sql`AND COALESCE(l.category, '') ILIKE ${catPat}` : sql``}
+        ${categoryPatterns.length
+          ? sql`AND (${sql.join(
+              categoryPatterns.map((pat) => sql`(COALESCE(l.category, '') ILIKE ${pat} OR COALESCE(l.subcategory, '') ILIKE ${pat})`),
+              sql` OR `,
+            )})`
+          : sql``}
         ${Number.isFinite(sellerId) && sellerId > 0 ? sql`AND l.seller_id = ${sellerId}` : sql``}
       ORDER BY l.updated_at DESC
       LIMIT ${limit}
@@ -791,7 +802,7 @@ router.get("/services/digital/listings/:id", optionalAuth, async (req, res): Pro
   }
   try {
     const listing = rowOne(await db.execute(sql`
-      SELECT l.*, u.name AS seller_name, u.avatar AS seller_avatar,
+      SELECT l.*, u.name AS seller_name, u.avatar AS seller_avatar, u.username AS seller_username,
         (
           SELECT COALESCE(AVG(r.rating)::float, 0)
           FROM digital_service_reviews r
@@ -882,6 +893,8 @@ router.get("/services/digital/listings/:id", optionalAuth, async (req, res): Pro
         sellerId: listing.seller_id,
         sellerName: listing.seller_name,
         sellerAvatar: listing.seller_avatar,
+        sellerUsername: listing.seller_username || null,
+        categorySlug: resolveDigitalCategorySlug(String(listing.category || "")) || resolveDigitalCategorySlug(String(listing.subcategory || "")),
         checkoutEnabled: false,
         avgRating: Number(listing.avg_rating) || 0,
         reviewCount: Number(listing.review_count) || 0,
@@ -919,7 +932,8 @@ router.post("/services/digital/listings", requireAuth, async (req, res): Promise
     return;
   }
   const description = clampText(req.body?.description, 8000);
-  const category = clampText(req.body?.category, 120) || null;
+  const categoryRaw = clampText(req.body?.category, 120) || null;
+  const category = resolveDigitalCategorySlug(categoryRaw) || categoryRaw;
   const subcategory = clampText(req.body?.subcategory, 120) || null;
   const keywords = clampStringArray(req.body?.keywords, 20, 80);
   const coverImage = clampText(req.body?.coverImage, 500) || null;
@@ -983,7 +997,8 @@ router.patch("/services/digital/listings/:id", requireAuth, async (req, res): Pr
   const subcategoryProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "subcategory");
   const coverProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "coverImage");
   const countryProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "country");
-  const category = categoryProvided ? clampText(req.body.category, 120) || null : null;
+  const categoryInput = categoryProvided ? clampText(req.body.category, 120) || null : null;
+  const category = categoryInput ? (resolveDigitalCategorySlug(categoryInput) || categoryInput) : null;
   const subcategory = subcategoryProvided ? clampText(req.body.subcategory, 120) || null : null;
   const keywords = req.body?.keywords != null ? clampStringArray(req.body.keywords, 20, 80) : null;
   const coverImage = coverProvided ? clampText(req.body.coverImage, 500) || null : null;

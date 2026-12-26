@@ -5,6 +5,16 @@
 export type BeautyLocale = Record<string, string>;
 
 export const beautyEn: BeautyLocale = {
+  searchServicesSalonsPros: "Search services, salons, and professionals",
+  searchAction: "Search",
+  popularServices: "Popular services",
+  emptyProfessionals: "No professionals yet",
+  availableSalons: "Available salons",
+  clearFilters: "Clear filters",
+  tryDominicanRepublic: "Try Dominican Republic",
+  emptyCountryBody: "No approved shops in {{country}} for these filters. Switch country (e.g. Dominican Republic) or clear filters.",
+  models: "Models",
+  model: "Model",
   hubTitle: "Séduire Beauty",
   hubSubtitle: "Studios, barbershops & mobile beauty near you",
   brandLine: "Beauty · Studio · Barbershop",
@@ -217,6 +227,16 @@ export const beautyEn: BeautyLocale = {
 
 export const beautyFr: BeautyLocale = {
   ...beautyEn,
+  searchServicesSalonsPros: "Rechercher des services, des salons et des professionnels",
+  searchAction: "Rechercher",
+  popularServices: "Services populaires",
+  emptyProfessionals: "Aucun professionnel pour le moment",
+  availableSalons: "Salons disponibles",
+  clearFilters: "Effacer les filtres",
+  tryDominicanRepublic: "Essayer la République dominicaine",
+  emptyCountryBody: "Aucun établissement approuvé en {{country}} ne correspond à ces filtres. Changez de pays (par ex. République dominicaine) ou effacez les filtres.",
+  models: "Modèles",
+  model: "Modèle",
   hubTitle: "Séduire Beauty",
   hubSubtitle: "Studios, barbiers et beauté mobile près de vous",
   brandLine: "Beauté · Studio · Barbier",
@@ -420,6 +440,16 @@ export const beautyFr: BeautyLocale = {
 
 export const beautyHt: BeautyLocale = {
   ...beautyEn,
+  searchServicesSalonsPros: "Chèche sèvis, salon ak pwofesyonèl",
+  searchAction: "Chèche",
+  popularServices: "Sèvis popilè",
+  emptyProfessionals: "Pa gen pwofesyonèl pou kounye a",
+  availableSalons: "Salon ki disponib",
+  clearFilters: "Retire filtè yo",
+  tryDominicanRepublic: "Eseye Repiblik Dominikèn",
+  emptyCountryBody: "Pa gen etablisman apwouve nan {{country}} ki koresponn ak filtè sa yo. Chanje peyi (pa egzanp Repiblik Dominikèn) oswa retire filtè yo.",
+  models: "Modèl yo",
+  model: "Modèl",
   hubTitle: "Séduire Beauty",
   hubSubtitle: "Studio, babye ak bote mobil toupre ou",
   brandLine: "Bote · Studio · Babye",
@@ -623,6 +653,16 @@ export const beautyHt: BeautyLocale = {
 
 export const beautyEs: BeautyLocale = {
   ...beautyEn,
+  searchServicesSalonsPros: "Buscar servicios, salones y profesionales",
+  searchAction: "Buscar",
+  popularServices: "Servicios populares",
+  emptyProfessionals: "Aún no hay profesionales",
+  availableSalons: "Salones disponibles",
+  clearFilters: "Borrar filtros",
+  tryDominicanRepublic: "Probar República Dominicana",
+  emptyCountryBody: "No hay establecimientos aprobados en {{country}} que coincidan con estos filtros. Cambia de país (p. ej., República Dominicana) o borra los filtros.",
+  models: "Modelos",
+  model: "Modelo",
   hubTitle: "Séduire Beauty",
   hubSubtitle: "Estudios, barberías y belleza móvil cerca de ti",
   brandLine: "Belleza · Studio · Barbería",

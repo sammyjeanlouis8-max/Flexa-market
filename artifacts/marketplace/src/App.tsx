@@ -212,6 +212,7 @@ const WholesaleAdminWarehouses       = lazy(() => import("@/pages/wholesale/Whol
 const WholesaleDeals                 = lazy(() => import("@/pages/wholesale/WholesaleDeals"));
 const WholesaleQuoteDetail           = lazy(() => import("@/pages/wholesale/WholesaleQuoteDetail"));
 const WholesaleSellerQuotations      = lazy(() => import("@/pages/wholesale/WholesaleSellerQuotations"));
+const WholesaleChatDevis             = lazy(() => import("@/pages/wholesale/WholesaleChatDevis"));
 const WholesalePaymentCheckout       = lazy(() => import("@/pages/wholesale/WholesalePaymentCheckout"));
 const WholesaleTerms                 = lazy(() => import("@/pages/wholesale/WholesaleTerms"));
 const WholesaleOrderDetail           = lazy(() => import("@/pages/wholesale/WholesaleOrders"));
@@ -680,6 +681,7 @@ function LayoutRoutes() {
             <Route path="/wholesale/seller/profile" component={WholesaleSellerProfile} />
             <Route path="/wholesale/quotes/:id" component={WholesaleQuoteDetail} />
             <Route path="/wholesale/seller/quotations" component={WholesaleSellerQuotations} />
+            <Route path="/wholesale/devis" component={WholesaleChatDevis} />
             <Route path="/wholesale/payments/:id" component={WholesalePaymentCheckout} />
             <Route path="/wholesale/terms" component={WholesaleTerms} />
             <Route path="/wholesale/orders/:id" component={WholesaleOrderDetail} />

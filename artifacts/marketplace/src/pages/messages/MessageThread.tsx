@@ -3522,6 +3522,18 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
         </div>
       </div>
 
+      {String(conv?.conversationType) === "wholesale" && conv && "myRole" in conv && conv.myRole === "seller" && !isRestricted && (
+        <div className="shrink-0 px-3 py-2">
+          <button
+            type="button"
+            data-testid="wholesale-send-quote"
+            onClick={() => setLocation(`/wholesale/devis?conversationId=${convId}&buyerId=${conv.otherUserId}&client=${encodeURIComponent(conv.otherUserName || "")}`)}
+            className="rounded-full bg-emerald-800 px-4 py-2 text-sm font-semibold text-white"
+          >
+            Envoyer un devis
+          </button>
+        </div>
+      )}
       {String(conv?.conversationType) === "services_digital" && conv && "myRole" in conv && conv.myRole === "seller" && !isRestricted && (
         <>
           <DigitalPaymentRequest key={`quote-${convId}`} conversationId={convId} onSent={() => {

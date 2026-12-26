@@ -1149,6 +1149,15 @@ export default function ChatThreadScreen() {
         )}
       </View>
 
+      {String(meta?.conversationType || "") === "wholesale" && meta?.myRole === "seller" && token && !restricted ? (
+        <Pressable
+          onPress={() => router.push(`/wholesale/devis?conversationId=${convId}&buyerId=${meta.otherUserId || ""}&client=${encodeURIComponent(meta.otherUserName || "")}` as any)}
+          style={{ alignSelf: "flex-start", marginLeft: 12, marginBottom: 6, backgroundColor: "#0B3D32", borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 }}
+          testID="wholesale-send-quote"
+        >
+          <Text style={{ color: "#fff", fontWeight: "800" }}>Envoyer un devis</Text>
+        </Pressable>
+      ) : null}
       {String(meta?.conversationType || "") === "services_digital" && meta?.myRole === "seller" && token && !restricted ? (
         <DigitalPaymentRequestBar
           conversationId={convId}

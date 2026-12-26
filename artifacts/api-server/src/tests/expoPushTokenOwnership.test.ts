@@ -16,6 +16,7 @@ describe("Expo push token ownership + cross-account isolation", () => {
     expect(expoPush).toMatch(/eq\(expoPushTokensTable\.userId,\s*userId\)/);
     expect(expoPush).toMatch(/deleteExpoPushToken\([\s\S]*userId:\s*number/);
     expect(pushRoute).toMatch(/token or deviceId required/);
+    expect(pushRoute).toMatch(/uniqueTokens/);
     expect(pushRoute).toMatch(/deleted/);
   });
 

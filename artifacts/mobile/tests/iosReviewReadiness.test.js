@@ -78,6 +78,7 @@ function pushHarness() {
       setNotificationHandler: h => { handler = h; },
       getPermissionsAsync: async () => ({status:"granted"}),
       getExpoPushTokenAsync: async () => { started(); await gate; return {data:"ExpoPushToken[test]"}; },
+      getDevicePushTokenAsync: async () => ({ data: "b".repeat(64) }),
       addPushTokenListener: ok, dismissAllNotificationsAsync: ok, setBadgeCountAsync: ok,
     },
     "react-native": { Platform: {OS:"ios"}, AppState: {addEventListener: ok} },
@@ -105,7 +106,7 @@ test("a login during a pending push registration binds the new account only", as
   h.resolve();
   assert.equal(await first, null);
   assert.equal(await second, "ExpoPushToken[test]");
-  assert.deepEqual(h.requests,[["POST","Bearer new"]]);
+  assert.deepEqual(h.requests,[["POST","Bearer new"],["POST","Bearer new"]]);
   assert.equal((await h.handle(1)).shouldShowBanner,false);
   assert.equal((await h.handle(2)).shouldShowBanner,true);
   await h.prep.unregisterExpoPushToken("old");

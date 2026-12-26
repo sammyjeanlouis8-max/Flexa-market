@@ -140,6 +140,7 @@ export default function ChatThreadScreen() {
     if (initial) setDraft((current) => current || initial);
   }, [convId, user?.id]);
   const [sending, setSending] = useState(false);
+  const textSendLock = useRef(false);
   const [peerTyping, setPeerTyping] = useState(false);
   const [translations, setTranslations] = useState<Record<number, string>>({});
   const [recording, setRecording] = useState(false);
@@ -377,10 +378,12 @@ export default function ChatThreadScreen() {
   }, [meta, messages, ensureBeautySelectedModelCard]);
 
   const onSend = async () => {
-    if (!token || !user || !Number.isFinite(convId) || restricted) return;
+    if (!token || !user || !Number.isFinite(convId) || restricted || textSendLock.current) return;
     const content = draft.trim();
     if (!content || sending) return;
-    await ensureBeautySelectedModelCard();
+    // Acquire synchronously: React state alone does not prevent two taps before a render.
+    textSendLock.current = true;
+    setSending(true);
     const clientMessageId = `c-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const replyToMessageId = replyTo?.id && replyTo.id > 0 ? replyTo.id : undefined;
     const optimistic: ChatMessage = {
@@ -402,10 +405,11 @@ export default function ChatThreadScreen() {
     setReplyTo(null);
     setStickToBottom(true);
     userScrolledUp.current = false;
-    setMessages((prev) => [...(prev ?? []), optimistic]);
-    setSending(true);
     emitStopTyping(convId, user.id);
     try {
+      // A missing service-reference card is not a reason to lose a customer's text.
+      await ensureBeautySelectedModelCard().catch(() => {});
+      setMessages((prev) => [...(prev ?? []), optimistic]);
       const saved = await sendMessage(
         convId,
         { content, messageType: "text", clientMessageId, replyToMessageId },
@@ -420,9 +424,11 @@ export default function ChatThreadScreen() {
       setMessages((prev) =>
         (prev ?? []).filter((m) => m.clientMessageId !== clientMessageId),
       );
-      setDraft(content);
+      // Preserve a new draft the customer may have typed while the request was running.
+      setDraft((current) => current ? `${content}\n${current}` : content);
       if (!applyRestrictionError(e)) Alert.alert("Send failed", e instanceof Error ? e.message : "Could not send");
     } finally {
+      textSendLock.current = false;
       setSending(false);
     }
   };

@@ -6,6 +6,7 @@ import { freeSellerLaunch, sellerSubscriptionsEnabled } from "../lib/sellerPlans
 import { Router } from "express";
 import { limitModuleWrites } from "../lib/moduleWriteRateLimit";
 import { catalogFilter, selectedCatalogCountries, serviceBookingFilter, serviceReportFilter } from "../lib/catalogScope";
+import { listingCountryMatchesViewer } from "../lib/marketplaceCountryEligibility";
 import { logAdminAction } from "../lib/auditLogger";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import {
@@ -1177,11 +1178,11 @@ router.get("/services/businesses/:id", requireServicesAccess, async (req, res): 
       });
       return;
     }
-    if (profileCountry && queryCountry && profileCountry.toLowerCase() !== queryCountry.toLowerCase()) {
+    if (profileCountry && queryCountry && !listingCountryMatchesViewer(profileCountry, queryCountry)) {
       res.status(403).json({ error: "Cannot browse services outside your selected country" });
       return;
     }
-    if (row.country && String(row.country).toLowerCase() !== effective.toLowerCase()) {
+    if (row.country && !listingCountryMatchesViewer(row.country, effective)) {
       res.status(404).json({ error: "Business not found" });
       return;
     }

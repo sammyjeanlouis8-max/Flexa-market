@@ -99,6 +99,19 @@ test("web digital detail gallery can slide between photos", () => {
   assert.match(web, /ChevronRight/);
 });
 
+test("local services hub uses two columns on phones", () => {
+  const hub = read("app/services/index.tsx");
+  assert.match(hub, /columns = winW >= 900 \? 3 : 2/);
+  assert.doesNotMatch(hub, /winW >= 640 \? 2 : 1/);
+});
+
+test("local service detail slides cover and portfolio photos", () => {
+  const detail = read("app/services/[id].tsx");
+  assert.match(detail, /ServicePhotoPager/);
+  assert.match(detail, /fetchServicesPortfolio/);
+  assert.match(detail, /local-service-gallery/);
+});
+
 test("digital marketplace i18n keys present in En/Fr/Ht/Es", () => {
   const keys = [
     "services_inspiredByHistory",

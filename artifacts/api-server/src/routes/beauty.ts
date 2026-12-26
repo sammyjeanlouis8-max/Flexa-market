@@ -932,11 +932,8 @@ router.get("/beauty/services/:id/payment-quotes", requireBeautyAccess, async (re
   if (!svc) {
     res.status(404).json({ error: "Service not found" }); return;
   }
-  const modes = Array.isArray((svc as any).acceptedPaymentModes)
-    ? ((svc as any).acceptedPaymentModes as string[]).filter((m) =>
-      ["full", "deposit", "pay_at_location"].includes(m)
-    )
-    : ["full", "deposit", "pay_at_location"];
+  // Customers can always choose to pay now or pay at the salon.
+  const modes = ["pay_at_location", "deposit", "full"];
   const quotes = modes.map((mode) => {
     const quote = calculateBeautyPayment(
       svc.priceMinor,
@@ -2684,10 +2681,10 @@ async function createAppointmentCore(input: {
   const travelMinutes = travelMinutesForSlot;
   const totalBlock = service.durationMinutes + service.prepMinutes + service.cleanupMinutes + travelMinutes;
   const endsAt = new Date(input.startsAt.getTime() + totalBlock * 60_000);
-  const acceptedModes = Array.isArray((service as any).acceptedPaymentModes)
-    ? ((service as any).acceptedPaymentModes as string[])
-    : ["full", "deposit", "pay_at_location"];
-  if (acceptedModes.length && !acceptedModes.includes(input.paymentMode)) {
+  // Paying for the reservation is optional: the customer chooses pay at the
+  // salon, a deposit, or the full amount, even if the saved service listed one mode.
+  const customerPaymentModes = ["full", "deposit", "pay_at_location"];
+  if (!customerPaymentModes.includes(input.paymentMode)) {
     throw Object.assign(new Error("PAYMENT_MODE_NOT_OFFERED"), { http: 400 });
   }
 

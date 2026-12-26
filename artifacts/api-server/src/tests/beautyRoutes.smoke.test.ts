@@ -152,6 +152,13 @@ describe("beauty startup migrations", () => {
     expect(exclusionPos).toBeLessThan(loopPos);
     expect(migrations).toContain("beauty_appointments_pro_no_overlap");
   });
+
+  it("lets the customer choose pay at location, deposit, or full", () => {
+    const routes = readFileSync(resolve(__dirname, "../routes/beauty.ts"), "utf8");
+    expect(routes).toContain('const customerPaymentModes = ["full", "deposit", "pay_at_location"]');
+    expect(routes).toContain('const modes = ["pay_at_location", "deposit", "full"]');
+    expect(routes).not.toContain("acceptedModes.includes(input.paymentMode)");
+  });
 });
 
 describe("beauty access sync", () => {

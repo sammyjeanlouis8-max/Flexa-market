@@ -101,7 +101,10 @@ export default function RestaurantHubScreen() {
     setBrowseCategories(fallbackBrowseCategories(browse.country));
     void fetchRestaurantBrowseCategories(browse.country, { token })
       .then((rows) => {
-        if (!cancelled && rows.length) setBrowseCategories(rows.filter((category) => !String(category.slug).startsWith("dish-")));
+        if (!cancelled && rows.length) {
+          const visible = rows.filter((category) => !String(category.slug).startsWith("dish-"));
+          setBrowseCategories(visible.length ? visible : fallbackBrowseCategories(browse.country));
+        }
       })
       .catch(() => {
         if (!cancelled) setBrowseCategories(fallbackBrowseCategories(browse.country));
@@ -262,6 +265,7 @@ export default function RestaurantHubScreen() {
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
+          style={{ flexGrow: 0, flexShrink: 0, minHeight: 70 }}
           contentContainerStyle={styles.cuisineRow}
           testID="restaurant-cuisine-grid"
         >

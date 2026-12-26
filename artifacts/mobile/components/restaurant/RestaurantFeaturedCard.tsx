@@ -2,7 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useLanguage } from "@/context/LanguageContext";
 import { formatMoney, type Restaurant } from "@/lib/restaurantApi";
 import { isFavorite, toggleFavorite } from "@/lib/restaurantFavorites";
@@ -21,6 +21,8 @@ export function RestaurantFeaturedCard({
 }) {
   const { t, lang } = useLanguage();
   const router = useRouter();
+  const { fontScale } = useWindowDimensions();
+  const homeCardHeight = Math.round(140 * Math.max(1, fontScale || 1));
   const [favorited, setFavorited] = useState(false);
   const cover =
     restaurant.coverUrl
@@ -76,15 +78,15 @@ export function RestaurantFeaturedCard({
   if (home) {
     return (
       <Pressable
-        style={[styles.homeCard, { width }]}
+        style={[styles.homeCard, { width, height: homeCardHeight }]}
         onPress={() => router.push(`/restaurant/${restaurant.id}` as any)}
         testID={`restaurant-card-${restaurant.id}`}
       >
         <View style={styles.homeCover}>
           {cover ? (
-            <Image source={{ uri: cover }} style={styles.cover} contentFit="cover" />
+            <Image source={{ uri: cover }} style={styles.homeCoverImage} contentFit="cover" />
           ) : (
-            <View style={[styles.cover, styles.coverEmpty]}>
+            <View style={[styles.homeCoverImage, styles.coverEmpty]}>
               <Feather name="coffee" size={28} color={T.accent} />
             </View>
           )}
@@ -95,12 +97,12 @@ export function RestaurantFeaturedCard({
               {open ? t("restaurant_open") || "Open" : t("restaurant_closed") || "Closed"}
             </Text>
           </View>
-          <Text style={styles.homeName} numberOfLines={2}>{restaurant.name}</Text>
+          <Text style={styles.homeName} numberOfLines={1}>{restaurant.name}</Text>
           {cuisine ? <Text style={styles.homeMeta} numberOfLines={1}>{cuisine}</Text> : null}
           {(prep || deliveryLabel) ? (
             <View style={styles.homeMetaRow}>
               <Feather name="clock" size={13} color={RESTAURANT_COLORS.secondaryText} />
-              <Text style={styles.homeMeta} numberOfLines={2}>
+              <Text style={[styles.homeMeta, styles.homeMetaText]} numberOfLines={2}>
                 {prep || ""}
                 {prep && deliveryLabel ? " · " : ""}
                 {deliveryLabel ? <Text style={styles.homeDelivery}>{deliveryLabel}</Text> : null}
@@ -245,21 +247,29 @@ const styles = StyleSheet.create({
     backgroundColor: RESTAURANT_COLORS.white,
     borderRadius: 18,
     overflow: "hidden",
-    minHeight: 132,
+    height: 140,
     shadowColor: "#000",
     shadowOpacity: 0.06,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 3 },
     elevation: 2,
   },
-  homeCover: { width: "46%", backgroundColor: T.mint },
-  homeBody: { flex: 1, paddingHorizontal: 12, paddingVertical: 12, justifyContent: "center", gap: 4 },
-  homeBadge: { alignSelf: "flex-end", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, marginBottom: 2 },
+  homeCover: {
+    width: "42%",
+    alignSelf: "stretch",
+    overflow: "hidden",
+    position: "relative",
+    backgroundColor: T.mint,
+  },
+  homeCoverImage: { ...StyleSheet.absoluteFillObject },
+  homeBody: { flex: 1, minWidth: 0, paddingHorizontal: 12, paddingVertical: 10, justifyContent: "center", gap: 3 },
+  homeBadge: { alignSelf: "flex-end", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, marginBottom: 1 },
   homeBadgeOpen: { backgroundColor: RESTAURANT_COLORS.primary },
   homeBadgeText: { fontSize: 11, fontWeight: "800" },
   homeBadgeTextOpen: { color: "#fff" },
   homeName: { fontSize: 18, fontWeight: "900", color: RESTAURANT_COLORS.text },
   homeMeta: { fontSize: 13, color: RESTAURANT_COLORS.secondaryText, fontWeight: "600", flexShrink: 1 },
-  homeMetaRow: { flexDirection: "row", alignItems: "flex-start", gap: 5, marginTop: 2 },
+  homeMetaText: { flex: 1, minWidth: 0 },
+  homeMetaRow: { flexDirection: "row", alignItems: "flex-start", gap: 5, marginTop: 1 },
   homeDelivery: { color: RESTAURANT_COLORS.primary, fontWeight: "800" },
 });

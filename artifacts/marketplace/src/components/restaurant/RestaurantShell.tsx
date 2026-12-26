@@ -69,6 +69,7 @@ export function RestaurantShell({
   country,
   onCountryChange,
   dense = false,
+  detail = false,
 }: {
   children: ReactNode;
   title?: string;
@@ -80,6 +81,8 @@ export function RestaurantShell({
   country?: string;
   onCountryChange?: (c: string) => void;
   dense?: boolean;
+  /** Dish detail owns its own back / title / cart header. */
+  detail?: boolean;
 }) {
   const { t } = useTranslation();
   const [location] = useLocation();
@@ -95,19 +98,21 @@ export function RestaurantShell({
   }, [brand, title]);
 
   return (
-    <div className="min-h-dvh bg-[#F8FAFC] dark:bg-[hsl(152,14%,8%)]" data-testid="restaurant-shell">
-      <RestaurantDesktopChrome
-        searchValue={searchValue}
-        onSearchChange={onSearchChange}
-        onSearchSubmit={onSearchSubmit}
-        country={country}
-        onCountryChange={onCountryChange}
-        trailing={actions}
-      />
-      <RestaurantMobileTopBar actions={actions} />
+    <div className={`min-h-dvh ${detail ? "bg-white" : "bg-[#F8FAFC] dark:bg-[hsl(152,14%,8%)]"}`} data-testid="restaurant-shell">
+      <div className={detail ? "hidden lg:block" : undefined}>
+        <RestaurantDesktopChrome
+          searchValue={searchValue}
+          onSearchChange={onSearchChange}
+          onSearchSubmit={onSearchSubmit}
+          country={country}
+          onCountryChange={onCountryChange}
+          trailing={actions}
+        />
+      </div>
+      {detail ? null : <RestaurantMobileTopBar actions={actions} />}
 
       <nav
-        className="flex gap-1 overflow-x-auto border-b border-border/60 bg-white px-3 py-2 lg:hidden"
+        className={`${detail ? "hidden" : "flex"} gap-1 overflow-x-auto border-b border-border/60 bg-white px-3 py-2 lg:hidden`}
         aria-label="Flexa Restaurant"
       >
         {tabs.map((tab) => {
@@ -131,8 +136,8 @@ export function RestaurantShell({
 
       <main
         className={cn(
-          "mx-auto w-full px-3 py-4 pb-24 sm:px-4 sm:py-5",
-          dense ? "lg:px-5 lg:py-5" : "lg:px-5",
+          detail ? "mx-auto w-full px-0 py-0" : "mx-auto w-full px-3 py-4 pb-24 sm:px-4 sm:py-5",
+          !detail && (dense ? "lg:px-5 lg:py-5" : "lg:px-5"),
         )}
         style={{ maxWidth: 1440 }}
       >

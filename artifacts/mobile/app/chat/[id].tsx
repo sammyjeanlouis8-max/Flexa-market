@@ -30,6 +30,7 @@ import { activeRestriction, restrictionFromError, type RestrictionState } from "
 import { ChatKeyboardFrame } from "@/components/chat/ChatKeyboardFrame";
 import { ChatHeader } from "@/components/chat/ChatHeader";
 import { MessageBubble } from "@/components/chat/MessageBubble";
+import { DigitalPaymentRequestBar } from "@/components/chat/DigitalPaymentRequestBar";
 import { ProductContextBar } from "@/components/chat/ProductContextBar";
 import { VoicePreviewBar } from "@/components/chat/VoicePreviewBar";
 import { VoiceRecordingOverlay } from "@/components/chat/VoiceRecordingOverlay";
@@ -1147,6 +1148,14 @@ export default function ChatThreadScreen() {
           />
         )}
       </View>
+
+      {String(meta?.conversationType || "") === "services_digital" && meta?.myRole === "seller" && token && !restricted ? (
+        <DigitalPaymentRequestBar
+          conversationId={convId}
+          token={token}
+          onSent={() => void loadMessages("initial")}
+        />
+      ) : null}
 
       <View style={styles.composerWrap}>
         {restricted && !recording ? (

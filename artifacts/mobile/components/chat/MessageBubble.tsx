@@ -4,6 +4,7 @@ import React, { useMemo, useRef } from "react";
 import {
   ActivityIndicator,
   LayoutChangeEvent,
+  Linking,
   Pressable,
   StyleSheet,
   Text,
@@ -15,6 +16,7 @@ import {
   parseChatProductPreview,
   type ChatProductPreview,
 } from "@/lib/chatProductCard";
+import { parseDigitalPaymentMessage } from "@/lib/digitalPaymentMessage";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { chatTheme as T } from "./chatTheme";
 
@@ -168,6 +170,10 @@ export function MessageBubble({
       : null;
   const deleted = message.isDeleted;
   const card = useMemo(() => parseChatProductPreview(message.content), [message.content]);
+  const payment = useMemo(
+    () => parseDigitalPaymentMessage(message.messageType, message.content),
+    [message.messageType, message.content],
+  );
   const time = useMemo(() => formatMessageTime(message.createdAt), [message.createdAt]);
   const progressTrackWidth = useRef(160);
   const frac = Math.max(0, Math.min(1, playbackProgress || 0));
@@ -186,6 +192,32 @@ export function MessageBubble({
     const w = Math.max(1, progressTrackWidth.current);
     onSeekAudio(Math.max(0, Math.min(1, locationX / w)));
   };
+
+  if (!deleted && payment) {
+    const canPay = payment.kind === "request" && payment.status === "En attente" && !!payment.checkoutUrl && !mine;
+    return (
+      <View style={[styles.wrap, mine ? styles.mine : styles.theirs]}>
+        <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]} testID={`digital-payment-${message.id}`}>
+          <Text style={styles.msgText}>{payment.kind === "receipt" ? "Reçu de paiement" : "Devis"}</Text>
+          <Text style={styles.msgText}>{payment.orderLabel}</Text>
+          {payment.description ? <Text style={styles.msgText}>{payment.description}</Text> : null}
+          <Text style={styles.msgText}>{payment.amountLabel}</Text>
+          <Text style={styles.msgText}>Statut : {payment.status}</Text>
+          {canPay ? (
+            <Pressable onPress={() => void Linking.openURL(payment.checkoutUrl!)} testID="digital-payment-pay">
+              <Text style={[styles.msgText, { fontWeight: "800" }]}>Peye</Text>
+            </Pressable>
+          ) : null}
+          {payment.receiptUrl ? (
+            <Pressable onPress={() => void Linking.openURL(payment.receiptUrl!)}>
+              <Text style={styles.msgText}>Reçu Stripe</Text>
+            </Pressable>
+          ) : null}
+          <Text style={styles.msgTime}>{time}</Text>
+        </View>
+      </View>
+    );
+  }
 
   if (!deleted && card) {
     return (

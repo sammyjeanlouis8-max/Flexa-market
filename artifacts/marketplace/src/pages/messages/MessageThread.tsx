@@ -1,5 +1,7 @@
 import { confirmAiSharing } from "@/lib/aiConsent";
 import { DigitalInvoice } from "@/pages/services/digital/DigitalInvoice";
+import { DigitalPaymentRequest } from "@/pages/services/digital/DigitalPaymentRequest";
+import { parseDigitalPaymentMessage } from "@/lib/digitalPaymentMessage";
 import React, { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { useRestriction } from "@/hooks/useRestriction";
 import { isRestrictionError } from "@/lib/restrictionNotice";
@@ -1073,6 +1075,44 @@ function MsgBubble({
               </span>
             </Link>
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  const digitalPayment = parseDigitalPaymentMessage(msgTypeRaw, msg.content);
+  if (digitalPayment) {
+    const canPay = digitalPayment.kind === "request" && digitalPayment.status === "En attente" && !!digitalPayment.checkoutUrl && !isMe;
+    return (
+      <div
+        className="msg-bubble-anim"
+        style={{ display: "flex", justifyContent: isMe ? "flex-end" : "flex-start", padding: "4px 8px", width: "100%" }}
+        data-testid={digitalPayment.kind === "receipt" ? "digital-payment-receipt" : "digital-payment-request"}
+      >
+        <div style={{ maxWidth: "82%", borderRadius: 14, border: "1px solid #DFE4E8", background: "#fff", padding: "10px 12px", color: "#101020" }}>
+          <div style={{ fontSize: 12, fontWeight: 800, color: "#00583B" }}>
+            {digitalPayment.kind === "receipt" ? "Reçu de paiement" : "Devis"}
+          </div>
+          <div style={{ fontWeight: 800, marginTop: 4 }}>{digitalPayment.orderLabel}</div>
+          {digitalPayment.description ? <div style={{ fontSize: 13, marginTop: 2 }}>{digitalPayment.description}</div> : null}
+          <div style={{ fontSize: 16, fontWeight: 900, marginTop: 6 }}>{digitalPayment.amountLabel}</div>
+          <div style={{ fontSize: 13, marginTop: 2 }}>Statut : {digitalPayment.status}</div>
+          {canPay ? (
+            <a
+              href={digitalPayment.checkoutUrl!}
+              target="_blank"
+              rel="noreferrer"
+              data-testid="digital-payment-pay"
+              style={{ display: "inline-block", marginTop: 8, background: "#00583B", color: "#fff", borderRadius: 999, padding: "8px 12px", fontWeight: 800, textDecoration: "none" }}
+            >
+              Peye
+            </a>
+          ) : null}
+          {digitalPayment.receiptUrl ? (
+            <a href={digitalPayment.receiptUrl} target="_blank" rel="noreferrer" style={{ display: "block", marginTop: 8, color: "#00583B", fontWeight: 700 }}>
+              Reçu Stripe
+            </a>
+          ) : null}
         </div>
       </div>
     );
@@ -3507,10 +3547,16 @@ export function MessageThread({ convId, theme, onToggleTheme, onBack }: {
       </div>
 
       {String(conv?.conversationType) === "services_digital" && conv && "myRole" in conv && conv.myRole === "seller" && !isRestricted && (
-        <DigitalInvoice key={convId} conversationId={convId} onSent={() => {
-          void refetchMessages();
-          void queryClient.invalidateQueries({ queryKey: getGetConversationsQueryKey() });
-        }} />
+        <>
+          <DigitalPaymentRequest key={`quote-${convId}`} conversationId={convId} onSent={() => {
+            void refetchMessages();
+            void queryClient.invalidateQueries({ queryKey: getGetConversationsQueryKey() });
+          }} />
+          <DigitalInvoice key={convId} conversationId={convId} onSent={() => {
+            void refetchMessages();
+            void queryClient.invalidateQueries({ queryKey: getGetConversationsQueryKey() });
+          }} />
+        </>
       )}
       {/* Compact product / promo-video / services context */}
       {(conv?.listingId || conv?.servicesBusinessId || conv?.conversationType === "services") && (

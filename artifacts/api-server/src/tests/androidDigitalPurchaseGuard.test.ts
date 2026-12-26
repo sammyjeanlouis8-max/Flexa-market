@@ -57,6 +57,7 @@ const protectedRoutes: Array<[string, string]> = [
   ["POST", "/api/boost/99/renew"],
   ["POST", "/api/booster/campaigns"],
   ["POST", "/api/services/digital/orders"],
+  ["POST", "/api/chat/12/payment-requests"],
   ["POST", "/api/bnpl/checkout"],
   ["POST", "/api/agents/cards/purchase"],
 ];

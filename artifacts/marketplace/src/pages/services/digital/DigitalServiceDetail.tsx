@@ -4,23 +4,19 @@ import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
   Check,
-  DollarSign,
   Heart,
   Laptop,
   Loader2,
   MessageCircle,
   MoreVertical,
   Share2,
-  ShoppingBag,
-  Smartphone,
   Star,
-  Store,
 } from "lucide-react";
 import { useAuth } from "@/contexts/auth";
+import { digitalCategorySlug } from "@/lib/digitalCategorySlug";
 import {
   formatMarketPrice,
   listingIsVerified,
-  listingTags,
   readGigFavorites,
   relativeReviewDate,
   writeGigFavorites,
@@ -56,13 +52,6 @@ function initials(name: string) {
     .join("") || "FS";
 }
 
-function tagIcon(tag: string) {
-  const value = tag.toLowerCase();
-  if (/mobile|app/.test(value)) return Smartphone;
-  if (/e-?commerce|shop|boutique/.test(value)) return Store;
-  return Laptop;
-}
-
 export default function DigitalServiceDetail() {
   const { t, i18n } = useTranslation();
   const language = i18n.language?.split("-")[0] || "fr";
@@ -86,6 +75,7 @@ export default function DigitalServiceDetail() {
   const [favorited, setFavorited] = useState(false);
   const [comment, setComment] = useState("");
   const [shareNote, setShareNote] = useState<string | null>(null);
+  const [galleryIndex, setGalleryIndex] = useState(0);
 
   const sellerId = Number(data?.listing?.sellerId ?? data?.listing?.seller_id);
   const isOwner = !!token && Number.isFinite(sellerId) && sellerId > 0 && sellerId === Number(user?.id);
@@ -133,12 +123,37 @@ export default function DigitalServiceDetail() {
   const packages = data?.packages || [];
   const reviews = data?.reviews || [];
   const selected = packages.find((pkg) => Number(pkg.id) === packageId) || packages[0];
-  const cover = listing?.coverImage || listing?.cover_image || listing?.gallery?.[0] || null;
+  const photos = useMemo(() => {
+    const raw = [listing?.coverImage || listing?.cover_image, ...(Array.isArray(listing?.gallery) ? listing.gallery : [])]
+      .map((item) => String(item || "").trim())
+      .filter(Boolean);
+    return [...new Set(raw)];
+  }, [listing]);
+  const cover = photos[Math.min(galleryIndex, Math.max(photos.length - 1, 0))] || null;
+  const categorySlug = digitalCategorySlug(String(listing?.categorySlug || listing?.category || ""));
+  const categoryLabel = String(listing?.category || "").trim();
+  const basicPackage = packages.find((pkg) => String(pkg.tier || "").toLowerCase() === "basic") || packages[0];
+  const deliveryDays = Number(basicPackage?.delivery_days ?? basicPackage?.deliveryDays ?? 0) || 0;
+  const revisions = Number(basicPackage?.revisions ?? 0) || 0;
+  const sellerUsername = String(listing?.sellerUsername || listing?.seller_username || "").replace(/^@/, "");
   const sellerName = listing?.sellerName || listing?.seller_name || t("services.digitalServices", { defaultValue: "Flexa Services" });
   const sellerAvatar = listing?.sellerAvatar || listing?.seller_avatar;
   const description = String(listing?.description || "");
+  const includes = useMemo(() => {
+    const lines = description
+      .split(/\n+/)
+      .map((line) => line.replace(/^[-•✓]\s*/, "").trim())
+      .filter(Boolean);
+    const start = lines.findIndex((line) => /comprennent|includes|incluyen|gen ladan/i.test(line));
+    const body = (start >= 0 ? lines.slice(start + 1) : lines.slice(1))
+      .filter((line) => line.length >= 8 && line.length <= 140);
+    if (body.length) return body.slice(0, 8);
+    const features = Array.isArray((basicPackage as { features?: string[] } | undefined)?.features)
+      ? ((basicPackage as { features?: string[] }).features || [])
+      : [];
+    return features.filter(Boolean).slice(0, 8);
+  }, [description, basicPackage]);
   const aboutPreview = description.length > 180 && !expanded ? `${description.slice(0, 180).trim()}…` : description;
-  const tags = useMemo(() => (listing ? listingTags(listing) : []), [listing]);
   const verified = listing ? listingIsVerified({
     sellerLevel: listing.sellerLevel || listing.seller_level,
     sellerCompletedOrders: listing.sellerCompletedOrders || listing.seller_completed_orders,
@@ -285,19 +300,30 @@ export default function DigitalServiceDetail() {
   }
 
   return (
-    <div className="min-h-dvh bg-white pb-28 text-slate-900" data-testid="digital-service-detail">
-      <header className="sticky top-0 z-20 border-b border-slate-100 bg-white">
+    <div className="min-h-dvh bg-[#F4F7F5] pb-28 text-slate-900" data-testid="digital-service-detail">
+      <header className="sticky top-0 z-20 bg-[#008F5B] text-white">
         <div className="mx-auto flex w-full items-center gap-2 px-3 py-3" style={{ maxWidth: 960 }}>
-        <button type="button" onClick={() => setLocation("/services/digital")} className="flex h-10 w-10 items-center justify-center" aria-label={t("services.back", { defaultValue: "Back" })}>
+        <button type="button" onClick={() => setLocation(isOwner ? `/services/provider/${sellerId}` : "/services/digital")} className="flex h-10 w-10 items-center justify-center" aria-label={t("services.back", { defaultValue: "Back" })}>
           <ArrowLeft className="h-5 w-5" />
         </button>
-        <h1 className="min-w-0 flex-1 truncate text-center text-base font-extrabold">{sellerName}</h1>
-        <button type="button" onClick={toggleFavorite} className="flex h-10 w-10 items-center justify-center" aria-pressed={favorited} aria-label={t("services.favorite", { defaultValue: "Favorite" })} data-testid="digital-detail-fav">
-          <Heart className={`h-5 w-5 ${favorited ? "fill-[#00A86B] text-[#00A86B]" : ""}`} />
-        </button>
-        <button type="button" onClick={() => void shareListing()} className="flex h-10 w-10 items-center justify-center" aria-label={t("services.share", { defaultValue: "Share" })}>
-          <Share2 className="h-5 w-5" />
-        </button>
+        <div className="min-w-0 flex-1 text-center">
+          <h1 className="truncate text-base font-extrabold">{t("services.serviceDetail", { defaultValue: "Détail du service" })}</h1>
+          {isOwner ? <p className="text-[11px] font-semibold text-white/80">{t("services.navMyServices", { defaultValue: "Mes services" })}</p> : null}
+        </div>
+        {isOwner ? (
+          <Link href="/" className="inline-flex items-center rounded-full bg-white px-3 py-1.5 text-xs font-bold text-[#008F5B]">
+            Market
+          </Link>
+        ) : (
+          <>
+            <button type="button" onClick={toggleFavorite} className="flex h-10 w-10 items-center justify-center" aria-pressed={favorited} aria-label={t("services.favorite", { defaultValue: "Favorite" })} data-testid="digital-detail-fav">
+              <Heart className={`h-5 w-5 ${favorited ? "fill-white text-white" : ""}`} />
+            </button>
+            <button type="button" onClick={() => void shareListing()} className="flex h-10 w-10 items-center justify-center" aria-label={t("services.share", { defaultValue: "Share" })}>
+              <Share2 className="h-5 w-5" />
+            </button>
+          </>
+        )}
         </div>
       </header>
 
@@ -311,10 +337,27 @@ export default function DigitalServiceDetail() {
                 <Laptop className="h-10 w-10" />
               </div>
             )}
+            {listing.status === "published" ? (
+              <span className="absolute left-3 top-3 rounded-full bg-[#008F5B] px-2.5 py-1 text-[11px] font-bold text-white">
+                {t("services.available", { defaultValue: "Disponible" })}
+              </span>
+            ) : null}
+            {photos.length > 1 ? (
+              <>
+                <div className="absolute inset-x-0 bottom-3 flex justify-center gap-1.5">
+                  {photos.map((photo, index) => (
+                    <button key={photo} type="button" aria-label={`${index + 1}`} onClick={() => setGalleryIndex(index)} className={`h-2 w-2 rounded-full ${index === galleryIndex ? "bg-white" : "bg-white/50"}`} />
+                  ))}
+                </div>
+                <span className="absolute bottom-3 right-3 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-bold text-white">
+                  {galleryIndex + 1} / {photos.length}
+                </span>
+              </>
+            ) : null}
           </div>
         </div>
 
-        <div className="space-y-4 px-4 py-4">
+        <div className="space-y-3 px-4 py-4">
           {isOwner && listing.status === "rejected" ? (
             <div role="status" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">
               <p className="font-bold">{t("common.rejected", { defaultValue: "Rejected" })}</p>
@@ -322,132 +365,107 @@ export default function DigitalServiceDetail() {
             </div>
           ) : null}
 
-          <div className="flex items-start gap-3">
-            {sellerAvatar ? (
-              <img src={sellerAvatar} alt="" className="h-12 w-12 rounded-xl object-cover" />
-            ) : (
-              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#00A86B] text-sm font-black text-white">
-                {initials(sellerName)}
-              </span>
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="flex items-center gap-1.5 text-lg font-extrabold">
-                <span className="truncate">{sellerName}</span>
-                {verified ? (
-                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#00A86B] text-white">
-                    <Check className="h-3.5 w-3.5" strokeWidth={3} />
-                  </span>
-                ) : null}
+          <section className="rounded-2xl bg-white p-4 shadow-sm">
+            <div className="flex items-start justify-between gap-3">
+              {categoryLabel ? (
+                <Link
+                  href={categorySlug ? `/services?category=${encodeURIComponent(categorySlug)}` : "/services"}
+                  className="text-[11px] font-extrabold uppercase tracking-wide text-[#667085]"
+                  data-testid="digital-detail-category"
+                >
+                  {categoryLabel}
+                </Link>
+              ) : <span />}
+              {reviewCount > 0 ? (
+                <p className="flex items-center gap-1 text-sm font-bold text-slate-700">
+                  <Star className="h-3.5 w-3.5 fill-[#F5B942] text-[#F5B942]" />
+                  {avgRating.toFixed(1)} ({reviewCount} {t("services.reviewsLower", { defaultValue: "avis" })})
+                </p>
+              ) : null}
+            </div>
+            <h2 className="mt-2 text-[22px] font-extrabold leading-7">{listing.title}</h2>
+            {starting ? (
+              <p className="mt-2 text-lg font-extrabold text-[#008F5B]">
+                {t("services.startingFrom", { price: starting, defaultValue: "À partir de {{price}}" })}
               </p>
-              <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-slate-700">
-                <span className="flex gap-0.5">
-                  {Array.from({ length: 5 }).map((_, index) => (
-                    <Star key={index} className={`h-3.5 w-3.5 ${index < Math.round(avgRating) ? "fill-[#00A86B] text-[#00A86B]" : "text-slate-300"}`} />
-                  ))}
+            ) : null}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {deliveryDays > 0 ? (
+                <span className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-600">
+                  {deliveryDays} {t("services.days", { defaultValue: "jours" })}
                 </span>
-                <span>{avgRating.toFixed(1)} ({reviewCount} {t("services.reviewsLower", { defaultValue: "avis" })})</span>
-              </p>
+              ) : null}
+              {revisions > 0 ? (
+                <span className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-600">
+                  {revisions} {revisions > 1 ? t("services.revisions", { defaultValue: "révisions" }) : t("services.revision", { defaultValue: "révision" })}
+                </span>
+              ) : null}
+              {isOwner ? (
+                <span className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-600">
+                  {listing.status === "published" ? t("services.active", { defaultValue: "Actif" }) : listing.status}
+                </span>
+              ) : null}
             </div>
-          </div>
-
-          <p className="text-[15px] leading-6 text-slate-700">{listing.title}</p>
-
-          {starting ? (
-            <p className="flex items-center gap-2 text-lg font-extrabold text-[#008F5B]">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#DCFCE7]">
-                <DollarSign className="h-4 w-4" />
-              </span>
-              {t("services.startingFrom", { price: starting, defaultValue: "À partir de {{price}}" })}
-            </p>
-          ) : null}
-
-          {tags.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {tags.map((tag) => {
-                const Icon = tagIcon(tag);
-                return (
-                  <span key={tag} className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700">
-                    <Icon className="h-3.5 w-3.5" />
-                    {tag}
-                  </span>
-                );
-              })}
-            </div>
-          ) : null}
+          </section>
 
           {!isOwner ? (
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                disabled={messaging}
-                onClick={() => void startChat()}
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#00A86B] text-sm font-bold text-white disabled:opacity-60"
-                data-testid="digital-chat"
-              >
-                <MessageCircle className="h-4 w-4" />
+            <div className="hidden">
+              <button type="button" data-testid="digital-chat" onClick={() => void startChat()}>
                 {t("services.contactCta", { defaultValue: "Contacter" })}
               </button>
-              <button
-                type="button"
-                disabled={busy || !selected}
-                onClick={openOrder}
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-[#00A86B] text-sm font-bold text-[#008F5B] disabled:opacity-60"
-                data-testid="digital-place-order"
-              >
-                <ShoppingBag className="h-4 w-4" />
-                {t("services.orderCta", { defaultValue: "Commander" })}
+              <button type="button" data-testid="digital-place-order" onClick={openOrder}>
+                {t("services.reserveCta", { defaultValue: "Réserver" })}
               </button>
             </div>
-          ) : (
-            <div className="flex gap-2" data-testid="digital-owner-actions">
-              <Link href={`/services/digital/sell?id=${params.id}`} className="flex flex-1 items-center justify-center rounded-2xl bg-[#00A86B] px-4 py-3 text-sm font-bold text-white" data-testid="digital-owner-edit">
-                {t("common.edit", { defaultValue: "Edit" })}
-              </Link>
-              <button
-                type="button"
-                disabled={busy}
-                className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700 disabled:opacity-50"
-                data-testid="digital-owner-delete"
-                onClick={async () => {
-                  if (!token) return;
-                  if (!window.confirm(t("services.confirmDeleteGig", { defaultValue: "Delete this gig? It will be hidden from the marketplace." }))) return;
-                  setBusy(true);
-                  try {
-                    const res = await fetch(`/api/services/digital/listings/${params.id}`, {
-                      method: "PATCH",
-                      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-                      body: JSON.stringify({ status: "deleted" }),
-                    });
-                    const json = await res.json().catch(() => ({}));
-                    if (!res.ok) throw new Error(json.error || "Delete failed");
-                    setLocation(`/services/provider/${sellerId}`);
-                  } catch (e) {
-                    setOrderMsg(e instanceof Error ? e.message : "Delete failed");
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                {t("common.delete", { defaultValue: "Delete" })}
-              </button>
-            </div>
-          )}
+          ) : null}
 
           {orderMsg ? <p className="text-sm font-semibold text-red-700">{orderMsg}</p> : null}
           {shareNote ? <p className="text-sm font-semibold text-[#008F5B]">{shareNote}</p> : null}
 
-          <section className="border-t border-slate-100 pt-4">
-            <h2 className="text-lg font-extrabold">{t("services.about", { defaultValue: "À propos" })}</h2>
-            <span className="mt-1 block h-1 w-10 rounded-full bg-[#00A86B]" />
-            <p className="mt-3 whitespace-pre-wrap text-[15px] leading-7 text-slate-700">
-              {aboutPreview || t("services.noDescription", { defaultValue: "No description provided." })}
-            </p>
-            {description.length > 180 ? (
-              <button type="button" onClick={() => setExpanded((v) => !v)} className="mt-1 text-sm font-bold text-[#00A86B]">
-                {expanded ? t("services.seeLess", { defaultValue: "Voir moins" }) : t("services.seeMore", { defaultValue: "Voir plus" })}
-              </button>
-            ) : null}
+          <section className="rounded-2xl bg-white p-4 shadow-sm">
+            <h2 className="text-lg font-extrabold">
+              {isOwner
+                ? t("services.description", { defaultValue: "Description" })
+                : t("services.includedInService", { defaultValue: "Inclus dans le service" })}
+            </h2>
+            {includes.length ? (
+              <ul className="mt-3 space-y-2">
+                {includes.map((line) => (
+                  <li key={line} className="flex gap-2 text-sm leading-5 text-slate-700">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#008F5B]" />
+                    <span>{line}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 whitespace-pre-wrap text-[15px] leading-7 text-slate-700">
+                {aboutPreview || t("services.noDescription", { defaultValue: "No description provided." })}
+              </p>
+            )}
           </section>
+
+          <Link href={`/services/provider/${sellerId}`} className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm" data-testid="digital-detail-provider">
+            {sellerAvatar ? (
+              <img src={sellerAvatar} alt="" className="h-12 w-12 rounded-xl object-cover" />
+            ) : (
+              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#008F5B] text-sm font-black text-white">
+                {initials(sellerName)}
+              </span>
+            )}
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5 text-base font-extrabold">
+                <span className="truncate">{sellerName}</span>
+                {verified ? (
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#008F5B] text-white">
+                    <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                  </span>
+                ) : null}
+              </span>
+              <span className="block truncate text-sm text-slate-500">
+                {sellerUsername ? `@${sellerUsername}` : t("services.provider", { defaultValue: "Prestataire" })}
+              </span>
+            </span>
+          </Link>
 
           <section className="border-t border-slate-100 pt-4">
             <div className="flex items-center justify-between gap-3">
@@ -514,15 +532,49 @@ export default function DigitalServiceDetail() {
           <div className="mx-auto grid w-full grid-cols-[0.9fr_1.1fr] gap-2" style={{ maxWidth: 960 }}>
             <button type="button" onClick={() => void startChat()} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-slate-200 text-sm font-bold text-[#008F5B]" data-testid="digital-sticky-cta">
               <MessageCircle className="h-4 w-4" />
-              {t("services.chatCta", { defaultValue: "Chat" })}
+              {t("services.contactCta", { defaultValue: "Contacter" })}
             </button>
-            <button type="button" onClick={openOrder} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#00A86B] text-sm font-bold text-white">
-              <ShoppingBag className="h-4 w-4" />
-              {t("services.orderCta", { defaultValue: "Commander" })}
+            <button type="button" onClick={openOrder} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#008F5B] text-sm font-bold text-white">
+              {t("services.reserveCta", { defaultValue: "Réserver" })}{starting ? ` · ${starting}` : ""}
             </button>
           </div>
         </div>
-      ) : null}
+      ) : (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white px-3 py-3 pb-[max(12px,env(safe-area-inset-bottom))]" data-testid="digital-owner-actions">
+          <div className="mx-auto grid w-full grid-cols-2 gap-2" style={{ maxWidth: 960 }}>
+            <Link href={`/services/digital/sell?id=${params.id}`} className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#008F5B] text-sm font-bold text-white" data-testid="digital-owner-edit">
+              {t("services.editService", { defaultValue: "Modifier" })}
+            </Link>
+            <button
+              type="button"
+              disabled={busy}
+              className="inline-flex min-h-12 items-center justify-center rounded-full border border-red-200 bg-red-50 text-sm font-bold text-red-700 disabled:opacity-50"
+              data-testid="digital-owner-delete"
+              onClick={async () => {
+                if (!token) return;
+                if (!window.confirm(t("services.confirmDeleteGig", { defaultValue: "Delete this gig? It will be hidden from the marketplace." }))) return;
+                setBusy(true);
+                try {
+                  const res = await fetch(`/api/services/digital/listings/${params.id}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+                    body: JSON.stringify({ status: "deleted" }),
+                  });
+                  const json = await res.json().catch(() => ({}));
+                  if (!res.ok) throw new Error(json.error || "Delete failed");
+                  setLocation(`/services/provider/${sellerId}`);
+                } catch (e) {
+                  setOrderMsg(e instanceof Error ? e.message : "Delete failed");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {t("services.deleteService", { defaultValue: "Supprimer" })}
+            </button>
+          </div>
+        </div>
+      )}
 
       {!isOwner && selected ? (
         <dialog ref={review} onCancel={(e) => { if (busy) e.preventDefault(); }} className="m-auto w-[92%] max-w-md space-y-4 rounded-2xl bg-white p-6 text-slate-900 backdrop:bg-black/45">

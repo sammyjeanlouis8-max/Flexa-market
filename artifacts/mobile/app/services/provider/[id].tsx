@@ -459,25 +459,34 @@ export default function DigitalProviderProfileScreen() {
                     {t("services_noDigitalListings") || "No services published yet."}
                   </Text>
                 ) : (
-                  gigs.map((g) => (
-                    <ServicesFeedCard
-                      key={g.id}
-                      id={g.id}
-                      title={g.title}
-                      imageUrl={g.coverImage}
-                      formattedPrice={formatDigitalStartingPrice(g)}
-                      hideProviderHeader
-                      onOpen={() => router.push(`/services/digital/${g.id}` as any)}
-                      onEdit={
-                        isOwner
-                          ? () => router.push(`/services/digital/sell?id=${g.id}` as any)
-                          : undefined
-                      }
-                      onDelete={isOwner ? () => confirmDeleteGig(g) : undefined}
-                      onMenu={isOwner ? () => ownerGigMenu(g) : undefined}
-                      testID={`provider-service-${g.id}`}
-                    />
-                  ))
+                  <View style={styles.serviceGrid}>
+                    {gigs.map((g) => (
+                      <Pressable
+                        key={g.id}
+                        style={styles.serviceCard}
+                        onPress={() => router.push(`/services/digital/${g.id}` as any)}
+                        testID={`provider-service-${g.id}`}
+                      >
+                        {g.coverImage ? (
+                          <Image source={{ uri: g.coverImage }} style={styles.serviceImage} contentFit="cover" />
+                        ) : (
+                          <View style={styles.serviceImage} />
+                        )}
+                        <Text style={styles.serviceTitle} numberOfLines={2}>{g.title}</Text>
+                        <Text style={styles.serviceFrom}>{t("services_startingFromShort") || "À partir de"}</Text>
+                        <Text style={styles.servicePrice}>{formatDigitalStartingPrice(g)}</Text>
+                        {isOwner ? (
+                          <Pressable
+                            style={styles.serviceEdit}
+                            onPress={() => router.push(`/services/digital/sell?id=${g.id}` as any)}
+                          >
+                            <Feather name="edit-2" size={14} color={C.green} />
+                            <Text style={styles.serviceEditText}>{t("services_editShort") || "Modifier"}</Text>
+                          </Pressable>
+                        ) : null}
+                      </Pressable>
+                    ))}
+                  </View>
                 )}
               </View>
             ) : null}
@@ -799,6 +808,32 @@ const styles = StyleSheet.create({
   tabText: { fontSize: 13, fontWeight: "700", color: C.ink },
   tabTextOn: { color: C.white },
   tabBody: { paddingHorizontal: 16, paddingTop: 16 },
+  serviceGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  serviceCard: {
+    width: "48%",
+    flexGrow: 1,
+    backgroundColor: C.white,
+    borderRadius: 16,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: C.border,
+  },
+  serviceImage: { width: "100%", height: 110, borderRadius: 12, backgroundColor: "#E7F6EF" },
+  serviceTitle: { marginTop: 8, fontSize: 14, fontWeight: "800", color: C.ink },
+  serviceFrom: { marginTop: 4, fontSize: 11, color: "#667085", fontWeight: "600" },
+  servicePrice: { fontSize: 16, fontWeight: "900", color: C.green },
+  serviceEdit: {
+    marginTop: 8,
+    minHeight: 36,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: C.green,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  serviceEditText: { color: C.green, fontWeight: "800", fontSize: 13 },
   mesServicesRow: {
     flexDirection: "row",
     alignItems: "center",

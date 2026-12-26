@@ -153,6 +153,8 @@ export const EXTRA_HT: Record<string, string> = {
   beauty_allCategoriesTitle: "Tout Kategori Bote",
   beauty_anyPro: "Nenpòt pro",
   beauty_anyRating: "Tout ★",
+  beauty_openBadge: "Ouvert",
+  beauty_homeMobile: "Lakay ou / mobil",
   beauty_atBusiness: "Nan salon an",
   beauty_atCustomer: "Lakay kliyan",
   beauty_backHome: "Tounen nan Séduire Beauty",

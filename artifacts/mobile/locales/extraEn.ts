@@ -154,6 +154,8 @@ export const EXTRA_EN: Record<string, string> = {
   beauty_allCategoriesTitle: "All Beauty Categories",
   beauty_anyPro: "Any Pro",
   beauty_anyRating: "Any ★",
+  beauty_openBadge: "Open",
+  beauty_homeMobile: "Home / mobile",
   beauty_atBusiness: "At Business",
   beauty_atCustomer: "At Customer",
   beauty_backHome: "Back to Séduire Beauty",

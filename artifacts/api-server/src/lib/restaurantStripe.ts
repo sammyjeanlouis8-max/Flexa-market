@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import crypto from "node:crypto";
-import { db, restaurantOrdersTable, restaurantNotificationsTable } from "@workspace/db";
+import { db, restaurantOrdersTable, restaurantNotificationsTable, restaurantReservationsTable } from "@workspace/db";
 import { getStripeClient } from "./stripeClient";
 import { logger } from "./logger";
 import { restaurantStripeCharge } from "./restaurantStripeCharge";
@@ -93,6 +93,75 @@ export async function createRestaurantPaymentIntent(input: {
     logger.warn({ err, orderId: input.orderId }, "Restaurant PaymentIntent unavailable — order stays pending_payment");
     return { clientSecret: null, paymentIntentId: null, confirmationPin };
   }
+}
+
+export async function createRestaurantReservationPaymentIntent(input: {
+  reservationId: number;
+  totalMinor: number;
+  currency: string;
+  customerId: number;
+  restaurantId: number;
+}): Promise<{ clientSecret: string | null; paymentIntentId: string | null }> {
+  const charge = restaurantStripeCharge(input.totalMinor, input.currency);
+  try {
+    const stripe = await getStripeClient();
+    const pi = await stripe.paymentIntents.create({
+      amount: charge.amountMinor,
+      currency: charge.currency.toLowerCase(),
+      metadata: {
+        flexaModule: "restaurant",
+        restaurantReservationId: String(input.reservationId),
+        restaurantId: String(input.restaurantId),
+        customerId: String(input.customerId),
+      },
+      automatic_payment_methods: { enabled: true },
+    });
+    await db.update(restaurantReservationsTable).set({
+      stripePaymentIntentId: pi.id,
+      stripeChargeCurrency: charge.currency,
+      stripeChargeMinor: charge.amountMinor,
+      stripeFxRate: charge.fxRate,
+      paymentStatus: pi.status === "processing" ? "processing" : "requires_payment",
+      updatedAt: new Date(),
+    }).where(eq(restaurantReservationsTable.id, input.reservationId));
+    return { clientSecret: pi.client_secret, paymentIntentId: pi.id };
+  } catch (err) {
+    logger.warn({ err, reservationId: input.reservationId }, "Restaurant reservation PaymentIntent unavailable");
+    return { clientSecret: null, paymentIntentId: null };
+  }
+}
+
+export async function markRestaurantReservationPaidFromStripe(piId: string, amountReceived: number, currency: string): Promise<boolean> {
+  const [row] = await db.select().from(restaurantReservationsTable)
+    .where(eq(restaurantReservationsTable.stripePaymentIntentId, piId))
+    .limit(1);
+  if (!row) return false;
+  if (row.paymentStatus === "paid") return true;
+  const expectedMinor = row.stripeChargeMinor ?? row.amountDueMinor;
+  const expectedCurrency = String(row.stripeChargeCurrency || row.currency || "").toLowerCase();
+  if (currency && expectedCurrency && currency.toLowerCase() !== expectedCurrency) {
+    logger.error({ reservationId: row.id, expectedCurrency, currency }, "Restaurant reservation Stripe currency mismatch");
+    return true;
+  }
+  if (expectedMinor > 0 && amountReceived !== expectedMinor) {
+    logger.error({ reservationId: row.id, expected: expectedMinor, got: amountReceived }, "Restaurant reservation Stripe amount mismatch");
+    await db.update(restaurantReservationsTable).set({ paymentStatus: "failed", updatedAt: new Date() })
+      .where(eq(restaurantReservationsTable.id, row.id));
+    return true;
+  }
+  await db.update(restaurantReservationsTable).set({
+    paymentStatus: "paid",
+    updatedAt: new Date(),
+  }).where(eq(restaurantReservationsTable.id, row.id));
+  await db.insert(restaurantNotificationsTable).values({
+    userId: row.customerId,
+    restaurantId: row.restaurantId,
+    type: "reservation_paid",
+    title: `Reservation #${row.id} paid`,
+    body: "Payment received. The business will confirm your reservation.",
+    href: "/restaurant/my-reservations",
+  });
+  return true;
 }
 
 /** Mark restaurant order paid when Stripe PaymentIntent succeeds (webhook). Idempotent. */

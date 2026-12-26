@@ -48,6 +48,7 @@ export type Restaurant = {
   streetAddress?: string | null;
   showPublicAddress?: boolean;
   acceptsReservations?: boolean;
+  reservationFee?: number;
   status: string;
   reviewStatus?: string;
   underReview?: boolean;
@@ -533,6 +534,29 @@ export async function fetchMyReservations(opts: AuthOpts) {
     "Failed to load reservations",
   );
   return data.reservations ?? [];
+}
+
+export async function createRestaurantReservation(
+  restaurantId: number,
+  body: {
+    dailyMenuItemId: number;
+    quantity: number;
+    fulfillment?: "pickup" | "delivery";
+    paymentMode?: "deposit" | "full";
+    deliveryAddress?: string;
+    specialInstructions?: string;
+  },
+  opts: AuthOpts,
+) {
+  const res = await fetch(`${getApiBase()}/restaurants/${restaurantId}/reservations`, {
+    method: "POST",
+    headers: { ...headers(opts.token), "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return parseJson<{ reservation: { id: number }; payment?: { clientSecret?: string | null } | null }>(
+    res,
+    "Could not create reservation",
+  );
 }
 
 export async function fetchRestaurantReservations(restaurantId: number, opts: AuthOpts) {

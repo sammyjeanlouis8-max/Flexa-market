@@ -7986,6 +7986,32 @@ ALTER TABLE music_tracks
     logger.warn({ err: err?.message }, "Migration: wholesale_compare failed (non-fatal)");
   }
 
+  try {
+    await db.execute(sql.raw(`
+      ALTER TABLE restaurants
+        ADD COLUMN IF NOT EXISTS reservation_fee REAL NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS reservation_fee_minor INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE restaurant_reservations
+        ADD COLUMN IF NOT EXISTS delivery_address TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS payment_mode TEXT NOT NULL DEFAULT 'deposit',
+        ADD COLUMN IF NOT EXISTS amount_due REAL NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS amount_due_minor INTEGER NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS currency TEXT NOT NULL DEFAULT 'USD',
+        ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'not_required',
+        ADD COLUMN IF NOT EXISTS stripe_payment_intent_id TEXT,
+        ADD COLUMN IF NOT EXISTS stripe_charge_currency TEXT,
+        ADD COLUMN IF NOT EXISTS stripe_charge_minor INTEGER,
+        ADD COLUMN IF NOT EXISTS stripe_fx_rate REAL;
+      CREATE INDEX IF NOT EXISTS restaurant_reservations_payment_intent_idx
+        ON restaurant_reservations(stripe_payment_intent_id);
+    `));
+    applied += 1;
+    logger.info("Migration: restaurant_reservation_payment");
+  } catch (err: any) {
+    failed += 1;
+    logger.warn({ err: err?.message }, "Migration: restaurant_reservation_payment failed (non-fatal)");
+  }
+
   logger.info({ applied, failed }, "Startup migrations complete");
 }
 

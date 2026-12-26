@@ -60,6 +60,8 @@ export type Restaurant = {
   fulfillment?: string;
   deliveryZones?: string[];
   deliveryFee?: number;
+  reservationFee?: number;
+  reservationFeeMinor?: number;
   minOrderAmount?: number;
   estimatedPrepMinutes?: number;
   estimatedDeliveryMinutes?: number | null;
@@ -973,15 +975,17 @@ export async function createRestaurantReservation(
     reservationTime?: string;
     fulfillment?: "pickup" | "delivery";
     specialInstructions?: string;
+    paymentMode?: "deposit" | "full";
+    deliveryAddress?: string;
   },
-): Promise<Reservation> {
+): Promise<Reservation & { payment?: { clientSecret?: string | null } | null }> {
   const res = await fetch(`/api/restaurants/${restaurantId}/reservations`, {
     method: "POST",
     headers: authHeaders(),
     body: JSON.stringify(body),
   });
-  const data = await parseJson<{ reservation: Reservation }>(res, "Could not create reservation");
-  return data.reservation;
+  const data = await parseJson<{ reservation: Reservation; payment?: { clientSecret?: string | null } | null }>(res, "Could not create reservation");
+  return { ...data.reservation, payment: data.payment };
 }
 
 export function formatMoney(amount: number, currency = "USD"): string {

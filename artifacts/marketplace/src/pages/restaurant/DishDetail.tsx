@@ -10,6 +10,7 @@ import {
   fetchDishPage,
   fetchRestaurant,
   formatMoney,
+  createRestaurantReservation,
   postDishComment,
   toggleDishLike,
   type DailyMenuItem,
@@ -21,6 +22,8 @@ import { cartConflictsWithRestaurant, cartTotals, clearRestaurantCart, getRestau
 import { formatAvailableDays } from "@/lib/restaurantAvailability";
 import { localizeDishCategory } from "@/lib/restaurantCountryCuisines";
 import { useAuth } from "@/contexts/auth";
+import { RestaurantStripePay } from "@/components/restaurant/RestaurantStripePay";
+import { fetchStripeConfig } from "@/lib/stripeBrowser";
 
 export default function DishDetail() {
   const { t, i18n } = useTranslation();
@@ -51,6 +54,12 @@ export default function DishDetail() {
   const [cartTotal, setCartTotal] = useState(0);
   const [qty, setQty] = useState(1);
   const [chatBusy, setChatBusy] = useState(false);
+  const [reserveOpen, setReserveOpen] = useState(false);
+  const [reserveFulfillment, setReserveFulfillment] = useState<"pickup" | "delivery">("pickup");
+  const [reservePayFull, setReservePayFull] = useState(false);
+  const [reserveAddress, setReserveAddress] = useState("");
+  const [reserveSecret, setReserveSecret] = useState<string | null>(null);
+  const [reserveKey, setReserveKey] = useState<string | null>(null);
 
   useEffect(() => {
     if (!Number.isFinite(restaurantId) || !Number.isFinite(dishId)) return;
@@ -278,6 +287,47 @@ export default function DishDetail() {
     }
   }
 
+  const canReserve = !!(item?.acceptsReservations && restaurant?.acceptsReservations);
+  const reserveFee = Number(restaurant?.reservationFee) || 0;
+  const mealTotal = item ? item.price * qty : 0;
+  const deliveryFee = reserveFulfillment === "delivery" ? Number(restaurant?.deliveryFee) || 0 : 0;
+  const reserveDue = reserveFulfillment === "delivery" || reservePayFull ? mealTotal + deliveryFee : reserveFee * qty;
+
+  async function submitReserve() {
+    if (!item || !restaurant) return;
+    if (!user) {
+      setLocation(`/auth/login?next=${encodeURIComponent(`/restaurant/${restaurantId}/dish/${dishId}`)}`);
+      return;
+    }
+    if (reserveFulfillment === "delivery" && !reserveAddress.trim()) {
+      setMessage(t("restaurant.deliveryAddressRequired", { defaultValue: "Enter a delivery address." }));
+      return;
+    }
+    setBusy(true);
+    try {
+      const reservation = await createRestaurantReservation(restaurant.id, {
+        dailyMenuItemId: item.id,
+        quantity: qty,
+        fulfillment: reserveFulfillment,
+        paymentMode: reserveFulfillment === "delivery" || reservePayFull ? "full" : "deposit",
+        deliveryAddress: reserveFulfillment === "delivery" ? reserveAddress.trim() : undefined,
+      });
+      if (reservation.payment?.clientSecret) {
+        const token = localStorage.getItem("flexamarket_token") ?? localStorage.getItem("token");
+        const cfg = await fetchStripeConfig({ country: restaurant.country, token });
+        setReserveKey(cfg.publishableKey);
+        setReserveSecret(reservation.payment.clientSecret);
+        return;
+      }
+      setReserveOpen(false);
+      setMessage(`${t("restaurant.reserve", { defaultValue: "Reserve" })} #${reservation.id}`);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : t("restaurant.reserveFailed", { defaultValue: "Could not reserve" }));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function onComment() {
     if (!user) {
       setLocation(`/auth/login?next=${encodeURIComponent(`/restaurant/${restaurantId}/dish/${dishId}`)}`);
@@ -378,6 +428,11 @@ export default function DishDetail() {
                   {t("restaurant.buyNow", { defaultValue: "Buy" })}
                 </button>
               </div>
+              {canReserve ? (
+                <button type="button" data-testid="restaurant-dish-reserve" onClick={() => { setReserveOpen(true); setReserveSecret(null); }} className="mt-2 min-h-12 w-full rounded-xl border-[1.5px] border-[#008A36] text-sm font-extrabold text-[#008A36]">
+                  {t("restaurant.reserve", { defaultValue: "Reserve" })}
+                </button>
+              ) : null}
 
               {message ? <p className="mt-3 text-sm font-semibold text-[#008A36]">{message}</p> : null}
 
@@ -423,6 +478,39 @@ export default function DishDetail() {
               <span>{t("restaurant.cartTitle", { defaultValue: "Cart" })} · {cartCount} · {item ? dishPrice(cartTotal, item.currency) : ""}</span>
               <span className="border-l border-white/35 pl-3"><ShoppingCart className="h-5 w-5" /></span>
             </button>
+          </div>
+        ) : null}
+
+        {reserveOpen && item && restaurant ? (
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 sm:items-center">
+            <div className="w-full max-w-md rounded-2xl bg-white p-4 shadow-xl">
+              <p className="font-extrabold">{t("restaurant.reserve", { defaultValue: "Reserve" })} · {item.name}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{t("restaurant.reserveFeeHint", { defaultValue: "The restaurant sets the reservation fee. You can pay the full amount if you want." })}</p>
+              <div className="mt-3 flex gap-2">
+                <button type="button" onClick={() => setReserveFulfillment("pickup")} className={`min-h-10 flex-1 rounded-xl border text-sm font-bold ${reserveFulfillment === "pickup" ? "border-[#008A36] bg-[#008A36] text-white" : ""}`}>{t("restaurant.pickup", { defaultValue: "Pickup" })}</button>
+                <button type="button" onClick={() => { setReserveFulfillment("delivery"); setReservePayFull(true); }} className={`min-h-10 flex-1 rounded-xl border text-sm font-bold ${reserveFulfillment === "delivery" ? "border-[#008A36] bg-[#008A36] text-white" : ""}`}>{t("restaurant.delivery", { defaultValue: "Delivery" })}</button>
+              </div>
+              {reserveFulfillment === "delivery" ? (
+                <input value={reserveAddress} onChange={(e) => setReserveAddress(e.target.value)} placeholder={t("restaurant.deliveryAddress", { defaultValue: "Delivery address" })} className="mt-3 min-h-11 w-full rounded-xl border px-3 text-sm" />
+              ) : (
+                <label className="mt-3 flex items-center gap-2 text-sm font-semibold">
+                  <input type="checkbox" checked={reservePayFull} onChange={(e) => setReservePayFull(e.target.checked)} />
+                  {t("restaurant.payFullNow", { defaultValue: "Pay the full amount now" })}
+                </label>
+              )}
+              {reserveFulfillment === "delivery" ? <p className="mt-2 text-sm font-semibold text-[#008A36]">{t("restaurant.deliveryPaysFull", { defaultValue: "Delivery reservations are paid in full." })}</p> : null}
+              <p className="mt-3 text-sm font-extrabold">{t("restaurant.amountDue", { defaultValue: "Amount due" })}: {dishPrice(reserveDue, item.currency)}</p>
+              {reserveSecret && reserveKey ? (
+                <div className="mt-3">
+                  <RestaurantStripePay clientSecret={reserveSecret} publishableKey={reserveKey} onPaid={() => { setReserveOpen(false); setReserveSecret(null); setMessage(t("restaurant.paymentReceived", { defaultValue: "Payment received" })); }} />
+                </div>
+              ) : (
+                <button type="button" disabled={busy} onClick={() => void submitReserve()} className="mt-3 min-h-12 w-full rounded-xl bg-[#008A36] font-extrabold text-white">
+                  {reserveDue > 0 ? t("restaurant.reserveAndPay", { defaultValue: "Reserve and pay" }) : t("restaurant.reserve", { defaultValue: "Reserve" })}
+                </button>
+              )}
+              <button type="button" onClick={() => setReserveOpen(false)} className="mt-2 w-full text-sm font-bold text-muted-foreground">{t("common.close", { defaultValue: "Close" })}</button>
+            </div>
           </div>
         ) : null}
 

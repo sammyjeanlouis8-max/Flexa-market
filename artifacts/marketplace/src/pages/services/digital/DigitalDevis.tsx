@@ -236,29 +236,34 @@ export default function DigitalDevis() {
 
       {preview ? (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "grid", placeItems: "end center" }}>
-          <div style={{ width: "min(480px, 100%)", background: "#fff", borderRadius: "18px 18px 0 0", padding: 18 }}>
-            <strong>Aperçu du devis</strong>
-            <p style={{ marginBottom: 8 }}>Sa kliyan an ap wè nan chat la</p>
-            <DigitalDevisChatCard
-              preview
-              canPay={stripeOn}
-              payment={{
-                kind: "request",
-                orderLabel: service?.title || "Service associé",
-                description: title || "Titre du devis",
-                amountLabel: amountCents > 0 ? `${(amountCents / 100).toFixed(2)} ${currency}` : `0.00 ${currency}`,
-                status: "En attente",
-                checkoutUrl: null,
-                receiptUrl: null,
-                paidAt: null,
-                paymentRequestId: null,
-                remainingLabel: amountCents > 0 ? `${(amountCents / 100).toFixed(2)} ${currency}` : null,
-                paidLabel: null,
-              }}
-            />
-            <p>{deliveryDays} jour{deliveryDays > 1 ? "s" : ""} · {revisions} révision{revisions > 1 ? "s" : ""}</p>
-            <p>{deliverables || "Description des livrables"}</p>
-            <button type="button" onClick={() => setPreview(false)} style={{ width: "100%", padding: 12, borderRadius: 12, border: 0, background: "#0B3D32", color: "#fff", fontWeight: 800 }}>Fermer</button>
+          <div style={{ width: "min(480px, 100%)", background: "#F7F8F7", borderRadius: "20px 20px 0 0", padding: 18 }}>
+            <div style={{ fontSize: 18, fontWeight: 800 }}>Aperçu du devis</div>
+            <p style={{ margin: "4px 0 12px", color: "#5C6762", fontSize: 13 }}>Voici la carte que le client verra dans le chat.</p>
+            <div style={{ display: "flex", justifyContent: "flex-start" }}>
+              <DigitalDevisChatCard
+                preview
+                lang="fr"
+                canPay={stripeOn}
+                payment={{
+                  kind: "request",
+                  orderLabel: service?.title || "Service associé",
+                  description: title || "Titre du devis",
+                  amountLabel: `${((amountCents > 0 ? amountCents : 0) / 100).toFixed(2)} ${currency}`,
+                  status: "En attente",
+                  checkoutUrl: null,
+                  receiptUrl: null,
+                  paidAt: null,
+                  paymentRequestId: null,
+                  remainingLabel: `${((amountCents > 0 ? amountCents : 0) / 100).toFixed(2)} ${currency}`,
+                  paidLabel: null,
+                }}
+              />
+            </div>
+            <div style={{ marginTop: 12, background: "#fff", borderRadius: 14, padding: 12, border: "1px solid #E4E8E6" }}>
+              <div style={{ fontSize: 13, color: "#5C6762" }}>{deliveryDays} jour{deliveryDays > 1 ? "s" : ""} · {revisions} révision{revisions > 1 ? "s" : ""}</div>
+              <div style={{ marginTop: 4 }}>{deliverables || "Description des livrables"}</div>
+            </div>
+            <button type="button" onClick={() => setPreview(false)} style={{ width: "100%", marginTop: 12, padding: 12, borderRadius: 12, border: 0, background: "#0B3D32", color: "#fff", fontWeight: 800 }}>Fermer</button>
           </div>
         </div>
       ) : null}

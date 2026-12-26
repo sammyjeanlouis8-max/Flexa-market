@@ -235,6 +235,12 @@ export function localCurrencyForCountry(country: string | null | undefined): str
   return "USD";
 }
 
+/** Exact configured country only; never default to USD for an unknown market. */
+export function knownLocalCurrencyForCountry(country: string | null | undefined): string | null {
+  const key = normalizeCountryKey(country);
+  return Object.hasOwn(COUNTRY_LOCAL_CURRENCY, key) ? COUNTRY_LOCAL_CURRENCY[key]! : null;
+}
+
 /** Default seller currency = local publication currency. */
 export function defaultCurrencyForCountry(country: string | null | undefined): string {
   return localCurrencyForCountry(country);

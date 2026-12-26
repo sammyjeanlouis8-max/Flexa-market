@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Dimensions, Keyboard, KeyboardAvoidingView, Platform, View, type KeyboardEvent } from "react-native";
-import { androidChatKeyboardPad } from "@/lib/chatKeyboardInset";
+import { androidKeyboardLift, resolveAndroidKeyboardHeight } from "@/lib/chatKeyboardInset";
 
 type Props = {
   top: number;
@@ -11,102 +11,92 @@ type Props = {
 
 type KeyboardMetrics = { screenY: number; height: number };
 
-/** Measure a fixed outer frame so changing the inner padding cannot feed back into its height. */
+/** Keep the Android composer above the keyboard. Layout refreshes may recompute
+ * the lift, but only keyboardDidHide is allowed to clear it. */
 export function ChatKeyboardFrame({ top, bottom, backgroundColor, children }: Props) {
-  const frame = useRef<View>(null);
-  const restingFrame = useRef({ width: 0, height: 0 });
-  const keyboardRef = useRef<KeyboardMetrics | null>(null);
-  const generation = useRef(0);
+  const openRef = useRef(false);
+  const heightRef = useRef(0);
+  const restingWindow = useRef(0);
   const [androidKeyboardPad, setPad] = useState(0);
   const [open, setOpen] = useState(false);
 
-  const applyPad = useCallback((metrics: KeyboardMetrics | null, frameBottom: number, currentHeight: number) => {
-    if (!metrics || metrics.height <= 0) {
+  const windowHeight = () => Dimensions.get("window").height;
+  const screenHeight = () => Dimensions.get("screen").height;
+
+  const publishLift = useCallback(() => {
+    if (!openRef.current) {
       setPad(0);
+      setOpen(false);
       return;
     }
-    setPad(androidChatKeyboardPad({
-      keyboardHeight: metrics.height,
-      restingHeight: restingFrame.current.height,
-      currentHeight,
-      frameBottom,
-      keyboardScreenY: metrics.screenY,
+    const current = windowHeight();
+    if (!(restingWindow.current > 0)) restingWindow.current = current;
+    setOpen(true);
+    setPad(androidKeyboardLift({
+      keyboardOpen: true,
+      keyboardHeight: heightRef.current,
+      restingWindowHeight: restingWindow.current,
+      currentWindowHeight: current,
       bottomInset: bottom,
-      screenHeight: Dimensions.get("screen").height,
     }));
   }, [bottom]);
 
-  const measure = useCallback((metrics: KeyboardMetrics | null | undefined) => {
-    const request = ++generation.current;
-    const visible = !!metrics && metrics.height > 0;
-    keyboardRef.current = visible ? { screenY: metrics.screenY, height: metrics.height } : null;
-    setOpen(visible);
-    // Lift immediately from the keyboard height. Waiting for measureInWindow
-    // left the composer under the keyboard when the callback was dropped.
-    if (visible && metrics) {
-      setPad(androidChatKeyboardPad({
-        keyboardHeight: metrics.height,
-        restingHeight: restingFrame.current.height,
-        currentHeight: restingFrame.current.height,
-        frameBottom: Dimensions.get("screen").height,
-        keyboardScreenY: 0,
-        bottomInset: bottom,
-        screenHeight: Dimensions.get("screen").height,
-      }));
-    } else {
-      setPad(0);
-    }
-    frame.current?.measureInWindow((_x, y, width, height) => {
-      if (request !== generation.current || !width || !height) return;
-      const resting = restingFrame.current;
-      // Ignore 1px width noise from the keyboard animation. A real rotation
-      // changes width enough that the old resting height must be discarded.
-      if (Math.abs(resting.width - width) > 2) restingFrame.current = { width, height: 0 };
-      else if (resting.width === 0) restingFrame.current.width = width;
-      const keyboard = keyboardRef.current;
-      if (!keyboard) {
-        restingFrame.current.height = Math.max(restingFrame.current.height, height);
-        setPad(0);
-        return;
-      }
-      applyPad(keyboard, y + height, height);
-    });
-  }, [applyPad]);
+  const rememberClosedWindow = useCallback(() => {
+    if (openRef.current) return;
+    const current = windowHeight();
+    if (current > 0) restingWindow.current = Math.max(restingWindow.current, current);
+  }, []);
+
+  const openKeyboard = useCallback((metrics: KeyboardMetrics | null | undefined) => {
+    const height = resolveAndroidKeyboardHeight(metrics, screenHeight());
+    if (height <= 0) return false;
+    if (!openRef.current) rememberClosedWindow();
+    openRef.current = true;
+    heightRef.current = height;
+    publishLift();
+    return true;
+  }, [publishLift, rememberClosedWindow]);
 
   const refresh = useCallback(() => {
     if (Platform.OS !== "android") return;
-    const metrics = Keyboard.metrics();
-    if (metrics && metrics.height > 0) {
-      measure(metrics);
+    rememberClosedWindow();
+    if (openRef.current) {
+      const metrics = Keyboard.metrics();
+      const height = resolveAndroidKeyboardHeight(metrics, screenHeight());
+      if (height > 0) heightRef.current = height;
+      publishLift();
       return;
     }
-    // keyboardDidShow can arrive before Keyboard.metrics() is populated.
-    // Keep the last shown keyboard instead of treating that gap as closed.
-    if (keyboardRef.current && Keyboard.isVisible()) {
-      measure(keyboardRef.current);
-      return;
-    }
-    measure(null);
-  }, [measure]);
+    if (Keyboard.isVisible()) openKeyboard(Keyboard.metrics());
+  }, [openKeyboard, publishLift, rememberClosedWindow]);
 
   useEffect(() => {
     if (Platform.OS !== "android") return;
-    let settled: ReturnType<typeof setTimeout> | undefined;
+    rememberClosedWindow();
     const show = Keyboard.addListener("keyboardDidShow", (event: KeyboardEvent) => {
-      measure(event.endCoordinates);
-      // Recheck after the native window and suggestion strip finish resizing.
-      clearTimeout(settled);
-      settled = setTimeout(refresh, 250);
+      openKeyboard(event.endCoordinates);
     });
-    const hide = Keyboard.addListener("keyboardDidHide", () => measure(null));
+    const hide = Keyboard.addListener("keyboardDidHide", () => {
+      openRef.current = false;
+      heightRef.current = 0;
+      setOpen(false);
+      setPad(0);
+      restingWindow.current = windowHeight();
+    });
+    const dimensions = Dimensions.addEventListener("change", () => {
+      if (openRef.current) publishLift();
+      else rememberClosedWindow();
+    });
+    // Recover if the show event was missed or a layout pass raced the first lift.
+    const poll = setInterval(refresh, 300);
     refresh();
     return () => {
-      ++generation.current;
-      clearTimeout(settled);
       show.remove();
       hide.remove();
+      dimensions.remove();
+      clearInterval(poll);
     };
-  }, [measure, refresh]);
+  }, [openKeyboard, publishLift, refresh, rememberClosedWindow]);
 
   const style = { flex: 1, backgroundColor, paddingTop: top };
   if (Platform.OS !== "android") {
@@ -117,7 +107,7 @@ export function ChatKeyboardFrame({ top, bottom, backgroundColor, children }: Pr
     );
   }
   return (
-    <View ref={frame} collapsable={false} style={style} onLayout={refresh}>
+    <View style={style} onLayout={refresh}>
       <View style={{ flex: 1, paddingBottom: androidKeyboardPad + (open ? 0 : Math.max(0, bottom - 8)) }}>
         {children}
       </View>

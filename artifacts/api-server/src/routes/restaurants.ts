@@ -1,5 +1,6 @@
 import { canonicalizeMarketplaceCountry } from "../lib/marketplaceCountryEligibility";
 import { canMoveReservation } from "../lib/restaurantReservationFlow";
+import { reservationCharge } from "../lib/restaurantReservationPayment";
 /**
  * Flexa Restaurant API — free launch (no commission / no mandatory subscription).
  * Restaurant delivery is owner-managed — never Flexa Market drivers.
@@ -144,6 +145,7 @@ import { validateMarketplaceCategoryForm } from "../lib/marketplaceFormSchemas";
 import { isOfficialRestaurantMenuCategory } from "../lib/restaurantMenuCategoriesCatalog";;
 import {
   createRestaurantPaymentIntent,
+  createRestaurantReservationPaymentIntent,
   refundRestaurantOrder,
 } from "../lib/restaurantStripe";
 import {
@@ -447,6 +449,8 @@ function shapePublicRestaurant(
     foodSafetyCompleted: row.foodSafetyCompleted,
     acceptsReservations: row.acceptsReservations,
     acceptsNextDayReservations: row.acceptsNextDayReservations,
+    reservationFee: Number(row.reservationFee) || 0,
+    reservationFeeMinor: Number(row.reservationFeeMinor) || 0,
     vacationMode: row.vacationMode,
     temporarilyClosed: row.temporarilyClosed,
     avgRating: row.avgRating,
@@ -1484,6 +1488,10 @@ router.patch("/restaurants/me/reservations/:reservationId", requireAuth, async (
     res.status(403).json({ error: "Forbidden" }); return;
   }
   const status = req.body?.status === "canceled" ? "cancelled" : String(req.body?.status || "");
+  if ((isOwner || isStaff(req.user)) && status === "confirmed" && !["paid", "not_required"].includes(String(row.paymentStatus || "not_required"))) {
+    res.status(409).json({ error: "Reservation payment is not complete", code: "RESERVATION_UNPAID" });
+    return;
+  }
   if (!canMoveReservation(row.status, status, isOwner || isStaff(req.user))) {
     res.status(409).json({ error: "Invalid reservation transition", code: "RESERVATION_STATE_CONFLICT" });
     return;
@@ -2028,6 +2036,14 @@ router.patch("/restaurants/:id", requireRestaurantAuthAccess, async (req, res): 
   if (typeof body.temporarilyClosed === "boolean") patch.temporarilyClosed = body.temporarilyClosed;
   if (typeof body.acceptsReservations === "boolean") patch.acceptsReservations = body.acceptsReservations;
   if (typeof body.acceptsNextDayReservations === "boolean") patch.acceptsNextDayReservations = body.acceptsNextDayReservations;
+  if (body.reservationFee != null) {
+    const fee = Number(body.reservationFee);
+    if (!Number.isFinite(fee) || fee < 0) {
+      res.status(400).json({ error: "Reservation fee must be zero or more", code: "INVALID_RESERVATION_FEE" }); return;
+    }
+    patch.reservationFee = Math.round(fee * 100) / 100;
+    patch.reservationFeeMinor = toMinorUnits(patch.reservationFee, defaultCurrencyForCountry(row.country) || "USD");
+  }
   if (body.foodResponsibilityAccepted === true && !row.foodResponsibilityAcceptedAt) {
     patch.foodResponsibilityAcceptedAt = new Date();
   }
@@ -4006,6 +4022,21 @@ router.post("/restaurants/:id/reservations", requireRestaurantAuthAccess, async 
       res.status(409).json({ error: "Reservation deadline has passed" }); return;
     }
   }
+  const [delivery] = await db.select().from(restaurantDeliverySettingsTable)
+    .where(eq(restaurantDeliverySettingsTable.restaurantId, id)).limit(1);
+  const currency = item.currency || defaultCurrencyForCountry(restaurant.country) || "USD";
+  const charge = reservationCharge({
+    fulfillment: body.fulfillment,
+    paymentMode: body.paymentMode,
+    dishTotalMinor: (item.priceMinor || toMinorUnits(Number(item.price) || 0, currency)) * qty,
+    reservationFeeMinor: restaurant.reservationFeeMinor || toMinorUnits(Number(restaurant.reservationFee) || 0, currency),
+    quantity: qty,
+    deliveryFeeMinor: delivery?.deliveryFeeMinor || toMinorUnits(Number(delivery?.deliveryFee) || 0, currency),
+  });
+  if (charge.fulfillment === "delivery" && !String(body.deliveryAddress || "").trim()) {
+    res.status(400).json({ error: "Delivery address required", code: "DELIVERY_ADDRESS_REQUIRED" }); return;
+  }
+  const needsPayment = charge.amountMinor > 0;
   const [created] = await db.insert(restaurantReservationsTable).values({
     restaurantId: id,
     customerId: req.userId!,
@@ -4014,10 +4045,30 @@ router.post("/restaurants/:id/reservations", requireRestaurantAuthAccess, async 
     quantity: qty,
     reservationDate,
     reservationTime: String(body.reservationTime || item.availableFrom),
-    fulfillment: String(body.fulfillment || "pickup"),
+    fulfillment: charge.fulfillment,
     specialInstructions: String(body.specialInstructions || "").slice(0, 1000),
+    deliveryAddress: charge.fulfillment === "delivery" ? String(body.deliveryAddress || "").trim().slice(0, 500) : "",
+    paymentMode: charge.paymentMode,
+    amountDue: fromMinorUnits(charge.amountMinor, currency),
+    amountDueMinor: charge.amountMinor,
+    currency,
+    paymentStatus: needsPayment ? "requires_payment" : "not_required",
     status: "pending",
   }).returning();
+  let payment: { clientSecret: string | null; paymentIntentId: string | null } | null = null;
+  if (needsPayment) {
+    payment = await createRestaurantReservationPaymentIntent({
+      reservationId: created.id,
+      totalMinor: charge.amountMinor,
+      currency,
+      customerId: req.userId!,
+      restaurantId: id,
+    });
+    if (!payment.clientSecret) {
+      res.status(502).json({ error: "Payment could not be started", code: "PAYMENT_UNAVAILABLE", reservation: created });
+      return;
+    }
+  }
   await notify(restaurant.ownerId, {
     restaurantId: id,
     type: "new_reservation",
@@ -4025,7 +4076,7 @@ router.post("/restaurants/:id/reservations", requireRestaurantAuthAccess, async 
     body: `${item.name} × ${qty} on ${reservationDate}`,
     href: "/restaurant/owner/reservations",
   });
-  res.status(201).json({ reservation: created });
+  res.status(201).json({ reservation: created, payment });
 });
 
 router.get("/restaurants/:id/reservations", requireAuth, async (req, res): Promise<void> => {

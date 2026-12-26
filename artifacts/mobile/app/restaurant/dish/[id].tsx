@@ -27,6 +27,7 @@ import {
   fetchDishComments,
   fetchDishOptions,
   fetchDishPage,
+  createRestaurantReservation,
   fetchRestaurant,
   formatMoney,
   postDishComment,
@@ -45,6 +46,7 @@ import {
 import { formatAvailableDays } from "@/lib/restaurantAvailability";
 import { localizeDishCategory } from "@/lib/restaurantCountryCuisines";
 import { getApiBase } from "@/lib/api";
+import { presentRestaurantPayment } from "@/lib/restaurantStripePay";
 import { C } from "@/lib/restaurantTheme";
 
 function clockLabel(value?: string | null): string {
@@ -120,6 +122,11 @@ export default function RestaurantDishScreen() {
   const [notes, setNotes] = useState("");
   const [qty, setQty] = useState(1);
   const [chatBusy, setChatBusy] = useState(false);
+  const [reserveOpen, setReserveOpen] = useState(false);
+  const [reserveFulfillment, setReserveFulfillment] = useState<"pickup" | "delivery">("pickup");
+  const [reservePayFull, setReservePayFull] = useState(false);
+  const [reserveAddress, setReserveAddress] = useState("");
+  const [reserveBusy, setReserveBusy] = useState(false);
 
   const refreshCart = useCallback(async () => {
     const cart = await getRestaurantCart();
@@ -378,6 +385,53 @@ export default function RestaurantDishScreen() {
     }
   }
 
+  const canReserve = !!(item?.acceptsReservations && restaurant?.acceptsReservations);
+  const reserveFee = Number(restaurant?.reservationFee) || 0;
+  const mealTotal = item ? item.price * qty : 0;
+  const deliveryFee = reserveFulfillment === "delivery" ? Number((restaurant as { deliveryFee?: number } | null)?.deliveryFee) || 0 : 0;
+  const reserveDue = reserveFulfillment === "delivery" || reservePayFull ? mealTotal + deliveryFee : reserveFee * qty;
+
+  async function submitReserve() {
+    if (!item || !restaurant) return;
+    if (!token) {
+      router.push("/auth/login" as any);
+      return;
+    }
+    if (reserveFulfillment === "delivery" && !reserveAddress.trim()) {
+      Alert.alert(tx("restaurant_deliveryAddress", "Delivery address"));
+      return;
+    }
+    setReserveBusy(true);
+    try {
+      const created = await createRestaurantReservation(restaurant.id, {
+        dailyMenuItemId: item.id,
+        quantity: qty,
+        fulfillment: reserveFulfillment,
+        paymentMode: reserveFulfillment === "delivery" || reservePayFull ? "full" : "deposit",
+        deliveryAddress: reserveFulfillment === "delivery" ? reserveAddress.trim() : undefined,
+      }, { token });
+      if (created.payment?.clientSecret) {
+        const pay = await presentRestaurantPayment({
+          clientSecret: created.payment.clientSecret,
+          orderId: created.reservation.id,
+          token,
+          country: restaurant.country,
+          merchantDisplayName: restaurant.name,
+        });
+        if (pay.status !== "completed") {
+          Alert.alert(tx("restaurant_reserve", "Reserve"), "message" in pay ? pay.message : tx("restaurant_paymentFailed", "Payment failed. Please try again."));
+          return;
+        }
+      }
+      setReserveOpen(false);
+      Alert.alert(tx("restaurant_reserve", "Reserve"), `#${created.reservation.id}`);
+    } catch (err) {
+      Alert.alert(tx("common_error", "Error"), err instanceof Error ? err.message : tx("restaurant_reserveFailed", "Could not reserve"));
+    } finally {
+      setReserveBusy(false);
+    }
+  }
+
   async function onComment() {
     if (!token) {
       router.push("/auth/login" as any);
@@ -524,6 +578,15 @@ export default function RestaurantDishScreen() {
             {pending ? <ActivityIndicator color={C.white} /> : <Text style={styles.buyText}>{tx("restaurant_buyNow", "Buy")}</Text>}
           </Pressable>
         </View>
+        {canReserve ? (
+          <Pressable
+            testID="restaurant-dish-reserve"
+            onPress={() => setReserveOpen(true)}
+            style={styles.reserveBtn}
+          >
+            <Text style={styles.reserveText}>{tx("restaurant_reserve", "Reserve")}</Text>
+          </Pressable>
+        ) : null}
 
         <Text style={styles.sectionTitle}>{tx("restaurant_dishComments", "Client comments")}</Text>
         <View style={styles.commentBox}>
@@ -570,6 +633,40 @@ export default function RestaurantDishScreen() {
           <View style={styles.cartBarIcon}><Ionicons name="cart-outline" size={20} color={C.white} /></View>
         </Pressable>
       ) : null}
+
+      <Modal visible={reserveOpen} animationType="slide" transparent onRequestClose={() => setReserveOpen(false)}>
+        <View style={styles.modalWrap}>
+          <View style={[styles.modal, { paddingBottom: Math.max(18, insets.bottom) }]}>
+            <Text style={styles.title}>{tx("restaurant_reserve", "Reserve")}</Text>
+            <Text style={styles.meta}>{tx("restaurant_reserveFeeHint", "The restaurant sets the reservation fee. You can pay the full amount if you want.")}</Text>
+            <View style={styles.orderRow}>
+              <Pressable onPress={() => setReserveFulfillment("pickup")} style={[styles.reserveChoice, reserveFulfillment === "pickup" && styles.reserveChoiceOn]}>
+                <Text style={[styles.reserveChoiceText, reserveFulfillment === "pickup" && styles.reserveChoiceTextOn]}>{tx("restaurant_pickup", "Pickup")}</Text>
+              </Pressable>
+              <Pressable onPress={() => { setReserveFulfillment("delivery"); setReservePayFull(true); }} style={[styles.reserveChoice, reserveFulfillment === "delivery" && styles.reserveChoiceOn]}>
+                <Text style={[styles.reserveChoiceText, reserveFulfillment === "delivery" && styles.reserveChoiceTextOn]}>{tx("restaurant_delivery", "Delivery")}</Text>
+              </Pressable>
+            </View>
+            {reserveFulfillment === "delivery" ? (
+              <>
+                <TextInput value={reserveAddress} onChangeText={setReserveAddress} placeholder={tx("restaurant_deliveryAddress", "Delivery address")} placeholderTextColor={C.muted} style={styles.commentInput} />
+                <Text style={styles.meta}>{tx("restaurant_deliveryPaysFull", "Delivery reservations are paid in full.")}</Text>
+              </>
+            ) : (
+              <Pressable onPress={() => setReservePayFull((v) => !v)} style={{ marginTop: 10 }}>
+                <Text style={styles.meta}>{reservePayFull ? "☑" : "☐"} {tx("restaurant_payFullNow", "Pay the full amount now")}</Text>
+              </Pressable>
+            )}
+            <Text style={[styles.price, { marginTop: 10 }]}>{dishPrice(reserveDue, item.currency)}</Text>
+            <Pressable style={styles.primaryAction} disabled={reserveBusy} onPress={() => void submitReserve()}>
+              {reserveBusy ? <ActivityIndicator color={C.white} /> : <Text style={styles.primaryActionText}>{reserveDue > 0 ? tx("restaurant_reserveAndPay", "Reserve and pay") : tx("restaurant_reserve", "Reserve")}</Text>}
+            </Pressable>
+            <Pressable onPress={() => setReserveOpen(false)} style={{ marginTop: 10 }}>
+              <Text style={{ textAlign: "center", color: C.muted, fontWeight: "700" }}>{tx("common_close", "Close")}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={customize} animationType="slide" transparent onRequestClose={() => setCustomize(false)}>
         <View style={styles.modalWrap}>
@@ -649,6 +746,12 @@ const styles = StyleSheet.create({
   addText: { color: C.primary },
   buyBtn: { flex: 1, minHeight: 48, borderRadius: 12, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" },
   buyText: { color: C.white, fontWeight: "800", fontSize: 16 },
+  reserveBtn: { marginTop: 8, minHeight: 48, borderRadius: 12, borderWidth: 1.5, borderColor: C.primary, alignItems: "center", justifyContent: "center" },
+  reserveText: { color: C.primary, fontWeight: "800", fontSize: 16 },
+  reserveChoice: { flex: 1, minHeight: 42, borderRadius: 12, borderWidth: 1, borderColor: C.border, alignItems: "center", justifyContent: "center" },
+  reserveChoiceOn: { backgroundColor: C.primary, borderColor: C.primary },
+  reserveChoiceText: { fontWeight: "800", color: C.text },
+  reserveChoiceTextOn: { color: C.white },
   likeBtn: { flexDirection: "row", alignItems: "center", gap: 6, borderWidth: 1, borderColor: C.primary, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   likeBtnOn: { backgroundColor: C.primary },
   likeText: { color: C.primary, fontWeight: "800" },

@@ -2109,6 +2109,11 @@ async function handleCheckoutExpired(session: Stripe.Checkout.Session): Promise<
 async function handlePaymentIntentSucceeded(pi: Stripe.PaymentIntent): Promise<void> {
   // Flexa Restaurant food orders (business-managed delivery — never Flexa Driver).
   if (pi.metadata?.flexaModule === "restaurant") {
+    if (pi.metadata?.restaurantReservationId) {
+      const { markRestaurantReservationPaidFromStripe } = await import("../lib/restaurantStripe");
+      await markRestaurantReservationPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
+      return;
+    }
     const { markRestaurantOrderPaidFromStripe } = await import("../lib/restaurantStripe");
     await markRestaurantOrderPaidFromStripe(pi.id, pi.amount_received || pi.amount, pi.currency);
     return;

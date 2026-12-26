@@ -23,6 +23,7 @@ test("native home card and menu open the dish page", () => {
   assert.match(page, /restaurant_quantity/);
   assert.match(page, /cartBadge/);
   assert.match(page, /onChat/);
+  assert.match(page, /restaurant-dish-reserve/);
   assert.match(page, /toggleDishLike/);
   assert.match(page, /postDishComment/);
 });
@@ -62,6 +63,8 @@ test("web home and menu open the dish page with buy, cart, likes and comments", 
   assert.match(page, /onChat/);
   assert.match(page, /ShoppingCart/);
   assert.match(page, /RestaurantShell detail/);
+  assert.match(page, /restaurant-dish-reserve/);
+  assert.match(page, /paymentMode/);
 });
 
 test("web cart line shows dish hours instead of the place-order label", () => {

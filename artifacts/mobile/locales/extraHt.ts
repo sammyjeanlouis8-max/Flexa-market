@@ -1157,6 +1157,7 @@ export const EXTRA_HT: Record<string, string> = {
   services_contactShort: "Kontakte",
   services_orderCta: "Kòmande",
   services_chat: "Chat",
+  services_about: "Sou",
   services_seeMore: "Wè plis",
   services_seeLess: "Wè mwens",
   services_inspiredByHistory: "Enspiré pa istwa navigasyon ou",

@@ -1157,6 +1157,7 @@ export const EXTRA_ES: Record<string, string> = {
   services_contactShort: "Contactar",
   services_orderCta: "Pedir",
   services_chat: "Chat",
+  services_about: "Acerca de",
   services_seeMore: "Ver más",
   services_seeLess: "Ver menos",
   services_inspiredByHistory: "Inspirado por tu historial de navegación",

@@ -133,6 +133,7 @@ const libSmoke = [
   "lib/mediaUrl.test.ts",
   "lib/planBoosts.test.ts",
   "lib/flexaCurrency.test.ts",
+  "lib/digitalServiceDetailCopy.test.ts",
 ];
 let libPassed = 0;
 for (const rel of libSmoke) {

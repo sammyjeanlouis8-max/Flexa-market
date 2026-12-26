@@ -47,6 +47,34 @@ test("digital detail has gallery, packages, sticky CTA, portfolio, reviews", () 
   assert.match(detail, /gallery/);
   assert.match(detail, /portfolioGrid|portfolioThumbs/);
   assert.match(detail, /services_clientReviews|services_reviews/);
+  assert.match(detail, /localizeDigitalPackageText/);
+  assert.match(detail, /services_revision/);
+  assert.match(detail, /emptyNote/);
+});
+
+test("digital detail empty-state copy is localized in Fr/Ht/Es", () => {
+  const expected = {
+    "locales/extraFr.ts": {
+      services_noPortfolio: "Aucun portfolio pour le moment.",
+      services_noReviews: "Aucun avis pour le moment.",
+    },
+    "locales/extraHt.ts": {
+      services_noPortfolio: "Poko gen portfolio.",
+      services_noReviews: "Pa gen avis pou kounye a.",
+    },
+    "locales/extraEs.ts": {
+      services_noPortfolio: "Aún no hay portafolio.",
+      services_noReviews: "Aún no hay reseñas.",
+    },
+  };
+  for (const [file, keys] of Object.entries(expected)) {
+    const src = read(file);
+    for (const [key, value] of Object.entries(keys)) {
+      assert.ok(src.includes(`${key}: "${value}"`), `${file} ${key}`);
+    }
+    assert.doesNotMatch(src, /services_noPortfolio:\s*"Non portfolio photos yet\."/);
+    assert.doesNotMatch(src, /services_noReviews:\s*"Non reviews yet\."/);
+  }
 });
 
 test("digital marketplace i18n keys present in En/Fr/Ht/Es", () => {

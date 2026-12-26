@@ -33,6 +33,10 @@ import {
   type DigitalPortfolioProject,
   type DigitalReview,
 } from "@/lib/digitalServicesApi";
+import {
+  digitalCountNoun,
+  localizeDigitalPackageText,
+} from "@/lib/digitalServiceDetailCopy";
 import { reportContent } from "@/lib/engagementApi";
 import { servicesTheme as T } from "@/lib/servicesTheme";
 
@@ -394,14 +398,20 @@ export default function DigitalServiceDetailScreen() {
                         <Text style={styles.pkgPrice}>{formatDigitalPackagePrice(selected)}</Text>
                       </View>
                       {selected.description ? (
-                        <Text style={styles.muted}>{selected.description}</Text>
+                        <Text style={styles.muted}>
+                          {localizeDigitalPackageText(selected.description, lang)}
+                        </Text>
                       ) : null}
                       <View style={styles.metaRow}>
                         <View style={styles.metaItem}>
                           <Feather name="clock" size={14} color={T.muted} />
                           <Text style={styles.meta}>
                             {t("services_delivery") || "Livraison"} : {selected.delivery_days ?? "—"}{" "}
-                            {t("services_days") || "jours"}
+                            {digitalCountNoun(
+                              Number(selected.delivery_days),
+                              t("services_day") || "jour",
+                              t("services_days") || "jours",
+                            )}
                           </Text>
                         </View>
                         <View style={styles.metaItem}>
@@ -409,7 +419,11 @@ export default function DigitalServiceDetailScreen() {
                           <Text style={styles.meta}>
                             {selected.revisions == null || Number(selected.revisions) < 0
                               ? t("services_unlimitedRevisions") || "Unlimited revisions"
-                              : `${selected.revisions} ${t("services_revisions") || "révisions"}`}
+                              : `${selected.revisions} ${digitalCountNoun(
+                                  Number(selected.revisions),
+                                  t("services_revision") || "révision",
+                                  t("services_revisions") || "révisions",
+                                )}`}
                           </Text>
                         </View>
                       </View>
@@ -418,7 +432,9 @@ export default function DigitalServiceDetailScreen() {
                           {features.map((f, i) => (
                             <View key={`${f}-${i}`} style={styles.featureRow}>
                               <Feather name="check" size={15} color={T.green} />
-                              <Text style={styles.featureText}>{f}</Text>
+                              <Text style={styles.featureText}>
+                                {localizeDigitalPackageText(f, lang)}
+                              </Text>
                             </View>
                           ))}
                         </View>
@@ -465,7 +481,7 @@ export default function DigitalServiceDetailScreen() {
               ) : (
                 <>
                   <Text style={styles.section}>{t("services_packages") || "Packages"}</Text>
-                  <Text style={styles.muted}>
+                  <Text style={styles.emptyNote}>
                     {t("services_noPackagesYet") || "No packages yet."}
                   </Text>
                 </>
@@ -503,7 +519,7 @@ export default function DigitalServiceDetailScreen() {
                 ) : null}
               </View>
               {portfolioThumbs.length === 0 ? (
-                <Text style={styles.muted}>{t("services_noPortfolio") || "No portfolio yet."}</Text>
+                <Text style={styles.emptyNote}>{t("services_noPortfolio") || "Aucun portfolio pour le moment."}</Text>
               ) : (
                 <View style={styles.portfolioGrid}>
                   {portfolioThumbs.map((p, idx) => (
@@ -521,8 +537,8 @@ export default function DigitalServiceDetailScreen() {
                 </Text>
               </View>
               {reviews.length === 0 ? (
-                <Text style={styles.muted} testID="digital-no-reviews">
-                  {t("services_noReviews") || "No reviews yet."}
+                <Text style={styles.emptyNote} testID="digital-no-reviews">
+                  {t("services_noReviews") || "Aucun avis pour le moment."}
                 </Text>
               ) : (
                 reviews.slice(0, 6).map((r) => (
@@ -809,6 +825,13 @@ const styles = StyleSheet.create({
   seeAll: { color: T.green, fontWeight: "800", fontSize: 13, marginHorizontal: 16 },
   body: { fontSize: 15, lineHeight: 24, color: T.ink, marginBottom: 8, paddingHorizontal: 16 },
   muted: { color: T.muted, fontSize: 13, lineHeight: 18 },
+  emptyNote: {
+    color: T.muted,
+    fontSize: 13,
+    lineHeight: 18,
+    marginHorizontal: 16,
+    marginBottom: 8,
+  },
   pkgWrap: { marginTop: 12, marginBottom: 8, marginHorizontal: 16 },
   tierRow: {
     flexDirection: "row",

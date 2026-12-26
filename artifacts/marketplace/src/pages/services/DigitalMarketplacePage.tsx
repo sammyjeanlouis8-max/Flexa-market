@@ -15,7 +15,7 @@ import {
   PenLine,
   Plus,
   Search,
-  Share2,
+  Spline,
   SlidersHorizontal,
   Star,
 } from "lucide-react";
@@ -26,7 +26,6 @@ import { DigitalMarketShell } from "@/components/services/DigitalMarketShell";
 import {
   DIGITAL_HUB_CATEGORIES,
   DIGITAL_MARKET_GREEN,
-  formatMarketPrice,
   listingIsVerified,
   readGigFavorites,
   writeGigFavorites,
@@ -44,7 +43,7 @@ function CategoryIcon({ name, active }: { name: (typeof DIGITAL_HUB_CATEGORIES)[
   if (name === "home") return <Home className={className} />;
   if (name === "code") return <Code2 className={className} />;
   if (name === "pen") return <PenLine className={className} />;
-  if (name === "share") return <Share2 className={className} />;
+  if (name === "logo") return <Spline className={className} />;
   return <Megaphone className={className} />;
 }
 
@@ -57,14 +56,13 @@ function DigitalCard({
   favorited: boolean;
   onToggleFavorite: () => void;
 }) {
-  const { t, i18n } = useTranslation();
-  const price = formatMarketPrice(listing.startingPriceCents, listing.startingCurrency, i18n.language);
+  const { t } = useTranslation();
   const verified = listingIsVerified(listing);
   const reviews = Number(listing.reviewCount) || 0;
   const rating = Number(listing.avgRating) || 0;
 
   return (
-    <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <article className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
       <div className="relative aspect-[16/10] bg-slate-100">
         <Link href={`/services/digital/${listing.id}`} className="absolute inset-0" data-testid={`digital-listing-${listing.id}`}>
           {listing.coverImage ? (
@@ -80,31 +78,27 @@ function DigitalCard({
           onClick={onToggleFavorite}
           aria-pressed={favorited}
           aria-label={t("services.favorite", { defaultValue: "Favorite" })}
-          className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 shadow"
+          className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white shadow"
           data-testid={`digital-fav-${listing.id}`}
         >
-          <Heart className={`h-4 w-4 ${favorited ? "fill-[#16A34A] text-[#16A34A]" : "text-slate-500"}`} />
+          <Heart className={`h-4 w-4 ${favorited ? "fill-[#00A86B] text-[#00A86B]" : "text-[#00A86B]"}`} />
         </button>
       </div>
       <Link href={`/services/digital/${listing.id}`} className="block space-y-1.5 p-3">
         <p className="flex items-center gap-1 text-[13px] font-bold text-slate-900">
           <span className="truncate">{listing.sellerName || listing.title}</span>
           {verified ? (
-            <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#16A34A] text-white">
+            <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#00A86B] text-white">
               <Check className="h-3 w-3" strokeWidth={3} />
             </span>
           ) : null}
         </p>
         <h3 className="line-clamp-2 text-[15px] font-extrabold leading-snug text-slate-950">{listing.title}</h3>
-        <p className="flex items-center gap-1 text-xs font-semibold text-slate-600">
+        <p className="flex items-center gap-1 text-xs font-semibold text-slate-700">
           <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-          {reviews > 0 ? `${rating.toFixed(1)} · (${reviews})` : t("services.newSeller", { defaultValue: "New" })}
+          <span>{rating.toFixed(1)}</span>
+          <span className="text-slate-500">· ({reviews})</span>
         </p>
-        {price ? (
-          <p className="text-xs font-bold text-[#15803D]">
-            {t("services.startingFrom", { price, defaultValue: "À partir de {{price}}" })}
-          </p>
-        ) : null}
       </Link>
     </article>
   );
@@ -254,7 +248,7 @@ function MarketplaceBody({ initialMode }: { initialMode: Mode }) {
               setCategoryId("all");
             }}
             className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl text-sm font-bold ${
-              mode === "local" ? "bg-[#16A34A] text-white shadow" : "text-slate-700"
+              mode === "local" ? "bg-[#00A86B] text-white shadow" : "text-slate-700"
             }`}
           >
             <MapPin className="h-4 w-4" />
@@ -268,7 +262,7 @@ function MarketplaceBody({ initialMode }: { initialMode: Mode }) {
               setCategoryId("all");
             }}
             className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl text-sm font-bold ${
-              mode === "digital" ? "bg-[#16A34A] text-white shadow" : "text-slate-700"
+              mode === "digital" ? "bg-[#00A86B] text-white shadow" : "text-slate-700"
             }`}
           >
             <Monitor className="h-4 w-4" />
@@ -280,7 +274,7 @@ function MarketplaceBody({ initialMode }: { initialMode: Mode }) {
           <Link
             href={sellHref}
             data-testid="digital-create-gig"
-            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white text-sm font-bold text-[#15803D]"
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white text-sm font-bold text-[#008F5B]"
           >
             <Plus className="h-4 w-4" />
             {t("services.createServiceCta", { defaultValue: "Créer un service" })}
@@ -324,12 +318,12 @@ function MarketplaceBody({ initialMode }: { initialMode: Mode }) {
                 >
                   <span
                     className={`flex h-14 w-14 items-center justify-center rounded-full ${
-                      active ? "bg-[#16A34A]" : "bg-slate-100"
+                      active ? "bg-[#00A86B]" : "bg-slate-100"
                     }`}
                   >
                     <CategoryIcon name={cat.icon} active={active} />
                   </span>
-                  <span className={`w-full text-center text-[11px] font-bold leading-tight ${active ? "text-[#15803D]" : "text-slate-700"}`}>
+                  <span className={`w-full text-center text-[11px] font-bold leading-tight ${active ? "text-[#008F5B]" : "text-slate-700"}`}>
                     {t(cat.labelKey, { defaultValue: cat.fallback })}
                   </span>
                 </button>
@@ -339,32 +333,32 @@ function MarketplaceBody({ initialMode }: { initialMode: Mode }) {
         ) : (
           <div className="flex gap-2 overflow-x-auto" data-testid="services-category-chips">
             {localCategories.map((chip) => (
-              <span key={chip.id} className="rounded-full bg-[#16A34A] px-4 py-2 text-xs font-bold text-white">
+              <span key={chip.id} className="rounded-full bg-[#00A86B] px-4 py-2 text-xs font-bold text-white">
                 {chip.label}
               </span>
             ))}
             <Link href="/services/categories?domain=local" className="rounded-full border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700">
-              {t("services.seeAll", { defaultValue: "Voir tout" })}
+              {t("services.viewAll", { defaultValue: "Voir tout" })}
             </Link>
           </div>
         )}
 
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-extrabold tracking-tight">{recommendedTitle}</h2>
-          <Link href={seeAllHref} className="inline-flex items-center gap-0.5 text-sm font-bold text-[#16A34A]">
-            {t("services.seeAll", { defaultValue: "Voir tout" })}
+          <Link href={seeAllHref} className="inline-flex items-center gap-0.5 text-sm font-bold text-[#00A86B]">
+            {t("services.viewAll", { defaultValue: "Voir tout" })}
             <ChevronRight className="h-4 w-4" />
           </Link>
         </div>
 
         {loading ? (
           <div className="flex justify-center py-12" role="status">
-            <Loader2 className="h-6 w-6 animate-spin text-[#16A34A]" />
+            <Loader2 className="h-6 w-6 animate-spin text-[#00A86B]" />
           </div>
         ) : error ? (
           <div role="alert" className="rounded-2xl border border-slate-200 p-6 text-center">
             <p className="font-semibold">{t("services.loadError", { defaultValue: "Could not load listings." })}</p>
-            <button type="button" onClick={() => setRetry((n) => n + 1)} className="mt-3 rounded-full bg-[#16A34A] px-4 py-2 text-sm font-bold text-white">
+            <button type="button" onClick={() => setRetry((n) => n + 1)} className="mt-3 rounded-full bg-[#00A86B] px-4 py-2 text-sm font-bold text-white">
               {t("common.retry", { defaultValue: "Retry" })}
             </button>
           </div>

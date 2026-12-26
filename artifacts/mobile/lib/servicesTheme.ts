@@ -9,6 +9,6 @@ export const servicesTheme = {
   white: "#ffffff",
   line: "rgba(15, 92, 58, 0.14)",
   gold: "#FDBA74",
-  green: "#16A34A",
+  green: "#00A86B",
   orange: "#F97316",
 };

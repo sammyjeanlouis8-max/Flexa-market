@@ -7,7 +7,7 @@ import { ServicesBottomNav } from "@/components/services/ServicesBottomNav";
 import { useLanguage } from "@/context/LanguageContext";
 
 const C = {
-  green: "#16A34A",
+  green: "#00A86B",
   white: "#FFFFFF",
   soft: "#FFFFFF",
 };

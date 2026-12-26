@@ -39,7 +39,7 @@ import { CATALOG_LIST_VIRTUALIZATION } from "@/lib/listVirtualization";
 const PAGE_SIZE = 20;
 
 const C = {
-  green: "#16A34A",
+  green: "#00A86B",
   ink: "#101020",
   muted: "#626877",
   border: "#DFE4E8",

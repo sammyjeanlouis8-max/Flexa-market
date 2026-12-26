@@ -1,5 +1,5 @@
-export const DIGITAL_MARKET_GREEN = "#16A34A";
-export const DIGITAL_MARKET_GREEN_DEEP = "#15803D";
+export const DIGITAL_MARKET_GREEN = "#00A86B";
+export const DIGITAL_MARKET_GREEN_DEEP = "#008F5B";
 
 export type DigitalMarketListing = {
   id: number;
@@ -28,14 +28,14 @@ export type DigitalHubCategory = {
   query: string | null;
   labelKey: string;
   fallback: string;
-  icon: "home" | "code" | "pen" | "share" | "megaphone";
+  icon: "home" | "code" | "pen" | "logo" | "megaphone";
 };
 
 export const DIGITAL_HUB_CATEGORIES: DigitalHubCategory[] = [
   { id: "all", slug: null, query: null, labelKey: "services.hubAll", fallback: "Tous", icon: "home" },
   { id: "web", slug: "website-development", query: "web", labelKey: "services.hubWebApp", fallback: "Web & App", icon: "code" },
   { id: "design", slug: "graphic-design", query: "design", labelKey: "services.hubDesign", fallback: "Design", icon: "pen" },
-  { id: "logo", slug: "logo-design", query: "logo", labelKey: "services.hubLogo", fallback: "Logo", icon: "share" },
+  { id: "logo", slug: "logo-design", query: "logo", labelKey: "services.hubLogo", fallback: "Logo", icon: "logo" },
   { id: "marketing", slug: "digital-marketing", query: "marketing", labelKey: "services.hubMarketing", fallback: "Marketing", icon: "megaphone" },
 ];
 

@@ -262,12 +262,6 @@ export default function DigitalServiceDetail() {
       setLocation(`/auth/login?next=/services/digital/${params.id}`);
       return;
     }
-    if (!requirements.trim()) {
-      setOrderMsg(t("services.orderRequirementsHint", { defaultValue: "Describe what you need." }));
-      requirementsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      requirementsRef.current?.focus();
-      return;
-    }
     setOrderMsg(null);
     review.current?.showModal();
   }
@@ -275,7 +269,7 @@ export default function DigitalServiceDetail() {
   if (loading) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-white">
-        <Loader2 className="h-6 w-6 animate-spin text-[#16A34A]" />
+        <Loader2 className="h-6 w-6 animate-spin text-[#00A86B]" />
       </div>
     );
   }
@@ -283,7 +277,7 @@ export default function DigitalServiceDetail() {
     return (
       <div className="mx-auto max-w-lg px-4 py-10 text-center">
         <p className="text-sm text-slate-500">{error || "Not found"}</p>
-        <Link href="/services/digital" className="mt-3 inline-block text-sm font-semibold text-[#16A34A]">
+        <Link href="/services/digital" className="mt-3 inline-block text-sm font-semibold text-[#00A86B]">
           {t("services.back", { defaultValue: "Back" })}
         </Link>
       </div>
@@ -299,7 +293,7 @@ export default function DigitalServiceDetail() {
         </button>
         <h1 className="min-w-0 flex-1 truncate text-center text-base font-extrabold">{sellerName}</h1>
         <button type="button" onClick={toggleFavorite} className="flex h-10 w-10 items-center justify-center" aria-pressed={favorited} aria-label={t("services.favorite", { defaultValue: "Favorite" })} data-testid="digital-detail-fav">
-          <Heart className={`h-5 w-5 ${favorited ? "fill-[#16A34A] text-[#16A34A]" : ""}`} />
+          <Heart className={`h-5 w-5 ${favorited ? "fill-[#00A86B] text-[#00A86B]" : ""}`} />
         </button>
         <button type="button" onClick={() => void shareListing()} className="flex h-10 w-10 items-center justify-center" aria-label={t("services.share", { defaultValue: "Share" })}>
           <Share2 className="h-5 w-5" />
@@ -308,14 +302,16 @@ export default function DigitalServiceDetail() {
       </header>
 
       <div className="mx-auto w-full" style={{ maxWidth: 960 }}>
-        <div className="relative aspect-[16/10] overflow-hidden bg-slate-900">
-          {cover ? (
-            <img src={cover} alt={listing.title} className="h-full w-full object-cover" />
-          ) : (
-            <div className="flex h-full items-center justify-center text-white/70">
-              <Laptop className="h-10 w-10" />
-            </div>
-          )}
+        <div className="px-4 pt-3">
+          <div className="relative aspect-[16/10] overflow-hidden rounded-2xl bg-slate-900 shadow-sm">
+            {cover ? (
+              <img src={cover} alt={listing.title} className="h-full w-full object-cover" />
+            ) : (
+              <div className="flex h-full items-center justify-center text-white/70">
+                <Laptop className="h-10 w-10" />
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="space-y-4 px-4 py-4">
@@ -330,7 +326,7 @@ export default function DigitalServiceDetail() {
             {sellerAvatar ? (
               <img src={sellerAvatar} alt="" className="h-12 w-12 rounded-xl object-cover" />
             ) : (
-              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#16A34A] text-sm font-black text-white">
+              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#00A86B] text-sm font-black text-white">
                 {initials(sellerName)}
               </span>
             )}
@@ -338,16 +334,18 @@ export default function DigitalServiceDetail() {
               <p className="flex items-center gap-1.5 text-lg font-extrabold">
                 <span className="truncate">{sellerName}</span>
                 {verified ? (
-                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#16A34A] text-white">
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#00A86B] text-white">
                     <Check className="h-3.5 w-3.5" strokeWidth={3} />
                   </span>
                 ) : null}
               </p>
-              <p className="mt-0.5 flex items-center gap-1 text-sm font-semibold text-slate-600">
-                <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-                {reviewCount > 0
-                  ? `${avgRating.toFixed(1)} (${reviewCount} ${t("services.reviews", { defaultValue: "avis" })})`
-                  : t("services.noReviews", { defaultValue: "Pas encore d'avis" })}
+              <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-slate-700">
+                <span className="flex gap-0.5">
+                  {Array.from({ length: 5 }).map((_, index) => (
+                    <Star key={index} className={`h-3.5 w-3.5 ${index < Math.round(avgRating) ? "fill-[#00A86B] text-[#00A86B]" : "text-slate-300"}`} />
+                  ))}
+                </span>
+                <span>{avgRating.toFixed(1)} ({reviewCount} {t("services.reviewsLower", { defaultValue: "avis" })})</span>
               </p>
             </div>
           </div>
@@ -355,7 +353,7 @@ export default function DigitalServiceDetail() {
           <p className="text-[15px] leading-6 text-slate-700">{listing.title}</p>
 
           {starting ? (
-            <p className="flex items-center gap-2 text-lg font-extrabold text-[#15803D]">
+            <p className="flex items-center gap-2 text-lg font-extrabold text-[#008F5B]">
               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#DCFCE7]">
                 <DollarSign className="h-4 w-4" />
               </span>
@@ -383,7 +381,7 @@ export default function DigitalServiceDetail() {
                 type="button"
                 disabled={messaging}
                 onClick={() => void startChat()}
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#16A34A] text-sm font-bold text-white disabled:opacity-60"
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#00A86B] text-sm font-bold text-white disabled:opacity-60"
                 data-testid="digital-chat"
               >
                 <MessageCircle className="h-4 w-4" />
@@ -393,7 +391,7 @@ export default function DigitalServiceDetail() {
                 type="button"
                 disabled={busy || !selected}
                 onClick={openOrder}
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-[#16A34A] text-sm font-bold text-[#15803D] disabled:opacity-60"
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-[#00A86B] text-sm font-bold text-[#008F5B] disabled:opacity-60"
                 data-testid="digital-place-order"
               >
                 <ShoppingBag className="h-4 w-4" />
@@ -402,7 +400,7 @@ export default function DigitalServiceDetail() {
             </div>
           ) : (
             <div className="flex gap-2" data-testid="digital-owner-actions">
-              <Link href={`/services/digital/sell?id=${params.id}`} className="flex flex-1 items-center justify-center rounded-2xl bg-[#16A34A] px-4 py-3 text-sm font-bold text-white" data-testid="digital-owner-edit">
+              <Link href={`/services/digital/sell?id=${params.id}`} className="flex flex-1 items-center justify-center rounded-2xl bg-[#00A86B] px-4 py-3 text-sm font-bold text-white" data-testid="digital-owner-edit">
                 {t("common.edit", { defaultValue: "Edit" })}
               </Link>
               <button
@@ -435,51 +433,17 @@ export default function DigitalServiceDetail() {
             </div>
           )}
 
-          {packages.length > 0 ? (
-            <div className="flex gap-2 overflow-x-auto" data-testid="digital-package-tiers">
-              {packages.map((pkg) => {
-                const active = Number(pkg.id) === Number(packageId);
-                const price = formatMarketPrice(pkg.price_cents ?? pkg.priceCents, pkg.currency, i18n.language);
-                return (
-                  <button
-                    key={pkg.id}
-                    type="button"
-                    onClick={() => setPackageId(Number(pkg.id))}
-                    className={`shrink-0 rounded-full px-3 py-2 text-xs font-bold ${active ? "bg-[#16A34A] text-white" : "bg-slate-100 text-slate-700"}`}
-                  >
-                    {(pkg.tier || "Package").toString()} {price ? `· ${price}` : ""}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
-
-          {!isOwner ? (
-            <label className="block space-y-1.5">
-              <span className="text-xs font-bold text-slate-500">{t("services.orderRequirements", { defaultValue: "Project details" })}</span>
-              <textarea
-                ref={requirementsRef}
-                value={requirements}
-                onChange={(e) => setRequirements(e.target.value)}
-                maxLength={4000}
-                rows={3}
-                placeholder={t("services.orderRequirementsHint", { defaultValue: "Describe what you need (no address required)." })}
-                className="w-full rounded-2xl border border-slate-200 px-3 py-2.5 text-sm outline-none"
-              />
-            </label>
-          ) : null}
-
           {orderMsg ? <p className="text-sm font-semibold text-red-700">{orderMsg}</p> : null}
-          {shareNote ? <p className="text-sm font-semibold text-[#15803D]">{shareNote}</p> : null}
+          {shareNote ? <p className="text-sm font-semibold text-[#008F5B]">{shareNote}</p> : null}
 
           <section className="border-t border-slate-100 pt-4">
             <h2 className="text-lg font-extrabold">{t("services.about", { defaultValue: "À propos" })}</h2>
-            <span className="mt-1 block h-1 w-10 rounded-full bg-[#16A34A]" />
+            <span className="mt-1 block h-1 w-10 rounded-full bg-[#00A86B]" />
             <p className="mt-3 whitespace-pre-wrap text-[15px] leading-7 text-slate-700">
               {aboutPreview || t("services.noDescription", { defaultValue: "No description provided." })}
             </p>
             {description.length > 180 ? (
-              <button type="button" onClick={() => setExpanded((v) => !v)} className="mt-1 text-sm font-bold text-[#16A34A]">
+              <button type="button" onClick={() => setExpanded((v) => !v)} className="mt-1 text-sm font-bold text-[#00A86B]">
                 {expanded ? t("services.seeLess", { defaultValue: "Voir moins" }) : t("services.seeMore", { defaultValue: "Voir plus" })}
               </button>
             ) : null}
@@ -489,7 +453,7 @@ export default function DigitalServiceDetail() {
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-lg font-extrabold">{t("services.clientReviews", { defaultValue: "Commentaires clients" })}</h2>
               <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">
-                {reviewCount} {t("services.reviews", { defaultValue: "avis" })}
+                {reviewCount} {t("services.reviewsLower", { defaultValue: "avis" })}
               </span>
             </div>
             <div className="mt-3 space-y-4">
@@ -502,24 +466,20 @@ export default function DigitalServiceDetail() {
                   const name = item.reviewerName || t("services.buyer", { defaultValue: "Client" });
                   return (
                     <article key={item.id} className="flex gap-3" data-testid={`digital-review-${item.id}`}>
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-black text-slate-700">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E8F8F1] text-xs font-black text-[#008F5B]">
                         {initials(name)}
                       </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="text-sm font-bold">{name}</p>
-                            <p className="text-xs text-slate-500">{relativeReviewDate(item.createdAt, language)}</p>
-                            <p className="mt-0.5 flex gap-0.5">
-                              {Array.from({ length: 5 }).map((_, index) => (
-                                <Star key={index} className={`h-3.5 w-3.5 ${index < Math.round(item.rating) ? "fill-amber-400 text-amber-400" : "text-slate-300"}`} />
-                              ))}
-                            </p>
-                          </div>
-                          <MoreVertical className="h-4 w-4 text-slate-400" />
-                        </div>
-                        {item.comment ? <p className="mt-2 text-sm leading-6 text-slate-700">{item.comment}</p> : null}
+                      <div className="w-[92px] shrink-0">
+                        <p className="truncate text-sm font-bold">{name}</p>
+                        <p className="text-[11px] text-slate-500">{relativeReviewDate(item.createdAt, language)}</p>
+                        <p className="mt-0.5 flex gap-0.5">
+                          {Array.from({ length: 5 }).map((_, index) => (
+                            <Star key={index} className={`h-3 w-3 ${index < Math.round(item.rating) ? "fill-[#00A86B] text-[#00A86B]" : "text-slate-300"}`} />
+                          ))}
+                        </p>
                       </div>
+                      <p className="min-w-0 flex-1 text-sm leading-5 text-slate-700">{item.comment}</p>
+                      <MoreVertical className="h-4 w-4 shrink-0 text-slate-400" />
                     </article>
                   );
                 })
@@ -540,7 +500,7 @@ export default function DigitalServiceDetail() {
                   placeholder={t("services.writeComment", { defaultValue: "Écrire un commentaire" })}
                   className="min-h-11 min-w-0 flex-1 rounded-full border border-slate-200 px-4 text-sm outline-none"
                 />
-                <button type="submit" disabled={messaging} className="min-h-11 rounded-full bg-[#16A34A] px-4 text-sm font-bold text-white disabled:opacity-60">
+                <button type="submit" disabled={messaging} className="min-h-11 rounded-full bg-[#00A86B] px-4 text-sm font-bold text-white disabled:opacity-60">
                   {t("services.publishComment", { defaultValue: "Publier" })}
                 </button>
               </form>
@@ -552,11 +512,11 @@ export default function DigitalServiceDetail() {
       {!isOwner ? (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white px-3 py-3 pb-[max(12px,env(safe-area-inset-bottom))]" data-testid="digital-sticky-order">
           <div className="mx-auto grid w-full grid-cols-[0.9fr_1.1fr] gap-2" style={{ maxWidth: 960 }}>
-            <button type="button" onClick={() => void startChat()} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-slate-200 text-sm font-bold text-[#15803D]" data-testid="digital-sticky-cta">
+            <button type="button" onClick={() => void startChat()} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-slate-200 text-sm font-bold text-[#008F5B]" data-testid="digital-sticky-cta">
               <MessageCircle className="h-4 w-4" />
               {t("services.chatCta", { defaultValue: "Chat" })}
             </button>
-            <button type="button" onClick={openOrder} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#16A34A] text-sm font-bold text-white">
+            <button type="button" onClick={openOrder} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#00A86B] text-sm font-bold text-white">
               <ShoppingBag className="h-4 w-4" />
               {t("services.orderCta", { defaultValue: "Commander" })}
             </button>
@@ -567,15 +527,36 @@ export default function DigitalServiceDetail() {
       {!isOwner && selected ? (
         <dialog ref={review} onCancel={(e) => { if (busy) e.preventDefault(); }} className="m-auto w-[92%] max-w-md space-y-4 rounded-2xl bg-white p-6 text-slate-900 backdrop:bg-black/45">
           <h2 className="text-xl font-bold">{t("services.confirmOrder", { defaultValue: "Confirmer la commande" })}</h2>
-          <div className="rounded-xl bg-emerald-50 p-4 text-emerald-950">
-            <p className="break-words font-semibold">{selected.title || listing.title}</p>
-            <strong>
-              {formatMarketPrice(selected.price_cents ?? selected.priceCents, selected.currency, i18n.language)}
-            </strong>
+          <div className="flex gap-2 overflow-x-auto" data-testid="digital-package-tiers">
+            {packages.map((pkg) => {
+              const active = Number(pkg.id) === Number(packageId);
+              const price = formatMarketPrice(pkg.price_cents ?? pkg.priceCents, pkg.currency, i18n.language);
+              return (
+                <button
+                  key={pkg.id}
+                  type="button"
+                  onClick={() => setPackageId(Number(pkg.id))}
+                  className={`shrink-0 rounded-full px-3 py-2 text-xs font-bold ${active ? "bg-[#00A86B] text-white" : "bg-slate-100 text-slate-700"}`}
+                >
+                  {(pkg.tier || "Package").toString()} {price ? `· ${price}` : ""}
+                </button>
+              );
+            })}
           </div>
-          <p className="max-h-40 overflow-auto whitespace-pre-wrap break-words text-sm">{requirements}</p>
+          <label className="block space-y-1.5">
+            <span className="text-xs font-bold text-slate-500">{t("services.orderRequirements", { defaultValue: "Project details" })}</span>
+            <textarea
+              ref={requirementsRef}
+              value={requirements}
+              onChange={(e) => setRequirements(e.target.value)}
+              maxLength={4000}
+              rows={3}
+              placeholder={t("services.orderRequirementsHint", { defaultValue: "Describe what you need (no address required)." })}
+              className="w-full rounded-2xl border border-slate-200 px-3 py-2.5 text-sm outline-none"
+            />
+          </label>
           <p className="text-sm">{t("services.orderStartsWithoutPayment", { defaultValue: "The order starts without an in-app payment." })}</p>
-          <button type="button" className="w-full rounded-xl bg-[#16A34A] p-3 font-bold text-white" disabled={busy} onClick={() => void placeOrder()}>
+          <button type="button" className="w-full rounded-xl bg-[#00A86B] p-3 font-bold text-white" disabled={busy || !requirements.trim()} onClick={() => void placeOrder()}>
             {busy ? "…" : t("services.confirmOrder", { defaultValue: "Confirmer la commande" })}
           </button>
           <button type="button" className="w-full p-2 font-semibold" disabled={busy} onClick={() => review.current?.close()}>

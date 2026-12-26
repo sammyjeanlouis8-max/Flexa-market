@@ -6,7 +6,7 @@ import { useGigFavorites } from "@/components/services/GigFavorites";
 import { useLanguage } from "@/context/LanguageContext";
 
 const C = {
-  green: "#16A34A",
+  green: "#00A86B",
   ink: "#101020",
   muted: "#626877",
   border: "#E5E7EB",
@@ -38,7 +38,7 @@ export function DigitalMarketplaceCard({
   id,
   title,
   imageUrl,
-  formattedPrice,
+  formattedPrice: _formattedPrice,
   rating,
   reviewCount,
   width = 196,
@@ -51,9 +51,8 @@ export function DigitalMarketplaceCard({
   const { favorites, toggleFavorite } = useGigFavorites();
   const favorited = !!favorites[id];
   const uri = imageUrl?.trim() || undefined;
-  const showRating = Number(reviewCount) > 0 || (Number(rating) || 0) > 0;
   const ratingLabel = (Number(rating) || 0).toFixed(1);
-  const countLabel = Number(reviewCount) > 0 ? `(${reviewCount})` : "";
+  const countLabel = `(${Number(reviewCount) || 0})`;
 
   return (
     <Pressable
@@ -111,22 +110,16 @@ export function DigitalMarketplaceCard({
         <View style={styles.ratingRow}>
           <Feather name="star" size={13} color={C.star} />
           <Text style={styles.ratingText}>
-            {showRating ? `${ratingLabel}${countLabel ? ` · ${countLabel}` : ""}` : (t("services_newSeller") || "New")}
+            {ratingLabel} · {countLabel}
           </Text>
         </View>
-        {formattedPrice ? (
-          <Text style={styles.price}>
-            <Text style={styles.from}>{t("services_fromPrice") || "À partir de"} </Text>
-            {formattedPrice}
-          </Text>
-        ) : null}
       </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  provider: { flexDirection: "row", minHeight: 48, alignItems: "center", gap: 6 },
+  provider: { flexDirection: "row", alignItems: "center", gap: 6 },
   avatar: { width: 28, height: 28, borderRadius: 14 },
   card: {
     borderRadius: 14,

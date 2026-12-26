@@ -19,7 +19,7 @@ import {
 import { SERVICES_FEATHER_GLYPH } from "@/lib/servicesCategoriesCatalog";
 
 const C = {
-  green: "#16A34A",
+  green: "#00A86B",
   ink: "#101020",
   muted: "#626877",
   border: "#DFE4E8",

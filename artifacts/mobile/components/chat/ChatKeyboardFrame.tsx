@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Keyboard, KeyboardAvoidingView, Platform, View, type KeyboardEvent } from "react-native";
-import { chatKeyboardInset, remainingImeHeight } from "@/lib/chatKeyboardInset";
+import { Dimensions, Keyboard, KeyboardAvoidingView, Platform, View, type KeyboardEvent } from "react-native";
+import { androidChatKeyboardPad } from "@/lib/chatKeyboardInset";
 
 type Props = {
   top: number;
@@ -9,34 +9,86 @@ type Props = {
   children: React.ReactNode;
 };
 
+type KeyboardMetrics = { screenY: number; height: number };
+
 /** Measure a fixed outer frame so changing the inner padding cannot feed back into its height. */
 export function ChatKeyboardFrame({ top, bottom, backgroundColor, children }: Props) {
   const frame = useRef<View>(null);
   const restingFrame = useRef({ width: 0, height: 0 });
+  const keyboardRef = useRef<KeyboardMetrics | null>(null);
   const generation = useRef(0);
   const [androidKeyboardPad, setPad] = useState(0);
   const [open, setOpen] = useState(false);
-  const measure = useCallback((metrics: ReturnType<typeof Keyboard.metrics>) => {
+
+  const applyPad = useCallback((metrics: KeyboardMetrics | null, frameBottom: number, currentHeight: number) => {
+    if (!metrics || metrics.height <= 0) {
+      setPad(0);
+      return;
+    }
+    setPad(androidChatKeyboardPad({
+      keyboardHeight: metrics.height,
+      restingHeight: restingFrame.current.height,
+      currentHeight,
+      frameBottom,
+      keyboardScreenY: metrics.screenY,
+      bottomInset: bottom,
+      screenHeight: Dimensions.get("screen").height,
+    }));
+  }, [bottom]);
+
+  const measure = useCallback((metrics: KeyboardMetrics | null | undefined) => {
     const request = ++generation.current;
-    setOpen(!!metrics && metrics.height > 0);
-    if (!metrics || metrics.height <= 0) setPad(0);
+    const visible = !!metrics && metrics.height > 0;
+    keyboardRef.current = visible ? { screenY: metrics.screenY, height: metrics.height } : null;
+    setOpen(visible);
+    // Lift immediately from the keyboard height. Waiting for measureInWindow
+    // left the composer under the keyboard when the callback was dropped.
+    if (visible && metrics) {
+      setPad(androidChatKeyboardPad({
+        keyboardHeight: metrics.height,
+        restingHeight: restingFrame.current.height,
+        currentHeight: restingFrame.current.height,
+        frameBottom: Dimensions.get("screen").height,
+        keyboardScreenY: 0,
+        bottomInset: bottom,
+        screenHeight: Dimensions.get("screen").height,
+      }));
+    } else {
+      setPad(0);
+    }
     frame.current?.measureInWindow((_x, y, width, height) => {
       if (request !== generation.current || !width || !height) return;
       const resting = restingFrame.current;
-      if (resting.width !== width) restingFrame.current = { width, height: 0 };
-      if (!metrics || metrics.height <= 0) {
-        // adjustResize can shrink the frame before keyboardDidShow fires.
+      // Ignore 1px width noise from the keyboard animation. A real rotation
+      // changes width enough that the old resting height must be discarded.
+      if (Math.abs(resting.width - width) > 2) restingFrame.current = { width, height: 0 };
+      else if (resting.width === 0) restingFrame.current.width = width;
+      const keyboard = keyboardRef.current;
+      if (!keyboard) {
         restingFrame.current.height = Math.max(restingFrame.current.height, height);
+        setPad(0);
         return;
       }
-      const overlap = chatKeyboardInset(y + height, metrics);
-      const unhandled = remainingImeHeight(restingFrame.current.height, height, metrics.height);
-      setPad(Math.max(overlap, unhandled));
+      applyPad(keyboard, y + height, height);
     });
-  }, []);
+  }, [applyPad]);
+
   const refresh = useCallback(() => {
-    if (Platform.OS === "android") measure(Keyboard.metrics());
+    if (Platform.OS !== "android") return;
+    const metrics = Keyboard.metrics();
+    if (metrics && metrics.height > 0) {
+      measure(metrics);
+      return;
+    }
+    // keyboardDidShow can arrive before Keyboard.metrics() is populated.
+    // Keep the last shown keyboard instead of treating that gap as closed.
+    if (keyboardRef.current && Keyboard.isVisible()) {
+      measure(keyboardRef.current);
+      return;
+    }
+    measure(null);
   }, [measure]);
+
   useEffect(() => {
     if (Platform.OS !== "android") return;
     let settled: ReturnType<typeof setTimeout> | undefined;
@@ -46,7 +98,7 @@ export function ChatKeyboardFrame({ top, bottom, backgroundColor, children }: Pr
       clearTimeout(settled);
       settled = setTimeout(refresh, 250);
     });
-    const hide = Keyboard.addListener("keyboardDidHide", () => measure(undefined));
+    const hide = Keyboard.addListener("keyboardDidHide", () => measure(null));
     refresh();
     return () => {
       ++generation.current;

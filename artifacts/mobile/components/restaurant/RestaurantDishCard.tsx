@@ -8,12 +8,25 @@ import { formatDishAvailabilityLine } from "@/lib/restaurantAvailability";
 import { formatMoney, type HomeFeedDish } from "@/lib/restaurantApi";
 import { RESTAURANT_COLORS, restaurantTheme as T } from "@/lib/restaurantTheme";
 
+function homePrice(amount: number, currency: string) {
+  if (String(currency || "").toUpperCase() === "HTG") {
+    const value = Number(amount) || 0;
+    const text = Number.isInteger(value)
+      ? value.toLocaleString("en-US")
+      : value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return `HTG ${text}`;
+  }
+  return formatMoney(amount, currency);
+}
+
 export function RestaurantDishCard({
   dish,
   width,
+  home = false,
 }: {
   dish: HomeFeedDish;
   width: number;
+  home?: boolean;
 }) {
   const router = useRouter();
   const { lang } = useLanguage();
@@ -54,17 +67,20 @@ export function RestaurantDishCard({
           {dish.name}
         </Text>
         <Text style={styles.price} numberOfLines={1}>
-          {formatMoney(Number(dish.price) || 0, dish.currency || "USD")}
+          {home ? homePrice(Number(dish.price) || 0, dish.currency || "USD") : formatMoney(Number(dish.price) || 0, dish.currency || "USD")}
         </Text>
-        {availability ? (
+        {!home && availability ? (
           <Text style={styles.meta} numberOfLines={2}>
             {availability}
           </Text>
         ) : null}
         {dish.restaurantName ? (
-          <Text style={styles.meta} numberOfLines={1}>
-            {dish.restaurantName}
-          </Text>
+          <View style={styles.restaurantRow}>
+            {home ? <Feather name="home" size={12} color={RESTAURANT_COLORS.secondaryText} /> : null}
+            <Text style={styles.meta} numberOfLines={1}>
+              {dish.restaurantName}
+            </Text>
+          </View>
         ) : null}
       </View>
     </Pressable>
@@ -90,5 +106,6 @@ const styles = StyleSheet.create({
   body: { padding: 10, gap: 2 },
   name: { fontSize: 13, fontWeight: "800", color: RESTAURANT_COLORS.text, minHeight: 34 },
   price: { fontSize: 13, fontWeight: "900", color: RESTAURANT_COLORS.primary },
-  meta: { fontSize: 11, fontWeight: "600", color: RESTAURANT_COLORS.secondaryText },
+  meta: { fontSize: 11, fontWeight: "600", color: RESTAURANT_COLORS.secondaryText, flexShrink: 1 },
+  restaurantRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 },
 });

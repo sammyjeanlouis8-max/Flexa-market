@@ -32,6 +32,8 @@ export const RESTAURANT_ES: Record<string, string> = {
   restaurant_dailyHint: "Gestiona los platos agotados en el menú del día.",
   restaurant_brand: "Flexa Restaurant",
   restaurant_brandSubtitle: "Pedir · Descubrir · Publica tu restaurante",
+  restaurant_brandSubtitleHome: "Pedir · Descubrir",
+  restaurant_freeDelivery: "Entrega gratis",
   restaurant_market: "Market",
   restaurant_addRestaurant: "Agregar restaurante",
   restaurant_tabHome: "Inicio",

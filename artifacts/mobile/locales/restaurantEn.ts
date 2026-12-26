@@ -32,6 +32,8 @@ export const RESTAURANT_EN: Record<string, string> = {
   restaurant_dailyHint: "Change today's availability in Daily Menu.",
   restaurant_brand: "Flexa Restaurant",
   restaurant_brandSubtitle: "Order · Discover · List Your Restaurant",
+  restaurant_brandSubtitleHome: "Order · Discover",
+  restaurant_freeDelivery: "Free delivery",
   restaurant_market: "Market",
   restaurant_addRestaurant: "Add Restaurant",
   restaurant_tabHome: "Home",

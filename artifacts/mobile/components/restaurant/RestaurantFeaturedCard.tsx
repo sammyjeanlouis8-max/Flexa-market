@@ -12,12 +12,14 @@ export function RestaurantFeaturedCard({
   restaurant,
   width,
   compact = false,
+  home = false,
 }: {
   restaurant: Restaurant;
   width: number;
   compact?: boolean;
+  home?: boolean;
 }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const router = useRouter();
   const [favorited, setFavorited] = useState(false);
   const cover =
@@ -27,7 +29,15 @@ export function RestaurantFeaturedCard({
     || null;
   const open = !!(restaurant.openNow || restaurant.isOpenNow) && !restaurant.temporarilyClosed;
   const cuisine =
-    (restaurant.cuisineTags || []).slice(0, 2).join(" · ")
+    (restaurant.cuisineTags || []).slice(0, 2).map((tag) => {
+      if (/haitian|haïtien|ayisyen/i.test(tag)) {
+        if (lang === "ht") return "Manje Ayisyen";
+        if (lang === "en") return "Haitian cuisine";
+        if (lang === "es") return "Comida haitiana";
+        return "Cuisine haïtienne";
+      }
+      return tag;
+    }).join(" · ")
     || restaurant.businessType
     || "";
   const rating = restaurant.avgRating ?? 0;
@@ -41,7 +51,9 @@ export function RestaurantFeaturedCard({
     restaurant.deliveryAvailable === false || restaurant.deliverySuspended
       ? (restaurant.pickupAvailable !== false ? (t("restaurant_pickup") || "Pickup") : null)
       : restaurant.deliveryFee != null && Number.isFinite(Number(restaurant.deliveryFee))
-        ? `${t("restaurant_delivery") || "Delivery"} ${formatMoney(Number(restaurant.deliveryFee), "USD")}`
+        ? Number(restaurant.deliveryFee) === 0
+          ? (t("restaurant_freeDelivery") || "Free delivery")
+          : `${t("restaurant_delivery") || "Delivery"} ${formatMoney(Number(restaurant.deliveryFee), "USD")}`
         : restaurant.fulfillment === "pickup"
           ? (t("restaurant_pickup") || "Pickup")
           : null;
@@ -60,6 +72,45 @@ export function RestaurantFeaturedCard({
     const next = await toggleFavorite(restaurant.id);
     setFavorited(next.includes(restaurant.id));
   };
+
+  if (home) {
+    return (
+      <Pressable
+        style={[styles.homeCard, { width }]}
+        onPress={() => router.push(`/restaurant/${restaurant.id}` as any)}
+        testID={`restaurant-card-${restaurant.id}`}
+      >
+        <View style={styles.homeCover}>
+          {cover ? (
+            <Image source={{ uri: cover }} style={styles.cover} contentFit="cover" />
+          ) : (
+            <View style={[styles.cover, styles.coverEmpty]}>
+              <Feather name="coffee" size={28} color={T.accent} />
+            </View>
+          )}
+        </View>
+        <View style={styles.homeBody}>
+          <View style={[styles.homeBadge, open ? styles.homeBadgeOpen : styles.badgeClosed]}>
+            <Text style={[styles.homeBadgeText, open ? styles.homeBadgeTextOpen : styles.badgeTextClosed]}>
+              {open ? t("restaurant_open") || "Open" : t("restaurant_closed") || "Closed"}
+            </Text>
+          </View>
+          <Text style={styles.homeName} numberOfLines={2}>{restaurant.name}</Text>
+          {cuisine ? <Text style={styles.homeMeta} numberOfLines={1}>{cuisine}</Text> : null}
+          {(prep || deliveryLabel) ? (
+            <View style={styles.homeMetaRow}>
+              <Feather name="clock" size={13} color={RESTAURANT_COLORS.secondaryText} />
+              <Text style={styles.homeMeta} numberOfLines={2}>
+                {prep || ""}
+                {prep && deliveryLabel ? " · " : ""}
+                {deliveryLabel ? <Text style={styles.homeDelivery}>{deliveryLabel}</Text> : null}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </Pressable>
+    );
+  }
 
   return (
     <Pressable
@@ -189,4 +240,26 @@ const styles = StyleSheet.create({
   badgeText: { fontSize: 11, fontWeight: "800" },
   badgeTextOpen: { color: RESTAURANT_COLORS.success },
   badgeTextClosed: { color: RESTAURANT_COLORS.secondaryText },
+  homeCard: {
+    flexDirection: "row",
+    backgroundColor: RESTAURANT_COLORS.white,
+    borderRadius: 18,
+    overflow: "hidden",
+    minHeight: 132,
+    shadowColor: "#000",
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
+  },
+  homeCover: { width: "46%", backgroundColor: T.mint },
+  homeBody: { flex: 1, paddingHorizontal: 12, paddingVertical: 12, justifyContent: "center", gap: 4 },
+  homeBadge: { alignSelf: "flex-end", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, marginBottom: 2 },
+  homeBadgeOpen: { backgroundColor: RESTAURANT_COLORS.primary },
+  homeBadgeText: { fontSize: 11, fontWeight: "800" },
+  homeBadgeTextOpen: { color: "#fff" },
+  homeName: { fontSize: 18, fontWeight: "900", color: RESTAURANT_COLORS.text },
+  homeMeta: { fontSize: 13, color: RESTAURANT_COLORS.secondaryText, fontWeight: "600", flexShrink: 1 },
+  homeMetaRow: { flexDirection: "row", alignItems: "flex-start", gap: 5, marginTop: 2 },
+  homeDelivery: { color: RESTAURANT_COLORS.primary, fontWeight: "800" },
 });

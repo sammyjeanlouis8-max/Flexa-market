@@ -32,6 +32,8 @@ export const RESTAURANT_HT: Record<string, string> = {
   restaurant_dailyHint: "Jere plat ki fini jodi a nan Meni jounen an.",
   restaurant_brand: "Flexa Restaurant",
   restaurant_brandSubtitle: "Kòmande · Dekouvri · Ajoute Restoran ou",
+  restaurant_brandSubtitleHome: "Kòmande · Dekouvri",
+  restaurant_freeDelivery: "Livrezon gratis",
   restaurant_market: "Market",
   restaurant_addRestaurant: "Ajoute Restoran",
   restaurant_tabHome: "Akèy",

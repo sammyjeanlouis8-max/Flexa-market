@@ -20,10 +20,12 @@ test("home uses home-feed + canonical keys (no open/featured duplicate rails)", 
   assert.doesNotMatch(home, /restaurant-featured-grid/);
 });
 
-test("home embeds search in header and pauses banner off-focus", () => {
+test("home embeds search in header and keeps nearby plus daily menu", () => {
   assert.match(home, /headerExtra=\{headerSearch\}/);
-  assert.match(home, /setScreenFocused/);
-  assert.match(home, /restaurant-home-banner/);
+  assert.match(home, /restaurant-home-search/);
+  assert.match(home, /restaurant-nearby-rail/);
+  assert.match(home, /restaurant-daily-menu-rail/);
+  assert.doesNotMatch(home, /restaurant-home-banner/);
 });
 
 test("shell shows notification badge + Accueil/Découvrir/Panier/Commandes/Profil tabs", () => {

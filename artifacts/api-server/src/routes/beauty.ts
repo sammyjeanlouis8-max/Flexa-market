@@ -41,6 +41,7 @@ import {
   canonicalizeMarketplaceCountry,
   marketplaceCountrySqlCondition,
 } from "../lib/marketplaceCountryEligibility";
+import { resolveBeautyBrowseScope } from "../lib/beautyBrowseCountry";
 import { isValidBusinessPhone, normalizeDialablePhone } from "../lib/restaurantPhone";
 import {
   BEAUTY_PUBLIC_LAUNCH,
@@ -1023,24 +1024,23 @@ router.get("/beauty/businesses", optionalAuth, requireBeautyAccess, async (req, 
     const offset = Math.max(0, Number(req.query.offset) || 0);
 
     const queryCountry = String(req.query.country || "").trim();
-    const profileCountry = String(req.user?.country || "").trim();
-    const staff = isStaff(req.user);
-    // Super Admin / Moderator may pass ?country= to QA other markets (native + web pickers).
-    const staffBrowse = staff || hasRole(req.user, "moderator");
-    const forceAllCountries = staffBrowse && ["1", "true", "yes"].includes(
+    const wantsAllCountries = ["1", "true", "yes"].includes(
       String(req.query.allCountries || "").trim().toLowerCase(),
     );
-    // Authenticated buyers: profile country wins (query cannot spoof).
-    // Staff: explicit query country wins so ops can inspect DR shops while profile stays Haiti.
-    // Staff + allCountries=1 (or empty country for SA): no country filter.
-    const country = forceAllCountries
-      ? ""
-      : staffBrowse && queryCountry
-        ? queryCountry
-        : (profileCountry || queryCountry);
+    // Shoppers stay on their country. Super Admin, global admins, and admins
+    // assigned more than one country may switch markets or open All Countries.
+    const browse = resolveBeautyBrowseScope(req.user, {
+      country: queryCountry,
+      allCountries: wantsAllCountries,
+    });
+    if ("error" in browse) {
+      res.status(browse.status).json({ error: browse.error });
+      return;
+    }
+    const country = browse.country;
     // Guests without a country: empty success so the UI can prompt for location
     // instead of treating discovery as a hard failure.
-    if (!country && !staffBrowse) {
+    if (!country && !browse.allCountries) {
       res.json({
         businesses: [],
         total: 0,
@@ -1050,11 +1050,6 @@ router.get("/beauty/businesses", optionalAuth, requireBeautyAccess, async (req, 
       });
       return;
     }
-    if (queryCountry && profileCountry && !staffBrowse
-      && queryCountry.toLowerCase() !== profileCountry.toLowerCase()) {
-      res.status(403).json({ error: "Cannot browse beauty businesses outside your selected country" });
-      return;
-    }
 
     const conds = [
       sql`lower(${beautyBusinessesTable.status}) = 'approved'`,
@@ -1062,6 +1057,15 @@ router.get("/beauty/businesses", optionalAuth, requireBeautyAccess, async (req, 
     if (country) {
       const canonical = canonicalizeMarketplaceCountry(country) || country;
       conds.push(marketplaceCountrySqlCondition(beautyBusinessesTable.country, canonical));
+    } else if (browse.allCountries && browse.countries.length > 0) {
+      conds.push(or(
+        ...browse.countries.map((assigned) =>
+          marketplaceCountrySqlCondition(
+            beautyBusinessesTable.country,
+            canonicalizeMarketplaceCountry(assigned) || assigned,
+          ),
+        ),
+      )!);
     }
     if (city) conds.push(ilike(beautyBusinessesTable.city, city));
     if (region) conds.push(ilike(beautyBusinessesTable.region, region));

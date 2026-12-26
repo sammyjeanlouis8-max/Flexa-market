@@ -20,7 +20,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchBeautyBusinesses, type BeautyBusiness } from "@/lib/beautyApi";
-import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
+import { resolveBeautyBrowseCountry } from "@/lib/beautyBrowseCountry";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 
 const FOREST = "#146C43";
@@ -39,7 +39,7 @@ const TYPES = [
 export default function BeautyDiscoverScreen() {
   const { t, tx } = useLanguage();
   const { token, user } = useAuth();
-  const { country: marketCountry, isAllCountries, setCountry } = useMarketplace();
+  const { country: marketCountry, setCountry } = useMarketplace();
   const router = useRouter();
   const searchParams = useLocalSearchParams<{ q?: string; serviceLocation?: string }>();
   const [q, setQ] = useState(() => String(searchParams.q || ""));
@@ -53,7 +53,7 @@ export default function BeautyDiscoverScreen() {
   const [lat, setLat] = useState<number | null>(null);
   const [lng, setLng] = useState<number | null>(null);
   const requestVersion = useRef(0);
-  const browse = resolveStaffBrowseCountry({ user, marketCountry });
+  const browse = resolveBeautyBrowseCountry({ user, marketCountry });
   const browseCountry = browse.country;
   const allCountries = browse.allCountries;
 
@@ -193,7 +193,7 @@ export default function BeautyDiscoverScreen() {
         </View>
 
         <BeautyCountryPicker
-          value={isAllCountries ? marketCountry : browseCountry}
+          value={browse.allCountries ? "__ALL__" : browseCountry}
           onChange={(c) => {
             void setCountry(c);
           }}

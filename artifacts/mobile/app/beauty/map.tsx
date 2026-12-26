@@ -17,14 +17,14 @@ import { useLanguage } from "@/context/LanguageContext";
 import { networkErrorLabel } from "@/lib/i18nLabel";
 import { useMarketplace } from "@/context/MarketplaceContext";
 import { fetchBeautyBusinesses, type BeautyBusiness } from "@/lib/beautyApi";
-import { resolveStaffBrowseCountry } from "@/lib/staffBrowseCountry";
+import { resolveBeautyBrowseCountry } from "@/lib/beautyBrowseCountry";
 import { beautyTheme as T } from "@/lib/beautyTheme";
 
 export default function BeautyMapScreen() {
   const { t } = useLanguage();
   const { token, user } = useAuth();
   const { country: marketCountry } = useMarketplace();
-  const browse = resolveStaffBrowseCountry({ user, marketCountry });
+  const browse = resolveBeautyBrowseCountry({ user, marketCountry });
   const router = useRouter();
   const [rows, setRows] = useState<BeautyBusiness[]>([]);
   const [loading, setLoading] = useState(true);

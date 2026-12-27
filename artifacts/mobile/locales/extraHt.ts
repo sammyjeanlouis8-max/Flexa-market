@@ -1345,6 +1345,7 @@ export const EXTRA_HT: Record<string, string> = {
   autoparts_stepSpecialization: "Espesyalizasyon oto",
   autoparts_stepStoreInfo: "Enfòmasyon boutik",
   autoparts_stepVerification: "Verifikasyon vandè",
+  autoparts_finishPhotoUploads: "Fin telechaje foto yo, oswa retire foto ki echwe yo anvan ou kontinye.",
   autoparts_storeGallery: "Store gallery",
   autoparts_storeLogo: "Store logo",
   autoparts_storeName: "Store name",

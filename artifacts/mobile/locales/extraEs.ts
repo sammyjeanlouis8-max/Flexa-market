@@ -1345,6 +1345,7 @@ export const EXTRA_ES: Record<string, string> = {
   autoparts_stepSpecialization: "Especialización automotriz",
   autoparts_stepStoreInfo: "Información de la tienda",
   autoparts_stepVerification: "Verificación del vendedor",
+  autoparts_finishPhotoUploads: "Termina de subir las fotos o elimina las que hayan fallado antes de continuar.",
   autoparts_storeGallery: "Store gallery",
   autoparts_storeLogo: "Store logo",
   autoparts_storeName: "Store name",

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearch } from "wouter";
-import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
+import { Elements, ExpressCheckoutElement, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { apiFetch } from "@/lib/api";
 import { fetchStripeConfig, getStripePromise } from "@/lib/stripeBrowser";
 
@@ -23,23 +23,28 @@ function money(amountCents: number, currency: string) {
   return currency === "USD" ? `US$ ${value}` : `${value} ${currency}`;
 }
 
-function CardForm({ amountLabel, preview, onSubmitted }: { amountLabel: string; preview: boolean; onSubmitted: () => void }) {
+function CardForm({ amountLabel, preview, onSubmitted, onBusyChange }: { amountLabel: string; preview: boolean; onSubmitted: () => void; onBusyChange: (busy: boolean) => void }) {
   const stripe = useStripe();
   const elements = useElements();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const submitting = useRef(false);
+  const [walletsAvailable, setWalletsAvailable] = useState(false);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function confirm() {
     if (preview || !stripe || !elements || submitting.current) return;
     submitting.current = true;
     setBusy(true);
+    onBusyChange(true);
     setError("");
     try {
+      const validation = await elements.submit();
+      if (validation.error) { setError(validation.error.message || "Vérifiez vos informations de paiement."); return; }
+      const returnUrl = new URL(window.location.href);
+      for (const key of ["payment_intent", "payment_intent_client_secret", "redirect_status"]) returnUrl.searchParams.delete(key);
       const result = await stripe.confirmPayment({
         elements, redirect: "if_required",
-        confirmParams: { return_url: window.location.href },
+        confirmParams: { return_url: returnUrl.toString() },
       });
       if (result.error) { setError(result.error.message || "Le paiement a échoué."); return; }
       onSubmitted();
@@ -48,14 +53,22 @@ function CardForm({ amountLabel, preview, onSubmitted }: { amountLabel: string; 
     } finally {
       submitting.current = false;
       setBusy(false);
+      onBusyChange(false);
     }
   }
 
   return (
-    <form onSubmit={e => void submit(e)} style={{ display: "grid", gap: 14 }}>
+    <form onSubmit={e => { e.preventDefault(); void confirm(); }} style={{ display: "grid", gap: 14 }}>
+      {!preview ? <div hidden={!walletsAvailable} style={panel} data-testid="digital-devis-wallets">
+        <ExpressCheckoutElement
+          options={{ paymentMethods: { applePay: "auto", googlePay: "auto", link: "never" }, buttonHeight: 48 }}
+          onReady={({ availablePaymentMethods }) => setWalletsAvailable(Boolean(availablePaymentMethods?.applePay || availablePaymentMethods?.googlePay))}
+          onConfirm={() => void confirm()}
+        />
+      </div> : null}
       <div style={panel}>
         <div style={{ fontSize: 13, fontWeight: 800, color: "#0B3D32", marginBottom: 10 }}>Carte bancaire</div>
-        <PaymentElement />
+        <PaymentElement options={{ wallets: { applePay: "auto", googlePay: "auto" } }} />
       </div>
       {error ? <p role="alert" style={{ color: "#b91c1c", margin: 0 }}>{error}</p> : null}
       <button type="submit" disabled={busy || preview || !stripe || !elements} style={payBtn}>{busy ? "Paiement…" : `Payer ${amountLabel}`}</button>
@@ -81,6 +94,7 @@ export default function DigitalDevisPay() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [stripeBusy, setStripeBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitted, setSubmitted] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -142,7 +156,7 @@ export default function DigitalDevisPay() {
   const stripePromise = useMemo(() => publishableKey ? getStripePromise(publishableKey) : null, [publishableKey]);
 
   async function chooseStripe() {
-    if (!payable || !methods.includes("stripe") || inFlight.current) return;
+    if (!payable || !methods.includes("stripe") || inFlight.current || stripeBusy || method === "stripe") return;
     inFlight.current = true; setBusy(true); setError(""); setNotice("");
     try {
       const result = await apiFetch<{clientSecret: string; amountCents: number; currency: string; publishableKey?: string}>(
@@ -155,7 +169,7 @@ export default function DigitalDevisPay() {
   }
 
   async function payFmCard() {
-    if (!payable || !methods.includes("fm_card") || method !== "fm_card" || inFlight.current) return;
+    if (!payable || !methods.includes("fm_card") || method !== "fm_card" || inFlight.current || stripeBusy) return;
     inFlight.current = true; setBusy(true); setError(""); setNotice("");
     // Keep the same key on network failure; each confirmed action spends once.
     if (!walletKey.current) walletKey.current = crypto.randomUUID();
@@ -197,8 +211,8 @@ export default function DigitalDevisPay() {
         {quote?.status === "paid" && !notice ? <p style={panel}>Devis payé.</p> : null}
         {payable ? <section style={{...panel, display:"grid", gap:10}}>
           <strong>Choisir le moyen de paiement</strong>
-          {methods.includes("stripe") ? <button type="button" data-testid="digital-pay-stripe" disabled={busy} onClick={() => void chooseStripe()} style={method === "stripe" ? payBtn : optionBtn}>Carte bancaire (Stripe)</button> : null}
-          {methods.includes("fm_card") ? <button type="button" data-testid="digital-pay-fm-card" disabled={busy} onClick={() => { setMethod("fm_card"); setClientSecret(null); setChargeAmount(null); setError(""); }} style={method === "fm_card" ? payBtn : optionBtn}>FM Card</button> : null}
+          {methods.includes("stripe") ? <button type="button" data-testid="digital-pay-stripe" disabled={busy || stripeBusy || method === "stripe"} onClick={() => void chooseStripe()} style={method === "stripe" ? payBtn : optionBtn}>Stripe (carte et portefeuilles)</button> : null}
+          {methods.includes("fm_card") ? <button type="button" data-testid="digital-pay-fm-card" disabled={busy || stripeBusy} onClick={() => { setMethod("fm_card"); setClientSecret(null); setChargeAmount(null); setError(""); }} style={method === "fm_card" ? payBtn : optionBtn}>FM Card</button> : null}
         </section> : null}
         {method === "fm_card" && payable ? <section style={{...panel, display:"grid", gap:10}}>
           <div>Le montant sera débité de votre solde FM Card et conservé jusqu’à la validation du service.</div>
@@ -206,11 +220,11 @@ export default function DigitalDevisPay() {
         </section> : null}
         {stripePromise && (clientSecret && method === "stripe" && !submitted || preview && validAmount) ? (
           <Elements key={clientSecret || "preview"} stripe={stripePromise} options={clientSecret ? {clientSecret} : {mode:"payment", amount:Math.max(queryAmount,50), currency:currency.toLowerCase()}}>
-            <CardForm amountLabel={amountLabel} preview={preview} onSubmitted={onCardSubmitted} />
+            <CardForm amountLabel={amountLabel} preview={preview} onSubmitted={onCardSubmitted} onBusyChange={setStripeBusy} />
           </Elements>
         ) : null}
         {loading || busy ? <p role="status" style={{color:"#5C6762"}}>Chargement du paiement sécurisé…</p> : null}
-        {!preview && !loading && !busy ? <button type="button" onClick={() => {
+        {!preview && !loading && !busy && !stripeBusy ? <button type="button" onClick={() => {
           // Clear Stripe redirect parameters to allow a new partial payment only
           // after the user explicitly refreshes the authoritative status.
           if (returnedIntent) {

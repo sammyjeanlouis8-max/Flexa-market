@@ -143,7 +143,7 @@ export function WholesaleShell({
   const homeRoot = pathname === "/wholesale" || pathname === "/wholesale/";
   const usableWidth = width - insets.left - insets.right;
   const compactHeader = usableWidth < (headerRight ? 480 : homeRoot ? 340 : 380);
-  const showSubtitle = homeRoot && usableWidth >= 375 && !compactHeader;
+  const showSubtitle = homeRoot && usableWidth >= 360 && !compactHeader;
   const tabs = useMemo(() => TABS, []);
   const backVisible = showBack ?? !isWholesaleTabRoot(pathname);
 
@@ -220,14 +220,14 @@ export function WholesaleShell({
               {t("wholesale_brand") || "Flexa Wholesale"}
             </Text>
             {showSubtitle ? (
-              <Text style={styles.brandLine} numberOfLines={1}>
+              <Text style={[styles.brandLine, usableWidth < 390 && { fontSize: 10, fontWeight: "400" }]} numberOfLines={1}>
                 {t("wholesale_brandSubtitle") || "Wholesale · Suppliers"}
               </Text>
             ) : null}
           </Pressable>
           <Pressable
             onPress={() => router.replace("/(tabs)")}
-            style={[styles.marketButton, compactHeader && { width: 44, paddingHorizontal: 0 }]}
+            style={[styles.marketButton, homeRoot && { paddingHorizontal: 9, minHeight: 36 }, compactHeader && { width: 44, paddingHorizontal: 0 }]}
             accessibilityRole="button"
             accessibilityLabel={t("wholesale_market") || "Flexa Market"}
             testID="wholesale-exit-to-market"

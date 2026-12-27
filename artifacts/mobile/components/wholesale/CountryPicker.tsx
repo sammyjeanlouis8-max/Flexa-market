@@ -100,7 +100,7 @@ export function CountryPicker({
 
         <Text
           numberOfLines={1}
-          style={[styles.selectedText, !selected && { color: "#888888" }]}
+          style={[styles.selectedText, compact && { fontSize: 12 }, !selected && { color: "#888888" }]}
         >
           {selected?.name ?? selectLabel}
         </Text>
@@ -222,8 +222,8 @@ export function CountryPicker({
 }
 
 const styles = StyleSheet.create({
-  compactContainer: { width: 118 },
-  compactSelector: { minHeight: 36, paddingHorizontal: 8, gap: 6, borderRadius: 8 },
+  compactContainer: { width: 99 },
+  compactSelector: { minHeight: 32, paddingHorizontal: 6, gap: 4, borderRadius: 8 },
   compactFlag: { fontSize: 18 },
   container: {
     marginBottom: 14,

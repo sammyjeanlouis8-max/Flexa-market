@@ -617,7 +617,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: WHOLESALE_COLORS.white,
   },
-  searchToggle: { marginLeft: "auto", width: 38, minHeight: 44, alignItems: "center", justifyContent: "center" },
+  searchToggle: { marginLeft: "auto", width: 38, minHeight: 36, alignItems: "center", justifyContent: "center" },
   modeTabs: {
     flexGrow: 1,
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -628,7 +628,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   modeTab: {
-    minHeight: 44,
+    minHeight: 36,
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 2,
@@ -650,15 +650,15 @@ const styles = StyleSheet.create({
     backgroundColor: WHOLESALE_COLORS.primary,
   },
   categoryRow: {
-    paddingVertical: 8,
+    paddingVertical: 6,
     alignItems: "center",
     gap: 6,
   },
   categoryChip: {
     flexDirection:"row",
-    gap:6,
-    paddingHorizontal: 10,
-    minHeight: 34,
+    gap:4,
+    paddingHorizontal: 7,
+    minHeight: 30,
     borderRadius: 18,
     backgroundColor: WHOLESALE_COLORS.white,
     borderWidth: 1,
@@ -671,7 +671,7 @@ const styles = StyleSheet.create({
     borderColor: WHOLESALE_COLORS.primary,
   },
   categoryText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "500",
     color: "#344054",
   },
@@ -682,7 +682,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingBottom: 5,
+    paddingBottom: 4,
   },
   sectionTitle: {
     flexShrink: 1,
@@ -707,7 +707,7 @@ const styles = StyleSheet.create({
   },
   skeletonImage: {
     width: "100%",
-    aspectRatio: 1.38,
+    aspectRatio: 1.42,
     backgroundColor: WHOLESALE_COLORS.softBackground,
   },
   skeletonLine: {

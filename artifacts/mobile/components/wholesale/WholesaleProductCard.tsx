@@ -276,18 +276,19 @@ export function WholesaleProductCard({
             }}
             accessibilityRole="link"
             accessibilityLabel={[copy("store") + ": " + supplier, location].filter(Boolean).join(", ")}
-            style={styles.homeSupplier}
+            style={[styles.homeSupplier, width < 160 && styles.narrowSupplier]}
+            hitSlop={{ bottom: 4, top: 4 }}
           >
             <MaterialCommunityIcons name="storefront-outline" size={15} color={WHOLESALE_COLORS.primaryDark} />
-            <Text style={styles.homeName} numberOfLines={1}>{supplier}</Text>
+            <Text style={[styles.homeName, width < 160 && styles.narrowName]} numberOfLines={1}>{supplier}</Text>
             {verified ? (
               <View style={styles.homeVerified}>
                 <Feather name="check" size={9} color="#fff" />
               </View>
             ) : null}
             {location ? (
-              <Text style={styles.supplierLocation} numberOfLines={1}>
-                {countryCode ? `${countryCode}  ${countryFlag(countryCode)}` : location}
+              <Text style={[styles.supplierLocation, !countryCode && { maxWidth: "36%" }]} numberOfLines={1}>
+                {countryCode ? `${countryCode} ${countryFlag(countryCode)}` : location}
               </Text>
             ) : null}
           </Pressable>
@@ -439,7 +440,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   homeCard: { borderRadius: 9 },
-  homeImage: { aspectRatio: 1.38, backgroundColor: "#F0F0F0" },
+  homeImage: { aspectRatio: 1.42, backgroundColor: "#F0F0F0" },
   homeFavorite: { width: 26, height: 26, top: 6, right: 6 },
   stockBadge: {
     position: "absolute", top: 6, left: 6, maxWidth: "70%",
@@ -448,20 +449,22 @@ const styles = StyleSheet.create({
   },
   stockWarning: { backgroundColor: "#FFF5E9" },
   badgeText: { fontSize: 10, fontWeight: "600" },
-  homeBody: { flexGrow: 1, paddingHorizontal: 8, paddingTop: 6, paddingBottom: 0, gap: 3 },
+  homeBody: { flexGrow: 1, paddingHorizontal: 8, paddingTop: 5, paddingBottom: 0, gap: 2 },
   homeUnit: { fontSize: 11, fontWeight: "400" },
   homeMinimum: { fontSize: 11, lineHeight: 15, marginBottom: 2 },
   homeSupplier: {
     flexDirection: "row", alignItems: "center", gap: 4, minHeight: 32,
     borderTopWidth: 1, borderColor: WHOLESALE_COLORS.border, marginTop: "auto",
   },
+  narrowSupplier: { gap: 2, marginHorizontal: -3 },
+  narrowName: { fontSize: 10 },
   homeName: { flexShrink: 1, fontSize: 11, fontWeight: "500", color: WHOLESALE_COLORS.text },
   homeVerified: {
     width: 12, height: 12, borderRadius: 6, alignItems: "center",
     justifyContent: "center", backgroundColor: WHOLESALE_COLORS.primaryDark,
   },
   supplierLocation: {
-    marginLeft: "auto", maxWidth: "36%", fontSize: 11, color: WHOLESALE_COLORS.secondaryText,
+    marginLeft: "auto", fontSize: 11, color: WHOLESALE_COLORS.secondaryText,
   },
   metaRow: {
     flexDirection: "row",

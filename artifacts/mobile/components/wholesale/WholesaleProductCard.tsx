@@ -1,5 +1,6 @@
 import { catalogText } from "../../../../lib/wholesale/catalog";
-import { Feather } from "@expo/vector-icons";
+import { countryFlag, WAREHOUSE_COUNTRY_ISO } from "@/lib/warehouseCountries";
+import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import React, { memo, useEffect, useMemo, useRef, useState } from "react";
@@ -74,6 +75,8 @@ export function WholesaleProductCard({
   const img = imageFailed ? undefined : product.images?.[0];
   const place = [product.warehouseCity || product.city, product.country].filter(Boolean).join(", ");
   const location = product.country || product.warehouseCity || product.city || "";
+  const countryCode = WAREHOUSE_COUNTRY_ISO[product.country || ""]
+    || (/^[a-z]{2}$/i.test(product.country || "") ? product.country?.toUpperCase() : undefined);
   const supplier = product.sellerName || t("wholesale_supplier");
   const verified =
     product.warehouse?.verificationStatus === "verified"
@@ -98,14 +101,14 @@ export function WholesaleProductCard({
       : money(effectiveUnitPrice, product.currency);
   const hasMoq = Number.isFinite(product.minOrderQty) && product.minOrderQty > 0;
   const stockState = wholesaleStockState(product.stockQuantity, product.minOrderQty, product.stockVisible);
-  const titleSize = store
+  const titleSize = home ? (width >= 190 ? 15 : 13) : store
     ? width >= 280
       ? 17
       : width >= 180
         ? 15
         : 14
     : WHOLESALE_UI.titleFontSize;
-  const priceSize = store
+  const priceSize = home ? (width >= 190 ? 20 : 17) : store
     ? width >= 280
       ? 22
       : width >= 180
@@ -171,6 +174,7 @@ export function WholesaleProductCard({
     <Pressable
       style={[
         styles.card,
+        home && styles.homeCard,
         store && styles.storeCard,
         { width },
       ]}
@@ -182,17 +186,26 @@ export function WholesaleProductCard({
           <Image
             recyclingKey={`ws-${product.id}`}
             source={{ uri: img }}
-            style={styles.productImage}
+            style={[styles.productImage, home && styles.homeImage]}
             contentFit="contain"
             cachePolicy="memory-disk"
             transition={150}
             onError={() => setImageFailed(true)}
           />
         ) : (
-          <View style={[styles.productImage, styles.thumbEmpty]}>
+          <View style={[styles.productImage, home && styles.homeImage, styles.thumbEmpty]}>
             <Feather name="package" size={28} color={WHOLESALE_COLORS.primary} />
           </View>
         )}
+        {home && stockState ? (
+          <View style={[styles.stockBadge, stockState.key !== "wholesale_inStock" && styles.stockWarning]}>
+            <Text style={[styles.badgeText, { color: stockState.color }]}>
+              {stockState.key === "wholesale_inStock"
+                ? `${product.stockQuantity} ${(t(stockState.key) || "").toLowerCase()}`
+                : t(stockState.key)}
+            </Text>
+          </View>
+        ) : null}
         {product.videos?.length ? (
           <View style={styles.videoBadge}>
             <Feather name="play" size={11} color="#fff" />
@@ -214,7 +227,7 @@ export function WholesaleProductCard({
           </Pressable>
         ) : null}
         <Pressable
-          style={[styles.favoriteButton, store && styles.storeTouch]}
+          style={[styles.favoriteButton, home && styles.homeFavorite, store && styles.storeTouch]}
           onPress={(e) => {
             e?.stopPropagation?.();
             void onFavorite();
@@ -225,13 +238,13 @@ export function WholesaleProductCard({
           accessibilityLabel={copy("favorite")}
           testID={`wholesale-fav-${product.id}`}
         >
-          <Feather name="heart" size={14} color={favorited ? T.danger : T.muted} />
+          <Feather name="heart" size={14} color={favorited ? T.danger : home ? WHOLESALE_COLORS.text : T.muted} />
         </Pressable>
       </View>
 
-      <View style={[styles.cardBody, store && styles.storeBody]}>
+      <View style={[styles.cardBody, home && styles.homeBody, store && styles.storeBody]}>
         <Text
-          style={[styles.productTitle, { fontSize: titleSize, lineHeight: titleSize + 5 }]}
+          style={[styles.productTitle, home && { minHeight: (titleSize + 3) * 2 }, { fontSize: titleSize, lineHeight: titleSize + (home ? 3 : 5) }]}
           numberOfLines={2}
         >
           {product.title}
@@ -241,43 +254,43 @@ export function WholesaleProductCard({
         ) : null}
         <Text style={[styles.productPrice, { fontSize: priceSize, lineHeight: priceSize + 5 }]}>
           {priceLabel}
-          <Text style={styles.unit}> / {unit}</Text>
+          <Text style={[styles.unit, home && styles.homeUnit]}> / {unit}</Text>
         </Text>
         {hasMoq ? (
-          <Text style={styles.minimumOrder} numberOfLines={2}>
+          <Text style={[styles.minimumOrder, home && styles.homeMinimum]} numberOfLines={2}>
             {(store || home) ? copy("minimum") : t("wholesale_socialMinOrder") || t("wholesale_minOrder") || copy("minimum")}{" "}
             {product.minOrderQty} {moqUnit}
           </Text>
         ) : null}
-        {(home || store) && stockState ? (
+        {store && stockState ? (
           <Text style={[styles.stockLine, { color: stockState.color }]}>
             {stockState.key === "wholesale_inStock" ? `${product.stockQuantity} ` : ""}{t(stockState.key)}
           </Text>
         ) : null}
 
         {store ? null : home ? (
-          <>
-            {supplier ? (
-              <Pressable
-                onPress={(e) => {
-                  e?.stopPropagation?.();
-                  router.push(`/wholesale/stores/${product.sellerId}` as any);
-                }}
-                accessibilityRole="link"
-                accessibilityLabel={copy("store") + ": " + supplier}
-                style={styles.homeSupplier}
-              >
-                <Feather name="shopping-bag" size={15} color={WHOLESALE_COLORS.primary} />
-                <Text style={[styles.supplierName, { flex: 1 }]} numberOfLines={1}>
-                  {supplier}{verified ? " ✓" : ""}
-                </Text>
-                <Feather name="chevron-right" size={14} color={WHOLESALE_COLORS.primary} />
-              </Pressable>
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation();
+              router.push(`/wholesale/stores/${product.sellerId}` as any);
+            }}
+            accessibilityRole="link"
+            accessibilityLabel={[copy("store") + ": " + supplier, location].filter(Boolean).join(", ")}
+            style={styles.homeSupplier}
+          >
+            <MaterialCommunityIcons name="storefront-outline" size={15} color={WHOLESALE_COLORS.primaryDark} />
+            <Text style={styles.homeName} numberOfLines={1}>{supplier}</Text>
+            {verified ? (
+              <View style={styles.homeVerified}>
+                <Feather name="check" size={9} color="#fff" />
+              </View>
             ) : null}
             {location ? (
-              <Text style={styles.supplierLocation} numberOfLines={1}>{location}</Text>
+              <Text style={styles.supplierLocation} numberOfLines={1}>
+                {countryCode ? `${countryCode}  ${countryFlag(countryCode)}` : location}
+              </Text>
             ) : null}
-          </>
+          </Pressable>
         ) : compact ? (
           <View style={{ height: 8 }} />
         ) : (
@@ -425,15 +438,30 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  homeSupplier: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, borderTopWidth: 1, borderColor: WHOLESALE_COLORS.border, marginTop: 3 },
-  supplierName: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#344054",
+  homeCard: { borderRadius: 9 },
+  homeImage: { aspectRatio: 1.38, backgroundColor: "#F0F0F0" },
+  homeFavorite: { width: 26, height: 26, top: 6, right: 6 },
+  stockBadge: {
+    position: "absolute", top: 6, left: 6, maxWidth: "70%",
+    paddingHorizontal: 6, paddingVertical: 3, borderRadius: 12,
+    backgroundColor: WHOLESALE_COLORS.mint,
+  },
+  stockWarning: { backgroundColor: "#FFF5E9" },
+  badgeText: { fontSize: 10, fontWeight: "600" },
+  homeBody: { flexGrow: 1, paddingHorizontal: 8, paddingTop: 6, paddingBottom: 0, gap: 3 },
+  homeUnit: { fontSize: 11, fontWeight: "400" },
+  homeMinimum: { fontSize: 11, lineHeight: 15, marginBottom: 2 },
+  homeSupplier: {
+    flexDirection: "row", alignItems: "center", gap: 4, minHeight: 32,
+    borderTopWidth: 1, borderColor: WHOLESALE_COLORS.border, marginTop: "auto",
+  },
+  homeName: { flexShrink: 1, fontSize: 11, fontWeight: "500", color: WHOLESALE_COLORS.text },
+  homeVerified: {
+    width: 12, height: 12, borderRadius: 6, alignItems: "center",
+    justifyContent: "center", backgroundColor: WHOLESALE_COLORS.primaryDark,
   },
   supplierLocation: {
-    fontSize: 12,
-    color: WHOLESALE_COLORS.secondaryText,
+    marginLeft: "auto", maxWidth: "36%", fontSize: 11, color: WHOLESALE_COLORS.secondaryText,
   },
   metaRow: {
     flexDirection: "row",

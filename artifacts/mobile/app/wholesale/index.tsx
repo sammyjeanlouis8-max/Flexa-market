@@ -70,6 +70,7 @@ export default function WholesaleCatalogScreen() {
   const copy = catalogText(lang);
   const countries = useMemo(() => warehouseCountryCatalog(t), [t]);
   const router = useRouter();
+  const [searchOpen, setSearchOpen] = useState(false);
   const [q, setQ] = useState("");
   const [activeCat, setActiveCat] = useState<string>("all");
   const [loading, setLoading] = useState(true);
@@ -296,61 +297,56 @@ export default function WholesaleCatalogScreen() {
 
   const renderListHeader = () => (
     <View>
-      <View style={styles.banner}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.bannerTitle}>{copy("homeHeadline")}</Text>
-          <Text style={styles.bannerIntro}>{copy("intro")}</Text>
-        </View>
-        <Feather name="package" size={44} color="#B3EDCB" />
-      </View>
-      <View style={styles.searchContainer} testID="alibaba-sticky-search">
-        <View style={styles.searchInputContainer}>
-          <Feather name="search" size={19} color="#667085" />
-          <TextInput
-            value={q}
-            onChangeText={setQ}
-            placeholder={
-              copy("search")
-            }
-            placeholderTextColor="#667085"
-            style={styles.searchInput}
-            returnKeyType="search"
-            onSubmitEditing={openWholesaleSearch}
-            testID="wholesale-search-input"
-          />
-          {q.length > 0 ? (
+      {(searchOpen || q.length > 0) && (
+        <View style={styles.searchContainer} testID="alibaba-sticky-search">
+          <View style={styles.searchInputContainer}>
+            <Feather name="search" size={19} color="#667085" />
+            <TextInput
+              value={q}
+              onChangeText={setQ}
+              placeholder={
+                copy("search")
+              }
+              placeholderTextColor="#667085"
+              style={styles.searchInput}
+              returnKeyType="search"
+              onSubmitEditing={openWholesaleSearch}
+              testID="wholesale-search-input"
+            />
+            {q.length > 0 ? (
+              <Pressable
+                onPress={() => setQ("")}
+                hitSlop={8}
+                accessibilityLabel={copy("clear")}
+                testID="wholesale-search-clear"
+              >
+                <Feather name="x" size={16} color="#667085" />
+              </Pressable>
+            ) : null}
             <Pressable
-              onPress={() => setQ("")}
+              onPress={() => void onImageSearch()}
               hitSlop={8}
-              accessibilityLabel={copy("clear")}
-              testID="wholesale-search-clear"
+              accessibilityLabel={copy("camera")}
+              testID="wholesale-image-search"
             >
-              <Feather name="x" size={16} color="#667085" />
+              {imageBusy ? (
+                <ActivityIndicator size="small" color={WHOLESALE_COLORS.primary} />
+              ) : (
+                <Feather name="camera" size={20} color={WHOLESALE_COLORS.primary} />
+              )}
             </Pressable>
-          ) : null}
+          </View>
           <Pressable
-            onPress={() => void onImageSearch()}
-            hitSlop={8}
-            accessibilityLabel={copy("camera")}
-            testID="wholesale-image-search"
+            hitSlop={1}
+            style={styles.filterButton}
+            onPress={openWholesaleSearch}
+            accessibilityLabel={t("wholesale_filters") || "Filters"}
+            testID="wholesale-filter-btn"
           >
-            {imageBusy ? (
-              <ActivityIndicator size="small" color={WHOLESALE_COLORS.primary} />
-            ) : (
-              <Feather name="camera" size={20} color={WHOLESALE_COLORS.primary} />
-            )}
+            <Feather name="sliders" size={20} color={WHOLESALE_COLORS.primary} />
           </Pressable>
         </View>
-        <Pressable
-          hitSlop={1}
-          style={styles.filterButton}
-          onPress={openWholesaleSearch}
-          accessibilityLabel={t("wholesale_filters") || "Filters"}
-          testID="wholesale-filter-btn"
-        >
-          <Feather name="sliders" size={20} color={WHOLESALE_COLORS.primary} />
-        </Pressable>
-      </View>
+      )}
 
       <ScrollView
         horizontal
@@ -369,18 +365,19 @@ export default function WholesaleCatalogScreen() {
             {tab.on ? <View style={styles.modeUnderline} /> : null}
           </Pressable>
         ))}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={copy("search")}
+          accessibilityState={{ expanded: searchOpen || q.length > 0 }}
+          onPress={() => {
+            if (q) openWholesaleSearch();
+            else setSearchOpen((open) => !open);
+          }}
+          style={styles.searchToggle}
+        >
+          <Feather name="search" size={17} color={WHOLESALE_COLORS.primary} />
+        </Pressable>
       </ScrollView>
-
-      {browse.staffBrowse && (
-        <CountryPicker
-          countries={countries}
-          value={marketplaceCountry}
-          onChange={(value) => void setCountry(value)}
-          orange={WHOLESALE_COLORS.primary}
-          t={t}
-        />
-      )}
-
 
       <ScrollView
         horizontal
@@ -388,6 +385,16 @@ export default function WholesaleCatalogScreen() {
         contentContainerStyle={styles.categoryRow}
         testID="wholesale-home-categories"
       >
+        {browse.staffBrowse && (
+          <CountryPicker
+            compact
+            countries={countries}
+            value={marketplaceCountry}
+            onChange={(value) => void setCountry(value)}
+            orange={WHOLESALE_COLORS.primary}
+            t={t}
+          />
+        )}
         {categories.map((category) => {
           const selected = activeCat === category.slug;
           return (
@@ -399,11 +406,13 @@ export default function WholesaleCatalogScreen() {
               style={[styles.categoryChip, selected && styles.categoryChipActive]}
               testID={`wholesale-home-cat-${category.slug}`}
             >
-              <Feather
-                name={categoryIcons[category.slug] || "box"}
-                color={selected ? "#fff" : "#006047"}
-                size={18}
-              />
+              {category.slug !== "all" && category.slug !== "food-beverages" && (
+                <Feather
+                  name={categoryIcons[category.slug] || "box"}
+                  color={selected ? "#fff" : "#006047"}
+                  size={16}
+                />
+              )}
               <Text numberOfLines={1} style={[styles.categoryText, selected && styles.categoryTextActive]}>
                 {copy(category.slug)}
               </Text>
@@ -608,7 +617,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: WHOLESALE_COLORS.white,
   },
+  searchToggle: { marginLeft: "auto", width: 38, minHeight: 44, alignItems: "center", justifyContent: "center" },
   modeTabs: {
+    flexGrow: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: WHOLESALE_COLORS.border,
     flexDirection: "row",
     gap: 20,
     paddingBottom: 2,
@@ -638,17 +651,15 @@ const styles = StyleSheet.create({
   },
   categoryRow: {
     paddingVertical: 8,
-    gap: 8,
+    alignItems: "center",
+    gap: 6,
   },
-  banner: {backgroundColor:"#005C40",borderRadius:16,padding:14,gap:12,flexDirection:"row",alignItems:"center",marginTop:12,marginBottom:4},
-  bannerTitle: { fontSize: 21, fontWeight: "800", color: "#fff" },
-  bannerIntro: { fontSize: 13, lineHeight: 18, color: "#E1F6EB", marginTop: 4 },
   categoryChip: {
     flexDirection:"row",
     gap:6,
-    paddingHorizontal: 12,
-    minHeight: 44,
-    borderRadius: 22,
+    paddingHorizontal: 10,
+    minHeight: 34,
+    borderRadius: 18,
     backgroundColor: WHOLESALE_COLORS.white,
     borderWidth: 1,
     borderColor: WHOLESALE_COLORS.border,
@@ -660,8 +671,8 @@ const styles = StyleSheet.create({
     borderColor: WHOLESALE_COLORS.primary,
   },
   categoryText: {
-    fontSize: 14,
-    fontWeight: "600",
+    fontSize: 12,
+    fontWeight: "500",
     color: "#344054",
   },
   categoryTextActive: {
@@ -671,15 +682,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingTop: 8,
-    paddingBottom: 12,
+    paddingBottom: 5,
   },
   sectionTitle: {
-    fontSize: WHOLESALE_UI.sectionTitleFontSize,
+    flexShrink: 1,
+    fontSize: 17,
     fontWeight: "800",
     color: WHOLESALE_COLORS.text,
   },
-  viewAllHit: { minHeight: 44, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", paddingHorizontal: 12, borderRadius: 22, backgroundColor: WHOLESALE_COLORS.mint },
+  viewAllHit: { minHeight: 32, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", paddingHorizontal: 12, borderRadius: 22, backgroundColor: WHOLESALE_COLORS.mint },
   viewAll: { color: WHOLESALE_COLORS.primary, fontWeight: "700", fontSize: 13 },
   skeletonGrid: {
     flexDirection: "row",
@@ -696,7 +707,7 @@ const styles = StyleSheet.create({
   },
   skeletonImage: {
     width: "100%",
-    aspectRatio: 1,
+    aspectRatio: 1.38,
     backgroundColor: WHOLESALE_COLORS.softBackground,
   },
   skeletonLine: {

@@ -26,6 +26,7 @@ type CountryPickerProps = {
   onChange: (value: string) => void;
   orange: string;
   t: (key: string) => string;
+  compact?: boolean;
   disabled?: boolean;
 };
 
@@ -43,6 +44,7 @@ export function CountryPicker({
   onChange,
   orange,
   t,
+  compact = false,
   disabled = false,
 }: CountryPickerProps) {
   const [visible, setVisible] = useState(false);
@@ -76,25 +78,25 @@ export function CountryPicker({
   const clearLabel = label(t, "common_clear", "common.clear", "Clear");
 
   return (
-    <View style={styles.container} testID="wholesale-warehouse-country-picker">
-      <Text style={[styles.label, dark ? { color: "#F3F4F6" } : null]}>
+    <View style={compact ? styles.compactContainer : styles.container} testID="wholesale-warehouse-country-picker">
+      {!compact && <Text style={[styles.label, dark ? { color: "#F3F4F6" } : null]}>
         {countryLabel}
         <Text style={{ color: "#DC2626" }}> *</Text>
-      </Text>
+      </Text>}
 
       <Pressable
         disabled={disabled}
         accessibilityRole="button"
-        accessibilityLabel={selectLabel}
+        accessibilityLabel={compact && selected ? selectLabel + ", " + selected.name : selectLabel}
         accessibilityState={{
           expanded: visible,
           disabled,
         }}
         onPress={() => setVisible(true)}
-        style={[styles.selector, disabled && { opacity: 0.5 }]}
+        style={[styles.selector, compact && styles.compactSelector, disabled && { opacity: 0.5 }]}
         testID="wholesale-warehouse-country-selector"
       >
-        <Text style={styles.flag}>{selected ? countryFlag(selected.code) : "🌐"}</Text>
+        <Text style={compact ? styles.compactFlag : styles.flag}>{selected ? countryFlag(selected.code) : "🌐"}</Text>
 
         <Text
           numberOfLines={1}
@@ -220,6 +222,9 @@ export function CountryPicker({
 }
 
 const styles = StyleSheet.create({
+  compactContainer: { width: 118 },
+  compactSelector: { minHeight: 36, paddingHorizontal: 8, gap: 6, borderRadius: 8 },
+  compactFlag: { fontSize: 18 },
   container: {
     marginBottom: 14,
   },

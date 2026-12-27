@@ -261,7 +261,9 @@ jobs:
         run: pnpm --filter @workspace/db exec drizzle-kit push
       - name: Run startup migrations without starting workers
         working-directory: artifacts/api-server
-        run: node --import tsx --input-type=module -e 'import { runStartupMigrations } from "./src/lib/migrations.ts"; import { pool } from "@workspace/db"; await runStartupMigrations(); await pool.end();'
+        env:
+          FLEXA_DISPOSABLE_DB_SETUP: "1"
+        run: pnpm exec vitest run src/tests/disposableDbSetup.test.ts --testTimeout 180000
       - name: API database integration and quote money tests
         working-directory: artifacts/api-server
         env:

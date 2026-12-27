@@ -1,3 +1,4 @@
+import { gateKey, encryptGateCode, decryptGateCode, mayReadGateCode, deliveryWindow } from "../lib/handoffPrivacy";
 import { listingInAdminScope } from "../lib/adminScope";
 import { Router, type Request, type Response } from "express";
 import { randomInt } from "node:crypto";
@@ -213,8 +214,19 @@ function read(admin: boolean) {
             String(previous.photo).replace(/\s/g, "");
       }
     }
+    const key = gateKey();
+    const gateCode = h?.gate_code_ciphertext && key && mayReadGateCode({
+      buyer, seller, active: allowed(t), stage: h.stage, delivered: !!h.delivered_at, claim: !!h.claim,
+    }) ? decryptGateCode(h.gate_code_ciphertext, id, key) : undefined;
+    const profile = buyer && t.delivery_method === "self_delivery" && h && h.stage !== "ready"
+      ? await row(db, sql`select name, avatar from users where id=${t.owner}`) : undefined;
     res.json({
       id,
+      gateCode,
+      gateCodeEnabled: !!key && buyer,
+      deliveryWindowStart: h?.delivery_window_start,
+      deliveryWindowEnd: h?.delivery_window_end,
+      deliverySeller: profile ? { name: profile.name, avatar: profile.avatar } : undefined,
       buyer,
       seller,
       admin,
@@ -231,7 +243,7 @@ function read(admin: boolean) {
       doorstep: h?.doorstep ?? t.handoff_door ?? false,
       unit: h?.unit ?? t.handoff_unit,
       instructions:
-        !h?.delivered_at && !admin
+        !h?.delivered_at && allowed(t) && (buyer || (seller && ["enroute", "arrived"].includes(h?.stage)))
           ? (h?.instructions ?? t.handoff_instructions)
           : undefined,
       pin: buyer && !h?.doorstep ? h?.pin : undefined,
@@ -270,7 +282,7 @@ router.post(
     let release = false,
       invalidPin = false;
     const t0 = await access(db, id, uid);
-    if (["accept", "depart"].includes(action)) {
+    if (["accept", "depart", "schedule"].includes(action)) {
       check(t0.owner === uid);
       check((await userHasVerifiedIdentity(uid)).ok, "VERIFY_IDENTITY", 403);
     }
@@ -347,6 +359,14 @@ router.post(
       );
       if (action === "preference") {
         check(buyer && ["ready", "accepted"].includes(h.stage));
+        const gate = b.gateCode;
+        if (gate !== undefined) {
+          check(typeof gate === "string" && gate.length <= 64 && !/[\r\n]/.test(gate), "Kòd baryè pa valid.", 400);
+          const key = gateKey();
+          check(!gate.trim() || key, "Kòd baryè pa disponib.", 503);
+          const encrypted = gate.trim() && key ? encryptGateCode(gate.trim(), id, key) : null;
+          await q.execute(sql`update market_handoffs set gate_code_ciphertext=${encrypted} where order_id=${id}`);
+        }
         await q.execute(
           sql`update market_handoffs set doorstep=${b.doorstep === true},unit=${safe(b.unit, 40)},instructions=${safe(b.instructions, 320)} where order_id=${id}`,
         );
@@ -357,7 +377,15 @@ router.post(
         await q.execute(
           sql`update market_handoffs set stage='accepted',accepted_at=now(),address=${parts.filter(Boolean).join(", ")},address_key=${addressKey(parts)} where order_id=${id}`,
         );
-        await event(q, t, action, "Machann nan aksepte kòmann ou a.");
+        const profile = await row(q, sql`select name from users where id=${t.owner}`);
+        await event(q, t, action, `${safe(profile?.name, 100) || "Machann nan"} ap livre kòmann ou a pèsonèlman.`);
+      } else if (action === "schedule") {
+        check(seller && ["accepted", "preparing"].includes(h.stage) && !h.delivery_window_start);
+        const window = deliveryWindow(b.start, b.end, now);
+        check(window, "Fenèt livrezon pa valid.", 400);
+        await q.execute(sql`update market_handoffs set delivery_window_start=${window.start},delivery_window_end=${window.end} where order_id=${id}`);
+        const profile = await row(q, sql`select name from users where id=${t.owner}`);
+        await event(q, t, action, `${safe(profile?.name, 100) || "Machann nan"} fikse livrezon: ${window.start.toISOString().slice(0,16).replace("T"," ")} rive ${window.end.toISOString().slice(0,16).replace("T"," ")} UTC. Gade lè lokal la nan kòmann nan.`);
       } else if (action === "prepare") {
         check(seller && h.stage === "accepted");
         await q.execute(
@@ -447,7 +475,7 @@ router.post(
           gps.accuracy >= 0 &&
           gps.accuracy < 100000;
         const due = dueForCountry(now, h.country);
-        await q.execute(sql`update market_handoffs set stage='delivered',delivered_at=${now},release_at=${due},pin=null,instructions=null,
+        await q.execute(sql`update market_handoffs set stage='delivered',delivered_at=${now},release_at=${due},pin=null,instructions=null,gate_code_ciphertext=null,
  lat=${ok ? gps.lat : null},lng=${ok ? gps.lng : null},accuracy=${ok ? gps.accuracy : null},gps_at=${ok ? now : null},
  place=${h.doorstep ? b.place : "hand"},note=${safe(b.note)},hidden=${h.doorstep && b.hidden === true}
  where order_id=${id}`);

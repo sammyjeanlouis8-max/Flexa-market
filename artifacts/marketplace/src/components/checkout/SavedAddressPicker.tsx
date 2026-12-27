@@ -1,3 +1,4 @@
+import { StreetAddressInput } from "@/components/StreetAddressInput";
 import { useEffect, useState } from "react";
 import { Loader2, MapPin, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -342,7 +343,7 @@ export function SavedAddressPicker({
             <input value={draft.email} onChange={(e) => onDraftChange({ email: e.target.value })} data-testid="input-ship-email" className="addr-input" placeholder="ex: jean@gmail.com" />
           </Field>
           <Field label={t("listing.streetAddress")} required>
-            <input value={draft.street} onChange={(e) => onDraftChange({ street: e.target.value })} data-testid="input-ship-street" className="addr-input" placeholder="ex: 12 Rue des Miracles" />
+            <StreetAddressInput value={draft.street} country={draft.country || accountCountry || listingCountry || ""} token={token} onChange={street => onDraftChange({ street })} onSelect={a => onDraftChange({ street: a.street, city: a.city, region: a.region, postalCode: a.postalCode, country: a.country })} testId="input-ship-street" className="addr-input" placeholder="ex: 12 Rue des Miracles" />
           </Field>
           <Field label={t("checkout.apartment", { defaultValue: "Apartment / Building" })} optional>
             <input value={draft.apartment} onChange={(e) => onDraftChange({ apartment: e.target.value })} data-testid="input-ship-apartment" className="addr-input" placeholder="ex: Apt 3B" />

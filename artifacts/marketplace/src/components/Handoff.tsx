@@ -1,3 +1,4 @@
+import { handoffLocalTime } from "../../../../lib/marketplace-policy/handoff-window";
 import { useAuth } from "@/contexts/auth";
 function base() {
   return "/api";
@@ -128,6 +129,11 @@ type Order = {
   doorstep: boolean;
   unit?: string;
   instructions?: string;
+  gateCode?: string;
+  gateCodeEnabled?: boolean;
+  deliveryWindowStart?: string;
+  deliveryWindowEnd?: string;
+  deliverySeller?: { name: string; avatar?: string | null };
   pin?: string;
   place?: string;
   note?: string;
@@ -225,6 +231,9 @@ function Detail({
     [err, error] = useState("");
   const [unit, U] = useState(""),
     [instructions, I] = useState(""),
+    [gateCode, G] = useState(""),
+    [windowStart, WS] = useState(""),
+    [windowEnd, WE] = useState(""),
     [door, D] = useState(false),
     [hidden, H] = useState(false),
     [checked, C] = useState(false),
@@ -242,6 +251,7 @@ function Detail({
     if (init) {
       U(item.unit ?? "");
       I(item.instructions ?? "");
+      G(item.gateCode ?? "");
       D(item.doorstep);
     }
   }
@@ -330,6 +340,12 @@ function Detail({
       </Heading>
       {o.image ? <Photo uri={o.image} /> : null}
       <Line>{o.title}</Line>
+      {o.buyer && o.deliverySeller ? <>
+        <Heading>Vandè k ap livre: {o.deliverySeller.name}</Heading>
+        {o.deliverySeller.avatar ? <Photo uri={o.deliverySeller.avatar} /> : null}
+      </> : null}
+      {o.deliveryWindowStart && o.deliveryWindowEnd ? <Line>Livrezon prevwa: {when(o.deliveryWindowStart)} – {when(o.deliveryWindowEnd)}</Line> : null}
+      {o.seller && live && o.gateCode ? <Heading>Kòd baryè: {o.gateCode}</Heading> : null}
       <Heading>
         {o.address} {o.unit ? " · " + o.unit : ""}
       </Heading>
@@ -375,18 +391,29 @@ function Detail({
             limit={40}
           />
           <Field
-            hint="Enstriksyon livrezon"
+            hint="Enstriksyon (pa mete kòd baryè isit la)"
             change={I}
             value={instructions}
             limit={320}
           />
+          {o.gateCodeEnabled ? <Field hint="Kòd baryè (opsyonèl, separe ak PIN)" value={gateCode} change={G} limit={64} /> : null}
           {button("Anrejistre chwa mwen", () =>
-            save("preference", { doorstep: door, unit, instructions }),
+            save("preference", { doorstep: door, unit, instructions, ...(o.gateCodeEnabled ? { gateCode } : {}) }),
           )}
         </>
       ) : null}
       {o.seller && live ? (
         <>
+          {["accepted", "preparing"].includes(o.stage) && !o.deliveryWindowStart ? <>
+            <Line>Fikse fenèt livrezon an nan lè lokal ou.</Line>
+            <Field hint="Kòmansman (YYYY-MM-DD HH:mm)" value={windowStart} change={WS} limit={16} />
+            <Field hint="Fen (YYYY-MM-DD HH:mm)" value={windowEnd} change={WE} limit={16} />
+            {button("Anrejistre lè livrezon", () => {
+              const start = handoffLocalTime(windowStart), end = handoffLocalTime(windowEnd);
+              if (!start || !end) { error("Antre dat ak lè valid: YYYY-MM-DD HH:mm."); return; }
+              save("schedule", { start, end });
+            })}
+          </> : null}
           {o.stage === "ready"
             ? button("Aksepte kòmann nan", () => save("accept"))
             : null}
@@ -467,7 +494,7 @@ function Detail({
                     ? !checked ||
                       !o.photos.door ||
                       (!hidden && !o.photos.building) ||
-                      (place === "other" && !note.trim())
+                      ((place === "other" || (hidden && !o.photos.building)) && !note.trim())
                     : pin.length !== 6),
               )}
             </>

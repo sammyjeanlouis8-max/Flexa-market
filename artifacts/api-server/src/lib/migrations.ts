@@ -1,3 +1,4 @@
+import { MARKET_DELIVERY_SETTINGS_MIGRATION } from "./marketDeliveryReformSchema";
 import { handoffSchema } from "./handoffSchema";
 import { ensureTranslationIndex } from "./translationIndex";
 import { db } from "@workspace/db";
@@ -106,6 +107,7 @@ export async function ensureBoostVideoUploadSchema(): Promise<void> {
 export async function runStartupMigrations(): Promise<void> {
   const migrations: Array<{ name: string; sql: string }> = [
     { name: "market.handoffs.v1", sql: handoffSchema },
+    { name: "market.handoffs.privacy_eta.v1", sql: "ALTER TABLE market_handoffs ADD COLUMN IF NOT EXISTS gate_code_ciphertext text, ADD COLUMN IF NOT EXISTS delivery_window_start timestamptz, ADD COLUMN IF NOT EXISTS delivery_window_end timestamptz" },
     {
       name: "listings.requires_stripe_payout",
       sql: "ALTER TABLE listings ADD COLUMN IF NOT EXISTS requires_stripe_payout boolean NOT NULL DEFAULT false",
@@ -3298,6 +3300,7 @@ export async function runStartupMigrations(): Promise<void> {
         ON user_addresses(user_id, kind) WHERE is_default = true
     `,
   });
+  migrations.push({ name: "market_delivery_settings.create", sql: MARKET_DELIVERY_SETTINGS_MIGRATION });
   migrations.push({
     name: "transactions.shipping_country",
     sql: "ALTER TABLE transactions ADD COLUMN IF NOT EXISTS shipping_country text",

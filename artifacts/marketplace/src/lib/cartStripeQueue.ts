@@ -27,6 +27,7 @@ export type CartStripeQueuePayload = {
     shippingStreet: string;
     shippingCity: string;
     shippingRegion?: string;
+    shippingZip?: string;
     shippingCountry?: string;
   };
   deliveryMethod: string;

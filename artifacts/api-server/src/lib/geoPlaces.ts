@@ -36,6 +36,8 @@ export type GeoPlaceKind =
 /** Closed ring as [lng, lat] pairs (GeoJSON-style). First === last optional. */
 export type GeoPolygonRing = [number, number][];
 
+export type StreetAddressParts = { street: string; city: string; region: string; postalCode: string };
+
 export type GeoPlace = {
   /** Stable unique id (provider + osm/local key). */
   id: string;
@@ -59,6 +61,8 @@ export type GeoPlace = {
   /** Optional administrative boundary hint (bbox [west,south,east,north]). */
   bbox?: [number, number, number, number] | null;
   provider: "haiti" | "photon" | "static" | "google" | "manual";
+  /** Only populated for a provider-confirmed street, never from a city centroid. */
+  streetAddress?: StreetAddressParts;
 };
 
 export type GeoSearchOptions = {
@@ -68,6 +72,7 @@ export type GeoSearchOptions = {
   countryCode?: string | null;
   limit?: number;
   lang?: string;
+  streetOnly?: boolean;
 };
 
 const PHOTON_URL = "https://photon.komoot.io/api/";
@@ -363,12 +368,21 @@ async function photonSearch(opts: GeoSearchOptions): Promise<GeoPlace[]> {
     const props = f.properties ?? {};
     const country = normalizeCountryName(String(props.country || ""));
     const code = String(props.countrycode || "").toUpperCase();
+    if (opts.streetOnly && (!wantCode || code !== wantCode)) continue;
     if (wantCountry && country && !countriesEquivalent(country, wantCountry) && !(wantCode && code === wantCode)) {
       continue;
     }
     if (wantCode && code && code !== wantCode && !wantCountry) continue;
 
-    const name = String(props.name || props.city || "").trim();
+    const streetName = String(props.street || (String(props.type) === "street" ? props.name : "") || "").trim();
+    const house = String(props.housenumber || "").trim();
+    const streetCity = String(props.city || "").trim();
+    const streetAddress = streetName && streetCity ? {
+      street: [house, streetName].filter(Boolean).join(" "), city: streetCity,
+      region: String(props.state || "").trim(), postalCode: String(props.postcode || "").trim(),
+    } : undefined;
+    if (opts.streetOnly && !streetAddress) continue;
+    const name = String(props.name || (opts.streetOnly ? streetAddress?.street : props.city) || "").trim();
     if (!name) continue;
     const state = props.state ? String(props.state) : null;
     // Normalize Photon "West" → Ouest for Haiti
@@ -400,6 +414,7 @@ async function photonSearch(opts: GeoSearchOptions): Promise<GeoPlace[]> {
       lat: Number.isFinite(lat) ? lat : null,
       lng: Number.isFinite(lng) ? lng : null,
       provider: "photon",
+      ...(opts.streetOnly && streetAddress ? { streetAddress } : {}),
     });
   }
   return out;
@@ -440,7 +455,7 @@ async function googlePlacesSearch(opts: GeoSearchOptions): Promise<GeoPlace[]> {
     input: q,
     key,
     language: opts.lang || "en",
-    types: "geocode",
+    types: opts.streetOnly ? "address" : "geocode",
   });
   if (iso) params.set("components", `country:${iso}`);
 
@@ -461,7 +476,7 @@ async function googlePlacesSearch(opts: GeoSearchOptions): Promise<GeoPlace[]> {
   if (data.status !== "OK" && data.status !== "ZERO_RESULTS") return [];
 
   const out: GeoPlace[] = [];
-  for (const pred of data.predictions ?? []) {
+  for (const pred of (opts.streetOnly ? (data.predictions ?? []).slice(0, limit) : data.predictions ?? [])) {
     if (!pred.place_id || !pred.description) continue;
     // Details for lat/lng — batch lightly (cap).
     let lat: number | null = null;
@@ -469,6 +484,8 @@ async function googlePlacesSearch(opts: GeoSearchOptions): Promise<GeoPlace[]> {
     let state: string | null = null;
     let city: string | null = null;
     let resolvedCountry = country || "Unknown";
+    let confirmedCode = "";
+    let route = "", house = "", postalCode = "", locality = "";
     try {
       const detailParams = new URLSearchParams({
         place_id: pred.place_id,
@@ -495,11 +512,16 @@ async function googlePlacesSearch(opts: GeoSearchOptions): Promise<GeoPlace[]> {
         for (const c of detail.result?.address_components ?? []) {
           const types = c.types ?? [];
           if (types.includes("administrative_area_level_1")) state = c.long_name || null;
+          if (types.includes("route")) route = c.long_name || "";
+          if (types.includes("street_number")) house = c.long_name || "";
+          if (types.includes("postal_code")) postalCode = c.long_name || "";
+          if (types.includes("locality") || types.includes("postal_town")) locality = c.long_name || "";
           if (types.includes("locality") || types.includes("sublocality") || types.includes("administrative_area_level_2")) {
             city = city || c.long_name || null;
           }
           if (types.includes("country") && c.long_name) {
             resolvedCountry = normalizeCountryName(c.long_name) || resolvedCountry;
+            confirmedCode = (c.short_name || "").toLowerCase();
           }
         }
       }
@@ -507,7 +529,8 @@ async function googlePlacesSearch(opts: GeoSearchOptions): Promise<GeoPlace[]> {
       // keep autocomplete-only row
     }
 
-    if (country && resolvedCountry && !countriesEquivalent(resolvedCountry, country)) continue;
+    if (opts.streetOnly && (!iso || confirmedCode !== iso || !route || !locality)) continue;
+    if (!opts.streetOnly && country && resolvedCountry && !countriesEquivalent(resolvedCountry, country)) continue;
 
     const name = pred.structured_formatting?.main_text || pred.description.split(",")[0].trim();
     const types = pred.types ?? [];
@@ -531,6 +554,7 @@ async function googlePlacesSearch(opts: GeoSearchOptions): Promise<GeoPlace[]> {
       lat,
       lng,
       provider: "google",
+      ...(opts.streetOnly ? { postcode: postalCode, streetAddress: { street: [house, route].filter(Boolean).join(" "), city: locality, region: state || "", postalCode } } : {}),
     });
     if (out.length >= limit) break;
   }
@@ -585,6 +609,29 @@ export async function searchGeoPlaces(opts: GeoSearchOptions): Promise<GeoPlace[
 
   cache.set(cacheKey, { at: Date.now(), results: merged });
   return merged;
+}
+
+/** Street search uses existing provider adapters but never the geographic/Boost cache:
+ * no city/department centroid, no guessed country, no address persistence.
+ */
+export async function searchStreetAddresses(opts: GeoSearchOptions): Promise<GeoPlace[]> {
+  if (!opts.countryCode || !/^[A-Z]{2}$/i.test(opts.countryCode) || opts.q.trim().length < 3) return [];
+  const request = { ...opts, limit: 5, streetOnly: true };
+  let google: GeoPlace[] = [];
+  let photon: GeoPlace[] = [];
+  try { if (googlePlacesKey()) google = await googlePlacesSearch(request); } catch { /* manual fallback */ }
+  if (google.length < 5) {
+    try { photon = await photonSearch(request); } catch { /* manual fallback */ }
+  }
+  const seen = new Set<string>();
+  return [...google, ...photon].filter(p => {
+    if (!p.streetAddress || !p.streetAddress.street || !p.streetAddress.city ||
+        p.countryCode?.toUpperCase() !== opts.countryCode!.toUpperCase()) return false;
+    const key = JSON.stringify(Object.values(p.streetAddress).map(fold));
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, 5);
 }
 
 export type ViewerGeo = {

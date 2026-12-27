@@ -92,7 +92,7 @@ export function validateProof(data: {
   return (
     data.authorized &&
     data.door &&
-    (data.building || data.hidden) &&
+    (data.building || (data.hidden && !!data.note.trim())) &&
     ["front", "left", "right", "other"].includes(data.place) &&
     (data.place !== "other" || !!data.note.trim())
   );

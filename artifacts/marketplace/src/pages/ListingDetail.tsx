@@ -1,3 +1,4 @@
+import { StreetAddressInput } from "@/components/StreetAddressInput";
 import { newCheckoutAttempt } from "@/lib/checkoutAttempt";
 import { isContactOnlyListing } from "../../../../lib/marketplace-policy/contact-only.mjs";
 import { useState, useEffect, useRef, useMemo } from "react";
@@ -171,11 +172,6 @@ export default function ListingDetail() {
   const [bnplLoading, setBnplLoading] = useState<string | null>(null);
   const [bnplEligible, setBnplEligible] = useState<boolean | null>(null);
   const [bnplSettings, setBnplSettings] = useState<{ klarnaEnabled: boolean; affirmEnabled: boolean; afterpayEnabled: boolean } | null>(null);
-  // Address autocomplete
-  const [streetSuggestions, setStreetSuggestions] = useState<Array<{ display_name: string; address: { road?: string; suburb?: string; city?: string; town?: string; village?: string; state?: string; postcode?: string; country?: string } }>>([]);
-  const [showSuggestions, setShowSuggestions] = useState(false);
-  const [suggestLoading, setSuggestLoading] = useState(false);
-  const streetDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [usdtTxHash, setUsdtTxHash] = useState("");
   const [mobileMoneyTxId, setMobileMoneyTxId] = useState("");
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -1679,7 +1675,7 @@ export default function ListingDetail() {
         shippingName: shipName.trim(),
         shippingPhone: shipPhone.trim(),
         shippingEmail: shipEmail.trim() || undefined,
-        shippingStreet: shipStreet.trim(),
+        shippingStreet: isDominicanSellerDelivery ? shipStreet.trim() : [shipStreet.trim(), shipApartment.trim()].filter(Boolean).join(", "),
         shippingCity: shipCity.trim(),
         shippingRegion: shipRegion.trim(),
         shippingZip: shipZip.trim() || undefined,
@@ -1749,7 +1745,7 @@ export default function ListingDetail() {
           shippingName: shipName.trim(),
           shippingPhone: shipPhone.trim(),
           shippingEmail: shipEmail.trim() || undefined,
-          shippingStreet: shipStreet.trim(),
+          shippingStreet: isDominicanSellerDelivery ? shipStreet.trim() : [shipStreet.trim(), shipApartment.trim()].filter(Boolean).join(", "),
           shippingCity: shipCity.trim(),
           shippingRegion: shipRegion.trim(),
           shippingZip: shipZip.trim() || undefined,
@@ -1776,34 +1772,6 @@ export default function ListingDetail() {
     } finally {
       setBnplLoading(null);
     }
-  };
-
-  const handleStreetChange = (val: string) => {
-    setShipStreet(val);
-    setShowSuggestions(false);
-    if (streetDebounceRef.current) clearTimeout(streetDebounceRef.current);
-    if (val.trim().length < 4) { setStreetSuggestions([]); return; }
-    streetDebounceRef.current = setTimeout(async () => {
-      setSuggestLoading(true);
-      try {
-        const r = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(val)}&format=json&addressdetails=1&limit=5`, { headers: { "Accept-Language": "fr,en" } });
-        const data = await r.json();
-        setStreetSuggestions(Array.isArray(data) ? data : []);
-        setShowSuggestions(true);
-      } catch { setStreetSuggestions([]); }
-      finally { setSuggestLoading(false); }
-    }, 420);
-  };
-
-  const applySuggestion = (s: typeof streetSuggestions[0]) => {
-    const a = s.address;
-    const road = [a.road, a.suburb].filter(Boolean).join(", ");
-    setShipStreet(road || s.display_name.split(",")[0]);
-    setShipCity(a.city ?? a.town ?? a.village ?? "");
-    setShipRegion(a.state ?? "");
-    setShipZip(a.postcode ?? "");
-    setStreetSuggestions([]);
-    setShowSuggestions(false);
   };
 
   const handleConfirmUsdt = () => {
@@ -4063,7 +4031,9 @@ export default function ListingDetail() {
                         </div>
                         <div className="px-4 py-3">
                           <label className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.streetAddress")} <span className="text-red-400">*</span></label>
-                          <input type="text" value={shipStreet} onChange={e => setShipStreet(e.target.value)} placeholder="ex: 12 Rue des Miracles" data-testid="input-ship-street" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
+                          <StreetAddressInput value={shipStreet} country={shipCountry || user?.country || listingCountry || ""} token={token}
+                            onChange={setShipStreet} onSelect={a => { setShipStreet(a.street); setShipCity(a.city); setShipRegion(a.region); setShipZip(a.postalCode); setShipCountry(a.country); }}
+                            placeholder="ex: 12 Rue des Miracles" testId="input-ship-street" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
                         </div>
                         <div className="grid grid-cols-2 divide-x divide-white/10">
                           <div className="px-4 py-3">
@@ -4074,6 +4044,10 @@ export default function ListingDetail() {
                             <label className="text-[11px] font-semibold text-[#8B9BB8] uppercase tracking-wide block mb-1">{t("listing.regionLabel")} <span className="text-red-400">*</span></label>
                             <input type="text" value={shipRegion} onChange={e => setShipRegion(e.target.value)} data-testid="input-ship-region" className="w-full text-sm bg-transparent border-0 outline-none placeholder:text-[#6B7C99] text-white" />
                           </div>
+                        </div>
+                        <div className="px-4 py-3">
+                          <label className="text-[11px] text-[#8B9BB8] block mb-1">{t("checkout.postalCode", { defaultValue: "Postal code" })}</label>
+                          <input value={shipZip} onChange={e => setShipZip(e.target.value)} className="w-full text-sm bg-transparent text-white" />
                         </div>
                       </GlassCard>
                       <CheckoutPrimaryButton
@@ -4147,7 +4121,7 @@ export default function ListingDetail() {
                       {isDominicanSellerDelivery && <div className="space-y-3 my-3">
                         <label className="flex gap-2"><input type="checkbox" checked={doorstep} onChange={e=>setDoorstep(e.target.checked)} />Mwen otorize machann nan kite pakè a devan pòt mwen.</label>
                         <input className="w-full rounded-lg border p-3 text-black" aria-label="Apatman" placeholder="Nimewo apatman oswa pòt" maxLength={40} value={unit} onChange={e=>setUnit(e.target.value)}/>
-                        <input className="w-full rounded-lg border p-3 text-black" aria-label="Enstriksyon" placeholder="Etaj, aksè oswa enstriksyon" maxLength={320} value={instructions} onChange={e=>setInstructions(e.target.value)}/>
+                        <input className="w-full rounded-lg border p-3 text-black" aria-label="Enstriksyon" placeholder="Enstriksyon (pa mete kòd baryè isit la)" maxLength={320} value={instructions} onChange={e=>setInstructions(e.target.value)}/>
                         {!doorstep && <p>Resevwa pakè a an men avèk kòd ou.</p>}
                       </div>}
                       <p className="text-xs font-semibold text-[#8B9BB8] uppercase tracking-wide">{t(isDominicanSellerDelivery ? "sell.deliverySelf" : "listing.shippingCarrier")}</p>

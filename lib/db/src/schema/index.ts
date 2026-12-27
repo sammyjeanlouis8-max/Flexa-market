@@ -59,3 +59,4 @@ export * from "./servicesSafety";
 export * from "./autoparts";
 export * from "./sellerVerification";
 export * from "./digitalServices";
+export * from "./market_delivery_settings";

@@ -196,7 +196,7 @@ export function MessageBubble({
   };
 
   if (!deleted && payment) {
-    const canPay = payment.kind === "request" && digitalPaymentCanPay(payment.status) && !mine;
+    const canPay = payment.kind === "request" && digitalPaymentCanPay(payment.status) && !mine && !!payment.paymentRequestId;
     return (
       <View style={[styles.wrap, mine ? styles.mine : styles.theirs]}>
         <View style={styles.devisCard} testID={`digital-payment-${message.id}`}>
@@ -213,12 +213,15 @@ export function MessageBubble({
               style={styles.devisPay}
               onPress={() => {
                 if (payment.paymentRequestId) router.push(`/services/digital/devis-pay?id=${payment.paymentRequestId}` as any);
-                else if (payment.checkoutUrl) void Linking.openURL(payment.checkoutUrl);
+
               }}
               testID="digital-payment-pay"
             >
               <Text style={styles.devisPayText}>Payer</Text>
             </Pressable>
+          ) : null}
+          {payment.kind === "request" && !mine && digitalPaymentCanPay(payment.status) && !payment.paymentRequestId ? (
+            <Text style={styles.devisMeta}>Demandez un nouveau devis pour payer dans l’application.</Text>
           ) : null}
           {payment.receiptUrl ? (
             <Pressable onPress={() => void Linking.openURL(payment.receiptUrl!)}>

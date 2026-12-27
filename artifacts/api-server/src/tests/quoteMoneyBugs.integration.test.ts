@@ -43,6 +43,7 @@ vi.mock("../lib/stripeClient", () => ({
     },
     checkout: {
       sessions: {
+        retrieve: async (id: string) => ({id, status:"open", payment_status:"unpaid", payment_intent:null}),
         expire: async (id: string) => {
           stripeCalls.expired.push(id);
           return { id, status: "expired" };
@@ -151,6 +152,65 @@ describe("quote money bugs", () => {
     expect(stripeCalls.created.some((row) => /-\d{13}$/.test(String(row.key || "")))).toBe(false);
   });
 
+
+  it("exposes Stripe and FM Card only for Haiti-to-Haiti USD web devis and rejects unauthorized checkout", async () => {
+    const { startDigitalChatClientCheckout, getDigitalChatPaymentStatus } = await import("../lib/digitalChatPayment");
+    const seed = await seedDigitalQuote(2500);
+    const params = {paymentRequestId:seed.paymentRequestId, clientId:client};
+    const allowed = await getDigitalChatPaymentStatus(params);
+    expect(allowed.body.allowedMethods).toEqual(["stripe", "fm_card"]);
+    expect(allowed.body.amountCents).toBe(2500);
+    expect((await getDigitalChatPaymentStatus({...params, userAgent:"FlexaMarketAndroid/1.0.1"})).body.allowedMethods).toEqual(["stripe"]);
+    const attempt = {method:"fm_card", mode:"full", confirm:true, idempotencyKey:randomUUID()};
+    expect((await startDigitalChatClientCheckout({...params, clientId:provider, body:attempt})).status).toBe(403);
+    expect((await startDigitalChatClientCheckout({...params, userAgent:"FlexaMarketiOS/1.0.1", body:attempt})).status).toBe(403);
+    await pool.query("UPDATE users SET country = 'Dominican Republic' WHERE id = $1", [provider]);
+    try {
+      expect((await getDigitalChatPaymentStatus(params)).body.allowedMethods).toEqual(["stripe"]);
+      expect((await startDigitalChatClientCheckout({...params, body:attempt})).body.code).toBe("DIGITAL_FM_CARD_FORBIDDEN");
+    } finally { await pool.query("UPDATE users SET country = 'Haiti' WHERE id = $1", [provider]); }
+    await pool.query("UPDATE users SET country = 'United States' WHERE id = $1", [client]);
+    try { expect((await startDigitalChatClientCheckout({...params, body:attempt})).status).toBe(403); }
+    finally { await pool.query("UPDATE users SET country = 'Haiti' WHERE id = $1", [client]); }
+  });
+
+  it("debits FM Card once, creates a receipt, holds seller funds, and supports partial then full payment", async () => {
+    const seed = await seedDigitalQuote(2500);
+    const { startDigitalChatClientCheckout } = await import("../lib/digitalChatPayment");
+    await pool.query(`INSERT INTO promo_wallets (user_id,balance_usd) VALUES ($1,100) ON CONFLICT (user_id) DO UPDATE SET balance_usd=100`, [client]);
+    const params = {paymentRequestId:seed.paymentRequestId, clientId:client};
+    const body = {method:"fm_card", mode:"partial", amountCents:1000, confirm:true, idempotencyKey:randomUUID()};
+    const results = await Promise.all([startDigitalChatClientCheckout({...params,body}), startDigitalChatClientCheckout({...params,body})]);
+    expect(results.map(r=>r.status).sort()).toEqual([200,201]);
+    expect(results.every(r=>r.body.remainingCents === 1500)).toBe(true);
+    const paid = await startDigitalChatClientCheckout({...params,body:{method:"fm_card",mode:"full",confirm:true,idempotencyKey:randomUUID()}});
+    expect(paid.body).toMatchObject({status:"paid",amountCents:1500,remainingCents:0});
+    const wallet = await pool.query("SELECT balance_usd FROM promo_wallets WHERE user_id=$1",[client]);
+    expect(Number(wallet.rows[0].balance_usd)).toBe(75);
+    const ledgers = await pool.query("SELECT amount_usd FROM wallet_transactions WHERE user_id=$1 AND type='digital_fm_card_debit' AND payment_ref LIKE $2", [client,`fm_digital_${seed.paymentRequestId}_%`]);
+    expect(ledgers.rowCount).toBe(2);
+    const order = await pool.query("SELECT status,payment_status FROM digital_service_orders WHERE id=$1",[seed.orderId]);
+    expect(order.rows[0]).toMatchObject({status:"confirmed",payment_status:"paid"});
+    const settlement = await pool.query("SELECT order_id FROM digital_service_settlements WHERE order_id=$1",[seed.orderId]);
+    expect(settlement.rowCount).toBe(0);
+    const duplicate = await startDigitalChatClientCheckout({...params,body:{method:"fm_card",mode:"full",confirm:true,idempotencyKey:randomUUID()}});
+    expect(duplicate.status).toBe(409);
+  });
+
+  it("switches an unpaid legacy Stripe session to wallet safely and refuses insufficient balance", async () => {
+    const seed = await seedDigitalQuote(2500);
+    const session = `cs_legacy_${randomUUID().slice(0,8)}`;
+    await pool.query("UPDATE digital_chat_payment_requests SET stripe_session_id=$2 WHERE id=$1", [seed.paymentRequestId,session]);
+    await pool.query("INSERT INTO digital_chat_checkout_sessions (stripe_session_id,payment_request_id,amount_cents,status) VALUES ($1,$2,2500,'pending')",[session,seed.paymentRequestId]);
+    await pool.query(`INSERT INTO promo_wallets (user_id,balance_usd) VALUES ($1,0) ON CONFLICT (user_id) DO UPDATE SET balance_usd=0`, [client]);
+    const { startDigitalChatClientCheckout } = await import("../lib/digitalChatPayment");
+    const params={paymentRequestId:seed.paymentRequestId,clientId:client};
+    const body={method:"fm_card",mode:"full",confirm:true,idempotencyKey:randomUUID()};
+    expect((await startDigitalChatClientCheckout({...params,body})).body.code).toBe("INSUFFICIENT_FUNDS");
+    expect(stripeCalls.expired).toContain(session);
+    await pool.query("UPDATE promo_wallets SET balance_usd=25 WHERE user_id=$1",[client]);
+    expect((await startDigitalChatClientCheckout({...params,body})).body.status).toBe("paid");
+  });
   it("records a second successful charge and refunds only the excess", async () => {
     const seeded = await seedDigitalQuote(10000);
     const partialId = `pi_partial_${randomUUID().slice(0, 8)}`;

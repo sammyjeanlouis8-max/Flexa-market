@@ -93,6 +93,7 @@ jobs:
             src/tests/adminSecurityP0.test.ts \
             src/tests/androidDigitalPurchaseGuard.test.ts \
             src/tests/digitalChatPayment.test.ts \
+            src/tests/digitalChatPaymentMethods.test.ts \
             src/tests/digitalOrderSettlement.test.ts \
             src/tests/digitalCategoryMatch.test.ts \
             src/tests/restaurantReservationFlow.test.ts \

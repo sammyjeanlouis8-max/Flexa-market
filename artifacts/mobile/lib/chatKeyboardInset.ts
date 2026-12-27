@@ -92,6 +92,8 @@ export function androidKeyboardLift(opts: {
   restingWindowHeight: number;
   currentWindowHeight: number;
   bottomInset: number;
+  frameBottom?: number;
+  keyboardScreenY?: number;
 }): number {
   if (!opts.keyboardOpen) return 0;
   const keyboardHeight = Number.isFinite(opts.keyboardHeight) ? opts.keyboardHeight : 0;
@@ -100,8 +102,14 @@ export function androidKeyboardLift(opts: {
   const current = Number.isFinite(opts.currentWindowHeight) ? opts.currentWindowHeight : 0;
   const shrink = resting > 0 && current > 0 ? Math.max(0, resting - current) : 0;
   const uncovered = Math.max(0, keyboardHeight - shrink);
-  if (uncovered === 0) return 0;
+  // A device can report a resized window even while the native React view
+  // still extends under the IME (notably edge-to-edge Samsung layouts).
+  const measuredOverlap = Number.isFinite(opts.frameBottom) && Number.isFinite(opts.keyboardScreenY)
+    ? chatKeyboardInset(opts.frameBottom!, { screenY: opts.keyboardScreenY!, height: keyboardHeight })
+    : 0;
+  const needed = Math.max(uncovered, measuredOverlap);
+  if (needed === 0) return 0;
   // The resized native viewport already accounts for its bottom inset.
   const inset = shrink === 0 ? Math.max(0, opts.bottomInset || 0) : 0;
-  return Math.round(uncovered + inset);
+  return Math.round(needed + inset);
 }

@@ -44,6 +44,7 @@ import LoginScreen from "./screens/auth/LoginScreen";
 import RegisterScreen from "./screens/auth/RegisterScreen";
 import {
   ANDROID_UA_SUFFIX,
+  IOS_UA_SUFFIX,
   classifyWebUrl,
   isTrustedFlexaUrl,
   platformBridgeScript,
@@ -406,7 +407,7 @@ function MarketplaceShell() {
           allowsFullscreenVideo
           setSupportMultipleWindows={false}
           applicationNameForUserAgent={
-            Platform.OS === "android" ? ANDROID_UA_SUFFIX : undefined
+            Platform.OS === "android" ? ANDROID_UA_SUFFIX : IOS_UA_SUFFIX
           }
           injectedJavaScriptBeforeContentLoaded={
             platformBridgeScript(Platform.OS, hasNativeBackgroundUploads) +

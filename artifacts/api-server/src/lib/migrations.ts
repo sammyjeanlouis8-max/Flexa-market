@@ -8105,6 +8105,7 @@ ALTER TABLE music_tracks
         ADD COLUMN IF NOT EXISTS open_amount_cents INTEGER,
         ADD COLUMN IF NOT EXISTS refunded_cents INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE digital_chat_checkout_sessions
+        ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NULL DEFAULT 'stripe',
         ADD COLUMN IF NOT EXISTS refund_id TEXT,
         ADD COLUMN IF NOT EXISTS refunded_cents INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE wholesale_payment_requests

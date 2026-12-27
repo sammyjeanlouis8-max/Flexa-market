@@ -25,6 +25,8 @@ describe("digital settlement authorization", () => {
     expect(digitalOrderTransition({...base, role: "seller"})).toBe("deny");
     expect(digitalOrderTransition({...base, current: "in_progress"})).toBe("deny");
     expect(digitalOrderTransition({...base, openDispute: true})).toBe("deny");
+    expect(digitalOrderTransition({...base, payment: "partial"})).toBe("deny");
+    expect(digitalOrderTransition({...base, payment: "unpaid"})).toBe("deny");
   });
   it("permits seller delivery and buyer revision, not arbitrary reopening", () => {
     expect(digitalOrderTransition({...base, role: "seller", current: "confirmed", next: "delivered"})).toBe("allow");
@@ -84,5 +86,29 @@ describe("digital settlement capture reconciliation", () => {
       await releaseDigitalOrderSettlement(order.id, stripe);
       expect(stripe.transfers.create).not.toHaveBeenCalled();
     } finally { vi.unstubAllEnvs(); }
+  });
+});
+
+describe("FM Card settlement proof", () => {
+  const ref = "fm_digital_14_qa";
+  const walletSession = {...session, stripe_session_id: ref, payment_method:"fm_card"};
+  const debit = { payment_ref:ref, user_id:order.buyer_id, amount_usd:-10, type:"digital_fm_card_debit", status:"completed" };
+  it("reconciles a real completed wallet debit without Stripe charge", async () => {
+    const stripe = mockStripe();
+    await expect(verifyDigitalSettlementPayments(stripe, order, [walletSession], [debit])).resolves.toBeUndefined();
+    expect(stripe.paymentIntents.retrieve).not.toHaveBeenCalled();
+  });
+  it("fails closed for missing, foreign, changed or duplicate debit evidence", async () => {
+    for (const proofs of [[], [{...debit, user_id:99}], [{...debit, amount_usd:-9}], [{...debit, status:"pending"}], [debit,debit]]) {
+      await expect(verifyDigitalSettlementPayments(mockStripe(), order, [walletSession], proofs)).rejects.toThrow();
+    }
+    await expect(verifyDigitalSettlementPayments(mockStripe(), order, [walletSession,walletSession], [debit])).rejects.toThrow();
+    await expect(verifyDigitalSettlementPayments(mockStripe(), order, [{...walletSession, refunded_cents:50}], [debit])).rejects.toThrow();
+  });
+  it("reconciles a mixed Stripe and wallet partial payment", async () => {
+    const halfWallet = {...walletSession, amount_cents:500};
+    const halfStripe = {...session, amount_cents:500};
+    const stripe = mockStripe({amount_received:500, latest_charge:{...intent.latest_charge, amount_captured:500}});
+    await expect(verifyDigitalSettlementPayments(stripe, order, [halfWallet,halfStripe], [{...debit, amount_usd:-5}])).resolves.toBeUndefined();
   });
 });

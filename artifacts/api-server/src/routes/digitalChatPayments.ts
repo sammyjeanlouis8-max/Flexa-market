@@ -49,6 +49,7 @@ router.get(
       const result = await getDigitalChatPaymentStatus({
         paymentRequestId,
         clientId: req.userId!,
+        userAgent: req.get("user-agent"),
       });
       res.status(result.status).json(result.body);
     } catch (err) {
@@ -73,6 +74,7 @@ router.post(
       const result = await startDigitalChatClientCheckout({
         paymentRequestId,
         clientId: req.userId!,
+        userAgent: req.get("user-agent"),
         body: req.body,
       });
       res.status(result.status).json(result.body);

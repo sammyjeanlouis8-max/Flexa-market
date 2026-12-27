@@ -13,7 +13,8 @@ export function digitalOrderTransition(input: {
   if (["completed", "cancelled"].includes(current) || openDispute) return "deny";
   const working = ["confirmed", "pending_payment", "in_progress", "revision_requested"];
   if (role === "seller" && working.includes(current) && ["in_progress", "delivered"].includes(next)) return "allow";
-  if (role === "buyer" && current === "delivered" && ["completed", "revision_requested"].includes(next)) return "allow";
+  if (role === "buyer" && current === "delivered" && next === "completed") return payment === "paid" ? "allow" : "deny";
+  if (role === "buyer" && current === "delivered" && next === "revision_requested") return "allow";
   // Never discard an order while a charge could still settle.
   if (next === "cancelled" && working.includes(current) && payment === "unpaid" && !hasPaymentRequest) return "allow";
   return "deny";

@@ -119,7 +119,7 @@ export function DigitalDevisChatCard({
   const [payAmount, setPayAmount] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const payable = canPay && payment.kind === "request" && digitalPaymentCanPay(payment.status);
+  const payable = canPay && payment.kind === "request" && digitalPaymentCanPay(payment.status) && (preview || !!payment.paymentRequestId);
   const tone = statusTone(payment.status);
 
   async function start(mode: "full" | "partial") {
@@ -171,6 +171,9 @@ export function DigitalDevisChatCard({
         {payment.remainingLabel ? <div style={summaryRow}><span>{copy.remaining}</span><strong>{displayMoney(payment.remainingLabel)}</strong></div> : null}
       </div>
       {error ? <div role="alert" style={{ color: "#b91c1c", marginTop: 8, fontSize: 13 }}>{error}</div> : null}
+      {canPay && payment.kind === "request" && digitalPaymentCanPay(payment.status) && !preview && !payment.paymentRequestId ? (
+        <div style={metaStyle}>Demandez un nouveau devis pour payer en toute sécurité.</div>
+      ) : null}
       {payable && !cardStep ? (
         <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
           <button type="button" disabled={busy} onClick={() => void start("full")} data-testid="digital-payment-pay-full" style={primaryBtn}>

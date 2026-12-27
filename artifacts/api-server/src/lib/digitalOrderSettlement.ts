@@ -18,8 +18,9 @@ type Settlement = {
 };
 type Session = {
   stripe_session_id: string; payment_request_id: number; amount_cents: number;
-  refunded_cents: number; provider_id: number; client_id: number; currency: string;
+  refunded_cents: number; provider_id: number; client_id: number; currency: string; payment_method?: string;
 };
+type WalletDebitProof = { payment_ref: string; user_id: number; amount_usd: number; type: string; status: string };
 class SettlementReview extends Error {}
 function requireReview(condition: unknown, message: string): asserts condition {
   if (!condition) throw new SettlementReview(message);
@@ -29,13 +30,28 @@ function row<T>(value: unknown): T | undefined { return rows<T>(value)[0]; }
 
 /** Independently verify captured Stripe funds, not just the local paid flag.
  * An unidentified, disputed, pending, or partially refunded charge fails closed. */
-export async function verifyDigitalSettlementPayments(stripe: Stripe, order: Order, sessions: Session[]) {
+export async function verifyDigitalSettlementPayments(stripe: Stripe, order: Order, sessions: Session[], walletDebits: WalletDebitProof[] = []) {
   const intents = new Set<string>();
   let total = 0;
   requireReview(sessions.length > 0 && sessions.length <= 100, "Missing or excessive payment sessions");
   for (const session of sessions) {
     requireReview(session.provider_id === order.seller_id && session.client_id === order.buyer_id &&
       session.currency.toUpperCase() === order.currency.toUpperCase(), "Payment parties or currency mismatch");
+    if (session.payment_method === "fm_card") {
+      const ref = session.stripe_session_id;
+      const proofs = walletDebits.filter(entry => entry.payment_ref === ref);
+      const proof = proofs[0];
+      requireReview(order.currency.toUpperCase() === "USD" && ref.startsWith("fm_digital_") &&
+        !intents.has(ref) && proofs.length === 1 && proof &&
+        Number(proof.user_id) === order.buyer_id && proof.status === "completed" &&
+        proof.type === "digital_fm_card_debit" && Math.round(Number(proof.amount_usd) * 100) === -session.amount_cents &&
+        Number(session.refunded_cents) === 0 && Number.isSafeInteger(session.amount_cents) && session.amount_cents > 0,
+        "FM Card debit not verified");
+      intents.add(ref);
+      total += session.amount_cents;
+      continue;
+    }
+    requireReview(!session.payment_method || session.payment_method === "stripe", "Unknown payment method");
     let intentId = session.stripe_session_id;
     if (intentId.startsWith("cs_")) {
       const checkout = await stripe.checkout.sessions.retrieve(intentId);
@@ -92,11 +108,19 @@ export async function releaseDigitalOrderSettlement(orderId: number, stripe: Str
         await tx.execute(sql`SELECT country, stripe_account_id, stripe_account_status FROM users WHERE id = ${order.seller_id} FOR SHARE`));
       requireReview(seller && digitalPayoutRoute(seller.country) === settlement.route, "Seller payout country changed");
       const sessions = rows<Session>(await tx.execute(sql`
-        SELECT s.stripe_session_id, s.payment_request_id, s.amount_cents, s.refunded_cents, r.provider_id, r.client_id, r.currency
+        SELECT s.stripe_session_id, s.payment_request_id, s.amount_cents, s.refunded_cents, s.payment_method, r.provider_id, r.client_id, r.currency
         FROM digital_chat_checkout_sessions s JOIN digital_chat_payment_requests r ON r.id = s.payment_request_id
         WHERE r.order_id = ${orderId} AND s.status = 'paid' ORDER BY s.stripe_session_id
       `));
-      await verifyDigitalSettlementPayments(stripe, order, sessions);
+      const hasWalletPayment = sessions.some(s => s.payment_method === "fm_card");
+      requireReview(!hasWalletPayment || settlement.route === "fm_wallet", "FM Card cannot fund a foreign payout");
+      const walletDebits = hasWalletPayment ? rows<WalletDebitProof>(await tx.execute(sql`
+        SELECT w.payment_ref, w.user_id, w.amount_usd, w.type, w.status
+        FROM wallet_transactions w JOIN digital_chat_checkout_sessions s ON s.stripe_session_id = w.payment_ref
+        JOIN digital_chat_payment_requests r ON r.id = s.payment_request_id
+        WHERE r.order_id = ${orderId} AND s.status = 'paid' AND s.payment_method = 'fm_card'
+      `)) : [];
+      await verifyDigitalSettlementPayments(stripe, order, sessions, walletDebits);
       const reference = `digital-order-${orderId}-release`;
       let transferId: string | null = null;
       if (settlement.route === "fm_wallet") {

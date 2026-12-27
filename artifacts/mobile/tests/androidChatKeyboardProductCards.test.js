@@ -15,9 +15,10 @@ test("Android chat responds to keyboard and viewport changes", () => {
   assert.match(frame, /keyboardDidShow/);
   assert.match(frame, /keyboardDidHide/);
   assert.match(frame, /onLayout=\{refresh\}/);
-  assert.match(frame, /measureInWindow/);
-  assert.match(frame, /androidChatKeyboardPad/);
-  assert.match(frame, /Keyboard\.isVisible\(\)/);
+  assert.match(frame, /androidKeyboardLift/);
+  assert.match(frame, /resolveAndroidKeyboardHeight/);
+  assert.match(frame, /keyboardDidHide/);
+  assert.doesNotMatch(frame, /measureInWindow/);
   assert.match(chat, /barStyle="dark-content"/);
   assert.match(chat, /onPressProduct/);
 });
@@ -128,4 +129,32 @@ test("Android chat pad stays above the keyboard when the window does not shrink"
     keyboardScreenY: 480,
   }), 60);
   assert.equal(androidChatKeyboardPad({ ...overlay, keyboardHeight: 0 }), 0);
+});
+
+test("Android keyboard lift ignores a false frame shrink and recovers a zero height report", async () => {
+  const { androidKeyboardLift, resolveAndroidKeyboardHeight } = await import("../lib/chatKeyboardInset.ts");
+  assert.equal(resolveAndroidKeyboardHeight({ height: 320, screenY: 480 }, 800), 320);
+  assert.equal(resolveAndroidKeyboardHeight({ height: 0, screenY: 470 }, 800), 330);
+  assert.equal(resolveAndroidKeyboardHeight({ height: 0, screenY: 0 }, 800), 0);
+  assert.equal(androidKeyboardLift({
+    keyboardOpen: true,
+    keyboardHeight: 320,
+    restingWindowHeight: 800,
+    currentWindowHeight: 800,
+    bottomInset: 48,
+  }), 368);
+  assert.equal(androidKeyboardLift({
+    keyboardOpen: true,
+    keyboardHeight: 320,
+    restingWindowHeight: 800,
+    currentWindowHeight: 480,
+    bottomInset: 48,
+  }), 0);
+  assert.equal(androidKeyboardLift({
+    keyboardOpen: false,
+    keyboardHeight: 320,
+    restingWindowHeight: 800,
+    currentWindowHeight: 800,
+    bottomInset: 48,
+  }), 0);
 });

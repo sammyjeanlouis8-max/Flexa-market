@@ -67,3 +67,40 @@ export function androidChatKeyboardPad(opts: {
 
   return Math.round(pad);
 }
+
+/** Keyboard height in dp. Some Android builds report the keyboard as visible
+ * with height 0. Fall back to the gap between the screen bottom and screenY. */
+export function resolveAndroidKeyboardHeight(
+  metrics: { height?: number; screenY?: number } | null | undefined,
+  screenHeight: number,
+): number {
+  const height = Number(metrics?.height);
+  if (Number.isFinite(height) && height > 0) return height;
+  const screenY = Number(metrics?.screenY);
+  if (Number.isFinite(screenY) && screenY > 0 && Number.isFinite(screenHeight) && screenHeight > screenY + 40) {
+    return screenHeight - screenY;
+  }
+  return 0;
+}
+
+/** Lift the chat by the keyboard unless the window itself already shrank.
+ * Frame measurements can report a shorter height while the chat is still drawn
+ * full screen, which previously dropped the padding back to zero. */
+export function androidKeyboardLift(opts: {
+  keyboardOpen: boolean;
+  keyboardHeight: number;
+  restingWindowHeight: number;
+  currentWindowHeight: number;
+  bottomInset: number;
+}): number {
+  if (!opts.keyboardOpen) return 0;
+  const keyboardHeight = Number.isFinite(opts.keyboardHeight) ? opts.keyboardHeight : 0;
+  if (keyboardHeight <= 0) return 0;
+  const resting = Number.isFinite(opts.restingWindowHeight) ? opts.restingWindowHeight : 0;
+  const current = Number.isFinite(opts.currentWindowHeight) ? opts.currentWindowHeight : 0;
+  const shrink = resting > 0 && current > 0 ? Math.max(0, resting - current) : 0;
+  if (shrink >= keyboardHeight * 0.75) return 0;
+  const uncovered = Math.max(keyboardHeight - shrink, keyboardHeight * 0.75);
+  const inset = shrink < keyboardHeight * 0.25 ? Math.max(0, opts.bottomInset || 0) : 0;
+  return Math.round(uncovered + inset);
+}

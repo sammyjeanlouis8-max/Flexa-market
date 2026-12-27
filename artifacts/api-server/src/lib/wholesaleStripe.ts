@@ -795,20 +795,25 @@ async function refundWholesaleStripeCharge(input: {
       { payment_intent: input.paymentIntentId },
       { idempotencyKey: `wholesale-refund-${input.paymentRequestId}-${input.paymentIntentId}` },
     );
-    await db.execute(sql`
-      UPDATE wholesale_payment_refunds
-      SET refund_id = ${refund.id}
-      WHERE payment_intent_id = ${input.paymentIntentId}
-    `);
-    await db
-      .update(wholesalePaymentRequestsTable)
-      .set({
-        refundId: refund.id,
-        refundedAt: new Date(),
-        refundReason: input.reason,
-        updatedAt: new Date(),
-      })
-      .where(eq(wholesalePaymentRequestsTable.id, input.paymentRequestId));
+    if (refund.status === "failed" || refund.status === "canceled") {
+      throw new Error("Stripe rejected the wholesale refund");
+    }
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`
+        UPDATE wholesale_payment_refunds
+        SET refund_id = ${refund.id}
+        WHERE payment_intent_id = ${input.paymentIntentId}
+      `);
+      await tx
+        .update(wholesalePaymentRequestsTable)
+        .set({
+          refundId: refund.id,
+          refundedAt: new Date(),
+          refundReason: input.reason,
+          updatedAt: new Date(),
+        })
+        .where(eq(wholesalePaymentRequestsTable.id, input.paymentRequestId));
+    });
     logger.error({
       paymentRequestId: input.paymentRequestId,
       paymentIntentId: input.paymentIntentId,
@@ -816,17 +821,15 @@ async function refundWholesaleStripeCharge(input: {
       reason: input.reason,
     }, "Wholesale Stripe charge refunded; admin review required");
   } catch (err) {
-    await db.execute(sql`
-      DELETE FROM wholesale_payment_refunds
-      WHERE payment_intent_id = ${input.paymentIntentId} AND refund_id = 'pending'
-    `);
+    // Keep the pending refund claim. On webhook retry the charge must be
+    // refunded (using the same idempotency key), not applied to an order.
     logger.error({
       err,
       paymentRequestId: input.paymentRequestId,
       paymentIntentId: input.paymentIntentId,
       reason: input.reason,
     }, "Wholesale Stripe refund failed; admin review required");
-    return;
+    throw err;
   }
 
   if (!input.conversationId) return;
@@ -863,6 +866,28 @@ export async function markWholesalePaymentPaidFromStripe(
   paymentRequestId?: string | number | null,
 ): Promise<void> {
   const current = await findWholesalePaymentRequest(piId, paymentRequestId);
+  if (current) {
+    const prior = await db.execute(sql`
+      SELECT refund_id, reason FROM wholesale_payment_refunds
+      WHERE payment_intent_id = ${piId}
+      LIMIT 1
+    `);
+    const refund = (prior.rows as Array<{ refund_id: string; reason: string | null }>)[0];
+    if (refund) {
+      if (refund.refund_id === "pending") {
+        await refundWholesaleStripeCharge({
+          paymentRequestId: current.id,
+          paymentIntentId: piId,
+          reason: refund.reason || "payment_not_applied",
+          buyerId: current.buyerId,
+          sellerId: current.sellerId,
+          conversationId: current.conversationId,
+          publicRef: current.publicRef,
+        });
+      }
+      return;
+    }
+  }
   if (current?.status === "paid") {
     const sameStripeCharge =
       current.paymentMethodUsed === "stripe" &&

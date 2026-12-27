@@ -99,8 +99,9 @@ export function androidKeyboardLift(opts: {
   const resting = Number.isFinite(opts.restingWindowHeight) ? opts.restingWindowHeight : 0;
   const current = Number.isFinite(opts.currentWindowHeight) ? opts.currentWindowHeight : 0;
   const shrink = resting > 0 && current > 0 ? Math.max(0, resting - current) : 0;
-  if (shrink >= keyboardHeight * 0.75) return 0;
-  const uncovered = Math.max(keyboardHeight - shrink, keyboardHeight * 0.75);
-  const inset = shrink < keyboardHeight * 0.25 ? Math.max(0, opts.bottomInset || 0) : 0;
+  const uncovered = Math.max(0, keyboardHeight - shrink);
+  if (uncovered === 0) return 0;
+  // The resized native viewport already accounts for its bottom inset.
+  const inset = shrink === 0 ? Math.max(0, opts.bottomInset || 0) : 0;
   return Math.round(uncovered + inset);
 }

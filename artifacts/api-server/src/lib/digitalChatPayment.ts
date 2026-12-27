@@ -1039,11 +1039,17 @@ export async function getDigitalChatPaymentStatus(input: {
     return { status: 403, body: { error: "Only the client can read this devis" } };
   }
   let clientSecret: string | null = null;
-  if (row.open_payment_intent_id && row.status !== "paid") {
+  let paymentIntentStatus: string | null = null;
+  let paymentIntentAmountCents: number | null = null;
+  if (row.open_payment_intent_id && (row.status === "pending" || row.status === "partial")) {
     try {
       const stripe = await getStripeClient();
       const intent = await stripe.paymentIntents.retrieve(row.open_payment_intent_id);
-      clientSecret = intent.client_secret;
+      paymentIntentStatus = intent.status;
+      paymentIntentAmountCents = intent.amount;
+      if (["requires_payment_method", "requires_confirmation", "requires_action"].includes(intent.status)) {
+        clientSecret = intent.client_secret;
+      }
     } catch (err) {
       logger.warn({ err, paymentRequestId: row.id }, "Could not read open devis PaymentIntent");
     }
@@ -1056,6 +1062,8 @@ export async function getDigitalChatPaymentStatus(input: {
       amountPaidCents: Number(row.amount_paid_cents || 0),
       currency: row.currency,
       paymentIntentId: row.open_payment_intent_id ?? null,
+      paymentIntentStatus,
+      paymentIntentAmountCents,
       clientSecret,
     },
   };
@@ -1143,13 +1151,23 @@ export async function confirmDigitalChatPayment(session: {
           payment_intent: paymentIntentId || session.id,
           amount: excessCents,
         }, { idempotencyKey: `digital-chat-excess-${session.id}` });
+        if (refund.status === "failed" || refund.status === "canceled") {
+          throw new Error("Stripe rejected the excess refund");
+        }
+        // Ensure the refund is recorded even if Stripe's event arrived before
+        // the checkout-session row was written locally.
         await tx.execute(sql`
-          UPDATE digital_chat_checkout_sessions
-          SET refund_id = ${refund.id}, refunded_cents = ${excessCents}
-          WHERE stripe_session_id = ${session.id}
+          INSERT INTO digital_chat_checkout_sessions
+            (stripe_session_id, payment_request_id, amount_cents, refund_id, refunded_cents)
+          VALUES (${session.id}, ${locked.id}, ${chargeCents}, ${refund.id}, ${excessCents})
+          ON CONFLICT (stripe_session_id) DO UPDATE
+            SET refund_id = EXCLUDED.refund_id, refunded_cents = EXCLUDED.refunded_cents
         `);
       } catch (err) {
         logger.error({ err, paymentRequestId: locked.id, sessionId: session.id }, "Digital chat excess refund failed");
+        // Roll back the paid-session transition; webhook failure handling
+        // retries the event using the same Stripe idempotency key.
+        throw err;
       }
     }
     if (appliedCents <= 0) {

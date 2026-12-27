@@ -69,6 +69,12 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build workspace libs (declarations)
         run: pnpm run typecheck:libs
+      - name: Payment and push safety regressions (mock services/database)
+        run: |
+          node --test \
+            artifacts/api-server/src/lib/digitalChatRefundRetry.test.cjs \
+            artifacts/api-server/src/lib/expoPushDeliverySafety.test.cjs \
+            artifacts/api-server/src/lib/wholesaleRefundRetry.test.cjs
       - name: API vitest regressions + smokes
         working-directory: artifacts/api-server
         run: |

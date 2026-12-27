@@ -158,3 +158,16 @@ test("Android keyboard lift ignores a false frame shrink and recovers a zero hei
     bottomInset: 48,
   }), 0);
 });
+
+test("partial Android window resize keeps the exact uncovered keyboard height", async () => {
+  const { androidKeyboardLift } = await import("../lib/chatKeyboardInset.ts");
+  const base = {
+    keyboardOpen: true,
+    keyboardHeight: 320,
+    restingWindowHeight: 800,
+    bottomInset: 48,
+  };
+  assert.equal(androidKeyboardLift({ ...base, currentWindowHeight: 540 }), 60);
+  assert.equal(androidKeyboardLift({ ...base, currentWindowHeight: 600 }), 120);
+  assert.equal(androidKeyboardLift({ ...base, currentWindowHeight: 480 }), 0);
+});

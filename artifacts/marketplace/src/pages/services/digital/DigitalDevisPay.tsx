@@ -69,6 +69,7 @@ export default function DigitalDevisPay() {
   const paymentRequestId = Number(params.get("id"));
   const mode = params.get("mode") === "partial" ? "partial" : "full";
   const queryAmount = Math.round(Number(params.get("amount") || "0") * 100);
+  const returnedIntent = params.get("payment_intent");
   const queryCurrency = (params.get("currency") || "USD").toUpperCase() === "DOP" ? "DOP" : "USD";
   const [amountCents, setAmountCents] = useState(queryAmount);
   const [currency, setCurrency] = useState(queryCurrency);
@@ -79,6 +80,9 @@ export default function DigitalDevisPay() {
 
   useEffect(() => {
     let cancelled = false;
+    setError("");
+    setClientSecret(null);
+    setReturnedPaid(false);
     async function load() {
       try {
         const config = await fetchStripeConfig();
@@ -89,7 +93,6 @@ export default function DigitalDevisPay() {
           setError("Devis introuvable.");
           return;
         }
-        const returnedIntent = params.get("payment_intent");
         if (returnedIntent) {
           const status = await apiFetch<{
             status: string;
@@ -97,17 +100,24 @@ export default function DigitalDevisPay() {
             amountPaidCents: number;
             currency: string;
             clientSecret: string | null;
+            paymentIntentId: string | null;
+            paymentIntentStatus: string | null;
+            paymentIntentAmountCents: number | null;
           }>(`/api/chat/payment-requests/${paymentRequestId}/status`);
           if (cancelled) return;
-          setAmountCents(Math.max(0, status.amountCents - status.amountPaidCents) || status.amountCents);
+          setAmountCents(Math.max(0, status.amountCents - status.amountPaidCents));
           setCurrency(String(status.currency || "USD").toUpperCase() === "DOP" ? "DOP" : "USD");
-          if (status.status === "paid" || params.get("redirect_status") === "succeeded") {
+          const verifiedIntent = status.paymentIntentId === returnedIntent;
+          // Stripe redirect parameters are browser input, not a payment
+          // confirmation. Only use backend/Stripe-verified state.
+          if (status.status === "paid" || (verifiedIntent && status.paymentIntentStatus === "succeeded")) {
             setClientSecret(null);
             setReturnedPaid(true);
             setError("");
             return;
           }
-          if (status.clientSecret) {
+          if (verifiedIntent && status.clientSecret && status.paymentIntentAmountCents != null) {
+            setAmountCents(status.paymentIntentAmountCents);
             setClientSecret(status.clientSecret);
             return;
           }
@@ -134,7 +144,7 @@ export default function DigitalDevisPay() {
     }
     void load();
     return () => { cancelled = true; };
-  }, [preview, paymentRequestId, mode, queryAmount]);
+  }, [preview, paymentRequestId, mode, queryAmount, returnedIntent]);
 
   const stripePromise = useMemo(
     () => (publishableKey ? getStripePromise(publishableKey) : null),

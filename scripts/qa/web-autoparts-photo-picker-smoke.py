@@ -15,10 +15,12 @@ with sync_playwright() as p:
  browser=p.chromium.launch(executable_path=os.environ.get('QA_CHROMIUM_PATH'),headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
  for name, options in profiles:
   ctx=browser.new_context(locale='en-US',**options)
-  uploads=[]; presigns=[]; page_errors=[]; upload_failure={"enabled":False,"attempts":0}
+  uploads=[]; presigns=[]; page_errors=[]; upload_failure={"enabled":False,"attempts":0}; untrusted={'enabled':False,'requests':0,'outbound':0}
   def handler(route):
    r=route.request; u=urlparse(r.url); path=u.path
-   if u.netloc!='flexa.qa.test': return route.abort()
+   if u.netloc!='flexa.qa.test':
+    if u.netloc=='outside.qa.test': untrusted['outbound']+=1
+    return route.abort()
    if path.startswith('/api/'):
     if path in ['/api/auth/me','/api/users/me']:
      return route.fulfill(json={'id':7,'name':'QA Seller','email':'qa@example.invalid','country':'Haiti','role':'user','profileCompleted':True,'preferredLanguage':'en','isPhoneVerified':True})
@@ -30,9 +32,13 @@ with sync_playwright() as p:
       upload_failure['attempts']+=1
       return route.fulfill(status=503,json={'error':'QA forced upload error'})
      body=json.loads(r.post_data); assert body['contentType']=='image/jpeg' and body['size']>0
-     i=len(presigns); presigns.append(body); return route.fulfill(json={'uploadURL':f'{origin}/api/storage/qa-upload/{i}','objectPath':f'/api/storage/objects/qa-photo-{i}.jpg','metadata':body})
-    if path.startswith('/api/storage/qa-upload/') and r.method=='PUT':
-     i=int(path.rsplit('/',1)[1]); assert r.post_data_buffer and r.headers.get('content-type')=='image/jpeg'
+     if untrusted['enabled']:
+      untrusted['requests']+=1
+      return route.fulfill(json={'uploadURL':'https://outside.qa.test/api/storage/uploads/put-proxy/qa.bad','objectPath':'/api/storage/objects/qa-blocked.jpg','metadata':body})
+     i=len(presigns); presigns.append(body); return route.fulfill(json={'uploadURL':f'/api/storage/uploads/put-proxy/qa-{i}.test-signature','objectPath':f'/api/storage/objects/qa-photo-{i}.jpg','metadata':body})
+    if path.startswith('/api/storage/uploads/put-proxy/') and r.method=='PUT':
+     i=int(path.rsplit('/',1)[1].split('.')[0].removeprefix('qa-')); assert r.post_data_buffer and r.headers.get('content-type')=='image/jpeg'
+     assert r.headers.get('authorization')=='Bearer qa-only-mock-token'
      uploads.append(i); return route.fulfill(json={'url':f'{origin}/api/storage/objects/qa-photo-{i}.jpg'})
     if path.startswith('/api/storage/objects/qa-photo-'): return route.fulfill(body=files[0]['buffer'],content_type='image/jpeg')
     return route.fulfill(json={'items':[],'products':[],'notifications':[],'count':0,'countries':[],'enabled':True})
@@ -77,8 +83,15 @@ with sync_playwright() as p:
   fc.set_files(files[:2]); gallery.get_by_text('2/12',exact=True).wait_for(timeout=30000)
   assert gallery.locator('img').count()==2
   gallery.get_by_role('button',name='Remove photo').first.click(); gallery.get_by_text('1/12',exact=True).wait_for()
+  # The combined PR must reject an off-origin upload destination before any request or bearer-token exposure.
+  untrusted['enabled']=True
+  logo=page.get_by_test_id('autoparts-logo-upload')
+  with page.expect_file_chooser() as chooser: logo.get_by_text('Choose files',exact=True).click()
+  chooser.value.set_files(files[0]); form.get_by_text('Invalid storage upload destination',exact=True).wait_for(timeout=20000)
+  assert untrusted['requests']==1 and untrusted['outbound']==0, untrusted
+  assert logo.locator('img').count()==0
   assert len(uploads)==8 and len(presigns)==8 and upload_failure["attempts"]==2, (uploads,presigns,upload_failure)
   assert not page_errors, page_errors
-  print(f'PASS {name}: file chooser, logo/cover upload-replace-remove-cancel-retry-same-file, gallery multiselect and remove; 8 mock uploads; 0 JS errors',flush=True)
+  print(f'PASS {name}: file chooser, logo/cover upload-replace-remove-cancel-retry-same-file, gallery multiselect and remove; untrusted destination blocked; 8 mock uploads; 0 JS errors',flush=True)
   ctx.close()
  browser.close()

@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { getApiBase } from "@/lib/api";
 import { withNativeStoreHeaders } from "@/lib/nativeStoreUa";
 
@@ -43,12 +44,21 @@ export async function presentDigitalDevisPayment(checkout: DigitalDevisCheckout)
   if (!checkout.clientSecret || !checkout.publishableKey) throw new Error("Paiement Stripe indisponible.");
   // Old builds without the Stripe module fail safely instead of opening the browser.
   const Stripe = require("@stripe/stripe-react-native") as typeof import("@stripe/stripe-react-native");
-  await Stripe.initStripe({ publishableKey: checkout.publishableKey, urlScheme: "flexamarket" });
+  await Stripe.initStripe({
+    publishableKey: checkout.publishableKey,
+    merchantIdentifier: "merchant.com.flexamarket.mobile",
+    urlScheme: "flexamarket",
+  });
   const init = await Stripe.initPaymentSheet({
     paymentIntentClientSecret: checkout.clientSecret,
     merchantDisplayName: "Flexa Market",
     allowsDelayedPaymentMethods: false,
     returnURL: "flexamarket://stripe-redirect",
+    // Merchant country is the US Stripe platform, not the buyer's country.
+    ...(Platform.OS === "ios" ? { applePay: { merchantCountryCode: "US" } } : {}),
+    ...(Platform.OS === "android" ? {
+      googlePay: { merchantCountryCode: "US", testEnv: checkout.publishableKey.startsWith("pk_test_") },
+    } : {}),
   });
   if (init.error) throw new Error(init.error.message || "Impossible d’ouvrir le paiement.");
   const presented = await Stripe.presentPaymentSheet();

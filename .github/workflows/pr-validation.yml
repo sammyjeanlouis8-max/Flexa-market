@@ -239,12 +239,12 @@ jobs:
           POSTGRES_DB: flexa_qa
           POSTGRES_PASSWORD: local-ci-only
         ports:
-          - 5432/tcp
+          - 5432:5432
         options: >-
           --health-cmd "pg_isready -U postgres -d flexa_qa"
           --health-interval 5s --health-timeout 5s --health-retries 12
     env:
-      DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/flexa_qa
+      DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:5432/flexa_qa
       SESSION_SECRET: qa-only-not-a-production-secret
     steps:
       - uses: actions/checkout@v4

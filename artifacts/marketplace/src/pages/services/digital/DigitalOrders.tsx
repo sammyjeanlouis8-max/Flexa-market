@@ -234,7 +234,7 @@ export default function DigitalOrders() {
           )}
         </section>
 
-        {isSeller && ["in_progress","revision_requested","pending_payment"].includes(order.status) ? (
+        {isSeller && ["confirmed","in_progress","revision_requested","pending_payment"].includes(order.status) ? (
           <div className="space-y-2 rounded-2xl border border-[hsl(152,20%,88%)] bg-white p-3">
             <p className="text-sm font-bold">{t("services.deliverWork", { defaultValue: "Deliver work" })}</p>
             <WasabiPhotoField

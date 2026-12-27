@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, asc, sql } from "drizzle-orm";
 import crypto from "node:crypto";
 import { db, restaurantOrdersTable, restaurantNotificationsTable, restaurantReservationsTable } from "@workspace/db";
 import { getStripeClient } from "./stripeClient";
@@ -115,19 +115,132 @@ export async function createRestaurantReservationPaymentIntent(input: {
         customerId: String(input.customerId),
       },
       automatic_payment_methods: { enabled: true },
-    });
-    await db.update(restaurantReservationsTable).set({
+    }, { idempotencyKey: `restaurant-reservation-payment-${input.reservationId}` });
+    const [saved] = await db.update(restaurantReservationsTable).set({
       stripePaymentIntentId: pi.id,
       stripeChargeCurrency: charge.currency,
       stripeChargeMinor: charge.amountMinor,
       stripeFxRate: charge.fxRate,
       paymentStatus: pi.status === "processing" ? "processing" : "requires_payment",
       updatedAt: new Date(),
-    }).where(eq(restaurantReservationsTable.id, input.reservationId));
+    }).where(and(eq(restaurantReservationsTable.id, input.reservationId), eq(restaurantReservationsTable.status, "pending"))).returning();
+    if (!saved) {
+      // The client never receives a secret for a cancelled reservation.
+      await stripe.paymentIntents.cancel(pi.id, {}, { idempotencyKey: `restaurant-reservation-cancel-${pi.id}` });
+      return { clientSecret: null, paymentIntentId: null };
+    }
     return { clientSecret: pi.client_secret, paymentIntentId: pi.id };
   } catch (err) {
     logger.warn({ err, reservationId: input.reservationId }, "Restaurant reservation PaymentIntent unavailable");
     return { clientSecret: null, paymentIntentId: null };
+  }
+}
+
+const CANCELLED_RESERVATION_STATES = ["cancelled", "rejected"];
+
+/**
+ * Resolve a cancelled reservation's payment. Persist the pending state before
+ * contacting Stripe so a crash, transient failure or delayed payment is retryable.
+ * Stripe is authoritative; a cancellation is not a successful refund.
+ */
+export async function refundCancelledRestaurantReservation(reservationId: number): Promise<void> {
+  const [row] = await db.select().from(restaurantReservationsTable)
+    .where(eq(restaurantReservationsTable.id, reservationId)).limit(1);
+  if (!row || !CANCELLED_RESERVATION_STATES.includes(row.status)) return;
+  if (["not_required", "refunded", "canceled"].includes(row.paymentStatus)) return;
+  const [pending] = await db.update(restaurantReservationsTable).set({
+    paymentStatus: "refund_pending",
+    updatedAt: new Date(),
+  }).where(and(
+    eq(restaurantReservationsTable.id, row.id),
+    inArray(restaurantReservationsTable.status, CANCELLED_RESERVATION_STATES),
+    ne(restaurantReservationsTable.paymentStatus, "refunded"),
+    ne(restaurantReservationsTable.paymentStatus, "canceled"),
+  )).returning();
+  if (!pending) return;
+
+  const paymentIntentId = pending.stripePaymentIntentId;
+  // No PaymentIntent was ever created. Never call Stripe with an absent ID,
+  // and never claim that a recorded paid reservation was refunded.
+  if (!paymentIntentId) {
+    if (row.paymentStatus === "requires_payment" || row.paymentStatus === "failed") {
+      await db.update(restaurantReservationsTable).set({ paymentStatus: "canceled", updatedAt: new Date() })
+        .where(and(eq(restaurantReservationsTable.id, row.id), eq(restaurantReservationsTable.paymentStatus, "refund_pending")));
+      return;
+    }
+    throw new Error("Reservation payment reference missing; administrator review required");
+  }
+
+  const stripe = await getStripeClient();
+  const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
+  if (intent.status !== "succeeded") {
+    // Cancel uncollected authorizations. A payment that settles concurrently
+    // will be retried by its succeeded webhook and the pending-payment worker.
+    if (intent.status !== "canceled") {
+      const cancelled = await stripe.paymentIntents.cancel(paymentIntentId, {}, {
+        idempotencyKey: `restaurant-reservation-cancel-${paymentIntentId}`,
+      });
+      if (cancelled.status !== "canceled" || cancelled.amount_received > 0) {
+        throw new Error("Reservation payment has not been canceled");
+      }
+    }
+    if (intent.amount_received > 0) throw new Error("Reservation has a collected amount requiring review");
+    await db.update(restaurantReservationsTable).set({ paymentStatus: "canceled", updatedAt: new Date() })
+      .where(and(eq(restaurantReservationsTable.id, row.id), eq(restaurantReservationsTable.paymentStatus, "refund_pending")));
+    return;
+  }
+
+  if (intent.amount_received <= 0) throw new Error("Reservation payment amount not verified");
+  // Check existing refunds first, including after Stripe's idempotency cache
+  // expires. Never request another refund while one is pending.
+  const refunds = await stripe.refunds.list({ payment_intent: paymentIntentId, limit: 100 });
+  const succeededMinor = refunds.data.filter(r => r.status === "succeeded").reduce((sum, r) => sum + r.amount, 0);
+  if (succeededMinor >= intent.amount_received) {
+    await markRestaurantReservationRefundedFromStripe(paymentIntentId);
+    return;
+  }
+  if (refunds.has_more) throw new Error("Reservation refunds require administrator reconciliation");
+  if (refunds.data.some(r => r.status === "pending" || r.status === "requires_action")) return;
+  const refund = await stripe.refunds.create({
+    payment_intent: paymentIntentId,
+    reason: "requested_by_customer",
+    metadata: { flexaModule: "restaurant", restaurantReservationId: String(row.id), reservationCancellationRefund: "true" },
+  }, { idempotencyKey: `restaurant-reservation-refund-${paymentIntentId}` });
+  if (refund.status === "succeeded") {
+    await markRestaurantReservationRefundedFromStripe(paymentIntentId);
+  } else if (refund.status === "failed" || refund.status === "canceled") {
+    throw new Error("Reservation refund was rejected; administrator review required");
+  }
+}
+
+export async function markRestaurantReservationRefundedFromStripe(paymentIntentId: string): Promise<void> {
+  const [row] = await db.update(restaurantReservationsTable).set({
+    paymentStatus: "refunded", updatedAt: new Date(),
+  }).where(and(
+    eq(restaurantReservationsTable.stripePaymentIntentId, paymentIntentId),
+    inArray(restaurantReservationsTable.status, CANCELLED_RESERVATION_STATES),
+    ne(restaurantReservationsTable.paymentStatus, "refunded"),
+  )).returning();
+  if (!row) return;
+  await db.insert(restaurantNotificationsTable).values({
+    userId: row.customerId, restaurantId: row.restaurantId,
+    type: "reservation_refunded", title: `Reservation #${row.id} refunded`,
+    body: "Your payment was refunded.", href: "/restaurant/my-reservations",
+  });
+}
+
+/** Retry only cancellations explicitly left pending by the payment workflow. */
+export async function retryPendingRestaurantReservationRefunds(): Promise<void> {
+  const rows = await db.select().from(restaurantReservationsTable).where(and(
+    eq(restaurantReservationsTable.paymentStatus, "refund_pending"),
+    inArray(restaurantReservationsTable.status, CANCELLED_RESERVATION_STATES),
+  )).orderBy(asc(restaurantReservationsTable.updatedAt)).limit(20);
+  for (const row of rows) {
+    try {
+      await refundCancelledRestaurantReservation(row.id);
+    } catch (err) {
+      logger.error({ err, reservationId: row.id }, "Restaurant reservation refund reconciliation failed");
+    }
   }
 }
 
@@ -136,7 +249,16 @@ export async function markRestaurantReservationPaidFromStripe(piId: string, amou
     .where(eq(restaurantReservationsTable.stripePaymentIntentId, piId))
     .limit(1);
   if (!row) return false;
-  if (row.paymentStatus === "paid") return true;
+  if (CANCELLED_RESERVATION_STATES.includes(row.status)) {
+    // Stripe may settle after a customer or manager has already cancelled.
+    if (row.paymentStatus !== "refunded") {
+      await db.update(restaurantReservationsTable).set({ paymentStatus: "refund_pending", updatedAt: new Date() })
+        .where(and(eq(restaurantReservationsTable.id, row.id), ne(restaurantReservationsTable.paymentStatus, "refunded")));
+      await refundCancelledRestaurantReservation(row.id);
+    }
+    return true;
+  }
+  if (row.paymentStatus === "paid" || row.paymentStatus === "refunded") return true;
   const expectedMinor = row.stripeChargeMinor ?? row.amountDueMinor;
   const expectedCurrency = String(row.stripeChargeCurrency || row.currency || "").toLowerCase();
   if (currency && expectedCurrency && currency.toLowerCase() !== expectedCurrency) {
@@ -146,13 +268,26 @@ export async function markRestaurantReservationPaidFromStripe(piId: string, amou
   if (expectedMinor > 0 && amountReceived !== expectedMinor) {
     logger.error({ reservationId: row.id, expected: expectedMinor, got: amountReceived }, "Restaurant reservation Stripe amount mismatch");
     await db.update(restaurantReservationsTable).set({ paymentStatus: "failed", updatedAt: new Date() })
-      .where(eq(restaurantReservationsTable.id, row.id));
+      .where(and(eq(restaurantReservationsTable.id, row.id), eq(restaurantReservationsTable.status, row.status), eq(restaurantReservationsTable.paymentStatus, row.paymentStatus)));
     return true;
   }
-  await db.update(restaurantReservationsTable).set({
-    paymentStatus: "paid",
-    updatedAt: new Date(),
-  }).where(eq(restaurantReservationsTable.id, row.id));
+  const [updated] = await db.update(restaurantReservationsTable).set({
+    paymentStatus: "paid", updatedAt: new Date(),
+  }).where(and(
+    eq(restaurantReservationsTable.id, row.id),
+    eq(restaurantReservationsTable.status, row.status),
+    eq(restaurantReservationsTable.paymentStatus, row.paymentStatus),
+  )).returning();
+  if (!updated) {
+    const [current] = await db.select().from(restaurantReservationsTable)
+      .where(eq(restaurantReservationsTable.id, row.id)).limit(1);
+    if (current && CANCELLED_RESERVATION_STATES.includes(current.status)) {
+      await db.update(restaurantReservationsTable).set({ paymentStatus: "refund_pending", updatedAt: new Date() })
+        .where(and(eq(restaurantReservationsTable.id, row.id), ne(restaurantReservationsTable.paymentStatus, "refunded")));
+      await refundCancelledRestaurantReservation(row.id);
+    }
+    return true;
+  }
   await db.insert(restaurantNotificationsTable).values({
     userId: row.customerId,
     restaurantId: row.restaurantId,

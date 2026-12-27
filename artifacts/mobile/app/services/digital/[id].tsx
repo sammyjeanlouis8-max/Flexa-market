@@ -6,6 +6,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Keyboard,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Pressable,
@@ -20,6 +21,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useGigFavorites } from "@/components/services/GigFavorites";
 import { ServicesShell } from "@/components/services/ServicesShell";
+import { ChatKeyboardFrame } from "@/components/chat/ChatKeyboardFrame";
+import { ensureFocusedInputVisible } from "@/components/KeyboardAwareScrollViewCompat";
 import { stageServiceDraft } from "@/lib/serviceChatDraft";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -73,6 +76,15 @@ export default function DigitalServiceDetailScreen() {
   const galleryIndexRef = useRef(0);
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+  const contentRef = useRef<View>(null);
+  const requirementsRef = useRef<TextInput>(null);
+  useEffect(() => {
+    const sub = Keyboard.addListener("keyboardDidShow", () => {
+      if (requirementsRef.current?.isFocused()) ensureFocusedInputVisible(scrollRef, contentRef, requirementsRef);
+    });
+    return () => sub.remove();
+  }, []);
   const [requirements, setRequirements] = useState("");
   useEffect(() => setRequirements(""), [id, user?.id]);
   const [messaging, setMessaging] = useState(false);
@@ -261,7 +273,7 @@ export default function DigitalServiceDetailScreen() {
   }
 
   const features = Array.isArray(selected?.features) ? selected!.features! : [];
-  const stickyPad = Math.max(12, insets.bottom);
+  const stickyPad = 12;
 
   return (
     <ServicesShell
@@ -271,6 +283,7 @@ export default function DigitalServiceDetailScreen() {
       hideHeader
       showBottomNav={false}
     >
+      <ChatKeyboardFrame top={0} bottom={insets.bottom} reserveBottomOnIOS backgroundColor="#fff">
       <View style={{ flex: 1, backgroundColor: "#fff" }} testID="digital-service-detail">
         <View style={[styles.detailTop, { paddingTop: insets.top + 6, backgroundColor: "#008F5B" }]}>
           <Pressable onPress={() => router.back()} style={styles.detailIcon} accessibilityRole="button">
@@ -293,7 +306,8 @@ export default function DigitalServiceDetailScreen() {
             <Feather name="share-2" size={20} color="#fff" />
           </Pressable>
         </View>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 28 }}>
+        <ScrollView ref={scrollRef} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: 28 }}>
+          <View ref={contentRef} collapsable={false}>
           {loading ? (
             <ActivityIndicator color={T.accent} style={{ marginTop: 24 }} />
           ) : error || !listing ? (
@@ -502,6 +516,8 @@ export default function DigitalServiceDetailScreen() {
                       {!isOwner ? (
                         <View style={styles.pkgActions}>
                           <TextInput
+                            ref={requirementsRef}
+                            onFocus={() => ensureFocusedInputVisible(scrollRef, contentRef, requirementsRef)}
                             testID="digital-order-requirements"
                             placeholder={t("uiBrief")}
                             accessibilityLabel={t("uiBrief")}
@@ -693,6 +709,7 @@ export default function DigitalServiceDetailScreen() {
             </>
           )}
           {listing && !isOwner ? <DigitalSafetyActions sellerId={Number(listing.sellerId)} listingId={id} /> : null}
+          </View>
         </ScrollView>
 
         {!loading && listing ? (
@@ -732,6 +749,7 @@ export default function DigitalServiceDetailScreen() {
           )
         ) : null}
       </View>
+      </ChatKeyboardFrame>
     </ServicesShell>
   );
 }

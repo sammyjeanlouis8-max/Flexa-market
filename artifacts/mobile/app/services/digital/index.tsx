@@ -81,7 +81,9 @@ export default function DigitalServicesHomeScreen() {
   const { width: winW } = useWindowDimensions();
   const cardWidth = Math.floor((winW - 32 - 12) / 2);
   const params = useLocalSearchParams<{ q?: string; category?: string }>();
-  const [q, setQ] = useState(String(params.q || params.category || ""));
+  const [q, setQ] = useState(String(params.q || ""));
+  const category = String(params.category || "").trim() || undefined;
+  const requestSeq = React.useRef(0);
   const [listings, setListings] = useState<DigitalListing[]>([]);
   const [mine, setMine] = useState<DigitalListing[]>([]);
   const [loading, setLoading] = useState(true);
@@ -91,27 +93,29 @@ export default function DigitalServicesHomeScreen() {
   const country = user?.country || undefined;
 
   useEffect(() => {
-    const incoming = String(params.q || params.category || "").trim();
-    if (incoming) setQ(incoming);
+    setQ(String(params.q || "").trim());
   }, [params.q, params.category]);
 
   const load = useCallback(async () => {
+    const seq = ++requestSeq.current;
     setError(null);
     try {
       const [rows, own] = await Promise.all([
-        fetchDigitalListings({ q: q.trim() || undefined, country, limit: 40 }, { token }),
+        fetchDigitalListings({ q: q.trim() || undefined, category, country, limit: 40 }, { token }),
         token
           ? fetchDigitalListings({ mine: true, limit: 40 }, { token }).catch(() => [] as DigitalListing[])
           : Promise.resolve([] as DigitalListing[]),
       ]);
+      if (seq !== requestSeq.current) return;
       setListings(rows);
       setMine(own);
     } catch (e: any) {
+      if (seq !== requestSeq.current) return;
       setError(e?.message || t("services_loadError") || "Could not load listings");
       setListings([]);
       setMine([]);
     }
-  }, [q, country, token, t]);
+  }, [q, category, country, token, t]);
 
   useEffect(() => {
     setLoading(true);

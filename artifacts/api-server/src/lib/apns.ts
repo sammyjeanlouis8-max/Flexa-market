@@ -139,6 +139,7 @@ export interface ApnsBatchResult {
   accepted: number;
   failed: number;
   dead: string[];
+  acceptedTokens: string[];
 }
 
 export async function sendApnsToTokensWithResults(
@@ -148,10 +149,11 @@ export async function sendApnsToTokensWithResults(
   const config = getApnsConfig();
   if (!config) {
     logger.warn("[apns] Not configured — set APNS_KEY_ID + APNS_KEY_P8 in Secrets");
-    return { attempted: tokens.length, accepted: 0, failed: tokens.length, dead: [] };
+    return { attempted: tokens.length, accepted: 0, failed: tokens.length, dead: [], acceptedTokens: [] };
   }
 
   const dead: string[] = [];
+  const acceptedTokens: string[] = [];
   let accepted = 0;
   let failed = 0;
   await Promise.all(
@@ -159,6 +161,7 @@ export async function sendApnsToTokensWithResults(
       const result = await sendApnsNotification(token, payload, config);
       if (result.ok) {
         accepted += 1;
+        acceptedTokens.push(token);
       } else {
         failed += 1;
         logger.warn({ error: result.error ?? "unknown" }, "[apns] send failed");
@@ -168,5 +171,5 @@ export async function sendApnsToTokensWithResults(
       }
     }),
   );
-  return { attempted: tokens.length, accepted, failed, dead };
+  return { attempted: tokens.length, accepted, failed, dead, acceptedTokens };
 }

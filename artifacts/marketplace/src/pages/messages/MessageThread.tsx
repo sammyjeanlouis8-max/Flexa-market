@@ -1,3 +1,4 @@
+import { requireTrustedUploadPath } from "@workspace/object-storage-web";
 import { confirmAiSharing } from "@/lib/aiConsent";
 import { DigitalInvoice } from "@/pages/services/digital/DigitalInvoice";
 import { DigitalPaymentRequest } from "@/pages/services/digital/DigitalPaymentRequest";
@@ -209,7 +210,7 @@ function putViaXhr(
       signal.addEventListener("abort", onAbort, { once: true });
     }
 
-    xhr.open("PUT", uploadURL);
+    xhr.open("PUT", requireTrustedUploadPath(uploadURL));
     xhr.setRequestHeader("Content-Type", mime);
     xhr.setRequestHeader("Authorization", `Bearer ${token}`);
     xhr.responseType = "json";

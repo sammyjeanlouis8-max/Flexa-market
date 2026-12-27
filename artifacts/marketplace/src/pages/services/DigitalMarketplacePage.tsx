@@ -31,7 +31,6 @@ import {
   writeGigFavorites,
   type DigitalMarketListing,
 } from "@/components/services/digitalMarketUi";
-import { digitalCategorySlug } from "@/lib/digitalCategorySlug";
 import {
   fetchServicesBusinesses,
   type ServicesBusiness,
@@ -187,23 +186,10 @@ function MarketplaceBody({ initialMode }: { initialMode: Mode }) {
           });
           const data = await res.json();
           if (!res.ok || !Array.isArray(data?.listings)) throw new Error("load");
-          let listings = data.listings as DigitalMarketListing[];
-          if (selectedCategory.slug && listings.length === 0) {
-            const fallback = new URLSearchParams({ limit: "40" });
-            if (query.trim()) fallback.set("q", query.trim());
-            const retry = await fetch(`/api/services/digital/listings?${fallback}`, {
-              signal: controller.signal,
-              headers,
-            });
-            const retryData = await retry.json();
-            if (retry.ok && Array.isArray(retryData?.listings)) listings = retryData.listings;
-          }
-          if (selectedCategory.slug) {
-            const wanted = selectedCategory.slug === "website-development"
-              ? ["website-development", "mobile-app-development", "software-development"]
-              : [selectedCategory.slug];
-            listings = listings.filter((item) => wanted.includes(digitalCategorySlug(item.category)));
-          }
+          // The API applies the canonical category and legacy subcategory rules.
+          // Never replace an empty category with unfiltered results or filter out
+          // valid API matches using the browser's different alias catalog.
+          const listings = data.listings as DigitalMarketListing[];
           if (!controller.signal.aborted) setDigital(listings);
         } else {
           const rows = await fetchServicesBusinesses({

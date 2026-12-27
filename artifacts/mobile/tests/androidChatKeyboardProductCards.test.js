@@ -18,7 +18,7 @@ test("Android chat responds to keyboard and viewport changes", () => {
   assert.match(frame, /androidKeyboardLift/);
   assert.match(frame, /resolveAndroidKeyboardHeight/);
   assert.match(frame, /keyboardDidHide/);
-  assert.doesNotMatch(frame, /measureInWindow/);
+  assert.match(frame, /measureInWindow/); // supplement, never replace, the viewport delta
   assert.match(chat, /barStyle="dark-content"/);
   assert.match(chat, /onPressProduct/);
 });
@@ -157,4 +157,25 @@ test("Android keyboard lift ignores a false frame shrink and recovers a zero hei
     currentWindowHeight: 800,
     bottomInset: 48,
   }), 0);
+});
+
+test("partial Android window resize keeps the exact uncovered keyboard height", async () => {
+  const { androidKeyboardLift } = await import("../lib/chatKeyboardInset.ts");
+  const base = {
+    keyboardOpen: true,
+    keyboardHeight: 320,
+    restingWindowHeight: 800,
+    bottomInset: 48,
+  };
+  assert.equal(androidKeyboardLift({ ...base, currentWindowHeight: 540 }), 60);
+  assert.equal(androidKeyboardLift({ ...base, currentWindowHeight: 600 }), 120);
+  assert.equal(androidKeyboardLift({ ...base, currentWindowHeight: 480 }), 0);
+});
+
+test("measured outer frame corrects a Samsung window resize that still covers the composer", async () => {
+  const { androidKeyboardLift } = await import("../lib/chatKeyboardInset.ts");
+  const base = { keyboardOpen: true, keyboardHeight: 320, restingWindowHeight: 800, currentWindowHeight: 480, bottomInset: 48, keyboardScreenY: 480 };
+  assert.equal(androidKeyboardLift({ ...base, frameBottom: 530 }), 50);
+  assert.equal(androidKeyboardLift({ ...base, frameBottom: 480 }), 0);
+  assert.equal(androidKeyboardLift({ ...base, frameBottom: 530, keyboardOpen: false }), 0);
 });

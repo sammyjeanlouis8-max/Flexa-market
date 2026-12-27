@@ -7,13 +7,16 @@ type Props = {
   bottom: number;
   backgroundColor: string;
   children: React.ReactNode;
+  reserveBottomOnIOS?: boolean;
 };
 
 type KeyboardMetrics = { screenY: number; height: number };
 
 /** Keep the Android composer above the keyboard. Layout refreshes may recompute
  * the lift, but only keyboardDidHide is allowed to clear it. */
-export function ChatKeyboardFrame({ top, bottom, backgroundColor, children }: Props) {
+export function ChatKeyboardFrame({ top, bottom, backgroundColor, children, reserveBottomOnIOS = false }: Props) {
+  const frameRef = useRef<View>(null);
+  const keyboardY = useRef(0);
   const openRef = useRef(false);
   const heightRef = useRef(0);
   const restingWindow = useRef(0);
@@ -32,13 +35,25 @@ export function ChatKeyboardFrame({ top, bottom, backgroundColor, children }: Pr
     const current = windowHeight();
     if (!(restingWindow.current > 0)) restingWindow.current = current;
     setOpen(true);
-    setPad(androidKeyboardLift({
+    const lift = androidKeyboardLift({
       keyboardOpen: true,
       keyboardHeight: heightRef.current,
       restingWindowHeight: restingWindow.current,
       currentWindowHeight: current,
       bottomInset: bottom,
-    }));
+    });
+    if (!frameRef.current) setPad(lift);
+    // Dimensions alone can claim a full resize while a screen still overlaps
+    // the keyboard. Supplement it with the outer frame, never the padded child.
+    frameRef.current?.measureInWindow((_x, y, _width, height) => {
+      if (!openRef.current) return;
+      if (height <= 0) { setPad(lift); return; }
+      setPad(androidKeyboardLift({
+        keyboardOpen: true, keyboardHeight: heightRef.current,
+        restingWindowHeight: restingWindow.current, currentWindowHeight: windowHeight(),
+        bottomInset: bottom, frameBottom: y + height, keyboardScreenY: keyboardY.current,
+      }));
+    });
   }, [bottom]);
 
   const rememberClosedWindow = useCallback(() => {
@@ -53,6 +68,7 @@ export function ChatKeyboardFrame({ top, bottom, backgroundColor, children }: Pr
     if (!openRef.current) rememberClosedWindow();
     openRef.current = true;
     heightRef.current = height;
+    keyboardY.current = Number(metrics?.screenY) || 0;
     publishLift();
     return true;
   }, [publishLift, rememberClosedWindow]);
@@ -64,6 +80,7 @@ export function ChatKeyboardFrame({ top, bottom, backgroundColor, children }: Pr
       const metrics = Keyboard.metrics();
       const height = resolveAndroidKeyboardHeight(metrics, screenHeight());
       if (height > 0) heightRef.current = height;
+      if (metrics && Number.isFinite(metrics.screenY)) keyboardY.current = metrics.screenY;
       publishLift();
       return;
     }
@@ -79,6 +96,7 @@ export function ChatKeyboardFrame({ top, bottom, backgroundColor, children }: Pr
     const hide = Keyboard.addListener("keyboardDidHide", () => {
       openRef.current = false;
       heightRef.current = 0;
+      keyboardY.current = 0;
       setOpen(false);
       setPad(0);
       restingWindow.current = windowHeight();
@@ -102,13 +120,13 @@ export function ChatKeyboardFrame({ top, bottom, backgroundColor, children }: Pr
   if (Platform.OS !== "android") {
     return (
       <KeyboardAvoidingView style={style} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        {children}
+        <View style={{ flex: 1, paddingBottom: reserveBottomOnIOS ? bottom : 0 }}>{children}</View>
       </KeyboardAvoidingView>
     );
   }
   return (
-    <View style={style} onLayout={refresh}>
-      <View style={{ flex: 1, paddingBottom: androidKeyboardPad + (open ? 0 : Math.max(0, bottom - 8)) }}>
+    <View ref={frameRef} collapsable={false} style={style} onLayout={refresh}>
+      <View style={{ flex: 1, paddingBottom: androidKeyboardPad + (open ? 0 : Math.max(0, bottom)) }}>
         {children}
       </View>
     </View>

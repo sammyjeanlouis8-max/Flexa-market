@@ -18,6 +18,15 @@ describe("digital category matching", () => {
     expect(terms.some((term) => term.includes("developpement web") || term.includes("développement web"))).toBe(true);
   });
 
+  it("preserves canonical categories and rejects ambiguous fragments", () => {
+    expect(resolveDigitalCategorySlug("mobile-app-development")).toBe("mobile-app-development");
+    expect(resolveDigitalCategorySlug("logo-design")).toBe("logo-design");
+    expect(resolveDigitalCategorySlug("Web & App")).toBe("website-development");
+    expect(resolveDigitalCategorySlug("Développement mobile")).toBe("mobile-app-development");
+    expect(resolveDigitalCategorySlug("de")).toBe(null);
+    expect(resolveDigitalCategorySlug("al")).toBe(null);
+  });
+
   it("lets the Web and App hub include website and mobile gigs", () => {
     expect(digitalCategoryFilterSlugs("website-development")).toEqual([
       "website-development",

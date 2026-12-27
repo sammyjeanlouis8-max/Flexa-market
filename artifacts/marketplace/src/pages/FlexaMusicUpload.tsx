@@ -1,3 +1,4 @@
+import { requireTrustedUploadPath } from "@workspace/object-storage-web";
 /**
  * FlexaMusicUpload — Artist self-upload page
  * • Picks audio file from phone storage (accept="audio/*")
@@ -177,7 +178,7 @@ function BrowserMusicUpload() {
       // ── Step 2: Upload audio via Wasabi proxy ──────────────────────────────────
       const audioResult = await new Promise<{storageKey:string;url:string}>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        xhr.open("PUT", sig.audio.uploadUrl);
+        xhr.open("PUT", requireTrustedUploadPath(sig.audio.uploadUrl));
         xhr.setRequestHeader("Content-Type", audioFile.type || "audio/mpeg");
         if (token) xhr.setRequestHeader("Authorization", "Bearer " + token);
         xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) setProgress(10 + Math.round((ev.loaded / ev.total) * 75)); };
@@ -205,7 +206,7 @@ function BrowserMusicUpload() {
         }
         const coverData = await new Promise<{storageKey:string;url:string}>((resolve, reject) => {
           const xhr = new XMLHttpRequest();
-          xhr.open("PUT", sig.cover.uploadUrl);
+          xhr.open("PUT", requireTrustedUploadPath(sig.cover.uploadUrl));
           xhr.setRequestHeader("Content-Type", coverFile.type || "image/jpeg");
           if (token) xhr.setRequestHeader("Authorization", "Bearer " + token);
           xhr.onload = () => {

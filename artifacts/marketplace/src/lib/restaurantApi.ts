@@ -1,3 +1,4 @@
+import { requireTrustedUploadPath } from "@workspace/object-storage-web";
 export type MenuPreviewItem = {
   id: number;
   restaurantId?: number;
@@ -186,6 +187,7 @@ export type Reservation = {
   fulfillment: string;
   specialInstructions: string;
   status: string;
+  paymentStatus?: string;
   restaurantName?: string;
   createdAt: string;
   updatedAt: string;
@@ -949,7 +951,8 @@ export async function uploadRestaurantFoodImage(file: File): Promise<string> {
     throw new Error((err as { error?: string }).error || "Upload URL failed");
   }
   const { uploadURL, objectPath } = await presignRes.json();
-  const putRes = await fetch(uploadURL, {
+  const putRes = await fetch(requireTrustedUploadPath(uploadURL), {
+    redirect: "error",
     method: "PUT",
     headers: {
       "Content-Type": file.type,

@@ -32,13 +32,14 @@ export const DIGITAL_CATEGORY_DEFS: DigitalCategoryDef[] = [
       "devlopman sit",
       "desarrollo web",
       "web app",
+      "web & app",
       "web et app",
       "sites web",
     ],
   },
   {
     slug: "mobile-app-development",
-    aliases: ["mobile-app-development", "mobile app development", "application mobile", "applications mobiles", "developpement mobile"],
+    aliases: ["mobile-app-development", "mobile app development", "application mobile", "applications mobiles", "developpement mobile", "développement mobile", "desarrollo de aplicaciones móviles", "devlopman aplikasyon mobil"],
   },
   {
     slug: "software-development",
@@ -105,14 +106,18 @@ export const DIGITAL_CATEGORY_DEFS: DigitalCategoryDef[] = [
 export function resolveDigitalCategorySlug(raw: string | null | undefined): string | null {
   const input = fold(String(raw || ""));
   if (!input) return null;
-  for (const def of DIGITAL_CATEGORY_DEFS) {
-    if (fold(def.slug) === input) return def.slug;
-    if (def.aliases.some((alias) => {
-      const folded = fold(alias);
-      return folded === input || (folded.length >= 4 && (input.includes(folded) || folded.includes(input)));
-    })) {
-      return def.slug;
-    }
+  const canonical = DIGITAL_CATEGORY_DEFS.find(def => fold(def.slug) === input);
+  if (canonical) return canonical.slug;
+  const exact = DIGITAL_CATEGORY_DEFS.find(def => def.aliases.some(alias => fold(alias) === input));
+  if (exact) return exact.slug;
+  // Only accept a full-word alias within a legacy category label. Reverse
+  // substring matching made tiny/ambiguous inputs resolve to the first slug.
+  const matches = DIGITAL_CATEGORY_DEFS.flatMap(def => def.aliases.map(alias => ({
+    slug: def.slug, alias: fold(alias),
+  }))).filter(({ alias }) => alias.length >= 4 && (" " + input + " ").includes(" " + alias + " "))
+    .sort((a, b) => b.alias.length - a.alias.length);
+  if (matches.length && !matches.some(match => match.alias.length === matches[0].alias.length && match.slug !== matches[0].slug)) {
+    return matches[0].slug;
   }
   return null;
 }

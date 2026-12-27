@@ -3,12 +3,14 @@
  * Amounts and parties are resolved on the server. Secrets stay in env.
  */
 import Stripe from "stripe";
-import { sql } from "drizzle-orm";
-import { db } from "@workspace/db";
+import { createHash } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
+import { db, promoWalletTable, walletTransactionsTable } from "@workspace/db";
 import { digitalAmounts } from "./digitalBilling";
 import { logger } from "./logger";
 import { getStripeClient, getStripeWebhookSecret } from "./stripeClient";
 import { emitConvUpdate, emitNewMessage } from "./socketServer";
+import { digitalChatPaymentMethods, parseDigitalChatPaymentMethod } from "./digitalChatPaymentMethods";
 
 export const DIGITAL_CHAT_PAYMENT_MODULE = "services_chat_payment";
 export const DIGITAL_CHAT_PAYMENT_MESSAGE_TYPE = "digital_payment_request";
@@ -367,6 +369,7 @@ async function resolvePricedService(input: {
     if (Number(order.amount_cents) !== input.amountCents || String(order.currency).toUpperCase() !== input.currency) {
       return { error: "Amount or currency does not match the order", status: 400 };
     }
+    if (String(order.status) === "cancelled") return { error: "Order is cancelled", status: 409 };
     if (String(order.payment_status || "unpaid") === "paid" || String(order.status) === "paid") {
       return { error: "Order is already paid", status: 409 };
     }
@@ -681,7 +684,17 @@ export async function createDigitalChatPaymentRequest(input: {
 
   let requestId: number;
   try {
-    const inserted = rowOne<{ id: number }>(await db.execute(sql`
+    const inserted = await db.transaction(async tx => {
+      const current = rowOne<{status: string; payment_status: string}>(await tx.execute(sql`
+        SELECT status, payment_status FROM digital_service_orders WHERE id = ${resolved.orderId} FOR UPDATE
+      `));
+      if (!current || current.status === "cancelled" || current.payment_status === "paid") return null;
+      const prior = rowOne(await tx.execute(sql`
+        SELECT id FROM digital_chat_payment_requests WHERE order_id = ${resolved.orderId}
+          AND status NOT IN ('draft', 'sent') LIMIT 1
+      `));
+      if (prior) return null; // retry or finish the existing request rather than charge the order twice
+      return rowOne<{ id: number }>(await tx.execute(sql`
       INSERT INTO digital_chat_payment_requests
         (conversation_id, order_id, service_id, provider_id, client_id, amount_cents, currency,
          description, title, deliverables, delivery_days, revisions, send_checkout_link, status, idempotency_key)
@@ -691,8 +704,13 @@ export async function createDigitalChatPaymentRequest(input: {
          ${parsed.value.title}, ${parsed.value.deliverables}, ${parsed.value.deliveryDays}, ${parsed.value.revisions},
          ${parsed.value.sendCheckoutLink}, 'pending', ${parsed.value.idempotencyKey})
       RETURNING id
-    `));
-    if (!inserted) return { status: 500, body: { error: "Could not save payment request" } };
+      `));
+    });
+    if (!inserted) {
+      const again = await loadRequestByIdempotency(input.providerId, parsed.value.idempotencyKey);
+      if (again) return { status: 200, body: { paymentRequestId: again.id, orderId: again.order_id, checkoutUrl: again.checkout_url, stripeSessionId: again.stripe_session_id, status: again.status, replay: true } };
+      return { status: 409, body: { error: "Order unavailable or an existing payment request must be used" } };
+    }
     requestId = inserted.id;
   } catch (err) {
     const again = await loadRequestByIdempotency(input.providerId, parsed.value.idempotencyKey);
@@ -713,42 +731,17 @@ export async function createDigitalChatPaymentRequest(input: {
     return { status: 500, body: { error: "Could not save payment request" } };
   }
 
-  let session: { id: string; url: string } | null = null;
-  if (parsed.value.sendCheckoutLink) {
-    const checkoutDraft = buildCheckoutSessionDraft({
-      paymentRequestId: requestId,
-      orderId: resolved.orderId,
-      conversationId: input.conversationId,
-      providerId: input.providerId,
-      clientId,
-      serviceId: resolved.serviceId,
-      amountCents: parsed.value.amountCents,
-      currency: parsed.value.currency,
-      description: parsed.value.title || parsed.value.description,
-    });
-    try {
-      session = await createStripeCheckoutSession(
-        checkoutDraft,
-        stripeChatIdempotencyKey(input.providerId, parsed.value.idempotencyKey),
-        input.stripe,
-      );
-    } catch (err) {
-      logger.error({ err, requestId }, "Stripe Checkout session creation failed");
-      await db.execute(sql`
-        UPDATE digital_chat_payment_requests
-        SET status = 'failed', updated_at = NOW()
-        WHERE id = ${requestId} AND status = 'pending'
-      `);
-      return { status: 502, body: { error: "Could not create Stripe Checkout session" } };
-    }
-  }
-
+  const checkoutUrl = parsed.value.sendCheckoutLink
+    ? `${appPublicOrigin()}/services/digital/devis-pay?id=${requestId}`
+    : null;
+  // Payment credentials/intents are created only after the authenticated client
+  // chooses a method; an old hosted Stripe session remains supported by webhooks.
   const content = paymentRequestMessageText({
     orderId: resolved.orderId,
     amountCents: parsed.value.amountCents,
     currency: parsed.value.currency,
     description: parsed.value.title || parsed.value.description,
-    checkoutUrl: session?.url || "",
+    checkoutUrl: checkoutUrl || "",
     status: "pending",
     paymentRequestId: requestId,
     paidCents: 0,
@@ -764,19 +757,12 @@ export async function createDigitalChatPaymentRequest(input: {
 
   await db.execute(sql`
     UPDATE digital_chat_payment_requests
-    SET stripe_session_id = ${session?.id ?? null},
-        checkout_url = ${session?.url ?? null},
+    SET stripe_session_id = NULL,
+        checkout_url = ${checkoutUrl},
         payment_message_id = ${message.id},
         updated_at = NOW()
     WHERE id = ${requestId}
   `);
-  if (session) {
-    await db.execute(sql`
-      INSERT INTO digital_chat_checkout_sessions (stripe_session_id, payment_request_id, amount_cents, status)
-      VALUES (${session.id}, ${requestId}, ${parsed.value.amountCents}, 'pending')
-      ON CONFLICT (stripe_session_id) DO NOTHING
-    `);
-  }
   await db.execute(sql`
     UPDATE digital_chat_payment_requests
     SET status = 'sent', updated_at = NOW()
@@ -801,8 +787,8 @@ export async function createDigitalChatPaymentRequest(input: {
       paymentRequestId: requestId,
       orderId: resolved.orderId,
       conversationId: input.conversationId,
-      checkoutUrl: session?.url ?? null,
-      stripeSessionId: session?.id ?? null,
+      checkoutUrl,
+      stripeSessionId: null,
       amountCents: parsed.value.amountCents,
       currency: parsed.value.currency,
       status: "pending",
@@ -861,13 +847,13 @@ async function findPaymentRequest(opts: {
 }
 
 async function updatePaymentMessage(row: PaymentRow, status: DigitalChatPaymentStatus): Promise<void> {
-  if (!row.payment_message_id || !row.checkout_url) return;
+  if (!row.payment_message_id) return;
   const content = paymentRequestMessageText({
     orderId: row.order_id,
     amountCents: row.amount_cents,
     currency: row.currency,
     description: row.title || row.description,
-    checkoutUrl: row.checkout_url,
+    checkoutUrl: row.checkout_url || "",
     status,
     paymentRequestId: row.id,
     paidCents: Number(row.amount_paid_cents || 0),
@@ -893,140 +879,238 @@ export function clientChargeCents(input: {
   return { ok: true, amountCents: amount };
 }
 
+type ChatPaymentTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type OpenPaymentRow = PaymentRow & {
+  open_payment_intent_id?: string | null;
+  open_amount_cents?: number | null;
+  payment_attempt?: number | null;
+};
+type ApiResult = { status: number; body: Record<string, unknown> };
+class DigitalCheckoutConflict extends Error {
+  constructor(message: string, readonly status = 409, readonly code = "PAYMENT_IN_PROGRESS") { super(message); }
+}
+
+async function paymentParties(tx: ChatPaymentTx | typeof db, row: PaymentRow) {
+  const parties = rowsOf<{id: number; country: string | null}>(await tx.execute(sql`
+    SELECT id, country FROM users WHERE id IN (${row.client_id}, ${row.provider_id}) ORDER BY id FOR SHARE
+  `));
+  return {
+    clientCountry: parties.find(p => Number(p.id) === Number(row.client_id))?.country,
+    providerCountry: parties.find(p => Number(p.id) === Number(row.provider_id))?.country,
+  };
+}
+
+/** Close old Stripe credentials before switching amount/method. Never treat
+ * a failed cancellation as success: it could already be charged/processing. */
+async function closePendingStripePayments(tx: ChatPaymentTx, row: OpenPaymentRow, stripe: Stripe, keep?: string) {
+  const records = rowsOf<{stripe_session_id: string; status: string}>(await tx.execute(sql`
+    SELECT stripe_session_id, status FROM digital_chat_checkout_sessions WHERE payment_request_id = ${row.id}
+  `));
+  const terminal = (status: string) => ["paid", "canceled", "expired"].includes(status);
+  const candidates = new Set(records.filter(r => !terminal(r.status)).map(r => r.stripe_session_id));
+  for (const id of [row.stripe_session_id, row.open_payment_intent_id]) {
+    if (id && !records.some(r => r.stripe_session_id === id && terminal(r.status))) candidates.add(id);
+  }
+  for (const id of candidates) {
+    if (id === keep) continue;
+    if (id.startsWith("cs_")) {
+      const old = await stripe.checkout.sessions.retrieve(id);
+      if (old.status === "complete" || old.payment_status === "paid" || old.payment_status === "no_payment_required") {
+        throw new DigitalCheckoutConflict("A previous payment is being confirmed. Refresh the devis.");
+      }
+      if (old.payment_intent) {
+        const piId = typeof old.payment_intent === "string" ? old.payment_intent : old.payment_intent.id;
+        const pi = await stripe.paymentIntents.retrieve(piId);
+        if (["succeeded", "processing", "requires_capture"].includes(pi.status)) {
+          throw new DigitalCheckoutConflict("A previous payment is being confirmed. Refresh the devis.");
+        }
+      }
+      if (old.status !== "expired") {
+        const expired = await stripe.checkout.sessions.expire(id);
+        if (expired.status !== "expired" || expired.payment_status === "paid") {
+          throw new DigitalCheckoutConflict("Could not safely close the previous payment");
+        }
+      }
+    } else if (id.startsWith("pi_")) {
+      const old = await stripe.paymentIntents.retrieve(id);
+      if (["succeeded", "processing", "requires_capture"].includes(old.status)) {
+        throw new DigitalCheckoutConflict("A previous payment is being confirmed. Refresh the devis.");
+      }
+      if (old.status !== "canceled") {
+        const canceled = await stripe.paymentIntents.cancel(id);
+        if (canceled.status !== "canceled") throw new DigitalCheckoutConflict("Could not safely close the previous payment");
+      }
+    } else {
+      throw new DigitalCheckoutConflict("Unknown pending payment requires review");
+    }
+    await tx.execute(sql`UPDATE digital_chat_checkout_sessions SET status = 'canceled'
+      WHERE stripe_session_id = ${id} AND status IN ('pending', 'failed')`);
+  }
+}
+
 export async function startDigitalChatClientCheckout(input: {
   paymentRequestId: number;
   clientId: number;
   body: unknown;
+  userAgent?: string;
   stripe?: StripeCheckoutCreator;
-}): Promise<{ status: number; body: Record<string, unknown> }> {
-  const row = rowOne<PaymentRow>(await db.execute(sql`
-    SELECT * FROM digital_chat_payment_requests WHERE id = ${input.paymentRequestId} LIMIT 1
-  `));
-  if (!row) return { status: 404, body: { error: "Devis not found" } };
-  if (Number(row.client_id) !== input.clientId) {
-    return { status: 403, body: { error: "Only the client can pay this devis" } };
-  }
-  if (row.status !== "pending" && row.status !== "partial") {
-    return { status: 409, body: { error: "This devis cannot be paid" } };
-  }
+}): Promise<ApiResult> {
   const src = input.body && typeof input.body === "object" ? input.body as Record<string, unknown> : {};
-  const mode = src.mode === "partial" ? "partial" : "full";
-  const remaining = Number(row.amount_cents) - Number(row.amount_paid_cents || 0);
-  const charge = clientChargeCents({
-    remainingCents: remaining,
-    mode,
-    amountCents: src.amountCents == null ? null : Number(src.amountCents),
-  });
-  if (!charge.ok) return { status: 400, body: { error: charge.error } };
-
-  const metadata = {
-    flexaModule: DIGITAL_CHAT_PAYMENT_MODULE,
-    paymentRequestId: String(row.id),
-    orderId: String(row.order_id),
-    conversationId: String(row.conversation_id),
-    providerId: String(row.provider_id),
-    clientId: String(row.client_id),
-    serviceId: row.service_id == null ? "" : String(row.service_id),
-    chargeCents: String(charge.amountCents),
-  };
-
-  const open = rowOne<{
-    open_payment_intent_id: string | null;
-    open_amount_cents: number | null;
-    payment_attempt: number | null;
-    stripe_session_id: string | null;
-  }>(await db.execute(sql`
-    SELECT open_payment_intent_id, open_amount_cents, payment_attempt, stripe_session_id
-    FROM digital_chat_payment_requests WHERE id = ${row.id} LIMIT 1
-  `));
-
-  let clientSecret = "";
-  let paymentIntentId = "";
-  let reused = false;
+  const method = parseDigitalChatPaymentMethod(src.method);
+  if (!method) return { status: 400, body: { error: "Unknown payment method" } };
+  let receipt: { conversationId: number; providerId: number; id: number; content: string; createdAt: Date } | null = null;
   try {
-    const stripe = await getStripeClient();
-    if (open?.open_payment_intent_id && Number(open.open_amount_cents) === charge.amountCents) {
-      const existing = await stripe.paymentIntents.retrieve(open.open_payment_intent_id);
-      if (
-        existing.client_secret
-        && ["requires_payment_method", "requires_confirmation", "requires_action", "processing"].includes(existing.status)
-      ) {
-        clientSecret = existing.client_secret;
-        paymentIntentId = existing.id;
-        reused = true;
+    const result: ApiResult = await db.transaction(async tx => {
+      // Same lock as Stripe webhook settlement. Prevent wallet/Stripe and
+      // duplicate partial payments from simultaneously spending the same balance.
+      const row = rowOne<OpenPaymentRow>(await tx.execute(sql`
+        SELECT * FROM digital_chat_payment_requests WHERE id = ${input.paymentRequestId} FOR UPDATE
+      `));
+      if (!row) return { status: 404, body: { error: "Devis not found" } };
+      if (Number(row.client_id) !== input.clientId || Number(row.provider_id) === input.clientId) {
+        return { status: 403, body: { error: "Only the client can pay this devis" } };
       }
-    }
-    if (!reused) {
-      const pending = await db.execute(sql`
-        SELECT stripe_session_id FROM digital_chat_checkout_sessions
-        WHERE payment_request_id = ${row.id} AND status = 'pending'
-      `);
-      const pendingRows = rowsOf<{ stripe_session_id: string }>(pending);
-      for (const session of pendingRows) {
-        const sessionId = String(session.stripe_session_id || "");
-        try {
-          if (sessionId.startsWith("cs_")) await stripe.checkout.sessions.expire(sessionId);
-          else if (sessionId.startsWith("pi_")) await stripe.paymentIntents.cancel(sessionId);
-        } catch (err) {
-          logger.warn({ err, sessionId }, "Could not close previous devis payment");
+      const parties = await paymentParties(tx, row);
+      const methods = digitalChatPaymentMethods({ ...parties, currency: row.currency, userAgent: input.userAgent });
+      if (!methods.includes(method)) return { status: 403, body: {
+        error: "FM Card is only available on the website for USD devis between two Haiti accounts.",
+        code: "DIGITAL_FM_CARD_FORBIDDEN",
+      } };
+      const key = String(src.idempotencyKey ?? "").trim();
+      const walletRef = method === "fm_card" && IDEMPOTENCY_RE.test(key)
+        ? `fm_digital_${row.id}_${createHash("sha256").update(key).digest("hex").slice(0, 32)}` : null;
+      if (method === "fm_card" && !walletRef) return { status: 400, body: { error: "Idempotency key required" } };
+      if (walletRef) {
+        const previous = rowOne<{amount_cents: number}>(await tx.execute(sql`
+          SELECT amount_cents FROM digital_chat_checkout_sessions
+          WHERE stripe_session_id = ${walletRef} AND payment_request_id = ${row.id} AND status = 'paid' AND payment_method = 'fm_card'
+        `));
+        if (previous) return { status: 200, body: { method, status: row.status, amountCents: previous.amount_cents,
+          remainingCents: Number(row.amount_cents) - Number(row.amount_paid_cents || 0), currency: row.currency, replay: true } };
+      }
+      if (row.status !== "pending" && row.status !== "partial") return { status: 409, body: { error: "This devis cannot be paid" } };
+      const mode = src.mode === "partial" ? "partial" : "full";
+      const remaining = Number(row.amount_cents) - Number(row.amount_paid_cents || 0);
+      const charge = clientChargeCents({ remainingCents: remaining, mode, amountCents: src.amountCents == null ? null : Number(src.amountCents) });
+      if (!charge.ok) return { status: 400, body: { error: charge.error } };
+      const order = rowOne<{status: string; payment_status: string; amount_cents: number; currency: string}>(await tx.execute(sql`
+        SELECT status, payment_status, amount_cents, currency FROM digital_service_orders
+        WHERE id = ${row.order_id} AND buyer_id = ${row.client_id} AND seller_id = ${row.provider_id}
+        FOR UPDATE
+      `));
+      if (!order || ["cancelled", "completed"].includes(order.status) || order.payment_status === "paid" ||
+          Number(order.amount_cents) !== Number(row.amount_cents) || order.currency.toUpperCase() !== row.currency.toUpperCase()) {
+        return { status: 409, body: { error: "Order and devis no longer match" } };
+      }
+
+      if (walletRef) {
+        if (src.confirm !== true) return { status: 400, body: { error: "Confirm the FM Card payment first" } };
+        const records = rowsOf<{stripe_session_id: string; status: string}>(await tx.execute(sql`
+          SELECT stripe_session_id, status FROM digital_chat_checkout_sessions WHERE payment_request_id = ${row.id}
+        `));
+        const terminal = (status: string) => ["paid", "canceled", "expired"].includes(status);
+        const hasPendingStripe = records.some(s => !terminal(s.status)) ||
+          [row.stripe_session_id, row.open_payment_intent_id].some(id => id && !records.some(s => s.stripe_session_id === id && terminal(s.status)));
+        if (hasPendingStripe) await closePendingStripePayments(tx, row, await getStripeClient());
+        const usd = charge.amountCents / 100;
+        const [debited] = await tx.update(promoWalletTable)
+          .set({ balanceUsd: sql`${promoWalletTable.balanceUsd} - ${usd}`, updatedAt: new Date() })
+          .where(and(eq(promoWalletTable.userId, input.clientId), sql`${promoWalletTable.balanceUsd} >= ${usd}`))
+          .returning({id: promoWalletTable.id});
+        if (!debited) throw new DigitalCheckoutConflict("Insufficient FM Card balance", 400, "INSUFFICIENT_FUNDS");
+        await tx.insert(walletTransactionsTable).values({ userId: input.clientId, type: "digital_fm_card_debit",
+          amountUsd: -usd, status: "completed", paymentRef: walletRef, note: `Digital services devis #${row.id}` });
+        await tx.execute(sql`INSERT INTO digital_chat_checkout_sessions
+          (stripe_session_id, payment_request_id, amount_cents, status, payment_method)
+          VALUES (${walletRef}, ${row.id}, ${charge.amountCents}, 'paid', 'fm_card')`);
+        const paid = Number(row.amount_paid_cents || 0) + charge.amountCents;
+        const status = paid === Number(row.amount_cents) ? "paid" : "partial";
+        await tx.execute(sql`UPDATE digital_chat_payment_requests SET amount_paid_cents = ${paid}, status = ${status},
+          paid_at = CASE WHEN ${status} = 'paid' THEN NOW() ELSE paid_at END,
+          open_payment_intent_id = NULL, open_amount_cents = NULL, updated_at = NOW() WHERE id = ${row.id}`);
+        await tx.execute(sql`UPDATE digital_service_orders SET payment_status = ${status},
+          status = CASE WHEN ${status} = 'paid' AND status = 'pending_payment' THEN 'confirmed' ELSE status END, updated_at = NOW()
+          WHERE id = ${row.order_id} AND buyer_id = ${row.client_id} AND seller_id = ${row.provider_id}`);
+        if (row.payment_message_id) await tx.execute(sql`UPDATE messages SET content = ${paymentRequestMessageText({
+          orderId: row.order_id, amountCents: row.amount_cents, currency: row.currency,
+          description: row.title || row.description, checkoutUrl: row.checkout_url || "",
+          status, paymentRequestId: row.id, paidCents: paid,
+        })} WHERE id = ${row.payment_message_id} AND conversation_id = ${row.conversation_id}`);
+        const paidAt = new Date();
+        const content = paymentReceiptMessageText({ orderId: row.order_id, amountCents: charge.amountCents,
+          currency: row.currency, paidAt, receiptUrl: null });
+        const saved = rowOne<{ id: number; created_at: Date }>(await tx.execute(sql`
+          INSERT INTO messages (conversation_id, sender_id, content, message_type, client_message_id)
+          VALUES (${row.conversation_id}, ${row.provider_id}, ${content}, ${DIGITAL_CHAT_RECEIPT_MESSAGE_TYPE}, ${walletRef})
+          RETURNING id, created_at
+        `));
+        if (!saved) throw new Error("Could not save FM Card receipt");
+        await tx.execute(sql`UPDATE digital_chat_payment_requests SET receipt_message_id = COALESCE(receipt_message_id, ${saved.id}) WHERE id = ${row.id}`);
+        await tx.execute(sql`UPDATE conversations SET last_message = ${content}, last_message_at = ${saved.created_at} WHERE id = ${row.conversation_id}`);
+        receipt = { conversationId: row.conversation_id, providerId: row.provider_id, id: saved.id, content, createdAt: new Date(saved.created_at) };
+        return { status: 201, body: { method, status, amountCents: charge.amountCents, remainingCents: remaining - charge.amountCents, currency: row.currency } };
+      }
+
+      const stripe = await getStripeClient();
+      let clientSecret = "", paymentIntentId = "", reused = false;
+      if (row.open_payment_intent_id && Number(row.open_amount_cents) === charge.amountCents) {
+        const previous = rowOne<{status: string}>(await tx.execute(sql`
+          SELECT status FROM digital_chat_checkout_sessions WHERE stripe_session_id = ${row.open_payment_intent_id} LIMIT 1
+        `));
+        if (!previous || ["pending", "failed"].includes(previous.status)) {
+          const existing = await stripe.paymentIntents.retrieve(row.open_payment_intent_id);
+          if (["succeeded", "processing", "requires_capture"].includes(existing.status)) {
+            throw new DigitalCheckoutConflict("A previous payment is being confirmed. Refresh the devis.");
+          }
+          if (existing.client_secret && ["requires_payment_method", "requires_confirmation", "requires_action"].includes(existing.status)) {
+            clientSecret = existing.client_secret;
+            paymentIntentId = existing.id;
+            reused = true;
+          }
         }
-        await db.execute(sql`
-          UPDATE digital_chat_checkout_sessions SET status = 'canceled'
-          WHERE stripe_session_id = ${sessionId} AND status = 'pending'
-        `);
       }
-      if (row.stripe_session_id?.startsWith("cs_")) {
-        try { await stripe.checkout.sessions.expire(row.stripe_session_id); } catch (err) {
-          logger.warn({ err, sessionId: row.stripe_session_id }, "Could not expire devis Checkout Session");
-        }
+      await closePendingStripePayments(tx, row, stripe, reused ? paymentIntentId : undefined);
+      if (!reused) {
+        const attempt = Number(row.payment_attempt || 0) + 1;
+        const intent = await stripe.paymentIntents.create({
+          amount: charge.amountCents, currency: row.currency.toLowerCase(),
+          payment_method_types: ["card"],
+          description: row.title || row.description,
+          metadata: { flexaModule: DIGITAL_CHAT_PAYMENT_MODULE, paymentRequestId: String(row.id),
+            orderId: String(row.order_id), conversationId: String(row.conversation_id),
+            providerId: String(row.provider_id), clientId: String(row.client_id),
+            serviceId: row.service_id == null ? "" : String(row.service_id), chargeCents: String(charge.amountCents) },
+        }, { idempotencyKey: `digital-chat-pi-${row.id}-${charge.amountCents}-${attempt}` });
+        if (!intent.client_secret) throw new Error("Stripe PaymentIntent missing client secret");
+        clientSecret = intent.client_secret;
+        paymentIntentId = intent.id;
+        await tx.execute(sql`UPDATE digital_chat_payment_requests SET payment_attempt = ${attempt},
+          open_payment_intent_id = ${paymentIntentId}, open_amount_cents = ${charge.amountCents}, updated_at = NOW() WHERE id = ${row.id}`);
+        await tx.execute(sql`INSERT INTO digital_chat_checkout_sessions (stripe_session_id, payment_request_id, amount_cents, status)
+          VALUES (${paymentIntentId}, ${row.id}, ${charge.amountCents}, 'pending') ON CONFLICT (stripe_session_id) DO NOTHING`);
       }
-      const attempt = Number(open?.payment_attempt || 0) + 1;
-      const intent = await stripe.paymentIntents.create({
-        amount: charge.amountCents,
-        currency: String(row.currency).toLowerCase(),
-        automatic_payment_methods: { enabled: true },
-        description: row.title || row.description,
-        metadata,
-      }, { idempotencyKey: `digital-chat-pi-${row.id}-${charge.amountCents}-${attempt}` });
-      if (!intent.client_secret) throw new Error("Stripe PaymentIntent missing client secret");
-      clientSecret = intent.client_secret;
-      paymentIntentId = intent.id;
-      await db.execute(sql`
-        UPDATE digital_chat_payment_requests
-        SET payment_attempt = ${attempt},
-            open_payment_intent_id = ${paymentIntentId},
-            open_amount_cents = ${charge.amountCents},
-            updated_at = NOW()
-        WHERE id = ${row.id}
-      `);
-      await db.execute(sql`
-        INSERT INTO digital_chat_checkout_sessions (stripe_session_id, payment_request_id, amount_cents, status)
-        VALUES (${paymentIntentId}, ${row.id}, ${charge.amountCents}, 'pending')
-        ON CONFLICT (stripe_session_id) DO NOTHING
-      `);
-    }
+      const { getStripePublishableKey } = await import("./stripeClient");
+      const publishableKey = await getStripePublishableKey();
+      return { status: reused ? 200 : 201, body: { method, clientSecret, publishableKey,
+        paymentIntentId, amountCents: charge.amountCents, remainingCents: remaining, currency: row.currency } };
+    });
+    const savedReceipt = receipt as { conversationId: number; providerId: number; id: number; content: string; createdAt: Date } | null;
+    if (savedReceipt) emitSavedMessage(savedReceipt.conversationId, {
+      id: savedReceipt.id, senderId: savedReceipt.providerId, content: savedReceipt.content,
+      messageType: DIGITAL_CHAT_RECEIPT_MESSAGE_TYPE, createdAt: savedReceipt.createdAt,
+    });
+    return result;
   } catch (err) {
-    logger.error({ err, paymentRequestId: row.id }, "Client Stripe PaymentIntent failed");
-    return { status: 502, body: { error: "Could not start card payment" } };
+    if (err instanceof DigitalCheckoutConflict) return { status: err.status, body: { error: err.message, code: err.code } };
+    logger.error({ err, paymentRequestId: input.paymentRequestId }, "Digital devis checkout failed");
+    return { status: 502, body: { error: "Could not safely start payment. Refresh and try again." } };
   }
-  const { getStripePublishableKey } = await import("./stripeClient");
-  const publishableKey = await getStripePublishableKey();
-  return {
-    status: reused ? 200 : 201,
-    body: {
-      clientSecret,
-      publishableKey,
-      paymentIntentId,
-      amountCents: charge.amountCents,
-      remainingCents: remaining,
-      currency: row.currency,
-    },
-  };
 }
 
 export async function getDigitalChatPaymentStatus(input: {
   paymentRequestId: number;
   clientId: number;
+  userAgent?: string;
 }): Promise<{ status: number; body: Record<string, unknown> }> {
   const row = rowOne<PaymentRow & {
     open_payment_intent_id?: string | null;
@@ -1038,12 +1122,25 @@ export async function getDigitalChatPaymentStatus(input: {
   if (Number(row.client_id) !== input.clientId) {
     return { status: 403, body: { error: "Only the client can read this devis" } };
   }
+  const parties = await paymentParties(db, row);
+  const allowedMethods = digitalChatPaymentMethods({ ...parties, currency: row.currency, userAgent: input.userAgent });
   let clientSecret: string | null = null;
-  if (row.open_payment_intent_id && row.status !== "paid") {
+  let paymentIntentStatus: string | null = null;
+  let paymentIntentAmountCents: number | null = null;
+  let paymentPendingConfirmation = false;
+  if (row.open_payment_intent_id && (row.status === "pending" || row.status === "partial")) {
     try {
       const stripe = await getStripeClient();
       const intent = await stripe.paymentIntents.retrieve(row.open_payment_intent_id);
-      clientSecret = intent.client_secret;
+      paymentIntentStatus = intent.status;
+      paymentIntentAmountCents = intent.amount;
+      const ledger = rowOne<{status: string}>(await db.execute(sql`
+        SELECT status FROM digital_chat_checkout_sessions WHERE stripe_session_id = ${intent.id} LIMIT 1
+      `));
+      paymentPendingConfirmation = ["succeeded", "processing", "requires_capture"].includes(intent.status) && ledger?.status !== "paid";
+      if (["requires_payment_method", "requires_confirmation", "requires_action"].includes(intent.status)) {
+        clientSecret = intent.client_secret;
+      }
     } catch (err) {
       logger.warn({ err, paymentRequestId: row.id }, "Could not read open devis PaymentIntent");
     }
@@ -1052,10 +1149,14 @@ export async function getDigitalChatPaymentStatus(input: {
     status: 200,
     body: {
       status: row.status,
+      allowedMethods,
       amountCents: row.amount_cents,
       amountPaidCents: Number(row.amount_paid_cents || 0),
       currency: row.currency,
       paymentIntentId: row.open_payment_intent_id ?? null,
+      paymentIntentStatus,
+      paymentPendingConfirmation,
+      paymentIntentAmountCents,
       clientSecret,
     },
   };
@@ -1143,13 +1244,23 @@ export async function confirmDigitalChatPayment(session: {
           payment_intent: paymentIntentId || session.id,
           amount: excessCents,
         }, { idempotencyKey: `digital-chat-excess-${session.id}` });
+        if (refund.status === "failed" || refund.status === "canceled") {
+          throw new Error("Stripe rejected the excess refund");
+        }
+        // Ensure the refund is recorded even if Stripe's event arrived before
+        // the checkout-session row was written locally.
         await tx.execute(sql`
-          UPDATE digital_chat_checkout_sessions
-          SET refund_id = ${refund.id}, refunded_cents = ${excessCents}
-          WHERE stripe_session_id = ${session.id}
+          INSERT INTO digital_chat_checkout_sessions
+            (stripe_session_id, payment_request_id, amount_cents, refund_id, refunded_cents)
+          VALUES (${session.id}, ${locked.id}, ${chargeCents}, ${refund.id}, ${excessCents})
+          ON CONFLICT (stripe_session_id) DO UPDATE
+            SET refund_id = EXCLUDED.refund_id, refunded_cents = EXCLUDED.refunded_cents
         `);
       } catch (err) {
         logger.error({ err, paymentRequestId: locked.id, sessionId: session.id }, "Digital chat excess refund failed");
+        // Roll back the paid-session transition; webhook failure handling
+        // retries the event using the same Stripe idempotency key.
+        throw err;
       }
     }
     if (appliedCents <= 0) {

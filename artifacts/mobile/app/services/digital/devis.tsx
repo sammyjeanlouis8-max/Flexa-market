@@ -1,9 +1,10 @@
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Keyboard,
   Modal,
   Pressable,
   ScrollView,
@@ -16,6 +17,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { getApiBase } from "@/lib/api";
+import { ChatKeyboardFrame } from "@/components/chat/ChatKeyboardFrame";
+import { ensureFocusedInputVisible } from "@/components/KeyboardAwareScrollViewCompat";
+import { withNativeStoreHeaders } from "@/lib/nativeStoreUa";
 
 type ServiceOption = {
   id: number;
@@ -46,6 +50,22 @@ export default function DigitalDevisScreen() {
   const { token } = useAuth();
   const params = useLocalSearchParams<{ conversationId?: string }>();
   const conversationId = Number(params.conversationId);
+  const scrollRef = useRef<ScrollView>(null);
+  const contentRef = useRef<View>(null);
+  const titleRef = useRef<TextInput>(null);
+  const deliverablesRef = useRef<TextInput>(null);
+  const amountRef = useRef<TextInput>(null);
+  const focusedRef = useRef<TextInput | null>(null);
+  function focusField(ref: React.RefObject<TextInput | null>) {
+    focusedRef.current = ref.current;
+    ensureFocusedInputVisible(scrollRef, contentRef, ref);
+  }
+  useEffect(() => {
+    const sub = Keyboard.addListener("keyboardDidShow", () => {
+      if (focusedRef.current?.isFocused()) ensureFocusedInputVisible(scrollRef, contentRef, focusedRef);
+    });
+    return () => sub.remove();
+  }, []);
   const [clientName, setClientName] = useState("");
   const [services, setServices] = useState<ServiceOption[]>([]);
   const [serviceId, setServiceId] = useState<number | null>(null);
@@ -70,7 +90,7 @@ export default function DigitalDevisScreen() {
     void (async () => {
       try {
         const res = await fetch(`${getApiBase()}/chat/${conversationId}/devis`, {
-          headers: { authorization: `Bearer ${token}` },
+          headers: withNativeStoreHeaders({ authorization: `Bearer ${token}` }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data?.error || "Could not load devis");
@@ -108,17 +128,18 @@ export default function DigitalDevisScreen() {
       setError("Titre, service et montant requis");
       return;
     }
+    Keyboard.dismiss();
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
       const res = await fetch(`${getApiBase()}/chat/${conversationId}/payment-requests`, {
         method: "POST",
-        headers: {
+        headers: withNativeStoreHeaders({
           "content-type": "application/json",
           authorization: `Bearer ${token}`,
           "Idempotency-Key": `devis-${conversationId}-${serviceId}-${Date.now()}`,
-        },
+        }),
         body: JSON.stringify({
           serviceId,
           amountCents,
@@ -144,7 +165,7 @@ export default function DigitalDevisScreen() {
   }
 
   return (
-    <View style={[styles.page, { paddingTop: insets.top }]}>
+    <ChatKeyboardFrame top={insets.top} bottom={insets.bottom} reserveBottomOnIOS backgroundColor="#F3F5F4">
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={8} style={styles.back}>
           <Feather name="arrow-left" size={24} color="#fff" />
@@ -157,7 +178,8 @@ export default function DigitalDevisScreen() {
           <Text style={styles.preview}>Aperçu</Text>
         </Pressable>
       </View>
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView ref={scrollRef} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        <View ref={contentRef} collapsable={false} style={styles.body}>
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}
         <Pressable style={styles.serviceCard} onPress={() => setPicker(true)}>
@@ -174,9 +196,9 @@ export default function DigitalDevisScreen() {
 
         <View style={styles.card}>
           <Text style={styles.label}>Titre du devis</Text>
-          <TextInput value={title} onChangeText={setTitle} style={styles.input} maxLength={120} />
+          <TextInput ref={titleRef} onFocus={() => focusField(titleRef)} value={title} onChangeText={setTitle} style={styles.input} maxLength={120} />
           <Text style={styles.label}>Description des livrables</Text>
-          <TextInput value={deliverables} onChangeText={setDeliverables} style={[styles.input, styles.area]} multiline maxLength={800} />
+          <TextInput ref={deliverablesRef} onFocus={() => focusField(deliverablesRef)} value={deliverables} onChangeText={setDeliverables} style={[styles.input, styles.area]} multiline maxLength={800} />
           <View style={styles.row}>
             <View style={{ flex: 1 }}>
               <Text style={styles.label}>Délai de livraison</Text>
@@ -206,8 +228,10 @@ export default function DigitalDevisScreen() {
           </View>
           <Text style={styles.label}>Montant</Text>
           <TextInput
-            value={amount ? (currency === "USD" ? `US$ ${amount}` : `${amount} DOP`) : ""}
-            onChangeText={(value) => setAmount(value.replace(/[^0-9.]/g, ""))}
+            ref={amountRef}
+            onFocus={() => focusField(amountRef)}
+            value={amount}
+            onChangeText={(value) => setAmount(value.replace(",", ".").replace(/[^0-9.]/g, ""))}
             keyboardType="decimal-pad"
             placeholder={currency === "USD" ? "US$ 0.00" : "0.00 DOP"}
             style={[styles.input, styles.amount]}
@@ -221,22 +245,23 @@ export default function DigitalDevisScreen() {
         <View style={styles.stripeCard}>
           <Feather name="shield" size={22} color={GREEN} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.stripeTitle}>Lien Stripe Checkout</Text>
+            <Text style={styles.stripeTitle}>Lien de paiement</Text>
             <Text style={styles.stripeSub}>Envoyer le lien de paiement dans le chat</Text>
           </View>
           <Switch value={stripeOn} onValueChange={setStripeOn} trackColor={{ true: GREEN, false: "#D1D5DB" }} />
         </View>
 
+        </View>
+      </ScrollView>
         <View style={styles.actions}>
           <Pressable style={styles.draft} disabled={busy} onPress={() => void submit(true)}>
             <Text style={styles.draftText}>Brouillon</Text>
           </Pressable>
-          <Pressable style={styles.send} disabled={busy || !canSend} onPress={() => void submit(false)}>
+          <Pressable style={styles.send} disabled={busy || !canSend} testID="digital-devis-send" onPress={() => void submit(false)}>
             {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.sendText}>Envoyer le devis</Text>}
             <Feather name="send" size={16} color="#fff" />
           </Pressable>
         </View>
-      </ScrollView>
 
       <Modal visible={picker} transparent animationType="fade" onRequestClose={() => setPicker(false)}>
         <Pressable style={styles.modal} onPress={() => setPicker(false)}>
@@ -288,14 +313,14 @@ export default function DigitalDevisScreen() {
             <Text>{deliverables || "Description des livrables"}</Text>
             <Text>{deliveryDays} jour{deliveryDays > 1 ? "s" : ""} · {revisions} révision{revisions > 1 ? "s" : ""}</Text>
             <Text style={styles.netText}>{money(amountCents > 0 ? amountCents : 0, currency)}</Text>
-            <Text>{stripeOn ? "Le lien Stripe Checkout sera envoyé dans le chat." : "Le devis sera envoyé sans lien de paiement."}</Text>
+            <Text>{stripeOn ? "Le lien de paiement sécurisé sera envoyé dans le chat." : "Le devis sera envoyé sans lien de paiement."}</Text>
             <Pressable style={styles.send} onPress={() => setPreview(false)}>
               <Text style={styles.sendText}>Fermer</Text>
             </Pressable>
           </View>
         </View>
       </Modal>
-    </View>
+    </ChatKeyboardFrame>
   );
 }
 
@@ -306,7 +331,7 @@ const styles = StyleSheet.create({
   headerTitle: { color: "#fff", fontSize: 22, fontWeight: "800" },
   headerSub: { color: "#fff", fontSize: 13, marginTop: 2 },
   preview: { color: "#fff", fontWeight: "700" },
-  body: { padding: 14, gap: 12, paddingBottom: 32 },
+  body: { padding: 14, gap: 12, paddingBottom: 16 },
   error: { color: "#b91c1c" },
   notice: { color: GREEN, fontWeight: "700" },
   serviceCard: { backgroundColor: "#fff", borderRadius: 16, padding: 12, flexDirection: "row", gap: 12, borderWidth: 1, borderColor: "#E4E8E6" },
@@ -332,7 +357,7 @@ const styles = StyleSheet.create({
   stripeCard: { backgroundColor: "#fff", borderRadius: 16, padding: 14, flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderColor: "#E4E8E6" },
   stripeTitle: { fontWeight: "800", color: "#12201A" },
   stripeSub: { color: "#5C6762", fontSize: 13 },
-  actions: { flexDirection: "row", gap: 10 },
+  actions: { flexDirection: "row", gap: 10, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 12, backgroundColor: "#F3F5F4" },
   draft: { flex: 0.8, borderWidth: 1.5, borderColor: GREEN, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingVertical: 14, backgroundColor: "#fff" },
   draftText: { color: GREEN, fontWeight: "800" },
   send: { flex: 1.4, backgroundColor: GREEN, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingVertical: 14, flexDirection: "row", gap: 8 },

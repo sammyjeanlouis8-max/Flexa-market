@@ -2271,7 +2271,11 @@ async function reconcileRestaurantRefundFromRefund(refund: Stripe.Refund): Promi
     ? refund.payment_intent
     : refund.payment_intent?.id ?? null;
   if (!piId) return;
-  const { markRestaurantOrderRefundedFromStripe } = await import("../lib/restaurantStripe");
+  const { markRestaurantOrderRefundedFromStripe, markRestaurantReservationRefundedFromStripe } = await import("../lib/restaurantStripe");
+  if (refund.status === "succeeded" && refund.metadata?.reservationCancellationRefund === "true") {
+    await markRestaurantReservationRefundedFromStripe(piId);
+    return;
+  }
   await markRestaurantOrderRefundedFromStripe(piId, {
     amountRefunded: Number(refund.amount || 0),
     fullyRefunded: false,

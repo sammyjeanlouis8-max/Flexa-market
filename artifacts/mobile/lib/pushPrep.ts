@@ -60,7 +60,19 @@ let registrationEpoch = 0;
 let lastConfirmedAt = 0;
 const RENEW_AFTER_MS = 6 * 60 * 60 * 1000;
 let registeringJwt: string | null = null;
-let registeringPost: Promise<void> | null = null;
+let registeringPost: { jwt: string; promise: Promise<void> } | null = null;
+
+/** Track every dispatched registration write independently of the active
+ * account, which can be cleared by PushBootstrap before logout unregisters. */
+async function trackRegistrationPost(jwt: string, post: () => Promise<void>): Promise<void> {
+  const pending = { jwt, promise: post() };
+  registeringPost = pending;
+  try {
+    await pending.promise;
+  } finally {
+    if (registeringPost === pending) registeringPost = null;
+  }
+}
 
 export function getPushPrepStatus(): PushPrepStatus {
   return { ...lastStatus };
@@ -187,7 +199,7 @@ async function withRetries<T>(
 
 function isNetworkish(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err ?? "");
-  return /network|timeout|offline|failed to fetch|Network request failed/i.test(msg);
+  return /network|timeout|offline|failed to fetch|Network request failed|Token unregister failed \(5\d{2}\)/i.test(msg);
 }
 
 async function ensureAndroidChannels() {
@@ -471,12 +483,7 @@ export async function registerExpoPushToken(
       if (!current()) return null;
       await withRetries("register", async () => {
         if (!current()) return;
-        registeringPost = postToken(jwt, token, deviceId);
-        try {
-          await registeringPost;
-        } finally {
-          registeringPost = null;
-        }
+        await trackRegistrationPost(jwt, () => postToken(jwt, token, deviceId));
       }, isNetworkish);
       if (!current()) return null;
       await storeExpoPushToken(token);
@@ -486,7 +493,7 @@ export async function registerExpoPushToken(
       // pushes after the account signed out.
       const apnsToken = await readIosApnsToken();
       if (apnsToken && current()) {
-        await postApnsToken(jwt, apnsToken, deviceId).catch(() => {});
+        await trackRegistrationPost(jwt, () => postApnsToken(jwt, apnsToken, deviceId)).catch(() => {});
       }
       if (!current()) return null;
       lastConfirmedAt = Date.now();
@@ -521,7 +528,7 @@ export async function registerExpoPushToken(
 export async function unregisterExpoPushToken(
   jwt: string | null | undefined,
 ): Promise<void> {
-  const wasRegistering = !!jwt && registeringJwt === jwt;
+  const pendingPost = jwt && registeringPost?.jwt === jwt ? registeringPost.promise : null;
   if (activeJwt === jwt || !activeJwt) setActivePushUser(null);
   const epoch = registrationEpoch;
   // Snapshot credentials before any await. Logout clears local push state in
@@ -530,7 +537,7 @@ export async function unregisterExpoPushToken(
   const deviceRead = getOrCreatePushDeviceId().catch(() => null);
   const apnsRead = readIosApnsToken();
   // Finish an already dispatched POST before removing this account's binding.
-  if (wasRegistering && registeringPost) await registeringPost.catch(() => {});
+  if (pendingPost) await pendingPost.catch(() => {});
   const token = await tokenRead;
   const deviceId = await deviceRead;
   const apnsToken = await apnsRead;

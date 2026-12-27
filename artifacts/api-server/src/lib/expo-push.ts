@@ -146,6 +146,7 @@ export async function sendExpoPushToUser(
 
     // ── APNs (native Swift app) ────────────────────────────────────────────
     const apnsRows = deliveryRows.filter((r) => isApnsToken(r.token));
+    const acceptedApnsDeviceIds = new Set<string>();
     if (apnsRows.length > 0) {
       const apnsPayload: ApnsPayload = {
         title: payload.title,
@@ -157,18 +158,33 @@ export async function sendExpoPushToUser(
       };
       const rawTokens = apnsRows.map((r) => r.token.slice("apns:".length));
       const apnsResult = await sendApnsToTokensWithResults(rawTokens, apnsPayload);
+      const accepted = new Set(apnsResult.acceptedTokens);
+      for (const row of apnsRows) {
+        if (row.deviceId && accepted.has(row.token.slice("apns:".length))) {
+          acceptedApnsDeviceIds.add(row.deviceId);
+        }
+      }
       summary.attemptedDevices += apnsResult.attempted;
       summary.acceptedDevices += apnsResult.accepted;
       summary.failedDevices += apnsResult.failed;
       for (const t of apnsResult.dead) {
         await db.delete(expoPushTokensTable)
-          .where(eq(expoPushTokensTable.token, `apns:${t}`))
+          .where(and(eq(expoPushTokensTable.token, `apns:${t}`), eq(expoPushTokensTable.userId, userId)))
           .catch(() => {});
       }
     }
 
     // ── Expo push (managed / React Native app) ─────────────────────────────
-    const validTokens = deliveryRows.filter((r) => isExpoPushToken(r.token));
+    // A managed iPhone can now register both APNs and Expo. Do not send a
+    // second alert when APNs accepted the first; preserve Expo as a fallback.
+    // The APNs request yielded, so re-check the remaining tokens' ownership.
+    const expoRows = apnsRows.length
+      ? newestPushRowsPerDevice(await db.select().from(expoPushTokensTable)
+          .where(eq(expoPushTokensTable.userId, userId)))
+      : deliveryRows;
+    const validTokens = expoRows.filter((r) =>
+      isExpoPushToken(r.token) && (!r.deviceId || !acceptedApnsDeviceIds.has(r.deviceId)),
+    );
     if (validTokens.length === 0) return summary;
 
     const messages = validTokens.map((r) => ({
@@ -243,7 +259,7 @@ export async function sendExpoPushToUser(
     for (const token of toDelete) {
       await db
         .delete(expoPushTokensTable)
-        .where(eq(expoPushTokensTable.token, token))
+        .where(and(eq(expoPushTokensTable.token, token), eq(expoPushTokensTable.userId, userId)))
         .catch(() => {});
       logger.info(
         { userId },
@@ -316,7 +332,7 @@ async function checkExpoReceipts(
     for (const token of toDelete) {
       await db
         .delete(expoPushTokensTable)
-        .where(eq(expoPushTokensTable.token, token))
+        .where(and(eq(expoPushTokensTable.token, token), eq(expoPushTokensTable.userId, userId)))
         .catch(() => {});
       logger.info({ userId }, "[expo-push] Pruned dead token (receipt)");
     }
@@ -391,7 +407,11 @@ export async function upsertExpoPushToken(opts: {
       if (isApnsToken(sibling.token) !== incomingApns) continue;
       await db
         .delete(expoPushTokensTable)
-        .where(eq(expoPushTokensTable.token, sibling.token))
+        .where(and(
+          eq(expoPushTokensTable.token, sibling.token),
+          eq(expoPushTokensTable.userId, opts.userId),
+          eq(expoPushTokensTable.deviceId, opts.deviceId),
+        ))
         .catch(() => {});
     }
   }
@@ -417,8 +437,7 @@ export async function deleteExpoPushToken(
           eq(expoPushTokensTable.token, token),
         ),
       )
-      .returning({ id: expoPushTokensTable.id })
-      .catch(() => [] as { id: number }[]);
+      .returning({ id: expoPushTokensTable.id });
     deleted += result.length;
   }
   if (typeof deviceId === "string" && deviceId.length >= 8) {
@@ -430,8 +449,7 @@ export async function deleteExpoPushToken(
           eq(expoPushTokensTable.deviceId, deviceId),
         ),
       )
-      .returning({ id: expoPushTokensTable.id })
-      .catch(() => [] as { id: number }[]);
+      .returning({ id: expoPushTokensTable.id });
     deleted += result.length;
   }
   return deleted;

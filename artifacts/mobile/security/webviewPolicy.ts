@@ -1,4 +1,5 @@
 export const ANDROID_UA_SUFFIX = "FlexaMarketAndroid/1.0";
+export const IOS_UA_SUFFIX = "FlexaMarketiOS/1.0";
 
 export type WebRoute = "flexa" | "stripe" | "external" | "blocked";
 
@@ -71,4 +72,15 @@ export function platformBridgeScript(platform: string, backgroundUploadsSupporte
     ? "window.__flexaBackgroundUploadsV1=true;"
     : "";
   return `(function(){try{if(location.protocol==="https:"&&(location.hostname==="flexamarket.com"||location.hostname.endsWith(".flexamarket.com"))){window.__flexaPlatform=${JSON.stringify(value)};${uploadCapability}}}catch(e){}})();true;`;
+}
+/** Only the authenticated Flexa quote path may become a native payment route. */
+export function nativeDigitalDevisPath(url: string): string | null {
+  if (!isTrustedFlexaUrl(url)) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.pathname !== "/services/digital/devis-pay" || parsed.searchParams.get("preview") === "1") return null;
+    const id = parsed.searchParams.get("id") || "";
+    if (!/^\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0 || Number(id) > 2147483647) return null;
+    return `/services/digital/devis-pay?id=${Number(id)}`;
+  } catch { return null; }
 }

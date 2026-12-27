@@ -5689,6 +5689,27 @@ CREATE UNIQUE INDEX IF NOT EXISTS digital_service_orders_request_idx
   ON digital_service_orders (buyer_id, request_key) WHERE request_key IS NOT NULL`,
   });
   migrations.push({
+    name: "digital_service_settlements.create_v1",
+    sql: `ALTER TABLE digital_service_orders
+      ADD COLUMN IF NOT EXISTS buyer_accepted_at TIMESTAMPTZ;
+    CREATE TABLE IF NOT EXISTS digital_service_settlements (
+      order_id INTEGER PRIMARY KEY REFERENCES digital_service_orders(id) ON DELETE RESTRICT,
+      seller_id INTEGER NOT NULL REFERENCES users(id),
+      route TEXT,
+      country TEXT,
+      amount_cents INTEGER,
+      currency TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'held',
+      stripe_destination TEXT,
+      stripe_transfer_id TEXT UNIQUE,
+      last_error TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS digital_service_settlements_status_idx
+      ON digital_service_settlements(status, created_at)`,
+  });
+  migrations.push({
     name: "digital_service_reviews.create_v1",
     sql: `CREATE TABLE IF NOT EXISTS digital_service_reviews (
       id SERIAL PRIMARY KEY,
@@ -8084,6 +8105,7 @@ ALTER TABLE music_tracks
         ADD COLUMN IF NOT EXISTS open_amount_cents INTEGER,
         ADD COLUMN IF NOT EXISTS refunded_cents INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE digital_chat_checkout_sessions
+        ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NULL DEFAULT 'stripe',
         ADD COLUMN IF NOT EXISTS refund_id TEXT,
         ADD COLUMN IF NOT EXISTS refunded_cents INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE wholesale_payment_requests
